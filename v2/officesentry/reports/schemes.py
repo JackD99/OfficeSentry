@@ -33,7 +33,7 @@ from datetime import UTC, datetime
 
 from .. import coverage, state_history
 from ..checks import RULES, RuleResult, evaluate
-from ..findings import ISO, finding_key
+from ..findings import ISO, acceptances, accepted_at, finding_key, may_miss
 from ..snapshot import TenantSnapshot
 from ..text import WHOLE_ORGANISATION, plural
 from . import evidence_answers, questionnaires
@@ -235,15 +235,17 @@ def context(conn, tenant, now: datetime | None = None, as_of: datetime | None = 
 
 def _accepted_on(conn, tenant_id: int, day: datetime) -> set[tuple[str, str]]:
     """The findings accepted as risks on ``day``, by (check, account or item): not those accepted since, and with
-    those fixed since."""
+    those fixed, renewed or withdrawn since."""
     at = day.strftime(ISO)
+    spans = acceptances(conn, [tenant_id])
     return {
         (r["rule_key"], r["object_id"])
         for r in conn.execute(
-            "SELECT rule_key, object_id FROM findings WHERE tenant_id = :t AND accepted_at <= :at"
-            " AND (accepted_until IS NULL OR accepted_until > :at) AND (resolved_at IS NULL OR resolved_at > :at)",
-            {"t": tenant_id, "at": at},
+            "SELECT id, rule_key, object_id FROM findings WHERE tenant_id = ?"
+            " AND (resolved_at IS NULL OR resolved_at > ?)",
+            (tenant_id, at),
         )
+        if accepted_at(spans.get(r["id"], ()), at)
     }
 
 
@@ -495,6 +497,7 @@ class Comparison:
     data_from: str | None = None  # the oldest run the earlier verdicts rest on
     changes: list[Change] = field(default_factory=list)
     counts_then: dict[str, int] = field(default_factory=dict)
+    caveat: str = ""  # accepted risks that may be missing from that day's verdicts
 
     @property
     def improved(self) -> list[Change]:
@@ -638,7 +641,14 @@ def compare(conn, tenant, scheme: Scheme, result: SchemeResult, since: datetime)
         for k, c in now_by.items()
         if k in then_by and then_by[k].verdict != c.verdict
     ]
-    return Comparison(since, True, data_from=then.oldest_data, changes=changes, counts_then=before.counts)
+    return Comparison(
+        since,
+        True,
+        data_from=then.oldest_data,
+        changes=changes,
+        counts_then=before.counts,
+        caveat=may_miss(conn, since.strftime(ISO)),
+    )
 
 
 def _day(value: str | None) -> str:

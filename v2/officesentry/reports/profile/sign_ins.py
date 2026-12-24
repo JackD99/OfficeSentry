@@ -8,12 +8,13 @@ from ... import events as events_store
 from ... import identity_protection, signins
 from ...licences import last_sign_in, never_signed_in
 from ...text import plural as _plural
+from ...values import as_count
 from ..data_reports import Section
 from ..identity_reports import P1
 from .base import SIGNIN_HISTORY_DAYS, Part, Person, _day, _when, part
 
 
-@part(90)
+@part(90, "activity", "Sign-ins and admin changes")
 def activity_part(p: Person) -> Part:
     result = Part("activity", "Sign-ins and admin changes")
     u = p.user
@@ -100,15 +101,11 @@ def activity_part(p: Person) -> Part:
     return result
 
 
-def _int(value) -> int:
-    return value if isinstance(value, int) and not isinstance(value, bool) else 0
-
-
 def _utc(value) -> str:
     return value[:16].replace("T", " ") if isinstance(value, str) else ""
 
 
-@part(85)
+@part(85, "signins", "Recent sign-ins")
 def sign_ins_part(p: Person) -> Part | None:
     """The last week of the sign-in log for this account, from the summaries the sign_ins collector keeps."""
     status = signins.status(p.snap)
@@ -131,7 +128,7 @@ def sign_ins_part(p: Person) -> Part | None:
         return result
 
     def n(key: str) -> int:
-        return _int(row.get(key))
+        return as_count(row.get(key))
 
     unusual = signins.unusual_countries(p.snap)
     locations = [r for r in p.snap.objects("sign_ins", "sign_in_location") or [] if mine(r)]
@@ -172,15 +169,15 @@ def sign_ins_part(p: Person) -> Part | None:
         "Where this account signed in",
         ["Country", "Successful", "Failed", "Cities", "IP addresses", "Last success (UTC)"],
     )
-    for loc in sorted(locations, key=lambda r: -_int(r.get("succeeded"))):
-        unusual_here = loc.get("country") in unusual and _int(loc.get("succeeded")) > 0
+    for loc in sorted(locations, key=lambda r: -as_count(r.get("succeeded"))):
+        unusual_here = loc.get("country") in unusual and as_count(loc.get("succeeded")) > 0
         if unusual_here:
             odd.append(loc["country"])
         places.add(
             [
                 signins.country(loc.get("country")),
-                _int(loc.get("succeeded")),
-                _int(loc.get("failed")),
+                as_count(loc.get("succeeded")),
+                as_count(loc.get("failed")),
                 loc.get("cities") or [],
                 loc.get("ips") or [],
                 _utc(loc.get("lastSuccess")),
@@ -192,8 +189,8 @@ def sign_ins_part(p: Person) -> Part | None:
     codes = row.get("failureCodes") if isinstance(row.get("failureCodes"), dict) else {}
     if codes:
         reasons = Section("Why sign-ins failed", ["Error code", "What it means", "Sign-ins"])
-        for code, count in sorted(codes.items(), key=lambda c: -_int(c[1])):
-            reasons.add([str(code), signins.meaning(code), _int(count)])
+        for code, count in sorted(codes.items(), key=lambda c: -as_count(c[1])):
+            reasons.add([str(code), signins.meaning(code), as_count(count)])
         result.tables.append(reasons)
     worst = None
     if risky:
@@ -256,7 +253,7 @@ def sign_ins_part(p: Person) -> Part | None:
     return result
 
 
-@part(87)
+@part(87, "signin_history", "Sign-in history")
 def sign_in_history_part(p: Person) -> Part | None:
     """Month by month from the activity history's daily sign-in summaries, back as far as they're kept."""
     first = events_store.coverage(p.snap.conn, p.snap.tenant["id"], "signins").detailed_from
@@ -318,7 +315,7 @@ def sign_in_history_part(p: Person) -> Part | None:
     return result
 
 
-@part(86)
+@part(86, "risk", "Identity Protection risk")
 def risk_part(p: Person) -> Part | None:
     """Entra ID Protection's user risk for this account; shown only when it's at risk or was resolved recently."""
     status = identity_protection.status(p.snap)

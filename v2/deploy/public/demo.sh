@@ -16,7 +16,7 @@ make_data() {
 serve() {
     # No access log: visitors are the public, and nothing here needs their addresses.
     OFFICESENTRY_DATA_DIR=$1 gunicorn --preload --workers 2 --threads 4 --bind "${DEMO_BIND:-0.0.0.0:8000}" \
-        --timeout 120 "officesentry.web:create_app()" &
+        --timeout 120 "demo_visitors:app()" &
     portal=$!
 }
 

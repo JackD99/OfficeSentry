@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 import pytest
 import responses
 
-from officesentry import clouds, defender_api, endpoints, ratelimit, store
+from officesentry import clouds, defender_api, endpoints, ratelimit, store, weaknesses
 from officesentry.reports import data_reports, month_changes, rollups
 from tests import weaknessdata as wkd
 from tests.conftest import login, make_user
@@ -282,8 +282,8 @@ def test_report(db, alpha):
         "Unsupported software": 1,
     }
     updates = table(report, UPDATES)
-    assert list(updates) == ["Google Chrome", "Foxit Pdf Reader"]
-    chrome, foxit = updates["Google Chrome"], updates["Foxit Pdf Reader"]
+    assert list(updates) == ["Google Chrome", "Foxit PDF Reader"]
+    chrome, foxit = updates["Google Chrome"], updates["Foxit PDF Reader"]
     assert chrome["What to do"] == "Update Google Chrome to version 143.0.1"
     assert (chrome["Weaknesses"], chrome["Share of all"], chrome["Critical"], chrome["High"], chrome["Devices"]) == (
         5,
@@ -300,7 +300,7 @@ def test_report(db, alpha):
     assert answers["Which updates would help most?"] == "Updating Google Chrome would close 5 of them (83%)."
     assert answers["Is there a known attack for any?"] == "Yes, for 2 of them, in Google Chrome."
     assert answers["Is any software no longer supported?"] == (
-        "Yes: Microsoft Office. Support ends soon for Contoso Scanner."
+        "Yes: old versions of Microsoft Office. Support ends soon for Contoso Scanner."
     )
     assert answers["Is every device covered?"] == "No: nothing is known about 1 of 4 devices."
 
@@ -342,6 +342,69 @@ def test_without_advice_it_names_the_update(db, alpha):
     assert any("Defender's own advice" in n for n in report.notes)
 
 
+def test_software_that_is_part_of_other_programs(db, alpha):
+    """Microsoft has no instruction for these, only "Attention Required: vulnerabilities in Openssl"."""
+    seed_tenant(
+        db,
+        alpha,
+        weaknesses_kw={
+            "software": [
+                wkd.installed("m-ann", "openssl", "openssl", "3.0", weaknesses=1, ends=("EOS Version", -70)),
+                wkd.installed("m-ann", "oracle", "jdk", "8.0", weaknesses=1, ends=("EOS Version", -70)),
+                wkd.installed("m-ann", "oracle", "jdk", "17.0", ends=("EOS Version", -10)),
+                wkd.installed("m-ann", "contoso", "viewer", weaknesses=1, ends=("EOS Software", -70)),
+            ],
+            "weaknesses": [
+                *(wkd.weakness("m-ann", "openssl", "openssl", f"CVE-2026-300{n}") for n in range(3)),
+                wkd.weakness("m-ann", "oracle", "jdk", "CVE-2026-4001"),
+                wkd.weakness("m-ann", "contoso", "viewer", "CVE-2026-5001"),
+                wkd.weakness("m-ann", "nodejs", "nodejs", "CVE-2026-6001", update="Node 24"),
+            ],
+            "advice": [
+                wkd.advice("openssl", "openssl", "Openssl", "Attention Required: vulnerabilities in Openssl"),
+                wkd.advice("oracle", "jdk", "Jdk", "Update Oracle Jdk"),
+                wkd.advice("contoso", "viewer", "Viewer", "Update Contoso Viewer"),
+                wkd.advice("nodejs", "nodejs", "Nodejs", "Nodejs has weaknesses"),
+            ],
+        },
+    )
+    report = _report(db, alpha)
+    updates, ended, answers = (table(report, title) for title in (UPDATES, ENDED, SUMMARY))
+    assert {name: row["What to do"] for name, row in updates.items()} == {
+        "OpenSSL": "It's part of other programs: update or remove the ones that use it",
+        "Contoso Viewer": "Replace it or remove it: no version is supported",
+        "Node.js": "Install Node 24",
+        "Oracle JDK": "Update Oracle JDK",
+    }
+    assert {name: row["What to do"] for name, row in ended.items()} == {
+        name: updates[name]["What to do"] for name in ("OpenSSL", "Contoso Viewer", "Oracle JDK")
+    }
+    assert ended["Oracle JDK"]["Versions"].parts == ("8.0", "17.0")
+    helps = answers["Which updates would help most?"]["Answer"]
+    assert "OpenSSL" not in helps and "Oracle JDK" in helps
+    unsupported = answers["Is any software no longer supported?"]
+    assert unsupported["Answer"] == "Yes: Contoso Viewer, and old versions of OpenSSL and Oracle JDK."
+    assert unsupported["What to do"] == "Replace or update each one."
+
+
+@pytest.mark.parametrize(
+    ("codes", "name"),
+    [
+        (("google", "chrome", "Chrome"), "Google Chrome"),
+        (("nodejs", "nodejs", "Nodejs"), "Node.js"),
+        (("microsoft", ".net_framework"), "Microsoft .NET Framework"),
+        (("videolan", "vlc_media_player"), "VideoLAN VLC Media Player"),
+        (("7-zip", "7-zip"), "7-Zip"),
+        (("notepad++", "notepad++"), "Notepad++"),
+        (("contoso", "visionsql"), "Contoso Visionsql"),
+        (("", "", "Openssl"), "OpenSSL"),
+        (("", ""), "Not named"),
+    ],
+)
+def test_software_has_the_name_people_know(codes, name):
+    assert weaknesses.software_name(*codes) == name
+
+
 def test_nothing_new_isnt_a_change(db, alpha):
     """More weaknesses in software already listed isn't a change; an attack being published is."""
     seed_tenant(db, alpha)
@@ -357,7 +420,7 @@ def test_nothing_new_isnt_a_change(db, alpha):
     )
     seed_tenant(db, alpha, weaknesses_kw={"weaknesses": more})
     changed = month_changes.compare_sections(section(before, UPDATES), section(_report(db, alpha), UPDATES))
-    assert [c.subject for c in changed.changes] == ["Foxit Pdf Reader"]
+    assert [c.subject for c in changed.changes] == ["Foxit PDF Reader"]
 
 
 def test_pages_downloads_and_every_client(client, db, two_tenants):

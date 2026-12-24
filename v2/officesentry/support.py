@@ -76,6 +76,7 @@ PLAIN_SETTINGS = (
     "updates.check",
     "updates.checked_at",
     "updates.check_error",
+    "updates.follow",
     "updates.audited_job",
     "audit_addon",
     "tenant_keys.public",

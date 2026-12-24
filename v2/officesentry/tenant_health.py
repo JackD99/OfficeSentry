@@ -24,8 +24,8 @@ from .exchange import REFUSED
 from .formatting import capability
 from .schedule import nightly_collectors
 from .text import plural
+from .times import ISO
 
-ISO = "%Y-%m-%dT%H:%M:%SZ"
 ALL_PERMISSIONS = len(PERMISSIONS)
 SIGN_IN_PREFIX = "Sign-in failed: "
 STATUS = {  # status -> (label, pill tone)

@@ -13,6 +13,7 @@ from ..licences import last_sign_in, never_signed_in
 from ..mailflow import inbox_rule_risk, is_external, tenant_domains
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
+from ..values import as_text
 from .data_reports import (
     Chart,
     DataReport,
@@ -39,10 +40,6 @@ def _teams_room_licence(part: str | None) -> bool:
 def _no_exchange(snap: TenantSnapshot) -> bool:
     status = snap.objects("mailboxes", "exchange_status")
     return bool(status and not status[0].get("available"))
-
-
-def _text(value) -> str:
-    return value if isinstance(value, str) else ""
 
 
 def _size(value: int | None) -> str:
@@ -84,7 +81,7 @@ def inbox_rules(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         return
     domains = tenant_domains(snap) or set()
     checked = snap.metric("mail.mailboxes_checked")
-    ordered = sorted(rules, key=lambda r: (_text(r.get("mailbox")).lower(), r.get("sequence") or 0))
+    ordered = sorted(rules, key=lambda r: (as_text(r.get("mailbox")).lower(), r.get("sequence") or 0))
     risks = [(r, inbox_rule_risk(r, domains)) for r in ordered]
     flagged = [(r, k) for r, k in risks if k.severity]
     rank = {"high": 0, "medium": 1, "low": 2}
@@ -213,17 +210,17 @@ def _grants(snap: TenantSnapshot, d: _Directory) -> list[tuple[dict | None, str,
     for p in snap.objects("mailboxes", "mailbox_permission") or []:
         box = d.mailbox(p.get("mailboxId")) or d.mailbox(p.get("mailbox"))
         label, user = d.person(p.get("User"))
-        out.append((box, _text(p.get("mailbox")), label, user, "Full access"))
+        out.append((box, as_text(p.get("mailbox")), label, user, "Full access"))
     for p in snap.objects("mailboxes", "send_as") or []:
         box = d.mailbox(p.get("Identity"))
         label, user = d.person(p.get("Trustee"))
         if box is None and "@" not in label:
             continue  # system objects, not mailboxes people use
-        out.append((box, (box or {}).get("PrimarySmtpAddress") or _text(p.get("Identity")), label, user, "Send as"))
+        out.append((box, (box or {}).get("PrimarySmtpAddress") or as_text(p.get("Identity")), label, user, "Send as"))
     for m in snap.objects("mailboxes", "mailbox") or []:
         for who in m.get("GrantSendOnBehalfTo") or []:
             label, user = d.person(who)
-            out.append((m, _text(m.get("PrimarySmtpAddress")), label, user, "Send on behalf"))
+            out.append((m, as_text(m.get("PrimarySmtpAddress")), label, user, "Send on behalf"))
     return out
 
 
@@ -376,7 +373,7 @@ def shared_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) ->
     )
     for m in sorted(
         rows,
-        key=lambda m: (m.get("RecipientTypeDetails") != "SharedMailbox", _text(m.get("PrimarySmtpAddress")).lower()),
+        key=lambda m: (m.get("RecipientTypeDetails") != "SharedMailbox", as_text(m.get("PrimarySmtpAddress")).lower()),
     ):
         user = users.get(m.get("ExternalDirectoryObjectId"))
         enabled = user.get("accountEnabled") if user else None
@@ -387,7 +384,7 @@ def shared_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) ->
         if enabled and not device:
             open_ += 1
         flag = ("high" if last and last >= recent else "medium") if enabled and not device else None
-        who = access.get(_text(m.get("PrimarySmtpAddress")).lower(), {})
+        who = access.get(as_text(m.get("PrimarySmtpAddress")).lower(), {})
         section.add(
             [
                 m.get("PrimarySmtpAddress"),
@@ -602,7 +599,7 @@ def legacy_auth(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
     if cas is not None:
         org_off = (snap.objects("mailboxes", "mail_settings") or [{}])[0].get("SmtpClientAuthenticationDisabled")
         smtp_users = {
-            _text(s.get("user")).lower()
+            as_text(s.get("user")).lower()
             for s in signins or []
             if s.get("client") == "Authenticated SMTP" and s.get("succeeded")
         }
@@ -613,7 +610,7 @@ def legacy_auth(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
             ["Mailbox", "SMTP AUTH", "Used SMTP AUTH recently", "POP", "IMAP"],
             empty="No mailboxes.",
         )
-        for c in sorted(cas, key=lambda c: _text(c.get("PrimarySmtpAddress")).lower()):
+        for c in sorted(cas, key=lambda c: as_text(c.get("PrimarySmtpAddress")).lower()):
             setting = c.get("SmtpClientAuthenticationDisabled")
             if setting is None:
                 smtp_on = org_off is False
@@ -622,7 +619,7 @@ def legacy_auth(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
                 smtp_on = not setting
                 words = "On" if smtp_on else "Off"
             allowed += smtp_on
-            upn = _text((boxes.get(c["_id"]) or {}).get("UserPrincipalName") or c.get("PrimarySmtpAddress")).lower()
+            upn = as_text((boxes.get(c["_id"]) or {}).get("UserPrincipalName") or c.get("PrimarySmtpAddress")).lower()
             protocols.add(
                 [
                     c.get("PrimarySmtpAddress"),
@@ -657,7 +654,7 @@ def legacy_auth(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
                 "Blocked attempts",
                 attempts,
                 "Usually password guessing",
-                rows=Rows(LEGACY_ROWS.table, some=("Failed",)),
+                rows=Rows(LEGACY_ROWS.table, some=("Failed",), by="account"),
             )
         )
     elif status is not None:

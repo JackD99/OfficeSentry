@@ -177,21 +177,28 @@ def dashboard():
     """The Clients page: every client the person looks after, worst first, with the monthly review's figures
     side by side (the review rollup, ``reports/rollups.py``), each client's data health and its monthly
     review. The picker above the table opens any other report the same way (``across.rollup``)."""
-    from ..reports import rollups
-    from ..reports.monthly_review import dashboard_trends, rollup_row
+    from ..reports import precomputed, rollups
+    from ..reports.monthly_review import dashboard_trends, rollup_row, stored_row
 
     if not is_staff():
         from . import client_home
 
         return client_home.render(visible_tenants(g.db, g.user))
-    from .across import narrow, rollup_page
+    from .across import ROWS_WAIT, narrow, rollup_page
     from .home import get_started
 
     tenants = scoped_tenants()
-    rows = [rollup_row(g.db, t, cached=True) for t in tenants]
-    for row in rows:
-        row["health"] = data_health(row["tenant"], _latest_runs(row["tenant"]["id"]))
-    # The tiles add up only the clients whose cells the person may see: findings, and Secure Score (tenant).
+    allowance = precomputed.Allowance(ROWS_WAIT)
+    built = {
+        t["id"]: stored_row(g.db, t) or allowance.build(t, lambda t=t: rollup_row(g.db, t, cached=True))
+        for t in tenants
+    }
+    precomputed.queue_missing(g.db, allowance.late)
+    health = {t["id"]: data_health(t, _latest_runs(t["id"])) for t in tenants}
+    # The tiles add up only the clients whose rows are ready, and whose cells the person may see: findings, and Secure
+    # Score (tenant).
+    rows = [row for row in built.values() if row]
+    secure_tenants = [t for t in tenants if can("reports.security", t["id"])]
     secure = [r for r in rows if can("reports.security", r["tenant"]["id"])]
     scored = [r for r in rows if can("reports.tenant", r["tenant"]["id"])]
     scores = [r["kpis"]["secure_score.pct"].value for r in scored if r["kpis"]["secure_score.pct"].value is not None]
@@ -200,25 +207,24 @@ def dashboard():
         trends.pop("score_trend", None)
         trends |= {k: v for k, v in dashboard_trends(g.db, scored).items() if k == "score_trend"}
     summary = {
-        "up_to_date": sum(r["health"][0] == "ok" for r in rows),
+        "up_to_date": sum(h[0] == "ok" for h in health.values()),
         "urgent": sum(bool(r["counts"]["critical"] or r["counts"]["high"]) for r in secure),
         "severe": sum(r["counts"]["critical"] + r["counts"]["high"] for r in secure),
+        "severe_clients": len(secure),  # the clients that figure adds up, for the line under it
+        "findings_closed": len(secure_tenants) < len(tenants),
         "avg_score": sum(scores) / len(scores) if scores else None,
         "scored": len(scores),
-        "data_issues": sum(r["health"][0] in ("bad", "warn") for r in rows),
+        "data_issues": sum(h[0] in ("bad", "warn") for h in health.values()),
         **trends,
     }
-    review = narrow(
-        rollups.review_rollup(g.db, tenants, datetime.now(UTC), cached=True, built={r["tenant"]["id"]: r for r in rows})
-    )
-    secure_tenants = [t for t in tenants if can("reports.security", t["id"])]
+    review = narrow(rollups.review_rollup(g.db, tenants, datetime.now(UTC), cached=True, built=built))
     # Clients whose findings are closed to this person come last, by name: their place says nothing about them.
     sees = {t["id"] for t in secure_tenants}
     review.rows.sort(key=lambda r: (bool(r.note), r.tenant["id"] not in sees, -r.attention, r.tenant["name"].lower()))
     return rollup_page(
         review,
         summary=summary,
-        health={r["tenant"]["id"]: r["health"] for r in rows},
+        health=health,
         sparks={r["tenant"]["id"]: r["kpis"] for r in rows},
         get_started=get_started(),
         # The grade column (grades.py): only clients whose findings the person sees, as last stored.

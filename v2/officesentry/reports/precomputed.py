@@ -35,9 +35,9 @@ A stored row is used only while its fingerprint matches what the row would be bu
 * ``rollup:files-and-mailboxes``: the last read by day that found something new.
 
 When it doesn't match, the page builds that tenant's row as before and stores it, so nobody ever
-sees a figure built from older data than the live page would use. What changed stops building after a
-few seconds, says which clients are still being worked out and leaves them to the worker
-(``queue_missing``). New and fixed findings and the key figures on What changed are always read live:
+sees a figure built from older data than the live page would use. What changed and the Clients page stop building
+after a few seconds, say which clients are still being worked out and leave them to the worker
+(``Allowance``, ``queue_missing``). New and fixed findings and the key figures on What changed are always read live:
 they're cheap, and they move as findings sync.
 The daily retention pass can remove a period's starting data, so after it removes anything every
 row is built again.
@@ -53,11 +53,13 @@ import json
 import logging
 import sqlite3
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
+from time import monotonic
 
 from .. import laptops, licences, phone_numbers, tasks
 from ..codeversion import code_version as _code_version
-from ..db import utcnow
+from ..db import is_locked, try_write, utcnow
 
 log = logging.getLogger(__name__)
 
@@ -121,6 +123,27 @@ def stored_rows(conn, kind: str, tenants, now: datetime | None, rebuild: bool = 
     return Rows(conn, kind, tenants, now or datetime.now(UTC), rebuild) if now is None else None
 
 
+class Allowance:
+    """How long one page may spend building rows the worker hasn't yet, in seconds. After an update every client's is
+    out of date, and building hundreds takes far longer than anyone waits. Only the building counts, so each visit
+    gets some further even where reading the stored rows takes a while."""
+
+    def __init__(self, seconds: float):
+        self.left = seconds
+        self.late: list[int] = []  # the clients it didn't get to: the caller queues them for the worker
+
+    def build(self, tenant, make: Callable[[], dict]) -> dict | None:
+        """What ``make`` builds for ``tenant``, or None when the time has gone."""
+        if self.left <= 0:
+            self.late.append(tenant["id"])
+            return None
+        started = monotonic()
+        try:
+            return make()
+        finally:
+            self.left -= monotonic() - started
+
+
 class Rows:
     """One kind's stored rows for a list of tenants, read in one query.
 
@@ -131,6 +154,7 @@ class Rows:
 
     def __init__(self, conn, kind: str, tenants, now: datetime, rebuild: bool = False):
         self.conn, self.kind, self.now = conn, kind, now
+        self.busy = False  # a write waited its turn and didn't get it
         prices = licences.price_fingerprint(conn)
         apps = conn.execute("SELECT GROUP_CONCAT(client_id) FROM app_connections").fetchone()[0]
         # What reports read from the settings: the currency, Office Sentry's own test app, the laptop price and age, and
@@ -168,15 +192,21 @@ class Rows:
         return json.loads(hit[1]) if hit and hit[0] == fingerprint else None
 
     def save(self, tenant, fingerprint: str, data) -> None:
-        """Store a row just built. A busy database only costs the next page view a rebuild."""
+        """Store a row just built. A busy database only costs the next page view a rebuild, and while it's
+        ``busy`` a row hardly waits for it: a page may have hundreds to store."""
+        sql = (
+            "INSERT INTO summary_cache (tenant_id, kind, fingerprint, data, built_at) VALUES (?, ?, ?, ?, ?)"
+            " ON CONFLICT(tenant_id, kind) DO UPDATE SET fingerprint = excluded.fingerprint,"
+            " data = excluded.data, built_at = excluded.built_at"
+        )
+        args = (tenant["id"], self.kind, fingerprint, json.dumps(data), utcnow())
         try:
-            self.conn.execute(
-                "INSERT INTO summary_cache (tenant_id, kind, fingerprint, data, built_at) VALUES (?, ?, ?, ?, ?)"
-                " ON CONFLICT(tenant_id, kind) DO UPDATE SET fingerprint = excluded.fingerprint,"
-                " data = excluded.data, built_at = excluded.built_at",
-                (tenant["id"], self.kind, fingerprint, json.dumps(data), utcnow()),
-            )
-        except sqlite3.OperationalError:
+            if self.busy:
+                try_write(self.conn, sql, args)
+            else:
+                self.conn.execute(sql, args)
+        except sqlite3.OperationalError as exc:
+            self.busy = is_locked(exc)
             log.warning("Couldn't store the %s row for tenant %s", self.kind, tenant["id"], exc_info=True)
 
 
@@ -189,7 +219,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     several times as long as all the others together."""
     from .. import grades, month_end, projects, search_index, upcoming
     from ..snapshot import TenantSnapshot
-    from . import data_reports, month_changes, rollups  # they import this module
+    from . import data_reports, month_changes, monthly_review, rollups  # they import this module
     from .registry import DECLARED
 
     # One read of each collector's data as it stands, and each report built from it once: the three periods of
@@ -222,6 +252,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
         month_changes.across(conn, [tenant], days, rebuild=rebuild, current=current)
     rollups.check_matrix(conn, [tenant], rebuild=rebuild)
     rollups.evidence_rollup(conn, [tenant], rebuild=rebuild)
+    monthly_review.rollup_row(conn, tenant, cached=True)  # which stores the queue's facts too, when it builds one
     month_end.review_facts(conn, [tenant], rebuild=rebuild)
     projects.pipeline(conn, [tenant], rebuild=rebuild)
     grades.rows(conn, [tenant], rebuild=rebuild)

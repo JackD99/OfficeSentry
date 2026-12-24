@@ -12,6 +12,7 @@ import pytest
 from officesentry import store
 from officesentry.collectors import email_threats as collector
 from officesentry.reports import data_reports, month_changes, rollups, views
+from officesentry.snapshot import TenantSnapshot
 from tests import emailthreatsdata as etd
 from tests import graphdata as gd
 from tests import mailprotectiondata as mpd
@@ -148,6 +149,37 @@ def test_a_preset_covering_everyone_makes_weaker_policies_a_side_note(db, two_te
     table = views.table_view(report, report.sections.index(section), view, "/r")
     assert tile.value == len(table.rows) == 1
     assert _tones(report)["Settings below Standard"] is None
+
+
+def test_what_no_preset_sets_is_said_apart(db, two_tenants):
+    """DKIM and Outlook's external tag are compared too, but no preset turns them on. Microsoft signs mail from
+    onmicrosoft.com addresses itself, so DKIM being off there isn't a gap."""
+    alpha, _ = two_tenants
+    preset = [{"Name": "Standard Preset Security Policy", "State": "Enabled", "Priority": 0}]
+    gaps = [
+        etd.gap("Dkim Signing Config", "x.onmicrosoft.com", "DKIMSetup", "False", "True", "Domain", "Set up DKIM"),
+        etd.gap("Dkim Signing Config", "x.com", "DKIMSetup", "False", "True", "Domain", "Set up DKIM"),
+        etd.gap("Outlook", "Tag", "EnableOutlookExternalTags", "False", "True", "user", "External tag in Outlook"),
+    ]
+    _seed(
+        db,
+        alpha,
+        EOPProtectionPolicyRule=preset,
+        ATPProtectionPolicyRule=preset,
+        ConfigAnalyzerPolicyRecommendation=etd.settings(gaps, gaps),
+    )
+    report = _report(db, alpha)
+    rows = _table(report, "Weaker than Microsoft recommends")
+    assert [(r["Setting"], r["Policy"], r["Kind"], r["Applies to"]) for r in rows] == [
+        ("Set up DKIM", "x.com", "DKIM", "This domain"),
+        ("External tag in Outlook", "Tag", "Outlook", "Everyone"),
+    ]
+    assert rows[0]["Microsoft's name"] == "DKIMSetup"
+    section = _section(report, "Weaker than Microsoft recommends")
+    assert section.flags == ["low", "low"] and "doesn't set DKIM or Outlook's external tag" in section.intro
+    tile = next(t for t in report.tiles if t.label == "Settings below Standard")
+    assert (tile.value, tile.foot, tile.tone) == (2, "Not part of a preset", "warn")
+    assert TenantSnapshot(db, store.get_tenant(db, alpha)).metric("email_threats.below_standard") == 2
 
 
 def test_what_is_allowed_past_the_filter(db, two_tenants):
@@ -348,6 +380,16 @@ def test_clicks_that_are_not_recorded_are_pointed_out(db, two_tenants):
     report = _report(db, alpha)
     assert any("doesn't record clicks for the people covered by Built-In Protection Policy" in n for n in report.notes)
     assert _tones(report)["Blocked links possibly opened"] is None  # nought, but nobody can say it's good news
+
+    preset = [{"Name": "Standard Preset Security Policy", "State": "Enabled", "Priority": 0}]
+    _seed(
+        db,
+        alpha,
+        SafeLinksPolicy=[policy],
+        SafeLinksDetailReport=etd.clicks([]),
+        ATPProtectionPolicyRule=preset,
+    )
+    assert not any("doesn't record clicks" in n for n in _report(db, alpha).notes)  # nobody is on that policy
 
 
 def test_unavailable_when_nothing_could_be_read(db, two_tenants):

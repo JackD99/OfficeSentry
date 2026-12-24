@@ -30,6 +30,7 @@ from ..text import plural
 from . import public_demo
 from .access import needs
 from .confirm import confirm_first, confirmed_lately
+from .current import app_config
 
 bp = Blueprint("backups", __name__, url_prefix="/admin")
 
@@ -40,10 +41,6 @@ STATES = {
     backup_copies.CHANGED: ("bad", "Changed since it was made"),
     backup_copies.MISSING: ("bad", "Gone from the server"),
 }
-
-
-def _cfg():
-    return current_app.extensions["officesentry.config"]
 
 
 def _waiting() -> bool:
@@ -127,7 +124,7 @@ def _found(cfg, now: datetime) -> dict:
 @needs("system.manage")
 def index():
     now = datetime.now(UTC)
-    found = public_demo.backups(now) if g.public_demo else _found(_cfg(), now)
+    found = public_demo.backups(now) if g.public_demo else _found(app_config(), now)
     told, jobs, storage, expr, keep = (found[k] for k in ("told", "jobs", "storage", "expr", "keep"))
     times, first = _chosen(expr)
     cloud = _cloud(told, storage)
@@ -200,7 +197,7 @@ def save():
         abort(404)
     expr = _expression(request.form.get("times", type=int), request.form.get("first", ""))
     keep = request.form.get("keep", type=int)
-    old_expr, old_keep = backup_copies.cron(g.db, _cfg()), backup_copies.keep(g.db, _cfg())
+    old_expr, old_keep = backup_copies.cron(g.db, app_config()), backup_copies.keep(g.db, app_config())
     if keep != old_keep and keep not in backup_copies.KEEP_CHOICES:
         keep = None
     if expr is None or keep is None:
@@ -472,7 +469,7 @@ def stop_from_alert(code: str):
     mail filters open links too."""
     cloud = _cloud(backup_copies.published(g.db) or {})
     good = cloud and cloud_backups.waits_until(cloud, datetime.now(UTC)) is not None
-    right = cloud_backups.stop_code(_cfg(), cloud) if good else ""
+    right = cloud_backups.stop_code(app_config(), cloud) if good else ""
     # Compared as bytes: a code can hold anything, and compare_digest refuses text that isn't plain letters.
     if g.public_demo or not good or not hmac.compare_digest(code.encode("utf-8", "replace"), right.encode()):
         return render_template("backup_stop.html", state="over"), 404

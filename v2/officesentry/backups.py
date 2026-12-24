@@ -28,6 +28,7 @@ from pathlib import Path
 
 from . import plainfile, tenant_keys
 from .db import connect, latest_version
+from .times import ISO
 
 try:
     import fcntl
@@ -457,7 +458,7 @@ def record_status(
     secrets) is stored as given; without it a successful ``file`` is described by name and size. ``off``
     records that the job isn't set up, so it skipped. Never raises: a backup's outcome matters more than its
     record."""
-    stamp = (now or datetime.now(UTC)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    stamp = (now or datetime.now(UTC)).strftime(ISO)
     path = Path(data_dir) / STATUS_FILE
     try:
         status = _raw_status(data_dir)
@@ -745,7 +746,7 @@ def _end_team_connections(db_path: Path) -> int:
     try:
         if "purpose" not in {r[1] for r in conn.execute("PRAGMA table_info(api_tokens)")}:
             return 0  # from before there were any
-        now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        now = datetime.now(UTC).strftime(ISO)
         ended = conn.execute(
             "UPDATE api_tokens SET revoked_at = ?, revoked_by = 'restore'"
             " WHERE purpose = 'team' AND revoked_at IS NULL",

@@ -133,5 +133,28 @@ def vacuum(conn, db_file) -> None:
         conn.execute("PRAGMA temp_store_directory = ''")
 
 
+FILLER = "erase_filler"  # there only while ``clear_free_pages`` runs, or until it's run again after a stop
+FILLER_PAGES = 1000  # written at a time, so nobody waits long for the write lock
+
+
+def clear_free_pages(conn) -> None:
+    """Overwrite the file's free pages with zeros where they are: what VACUUM does for deleted data, without room for
+    a copy. ``secure_delete = FAST`` leaves the contents of pages that a delete frees as a whole. So a table takes up
+    every free page, and is deleted again with ``secure_delete = ON``, both a few pages at a time: neither the write
+    lock nor the write-ahead log is held up by a large file."""
+    room = conn.execute("PRAGMA page_size").fetchone()[0] - 100  # what a page holds of a long value, or less
+    before = conn.execute("PRAGMA secure_delete").fetchone()[0]
+    conn.execute("PRAGMA secure_delete = ON")
+    try:
+        conn.execute(f"CREATE TABLE IF NOT EXISTS {FILLER} (id INTEGER PRIMARY KEY, zeros BLOB)")
+        while free := conn.execute("PRAGMA freelist_count").fetchone()[0]:
+            conn.execute(f"INSERT INTO {FILLER} (zeros) VALUES (zeroblob(?))", (min(free, FILLER_PAGES) * room,))
+        while conn.execute(f"DELETE FROM {FILLER} WHERE id = (SELECT MAX(id) FROM {FILLER})").rowcount:
+            pass
+        conn.execute(f"DROP TABLE {FILLER}")
+    finally:
+        conn.execute(f"PRAGMA secure_delete = {('OFF', 'ON', 'FAST')[int(before)]}")
+
+
 def _quote(text: str) -> str:
     return "'" + text.replace("'", "''") + "'"

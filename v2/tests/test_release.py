@@ -2,13 +2,14 @@
 
 import importlib.util
 import re
+import subprocess
 import tomllib
 from contextlib import closing
 from pathlib import Path
 
 import pytest
 
-from officesentry import __version__, backups
+from officesentry import __version__, backups, release_lines
 from officesentry import db as db_module
 from officesentry.db import connect, migrate, stored_app_version
 
@@ -17,11 +18,15 @@ from .conftest import login, make_user
 V2 = Path(__file__).resolve().parent.parent
 
 
-def _release_notes():
-    spec = importlib.util.spec_from_file_location("release_notes", V2 / "scripts" / "release_notes.py")
+def _script(name):
+    spec = importlib.util.spec_from_file_location(name, V2 / "scripts" / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def _release_notes():
+    return _script("release_notes")
 
 
 def _pins(name):
@@ -185,19 +190,108 @@ def test_the_changelog_has_a_section_for_the_code_version():
     assert notes.section(notes.CHANGELOG.read_text(encoding="utf-8"), release, prerelease=True)
 
 
+def _image(vid, when, *tags):
+    return {
+        "id": vid,
+        "name": f"sha256:{vid}",
+        "created_at": f"2026-{when}Z",
+        "metadata": {"container": {"tags": list(tags)}},
+    }
+
+
+def test_the_images_people_stay_on_are_kept():
+    """The long-term version's newest come out beside later versions, and 2.x's last is what 3.0 updates from."""
+    prune = _script("prune_images")
+    out = ["2.11.0", "2.12.0", "3.0.0", "3.0.1", "3.1.0", "3.0.2", "3.2.0", "3.0.3", "3.3.0", "3.4.0", "3.5.0"]
+    images = [_image(n, f"{n:02}-10T10:00:00", v) for n, v in enumerate(out, start=1)]
+    kept = prune.kept(list(reversed(images)), keep=3)
+    assert {out[v["id"] - 1] for v in kept} == {"2.12.0", "3.0.1", "3.0.2", "3.0.3", "3.3.0", "3.4.0", "3.5.0"}
+    assert [v["id"] for v in prune.to_delete(images, keep=3)] == [1]
+
+
+# -- Which branch a release comes from (scripts/release_line.py) -------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("tag", "branches"),
+    [
+        ("v2.12.1", ["main"]),
+        ("v3.0.0", ["main"]),
+        ("v3.0.0-rc.1", ["main"]),
+        ("v3.0.1", ["main", "maintenance-3.0"]),
+        ("v3.0.1-rc.1", ["main", "maintenance-3.0"]),
+        ("v3.1.1", ["main"]),
+    ],
+)
+def test_only_a_fix_to_a_long_term_version_has_another_branch(tag, branches):
+    assert _script("release_line").branches(tag) == branches
+
+
+@pytest.mark.parametrize("tag", ["3.0.1", "v3.0", "v3.0.1-nightly", "v3.0.1;id", "main"])
+def test_an_odd_tag_has_no_branch(tag):
+    script = _script("release_line")
+    with pytest.raises(script.NotAllowed, match="isn't a release tag"):
+        script.branches(tag)
+
+
+@pytest.mark.parametrize(
+    ("tag", "taken"),
+    [
+        ("v3.2.0", {"latest", "major", "minor"}),
+        ("v3.0.2", {"minor"}),  # 3 and latest stay on 3.1.0
+        ("v2.12.1", {"major", "minor"}),  # 2 moves on, latest doesn't go back to 2.x
+        ("v2.11.1", {"minor"}),
+        ("v3.2.0-rc.1", set()),
+    ],
+)
+def test_an_older_lines_fix_doesnt_take_the_names_people_pull(tag, taken):
+    out = ["v2.11.0", "v2.12.0", "v3.0.0", "v3.0.1", "v3.1.0", "v3.3.0-rc.1", "other"]
+    assert {k for k, v in _script("release_line").names(tag, out).items() if v} == taken
+
+
+def _git(repo, *args):
+    who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    subprocess.run(["git", *who, *args], cwd=repo, check=True, capture_output=True)  # noqa: S603, S607
+
+
+def _commit(repo, path, text):
+    file = repo / path
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(text, encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-m", path)
+
+
+def test_a_maintenance_release_is_only_a_fix(tmp_path, monkeypatch):
+    script = _script("release_line")
+    monkeypatch.setattr(script, "V2", tmp_path / "v2")
+    _git(tmp_path, "init", "-b", "main")
+    _commit(tmp_path, f"{script.MIGRATIONS}/0090_a.sql", "SELECT 1;")
+    _git(tmp_path, "branch", "older")
+    _commit(tmp_path, "v2/app.py", "one")
+    _git(tmp_path, "tag", "v3.0.0")
+    _git(tmp_path, "checkout", "-b", "maintenance-3.0")
+    _commit(tmp_path, "v2/app.py", "one, fixed")
+    assert "changes no migration" in script.check("v3.0.1")
+    with pytest.raises(script.NotAllowed, match=r"3\.1\.0 isn't a fix"):
+        script.check("v3.1.0")
+    _commit(tmp_path, f"{script.MIGRATIONS}/0091_b.sql", "SELECT 2;")
+    with pytest.raises(script.NotAllowed, match=r"can't change database migrations.*0091_b\.sql"):
+        script.check("v3.0.1")
+    _git(tmp_path, "checkout", "older")
+    with pytest.raises(script.NotAllowed, match=r"doesn't build on v3\.0\.0"):
+        script.check("v3.0.1")
+
+
+def test_the_workflows_know_the_maintenance_branches():
+    """The branch name is written in v2.yml, whose run on it a release needs, and worked out everywhere else."""
+    ci = (V2.parent / ".github" / "workflows" / "v2.yml").read_text(encoding="utf-8")
+    assert "branches: [main, 'maintenance-*']" in ci
+    assert release_lines.maintenance_branch(release_lines.Version(3, 0, 1)).startswith("maintenance-")
+
+
 def test_old_images_are_pruned_with_their_parts():
-    spec = importlib.util.spec_from_file_location("prune_images", V2 / "scripts" / "prune_images.py")
-    prune = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(prune)
-
-    def version(vid, when, *tags):
-        return {
-            "id": vid,
-            "name": f"sha256:{vid}",
-            "created_at": f"2026-{when}Z",
-            "metadata": {"container": {"tags": list(tags)}},
-        }
-
+    prune, version = _script("prune_images"), _image
     versions = [
         version(1, "10-01T10:00:00", "2.0.0-rc.1"),
         version(2, "10-01T09:58:00"),  # its platform image

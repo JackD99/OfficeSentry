@@ -22,6 +22,8 @@ from ..findings import (
     IS_FIXED,
     OPEN_FROM,
     OPENED,
+    acceptances,
+    accepted_at,
     finding_key,
     judged_at,
     lifecycle_map,
@@ -513,35 +515,51 @@ def rollup_row(conn, tenant, now: datetime | None = None, cached: bool = False) 
     always worked out now.
     """
     if not cached:
-        return _rollup_row(conn, tenant, now)
-    fingerprint = _fingerprint(conn, tenant, datetime.now(UTC))
+        return _row_of(build(conn, tenant, now))
+    return stored_row(conn, tenant) or _row_of(build_and_keep(conn, tenant, datetime.now(UTC)))
+
+
+def stored_row(conn, tenant) -> dict | None:
+    """The tenant's stored ``rollup_row``, or None when what it was built from has changed."""
+    now = datetime.now(UTC)
     hit = conn.execute("SELECT fingerprint, data FROM rollup_cache WHERE tenant_id = ?", (tenant["id"],)).fetchone()
-    if hit and hit["fingerprint"] == fingerprint:
-        data = json.loads(hit["data"])
-    else:
-        row = _rollup_row(conn, tenant)
-        data = {k: v for k, v in row.items() if k not in ("tenant", "stale_data")}
-        data["kpis"] = [asdict(k) for k in row["kpis"].values()]
-        # The row is what the page needs; storing it can wait for the next view if the database is busy.
-        try_write(
-            conn,
-            "INSERT INTO rollup_cache (tenant_id, fingerprint, data, built_at) VALUES (?, ?, ?, ?)"
-            " ON CONFLICT(tenant_id) DO UPDATE SET fingerprint = excluded.fingerprint,"
-            " data = excluded.data, built_at = excluded.built_at",
-            (tenant["id"], fingerprint, json.dumps(data), utcnow()),
-        )
-        return row
+    if hit is None or hit["fingerprint"] != _fingerprint(conn, tenant, now):
+        return None
+    data = json.loads(hit["data"])
     kpis = [Kpi(**k) for k in data.pop("kpis")]
     return {
         **data,
         "tenant": dict(tenant),
         "kpis": {k.key: k for k in kpis},
-        "stale_data": _stale(conn, tenant["id"], datetime.now(UTC)),
+        "stale_data": _stale(conn, tenant["id"], now),
     }
 
 
-def _rollup_row(conn, tenant, now: datetime | None = None) -> dict:
+def build_and_keep(conn, tenant, now: datetime) -> Report:
+    """The review as it stands ``now``, with what the pages over every client keep of it stored: its rollup row,
+    and the month-end queue's facts. A page that needs one usually needs the other next, and the review is the
+    slow part of both."""
+    from .. import month_end  # it imports this module
+
+    fingerprint = _fingerprint(conn, tenant, now)  # both before the build, so a run that finishes meanwhile counts
+    keep_facts = month_end.facts_keeper(conn, tenant, now)
     report = build(conn, tenant, now)
+    row = _row_of(report)
+    data = {k: v for k, v in row.items() if k not in ("tenant", "stale_data")}
+    data["kpis"] = [asdict(k) for k in row["kpis"].values()]
+    # The row is what the page needs; storing it can wait for the next view if the database is busy.
+    try_write(
+        conn,
+        "INSERT INTO rollup_cache (tenant_id, fingerprint, data, built_at) VALUES (?, ?, ?, ?)"
+        " ON CONFLICT(tenant_id) DO UPDATE SET fingerprint = excluded.fingerprint,"
+        " data = excluded.data, built_at = excluded.built_at",
+        (tenant["id"], fingerprint, json.dumps(data), utcnow()),
+    )
+    keep_facts(report)
+    return report
+
+
+def _row_of(report: Report) -> dict:
     return {
         "tenant": report.tenant,
         "kpis": {k.key: k for k in report.kpis},
@@ -663,10 +681,12 @@ def dashboard_trends(conn, rows: list[dict], now: datetime | None = None) -> dic
     marks = ",".join("?" * len(ids))
     first = conn.execute(f"SELECT MIN(finished_at) FROM runs WHERE tenant_id IN ({marks})", ids).fetchone()[0]
     found = conn.execute(
-        f"SELECT {OPEN_FROM}, resolved_at, accepted_at, accepted_until FROM findings WHERE tenant_id IN ({marks})"
+        f"SELECT id, {OPEN_FROM}, resolved_at FROM findings WHERE tenant_id IN ({marks})"
         f" AND severity IN ('critical', 'high') AND (resolved_at IS NULL OR resolved_at >= ?) AND {IS_FIXED}",
         (*ids, weeks[0].strftime(ISO)),
     ).fetchall()
+
+    spans = acceptances(conn, ids)
 
     def open_at(at: str) -> int:
         return sum(
@@ -674,11 +694,7 @@ def dashboard_trends(conn, rows: list[dict], now: datetime | None = None) -> dic
             for f in found
             if f["first_seen"] <= at
             and (f["resolved_at"] is None or f["resolved_at"] > at)
-            and not (
-                f["accepted_at"]
-                and f["accepted_at"] <= at
-                and (f["accepted_until"] is None or f["accepted_until"] > at)
-            )
+            and not accepted_at(spans.get(f["id"], ()), at)
         )
 
     shown = [w for w in weeks[:-1] if first and w.strftime(ISO) >= first]

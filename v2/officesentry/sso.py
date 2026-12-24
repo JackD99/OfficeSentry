@@ -71,6 +71,7 @@ from . import clouds, store
 from . import permissions as p
 from .certs import GeneratedCert, generate_certificate, key_credential
 from .db import utcnow
+from .times import ISO
 
 DEFAULT_NAME = "Office Sentry sign-in"
 CALLBACK_PATH = "/login/microsoft/callback"
@@ -1117,7 +1118,7 @@ def store_app(conn, vault, created: CreatedApp, cert: GeneratedCert, name: str, 
             "sso_cert_pem": cert.cert_pem,
             "sso_key_enc": vault.encrypt(cert.key_pem),
             "sso_thumbprint": cert.thumbprint,
-            "sso_cert_not_after": cert.not_after.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "sso_cert_not_after": cert.not_after.strftime(ISO),
             "sso_next_cert_pem": "",
             "sso_next_key_enc": "",
             "sso_next_thumbprint": "",
@@ -1160,7 +1161,7 @@ def new_certificate(conn, vault, replace: bool = False) -> GeneratedCert:
             f"{prefix}cert_pem": cert.cert_pem,
             f"{prefix}key_enc": vault.encrypt(cert.key_pem),
             f"{prefix}thumbprint": cert.thumbprint,
-            f"{prefix}{'not_after' if replace else 'cert_not_after'}": cert.not_after.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            f"{prefix}{'not_after' if replace else 'cert_not_after'}": cert.not_after.strftime(ISO),
             **({} if replace else {"sso_cert_warned": ""}),
         },
     )

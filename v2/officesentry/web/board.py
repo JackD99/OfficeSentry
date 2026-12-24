@@ -32,7 +32,6 @@ def index():
     built = board.build(
         g.db,
         scoped_tenants(),
-        now,
         shows=lambda kind, tenant_id: can(LINE_NEEDS[kind], tenant_id),
         scores=lambda tenant_id: can("reports.tenant", tenant_id),
         since=lambda when: "oldest since " + stamp(when, now, zone)[0],

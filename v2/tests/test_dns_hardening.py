@@ -1,10 +1,10 @@
 """Email domain hardening: SPF and DMARC edge cases, MTA-STS, TLS-RPT and snapshots stored before them."""
 
-import itertools
 import json
 import re
 import socket
-from unittest.mock import MagicMock, patch
+import time
+from unittest.mock import patch
 
 import pytest
 import requests
@@ -392,13 +392,14 @@ def test_fetch_failures_raise_fetch_error_only(kwargs, error):
         assert len(rsps.calls) == 1  # redirects are never followed, to the same host or another
 
 
-def test_fetch_gives_up_on_a_slow_server():
-    clock = MagicMock()
-    clock.monotonic.side_effect = itertools.count(0, 4)  # each chunk arrives four seconds after the last
-    with responses.RequestsMock() as rsps, patch("officesentry.dnscheck.time", clock):
-        rsps.get(POLICY_URL, body=POLICY + "#" * 30000)
-        with pytest.raises(dnscheck.FetchError, match="took longer than 5 seconds"):
+def test_fetch_gives_up_on_a_slow_server(monkeypatch):
+    """The whole of it is timed, whatever part is slow (``test_outbound.py`` has real servers)."""
+    monkeypatch.setattr(dnscheck, "MTA_STS_TIMEOUT", 0.2)
+    with responses.RequestsMock() as rsps:
+        rsps.add_callback(responses.GET, POLICY_URL, lambda request: time.sleep(1) or (200, {}, POLICY))
+        with pytest.raises(dnscheck.FetchError, match="took longer than 0.2 seconds"):
             dnscheck.fetch_mta_sts("a.com")
+        time.sleep(1)  # let the request that was given up on end before the mock goes
 
 
 @responses.activate

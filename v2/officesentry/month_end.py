@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
@@ -454,8 +455,18 @@ def _review_facts(conn, tenant, now: datetime, stored: Rows | None) -> ReviewFac
             tuple(data.get("missing", ())),
             tuple(data.get("incomplete", ())),
         )
-    facts = facts_of(monthly_review.build(conn, tenant, now))
-    if stored:
+    build = monthly_review.build_and_keep if stored else monthly_review.build
+    return facts_of(build(conn, tenant, now))
+
+
+def facts_keeper(conn, tenant, now: datetime) -> Callable[[monthly_review.Report], None]:
+    """What stores a client's facts from its monthly review, as good as what's collected by this call."""
+    stored = Rows(conn, "review", [tenant], now, rebuild=True)
+    stored.busy = True  # an extra beside the row the caller stores, so not worth a wait
+    fingerprint = stored.fingerprint(tenant)
+
+    def keep(report: monthly_review.Report) -> None:
+        facts = facts_of(report)
         verdict = facts.verdict
         stored.save(
             tenant,
@@ -468,7 +479,8 @@ def _review_facts(conn, tenant, now: datetime, stored: Rows | None) -> ReviewFac
                 "incomplete": list(facts.incomplete),
             },
         )
-    return facts
+
+    return keep
 
 
 def facts_of(report) -> ReviewFacts:

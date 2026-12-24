@@ -24,7 +24,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from . import issued, secret_tokens
-from .db import audit, transaction, try_write
+from .db import audit, iso, transaction, try_write
+from .times import parse_iso
 
 KIND = "link"  # secret_tokens kind: os_link_...
 SETTING = "share_links.enabled"
@@ -40,7 +41,6 @@ REFUSAL_WINDOW = timedelta(minutes=15)
 REFUSALS_ALLOWED = 20
 USE_WINDOW = timedelta(hours=1)  # one activity log row per link, address and hour
 
-ISO = "%Y-%m-%dT%H:%M:%SZ"
 # Everything but the page, which only the link itself needs.
 COLUMNS = (
     "id, tenant_id, scheme, title, name, hint, created_by_id, created_by, created_at, expires_at, opens,"
@@ -50,14 +50,6 @@ COLUMNS = (
 
 class ShareError(ValueError):
     """Why a link couldn't be made, in words for the page."""
-
-
-def _iso(dt: datetime) -> str:
-    return dt.strftime(ISO)
-
-
-def _parse(value: str) -> datetime:
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
 # -- The switch ---------------------------------------------------------------------------------------------
@@ -106,7 +98,7 @@ class Link:
         """The link's state now: active, expired or revoked."""
         if self.revoked_at is not None:
             return "revoked"
-        if _parse(self.expires_at) <= (now or datetime.now(UTC)):
+        if parse_iso(self.expires_at) <= (now or datetime.now(UTC)):
             return "expired"
         return "active"
 
@@ -152,7 +144,7 @@ def check(conn, tenant_id: int, name: str | None, days: int | None, now: datetim
     active = sum(link.state(now) == "active" for link in for_tenant(conn, tenant_id))
     if active >= MAX_ACTIVE:
         raise ShareError(f"This client has {MAX_ACTIVE} links already. Revoke one that's no longer needed first.")
-    return name, _iso(now + timedelta(days=days))
+    return name, iso(now + timedelta(days=days))
 
 
 def create(
@@ -171,7 +163,7 @@ def create(
     name and end ``check`` accepted. Returns the link with its secret, which is never stored and can't be shown
     again."""
     now = now or datetime.now(UTC)
-    if _parse(expires_at) > now + timedelta(days=MAX_DAYS):
+    if parse_iso(expires_at) > now + timedelta(days=MAX_DAYS):
         raise ShareError(f"A link works for {MAX_DAYS} days at most.")
     secret = secret_tokens.issue(KIND)
     with transaction(conn):
@@ -183,7 +175,7 @@ def create(
             trigger=TRIGGER,
             user=user["username"],
             to=(name,),
-            now=_iso(now),
+            now=iso(now),
         )
         link_id = conn.execute(
             "INSERT INTO share_links (tenant_id, scheme, title, name, token_hash, hint, page, created_by_id,"
@@ -198,7 +190,7 @@ def create(
                 page,
                 user["id"],
                 user["username"],
-                _iso(now),
+                iso(now),
                 expires_at,
             ),
         ).lastrowid
@@ -218,7 +210,7 @@ def revoke(conn, tenant_id: int, link_id: int, actor: str, now: datetime | None 
         return None
     conn.execute(
         "UPDATE share_links SET revoked_at = ?, revoked_by = ? WHERE id = ? AND revoked_at IS NULL",
-        (_iso(now or datetime.now(UTC)), actor, link_id),
+        (iso(now or datetime.now(UTC)), actor, link_id),
     )
     audit(conn, actor, "share_link_revoked", tenant_id, f"link #{link_id} to {link.scheme} for {link.name}")
     return get(conn, tenant_id, link_id)
@@ -227,7 +219,7 @@ def revoke(conn, tenant_id: int, link_id: int, actor: str, now: datetime | None 
 def revoke_every(conn, actor: str, *, made_by: int | None = None, tenant_id: int | None = None) -> int:
     """Stop every working link at once, or only one person's or one client's: when an account, a client or the server
     may have been broken into. Returns how many."""
-    where, values = "revoked_at IS NULL AND expires_at > ?", [_iso(datetime.now(UTC))]
+    where, values = "revoked_at IS NULL AND expires_at > ?", [iso(datetime.now(UTC))]
     for column, value in (("created_by_id", made_by), ("tenant_id", tenant_id)):
         if value is not None:
             where, values = f"{where} AND {column} = ?", [*values, value]
@@ -272,13 +264,13 @@ def count_open(conn, link: Link, address: str, what: str, now: datetime | None =
     try_write(
         conn,
         "UPDATE share_links SET opens = opens + 1, last_opened_at = ?, last_address = ? WHERE id = ?",
-        (_iso(now), address, link.id),
+        (iso(now), address, link.id),
     )
     tag = f" of link #{link.id} ("
     row = conn.execute(
         "SELECT id, detail FROM audit_log WHERE action = 'share_link_opened' AND tenant_id = ? AND ip = ? AND ts >= ?"
         " AND instr(detail, ?) > 0 ORDER BY id DESC LIMIT 1",
-        (link.tenant_id, address, _iso(now - USE_WINDOW), tag),
+        (link.tenant_id, address, iso(now - USE_WINDOW), tag),
     ).fetchone()
     count = int((row["detail"] or "0").split(" ", 1)[0] or 0) + 1 if row else 1
     detail = f"{count} open{'' if count == 1 else 's'}{tag}{link.name}), last {what}"
@@ -289,7 +281,7 @@ def count_open(conn, link: Link, address: str, what: str, now: datetime | None =
             conn,
             "INSERT INTO audit_log (ts, username, action, tenant_id, detail, ip)"
             " VALUES (?, NULL, 'share_link_opened', ?, ?, ?)",
-            (_iso(now), link.tenant_id, detail, address),
+            (iso(now), link.tenant_id, detail, address),
         )
 
 
@@ -298,25 +290,25 @@ def refused_for(conn, address: str, now: datetime | None = None) -> int | None:
     now = now or datetime.now(UTC)
     rows = conn.execute(
         "SELECT ts FROM share_refusals WHERE ip = ? AND ts >= ? ORDER BY ts DESC LIMIT ?",
-        (address, _iso(now - REFUSAL_WINDOW), REFUSALS_ALLOWED),
+        (address, iso(now - REFUSAL_WINDOW), REFUSALS_ALLOWED),
     ).fetchall()
     if len(rows) < REFUSALS_ALLOWED:
         return None
     # The oldest of the last REFUSALS_ALLOWED has to leave the window first.
-    return max(1, int((_parse(rows[-1]["ts"]) + REFUSAL_WINDOW - now).total_seconds()) + 1)
+    return max(1, int((parse_iso(rows[-1]["ts"]) + REFUSAL_WINDOW - now).total_seconds()) + 1)
 
 
 def note_refusal(conn, address: str, now: datetime | None = None) -> None:
     """Count a link that didn't work from this address, and forget ones older than the window. Best effort."""
     now = now or datetime.now(UTC)
-    if try_write(conn, "INSERT INTO share_refusals (ip, ts) VALUES (?, ?)", (address, _iso(now))):
-        try_write(conn, "DELETE FROM share_refusals WHERE ts < ?", (_iso(now - REFUSAL_WINDOW),))
+    if try_write(conn, "INSERT INTO share_refusals (ip, ts) VALUES (?, ?)", (address, iso(now))):
+        try_write(conn, "DELETE FROM share_refusals WHERE ts < ?", (iso(now - REFUSAL_WINDOW),))
 
 
 def prune(conn, now: datetime | None = None) -> int:
     """Delete links that expired or were revoked more than ``KEEP_DAYS`` ago, and old refusals (the daily
     retention pass)."""
     now = now or datetime.now(UTC)
-    conn.execute("DELETE FROM share_refusals WHERE ts < ?", (_iso(now - REFUSAL_WINDOW),))
-    cutoff = _iso(now - timedelta(days=KEEP_DAYS))
+    conn.execute("DELETE FROM share_refusals WHERE ts < ?", (iso(now - REFUSAL_WINDOW),))
+    cutoff = iso(now - timedelta(days=KEEP_DAYS))
     return conn.execute("DELETE FROM share_links WHERE expires_at < ? OR revoked_at < ?", (cutoff, cutoff)).rowcount

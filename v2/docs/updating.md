@@ -80,12 +80,44 @@ To turn it off, take `updater` out of `COMPOSE_PROFILES` and run
 `docker compose --profile updater rm --stop --force updater`. Updating by hand works the same with or without it, and you
 can replace a version the button pinned (`<version>@sha256:...`) with a plain one.
 
+### Which releases to follow
+
+3.0 is the **long-term version**: it gets fixes and security updates for around two years, while new features go into 3.1,
+3.2 and so on. *Settings → Updates → Which releases to follow* has two choices, and you can change it whenever you like:
+
+- **The long-term version**, which is how it starts. The page offers every release up to 3.0, and after that only 3.0's own
+  fixes (3.0.1, 3.0.2 and so on). When 4.0 comes out, you can stay on 3.0 for as long as it gets fixes. The page offers 4.0
+  once you have the newest 3.0, and you're only moved to it if you read what changes and press Update.
+- **Every release.** The page offers 3.1 and later too, as they come out. Once you've installed one there's no going back to
+  3.0, except by [rolling back](#rolling-back-an-update) to the data from before.
+
+Either way nothing installs by itself, and security fixes reach you. A later version you aren't being offered is still named
+on the page, with how to switch to it.
+
+### Moving to 3.0
+
+From 2.12.0 the Update button installs 3.0 like any other release, with two differences. The page shows what changes and
+what's removed, not only what the release asks of you, and you tick that you've read it before **Update** works.
+
+1. If there's a newer 2.x release than yours, the page offers that first. Install it.
+2. Check that your newest [backup](backups.md) is somewhere other than this server.
+3. Read *What changes*, *Removed* and *Action required*, tick the box and press **Update to 3.0.0**.
+
+If 3.0 doesn't start, the updater goes back to your 2.x by itself. To go back later, follow
+[Rolling back an update](#rolling-back-an-update): it returns you to the data from just before the update.
+
+**On a version before 2.12.0?** Install the newest 2.x first, then 3.0. An older updater refuses a new major version. You
+can also go straight to 3.0 [by hand](#updating-by-hand).
+
 ### What it won't install
 
-- **A new major version** (3.0.0 on 2.x). Read its notes and update by hand, since it can need new files.
+- **A version two or more majors ahead** (4.0.0 on 2.x). It installs the next one, 3.0.0 on 2.x, once you've read
+  [what changes](#moving-to-30).
 - **A release that changes a `docker-compose.yml` or `Caddyfile` you've edited**, or kept from an earlier release. The page
   says which file. Update by hand once, and keep your changes in `docker-compose.override.yml`.
 - **An older version.** Going back is [Rolling back an update](#rolling-back-an-update).
+- **A later version that came out before yours.** 3.1.0 can be older than 3.0.5, and then it may lack what 3.0.5 fixed. The
+  page says so and offers the next release after it.
 - **Anything on a server that builds Office Sentry from source**, runs another image, or doesn't run it in Docker.
 - **Anything while a backup is being restored from the app.** Press Update again once it's done. If it keeps saying so and nothing is being restored, update by hand.
 
@@ -110,8 +142,9 @@ If the disk fills up part way all the same, free some space, and the updater goe
 
 The page follows along, through the portal's restart, and the activity log records who asked for what and how it ended.
 
-1. **Checks the release.** It's published in this repository on GitHub (not a draft or pre-release), newer than yours with
-   the same major version, and its tag is on a commit in `main`'s history. Any `docker-compose.yml` or `Caddyfile` it
+1. **Checks the release.** It's published in this repository on GitHub (not a draft or pre-release), newer than yours, at
+   most one major version ahead and didn't come out before yours. Its tag is on a commit in `main`'s history, or for a fix
+   to 3.0, in the `maintenance-3.0` branch's (*Fixes to 3.0*, below). Any `docker-compose.yml` or `Caddyfile` it
    changes is one you haven't edited, and there's room on the disk for the copy of the database.
 2. **Verifies its signature.** The image must carry build provenance signed by Office Sentry's own release workflow, naming
    the commit the release's tag points at (checked with [cosign](https://github.com/sigstore/cosign)).
@@ -133,6 +166,10 @@ exactly the one your version came with (line endings and the version it names as
 recreates or restarts Caddy if you run it. If the new version or Caddy doesn't start, the old files go back along with
 `.env`. A file the release doesn't change is left as it is, edited or not. The updater starts the portal, the worker, Caddy
 and itself; a release that adds another service says so under **Action required**.
+
+**Fixes to 3.0** can come from the `maintenance-3.0` branch as well as from `main`. The updater takes
+one from there only while GitHub says the branch is protected the way `main` is: no direct pushes, no rewritten history, and
+every change through a pull request that passed the tests.
 
 ### What it needs to reach
 

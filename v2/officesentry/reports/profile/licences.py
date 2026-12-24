@@ -42,7 +42,7 @@ def _assigned(a: Assignment | None, groups: dict) -> str:
     return a.path + (f": {', '.join(groups.get(g) or g for g in a.groups)}" if a.groups else "")
 
 
-@part(10)
+@part(10, "licences", "Licences")
 def licences_part(p: Person) -> Part:
     held, skus = _licences(p)
     currency = _currency(p.snap)

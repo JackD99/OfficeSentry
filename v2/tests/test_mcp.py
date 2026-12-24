@@ -15,6 +15,7 @@ from officesentry.api import assistants, tokens
 from officesentry.mcp import content, protocol, tools
 from officesentry.reports import data_reports, defaults, month_changes, views
 from officesentry.web import api, mcp
+from tests import azuredata
 from tests import seed as seedmod
 from tests.conftest import PASSWORD, login, make_user
 from tests.seed import seed_tenant
@@ -587,6 +588,17 @@ def test_leaving_a_client_out_changes_nothing_else(client, db, two_tenants):
     assert "Bravo" in client.get("/").text
 
 
+def test_the_list_of_reports_never_says_that_clients_are_left_out(client, db, two_tenants):
+    """It isn't about any client, so it reads the same whether or not a client kept from assistants has Azure on."""
+    _, bravo = two_tenants
+    left_out(db, bravo)
+    header = issue(db, make_user(db, "manager"))[1]
+    before = run(client, header, "list_reports")
+    azuredata.switched_on(db, bravo)
+    assert run(client, header, "list_reports") == before and "clients_left_out" not in before
+    assert run(client, header, "list_clients")["clients_left_out"] == content.LEFT_OUT
+
+
 def ask_again(db):
     db.execute("UPDATE sessions SET confirmed_at = NULL")
 
@@ -690,6 +702,25 @@ REPORT_DATA = {
 }
 
 
+def test_how_many_checks_ran_goes_with_the_findings(client, db, two_tenants, unhurried):
+    """``list_clients`` says how many checks ran only for a client whose findings its owner opens."""
+    alpha, bravo = two_tenants
+    for t in (alpha, bravo):
+        seed_tenant(db, t)
+        db.execute("DELETE FROM runs WHERE tenant_id = ? AND collector != 'tenant_profile'", (t,))
+    uid = role_user(db, "engineer", "second_line", tenants=[alpha, bravo])
+    _, header = issue(db, uid)
+
+    def told():
+        return {c["id"] for c in data(client, header, "list_clients") if "checks could run" in (c["note"] or "")}
+
+    assert told() == {alpha, bravo}
+    roles.set_overrides(db, "owner", store_user(db, uid), [roles.Override("reports.security", alpha, False)])
+    assert told() == {bravo}
+    assert "checks could run" not in json.dumps(run(client, header, "get_client", client_id=alpha))
+    assert "Alpha Ltd" not in json.dumps(run(client, header, "compare_clients", report="review"))
+
+
 def test_report_data_needs_download_files(client, db, two_tenants, unhurried):
     """Taken away everywhere, or on one client, Download files closes the same data to a tool as to the API, and
     the answer says that's why."""
@@ -725,7 +756,7 @@ def test_the_teams_note_is_only_for_whoever_keeps_notes(client, db, two_tenants)
     for role, note in (("second_line", "Leaver, HR to confirm"), ("auditor", None)):
         header = issue(db, role_user(db, role, role, tenants=[alpha]))[1]
         found = data(client, header, "list_findings", client_id=alpha)
-        assert found and {f["note"] for f in found} == {note}, role
+        assert found and {f["team_note"] for f in found} == {note}, role
 
 
 @pytest.mark.parametrize("action", ["reset-two-step", "sign-out"])
@@ -960,7 +991,7 @@ def test_a_wrong_report_name_says_so(client, db, two_tenants):
 
 
 def test_comparing_names_figures_by_their_labels(client, db, staff, two_tenants, unhurried):
-    """Not by the app's own names for its columns ("_flagged", "c:Accounts")."""
+    """Not by the API's names for its columns ("sign_in_blocked")."""
     for tenant_id in two_tenants:
         seed_tenant(db, tenant_id)
     keys = ["review", *(r["key"] for r in data(client, staff, "list_reports"))]
@@ -976,10 +1007,10 @@ def test_comparing_names_figures_by_their_labels(client, db, staff, two_tenants,
         assert all("key" not in c for c in columns) and len(set(labels)) == len(labels)
         for row in out["answer"]["data"]:
             assert set(row["values"]) <= set(labels) and set(row["changes"]) <= set(labels)
-            assert not any(name.startswith(("_", "c:")) for name in row["values"])
+            assert row["values"] and "flagged" not in row["values"]
     assert compared > 10
     over_api = client.get("/api/v1/across/all-users", headers=staff).json
-    assert "_flagged" in over_api["data"][0]["values"]  # the API keeps its keys
+    assert {"flagged", "sign_in_blocked"} <= set(over_api["data"][0]["values"])  # the API keeps its names
 
 
 def test_reports_with_nothing_to_compare_are_named_once():

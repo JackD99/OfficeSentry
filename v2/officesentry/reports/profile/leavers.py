@@ -339,7 +339,7 @@ def reclaim(p: Person, stored: Stored | None = None, may: Callable[[str], bool] 
     if may("mobile-devices"):
         for d in (stored.phones or {}).get(p.id.lower(), ()):
             last = devices.parse_ts(d.get("LastSuccessSync"))
-            days = (p.now - last).days if last else None
+            days = (p.snap.read_at("mobile_devices", p.now) - last).days if last else None
             add(
                 ReclaimItem(
                     "Phone",
@@ -546,7 +546,7 @@ def _reclaim_mailbox(stored: Stored, p: Person, box: dict, held, add, may: Calla
     add(ReclaimItem("Mailbox", ", ".join(found), todo, severity, open=False))
 
 
-@part(5)
+@part(5, "reclaim", "Before you close this account")
 def reclaim_part(p: Person) -> Part | None:
     if p.enabled and not getattr(p, "leaver", False):
         return None  # only for blocked accounts, or when someone asks for the leaver checklist

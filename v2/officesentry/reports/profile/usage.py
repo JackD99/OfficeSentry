@@ -10,7 +10,7 @@ from .base import Part, Person, _currency, _day, part
 from .licences import _licences
 
 
-@part(15)
+@part(15, "usage", "Microsoft 365 use")
 def usage_part(p: Person) -> Part | None:
     from ... import usage
 

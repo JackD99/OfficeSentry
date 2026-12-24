@@ -23,6 +23,7 @@ from ..reports import (
     month_changes,
     our_work,
     over_time,
+    precomputed,
     rollups,
     tables,
     views,
@@ -111,11 +112,14 @@ def _tenants_for(key: str) -> list:
     return [t for t in tenants if key not in data_reports.hidden(g.db, t)]
 
 
-def _rollup_or_404(key: str):
+ROWS_WAIT = 3  # seconds the Clients page may spend building rows the worker hasn't yet (precomputed.Allowance)
+
+
+def _rollup_or_404(key: str, allowance: precomputed.Allowance | None = None):
     if key not in dict(rollups.available()) or key in hidden_reports():
         abort(404)
     need_also(*_by_rollup(key))  # so the tenants listed leave out per-client denies
-    return narrow(rollups.build(g.db, _tenants_for(key), key, opens=opens_on))
+    return narrow(rollups.build(g.db, _tenants_for(key), key, opens=opens_on, allowance=allowance))
 
 
 def _picker() -> dict:
@@ -226,7 +230,10 @@ def rollup_page(data: rollups.Rollup, **extra):
 def rollup(key: str):
     if key == "review":  # the Clients page
         return redirect(url_for("tenants.dashboard"))
-    return rollup_page(_rollup_or_404(key))
+    allowance = precomputed.Allowance(ROWS_WAIT)
+    data = _rollup_or_404(key, allowance)
+    precomputed.queue_missing(g.db, allowance.late)
+    return rollup_page(data)
 
 
 # -- Every row of a detail report, across tenants ---------------------------------------
@@ -616,7 +623,7 @@ def _across_changes(days: int):
         if "secure_score.pct" in s.figures and s.figures["secure_score.pct"].delta is not None
     ]
     totals = {
-        "changed": sum(1 for s in summaries if s.changes or s.new_findings or s.fixed),
+        "changed": sum(1 for s in summaries if not s.gap and (s.changes or s.new_findings or s.fixed)),
         "new_severe": sum(s.new_severe for s in summaries),
         "new": sum(s.new_findings for s in summaries),
         "fixed": sum(s.fixed for s in summaries),

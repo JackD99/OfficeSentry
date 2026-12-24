@@ -17,6 +17,7 @@ from .. import clouds, devices
 from .. import weaknesses as w
 from ..snapshot import TenantSnapshot
 from ..text import counted, verb
+from ..values import as_text, positive
 from .data_reports import Chart, DataReport, Link, Many, Rows, Section, Tile, metric_trend
 from .registry import report
 
@@ -56,18 +57,14 @@ NO_ATTACK = "None known"
 FIRST, SOME, NONE = "Fix first", "Has weaknesses", "None found"
 STATES = (FIRST, SOME, NOT_KNOWN, NONE)
 OVER, SOON = "No longer supported", "Support ends soon"
+REPLACE = "Replace it or remove it: no version is supported"
+MOVE = "Move to a supported version"
+COMPONENT = "It's part of other programs: update or remove the ones that use it"
+INSTRUCTIONS = ("update", "upgrade", "uninstall", "remove", "replace", "install", "move", "migrate", "apply")
 SEVERITIES = {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low"}
 CVE = re.compile(r"CVE-\d{4}-\d{4,}")
 MOST = 5  # updates the summary names at most, or fewer once they close ENOUGH of what can be closed
 ENOUGH = 0.8
-
-
-def _text(value) -> str:
-    return value if isinstance(value, str) else ""
-
-
-def _count(value) -> int:
-    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
 
 
 def _names(value) -> list[str]:
@@ -132,12 +129,12 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         return
 
     known = parts.get(w.WEAKNESSES) == w.READ
-    software = [s for s in _objects(snap, "weak_software") if _count(s.get("weaknesses"))] if known else []
-    software.sort(key=lambda s: (-_fixes(s), -_count(s.get("weaknesses")), _name(s).lower()))
+    software = [s for s in _objects(snap, "weak_software") if positive(s.get("weaknesses"))] if known else []
+    software.sort(key=lambda s: (-_fixes(s), -positive(s.get("weaknesses")), _name(s).lower()))
     seen = _devices(snap)
 
-    updates = _updates(software)
-    ended = _ended(snap, seen, now.date())
+    ended = _ended(snap, seen, software, now.date())
+    updates = _updates(software, _unsupported(ended))
     if not known:
         updates.empty = attacks_empty = "Weaknesses couldn't be read, so which updates to install isn't known."
     else:
@@ -152,7 +149,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         out.sections.append(ended)
     out.sections += [attacks, table]
     ready = sum(
-        _text(d.get("onboarding")).lower() == "canbeonboarded" and d.get("_id") not in seen
+        as_text(d.get("onboarding")).lower() == "canbeonboarded" and d.get("_id") not in seen
         for d in _objects(snap, "weakness_device")
     )
     _notes(out, parts, status, seen, ready, snap.read_at(w.COLLECTOR, now))
@@ -165,7 +162,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
 
 
 def _name(s: dict) -> str:
-    return w.software_name(_text(s.get("vendor")), _text(s.get("name")), _text(s.get("title")))
+    return w.software_name(as_text(s.get("vendor")), as_text(s.get("name")), as_text(s.get("title")))
 
 
 def _fixes(s: dict) -> int:
@@ -173,7 +170,7 @@ def _fixes(s: dict) -> int:
     has decided in Defender to live with."""
     if s.get("excepted") is True:
         return 0
-    return max(_count(s.get("weaknesses")) - _count(s.get("unfixed")), 0)
+    return max(positive(s.get("weaknesses")) - positive(s.get("unfixed")), 0)
 
 
 def _devices(snap: TenantSnapshot) -> dict[str, dict]:
@@ -186,11 +183,11 @@ def _devices(snap: TenantSnapshot) -> dict[str, dict]:
     }
     out = {}
     for d in _objects(snap, "weakness_device"):
-        joined = _text(d.get("onboarding")).lower() in ("", "onboarded")
-        if joined or _count(d.get("software")) or _count(d.get("weaknesses")):
-            known = managed.get(_text(d.get("entraId")).lower(), {})
-            name = known.get("deviceName") or _text(d.get("name")).split(".")[0]  # without Defender's domain
-            out[_text(d.get("_id"))] = {**d, "name": name, "user": known.get("userPrincipalName") or ""}
+        joined = as_text(d.get("onboarding")).lower() in ("", "onboarded")
+        if joined or positive(d.get("software")) or positive(d.get("weaknesses")):
+            known = managed.get(as_text(d.get("entraId")).lower(), {})
+            name = known.get("deviceName") or as_text(d.get("name")).split(".")[0]  # without Defender's domain
+            out[as_text(d.get("_id"))] = {**d, "name": name, "user": known.get("userPrincipalName") or ""}
     return out
 
 
@@ -205,19 +202,34 @@ def _device_name(d: dict) -> str:
 # -- What to update ---------------------------------------------------------------------------------
 
 
-def _what_to_do(s: dict) -> str:
+def _component(s: dict) -> bool:
+    """Whether it's part of other programs, such as OpenSSL. Microsoft calls these "Attention Required": there is
+    nothing to install for the part itself."""
+    return as_text(s.get("advice")).lower().startswith("attention required")
+
+
+def _instruction(s: dict) -> str:
+    """Microsoft's own advice, when it says what to do."""
+    advice = as_text(s.get("advice"))
+    return w.proper(advice) if advice.partition(" ")[0].lower() in INSTRUCTIONS else ""
+
+
+def _what_to_do(s: dict, unsupported: set[str]) -> str:
     if s.get("excepted") is True:
         return "Nothing: an exception is set in Defender"
+    if _name(s) in unsupported:
+        return REPLACE
+    if _component(s):
+        return COMPONENT
     if not _fixes(s):
         return "No update yet: watch for one, or remove it"
-    advice, update = _text(s.get("advice")), _text(s.get("update"))
-    if advice:
+    if advice := _instruction(s):
         return advice
-    version = _text(s.get("version"))
+    update, version = as_text(s.get("update")), as_text(s.get("version"))
     return f"Install {update}" if update else f"Update to version {version}" if version else "Update it"
 
 
-def _updates(software: list[dict]) -> Section:
+def _updates(software: list[dict], unsupported: set[str]) -> Section:
     table = Section(
         UPDATES,
         [
@@ -263,25 +275,25 @@ def _updates(software: list[dict]) -> Section:
             tones=("bad", "2"),
         ),
     )
-    total = sum(_count(s.get("weaknesses")) for s in software)
+    total = sum(positive(s.get("weaknesses")) for s in software)
     for s in software:
-        attack = LEVELS.get(_text(s.get("attack")), NO_ATTACK)
-        critical = _count(s.get("critical"))
-        flag = "high" if attack != NO_ATTACK else "medium" if critical else "low" if _count(s.get("high")) else None
+        attack = LEVELS.get(as_text(s.get("attack")), NO_ATTACK)
+        critical = positive(s.get("critical"))
+        flag = "high" if attack != NO_ATTACK else "medium" if critical else "low" if positive(s.get("high")) else None
         table.add(
             [
                 _name(s),
-                _what_to_do(s),
+                _what_to_do(s, unsupported),
                 attack,
-                _count(s.get("weaknesses")),
-                _percent(_count(s.get("weaknesses")), total),
+                positive(s.get("weaknesses")),
+                _percent(positive(s.get("weaknesses")), total),
                 critical,
-                _count(s.get("high")),
+                positive(s.get("high")),
                 len(_names(s.get("devices"))),
-                _count(s.get("withAttack")),
-                _count(s.get("unfixed")),
-                _count(s.get("cves")),
-                _text(s.get("first")),
+                positive(s.get("withAttack")),
+                positive(s.get("unfixed")),
+                positive(s.get("cves")),
+                as_text(s.get("first")),
             ],
             None if s.get("excepted") is True else flag,
         )
@@ -289,7 +301,7 @@ def _updates(software: list[dict]) -> Section:
 
 
 def _attacks(snap: TenantSnapshot | None, software: list[dict], empty: str) -> Section:
-    names = {_text(s.get("_id")): _name(s) for s in software}
+    names = {as_text(s.get("_id")): _name(s) for s in software}
     table = Section(
         ATTACKS,
         ["Weakness", "Known attack", "Severity", "Score", "Software", "Devices", "Update"],
@@ -301,10 +313,10 @@ def _attacks(snap: TenantSnapshot | None, software: list[dict], empty: str) -> S
     )
     rows = []
     for a in _objects(snap, "weakness_attack") if snap else []:
-        cve, level = _text(a.get("_id")), _text(a.get("attack"))
+        cve, level = as_text(a.get("_id")), as_text(a.get("attack"))
         if level not in LEVELS:
             continue
-        severity = _text(a.get("severity")).lower()
+        severity = as_text(a.get("severity")).lower()
         score = a.get("score")
         row = [
             Link(cve, f"https://www.cve.org/CVERecord?id={cve}") if CVE.fullmatch(cve) else cve,
@@ -312,8 +324,8 @@ def _attacks(snap: TenantSnapshot | None, software: list[dict], empty: str) -> S
             SEVERITIES.get(severity, NOT_KNOWN),
             score if isinstance(score, int | float) and not isinstance(score, bool) else "",
             Many(sorted({names[k] for k in _names(a.get("software")) if k in names})),
-            _count(a.get("devices")),
-            "Not yet for some" if _count(a.get("unfixed")) else "Available",
+            positive(a.get("devices")),
+            "Not yet for some" if positive(a.get("unfixed")) else "Available",
         ]
         rank = list(SEVERITIES).index(severity) if severity in SEVERITIES else len(SEVERITIES)
         flag = "high" if severity in ("critical", "high") else "medium"
@@ -326,7 +338,18 @@ def _attacks(snap: TenantSnapshot | None, software: list[dict], empty: str) -> S
 # -- What is no longer supported --------------------------------------------------------------------
 
 
-def _ended(snap: TenantSnapshot, seen: dict[str, dict], today: date) -> Section:
+def _unsupported(ended: Section) -> set[str]:
+    """The software with no supported version left."""
+    rows = zip(_column(ended, "Software"), _column(ended, "What to do"), strict=True)
+    return {name for name, to_do in rows if to_do == REPLACE}
+
+
+def _version_order(version: str) -> list[tuple[int, str]]:
+    """Version 8 comes before version 10."""
+    return [(int(part), "") if part.isdecimal() else (0, part) for part in re.split(r"[.\s-]", version)]
+
+
+def _ended(snap: TenantSnapshot, seen: dict[str, dict], software: list[dict], today: date) -> Section:
     """One row for each piece of software and state, however many of its versions are in it."""
     table = Section(
         ENDED,
@@ -336,12 +359,13 @@ def _ended(snap: TenantSnapshot, seen: dict[str, dict], today: date) -> Section:
         empty="Microsoft lists none of the software on these devices as out of support, or about to be.",
         optional=("Versions", "Which devices"),
         filter_columns=("Support",),
-        drifts=("Devices", "Versions", "Which devices"),
+        drifts=("What to do", "Devices", "Versions", "Which devices"),  # the version to update to moves every week
     )
+    weak = {_name(s): s for s in software if s.get("excepted") is not True}
     found: dict[tuple[str, bool], dict] = {}
     for e in _objects(snap, "software_ending"):
-        day, status = devices.parse_day(e.get("date")), _text(e.get("status"))
-        key = (w.software_name(_text(e.get("vendor")), _text(e.get("name"))), w.support_ended(status, day, today))
+        day, status = devices.parse_day(e.get("date")), as_text(e.get("status"))
+        key = (w.software_name(as_text(e.get("vendor")), as_text(e.get("name"))), w.support_ended(status, day, today))
         one = found.setdefault(key, {"days": set(), "versions": set(), "on": set(), "all": False})
         if day:
             one["days"].add(day)
@@ -349,13 +373,13 @@ def _ended(snap: TenantSnapshot, seen: dict[str, dict], today: date) -> Section:
         one["on"].update(_names(e.get("devices")))
         one["all"] |= "software" in status.lower()
     for (name, over), one in sorted(found.items(), key=lambda f: (not f[0][1], -len(f[1]["on"]), f[0][0].lower())):
-        to_do = (
-            "Replace it or remove it: no version is supported"
-            if one["all"] and over
-            else "Plan to replace it: every version is ending"
-            if one["all"]
-            else "Move to a supported version"
-        )
+        known = weak.get(name, {})
+        if one["all"]:
+            to_do = REPLACE if over else "Plan to replace it: every version is ending"
+        elif _component(known):
+            to_do = COMPONENT
+        else:  # the same words as in Updates that close the most
+            to_do = (_instruction(known) if _fixes(known) else "") or (MOVE if over else "Move to a newer version")
         table.add(
             [
                 name,
@@ -363,7 +387,7 @@ def _ended(snap: TenantSnapshot, seen: dict[str, dict], today: date) -> Section:
                 to_do,
                 min(one["days"]).isoformat() if one["days"] else NOT_KNOWN,
                 len(one["on"]),
-                Many(sorted(one["versions"])),
+                Many(sorted(one["versions"], key=_version_order)),
                 _on(sorted(one["on"]), seen),
             ],
             "high" if over else "low",
@@ -375,12 +399,12 @@ def _ended(snap: TenantSnapshot, seen: dict[str, dict], today: date) -> Section:
 
 
 def _state(d: dict, known: bool) -> str:
-    if known and (_count(d.get("critical")) or _count(d.get("attack"))):
+    if known and (positive(d.get("critical")) or positive(d.get("attack"))):
         return FIRST
-    if known and _count(d.get("weaknesses")):
+    if known and positive(d.get("weaknesses")):
         return SOME
     # No weaknesses only means something when Defender listed what's on it.
-    return NONE if known and _count(d.get("software")) else NOT_KNOWN
+    return NONE if known and positive(d.get("software")) else NOT_KNOWN
 
 
 def _device_table(software: list[dict], seen: dict[str, dict], parts: dict) -> Section:
@@ -414,12 +438,14 @@ def _device_table(software: list[dict], seen: dict[str, dict], parts: dict) -> S
     for id_, d in seen.items():
         state = _state(d, known)
         unknown = state == NOT_KNOWN
-        numbers = {k: NOT_KNOWN if unknown else _count(d.get(k)) for k in ("weaknesses", "critical", "attack", "high")}
+        numbers = {
+            k: NOT_KNOWN if unknown else positive(d.get(k)) for k in ("weaknesses", "critical", "attack", "high")
+        }
         last = devices.parse_day(d.get("lastSeen"))
         name = _device_name(d)
         rows.append(
             (
-                (STATES.index(state), -_count(d.get("weaknesses")), name.lower(), id_),
+                (STATES.index(state), -positive(d.get("weaknesses")), name.lower(), id_),
                 [
                     name,
                     d["user"],
@@ -429,7 +455,7 @@ def _device_table(software: list[dict], seen: dict[str, dict], parts: dict) -> S
                     numbers["attack"],
                     Many(to_update[id_]),
                     last.isoformat() if last else NOT_KNOWN,
-                    " ".join(filter(None, (_system(_text(d.get("os"))), _text(d.get("version"))))),
+                    " ".join(filter(None, (_system(as_text(d.get("os"))), as_text(d.get("version"))))),
                     numbers["high"],
                 ],
                 {FIRST: "high", SOME: "low", NOT_KNOWN: "low"}.get(state),
@@ -468,7 +494,7 @@ def _tiles(
                 total,
                 f"{critical:,} critical" if total else "In the software Defender listed",
                 "bad" if critical else "warn" if total else "ok",
-                Rows(UPDATES),
+                Rows(UPDATES, by="update"),
                 metric_trend(snap, "software_weaknesses.open", now),
             ),
             Tile(
@@ -506,6 +532,7 @@ def _tiles(
 
 def _best(software: list[dict]) -> tuple[list[str], int]:
     """The fewest updates that close most of what can be closed, and how many weaknesses that is."""
+    software = [s for s in software if not _component(s)]  # there's no update for the part itself
     closable = sum(map(_fixes, software))
     names, closed = [], 0
     for s in software[:MOST]:  # the ones that close the most come first
@@ -562,10 +589,18 @@ def _summary(software: list[dict], updates: Section, ended: Section, table: Sect
     if parts.get(w.SOFTWARE) == w.READ:
         rows = list(zip(_column(ended, "Software"), _column(ended, "Support"), strict=True))
         over, soon = ([n for n, s in rows if s == state] for state in (OVER, SOON))
-        answer = f"Yes: {_some(over)}." if over else "No."
+        gone = _unsupported(ended)
+        whole, some = [n for n in over if n in gone], [n for n in over if n not in gone]
+        said = [_some(whole)] if whole else []
+        if some:
+            said.append(f"old versions of {_some(some)}")
+        answer = f"Yes: {', and '.join(said)}." if over else "No."
         if soon:
             answer += f" Support ends soon for {_some(soon)}."
-        to_do = "Replace or remove it: it never gets another fix." if over else "Plan the change." if soon else ""
+        if whole:
+            to_do = "Replace or remove it: it never gets another fix." if not some else "Replace or update each one."
+        else:
+            to_do = "Update them: old versions never get another fix." if some else "Plan the change." if soon else ""
         section.add(["Is any software no longer supported?", answer, to_do])
     else:
         section.add(["Is any software no longer supported?", "Not known: Office Sentry couldn't read it.", ""])
@@ -611,7 +646,7 @@ def _notes(out: DataReport, parts: dict, status: dict, seen: dict[str, dict], re
             f"Defender has noticed {counted(ready, 'more device')} on the network that could be set up with it. "
             f"Nothing is known about the software on {verb(ready, 'it', 'them')}."
         )
-    if quiet := sum(w.silent(_text(d.get("lastSeen")), read) for d in seen.values()):
+    if quiet := sum(w.silent(as_text(d.get("lastSeen")), read) for d in seen.values()):
         out.notes.append(
             f"{counted(quiet, 'device')} {verb(quiet, 'has', 'have')} not reported for over {w.SILENT_DAYS} days, so "
             f"what's listed for {verb(quiet, 'it', 'them')} may be out of date."

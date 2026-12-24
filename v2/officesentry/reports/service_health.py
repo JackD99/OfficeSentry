@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 
 from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
+from ..times import ISO, to_the_minute
 from .data_reports import DataReport, Rows, Section, Tile
 from .registry import report
 
@@ -53,10 +54,6 @@ def _words(value) -> str:
     return spaced[0].upper() + spaced[1:]
 
 
-def _utc(value) -> str:
-    return value[:16].replace("T", " ") if isinstance(value, str) and len(value) >= 16 else ""
-
-
 def _day(value) -> str:
     return value[:10] if isinstance(value, str) else ""
 
@@ -92,9 +89,9 @@ def service_health_report(snap: TenantSnapshot, now: datetime, out: DataReport) 
     if waiting:
         out.notice = waiting_text(snap.tenant["name"], waiting)
     days = status.get("days") if isinstance(status.get("days"), int) else 30
-    today = now.strftime("%Y-%m-%dT%H:%M:%SZ")
-    soon = (now + timedelta(days=SOON_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    recent = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    today = now.strftime(ISO)
+    soon = (now + timedelta(days=SOON_DAYS)).strftime(ISO)
+    recent = (now - timedelta(days=days)).strftime(ISO)
 
     def missing(part: str, what: str) -> str:
         if parts.get(part) == "waiting":
@@ -137,8 +134,8 @@ def service_health_report(snap: TenantSnapshot, now: datetime, out: DataReport) 
                 _kind(i),
                 _words(i.get("status")),
                 i.get("impact") or "",
-                _utc(i.get("start")),
-                _utc(i.get("updated")),
+                to_the_minute(i.get("start")),
+                to_the_minute(i.get("updated")),
             ],
             "medium" if i.get("classification") == "incident" else "low",
         )
@@ -154,7 +151,14 @@ def service_health_report(snap: TenantSnapshot, now: datetime, out: DataReport) 
     )
     for i in sorted((i for i in issues if i.get("resolved")), key=lambda i: i.get("end") or newest(i), reverse=True):
         resolved.add(
-            [i.get("_id"), i.get("title"), i.get("service"), _kind(i), _utc(i.get("start")), _utc(i.get("end"))]
+            [
+                i.get("_id"),
+                i.get("title"),
+                i.get("service"),
+                _kind(i),
+                to_the_minute(i.get("start")),
+                to_the_minute(i.get("end")),
+            ]
         )
 
     messages = _rows(snap, "service_message")

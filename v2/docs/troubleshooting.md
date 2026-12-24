@@ -275,6 +275,9 @@ usual reasons:
 | *changes docker-compose.yml (or Caddyfile), and the one on this server isn't the one ... came with* | Yours was edited, or kept from an earlier release, so the updater won't overwrite it. Update to this release by hand with the files attached to it ([Updating](updating.md)) and move changes of your own to `docker-compose.override.yml`; the button then installs new files by itself. |
 | *The updater didn't pick up the request* | It wasn't running when Update was pressed. Start it and press Update again; a request is only acted on within ten minutes. |
 | *isn't signed by Office Sentry's release workflow, or the signature couldn't be checked* | Usually the server can't reach `ghcr.io` or `tuf-repo-cdn.sigstore.dev`; `docker compose logs updater` has cosign's answer. Nothing was installed. If the server can reach both, report it as a security issue ([SECURITY.md](../../SECURITY.md)). |
+| *The updater is still on ...* | The portal was updated by hand and the updater wasn't restarted, and an older updater can't install a new major version. Run `docker compose up -d updater`. |
+| *... isn't offered: it came out before ...* | It has a higher number than your version but is older, so it may lack fixes yours has. The next release after it is offered as usual ([Updating](updating.md#what-it-wont-install)). |
+| *It isn't offered because you follow the long-term version* | Choose **Every release** on the same page to be offered it ([Which releases to follow](updating.md#which-releases-to-follow)). |
 | *Rolled back* | The new version didn't start, so the updater put the old one back, with the database from before. The message says what failed; `docker compose logs web` from the attempt has the rest. Tell us with a support package ([Getting help](getting-help.md)). |
 | *Failed* | Going back didn't work either. Follow [Rolling back an update](updating.md#rolling-back-an-update) by hand. |
 

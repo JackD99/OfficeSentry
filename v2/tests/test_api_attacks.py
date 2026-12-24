@@ -86,7 +86,7 @@ def test_the_teams_note_is_only_for_whoever_keeps_notes(client, db, two_tenants)
     def notes(header, tenant):
         rows = client.get(f"{BASE}/clients/{tenant}/findings", headers=header).json["data"]
         assert rows
-        return {r["note"] for r in rows}
+        return {r["team_note"] for r in rows}
 
     assert notes(keeper, alpha) == {"Leaver, HR to confirm"}
     assert notes(keeper, bravo) == {None}

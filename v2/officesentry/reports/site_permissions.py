@@ -24,6 +24,7 @@ ROLE_TITLES = {"owners": "Owners", "members": "Members", "visitors": "Visitors"}
 OTHER = "Other group"
 RANK = [*ROLE_TITLES.values(), OTHER]  # most access to least, or unknown
 HIDDEN = "Hidden by the group"
+NOT_READ = "Not read"
 INSIDE = "People and groups in it"
 KIND_TITLES = {
     "person": "Person",
@@ -61,6 +62,15 @@ def _site_cell(row: dict):
     name = row.get("name") or row.get("url") or "?"
     url = row.get("url")
     return Link(name, url) if isinstance(url, str) and url else name
+
+
+def _none_found(whole: str, unread: int, sites: int) -> str:
+    """What an empty table says: that there are none, only when every site was read."""
+    if not unread:
+        return f"{whole}."
+    if unread == sites:
+        return "Couldn't be read; see the notes above."
+    return f"{whole} on the sites that could be read."
 
 
 def _role(group: dict) -> str:
@@ -236,20 +246,23 @@ def site_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
                 flag,
             )
 
+    # None from a run where SharePoint wouldn't say; a run before those were kept has no count at all.
+    no_lists = sum("listCount" in r and r["listCount"] is None for r in rows)
+    no_subsites = sum("listCount" in r and r.get("subsiteCount") is None for r in rows)
     lists = Section(
         "Lists and libraries with their own permissions",
         ["Site", "List or library", "Type", "Items"],
         intro="Lists and libraries that stopped following their site's permissions, so the site's groups don't say "
         "who can open them. Each is worth a look: the reason is often a one-off that was never undone. To see who "
         "can open one, open it in SharePoint, then its settings, then Permissions for this list or library.",
-        empty="Every list and library follows its site's permissions.",
+        empty=_none_found("Every list and library follows its site's permissions", no_lists, len(rows)),
         drifts=("Items",),
     )
     subsites = Section(
         "Subsites with their own permissions",
         ["Site", "Subsite"],
         intro="Subsites that don't follow their parent site's permissions.",
-        empty="Every subsite follows its parent site's permissions.",
+        empty=_none_found("Every subsite follows its parent site's permissions", no_subsites, len(rows)),
     )
     for r in rows:
         for x in r.get("lists") or []:
@@ -316,13 +329,15 @@ def site_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
         ),
         Tile(
             "Lists and libraries with their own permissions",
-            unique_lists,
-            f"On {plural(sum(1 for r in rows if r.get('uniqueListCount')), 'site')}",
+            NOT_READ if rows and no_lists == len(rows) else f"At least {unique_lists}" if no_lists else unique_lists,
+            f"{plural(no_lists, 'site')} couldn't be read"
+            if no_lists
+            else f"On {plural(sum(1 for r in rows if r.get('uniqueListCount')), 'site')}",
             None,
             Rows("Lists and libraries with their own permissions"),
             metric_trend(snap, "site_permissions.unique_lists", now),
         ),
-        Tile("Sites", len(rows), "Not counting OneDrives", rows=Rows("SharePoint groups")),
+        Tile("Sites", len(rows), "Not counting OneDrives", rows=Rows("SharePoint groups", by="SharePoint group")),
     ]
     if hidden:
         report.tiles.insert(
@@ -337,9 +352,11 @@ def site_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
         )
     report.sections = [access, groups, lists, subsites, by_person]
     report.notes.append(LIMITS)
-    unlisted = sum(1 for r in rows if "listCount" in r and (r["listCount"] is None or r.get("subsiteCount") is None))
-    if unlisted:
-        report.notes.append(f"The lists or subsites of {plural(unlisted, 'site')} couldn't be read.")
+    for unread, what in ((no_lists, "lists and libraries"), (no_subsites, "subsites")):
+        if unread:
+            report.notes.append(
+                f"The {what} of {plural(unread, 'site')} couldn't be read; see the Site permissions collection's log."
+            )
     if status.get("unreadable"):
         report.notes.append(f"The permissions of {plural(status['unreadable'], 'site')} couldn't be read.")
     if not status.get("complete", True):

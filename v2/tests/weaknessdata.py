@@ -190,7 +190,7 @@ WEAKNESSES = [
     weakness("m-bob", "foxit", "pdf_reader", "CVE-2026-2001", "High", fixed=False),
 ]
 ADVICE = [
-    advice("google", "chrome", "Google Chrome", "Update Google Chrome to version 143.0.1", "143.0.1"),
+    advice("google", "chrome", "Chrome", "Update Google Chrome to version 143.0.1", "143.0.1"),
     advice("microsoft", "windows_11", "Windows 11", "Update Windows 11"),
 ]
 

@@ -306,8 +306,15 @@ class _Reader:
 
     def kind_at(self, series_id: int, run_id: int):
         """(object id, data) of every object of the series as of the run, by object id."""
-        for row in self.conn.execute(_VALID + " ORDER BY object_id", (series_id, run_id, run_id)):
-            yield row["object_id"], self.object(series_id, run_id, row["object_id"], row["pack_id"])
+        rows = self.conn.execute(_VALID + " ORDER BY object_id", (series_id, run_id, run_id)).fetchall()
+        wanted: dict[int, list[bytes]] = {}
+        for row in rows:
+            wanted.setdefault(row["pack_id"], []).append(self._pack(row["pack_id"])[row["object_id"]])
+        stable = {object_id: data for lines in wanted.values() for object_id, data in store.read_lines(lines)}
+        moving = self._volatile(series_id, run_id)
+        for row in rows:
+            object_id = row["object_id"]
+            yield object_id, merge(stable.pop(object_id), moving.get(object_id))
 
 
 def recorded(conn, run_id: int):

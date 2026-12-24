@@ -10,7 +10,7 @@ from datetime import datetime
 
 from .. import deadlines as d
 from ..snapshot import TenantSnapshot
-from ..text import day, verb
+from ..text import day, plural, verb
 from .data_reports import DataReport, Link, Rows, Section, Tile
 from .registry import report
 
@@ -138,9 +138,10 @@ def microsoft_deadlines(snap: TenantSnapshot, now: datetime, out: DataReport) ->
         Tile(
             "Affect this client",
             len(hit),
-            (f"{past} already past {verb(past, 'its', 'their')} date" if past else "Something here depends on them")
-            if hit
-            else "Of the changes that could be checked",
+            f"{past} already past {verb(past, 'its', 'their')} date"
+            if past
+            else ("Something here depends on them" if hit else "Of the changes that could be checked")
+            + (f", and {len(unread.rows)} couldn't be checked" if unread.rows else ""),
             ("bad" if urgent else "warn") if hit else "ok",
             Rows(TABLE, {"Here": STATES[d.AFFECTED]}),
         ),
@@ -167,6 +168,8 @@ def microsoft_deadlines(snap: TenantSnapshot, now: datetime, out: DataReport) ->
         ),
         Tile(NOTHING, len(nothing.rows), "Checked and not affected", None, Rows(NOTHING)),
     ]
+    if unread.rows:
+        out.gaps = f"{plural(len(unread.rows), 'change')} couldn't be checked"
     checked = min(r.deadline.checked for r in results)
     out.footnote = (
         f"Every date is from Microsoft's own page, last checked on {day(checked.isoformat())}"

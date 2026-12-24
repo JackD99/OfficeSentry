@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 
+from ..severity import PROBLEMS
 from .protocol import sendable
 
 ANNOTATIONS = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
@@ -135,8 +136,8 @@ TOOLS = (
         "by severity, key figures and the checks that need attention first.",
         {"client_id": CLIENT},
         ("client_id",),
-        untrusted=("data.name", "data.tenant", "data.status.detail", "data.figures[].note"),
-        lists=("data.data_sources", "data.figures", "data.needs_attention"),
+        untrusted=("data.name", "data.tenant", "data.status.detail", "data.note", "data.figure_details[].note"),
+        lists=("data.data_sources", "data.figure_details", "data.needs_attention"),
     ),
     Tool(
         "list_findings",
@@ -147,12 +148,12 @@ TOOLS = (
         {
             "client_id": CLIENT,
             "status": _text("Which findings.", 20, enum=["open", "accepted", "resolved"], default="open"),
-            "severity": _text("Only this severity.", 20, enum=["critical", "high", "medium", "low"]),
+            "severity": _text("Only this severity.", 20, enum=list(PROBLEMS)),
             "limit": _limit("findings"),
             "cursor": CURSOR,
         },
         ("client_id",),
-        untrusted=("client.name", "data[].subject", "data[].detail", "data[].note", "data[].accepted.note"),
+        untrusted=("client.name", "data[].subject", "data[].detail", "data[].team_note", "data[].accepted.note"),
     ),
     Tool(
         "list_reports",
@@ -257,7 +258,7 @@ TOOLS = (
             "data.themes[].controls[].figures",
             "data.themes[].controls[].reason",
         ),
-        lists=("data.themes.*.controls", "data.since.changes"),
+        lists=("data.themes.*.controls", "data.comparison.changes"),
     ),
     Tool(
         "compare_clients",

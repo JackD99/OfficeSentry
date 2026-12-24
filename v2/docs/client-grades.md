@@ -49,6 +49,7 @@ The Grade page shows the grade on each of the last twelve month-ends, with this 
 and says how it moved ("Up from D in July"). Nothing extra is stored for it: each month's grade is worked
 out from the findings that were open at that month-end (first seen by then, not yet fixed, and not an
 accepted risk at the time), using each finding's current severity and the parts that are graded today.
+An accepted risk that was renewed or withdrawn later still counts as accepted for the months it was.
 Months before the client's first collection aren't graded. Because resolved findings are kept
 (*Settings → Data retention*), the history reaches back as far as they do.
 

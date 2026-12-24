@@ -314,17 +314,79 @@ def resolved_since(conn, tenant_id: int, since: str) -> list:
 
 
 def accept(conn, finding_id: int, username: str, note: str, until: str | None) -> None:
-    conn.execute(
-        "UPDATE findings SET accepted_by = ?, accepted_at = ?, accepted_note = ?, accepted_until = ? WHERE id = ?",
-        (username, datetime.now(UTC).strftime(ISO), note, until, finding_id),
-    )
+    now = datetime.now(UTC).strftime(ISO)
+    with transaction(conn):
+        _end_acceptance(conn, finding_id, now, renewed=True)
+        conn.execute(
+            "UPDATE findings SET accepted_by = ?, accepted_at = ?, accepted_note = ?, accepted_until = ? WHERE id = ?",
+            (username, now, note, until, finding_id),
+        )
 
 
 def unaccept(conn, finding_id: int) -> None:
+    with transaction(conn):
+        _end_acceptance(conn, finding_id, datetime.now(UTC).strftime(ISO), renewed=False)
+        conn.execute(
+            "UPDATE findings SET accepted_by = NULL, accepted_at = NULL, accepted_note = NULL,"
+            " accepted_until = NULL WHERE id = ?",
+            (finding_id,),
+        )
+
+
+# -- Past acceptances (migration 0079) ----------------------------------------------------------------
+#
+# A finding's row holds the acceptance it has now. The ones before it, renewed or withdrawn, are kept in
+# finding_acceptances, so a figure for an earlier day is judged with the risks accepted then.
+
+
+def _end_acceptance(conn, finding_id: int, now: str, renewed: bool) -> None:
+    """Keep the acceptance the finding's row has, if any, before another takes its place or it's withdrawn."""
     conn.execute(
-        "UPDATE findings SET accepted_by = NULL, accepted_at = NULL, accepted_note = NULL,"
-        " accepted_until = NULL WHERE id = ?",
-        (finding_id,),
+        "INSERT INTO finding_acceptances"
+        " (finding_id, tenant_id, accepted_by, accepted_at, accepted_note, accepted_until, ended_at, renewed)"
+        " SELECT id, tenant_id, accepted_by, accepted_at, accepted_note, accepted_until, ?, ? FROM findings"
+        " WHERE id = ? AND accepted_at IS NOT NULL",
+        (now, int(renewed), finding_id),
+    )
+
+
+def past_acceptances(conn, tenant_ids: Collection[int]) -> list:
+    """The acceptances of these clients' findings that were renewed or withdrawn, oldest first."""
+    marks = ",".join("?" * len(tenant_ids))
+    return conn.execute(
+        f"SELECT * FROM finding_acceptances WHERE tenant_id IN ({marks}) ORDER BY accepted_at, id", tuple(tenant_ids)
+    ).fetchall()
+
+
+def acceptances(conn, tenant_ids: Collection[int]) -> dict[int, list[tuple[str, str | None]]]:
+    """When each finding of these clients was an accepted risk, past and present, by the finding's id: from, and
+    until (its review date, or when it was renewed or withdrawn; None with no end)."""
+    out: dict[int, list[tuple[str, str | None]]] = {}
+    marks = ",".join("?" * len(tenant_ids))
+    for r in conn.execute(
+        "SELECT id AS finding_id, accepted_at, accepted_until AS until FROM findings"
+        f" WHERE accepted_at IS NOT NULL AND tenant_id IN ({marks})"
+        " UNION ALL SELECT finding_id, accepted_at, MIN(IFNULL(accepted_until, ended_at), ended_at)"
+        f" FROM finding_acceptances WHERE tenant_id IN ({marks})",
+        (*tenant_ids, *tenant_ids),
+    ):
+        out.setdefault(r["finding_id"], []).append((r["accepted_at"], r["until"]))
+    return out
+
+
+def accepted_at(spans: Collection[tuple[str, str | None]], at: str) -> bool:
+    """Whether a finding with these ``acceptances`` was an accepted risk at ``at``."""
+    return any(start <= at and (until is None or until > at) for start, until in spans)
+
+
+def may_miss(conn, at: str) -> str:
+    """What to say beside a figure for a day before past acceptances were kept, or nothing."""
+    since = conn.execute("SELECT value FROM settings WHERE key = 'acceptances_since'").fetchone()
+    if since is None or at >= since["value"]:
+        return ""
+    return (
+        f"Before {day(since['value'])}, Office Sentry kept only a risk's latest acceptance. Earlier ones come from the"
+        " activity log, so one may be missing here, or counted after its review date."
     )
 
 

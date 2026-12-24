@@ -29,14 +29,14 @@ class DirectoryRow:
     mfa_tone: str | None
     roles: list[str]
     licences: int
-    findings: int
+    findings: int | None  # None for someone who can't open findings
 
 
 def directory(
-    conn, tenant, now: datetime | None = None, without: Collection[str] = ()
+    conn, tenant, now: datetime | None = None, without: Collection[str] = (), findings: bool = True
 ) -> tuple[list[DirectoryRow], list[Highlight]] | None:
     """Every account with the few facts that tell you where to look. None before Users is collected.
-    ``without``: as in ``build``."""
+    ``without`` and ``findings``: as in ``build``."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     users = snap.objects("users", "user")
@@ -51,7 +51,7 @@ def directory(
             if isinstance(k, str) and k:
                 labels.setdefault(k.lower(), u["_id"])
     ids = {u["_id"] for u in users}
-    for r in open_findings(conn, snap.tenant["id"], without):
+    for r in open_findings(conn, snap.tenant["id"], without) if findings else ():
         uid = r["object_id"] if r["object_id"] in ids else labels.get((r["subject"] or "").lower())
         if uid:
             counts[uid] = counts.get(uid, 0) + 1
@@ -105,10 +105,10 @@ def directory(
                 tone if enabled else None,
                 (r["active"] + [f"{n} (eligible)" for n in r["eligible"]]) if r else [],
                 len(u.get("skuIds") or []),
-                counts.get(uid, 0),
+                counts.get(uid, 0) if findings else None,
             )
         )
-    rows.sort(key=lambda r: (-r.findings, not r.roles, fold(r.name)))
+    rows.sort(key=lambda r: (-(r.findings or 0), not r.roles, fold(r.name)))
     members = sum(not r.guest for r in rows)
     tiles = [
         Highlight("Accounts", len(rows), f"{_plural(members, 'member')}, {_plural(len(rows) - members, 'guest')}"),

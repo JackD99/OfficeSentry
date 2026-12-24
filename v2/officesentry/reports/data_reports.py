@@ -100,6 +100,9 @@ class Section:
     # Collectors without which an empty table would read as good news. When one has never run, the table says
     # it wasn't checked instead (``say_what_is_missing``).
     needs: tuple[str, ...] = ()
+    # Columns left out because this client has nothing for them. The page and downloads do without; the API sends
+    # them empty, so a tool finds the same columns for every client.
+    absent: tuple[str, ...] = ()
 
     def add(self, row: list, flag: str | None = None, key=None) -> None:
         self.rows.append([_cell(v) for v in row])
@@ -157,8 +160,9 @@ class UserLink(PageLink):
 
 
 class Seen(str):
-    """When a device was last seen, with how many days ago that was when it was read (``days``). Filters by age go by
-    those, as the figures do, so "Not checking in: 2" still opens those 2 when the data is days old."""
+    """When something last happened, such as a device's last check-in, with how many days ago that was when it was read
+    (``days``). Filters by age go by those, as the figures do, so "Not checking in: 2" still opens those 2 when the
+    data is days old."""
 
     def __new__(cls, text: str, days: int):
         obj = super().__new__(cls, text)
@@ -167,6 +171,11 @@ class Seen(str):
 
     def __getnewargs__(self):
         return (str(self), self.days)
+
+
+def seen_on(when: datetime, read: datetime) -> Seen:
+    """The date something last happened, with how many calendar days before ``read`` that was."""
+    return Seen(when.date().isoformat(), (read.date() - when.date()).days)
 
 
 class Lapsed(str):
@@ -317,6 +326,8 @@ class Rows:
     ``flagged`` keeps the rows flagged for review;
     ``some`` names columns that mustn't be 0 or blank, for a figure that adds up one column of a table
     ("Anyone links").
+    ``by`` says what each row is, for a figure that isn't a count of rows (devices listed by Windows version), so
+    the page says so beside the figure rather than opening a different number without a word.
     """
 
     table: str
@@ -324,6 +335,7 @@ class Rows:
     age: tuple[str, str] | None = None
     flagged: bool = False
     some: tuple[str, ...] = ()
+    by: str = ""
 
 
 @dataclass
@@ -403,6 +415,7 @@ class DataReport:
     sources: list[tuple[str, str | None]] = field(default_factory=list)  # (collector title, finished_at)
     tiles: list[Tile] = field(default_factory=list)
     notice: str = ""  # something to fix before the data is complete, shown above everything
+    gaps: str = ""  # why its figures may be short, for a list of clients that shows them without its notes
     chart: str = ""  # server-side SVG
     chart_title: str = ""
     # The chart comes before the first table only where change over time is the report's question; elsewhere the
@@ -1003,6 +1016,7 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
         )
     report.sections.append(accounts)
     _, required, reason = coverage.device_requirements(snap, cov)
+    some = coverage.device_on_some_platforms(snap.objects("conditional_access", "ca_policy") or [])
     device_table = Section(
         "Device requirements",
         ["Account", "Type", "Required by"],
@@ -1011,6 +1025,8 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
         "break-glass accounts are listed, but not flagged.",
         empty=f"Unavailable. {reason}"
         if reason
+        else f"No enforced policy requires a compliant or hybrid-joined device on every platform: {some}."
+        if some
         else "No enforced policy requires a compliant or hybrid-joined device, so no account has to use one.",
     )
     if any(required.values()):  # with no policy, a row for every account would only repeat that
@@ -1917,7 +1933,7 @@ def _device_tiles(
         ended,
         f"And {pro_ended} more if Home or Pro" if pro_ended else "No more security updates",
         "bad" if ended else ("warn" if pro_ended else "ok"),
-        Rows("Operating systems", {"Security updates": SUPPORT["ended"]}),
+        Rows("Operating systems", {"Security updates": SUPPORT["ended"]}, by="Windows version"),
     )
     if managed is None:
         return [
@@ -2202,7 +2218,7 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
                 "Synced accounts",
                 synced,
                 f"Of {plural(len(users), 'account')}",
-                rows=Rows(source.title, {"Accounts": "All accounts"}),
+                rows=Rows(source.title, {"Accounts": "All accounts"}, by="source"),
             )
         )
     admin_rows = next((s for s in sections if s.title == "Synced admin accounts"), None)
@@ -2388,6 +2404,10 @@ def say_what_is_missing(snap: TenantSnapshot, report: DataReport) -> None:
             f"{title} not collected {when}, so these may be missing something: {', '.join(names)}. {fix}".strip()
         )
     report.notes = notes + report.notes
+    # Every source it reads, not only those a figure can't do without: how many rows are flagged rests on them all.
+    if short := [title for title, at in report.sources if not at]:
+        why = f"{' and '.join(short)} not collected {when}, so figures may be missing something"
+        report.gaps = f"{report.gaps}. {why}" if report.gaps else why
 
 
 def detail_removed(conn, collector: str, run) -> bool:

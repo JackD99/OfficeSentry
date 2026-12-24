@@ -413,15 +413,16 @@ class _Reader:
         return (LOOKED_AT, False) if enf.known else ("Only who has set one up, not who has to use it", True)
 
     def methods(self) -> tuple[str, bool]:
+        read = self.snap.read_at("users", self.now)
         for uid, u in self.users.items():
             strength = authmethods.strength(self.registration.get(uid))
             if strength and strength.phone_only and self.registration.registered(uid):
                 self.add(uid, "phone", "Text message or phone call codes only.")
             changed = parse_ts(u.get("lastPasswordChangeDateTime"))
-            years = (self.now - changed).days // 365 if changed else 0
+            years = (read - changed).days // 365 if changed else 0
             if years >= OLD_PASSWORD_YEARS:
                 last = last_sign_in(u)
-                used = " and still in use" if last and (self.now - last).days <= IN_USE_DAYS else ""
+                used = " and still in use" if last and (read - last).days <= IN_USE_DAYS else ""
                 self.add(uid, "password", f"Password is {years} years old{used}.")
         if self.registration.note:
             return "Only the age of passwords, not the methods", True
@@ -636,6 +637,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     ]
     # What this person can't open has a note of its own (``data_reports.build``).
     if unread := [what for what, key, _, gap in r.looked if gap and out.may_use(key)]:
+        out.gaps = f"{plural(len(unread), 'thing')} {verb(len(unread), 'wasn', 'weren')}'t fully looked at"
         out.notes.append(
             f"Somebody could be missing, because {plural(len(unread), 'thing')} {verb(len(unread), 'wasn', 'weren')}'t "
             f"fully looked at: {', '.join(unread)}. {LOOKED}, below, says why."

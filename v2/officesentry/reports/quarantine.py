@@ -14,6 +14,7 @@ from ..collectors.quarantine import KEEP_DAYS, OTHER, RELEASED, REQUESTED, THREA
 from ..devices import parse_ts
 from ..snapshot import TenantSnapshot
 from ..text import counted
+from ..values import positive
 from . import charts
 from .data_reports import DataReport, Rows, Section, Tile, metric_trend
 from .mail_reports import _no_exchange
@@ -41,10 +42,6 @@ BY_KIND = "Quarantined by kind"
 PEOPLE = "Most targeted people"
 
 
-def _count(value) -> int:
-    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
-
-
 def _people(snap: TenantSnapshot, since: str) -> dict[str, dict[str, Counter]]:
     """{address: {day: counts by kind}} for the days the report covers."""
     out: dict[str, dict[str, Counter]] = {}
@@ -56,7 +53,7 @@ def _people(snap: TenantSnapshot, since: str) -> dict[str, dict[str, Counter]]:
         for day, kinds in days.items():
             if not isinstance(day, str) or day < since or not isinstance(kinds, dict):
                 continue
-            counts = Counter({k if k in KIND_NAMES else OTHER: _count(n) for k, n in kinds.items()})
+            counts = Counter({k if k in KIND_NAMES else OTHER: positive(n) for k, n in kinds.items()})
             if counts.total():
                 out.setdefault(address, {}).setdefault(day, Counter()).update(counts)
     return out
@@ -221,7 +218,7 @@ def quarantine(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             threats,
             f"Quarantined {span}",
             None,
-            Rows(BY_KIND, {"Kind": [KIND_NAMES[k] for k in THREATS]}),
+            Rows(BY_KIND, {"Kind": [KIND_NAMES[k] for k in THREATS]}, by="kind of message"),
             metric_trend(snap, "quarantine.threats", now),
         ),
         Tile("People targeted", sum(r[1] > 0 for r in rows), "Sent phishing or malware", None, targets),
@@ -237,7 +234,7 @@ def quarantine(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             everything,
             f"To {counted(len(rows), 'person', 'people')} {span}",
             None,
-            Rows(BY_KIND),
+            Rows(BY_KIND, by="kind of message"),
             metric_trend(snap, "quarantine.messages", now),
         ),
     ]

@@ -19,6 +19,7 @@ from flask import g, render_template
 from .. import client_portal, grades, issued
 from ..reports import benchmark, branding, summary
 from ..reports.monthly_review import build, leave_out
+from ..severity import PROBLEMS
 from .access import can, can_open, portal_of, sees_behind
 from .email import opens_file
 from .reporting import report_extras
@@ -177,7 +178,7 @@ def row(tenant) -> dict:
         "currency": report.currency,
         "kpis": {k.key: k for k in report.kpis},
         # By check, as the report counts them: "46 checks, 15 critical or high", not the accounts they affect.
-        "counts": {s: sum(1 for r in report.failing if r.severity == s) for s in summary.SEVERITIES},
+        "counts": {s: sum(1 for r in report.failing if r.severity == s) for s in PROBLEMS},
         "failing": len(report.failing),
         "partly": len(report.unavailable) > report.ran,  # and most couldn't be
         "checked": report.ran,  # 0: nothing could be checked, so the tiles say so instead of "0, none critical"

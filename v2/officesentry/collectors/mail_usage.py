@@ -21,6 +21,7 @@ from collections import Counter
 from datetime import UTC, datetime, timedelta
 
 from .. import events, store
+from ..db import iso
 from ..exchange import ExchangeAccessDenied, ExchangeError
 from ..graph import GraphError, LicenseRequired, PermissionMissing, is_transient
 from ..mailflow import size_bytes
@@ -136,7 +137,7 @@ class LegacySignIns(Collector):
             return
         now = events.clock().replace(microsecond=0)
         start = now - timedelta(days=SIGNIN_DAYS)
-        since = _iso(start)
+        since = iso(start)
         try:
             got = sign_ins.read_log(ctx, now)
         except (LicenseRequired, PermissionMissing) as exc:
@@ -215,18 +216,18 @@ def fetch_legacy_signins(
         nonlocal expired, answered
         if expired is not None and expired():
             ctx.log(
-                f"Gave up on legacy sign-ins for {', '.join(chunk)} before {_iso(end or now)}: "
+                f"Gave up on legacy sign-ins for {', '.join(chunk)} before {iso(end or now)}: "
                 "the sign-in log is too slow"
             )
             skip(chunk)
             return [], False
         flt = " or ".join(f"clientAppUsed eq '{c}'" for c in chunk)
-        upper = f" and createdDateTime lt {_iso(end)}" if end else ""
+        upper = f" and createdDateTime lt {iso(end)}" if end else ""
         try:
             result = ctx.graph.get_all(
                 "/auditLogs/signIns",
                 params={
-                    "$filter": f"createdDateTime ge {_iso(start)}{upper} and ({flt})",
+                    "$filter": f"createdDateTime ge {iso(start)}{upper} and ({flt})",
                     "$top": "1000",
                 },
                 max_pages=SIGNIN_PAGES,
@@ -242,16 +243,16 @@ def fetch_legacy_signins(
         stop = end or now
         if stop - start > MIN_RANGE:
             # A long range is what times out (seen on the test tenant: 30 days 504s, a week answers).
-            ctx.log(f"Legacy sign-ins from {_iso(start)} failed; splitting the time range")
+            ctx.log(f"Legacy sign-ins from {iso(start)} failed; splitting the time range")
             mid = start + (stop - start) / 2
             newer, a_trunc = fetch(mid, end, chunk)
             older, b_trunc = fetch(start, mid, chunk)
             return newer + older, a_trunc or b_trunc
         if len(chunk) == 1:
-            ctx.log(f"Legacy sign-ins for {chunk[0]} from {_iso(start)} failed")
+            ctx.log(f"Legacy sign-ins for {chunk[0]} from {iso(start)} failed")
             skip(chunk)
             return [], False
-        ctx.log(f"Legacy sign-in query for {len(chunk)} clients from {_iso(start)} failed; splitting the clients")
+        ctx.log(f"Legacy sign-in query for {len(chunk)} clients from {iso(start)} failed; splitting the clients")
         half = len(chunk) // 2
         a_items, a_trunc = fetch(start, end, chunk[:half])
         b_items, b_trunc = fetch(start, end, chunk[half:])
@@ -266,10 +267,6 @@ def fetch_legacy_signins(
     if errors and not answered:
         raise errors[0]
     return items, truncated, bool(errors)
-
-
-def _iso(value: datetime) -> str:
-    return value.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def summarise_signins(signins: list[dict]) -> list[tuple[str, dict]]:

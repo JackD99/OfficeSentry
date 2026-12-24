@@ -61,6 +61,7 @@
     <tbody>{% for ch in r.since.changes %}<tr><td class="q">{{ ch.control.ref }} {{ ch.control.title }}</td><td><span class="answer answer-{{ TONE[ch.before] }}">{{ ch.before }}</span></td><td><span class="answer answer-{{ TONE[ch.after] }}">{{ ch.after }}</span></td></tr>{% endfor %}</tbody>
   </table>
   {% endif %}
+  {% if r.since.caveat %}<p class="section-intro">{{ r.since.caveat }}</p>{% endif %}
 </section>
 {% endif %}
 

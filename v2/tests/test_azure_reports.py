@@ -1,13 +1,13 @@
 """The Azure reports and what they read (collectors/azure_estate.py, collectors/azure_security.py, reports/azure_*.py):
 the right answer for each server, address and person, and "Not known" wherever Azure didn't say."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from officesentry import azure, deadlines, roles, store
 from officesentry import azure_facts as facts
-from officesentry import deadlines, store
-from officesentry.reports import data_reports, library, registry
+from officesentry.reports import data_reports, designs, library, registry
 from officesentry.snapshot import TenantSnapshot
 from tests import azuredata as az
 from tests.conftest import login, make_user
@@ -128,6 +128,13 @@ def test_an_empty_subscription_is_a_real_nothing(db, alpha):
 
 
 # -- Backup and updates -------------------------------------------------------------------------------------
+
+
+def test_a_backup_isnt_old_because_nothing_was_collected(db, alpha):
+    fresh = _report(db, alpha, "azure-backup", az.estate())
+    later = _report(db, alpha, "azure-backup", now=datetime.now(UTC) + timedelta(days=60))
+    for table in ("Every server", "Everything backed up"):
+        assert _table(later, table).rows == _table(fresh, table).rows
 
 
 def test_backup_and_updates(db, alpha):
@@ -374,6 +381,30 @@ def test_the_reports_page_only_counts_and_offers_reports_that_are_there(client, 
     page = client.get("/reports").get_data(as_text=True)
     assert "New in 2.11" in page
     assert "Azure on a page" in client.get("/reports?use=new").get_data(as_text=True)
+
+
+def test_the_reports_are_named_only_for_staff_who_open_a_client_with_azure(client, db, two_tenants):
+    """Bravo has Azure on. Someone who only opens Alpha finds none of its reports by name anywhere."""
+    alpha, bravo = two_tenants
+    az.switched_on(db, bravo)
+    design = designs.create(db, "Ours", "admin")
+    for name, tenants in (("ann", [alpha]), ("bob", [alpha, bravo])):
+        make_user(db, name, role="analyst", tenants=tenants)
+        person = db.execute("SELECT * FROM users WHERE username = ?", (name,)).fetchone()
+        roles.set_overrides(db, "admin", person, [roles.Override("designs.manage", None, True)])
+    make_user(db, "admin")
+    names = [d.title for d in registry.DECLARED.values() if d.shown is azure.shown]
+    assert len(names) == 3
+    pages = ("/", "/reports", f"/reporting/designs/{design}", "/jump?q=azure")
+    named = {}
+    for name in ("ann", "bob", "admin"):
+        login(client, name)
+        named[name] = {p: [n for n in names if n in client.get(p).get_data(as_text=True)] for p in pages}
+        assert client.get("/across/azure-overview").status_code == (404 if name == "ann" else 200)
+        client.post("/logout")
+    assert not any(named["ann"].values())
+    for page in pages[1:]:
+        assert named["bob"][page] == named["admin"][page] == names, page
 
 
 def test_the_jump_box_offers_no_report_that_no_client_has(client, db, two_tenants):

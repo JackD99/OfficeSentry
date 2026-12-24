@@ -10,6 +10,7 @@ can't provide is listed in ``report.notes`` rather than shown as a pass.
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 
 from .. import clouds, coverage
@@ -30,6 +31,7 @@ from ..licences import (
     trials_readable,
 )
 from ..permission_batch import waiting_text
+from ..severity import SEVERITIES, SEVERITY_RANK
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from .charts import line_chart
@@ -480,7 +482,7 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         set_up = "Unknown" if registered is None else registered
         gap_rows.append(
             (
-                (0 if admin else 1, ["critical", "high", "medium", None].index(severity), label.lower()),
+                (0 if admin else 1, SEVERITY_RANK.get(severity, len(SEVERITIES)), label.lower()),
                 [
                     label,
                     roles.get(uid),
@@ -654,11 +656,11 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             problems.append(("medium", "App with an admin role: a leaked secret bypasses MFA"))
         elif p["type"] == "group":
             problems.append(("low", "Role given to a group: check who can add members"))
-        severity = min((s for s, _ in problems), key=["critical", "high", "medium", "low"].index, default=None)
+        severity = min((s for s, _ in problems), key=SEVERITY_RANK.__getitem__, default=None)
         rows.append(
             (
                 (
-                    ["critical", "high", "medium", "low", None].index(severity),
+                    SEVERITY_RANK.get(severity, len(SEVERITIES)),
                     not p["global_admin"],
                     p["label"].lower(),
                 ),
@@ -869,7 +871,7 @@ def _break_glass(
             problems.append(
                 ("medium", f"Conditional Access applies ({', '.join(cov.policies)}): a broken policy could lock it out")
             )
-        severity = min((s for s, _ in problems), key=["critical", "high", "medium", "low"].index, default=None)
+        severity = min((s for s, _ in problems), key=SEVERITY_RANK.__getitem__, default=None)
         section.add(
             [
                 p["label"],
@@ -1081,7 +1083,7 @@ def licences(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             wasted,
             _where_unused(paid.values(), users is not None, summary.stale_available),
             "warn" if wasted else "ok",
-            WASTE_ROWS,
+            replace(WASTE_ROWS, by="subscription"),
             needs=("users",),
         ),
         Highlight(
@@ -1099,13 +1101,13 @@ WASTE_ROWS = Rows("Waste by subscription", {"Flag": ["medium", "low"]})  # low: 
 # -- Inactive accounts ------------------------------------------------------------------------
 
 
-def _inactive_for(user: dict, now: datetime) -> tuple[str, int | None]:
+def _inactive_for(user: dict, read: datetime) -> tuple[str, int | None]:
     last = last_sign_in(user)
     if last is None:
         created = _parse(user.get("createdDateTime"))
-        days = (now - created).days if created else None
+        days = (read - created).days if created else None
         return "Never signed in", days
-    days = (now - last).days
+    days = (read - last).days
     if days >= 365:
         bucket = "Over a year"
     elif days >= 180:
@@ -1210,7 +1212,7 @@ def inactive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             pending.add([label, _day(created), (now - created).days], "low")
         if not activity or not is_stale(u, read):
             continue
-        bucket, days = _inactive_for(u, now)
+        bucket, days = _inactive_for(u, read)
         last = last_sign_in(u)
         if guest:
             counts["guests"] += 1
@@ -1359,6 +1361,7 @@ def secure_score(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         if past
         else "Microsoft has only one day of Secure Score history for this tenant, so there's nothing to "
         "compare with yet.",
+        compare=False,  # already a list of changes: What changed would list each one's coming and going
     )
     past = [p for p in past if p.get("controlName")]
     controls = [c for c in controls if c.get("controlName")]
@@ -1380,7 +1383,7 @@ def secure_score(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
                         "medium" if delta < 0 else None,
                     )
                 )
-    for _, row, flag in sorted(rows, key=lambda r: r[0]):
+    for _, row, flag in sorted(rows, key=lambda r: (r[0], r[1][0].lower())):
         changes.add(row, flag)
 
     available = Section(
@@ -1466,7 +1469,7 @@ def secure_score(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
             "Points available",
             f"{remaining:g}" if profiles else "Unknown",
             f"From {plural(len(open_rows), 'control')} not fully in place",
-            rows=Rows(available.title),
+            rows=Rows(available.title, by="control"),
         ),
         Highlight(
             "History",

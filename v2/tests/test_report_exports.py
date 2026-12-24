@@ -2,10 +2,12 @@
 
 import base64
 import io
+import tempfile
 import zipfile
 from datetime import UTC, date, datetime
 from xml.etree import ElementTree
 
+import pytest
 from openpyxl import load_workbook
 
 from officesentry import delivery, mailer
@@ -258,3 +260,38 @@ def test_csv_money_is_a_plain_number():
     # "£1,737.60" would be text to a spreadsheet, and which style it reads in is a setting of the page's.
     body = tables.to_csv(tables.Table("Waste", ["Client", "Cost"], [["Alpha Ltd", Money(1737.6, "GBP")]]))
     assert body.decode("utf-8-sig").splitlines()[1] == "Alpha Ltd,1737.6"
+
+
+def test_a_sheet_never_has_more_links_than_excel_allows(monkeypatch):
+    rows = [["Ann", "Inbox"], ["Ann", "Calendar"], ["Ben", "Inbox"], ["Cat", "Inbox"]]
+    people = {0: "https://office.example/ann", 1: "https://office.example/ann", 2: "https://office.example/ben"}
+    links = {(row, 0): href for row, href in people.items()} | {(3, 0): "https://office.example/cat"}
+
+    def linked(limit):
+        monkeypatch.setattr(workbook, "MAX_LINKS", limit)
+        book = workbook.Book()
+        book.table("Access", ["Name", "Folder"], rows, links=links)
+        ws = load_workbook(io.BytesIO(book.save())).active
+        assert [[c.value for c in row] for row in ws.iter_rows(min_row=2)] == rows  # no text is lost with a link
+        assert all(bool(c.font.u) == bool(c.hyperlink) for row in ws.iter_rows() for c in row)
+        return [c.coordinate for c in ws["A"] if c.hyperlink]
+
+    assert linked(4) == ["A2", "A3", "A4", "A5"]
+    # Too many: each person is linked where they first come.
+    assert linked(3) == ["A2", "A4", "A5"]
+    assert linked(2) == ["A2", "A4"]
+
+
+def test_a_workbook_takes_no_room_in_tmp(monkeypatch, tmp_path):
+    """What goes in /tmp takes memory on a server, and an export that filled it stopped every other until a restart."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "nowhere"))
+    with pytest.raises(FileNotFoundError):
+        tempfile.NamedTemporaryFile()
+
+    book = workbook.Book()
+    book.table("Access", ["Name"], [["Ann"]] * 1000, links={(0, 0): "https://office.example/ann"})
+    assert book.wb["Access"].closed  # written, not held until the end
+    book.table("Folders", ["Name"], [["Inbox"]], links={(0, 0): "https://office.example/inbox"})
+    wb = load_workbook(io.BytesIO(book.save(workbook.Cover("Access"))))
+    assert wb.sheetnames == ["Summary", "Access", "Folders"] and wb["Access"].max_row == 1001
+    assert [wb[s]["A2"].hyperlink.target.rsplit("/")[-1] for s in ("Access", "Folders")] == ["ann", "inbox"]

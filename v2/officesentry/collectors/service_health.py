@@ -17,6 +17,8 @@ from datetime import UTC, datetime, timedelta
 
 from ..graph import GraphError, PermissionMissing
 from ..text import plural
+from ..times import ISO
+from ..values import text_or_none
 from .base import Collector, RunContext, register
 from .connection import awaiting
 
@@ -34,23 +36,19 @@ MAX_PAGES = 20
 SUMMARY = 300  # characters of an issue's impact kept
 
 
-def _text(value) -> str | None:
-    return value if isinstance(value, str) and value else None
-
-
 def issue(i: dict) -> dict:
     return {
-        "title": _text(i.get("title")),
-        "service": _text(i.get("service")),
-        "feature": _text(i.get("feature")),
-        "classification": (_text(i.get("classification")) or "").lower() or None,  # "incident" or "advisory"
-        "status": _text(i.get("status")),
-        "impact": (_text(i.get("impactDescription")) or "")[:SUMMARY] or None,
+        "title": text_or_none(i.get("title")),
+        "service": text_or_none(i.get("service")),
+        "feature": text_or_none(i.get("feature")),
+        "classification": (text_or_none(i.get("classification")) or "").lower() or None,  # "incident" or "advisory"
+        "status": text_or_none(i.get("status")),
+        "impact": (text_or_none(i.get("impactDescription")) or "")[:SUMMARY] or None,
         "resolved": i.get("isResolved") is True,
-        "origin": _text(i.get("origin")),
-        "start": _text(i.get("startDateTime")),
-        "end": _text(i.get("endDateTime")),
-        "updated": _text(i.get("lastModifiedDateTime")),
+        "origin": text_or_none(i.get("origin")),
+        "start": text_or_none(i.get("startDateTime")),
+        "end": text_or_none(i.get("endDateTime")),
+        "updated": text_or_none(i.get("lastModifiedDateTime")),
     }
 
 
@@ -58,16 +56,16 @@ def message(m: dict) -> dict:
     services = m.get("services")
     tags = m.get("tags")
     return {
-        "title": _text(m.get("title")),
-        "category": _text(m.get("category")),
-        "severity": _text(m.get("severity")),
+        "title": text_or_none(m.get("title")),
+        "category": text_or_none(m.get("category")),
+        "severity": text_or_none(m.get("severity")),
         "services": [s for s in services if isinstance(s, str)] if isinstance(services, list) else [],
         "tags": [t for t in tags if isinstance(t, str)] if isinstance(tags, list) else [],
         "major": m.get("isMajorChange") is True,
-        "actBy": _text(m.get("actionRequiredByDateTime")),
-        "start": _text(m.get("startDateTime")),
-        "end": _text(m.get("endDateTime")),
-        "updated": _text(m.get("lastModifiedDateTime")),
+        "actBy": text_or_none(m.get("actionRequiredByDateTime")),
+        "start": text_or_none(m.get("startDateTime")),
+        "end": text_or_none(m.get("endDateTime")),
+        "updated": text_or_none(m.get("lastModifiedDateTime")),
     }
 
 
@@ -83,8 +81,8 @@ class ServiceHealth(Collector):
 
     def collect(self, ctx: RunContext) -> None:
         now = datetime.now(UTC)
-        since = (now - timedelta(days=DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        today = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+        since = (now - timedelta(days=DAYS)).strftime(ISO)
+        today = now.strftime(ISO)
         waiting = awaiting(ctx, HEALTH, MESSAGES)
         if waiting:
             ctx.log(f"Waiting for the client to approve {', '.join(waiting)}; that part of service health is skipped")
@@ -95,14 +93,14 @@ class ServiceHealth(Collector):
             ctx.objects(
                 "service_status",
                 [
-                    (s.get("id") or s["service"], {"service": s["service"], "status": _text(s.get("status"))})
+                    (s.get("id") or s["service"], {"service": s["service"], "status": text_or_none(s.get("status"))})
                     for s in found
-                    if isinstance(s, dict) and _text(s.get("service"))
+                    if isinstance(s, dict) and text_or_none(s.get("service"))
                 ],
             )
         found = self._read(ctx, parts, "issues")
         if found is not None:
-            rows = [(i["id"], issue(i)) for i in found if isinstance(i, dict) and _text(i.get("id"))]
+            rows = [(i["id"], issue(i)) for i in found if isinstance(i, dict) and text_or_none(i.get("id"))]
             kept = [(k, r) for k, r in rows if not r["resolved"] or (r["end"] or r["updated"] or "") >= since]
             ctx.objects("service_issue", kept)
             live = [r for _, r in kept if not r["resolved"]]
@@ -111,7 +109,7 @@ class ServiceHealth(Collector):
             ctx.log(f"{plural(len(live), 'open issue')} with Microsoft 365 services")
         found = self._read(ctx, parts, "messages")
         if found is not None:
-            rows = [(m["id"], message(m)) for m in found if isinstance(m, dict) and _text(m.get("id"))]
+            rows = [(m["id"], message(m)) for m in found if isinstance(m, dict) and text_or_none(m.get("id"))]
             kept = [(k, r) for k, r in rows if not r["end"] or r["end"] >= today]
             ctx.objects("service_message", kept)
             due = [r for _, r in kept if r["actBy"] and r["actBy"] >= today]

@@ -14,7 +14,7 @@ import json
 import re
 from datetime import UTC, datetime
 
-from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
 from .. import delivery, mailer, month_end, tasks, worker
 from ..db import audit, transaction, utcnow
@@ -23,18 +23,15 @@ from ..reports.data_reports import grouped as report_groups
 from ..reports.data_reports import hidden
 from ..text import plural
 from .access import can, is_staff, needs, report_capability, sees_behind, tenant_or_404, visible_tenants
+from .current import app_config
 from .designs import PREVIEW_CSP
 from .groups import group_aware, scoped_tenants
 
 bp = Blueprint("reporting", __name__)
 
 
-def _cfg():
-    return current_app.extensions["officesentry.config"]
-
-
 def _period_now() -> str:
-    return month_end.current_period(_cfg().timezone)
+    return month_end.current_period(app_config().timezone)
 
 
 def _period_or_404(period: str) -> str:
@@ -64,6 +61,12 @@ def left_out_checks(tenant_id: int) -> frozenset[str]:
         return frozenset()
     month = month_end.report_context(g.db, tenant_id, _period_now(), staff=False, approved_only=True)["month_end"]
     return month_end.checks_left_out(month["hidden"])
+
+
+def findings_seen(tenant_id: int) -> dict:
+    """What a person's, mailbox's, group's or site's page, and the lists of them, may say about open findings:
+    nothing for someone who can't open findings on this client."""
+    return {"findings": can("reports.security", tenant_id), "without": left_out_checks(tenant_id)}
 
 
 # -- Plans --------------------------------------------------------------------------------------
@@ -121,7 +124,7 @@ def _plan_values() -> dict:
 
 
 def _render_plan(values: dict, chosen: set[int]):
-    cfg = _cfg()
+    cfg = app_config()
     zones = list(
         dict.fromkeys([cfg.timezone, *delivery.COMMON_TIMEZONES] + ([values["timezone"]] if values["timezone"] else []))
     )
@@ -179,7 +182,7 @@ def _save_plan(existing=None):
         # Clients the form doesn't list (archived ones) stay on the plan, so they take its new settings too:
         # otherwise a restored client went back to the plan's old ones, say sending without approval.
         kept = [t for t in on_plan if t not in allowed]
-        applied = month_end.apply_plan(g.db, plan, chosen + kept, user, _cfg().timezone) - len(kept)
+        applied = month_end.apply_plan(g.db, plan, chosen + kept, user, app_config().timezone) - len(kept)
         audit(
             g.db,
             user,
@@ -203,7 +206,7 @@ def plans():
         coverage=month_end.coverage(g.db, tenants),
         describe=lambda p: (
             f"Monthly on the {delivery.ordinal(p['day_of_month'])} at "
-            f"{p['hour']:02d}:00 ({p['timezone'] or _cfg().timezone})"
+            f"{p['hour']:02d}:00 ({p['timezone'] or app_config().timezone})"
         ),
         titles=lambda p: delivery.report_titles(p["reports"], g.db),
     )
@@ -266,7 +269,7 @@ def queue(period: str):
         show = ""
     every = month_end.queue(g.db, scoped_tenants(), period)
     for r in every:
-        r.going = month_end.going(g.db, r.tenant, _cfg().timezone)
+        r.going = month_end.going(g.db, r.tenant, app_config().timezone)
     paused = [r for r in every if _waits_for_resume(r)]
     rows = [r for r in every if not _waits_for_resume(r)]
     counts = {
@@ -495,7 +498,7 @@ def review(period: str, tenant_id: int):
         report=report,
         verdict=summary.monthly(report).verdict,
         steps=month_end.steps(g.db, t, period, state=state),
-        going=month_end.going(g.db, t, _cfg().timezone),
+        going=month_end.going(g.db, t, app_config().timezone),
         review=r,
         state=state,
         edited=month_end.changed_since_approval(g.db, t["id"], period, r, state),

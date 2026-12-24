@@ -29,7 +29,7 @@ tenant is fixed. What the account manager did with one (proposed, agreed, declin
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 
@@ -665,13 +665,20 @@ def statuses(conn, tenant_id: int) -> dict[str, dict]:
     }
 
 
-def assess(conn, tenant, now: datetime | None = None, snap: TenantSnapshot | None = None) -> Assessment:
-    """Projects (worst first, with what the account manager did) and quick fixes (worst first) for a tenant."""
+def assess(
+    conn,
+    tenant,
+    now: datetime | None = None,
+    snap: TenantSnapshot | None = None,
+    without: Collection[str] = (),
+) -> Assessment:
+    """Projects (worst first, with what the account manager did) and quick fixes (worst first) for a tenant, with
+    nothing from the checks in ``without``: the ones left out of the client's copy of the month."""
     now = now or datetime.now(UTC)
     snap = snap or TenantSnapshot(conn, tenant)
     if not snap.runs:
         return Assessment()
-    results = {r.key: r for r in standing(snap, now)}
+    results = {r.key: r for r in standing(snap, now) if r.key not in without}
     life = lifecycle_map(conn, tenant["id"], now)
     saved = statuses(conn, tenant["id"])
     out = Assessment()

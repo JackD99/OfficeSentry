@@ -11,7 +11,7 @@ removing one is done on its user page, as for any account.
 
 from __future__ import annotations
 
-from flask import Blueprint, current_app, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, flash, g, redirect, render_template, request, url_for
 
 from .. import permissions, roles, sso, store
 from ..db import audit, transaction, utcnow
@@ -19,15 +19,12 @@ from .access import needs, out_of_reach, tenant_or_404
 from .admin import SIGN_IN_ADDRESS_RE as EMAIL_RE
 from .admin import _givable
 from .confirm import confirm_first
+from .current import app_config
 from .sso import approval_link
 
 bp = Blueprint("client_access", __name__)
 
 MAX_USERNAME = 64  # the users page's limit
-
-
-def _cfg():
-    return current_app.extensions["officesentry.config"]
 
 
 def _page(tenant_id: int):
@@ -49,7 +46,7 @@ def page(tenant_id: int):
     s = sso.settings(g.db)
     people = sso.client_people(g.db, t["id"])
     taken = {u["username"].lower() for u in g.db.execute("SELECT username FROM users")}
-    portal = _cfg().base_url.rstrip("/")
+    portal = app_config().base_url.rstrip("/")
     tid = sso.directory_id(g.db, t)
     own = tid is not None and tid == (s.get("sso_tenant") or "").lower()
     return render_template(

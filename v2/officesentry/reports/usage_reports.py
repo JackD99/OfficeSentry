@@ -331,7 +331,7 @@ def rightsizing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         ):
             continue
         created = _parse((user or {}).get("createdDateTime"))
-        if created and (now - created).days < ACTIVE_DAYS:
+        if created and (read - created).days < ACTIVE_DAYS:
             continue  # too new to judge
         holder = usage.paid_parts(r, user if users is not None and skus is not None else None, sku_parts)
         if not holder.parts:

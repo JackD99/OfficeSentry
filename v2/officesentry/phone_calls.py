@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 
 from . import client_settings
 from .snapshot import TenantSnapshot
+from .values import trimmed
 
 COLLECTOR = "phone_calls"
 PERMISSION = "CallRecord-PstnCalls.Read.All"  # added in 2.10
@@ -91,10 +92,6 @@ def _amount(value) -> float:
     return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else 0.0
 
 
-def _word(value) -> str:
-    return value.strip() if isinstance(value, str) else ""
-
-
 @dataclass
 class Tally:
     """Some calls added up."""
@@ -144,15 +141,15 @@ class MonthTotals:
             if not self._new(r, "p"):
                 continue
             charge = _amount(r.get("charge"))
-            operator = _word(r.get("operator"))
+            operator = trimmed(r.get("operator"))
             carrier = CALLING_PLAN if charge or operator.lower() in ("", "microsoft") else OPERATOR
-            abroad = _word(r.get("destinationContext")).lower() == "international"
-            currency = _word(r.get("currency")).upper() or (UNKNOWN if charge else "")
+            abroad = trimmed(r.get("destinationContext")).lower() == "international"
+            currency = trimmed(r.get("currency")).upper() or (UNKNOWN if charge else "")
             if carrier != CALLING_PLAN:
                 currency = ""  # the operator sends its own bill
             incoming = self._add(r, carrier, abroad, charge, currency)
             if not incoming:
-                country = _word(r.get("destinationName")) or UNKNOWN
+                country = trimmed(r.get("destinationName")) or UNKNOWN
                 self.countries.setdefault(country, Tally()).add(
                     False, _amount(r.get("duration")), abroad, charge, currency
                 )
@@ -165,10 +162,10 @@ class MonthTotals:
 
     def _new(self, row: dict, log: str) -> bool:
         """Whether the call is this month's and not counted yet: a page can repeat what the one before it had."""
-        started = _word(row.get("startDateTime")) or _word(row.get("endDateTime"))
+        started = trimmed(row.get("startDateTime")) or trimmed(row.get("endDateTime"))
         if started and started[:7] != self.month:
             return False
-        if call := _word(row.get("id")):
+        if call := trimmed(row.get("id")):
             if log + call in self._seen:
                 return False
             self._seen.add(log + call)
@@ -176,9 +173,9 @@ class MonthTotals:
 
     def _add(self, row: dict, carrier: str, abroad: bool, charge: float, currency: str) -> bool:
         incoming, seconds = received(row.get("callType")), _amount(row.get("duration"))
-        user = _word(row.get("userId")).lower() or NOBODY
+        user = trimmed(row.get("userId")).lower() or NOBODY
         if user not in self.people:
-            self.people[user] = (Tally(), _word(row.get("userDisplayName")), _word(row.get("userPrincipalName")))
+            self.people[user] = (Tally(), trimmed(row.get("userDisplayName")), trimmed(row.get("userPrincipalName")))
         for tally in (self.total, self.carriers.setdefault(carrier, Tally()), self.people[user][0]):
             tally.add(incoming, seconds, abroad, charge, currency)
         if own := self.own.get(digits(row.get("calleeNumber" if incoming else "callerNumber"))):

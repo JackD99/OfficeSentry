@@ -16,6 +16,7 @@ from ..devices import parse_day
 from ..snapshot import TenantSnapshot
 from ..storage import tenant_storage
 from ..text import plural
+from ..times import ISO
 from ..usage import names_part, owner_label
 from ..usage_sites import hidden, usage_sites
 from .charts import chart_views, line_chart
@@ -47,7 +48,7 @@ SHARED_SITES = "Sites shared outside the organisation"
 def _with_links(rows: list[dict], column: str, key: str) -> Rows | None:
     """The shared sites that have one kind of link, which is what its figure counts."""
     counts = {r[key] for r in rows if r[key]}
-    return Rows(SHARED_SITES, {column: [str(n) for n in sorted(counts)]}) if counts else None
+    return Rows(SHARED_SITES, {column: [str(n) for n in sorted(counts)]}, by="site") if counts else None
 
 
 def size(n: int | float | None) -> str:
@@ -77,9 +78,9 @@ def _signed_size(n: int | None) -> str:
     return ("+" if n > 0 else "−") + size(abs(n))
 
 
-def _days_since(value: str | None, now: datetime) -> int | None:
+def _days_since(value: str | None, read: datetime) -> int | None:
     day = parse_day(value)
-    return None if day is None else (now.date() - day).days
+    return None if day is None else (read.date() - day).days
 
 
 def site_type(row: dict) -> str:
@@ -92,6 +93,12 @@ def site_type(row: dict) -> str:
 def url_key(url) -> str:
     """A site address as compared everywhere: lower case, no trailing slash."""
     return (url if isinstance(url, str) else "").lower().rstrip("/")
+
+
+def names_read(snap: TenantSnapshot) -> dict[str, str]:
+    """For ``DataReport.parts``: whether ``site_names`` had anything to read. Without it every site goes by its
+    address, so a comparison with a day that had them would show each one removed and added."""
+    return {"site names": "read" if snap.has("sharepoint_storage") else "failed"}
 
 
 def site_names(snap: TenantSnapshot) -> dict[str, str]:
@@ -143,7 +150,7 @@ def _objects_before(snap: TenantSnapshot, collector: str, kind: str, before: dat
     row = snap.conn.execute(
         "SELECT id FROM runs WHERE tenant_id = ? AND collector = ? AND status IN ('succeeded', 'partial')"
         " AND finished_at <= ? ORDER BY finished_at DESC, id DESC LIMIT 1",
-        (snap.tenant["id"], collector, before.strftime("%Y-%m-%dT%H:%M:%SZ")),
+        (snap.tenant["id"], collector, before.strftime(ISO)),
     ).fetchone()
     if row is None:
         return None
@@ -297,12 +304,15 @@ def sites(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     before = _objects_before(snap, "sharepoint_usage", "site", now - timedelta(days=GROWTH_DAYS - 2))
     by_site = {o["siteId"]: o for o in (before or {}).values() if o.get("siteId")}  # Microsoft stopped giving addresses
     names = site_names(snap)
+    report.parts |= names_read(snap)
     if unnamed := sum(not r.get("url") and not hidden(r) for r in rows):
         report.notes.append(_unnamed_note(snap, unnamed))
     user_sites = [r for r in rows if site_type(r) != "System"]
 
+    read = snap.read_at("sharepoint_usage", now)
+
     def inactive(r):
-        days = _days_since(r.get("lastActivityDate"), now)
+        days = _days_since(r.get("lastActivityDate"), read)
         return days is None or days >= INACTIVE_DAYS
 
     points = storage_points(snap, "sharepoint")

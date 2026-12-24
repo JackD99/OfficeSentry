@@ -24,7 +24,7 @@ from ..collectors import REGISTRY
 from ..findings import open_findings
 from ..snapshot import TenantSnapshot
 from .data_reports import DataReport, Highlight, Section, link_pages, link_people, page_index, people_index
-from .profile.base import SEVERITY_RANK, Attention, Event, Part, _day, _when, _yes  # noqa: F401
+from .profile.base import FINDINGS_CLOSED, SEVERITY_RANK, Attention, Event, Part, _day, _when, _yes  # noqa: F401
 from .views import slug
 
 
@@ -48,7 +48,7 @@ class ObjectPage:
     parts: list[Part] = field(default_factory=list)
     history: list[Event] = field(default_factory=list)
     history_since: str | None = None
-    findings: list[dict] = field(default_factory=list)
+    findings: list[dict] | None = field(default_factory=list)  # None: the reader can't open findings here
     reports: list[tuple[str, str]] = field(default_factory=list)  # (report title, href): where the facts came from
     external: tuple[str, str] | None = None  # (label, https address) to open the thing itself
     sources: list[tuple[str, str | None]] = field(default_factory=list)
@@ -92,7 +92,9 @@ class ObjectPage:
                 )
             if not p.facts and not p.tables:
                 sections.append(Section(p.title, ["Note"], rows=[[p.empty or p.summary]], flags=[None]))
-        if self.findings:
+        if self.findings is None:
+            sections.append(Section("Open findings", ["Note"], rows=[[FINDINGS_CLOSED]], flags=[None]))
+        elif self.findings:
             found = Section("Open findings", ["Check", "Detail", "First seen"])
             for f in self.findings:
                 found.add([f["title"], f["detail"], (f["first_seen"] or "")[:10]], f["severity"])

@@ -27,6 +27,7 @@ from urllib.parse import unquote, urlparse
 from ..graph import GraphError, PermissionMissing
 from ..snapshot import TenantSnapshot
 from ..text import plural
+from ..times import ISO
 from ..usage_sites import finder
 from .base import Collector, RunContext, register
 from .sharepoint_lookup import DRIVE_FIELDS, SITE_FIELDS, Lookups, is_system_site, refused
@@ -133,7 +134,7 @@ class _Scan:
     """Running totals and top lists across every library walked in one run."""
 
     def __init__(self, now: datetime):
-        self.stale_before = (now - timedelta(days=STALE_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.stale_before = (now - timedelta(days=STALE_DAYS)).strftime(ISO)
         self.largest, self.versions, self.stale = _Top(TOP_FILES), _Top(TOP_FILES), _Top(TOP_FILES)
         self.folders = _Top(TOP_FOLDERS)
         self.onedrive = _Top(TOP_FILES)  # OneDrive files are kept apart: they don't use the tenant's storage

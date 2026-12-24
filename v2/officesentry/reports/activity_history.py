@@ -236,7 +236,11 @@ def build(conn, tenant_id: int, policy: retention.Policy, now: datetime | None =
             }
         )
     row = addon.row_for(conn, tenant_id) if addon.enabled(conn) else None
-    shown = None if row is None else {"state": addon.state(row), "records": events.counts(conn, tenant_id)["activity"]}
+    shown = (
+        None
+        if row is None
+        else {"state": addon.state(row), "records": events.counts(conn, tenant_id, ("activity",))["activity"]}
+    )
     return Page(
         now, signins_src, audits_src, tiles, chart, chart_label, months, review[:MAX_REVIEW], len(review), policy, shown
     )

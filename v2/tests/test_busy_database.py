@@ -8,6 +8,7 @@ import pytest
 
 from officesentry import web
 from officesentry.db import connect, is_locked, try_write
+from officesentry.reports import precomputed
 from tests.conftest import login, make_user
 
 
@@ -85,3 +86,17 @@ def test_try_write_only_swallows_a_held_lock(db, hold_lock):
     with pytest.raises(Exception, match="no such table") as caught:
         try_write(db, "UPDATE nowhere SET x = 1")
     assert not is_locked(caught.value)
+
+
+def test_a_report_over_every_client_waits_once_not_once_a_client(client, db, two_tenants, hold_lock, monkeypatch):
+    make_user(db, "admin")
+    login(client, "admin")
+    db.execute("DELETE FROM summary_cache")
+    hold_lock()
+    monkeypatch.setattr(web, "WEB_BUSY_TIMEOUT_MS", 1500)
+    waited, saved = [], precomputed.try_write
+    monkeypatch.setattr(precomputed, "try_write", lambda *a: waited.append(a[2][0]) or saved(*a))
+    page = client.get("/across/mfa")
+    assert page.status_code == 200 and b"Alpha Ltd" in page.data
+    assert len(waited) == 1  # the second client's row, after the first waited its turn in vain
+    assert db.execute("SELECT COUNT(*) FROM summary_cache WHERE kind = 'rollup:mfa'").fetchone()[0] == 0

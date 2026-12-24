@@ -95,6 +95,8 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     check_titles = {r.key: r.title for r in RULES}
     features = _features(caps, provided, people, users is not None, report_titles, check_titles)
     asked = _asked_and_missing(snap)
+    # What Microsoft hadn't been asked about by then isn't something the licences have left out since.
+    report.parts |= {collector: "read" if snap.has(collector) else "failed" for _, collector, *_ in ASKED_FIRST}
     report.sections = [features, _inside(skus, users, by_sku), _blocked(caps, asked, report_titles, check_titles)]
 
     covered = sum(1 for flag in capabilities.FLAGS if caps.get(flag))
@@ -113,19 +115,19 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "Reports they allow",
             f"{len(report_titles) - len(reports_off)} of {len(report_titles)}",
             f"{plural(len(reports_off), 'report')} {'has' if len(reports_off) == 1 else 'have'} nothing to show",
-            rows=Rows(BLOCKED, {"Kind": "Report"}),
+            rows=Rows(BLOCKED, {"Kind": "Report"}) if reports_off else None,  # the ones left out
         ),
         Highlight(
             "Checks they allow",
             f"{len(RULES) - len(checks_off)} of {len(RULES)}",
             f"{plural(len(checks_off), 'check')} can't run on these licences",
-            rows=Rows(BLOCKED, {"Kind": "Check"}),
+            rows=Rows(BLOCKED, {"Kind": "Check"}) if checks_off else None,
         ),
         Highlight(
             "People with Entra ID P1",
             people["entra_p1"] if users is not None else "Not known",
             "Active accounts whose licence includes it",
-            rows=Rows(FEATURES, {"Feature": capabilities.label("entra_p1")}),
+            rows=Rows(FEATURES, {"Feature": capabilities.label("entra_p1")}, by="feature"),
         ),
     ]
     report.footnote = (

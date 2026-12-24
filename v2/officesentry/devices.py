@@ -131,9 +131,15 @@ def _right_type(field: str, value) -> bool:
 
 
 def objects(snap, kind: str) -> list[dict] | None:
-    """``snap.objects("devices", kind)``, cleaned."""
+    """``snap.objects("devices", kind)``, cleaned once for a snapshot: a dozen checks and reports each ask for the
+    same devices. The records are shared, so don't change one."""
     rows = snap.objects("devices", kind)
-    return None if rows is None else [clean(r) for r in rows if isinstance(r, dict)]
+    if rows is None:
+        return None
+    key = ("devices", kind, snap.as_of)
+    if key not in snap.memo:
+        snap.memo[key] = [clean(r) for r in rows if isinstance(r, dict)]
+    return list(snap.memo[key])
 
 
 def in_use(snap, now: datetime) -> list[dict] | None:
@@ -172,7 +178,15 @@ def is_personal(device: dict) -> bool:
 
 
 def is_server(device: dict) -> bool:
-    return "server" in (device.get("operatingSystem") or "").lower()
+    """Windows Server, which Entra ID often records as just "Windows", as it does for domain controllers."""
+    return "server" in (device.get("operatingSystem") or "").lower() or _is_server_2025(version(device))
+
+
+def _is_server_2025(number: str | None) -> bool:
+    """Windows Server 2025 has Windows 11 24H2's build, but since January 2026 its updates are numbered from 32230
+    (Windows 11's were at 7623 then), so a record that doesn't name it can still be told apart."""
+    parts = (number or "").split(".")
+    return parts[:3] == ["10", "0", "26100"] and len(parts) == 4 and parts[3].isdigit() and int(parts[3]) >= 32000
 
 
 def is_windows(device: dict) -> bool:
@@ -205,6 +219,12 @@ def parse_day(value) -> date | None:
         return None
 
 
+def iso_day(value) -> str:
+    """The day of a timestamp as "2026-10-01"; "" for one that's missing or unreadable."""
+    when = parse_ts(value)
+    return when.date().isoformat() if when else ""
+
+
 def days_since(value: str | None, now: datetime) -> int | None:
     dt = parse_ts(value)
     return None if dt is None else max((now - dt).days, 0)
@@ -213,6 +233,8 @@ def days_since(value: str | None, now: datetime) -> int | None:
 def os_label(device: dict) -> str:
     os_name = device.get("operatingSystem") or "Unknown"
     number = version(device) or ""
+    if _is_server_2025(number):
+        return f"Windows Server 2025 ({number})"
     release = _release(number) if is_windows(device) else None
     if release:
         return f"{release.name} ({number})"

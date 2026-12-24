@@ -32,8 +32,8 @@ from . import public_demo
 from .access import can, needs, tenant_or_404, visible_tenants
 from .branding import current_brand
 from .confirm import confirm_first
+from .current import app_config
 from .printing import pdf_response
-from .tenants import _cfg
 
 bp = Blueprint("audit_addon", __name__)
 
@@ -45,7 +45,7 @@ def _serializer() -> URLSafeSerializer:
 
 
 def _redirect_uri() -> str:
-    return _cfg().base_url + url_for("tenants.consent_callback")
+    return app_config().base_url + url_for("tenants.consent_callback")
 
 
 def client_link(t, connection) -> str | None:
@@ -345,7 +345,7 @@ def _needed(t, row, connection) -> list[tuple[bool, str, str]]:
 def _retention(tenant_id: int) -> str:
     from .. import retention
 
-    months = retention.load(g.db, _cfg(), tenant_id).history_activity_months
+    months = retention.load(g.db, app_config(), tenant_id).history_activity_months
     return (
         "for as long as you use the add-on"
         if months is None

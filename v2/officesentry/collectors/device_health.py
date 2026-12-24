@@ -86,16 +86,21 @@ class DeviceHealth(Collector):
         ctx.objects("device_health_status", [("status", {**states, **extra})])
 
     @staticmethod
-    def _list(ctx: RunContext, what: str, path: str, params: dict | None = None) -> tuple[list[dict], str]:
-        """A list and how reading it went."""
+    def _list(
+        ctx: RunContext, what: str, path: str, params: dict | None = None, failed: str = FAILED
+    ) -> tuple[list[dict], str]:
+        """A list and how reading it went. ``failed`` is ``EMPTY`` for one Microsoft may not have for this client."""
         try:
             items = ctx.paged(ctx.graph.get_all(path, params=params))
         except LicenseRequired as exc:
             ctx.log(f"The tenant's licences don't include {what} ({exc.message})")
             return [], UNLICENSED
         except GraphError as exc:
-            ctx.warn(f"Couldn't read {what}: {exc.message}")
-            return [], FAILED
+            if failed == EMPTY:
+                ctx.log(f"Microsoft has no {what} for this tenant ({exc.message})")
+            else:
+                ctx.warn(f"Couldn't read {what}: {exc.message}")
+            return [], failed
         return [i for i in items if _id(i)], READ
 
     def _antivirus(self, ctx: RunContext) -> tuple[str, int]:
@@ -183,7 +188,9 @@ class DeviceHealth(Collector):
             return state
         rows: dict[str, dict] = {}
         for metric in [m["id"] for m in metrics] or [ALL_DEVICES]:
-            found, state = self._list(ctx, what, f"{ANYWHERE}/{metric}/metricDevices")
+            # With Endpoint analytics off there are no metrics, and asking for the usual one is refused.
+            missing = FAILED if metrics else EMPTY
+            found, state = self._list(ctx, what, f"{ANYWHERE}/{metric}/metricDevices", failed=missing)
             if state != READ:
                 return state
             for d in found:

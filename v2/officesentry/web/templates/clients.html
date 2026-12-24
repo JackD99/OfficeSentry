@@ -3,7 +3,7 @@
     picked above the table (across.rollup): that report's headline figures, one row per client. -#}
 {% extends "base.html" %}
 {% from "_macros.html" import icon, sev_counts, sev_legend, sev_split, page_link, downloads with context %}
-{% from "_across.html" import clients_head, across_bar, across_counts with context %}
+{% from "_across.html" import clients_head, across_bar, across_counts, still_working with context %}
 {% from "_get_started.html" import get_started as get_started_card %}
 {% from "_grade.html" import badge %}
 {% set review = key == 'review' %}
@@ -68,7 +68,15 @@
 {% if state and state[0] != 'ok' %}
 <p class="callout {{ 'warn' if state[0] != 'bad' else 'bad' }}" role="status">{{ icon('alert') }}<span>{{ state[1] }}{% if state[2] %}: {{ state[2]|trim('.') }}{% endif %}. This is collection health, not a security grade.</span></p>
 {% endif %}
-{% if row.note %}
+{% if row.pending %}
+<div class="inspect-group">
+  <h3>Still being worked out</h3>
+  <p>This client's figures aren't ready yet. Reload the page in a few minutes, or open the client now.</p>
+</div>
+<div class="inspect-actions">
+  <a class="btn primary" href="{{ tenant_href(t)|trim }}">{{ 'Open the report' if detail else ('Evidence' if evidence_view else 'Client overview') }} {{ icon('arrow') }}</a>
+</div>
+{% elif row.note %}
 <div class="inspect-group">
   <h3>No data for this client</h3>
   <p>{{ row.note }}</p>
@@ -80,6 +88,7 @@
 </div>
 {% elif detail %}
 {% set flagged = row.values.get('_flagged') or 0 %}
+{% if row.partly %}<p class="callout warn">{{ icon('alert') }}<span>{{ row.partly }}.</span></p>{% endif %}
 {% if row.first %}
 <div class="inspect-group">
   <h3>Look at first</h3>
@@ -168,6 +177,7 @@
 {% if overview %}{% include "_clients_header.html" %}
 {% else %}{{ clients_head(rollup.rows|length, 'Clients' if review else rollup.title, key, order) }}{% endif %}
 {% if get_started %}{{ get_started_card(get_started) }}{% endif %}
+{{ still_working(rollup) }}
 
 {% if not rollup.rows %}
 {% if not review %}{{ across_bar(key, main, 'tenants' if rollup.tenant_link == 'data' else '') }}{% endif %}
@@ -199,7 +209,7 @@
     <div class="foot">with critical or high findings</div></div>
   <div class="tile{{ ' tone-bad' if summary.severe }}"><div class="label">Critical and high findings</div>
     <div class="value{{ ' has-spark' if summary.severe_trend }}"><span>{{ summary.severe }}</span>{% if summary.severe_trend %}{{ sparkline(summary.severe_trend.values, label=summary.severe_trend.label)|safe }}{% endif %}</div>
-    <div class="foot">across {{ group_scope.group.name if group_scope and group_scope.group else 'all clients' }}</div></div>{% endif %}
+    <div class="foot">across {% if rollup.pending %}the {{ summary.severe_clients|plural('client') }} ready so far{% elif summary.findings_closed %}the {{ summary.severe_clients|plural('client') }} whose findings you can open{% else %}{{ group_scope.group.name if group_scope and group_scope.group else 'all clients' }}{% endif %}</div></div>{% endif %}
   {% if can('reports.tenant') %}<div class="tile"><div class="label">Average Secure Score</div>
     <div class="value{{ ' has-spark' if summary.score_trend }}"><span>{{ '%.0f%%'|format(summary.avg_score) if summary.avg_score is not none else '–' }}</span>{% if summary.score_trend %}{{ sparkline(summary.score_trend.values, label=summary.score_trend.label)|safe }}{% endif %}</div>
     <div class="foot">{% if summary.scored %}across {{ summary.scored|plural('client') }} with a score{% else %}no scores collected yet{% endif %}</div></div>{% endif %}
@@ -265,12 +275,12 @@
             {% if review %}<span class="sub client-domain">{{ t.tenant_ref|wrappable }}</span>{% endif %}
             {% if state and state[0] != 'ok' %}<span class="pill {{ state[0] }}">{{ state[1] }}</span>
             {% elif row.note %}<span class="sub muted">{{ row.note }}</span>{% endif %}
-            {%- if row.partly and can('reports.security', t.id) %}<span class="sub muted">{{ row.partly }}</span>{% endif %}</td>
+            {%- if row.partly and (not review or can('reports.security', t.id)) %}<span class="sub muted">{{ row.partly }}</span>{% endif %}</td>
           {% if row.note %}
           {# On the Clients page a phone drops the wide columns, so the merged cell is in two parts. #}
-          {% if review %}<td class="no-data muted" colspan="{{ 2 if columns|selectattr('key', 'equalto', 'open')|list else 1 }}">No data yet</td>
+          {% if review %}<td class="no-data muted" colspan="{{ 2 if columns|selectattr('key', 'equalto', 'open')|list else 1 }}">{{ "Not ready yet" if row.pending else "No data yet" }}</td>
           {% if compare_columns|length > (0 if columns|selectattr('key', 'equalto', 'open')|list else 1) %}<td class="no-data col-wide" colspan="{{ compare_columns|length - (0 if columns|selectattr('key', 'equalto', 'open')|list else 1) }}"></td>{% endif %}
-          {% else %}<td class="no-data muted" colspan="{{ compare_columns|length }}">Not available</td>{% endif %}
+          {% else %}<td class="no-data muted" colspan="{{ compare_columns|length }}">{{ "Not ready yet" if row.pending else "Not available" }}</td>{% endif %}
           {% else %}
           {% if columns|selectattr('key', 'equalto', 'open')|list %}
           <td class="num">{% if not can(cell_capability['open'], t.id) or counts is none %}–{% else %}{{ counts.get('critical', '–') }}{% endif %}</td>
@@ -330,9 +340,9 @@
         {% if review %}<span class="sub client-domain">{{ t.tenant_ref|wrappable }}</span>{% endif %}
         {% if state and state[0] != 'ok' %}<span class="pill {{ state[0] }}"{% if state[2] %} title="{{ state[2] }}"{% endif %}>{{ state[1] }}</span>
         {% elif row.note %}<span class="sub muted">{{ row.note }}</span>{% endif %}
-            {%- if row.partly and can('reports.security', t.id) %}<span class="sub muted">{{ row.partly }}</span>{% endif %}</td>
+            {%- if row.partly and (not review or can('reports.security', t.id)) %}<span class="sub muted">{{ row.partly }}</span>{% endif %}</td>
       {% if row.note %}
-      <td colspan="{{ columns|length + (1 if reviews else 0) }}" class="muted" data-label="Status">{{ 'No data yet' if review else 'Not available' }}</td>
+      <td colspan="{{ columns|length + (1 if reviews else 0) }}" class="muted" data-label="Status">{{ 'Not ready yet' if row.pending else ('No data yet' if review else 'Not available') }}</td>
       {% else %}
       {% for c in columns %}{% set sv = row.sort_value(c) %}
       {% set link = row.links.get(c.key) %}

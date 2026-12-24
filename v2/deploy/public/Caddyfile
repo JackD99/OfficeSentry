@@ -68,17 +68,49 @@ www.{$WEBSITE_ADDRESS} {
 {$DEMO_SITE_ADDRESS} {
 	header -Server
 	encode zstd gzip
-	# A PDF takes the demo seconds of its one CPU. Stock Caddy has no per-address rate limit, so PDFs share two
-	# connections to the demo: more wait their turn, however many anyone asks for, and pages stay quick.
+	# The demo has one CPU, and its filters and dates make more addresses than a crawler can ever finish. Crawlers
+	# are asked not to start, and the ones that say what they are get nowhere. The website is there for them.
+	handle /robots.txt {
+		respond "User-agent: *
+Disallow: /
+"
+	}
+	# /health stays open, since services that watch a site often call themselves a bot.
+	@crawler {
+		header_regexp User-Agent (?i)(bot|crawl|spider|slurp|scrap|externalhit|externalagent)
+		not path /health
+	}
+	handle @crawler {
+		respond "The demo isn't open to crawlers. Please read https://officesentry.co.uk/ instead." 403
+	}
+	# The demo works on a few requests at a time (it has eight threads), PDFs, which take it seconds, two at a time.
+	# The rest wait here, not in the demo's own queue: one whose sender has left is forgotten, and one that has
+	# waited too long gets the page below. Caddy counts by name, hence two names for the demo (compose.yml).
 	@pdf path *.pdf
 	handle @pdf {
-		reverse_proxy demo:8000 {
-			transport http {
-				max_conns_per_host 2
-			}
+		reverse_proxy demo-pdf:8000 {
+			unhealthy_request_count 2
+			lb_try_duration 60s
+			lb_try_interval 250ms
 		}
 	}
 	handle {
-		reverse_proxy demo:8000
+		reverse_proxy demo:8000 {
+			unhealthy_request_count 6
+			lb_try_duration 15s
+			lb_try_interval 100ms
+		}
+	}
+	# Nothing came back: the demo is busy, or starting (after a deploy).
+	handle_errors {
+		header -Server
+		header Content-Type "text/html; charset=utf-8"
+		header Retry-After 60
+		header Cache-Control no-store
+		header X-Robots-Tag "noindex, nofollow"
+		respond `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>The demo is busy</title></head>
+<body><h1>The demo is busy</h1><p>It may also be starting again. Please try again in a minute.</p>
+<p><a href="https://officesentry.co.uk/">Back to officesentry.co.uk</a></p></body></html>` 503
 	}
 }

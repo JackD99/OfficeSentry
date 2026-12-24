@@ -19,9 +19,9 @@ sends scheduled emails and tidies old data. Everything they store is in Docker v
 
 ## What you need
 
-- A Linux server or VM with at least 2 CPUs and 4 GB of RAM. Disk use grows with the
-  number of clients and users (see [How much disk](#how-much-disk)); page
-  times grow mostly with the size of your biggest clients ([How fast](#how-fast)).
+- A Linux server or VM with at least 2 CPUs and 4 GB of RAM. That was enough for 250 clients with eight people using it
+  while the night's collection ran. Disk use grows with the number of clients and users (see
+  [How much disk](#how-much-disk)); page times grow mostly with the size of your biggest clients ([How fast](#how-fast)).
 - A domain name for the portal, such as `sentry.yourmsp.com`. Add an A record
   for it now, pointing at the server's public address: it can take a while to
   appear.
@@ -34,9 +34,10 @@ No server or domain yet? [Try it on your own computer](#try-it-on-your-own-compu
 
 ### How much disk
 
-Plan for **20 GB** for 25 clients (2,800 accounts), **60 GB** for 100 clients (19,000 accounts) and **150 GB** for 250
-clients (84,000 accounts), with 7 nightly backups. The number of accounts matters more than the number of clients.
-[What size server?](docs/server-size.md) has the full figures.
+Plan for **20 GB** for 25 clients (2,500 accounts), **60 GB** for 100 clients (19,000 accounts) and **150 GB** for 250
+clients (83,000 accounts), with 7 nightly backups. With the audit log add-on, add 1 GB for every 1,000 accounts it covers.
+The number of accounts matters more than the number of clients. [What size server?](docs/server-size.md) has the full
+figures.
 
 ### How fast
 
@@ -203,6 +204,61 @@ with `crontab -e` on the server (your check's ping URL):
 It pings only while Office Sentry is ready, so you hear when the server, the portal or the worker stops.
 
 </details>
+
+### What a Generic JSON alert holds
+
+With *Generic JSON* chosen under *Settings → Alerts*, each alert is a `POST` with a body like this one:
+
+```json
+{
+  "event": "findings.new",
+  "title": "Contoso Ltd: 1 new finding",
+  "text": "Office Sentry found 1 new or returning issue.",
+  "url": "https://portal.example.com/tenants/12",
+  "severity": "critical",
+  "key": "findings.new:12:5d41402abc4b2a76",
+  "resolves": false,
+  "sent_at": "2027-01-14T03:12:09Z",
+  "tenant": {
+    "id": 12,
+    "name": "Contoso Ltd",
+    "tenant_ref": "contoso.onmicrosoft.com",
+    "url": "https://portal.example.com/tenants/12"
+  },
+  "findings": [
+    {
+      "id": 4821,
+      "check": "admin_mfa",
+      "check_title": "Every admin has MFA registered",
+      "severity": "critical",
+      "subject": "ann@contoso.com",
+      "detail": "Global Administrator with no MFA method registered.",
+      "first_seen": "2027-01-14T03:11:52Z",
+      "reopened": false
+    }
+  ],
+  "findings_total": 1,
+  "findings_more": 0
+}
+```
+
+| `event` | When | What else it carries |
+|---|---|---|
+| `findings.new` | A check found something new | `findings`, as above |
+| `collection.failed` | A data source couldn't be collected | `collector`, `run_id` and `error` |
+| `collection.recovered` | It works again | `collector` and `run_id` |
+| `activity.changes` | Somebody made a change you asked to hear about | `changes`: who, what, when and from where |
+
+- **`key`** is the same each time an alert is about the same problem, and when one is sent twice. **`resolves`** is true when
+  the alert says that problem is over, so a ticket tool can close what the same `key` opened.
+- **`tenant`** is `null` when the alert is about Office Sentry itself, such as a failed backup. Those events start `system.`, and
+  the test message from *Settings → Alerts* is `test`.
+- An alert lists 100 items at most. `findings_total` says how many there are, and `findings_more` how many aren't shown.
+  For `activity.changes` they're `changes_total` and `changes_more`.
+- Names and details come from your clients' Microsoft 365, where anyone may have written them. Treat them as text, not as
+  HTML or a command.
+- New events and fields can be added, so let your receiver ignore what it doesn't know. Answer with a 2xx
+  within 10 seconds.
 
 ### Signed webhooks
 

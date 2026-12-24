@@ -89,6 +89,7 @@
     </tbody>
   </table>
   {% endif %}
+  {% if r.since and r.since.caveat %}<p class="footnote">{{ r.since.caveat }}</p>{% endif %}
 </section>
 
 {% if r.to_fix or r.to_review %}

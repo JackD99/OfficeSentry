@@ -14,7 +14,7 @@ GROUP_KINDS = {
 }
 
 
-@part(40)
+@part(40, "groups", "Teams and groups")
 def groups_part(p: Person) -> Part:
     result = Part("groups", "Teams and groups")
     groups = p.snap.objects("groups", "group")

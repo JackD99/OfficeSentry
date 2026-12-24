@@ -89,13 +89,15 @@ class Declaration:
     order: int
     uses: tuple[str, ...]
     keywords: str
-    # An add-on's report: (conn, tenant or None) -> whether it's there for that tenant (or, without one, at all).
-    # None for every other report, which is always there.
+    # An add-on's report, or Azure's: (conn, tenant or None) -> whether it's there for that tenant (or, without
+    # one, at all). None for every other report, which is always there.
     shown: Callable | None = None
     # The capability (permissions.py) it needs instead of its menu group's, for a report fewer people should open.
     capability: str = ""
     draws_on: tuple[str, ...] = ()  # the reports whose content this one repeats; see the module docstring
     compared: bool = True  # False: none of its tables is compared in What changed; see the module docstring
+    # With ``shown``: what has to be on for the report to be there, as it reads in the middle of a sentence.
+    comes_from: str = ""
 
 
 @dataclass
@@ -126,6 +128,7 @@ def report(
     capability: str = "",
     draws_on: tuple[str, ...] = (),
     compared: bool = True,
+    comes_from: str = "",
 ):
     """Declare a detail report; see the module docstring."""
     if group is not None and group not in dict(GROUP_TITLES):
@@ -148,6 +151,7 @@ def report(
             capability,
             tuple(draws_on),
             compared,
+            comes_from,
         )
         _rebuild()
         return builder
@@ -183,8 +187,8 @@ def declared_uses() -> dict[str, list[str]]:
 
 
 def hidden(conn, tenant=None) -> frozenset[str]:
-    """The reports that aren't there for ``tenant`` (without one: anywhere): an add-on's report while the
-    add-on is off, or isn't on for that tenant. Menus, the library, rollups and schedules leave them out."""
+    """The reports that aren't there for ``tenant`` (without one: anywhere): an add-on's report, or Azure's,
+    while that's off, or isn't on for that tenant. Menus, the library, rollups and schedules leave them out."""
     return frozenset(d.key for d in DECLARED.values() if d.shown is not None and not d.shown(conn, tenant))
 
 

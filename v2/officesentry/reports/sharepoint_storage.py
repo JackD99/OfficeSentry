@@ -21,6 +21,7 @@ from .sharepoint import GROWTH_DAYS, _growth, forecast, older_versions, size, st
 SHOW_FOLDERS = 50
 SHOW_FILES = 100
 SHOW_RECYCLED = 100
+WORTH_TRIMMING = 10 * 1024**3  # older versions taking less than this aren't worth anyone's time
 
 HOW = {
     "current": "Archive or delete files nobody needs. See Largest files and Largest files untouched.",
@@ -171,7 +172,7 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "Older versions",
             size(versions),
             f"{_percent(versions, used) or '0%'} of storage",
-            "warn" if used and versions / used >= 0.25 else None,
+            "warn" if used and versions / used >= 0.25 and versions >= WORTH_TRIMMING else None,
             Rows("Files with the most version history"),
         ),
         Tile(

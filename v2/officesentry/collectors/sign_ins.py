@@ -26,11 +26,14 @@ from __future__ import annotations
 
 import time
 from collections import Counter
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from .. import events, signins
+from ..db import iso
 from ..graph import LicenseRequired, PermissionMissing
 from ..text import plural
+from ..times import from_unix
+from ..values import as_text
 from .base import Collector, RunContext, register
 
 PAGE_SIZE = 1000
@@ -47,10 +50,6 @@ def deadline(seconds: float = FALLBACK_SECONDS):
     """A function that says whether ``seconds`` have passed since this was called."""
     end = clock() + seconds
     return lambda: clock() >= end
-
-
-def _text(value) -> str:
-    return value if isinstance(value, str) else ""
 
 
 def _top(counter: Counter, n: int | None = None) -> list[str]:
@@ -81,17 +80,17 @@ class Summary:
         error = signins.code(status.get("errorCode"))
         result = signins.outcome(error)
         ok = result == "success"
-        when = _text(s.get("createdDateTime"))
-        user = _text(s.get("userPrincipalName")) or _text(s.get("userId")) or "Unknown"
+        when = as_text(s.get("createdDateTime"))
+        user = as_text(s.get("userPrincipalName")) or as_text(s.get("userId")) or "Unknown"
         ukey = user.lower()
         location = s.get("location") if isinstance(s.get("location"), dict) else {}
-        country = _text(location.get("countryOrRegion"))
-        city = _text(location.get("city"))
-        app = _text(s.get("appDisplayName")) or "Unknown app"
-        ip = _text(s.get("ipAddress"))
+        country = as_text(location.get("countryOrRegion"))
+        city = as_text(location.get("city"))
+        app = as_text(s.get("appDisplayName")) or "Unknown app"
+        ip = as_text(s.get("ipAddress"))
         device = s.get("deviceDetail") if isinstance(s.get("deviceDetail"), dict) else {}
         mfa = self._mfa(s) if ok else None
-        reason = _text(status.get("failureReason"))
+        reason = as_text(status.get("failureReason"))
 
         a = self.accounts.get(ukey)
         if a is None:
@@ -123,7 +122,7 @@ class Summary:
         a["lastSignIn"] = max(a["lastSignIn"], when)
         a["_countries"][country or "Unknown"] += 1
         a["_apps"][app] += 1
-        if _text(device.get("operatingSystem")):
+        if as_text(device.get("operatingSystem")):
             a["_os"][device["operatingSystem"]] += 1
         if ok:
             a["succeeded"] += 1
@@ -249,7 +248,7 @@ class Summary:
         types = s.get("riskEventTypes_v2") or s.get("riskEventTypes") or []
         self.risky.append(
             (
-                _text(s.get("id")) or f"{user}|{when}|{len(self.risky)}",
+                as_text(s.get("id")) or f"{user}|{when}|{len(self.risky)}",
                 {
                     "time": when,
                     "user": user,
@@ -315,14 +314,6 @@ class Summary:
         return rows
 
 
-def _iso(value: datetime) -> str:
-    return value.strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _at(ts: int) -> str:
-    return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def read_log(ctx: RunContext, now: datetime | None = None) -> events.Ingest:
     """Bring the tenant's stored sign-ins up to date (``events.ingest``). The legacy sign-in collector
     calls this too; whichever runs second reads only the few hours since."""
@@ -334,7 +325,9 @@ def read_log(ctx: RunContext, now: datetime | None = None) -> events.Ingest:
 def report_gaps(ctx: RunContext, got: events.Ingest, start: datetime, end: datetime, what: str) -> list:
     """Warn about anything between ``start`` and ``end`` this run couldn't read; returns those ranges."""
     missing = got.coverage.missing(int(start.timestamp()), int(end.timestamp()))
-    ranges = ", ".join(f"{_at(lo)} to {_at(hi)}" for lo, hi in missing[:3]) + (" and more" if len(missing) > 3 else "")
+    ranges = ", ".join(f"{from_unix(lo)} to {from_unix(hi)}" for lo, hi in missing[:3]) + (
+        " and more" if len(missing) > 3 else ""
+    )
     if got.gave_up:
         ctx.log(f"Gave up on the sign-in log after {FALLBACK_SECONDS // 60} minutes")
         ctx.warn(
@@ -376,7 +369,7 @@ class SignIns(Collector):
             return
         now = events.clock().replace(microsecond=0)
         start = now - timedelta(days=signins.WINDOW_DAYS)
-        since = _iso(start)
+        since = iso(start)
         p2 = ctx.capabilities.get("entra_p2")
         try:
             got = read_log(ctx, now)
@@ -410,7 +403,7 @@ class SignIns(Collector):
                         "signIns": summary.total,
                         "truncated": truncated,
                         "riskVisible": risk_visible,
-                        "historyFrom": _at(history) if history is not None else None,
+                        "historyFrom": from_unix(history) if history is not None else None,
                     },
                 )
             ],

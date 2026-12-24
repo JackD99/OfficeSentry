@@ -34,7 +34,9 @@ services:
       OFFICESENTRY_TRUSTED_PROXIES: "1"
     # Two nights' data for the minutes the new one takes to make: about 90 MB each. It counts towards mem_limit.
     tmpfs: ["/data:uid=10001,gid=10001,mode=0700,size=256m", "/tmp"]
-    networks: [public]
+    networks:
+      public:
+        aliases: [demo-pdf]  # a second name, so Caddy counts PDFs apart from pages
     restart: always
     init: true
     read_only: true

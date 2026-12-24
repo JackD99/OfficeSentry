@@ -23,6 +23,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
+from functools import lru_cache
 from urllib.parse import urlencode
 
 from ..text import fold
@@ -352,6 +353,12 @@ def values_of(cell) -> list[str]:
 
 def as_date(cell) -> date | None:
     text = str(cell)
+    # A column of dates and times holds the same few days thousands of times over; no date is longer than this.
+    return _as_date(text[:12]) if text[:1].isdigit() else None
+
+
+@lru_cache(maxsize=4096)
+def _as_date(text: str) -> date | None:
     try:
         if m := _DATE.match(text):
             return date(int(m[1]), int(m[2]), int(m[3]))
@@ -396,12 +403,17 @@ def sort_key(cell):
 
 
 def _age_matches(cell, preset: str, today: date) -> bool:
-    d = as_date(cell)
+    return _is_age(as_date(cell), preset, today, getattr(cell, "days", None))
+
+
+def _is_age(d: date | None, preset: str, today: date, days: int | None = None) -> bool:
+    """``days`` is how old it is, when that isn't counted to today: a device's last sign-in or check-in counts to when
+    it was read (``data_reports.Seen``)."""
     if preset == "none":
         return d is None
     if d is None:
         return False
-    days = getattr(cell, "days", (today - d).days)  # a device's last sign-in or check-in counts from when it was read
+    days = (today - d).days if days is None else days
     if preset == "future":
         return days < 0
     if preset == "lt30":
@@ -1041,7 +1053,8 @@ def _options(
     cells: list, key: Key, view: View, path: str, table: str, kind: str, today: date, always: bool = False
 ) -> list[Option]:
     if kind == "date":
-        counts = {p: sum(1 for c in cells if _age_matches(c, p, today)) for p in AGES}
+        dates = Counter((as_date(c), getattr(c, "days", None)) for c in cells)
+        counts = {p: sum(n for (d, days), n in dates.items() if _is_age(d, p, today, days)) for p in AGES}
         active = view.ages.get(key)
         return [
             Option(label, counts[p], active == p, link(path, view.toggle_age(key, p), anchor(table)))

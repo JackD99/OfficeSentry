@@ -15,8 +15,9 @@ from ..licences import last_sign_in
 from ..mailflow import org_holds, retention_hold
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
+from ..values import as_text
 from .data_reports import DataReport, Rows, Section, Tile, _type
-from .mail_reports import NOT_COLLECTED, _no_exchange, _size, _text
+from .mail_reports import NOT_COLLECTED, _no_exchange, _size
 from .registry import report
 
 GB = 1024**3
@@ -115,7 +116,7 @@ def holds(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     org = org_holds(snap)
     held = kept = archived = 0
     read_holds = False
-    for m in sorted(boxes, key=lambda m: _text(m.get("PrimarySmtpAddress")).lower()):
+    for m in sorted(boxes, key=lambda m: as_text(m.get("PrimarySmtpAddress")).lower()):
         size = sizes.get(m["_id"]) or {}
         user = users.get(m.get("ExternalDirectoryObjectId"))
         hold, archive = _on_hold(m, size), _archive_on(m, size)

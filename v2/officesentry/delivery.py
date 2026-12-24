@@ -69,11 +69,12 @@ from .reports import (
     views,
     workbook,
 )
+from .severity import PROBLEMS
 from .text import day, plural
+from .times import ISO
 
 log = logging.getLogger(__name__)
 
-ISO = "%Y-%m-%dT%H:%M:%SZ"
 FREQUENCIES = {"weekly": "Weekly", "monthly": "Monthly", "quarterly": "Quarterly"}
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 ALERT_LEVELS = {"critical": ("critical",), "high": ("critical", "high")}
@@ -793,7 +794,7 @@ def build_report_email(
         asked = summary.decisions(review, me["actions"], waiting=me.get("waiting", False))
     kpis = [] if "part:kpis" in me["hidden"] else [k for k in review.kpis if k.value is not None]
     # Severities by check, as the attached report counts them (not the accounts each one affects).
-    by_check = {s: sum(1 for r in failing if r.severity == s) for s in summary.SEVERITIES}
+    by_check = {s: sum(1 for r in failing if r.severity == s) for s in PROBLEMS}
     subject = (
         fill_placeholders(_field(schedule, "subject", "") or "", tenant["name"], label).strip()
         or f"{tenant['name']} security report · {label}"
@@ -1935,14 +1936,16 @@ def _alert_resend(conn, delivery) -> tuple:
 
 def retry_refused(conn, schedule, delivery, default_tz: str, now: datetime | None = None) -> str | None:
     """Why Retry on a failed scheduled email would send something it shouldn't, or None. Retry sends the
-    schedule's current period, so a row for an earlier one would send the wrong month; one that went out after
-    this attempt failed (the automatic retry) would go twice; and a month approved in Reviews goes as its
-    approved files, which Send again there sends."""
-    period, _ = schedule_slot(schedule, default_tz, now or datetime.now(UTC))
-    if delivery["period"] and delivery["period"] != period:
+    schedule's current period, so a row for another one would send the wrong month; one that went out after
+    this attempt failed (the automatic retry) would go twice; and a month approved in Reviews, which can be
+    before its send time, goes as its approved files, which Send again there sends."""
+    current, _ = schedule_slot(schedule, default_tz, now or datetime.now(UTC))
+    period = delivery["period"] or current
+    ahead = period != current and period_done(period, current)
+    if period != current and not ahead:
         return (
-            f"This email was for {period_label(delivery['period'])} and the schedule has moved on to "
-            f"{period_label(period)}, so it isn't sent again. Send now sends the current one."
+            f"This email was for {period_label(period)} and the schedule has moved on to "
+            f"{period_label(current)}, so it isn't sent again. Send now sends the current one."
         )
     later = conn.execute(
         "SELECT created_at FROM email_deliveries WHERE schedule_id = ? AND period = ? AND status = 'sent'"
@@ -1956,7 +1959,12 @@ def retry_refused(conn, schedule, delivery, default_tz: str, now: datetime | Non
         (schedule["tenant_id"], period),
     ).fetchone()
     if _field(schedule, "plan_id") and approved:
-        return "This month was approved in Reviews; send it again from there, with its approved files"
+        return f"{period_label(period)} was approved in Reviews; send it again from there, with its approved files"
+    if ahead:  # its send time was moved later since
+        return (
+            f"This email was for {period_label(period)}, and the schedule's send time for it hasn't come yet, so it "
+            f"isn't sent again. Send now sends the one for {period_label(current)}."
+        )
     return None
 
 

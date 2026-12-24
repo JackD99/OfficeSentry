@@ -10,6 +10,7 @@ from __future__ import annotations
 from ..graph import GraphError, LicenseRequired, PermissionMissing
 from ..phone_numbers import NOBODY, PERMISSION
 from ..text import plural
+from ..values import trimmed_or_none
 from .base import Collector, RunContext, register
 from .batch_reads import READ, UNLICENSED, WAITING
 from .connection import awaiting, granted
@@ -20,20 +21,16 @@ MAX_PAGES = 100
 REFUSED = "refused"  # the permission is approved, and Microsoft still said no
 
 
-def _text(value) -> str | None:
-    return value.strip() or None if isinstance(value, str) else None
-
-
 def phone_number(n: dict) -> dict:
     return {
-        "number": _text(n.get("telephoneNumber")),
-        "type": _text(n.get("numberType")),
-        "use": _text(n.get("assignmentStatus")),
-        "target": _text(n.get("assignmentTargetId")),
-        "line": _text(n.get("assignmentCategory")),
-        "state": _text(n.get("activationState")),
-        "country": _text(n.get("isoCountryCode")),
-        "city": _text(n.get("city")),
+        "number": trimmed_or_none(n.get("telephoneNumber")),
+        "type": trimmed_or_none(n.get("numberType")),
+        "use": trimmed_or_none(n.get("assignmentStatus")),
+        "target": trimmed_or_none(n.get("assignmentTargetId")),
+        "line": trimmed_or_none(n.get("assignmentCategory")),
+        "state": trimmed_or_none(n.get("activationState")),
+        "country": trimmed_or_none(n.get("isoCountryCode")),
+        "city": trimmed_or_none(n.get("city")),
     }
 
 
@@ -94,12 +91,12 @@ class PhoneNumbers(Collector):
                 raise GraphError(200, "UnexpectedAnswer", "Microsoft's answer wasn't a list of phone numbers")
             before = len(found)
             for r in rows:
-                key = _text(r.get("id")) or _text(r.get("telephoneNumber"))
+                key = trimmed_or_none(r.get("id")) or trimmed_or_none(r.get("telephoneNumber"))
                 if key is None:
                     raise GraphError(200, "UnexpectedAnswer", "Microsoft listed a phone number without saying which")
                 found.setdefault(key, r)
             read += len(rows)
-            if link := _text(data.get("@odata.nextLink")):
+            if link := trimmed_or_none(data.get("@odata.nextLink")):
                 url, params = link, None
             elif not rows or params is None:  # the last page, or the end of the links
                 return found, False

@@ -11,7 +11,7 @@ from ..reports import branding, data_reports
 from ..reports import profile as profiles
 from .access import needs, tenant_or_404
 from .printing import pdf_response
-from .reporting import left_out_checks
+from .reporting import findings_seen
 
 bp = Blueprint("people", __name__)
 
@@ -22,7 +22,7 @@ def _slug(text: str) -> str:
 
 def _profile(tenant_id: int, user_id: str):
     t = tenant_or_404(tenant_id)
-    profile = profiles.build(g.db, t, user_id, without=left_out_checks(t["id"]))
+    profile = profiles.build(g.db, t, user_id, **findings_seen(t["id"]))
     if profile is None:
         abort(404)
     return t, profile
@@ -32,7 +32,7 @@ def _profile(tenant_id: int, user_id: str):
 @needs("reports.people")
 def people(tenant_id: int):
     t = tenant_or_404(tenant_id)
-    found = profiles.directory(g.db, t, without=left_out_checks(t["id"]))
+    found = profiles.directory(g.db, t, **findings_seen(t["id"]))
     rows, tiles = found if found else ([], [])
     return render_template("people.html", tenant=t, rows=rows, tiles=tiles, collected=found is not None)
 
@@ -42,9 +42,7 @@ def people(tenant_id: int):
 def person(tenant_id: int, user_id: str):
     t = tenant_or_404(tenant_id)
     # ?leaver=1 shows the leaver checklist for an account whose sign-in is still allowed.
-    profile = profiles.build(
-        g.db, t, user_id, leaver=request.args.get("leaver") == "1", without=left_out_checks(t["id"])
-    )
+    profile = profiles.build(g.db, t, user_id, leaver=request.args.get("leaver") == "1", **findings_seen(t["id"]))
     if profile is None:
         abort(404)
     return render_template("user.html", tenant=t, profile=profile)

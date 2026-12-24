@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from . import discovery, dnscheck, tasks
 from .db import audit, transaction, utcnow
 from .reports.evidence_topics import GATEWAYS
+from .severity import SEVERITIES, SEVERITY_RANK
 from .text import plural
 
 log = logging.getLogger(__name__)
@@ -178,7 +179,6 @@ GOOD = {  # area: what it says when the area passes
     "MTA-STS": "Mail to {domain} has to arrive encrypted (MTA-STS is enforced).",
     "TLS-RPT": "They get reports of mail that couldn't be delivered securely.",
 }
-RANK = {"high": 0, "medium": 1, "low": 2, "info": 3}
 
 
 @dataclass
@@ -273,12 +273,12 @@ class Result:
         for issue in dnscheck.issues(h, transport=True):
             by_area.setdefault(issue.area, []).append(issue)
         for area, found in by_area.items():
-            worst, *rest = sorted(found, key=lambda i: RANK.get(i.severity, 4))
+            worst, *rest = sorted(found, key=lambda i: SEVERITY_RANK.get(i.severity, len(SEVERITIES)))
             why, fix = WHY.get(area, ("", ""))
             out.append(
                 Point(worst.severity, area, worst.detail, why.format(domain=domain), fix, [i.detail for i in rest])
             )
-        return sorted(out, key=lambda p: RANK.get(p.severity, 4))
+        return sorted(out, key=lambda p: SEVERITY_RANK.get(p.severity, len(SEVERITIES)))
 
     @property
     def to_fix(self) -> list[Point]:

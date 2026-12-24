@@ -66,6 +66,7 @@ def _offer(value) -> str:
     "reservation resources resource groups virtual machines retirement retiring",
     uses=("quarterly",),
     shown=azure.shown,
+    comes_from="Azure",
 )
 def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     estate = ready(snap, out, ESTATE, TITLE)

@@ -12,6 +12,7 @@ from __future__ import annotations
 from ..enrolment import APPS, ENROLMENT, PERMISSION, PUSH
 from ..graph import GraphError, LicenseRequired, PermissionMissing
 from ..text import plural
+from ..values import trimmed_or_none
 from .base import Collector, RunContext, register
 from .connection import awaiting, granted
 
@@ -24,17 +25,13 @@ ENROLMENT_FIELDS = "id,tokenName,appleIdentifier,tokenExpirationDateTime"
 GONE = (400, 404)  # Microsoft answers these where Intune isn't set up, and 404 where there's no push certificate
 
 
-def _text(value) -> str | None:
-    return value.strip() or None if isinstance(value, str) else None
-
-
 def _link(kind: str, name, account, expires, state=None) -> dict:
     return {
         "kind": kind,
-        "name": _text(name),
-        "account": _text(account),
-        "expires": _text(expires),
-        "state": _text(state),
+        "name": trimmed_or_none(name),
+        "account": trimmed_or_none(account),
+        "expires": trimmed_or_none(expires),
+        "state": trimmed_or_none(state),
     }
 
 
@@ -91,7 +88,7 @@ class AppleTokens(Collector):
     @staticmethod
     def _push(ctx: RunContext) -> list[tuple[str, dict]]:
         cert = ctx.graph.get(PUSH_PATH, params={"$select": PUSH_FIELDS})
-        if not _text(cert.get("expirationDateTime")):  # none uploaded yet
+        if not trimmed_or_none(cert.get("expirationDateTime")):  # none uploaded yet
             return []
         return [(PUSH, _link(PUSH, None, cert.get("appleIdentifier"), cert["expirationDateTime"]))]
 

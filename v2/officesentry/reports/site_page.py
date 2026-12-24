@@ -30,6 +30,7 @@ from ..findings import open_findings
 from ..snapshot import TenantSnapshot
 from ..text import fold, plural
 from ..usage_sites import hidden, usage_sites
+from ..values import as_count, as_text
 from .data_reports import PAGE_INDEXES, REPORTS, Highlight, Link, PageIndex, PageLink, Section
 from .object_page import (
     ObjectPage,
@@ -67,17 +68,9 @@ PERMISSION_REPORTS = ("site-access", "site-permissions", "file-permissions")
 STATES = {"exceeded": "high", "critical": "high", "nearing": "medium"}
 
 
-def _text(value) -> str:
-    return value if isinstance(value, str) else ""
-
-
-def _int(value) -> int:
-    return value if isinstance(value, int) and not isinstance(value, bool) else 0
-
-
 def site_key(row: dict) -> str:
     """The page key: Microsoft's site ID, else a hash of the address."""
-    sid = _text(row.get("siteId"))
+    sid = as_text(row.get("siteId"))
     if sid:
         return sid.lower()
     return "u" + hashlib.sha256(url_key(row.get("url")).encode()).hexdigest()[:16]
@@ -93,7 +86,7 @@ def sites(snap: TenantSnapshot) -> list[dict] | None:
     rows = usage_sites(snap)
     if rows is None:
         return None
-    return [r for r in rows if _text(r.get("url")) and not r.get("deleted")]
+    return [r for r in rows if as_text(r.get("url")) and not r.get("deleted")]
 
 
 def find_site(snap: TenantSnapshot, key: str) -> dict | None:
@@ -103,12 +96,12 @@ def find_site(snap: TenantSnapshot, key: str) -> dict | None:
 def matches_group(site: dict, mail: str) -> bool:
     """Whether a site is a Microsoft 365 group's team site: a group template, owned by the group's address or
     at /sites/<the address's first part>."""
-    if not _text(site.get("template")).lower().startswith("group") or site.get("deleted"):
+    if not as_text(site.get("template")).lower().startswith("group") or site.get("deleted"):
         return False
     mail = mail.lower()
     local = mail.split("@")[0]
     return bool(mail) and (
-        _text(site.get("ownerPrincipalName")).lower() == mail or url_key(site.get("url")).endswith("/sites/" + local)
+        as_text(site.get("ownerPrincipalName")).lower() == mail or url_key(site.get("url")).endswith("/sites/" + local)
     )
 
 
@@ -124,7 +117,7 @@ PAGE_INDEXES.append(PageIndex(_index))
 def _name(site: dict, storage: dict | None) -> str:
     """The site's name, as the SharePoint sites report shows it: SharePoint storage has it; the usage report
     only has the address, whose last part ("/sites/finance-team") reads as a name."""
-    return _text((storage or {}).get("site")) or site_name(site)
+    return as_text((storage or {}).get("site")) or site_name(site)
 
 
 def _storage_rows(snap: TenantSnapshot) -> dict[str, dict]:
@@ -137,7 +130,7 @@ class Site(Subject):
     def __init__(self, snap: TenantSnapshot, site: dict, now: datetime):
         super().__init__(snap, site, now)
         self.site = site
-        self.url = _text(site.get("url"))
+        self.url = as_text(site.get("url"))
         self.key = site_key(site)
         self.type = site_type(site)
         self.storage_collected = snap.has("sharepoint_storage")
@@ -155,7 +148,7 @@ class Site(Subject):
 
     def _group(self) -> dict | None:
         for g in self.snap.objects("groups", "group") or []:
-            if g.get("kind") == "microsoft365" and _text(g.get("mail")) and matches_group(self.site, g["mail"]):
+            if g.get("kind") == "microsoft365" and as_text(g.get("mail")) and matches_group(self.site, g["mail"]):
                 return g
         return None
 
@@ -164,7 +157,7 @@ class Site(Subject):
         """Storage used: SharePoint's own quota figure when storage was read, else the usage report's."""
         if self.storage is not None and isinstance(self.storage.get("used"), int):
             return self.storage["used"]
-        return _int(self.site.get("storageUsed"))
+        return as_count(self.site.get("storageUsed"))
 
     @property
     def limit(self) -> int | None:
@@ -217,14 +210,14 @@ def storage_part(s: Site) -> Part:
             ("preservationHold", "Preservation Hold library"),
             ("staleBytes", "Files untouched for two years"),
         ):
-            if _int(st.get(key)):
+            if as_count(st.get(key)):
                 result.facts.append(
                     (label, f"{size(st[key])} ({_percent(st[key], used)} of the site)" if used else size(st[key]))
                 )
-    files = _int(s.site.get("files"))
+    files = as_count(s.site.get("files"))
     result.facts.append(("Files", f"{files:,}"))
 
-    state = _text((st or {}).get("state"))
+    state = as_text((st or {}).get("state"))
     if limit and (used >= NEAR_LIMIT * limit or state in STATES):
         severity = STATES.get(state) or ("high" if used >= limit else "medium")
         result.tone = "bad" if severity == "high" else "warn"
@@ -234,7 +227,7 @@ def storage_part(s: Site) -> Part:
             "or clear older versions and the recycle bin.",
             "storage",
         )
-    versions = _int((st or {}).get("versions"))
+    versions = as_count((st or {}).get("versions"))
     if used and versions >= used / 2 and versions >= 1024**3:
         s.flag(
             "low",
@@ -277,23 +270,23 @@ def storage_part(s: Site) -> Part:
             ["Library", "Size", "Current files", "Older versions", "Files", "Last change"],
             intro="Every document library on the site, largest first.",
         )
-        for x in sorted(libs, key=lambda x: -_int(x.get("total"))):
-            name = _text(x.get("library")) or "Library"
+        for x in sorted(libs, key=lambda x: -as_count(x.get("total"))):
+            name = as_text(x.get("library")) or "Library"
             table.add(
                 [
-                    Link(name, x["webUrl"]) if _text(x.get("webUrl")) else name,
-                    size(_int(x.get("total"))),
-                    size(_int(x.get("current"))),
-                    size(_int(x.get("versions"))),
-                    f"{_int(x.get('files')):,}",
-                    _day(_text(x.get("lastModified"))) if x.get("lastModified") else "None",
+                    Link(name, x["webUrl"]) if as_text(x.get("webUrl")) else name,
+                    size(as_count(x.get("total"))),
+                    size(as_count(x.get("current"))),
+                    size(as_count(x.get("versions"))),
+                    f"{as_count(x.get('files')):,}",
+                    _day(as_text(x.get("lastModified"))) if x.get("lastModified") else "None",
                 ],
-                "medium" if x.get("preservationHold") and _int(x.get("total")) else None,
+                "medium" if x.get("preservationHold") and as_count(x.get("total")) else None,
             )
         result.tables.append(table)
     largest = sorted(
         (r for r in s.snap.objects("sharepoint_storage", "large_file") or [] if s.mine(r)),
-        key=lambda r: -_int(r.get("total")),
+        key=lambda r: -as_count(r.get("total")),
     )[:TOP_FILES]
     if largest:
         table = Section(
@@ -302,14 +295,14 @@ def storage_part(s: Site) -> Part:
             intro="Size includes older versions.",
         )
         for r in largest:
-            text = _text(r.get("path")) or _text(r.get("name")) or "?"
+            text = as_text(r.get("path")) or as_text(r.get("name")) or "?"
             table.add(
                 [
-                    Link(text, r["webUrl"]) if _text(r.get("webUrl")) else text,
-                    _text(r.get("library")),
-                    size(_int(r.get("total"))),
+                    Link(text, r["webUrl"]) if as_text(r.get("webUrl")) else text,
+                    as_text(r.get("library")),
+                    size(as_count(r.get("total"))),
                     older_versions(r),
-                    _day(_text(r.get("lastModified"))) if r.get("lastModified") else "",
+                    _day(as_text(r.get("lastModified"))) if r.get("lastModified") else "",
                 ]
             )
         result.tables.append(table)
@@ -332,7 +325,7 @@ def _shared_with(i: dict) -> list[str]:
     if i.get("exposure") == "anyone":
         out.append("Anyone with the link")
     out += [p for p in i.get("externalPeople") or [] if isinstance(p, str)]
-    if _int(i.get("orgLinks")):
+    if as_count(i.get("orgLinks")):
         out.append("The whole organisation")
     return out
 
@@ -341,15 +334,15 @@ def _shared_with(i: dict) -> list[str]:
 def sharing_part(s: Site) -> Part:
     result = Part("sharing", "Sharing")
     site = s.site
-    anyone, guest = _int(site.get("anyoneLinks")), _int(site.get("guestLinks"))
-    company, member = _int(site.get("companyLinks")), _int(site.get("memberLinks"))
+    anyone, guest = as_count(site.get("anyoneLinks")), as_count(site.get("guestLinks"))
+    company, member = as_count(site.get("companyLinks")), as_count(site.get("memberLinks"))
     result.facts.append(("External sharing", sharing_word(site)))
     result.facts.append(("Anyone links", f"{anyone:,}" + (" (open without signing in)" if anyone else "")))
     result.facts.append(("Links for people outside", f"{guest:,}"))
     result.facts.append(("Links for the whole organisation", f"{company:,}"))
     result.facts.append(("Links for named people inside", f"{member:,}"))
-    result.facts.append(("Sensitivity label", "Set" if _text(site.get("sensitivityLabel")) else "None"))
-    policy = _text(site.get("unmanagedDevicePolicy"))
+    result.facts.append(("Sensitivity label", "Set" if as_text(site.get("sensitivityLabel")) else "None"))
+    policy = as_text(site.get("unmanagedDevicePolicy"))
     if policy:
         result.facts.append(
             (
@@ -392,18 +385,18 @@ def sharing_part(s: Site) -> Part:
             "the whole organisation.",
         )
         rank = {"anyone": 0, "external": 1, "organization": 2}
-        for i in sorted(items, key=lambda i: (rank.get(_text(i.get("exposure")), 3), _text(i.get("path"))))[
+        for i in sorted(items, key=lambda i: (rank.get(as_text(i.get("exposure")), 3), as_text(i.get("path"))))[
             :SHARED_ROWS
         ]:
-            text = (_text(i.get("path")) or _text(i.get("name")) or "?") + (" (folder)" if i.get("folder") else "")
-            exposure = _text(i.get("exposure"))
+            text = (as_text(i.get("path")) or as_text(i.get("name")) or "?") + (" (folder)" if i.get("folder") else "")
+            exposure = as_text(i.get("exposure"))
             table.add(
                 [
-                    Link(text, i["webUrl"]) if _text(i.get("webUrl")) else text,
-                    _text(i.get("library")),
+                    Link(text, i["webUrl"]) if as_text(i.get("webUrl")) else text,
+                    as_text(i.get("library")),
                     _shared_with(i),
                     "Yes" if outside_can_edit(i) or org_can_edit(i) else "No",
-                    _day(_text(i.get("lastModified"))) if i.get("lastModified") else "",
+                    _day(as_text(i.get("lastModified"))) if i.get("lastModified") else "",
                 ],
                 "high" if anyone_can_edit(i) else ("medium" if exposure == "anyone" else None),
             )
@@ -433,7 +426,7 @@ def team_part(s: Site) -> Part:
     g = s.group
     if g is None:
         result = Part("owner", "Owner")
-        owner = _text(s.site.get("ownerPrincipalName")) or _text(s.site.get("owner"))
+        owner = as_text(s.site.get("ownerPrincipalName")) or as_text(s.site.get("owner"))
         if s.type == "Group or Team site":
             result.summary = "Group not found"
             result.empty = "No Microsoft 365 group in the last Groups and Teams collection matches this team site."
@@ -445,15 +438,15 @@ def team_part(s: Site) -> Part:
         return result
     team = bool(g.get("isTeam"))
     result = Part("team", "Team" if team else "Microsoft 365 group")
-    name = _text(g.get("displayName")) or g["_id"]
+    name = as_text(g.get("displayName")) or g["_id"]
     result.facts.append(("Group", PageLink(name, object_path(s.tenant_id, "groups", g["_id"]))))
     result.facts.append(("Type", "Team" if team else "Microsoft 365 group"))
-    if _text(g.get("visibility")):
+    if as_text(g.get("visibility")):
         result.facts.append(("Visibility", g["visibility"]))
     result.summary = name
     if g.get("examined"):
-        owners, active = _int(g.get("ownerCount")), _int(g.get("enabledOwnerCount"))
-        members, guests = _int(g.get("memberCount")), _int(g.get("guestCount"))
+        owners, active = as_count(g.get("ownerCount")), as_count(g.get("enabledOwnerCount"))
+        members, guests = as_count(g.get("memberCount")), as_count(g.get("guestCount"))
         result.facts.append(
             (
                 "Owners",
@@ -480,14 +473,14 @@ def team_part(s: Site) -> Part:
 def activity_part(s: Site) -> Part:
     result = Part("activity", "Activity")
     site = s.site
-    last = _text(site.get("lastActivityDate"))
+    last = as_text(site.get("lastActivityDate"))
     day = parse_day(last)
-    days = (s.end.date() - day).days if day else None
+    days = (s.snap.read_at("sharepoint_usage", s.end).date() - day).days if day else None
     result.facts.append(("Last activity", _day(last) if last else "None recorded"))
-    result.facts.append(("Files used in the last 30 days", f"{_int(site.get('activeFiles')):,}"))
-    result.facts.append(("Page views in the last 30 days", f"{_int(site.get('pageViews')):,}"))
+    result.facts.append(("Files used in the last 30 days", f"{as_count(site.get('activeFiles')):,}"))
+    result.facts.append(("Page views in the last 30 days", f"{as_count(site.get('pageViews')):,}"))
     if (st := s.storage) is not None and st.get("lastModified"):
-        result.facts.append(("Last file change", _day(_text(st["lastModified"]))))
+        result.facts.append(("Last file change", _day(as_text(st["lastModified"]))))
     if days is None or days >= INACTIVE_DAYS:
         result.summary, result.tone = "Inactive", "warn"
         if s.type != "System":
@@ -499,7 +492,7 @@ def activity_part(s: Site) -> Part:
             )
     else:
         result.summary = "Active" if days <= 30 else f"{days} days ago"
-    if _text(site.get("reportDate")):
+    if as_text(site.get("reportDate")):
         result.note = f"Microsoft's figures as of {_day(site['reportDate'])}."
     return result
 
@@ -520,18 +513,18 @@ def _history(s: Site) -> tuple[list[Event], str | None]:
                 Event(day, "Sharing", f"External sharing turned {'on' if on else 'off'}", "warn" if on else None)
             )
         for key, label in (("anyoneLinks", "Anyone links"), ("guestLinks", "Links for people outside")):
-            a, b = _int(old.get(key)), _int(new.get(key))
+            a, b = as_count(old.get(key)), as_count(new.get(key))
             if a != b:
                 events.append(Event(day, "Sharing", f"{label} went from {a:,} to {b:,}", "warn" if b > a else None))
-        a, b = _text(old.get("ownerPrincipalName")), _text(new.get("ownerPrincipalName"))
+        a, b = as_text(old.get("ownerPrincipalName")), as_text(new.get("ownerPrincipalName"))
         if a and b and a.lower() != b.lower():
             events.append(Event(day, "Owner", f"Primary owner changed from {a} to {b}"))
-        a, b = _text(old.get("sensitivityLabel")), _text(new.get("sensitivityLabel"))
+        a, b = as_text(old.get("sensitivityLabel")), as_text(new.get("sensitivityLabel"))
         if a != b:
             events.append(
                 Event(day, "Settings", "Sensitivity label " + ("removed" if not b else "set" if not a else "changed"))
             )
-        a, b = _int(old.get("storageUsed")), _int(new.get("storageUsed"))
+        a, b = as_count(old.get("storageUsed")), as_count(new.get("storageUsed"))
         if a and b and abs(b - a) >= max(a // 4, 1024**3):  # big jumps only; the chart has the rest
             events.append(Event(day, "Storage", f"{_signed(b - a)} to {size(b)}", "warn" if b > a else None))
 
@@ -546,7 +539,7 @@ def _history(s: Site) -> tuple[list[Event], str | None]:
         for _, _, run_id, d in store.matching_objects(conn, tid, "shared_files", "shared_item", "siteUrl", s.url):
             if run_id in held and not d.get("personal") and d.get("exposure") in ("anyone", "external"):
                 held[run_id].add(
-                    f"{_text(d.get('path')) or _text(d.get('name'))} shared with "
+                    f"{as_text(d.get('path')) or as_text(d.get('name'))} shared with "
                     + ("anyone" if d.get("exposure") == "anyone" else "people outside")
                 )
         pairs = [(r["finished_at"], held[r["id"]]) for r in runs]
@@ -560,10 +553,10 @@ def _history(s: Site) -> tuple[list[Event], str | None]:
 def _about(s: Site) -> list[tuple[str, object]]:
     site = s.site
     facts: list[tuple[str, object]] = [("Address", s.url), ("Type", s.type)]
-    owner = _text(site.get("ownerPrincipalName")) or _text(site.get("owner"))
+    owner = as_text(site.get("ownerPrincipalName")) or as_text(site.get("owner"))
     if owner:
         facts.append(("Primary owner", owner))
-    if _text(site.get("template")):
+    if as_text(site.get("template")):
         facts.append(("Template", site["template"]))
     if s.storage is not None and isinstance(s.storage.get("libraries"), int):
         facts.append(("Libraries", f"{s.storage['libraries']:,}"))
@@ -581,14 +574,17 @@ def _reports(s: Site) -> list[tuple[str, str]]:
             links.append((REPORTS[key][0], s.report(key)))
     if s.group is not None:
         links.append(
-            ("Groups and Teams", s.report("groups", "Teams and groups", "Name", _text(s.group.get("displayName"))))
+            ("Groups and Teams", s.report("groups", "Teams and groups", "Name", as_text(s.group.get("displayName"))))
         )
     return links
 
 
-def build(conn, tenant, key: str, now: datetime | None = None, without: Collection[str] = ()) -> ObjectPage | None:
+def build(
+    conn, tenant, key: str, now: datetime | None = None, without: Collection[str] = (), findings: bool = True
+) -> ObjectPage | None:
     """The page for one site, or None when the latest usage report doesn't have it.
-    ``without`` is the checks whose findings the reader doesn't see (``findings.open_findings``)."""
+    ``without`` is the checks whose findings the reader doesn't see (``findings.open_findings``), and
+    ``findings`` is False for one who can't open findings here at all: the page then has None."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     site = find_site(snap, key)
@@ -614,9 +610,9 @@ def build(conn, tenant, key: str, now: datetime | None = None, without: Collecti
     page.parts = build_parts(s)
     page.about = _about(s)
     page.attention = sort_attention(s.attention)
-    ids = {s.id, s.key, url_key(s.url), _text((s.storage or {}).get("_id"))}
+    ids = {s.id, s.key, url_key(s.url), as_text((s.storage or {}).get("_id"))}
     ids |= {i["_id"] for i in _shared_items(s) or []}
-    page.findings = findings_for(snap, ids - {""}, {url_key(s.url), s.url.lower()}, without)
+    page.findings = findings_for(snap, ids - {""}, {url_key(s.url), s.url.lower()}, without) if findings else None
     page.history, page.history_since = _history(s)
     page.reports = _reports(s)
     page.sources = sources_for(snap, SOURCES)
@@ -624,7 +620,7 @@ def build(conn, tenant, key: str, now: datetime | None = None, without: Collecti
     page.badges = [(s.type, None)]
     if site.get("externalSharing"):
         page.badges.append(("Shared outside", "warn"))
-    if _text(site.get("sensitivityLabel")):
+    if as_text(site.get("sensitivityLabel")):
         page.badges.append(("Labelled", None))
 
     parts = {p.key: p for p in page.parts}
@@ -638,7 +634,9 @@ def build(conn, tenant, key: str, now: datetime | None = None, without: Collecti
         page.tiles.append(Highlight(team.title, team.summary, "Its members can open the site", team.tone))
     activity = parts["activity"]
     page.tiles.append(
-        Highlight("Last activity", _day(_text(site.get("lastActivityDate"))) or "None", activity.summary, activity.tone)
+        Highlight(
+            "Last activity", _day(as_text(site.get("lastActivityDate"))) or "None", activity.summary, activity.tone
+        )
     )
     return page
 
@@ -660,15 +658,15 @@ class SiteRow:
     guest: int
     last_activity: str
     inactive: bool
-    findings: int
+    findings: int | None  # None for someone who can't open findings
 
 
 def directory(
-    conn, tenant, now: datetime | None = None, without: Collection[str] = ()
+    conn, tenant, now: datetime | None = None, without: Collection[str] = (), findings: bool = True
 ) -> tuple[list[SiteRow], list[Highlight], str] | None:
     """Every site with the few facts that tell you where to look, the headline figures and a notice (names
     concealed by Microsoft). None before SharePoint usage is collected.
-    ``without``: as in ``build``."""
+    ``without`` and ``findings``: as in ``build``."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     rows = sites(snap)
@@ -680,24 +678,24 @@ def directory(
     for r in rows:
         keys[url_key(r["url"])] = site_key(r)
         if r.get("siteId"):
-            keys[_text(r["siteId"]).lower()] = site_key(r)
+            keys[as_text(r["siteId"]).lower()] = site_key(r)
     # A finding about a shared file counts for the site it's on, as on the site's page.
     for i in snap.objects("shared_files", "shared_item") or []:
-        if not i.get("personal") and (key := keys.get(url_key(i.get("siteUrl")))) and _text(i.get("_id")):
+        if not i.get("personal") and (key := keys.get(url_key(i.get("siteUrl")))) and as_text(i.get("_id")):
             keys[url_key(i["_id"])] = key
     counts: dict[str, int] = {}
-    for f in open_findings(conn, tenant["id"], without):
+    for f in open_findings(conn, tenant["id"], without) if findings else ():
         key = keys.get(url_key(f["object_id"])) or keys.get(url_key(f["subject"]))
         if key:
             counts[key] = counts.get(key, 0) + 1
-    end = parse_ts(snap.as_of) or now
+    read = snap.read_at("sharepoint_usage", parse_ts(snap.as_of) or now)
     out = []
     for r in rows:
         st = storage.get(url_key(r["url"]))
-        used = st["used"] if st is not None and isinstance(st.get("used"), int) else _int(r.get("storageUsed"))
+        used = st["used"] if st is not None and isinstance(st.get("used"), int) else as_count(r.get("storageUsed"))
         limit = (st or {}).get("limit")
         day = parse_day(r.get("lastActivityDate"))
-        inactive = day is None or (end.date() - day).days >= INACTIVE_DAYS
+        inactive = day is None or (read.date() - day).days >= INACTIVE_DAYS
         out.append(
             SiteRow(
                 site_key(r),
@@ -707,15 +705,15 @@ def directory(
                 size(used),
                 used,
                 round(100 * used / limit) if isinstance(limit, int) and limit > 0 else None,
-                _int(r.get("files")),
-                _int(r.get("anyoneLinks")),
-                _int(r.get("guestLinks")),
-                _text(r.get("lastActivityDate")),
+                as_count(r.get("files")),
+                as_count(r.get("anyoneLinks")),
+                as_count(r.get("guestLinks")),
+                as_text(r.get("lastActivityDate")),
                 inactive,
-                counts.get(site_key(r), 0),
+                counts.get(site_key(r), 0) if findings else None,
             )
         )
-    out.sort(key=lambda r: (r.type == "System", -r.findings, -r.anyone, -r.storage_sort, fold(r.name)))
+    out.sort(key=lambda r: (r.type == "System", -(r.findings or 0), -r.anyone, -r.storage_sort, fold(r.name)))
     user = [r for r in out if r.type != "System"]
     system = len(out) - len(user)
     shared = [r for r in user if r.anyone]

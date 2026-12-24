@@ -14,7 +14,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
-from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from .. import alerts, autotask, client_portal, client_settings, licences, retention
 from ..api import assistants, tokens
@@ -26,6 +26,7 @@ from ..text import one_line
 from . import confirm_change
 from .access import can, needs, tenant_or_404, visible_tenants
 from .confirm import confirm_first
+from .current import app_config
 
 bp = Blueprint("client_overrides", __name__)
 
@@ -121,10 +122,6 @@ def title_of(key: str) -> str:
 # -- The page -------------------------------------------------------------------------------------------
 
 
-def _cfg():
-    return current_app.extensions["officesentry.config"]
-
-
 def _offered(tenant_id: int) -> frozenset[str]:
     """The settings worth showing: one for something switched off is left out, unless the client has its own value
     (which would otherwise apply, unseen, the day it's switched on)."""
@@ -137,9 +134,9 @@ def _offered(tenant_id: int) -> frozenset[str]:
 
 
 def _retention_rows(tenant_id: int, offered, changed) -> list[Row]:
-    default = retention.load(g.db, _cfg())
-    now = retention.load(g.db, _cfg(), tenant_id)
-    shipped = retention.defaults(_cfg())
+    default = retention.load(g.db, app_config())
+    now = retention.load(g.db, app_config(), tenant_id)
+    shipped = retention.defaults(app_config())
     rows = []
     for key in client_settings.RETENTION_KEYS:
         if key not in offered:
@@ -429,7 +426,7 @@ def set_margin(tenant, own: float | None) -> None:
 def _save_retention(tenant, key: str, clear: bool):
     """Save one period, asking first when it would delete anything that isn't due to go already."""
     tid, name = tenant["id"], key.removeprefix(client_settings.RETENTION)
-    old = retention.plan(g.db, _cfg())
+    old = retention.plan(g.db, app_config())
     if clear:
         value = getattr(old.default, name)
     else:
@@ -439,7 +436,7 @@ def _save_retention(tenant, key: str, clear: bool):
             return _back(tenant, key)
     before = old.policy(tid)
     after = replace(before, **{name: value})
-    lost = retention.losses(g.db, _cfg(), old, replace(old, own={**old.own, tid: after}), tid)
+    lost = retention.losses(g.db, app_config(), old, replace(old, own={**old.own, tid: after}), tid)
     token = retention.change_token(before, after)
     if lost and not confirm_change.agreed(token):
         return confirm_change.ask(
@@ -457,7 +454,7 @@ def _save_retention(tenant, key: str, clear: bool):
             losses=lost,
         )
     with transaction(g.db):
-        if retention.load(g.db, _cfg(), tid) != before:  # someone changed it since the losses were counted
+        if retention.load(g.db, app_config(), tid) != before:  # someone changed it since the losses were counted
             flash("The retention settings changed while you were saving. Check them and try again.", "error")
             return _back(tenant, key)
         _store(
@@ -497,7 +494,7 @@ def differing(*keys: str) -> list[Differs]:
         found = {t["id"]: t for t in _clients() if licences.own_margin(t) is not None}
         return [_differs(t, MARGIN, [(MARGIN_TITLE, margin_words(licences.own_margin(t)))]) for t in found.values()]
     stored = client_settings.every(g.db, keys)
-    plan = retention.plan(g.db, _cfg()) if set(keys) & set(client_settings.RETENTION_KEYS) else None
+    plan = retention.plan(g.db, app_config()) if set(keys) & set(client_settings.RETENTION_KEYS) else None
     out = []
     for t in _clients():
         own = stored.get(t["id"])

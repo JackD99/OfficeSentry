@@ -27,12 +27,11 @@ from ..findings import CLOSED, OPENED, judge, judged_at, not_rechecked
 from ..formatting import day, when
 from ..snapshot import TenantSnapshot, Watching
 from ..text import plural
+from ..times import ISO
 from . import rollups
 from .data_reports import Many, Section, link_pages, page_index, people_index, user_path
 from .profile import page as profile
 from .profile.base import Attention
-
-ISO = "%Y-%m-%dT%H:%M:%SZ"
 
 # The person page's parts whose facts are the evidence for a check of this category (a part that only has a
 # table gives its first rows as one fact); every other part in SUMMARY_PARTS gives its one-line summary.
@@ -95,7 +94,13 @@ class Sheet:
 
     @property
     def collected_at(self) -> str | None:
-        return max((at for _, at in self.sources if at), default=None)
+        """When the oldest of the data the check read was collected: what it says is no newer than that."""
+        return min((at for _, at in self.sources if at), default=None)
+
+    @property
+    def collected_word(self) -> str:
+        """ "the oldest collected" when its data sources were read on different days, before ``collected_at``."""
+        return "the oldest collected" if len({at[:10] for _, at in self.sources if at}) > 1 else "collected"
 
     @property
     def ticket(self) -> str:
@@ -119,7 +124,7 @@ class Sheet:
         if self.sources:
             source += ", " + ", ".join(name for name, _ in self.sources)
         if self.collected_at:
-            source += f", collected {when(self.collected_at)}"
+            source += f", {self.collected_word} {when(self.collected_at)}"
         lines.append(f"Source: {source}")
         if self.link:
             lines.append(f"Link: {self.link}")

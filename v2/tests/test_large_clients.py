@@ -9,10 +9,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import adminactivity, events, store
-from officesentry.reports import data_reports, month_changes, precomputed, views
+from officesentry import adminactivity, coverage, devices, events, month_end, state_history, store
+from officesentry.reports import data_reports, month_changes, monthly_review, precomputed, views
 from officesentry.reports.registry import DECLARED
 from officesentry.snapshot import TenantSnapshot
+from officesentry.web import access
 from tests.adminactivitydata import DIRECTORY_AUDITS
 from tests.auditdata import addon_on, collect, iso, sample
 from tests.conftest import login, make_user
@@ -194,3 +195,83 @@ def test_every_row_that_names_someone_links_to_them():
             "",
         ]
         assert {r[1].page_href for r in table.rows} == {group}
+
+
+def test_objects_read_together_share_their_field_names(db, two_nights):
+    """A client's 6,000 accounts each held their own copy of every field's name, a third of the memory they took."""
+    first = db.execute("SELECT id FROM runs WHERE collector = 'users' ORDER BY id").fetchone()["id"]
+    assert state_history.recorded(db, first)
+    for read in (store.run_objects, state_history.run_objects):
+        users = read(db, first, "user")
+        assert len(users) > 2
+        names = [k for u in users for k in u if k == "userPrincipalName"]
+        assert len(names) == len(users) and len({id(k) for k in names}) == 1
+        assert users == [
+            {**json.loads(line)[1], "_kind": "user", "_id": oid}
+            for oid, line in store.stored_lines(db, first, "user").items()
+        ]
+
+
+def test_a_client_s_devices_are_cleaned_once_for_a_page(client, db, two_nights, monkeypatch):
+    """The insurance evidence asks for them in dozens of places."""
+    cleaned, clean = [], devices.clean
+    monkeypatch.setattr(devices, "clean", lambda d: cleaned.append(d["_id"]) or clean(d))
+    make_user(db, "admin", "admin")
+    login(client, "admin")
+    assert client.get(f"/tenants/{two_nights['id']}/evidence").status_code == 200
+    snap = TenantSnapshot(db, two_nights)
+    held = [d["_id"] for kind in ("managed_device", "entra_device") for d in snap.objects("devices", kind)]
+    # Once as they are now, and once as they were at the start of the period the review compares with.
+    assert held and max(cleaned.count(d) for d in held) <= 2
+
+
+def test_mfa_cover_is_worked_out_once_for_a_page(db, two_nights, monkeypatch):
+    """The insurance evidence quotes it under every question about MFA."""
+    snap = TenantSnapshot(db, two_nights)
+    first = coverage.user_coverage(snap)
+    monkeypatch.setattr(coverage, "coverage_for", lambda *a: pytest.fail("worked out again"))
+    assert first and coverage.user_coverage(snap) == first
+
+
+def test_a_cleaned_device_list_can_be_filtered_without_changing_the_next(db, two_nights):
+    snap = TenantSnapshot(db, two_nights)
+    first = devices.objects(snap, "managed_device")
+    again = devices.objects(snap, "managed_device")
+    assert first and first == again
+    first.clear()
+    assert devices.objects(snap, "managed_device") == again
+
+
+def test_a_person_s_page_is_checked_once_however_often_a_table_names_them(client, db, two_nights, monkeypatch):
+    asked, opens = [], access._path_opens
+    monkeypatch.setattr(access, "_path_opens", lambda path, tenant: asked.append(path) or opens(path, tenant))
+    make_user(db, "admin", "admin")
+    login(client, "admin")
+    page = client.get(f"/tenants/{two_nights['id']}/data/mfa").text
+    people = [p for p in asked if "/users/" in p]
+    assert people and len(people) == len(set(people))
+    assert all(page.count(f'href="{p}"') > 1 for p in people)  # in the table and beside it
+
+
+def test_a_page_that_needs_two_parts_of_a_review_builds_it_once(client, db, two_nights, monkeypatch):
+    """Clients shows each client's figures and whether its month is ready: while a client is being collected both
+    are out of date on every visit, and the review is most of the work."""
+    built, build = [], monthly_review.build
+    monkeypatch.setattr(
+        monthly_review, "build", lambda conn, t, *a, **k: built.append(t["id"]) or build(conn, t, *a, **k)
+    )
+    make_user(db, "admin", "admin")
+    login(client, "admin")
+    for first in ("/clients", "/"):
+        db.execute("DELETE FROM rollup_cache")
+        db.execute("DELETE FROM summary_cache")
+        assert client.get(first).status_code == client.get("/clients").status_code == client.get("/").status_code == 200
+        assert built.count(two_nights["id"]) == 1, first
+        built.clear()
+    # What's kept is what each would be built as.
+    kept = month_end.review_facts(db, [two_nights])[two_nights["id"]]
+    row = monthly_review.rollup_row(db, two_nights, cached=True)
+    assert not built
+    now = datetime.now(UTC)
+    assert kept == month_end.review_facts(db, [two_nights], now)[two_nights["id"]]
+    assert row == monthly_review.rollup_row(db, two_nights)

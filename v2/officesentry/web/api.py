@@ -23,6 +23,8 @@ before any endpoint does:
   answers no CORS preflight;
 * 400 for a query longer than a team default may be (``defaults.MAX_QUERY``) or with more view parts than a
   page reads (``views.MAX_PARAMS``);
+* 400 for a parameter the address doesn't take (``_unknown``), which would otherwise be passed over and its caller
+  would take every row for the rows they asked for;
 * 429 with ``Retry-After`` for a token past ``tokens.PER_MINUTE`` requests this minute;
 * 503 with ``Retry-After`` when this process already has ``IN_FLIGHT`` API requests running, so tools can't
   take every thread from the people using the portal. One more request at a time waits ``BUSY_WAIT`` seconds
@@ -48,9 +50,10 @@ import base64
 import binascii
 import json
 import math
+import re
 import threading
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import NoReturn
 from urllib.parse import urlencode
 
@@ -65,6 +68,7 @@ from ..reports import data_reports, defaults, findings_report, month_changes, ro
 from ..reports.identity_reports import Money
 from ..reports.monthly_review import checks_note, mostly_unchecked, open_counts, rollup_row
 from ..reports.registry import DECLARED
+from ..times import ISO
 from . import across, as_of, bearer
 from .access import (
     by_report,
@@ -80,7 +84,7 @@ from .access import (
     tenant_or_404,
     visible_tenants,
 )
-from .evidence import since_day
+from .evidence import SINCE, since_day
 from .reports import exists, hidden_reports
 from .tenants import data_health
 
@@ -98,7 +102,8 @@ _queue = threading.BoundedSemaphore(1)
 
 RULE_BY_KEY = {r.key: r for r in RULES}
 
-# The Clients table's figures (``rollups.review_rollup``), by the names the API gives them.
+# The figures of the Clients table (``rollups.review_rollup``) and of What changed (``month_changes.FIGURES``), by the
+# names the API gives them everywhere.
 FIGURES = {
     "open": "open_findings",
     "new": "new_findings_4_weeks",
@@ -109,6 +114,24 @@ FIGURES = {
     "users.licensed": "licensed_users",
     "stale": "inactive_90_days",
     "waste": "licence_waste_per_month",
+    "admins.global_admins": "global_admins",
+    "licences.unassigned_paid": "unassigned_paid_licences",
+    month_changes.APPS: "third_party_apps",
+    "mailboxes.forwarding": "mailboxes_forwarding",
+    "ca.policies_enabled": "conditional_access_policies_on",
+    "devices.noncompliant": "noncompliant_devices",
+    "groups.ownerless": "groups_without_owner",
+}
+# What a comparison's column holds, in whole words. A detail report's columns only say "text": ``_kind`` looks.
+KINDS = {"num": "number", "pct": "percent", "sev": "severity"}
+# Coming up's windows (``upcoming.WINDOWS``), whose own names are the words on the page.
+WINDOWS = {
+    upcoming.NOW: "now",
+    upcoming.DAYS_7: "days_0_to_7",
+    upcoming.DAYS_30: "days_8_to_30",
+    upcoming.DAYS_60: "days_31_to_60",
+    upcoming.DAYS_90: "days_61_to_90",
+    upcoming.NO_DATE: "no_date",
 }
 
 # Data health (``tenants.data_health``) as a word a tool can test, by the page's tone, or its label when the
@@ -222,6 +245,8 @@ def gate():
             f"This token made more than {tokens.PER_MINUTE} requests this minute.",
             {"Retry-After": str(wait)},
         )
+    if request.path != bearer.MCP_PATH and (said := _unknown()):
+        return problem(400, "unknown_parameter", said)
     if _place():
         g.api_slot = True
     elif request.path == bearer.MCP_PATH:
@@ -229,6 +254,21 @@ def gate():
     else:
         return problem(503, "busy", ERRORS[503][1], {"Retry-After": str(BUSY_RETRY)})
     return None
+
+
+def _unknown() -> str | None:
+    """What to say about a parameter this address doesn't take, or None. The addresses and what each takes are
+    ``spec.ROUTES``, whatever it calls the parts of a path."""
+    if request.url_rule is None:
+        return None
+    path = re.sub(r"<[^>]+>", "{}", request.url_rule.rule.removeprefix(bp.url_prefix))
+    takes = next(
+        (query.split() for route, (_, query) in spec.ROUTES.items() if re.sub(r"{\w+}", "{}", route) == path), []
+    )
+    name = next((k for k in request.args if k not in takes), None)
+    if name is None:
+        return None
+    return f"There's no parameter called '{name[:50]}' here. This address takes {', '.join(takes) or 'none'}."
 
 
 def _place() -> bool:
@@ -264,8 +304,10 @@ def install(app, csrf) -> None:
 
 
 def cell(value):
-    """A report cell as JSON: numbers stay numbers, money says its currency, a list cell is a list, a link
-    keeps its https address."""
+    """A report cell as JSON: numbers stay numbers (4 for 4.0), a blank is null, money says its currency, a list
+    cell is a list, a link keeps its https address."""
+    if value == "":
+        return None
     if value is None or isinstance(value, bool):
         return value
     if isinstance(value, Money):
@@ -273,7 +315,9 @@ def cell(value):
     if isinstance(value, int):
         return value
     if isinstance(value, float):
-        return value if math.isfinite(value) else None
+        if not math.isfinite(value):
+            return None
+        return int(value) if value.is_integer() else value
     if isinstance(value, data_reports.Many):
         return list(value.parts)
     if isinstance(value, data_reports.Link):
@@ -291,7 +335,7 @@ def _iso(value) -> str | None:
     if value is None:
         return None
     if isinstance(value, datetime):
-        return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return value.astimezone(UTC).strftime(ISO)
     return str(value)
 
 
@@ -313,6 +357,21 @@ def _args():
 
 def _client(t) -> dict:
     return {"id": t["id"], "name": t["name"]}
+
+
+def _date(name: str, also: str = "") -> date | None:
+    """The day a parameter names, or None without it. Days are UTC days: one ahead of today's is taken, because
+    somewhere it's already that day, and means the latest data."""
+    raw = _args().get(name)
+    if raw is None:
+        return None
+    try:
+        day = date.fromisoformat(raw)
+    except ValueError:
+        day = None
+    if day is None or day.isoformat() != raw or day > datetime.now(UTC).date() + timedelta(days=1):
+        fail(400, "bad_date", f"{name} is {also}a day as yyyy-mm-dd, and not one in the future.")
+    return day
 
 
 # -- Paging ---------------------------------------------------------------------------------------------------
@@ -400,7 +459,7 @@ def me():
                 "username": g.user["username"],
                 "role": {"key": a.role.key, "name": a.role.name},
                 "admin": a.is_admin,
-                "clients": len(visible_tenants(g.db, g.user)),
+                "clients_total": len(visible_tenants(g.db, g.user)),
                 "token": {
                     "id": t["id"],
                     "name": t["name"],
@@ -431,7 +490,10 @@ def openapi():
 def groups():
     """The client groups holding a client this person sees, for ``?group=`` on the lists."""
     options = tenant_groups.options(g.db, visible_tenants(g.db, g.user))
-    return _page(options, lambda o: {"id": o.id, "name": o.name, "category": o.category or None, "clients": o.tenants})
+    return _page(
+        options,
+        lambda o: {"id": o.id, "name": o.name, "category": o.category or None, "clients_total": o.tenants},
+    )
 
 
 def _status(t) -> dict:
@@ -464,6 +526,26 @@ def _review_figures(review: rollups.Rollup, row: rollups.RollupRow, tenant_id: i
     return figures, changes
 
 
+def _summary(t, review: rollups.Rollup, row: rollups.RollupRow, letters: dict) -> dict:
+    """A client as the list of clients has it. ``letters`` holds the grades of those whose security the person
+    opens."""
+    figures, changes = _review_figures(review, row, t["id"])
+    # How many of its checks ran (``partly``) is about its findings, so only with them, as on the Clients page.
+    partly = row.partly if can("reports.security", t["id"]) else ""
+    out = {
+        **_client(t),
+        "tenant": t["tenant_ref"],
+        "status": _status(t),
+        "figures": figures,
+        "changes_4_weeks": changes,
+        "note": row.note or partly or None,
+        "portal_url": _portal("tenants.tenant", tenant_id=t["id"]),
+    }
+    if t["id"] in letters:
+        out["grade"] = letters[t["id"]]
+    return out
+
+
 @bp.get("/clients")
 @needs("api.tokens", kind="staff")
 def clients():
@@ -474,21 +556,7 @@ def clients():
     built = {t["id"]: rollup_row(g.db, t, cached=True) for t in chunk}
     review = rollups.review_rollup(g.db, chunk, datetime.now(UTC), cached=True, built=built)
     letters = grades.stored_letters(g.db, [t["id"] for t in chunk if can("reports.security", t["id"])])
-    data = []
-    for t, row in zip(chunk, review.rows, strict=True):
-        figures, changes = _review_figures(review, row, t["id"])
-        entry = {
-            **_client(t),
-            "tenant": t["tenant_ref"],
-            "status": _status(t),
-            "figures": figures,
-            "changes_4_weeks": changes,
-            "note": row.note or (row.partly if can("reports.security", t["id"]) else None) or None,
-            "portal_url": _portal("tenants.tenant", tenant_id=t["id"]),
-        }
-        if t["id"] in letters:
-            entry["grade"] = letters[t["id"]]
-        data.append(entry)
+    data = [_summary(t, review, row, letters) for t, row in zip(chunk, review.rows, strict=True)]
     more = start + limit < len(tenants)
     return _json({"data": data, "total": len(tenants), "next": _link(cursor=cursor(start + limit)) if more else None})
 
@@ -542,18 +610,18 @@ def _sources(t) -> list[dict]:
 @bp.get("/clients/<int:tenant_id>")
 @needs("api.tokens", kind="staff")
 def client(tenant_id: int):
-    """One client's summary: data health, grade, findings, the monthly review's figures and what needs
-    attention first, each only where the person opens it there."""
+    """One client: what the list of clients says about it, then its grade and figures in detail, its data sources,
+    findings and what needs attention first, each only where the person opens it there."""
     t = tenant_or_404(tenant_id)
     row = rollup_row(g.db, t, cached=True)
     review = rollups.review_rollup(g.db, [t], datetime.now(UTC), cached=True, built={t["id"]: row})
     capability = {c.key: across.column_capability(review, c) for c in review.columns}
-    figures = []
+    details = []
     for key, kpi in row["kpis"].items():
         if not can(capability.get(key, "reports.security"), t["id"]):
             continue
         money = key == "waste"
-        figures.append(
+        details.append(
             {
                 "key": FIGURES.get(key, key),
                 "label": kpi.label,
@@ -563,22 +631,19 @@ def client(tenant_id: int):
                 "previous": cell(kpi.previous),
                 "change": cell(kpi.delta),
                 "unit": kpi.unit or None,
-                "better": kpi.better,
+                "better": None if kpi.better == "none" else kpi.better,
                 "note": kpi.note or None,
             }
         )
+    summary = grades.rows(g.db, [t])[t["id"]] if can("reports.security", t["id"]) else None
     data = {
-        **_client(t),
-        "tenant": t["tenant_ref"],
-        "status": _status(t),
+        **_summary(t, review, review.rows[0], {t["id"]: summary.letter} if summary else {}),
+        "figure_details": details,
         "data_sources": _sources(t),
-        "figures": figures,
-        "portal_url": _portal("tenants.tenant", tenant_id=t["id"]),
         "links": {},
     }
-    if can("reports.security", t["id"]):
-        summary = grades.rows(g.db, [t])[t["id"]]
-        data["grade"] = {
+    if summary:
+        data["grade_details"] = {
             "letter": summary.letter,
             "reason": summary.reason or None,
             "partial": summary.partial,
@@ -636,7 +701,7 @@ def _finding(f, now: datetime, names: dict[int, str]) -> dict:
         "reopened_at": f["reopened_at"],
         "resolved_at": f["resolved_at"],
         # The team's own note, for whoever keeps them on this client, as on the finding's page.
-        "note": (f["note"] or None) if can("findings.manage", f["tenant_id"]) else None,
+        "team_note": (f["note"] or None) if can("findings.manage", f["tenant_id"]) else None,
         "handed_to": names.get(f["handed_to"]) if f["handed_to"] else None,
         "portal_url": _portal("reports.finding", tenant_id=f["tenant_id"], finding_id=f["id"]),
     }
@@ -729,47 +794,84 @@ def _figures(report) -> list[dict]:
     ]
 
 
-def _table(section: data_reports.Section, number: int, limit: int, start: int) -> dict:
-    """One table of a report: its columns, a page of its rows (each a column name to value object, with the
-    row's flag when the table has them) and the link to the next."""
-    flagged = any(section.flags)
+def _table(section: data_reports.Section, key: str, number: int, limit: int, start: int, absent: list[str]) -> dict:
+    """One table of a report: its columns, a page of its rows (each a column name to value object) and the link to
+    the next. Every table has its flag column, and any this client has nothing for (``absent``), so a table has the
+    same columns for every client."""
     flag = section.flag_name if section.flag_name not in section.columns else "flag"
     flags = section.flags or [None] * len(section.rows)
-    rows = []
-    for values, mark in list(zip(section.rows, flags, strict=False))[start : start + limit]:
-        row = {name: cell(v) for name, v in zip(section.columns, values, strict=False)}
-        if flagged:
-            row[flag] = mark
-        rows.append(row)
+    rows = [
+        {
+            **{name: cell(v) for name, v in zip(section.columns, values, strict=False)},
+            **dict.fromkeys(absent),
+            flag: mark,
+        }
+        for values, mark in list(zip(section.rows, flags, strict=False))[start : start + limit]
+    ]
     more = start + limit < len(section.rows)
     return {
+        "key": key,
         "number": number,
         "title": section.title,
         "intro": section.intro or None,
-        "columns": ([flag] if flagged else []) + list(section.columns),
+        "columns": [flag, *section.columns, *absent],
         "rows": rows,
         "rows_total": len(section.rows),
-        "next": _link(table=number, cursor=cursor(start + limit)) if more else None,
+        "next": _link(table=key, cursor=cursor(start + limit)) if more else None,
         "empty": section.empty if not section.rows else None,
     }
 
 
-def _report(report, view: views.View, extra: dict | None = None) -> Response:
-    """A built report with ``view`` applied, as JSON: its figures and tables. ``?table=<n>`` pages through
-    one table (``next`` links carry it); without it every table shows its first ``limit`` rows."""
+def _check_view(report) -> None:
+    """Refuse a filter, sort or other part of a view that can't be read, or that keeps rows by a table or column this
+    report doesn't have. The page passes over one, and a tool would take every row for the rows it asked for. Which
+    columns show, and in what order, only changes the look, so a view may name one that isn't there."""
+    columns = {
+        table: {views.FLAG, *views.column_slugs(section)}
+        for table, section in zip(views.table_slugs(report), report.sections, strict=True)
+    }
+    for name, raw in _args().items(multi=True):
+        if name not in views.PARAMS:
+            continue
+        part = views.View.parse([(name, raw)])
+        if not part:
+            fail(400, "bad_view", f"That {name} can't be read. Copy one from the report's page in the portal.")
+        if report.unavailable or name in ("hide", "show", "omit", "order"):
+            continue
+        named = [*part.filters, *part.excluded, *part.ages, *((table, c) for table, (c, _) in part.sorts.items())]
+        for table in part.tables():
+            if table not in columns:
+                fail(400, "bad_view", f"{name} names a table this report doesn't have. It has {', '.join(columns)}.")
+        for table, column in named:
+            if column not in columns[table]:
+                has = ", ".join(sorted(columns[table]))
+                fail(400, "bad_view", f"{name} names a column that table doesn't have. It has {has}.")
+
+
+def _report(report, view: views.View, extra: dict | None = None, notes: tuple[str, ...] = ()) -> Response:
+    """A built report with ``view`` applied, as JSON: its figures and tables, and ``notes`` before its own.
+    ``?table=<key or number>`` pages through one table (``next`` links carry it); without it every table shows its
+    first ``limit`` rows."""
     shaped = views.apply(report, view)
     limit = _limit()
+    omitted = views.left_out(report, view)
+    kept = [(k, s) for k, s in zip(views.table_slugs(report), report.sections, strict=True) if k not in omitted]
+    keys = [key for key, _ in kept]
     raw = _args().get("table")
-    if raw is not None and (not raw.isdecimal() or len(raw) > 18 or not 1 <= int(raw) <= len(shaped.sections)):
-        fail(400, "bad_table", f"table is a number from 1 to {len(shaped.sections)}.")
+    asked = raw
+    if raw is not None and raw.isdecimal() and len(raw) <= 18 and 1 <= int(raw) <= len(keys):
+        asked = keys[int(raw) - 1]
+    if raw is not None and asked not in keys:
+        fail(400, "bad_table", f"table is a table's key, or a number from 1 to {len(keys)}.")
     if raw is None and _args().get("cursor"):
         fail(400, "bad_cursor", "A cursor pages through one table: send the table it came with.")
     tables = []
-    for number, section in enumerate(shaped.sections, start=1):
-        if raw is not None and number != int(raw):
+    for number, ((key, whole), section) in enumerate(zip(kept, shaped.sections, strict=True), start=1):
+        if raw is not None and key != asked:
             continue
         start = offset() if raw is not None else 0
-        tables.append(_table(section, number, limit, start))
+        absent = [c for c in whole.absent if (key, views.slug(c)) not in view.hidden]
+        tables.append(_table(section, key, number, limit, start, absent))
     return _json(
         {
             "data": {
@@ -779,7 +881,7 @@ def _report(report, view: views.View, extra: dict | None = None) -> Response:
                 "generated_at": _iso(report.generated_at),
                 "unavailable": report.unavailable,
                 "notice": report.notice or None,
-                "notes": list(report.notes),
+                "notes": [*notes, *report.notes],
                 "footnote": report.footnote or None,
                 "sources": [{"title": title, "collected_at": at} for title, at in report.sources],
                 "figures": _figures(report),
@@ -801,8 +903,9 @@ def report(tenant_id: int, key: str):
     if not exists(key, t["id"]):
         fail(404, *ERRORS[404])
     require(*by_report(key), tenant_id=t["id"])
-    day = as_of.day(g.db, t["id"], _args().get("on"))
+    day = as_of.day(g.db, t["id"], _date("on"))
     built = data_reports.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
+    _check_view(built)
     chosen = defaults.chosen(g.db, key, _args())
     return _report(
         built,
@@ -813,6 +916,7 @@ def report(tenant_id: int, key: str):
             "team_default": chosen.applied,
             "portal_url": _portal("reports.data_report", tenant_id=t["id"], key=key),
         },
+        (day.note,) if day.note else (),
     )
 
 
@@ -847,12 +951,23 @@ def _brief(f) -> dict:
 def changes(tenant_id: int):
     """What changed in a client's Microsoft 365: over ``days=7|30|90`` (30 by default), or ``from=`` to ``to=``
     (dates). Only what the person opens there: each report's changes need that report, findings need
-    findings. Each report lists at most ``limit`` of its changes and says how many there were."""
+    findings. Each report lists at most ``limit`` of its changes, with how many there were and the link to the next;
+    ``report=<key>`` keeps to one report. Key changes and findings are always whole."""
     t = tenant_or_404(tenant_id)
     limit = _limit()
-    period = as_of.period(g.db, t["id"], _args().get("from"), _args().get("to"))
+    only = _args().get("report")
+    if only is not None and only not in {r["key"] for r in _catalogue(t["id"])}:
+        fail(400, "unknown_report", "There's no report with that key here. This client's reports list them.")
+    if only is None and _args().get("cursor"):
+        fail(400, "bad_cursor", "A cursor pages through one report's changes: send the report it came with.")
+    start = offset()
+    raw, first, last = _args().get("days"), _date("from"), _date("to")
+    if last and not first:
+        fail(400, "bad_date", "to needs from. Give both days, or days on its own.")
+    if raw is not None and first:
+        fail(400, "bad_days", "Give days, or from and to, not both.")
+    period = as_of.period(g.db, t["id"], first, last)
     if period is None:
-        raw = _args().get("days")
         if raw is not None and (not raw.isdecimal() or len(raw) > 18 or int(raw) not in month_changes.PERIODS):
             fail(400, "bad_days", f"days is one of {', '.join(str(d) for d in month_changes.PERIODS)}.")
         days = int(raw) if raw else month_changes.DEFAULT_DAYS
@@ -863,7 +978,7 @@ def changes(tenant_id: int):
     tc = month_changes.only(built, opens_on(t["id"]))
     reports_out = []
     for r in tc.reports:
-        if not r.count and not r.note:
+        if (not r.count and not r.note) or (only is not None and r.key != only):
             continue
         rows = [_row_change(c, s.title) for s in r.sections for c in s.changes]
         reports_out.append(
@@ -871,8 +986,9 @@ def changes(tenant_id: int):
                 "key": r.key,
                 "title": r.title,
                 "note": r.note or None,
-                "changes": rows[:limit],
+                "changes": rows[start : start + limit],
                 "changes_total": len(rows),
+                "next": _link(report=r.key, cursor=cursor(start + limit)) if start + limit < len(rows) else None,
             }
         )
     data = {
@@ -885,7 +1001,7 @@ def changes(tenant_id: int):
         "total": tc.total,
         "figures": [
             {
-                "key": f.key,
+                "key": FIGURES.get(f.key, f.key),
                 "label": f.label,
                 "unit": f.unit or None,
                 "better": f.better,
@@ -925,16 +1041,16 @@ def _headline(result: schemes.SchemeResult) -> dict:
 def evidence(tenant_id: int):
     """Every scheme (Cyber Essentials, the insurance proposal, ISO 27001 ...) with its verdict for one client."""
     t = tenant_or_404(tenant_id)
-    data = [
-        {
+
+    def show(r: schemes.SchemeResult) -> dict:
+        return {
             **_scheme(r.scheme),
-            "verdict": _headline(r),
-            "controls": r.counts,
+            "overall": _headline(r),
+            "control_counts": r.counts,
             "url": url_for("api.evidence_scheme", tenant_id=t["id"], scheme=r.scheme.key),
         }
-        for r in schemes.assess_all(g.db, t)
-    ]
-    return _json({"data": data, "total": len(data), "next": None, "client": _client(t)})
+
+    return _page(schemes.assess_all(g.db, t), show, client=_client(t))
 
 
 def _control(c: schemes.ControlResult) -> dict:
@@ -957,18 +1073,21 @@ def _control(c: schemes.ControlResult) -> dict:
 @needs("api.tokens", "export", "reports.security", kind="staff")
 def evidence_scheme(tenant_id: int, scheme: str):
     """One scheme's verdict for a client, control by control; ``since=1m|3m|12m`` or a date adds how the
-    verdicts moved since then."""
+    verdicts moved since then, as ``comparison``."""
     t = tenant_or_404(tenant_id)
     if scheme not in schemes.SCHEMES:
         fail(404, *ERRORS[404])
-    r = schemes.assess(g.db, t, scheme, since=since_day(_args().get("since")))
+    since = _args().get("since")
+    if since not in SINCE:
+        _date("since", f"{', '.join(SINCE)} or ")
+    r = schemes.assess(g.db, t, scheme, since=since_day(since))
     data = {
         "client": _client(t),
         "scheme": _scheme(r.scheme),
         "generated_at": _iso(r.generated_at),
         "oldest_data": r.oldest_data,
-        "verdict": _headline(r),
-        "controls": r.counts,
+        "overall": _headline(r),
+        "control_counts": r.counts,
         "themes": [
             {
                 "key": th.theme.key,
@@ -981,10 +1100,10 @@ def evidence_scheme(tenant_id: int, scheme: str):
         "portal_url": _portal("evidence.scheme_page", tenant_id=t["id"], scheme=scheme),
     }
     if r.since is not None:
-        data["since"] = {
+        data["comparison"] = {
             "since": _iso(r.since.since),
             "available": r.since.available,
-            "note": r.since.note or None,
+            "note": r.since.note or r.since.caveat or None,
             "changes": [
                 {
                     "control": c.control.key,
@@ -1016,6 +1135,29 @@ def across_index():
     return _page(items)
 
 
+def _column_names(data: rollups.Rollup) -> dict[str, str]:
+    """Each column's name in the API by its key in the app, which for a detail report's headline figure or table is
+    the words on the page."""
+    names: dict[str, str] = {}
+    for column in data.columns:
+        name = FIGURES.get(column.key) or views.slug(column.key.removeprefix("c:")).replace("-", "_")
+        while name in names.values():  # two labels that differ only in their signs
+            name += "_2"
+        names[column.key] = name
+    return names
+
+
+def _kind(column: rollups.Column, rows: list[rollups.RollupRow]) -> str:
+    """What a column holds. A headline figure can be anything, so by its values: a column of numbers may still say
+    "Not known" for one client."""
+    values = [r.values.get(column.key) for r in rows] if column.kind == "text" else []
+    if any(isinstance(v, Money) for v in values):
+        return "money"
+    if any(isinstance(v, int | float) and not isinstance(v, bool) for v in values):
+        return "number"
+    return KINDS.get(column.kind, column.kind)
+
+
 @bp.get("/across/<key>")
 @needs("api.tokens", "export", "clients.compare", kind="staff", also=across._by_rollup)
 def across_rollup(key: str):
@@ -1030,15 +1172,17 @@ def across_rollup(key: str):
     data = rollups.build(g.db, tenants, key, opens=opens_on)
     capability = {c.key: across.column_capability(data, c) for c in data.columns}
     columns = [c for c in data.columns if can(capability[c.key])]
+    names = _column_names(data)
 
     def show(row: rollups.RollupRow) -> dict:
         tid = row.tenant["id"]
         opened = [c for c in columns if can(capability[c.key], tid)]
         return {
             "client": _client(row.tenant),
-            "values": {c.key: _figure(c, row.values.get(c.key), data.currency) for c in opened},
-            "changes": {c.key: cell(row.deltas[c.key]) for c in opened if c.key in row.deltas},
-            "note": row.note or None,
+            "values": {names[c.key]: _figure(c, row.values.get(c.key), data.currency) for c in opened},
+            "changes": {names[c.key]: cell(row.deltas[c.key]) for c in opened if c.key in row.deltas},
+            # Which checks couldn't run isn't for somebody who can't open them, as on the page.
+            "note": row.note or (row.partly if key != "review" or can("reports.security", tid) else "") or None,
         }
 
     return _page(
@@ -1051,7 +1195,13 @@ def across_rollup(key: str):
             "generated_at": _iso(data.generated_at),
             "footnote": data.footnote or None,
             "columns": [
-                {"key": c.key, "label": c.label, "kind": c.kind, "better": c.better, "hint": c.hint or None}
+                {
+                    "key": names[c.key],
+                    "label": c.label,
+                    "kind": _kind(c, data.rows),
+                    "better": c.better,
+                    "hint": c.hint or None,
+                }
                 for c in columns
             ],
         },
@@ -1064,13 +1214,14 @@ def coming_up():
     """Coming up: what falls due in the next 90 days across the clients this person sees, as the page's table
     (renewals, trials, app secrets and certificates, full mailboxes, accepted risks to review)."""
     up = upcoming.collect(g.db, _tenants(), ours=can("settings.manage"))
+    built = upcoming.report(up)
+    _check_view(built)
     return _report(
-        upcoming.report(up),
+        built,
         views.View.parse(_args()),
         {
-            # The month as one window too, as it was before it was split in two.
-            "counts": {**up.counts(), upcoming.MONTH: up.in_a_month},
-            "clients": up.tenants,
+            "counts": {WINDOWS[window]: n for window, n in up.counts().items()},
+            "clients_total": up.tenants,
             "not_read": [{"client": _client(t), "reason": why} for t, why in up.without],
             "portal_url": _portal("upcoming.index"),
         },

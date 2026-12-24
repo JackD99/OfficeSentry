@@ -20,8 +20,10 @@ import re
 from datetime import UTC, date, datetime, time, timedelta
 
 from .. import events, store
+from ..db import iso
 from ..devices import parse_ts
 from ..exchange import ExchangeError
+from ..values import positive
 from .base import Collector, RunContext, register
 
 KEEP_DAYS = 90  # as far back as Microsoft counts threats, and as long as clicks are kept
@@ -61,6 +63,12 @@ CLICK_RANK = {WENT_PAST: 0, DURING_SCAN: 1, BLOCKED: 2}
 LEVELS = ("Standard", "Strict")
 LISTS = {"Sender": "sender", "Url": "url", "FileHash": "file", "IP": "ip"}
 READ, FAILED, UNLICENSED = "read", "failed", "unlicensed"
+DKIM = "Dkim Signing Config"  # the configuration analyzer's name for it
+
+
+def signed_by_microsoft(group: str, policy: str) -> bool:
+    """Whether a setting is DKIM for an onmicrosoft.com address, which Microsoft signs without anyone turning it on."""
+    return group == DKIM and policy.lower().endswith(".onmicrosoft.com")
 
 
 def _letters(value) -> str:
@@ -74,19 +82,11 @@ def _text(value, limit: int = 300) -> str:
     return str(value).strip()[:limit]
 
 
-def _count(value) -> int:
-    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
-
-
-def _iso(dt: datetime) -> str:
-    return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def _span(first: date, last: date) -> dict:
     """``first`` to the end of ``last``, as the reports take dates."""
     return {
-        "StartDate": _iso(datetime.combine(first, time.min, UTC)),
-        "EndDate": _iso(datetime.combine(last, time(23, 59, 59), UTC)),
+        "StartDate": iso(datetime.combine(first, time.min, UTC)),
+        "EndDate": iso(datetime.combine(last, time(23, 59, 59), UTC)),
     }
 
 
@@ -107,7 +107,7 @@ def days_of(rows: list[dict]) -> dict[str, list[list]]:
         direction = DIRECTIONS.get(_letters(row.get("Direction")), UNKNOWN_DIRECTION)
         key = (direction, verdict, "" if verdict == PASSED else _text(row.get("EventType"), 80))
         day = out.setdefault(when.date().isoformat(), {})
-        day[key] = day.get(key, 0) + _count(row.get("MessageCount"))
+        day[key] = day.get(key, 0) + positive(row.get("MessageCount"))
     return {day: [[*key, n] for key, n in sorted(counts.items())] for day, counts in out.items()}
 
 
@@ -116,7 +116,7 @@ def merge_days(old: dict[str, list], new: dict[str, list], cut: bool) -> dict[st
     When the answer was cut short a day may be half read, so then the fuller of the two stays."""
 
     def total(counts: list) -> int:
-        return sum(_count(c[-1]) for c in counts if isinstance(c, list) and c)
+        return sum(positive(c[-1]) for c in counts if isinstance(c, list) and c)
 
     out = dict(old)
     for day, counts in new.items():
@@ -133,7 +133,7 @@ def click_of(row: dict) -> tuple[str, dict] | None:
         return None
     click = {
         "person": _text(row.get("RecipientAddress")).lower(),
-        "at": _iso(when),
+        "at": iso(when),
         "outcome": outcome,
         "byAdmin": row["Action"].startswith("Tenant"),
         "app": _text(row.get("AppName"), 80),
@@ -170,7 +170,7 @@ class EmailThreats(Collector):
         now = events.clock().replace(microsecond=0)
         previous = store.latest_run(ctx.conn, ctx.tenant["id"], self.key)
         before = previous["id"] if previous else None
-        status = {"available": True, "checkedAt": _iso(now), "parts": {}, "cut": []}
+        status = {"available": True, "checkedAt": iso(now), "parts": {}, "cut": []}
         self._threats(ctx, now, before, status)
         self._clicks(ctx, now, before, status)
         self._settings(ctx, status)
@@ -234,8 +234,8 @@ class EmailThreats(Collector):
                 links: dict[str, dict] = {}
                 for row in totals:
                     into = links.setdefault(_text(row.get("Action"), 80) or "Unknown", {"messages": 0, "people": 0})
-                    into["messages"] += _count(row.get("MessageCount"))
-                    into["people"] += _count(row.get("RecipientCount"))
+                    into["messages"] += positive(row.get("MessageCount"))
+                    into["people"] += positive(row.get("RecipientCount"))
                 ctx.objects("link_total", sorted(links.items()))
         # An older click is dropped with the day it was on, so the days counted and the clicks always match.
         status["clickDays"] = sorted(d for d in covered if d > cutoff)
@@ -275,7 +275,11 @@ class EmailThreats(Collector):
         ctx.objects("policy_gap", sorted(gaps.items()))
         if status["parts"]["standard"] == READ:
             ctx.metric(
-                "email_threats.below_standard", sum("standard" in g and bool(g["appliedTo"]) for g in gaps.values())
+                "email_threats.below_standard",
+                sum(
+                    "standard" in g and bool(g["appliedTo"]) and not signed_by_microsoft(g["group"], g["policy"])
+                    for g in gaps.values()
+                ),
             )
 
     def _lists(self, ctx: RunContext, status: dict) -> None:
@@ -297,7 +301,7 @@ class EmailThreats(Collector):
                     "changed": _text(row.get("LastModifiedDateTime"), 40),
                     "expires": _text(row.get("ExpirationDate"), 40),
                     "lastUsed": _text(row.get("LastUsedDate"), 40),
-                    "removeAfter": _count(row.get("RemoveAfter")),
+                    "removeAfter": positive(row.get("RemoveAfter")),
                 }
                 allowed.append((f"{kind}:{_text(row.get('Identity'), 200) or n}", entry))
         ctx.objects("filter_allow", allowed)

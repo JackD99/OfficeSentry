@@ -113,7 +113,7 @@ def _editor(tenant=None, group=None):
         choice=own or effective.choice,
         base=base.choice if base else portal.SUGGESTED,
         base_from=base.where if base else "Office Sentry's suggested set",
-        not_there=hidden,
+        not_there={key: data_reports.DECLARED[key].comes_from for key in hidden},
         seen=portal_people.seen(tid) if tid else [],
         names_people=access.can("users.manage"),
         unreadable=own is portal.NOTHING,

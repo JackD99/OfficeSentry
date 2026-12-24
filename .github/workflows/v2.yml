@@ -30,11 +30,14 @@ name: CI
 # (CONTRIBUTING.md, "Signing off"). A docs-only push to main still gets a passing run, so the release workflow
 # can release that commit: its code is the code the push before it tested, and the tests are only skipped when
 # that push's run passed.
+#
+# A long-term version's maintenance branch (maintenance-3.0) is tested like main, for the releases made from it
+# (CONTRIBUTING.md, "Fixes to the long-term version").
 on:
   # No paths-ignore: a skipped workflow never reports, a required check that never reports blocks the merge,
   # and a commit on main with no run can't be released. The "changes" job decides instead.
   push:
-    branches: [main]
+    branches: [main, 'maintenance-*']
   pull_request:
   workflow_dispatch:
   schedule:
@@ -115,7 +118,7 @@ jobs:
           done <<<"$files"
           if [ "$GITHUB_EVENT_NAME" = push ] && [ "$code" = false ]; then
             # The code is the push before's, so its run has to have passed (one still going hasn't yet).
-            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/v2.yml/runs?head_sha=$BEFORE&event=push&branch=main&status=success" --jq .total_count) || passed=0
+            passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/v2.yml/runs?head_sha=$BEFORE&event=push&branch=$GITHUB_REF_NAME&status=success" --jq .total_count) || passed=0
             [[ "$passed" =~ ^[0-9]+$ ]] || passed=0  # an answer that isn't a number isn't a yes
             if [ "$passed" -lt 1 ]; then
               code=true

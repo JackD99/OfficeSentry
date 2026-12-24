@@ -12,6 +12,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 from datetime import UTC, datetime, timedelta
@@ -25,8 +26,8 @@ import responses
 from officesentry import updater as up
 from officesentry import updates
 from officesentry.docker_api import DockerError, Result
+from officesentry.release_lines import Version
 from officesentry.updater import COMPOSE_IMAGE, COSIGN_IMAGE, IMAGE, Refused
-from officesentry.updates import Version
 
 NOW = datetime(2026, 11, 2, 9, 0, tzinfo=UTC)
 OLD_ID = "sha256:" + "1" * 64
@@ -94,7 +95,9 @@ COPY = f"pre-upgrade-v41-to-v42-20261102-090000-{TOKEN}-from-2.2.0.db"
 
 
 class FakeDocker:
-    """A compose install of 2.2.0 (web, worker, and the updater itself), and a registry holding 2.4.0."""
+    """A compose install of 2.2.0 (web, worker, and the updater itself), and a registry holding ``offers``."""
+
+    offers = "2.4.0"
 
     def __init__(self, project: Path, data_dir: Path):
         self.project = project
@@ -182,7 +185,10 @@ class FakeDocker:
         self.calls.append(("pull", ref))
         if ref not in self.registry:
             raise DockerError(404, "manifest unknown")
-        self.images[self.registry[ref]] = {"Id": self.registry[ref], "Config": {"Labels": {up.VERSION_LABEL: "2.4.0"}}}
+        self.images[self.registry[ref]] = {
+            "Id": self.registry[ref],
+            "Config": {"Labels": {up.VERSION_LABEL: self.offers}},
+        }
         self.names[ref] = self.registry[ref]
 
     def ensure(self, ref: str, timeout: float = 0) -> None:
@@ -194,6 +200,7 @@ class FakeDocker:
     def run(self, image: str, cmd: list[str], *, timeout: float = 600, **options) -> Result:
         if image == COSIGN_IMAGE:
             self.calls.append(("cosign", cmd[-1]))
+            self.signer = cmd[cmd.index("--certificate-identity-regexp") + 1]
             return self.cosign
         if cmd[-1] == "release-files":
             assert options["network"] == "none" and options["read_only"] and options["cap_drop"] == ["ALL"]
@@ -324,10 +331,14 @@ NEW_CADDYFILE = CADDYFILE.replace("\treverse_proxy", "\theader -Server\n\trevers
 
 class FakeGitHub:
     def __init__(self):
-        self.releases = {"2.3.0": {}, "2.4.0": {"published_at": "2026-11-01T10:00:00Z"}}
+        self.releases = {
+            "2.2.0": {"published_at": "2026-10-20T10:00:00Z"},
+            "2.3.0": {"published_at": "2026-10-25T10:00:00Z"},
+            "2.4.0": {"published_at": "2026-11-01T10:00:00Z"},
+        }
         self.digests = {"2.4.0": DIGEST}
         self.commit = COMMIT
-        self.merged = True  # the tag's commit is on main
+        self.branch = "main"  # whose history the tag's commit is in
 
     def release(self, version: Version) -> dict:
         if str(version) not in self.releases:
@@ -340,9 +351,9 @@ class FakeGitHub:
     def tag_commit(self, version: Version) -> str:
         return self.commit
 
-    def on_main(self, commit: str) -> bool:
+    def released_from(self, version: Version, commit: str) -> str:
         assert commit == self.commit
-        return self.merged
+        return self.branch
 
 
 class Clock:
@@ -535,17 +546,75 @@ def test_github_release_and_tag():
         gh.tag_commit(Version(2, 5, 0))
 
 
+HEADS = {"main": "a" * 40, "maintenance-3.0": "b" * 40}
+RULES = [{"type": t, "ruleset_id": 1} for t in sorted(up.BRANCH_RULES)]
+
+
+def _branches(rsps, main: str = "behind", maintenance: str | None = None, rules: list | None = RULES) -> None:
+    """GitHub's answers about the branches: how the tag's commit compares with each (None: no such branch), and
+    the rules on the maintenance branch."""
+    for branch, status in (("main", main), ("maintenance-3.0", maintenance)):
+        if status is None:
+            rsps.get(f"{GH}/git/ref/heads/{branch}", status=404)
+            continue
+        target = {"type": "commit", "sha": HEADS[branch]}
+        rsps.get(f"{GH}/git/ref/heads/{branch}", json={"ref": f"refs/heads/{branch}", "object": target})
+        rsps.get(f"{GH}/compare/{HEADS[branch]}...{COMMIT}", json={"status": status, "behind_by": 3})
+    rsps.get(f"{GH}/rules/branches/maintenance-3.0", json=rules, status=200 if rules is not None else 500)
+
+
 @responses.activate
 @pytest.mark.parametrize(
-    ("status", "on_main"), [("behind", True), ("identical", True), ("ahead", False), ("diverged", False)]
+    ("status", "branch"), [("behind", "main"), ("identical", "main"), ("ahead", ""), ("diverged", "")]
 )
-def test_github_says_whether_the_tags_commit_is_on_main(status, on_main):
+def test_github_says_whether_the_tags_commit_is_on_main(status, branch):
     """main is the base, the tag's commit the head: on main, it's behind main or the same commit."""
-    responses.get(f"{GH}/compare/main...{COMMIT}", json={"status": status, "behind_by": 3})
-    assert up.GitHub().on_main(COMMIT) is on_main
-    responses.replace(responses.GET, f"{GH}/compare/main...{COMMIT}", status=404)
+    _branches(responses, status)
+    assert up.GitHub().released_from(Version(2, 4, 0), COMMIT) == branch
+    responses.replace(responses.GET, f"{GH}/compare/{HEADS['main']}...{COMMIT}", status=404)
     with pytest.raises(Refused, match="whether"):
-        up.GitHub().on_main(COMMIT)
+        up.GitHub().released_from(Version(2, 4, 0), COMMIT)
+    # An answer about something else than the branch asked for isn't an answer.
+    odd = {"ref": "refs/heads/main2", "object": {"type": "commit", "sha": HEADS["main"]}}
+    responses.replace(responses.GET, f"{GH}/git/ref/heads/main", json=odd)
+    with pytest.raises(Refused, match="about the main branch"):
+        up.GitHub().released_from(Version(2, 4, 0), COMMIT)
+
+
+@responses.activate
+def test_a_fix_to_the_long_term_version_can_come_from_its_protected_branch():
+    _branches(responses, "diverged", "identical")
+    assert up.GitHub().released_from(Version(3, 0, 1), COMMIT) == "maintenance-3.0"
+
+
+@responses.activate
+@pytest.mark.parametrize("version", ["2.4.0", "2.12.1", "3.0.0", "3.1.0", "3.1.1", "4.0.1"])
+def test_no_other_release_can(version):
+    """The branch would vouch for the commit, but it's never asked about."""
+    _branches(responses, "diverged", "identical")
+    assert up.GitHub().released_from(Version.parse(version), COMMIT) == ""
+    assert not [c for c in responses.calls if "maintenance" in c.request.url]
+
+
+@responses.activate
+@pytest.mark.parametrize("missing", [*sorted(up.BRANCH_RULES), "all"])
+def test_a_maintenance_branch_without_mains_protection_vouches_for_nothing(missing):
+    """Otherwise anyone who can push could make the branch, or push to it, and tag what they like."""
+    _branches(responses, "diverged", "identical", [r for r in RULES if missing not in (r["type"], "all")])
+    assert up.GitHub().released_from(Version(3, 0, 1), COMMIT) == ""
+
+
+@responses.activate
+def test_a_commit_on_neither_branch_or_no_answer_about_the_rules():
+    _branches(responses, "diverged", "ahead")
+    assert up.GitHub().released_from(Version(3, 0, 1), COMMIT) == ""
+    responses.reset()
+    _branches(responses, "diverged", None)  # no such branch yet
+    assert up.GitHub().released_from(Version(3, 0, 1), COMMIT) == ""
+    responses.reset()
+    _branches(responses, "diverged", "identical", None)
+    with pytest.raises(Refused, match="how the maintenance-3.0 branch is protected"):
+        up.GitHub().released_from(Version(3, 0, 1), COMMIT)
 
 
 @responses.activate
@@ -599,18 +668,34 @@ def test_the_signed_record_must_name_this_image_and_commit():
     assert up.provenance("Error: no matching attestations\n{not json") == []
 
 
-def test_the_signer_is_this_repositorys_release_workflow():
-    import re
+WORKFLOW = "https://github.com/JackD99/OfficeSentry/.github/workflows/release.yml@refs/"
 
-    ok = "https://github.com/JackD99/OfficeSentry/.github/workflows/release.yml@refs/tags/v2.4.0"
-    assert re.match(up.SIGNER, ok) and re.match(up.SIGNER, ok.replace("tags/v2.4.0", "heads/main"))
+
+@pytest.mark.parametrize(
+    ("version", "refs"),
+    [
+        ("2.4.0", {"heads/main", "tags/v2.4.0"}),
+        ("3.0.0", {"heads/main", "tags/v3.0.0"}),
+        ("3.0.1", {"heads/main", "tags/v3.0.1", "heads/maintenance-3.0"}),
+        ("3.1.1", {"heads/main", "tags/v3.1.1"}),
+    ],
+)
+def test_the_signer_is_this_repositorys_release_workflow(version, refs):
+    """Run from main, from the release's own tag, or for a fix to a long-term version, from its branch."""
+    pattern = up.signer(Version.parse(version))
+    every = {"heads/main", "heads/feature", "heads/maintenance-3.0", "heads/maintenance-3.1", "heads/maintenance-3x0"}
+    every |= {"heads/main/x", "tags/main", "tags/maintenance-3.0"}
+    every |= {f"tags/v{v}" for v in ("2.4.0", "2.4.1", "2.4.00", "3.0.0", "3.0.1", "3.0.10", "3.1.1")}
+    assert {ref for ref in every if re.search(pattern, WORKFLOW + ref)} == refs
+    ok = f"{WORKFLOW}heads/main"
     for bad in (
         ok.replace("JackD99/OfficeSentry", "JackD99/OfficeSentry-fork"),
         ok.replace("release.yml", "v2.yml"),
-        ok.replace("tags/v2.4.0", "heads/feature"),
+        ok.replace("release.yml", "releaseXyml"),
+        f"https://example.com/?{ok}",
         ok + "x",
     ):
-        assert not re.match(up.SIGNER, bad)
+        assert not re.search(pattern, bad)
 
 
 # -- One update ----------------------------------------------------------------------------------------------
@@ -670,7 +755,7 @@ def test_a_failed_self_restart_is_shown_but_the_update_stands(server, docker, cl
         ("2.4.0", NOW - timedelta(minutes=11), "more than ten minutes old"),
         ("2.2.0", NOW, "isn't newer than 2.2.0"),
         ("2.1.0", NOW, "isn't newer than 2.2.0"),
-        ("3.0.0", NOW, "new major version"),
+        ("4.0.0", NOW, "more than one major version ahead"),
         ("2.5.0", NOW, "no published release 2.5.0"),
         ("latest", NOW, "isn't a release number"),
     ],
@@ -706,13 +791,85 @@ def test_an_unsigned_image_is_never_installed(server, docker, clock):
 def test_a_tag_on_a_commit_that_isnt_on_main_is_refused(server, docker, clock):
     """A tag pushed on a branch's commit gets its own release.yml run, signed like a real release."""
     github = FakeGitHub()
-    github.merged = False
+    github.branch = ""
     u = make(server, docker, clock, github)
     ask(server)
     u.tick()
     job = updates.status(server / "data").job
     assert job.state == "refused" and "isn't on main" in job.message
     assert steps(job)["check"] == "failed"
+    assert not [c for c in docker.calls if c[0] in ("cosign", "pull", "compose")]
+
+
+def _offer(docker, version: str, published: str) -> FakeGitHub:
+    """GitHub and the registry with ``version`` in 2.4.0's place."""
+    github = FakeGitHub()
+    github.releases[version] = {"published_at": published}
+    github.digests[version] = DIGEST
+    docker.offers = version
+    return github
+
+
+def test_the_next_major_version_is_installed_like_any_other(server, docker, clock):
+    docker.migrates = True
+    new_files(docker)
+    u = make(server, docker, clock, _offer(docker, "3.0.0", "2026-11-01T10:00:00Z"))
+    ask(server, "3.0.0")
+    with pytest.raises(Killed):
+        u.tick()
+    job = updates.status(server / "data").job
+    assert job.state == "done" and job.message == "Office Sentry 3.0.0 is running."
+    assert f"OFFICESENTRY_VERSION=3.0.0@{DIGEST}\n" in env(server) and schema(docker.db) == 42
+    assert docker.signer == up.signer(Version(3, 0, 0)) and "maintenance" not in docker.signer
+    assert updates.status(server / "data").next_major  # what the page goes by
+
+
+def test_and_it_goes_back_from_it_like_any_other(server, docker, clock):
+    docker.migrates = True
+    docker.health[NEW_ID] = "unhealthy"
+    new_files(docker)
+    before = project_files(server)
+    u = make(server, docker, clock, _offer(docker, "3.0.0", "2026-11-01T10:00:00Z"))
+    ask(server, "3.0.0")
+    u.tick()
+    job = updates.status(server / "data").job
+    assert job.state == "rolled_back" and "Back on 2.2.0" in job.message
+    assert project_files(server) == before and schema(docker.db) == 41
+    assert env(server).endswith("OFFICESENTRY_VERSION=2.2.0\n")
+
+
+def test_a_fix_from_the_maintenance_branch_needs_that_branchs_signature(server, docker, clock):
+    github = _offer(docker, "3.0.1", "2026-11-01T10:00:00Z")
+    github.branch = "maintenance-3.0"
+    u = make(server, docker, clock, github)
+    ask(server, "3.0.1")
+    with pytest.raises(Killed):
+        u.tick()
+    assert updates.status(server / "data").job.state == "done"
+    assert re.search(docker.signer, f"{WORKFLOW}heads/maintenance-3.0")
+
+
+@pytest.mark.parametrize(
+    ("published", "ours", "said"),
+    [
+        ("2026-10-19T10:00:00Z", {"published_at": "2026-10-20T10:00:00Z"}, "came out before 2.2.0"),
+        ("", {"published_at": "2026-10-20T10:00:00Z"}, "GitHub didn't say when 2.4.0 and 2.2.0 came out"),
+        ("2026-10-21T10:00:00Z", {}, "GitHub didn't say when"),
+        ("2026-10-21T10:00:00Z", None, "couldn't tell whether 2.4.0 came out after 2.2.0"),
+    ],
+)
+def test_a_higher_number_that_came_out_before_is_refused(server, docker, clock, published, ours, said):
+    """3.1.0 can be older than 3.0.5, and then lacks its fixes: a portal someone broke into can't ask for it."""
+    github = _offer(docker, "2.4.0", published)
+    if ours is None:
+        del github.releases["2.2.0"]
+    else:
+        github.releases["2.2.0"] = ours
+    u = make(server, docker, clock, github)
+    ask(server)
+    u.tick()
+    job = updates.status(server / "data").job
+    assert job.state == "refused" and said in job.message
     assert not [c for c in docker.calls if c[0] in ("cosign", "pull", "compose")]
 
 

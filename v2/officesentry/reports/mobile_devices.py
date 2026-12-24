@@ -9,10 +9,11 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from ..devices import parse_ts
+from ..devices import iso_day, parse_ts
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
-from .data_reports import DataReport, Rows, Section, Tile
+from ..values import as_text
+from .data_reports import DataReport, Rows, Section, Tile, seen_on
 from .mail_reports import _no_exchange
 from .registry import report
 
@@ -35,13 +36,9 @@ ACCESS = {
 }
 
 
-def _text(value) -> str:
-    return value if isinstance(value, str) else ""
-
-
 def platform(os_name) -> str:
     """ "iOS", "Android", "Windows" or "Other", from a device's DeviceOS ("iOS 17.5.1 21F90")."""
-    text = _text(os_name).lower()
+    text = as_text(os_name).lower()
     for name, words in (
         ("iOS", ("ios", "iphone", "ipad")),
         ("Android", ("android",)),
@@ -54,12 +51,12 @@ def platform(os_name) -> str:
 
 
 def _device(d: dict) -> str:
-    return _text(d.get("FriendlyName")) or _text(d.get("DeviceModel")) or _text(d.get("DeviceType")) or "Unknown device"
-
-
-def _day(value) -> str:
-    when = parse_ts(value)
-    return when.date().isoformat() if when else ""
+    return (
+        as_text(d.get("FriendlyName"))
+        or as_text(d.get("DeviceModel"))
+        or as_text(d.get("DeviceType"))
+        or "Unknown device"
+    )
 
 
 def _account(user: dict | None, gone: bool = False) -> str:
@@ -117,14 +114,15 @@ def devices_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None
     by_platform: dict[str, list[int]] = {}
     needs: list[tuple[int, list, str]] = []
     active = blocked_users = stale = waiting = 0
-    rows = sorted(found, key=lambda d: (_text(d.get("mailbox")) or _text(d.get("ownerName"))).lower())
+    read = snap.read_at("mobile_devices", now)
+    rows = sorted(found, key=lambda d: (as_text(d.get("mailbox")) or as_text(d.get("ownerName"))).lower())
     for d in rows:
-        mailbox = _text(d.get("mailbox")) or _text(d.get("ownerName")) or "Unknown mailbox"
-        user = users.get(_text(d.get("mailboxId")))
+        mailbox = as_text(d.get("mailbox")) or as_text(d.get("ownerName")) or "Unknown mailbox"
+        user = users.get(as_text(d.get("mailboxId")))
         last = parse_ts(d.get("LastSuccessSync"))
-        last_day = last.date().isoformat() if last else ""
-        days = (now - last).days if last else None
-        access = _text(d.get("DeviceAccessState"))
+        last_day = seen_on(last, read) if last else ""
+        days = (read - last).days if last else None
+        access = as_text(d.get("DeviceAccessState"))
         name, plat = _device(d), platform(d.get("DeviceOS"))
         reasons: list[tuple[str, str]] = []
         if user is not None and user.get("accountEnabled") is False:
@@ -147,7 +145,7 @@ def devices_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None
                 )
             )
         # By calendar day, as the table's "Older than 90 days" filter counts, so the figure opens these rows.
-        if last and (now.date() - last.date()).days > STALE_DAYS:
+        if last and last_day.days > STALE_DAYS:
             stale += 1
             reasons.append(("low", f"Not synced for {days} days: the partnership can be removed"))
         if days is not None and days < ACTIVE_DAYS:
@@ -162,10 +160,10 @@ def devices_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None
                 mailbox,
                 name,
                 plat,
-                _text(d.get("DeviceOS")),
-                APPS.get(_text(d.get("ClientType")), _text(d.get("ClientType")) or "Unknown"),
+                as_text(d.get("DeviceOS")),
+                APPS.get(as_text(d.get("ClientType")), as_text(d.get("ClientType")) or "Unknown"),
                 ACCESS.get(access, access or "Unknown"),
-                _day(d.get("FirstSyncTime")),
+                iso_day(d.get("FirstSyncTime")),
                 last_day,
                 _account(user, bool(d.get("mailboxGone"))),
             ],
@@ -185,7 +183,7 @@ def devices_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None
         platforms.add([plat, *counts])
 
     n = len(found)
-    mailboxes = len({_text(d.get("mailboxId")) for d in found})
+    mailboxes = len({as_text(d.get("mailboxId")) for d in found})
     every.intro = (
         f"{plural(n, 'device')} on {plural(mailboxes, 'mailbox')}; {active} synced in the last "
         f"{ACTIVE_DAYS} days. A device keeps its partnership until it's removed, so old phones stay "

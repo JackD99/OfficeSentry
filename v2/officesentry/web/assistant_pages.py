@@ -13,24 +13,22 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
 from .. import permissions
 from ..api import assistants, connections, tokens
 from ..formatting import when
+from ..times import ISO
 from . import public_demo
 from .access import can, needs, visible_tenants
 from .api import portal_path
 from .bearer import MCP_PATH
 from .confirm import confirm_first
+from .current import app_config
 
 bp = Blueprint("assistant_pages", __name__)
 
 AREA_TITLES = {c.key: c.title for c in permissions.CAPABILITIES if c.key in connections.AREAS}
-
-
-def _cfg():
-    return current_app.extensions["officesentry.config"]
 
 
 def _not_on_the_demo() -> None:
@@ -308,7 +306,7 @@ def reach_of_server() -> dict:
     """What the portal knows about who can reach it, from how it was deployed: whether the web server in front only
     lets listed addresses in, and whether it lets any through to the MCP server for assistants. For administrators,
     and never the addresses themselves: they include the office's."""
-    cfg = _cfg()
+    cfg = app_config()
     everyone = not cfg.portal_ips or "0.0.0.0/0" in cfg.portal_ips.split()
     return {"limited": not everyone, "assistants": bool(cfg.assistant_ips.split())}
 
@@ -376,11 +374,11 @@ def reach(token: tokens.Token) -> dict:
                 "API key and send it as Authorization: Bearer.",
             }
         knock = tokens.last_knock(g.db)
-        if knock and knock.strftime(tokens.ISO) >= token.created_at:
+        if knock and knock.strftime(ISO) >= token.created_at:
             return {
                 "state": "waiting",
                 "title": "A request arrived without a token",
-                "text": f"Something reached this address {when(knock.strftime(tokens.ISO))} and sent no token. An "
+                "text": f"Something reached this address {when(knock.strftime(ISO))} and sent no token. An "
                 "assistant does that once when you add the address, so carry on and give it the token. If it stays "
                 "like this, the token isn't being sent.",
             }

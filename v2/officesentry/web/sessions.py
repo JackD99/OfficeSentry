@@ -22,9 +22,11 @@ import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from flask import current_app, g, request, session
+from flask import g, request, session
 
-from ..db import try_write
+from ..db import iso, try_write
+from ..times import parse_iso
+from .current import app_config
 
 TOUCH_EVERY = timedelta(minutes=1)  # don't write on every request
 
@@ -33,22 +35,10 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def _iso(dt: datetime) -> str:
-    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _parse(value: str) -> datetime:
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
-
-
-def _cfg():
-    return current_app.extensions["officesentry.config"]
-
-
 def start(user, method: str = "password") -> None:
     """Sign ``user`` in on this browser (``method``: "password" or "microsoft"). Clears any earlier session state
     first."""
-    cfg = _cfg()
+    cfg = app_config()
     session.clear()
     token = secrets.token_urlsafe(32)
     now = datetime.now(UTC)
@@ -59,9 +49,9 @@ def start(user, method: str = "password") -> None:
             _hash(token),
             user["id"],
             user["session_version"],
-            _iso(now),
-            _iso(now),
-            _iso(now + timedelta(hours=cfg.session_hours)),
+            iso(now),
+            iso(now),
+            iso(now + timedelta(hours=cfg.session_hours)),
             (request.remote_addr or "")[:64],
             (request.user_agent.string or "")[:300],
             method,
@@ -69,7 +59,7 @@ def start(user, method: str = "password") -> None:
     )
     session.permanent = True
     session["sid"] = token
-    g.db.execute("DELETE FROM sessions WHERE expires_at < ?", (_iso(now),))
+    g.db.execute("DELETE FROM sessions WHERE expires_at < ?", (iso(now),))
 
 
 def current():
@@ -84,13 +74,13 @@ def current():
         return None, None
     user = g.db.execute("SELECT * FROM users WHERE id = ?", (row["user_id"],)).fetchone()
     now = datetime.now(UTC)
-    idle = timedelta(minutes=_cfg().session_idle_minutes)
-    last_seen = _parse(row["last_seen_at"])
+    idle = timedelta(minutes=app_config().session_idle_minutes)
+    last_seen = parse_iso(row["last_seen_at"])
     if (
         user is None
         or user["disabled"]
         or user["session_version"] != row["session_version"]
-        or _parse(row["expires_at"]) <= now
+        or parse_iso(row["expires_at"]) <= now
         or last_seen + idle <= now
     ):
         g.db.execute("DELETE FROM sessions WHERE id = ?", (row["id"],))
@@ -100,7 +90,7 @@ def current():
         # Best effort: with the write lock held elsewhere for long (a restore, an erase's VACUUM), a page
         # view must neither wait for it nor fail; the next request a moment later notes the time instead,
         # well within the idle limit.
-        try_write(g.db, "UPDATE sessions SET last_seen_at = ? WHERE id = ?", (_iso(now), row["id"]))
+        try_write(g.db, "UPDATE sessions SET last_seen_at = ? WHERE id = ?", (iso(now), row["id"]))
     return row, user
 
 
@@ -121,7 +111,7 @@ def confirm() -> None:
     token = session.get("sid")
     if token:
         g.db.execute(
-            "UPDATE sessions SET confirmed_at = ? WHERE token_hash = ?", (_iso(datetime.now(UTC)), _hash(token))
+            "UPDATE sessions SET confirmed_at = ? WHERE token_hash = ?", (iso(datetime.now(UTC)), _hash(token))
         )
 
 
@@ -129,7 +119,7 @@ def recently_confirmed(row, minutes: int, now: datetime | None = None) -> bool:
     """Did the person confirm it's them on this browser in the last ``minutes``?"""
     if row is None or not row["confirmed_at"]:
         return False
-    return _parse(row["confirmed_at"]) + timedelta(minutes=minutes) > (now or datetime.now(UTC))
+    return parse_iso(row["confirmed_at"]) + timedelta(minutes=minutes) > (now or datetime.now(UTC))
 
 
 def end() -> None:
@@ -166,7 +156,7 @@ def revoke(session_id: int, user_id: int) -> bool:
 
 
 def list_for(user_id: int) -> list[dict]:
-    now = _iso(datetime.now(UTC))
+    now = iso(datetime.now(UTC))
     token = session.get("sid", "")
     current_hash = _hash(token) if token else ""
     rows = g.db.execute(

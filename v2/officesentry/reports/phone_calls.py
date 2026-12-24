@@ -25,6 +25,7 @@ MONTHS = "Month by month"
 PEOPLE = "Who made the calls"
 COUNTRIES = "Where calls went"
 CARRIERS = "How calls were carried"
+COSTS = ("Cost last month", "Cost this month", "Cost in all")  # each person's, when Microsoft bills any call
 SILENT = "Numbers with no calls"
 RUNG = "Unassigned numbers people still ring"
 NOT_COLLECTED = 'Phone calls haven\'t been collected yet. Refresh "Teams phone calls" on the client page.'
@@ -133,6 +134,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     recent = recent or sorted(months)[-1:]
     covered = [months[m] for m in recent]
     since = day(f"{recent[0]}-01") if recent else ""
+    rang = any(_sum(months.values(), field) for field in ("made", "received"))
     priced = _cost(months.values())  # empty when carriers bill every call: no cost is known then, which isn't zero
     usual = next((c for c, v in priced.items() if v), next(iter(priced), ""))
     direct = calls.DIRECT in _grouped(covered, "carriers")
@@ -147,7 +149,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         MONTHS,
         ["Month", "Calls made", "Calls received", "Minutes", "Calls abroad", "Cost"],
         intro="Microsoft takes a day or two to list a call, so the last two days can be missing."
-        + ("" if priced or not months else " Your phone company bills these calls, so Microsoft has no cost for them."),
+        + ("" if priced or not rang else " Your phone company bills these calls, so Microsoft has no cost for them."),
         empty="No calls yet.",
         compare=False,
         chart=Chart("Month", (charted,), title=f"{charted} by month", ranked=False, top=13),
@@ -165,7 +167,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                 row.get("received") or 0,
                 _minutes([row]),
                 "Not known" if _direct_only([row]) else row.get("abroad") or 0,
-                _money(_cost([row]), usual) if priced else ELSEWHERE,
+                _money(_cost([row]), usual) if priced else ELSEWHERE if _sum([row], "made") else "",
             ]
         )
     out.sections = [history]
@@ -182,6 +184,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         empty="No calls made in this time." if traced else "Microsoft doesn't say where Direct Routing calls went.",
         compare=False,
         chart=Chart("Country", ("Minutes",), title="Minutes by country"),
+        absent=() if priced else ("Cost",),
     )
     for name, rows in sorted(_grouped(covered, "countries").items(), key=lambda kv: (-_minutes(kv[1]), kv[0])):
         cost = [_money(_cost(rows), usual)] if priced else []
@@ -211,7 +214,9 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     def adds_up(column: str) -> Rows:
         """The months a figure is the sum of: those covered, less any where ``column`` has nothing or isn't known."""
         known = [m for m in recent if column == "Calls made" or not _direct_only([months[m]])]
-        return Rows(MONTHS, {} if len(known) == len(named) else {"Month": [named[m] for m in known]}, some=(column,))
+        return Rows(
+            MONTHS, {} if len(known) == len(named) else {"Month": [named[m] for m in known]}, some=(column,), by="month"
+        )
 
     last = calls.month_back(this, 1)
     so_far = _money(_cost([months[this]]), usual) if this in months else None
@@ -270,7 +275,7 @@ def _people(snap: TenantSnapshot, people: dict, this: str, since: str, usual: st
             "Calls received",
             "Minutes",
             *(["Calls abroad"] if traced else []),
-            *(["Cost last month", "Cost this month", "Cost in all"] if usual else []),
+            *(COSTS if usual else []),
         ],
         intro=f"Each person's calls with outside numbers since {since}, the "
         + ("most expensive first." if usual else "longest first."),
@@ -278,6 +283,7 @@ def _people(snap: TenantSnapshot, people: dict, this: str, since: str, usual: st
         compare=False,
         private=True,
         optional=("Calls received",),
+        absent=(*(() if traced else ("Calls abroad",)), *(() if usual else COSTS)),
     )
     accounts = {u["_id"].lower(): u for u in snap.objects("users", "user") or [] if isinstance(u.get("_id"), str)}
     theirs: dict[str, dict[str, dict]] = {}
@@ -319,7 +325,9 @@ def _numbers(snap: TenantSnapshot, used: list[dict], since: str) -> tuple[Sectio
         ["Number", "Used for", "Used by", "Provided by"],
         intro=f"Assigned, but nobody rang it or rang out on it since {since}. Someone may still need it: ask before "
         "you take it back.",
-        empty="Every assigned number has had a call.",
+        empty="Every assigned number has had a call."
+        if any(n.row.get("use") != phones.NOBODY for n in phones.numbers(snap))
+        else "No numbers are assigned.",
         compare=False,
         private=True,
     )

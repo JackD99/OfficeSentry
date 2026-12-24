@@ -473,7 +473,7 @@ def _tiles(snap: TenantSnapshot, now: datetime, found: dict, coverage: Section, 
             n,
             f"Of {len(MAIN)}: {named}",
             "ok" if n == len(MAIN) else "warn" if n else "bad",
-            Rows(COVERAGE, words) if n else Rows(COVERAGE),
+            Rows(COVERAGE, words) if n else Rows(COVERAGE, by="place"),
         )
     tiles = [protected]
     if dp.was_read(found, "dlp_policies"):
@@ -484,7 +484,7 @@ def _tiles(snap: TenantSnapshot, now: datetime, found: dict, coverage: Section, 
                 testing,
                 "Data loss policies that stop nothing yet",
                 "warn" if testing else None,
-                Rows(POLICIES, {"State": dp.STATES[dp.TESTING]}) if testing else Rows(POLICIES),
+                Rows(POLICIES, {"State": dp.STATES[dp.TESTING]}) if testing else Rows(POLICIES, by="policy"),
                 metric_trend(snap, "data_protection.dlp_testing", now),
             )
         )

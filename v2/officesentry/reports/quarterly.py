@@ -4,6 +4,7 @@ designer's quarterly blocks (``designs.Context.quarter``); plain data, formatted
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
@@ -144,8 +145,9 @@ def _spend(lines: list[SkuLine]) -> list[SpendLine]:
     return sorted(out, key=lambda ln: (-(ln.monthly_cost or 0), ln.name.lower()))
 
 
-def build(conn, tenant, review: Report, now: datetime | None = None) -> Quarter:
-    """The tenant's quarter, from stored data and the monthly review already built for it."""
+def build(conn, tenant, review: Report, now: datetime | None = None, without: Collection[str] = ()) -> Quarter:
+    """The tenant's quarter, from stored data and the monthly review already built for it. ``without`` is the checks
+    left out of the client's copy of the month: what was fixed, projects and accepted risks don't name them."""
     now = now or datetime.now(UTC)
     starts = _month_starts(now, MONTHS)
     since = start(now).strftime(ISO)
@@ -157,7 +159,7 @@ def build(conn, tenant, review: Report, now: datetime | None = None) -> Quarter:
         counts = [MonthCount(start, None, None) for start in starts]
         scores = [None] * MONTHS
     months = [QuarterMonth(c.month, s, c.found, c.fixed) for c, s in zip(counts, scores, strict=True)]
-    resolved = resolved_since(conn, tenant["id"], since)
+    resolved = [f for f in resolved_since(conn, tenant["id"], since) if f["rule_key"] not in without]
     tenant = dict(tenant)
     coming = (
         upcoming.collect(conn, [tenant], now).items if tenant.get("enabled") and not tenant.get("archived_at") else []
@@ -168,9 +170,9 @@ def build(conn, tenant, review: Report, now: datetime | None = None) -> Quarter:
         months=months,
         fixed=fixed_groups(resolved, review.results),
         fixed_count=len(resolved),
-        projects=projects.assess(conn, tenant, now, snap),
+        projects=projects.assess(conn, tenant, now, snap, without),
         spend=_spend(review.licences.lines),
         currency=review.currency,
-        upcoming=[i for i in coming if i.window != upcoming.NO_DATE],
+        upcoming=[i for i in coming if i.window != upcoming.NO_DATE and i.check not in without],
         score_start=_value_on_or_before(snap.history(SCORE_KEY), start(now)),
     )

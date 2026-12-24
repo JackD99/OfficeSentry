@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta
 from .. import mailprotection as mp
 from ..collectors.email_threats import (
     BLOCKED,
+    DKIM,
     DURING_SCAN,
     FAILED,
     KEEP_DAYS,
@@ -26,11 +27,13 @@ from ..collectors.email_threats import (
     SPAM,
     UNLICENSED,
     WENT_PAST,
+    signed_by_microsoft,
 )
-from ..devices import parse_ts
+from ..devices import iso_day, parse_ts
 from ..mailflow import tenant_domains
 from ..snapshot import TenantSnapshot
 from ..text import counted, verb
+from ..values import as_text, positive
 from . import charts
 from .data_reports import DataReport, Rows, Section, Tile, metric_trend
 from .mail_reports import _no_exchange
@@ -104,27 +107,16 @@ LINK_ACTIONS = {
     "Scanning": "Still being checked",
     "ClickedDuringScan": "Went on before the check finished",
 }
-GROUPS = {"ATP Safe Links": "Safe Links", "ATP Safe Attachments": "Safe Attachments"}
+OUTLOOK = "Outlook"  # with DKIM, what the analyzer compares that no preset sets
+GROUPS = {"ATP Safe Links": "Safe Links", "ATP Safe Attachments": "Safe Attachments", DKIM: "DKIM"}
+APPLIES_TO = {"user": "Everyone", "domain": "This domain"}  # for those two; a policy's is a count
 LIST_KINDS = {"sender": "Sender", "url": "Link", "file": "File", "ip": "Server address"}
 NO_FIGURES = "No figures"
 NOT_READ = "Not read"
 
 
-def _count(value) -> int:
-    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
-
-
-def _text(value) -> str:
-    return value if isinstance(value, str) else ""
-
-
 def _items(value) -> list:
     return value if isinstance(value, list) else []
-
-
-def _day(value) -> str:
-    when = parse_ts(value)
-    return when.date().isoformat() if when else ""
 
 
 def _name(day: date) -> str:
@@ -139,13 +131,13 @@ def _threat_days(snap: TenantSnapshot, since: str) -> dict[str, Counter]:
     """{day: messages by (direction, verdict, detection)} for each day Microsoft gave figures for."""
     out: dict[str, Counter] = {}
     for row in _objects(snap, "threat_day"):
-        day = _text(row.get("_id"))
+        day = as_text(row.get("_id"))
         if day <= since:
             continue
         counts = out.setdefault(day, Counter())
         for entry in _items(row.get("counts")):
             if isinstance(entry, list) and len(entry) == 4 and all(isinstance(v, str) for v in entry[:3]):
-                counts[tuple(entry[:3])] += _count(entry[3])
+                counts[tuple(entry[:3])] += positive(entry[3])
     return out
 
 
@@ -168,14 +160,22 @@ def _chart(days: dict[str, Counter], now: datetime) -> tuple[str, str]:
 
 def _value(value) -> str:
     """A setting's value as people read it: on and off, and where mail goes in words."""
-    text = _text(value)
+    text = as_text(value)
     return {"true": "On", "false": "Off"}.get(text.lower()) or mp.ACTIONS.get(text, text)
 
 
 def _applies_to(value: str) -> str:
     if not value:
         return "Nobody"
-    return counted(int(value), "person or domain", "people or domains") if value.isdigit() else value
+    if value.isdigit():
+        return counted(int(value), "person or domain", "people or domains")
+    return APPLIES_TO.get(value.lower(), value)
+
+
+def _setting(gap: dict) -> str:
+    """A setting in words: Microsoft's own description, when the name is only its code ("PhishThresholdLevel")."""
+    name, about = as_text(gap.get("setting")), as_text(gap.get("about"))
+    return about if about and " " not in name else name
 
 
 @report(
@@ -201,7 +201,7 @@ def email_threats(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         return
     parts = {k: v for k, v in (status.get("parts") or {}).items() if isinstance(v, str)}
     if parts and all(v != READ for v in parts.values()) and not _objects(snap, "threat_day"):
-        reason = _text(status.get("reason"))
+        reason = as_text(status.get("reason"))
         out.unavailable = "Microsoft's email protection figures couldn't be read" + (f": {reason}" if reason else ".")
         return
     out.parts = parts
@@ -309,7 +309,7 @@ def _caught(
                 totals[verdict] if known else NO_FIGURES if read else NOT_READ,
                 foot,
                 None,
-                Rows(HOW, some=(column,)),
+                Rows(HOW, some=(column,), by="how it was caught"),
                 metric_trend(snap, f"{COLLECTOR}.{verdict}", now) if known else None,
             )
         )
@@ -332,12 +332,16 @@ def _clicks(
     """The tile and two tables for links people clicked."""
     state = parts.get("clicks")
     days = [d for d in _items(status.get("clickDays")) if isinstance(d, str) and d > since]
-    totals = {_text(r.get("_id")): r for r in _objects(snap, "link_total")}
+    totals = {as_text(r.get("_id")): r for r in _objects(snap, "link_total")}
     # Microsoft counts safe clicks too, so nought of every kind means clicks aren't being recorded, or nobody
     # clicked anything: neither is a sign that nobody clicked something dangerous.
-    any_recorded = any(_count(r.get("messages")) or _count(r.get("people")) for r in totals.values())
-    found = [c for c in _objects(snap, "link_click") if _text(c.get("at"))[:10] > since]
-    untracked = [p for p in mp.policies(snap, "safe_links") if p.get("TrackClicks") is False and mp.in_effect(p)]
+    any_recorded = any(positive(r.get("messages")) or positive(r.get("people")) for r in totals.values())
+    found = [c for c in _objects(snap, "link_click") if as_text(c.get("at"))[:10] > since]
+    untracked = [
+        p
+        for p in mp.policies(snap, "safe_links")
+        if p.get("TrackClicks") is False and mp.in_effect(p) and not mp.overridden(snap, "safe_links")
+    ]
     silent = parts.get("link_totals") == READ and not any_recorded and not found
     span = (
         f"in the {counted(len(days), 'day')} read so far"
@@ -365,17 +369,17 @@ def _clicks(
     counts: Counter = Counter()
     rank = list(OUTCOMES)
     found = [c for c in found if c.get("outcome") in OUTCOMES]
-    found.sort(key=lambda c: _text(c.get("at")), reverse=True)
+    found.sort(key=lambda c: as_text(c.get("at")), reverse=True)
     for c in sorted(found, key=lambda c: rank.index(c["outcome"])):
         counts[c["outcome"]] += 1
         when = parse_ts(c.get("at"))
-        app = _text(c.get("app"))
+        app = as_text(c.get("app"))
         by = "" if c["outcome"] == DURING_SCAN else "An admin's block list" if c.get("byAdmin") is True else "Microsoft"
         clicked.add(
             [
-                _text(c.get("person")) or "Not given",
+                as_text(c.get("person")) or "Not given",
                 OUTCOMES[c["outcome"]],
-                _text(c.get("domain")) or "Not given",
+                as_text(c.get("domain")) or "Not given",
                 APPS.get(app.lower(), app) or "Not given",
                 when.strftime("%Y-%m-%d %H:%M") if when else "",
                 by,
@@ -397,7 +401,7 @@ def _clicks(
     )
     order = list(LINK_ACTIONS)
     for action, r in sorted(totals.items(), key=lambda t: (order.index(t[0]) if t[0] in order else 99, t[0])):
-        messages, people = _count(r.get("messages")), _count(r.get("people"))
+        messages, people = positive(r.get("messages")), positive(r.get("people"))
         if messages or people:
             links.add([LINK_ACTIONS.get(action, action), messages, people])
 
@@ -410,7 +414,7 @@ def _clicks(
         until = f" They stop at {_name(date.fromisoformat(max(days)))}." if days else ""
         out.notes.append(f"Link clicks couldn't be read last time.{until}")
     if state != UNLICENSED and untracked:
-        names = ", ".join(_text(p.get("Name")) for p in untracked)
+        names = ", ".join(as_text(p.get("Name")) for p in untracked)
         out.notes.append(
             f"Safe Links doesn't record clicks for the people covered by {names}, so theirs are missing. Turn on "
             "Track user clicks in the policy to see them."
@@ -447,35 +451,42 @@ def _settings(snap: TenantSnapshot, out: DataReport, parts: dict) -> Section:
     everyone = [level for level, whom in mp.presets_on(snap).items() if whom == "everyone"]
     section = Section(
         SETTINGS,
-        ["Setting", "Policy", "Kind", "Now", "Standard", "Strict", "Applies to", "Last changed", "Why it matters"],
+        ["Setting", "Policy", "Kind", "Now", "Standard", "Strict", "Applies to", "Last changed", "Microsoft's name"],
         intro="Settings weaker than Microsoft's Standard preset, which it recommends for most people, come first, then "
-        "those only weaker than Strict. Turning on the Standard preset for everyone fixes them in one go.",
+        "those only weaker than Strict. Turning on the Standard preset for everyone fixes them in one go, except DKIM "
+        "and Outlook's external tag.",
         empty="Every setting is at least as strong as Microsoft's Standard and Strict presets."
         if standard and strict
         else "Every setting is at least as strong as Microsoft's Standard preset. Strict couldn't be compared."
         if standard
         else "The settings couldn't be compared with Microsoft's presets.",
         filter_columns=("Kind",),
-        optional=("Last changed",),
+        optional=("Last changed", "Microsoft's name"),
         drifts=("Applies to",),  # Microsoft's count moves whenever somebody joins or leaves
     )
-    rows = []
+    rows, overridden = [], 0
     for gap in _objects(snap, "policy_gap"):
-        applied = _text(gap.get("appliedTo"))
+        if signed_by_microsoft(as_text(gap.get("group")), as_text(gap.get("policy"))):
+            continue
+        applied = as_text(gap.get("appliedTo"))
         below = "standard" in gap
-        group = _text(gap.get("group"))
+        group = as_text(gap.get("group"))
         row = [
-            _text(gap.get("setting")),
-            _text(gap.get("policy")),
+            _setting(gap),
+            as_text(gap.get("policy")),
             GROUPS.get(group, group),
             _value(gap.get("now")) or "Not set",
             (_value(gap["standard"]) or "Not given") if below else "Met" if standard else NOT_READ,
             (_value(gap["strict"]) or "Not given") if "strict" in gap else "Met" if strict else NOT_READ,
             _applies_to(applied),
-            _day(gap.get("changed")),
-            _text(gap.get("about")),
+            iso_day(gap.get("changed")),
+            as_text(gap.get("setting")),
         ]
-        flag = "medium" if below and applied and not everyone else "low" if below and applied else None
+        flag = None
+        if below and applied:
+            by_preset = group not in (DKIM, OUTLOOK)
+            overridden += bool(by_preset and everyone)
+            flag = "medium" if by_preset and not everyone else "low"
         rows.append((not below, not applied, row[2], row[1], row[0], row, flag))
     for *_, row, flag in sorted(rows, key=lambda r: r[:5]):
         section.add(row, flag)
@@ -483,9 +494,10 @@ def _settings(snap: TenantSnapshot, out: DataReport, parts: dict) -> Section:
     # Exactly the settings counted, whether or not a preset for everyone makes them matter less.
     counted_rows = [row for row, flag in zip(section.rows, section.flags, strict=True) if flag]
     where = {c: sorted({row[section.columns.index(c)] for row in counted_rows}) for c in ("Standard", "Applies to")}
-    if everyone and weaker:
+    if everyone:
         section.intro = (
-            f"The {everyone[0]} preset covers everyone, so these weaker policies only matter if it's turned off."
+            f"The {everyone[0]} preset covers everyone, so a weaker policy here only matters if it's turned off. It "
+            "doesn't set DKIM or Outlook's external tag, so turn those on yourself."
         )
     if not standard or not strict:
         level = "either preset" if not standard and not strict else "Standard" if not standard else "Strict"
@@ -494,10 +506,16 @@ def _settings(snap: TenantSnapshot, out: DataReport, parts: dict) -> Section:
         Tile(
             "Settings below Standard",
             weaker if standard else NOT_READ,
-            ("The preset covers everyone" if everyone and weaker else "Microsoft's recommended level")
+            (
+                "The preset covers everyone"
+                if overridden == weaker > 0
+                else "Not part of a preset"
+                if everyone and weaker and not overridden
+                else "Microsoft's recommended level"
+            )
             if standard
             else "Couldn't be compared",
-            ("ok" if not weaker else None if everyone else "warn") if standard else None,
+            ("ok" if not weaker else None if overridden == weaker else "warn") if standard else None,
             Rows(SETTINGS, where) if weaker else Rows(SETTINGS),
         )
     )
@@ -526,8 +544,8 @@ def _allowed(snap: TenantSnapshot, now: datetime, out: DataReport, parts: dict, 
         ends = parse_ts(e.get("expires"))
         if ends and ends < now:
             continue  # ended since it was read
-        value, kind = _text(e.get("value")), _text(e.get("kind"))
-        after = _count(e.get("removeAfter"))
+        value, kind = as_text(e.get("value")), as_text(e.get("kind"))
+        after = positive(e.get("removeAfter"))
         flag, why = "low", "Still needed?"
         if kind == "sender" and "@" not in value:
             domain = value.lower().removeprefix("*.")
@@ -543,16 +561,16 @@ def _allowed(snap: TenantSnapshot, now: datetime, out: DataReport, parts: dict, 
             LIST_KINDS.get(kind, kind),
             why,
             until,
-            _day(e.get("lastUsed")),
-            _text(e.get("by")),
-            _day(e.get("changed")),
-            _text(e.get("note")),
+            iso_day(e.get("lastUsed")),
+            as_text(e.get("by")),
+            iso_day(e.get("changed")),
+            as_text(e.get("note")),
         ]
         rows.append((rank[flag], value.lower(), row, flag))
     for *_, row, flag in sorted(rows, key=lambda r: r[:2]):
         section.add(row, flag)
     blocked = status.get("blocked") if isinstance(status.get("blocked"), dict) else {}
-    blocks = sum(_count(n) for n in blocked.values())
+    blocks = sum(positive(n) for n in blocked.values())
     if unread:
         out.notes.append(f"The allowed and blocked {listed} couldn't be read.")
     all_unread = len(unread) == len(LIST_KINDS)

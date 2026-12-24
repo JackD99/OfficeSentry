@@ -83,6 +83,7 @@ main { max-width: 1600px; margin: 0 auto; padding: 20px var(--page-x) 48px; }
 .tile .label { color: var(--muted); font-size: var(--fs-sm); font-weight: 600; line-height: 1.35; }
 .tile .value { font-size: var(--fs-figure); font-weight: 600; letter-spacing: -.01em; font-variant-numeric: lining-nums tabular-nums; line-height: 1.3; align-self: last baseline; }
 .tile .foot { font-size: var(--fs-xs); color: var(--muted); overflow-wrap: anywhere; }
+.tile .foot .by { display: block; }
 /* Each tile spans three shared rows (label, figure, footnote), so figures line up across a row
    even when one label wraps. */
 @supports (grid-template-rows: subgrid) {

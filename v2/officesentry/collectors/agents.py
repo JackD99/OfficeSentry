@@ -14,6 +14,7 @@ from __future__ import annotations
 from .. import clouds
 from ..graph import GraphError, PermissionMissing
 from ..text import plural
+from ..values import text_or_none
 from .apps import AppConsents
 from .base import Collector, RunContext, register
 from .connection import awaiting
@@ -29,20 +30,16 @@ MAX_PAGES = 10
 GONE = (400, 404)  # Microsoft answers these where it doesn't offer agent identities
 
 
-def _text(value) -> str | None:
-    return value if isinstance(value, str) and value else None
-
-
 def agent(a: dict) -> dict:
     tags = a.get("tags")
     return {
-        "displayName": _text(a.get("displayName")),
-        "appId": _text(a.get("appId")),
+        "displayName": text_or_none(a.get("displayName")),
+        "appId": text_or_none(a.get("appId")),
         "enabled": a.get("accountEnabled") is not False,
-        "blueprint": _text(a.get("agentIdentityBlueprintId")),
-        "createdBy": _text(a.get("createdByAppId")),
-        "created": _text(a.get("createdDateTime")),
-        "disabledByMicrosoft": _text(a.get("disabledByMicrosoftStatus")),
+        "blueprint": text_or_none(a.get("agentIdentityBlueprintId")),
+        "createdBy": text_or_none(a.get("createdByAppId")),
+        "created": text_or_none(a.get("createdDateTime")),
+        "disabledByMicrosoft": text_or_none(a.get("disabledByMicrosoftStatus")),
         "tags": [t for t in tags if isinstance(t, str)] if isinstance(tags, list) else [],
     }
 
@@ -82,7 +79,7 @@ class Agents(Collector):
                 ctx.warn(f"AI agents weren't readable: {exc.message}")
                 self._status(ctx, "failed")
             return
-        agents = [(a["id"], agent(a)) for a in found if isinstance(a, dict) and _text(a.get("id"))]
+        agents = [(a["id"], agent(a)) for a in found if isinstance(a, dict) and text_or_none(a.get("id"))]
         ctx.objects("agent", agents)
 
         role_names: dict[str, dict[str, str]] = {}
@@ -95,7 +92,7 @@ class Agents(Collector):
                 ctx.log(f"Could not read permissions for {a['displayName'] or sid}: {exc.message}", "warning")
                 continue
             for g in assignments:
-                if not isinstance(g, dict) or not _text(g.get("id")):
+                if not isinstance(g, dict) or not text_or_none(g.get("id")):
                     continue
                 rid = g.get("resourceId")
                 if rid not in role_names:
@@ -106,9 +103,9 @@ class Agents(Collector):
                         {
                             "agentId": sid,
                             "resourceId": rid,
-                            "resource": _text(g.get("resourceDisplayName")),
+                            "resource": text_or_none(g.get("resourceDisplayName")),
                             "permission": role_names[rid].get(g.get("appRoleId"), g.get("appRoleId")),
-                            "createdDateTime": _text(g.get("createdDateTime")),
+                            "createdDateTime": text_or_none(g.get("createdDateTime")),
                         },
                     )
                 )

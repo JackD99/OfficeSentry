@@ -179,7 +179,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                 failed + leaving,
                 f"{failed} failed, {leaving} in {verb(leaving, 'its', 'their')} grace period",
                 "bad" if failed else "warn",
-                Rows(EVERY),
+                Rows(EVERY, {every.flag_name: ["high", "low"]}),
             )
         )
     if not known:

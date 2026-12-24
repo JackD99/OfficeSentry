@@ -69,7 +69,7 @@ def _areas(found: Reclaim) -> list[str]:
     return out
 
 
-def is_leaver(user: dict, box: dict | None, now: datetime) -> bool | None:
+def is_leaver(user: dict, box: dict | None, read: datetime) -> bool | None:
     """Whether a blocked member account belonged to somebody who left. None for a new account that has never been
     used, which is probably a starter's. A shared mailbox, room or piece of equipment is blocked by design; a shared
     mailbox that was once signed in to was somebody's own."""
@@ -78,7 +78,7 @@ def is_leaver(user: dict, box: dict | None, now: datetime) -> bool | None:
     if kind not in (None, "", "UserMailbox") and not (kind == "SharedMailbox" and last):
         return False
     created = parse_ts(user.get("createdDateTime"))
-    if last is None and created and created > now - timedelta(days=NEW_DAYS):
+    if last is None and created and created > read - timedelta(days=NEW_DAYS):
         return None
     return True
 
@@ -119,7 +119,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if users is None:
         out.unavailable = NOT_COLLECTED
         return
-    stored = Stored(snap)
+    stored, read = Stored(snap), snap.read_at("users", now)
     people = {d["_id"]: d for d in snap.objects("user_details", "person") or []} if out.may_use("all-users") else {}
     priced = out.may_use("licences")
 
@@ -129,7 +129,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         if u.get("accountEnabled") is not False or u.get("userType") == "Guest":
             continue
         p = Person(snap, u, now, stored.roles)
-        left = is_leaver(u, stored.mailbox(p), now)
+        left = is_leaver(u, stored.mailbox(p), read)
         if left:
             leavers.append((p, reclaim(p, stored, out.may_use)))
         elif left is None:
@@ -168,7 +168,7 @@ def _sections(leavers, people: dict[str, dict], priced: bool) -> tuple[Section, 
         CLOSED,
         [*who, "Still kept"],
         intro="People who have left with nothing for anyone to do. Their mailbox or files may be kept on purpose.",
-        empty="No leaver has everything closed yet.",
+        empty="No leaver has everything closed yet." if leavers else "Nobody has left.",
         compare=False,
     )
     ranked = []
@@ -274,4 +274,4 @@ def partly_read(snap: TenantSnapshot, collectors) -> str:
     some = [REGISTRY[c].title for c in collectors if c in snap.runs and snap.runs[c]["status"] == "partial"]
     if not some:
         return ""
-    return f"Only partly read last time, so something could be missing: {', '.join(some)}."
+    return f"Only partly read last time, so something could be missing: {'; '.join(some)}."

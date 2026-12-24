@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from ..coverage import policy_name
+from ..coverage import needs_p2, policy_name
 from ..snapshot import TenantSnapshot
 from .data_reports import DataReport, Highlight, Rows, Section
 from .registry import report
 
 STATES = {"enabled": "On", "enabledForReportingButNotEnforced": "Report-only", "disabled": "Off"}
+NEVER = "On, but never applies (needs Entra ID P2)"
 
 
 def _control(settings, key, field=None, labels=None):
@@ -85,6 +86,8 @@ def sessions(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             controls = {}
         disabled = controls.get("disableResilienceDefaults")
         name, state = policy_name(policy), STATES.get(str(policy.get("state")), "Unknown")
+        if state == "On" and needs_p2(policy) and snap.capabilities.get("entra_p2") is False:
+            state = NEVER
         settings = [
             _control(controls, "signInFrequency"),
             _control(controls, "persistentBrowser", "mode", {"always": "Always", "never": "Never"}),
@@ -113,7 +116,8 @@ def sessions(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         ),
         *[
             Highlight(state, sum(row[1] == state for row in table.rows), rows=Rows(table.title, {"State": state}))
-            for state in ("On", "Report-only", "Off")
+            for state in ("On", NEVER, "Report-only", "Off")
+            if state != NEVER or any(row[1] == NEVER for row in table.rows)
             if table.rows  # with none, "On: 0" would read as no policy being on
         ],
     ]

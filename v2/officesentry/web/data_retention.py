@@ -5,13 +5,14 @@ from __future__ import annotations
 
 from dataclasses import fields
 
-from flask import Blueprint, current_app, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, flash, g, redirect, render_template, request, url_for
 
 from .. import client_settings, formatting, phone_numbers, retention
 from ..db import audit, transaction
 from . import client_overrides, confirm_change
 from .access import needs
 from .confirm import confirm_first
+from .current import app_config
 
 bp = Blueprint("retention", __name__, url_prefix="/admin")
 
@@ -36,14 +37,10 @@ ORDER = (
 )
 
 
-def _cfg():
-    return current_app.extensions["officesentry.config"]
-
-
 def _page(typed=None, errors: dict[str, str] | None = None, focus: str = ""):
     """The settings as saved, or (``typed``) as somebody just sent them: a refused form and *Change* on the page
     that asks first both come back here with everything they had."""
-    cfg = _cfg()
+    cfg = app_config()
     policy = retention.load(g.db, cfg)
     shipped = retention.defaults(cfg)
     own = {f.name: getattr(policy, f.name) for f in fields(policy)}
@@ -96,11 +93,11 @@ def save():
     policy, problems = retention.validate(request.form)
     if problems:
         return _page(request.form, problems), 400
-    before = retention.plan(g.db, _cfg())
+    before = retention.plan(g.db, app_config())
     old = before.default
     changed = retention.changes(old, policy)
     full, shown = request.form.get("phone_numbers_full") == "1", ""
-    lost = retention.losses(g.db, _cfg(), before, retention.plan(g.db, _cfg(), policy))
+    lost = retention.losses(g.db, app_config(), before, retention.plan(g.db, app_config(), policy))
     token = retention.change_token(old, policy)
     if lost and not confirm_change.agreed(token):
         return confirm_change.ask(
@@ -115,7 +112,7 @@ def save():
             changes=[(k, retention.LABELS[k], was, now) for k, was, now in retention.changed(old, policy)],
         )
     with transaction(g.db):
-        if retention.load(g.db, _cfg()) != old:  # someone changed it since the losses were counted
+        if retention.load(g.db, app_config()) != old:  # someone changed it since the losses were counted
             flash("The retention settings changed while you were saving. Check them and try again.", "error")
             return redirect(url_for("retention.settings"))
         retention.save(g.db, policy)

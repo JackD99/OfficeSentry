@@ -19,7 +19,7 @@
     <p><strong>{{ label }}</strong> {{ titles|join(', ') if titles|length <= 12 else titles[:12]|join(', ') ~ ' and ' ~ (titles|length - 12) ~ ' more' if titles else 'None' }}</p>
     {% endfor %}
     {% if s.missing %}<p class="seen-back">{{ icon('hide') }} <span><strong>Ticked below, but their role or account keeps it back:</strong> {{ s.missing|join(', ') }}</span></p>{% endif %}
-    {% if s.turned_off %}<p class="seen-back">{{ icon('hide') }} <span><strong>Ticked below, but the audit log add-on it comes from is off:</strong> {{ s.turned_off|join(', ') }}</span></p>{% endif %}
+    {% for source, titles in s.turned_off.items() %}<p class="seen-back">{{ icon('hide') }} <span><strong>Ticked below, but {{ source }} is off for this client:</strong> {{ titles|join(', ') }}</span></p>{% endfor %}
   </div>
   {% else %}
   <p class="muted">Nobody at {{ tenant.name }} can sign in yet.{% if names_people %} <a href="{{ url_for('admin.users') }}">Add someone under Users</a>, with a client role.{% endif %}</p>
@@ -91,7 +91,7 @@
       <summary>{{ section.title if name == 'reports' else section[0] }} <span class="muted" data-count>{{ shown.n }} of {{ entries|length }} shown</span></summary>
       <div class="portal-entries">
       {% for entry in entries %}{% set on, usual = selected is none or entry.key in selected, usual_set is none or entry.key in usual_set %}
-      <label class="choice"><input type="checkbox" name="{{ name }}" value="{{ entry.key }}"{% if on %} checked{% endif %} data-usual="{{ usual|int }}"><span>{{ entry.title }}{% if entry.key in not_there %}<span class="hint">Not there for this client until its add-on is on.</span>{% endif %}{{ mark(on, usual) }}</span></label>
+      <label class="choice"><input type="checkbox" name="{{ name }}" value="{{ entry.key }}"{% if on %} checked{% endif %} data-usual="{{ usual|int }}"><span>{{ entry.title }}{% if entry.key in not_there %}<span class="hint">Not there for this client until {{ not_there[entry.key] }} is on.</span>{% endif %}{{ mark(on, usual) }}</span></label>
       {% endfor %}
       </div>
     </details>

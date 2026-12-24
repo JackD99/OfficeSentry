@@ -14,7 +14,7 @@ def _policies(names: list[str]) -> Many:
     return Many(names, plural(len(names), "policy") if len(names) > LIST_WHOLE else "")
 
 
-@part(20)
+@part(20, "mfa", "MFA and sign-in protection")
 def mfa_part(p: Person) -> Part:
     result = Part("mfa", "MFA and sign-in protection")
     reg, enf = Registration(p.snap), Enforcement(p.snap)

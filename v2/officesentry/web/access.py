@@ -49,9 +49,10 @@ from flask import abort, current_app, g, has_request_context, redirect, request,
 from werkzeug.exceptions import HTTPException
 from werkzeug.routing import RequestRedirect
 
-from .. import client_portal, permissions, roles, secret_tokens, sso
+from .. import client_portal, permissions, roles, secret_tokens, sso, store
 from ..api import assistants, connections
 from ..db import audit_counted
+from ..reports import registry
 from ..reports.registry import DECLARED
 from . import bearer, public_demo, sessions
 
@@ -263,14 +264,28 @@ def can_open(target: str, tenant: int | None = None, **values) -> bool:
     if a is None:
         return False
     if target.startswith("/"):
-        try:
-            endpoint, values = current_app.url_map.bind("").match(unquote(urlsplit(target).path), method="GET")
-        except RequestRedirect as moved:  # the same page with a slash added: ask about that page
-            return can_open(urlsplit(moved.new_url).path, tenant)
-        except HTTPException:
-            return False
-    else:
-        endpoint = target
+        # A person's row in a report asks about the same page up to five times, and finding a path's page is the
+        # slow part, so a path's answer is kept too.
+        known = g.setdefault("can_open", {})
+        if (target, tenant) not in known:
+            known[target, tenant] = _path_opens(target, tenant)
+        return known[target, tenant]
+    return _endpoint_opens(a, target, tenant, values)
+
+
+def _path_opens(path: str, tenant: int | None) -> bool:
+    """``can_open`` for a path in the portal."""
+    try:
+        endpoint, values = current_app.url_map.bind("").match(unquote(urlsplit(path).path), method="GET")
+    except RequestRedirect as moved:  # the same page with a slash added: ask about that page
+        return can_open(urlsplit(moved.new_url).path, tenant)
+    except HTTPException:
+        return False
+    return _endpoint_opens(current(), endpoint, tenant, values)
+
+
+def _endpoint_opens(a: roles.Access, endpoint: str, tenant: int | None, values: dict) -> bool:
+    """``can_open`` for an endpoint and its URL values."""
     view = current_app.view_functions.get(endpoint)
     if view is None:
         return False
@@ -407,6 +422,39 @@ def visible_tenants(conn, user, archived: bool = False):
     if len(reads) < len(rows) or (given is not None and user.clients is not None):
         g.clients_left_out = True  # the answer says so, never which (mcp.py); a connection with a list always does
     return reads
+
+
+def hidden_reports(tenant_id: int | None = None) -> frozenset[str]:
+    """Reports that aren't there for this tenant, as ``registry.hidden``; without one, those that aren't there
+    for any client this person sees, so a menu never names a report only somebody else's client has. For a client
+    account also every report and summary its client's portal leaves out (``client_portal.Portal.hidden``; without
+    a tenant, those left out on every client it sees), so menus, the library and favourites match what opens."""
+    tenant = store.get_tenant(g.db, tenant_id) if tenant_id is not None else None
+    hidden = registry.hidden(g.db, tenant)
+    if g.get("user") is None:
+        return hidden
+    if is_staff():
+        everything = tenant is not None or tenant_ids(g.db, g.user) is None
+        return hidden if everything else hidden | _on_no_client_of_theirs(hidden)
+    keys = registry.REPORTS.keys()
+    if tenant_id is not None:
+        return hidden | portal_of(tenant_id).hidden(keys)
+    every = [portal_of(t["id"]).hidden(keys) for t in visible_tenants(g.db, g.user)]
+    return hidden | (frozenset.intersection(*every) if every else frozenset())
+
+
+def _on_no_client_of_theirs(hidden: frozenset[str]) -> frozenset[str]:
+    """The reports that are there for some client (not in ``hidden``), but for none this person sees."""
+    left = {k: d.shown for k, d in DECLARED.items() if d.shown is not None and k not in hidden}
+    said = g.get("clients_left_out")
+    tenants = visible_tenants(g.db, g.user) if left else []
+    if not said:  # a list of reports isn't an answer about clients, and saying so only sometimes would hint why
+        g.pop("clients_left_out", None)
+    for tenant in tenants:
+        left = {k: shown for k, shown in left.items() if not shown(g.db, tenant)}
+        if not left:
+            break
+    return frozenset(left)
 
 
 def manages_groups() -> bool:
