@@ -56,10 +56,8 @@ MARKS = "about:marks"  # and the one with what other clients could have too
 PARAM = "about"  # the address's parameter
 OLD_DAYS = 7  # a report whose data is older than this isn't said to have been checked
 MOST = 160  # characters of a reason
-FIRST = 8  # how many lines "Needs attention" shows before the rest are folded
 PARTS = 32  # the index is packed in this many pieces, so a page unpacks one
 LIVE = 500  # accounts: a client with more waits for the worker rather than have a page build every report
-MOST_NAMED = 12  # clients named in a row's details
 
 # What can be followed, by the word in its page's address. A mailbox is followed as the account it belongs to: its
 # address is that account's, which is where every table that names it goes.
@@ -658,15 +656,21 @@ def _menu_order() -> list[str]:
     )
 
 
+def _readable(keys: list[str], opens: Opens, hide: frozenset[str]) -> list[str]:
+    """Those of ``keys`` a reader may be told about: they open the report, the page it's shown on, and every other
+    report it draws on, since what's kept was read from the whole of it."""
+    return [
+        k
+        for k in keys
+        if k not in hide and opens(k) and opens(registry.listed_as(k, hide)) and data_reports.fullest(k, opens)
+    ]
+
+
 def followed(data: dict, tenant_id: int, about: str, *, opens: Opens, hide: frozenset[str]) -> Followed:
     """What the index says about ``about`` to someone who opens the reports ``opens`` allows on this client. ``hide`` is
     the reports that aren't there for it. Every other report is dropped here, before anything is counted."""
     there = [k for k in _menu_order() if k not in hide]
-    mine = [
-        k
-        for k in there
-        if opens(k) and opens(registry.listed_as(k, hide)) and data_reports.fullest(k, opens)  # the index has it whole
-    ]
+    mine = _readable(there, opens, hide)
     name, held, words = _unpack(data["things"][_piece(about)]).get(about) or ["", {}, []]
     titles = {k: data_reports.REPORTS[k][0] for k in mine}
     out = Followed(about, name, closed=len(mine) < len(there))
@@ -785,6 +789,6 @@ def elsewhere(conn, marks: list[str], tenants: list, opens_on: Callable[[int], O
         if not found:
             continue
         opens, hide = opens_on(t["id"]), hidden(t["id"])
-        if mine := [k for k in sorted(found) if k not in hide and opens(k) and opens(registry.listed_as(k, hide))]:
+        if mine := _readable(sorted(found), opens, hide):
             out.clients.append((t["name"], f"/tenants/{t['id']}/data/{registry.listed_as(mine[0], hide)}"))
     return out

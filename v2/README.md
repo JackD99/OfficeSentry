@@ -508,6 +508,24 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   means, and in search. It needs *Devices*, and says only what the reports the
   reader can open say. Where two devices share a name, a table that has only the
   name doesn't link to either.
+<!-- since 2.17.0 -->
+- **Following one person, device, group or site.** For your team, *Needs
+  attention* on their page also has the lines reports flag about them, worst
+  first, each with the report it comes from. Under it, *Checked, and not named
+  in* lists the main reports that don't name them, and *Couldn't check* the ones
+  with nothing to go on, read in part, or more than a week old. Neither is an
+  all-clear: it's what those reports held when they were last read. A report
+  opened from there shows only that person or thing, with a strip to go to the
+  next report that names them, back to their page, or to show everyone. Its
+  downloads hold the same rows. A report you can't open for that client is never
+  looked in for you, and the page doesn't say whether it names them. At a client
+  with more than 500 accounts, the lists are worked out after each collection.
+- **Your other clients.** The details of an app, a guest, an inbox rule or an
+  outside address mail is forwarded to show which of your other clients have the
+  same one. A guest's own page shows it too. Only exact matches count (an app's
+  ID, a whole address, a rule with the same name that does the same), and only at
+  clients, and in reports, you can open. Client accounts never see it.
+<!-- /since -->
 - **Selecting a row** opens what the row is about. A row about a person, mailbox,
   group, site or device opens its page. A row about something that happened, or
   a setting, opens its details beside the table: every column, what its result

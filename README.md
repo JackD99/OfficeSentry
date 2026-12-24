@@ -264,6 +264,12 @@ Everything about one account on one page: sign-in, MFA, admin roles, licences, f
 needs attention first and how it has changed over time. It's made for offboarding checks and "was this account compromised?"
 questions. Mailboxes, groups and teams, and SharePoint sites each get a page of their own too.
 
+<!-- since 2.17.0 -->
+Follow one person, device, group or site through the reports: their page says which reports name them and which were checked
+and don't, and each opens showing only them, with a link to the next. An app you're worried about shows which of your other
+clients have it too.
+<!-- /since -->
+
 ![An account page: needs attention, MFA, admin roles, licences and devices](docs/screenshots/person.png)
 
 <table>
