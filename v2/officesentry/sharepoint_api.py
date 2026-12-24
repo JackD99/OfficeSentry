@@ -186,6 +186,8 @@ def beside(graph: GraphClient, host: str) -> SharePointClient | None:
     if graph.resource_tokens is None or not graph.cloud.is_sharepoint(host):
         return None
     provider = graph.resource_tokens(host)
+    if provider is None:
+        return None
 
     def token() -> str:
         try:

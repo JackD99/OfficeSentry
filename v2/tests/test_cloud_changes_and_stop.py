@@ -10,8 +10,8 @@ from tests.test_cloud_backup_pages import _connect, form  # noqa: F401 (a fixtur
 from tests.test_cloud_backups import DAY, cloud, new_cloud  # noqa: F401 (fixtures)
 
 
-def pending(db):
-    return [i["subject"] for i in (portal_alerts._load(db) or {}).get("pending", [])]
+def pending(db, cfg):
+    return [i["subject"] for i in (portal_alerts._load(db, cfg) or {}).get("pending", [])]
 
 
 # -- 1. A change the worker never sees ---------------------------------------------------------------------
@@ -20,12 +20,12 @@ def pending(db):
 def test_reconnected_straight_after_the_stop_button(form, client, db, worker):  # noqa: F811
     _connect(client, form)
     first = cloud_backups.notice(db, worker, cloud_backups.destination(db))
-    told = len(pending(db))
+    told = len(pending(db, worker))
     client.application.test_client().post(f"/admin/backups/stop/{cloud_backups.stop_code(worker, first)}")
     assert cloud_backups.destination(db) is None
     _connect(client, form)  # the intruder's script, before the worker looks again
     cloud_backups.notice(db, worker, cloud_backups.destination(db))
-    assert len(pending(db)) > told, "nobody is told that it was connected again"
+    assert len(pending(db, worker)) > told, "nobody is told that it was connected again"
 
 
 def test_reconnected_straight_after_a_stop_keeps_the_old_day(new_cloud):  # noqa: F811
@@ -45,12 +45,12 @@ def test_recovery_key_put_back_and_changed_again_between_looks(cloud):  # noqa: 
     theirs = cloud_backups.new_identity()[1]
     cloud.connect(secret=None, recovery_public=theirs)
     cloud.minute()
-    start, told = cloud.state["wait_from"], len(pending(cloud.db))
+    start, told = cloud.state["wait_from"], len(pending(cloud.db, cloud.own))
     Clock.at += DAY / 2
     cloud.connect(secret=None)  # the team puts it back
     cloud.connect(secret=None, recovery_public=theirs)  # and the intruder changes it again
     cloud.minute()
-    assert cloud.state["wait_from"] != start and len(pending(cloud.db)) > told
+    assert cloud.state["wait_from"] != start and len(pending(cloud.db, cloud.own)) > told
 
 
 # -- 2. Files stored before a copy ---------------------------------------------------------------------------

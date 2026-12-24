@@ -26,6 +26,21 @@ its own per cloud (``management``): ``manage.office.com``, ``manage.office365.us
 GCC (moderate) tenants read theirs from ``manage-gcc.office.com``, which the commercial cloud can't tell
 apart yet, so the add-on doesn't serve them.
 
+Defender for Endpoint's API (``defender_api.py``) has its own host too (``defender``): ``api.security.microsoft.com``,
+and ``api-gov.securitycenter.microsoft.us`` for GCC High and DoD. Its tokens are asked for under the older name,
+``api.securitycenter.microsoft.com`` (``defender_resource``): some calls answer 403 to a token for the new one.
+None is documented for China. GCC tenants on Defender's government service answer at
+``api-gcc.securitycenter.microsoft.us``, which the commercial cloud can't tell apart yet either: their report says
+it couldn't be read.
+
+Microsoft Purview's commands (``purview.py``) answer on a host of their own too (``purview``, also the token
+resource): ``ps.compliance.protection.outlook.com``, ``ps.compliance.protection.office365.us`` (GCC High),
+``compliance.dod.microsoft.com`` (DoD) and ``ps.compliance.protection.partner.outlook.cn`` (China), from Microsoft's
+Connect-IPPSSession documentation. Each client is in a region, whose host is one name in front of that one
+(``eur02b.ps.compliance...``), which ``is_purview`` allows. The commercial cloud names the region by its other host
+(``purview_regions``: ``gbr01b.admin.protection.outlook.com``), which refuses an app, so ``purview_region`` turns that
+into the first kind. The other clouds may have one too, but Microsoft doesn't say.
+
 SharePoint hostnames differ too (``*.sharepoint.com``, ``*.sharepoint.us``,
 ``*.sharepoint-mil.us``, ``*.sharepoint.cn``). Office Sentry never builds SharePoint
 URLs itself: it reads sites through Graph and uses the ``webUrl`` Microsoft returns.
@@ -55,6 +70,12 @@ class Cloud:
     sharepoint_suffix: str
     admin_centre: str  # where the MSP registers this cloud's app
     management: str = ""  # Office 365 Management Activity feed root (also the token resource), "" where none
+    purview: str = ""  # Microsoft Purview's (Security & Compliance) command API root, also the token resource
+    purview_regions: str = (
+        ""  # what follows a region's name in Purview's redirects, where that isn't ``purview``'s host
+    )
+    defender: str = ""  # Defender for Endpoint API root, "" where none
+    defender_resource: str = ""  # what its tokens are asked for: Microsoft's older name for the same API
     # Collectors or parts of one that Microsoft doesn't offer in this cloud -> the reason, for ctx.warn
     # and a report's "unavailable". Keys are a collector key or "<collector>.<part>".
     missing: dict[str, str] = field(default_factory=dict)
@@ -65,6 +86,22 @@ class Cloud:
     def scope(self, resource: str) -> str:
         """The app-only token scope for one of this cloud's resources (``<resource>/.default``)."""
         return f"{resource}/.default"
+
+    def is_purview(self, host: str) -> bool:
+        """True for this cloud's Purview host, or a region's: exactly one name in front of it, over https. The whole
+        address has to match, so neither ``...outlook.com.example.com`` nor a port gets through."""
+        if not self.purview:
+            return False
+        name = re.escape(self.purview.removeprefix("https://"))
+        return re.fullmatch(rf"https://([a-z0-9-]+\.)?{name}", host or "") is not None
+
+    def purview_region(self, host: str) -> str:
+        """Purview's host for the region a redirect names (``gbr01b.admin.protection.outlook.com``), or "" when it
+        names none of this cloud's. A token goes to the host this gives, never to the one in the redirect."""
+        if self.is_purview(f"https://{host}"):
+            return f"https://{host}"
+        named = self.purview_regions and re.fullmatch(rf"([a-z0-9-]+)\.{re.escape(self.purview_regions)}", host or "")
+        return f"https://{named[1]}.{self.purview.removeprefix('https://')}" if named else ""
 
     def is_sharepoint(self, host: str) -> bool:
         """True for a tenant's SharePoint host in this cloud (``https://contoso.sharepoint.com``), only."""
@@ -84,6 +121,8 @@ AGENT_ID = "AgentIdentity.Read.All"
 # cloud and GCC High only, and Attack simulation training in the commercial cloud only.
 RISK_EVENTS = "IdentityRiskEvent.Read.All"
 CLOUD_PC = "CloudPC.Read.All"
+PHONE_NUMBERS = "TeamsTelephoneNumber.Read.All"
+PHONE_CALLS = "CallRecord-PstnCalls.Read.All"
 ATTACK_SIMULATION = "AttackSimulation.Read.All"
 
 CLOUDS: dict[str, Cloud] = {
@@ -96,6 +135,10 @@ CLOUDS: dict[str, Cloud] = {
         sharepoint_suffix="sharepoint.com",
         admin_centre="https://entra.microsoft.com",
         management="https://manage.office.com",
+        purview="https://ps.compliance.protection.outlook.com",
+        purview_regions="admin.protection.outlook.com",
+        defender="https://api.security.microsoft.com",
+        defender_resource="https://api.securitycenter.microsoft.com",
     ),
     "gcc_high": Cloud(
         "gcc_high",
@@ -106,12 +149,16 @@ CLOUDS: dict[str, Cloud] = {
         sharepoint_suffix="sharepoint.us",
         admin_centre="https://entra.microsoft.us",
         management="https://manage.office365.us",
+        purview="https://ps.compliance.protection.office365.us",
+        defender="https://api-gov.securitycenter.microsoft.us",
+        defender_resource="https://api-gov.securitycenter.microsoft.us",
         missing={
             "usage.apps": "Microsoft doesn't offer the Microsoft 365 Apps usage report in GCC High.",
             "usage.copilot": "Microsoft doesn't offer the Copilot usage report in GCC High.",
             "phishing_training": "Microsoft doesn't offer Attack simulation training through Graph in GCC High.",
+            "phone_numbers": "Microsoft doesn't offer Teams phone numbers through Graph in GCC High.",
         },
-        no_permissions=(AGENT_ID, ATTACK_SIMULATION),
+        no_permissions=(AGENT_ID, ATTACK_SIMULATION, PHONE_NUMBERS),
     ),
     "dod": Cloud(
         "dod",
@@ -122,13 +169,17 @@ CLOUDS: dict[str, Cloud] = {
         sharepoint_suffix="sharepoint-mil.us",
         admin_centre="https://entra.microsoft.us",
         management="https://manage.protection.apps.mil",
+        purview="https://compliance.dod.microsoft.com",
+        defender="https://api-gov.securitycenter.microsoft.us",
+        defender_resource="https://api-gov.securitycenter.microsoft.us",
         missing={
             "usage.apps": f"Microsoft doesn't offer the Microsoft 365 Apps usage report in {_DOD}.",
             "usage.copilot": f"Microsoft doesn't offer the Copilot usage report in {_DOD}.",
             "cloud_pcs": f"Microsoft doesn't offer Windows 365 through Graph in {_DOD}.",
             "phishing_training": f"Microsoft doesn't offer Attack simulation training through Graph in {_DOD}.",
+            "phone_numbers": f"Microsoft doesn't offer Teams phone numbers through Graph in {_DOD}.",
         },
-        no_permissions=(AGENT_ID, ATTACK_SIMULATION, CLOUD_PC),
+        no_permissions=(AGENT_ID, ATTACK_SIMULATION, CLOUD_PC, PHONE_NUMBERS),
     ),
     "china": Cloud(
         "china",
@@ -138,6 +189,7 @@ CLOUDS: dict[str, Cloud] = {
         exchange="https://partner.outlook.cn",
         sharepoint_suffix="sharepoint.cn",
         admin_centre="https://portal.azure.cn",
+        purview="https://ps.compliance.protection.partner.outlook.cn",
         missing={
             "secure_score": f"Microsoft doesn't offer the Secure Score API in {_CHINA}.",
             "risky_users": f"Microsoft doesn't offer Entra ID Protection (risky users) in {_CHINA}.",
@@ -148,7 +200,10 @@ CLOUDS: dict[str, Cloud] = {
             "add-on isn't available there.",
             "security_alerts": f"Microsoft doesn't offer Defender alerts and incidents through Graph in {_CHINA}.",
             "cloud_pcs": f"Microsoft doesn't offer Windows 365 in {_CHINA}.",
+            "software_weaknesses": f"Microsoft doesn't document Defender for Endpoint's API for {_CHINA}.",
             "phishing_training": f"Microsoft doesn't offer Attack simulation training in {_CHINA}.",
+            "phone_numbers": f"Microsoft doesn't offer Teams phone numbers through Graph in {_CHINA}.",
+            "phone_calls": f"Microsoft doesn't offer Teams call logs through Graph in {_CHINA}.",
         },
         no_permissions=(
             "SecurityAlert.Read.All",
@@ -157,6 +212,8 @@ CLOUDS: dict[str, Cloud] = {
             RISK_EVENTS,
             ATTACK_SIMULATION,
             CLOUD_PC,
+            PHONE_NUMBERS,
+            PHONE_CALLS,
         ),
     ),
 }

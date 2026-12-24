@@ -493,7 +493,7 @@ def open_for_worker(conn, cfg) -> TenantKeys | None:
     return keys
 
 
-def start_again(conn, vault, cfg) -> list[str]:
+def start_again(conn, vault, cfg, by: str = "cli") -> list[str]:
     """After losing the key file: a new one, and a new certificate for each app connection whose key can't be
     opened. Returns those connections' names; their new ``.cer`` files have to be added in Entra before
     anything is collected again."""
@@ -530,7 +530,7 @@ def start_again(conn, vault, cfg) -> list[str]:
                     c["id"],
                 ),
             )
-            audit(conn, "cli", "certificate_replaced_lost_key", detail=f"{c['name']}: new {cert.thumbprint}")
+            audit(conn, by, "certificate_replaced_lost_key", detail=f"{c['name']}: new {cert.thumbprint}")
             names.append(c["name"])
         conn.execute("DELETE FROM settings WHERE key = ?", (PUBLIC_SETTING,))  # the lost key's
         reseal(conn, vault)

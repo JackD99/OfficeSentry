@@ -26,6 +26,7 @@ import responses
 
 from officesentry.exchange import EXCHANGE_ROOT
 from officesentry.graph import GRAPH_ROOT
+from officesentry.purview import PURVIEW_ROOT
 from officesentry.recording import TIMESTAMP, request_key
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -130,7 +131,7 @@ def mock(
     )
     rsps.add_callback(
         responses.POST,
-        re.compile(re.escape(EXCHANGE_ROOT) + "/adminapi/.*"),
+        re.compile(f"({re.escape(EXCHANGE_ROOT)}|{re.escape(PURVIEW_ROOT)})/adminapi/.*"),
         callback=exchange_cb,
         content_type="application/json",
     )

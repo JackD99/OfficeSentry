@@ -17,7 +17,7 @@ It never reads:
 {% for line in never %}
 - {{ line }}{% endfor %}
 
-What it reads is kept {{ retention }}. The attached PDF explains it in full, and how to remove the app at any time.
+It can read your new records through the day, so we can tell you soon after something that needs a look, such as mail being forwarded outside your organisation. What it reads is kept {{ retention }}. The attached PDF explains it in full, and how to remove the app at any time.
 
 Thanks,
 {{ brand.display_name }}{% if brand.contact %}

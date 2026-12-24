@@ -33,13 +33,12 @@ import re
 import sqlite3
 import sys
 import zipfile
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import __version__, logs, system_health, tenant_keys
+from . import __version__, defender_app, logs, secret_text, secret_tokens, system_health, tenant_keys
 from .auditlog import addon
 from .config import ENV_PREFIX, Config
 from .db import latest_version, migration_files, schema_version, stored_app_version
@@ -88,40 +87,7 @@ PLAIN_SETTING_PREFIXES = ("retention.", "state_history.", "system_alert.", "back
 # -- Redaction -----------------------------------------------------------------------------------------------
 
 
-def _quoted_removed(m: re.Match) -> str:
-    """``password: "two words"`` keeps its quotes, and loses the whole value, not just its first word."""
-    value = m.group(3)
-    quote = value[0] if value[0] in "'\"" else ""
-    return f"{m.group(1)}{m.group(2)}{quote}[removed]{quote}"
-
-
-# (what it matches, what replaces it). Order matters: PEM blocks and tokens before the long-value sweep.
-PATTERNS: tuple[tuple[re.Pattern, str | Callable[[re.Match], str]], ...] = (
-    (re.compile(r"-----BEGIN [A-Z ]+-----.*?-----END [A-Z ]+-----", re.S), "[certificate or key removed]"),
-    # A JWT, and the portal's own session cookie (whose middle part, a timestamp, is shorter).
-    (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]*"), "[token removed]"),
-    (re.compile(r"\bgAAAAA[A-Za-z0-9_=-]{20,}"), "[encrypted value removed]"),
-    (re.compile(r"\bsealed1:[0-9a-f]+:[A-Za-z0-9_=-]+"), "[encrypted value removed]"),
-    # 32 bytes in base64: an encryption key, or one of the worker's own keys (tenant-keys.json).
-    (re.compile(r"(?<![\w+/-])[\w+/-]{43}=(?![\w=])"), "[key removed]"),
-    # A header line, or a header in a printed dict: {'Authorization': 'Bearer …'}.
-    (
-        re.compile(r"(?i)\b(authorization['\"]?\s*[:=]\s*['\"]?)(?:(?:bearer|basic|negotiate)\s+)?[^\s'\",;]+"),
-        r"\1[removed]",
-    ),
-    (re.compile(r"(?i)\b(bearer\s+)(?=[\w.~+/=-]*\d)[\w.~+/=-]{12,}"), r"\1[removed]"),
-    (re.compile(r"(?i)\b((?:set-)?cookie\s*[:=]\s*)[^\r\n]+"), r"\1[removed]"),
-    (
-        re.compile(
-            r"(?i)\b([\w-]*(?:password|passwd|pwd|secret|api[_-]?key|private_key|encryption_keys?|token|"
-            r"device_code|sid))\b(['\"]?\s*[:=]\s*)(\"[^\"\r\n]*\"|'[^'\r\n]*'|['\"]?[^\s'\"&,;]+)"
-        ),
-        _quoted_removed,
-    ),
-    (
-        re.compile(r"(?i)([?&](?:token|code|state|sig|signature|key|secret|password|access_token)=)[^&\s]+"),
-        r"\1[removed]",
-    ),
+WHO_AND_WHERE: secret_text.Patterns = (
     (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "[email]"),
     (
         re.compile(
@@ -140,8 +106,8 @@ PATTERNS: tuple[tuple[re.Pattern, str | Callable[[re.Match], str]], ...] = (
         "[ip]",
     ),
     (re.compile(r"(?i)(C:\\Users\\|/home/|/Users/)[^\\/\s]+"), r"\1[user]"),
-    (re.compile(r"[A-Za-z0-9_\-+/=]{40,}"), "[long value removed]"),
 )
+PATTERNS = (*secret_text.SECRETS, *WHO_AND_WHERE, *secret_text.LONG)
 GUID = re.compile(r"(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b")
 
 
@@ -160,9 +126,7 @@ class Redactor:
     def __call__(self, text) -> str:
         if text is None:
             return ""
-        from .secret_tokens import redact
-
-        text = redact(str(text))
+        text = secret_tokens.redact(str(text))
         for pattern, replacement in PATTERNS:
             text = pattern.sub(replacement, text)
         if not self.keep_identifiers:
@@ -587,11 +551,23 @@ def _clients(conn, redact: Redactor, include_identifiers: bool) -> list[dict]:
         }
         if feed := _tolerant(conn, "SELECT * FROM audit_feeds WHERE tenant_id = ?", (t["id"],)):
             entry["audit_addon"] = _audit_feed(feed[0], redact)
+        if row := _tolerant(conn, "SELECT * FROM defender_approvals WHERE tenant_id = ?", (t["id"],)):
+            entry["defender_app"] = _defender_app(row[0], redact)
         if include_identifiers:
             entry["name"] = t["name"]
             entry["tenant_ref"] = t["tenant_ref"]
         out.append(entry)
     return out
+
+
+def _defender_app(row, redact: Redactor) -> dict:
+    """Where a client has got with the Defender app, without who sent its link."""
+    state = defender_app.state(row)
+    return {
+        "state": state.key,
+        "detail": redact(state.detail),
+        **{f: row[f] for f in ("connection_id", "granted", "sent_at", "approved_at", "consented_at", "checked_at")},
+    }
 
 
 def _audit_feed(row, redact: Redactor) -> dict:
@@ -604,6 +580,7 @@ def _audit_feed(row, redact: Redactor) -> dict:
         "content_types": row["content_types"],
         **{f: row[f] for f in ("sent_at", "wanted_at", "approved_at", "consented_at", "checked_at")},
         **{f: row[f] for f in ("started_at", "stopped_at", "created_at")},
+        **{f: row[f] for f in ("read_at", "next_read_at", "read_failures", "refused_since", "reading_since")},
     }
 
 

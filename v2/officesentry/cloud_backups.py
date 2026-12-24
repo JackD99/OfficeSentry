@@ -1,4 +1,4 @@
-"""Copies of the backups in S3-compatible cloud storage (Settings > Backups, "Cloud storage").
+"""Copies of the backups in cloud storage, S3-compatible or Azure's (Settings > Backups, "Cloud storage").
 
 After each backup the worker encrypts the copy and stores it in a bucket, locked so that nobody, this server
 included, can delete or change it for ``LOCKED``. That's the point of it: whoever takes over the server or its
@@ -42,9 +42,10 @@ from pathlib import Path
 
 import pyrage
 
-from . import backup_copies, backup_signing, backups, gate, plainfile, s3, tenant_keys
-from .db import transaction, utcnow
+from . import azure_blob, backup_copies, backup_signing, backups, gate, plainfile, s3, tenant_keys
+from .db import audit, transaction, utcnow
 from .schedule import iso
+from .text import readable
 
 log = logging.getLogger(__name__)
 
@@ -72,6 +73,7 @@ PROVIDERS = {
     "wasabi": ("Wasabi", "https://s3.<region>.wasabisys.com"),
     "aws": ("Amazon S3", "https://s3.<region>.amazonaws.com"),
     "hetzner": ("Hetzner", "https://<region>.your-objectstorage.com"),
+    "azure": ("Azure Blob Storage", ""),  # its own kind (``azure_blob.py``), where the "region" is the account's name
     "other": ("S3-compatible storage", ""),
 }
 
@@ -144,6 +146,8 @@ def destination(conn):
 
 def provider_of(endpoint: str) -> tuple[str, str]:
     """Whose storage an address is (a key of ``PROVIDERS``), and the region in it ("" for storage we don't know)."""
+    if m := azure_blob.ADDRESS.fullmatch(endpoint):
+        return "azure", m[1]
     for key, (_, pattern) in PROVIDERS.items():
         if pattern and (m := re.fullmatch(re.escape(pattern).replace("<region>", "([a-z0-9-]+)"), endpoint)):
             return key, m[1]
@@ -156,10 +160,27 @@ def address(typed: str) -> str:
     return typed if "://" in typed or not typed else f"https://{typed}"
 
 
-def storage_problem(fields: dict, secret: str | None) -> str | None:
-    """What's wrong with what somebody typed for storage, or None. ``secret`` None is one that's kept."""
+def filled_in(typed: dict, secret: str | None) -> tuple[dict, str | None]:
+    """What somebody typed for storage, with what's worked out from it: whose it is, the region in the address and, for
+    Azure, what its SAS token says of itself instead of a key ID. ``secret`` None is one that's kept."""
+    fields = {**typed, "endpoint": address(typed["endpoint"])}
+    fields["provider"], region = provider_of(fields["endpoint"])
+    fields["region"] = region or typed["region"] or "us-east-1"
+    if fields["provider"] == "azure" and secret:
+        secret = azure_blob.token(secret)
+        fields["key_id"] = azure_blob.key_id(secret)
+    return fields, secret
+
+
+def storage_problem(fields: dict, secret: str | None, reading: bool = False) -> str | None:
+    """What's wrong with what somebody typed for storage (``filled_in``), or None. ``secret`` None is one that's kept.
+    ``reading``: it's only to get copies back with."""
     if problem := s3.endpoint_problem(fields["endpoint"]):
         return problem
+    if provider_of(fields["endpoint"])[0] == "azure":
+        if not azure_blob.CONTAINER.fullmatch(fields["bucket"]):
+            return "That isn't a container name: small letters, numbers and single dashes, 3 to 63 of them."
+        return azure_blob.token_problem(secret, datetime.now(UTC), reading) if secret is not None else None
     if not s3.BUCKET.fullmatch(fields["bucket"]):
         return "That isn't a bucket name: small letters, numbers, dots and dashes, 3 to 63 of them."
     if not re.fullmatch(r"[A-Za-z0-9-]{1,40}", fields["region"]):
@@ -192,7 +213,7 @@ def save(conn, vault, fields: dict, secret: str | None, user: str, leaked: bool 
     if was and (was["endpoint"], was["bucket"]) == (row["endpoint"], row["bucket"]):
         row["folder"] = was["folder"]
     else:
-        row["folder"] = f"officesentry-{secrets.token_hex(4)}"  # two servers never write in the same folder
+        row["folder"] = _folder()
     # The worker looks once a minute, and knows a change by ``fingerprint``. Without this, storage turned off and
     # connected again inside that minute, or a key put back and changed again, would look like nothing happened: no
     # alert, and the day's wait would run on from where it was. It's no secret, and no defence against someone who
@@ -219,6 +240,23 @@ def save(conn, vault, fields: dict, secret: str | None, user: str, leaked: bool 
     return number
 
 
+def _folder() -> str:
+    return f"officesentry-{secrets.token_hex(4)}"  # two servers never write in the same one
+
+
+def new_folder(conn) -> None:
+    """Start in a folder of this server's own, on one that was restored from another's copy (``new_server.py``)."""
+    conn.execute("UPDATE backup_destinations SET folder = ?, change = ?", (_folder(), secrets.token_hex(8)))
+    conn.execute("DELETE FROM settings WHERE key = ?", (WAS,))
+
+
+def forget(conn) -> None:
+    """Know of no storage at all, not even where copies went before."""
+    disconnect(conn)
+    conn.execute("DELETE FROM settings WHERE key = ?", (WAS,))
+
+
+LOG_ON = "cloud_backup.log"  # '1': the activity log is copied there too (``cloud_log.py``)
 WAS = "cloud_backup.was"  # where copies went before cloud backups were turned off, to go on in the same folder
 
 
@@ -231,11 +269,26 @@ def _was(conn) -> dict | None:
         return None
 
 
+def forget_unless(conn, recovery: str, by: str) -> str | None:
+    """In a database that was restored from a copy: know of no storage unless copies for it are encrypted to
+    ``recovery``, the public half of the recovery key that opened this one. They'd be somebody else's to read. Returns
+    the bucket that was forgotten."""
+    d = destination(conn)
+    if d is not None and d["recovery_public"] == recovery:
+        return None
+    with transaction(conn):
+        forget(conn)
+        if d is not None:
+            audit(conn, by, "backup_cloud_disconnected", detail=f"{d['bucket']}: it has another recovery key")
+    return d["bucket"] if d is not None else None
+
+
 def disconnect(conn) -> None:
     """Stop sending copies, and forget the storage key. What's in the storage stays there."""
     if (d := destination(conn)) is not None:
         backup_copies.store_setting(conn, WAS, json.dumps({k: d[k] for k in ("endpoint", "bucket", "folder")}))
         conn.execute("DELETE FROM backup_destinations")
+        conn.execute("DELETE FROM settings WHERE key = ?", (LOG_ON,))  # other storage is asked about again
 
 
 def _secret(d, vault) -> str:
@@ -273,7 +326,14 @@ def reseal(conn, vault, look: bool = False) -> bool:
 
 
 def bucket(d, vault) -> s3.Bucket:
-    return s3.Bucket(d["endpoint"], d["region"], d["bucket"], d["key_id"], _secret(d, vault))
+    return open_storage(d, _secret(d, vault))
+
+
+def open_storage(fields, secret: str) -> s3.Bucket:
+    """The storage at an address that was checked (``storage_problem``). Nothing is sent to it yet."""
+    if provider_of(fields["endpoint"])[0] == "azure":
+        return azure_blob.Container(fields["endpoint"], fields["bucket"], secret)
+    return s3.Bucket(fields["endpoint"], fields["region"], fields["bucket"], fields["key_id"], secret)
 
 
 def fingerprint(d) -> str:
@@ -324,19 +384,21 @@ def skip_wait(conn, cfg, d) -> None:
 
 
 def check(conn, cfg, vault, progress=lambda text: None) -> dict:
-    """Try the storage for real: store a small file, locked for a day, read it back, and see whether it can be
-    deleted anyway. Records and returns ``{"ok", "protected", "at", "error"}``."""
+    """Try the storage for real: store a small file, locked for as long as a copy is, read it back, and see whether it
+    can be replaced or deleted anyway. Records and returns ``{"ok", "protected", "unsure", "at", "error", "why"}``.
+    ``unsure`` is why a lock the storage says is there couldn't be tried."""
     d = destination(conn)
     if d is None:
         raise CloudError("No cloud storage is set up.")
     progress("Checking the storage")
     notice(conn, cfg, d)
-    result = {"ok": False, "protected": False, "at": utcnow(), "error": "", "why": "", "for": fingerprint(d)}
+    result = {"ok": False, "protected": False, "unsure": "", "at": utcnow(), "error": "", "why": ""}
+    result["for"] = fingerprint(d)
     try:
         store = bucket(d, vault)
         key, body = f"{d['folder']}/check/{iso(datetime.now(UTC)).replace(':', '')}", secrets.token_bytes(32)
         try:
-            version = store.put(key, body, datetime.now(UTC) + timedelta(days=1))
+            version = store.put(key, body, datetime.now(UTC) + LOCKED)
             result["protected"] = True
         except s3.StorageError as exc:
             if exc.code in ("InvalidAccessKeyId", "SignatureDoesNotMatch", "NoSuchBucket"):
@@ -347,15 +409,12 @@ def check(conn, cfg, vault, progress=lambda text: None) -> dict:
             result["why"] = str(exc)
         if store.read(key, version) != body:
             raise CloudError("What was read back from the storage isn't what was stored.")
-        try:
-            store.delete(key, version)
-            if result["protected"]:
-                result |= {"protected": False, "why": "The storage said the file was locked, and deleted it anyway."}
-        except s3.StorageError:
-            if not result["protected"]:
-                raise CloudError(
-                    "The key can't delete files, so old copies would never be removed. Give it that permission too."
-                ) from None
+        if result["protected"]:
+            result |= _try_lock(store, key, version, body)
+        elif not _deleted(store, key, version):
+            raise CloudError(
+                "The key can't delete files, so old copies would never be removed. Give it that permission too."
+            )
         # From other times, once their lock is over.
         for old in list(itertools.islice(store.versions(f"{d['folder']}/check/"), 100)):
             if old.id != version:
@@ -366,9 +425,44 @@ def check(conn, cfg, vault, progress=lambda text: None) -> dict:
         result["ok"] = True
     except (CloudError, s3.StorageError) as exc:
         result["error"] = str(exc)
-        result["protected"] = False
+        result |= {"protected": False, "unsure": ""}
     backup_copies.update(conn, cfg, lambda found: found.setdefault("cloud", {}).update(check=result))
     return result
+
+
+def _try_lock(store: s3.Bucket, key: str, version: str, body: bytes) -> dict:
+    """What the lock on a file is worth, when the storage says it's there. Another file is stored over it, without a
+    lock. The first has to be there still, and can't be deleted. The other can: otherwise it may not be the lock that
+    stops it. Returns what that changes in ``check``'s result."""
+    other = store.put(key, secrets.token_bytes(32))
+    try:
+        kept = bool(version) and other != version and store.read(key, version) == body
+    except s3.StorageError as exc:
+        if exc.status != 404:
+            raise
+        kept = False
+    if not kept:
+        return {"protected": False, "why": "The storage doesn't keep versions: a locked file could be replaced."}
+    can_delete = _deleted(store, key, other)
+    if _deleted(store, key, version):
+        return {"protected": False, "why": "The storage said the file was locked, and deleted it anyway."}
+    if not can_delete:
+        return {
+            "unsure": "It wouldn't delete a file without a lock either, so this doesn't show that the lock works. "
+            "Either the key may not delete files and their versions, or the storage locks every file by itself."
+        }
+    return {}
+
+
+def _deleted(store: s3.Bucket, key: str, version: str) -> bool:
+    """Whether the storage deleted it. Raises when it didn't say, because it's busy or can't be reached."""
+    try:
+        store.delete(key, version)
+    except s3.StorageError as exc:
+        if not 400 <= exc.status < 500 or exc.status == 429:
+            raise
+        return False
+    return True
 
 
 # -- Sending a copy ---------------------------------------------------------------------------------------
@@ -458,27 +552,30 @@ def notice(conn, cfg, d) -> dict:
             fresh["strangers_seen"] = was["strangers_seen"]
         if d:
             fresh |= {"recovery": d["recovery_public"], "at": [d["endpoint"], d["bucket"], d["folder"]]}
+        copied = was.get("log") or {}
+        if d and copied.get("on"):  # the activity log's copy goes on there, from its start (``cloud_log.py``)
+            fresh["log"] = {"on": True, "since": copied["since"]}
         if d and was.get("at") == fresh["at"]:  # only the recovery key is new
             fresh |= {"changed": "key"} | {k: was[k] for k in ("copies", "check", "test", "last")}
-            fresh |= {k: was[k] for k in ("strangers",) if k in was}
+            fresh |= {k: was[k] for k in ("strangers", "log") if k in was}
             before = reader(was, now)
             # Put back to the one still in use, it goes on. That isn't the one somebody else may have.
             if not d["old_key_leaked"] or before == d["recovery_public"]:
                 fresh["reader"] = before
         found["cloud"] = fresh
-        _tell(conn, cfg, fresh, d)
+        _tell(conn, cfg, fresh, d, with_log=bool(copied.get("on")))
 
     return state(backup_copies.update(conn, cfg, change))
 
 
-def _tell(conn, cfg, cloud: dict, d) -> None:
+def _tell(conn, cfg, cloud: dict, d, with_log: bool) -> None:
     """Tell every Administrator, whatever the alert settings say. From the worker's own record, not the activity log:
     a change made in the database alone is told too, and says that nobody is down for it."""
     from . import portal_alerts  # it reaches this module through system_health
 
     where = f"the bucket {d['bucket']} at {d['endpoint']}" if d else ""
     if not d:
-        what = "Cloud backups were turned off"
+        what = "Cloud backups were turned off" + (", and the activity log copy with them" if with_log else "")
     elif cloud["changed"] == "key":
         what = f"The recovery key that opens cloud backups was changed ({d['recovery_public'][:12]}…)"
     elif cloud["changed"]:
@@ -486,19 +583,26 @@ def _tell(conn, cfg, cloud: dict, d) -> None:
     else:
         what = f"Cloud backups were turned on, to {where}"
     stop = f"/admin/backups/stop/{stop_code(cfg, cloud)}" if d else ""
-    portal_alerts.tell(conn, "backups", "critical" if d else "high", what, _who(conn), f"cloud:{cloud['since']}", stop)
+    portal_alerts.tell(
+        conn, cfg, "backups", "critical" if d else "high", what, _who(conn), f"cloud:{cloud['since']}", stop
+    )
 
 
-def _who(conn) -> str:
+CHANGES = """(action LIKE 'backup\\_cloud\\_%' ESCAPE '\\' AND action NOT LIKE 'backup\\_cloud\\_log\\_%' ESCAPE '\\'
+ OR action IN ('backup_recovery_key_changed', 'backup_restored'))"""
+
+
+def _who(conn, changes: str = CHANGES) -> str:
+    """Who the activity log says did it, in words. ``changes`` is SQL for the entries it could be."""
     row = conn.execute(
-        "SELECT username, ip FROM audit_log WHERE ts >= ? AND (action LIKE 'backup\\_cloud\\_%' ESCAPE '\\'"
-        " OR action IN ('backup_recovery_key_changed', 'backup_restored')) ORDER BY id DESC LIMIT 1",
+        "SELECT CAST(username AS BLOB) AS username, CAST(ip AS BLOB) AS ip FROM audit_log"
+        f" WHERE ts >= ? AND {changes} ORDER BY id DESC LIMIT 1",
         (iso(datetime.now(UTC) - timedelta(minutes=15)),),
     ).fetchone()
     if row is None:
         return "the activity log doesn't say who did it"
-    who = row["username"] or "someone, with the button in an alert"
-    return f"by {who}, from {row['ip']}" if row["ip"] else f"by {who}, on the server's command line"
+    who = readable(row["username"], 256) or "someone, with the button in an alert"
+    return f"by {who}, from {readable(row['ip'], 64)}" if row["ip"] else f"by {who}, on the server's command line"
 
 
 def due(conn, cfg, now: datetime) -> str | None:

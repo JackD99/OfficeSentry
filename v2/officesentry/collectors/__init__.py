@@ -21,6 +21,7 @@ from . import devices  # noqa: F401
 from . import intune_policies  # noqa: F401  (its report counts the devices snapshot by platform)
 from . import detected_apps, intune_roles  # noqa: F401
 from . import device_health  # noqa: F401  (its reports join the devices snapshot)
+from . import software_weaknesses  # noqa: F401  (its report joins the devices snapshot)
 from . import autopilot  # noqa: F401  (its report names computers by the devices snapshot)
 from . import apple_tokens  # noqa: F401
 from . import directory_sync  # noqa: F401
@@ -28,6 +29,7 @@ from . import sharepoint  # noqa: F401  (shared files reuse the users and tenant
 from . import sharepoint_storage  # noqa: F401
 from . import site_permissions  # noqa: F401  (reuses the site list)
 from . import site_access  # noqa: F401  (reuses the site list and the groups, users and site permissions snapshots)
+from . import data_protection  # noqa: F401  (Purview; Ready for Copilot joins it to the two above)
 from . import usage  # noqa: F401
 from . import teams  # noqa: F401
 from . import mail_flow, quarantine  # noqa: F401
@@ -40,6 +42,9 @@ from . import service_health  # noqa: F401
 from . import agents  # noqa: F401  (its report joins Apps and consents and Admin roles)
 from . import phishing_training  # noqa: F401  (its report joins Users)
 from . import cloud_pcs  # noqa: F401  (its report joins Users and the licences)
+from . import phone_numbers  # noqa: F401  (its report joins Users and the licences)
+from . import phone_calls  # noqa: F401  (counts calls on the numbers just read)
+from . import own_app  # noqa: F401  (reads the connection check's permissions and roles)
 from . import audit_activity  # noqa: F401  (the audit log add-on's; only for clients it's on for)
 from .base import REGISTRY, Collector, RunContext, core, for_tenant
 

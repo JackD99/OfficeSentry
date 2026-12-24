@@ -15,6 +15,7 @@ from officesentry import (
     events,
     gate,
     lifecycle,
+    phone_calls,
     retention,
     store,
     worker,
@@ -211,6 +212,38 @@ def test_a_copy_from_before_clients_had_their_own(command, db, monkeypatch, tmp_
     cli.main(["restore", str(copy), "--unsigned"])
     with closing(connect(command.cfg.db_path)) as conn:
         assert retention.load(conn, command.cfg).findings_days == 700
+
+
+@pytest.mark.parametrize("way", ["command", "portal"])
+def test_calls_by_person_are_kept_for_the_shorter_time(command, db, way):
+    """A copy never brings back who made calls from months that have run out since."""
+    a, b = (store.create_tenant(db, n, f"{n}.example", None) for n in "AB")
+    _keep(db, "call_months", "12")
+    this = datetime.now(UTC).strftime("%Y-%m")
+    months = [phone_calls.month_back(this, n) for n in range(6)]
+    for client in (a, b):
+        run = db.execute(
+            "INSERT INTO runs (tenant_id, collector, status, trigger, created_at, finished_at)"
+            " VALUES (?, 'phone_calls', 'succeeded', 'manual', 'now', 'now')",
+            (client,),
+        ).lastrowid
+        for kind in (phone_calls.MONTH, phone_calls.PERSON):
+            store.add_objects(db, run, kind, [(f"{m}/u1", {"made": 1}) for m in months])
+    db.commit()
+    name = command.backup()
+    _keep(db, "call_months", "3")
+    _own(db, b, "call_months", "2")
+    command.restore(name) if way == "portal" else _by_command(command, name)
+
+    with closing(connect(command.cfg.db_path)) as conn:
+        plan = retention.plan(conn, command.cfg)
+        assert [plan.policy(t).call_months for t in (a, b)] == [3, 2]
+        for client, kept in ((a, 3), (b, 2)):
+            run = store.latest_run(conn, client, "phone_calls")["id"]
+            left = [
+                {o["_id"][:7] for o in store.run_objects(conn, run, k)} for k in (phone_calls.PERSON, phone_calls.MONTH)
+            ]
+            assert left == [set(months[:kept]), set(months)]
 
 
 def _own_rows(db):

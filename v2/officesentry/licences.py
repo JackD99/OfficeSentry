@@ -42,6 +42,10 @@ SKU_NAMES = {
     "POWER_BI_PRO": "Power BI Pro",
     "MCOEV": "Teams Phone Standard",
     "MCOPSTN1": "Domestic Calling Plan",
+    "MCOPSTN2": "Domestic and International Calling Plan",
+    "MCOPSTN5": "Domestic Calling Plan (120 minutes)",
+    "MCOPSTN6": "Domestic Calling Plan (240 minutes)",
+    "MCOTEAMS_ESSENTIALS": "Teams Phone with Calling Plan",
     "Microsoft_365_Copilot": "Microsoft 365 Copilot",
     "FLOW_FREE": "Power Automate Free",
     # The editions sold without Teams, as Microsoft's licensing reference names them. Their part numbers are
@@ -140,6 +144,7 @@ PRICED_REPORTS = (
     "licence-changes",
     "copilot",
     "cloud-pcs",
+    "phone-numbers",
     "leavers",
 )
 MARGIN_KEY = "prices.margin"

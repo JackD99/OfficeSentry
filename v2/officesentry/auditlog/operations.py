@@ -17,9 +17,12 @@ that something happened to a mailbox, never what the mail said.
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
+
+from ..mailflow import inbox_rule_risk
 
 GROUPS = {
     "files": "Files",
@@ -48,6 +51,10 @@ RULE_FORWARDS = ("ForwardTo", "ForwardAsAttachmentTo", "RedirectTo")
 # A mail flow rule that redirects mail, or sends a copy of it (Bcc, Cc, an added recipient) to someone else.
 FLOW_FORWARDS = ("RedirectMessageTo", "BlindCopyTo", "CopyTo", "AddToRecipients")
 RULE_DELETES = ("DeleteMessage", "SoftDeleteMessage", "PermanentDelete")
+# Microsoft's UserType for what isn't one of the client's people: its own operators (3), system accounts, apps,
+# service principals and policies.
+SYSTEM_TYPES = (3, 4, 5, 6, 7, 8)
+LONGEST_TO = 4000  # characters of a list of addresses that are read: far more than anyone forwards to
 EMPTY = {"", "$null", "null", "none", "false"}
 
 
@@ -252,6 +259,11 @@ def _file(record: dict) -> str:
     return "/".join(p for p in (_text(record.get("SiteUrl")).rstrip("/"), folder, name) if p) or url
 
 
+def site(record: dict) -> str:
+    """The SharePoint or OneDrive site a file record is about."""
+    return _text(record.get("SiteUrl")).rstrip("/").lower()
+
+
 def _mailbox(record: dict) -> str:
     return (
         mailbox_owner(record)
@@ -330,11 +342,101 @@ ADMIN_OPENED = "An admin opened someone else's mailbox."
 FORWARDING_SET = "Mail forwarding was set on a mailbox."
 RULE_FORWARDS_MAIL = "A rule forwards mail."
 RULE_DELETES_MAIL = "A rule deletes mail."
+RULE_HIDES_MAIL = "A rule moves mail to a folder people rarely open."
 AUDIT_OFF = "The audit log was turned off."
 AUDIT_BYPASS = "A mailbox or account was excluded from auditing."
 MAILBOX_AUDIT_OFF = "Mailbox auditing was turned off for the organisation."
 MAILBOX_EXPORT = "A copy of a mailbox was requested."
 MALWARE = "Microsoft found malware in a file."
+
+
+# Folders a rule moves mail to so that nobody sees it. Not Archive or Deleted Items, which people use on purpose:
+# a rule for those has to look like a hacked mailbox's too (``looks_hacked``).
+BURIED = ("rss feeds", "rss subscriptions", "conversation history", "sync issues")
+RULE_WORDS = ("SubjectContainsWords", "BodyContainsWords", "SubjectOrBodyContainsWords")
+_ADDRESS = re.compile(r"[^\s<>\"'\[\]():;,]+@[^\s<>\"'\[\]():;,]+")
+MAX_FOLDER_NAME = 100  # Outlook names a folder by its ID, which is longer than this
+
+
+def _rule_actions(record: dict) -> list[dict] | None:
+    """What a rule changed in Outlook does (``RuleActions``), or None when it can't be made out."""
+    try:
+        found = json.loads(properties(record).get("ruleactions") or "[]")
+    except ValueError:
+        return None
+    found = [found] if isinstance(found, dict) else found
+    return found if isinstance(found, list) and all(isinstance(a, dict) for a in found) else None
+
+
+def _kinds(actions) -> str:
+    return " ".join(str(a.get("ActionType") or "") for a in actions).lower()
+
+
+def folder(record: dict) -> str | None:
+    """The folder a rule moves mail to, by its own name in lower case; "" when it moves none, and None when it does
+    but the record doesn't name the folder."""
+    p = params(record)
+    value = p.get("movetofolder", "")
+    if not _set(value):
+        return None if re.search(r"\bmove", _kinds(_rule_actions(record) or [])) else ""
+    name = re.split(r"[\\/:]", value.strip().rstrip("\\/"))[-1].strip().lower()
+    return name if len(value) <= MAX_FOLDER_NAME else None
+
+
+def buries(record: dict) -> bool:
+    return folder(record) in BURIED
+
+
+def looks_hacked(record: dict) -> bool:
+    """Whether a rule that deletes or moves mail has the marks of one an intruder makes: words like "invoice", a name
+    that's hardly there, or marking mail as read. The same tests as the inbox rules check (``inbox_rule_risk``)."""
+    p, props = params(record), properties(record)
+    actions = _kinds(_rule_actions(record) or [])
+    into = folder(record)
+    rule = {
+        "displayName": p.get("name") or props.get("rulename") or p.get("identity") or "unnamed",
+        "moveToFolderName": into,
+        "conditions": {
+            "bodyOrSubjectContains": [p.get(k.lower(), "") for k in RULE_WORDS] + [props.get("rulecondition", "")]
+        },
+        "actions": {
+            "delete": bool(_changes(record, RULE_DELETES)) or "delete" in actions,
+            "moveToFolder": into != "",
+            "markAsRead": _set(p.get("markasread", "")) or "markasread" in actions,
+        },
+    }
+    return inbox_rule_risk(rule, set()).severity is not None
+
+
+def sends_to(record: dict) -> list[str]:
+    """Where forwarding or a rule sends mail: an address in lower case for each one, or "" for one the record names
+    some other way (a contact, a group, a display name), which could be anywhere."""
+    p = params(record)
+    values = [p[n.lower()] for n in (*FORWARDING[:2], *RULE_FORWARDS, *FLOW_FORWARDS) if _set(p.get(n.lower(), ""))]
+    out = []
+    if not values:
+        actions = _rule_actions(record)
+        for action in [{}] if actions is None else actions:
+            if actions is None or re.search("forward|redirect", str(action.get("ActionType") or ""), re.IGNORECASE):
+                who = action.get("Recipients")
+                values += [str(w) for w in who] if isinstance(who, list) and who else [""]
+    for value in values:
+        if len(value) > LONGEST_TO:  # the rest could be anywhere
+            value = value[:LONGEST_TO]
+            out.append("")
+        for part in re.split(r"[;,\n]", value):
+            if part.strip() or not value.strip():
+                out += [a.lower() for a in _ADDRESS.findall(part)] or [""]  # every one: a name may look like an address
+    return out
+
+
+def by_a_person(record: dict) -> bool:
+    """Whether a record names a person, not SharePoint, an app or another system account."""
+    kind = record.get("UserType")
+    who = actor(record).lower()
+    if kind in SYSTEM_TYPES or "@" not in who:
+        return False
+    return not (_system_account(who) or who.startswith("app@") or who.endswith("@sharepoint"))
 
 
 def attention(record: dict, op: Operation) -> str:
@@ -354,6 +456,8 @@ def attention(record: dict, op: Operation) -> str:
             return RULE_FORWARDS_MAIL
         if "delete" in actions:
             return RULE_DELETES_MAIL
+        if buries(record) or looks_hacked(record):  # it moves mail: what forwards or deletes it is above
+            return RULE_HIDES_MAIL
     if op.name == "Set-AdminAuditLogConfig":
         if any(p.get(k, "").lower() == "false" for k in ("unifiedauditlogingestionenabled", "adminauditlogenabled")):
             return AUDIT_OFF

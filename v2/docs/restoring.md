@@ -235,6 +235,53 @@ For when the server is lost and you had [cloud copies](backups.md#cloud-copies).
 recovery key, and a key for the storage (a new one from your provider is fine). The saved `tenant-keys.json` saves work if
 you have it.
 
+### In the browser
+
+Install the new server as in [First start](../DEPLOY.md#first-start), up to the page
+that creates the first admin, and don't create one: choose *Restore from a backup
+instead*. Then:
+
+1. Paste the note you saved with your recovery key. It fills in where the copies
+   are, in your browser. Add the storage key. One that can only read is enough.
+2. Say what happened to the old server, and choose a copy. If someone broke in, or
+   you aren't sure, say so, and choose a copy from before they got in.
+3. Enter the recovery key. The worker downloads the copy, checks it and puts it in
+   place. If anything fails, the new server stays as it was.
+4. Sign in. After a loss, use the password you had. After a break-in every password
+   and two-step sign-in is reset: the same browser asks which Administrator you are
+   and has you choose a new password. Microsoft sign-in is off until you've checked
+   whose tenant and app it uses.
+5. Work through the page that opens. Emails, alerts and tickets stay paused until
+   you've finished it.
+
+Who can do this: only a browser that opened the one-time setup link (or typed the
+code in it), only over https or on the server itself, and only while the server has
+no account and no client. As soon as it has either, the page is gone for good.
+
+What doesn't come back, because the old server or whoever had it may still know it:
+browsers that were signed in, API tokens and auditor links, all of which stop
+working. Download limits are the copy's or the usual ones, whichever is lower, and
+Office Sentry learns afresh which addresses and certificates are its own. Copies
+from this server go to a folder of their own in the storage once you've entered a
+storage key under *Settings → Backups*. The old server's stay where they are.
+
+The certificates that sign in to your clients were on the old server alone, so each
+app gets a new one, to add in Microsoft Entra. If the old server was only lost and
+you saved its `tenant-keys.json`, put that back first (step 3 below, with the worker
+stopped, then `docker compose up -d`): the certificates come back too.
+
+If you don't have the note's signature check, nothing shows that a copy really came
+from your server. The page says so, shows when each copy was stored, and asks you
+to tick that you know. For such a copy every sign-in is reset, as after a break-in.
+
+Cloud backups go on only when the copy has them encrypted to the recovery key you
+entered. Otherwise they're off until you connect your storage again.
+
+### On the command line
+
+This does the same without a browser, except that it trusts the old server when the copy fits your signature check:
+people's sessions and API tokens carry on. After a break-in, use the page.
+
 1. **Make a new server** and install as in [First start](../DEPLOY.md#first-start), steps 1 to 4. Don't create an admin.
    Open a terminal on it in that folder, such as `/opt/officesentry`.
 2. **Stop the portal and the worker:**
@@ -279,8 +326,24 @@ changes when you change the worker's keys, so save the note again then (*Setting
 it's lost, press Enter at that question. The copies are then listed as unchecked, with the time each was stored.
 
 Don't do that because no copy fits the check you have: those copies may be somebody else's. Try the check in your other
-notes first. After restoring an unchecked copy, use *Settings → Something's wrong → Reset every sign-in*, and look over
-who has access and where emails and backups go.
+notes first.
+
+Whoever made an unchecked copy may have put an account of theirs in it, so nobody in
+it can sign in afterwards. Every password, two-step sign-in, API token and auditor
+link in it stops working, and Microsoft sign-in is off until you turn it on again.
+The server keeps its own `secrets.json`, and cloud backups are off unless they're
+encrypted to your recovery key. In place of step 6, make yourself a new
+Administrator before you start it again, with a name that isn't in the copy:
+
+```bash
+docker compose run --rm web python -m officesentry create-admin NAME
+```
+
+Emails, alerts and tickets stay paused, as after a restore in the browser. Every page says so to an Administrator: press
+*Look things over*, look for accounts nobody knows, check where emails, backups and alerts go, then turn them back on.
+
+If you're certain the copy is yours, because nobody else has had the storage key, say, `cloud-restore --keep-sign-ins`
+leaves the accounts and Microsoft sign-in as they were. The rest is the same.
 
 ### Opening a copy without Office Sentry
 

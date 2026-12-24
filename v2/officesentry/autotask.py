@@ -492,8 +492,8 @@ def description(message: alerts.Message) -> str:
         lines.append("- " + _clean(head + (f" ({item.subject})" if item.subject else ""), 400))
         if item.detail:
             lines.append("  " + _clean(item.detail, 400))
-    if len(items) > ITEMS_LISTED:
-        lines.append(f"- and {len(items) - ITEMS_LISTED} more in Office Sentry")
+    if message.total > ITEMS_LISTED:
+        lines.append(f"- and {message.total - ITEMS_LISTED:,} more in Office Sentry")
     lines += ["", "Created by Office Sentry."]
     text = "\n".join(lines)
     return text if len(text) <= DESCRIPTION_MAX else text[: DESCRIPTION_MAX - 1] + "…"

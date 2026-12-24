@@ -2,7 +2,7 @@
 
 **Branded Microsoft 365 security and licensing reports for every client, without gathering anything by hand.**
 Office Sentry reads each client's Microsoft 365 every night, keeps the history, and turns it into the reports an MSP
-actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 75 detail reports, a page for
+actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 81 detail reports, a page for
 every person, mailbox, group and site, a view across all clients, and what changed since last month. It never changes
 anything in a client's tenant.
 
@@ -38,7 +38,7 @@ in plain English, with what changed and what to fix first. Review it and send it
 ### Instead of a paid tool?
 
 For reporting, it does the job paid tools are bought for: monthly client reviews, evidence for Cyber Essentials,
-ISO 27001, CIS and insurers, 75 detail reports and 77 checks across every client, with history. What it doesn't do,
+ISO 27001, CIS and insurers, 81 detail reports and 77 checks across every client, with history. What it doesn't do,
 plainly:
 
 - **It reports; it doesn't manage.** It never creates users, changes settings or fixes findings, so it sits beside
@@ -137,16 +137,19 @@ the same treatment.
 
 ### Who deleted, shared or opened what
 
-The optional **audit log add-on** reads the Microsoft 365 audit log of each client that approves it, every night. **Files
+The optional **audit log add-on** reads the Microsoft 365 audit log of each client that approves it, through the day and every night. **Files
 and mailbox access** then shows who deleted, downloaded, moved or shared files, mail read, sent or deleted by an admin or a
 delegate, and forwarding and inbox rules set up. It keeps two years by default, where Microsoft's own search keeps 180
 days, and never what's in a file or an email ([Setting up the add-on](v2/docs/audit-log-addon.md)).
 
 Every client, with the add-on or not, is also checked for an audit log that's switched off.
 
+What can't wait, such as mail being forwarded outside or a mass delete, is looked for every 30 minutes, and you
+usually hear within about two hours in Teams, Slack, email or Autotask.
+
 ### Detail reports you can filter, save and export
 
-There are 75 detail reports. Filter, sort and hide columns in any table, and the PDF, XLSX and CSV downloads contain exactly
+There are 81 detail reports. Filter, sort and hide columns in any table, and the PDF, XLSX and CSV downloads contain exactly
 the rows you see. Every headline figure opens the rows behind it. Save a view to use it on any client, or make it the team's
 default.
 
@@ -161,7 +164,7 @@ default.
 | **Apps and AI** | apps and consents, unused apps, AI agents |
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
 
-New in 2.9:
+New in 2.10:
 
 - **People to look at first** shows whose account would worry you most if it were stolen, and why.
 - **Leavers, fully closed** lists everyone who has left, with what's still open on their account.
@@ -171,6 +174,21 @@ New in 2.9:
   do before the day.
 - **What email protection stopped** shows the phishing, malware and spam Microsoft caught over 90 days, and the email settings
   weaker than Microsoft recommends.
+- **Data protection** shows whether anything stops sensitive data from leaving by email, files or Teams, who can use which
+  sensitivity label, and how long things are kept.
+- **Ready for Copilot** shows what people could suddenly find if Copilot were switched on: sites and files open to everyone,
+  sites nobody looks after, and what keeps sensitive files out of its answers.
+- **Software weaknesses** shows which updates would close the most known weaknesses on a client's devices, which ones already
+  have a published attack, and which software is no longer supported. It needs Defender for Business or Defender for Endpoint
+  Plan 2.
+- **Teams phone numbers** lists every number a client has in Teams, the ones nobody uses, and the people paying for a Calling
+  Plan without a number.
+- **Teams phone calls** shows what calls cost each month, who made them, where they went and which numbers nobody rings. It
+  keeps monthly totals only, and opens only for the roles you choose.
+
+**Lost the server?** Install Office Sentry on a new one, choose *Restore from a backup instead* on its first page, and
+everything but the clients' certificates comes back from your cloud storage. Backups can also go to **Azure Blob Storage**,
+which is new and hasn't been tried on a real Azure account yet.
 
 The **Reports** page finds any report by name or by the question you have, such as "Who can access client data?" or
 "What will the insurer ask for?". The [catalogue](v2/docs/checks.md#detail-reports) lists every one with the data it reads, and the
@@ -423,9 +441,10 @@ Access, an account page, What changed, the Clients page and a recommended projec
 Office Sentry holds read access to many clients, so it is built to do as little as possible with it.
 
 - **Read-only by construction.** One multi-tenant Entra app asks only for read permissions (`*.Read*`, plus
-  `Exchange.ManageAsApp`). The Graph client has no write methods, and the Exchange client refuses any cmdlet that
-  isn't on a fixed allow-list of `Get-` cmdlets. It never creates or changes anything in a client's tenant.
+  `Exchange.ManageAsApp` for Exchange and for Microsoft Purview). The Graph client has no write methods, and the Exchange
+  and Purview clients refuse any cmdlet that isn't on a fixed allow-list of `Get-` cmdlets. It never creates or changes anything in a client's tenant.
 - **The audit log add-on is a second app with one permission** (`ActivityFeed.Read`), off until you turn it on and approved by each client you ask. It keeps file, sharing and mailbox events, never what's in a file or an email.
+- **The Defender app is another**, with four read permissions, approved only by the clients that have Defender for Endpoint.
 - **Certificate sign-in, no credential files.** The app signs in with a certificate whose private key is encrypted
   in the database. Secrets and private keys are never downloadable; only the public `.cer` is, by admins.
 - **Tenant isolation and roles.** Deny by default: people see only the clients they're granted, every client

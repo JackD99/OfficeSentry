@@ -332,11 +332,11 @@ def test_every_new_report_is_listed_under_its_release():
 
 def test_new_reports_are_a_job_of_their_own(admin, db, two_tenants, monkeypatch):
     alpha, _ = two_tenants
-    monkeypatch.setattr(library, "__version__", "2.9.3")
+    monkeypatch.setattr(library, "__version__", "2.10.3")
     page = _html(admin, "/reports")
-    assert "New in 2.9" in page and page.index("New in 2.9") < page.index("Has a leaver lost all access?")
+    assert "New in 2.10" in page and page.index("New in 2.10") < page.index("Has a leaver lost all access?")
     page = _html(admin, f"/reports?tenant={alpha}&use=new")
-    assert "The reports version 2.9 added." in page
+    assert "The reports version 2.10 added." in page
     assert f'href="/tenants/{alpha}/data/laptop-protection"' in page
     assert f'href="/tenants/{alpha}/data/mfa"' not in page
     monkeypatch.setattr(library, "__version__", "2.99.0")  # a release that added none

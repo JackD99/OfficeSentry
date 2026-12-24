@@ -33,6 +33,7 @@ from .. import (
     totp,
     worker,
 )
+from .. import defender_app as defender
 from .. import sso as staff_sign_in
 from ..auditlog import addon as addon_switch
 from ..config import Config, cant_start, load_config, setup_token
@@ -60,6 +61,7 @@ from . import (
     client_portal,
     data_retention,
     designs,
+    download_limits,
     email,
     evidence,
     favourites,
@@ -72,9 +74,12 @@ from . import (
     history,
     home,
     jump,
+    key_checklist,
     mailboxes,
     mcp,
+    new_server_pages,
     onboarding,
+    own_app,
     people,
     projects,
     prospects,
@@ -101,6 +106,9 @@ from . import (
 )
 from . import (
     audit_addon as addon_pages,
+)
+from . import (
+    defender_app as defender_pages,
 )
 from . import (
     roles as role_pages,
@@ -325,6 +333,10 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.before_request(public_demo.refuse_changes)
     app.before_request(client_portal.preview_gate)
     app.after_request(public_demo.add_headers)
+    # How much one person can download in an hour, once everything above has let the request through.
+    app.before_request(download_limits.check)
+    app.after_request(download_limits.late)
+    app.register_blueprint(download_limits.bp)
     recent.install(app)  # notes the report a page showed, for Recently viewed
 
     @app.teardown_request
@@ -427,6 +439,9 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         audit_addon_on=lambda: g.get("db") is not None and addon_switch.enabled(g.db),
         # Where one client has got with the add-on (its label and pill tone), for its page in the Settings tab.
         audit_addon_state=lambda tenant_id: addon_switch.listed(addon_switch.row_for(g.db, tenant_id)),
+        # The same two for the Defender app (``defender_app.py``): whether it's set up, and where a client has got.
+        defender_app_on=lambda: g.get("db") is not None and defender.enabled(g.db),
+        defender_app_state=lambda tenant_id: defender.state(defender.row_for(g.db, tenant_id)),
         # A client's grade as last stored (grades.py), for the badge in the client header: never built there.
         # How a client's data collection stands and when it last finished, for the same header.
         client_data=lambda tenant: tenants.data_state(tenant) if g.get("db") is not None else None,
@@ -605,6 +620,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(auth.bp)
     app.register_blueprint(settings_pages.bp)
     app.register_blueprint(trouble.bp)
+    app.register_blueprint(own_app.bp)
+    app.register_blueprint(key_checklist.bp)
     app.register_blueprint(tenants.bp)
     app.register_blueprint(home.bp)
     app.register_blueprint(board.bp)
@@ -632,6 +649,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(tenant_admin.bp)
     app.register_blueprint(onboarding.bp)
     app.register_blueprint(addon_pages.bp)
+    app.register_blueprint(defender_pages.bp)
     app.register_blueprint(activity.bp)
     app.register_blueprint(search.bp)
     app.register_blueprint(jump.bp)
@@ -641,6 +659,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(system.bp)
     app.register_blueprint(backup_pages.bp)
     app.register_blueprint(restore_pages.bp)
+    app.register_blueprint(new_server_pages.bp)
     app.register_blueprint(support.bp)
     app.register_blueprint(updates.bp)
     app.register_blueprint(styleguide.bp)

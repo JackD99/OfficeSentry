@@ -59,7 +59,7 @@ BASELINE_DAYS = (14, 56)  # the growth forecast compares with a collection this 
 NOW, DAYS_7, DAYS_30 = "Now", "This week", "8 to 30 days"
 DAYS_60, DAYS_90, NO_DATE = "31 to 60 days", "61 to 90 days", "No date"
 WINDOWS = (NOW, DAYS_7, DAYS_30, DAYS_60, DAYS_90, NO_DATE)
-MONTH = "Next 30 days"  # This week and 8 to 30 days together: one window before 2.9 (views.RENAMED_VALUES)
+MONTH = "Next 30 days"  # This week and 8 to 30 days together: one window before 2.10 (views.RENAMED_VALUES)
 
 # Item types, as the Type column and the email show them.
 SUBSCRIPTION = "Subscription"

@@ -83,7 +83,7 @@
   {% else %}
   <div class="empty compact"><p>No copies yet. {% if expr %}The worker makes the first one within a couple of minutes of starting.{% else %}Press Back up now, or choose a schedule.{% endif %}</p></div>
   {% endif %}
-  {% if copies %}<p class="footnote pad">{% if storage and cloud and cloud.check and cloud.check.protected %}Nobody can delete or change a locked copy before its date, not even from this server. {% endif %}Copies can't be downloaded here, because each holds every client's data. {% if may_restore %}Restore shows what a copy would change before you decide.{% else %}An Administrator can restore one.{% endif %}{% if not signed %} They aren't signed, because this server's worker has no signing key: DEPLOY.md, "Signed backups", says how to give it one.{% endif %}</p>{% endif %}
+  {% if copies %}<p class="footnote pad">{% if storage and cloud and cloud.check and cloud.check.protected and not cloud.check.unsure %}Nobody can delete or change a locked copy before its date, not even from this server. {% endif %}Copies can't be downloaded here, because each holds every client's data. {% if may_restore %}Restore shows what a copy would change before you decide.{% else %}An Administrator can restore one.{% endif %}{% if not signed %} They aren't signed, because this server's worker has no signing key: DEPLOY.md, "Signed backups", says how to give it one.{% endif %}</p>{% endif %}
 </section>
 {% if safety %}
 <section class="card flush">
@@ -96,7 +96,7 @@
 {% if others %}
 <details class="card">
   <summary>{{ others|length|plural('other file') }} in the backups folder</summary>
-  <p class="muted small">Not made by the worker's own backups, so they never count as one: copies made before an update or a restore, by a job of your own, or before 2.9. If you don't recognise one, don't restore it.</p>
+  <p class="muted small">Not made by the worker's own backups, so they never count as one: copies made before an update or a restore, by a job of your own, or before 2.10. If you don't recognise one, don't restore it.</p>
   <table class="stack-sm"><thead><tr><th>File</th><th>Last changed</th><th class="num">Size</th></tr></thead>
     <tbody>{% for f in others %}<tr><td class="mono small">{{ f.name }}</td><td data-label="Last changed">{{ f.file_time|when }}</td><td class="num" data-label="Size">{{ size(f.bytes) }}</td></tr>{% endfor %}</tbody></table>
 </details>
@@ -121,10 +121,12 @@
 {% if storage %}
 <section class="card">
   <div class="card-head"><h2>Cloud storage</h2>{% if cloud and cloud.check %}<span class="pill {{ 'ok' if cloud.check.ok else 'bad' }}">{{ 'Connected' if cloud.check.ok else 'Not working' }}</span>{% else %}<span class="pill">Not checked yet</span>{% endif %}</div>
-  <dl class="kv"><dt>Provider</dt><dd>{{ provider }}</dd><dt>Bucket</dt><dd>{{ storage.bucket }}</dd>
-    <dt>Locked</dt><dd>{% if cloud and cloud.check and cloud.check.protected %}{{ kept_days }} days, checked{% elif cloud and cloud.check and cloud.check.ok %}No{% else %}Not known yet{% endif %}</dd>
+  <dl class="kv"><dt>Provider</dt><dd>{{ provider }}</dd><dt>{{ 'Container' if storage.provider == 'azure' else 'Bucket' }}</dt><dd>{{ storage.bucket }}</dd>{% if key_ends %}<dt>Key ends</dt><dd>{{ key_ends }}</dd>{% endif %}
+    <dt>Locked</dt><dd>{% if cloud and cloud.check and cloud.check.protected %}{{ kept_days }} days, {{ "not confirmed" if cloud.check.unsure else "checked" }}{% elif cloud and cloud.check and cloud.check.ok %}No{% else %}Not known yet{% endif %}</dd>
     <dt>Keep</dt><dd>Every copy for 30 days, then one a month for a year</dd></dl>
-  {% if cloud and cloud.check and cloud.check.ok and not cloud.check.protected %}<p class="small"><span class="pill warn">Not locked</span> This bucket lets files be deleted at once, so somebody who took over this server could delete these copies too. Use a bucket made with Object Lock, and a key that may lock files.{% if cloud.check.why %} What it said: {{ cloud.check.why }}{% endif %}</p>{% endif %}
+  {% if cloud and cloud.check and cloud.check.ok and not cloud.check.protected %}<p class="small"><span class="pill warn">Not locked</span> This bucket lets files be deleted at once, so somebody who took over this server could delete these copies too. Use {% if storage.provider == 'azure' %}a container made with version-level immutability, and a SAS token that allows Immutable storage{% else %}a bucket made with Object Lock, and a key that may lock files{% endif %}.{% if cloud.check.why %} What it said: {{ cloud.check.why }}{% endif %}</p>{% endif %}
+  {% if cloud and cloud.check and cloud.check.unsure %}<p class="small"><span class="pill warn">Lock not confirmed</span> The storage says files are locked. {{ cloud.check.unsure }}</p>{% endif %}
+  {% if storage.provider == 'azure' %}<p class="small"><span class="pill info">New</span> Office Sentry hasn't been tried with a real Azure account yet.{% if cloud and cloud.check and cloud.check.protected and not cloud.check.unsure %} The last check of yours stored a locked file and read it back. It could be neither replaced nor deleted.{% endif %}</p>{% endif %}
   {% if cloud and cloud.strangers %}<p class="small"><span class="pill bad">Not this server's</span> {{ cloud.strangers|plural('file') }} in the storage {{ 'says it is a backup' if cloud.strangers == 1 else 'say they are backups' }}, and this server didn't store {{ 'it' if cloud.strangers == 1 else 'them' }}. Somebody else has the storage key: make a new one at your provider, delete the old one there, and enter the new one under Change.</p>{% endif %}
   {% if cloud and cloud.stuck %}<p class="small"><span class="pill warn">Old copies stay</span> The storage wouldn't delete {{ cloud.stuck|plural('old copy', 'old copies') }}. Give the key permission to delete files and their versions.</p>{% endif %}
   {% if cloud and cloud.last and cloud.last.ok is false %}<p class="small"><span class="pill bad">Last try failed</span> {{ cloud.last.error }} It's tried again every hour.</p>{% endif %}
@@ -145,10 +147,34 @@
     <div class="form-actions"><button type="button" class="sm" data-copy="#recovery-note" data-copied="Copied">Copy</button></div></details>{% endif %}
   {% if current_user.role == 'admin' and not public_demo %}<div class="form-actions"><a class="btn sm" href="{{ url_for('backups.recovery_key') }}">Make a new one</a></div>{% endif %}
 </section>
+<section class="card" id="activity-log">
+  <div class="card-head"><h2>Copy of the activity log</h2>{% if log_wanted and (log_copied.fails or log_copied.trouble) %}<span class="pill bad">Not working</span>{% elif log_wanted %}<span class="pill ok">On</span>{% else %}<span class="pill">Off</span>{% endif %}</div>
+  {% if log_wanted %}
+  <p class="muted small">New entries go to {{ provider }} every minute, so somebody who takes over this server can't take back what has gone.</p>
+  <dl class="kv"><dt>Last sent</dt><dd>{% if log_copied.sent_at %}{{ log_copied.sent_at|ago }}{% elif waits and not cloud.reader %}From {{ waits|when }}{% else %}Nothing yet{% endif %}</dd></dl>
+  {% if log_copied.fails %}<p class="small"><span class="pill bad">Last try failed</span> {{ log_copied.error }} It's tried again every hour, and nothing is lost meanwhile.</p>{% elif log_copied.trouble %}<p class="small">{{ log_copied.trouble }}</p>{% endif %}
+  {% else %}
+  <p class="muted small">Send every entry of the activity log to {{ provider }} within a minute, so somebody who takes over this server can't take back what has gone.</p>
+  {% endif %}
+  {% if current_user.role == 'admin' and not public_demo %}
+  {% if log_wanted %}<details class="backup-schedule"><summary>Turn it off</summary>
+    <form method="post" action="{{ url_for('backups.cloud_log_off') }}">{{ csrf() }}<p class="small">Every Administrator is told. What's there stays until it's a year old.</p>
+      <div class="form-actions"><button class="danger">Turn off</button></div></form></details>
+  {% else %}<details class="backup-schedule"><summary>Turn it on</summary>
+    <form method="post" action="{{ url_for('backups.cloud_log_on') }}">{{ csrf() }}
+      <ul class="small">
+        <li>What goes: the time, person, action, client, address and detail of each entry. Anything that looks like a password or a key is taken out.</li>
+        <li>Only your recovery key opens it. {{ provider }} can't, and neither can this server.</li>
+        <li>{% if cloud and cloud.check and cloud.check.unsure %}The storage says it locks files for {{ log_locked }} days, but that couldn't be confirmed.{% elif cloud and cloud.check and cloud.check.protected %}Nobody can delete a file for {{ log_locked }} days. After that, somebody in control of this server could.{% else %}This bucket doesn't lock files, so somebody in control of this server could delete the copy.{% endif %}</li>
+        <li>Files are deleted after a year. Until then they keep the names of people and clients you delete here.</li>
+      </ul>
+      <div class="form-actions"><button class="primary">Turn on</button></div></form></details>{% endif %}
+  {% endif %}
+</section>
 {% elif current_user.role == 'admin' and not public_demo %}
 <section class="card">
   <h2>Cloud storage</h2>
-  <p class="muted small">Send every backup to storage of your own as well, encrypted, and locked so that nobody can delete it. Backblaze B2, Wasabi, Amazon S3, Hetzner and others like them.</p>
+  <p class="muted small">Send every backup to storage of your own as well, encrypted, and locked so that nobody can delete it. Backblaze B2, Wasabi, Amazon S3, Hetzner and others like them, and Azure, which is new and not tried on a real account yet.</p>
   <div class="form-actions"><a class="btn" href="{{ url_for('backups.cloud') }}">Connect cloud storage</a></div>
 </section>
 {% endif %}

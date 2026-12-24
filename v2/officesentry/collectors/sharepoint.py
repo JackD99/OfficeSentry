@@ -24,6 +24,7 @@ from ..mailflow import is_external, tenant_domains
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from .base import Collector, RunContext, register
+from .sharepoint_logins import classify_login
 from .sharepoint_lookup import DRIVE_FIELDS, SITE_FIELDS, Lookups, refused
 
 # Microsoft's usage reports. v1.0 only returns CSV; beta returns JSON.
@@ -187,7 +188,7 @@ TIME_BUDGET = timedelta(hours=2)
 # kept as a ``drive_cursor`` object) and re-reads the permissions of changed items only; the rest keep last
 # night's answer. Every library is walked whole again after this long, so nothing drifts for good.
 FULL_SCAN_DAYS = 30
-# How items are read, kept on each library's cursor: a library last read another way is walked whole again. 2 (2.9)
+# How items are read, kept on each library's cursor: a library last read another way is walked whole again. 2 (2.10)
 # leaves out what only inherits its permissions, and reads what has its own inside a shared folder.
 SCAN_VERSION = 2
 # Asked of the change feed: say an item is shared only when it has permissions of its own (or is the library's
@@ -234,6 +235,17 @@ def _is_guest(identity: dict | None) -> bool:
         if "#ext#" in login.lower() or "urn:spo:guest" in login.lower():
             return True
     return False
+
+
+def _everyone(identity: dict) -> str | None:
+    """Whether a grant is to everyone at once: "all" with guests, "members" without, or None. Told by the login
+    SharePoint gives those two, because their names follow the site's language."""
+    for part in ("user", "siteUser"):
+        who = identity.get(part)
+        kind, _ = classify_login(who.get("loginName") if isinstance(who, dict) else None)
+        if kind in ("everyone", "everyone_but_guests"):
+            return "all" if kind == "everyone" else "members"
+    return None
 
 
 def _is_group(identity: dict | None) -> bool:
@@ -374,6 +386,7 @@ def describe_permissions(perms: list[dict], domains: set[str], now: datetime | N
                     "expires": expires,
                     "password": False,
                 }
+                | ({"everyone": everyone} if (everyone := _everyone(identity)) else {})
             )
     anyone = [lk for lk in links if lk["scope"] == "anonymous"]
     org = [lk for lk in links if lk["scope"] == "organization"]

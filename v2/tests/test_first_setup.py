@@ -45,7 +45,7 @@ def env(monkeypatch, tmp_path):
             "http://localhost:8000",
         ),  # Caddy takes a list; it isn't one address
         ({"DOMAIN": "sentry.northwind-it.co.uk", "BASE_URL": ""}, ADDRESS),
-        ({"DOMAIN": "other.example.net", "BASE_URL": ADDRESS + "/"}, ADDRESS),  # an install from before 2.9.0
+        ({"DOMAIN": "other.example.net", "BASE_URL": ADDRESS + "/"}, ADDRESS),  # an install from before 2.10.0
         ({"BASE_URL": "sentry.northwind-it.co.uk"}, ADDRESS),
         ({"BASE_URL": "http://localhost:8000"}, "http://localhost:8000"),
     ],
@@ -128,7 +128,7 @@ def test_the_link_says_what_stops_it_opening(cfg, env, monkeypatch):
             rsps.get(health, **reply)
             assert "something other than Office Sentry" in _answer(cfg).text
     with responses.RequestsMock() as rsps:
-        rsps.get(health, json={"ok": True, "version": "2.9.0"})
+        rsps.get(health, json={"ok": True, "version": "2.10.0"})
         assert _answer(cfg).works
 
 

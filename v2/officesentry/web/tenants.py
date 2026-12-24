@@ -10,7 +10,19 @@ from datetime import UTC, datetime, timedelta
 from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
-from .. import clouds, endpoints, grades, issued, month_end, signin_checks, store, tenant_groups, tenant_health
+from .. import (
+    clouds,
+    endpoints,
+    grades,
+    issued,
+    month_end,
+    phone_calls,
+    phone_numbers,
+    signin_checks,
+    store,
+    tenant_groups,
+    tenant_health,
+)
 from ..collectors import REGISTRY, core, for_tenant
 from ..db import audit, transaction, utcnow
 from ..discovery import tenant_id_for_domain
@@ -485,8 +497,10 @@ def consent_callback():
     admins only, which signs in anyone else first). A link sent to a client's administrator
     (``onboarding.client_link``) lands on a public thank-you page that records nothing itself; it only queues
     a sign-in check, which is what records consent. The audit log add-on's client link
-    (``audit_addon.client_link``) works the same way, with its own thank-you page."""
+    (``audit_addon.client_link``) and the Defender app's (``defender_app.client_link``) work the same way, each with
+    its own thank-you page."""
     from . import audit_addon, onboarding
+    from . import defender_app as defender_pages
 
     tenant = onboarding.client_link_tenant(request.args.get("state", ""))
     if tenant is not None:
@@ -494,6 +508,9 @@ def consent_callback():
     tenant = audit_addon.client_link_tenant(request.args.get("state", ""))
     if tenant is not None:
         return audit_addon.client_returned(tenant)
+    tenant = defender_pages.client_link_tenant(request.args.get("state", ""))
+    if tenant is not None:
+        return defender_pages.client_returned(tenant)
     return _consent_return()
 
 
@@ -606,7 +623,12 @@ def run(run_id: int):
     ).fetchall()
     metrics = g.db.execute("SELECT key, value FROM metrics WHERE run_id = ? ORDER BY key", (run_id,)).fetchall()
     kind = request.args.get("kind")
-    sample = store.run_objects(g.db, run_id, kind=kind, limit=200) if kind else []
+    # Phone call totals say who rang how much, which this page's own access doesn't cover.
+    withheld = kind in phone_calls.CALL_KINDS and not can("reports.calls", t["id"])
+    sample = store.run_objects(g.db, run_id, kind=kind, limit=200) if kind and not withheld else []
+    if kind == "phone_number":
+        full = phone_numbers.show_full(g.db)
+        sample = [{**row, "number": phone_numbers.shown(row.get("number"), full)} for row in sample]
     columns = sorted({k for row in sample for k in row if not k.startswith("_")})[:12]
     pruned = not kinds and r["object_count"] > 0 and r["status"] not in ("queued", "running")
     requests = g.db.execute(
@@ -621,6 +643,7 @@ def run(run_id: int):
         metrics=metrics,
         kind=kind,
         sample=sample,
+        withheld=withheld,
         columns=columns,
         collectors=REGISTRY,
         pruned=pruned,

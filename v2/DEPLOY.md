@@ -301,6 +301,8 @@ connection in Office Sentry:
    | China | `login.chinacloudapi.cn`, `microsoftgraph.chinacloudapi.cn`, `partner.outlook.cn` |
 
    The audit log add-on also reads `manage.office365.us` (GCC High) or `manage.protection.apps.mil` (DoD).
+   Data protection reports read Microsoft Purview at `ps.compliance.protection.office365.us` (GCC High), `compliance.dod.microsoft.com` (DoD) or `ps.compliance.protection.partner.outlook.cn` (China), or an address that ends with one of those.
+   The Defender app reads `api-gov.securitycenter.microsoft.us` (GCC High and DoD).
 
 [National clouds](README.md#national-clouds-gcc-high-dod-china) explains choosing the cloud for a client, and what
 Microsoft doesn't offer in each.
@@ -343,9 +345,12 @@ delete. The worker applies it once a day, and every change goes in the activity 
 | Activity history: daily sign-in summaries | **25 months** | 1 to 120 months, or forever |
 | Activity history: directory audit events | **7 years** | 1 year or more, or forever |
 | Activity history: files and mailbox events (the audit log add-on) | **2 years** | 6 months to 7 years, or forever |
+| Phone call totals per person and per number, by month | **3 months**, counting this one | 2 to 13 months |
 | Resolved findings | forever | 30 days or more after they were resolved |
 | Run log info lines (warnings and errors always stay) | 90 days | 7 days or more, or forever |
 | Activity log | forever | 365 days or more |
+| How many clients each API token read in an hour (counts only) | 60 days | not a setting |
+| The server's own addresses, from its sign-ins to Microsoft | 90 days after they were last used | not a setting |
 | Issued reports (files sent or approved for clients) | forever | 365 days or more |
 | API tokens that have expired or been revoked (names, dates and last use) | 30 days | not a setting |
 
@@ -381,6 +386,11 @@ costs no extra work for the disk (`secure_delete = FAST`).
   address it came from. Filter it by user, action, client and date, and download it as CSV. Failed and slowed-down sign-ins
   go after 90 days. Failed sign-ins with usernames that don't exist are counted per address and hour, without storing what
   was typed. It can't be set under a year, because security reviews and investigations look back over it.
+- **Phone calls** are only ever stored as monthly totals. Those about people and about each number are in the latest
+  collection alone, never in older snapshots or the daily history. A client's own totals, with no names in them, are kept
+  for 13 months; where only one person makes calls, they still say what that person spent. Restoring a backup keeps the
+  shorter of its period and today's, and deletes what has run out straight away. Backups themselves keep the totals until
+  they rotate out.
 
 ## Backups
 
@@ -408,6 +418,12 @@ copies](docs/backups.md#cloud-copies).
 
 The worker signs each copy, so a file someone else left in the backups folder isn't restored by mistake: [Signed
 backups](docs/backups.md#signed-backups).
+
+### A copy of the activity log
+
+Each entry can be copied to your cloud storage as it's written, so somebody who takes over the server can't take back what
+has gone. It's off until you turn it on: [A copy of the activity log](docs/backups.md#a-copy-of-the-activity-log) says how,
+and how to read it.
 
 ## Restoring a backup
 

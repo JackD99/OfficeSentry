@@ -11,7 +11,7 @@ import hashlib
 import json
 from dataclasses import asdict, dataclass
 
-from . import clouds, mailer, sso, store
+from . import clouds, defender_app, mailer, sso, store
 from .auditlog import addon
 from .db import utcnow
 
@@ -36,11 +36,14 @@ def apps(conn) -> list[App]:
     for c in store.list_connections(conn, None):
         if not c["client_id"]:
             continue
-        audit = c["kind"] == store.AUDIT
+        name, why = {
+            store.AUDIT: (addon.AUDIT_NAME, "reads clients' audit logs"),
+            store.DEFENDER: (defender_app.NAME, "reads clients' Defender for Endpoint"),
+        }.get(c["kind"], (c["name"], "reads every client"))
         found.append(
             App(
-                addon.AUDIT_NAME if audit else c["name"],
-                "reads clients' audit logs" if audit else "reads every client",
+                name,
+                why,
                 c["client_id"],
                 clouds.get(c["cloud"]).admin_centre,
                 c["thumbprint"],

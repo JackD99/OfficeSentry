@@ -664,6 +664,7 @@ def test_the_client_page_says_whether_assistants_may_read_it(admin, db, two_tena
 FOR_ALL_CLIENTS = {
     ("alerts.py", "destinations"),
     ("alerts.py", "send"),
+    ("auditlog/day.py", "_due"),  # reads every client's own beside it, in one go
     ("autotask.py", "_ready"),
     ("autotask.py", "check"),
     ("autotask.py", "test_ticket"),
@@ -671,6 +672,7 @@ FOR_ALL_CLIENTS = {
     ("autotask.py", "retry_one"),
     ("carry_over.py", "kept_for"),  # a database from before clients had their own
     ("cert_lifecycle.py", "warn"),
+    ("key_checklist.py", "_the_rest"),  # whether there is a webhook or an Autotask API user to replace
     ("portal_alerts.py", "look"),  # alerts about Office Sentry itself
     ("portal_alerts.py", "warn_first"),
     ("recovery.py", "also_replace"),

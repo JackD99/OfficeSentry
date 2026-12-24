@@ -14,7 +14,7 @@ Run each command in the folder with `docker-compose.yml` and save the line it pr
 
 - after `rotate-keys --new`, which changes both;
 - after updating to 2.8.0, which makes `tenant-keys.json`.
-- after updating to 2.9.0, once the first backup is made: it adds the key that signs backups to `tenant-keys.json`;
+- after updating to 2.10.0, once the first backup is made: it adds the key that signs backups to `tenant-keys.json`;
 - on the day you connect cloud storage for backups, which adds a key to `tenant-keys.json` too.
 
 **Keep them apart from the backups.** Anyone with a backup and the keys can read what's in it. Without the keys, they

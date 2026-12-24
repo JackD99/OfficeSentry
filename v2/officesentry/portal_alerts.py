@@ -1,12 +1,13 @@
 """Security alerts about Office Sentry itself: signs that someone has got into an account or the portal.
 
-Three ways of noticing, all in the worker's once-a-minute ``portal_alerts`` job:
+Four ways of noticing, all in the worker's once-a-minute ``portal_alerts`` job:
 
 * the activity log, read from where the last pass stopped (``_from_log``): a team member signing in from an address
   they haven't used in ``KNOWN_FOR``, two-step sign-in reset or turned off, the API turned on or a token made, data
   set to be kept for less time;
 * who holds an Administrator's powers (``_holders``), compared with the last pass, so it's noticed whichever way
   they got them: the user pages, a role, Microsoft sign-in, the command line or the database itself;
+* what the nightly look at Office Sentry's own Microsoft app found (``own_app.to_tell``);
 * counts (``_refusals``, ``_downloads``): many refused pages in an hour, or far more downloads in a day than that
   person's own busiest day.
 
@@ -20,10 +21,14 @@ changed), the worker sends it through the new one. There are many ways to stop b
 demoted or deleted, a Microsoft account connected), so each pass also compares who is told with the last one
 (``_dropped``): whoever fell off the list gets that pass's message too, and it says so.
 
-The state between passes is one ``settings`` row (``STATE_KEY``). It holds account names and IDs, the addresses told
-and alerts still to send, never a secret. Each value is checked when it's read (``_load``). The parts of a pass don't
-depend on each other: one that fails is told once, and stays on System status until it works again (``trouble``).
-Admins choose the kinds under *Settings → Alerts* (``alerts.portal``).
+The state between passes holds account names and IDs, the addresses told and alerts still to send, never a secret. The
+worker keeps it in a file beside its keys (``OWN``), which the portal can't write. A ``settings`` row
+(``STATE_KEY``) has what the portal needs of it, and is where the portal leaves its own warnings. Where the worker has
+no folder of its own, that row is all there is. While the file can't be written, on a full disk say, the worker has the
+state in memory (``_held``) and alerts still go out. Each value is checked when it's read (``_load``). The parts of a
+pass don't depend on each other: one that fails is told once, and stays on System status until it works again
+(``trouble``). Admins choose the kinds under *Settings → Alerts*
+(``alerts.portal``).
 """
 
 from __future__ import annotations
@@ -32,12 +37,14 @@ import ipaddress
 import json
 import logging
 import re
+import time
 from copy import deepcopy
-from dataclasses import asdict
+from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
-from . import activity_log, alerts, delivery, mailer, roles
-from .db import audit, transaction
+from . import activity_log, alerts, backup_copies, delivery, download_limits, mailer, own_app, plainfile, roles
+from .db import AUDIT_NOISE_DAYS, audit, transaction
 from .devices import parse_ts
 from .schedule import iso, periodic
 from .text import one_line, plural, readable
@@ -46,11 +53,16 @@ log = logging.getLogger(__name__)
 
 EVENT = "security.portal"
 STATE_KEY = "portal_alerts.state"
+OWN = "alerts-record.json"
 HELP_PATH = "/admin/trouble"
 STOP_PAGE = re.compile(r"/admin/backups/stop/[0-9a-f]{40}")  # web.backup_pages.stop_from_alert
+APP_PATH = "/admin/trouble/our-app"
 KNOWN_FOR = timedelta(days=90)  # an address someone signed in from this recently is theirs
 RETRY = timedelta(minutes=15)  # after a message no channel took
+ONE_BY_ONE = 60  # seconds to spend on each address by itself, once an email to all of them failed
 MAX_PENDING = 100
+MAX_TAKEN = 500  # keys of those warnings, remembered
+MAX_LEFT = 10  # of the portal's own warnings, taken in at a time
 MAX_ROWS = 2000  # activity log rows read in one pass; the next pass reads on from there
 MAX_FAR = 5000  # entries with numbers Office Sentry never gives that are read (``activity_log.new``)
 AGAIN = timedelta(days=1)  # how far back the activity log is read when the state couldn't be
@@ -69,6 +81,7 @@ LABELS = {
     "retention": "Data kept",
     "refused": "Refused pages",
     "downloads": "Downloads",
+    "our_app": "Our Microsoft app",
     "lockdown": "Lockdown",
     "restore": "Restore",
     "backups": "Cloud backups",
@@ -188,37 +201,163 @@ _STATE = {
     "warned": lambda v: _is_list(v, _is_text),
     "refused": lambda v: _is_list(v, _is_number),
     "downloads": _is_names,
+    "api_reads": lambda v: isinstance(v, dict) and all(_is_text(k) and _is_number(n) for k, n in v.items()),
     "retry_at": lambda v: parse_ts(v) is not None,
     "broke": lambda v: _is_list(v, _is_text),
+    "mark": _is_text,
+    "taken": lambda v: _is_list(v, _is_text),
+    "ours": lambda v: _is_list(v, _is_text),
+    "unsaved_at": lambda v: parse_ts(v) is not None,
 }
 
 
-def _load(conn) -> dict | None:
-    """The state, or None before the first pass. What isn't as Office Sentry writes it is left out, and ``damaged`` then
-    has the next pass start over and say so."""
-    row = conn.execute("SELECT CAST(value AS BLOB) FROM settings WHERE key = ?", (STATE_KEY,)).fetchone()
-    if row is None:
+@dataclass
+class _Held:
+    """The state while the worker can't write its file."""
+
+    text: bytes
+    told: dict[str, datetime]  # what ``tell`` was given meanwhile, by its words, and when
+
+
+# By the file's path, and only ever in this process, never in the database. It's lost when the worker stops,
+# and what happened since the file was last written is then told again.
+_held: dict[Path, _Held] = {}
+
+
+def _own(cfg) -> Path | None:
+    """The worker's own file for the state, beside its keys, or None where it has no folder of its own. Once it's there
+    nothing else will do, even when the worker can't read it or write to its folder any more."""
+    if cfg is None:
         return None
+    if cfg.tenant_keys_file:
+        there = cfg.tenant_keys_file.with_name(OWN)
+        try:
+            there.lstat()
+            return there
+        except FileNotFoundError:
+            pass
+        except OSError:
+            return there
+    path, shared = backup_copies.record_path(cfg, OWN)
+    return None if shared else path
+
+
+def _load(conn, cfg=None) -> dict | None:
+    """The state, or None before the first pass. What isn't as Office Sentry writes it is left out, and ``damaged`` then
+    has the next pass start over and say so. In the worker (``cfg``) it's its own, with what the portal left for it."""
+    row = conn.execute("SELECT CAST(value AS BLOB) FROM settings WHERE key = ?", (STATE_KEY,)).fetchone()
+    there = _checked(row[0] or b"") if row else None
+    path = _own(cfg)
+    if path is None:
+        return there
     try:
-        kept = json.loads((row[0] or b"").decode())
+        state = _checked(_kept(path))
+    except FileNotFoundError:  # kept in the database until now
+        return there and _believed(there)
+    except OSError:
+        log.exception("Couldn't read what the security alerts keep")
+        state = {"damaged": True}
+    if there and "cursor" not in there:  # one with it is a whole state, from a backup
+        _take_in(state, there)
+    return state
+
+
+def _kept(path: Path) -> bytes:
+    held = _held.get(path)
+    return held.text if held else path.read_bytes()
+
+
+def _checked(text: bytes) -> dict:
+    try:
+        kept = json.loads(text.decode())
     except (ValueError, RecursionError):
         kept = None
     if not isinstance(kept, dict):
         return {"damaged": True}
-    state = {k: v for k, v in kept.items() if k not in _STATE or _STATE[k](v)}
-    if "pending" in kept:
-        waiting = kept["pending"] if isinstance(kept["pending"], list) else []
+    known = {k: v for k, v in kept.items() if k in _STATE or k == "pending"}
+    state = {k: v for k, v in known.items() if k in _STATE and _STATE[k](v)}
+    if "pending" in known:
+        waiting = known["pending"] if isinstance(known["pending"], list) else []
         state["pending"] = [i for i in waiting if _is_item(i)]
-    if state != kept:
+    if state != known or kept.get("damaged"):
         state["damaged"] = True
     return state
 
 
-def _save(conn, state: dict) -> None:
+def _plain(items: list[dict]) -> list[dict]:
+    """Alerts from the database, with only their kind left of ``data``: the button's page is the worker's to give."""
+    return [i | {"data": {"kind": i["data"].get("kind", "")}} for i in items]
+
+
+def _believed(state: dict) -> dict:
+    """A whole state from the database, without what's only believed where there's no other: who was told already, and
+    a page for the button (``_plain``)."""
+    return {k: v for k, v in state.items() if k not in ("warned", "ours")} | {
+        "pending": _plain(state.get("pending", []))
+    }
+
+
+def _take_in(state: dict, left: dict) -> None:
+    """Add the warnings the portal left, which no channel took: a few at a time, and never in place of
+    what the worker noticed. Each is taken once (``taken``), even when it couldn't be removed from there. Whom the
+    worker has told is its own to say (not ``warned``), so somebody may hear twice."""
+    taken = state.get("taken", [])
+    new = [i for i in left.get("pending", []) if i["key"] not in taken][:MAX_LEFT]
+    if new and len(state.get("pending", [])) + len(new) <= MAX_PENDING // 2:
+        state["pending"] = [*state.get("pending", []), *_plain(new)]
+        state["taken"] = [*taken, *(i["key"] for i in new)][-MAX_TAKEN:]
+
+
+def _save(conn, state: dict, cfg=None) -> None:
+    """Keep the state: in the worker's own file, or in ``settings`` where it has none.
+    When the file can't be written it's kept in memory, everyone is told, and each next save tries the file again."""
+    if (path := _own(cfg)) is None:
+        _store(conn, state)
+        return
+    try:
+        plainfile.replace(path, json.dumps(state))
+        _held.pop(path, None)
+    except OSError:
+        now, held = datetime.now(UTC), _held.get(path) or _Held(b"", {})
+        if not held.text:
+            log.exception("Couldn't write what the security alerts keep. It's in memory until that works")
+            if _long_ago(parse_ts(state.get("unsaved_at")), now):  # not each time a disk that's nearly full fills up
+                _queue(state, [item("alerts", "critical", *_UNSAVED, f"unsaved:{iso(now)}")])
+                state["unsaved_at"] = iso(now)
+        held.text = json.dumps(state).encode()
+        _held[path] = held
+
+
+def _long_ago(when: datetime | None, now: datetime) -> bool:
+    return when is None or not now - AGAIN < when <= now
+
+
+def _store(conn, state: dict) -> None:
     conn.execute(
         "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         (STATE_KEY, json.dumps(state)),
     )
+
+
+def _publish(conn, cfg) -> None:
+    """Leave the portal what it needs of the worker's own state, and take away what was taken in from there. In a
+    transaction of its own, and never raises: the database may refuse it."""
+    try:
+        with transaction(conn, immediate=True):
+            row = conn.execute("SELECT CAST(value AS BLOB) FROM settings WHERE key = ?", (STATE_KEY,)).fetchone()
+            path = _own(cfg)
+            state, there = _checked(_kept(path)), _checked(row[0] or b"") if row else {}
+            shown = {k: state[k] for k in ("told", "also", "broke", "far_told") if k in state}
+            if path in _held:
+                shown["broke"] = [*shown.get("broke", []), UNSAVED]
+            if "cursor" not in there and (
+                left := [i for i in there.get("pending", []) if i["key"] not in state.get("taken", [])]
+            ):
+                shown["pending"] = left[:MAX_PENDING]
+            if row is None or row[0] != json.dumps(shown).encode():
+                _store(conn, shown)
+    except Exception:
+        log.exception("Couldn't leave the portal how the security alerts are doing")
 
 
 # -- Noticing: the activity log ----------------------------------------------------------------------------------
@@ -297,6 +436,11 @@ _ACTIONS = {
     "backup_cloud_wait_skipped": ("backups", "high", "{who} had cloud backups sent without the day's wait: {detail}"),
     "backup_restored": ("restore", "critical", "{who} restored a backup: {detail}"),
     "backup_restore_failed": ("restore", "medium", "Restoring a backup didn't work: {detail}"),
+    "downloads_stopped": ("downloads", "high", "{who}'s downloads were stopped after {detail}"),
+    "download_limits_loosened": ("downloads", "high", "{who} changed how much one person can download: {detail}"),
+    "own_app_sign_known": ("our_app", "high", "{who} said they know about this: {detail}"),
+    "own_app_address_confirmed": ("our_app", "high", "{who} said {detail} is this server's own address"),
+    "own_app_address_forgotten": ("our_app", "high", "{who} said {detail} isn't this server's address any more"),
     "retention_shortened": ("retention", "high", "{who} set data to be kept for less time: {detail}"),
 }
 # Actions that can change what someone may do: they make the pass compare who holds POWERS.
@@ -527,6 +671,29 @@ def _downloads(conn, state: dict, now: datetime) -> list[alerts.Item]:
     return found
 
 
+def _tokens(conn, state: dict, now: datetime) -> list[alerts.Item]:
+    """API tokens reading far more clients in an hour than usual. One already told of is told of again only at twice
+    as many, so a new token that takes every client nightly is one alert, not one a night until it's a week old."""
+    told, found = state.get("api_reads", {}), []
+    for t in download_limits.unusual_tokens(conn, now):
+        if t.clients < 2 * told.get(str(t.token_id), 0):
+            continue
+        told = {**told, str(t.token_id): t.clients}
+        found.append(
+            item(
+                "downloads",
+                "high",
+                f"The API token {t.name} read {plural(t.clients, 'client')} in an hour",
+                f"it belongs to {t.username} and "
+                + (f"its busiest hour before was {t.busiest}" if t.busiest is not None else "is less than a week old"),
+                f"api_reads:{t.token_id}:{iso(now)}",
+            )
+        )
+    if told:
+        state["api_reads"] = told
+    return found
+
+
 def _queue(state: dict, found: list[alerts.Item]) -> None:
     """Add to what is waiting to be sent. Over ``MAX_PENDING`` the least severe go first, then the oldest, so many
     small alerts can't push out a serious one."""
@@ -535,14 +702,27 @@ def _queue(state: dict, found: list[alerts.Item]) -> None:
     state["pending"] = [waiting[n] for n in sorted(worst[:MAX_PENDING])]
 
 
-def tell(conn, kind: str, severity: str, what: str, detail: str, key: str, stop: str = "") -> None:
+def tell(conn, cfg, kind: str, severity: str, what: str, detail: str, key: str, stop: str = "") -> None:
     """Add something the worker noticed itself to what is waiting, for ``send_pending``. The caller holds the
-    transaction. ``stop`` is the path of a page that stops it, which the message's button then opens."""
-    state, one = _load(conn) or {}, item(kind, severity, what, detail, key)
+    transaction. ``stop`` is the path of a page that stops it, which the message's button then opens.
+
+    While the worker can't write its files, what it noticed isn't in its other record either, so it notices the same
+    again every minute. That's told once a day then, and the newest of those still waiting takes the others' place."""
+    state, one, now = _load(conn, cfg) or {}, item(kind, severity, what, detail, key), datetime.now(UTC)
     if stop:
         one.data["stop"] = stop
+    path = _own(cfg)
+    if path in _held:
+        waiting = state.get("pending", [])
+        state["pending"] = [i for i in waiting if i["subject"] != what]
+        if len(state["pending"]) == len(waiting) and not _long_ago(_held[path].told.get(what), now):  # it has gone out
+            _save(conn, state, cfg)
+            if path in _held:
+                return
     _queue(state, [one])
-    _save(conn, state)
+    _save(conn, state, cfg)
+    if path in _held:
+        _held[path].told[what] = now
 
 
 # -- A pass ---------------------------------------------------------------------------------------------------------
@@ -555,24 +735,36 @@ PARTS = {
     "told": "who gets these alerts",
     "refused": "refused pages",
     "downloads": "downloads",
+    "our_app": "what was found about Office Sentry's own Microsoft app",
     "pass": "any of it",
 }
+_UNSAVED = (
+    "The worker can't write down which security alerts it has sent",
+    "they still go out, and the same ones may come again when it restarts. Check that the server's disk isn't full and "
+    "that the worker's account owns the folder its keys are in",
+)
+UNSAVED = "unsaved"  # in ``broke``, for System status: the worker can't write its own file
 
 
-def look(conn, now: datetime) -> list[alerts.Item]:
+def look(conn, now: datetime, cfg=None) -> list[alerts.Item]:
     """What is new since the last pass, added to the state's pending list in the same write transaction, so it's
     sent once whatever happens next. The first pass of all only notes where things stand."""
+    marks = []
     with transaction(conn, immediate=True):
-        state = _load(conn)
+        state = _load(conn, cfg)
         if state is None or ("cursor" not in state and not state.get("damaged")):
             state = {**(state or {}), "cursor": activity_log.place(conn), "holders": _holders(conn)}
             _dropped(conn, state, set(), state["cursor"], now)
-            _save(conn, state)
+            _note_place(conn, state, now)
+            _save(conn, state, cfg)
             return []
         before, found, failed = deepcopy(state), [], []
         if state.pop("damaged", False):
             _start_over(conn, state, now)
             found.append(item("alerts", "critical", *_DAMAGED, f"damaged:{iso(now)}"))
+        elif _another_log(conn, state, now):
+            _start_over(conn, state, now)
+            found.append(item("alerts", "critical", *_ANOTHER_LOG, f"another_log:{iso(now)}"))
 
         def part(name: str, do, otherwise):
             """What ``do`` returns, or ``otherwise`` when it fails, with nothing it did kept."""
@@ -597,16 +789,25 @@ def look(conn, now: datetime) -> list[alerts.Item]:
         found += part("powers", lambda: _powers(conn, state, wanted, since, access), [])
         found += part("told", lambda: _dropped(conn, state, wanted, since, now), [])
         refused = part("refused", lambda: _refusals(conn, state, now), [])
-        downloads = part("downloads", lambda: _downloads(conn, state, now), [])
+        downloads = part("downloads", lambda: _downloads(conn, state, now) + _tokens(conn, state, now), [])
+        # Marked told whatever is ticked, as counts are.
+        ours, marks = part("our_app", lambda: _our_app(conn, state, now), ([], []))
+        found += ours if "our_app" in wanted else []
         found += (refused if "refused" in wanted else []) + (downloads if "downloads" in wanted else [])
         found += _failed(state, failed, now)
         if found:
             _queue(state, found)
         if not state.get("pending"):
             state.pop("also", None)  # nothing goes out now, and the next alert, weeks later perhaps, isn't theirs
-        if state != before:
-            _save(conn, state)
-        return found
+        if state != before or _own(cfg):  # (what the portal left is in ``before`` already)
+            _save(conn, state, cfg)
+    if marks:
+        try:
+            with transaction(conn, immediate=True):
+                own_app.told(conn, now, marks)
+        except Exception:  # what was found is kept all the same, and isn't told again (``ours``)
+            log.exception("Couldn't mark what was found about our own app as told")
+    return found
 
 
 def _new_entries(conn, state: dict, wanted: set[str], now: datetime) -> tuple[list[alerts.Item], bool]:
@@ -626,7 +827,28 @@ def _new_entries(conn, state: dict, wanted: set[str], now: datetime) -> tuple[li
     state |= {"far": far, "far_told": max(how, told) if far else 0}
     if not far:
         del state["far"], state["far_told"]
+    _note_place(conn, state, now)
     return found, any(r["action"].startswith(_ACCESS_ACTIONS) for r in rows)
+
+
+def _note_place(conn, state: dict, now: datetime) -> None:
+    """Remember the entry the log was read up to: its time and what of it never changes. With none, the time it is."""
+    last = activity_log.entry(conn, state["cursor"])
+    state["mark"] = f"{last['ts']} {activity_log.mark(last)}" if last else iso(now)
+
+
+def _another_log(conn, state: dict, now: datetime) -> bool:
+    """Whether the log isn't the one that was read: after a restore on the command line or onto a new server, whose
+    database comes with its own, or because somebody took the last entry out or changed it."""
+    at, _, mark = state.get("mark", "").partition(" ")
+    if not at:
+        return False
+    if not mark:
+        return conn.execute("SELECT 1 FROM audit_log WHERE id > 0 AND ts < ? LIMIT 1", (at,)).fetchone() is not None
+    last = activity_log.entry(conn, state["cursor"])
+    if last is None:
+        return at >= iso(now - timedelta(days=AUDIT_NOISE_DAYS - 1))  # or it was deleted for its age
+    return activity_log.mark(last) != mark
 
 
 def _powers(conn, state: dict, wanted: set[str], since: int, access: bool) -> list[alerts.Item]:
@@ -636,6 +858,17 @@ def _powers(conn, state: dict, wanted: set[str], since: int, access: bool) -> li
         return []
     state["holders"] = _holders(conn)
     return _gained(conn, before, state["holders"], since) if "powers" in wanted else []
+
+
+def _our_app(conn, state: dict, now: datetime) -> tuple[list[alerts.Item], list[int]]:
+    """What to tell, and what the database should then mark told. What the last pass told and couldn't mark is left
+    out."""
+    found, marks = own_app.to_tell(conn, now)
+    before = state.pop("ours", [])
+    if found:
+        state["ours"] = [f"{t.key} {t.subject}" for t in found]
+    new = [t for t in found if f"{t.key} {t.subject}" not in before]
+    return [item("our_app", t.severity, t.subject, t.detail, t.key) for t in new], marks
 
 
 def _start_over(conn, state: dict, now: datetime) -> None:
@@ -674,6 +907,14 @@ _DAMAGED = (
 )
 
 
+_ANOTHER_LOG = (
+    "The activity log on this server was replaced, or its last entry was changed",
+    "that's expected after a restore on the command line or onto a new server. Otherwise somebody has changed the "
+    "database. Everyone who can do what an Administrator can is listed again, and so is what the log says of the last "
+    "day",
+)
+
+
 def _far_words(far: list[int], how: int) -> tuple[str, str]:
     more = "what comes after them is still looked at"
     if how > 1:
@@ -687,6 +928,12 @@ def _far_words(far: list[int], how: int) -> tuple[str, str]:
 def trouble(conn) -> str:
     """What isn't working about these alerts, for System status, or ""."""
     state = _load(conn) or {}
+    if UNSAVED in state.get("broke", []):
+        return (
+            f"The worker can't write {OWN}, beside its own keys, where it keeps what these alerts still have to send. "
+            "They still go out, and may come again when the worker restarts. Check that the server's disk isn't full "
+            "and that the worker's account owns the folder. The worker's log says more."
+        )
     if broke := [PARTS[name] for name in state.get("broke", []) if name in PARTS]:
         return f"Office Sentry couldn't look at {', '.join(broke)}. The worker's log says why."
     if state.get("far_told", 0) > 1:
@@ -697,7 +944,7 @@ def trouble(conn) -> str:
 def send_pending(app, conn, vault, cfg, now: datetime) -> bool | None:
     """Send what is waiting. True when a channel took it, False when none did (it stays, for ``RETRY``), and None
     with nothing to send or nowhere to send it."""
-    state = _load(conn) or {}
+    state = _load(conn, cfg) or {}
     waiting = state.get("pending", [])
     retry = parse_ts(state.get("retry_at"))
     if not waiting or (retry and now < retry <= now + RETRY):
@@ -705,7 +952,7 @@ def send_pending(app, conn, vault, cfg, now: datetime) -> bool | None:
     also = state.get("also", [])
     took = send(app, conn, vault, cfg.base_url, [alerts.Item(**i) for i in waiting], also)
     with transaction(conn, immediate=True):
-        state = _load(conn) or {}
+        state = _load(conn, cfg) or {}
         if took is False:
             state["retry_at"] = iso(now + RETRY)
         else:
@@ -713,7 +960,7 @@ def send_pending(app, conn, vault, cfg, now: datetime) -> bool | None:
             state["pending"] = [i for i in state.get("pending", []) if i["key"] not in sent]
             state["also"] = [a for a in state.get("also", []) if a not in also]
             state.pop("retry_at", None)
-        _save(conn, state)
+        _save(conn, state, cfg)
     return took
 
 
@@ -723,8 +970,20 @@ def send_pending(app, conn, vault, cfg, now: datetime) -> bool | None:
 def message(base_url: str, items: list[alerts.Item]) -> alerts.Message:
     ranked = sorted(items, key=lambda i: alerts.SEVERITY_RANK.get(i.severity, 9))
     title = ranked[0].subject if len(ranked) == 1 else f"{len(ranked)} security alerts from Office Sentry"
+    if all(i.data.get("kind") == "our_app" for i in ranked):
+        return alerts.Message(
+            EVENT,
+            title,
+            "Office Sentry reads every client as one Microsoft app, so somebody else signing in as it could read them "
+            "too. Our app, under Something's wrong, has every client it was seen in and what to do.",
+            base_url.rstrip("/") + APP_PATH,
+            items=ranked,
+            button="Open Our app",
+            noun="alert",
+        )
     # The newest change to cloud backups: only its button still works.
-    # What's waiting is kept in settings, which the portal can write: the button only ever opens the stop page.
+    # Where the worker has no folder of its own, what's waiting is in ``settings``. So this
+    # only ever opens the stop page, and ``_plain`` drops it from what comes from there otherwise.
     stop = next((i.data["stop"] for i in reversed(items) if STOP_PAGE.fullmatch(str(i.data.get("stop") or ""))), None)
     before = (
         "If it wasn't one of you who changed cloud backups, stop them with this button within a day, before your "
@@ -779,20 +1038,55 @@ def _email(app, conn, vault, m: alerts.Message, also) -> bool | None:
         text="\n".join([m.title, "", *lines, "", m.text, "", m.link]),
         urgent=True,
     )
+
     try:
-        used, error = mailer.send(conn, vault, email), None
+        used, missed = _to_each(conn, vault, email)
     except mailer.MailError as exc:
-        used, error = None, str(exc)
-    delivery.record(
-        conn, kind="alert", email=email, subject=subject, error=error, transport=used, trigger="schedule", user=None
-    )
-    audit(
-        conn,
-        None,
-        "alert_failed" if error else "alert_sent",
-        detail=f"{EVENT} via email{': ' + error if error else ''}"[:500],
-    )
-    return not error
+        outcomes, said, ok = [(to, str(exc), None)], f": {exc}", False
+    else:
+        outcomes = [([address], why, None) for address, why in missed.items()]
+        outcomes.append(([a for a in to if a not in missed], None, used))
+        of = plural(len(to), "address", "addresses")
+        said, ok = f", but {len(missed)} of {of} didn't get it" if missed else "", True
+    try:
+        for addresses, error, transport in outcomes:
+            delivery.record(
+                conn,
+                kind="alert",
+                email=replace(email, to=addresses),
+                subject=subject,
+                error=error,
+                transport=transport,
+                trigger="schedule",
+                user=None,
+            )
+        audit(conn, None, "alert_sent" if ok else "alert_failed", detail=f"{EVENT} via email{said}"[:500])
+    except Exception:  # it went, or it didn't, whatever the database says
+        log.exception("Couldn't note how a security alert's email went")
+    return ok
+
+
+def _to_each(conn, vault, email: mailer.Email) -> tuple[str, dict[str, str]]:
+    """Send to everyone at once or, when that fails, to each by themselves: one address the mail service refuses mustn't
+    keep it from the others. Returns what sent it, and each address that didn't get it with why. Raises
+    ``mailer.MailError`` when nobody got it."""
+    try:
+        return mailer.send(conn, vault, email), {}
+    except mailer.MailError as exc:
+        if len(email.to) < 2:
+            raise
+        failed, used, missed, until = exc, None, {}, time.monotonic() + ONE_BY_ONE
+        for address in email.to:
+            if time.monotonic() > until:
+                missed[address] = f"Not tried by itself, as the others took too long. To everyone at once: {failed}"
+                continue
+            try:
+                used = mailer.send(conn, vault, replace(email, to=[address]))
+            except mailer.MailError as why:
+                missed[address] = str(why)
+        if used is None:
+            raise failed from None
+        return used, missed
 
 
 def warn_first(app, conn, vault, base_url: str, who: str, ip: str | None, change: str, leaving=()) -> None:
@@ -842,12 +1136,14 @@ def sample_message(base_url: str) -> alerts.Message:
 def _job(ctx) -> None:
     """Registered with the worker through ``worker.JOB_MODULES``."""
     try:
-        look(ctx.conn, ctx.now)
+        look(ctx.conn, ctx.now, ctx.cfg)
     except Exception as exc:
         log.exception("Looking for security alerts failed")
         if "locked" not in str(exc):  # the next pass is a minute away
             with transaction(ctx.conn):
-                state = _load(ctx.conn) or {}
+                state = _load(ctx.conn, ctx.cfg) or {}
                 _queue(state, _failed(state, ["pass"], ctx.now))
-                _save(ctx.conn, state)
+                _save(ctx.conn, state, ctx.cfg)
+    if _own(ctx.cfg):
+        _publish(ctx.conn, ctx.cfg)
     send_pending(ctx.app, ctx.conn, ctx.vault, ctx.cfg, ctx.now)

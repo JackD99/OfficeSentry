@@ -63,7 +63,7 @@ def _ca_data(snap: TenantSnapshot):
     "Identity",
     "Create a Conditional Access policy requiring MFA for all users and all cloud apps, or turn on "
     "Security Defaults if the tenant has no Entra ID P1. Keep exclusions to break-glass accounts.",
-    revised="2.9",
+    revised="2.10",
 )
 def mfa_enforced(snap: TenantSnapshot, now: datetime):
     defaults, policies = _ca_data(snap)

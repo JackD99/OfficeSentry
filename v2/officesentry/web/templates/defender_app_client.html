@@ -1,0 +1,74 @@
+{#- The Defender app for one client (web/defender_app.client): send the link, and check. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, ts, csrf, tenant_header with context %}
+{% block title %}Defender for Endpoint · {{ tenant.name }}{% endblock %}
+{% block content %}
+{{ tenant_header(tenant, 'defender_app', title='Defender for Endpoint') }}
+{% set confirmed = row and row.consented_at %}
+{% set sent = row and (row.sent_at or row.approved_at or confirmed) %}
+
+<div class="tiles">
+  <div class="tile"><div class="label">Approval</div>
+    <div class="value small-value"><span class="pill {{ state.tone }}">{{ state.label }}</span></div>
+    <div class="foot">{{ state.detail }}</div></div>
+  <div class="tile"><div class="label">Has a licence for it</div>
+    <div class="value small-value">{{ 'Not known yet' if licensed is none else ('Yes' if licensed else 'No') }}</div>
+    <div class="foot">{% if licensed is none %}Its licences haven't been read yet.{% elif licensed %}Defender for Business or Defender for Endpoint Plan 2.{% else %}No licence here includes it. It may still have Defender for Servers, bought through Azure.{% endif %}</div></div>
+  <div class="tile"><div class="label">Last read</div>
+    <div class="value small-value">{% if last_run and confirmed %}{{ ts(last_run.finished_at or last_run.created_at) }}{% else %}Not yet{% endif %}</div>
+    <div class="foot">{% if last_run and confirmed and last_run.status == 'failed' %}Failed: {{ last_run.error }}{% elif confirmed %}Read every night with the rest of {{ tenant.name|possessive }} data.{% else %}Every night, once it's approved.{% endif %}</div></div>
+</div>
+
+{% if licensed is false and not sent %}
+<div class="callout warn" role="status">{{ icon('alert') }}<div><strong>{{ tenant.name }} doesn't seem to have Defender for Endpoint.</strong> Microsoft refuses the approval in a tenant that has never had it, so only send the link if you know it does.</div></div>
+{% endif %}
+
+<ol class="setup-steps card send-steps">
+  <li class="{{ 'done' if sent else ('current' if not problem else '') }}">
+    <div class="step-title">Send the link</div>
+    <div class="step-body">
+      {% if problem %}
+      <p class="m0 muted">No link yet: {{ problem }}</p>
+      {% elif link %}
+      <p class="m0">Email the client this message. The link opens Microsoft's own approval page for {{ app }}. It never expires, and it's the same link every time.</p>
+      <label class="copy-label">Subject <input class="copy-text" value="{{ subject }}" readonly id="email-subject"></label>
+      <label class="copy-label">Message <textarea class="copy-text" rows="14" readonly id="email-body">{{ body }}</textarea></label>
+      <div class="form-actions wrap">
+        <button type="button" class="primary" data-copy="#email-body">Copy message</button>
+        <button type="button" data-copy-text="{{ link }}">Copy link only</button>
+        <a class="btn" href="mailto:{{ contact.contact_email if contact and contact.contact_email else '' }}?subject={{ subject|urlencode }}&amp;body={{ body|urlencode }}">{{ icon('mail') }} Open in your email app</a>
+      </div>
+      {% if state.key not in ('approved', 'confirming') %}
+      <form method="post" action="{{ url_for('defender_app.mark_sent', tenant_id=tenant.id) }}" class="sent-row">{{ csrf() }}
+        {% if row and row.sent_at %}<span class="small">{{ icon('check') }} Sent {{ ts(row.sent_at) }}{% if row.sent_by %} by {{ row.sent_by }}{% endif %}.</span>
+          <input type="hidden" name="sent" value="0"><button class="sm ghost">Mark as not sent</button>
+        {% else %}<input type="hidden" name="sent" value="1"><button class="sm">{{ icon('send') }} Mark as sent</button>{% endif %}
+      </form>
+      {% endif %}
+      {% endif %}
+    </div>
+  </li>
+  <li class="{{ 'done' if state.key == 'approved' else ('current' if sent else '') }}">
+    <div class="step-title">The client approves</div>
+    <div class="step-body">
+      {% if confirmed %}Confirmed {{ ts(row.consented_at) }}: Microsoft says {{ tenant.name }} has granted {{ granted|length }} of {{ permissions|length }} permissions.
+      {% else %}
+      A Global Administrator of {{ tenant.name }} opens the link and presses <em>Accept</em>. Office Sentry then signs in to confirm.
+      {% if row and row.approved_at %}<p class="small">They came back from Microsoft saying they approved, {{ ts(row.approved_at) }}.</p>{% endif %}
+      {% endif %}
+      {% if row and row.checked_at %}<p class="small">Last checked {{ ts(row.checked_at) }}{% if row.check_error %}: {{ row.check_error }}{% else %}.{% endif %}</p>{% endif %}
+      {% if row and tenant.enabled and not tenant.archived_at %}
+      <form method="post" action="{{ url_for('defender_app.check', tenant_id=tenant.id) }}" class="step-action">{{ csrf() }}<button class="sm">{{ icon('refresh') }} Check now</button></form>
+      {% endif %}
+    </div>
+  </li>
+</ol>
+
+<details class="card part">
+  <summary class="card-head"><h2>What it reads</h2></summary>
+  <ul>{% for name, why in permissions.items() %}<li><code>{{ name }}</code>: {{ why }}{% if confirmed and name not in granted %} <span class="pill warn">Not approved</span>{% endif %}</li>{% endfor %}</ul>
+  <p>It never reads:</p>
+  <ul>{% for line in never %}<li>{{ line }}</li>{% endfor %}</ul>
+  <p class="m0">To stop it, a Global Administrator of {{ tenant.name }} deletes <strong>{{ app }}</strong> under Enterprise applications in the Microsoft Entra admin centre. The other reports carry on.</p>
+</details>
+{% endblock %}

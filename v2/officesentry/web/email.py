@@ -8,11 +8,23 @@ from datetime import UTC, datetime, timedelta
 
 from flask import Blueprint, Response, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import alerts, clouds, delivery, issued, mailer, month_end, portal_alerts, share_links, store, tenant_groups
+from .. import (
+    alerts,
+    clouds,
+    delivery,
+    issued,
+    mailer,
+    month_end,
+    permissions,
+    portal_alerts,
+    share_links,
+    store,
+    tenant_groups,
+)
 from ..certs import cert_der, generate_certificate
 from ..db import audit, transaction, utcnow
 from ..mailer import Email, MailError
-from ..reports import designs, findings_report
+from ..reports import data_reports, designs, findings_report
 from ..reports.data_reports import grouped as report_groups
 from ..text import plural
 from .access import (
@@ -80,7 +92,9 @@ def _needs(key: str) -> set[str]:
     need security findings, and a design those and what each detail report it shows needs."""
     report = key.removeprefix("view:").removeprefix("data:")
     if report != key and report not in findings_report.TITLES:
-        return whole_report_capabilities(report)
+        # A report this version doesn't have (a newer one's file, after going back) could hold anything, so its files
+        # wait for someone who sees everything.
+        return whole_report_capabilities(report) if report in data_reports.REPORTS else set(permissions.KEYS)
     needs = {"reports.security"}
     if (design_id := designs.id_of(key)) is not None and (row := designs.get(g.db, design_id)) is not None:
         needs |= {cap for k in designs.detail_reports(row) for cap in whole_report_capabilities(k)}

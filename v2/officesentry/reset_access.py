@@ -12,6 +12,11 @@ from .db import audit, transaction, utcnow
 from .share_links import revoke_every
 from .sso import NO_PASSWORD, save, settings, shown
 from .text import plural
+from .totp import KEY_SETTING
+
+# What the activity log says of a restore that did this too, by which ``key_checklist`` knows it from one that brought
+# the copy's passwords and tokens back.
+WITH_RESTORE = "Every sign-in was reset"
 
 
 def end_sessions(conn, actor: str, keep: int | None = None) -> int:
@@ -66,6 +71,7 @@ def reset_every_sign_in(conn, actor: str, way_in: int | None = None) -> dict[str
         done["microsoft"] = int(shown(settings(conn)))
         save(conn, {"sso_enabled": "", "sso_clients": ""})
         remove_token(conn)  # for monitoring: it only opens the checks on System status
+        conn.execute("DELETE FROM settings WHERE key = ?", (KEY_SETTING,))  # a new one is made with the next codes
         audit(
             conn,
             actor,

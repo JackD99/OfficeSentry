@@ -46,6 +46,7 @@ import pytest
 import responses
 
 from officesentry import (
+    defender_app,
     delivery,
     issued,
     month_end,
@@ -59,6 +60,7 @@ from officesentry import (
     store,
     tenant_groups,
 )
+from officesentry.certs import generate_certificate
 from officesentry.db import utcnow
 from officesentry.projects import CATALOG
 from officesentry.reports import data_reports, designs, evidence_answers, export, views
@@ -85,6 +87,7 @@ TENANT_ARGS = {
     "action_id",
     "note_id",
     "link_id",
+    "sign_id",
     "task_id",
 }
 # URL arguments that don't: names (report keys, table slugs, a month, a file extension, a static file),
@@ -165,6 +168,9 @@ NOT_POSTED = NO_NETWORK | {
     "auth.login_code",
     "auth.new_password",
     "auth.setup",
+    "new_server.look",
+    "new_server.start",
+    "new_server.now",
     "auth.change_password",
     "auth.two_step_setup",
     "auth.two_step_off",
@@ -192,6 +198,7 @@ FORMS = {
     "email.save_tenant_alert": lambda ids: {"min_severity": "high", "contacts": str(ids["contact_id"])},
     "onboarding.contact": lambda ids: {"contact_name": "Bravo IT", "contact_email": "it@bravo.example"},
     "onboarding.mark_sent": lambda ids: {"sent": "1"},
+    "defender_app.mark_sent": lambda ids: {"sent": "1"},
     "audit_addon.mark_sent": lambda ids: {"sent": "1"},
     "audit_addon.switch_off": lambda ids: {"delete": "1"},
     "projects.set_status": lambda ids: {"status": next(iter(projects.STATUSES)), "note": "Agreed by phone"},
@@ -212,6 +219,7 @@ FORMS = {
     "reports.evidence_answer": lambda ids: {"answer": next(iter(evidence_answers.ANSWERS)), "note": "Checked"},
     "tenant_admin.delete": lambda ids: {"confirm_name": "Bravo Inc"},
     "tenant_admin.edit": lambda ids: {"name": "Bravo Inc", "tenant_ref": "bravo.onmicrosoft.com", "notes": "VIP"},
+    "own_app.known": lambda ids: {"note": "Theirs"},
     "tenant_admin.set_groups": lambda ids: {"groups": str(ids["Bravo group"])},
     "tenants.set_connection": lambda ids: {"connection_id": str(ids["connection_id"])},
 }
@@ -228,6 +236,7 @@ BUTTONS = {
     "client_portal.preview",
     "audit_addon.check",
     "audit_addon.switch_on",
+    "defender_app.check",
     "email.delete_alert",
     "email.delete_contact",
     "email.delete_schedule",
@@ -298,6 +307,11 @@ def _objects(db, tenant: int, word: str) -> dict:
         " VALUES (?, 'cyber-essentials', 'Cyber Essentials', ?, ?, '', 'x', ?, '2999-01-01T00:00:00Z')",
         (tenant, f"{word} auditor", secret_tokens.issue("link").digest, now),
     ).lastrowid
+    ids["sign_id"] = db.execute(
+        "INSERT INTO own_app_signs (tenant_id, client_id, kind, subject, detail, first_seen, last_seen)"
+        " VALUES (?, 'app', 'secret', 's-1', ?, ?, ?)",
+        (tenant, json.dumps({"place": "client", "name": f"{word} secret"}), now, now),
+    ).lastrowid
     return ids
 
 
@@ -343,6 +357,9 @@ def world(app, db, vault, connection_id):
     auditdata.addon_on(db, vault, [alpha, bravo], started_at=auditdata.iso(now - timedelta(hours=3)))
     auditdata.collect(db, alpha, auditdata.sample(now), now)
     auditdata.collect(db, bravo, _marked(auditdata.sample(now), B_MARK), now)
+    # The Defender app too, so each client's page for it is there to walk.
+    cert = generate_certificate("defender")
+    store.create_connection(db, vault, defender_app.NAME, cert, client_id="defender", kind=store.DEFENDER)
     share_links.switch(db, True, "test")
     ids = {**_objects(db, bravo, "Bravo"), "connection_id": connection_id}
     ids["alpha"] = _objects(db, alpha, "Alpha")  # A's own, for walking the pages someone granted A may open
@@ -639,7 +656,7 @@ def _a_urls(app, db, alpha: int, ids: dict) -> list[tuple[str, str]]:
 
 @pytest.mark.parametrize("role", ["analyst", "client", "client-by-microsoft", "manager"])
 def test_nothing_of_another_tenant_on_any_page_or_download(
-    full_client_portal, app, client, db, vault, world, role, _pdf_as_page
+    full_client_portal, no_download_limits, app, client, db, vault, world, role, _pdf_as_page
 ):
     """Every GET route, opened with A's IDs by someone granted A, plain and with ``?tenant=`` naming B: no page,
     download or file inside one carries anything of B's."""

@@ -35,6 +35,7 @@ from pathlib import Path
 
 from . import (
     __version__,
+    azure_blob,
     backup_copies,
     backups,
     cert_lifecycle,
@@ -456,6 +457,38 @@ def _strangers(cloud: dict) -> tuple[int, str, str] | None:
     )
 
 
+def _log_not_copied(cloud: dict) -> tuple[int, str, str] | None:
+    """The copy of the activity log in cloud storage (``cloud_log.py``), when it has stopped working."""
+    copied = cloud.get("log") or {}
+    fails = copied.get("fails") or 0
+    going = copied.get("on") or copied.get("ending") is not None
+    if not cloud.get("for") or not going or type(fails) is not int:
+        return None
+    if fails >= cloud_backups.FAILS_TOLD:
+        why = f"The last {fails} tries didn't work. {str(copied.get('error') or '').rstrip('.')}."
+    elif not (why := backup_copies.log_trouble(copied)):
+        return None
+    return (
+        2,
+        "The activity log isn't being copied to the cloud",
+        f"{why} New entries wait on this server, and it's tried again by itself. Look at Settings > Backups.",
+    )
+
+
+def _key_ends(conn, cloud: dict, now) -> tuple[int, str, str] | None:
+    """The key for the cloud storage, when it's one that says when it ends (Azure's) and that's soon."""
+    d = cloud_backups.destination(conn) if cloud.get("for") else None
+    end = azure_blob.ends(d["key_id"]) if d else None
+    if end is None or end - now > azure_blob.LATER:
+        return None
+    return (
+        1,
+        f"The key for the cloud storage {'ends' if end > now else 'ended'} on {end:%d %B %Y}".replace(" on 0", " on "),
+        "No copies go to the cloud after that. Make a new SAS token in the Azure portal, and enter it on Settings > "
+        "Backups, under Change.",
+    )
+
+
 def _cloud_copies(conn, cfg, cloud: dict, now) -> dict:
     """The copies in cloud storage as backup jobs."""
     since = parse_ts(cloud.get("since"))
@@ -499,7 +532,8 @@ def check_backup(conn, cfg, now) -> Check:
     if found and (found["copies"] or found.get("last") or found.get("lost")):
         jobs["local"], trouble = _worker_copies(found, now)
         jobs |= _cloud_copies(conn, cfg, found.get("cloud") or {}, now)
-        trouble = _strangers(found.get("cloud") or {}) or trouble
+        trouble = _strangers(found.get("cloud") or {}) or trouble or _log_not_copied(found.get("cloud") or {})
+        trouble = trouble or _key_ends(conn, found.get("cloud") or {}, now)
     elif trusts_files and "local" not in jobs and (newest := backups.newest_backup(cfg.data_dir / "backups")):
         # Backups made before the status file existed, into the default folder.
         made = datetime.fromtimestamp(newest.stat().st_mtime, UTC).strftime(ISO)

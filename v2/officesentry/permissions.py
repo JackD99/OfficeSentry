@@ -64,6 +64,13 @@ CAPABILITIES: tuple[Capability, ...] = (
         "see",
         True,
     ),
+    Capability(
+        "reports.calls",
+        "Phone calls",
+        "What calls to and from outside numbers cost and who made them, as totals for each person.",
+        "see",
+        True,
+    ),
     Capability("reports.people", "People", "The Users tab and each person's page.", "see", True),
     Capability("reports.changes", "What changed", "Month-over-month changes for a client.", "see", True),
     Capability(
@@ -194,7 +201,10 @@ def _caps(*keys: str) -> frozenset[str]:
     return frozenset(keys)
 
 
-SEE = tuple(c.key for c in CAPABILITIES if c.group == "see")
+# Who rang how much is personal, so no built-in role gets it for holding everything else in its group: the ones that
+# explain a bill are given it by name below, and an admin can tick it for anyone else.
+BY_NAME = ("reports.calls",)
+SEE = tuple(c.key for c in CAPABILITIES if c.group == "see" and c.key not in BY_NAME)
 WORK = tuple(c.key for c in CAPABILITIES if c.group == "work")
 RUN = tuple(c.key for c in CAPABILITIES if c.group == "run")
 RUN_KEYS: frozenset[str] = frozenset(RUN)
@@ -216,12 +226,13 @@ TEMPLATES: tuple[Template, ...] = (
         "Every client and every report; manages clients, approves month-end reports. Not users or settings.",
         STAFF,
         ALL_CLIENTS,
-        _caps(*SEE, *WORK, "clients.manage", "activity_log.read"),
+        _caps(*SEE, "reports.calls", *WORK, "clients.manage", "activity_log.read"),
     ),
     Template(
         "second_line",
         "Second line",
-        "Every report on their clients; refreshes data, accepts risks, sets up emails and reviews month-end.",
+        "Every report on their clients except phone calls; refreshes data, accepts risks, sets up emails and reviews "
+        "month-end.",
         STAFF,
         GRANTED,
         _caps(
@@ -260,6 +271,7 @@ TEMPLATES: tuple[Template, ...] = (
         _caps(
             "reports.security",
             "reports.tenant",
+            "reports.calls",
             "reports.changes",
             "emails.view",
             "projects.view",
@@ -274,7 +286,7 @@ TEMPLATES: tuple[Template, ...] = (
     Template(
         "auditor",
         "Auditor",
-        "Read-only: every report and download on their clients, nothing to change.",
+        "Read-only: every report on their clients except phone calls, and downloads. Nothing to change.",
         STAFF,
         GRANTED,
         _caps(*SEE),

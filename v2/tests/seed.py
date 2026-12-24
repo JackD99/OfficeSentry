@@ -3,7 +3,7 @@
 import json
 import re
 from unittest.mock import patch
-from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qs, unquote, urlencode, urlsplit, urlunsplit
 
 import requests
 import responses
@@ -12,6 +12,7 @@ from officesentry import store
 from officesentry.collectors import core
 from officesentry.exchange import EXCHANGE_ROOT, ExchangeClient
 from officesentry.graph import GRAPH_ROOT, GraphClient
+from officesentry.purview import PURVIEW_ROOT
 from officesentry.worker import execute_run
 from tests import adminactivitydata as ad
 from tests import agentdata as agd
@@ -28,9 +29,11 @@ from tests import intunedata as idata
 from tests import laptopdata as lap
 from tests import licencedata as ld
 from tests import phishingdata as phd
+from tests import phonedata as pnd
 from tests import securitydata as sec
 from tests import tenantsettingsdata as tsd
 from tests import trustdata as trust
+from tests import weaknessdata as wkd
 from tests.sharepoint_data import mock_sharepoint
 from tests.teamsdata import mock_teams
 from tests.test_collectors import SKUS, USERS
@@ -95,7 +98,7 @@ def exchange_callback(data):
 def mock_exchange(rsps, data=None):
     rsps.add_callback(
         responses.POST,
-        re.compile(re.escape(EXCHANGE_ROOT) + r"/adminapi/beta/[^/]+/InvokeCommand"),
+        re.compile(rf"({re.escape(EXCHANGE_ROOT)}|{re.escape(PURVIEW_ROOT)})" + r"/adminapi/beta/[^/]+/InvokeCommand"),
         callback=exchange_callback(gd.EXCHANGE if data is None else data),
         content_type="application/json",
     )
@@ -240,6 +243,9 @@ def mock_tenant(
     laptops_kw=None,
     deadlines_kw=None,
     phishing_kw=None,
+    weaknesses_kw=None,
+    phones_kw=None,
+    calls_kw=None,
     **phase4,
 ):
     paged(rsps, f"{V1}/organization", [gd.ORGANIZATION])
@@ -373,9 +379,12 @@ def mock_tenant(
     mock_agents(rsps, **(agents_kw or {}))
     mock_autopilot(rsps, **(autopilot_kw or {}))
     mock_cloud_pcs(rsps, **(cloud_pcs_kw or {}))
+    mock_phone_numbers(rsps, **(phones_kw or {}))
+    mock_phone_calls(rsps, **(calls_kw or {}))
     lap.mock_laptops(rsps, **(laptops_kw or {}))
     dld.mock_deadlines(rsps, **(deadlines_kw or {}))
     mock_phishing(rsps, **(phishing_kw or {}))
+    wkd.mock_weaknesses(rsps, **(weaknesses_kw or {}))
 
 
 def mock_security(rsps, *, alerts=None, incidents=None, health=None, issues=None, messages=None, status=None) -> None:
@@ -430,6 +439,46 @@ def mock_cloud_pcs(rsps, *, cloud_pcs=None, status=None, v1_status=None) -> None
             rsps.get(url, status=answer[0], json=answer[1])
         else:
             paged(rsps, url, items)
+
+
+def mock_phone_numbers(rsps, *, numbers=None, status=None, link=False) -> None:
+    """Teams phone numbers (``phonedata``), a page at a time by ``$skip`` as Microsoft documents them, or with a next
+    link (``link``). ``status`` is an (HTTP status, body) answer instead."""
+    numbers = pnd.NUMBERS if numbers is None else numbers
+    if status:
+        rsps.get(pnd.URL, status=status[0], json=status[1])
+    elif link:
+        paged(rsps, pnd.URL, numbers)
+    else:
+
+        def callback(request):
+            start = int(parse_qs(urlsplit(request.url).query).get("$skip", ["0"])[0])
+            return 200, {}, json.dumps({"value": numbers[start : start + PAGE]})
+
+        rsps.add_callback(responses.GET, pnd.URL, callback=callback, content_type="application/json")
+
+
+def mock_phone_calls(rsps, *, calls=None, direct=None, status=None, asked=None) -> None:
+    """The two call logs (``phonedata``): the calls that started in the days asked for, in pages. ``status`` is an
+    (HTTP status, body) answer instead; each request's address is added to ``asked``."""
+    logs = {
+        "getPstnCalls": pnd.calls() if calls is None else calls,
+        "getDirectRoutingCalls": pnd.direct_calls() if direct is None else direct,
+    }
+
+    def callback(request):
+        if asked is not None:
+            asked.append(request.url)
+        if status:
+            return status[0], {}, json.dumps(status[1])
+        log, first, last = pnd.ASKED.search(unquote(request.url)).groups()
+        # The last day is one of those wanted in the first log, and the day after them in the second.
+        rows = [c for c in logs[log] if first <= c["startDateTime"][:10] <= last]
+        if log == "getDirectRoutingCalls":
+            rows = [c for c in rows if c["startDateTime"][:10] < last]
+        return 200, {}, json.dumps(page_of(request.url, rows, _page(request)))
+
+    rsps.add_callback(responses.GET, pnd.CALLS_URL, callback=callback, content_type="application/json")
 
 
 def mock_phishing(rsps, *, simulations=None, repeat=None, training=None, status=None) -> None:
@@ -530,7 +579,9 @@ def mock_group_eligibility(rsps, by_group: dict[str, list[dict]], kind: str = "e
 
 def graph_factory(tenant, connection):
     """A Graph client that can also sign in to SharePoint, as one made from a certificate can."""
-    return GraphClient(lambda: "t", sleep=lambda s: None, resource_tokens=lambda host: lambda: "t")
+    return GraphClient(
+        lambda: "t", sleep=lambda s: None, tenant=tenant["tenant_ref"], resource_tokens=lambda host: lambda: "t"
+    )
 
 
 def exchange_factory(tenant, connection):
@@ -581,8 +632,14 @@ def seed_tenant(db, tenant_id, dns=None, precompute=False, mark: str | None = No
     same ``graphdata``."""
     session = _marking_session(mark) if mark else requests.Session()
 
-    def factory(tenant, connection):  # can also sign in to SharePoint, as a client made from a certificate can
-        return GraphClient(lambda: "t", session=session, sleep=lambda s: None, resource_tokens=lambda host: lambda: "t")
+    def factory(tenant, connection):  # can also sign in to SharePoint and Purview, as one made from a certificate can
+        return GraphClient(
+            lambda: "t",
+            session=session,
+            sleep=lambda s: None,
+            tenant=tenant["tenant_ref"],
+            resource_tokens=lambda host: lambda: "t",
+        )
 
     def exchange(tenant, connection):
         return ExchangeClient(tenant["tenant_ref"], lambda: "t", session=session, sleep=lambda s: None)

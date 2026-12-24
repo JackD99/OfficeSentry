@@ -53,7 +53,7 @@ the connection isn't private. `docker compose logs caddy` says why; the usual ca
   security group, an AWS security group) or the router in front of the server. Docker opens them on the
   server itself, past `ufw`.
 - **`OFFICESENTRY_DOMAIN` isn't the address people type.** It's the domain alone (`sentry.yourmsp.com`,
-  no `https://`). If `.env` has an `OFFICESENTRY_BASE_URL` line too, as installs from before 2.9.0 do, that's the same
+  no `https://`). If `.env` has an `OFFICESENTRY_BASE_URL` line too, as installs from before 2.10.0 do, that's the same
   with `https://` in front. Change it, then run `docker compose up -d`.
 
 Once the cause is fixed, `docker compose restart caddy` tries again at once.

@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import account_review, gate, own_schema, portal_alerts, recovery, reset_access, worker
+from .. import account_review, gate, key_checklist, own_app, own_schema, portal_alerts, recovery, reset_access, worker
 from ..db import DatabaseTooNew, audit
 from ..text import plural
 from . import public_demo, sessions
@@ -36,6 +36,8 @@ def index():
         ],
         tenants=visible_tenants(g.db, g.user),
         apps=recovery.apps(g.db),
+        replacing=key_checklist.current(g.db),
+        to_explain=len(own_app.open_signs(g.db)),
     )
 
 

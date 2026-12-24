@@ -63,6 +63,8 @@ PHONE_KEYS = {
     "pager",
     "devicetelephonenumber",
     "devicephonenumber",
+    "callernumber",
+    "calleenumber",
 }
 # Free text and device secrets that may say anything about anyone: replaced whatever they hold.
 REDACTED_KEYS = {
@@ -73,6 +75,8 @@ REDACTED_KEYS = {
     "deviceimei",
     "deviceimeinumber",
     "serialnumber",
+    "callid",  # a phone call's has the address of the server that carried it
+    "trunkfullyqualifieddomainname",  # the client's own phone system
 }
 # Fictional numbers (555-0100 to 555-0199 are reserved for fiction); the leak check accepts only these.
 FAKE_PHONE = "+1 555 01{:02d}"
@@ -334,6 +338,8 @@ class Scrubber:
             return "redacted"
         if key.lower() in REDACTED_KEYS and isinstance(value, str) and value:
             return "redacted"
+        if key.lower() == "correlationid" and isinstance(value, str) and "@" in value:
+            return "redacted"  # a phone call's can be its callId; everything else's is a GUID
         if key.lower() in ANCHOR_KEYS and isinstance(value, str) and value:
             return self.anchor(value)
         if key.lower() in PHONE_KEYS and isinstance(value, str | list):
