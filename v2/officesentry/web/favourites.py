@@ -11,7 +11,7 @@ from __future__ import annotations
 from flask import Blueprint, abort, flash, g, redirect, request, url_for
 
 from ..db import transaction, utcnow
-from ..reports import data_reports, library
+from ..reports import data_reports, library, registry
 from . import recent
 from .access import can, login_required, needs, safe_next
 from .reports import entry_capability, hidden_reports, report_capability
@@ -37,19 +37,18 @@ def keys() -> list[str]:
 
 
 def is_favourite(key: str) -> bool:
-    return key in keys()
+    """Whether a report is starred, or one its page shows is (starred when that was a page of its own)."""
+    return any(k in keys() for k in (key, *registry.parts_of(key)))
 
 
 def entries(tenant_id: int) -> list[library.Entry]:
     """The person's favourites that open on this client, as the report menus list them."""
-    starred = keys()
+    hide = hidden_reports(tenant_id)
+    starred = list(dict.fromkeys(registry.listed_as(k, hide) for k in keys()))
     if not starred:
         return []
     found = {
-        e.key: e
-        for area in library.catalogue(hidden_reports(tenant_id))
-        for e in area.entries
-        if e.kind == "data" and e.key in starred
+        e.key: e for area in library.catalogue(hide) for e in area.entries if e.kind == "data" and e.key in starred
     }
     return [found[k] for k in starred if k in found and can(entry_capability(found[k]), tenant_id)]
 
@@ -80,7 +79,10 @@ def toggle(key: str):
         flash(f"{title} is in your favourites, first under Change report on every client.", "success")
     else:
         with transaction(g.db):
-            g.db.execute("DELETE FROM report_favourites WHERE user_id = ? AND report_key = ?", (user_id, key))
+            g.db.executemany(
+                "DELETE FROM report_favourites WHERE user_id = ? AND report_key = ?",
+                [(user_id, k) for k in (key, *registry.parts_of(key))],
+            )
         flash(f"{title} is no longer in your favourites.", "success")
     return redirect(back)
 

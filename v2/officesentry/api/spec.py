@@ -24,7 +24,7 @@ ROUTES = {
     "/clients/{client_id}/reports": ("Available client reports", "limit cursor"),
     "/clients/{client_id}/reports/{key}": (
         "Read a detail report",
-        f"limit cursor table on default {VIEW}",
+        f"limit cursor table on default parts {VIEW}",
     ),
     "/clients/{client_id}/changes": ("Changes between collections", "limit cursor report from to days"),
     "/clients/{client_id}/evidence": ("Evidence schemes", "limit cursor"),

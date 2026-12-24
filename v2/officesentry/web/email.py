@@ -25,7 +25,7 @@ from .. import (
 from ..certs import cert_der, generate_certificate
 from ..db import audit, transaction, utcnow
 from ..mailer import Email, MailError
-from ..reports import data_reports, designs, findings_report
+from ..reports import data_reports, designs, findings_report, registry, views
 from ..reports.data_reports import grouped as report_groups
 from ..text import plural
 from ..times import ISO
@@ -408,6 +408,17 @@ def _view_value(v: delivery.ScheduledView, mine: dict) -> str:
     return f"s{v.saved_view_id}" if v.saved_view_id in mine else f"k{v.id}"
 
 
+def _sent(key: str, query: str) -> dict[str, str]:
+    """What an email of a view sends: ``query`` for its own report, and a ``note`` when it also shapes a table of
+    another on the same page. An email of it is of one report, so what a client gets never grows because a report
+    joined another one's page."""
+    whose = views.View.parse(query).split(lambda table: registry.owner_of(key, table))
+    others = [data_reports.REPORTS[k][0] for k in whose if k != key]
+    if not others:
+        return {"query": query, "note": ""}
+    return {"query": whose[key].query() if key in whose else "", "note": f"without {' and '.join(others)}"}
+
+
 def _view_options(schedule_id: int | None, across: bool, tenant_id: int | None) -> list[dict]:
     """The saved views the form offers, by report: the person's own, then copies the schedule already sends."""
     mine = _my_views(across, tenant_id)
@@ -416,8 +427,7 @@ def _view_options(schedule_id: int | None, across: bool, tenant_id: int | None) 
             "value": f"s{r['id']}",
             "name": r["name"],
             "report": delivery.view_report_title(r["report_key"]),
-            "query": r["query"],
-            "note": "",
+            **_sent(r["report_key"], r["query"]),
         }
         for r in mine.values()
     ]
@@ -474,7 +484,7 @@ def _render_form(tenant, values: dict, chosen: set[int], errors=()):
         s=values,
         chosen=chosen,
         catalog=_catalog(tenant_id),
-        report_groups=report_groups(hidden_reports(tenant_id)),
+        report_groups=report_groups(hidden_reports(tenant_id), parts=True),
         contacts=delivery.tenant_contacts(g.db, tenant["id"]) if tenant else [],
         adds_contacts=not tenant or not _plan_sends_more(tenant["id"]),
         team=delivery.team_contacts(g.db),

@@ -52,6 +52,7 @@ article { max-width: 920px; margin: 0 auto 56px; background: var(--surface); bor
 
 /* -- Headings and sections ---------------------------------------------------- */
 h2 { font-size: 1.2rem; letter-spacing: -.01em; font-weight: 700; margin: 36px 0 14px; padding-bottom: var(--space-2); border-bottom: 2px solid var(--brand-line); }
+h2.part-name { font-size: 1.45rem; } /* a report shown on another one's page, above its own figures and tables */
 h2 .count { color: var(--muted); font-weight: 500; font-size: .85em; margin-left: var(--space-1); }
 h3 { font-size: var(--fs-lg); font-weight: 600; margin: 0; }
 .section-intro { color: var(--muted); margin: -4px 0 14px; }
@@ -479,6 +480,7 @@ body.pdf .doc-compact table.kv tr.group td { padding-top: 1.2mm; padding-bottom:
 body.pdf .doc-compact .cta .contact { margin-top: 2mm; }
 body.pdf .doc-compact th, body.pdf .doc-compact td { padding-top: 0.9mm; padding-bottom: 0.9mm; }
 body.pdf h2 { font-size: 13pt; margin: 8mm 0 3.5mm; padding-bottom: 2mm; break-after: avoid; }
+body.pdf h2.part-name { font-size: 16pt; margin-top: 12mm; }
 body.pdf section:first-of-type > h2:first-child { margin-top: 0; }
 body.pdf .page-break { break-before: page; }
 body.pdf .page-break > h2:first-child { margin-top: 0; }

@@ -64,7 +64,7 @@ from ..api import spec, tokens
 from ..checks import RULES, SEVERITY_RANK
 from ..collectors import REGISTRY
 from ..collectors.base import core
-from ..reports import data_reports, defaults, findings_report, month_changes, rollups, schemes, views
+from ..reports import data_reports, defaults, findings_report, month_changes, registry, rollups, schemes, views
 from ..reports.identity_reports import Money
 from ..reports.monthly_review import checks_note, mostly_unchecked, open_counts, rollup_row
 from ..reports.registry import DECLARED
@@ -766,6 +766,7 @@ def _catalogue(tenant_id: int | None) -> list[dict]:
                     "title": title,
                     "description": description,
                     "area": {"key": group.key, "title": group.title},
+                    "parts": _parts(key, tenant_id),
                 }
             )
     return out
@@ -785,6 +786,21 @@ def client_reports(tenant_id: int):
     t = tenant_or_404(tenant_id)
     items = [{**r, "url": url_for("api.report", tenant_id=t["id"], key=r["key"])} for r in _catalogue(t["id"])]
     return _page(items, client=_client(t))
+
+
+def _parts(key: str, tenant_id: int | None = None) -> list[dict]:
+    """The reports this one's page shows too. A script that reads one doesn't start passing on the others by itself: it
+    asks for each by its own key, or for them all with ``parts=all``."""
+    hide = hidden_reports(tenant_id)
+    return [
+        {"key": k, "title": registry.DECLARED[k].heading}
+        for k in registry.parts_of(key)
+        if k not in hide and can(report_capability(k), tenant_id)
+    ]
+
+
+def _keys(items: list[dict]) -> list[str]:
+    return [i["key"] for i in items]
 
 
 def _figures(report) -> list[dict]:
@@ -848,6 +864,20 @@ def _check_view(report) -> None:
                 fail(400, "bad_view", f"{name} names a column that table doesn't have. It has {has}.")
 
 
+def _part(report) -> dict:
+    """A report that's in another one's answer (``data_reports.build_joined``): what isn't in its tables, which are
+    with the others and say whose they are."""
+    return {
+        "key": report.key,
+        "title": report.heading,
+        "unavailable": report.unavailable,
+        "notice": report.notice or None,
+        "notes": report.notes,
+        "footnote": report.footnote or None,
+        "figures": _figures(report),
+    }
+
+
 def _report(report, view: views.View, extra: dict | None = None, notes: tuple[str, ...] = ()) -> Response:
     """A built report with ``view`` applied, as JSON: its figures and tables, and ``notes`` before its own.
     ``?table=<key or number>`` pages through one table (``next`` links carry it); without it every table shows its
@@ -871,7 +901,10 @@ def _report(report, view: views.View, extra: dict | None = None, notes: tuple[st
             continue
         start = offset() if raw is not None else 0
         absent = [c for c in whole.absent if (key, views.slug(c)) not in view.hidden]
-        tables.append(_table(section, key, number, limit, start, absent))
+        table = _table(section, key, number, limit, start, absent)
+        if "parts" in (extra or {}):  # a report that can hold others: whose table it is
+            table["part"] = section.part or None
+        tables.append(table)
     return _json(
         {
             "data": {
@@ -898,19 +931,25 @@ def _report(report, view: views.View, extra: dict | None = None, notes: tuple[st
 def report(tenant_id: int, key: str):
     """A detail report for one client, with the view the page would show: the query's own (the page's ``f=``,
     ``sort=``, ``hide=`` ... parts), else the team default unless ``default=off``. ``on=<yyyy-mm-dd>`` shows the
-    report as it was that day."""
+    report as it was that day, and ``parts=all`` adds the reports shown on its page."""
     t = tenant_or_404(tenant_id)
     if not exists(key, t["id"]):
         fail(404, *ERRORS[404])
     require(*by_report(key), tenant_id=t["id"])
     day = as_of.day(g.db, t["id"], _date("on"))
-    built = data_reports.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
+    asked = _args().get("parts")
+    if asked not in (None, "all"):
+        fail(400, "bad_parts", "parts is all, to have a report's parts in its answer.")
+    build = data_reports.build_joined if asked else data_reports.build
+    built = build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
     _check_view(built)
-    chosen = defaults.chosen(g.db, key, _args())
+    chosen = defaults.chosen(g.db, key, _args(), [p.key for p in built.joined])
     return _report(
         built,
         chosen.view,
         {
+            "parts": [_part(p) for p in built.joined]
+            or [p | {"url": url_for("api.report", tenant_id=t["id"], key=p["key"])} for p in _parts(key, t["id"])],
             "client": _client(t),
             "on": day.on.isoformat() if day.on else None,
             "team_default": chosen.applied,
@@ -956,7 +995,7 @@ def changes(tenant_id: int):
     t = tenant_or_404(tenant_id)
     limit = _limit()
     only = _args().get("report")
-    if only is not None and only not in {r["key"] for r in _catalogue(t["id"])}:
+    if only is not None and only not in {k for r in _catalogue(t["id"]) for k in (r["key"], *_keys(r["parts"]))}:
         fail(400, "unknown_report", "There's no report with that key here. This client's reports list them.")
     if only is None and _args().get("cursor"):
         fail(400, "bad_cursor", "A cursor pages through one report's changes: send the report it came with.")
@@ -1128,9 +1167,14 @@ def across_index():
     detail report they open somewhere."""
     hide = hidden_reports()
     items = [
-        {"key": k, "title": title, "url": url_for("api.across_rollup", key=k)}
+        {
+            "key": k,
+            "title": title,
+            "url": url_for("api.across_rollup", key=k),
+            "parts": _parts(k),
+        }
         for k, title in rollups.available()
-        if k not in hide and can(across._rollup_capability(k))
+        if k not in hide and can(across._rollup_capability(k)) and registry.listed_as(k, hide) == k
     ]
     return _page(items)
 

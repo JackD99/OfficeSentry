@@ -278,7 +278,15 @@ details.lib-area { scroll-margin-top: 4.5rem; }
 @media (max-width: 640px) { .view-acts :is(.btn, button) { min-height: 44px; } }
 
 /* -- Long reports (data_report.html): the first rows soon, and what's over folded to its heading ------------------- */
-.report-main > .report-notes:not(.verdict-callout) > div { max-width: none; }
+:is(.report-main, .report-part) > .report-notes:not(.verdict-callout) > div { max-width: none; }
+/* A report shown on another one's page: a rule and its name in larger type, so its figures read as its own. */
+.report-part { margin-top: var(--space-8); padding-top: var(--space-5); border-top: 1px solid var(--border-strong); }
+.part-head { margin-bottom: var(--space-4); }
+.part-head h2 { margin: 0 0 var(--space-1); font-size: var(--fs-xl); }
+.part-head p { max-width: 70ch; }
+/* In a list of reports to choose from: one that's on the page of the report above it, and is chosen by itself. */
+label.choice.of-page { margin-left: var(--space-6); }
+.across-bar > nav.across-parts { margin-right: auto; }
 .price-note { margin: calc(-1 * var(--space-1)) 0 var(--space-4); }
 .folded { margin-bottom: var(--space-4); border-top: 1px solid var(--border); }
 .folded > summary { display: flex; align-items: center; gap: var(--space-2); min-height: 48px; list-style: none; cursor: pointer; }

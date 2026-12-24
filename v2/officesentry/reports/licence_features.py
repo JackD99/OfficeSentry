@@ -89,9 +89,10 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         for flag in capabilities.held_by(user.get("skuIds"), by_sku):
             people[flag] += 1
 
-    # A report that's off for this client (an add-on's, say) isn't one its licences allow or stop.
+    # A report that's off for this client (an add-on's, say) isn't one its licences allow or stop, and one shown on
+    # another's page isn't counted twice.
     off = hidden(snap.conn, snap.tenant)
-    report_titles = {k: d.title for k, d in DECLARED.items() if k not in off}
+    report_titles = {k: d.title for k, d in DECLARED.items() if k not in off and not d.part_of}
     check_titles = {r.key: r.title for r in RULES}
     features = _features(caps, provided, people, users is not None, report_titles, check_titles)
     asked = _asked_and_missing(snap)

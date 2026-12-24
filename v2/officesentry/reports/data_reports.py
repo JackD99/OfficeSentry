@@ -33,7 +33,17 @@ from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from . import workbook
-from .registry import DECLARED, GROUPS, REPORTS, ReportGroup, grouped, hidden, report  # noqa: F401  (read from here)
+from .registry import (  # noqa: F401  (read from here)
+    DECLARED,
+    GROUPS,
+    REPORTS,
+    ReportGroup,
+    grouped,
+    hidden,
+    parts_of,
+    report,
+    with_parts,
+)
 from .tables import Table
 
 
@@ -103,6 +113,7 @@ class Section:
     # Columns left out because this client has nothing for them. The page and downloads do without; the API sends
     # them empty, so a tool finds the same columns for every client.
     absent: tuple[str, ...] = ()
+    part: str = ""  # on a joined report (``build_joined``): the key of the part it came from, "" for the report's own
 
     def add(self, row: list, flag: str | None = None, key=None) -> None:
         self.rows.append([_cell(v) for v in row])
@@ -436,6 +447,14 @@ class DataReport:
     parts: dict[str, str] = field(default_factory=dict)
     # The reports this one draws on that the person reading it can open (``build``); empty for most reports.
     usable: frozenset[str] = frozenset()
+    # The reports shown on this one's page after its own tables (``build_joined``), for their headings, figures and
+    # notes. Their tables are at the end of ``sections`` too, so a view, a download or a link treats them as any other.
+    joined: list[DataReport] = field(default_factory=list)
+
+    @property
+    def heading(self) -> str:
+        """What this report is called on the page of the one it's part of."""
+        return DECLARED[self.key].heading
 
     @property
     def logs_events(self) -> bool:
@@ -2363,6 +2382,40 @@ def build(
     return report
 
 
+def build_joined(
+    conn,
+    tenant,
+    key: str,
+    now: datetime | None = None,
+    as_of: datetime | None = None,
+    snap: TenantSnapshot | None = None,
+    *,
+    opens: Opens,
+    links: bool = True,
+) -> DataReport:
+    """The report as its page shows it: with its parts (``registry``'s ``part_of``) that ``opens`` allows, each asked
+    about by its own key. ``build`` never adds them, so an email, a report design or a comparison that names the
+    report gets what it always got."""
+    now = as_of or now or datetime.now(UTC)
+    allowed = [k for k in parts_of(key) if opens(k)]
+    snap = snap or TenantSnapshot(conn, tenant, as_of=as_of)
+    report = build(conn, tenant, key, now, as_of, snap, opens, links)
+    if not allowed:
+        return report
+    parts = [build(conn, tenant, k, now, as_of, snap, opens, links) for k in allowed]
+    for part in parts:
+        for section in part.sections:
+            section.part = part.key
+    out = replace(report, joined=parts, description=with_parts(report.description, allowed))
+    out.sources = list(dict.fromkeys(s for r in (report, *parts) for s in r.sources))
+    if report.unavailable and any(not p.unavailable for p in parts):
+        # What one of its parts can show still shows, under why the rest can't.
+        out.notice, out.unavailable = " ".join(filter(None, (report.unavailable, report.notice))), None
+    if not out.unavailable:
+        out.sections = [s for r in (report, *parts) if not r.unavailable for s in r.sections]
+    return out
+
+
 PRIVATE_NOTE = "Left out of emailed copies: {}. Open the report in Office Sentry to see {}."
 
 
@@ -2372,13 +2425,16 @@ def to_send(report: DataReport) -> DataReport:
     if not private:
         return report
     note = PRIVATE_NOTE.format(", ".join(private), "it" if len(private) == 1 else "them")
-    return replace(
-        report,
-        sections=[s for s in report.sections if not s.private],
-        tiles=[t for t in report.tiles if t.rows is None or t.rows.table not in private],
-        highlights=[h for h in report.highlights if h.rows is None or h.rows.table not in private],
-        notes=[*report.notes, note],
-    )
+
+    def without(r: DataReport) -> DataReport:
+        return replace(
+            r,
+            sections=[s for s in r.sections if not s.private],
+            tiles=[t for t in r.tiles if t.rows is None or t.rows.table not in private],
+            highlights=[h for h in r.highlights if h.rows is None or h.rows.table not in private],
+        )
+
+    return replace(without(report), notes=[*report.notes, note], joined=[without(p) for p in report.joined])
 
 
 NOT_CHECKED = "Not checked"  # a figure whose data was never collected
@@ -2515,8 +2571,12 @@ def xlsx_cover(report: DataReport, brand=None) -> workbook.Cover:
     clients = report.tenant["clients"] if "clients" in report.tenant.keys() else 0
     facts = [("Clients", clients, "")] if clients else []
     facts += [(t.label, t.value, t.foot) for t in report.tiles + report.highlights]
+    facts += [(f"{p.heading}: {t.label}", t.value, t.foot) for p in report.joined for t in p.tiles + p.highlights]
     notes = [("Note", report.notice)] if report.notice else []
     notes += [("Not checked", note) for note in report.notes]
+    for p in report.joined:
+        said = [p.unavailable] if p.unavailable else [p.notice, *p.notes]
+        notes += [(p.heading, note) for note in said if note]
     notes += [("Filtered view", line) for line in report.filtered]
     if report.unavailable:
         notes.append(("Not available", report.unavailable))

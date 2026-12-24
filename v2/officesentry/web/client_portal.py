@@ -121,7 +121,7 @@ def _editor(tenant=None, group=None):
         differing=[] if tid or gid else _differing(),
         differing_groups=[] if tid or gid else portal.group_choices(g.db),
         pages=portal.PAGES,
-        areas=library.catalogue(),
+        areas=library.catalogue(parts=True),
         schemes=schemes.grouped(),
         by_name={key: data_reports.DECLARED[key].title for key in sorted(portal.BY_NAME)},
         limit=portal.MESSAGE_MAX,

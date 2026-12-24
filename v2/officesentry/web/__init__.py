@@ -403,7 +403,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         return resp
 
     from .. import cert_lifecycle, clouds
-    from ..reports import library, views
+    from ..reports import library, registry, views
 
     def _licence_gap(tenant, report: str):
         try:
@@ -422,6 +422,9 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         report_catalogue=lambda tenant_id=None: library.catalogue(
             reports.hidden_reports(tenant_id) if g.get("db") is not None else frozenset()
         ),
+        # A report with those shown on its page, as [(key, name)], for All clients, where each has a page of its own.
+        report_family=reports.family,
+        main_report=registry.main_of,
         can=access.can,
         # Whether a link opens for the signed-in person: templates draw it only then (access.can_open).
         can_open=access.can_open,

@@ -25,6 +25,7 @@ from officesentry.reports import library, views
 from officesentry.reports.auto_replies import ENDED, ON, SCHEDULED_ON, UPCOMING, state
 from officesentry.reports.data_reports import GROUPS, REPORTS, build
 from officesentry.reports.mobile_devices import platform
+from officesentry.reports.registry import DECLARED, main_of
 from officesentry.worker import execute_run
 from tests import exchangedata as xd
 from tests import graphdata as gd
@@ -612,7 +613,7 @@ def test_registered_grouped_and_searchable():
     email = dict((k, keys) for k, _, keys in GROUPS)["email"]
     for key in KEYS:
         assert key in REPORTS and key in email and key in library.KEYWORDS
-        assert any(key in use.reports for use in library.USES)
+        assert any(main_of(key) in use.reports for use in library.USES)
 
 
 @pytest.mark.parametrize("key", KEYS)
@@ -620,9 +621,9 @@ def test_page_and_downloads(client, db, tenant, key):
     make_user(db, "admin")
     login(client, "admin")
     base = f"/tenants/{tenant['id']}/data/{key}"
-    page = client.get(base)
+    page = client.get(base, follow_redirects=True)
     assert page.status_code == 200
-    assert REPORTS[key][0] in page.get_data(as_text=True)
+    assert (DECLARED[key].heading or REPORTS[key][0]) in page.get_data(as_text=True)
     assert load_workbook(BytesIO(client.get(base + ".xlsx").data)).sheetnames
     csv = client.get(base + ".csv")
     assert csv.status_code == 200 and csv.data

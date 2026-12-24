@@ -21,7 +21,7 @@ from officesentry import activity_alerts, alerts, grades, store, tenant_groups, 
 from officesentry.api import spec, tokens
 from officesentry.checks import SEVERITY_RANK
 from officesentry.mcp import tools
-from officesentry.reports import data_reports, rollups, schemes
+from officesentry.reports import data_reports, registry, rollups, schemes
 from officesentry.times import ISO
 from officesentry.web import api
 from tests.conftest import make_user
@@ -30,6 +30,7 @@ from tests.test_alerts import HOOK, add_run, configure, public_dns  # noqa: F401
 from tests.test_api import BASE, issue
 from tests.test_collectors import USERS
 from tests.test_identity_reports import price
+from tests.test_risky_users import P2_SKUS
 
 PROMISE = spec.PROMISE
 ANSWERS = PROMISE["answers"]
@@ -190,8 +191,10 @@ def asked(client, db, two_tenants, connection_id, monkeypatch):
     return ask
 
 
-def test_every_answer(asked):
+def test_every_answer(asked, db, connection_id):
     a, b = f"/clients/{asked.alpha}", f"/clients/{asked.bravo}"
+    first_day = store.create_tenant(db, "Delta LLP", "delta.onmicrosoft.com", connection_id)
+    seed_tenant(db, first_day, skus=P2_SKUS)  # one collection, and Entra ID P2
 
     def day(ago: int) -> str:
         return (datetime.now(UTC) - timedelta(days=ago)).strftime("%Y-%m-%d")
@@ -211,6 +214,8 @@ def test_every_answer(asked):
             f"{a}/reports/mfa?on={day(30)}",
             f"{a}/reports/licence-changes?on={day(60)}",
             f"{b}/reports/mfa",
+            *(f"/clients/{first_day}/reports/{key}?parts=all" for key in ("mailbox-size", "risky-users")),
+            f"{b}/reports/risky-users?parts=all",
         ],
         "/clients/{client_id}/changes": [
             f"{x}/changes{q}" for x in (a, b) for q in ("", "?days=90", "?limit=1", f"?from={day(9)}&to={day(2)}")
@@ -328,6 +333,7 @@ def test_errors(asked, client, db, monkeypatch):
         "bad_status": f"{a}/findings?status=x",
         "bad_severity": f"{a}/findings?severity=x",
         "bad_days": f"{a}/changes?days=5",
+        "bad_parts": f"{a}/reports/mfa?parts=some",
         "unknown_group": "/clients?group=99",
         "unknown_parameter": "/clients?severty=high",
         "unknown_report": f"{a}/changes?report=x",
@@ -376,6 +382,9 @@ def test_words_with_a_meaning(asked):
 
 def test_reports_and_schemes_keep_their_keys():
     assert set(PROMISE["reports"]) <= set(data_reports.REPORTS)
+    # A report that's on another one's page answers under its own name too, which 3.0 doesn't promise.
+    assert set(PROMISE["reports_joined"]) == {k for k, d in registry.DECLARED.items() if d.part_of}
+    assert not set(PROMISE["reports_joined"]) & set(PROMISE["reports"])
     assert set(PROMISE["comparisons"]) <= {key for key, _ in rollups.available()}
     assert set(PROMISE["schemes"]) <= set(schemes.SCHEMES)
 

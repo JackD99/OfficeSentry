@@ -91,7 +91,8 @@
       <summary>{{ section.title if name == 'reports' else section[0] }} <span class="muted" data-count>{{ shown.n }} of {{ entries|length }} shown</span></summary>
       <div class="portal-entries">
       {% for entry in entries %}{% set alone = entry.key in by_name %}{% set on, usual = (not alone if selected is none else entry.key in selected), (not alone if usual_set is none else entry.key in usual_set) %}
-      <label class="choice"><input type="checkbox" name="{{ name }}" value="{{ entry.key }}"{% if on %} checked{% endif %} data-usual="{{ usual|int }}"{% if alone %} data-by-name{% endif %}><span>{{ entry.title }}{% if alone %}<span class="hint">Lists ways in, so it's shown only when it's selected here by name.</span>{% endif %}{% if entry.key in not_there %}<span class="hint">Not there for this client until {{ not_there[entry.key] }} is on.</span>{% endif %}{{ mark(on, usual) }}</span></label>
+      {% set part = name == 'reports' and entry.part %}
+      <label class="choice"><input type="checkbox" name="{{ name }}" value="{{ entry.key }}"{% if on %} checked{% endif %} data-usual="{{ usual|int }}"{% if alone %} data-by-name{% endif %}><span>{{ entry.title }}{% if part %}<span class="hint">On one page with {{ part }}, when both are selected.</span>{% endif %}{% if alone %}<span class="hint">Lists ways in, so it's shown only when it's selected here by name.</span>{% endif %}{% if entry.key in not_there %}<span class="hint">Not there for this client until {{ not_there[entry.key] }} is on.</span>{% endif %}{{ mark(on, usual) }}</span></label>
       {% endfor %}
       </div>
     </details>

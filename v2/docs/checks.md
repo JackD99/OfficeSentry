@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-78 checks, 60 data sources (collectors) and 84 detail reports.
+78 checks, 60 data sources (collectors) and 79 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -245,11 +245,9 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `auth-methods` | Passwords and sign-in methods | How people sign in and how strong that is: methods by strength, admins without phishing-resistant MFA, the methods policy, and password age and expiry. | `admin_roles`, `auth_methods_policy`, `conditional_access`, `directory_sync`, `mfa_registration`, `users` |
 | `auto-replies` | Automatic replies | Mailboxes answering mail with an out-of-office reply, who outside hears it, and replies that have been on so long they look forgotten. | `auto_replies`, `users` |
 | `autopilot` | Autopilot and enrolment | Computers registered with Windows Autopilot and which were never set up, who may enrol a device in Intune, the personal devices enrolled now, and when Intune's Apple certificates and tokens run out. | `apple_tokens`, `autopilot`, `devices` |
-| `ca-history` | Conditional Access change history | Policy additions, edits and removals between consecutive collections over the last 90 days. | `conditional_access` |
 | `ca-in-practice` | Conditional Access in practice | What each policy did at last month's sign-ins, and who a report-only policy would stop if it were switched on. | `conditional_access`, `mfa_registration`, `sign_ins` |
-| `ca-sessions` | Conditional Access session controls | How often people must sign in and what happens to their sessions in each policy. | `conditional_access` |
 | `cloud-pcs` | Windows 365 Cloud PCs | Who has a Cloud PC, its plan, state and when it was last used, and the ones nobody uses with what they cost. | `cloud_pcs`, `tenant_profile`, `users` |
-| `conditional-access` | Conditional Access coverage | Every policy in plain words, and which accounts each one actually covers. | `admin_roles`, `conditional_access`, `devices`, `users` |
+| `conditional-access` | Conditional Access coverage | Every policy in plain words, and which accounts each one actually covers. Also here: session controls and change history. | `admin_roles`, `conditional_access`, `devices`, `users` |
 | `copilot` | Microsoft 365 Copilot | Who uses the Copilot licences you pay for and in which apps, which licences go unused and what they cost, and who could use Copilot next. | `m365_usage`, `tenant_profile`, `users` |
 | `copilot-ready` | Ready for Copilot | If you switch Copilot on, what people could suddenly find: sites and files open to everyone, sites nobody looks after, and what keeps sensitive files out of its answers. | `data_protection`, `groups`, `m365_usage`, `shared_files`, `sharepoint_usage`, `site_access`, `tenant_profile`, `users` |
 | `data-protection` | Data protection | Whether anything stops sensitive data from leaving by email, files, Teams or computers, who can use which sensitivity label, and how long things are kept. | `data_protection`, `security_alerts`, `tenant_profile` |
@@ -283,10 +281,8 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `mailbox-auditing` | Mailbox auditing | Compare the organisation default with the auditing flag returned for each mailbox. | `mailboxes` |
 | `mailbox-holds` | Mailbox holds and archiving | Which mailboxes are on litigation hold or have an archive, leavers' mailboxes that aren't held, and large mailboxes that need an archive. | `mailbox_usage`, `mailboxes`, `users` |
 | `mailbox-permissions` | Mailbox permissions | Who can open, send as or send on behalf of each mailbox, by person and by mailbox. | `mailboxes`, `users` |
-| `mailbox-size` | Mailbox size | Every mailbox's size against its quota, largest share of quota first. | `mailbox_usage` |
-| `mailbox-trend` | Mailbox size trend | How each mailbox has grown over the last one and three months, which will fill up and when, and the tenant's total mailbox size month by month. | `mailbox_usage` |
+| `mailbox-size` | Mailbox size | Every mailbox's size against its quota, largest share of quota first. Also here: growth and forecast. | `mailbox_usage` |
 | `mailboxes` | Mail forwarding | Every mailbox that sends mail on automatically, and the settings that allow it. | `inbox_rules`, `mailboxes` |
-| `message-revisions` | Message centre revision history | Changes to Microsoft 365 post titles, deadlines and other metadata over the last 90 days. | `service_health` |
 | `mfa` | MFA coverage | Who has set up MFA, who is required to use it, and where the two don't match. | `admin_roles`, `conditional_access`, `mfa_registration`, `per_user_mfa`, `users` |
 | `microsoft-deadlines` | Microsoft deadlines | What Microsoft is switching off and when, with the people, apps, groups and computers at this client that each date affects, what stops, and what to do first. | `admin_roles`, `admin_units`, `app_consents`, `conditional_access`, `devices`, `directory_sync`, `group_nesting`, `legacy_signins`, `mailboxes`, `mfa_registration`, `tenant_profile`, `users` |
 | `mobile-devices` | Mobile devices | Phones and tablets that sync mail, with which app, when each last synced, and leavers' devices that are still connected. | `mailboxes`, `mobile_devices`, `users` |
@@ -299,12 +295,11 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `phone-numbers` | Teams phone numbers | Every phone number, what it's used for, the ones nobody uses, and Calling Plan licences with no number. | `phone_numbers`, `tenant_profile`, `users` |
 | `pim-activations` | PIM role activations | Who activated an admin role through Privileged Identity Management, which role and when. | `admin_activity` |
 | `quarantine` | Quarantine and threats | Mail Microsoft quarantined by kind, the people most targeted with phishing and malware, messages waiting for someone to release them, and threats that were released. | `quarantine` |
-| `risk-detections` | Risk detections | Why Entra ID Protection flagged each risky sign-in or account, such as a leaked password, password spraying or an unfamiliar place (needs Entra ID P2). | `risk_detections` |
-| `risky-users` | Risky users | Accounts Entra ID Protection rates at risk or confirmed compromised, and the risk resolved recently (needs Entra ID P2). | `risky_users`, `tenant_profile` |
+| `risky-users` | Risky users | Accounts Entra ID Protection rates at risk or confirmed compromised, and the risk resolved recently (needs Entra ID P2). Also here: risk detections. | `risk_detections`, `risky_users`, `tenant_profile` |
 | `routes-to-admin` | Routes to admin | Who could end up with admin rights they don't hold all the time, by which route, and how to close it. | `admin_apps`, `admin_roles`, `admin_units`, `app_consents`, `group_nesting`, `groups`, `users` |
 | `secure-score` | Secure Score trend | Secure Score over time, which controls changed, and where the points are. | `secure_score` |
 | `security-alerts` | Security alerts | What Microsoft Defender has flagged: open incidents and alerts, how severe, who is dealing with each, the accounts and devices they name, and what was resolved recently. | `security_alerts` |
-| `service-health` | Service health | Whether Microsoft 365 is working for this client: Microsoft's open outages and advisories, those resolved recently, and the message centre's upcoming changes, those needing action by a date first. | `service_health` |
+| `service-health` | Service health | Whether Microsoft 365 is working for this client: Microsoft's open outages and advisories, those resolved recently, and the message centre's upcoming changes, those needing action by a date first. Also here: message centre revisions. | `service_health` |
 | `shared-files` | Shared files | Every file and folder shared with anyone, people outside, or the whole organisation. | `shared_files`, `sharepoint_usage` |
 | `shared-mailboxes` | Shared mailboxes | Shared, room and equipment mailboxes that can be signed in to, and who uses them. | `mailbox_usage`, `mailboxes`, `tenant_profile`, `users` |
 | `sharepoint` | SharePoint sites | Storage and growth, inactive sites, and which sites are shared outside. | `sharepoint_usage` |

@@ -24,6 +24,10 @@ These settings only decide what's shown. They never give anyone a role or access
 | Emailed reports | Which reports are emailed to them, and when | No |
 
 **Reports.** Pick detail reports and evidence schemes one by one, or choose **All**, which includes reports added later.
+
+<!-- since 2.14.0 -->
+Some reports have a part you choose by itself: *Risk detections* is part of *Risky users*, for example, and says so under its name. Tick both and the client sees them on one page. Tick one and that's all they see, on the page and in its downloads. A choice you made before the reports were joined shows them exactly what it did.
+<!-- /since -->
 <!-- since 2.13.0 -->
 **All** leaves out *Routes to admin*, which lists ways to become an admin: a client sees that only when you choose **Only
 those selected** and tick it. Until you do, the check behind it, *Nobody can give themselves admin rights*, is left out of

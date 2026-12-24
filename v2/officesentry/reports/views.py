@@ -201,6 +201,13 @@ class View:
             self.filters or self.ages or self.hidden or self.sorts or self.shown or self.excluded or self.tops
         ) or bool(self.omitted or self.orders)
 
+    def split(self, owner) -> dict[str, View]:
+        """The view cut by whose tables it shapes: ``owner(<table's slug>)`` names whose each is."""
+        found: dict[str, list] = {}
+        for name, value in self.params():
+            found.setdefault(owner(re.split("[/:]", value, maxsplit=1)[0]), []).append((name, value))
+        return {key: View.parse(params) for key, params in found.items()}
+
     def tables(self) -> set[str]:
         keys = [*self.filters, *self.ages, *self.hidden, *self.shown, *self.excluded]
         return {t for t, _ in keys} | set(self.sorts) | set(self.tops) | set(self.omitted) | set(self.orders)
@@ -675,6 +682,7 @@ def apply(report: DataReport, view: View) -> DataReport:
                 review=section.review,
                 chart=section.chart,
                 figure=chart(section, table, rows),
+                part=section.part,
             )
         )
     out.filtered = describe(report, view)
@@ -1284,8 +1292,9 @@ def rows_link(report: DataReport, rows: Rows | None, path: str = "") -> str:
     return link(path, view, where) if where else ""
 
 
-def headline_links(report: DataReport, path: str = "") -> dict[str, list[str]]:
-    """Where each tile and highlight leads. A figure named like a table leads to that table."""
+def headline_links(report: DataReport, path: str = "") -> dict[str, list[str] | dict]:
+    """Where each tile and highlight leads. A figure named like a table leads to that table. Those of each part of a
+    joined report (``DataReport.joined``) are under the part's key."""
     titles = {s.title for s in report.sections}
 
     def target(item) -> str:
@@ -1294,7 +1303,10 @@ def headline_links(report: DataReport, path: str = "") -> dict[str, list[str]]:
             rows = Rows(item.label)
         return rows_link(report, rows, path)
 
-    return {"tiles": [target(t) for t in report.tiles], "highlights": [target(h) for h in report.highlights]}
+    def of(r: DataReport) -> dict:
+        return {"tiles": [target(t) for t in r.tiles], "highlights": [target(h) for h in r.highlights]}
+
+    return of(report) | {part.key: of(part) for part in report.joined}
 
 
 def flagged_link(report: DataReport, path: str = "") -> str:

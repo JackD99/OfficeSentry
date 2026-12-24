@@ -113,7 +113,7 @@
     {% for area in areas %}<a href="#area-{{ area.key }}">{{ area.title }} <span class="faint">{{ area.entries|length }}</span></a>{% endfor %}
   </nav>
   {% endif %}
-  {#- Every report by area. On a phone static/library.js folds each area to its heading; a search opens them. -#}
+  {#- Every report by area, or a question's in its own order. On a phone static/library.js folds each area to its heading; a search opens them. -#}
   {% for area in areas %}
   <details class="report-group lib-area" id="area-{{ area.key }}" open>
     <summary><h2>{{ area.title }}<span class="n">{{ area.entries|length }}</span></h2>{{ icon('chevron', 'chev') }}</summary>

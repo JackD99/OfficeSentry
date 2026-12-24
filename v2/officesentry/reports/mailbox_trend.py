@@ -101,8 +101,10 @@ def _monthly(points: list[tuple[date, float]]) -> list[tuple[str, float]]:
     group="email",
     order=55,
     keywords="growth growing history over time forecast quota full storage",
-    uses=("storage",),
     compared=False,
+    part_of="mailbox-size",
+    heading="Growth and forecast",
+    tables=(GROWTH, MONTHS),
 )
 def trend_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     current = snap.objects("mailbox_usage", "mailbox_size")

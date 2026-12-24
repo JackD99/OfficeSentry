@@ -64,7 +64,7 @@ def test_user_mailbox_page_brings_the_mailbox_together(db, two_tenants):
     assert "No mail is forwarded outside the organisation" in {f["title"] for f in page.findings}
     reports = dict(page.reports)
     assert reports["Inbox rules"] == f"/tenants/{alpha}/data/inbox-rules?f=all-inbox-rules%2Fmailbox%3Aann%40x.com"
-    assert reports["Mailbox size trend"] == f"/tenants/{alpha}/data/mailbox-trend"
+    assert reports["Mailbox growth and forecast"] == f"/tenants/{alpha}/data/mailbox-trend"
     assert page.history == [] and page.history_since
     assert [title for title, _ in page.sources][:2] == ["Mailboxes", "Mailbox size"]
 

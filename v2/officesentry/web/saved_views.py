@@ -17,8 +17,8 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from markupsafe import Markup
 
 from ..db import transaction, utcnow
-from ..reports import data_reports, defaults, findings_report, views
-from .access import can_open, login_required, needs, safe_next, tenant_or_404
+from ..reports import data_reports, defaults, findings_report, registry, views
+from .access import can_open, hidden_reports, login_required, needs, opens_on, safe_next, tenant_or_404
 
 bp = Blueprint("views", __name__)
 
@@ -37,11 +37,35 @@ class Opened:
     words: list[str] = field(default_factory=list)  # what's shown, in words
 
 
-def mine(conn, user_id: int, key: str) -> list:
-    """A person's saved views of a report, by name."""
+def mine(conn, user_id: int, key: str, parts=()) -> list:
+    """A person's saved views of a report, by name, with those of ``parts``: the keys of the reports shown on its
+    page. A view keeps the report whose table it shapes, which is what an email of it sends."""
+    keys = (key, *parts)
+    marks = ", ".join("?" * len(keys))
     return conn.execute(
-        "SELECT * FROM saved_views WHERE user_id = ? AND report_key = ? ORDER BY name COLLATE NOCASE", (user_id, key)
+        f"SELECT * FROM saved_views WHERE user_id = ? AND report_key IN ({marks}) ORDER BY name COLLATE NOCASE",
+        (user_id, *keys),
     ).fetchall()
+
+
+def parts_on(key: str, tenant_id: int) -> list[str]:
+    """The parts of a report that this person sees on its page for a client."""
+    hide, opens = hidden_reports(tenant_id), opens_on(tenant_id)
+    return [part for part in registry.parts_of(key) if part not in hide and opens(part)]
+
+
+def whose(key: str, query: str, parts: list[str]) -> str:
+    """The report a view made on ``key``'s page is of: the one of its ``parts`` whose tables are all it shapes, else
+    ``key``."""
+    owners = views.View.parse(query).split(lambda table: registry.owner_of(key, table))
+    return next((part for part in parts if owners.keys() == {part}), key)
+
+
+def spot(key: str, query: str) -> str:
+    """Where on its page a view's table is, when that's further down, in a report shown there: "#t-policy-changes"."""
+    if registry.main_of(key) == key or not (tables := views.View.parse(query).tables()):
+        return ""
+    return f"#{views.anchor(min(tables))}"
 
 
 def opened(saved: list, view: views.View, args) -> Opened | None:
@@ -122,6 +146,12 @@ def _back(default: str) -> str:
     return safe_next(request.form.get("next"), default)
 
 
+def beside(key: str) -> list:
+    """The person's views on the page that shows ``key``, whichever of its reports they're of."""
+    main = registry.main_of(key)
+    return mine(g.db, g.user["id"], main, registry.parts_of(main))
+
+
 @bp.post("/reports/<key>/views")
 @login_required
 def save(key: str):
@@ -134,7 +164,12 @@ def save(key: str):
     if not query or not name:
         flash("Filter, sort, hide or move a column first, then give the view a name.", "error")
         return redirect(page)
-    existing = next((v for v in mine(g.db, g.user["id"], key) if v["name"] == name), None)
+    key = whose(key, query, parts_on(key, tenant["id"]))
+    existing = next((v for v in beside(key) if v["name"] == name), None)
+    if existing is not None and existing["report_key"] != key:  # it's of another report on this page
+        title = data_reports.REPORTS[existing["report_key"]][0]
+        flash(f"You already have a view called “{name}”, of {title}. Pick another name.", "error")
+        return redirect(f"{page}?{query}")
     if existing is None and full(g.db, g.user["id"]):
         flash(f"You can keep up to {MAX_VIEWS} views. Delete one you don't use first.", "error")
         return redirect(f"{page}?{query}")
@@ -156,7 +191,7 @@ def rename(view_id: int):
     name = " ".join(request.form.get("name", "").split())[:80]
     if not name:
         flash("Give the view a name.", "error")
-    elif any(v["name"] == name and v["id"] != view_id for v in mine(g.db, g.user["id"], row["report_key"])):
+    elif any(v["name"] == name and v["id"] != view_id for v in beside(row["report_key"])):
         flash(f"You already have a view called “{name}” on this report. Pick another name.", "error")
     elif name != row["name"]:
         with transaction(g.db):
@@ -209,8 +244,10 @@ def set_default(key: str):
     if key not in data_reports.REPORTS:
         abort(404)
     back = _after_default(key)
+    tenant_id = request.form.get("tenant_id", type=int)
+    parts = parts_on(key, tenant_id) if tenant_id else ()
     with transaction(g.db):
-        query = defaults.store(g.db, key, request.form.get("query", ""), g.user["username"])
+        query = defaults.store(g.db, key, request.form.get("query", ""), g.user["username"], parts)
     title = data_reports.REPORTS[key][0]
     if query:
         flash(f"{title} now opens on this view for the whole team, on every client.", "success")
@@ -225,8 +262,11 @@ def remove_default(key: str):
     if key not in data_reports.REPORTS:
         abort(404)
     back = _after_default(key)
+    # With those of its parts when it's the page's Remove, which showed them as one. The list has each by itself.
+    tenant_id = request.form.get("tenant_id", type=int)
+    parts = parts_on(key, tenant_id) if tenant_id else ()
     with transaction(g.db):
-        removed = defaults.remove(g.db, key, g.user["username"])
+        removed = any([defaults.remove(g.db, k, g.user["username"]) for k in (key, *parts)])
     if removed:
         flash(f"{data_reports.REPORTS[key][0]} opens on every row again.", "success")
     return redirect(back)
