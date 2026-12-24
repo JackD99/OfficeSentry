@@ -95,6 +95,11 @@ def test_long_addresses_wrap_after_the_at_sign_and_long_parts_after_their_dots()
     assert str(wrappable("contoso-com.mail.protection.outlook.com.")).endswith("protection.<wbr>outlook.com.")
     assert str(wrappable("northwindtraders.onmicrosoft.com")) == "northwindtraders.<wbr>onmicrosoft.com"
     assert str(wrappable("fabrikamresidentialservices.co.uk")) == "fabrikamresidentialservices.<wbr>co.uk"
+    # A report's cover has narrow columns: a shorter address may wrap there too, at a dot and never before "com".
+    assert str(wrappable("contoso.onmicrosoft.com")) == "contoso.onmicrosoft.com"
+    assert str(wrappable("contoso.onmicrosoft.com", 12, 12)) == "contoso.<wbr>onmicrosoft.com"
+    assert str(wrappable("harbourdental.co.uk", 12, 12)) == "harbourdental.<wbr>co.uk"
+    assert str(wrappable("24 December 2026", 12, 12)) == "24 December 2026"
     assert "<wbr>" not in str(wrappable("Privileged Authentication Administrator"))
     assert str(wrappable("<b>" * 12)) == "&lt;b&gt;" * 12  # escaped
 

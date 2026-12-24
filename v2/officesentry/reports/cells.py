@@ -98,23 +98,24 @@ WRAP_PART = 20  # and a part of it this long (between those breaks) may also wra
 AFTER_DOT = re.compile(r"(?<=\.)(?![^.]{1,6}\.?$)(?=.)")  # but not before a short last one: "onmicrosoft.com"
 
 
-def wrappable(text: str) -> Markup:
+def wrappable(text: str, long: int = WRAP_LONG, part_long: int = WRAP_PART) -> Markup:
     """Escaped ``text`` for a table cell on screen: a long address or path may wrap after its "@" or a slash,
     so it doesn't hold its column wide, while names and domains stay whole ("anna@" / "contoso.com"). Only a
     part that is itself long ("bartholomew.fitzwilliam-okonkwo@", a mail server's host name) may also wrap after
-    its dots, keeping a short ending with the part before it ("northwind." / "onmicrosoft.com", never "com")."""
+    its dots, keeping a short ending with the part before it ("northwind." / "onmicrosoft.com", never "com").
+    ``long`` and ``part_long`` lower those lengths where the space is narrow, as on a report's cover."""
     text = str(text)
-    if len(text) < WRAP_LONG:  # nothing long in it, as in most cells
+    if len(text) < long:  # nothing long in it, as in most cells
         return escape(text)
     out: list[Markup] = []
     for word in re.split(r"(\s+)", text):
-        if len(word) < WRAP_LONG or word.isspace():
+        if len(word) < long or word.isspace():
             out.append(escape(word))
             continue
         for part in WRAP_AFTER.split(word):
             if WRAP_AFTER.fullmatch(part):
                 out.append(escape(part) + WBR)
-            elif len(part) >= WRAP_PART:
+            elif len(part) >= part_long:
                 out.append(WBR.join(escape(p) for p in AFTER_DOT.split(part)))
             else:
                 out.append(escape(part))
