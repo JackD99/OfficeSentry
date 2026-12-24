@@ -19,7 +19,7 @@ from ..discovery import tenant_id_for_domain
 from ..documentation import settings as documentation
 from ..reports.summary import possessive
 from ..text import one_line, plural
-from . import client_tools, portal_changes
+from . import client_tools, portal_changes, still_emailed
 from .access import can, manages_groups, needs, refused, tenant_or_404, visible_tenants
 from .confirm import confirm_first
 from .current import app_config
@@ -154,6 +154,8 @@ def set_groups(tenant_id: int):
             names = [gr["name"] for gr in tenant_groups.of_tenants(g.db, [t["id"]])[t["id"]]]
             audit(g.db, g.user["username"], "tenant_groups_changed", t["id"], ", ".join(names) or "no groups")
 
+    leaving = {gr["id"] for gr in tenant_groups.of_tenants(g.db, [t["id"]])[t["id"]]} - chosen
+    say_who_is_still_emailed = still_emailed.through_groups(leaving)
     # A group can carry its own choice of what clients see in their portal (portal_changes).
     asked = portal_changes.saved(
         change,
@@ -167,6 +169,7 @@ def set_groups(tenant_id: int):
     if asked:
         return asked
     flash("Groups saved.", "success")
+    say_who_is_still_emailed()
     return _manage(t["id"])
 
 

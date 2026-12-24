@@ -61,6 +61,7 @@ Pick the smallest role that does the job. *Settings → Roles* describes each on
 - **For one person**, add or take away single capabilities with *Customise* on their user page, rather than giving them a
   bigger role. Taking away always wins.
 - **For someone who looks after several clients**, grant a client group rather than every client.
+  When a client leaves the group, the portal says whose address is still one of its email contacts. <!-- since 2.14.0 -->
 
 **Limited roles stay limited.** A custom role that sees only some clients can still manage clients, users or the activity
 log, but only within those clients. Its holders don't see other clients' names, accounts or activity, and can't change

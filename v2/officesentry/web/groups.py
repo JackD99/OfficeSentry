@@ -22,7 +22,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from .. import tenant_groups
 from ..db import audit, transaction
 from ..text import plural
-from . import portal_changes
+from . import portal_changes, still_emailed
 from .access import is_staff, manages_groups, needs, refused, visible_tenants
 from .confirm import confirm_first
 
@@ -227,6 +227,7 @@ def edit(group_id: int):
                 detail=f"{values['name']}: {plural(len(chosen), 'tenant')} (+{added} -{removed})",
             )
 
+        say_who_is_still_emailed = still_emailed.through_groups([group_id])
         # A group can carry its own choice of what clients see in their portal, so its clients' people may see more.
         asked = portal_changes.saved(
             change,
@@ -238,6 +239,7 @@ def edit(group_id: int):
         if asked:
             return asked
         flash(f"Saved. “{values['name']}” has {plural(len(chosen), 'client')}.", "success")
+        say_who_is_still_emailed()
         return redirect(url_for("groups.index"))
     analysts = g.db.execute(
         "SELECT u.username FROM users u JOIN user_tenant_groups ug ON ug.user_id = u.id"
@@ -267,6 +269,7 @@ def _has_digest() -> bool:
 def delete(group_id: int):
     group = _group_or_404(group_id)
     usage = tenant_groups.usage(g.db, group_id)
+    say_who_is_still_emailed = still_emailed.through_groups([group_id])
 
     def change():
         tenant_groups.remove(g.db, group_id)
@@ -289,4 +292,5 @@ def delete(group_id: int):
     if usage["analysts"]:
         note += f" {plural(usage['analysts'], 'analyst')} lost the clients it gave them."
     flash(f"Deleted “{group['name']}”. Its clients are still here.{note}", "success")
+    say_who_is_still_emailed()
     return redirect(url_for("groups.index"))
