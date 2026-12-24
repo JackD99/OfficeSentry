@@ -55,6 +55,46 @@ def marked_guests(group: dict) -> int:
     return max((group.get("guestCount") or 0) - (group.get("outsideMemberCount") or 0), 0)
 
 
+GUESTS_KEPT = 50  # guest addresses kept per group and per site, as the collectors do
+
+
+def _with(row: dict, addresses: set[str]) -> dict:
+    """A collected group or site with these people counted among its guests, if they aren't already."""
+    listed = [g for g in row.get("guests") or [] if isinstance(g, str)]
+    known = {g.lower() for g in listed}
+    added = [a for a in addresses if a.lower() not in known]
+    return row | {
+        "guests": sorted([*listed, *added])[:GUESTS_KEPT],
+        "guestCount": (row.get("guestCount") or 0) + len(added),
+    }
+
+
+def counted_in_groups(groups: list[dict], users: list[dict]) -> list[dict]:
+    """Collected groups with their members from outside among their guests, as they're stored since 2.13. Groups read
+    before that counted only guests, so next to newer ones everybody else from outside would look newly added. Their
+    members were stored, so who was from outside then is worked out from the accounts read with them. A group whose
+    member list was too long to store whole stays as it was."""
+    outside = {
+        u.get("_id"): str(u.get("mail") or u.get("userPrincipalName") or "") for u in users if is_outside_member(u)
+    }
+    out = []
+    for g in groups:
+        if not g.get("examined") or "outsideMemberCount" in g or not g.get("memberIdsComplete"):
+            out.append(g)
+            continue
+        found = [outside[i] for i in g.get("memberIds") or [] if outside.get(i)]
+        out.append(_with(g, set(found)) | {"outsideMemberCount": len(found), "outsideMembers": sorted(found)})
+    return out
+
+
+def counted_in_sites(sites: list[dict], groups: list[dict]) -> list[dict]:
+    """The same for collected sites, whose guests include those of the site's Microsoft 365 group: ``groups`` as
+    ``counted_in_groups`` gives them."""
+    added = {g.get("_id"): g["outsideMembers"] for g in groups if g.get("outsideMembers")}
+    of = lambda s: added.get((s.get("group") or {}).get("id")) if isinstance(s.get("group"), dict) else None  # noqa: E731
+    return [_with(s, {a.lower() for a in found}) if (found := of(s)) else s for s in sites]
+
+
 def as_members(n: int) -> str:
     """ "1 set up as a member", for beside a count of guests. "" when there are none."""
     return f"{n} set up as {'a member' if n == 1 else 'members'}" if n else ""
