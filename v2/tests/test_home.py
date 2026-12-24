@@ -202,13 +202,19 @@ def test_today_page_shows_only_granted_tenants(client, db, two_tenants):
     alpha, bravo = two_tenants
     _finding(db, alpha)
     _finding(db, bravo)
+    only = db.execute("SELECT id FROM findings WHERE tenant_id = ?", (bravo,)).fetchone()[0]
     make_user(db, "ana", role="analyst", tenants=[bravo])
     login(client, "ana")
     page = client.get("/today").get_data(as_text=True)
     assert "1 new high finding needs attention." in page
     assert "Bravo Inc" in page and "Alpha Ltd" not in page
-    assert f'href="/tenants/{bravo}/findings#check-mfa_registration"' in page
+    # One finding opens on itself; several of one check open the list of them.
+    assert f'href="/tenants/{bravo}/findings/{only}"' in page and "#check-mfa_registration" not in page
     assert page.count('data-kind="finding"') == 1 and "already seen" not in page
+    assert client.get(f"/tenants/{bravo}/findings/{only}").status_code == 200
+    _finding(db, bravo, age=timedelta(hours=3))
+    page = client.get("/today").get_data(as_text=True)
+    assert f'href="/tenants/{bravo}/findings#check-mfa_registration"' in page and f'/findings/{only}"' not in page
 
 
 def test_today_page_draws_the_line_between_new_and_seen(client, db, two_tenants):
