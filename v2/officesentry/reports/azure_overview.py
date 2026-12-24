@@ -30,6 +30,7 @@ RETIRING = "What Microsoft is retiring"
 EVERYTHING = "Every resource"
 
 OVER, HEADING_OVER, NEARLY, WITHIN = "Over", "On course to go over", "Nearly used", "Within"
+TOO_NEW = "Not worked out yet"  # Azure hasn't said what has been spent against it
 NEARLY_USED = 0.8
 STOP, AHEAD = "Stop or shrink it", "Pay ahead"
 SOON_DAYS, URGENT_DAYS = 180, 60
@@ -73,14 +74,15 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if estate is None:
         return
     budgets = _budgets(estate)
-    spent = _spent(estate)
+    covering = _covering(estate)
+    spent = {sid: b for sid, b in covering.items() if _monthly(b) and not _waiting(b)}
     savings = _savings(estate)
     retiring = _retiring(estate, now)
     there = _everything(estate)
-    subs = _subscriptions(estate, spent)
-    _tiles(snap, now, out, estate, spent, savings, retiring, there)
+    subs = _subscriptions(estate, covering, spent)
+    _tiles(snap, now, out, estate, covering, spent, savings, retiring, there)
     out.sections = [
-        _summary(estate, spent, savings, retiring, there, now),
+        _summary(estate, covering, spent, savings, retiring, there, now),
         subs,
         budgets,
         savings,
@@ -107,24 +109,35 @@ def _bought_through_partner(estate: Estate, sid: str) -> bool:
 # -- Money ------------------------------------------------------------------------------------------
 
 
-def _spent(estate: Estate) -> dict[str, dict]:
-    """The budget that says what each subscription has spent this month: one that covers all of it, by the month."""
+def _monthly(b: dict) -> bool:
+    return text(b.get("every")).lower() == "monthly"
+
+
+def _waiting(b: dict) -> bool:
+    """Whether Azure hasn't worked the budget's spending out. A new one comes with none, or with 0 and no currency:
+    neither says that nothing has been spent."""
+    spent = number(b.get("spent"))
+    return spent is None or not (spent or text(b.get("currency")))
+
+
+def _covering(estate: Estate) -> dict[str, dict]:
+    """The budget that covers all of each subscription. One by the month comes first, since it says what this month has
+    cost; then one whose spending is known; then the smallest, which is the one it runs into first."""
     out: dict[str, dict] = {}
-    for b in estate.objects("azure_budget"):
-        if b.get("filtered") or b.get("group") or text(b.get("every")).lower() != "monthly":
-            continue
-        if number(b.get("spent")) is not None and text(b.get("currency")):
-            sid = text(b.get("subscription"))
-            held = out.get(sid)
-            # Two budgets on one subscription say the same spending; the smaller is the one it runs into first.
-            if held is None or (number(b.get("amount")) or 0) < (number(held.get("amount")) or 0):
-                out[sid] = b
+    for b in sorted(
+        estate.objects("azure_budget"),
+        key=lambda b: (not _monthly(b), _waiting(b), number(b.get("amount")) or 0),
+    ):
+        if not b.get("filtered") and not b.get("group"):
+            out.setdefault(text(b.get("subscription")), b)
     return out
 
 
 def _state(b: dict) -> str:
     amount, spent, forecast = (number(b.get(k)) for k in ("amount", "spent", "forecast"))
-    if not amount or spent is None:
+    if _waiting(b):
+        return TOO_NEW
+    if not amount:
         return NOT_KNOWN
     if spent > amount:
         return OVER
@@ -138,9 +151,17 @@ def _money(value, currency) -> object:
     return Money(found, text(currency) or "USD") if found is not None and text(currency) else NOT_KNOWN
 
 
+def _amount(b: dict) -> object:
+    """What the budget is for. Azure only gives the currency with the spending, so a new budget is a bare number."""
+    amount = number(b.get("amount"))
+    if amount is None or text(b.get("currency")):
+        return _money(amount, b.get("currency"))
+    return f"{amount:,.2f} (currency not known yet)"
+
+
 def _used(b: dict) -> object:
     amount, spent = number(b.get("amount")), number(b.get("spent"))
-    return f"{round(100 * spent / amount)}%" if amount and spent is not None else NOT_KNOWN
+    return f"{round(100 * spent / amount)}%" if amount and not _waiting(b) else NOT_KNOWN
 
 
 FLAGS = {OVER: "high", HEADING_OVER: "medium", NEARLY: "low"}
@@ -154,12 +175,17 @@ PERIODS = {
 }
 
 
+def _every(b: dict) -> str:
+    return PERIODS.get(text(b.get("every")).lower(), text(b.get("every")))
+
+
 def _budgets(estate: Estate) -> Section:
     table = Section(
         BUDGETS,
         ["Budget", "Covers", "State", "Spent so far", "Budget amount", "Used", "Expected", "Every"],
         intro="The budgets the client has set in Azure. A budget warns people: by itself it never stops anything "
-        "being used. Expected is Azure's own forecast, for budgets that warn on one.",
+        "being used. Expected is Azure's own forecast, for budgets that warn on one. Azure takes a while to work out "
+        "what's been spent against a new budget.",
         empty="No budget is set in any subscription, so nobody is told when spending runs over."
         if estate.known(facts.BUDGETS)
         else "Budgets couldn't be read.",
@@ -167,30 +193,29 @@ def _budgets(estate: Estate) -> Section:
         filter_columns=("State",),
         about=("Budget", "Covers"),
     )
-    order = [OVER, HEADING_OVER, NEARLY, NOT_KNOWN, WITHIN]
+    order = [OVER, HEADING_OVER, NEARLY, NOT_KNOWN, TOO_NEW, WITHIN]
     for b in sorted(
         estate.objects("azure_budget"), key=lambda b: (order.index(_state(b)), text(b.get("name")).lower())
     ):
         sub, group = estate.sub(b.get("subscription")), text(b.get("group"))
         covers = f"{group} in {sub}" if group else sub
-        every = text(b.get("every"))
         table.add(
             [
                 text(b.get("name")),
                 f"Part of {covers}" if b.get("filtered") else covers,
                 _state(b),
-                _money(b.get("spent"), b.get("currency")),
-                _money(b.get("amount"), b.get("currency")),
+                NOT_KNOWN if _waiting(b) else _money(b.get("spent"), b.get("currency")),
+                _amount(b),
                 _used(b),
                 _money(b.get("forecast"), b.get("currency")) if number(b.get("forecast")) is not None else "",
-                PERIODS.get(every.lower(), every),
+                _every(b),
             ],
             FLAGS.get(_state(b)),
         )
     return table
 
 
-def _subscriptions(estate: Estate, spent: dict[str, dict]) -> Section:
+def _subscriptions(estate: Estate, covering: dict[str, dict], spent: dict[str, dict]) -> Section:
     counts: dict[str, int] = defaultdict(int)
     for r in estate.objects("azure_resource"):
         counts[text(r.get("subscription"))] += 1
@@ -203,16 +228,18 @@ def _subscriptions(estate: Estate, spent: dict[str, dict]) -> Section:
         drifts=("Resources", "Spent this month"),
     )
     for sid, s in sorted(estate.subs.items(), key=lambda i: text(i[1].get("name")).lower()):
-        b, state = spent.get(sid), text(s.get("state"))
+        b, paid, state = covering.get(sid), spent.get(sid), text(s.get("state"))
         known = estate.knows_in(sid, facts.BUDGETS)
-        budget = _money(b.get("amount"), b.get("currency")) if b else "None set" if known else NOT_KNOWN
+        budget = _amount(b) if b else "None set" if known else NOT_KNOWN
+        if b and not _monthly(b):
+            budget = f"{budget} a {_every(b).lower()}"
         managers = s.get("managedBy") if isinstance(s.get("managedBy"), list) else []
         table.add(
             [
                 text(s.get("name")),
                 {"Enabled": "On", "PastDue": "Payment overdue", "Warned": "Payment overdue"}.get(state, state),
                 counts[sid] if estate.knows_in(sid, facts.RESOURCES) else NOT_KNOWN,
-                _money(b.get("spent"), b.get("currency")) if b else NOT_KNOWN,
+                _money(paid.get("spent"), paid.get("currency")) if paid else NOT_KNOWN,
                 budget,
                 _offer(s.get("offer")),
                 f"{counted(len(managers), 'other organisation')} too" if managers else "",
@@ -359,7 +386,9 @@ def _worth(savings: Section, takes: str) -> tuple[int, dict[str, float]]:
     return n, {c: v for c, v in totals.items() if v}
 
 
-def _tiles(snap, now, out, estate: Estate, spent, savings: Section, retiring: Section, there: Section) -> None:
+def _tiles(
+    snap, now, out, estate: Estate, covering, spent, savings: Section, retiring: Section, there: Section
+) -> None:
     subs = len(estate.subs)
     over = [sid for sid, b in spent.items() if _state(b) == OVER]
     if spent:
@@ -368,7 +397,15 @@ def _tiles(snap, now, out, estate: Estate, spent, savings: Section, retiring: Se
         tone = "bad" if over else None if some else "ok"
         spending = Tile("Spent this month", _sums(_totals(spent, "spent")), foot, tone, Rows(SUBSCRIPTIONS))
     else:
-        foot = "No budget covers a whole subscription" if estate.known(facts.BUDGETS) else "Budgets couldn't be read"
+        foot = (
+            "Azure hasn't worked it out yet"
+            if any(_monthly(b) for b in covering.values())
+            else "No monthly budget covers a whole subscription"
+            if covering
+            else "No budget covers a whole subscription"
+            if estate.known(facts.BUDGETS)
+            else "Budgets couldn't be read"
+        )
         spending = Tile("Spent this month", NOT_KNOWN, foot, None, Rows(BUDGETS))
     n, worth = _worth(savings, STOP)
     saving = Tile(
@@ -409,7 +446,9 @@ def _tiles(snap, now, out, estate: Estate, spent, savings: Section, retiring: Se
     out.tiles = [spending, saving, ending, resources]
 
 
-def _summary(estate: Estate, spent, savings: Section, retiring: Section, there: Section, now: datetime) -> Section:
+def _summary(
+    estate: Estate, covering, spent, savings: Section, retiring: Section, there: Section, now: datetime
+) -> Section:
     section = Section(SUMMARY, ["Question", "Answer", "What to do"], compare=False)
     subs = [estate.sub(sid) for sid in estate.subs]
     new = sum((made := parse_day(row[4])) is not None and (now.date() - made).days <= NEW_DAYS for row in there.rows)
@@ -421,7 +460,7 @@ def _summary(estate: Estate, spent, savings: Section, retiring: Section, there: 
         section.add(["What's in Azure?", answer, "Check that anything new was expected." if new else ""])
     else:
         section.add(["What's in Azure?", "Not known: it couldn't be read.", ""])
-    section.add(["What has it cost this month?", *_cost(estate, spent)])
+    section.add(["What has it cost this month?", *_cost(estate, covering, spent)])
     if estate.some(facts.ADVICE):
         n, worth = _worth(savings, STOP)
         ahead, ahead_worth = _worth(savings, AHEAD)
@@ -449,28 +488,39 @@ def _summary(estate: Estate, spent, savings: Section, retiring: Section, there: 
     return section
 
 
-def _cost(estate: Estate, spent: dict[str, dict]) -> tuple[str, str]:
+def _cost(estate: Estate, covering: dict[str, dict], spent: dict[str, dict]) -> tuple[str, str]:
     """The answer about money, and what to do about it."""
-    without = sorted(estate.sub(sid) for sid in estate.subs if sid not in spent)
+    waiting = sorted(estate.sub(sid) for sid, b in covering.items() if _monthly(b) and sid not in spent)
+    longer = sorted(estate.sub(sid) for sid, b in covering.items() if not _monthly(b))
+    without = sorted(estate.sub(sid) for sid in estate.subs if sid not in covering)
     unread = [name for name in without if name in facts.missing_from(estate.status, facts.BUDGETS)]
-    if not spent:
+    if not covering:
         if not estate.some(facts.BUDGETS):
             return "Not known: budgets couldn't be read.", ""
         return (
             "Not known: no budget covers a whole subscription.",
             "Set a monthly budget on each subscription. It's free, and shows the spending here.",
         )
-    answer = f"{_sums(_totals(spent, 'spent'))} so far, against {verb(len(spent), 'a budget', 'budgets')} of "
-    answer += f"{_sums(_totals(spent, 'amount'))}."
+    if spent:
+        answer = f"{_sums(_totals(spent, 'spent'))} so far, against {verb(len(spent), 'a budget', 'budgets')} of "
+        answer += f"{_sums(_totals(spent, 'amount'))}."
+    else:
+        answer = "Not known yet."
     over = sorted(estate.sub(sid) for sid, b in spent.items() if _state(b) == OVER)
     heading = sorted(estate.sub(sid) for sid, b in spent.items() if _state(b) == HEADING_OVER)
     if over:
         answer += f" {listed(over)} {verb(len(over), 'is', 'are')} over."
     if heading:
         answer += f" {listed(heading)} {verb(len(heading), 'is', 'are')} on course to go over."
+    if waiting:
+        answer += f" {listed(waiting)} {verb(len(waiting), 'has', 'have')} a budget, but Azure hasn't worked out "
+        answer += "what's been spent against it."
+    if longer:
+        answer += f" {listed(longer)} {verb(len(longer), 'has', 'have')} a budget, but not by calendar month."
     if without:
         why = "couldn't be read" if unread else f"{verb(len(without), 'has', 'have')} no budget"
         answer += f" {listed(without)} {why}, so what {verb(len(without), 'it costs', 'they cost')} isn't known."
     if over or heading:
         return answer, "Find what changed, or agree a bigger budget."
-    return answer, f"Set a monthly budget on {listed(without)}." if without and not unread else ""
+    needed = sorted([*longer, *without])
+    return answer, f"Set a monthly budget on {listed(needed)}." if needed and not unread else ""
