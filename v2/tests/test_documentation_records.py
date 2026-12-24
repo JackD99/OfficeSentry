@@ -496,6 +496,106 @@ def test_a_wrong_company_is_emptied_before_the_right_one_gets_it(db, worker, ser
     assert new["company"] == 13 and new["name"] == "Microsoft 365: Alpha Ltd"
 
 
+def _move(db, worker, tenant_id, company_id: str) -> None:
+    """Match a client to another company, and let the old record be emptied and the new one be made."""
+    company = next(c for c in settings.companies(db) if c["company_id"] == company_id)
+    sync.set_company(db, tenant(db, tenant_id), company, "admin")
+    worker.minute()
+    worker.minute()
+
+
+@pytest.mark.parametrize("cut_off", [False, True])
+def test_matched_back_it_gets_the_record_it_had(db, worker, service, alpha, cut_off):
+    record_id = written(db, worker, service, alpha)
+    _move(db, worker, alpha, "13")
+    if cut_off:
+        sync.set_company(db, tenant(db, alpha), {"company_id": "11", "name": "Alpha Ltd"}, "admin")
+        worker.minute()
+        _cut_off(service)
+        worker.minute()
+        worker.again()
+    else:
+        _move(db, worker, alpha, "11")
+    first, second = said(service)
+    assert first["id"] == record_id and first["name"] == "Microsoft 365: Alpha Ltd"
+    assert first["Office Sentry reference"].endswith(f":{alpha}") and second["name"] == content.CLEARED_NAME
+    row = settings.client(db, alpha)
+    assert (row["record_id"], row["problem"], row["creating_at"]) == (str(record_id), None, None)
+    # And there again, as often as it's moved.
+    _move(db, worker, alpha, "13")
+    assert [r["company"] for r in said(service)] == [11, 13] and said(service)[0]["name"] == content.CLEARED_NAME
+    assert said(service)[1]["name"] == "Microsoft 365: Alpha Ltd"
+
+
+@pytest.mark.parametrize("off_by", ["switched off", "unmatched"])
+def test_emptied_when_it_went_off_it_goes_on_with_the_same_record(db, worker, service, alpha, off_by):
+    record_id = written(db, worker, service, alpha)
+    if off_by == "unmatched":
+        sync.set_company(db, tenant(db, alpha), None, "admin", empty=True)
+    else:
+        sync.switch_off(db, tenant(db, alpha), "admin", empty=True)
+    worker.minute()
+    assert said(service)[0]["name"] == content.CLEARED_NAME
+    if off_by == "unmatched":
+        settings.match(db, alpha, settings.companies(db)[0], "admin")
+    sync.switch_on(db, tenant(db, alpha), "admin")
+    worker.minute()
+    (r,) = said(service)
+    assert (r["id"], r["name"]) == (record_id, "Microsoft 365: Alpha Ltd")
+
+
+def test_another_clients_emptied_record_is_never_used(db, worker, service, alpha, two_tenants):
+    """The tool still has what it said before."""
+    record_id = written(db, worker, service, alpha)
+    _move(db, worker, alpha, "13")
+    bravo = two_tenants[1]
+    seed_tenant(db, bravo)
+    db.execute("UPDATE runs SET finished_at = ?", (iso(datetime.now(UTC) - timedelta(hours=1)),))
+    settings.match(db, bravo, settings.companies(db)[0], "admin")
+    sync.switch_on(db, tenant(db, bravo), "admin")
+    worker.minute()
+    there = [r for r in said(service) if r["company"] == 11]
+    assert [r["name"] for r in there] == [content.CLEARED_NAME, "Microsoft 365: Bravo Inc"]
+    assert there[0]["id"] == record_id
+
+
+def test_a_removed_clients_emptied_record_is_nobodys(db, worker, service, alpha):
+    written(db, worker, service, alpha)
+    with transaction(db):
+        sync.on_delete(db, tenant(db, alpha), "admin", empty=True)
+        db.execute("DELETE FROM tenants WHERE id = ?", (alpha,))
+    worker.minute()
+    assert said(service)[0]["name"] == content.CLEARED_NAME
+    assert db.execute("SELECT COUNT(*) FROM documentation_emptied").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("touched", ["edited", "a picture", "archived", "deleted", "moved", "a field of their own"])
+def test_an_emptied_record_somebody_touched_is_theirs(db, worker, service, alpha, touched):
+    record_id = written(db, worker, service, alpha)
+    _move(db, worker, alpha, "13")
+    r = service.records[record_id]
+    if touched == "edited":
+        edit(service, record_id, "Domains", "Mine")
+    elif touched == "a picture":
+        edit(service, record_id, "Domains", '<img src="x">')
+    elif touched == "archived":
+        r["archived"] = True
+    elif touched == "deleted":
+        del service.records[record_id]
+    elif touched == "moved":
+        r["company_id" if service.key == "hudu" else "organization-id"] = 12
+    else:
+        theirs = {"id": 9, "label": "Our notes", "field_type": "Text", "name": "Our notes", "kind": "Text"}
+        service.types[0]["fields"].append(theirs | {"key": "our-notes"})
+        edit(service, record_id, "Our notes", "Renewal is in March")
+    was = json.dumps(service.records.get(record_id))
+    _move(db, worker, alpha, "11")
+    assert json.dumps(service.records.get(record_id)) == was
+    row = settings.client(db, alpha)
+    assert row["problem"] is None and row["record_id"] != str(record_id)
+    assert service.records[int(row["record_id"])]
+
+
 def test_a_wrong_company_somebody_edited_stays_and_is_said(client, db, worker, service, alpha):
     record_id = written(db, worker, service, alpha)
     edit(service, record_id, "Domains", "Edited")
@@ -718,6 +818,7 @@ def test_a_restore_keeps_which_record_is_whose(install, db, two_tenants, why):
     _kept_since_the_copy(install, db, one, "501")
     copy = install.backup()
     sync.update(db, one, record_id="502")
+    db.execute("INSERT INTO documentation_emptied (record_id, tenant_id, company_id) VALUES ('501', ?, '13')", (one,))
     settings.match(db, two, {"company_id": "12", "name": "Bravo Limited"}, "admin")
     assert install.restore(copy, why)["state"] == "done"
     now = settings.clients(db)
@@ -725,6 +826,8 @@ def test_a_restore_keeps_which_record_is_whose(install, db, two_tenants, why):
         assert list(now) == [one] and now[one]["record_id"] == "501"
     else:
         assert list(now) == [one, two] and now[one]["record_id"] == "502"
+    emptied = db.execute("SELECT record_id FROM documentation_emptied").fetchall()
+    assert len(emptied) == (why != carry_over.BROKE_IN)
     assert settings.ready(settings.load(db))
 
 

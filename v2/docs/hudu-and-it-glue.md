@@ -104,6 +104,9 @@ It also stays under *Old records* if it can't be found there any more, because t
 company now. Look in the tool: if the record is there, empty it by hand or let the key see the company again. Then take it off
 the list.
 
+From Office Sentry 2.14, matching the client to that company again later uses the record that was emptied there instead of
+making another. It only does so for the same client, and only if nobody has changed or archived the record since.
+
 An emptied record's **earlier versions stay in the tool's history**, where anyone who can open the company may read them. To
 remove them, delete the record there.
 
