@@ -19,10 +19,12 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import cached_property
 
 from .. import devices
 from ..checks import SEVERITY_RANK
 from ..checks.antivirus import OFF_ON_MOST
+from ..cloud_pcs import cloud_pcs
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from . import matters
@@ -128,6 +130,20 @@ class Things:
         if self._marks is None:
             self._marks = matters.of(self.snap, self.now, self.opens).marks
         return self._marks
+
+    @cached_property
+    def answered_for(self) -> set[str]:
+        """Whose account something else depends on: people with someone reporting to them, anyone who owns a group or
+        a site (a site wants two, so the last but one counts too), and whoever has a Cloud PC."""
+        owners = {o.get("id") for g in self.groups.values() for o in g.get("owners") or [] if isinstance(o, dict)}
+        addresses = {pc.user for pc in cloud_pcs(self.snap)} | {
+            o.get("upn")
+            for site in self.snap.objects("site_access", "site") or []
+            for o in site.get("owners") or []
+            if isinstance(o, dict)
+        }
+        known = {self._by_address.get(str(a or "").lower()) for a in addresses}
+        return {i for i in owners | known | set(self._managers.values()) if isinstance(i, str)}
 
     # -- What a finding is about --------------------------------------------------------------------------
 

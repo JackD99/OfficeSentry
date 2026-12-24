@@ -19,6 +19,7 @@ from ..findings import OPENED, judged_at, not_rechecked, with_note
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from ..times import ISO
+from . import one_fix
 from .data_reports import DataReport, Grouping, Heading, Rows, Section, Tile, UserLink, people_index, user_path
 from .finding_groups import Opens, Things, about, nobody
 from .monthly_review import checks_note, rollup_row
@@ -125,18 +126,20 @@ class _Builder:
         return section
 
 
-def _by_thing(b: _Builder, section: Section, rows: list, opens: Opens) -> Grouping:
+def _by_thing(b: _Builder, section: Section, rows: list, opens: Opens, judged: datetime) -> Grouping:
     """The open findings by the person, device or item each is about (``finding_groups``). ``rows`` are the findings in
     the table, which already leaves out what its reader can't see."""
     things = Things(b.snap, b.now, opens)
     groups = things.group(rows)
     at = {f["id"]: n for n, g in enumerate(groups) for f in g.rows}
+    unchecked = {f["id"] for f in rows if not_rechecked(f["last_seen"], judged)}
     base = f"/tenants/{b.tenant['id']}/findings"
     headings = [
         Heading(
             g.label,
             g.value,
             g.side,
+            one_fix.line(things, g, unchecked) if g.one_job else "",
             anchor=g.anchor,
             href=f"{base}/{g.rows[0]['id']}/together" if g.one_job else "",
             action="One ticket" if g.one_job else "",
@@ -256,7 +259,7 @@ def build(
         "No accepted risks. When something is intentional, accept the risk from its row above and "
         "it moves here with the reason.",
     )
-    findings.groupings = {THING: _by_thing(b, findings, open_rows, opens)} if open_rows else {}
+    findings.groupings = {THING: _by_thing(b, findings, open_rows, opens, judged)} if open_rows else {}
     findings.optional = aside.get(OPEN, ())
     risks.optional = aside.get(ACCEPTED, ())
     report.sections = [findings, risks]

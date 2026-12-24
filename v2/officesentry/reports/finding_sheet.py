@@ -28,7 +28,7 @@ from ..formatting import day, when
 from ..snapshot import TenantSnapshot, Watching
 from ..text import plural
 from ..times import ISO
-from . import finding_groups, rollups
+from . import finding_groups, one_fix, rollups
 from .data_reports import Many, Opens, Section, everything, link_pages, page_index, people_index, user_path
 from .profile import page as profile
 from .profile.base import Attention
@@ -172,6 +172,7 @@ class GroupSheet:
     tenant: dict
     about: finding_groups.Together
     href: str | None = None  # its page, when it has one
+    line: str = ""  # what one fix answers (``one_fix``)
     parts: list[Part] = field(default_factory=list)  # worst first
     evidence: list[tuple[str, object]] = field(default_factory=list)
     fix: list[tuple[str, list[str]]] = field(default_factory=list)  # (check, its steps), each step once
@@ -201,6 +202,8 @@ class GroupSheet:
             f"{n}. {p.severity.title()}: {p.detail.rstrip('.') or p.title} (check: {p.title}; first seen {p.since})"
             for n, p in enumerate(self.parts, 1)
         ]
+        if self.line:
+            lines.append(self.line)
         if self.evidence:
             lines.append("Evidence:")
             lines += [f"- {label}: {_plain(value)}" for label, value in self.evidence]
@@ -381,6 +384,7 @@ def together(
     judged = judged_at(conn, tenant["id"], now)
     sheet = GroupSheet(dict(tenant), about, things.href(thing), link=link)
     sheet.parts = [_part_of(r, things, judged) for r in about.rows]
+    sheet.line = one_fix.line(things, about, {r["id"] for r in about.rows if not_rechecked(r["last_seen"], judged)})
 
     watched = Watching(snap)
     keys = {r["rule_key"] for r in about.rows} & rules.keys()
