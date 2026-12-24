@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from officesentry import projects, store
+from officesentry import findings, month_end, projects, store
 from officesentry.reports import designs, quarterly
 from officesentry.reports.monthly_review import ISO, _month_starts, build
 from tests.conftest import login, make_user
@@ -127,3 +127,34 @@ def test_quarterly_widgets_are_in_the_palette_and_take_their_settings():
     )
     assert doc["blocks"][0]["settings"] == {"heading": "What was fixed", "max": 50, "subjects": 2}
     assert doc["blocks"][1]["settings"] == {"heading": "Coming up", "max": 10}
+
+
+def test_what_the_reviewer_left_out_is_left_out_of_the_quarter_too(db, two_tenants):
+    """What was fixed, projects and quick fixes, and accepted risks coming up: as on the rest of the client's copy."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    now = datetime.now(UTC)
+    tenant, period = store.get_tenant(db, alpha), month_end.current_period("UTC")
+    rows = db.execute("SELECT * FROM findings WHERE tenant_id = ?", (alpha,)).fetchall()
+    fixed = next(r for r in rows if r["rule_key"] == "stale_users")
+    accepted = next(r for r in rows if r["rule_key"] == "guest_admins")
+    db.execute("UPDATE findings SET resolved_at = ? WHERE id = ?", (now.strftime(ISO), fixed["id"]))
+    findings.accept(db, accepted["id"], "admin", "Planned", (now + timedelta(days=5)).strftime(ISO))
+
+    def quarter() -> quarterly.Quarter:
+        month = month_end.report_context(db, alpha, period, staff=False)["month_end"]
+        return designs.Context(db, tenant, now, month_end=month).quarter
+
+    def named(q: quarterly.Quarter) -> set[str]:
+        """The checks its projects and quick fixes come from. Some come from the client's licences instead."""
+        reasons = [*(r for p in q.projects.projects for r in p.reasons), *q.projects.quick_fixes]
+        return {r.check for r in reasons if r.check}
+
+    q = quarter()
+    failing = named(q)
+    assert q.fixed_count == 1 and [i.check for i in q.upcoming if i.check] == ["guest_admins"] and len(failing) > 5
+    for key in {"stale_users", "guest_admins", *failing}:
+        month_end.leave_out(db, alpha, period, f"check:{key}", "admin")
+    q = quarter()
+    assert q.fixed_count == 0 and q.fixed == [] and not any(i.check for i in q.upcoming)
+    assert not named(q)

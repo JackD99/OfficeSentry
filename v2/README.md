@@ -1305,6 +1305,8 @@ mailboxes, groups and sites and the page for each one, and their downloads, for 
 list it. The same facts can still show in a page's *Needs attention* list, in detail reports and in evidence packs, which
 follow the data.
 
+Leaving a check out doesn't change *Questionnaire answers* in a custom report: those rest on every check, or they wouldn't be true. <!-- since 2.12.0 -->
+
 ### Exchange data
 
 Mailbox forwarding, permissions and mail settings come from the Exchange
