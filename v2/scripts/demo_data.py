@@ -2870,6 +2870,16 @@ def renewal() -> list[dict]:
     ]
 
 
+def leaving(user: dict) -> list[dict]:
+    """What an admin did on the day somebody left."""
+    a = adminactivitydata
+    them = a.target("User", user["userPrincipalName"], tid=user["_id"])
+    done = ("Disable account", "Reset user password", "Update StsRefreshTokenValidFrom Timestamp")
+    return [
+        a.event(f"left{n}", "UserManagement", name, a.ago(0), a.by_user(a.ADMIN), [them]) for n, name in enumerate(done)
+    ]
+
+
 def confirm_a_change(db, tenant_id: int) -> None:
     """Somebody has said the older new secret was expected, so the next one says so."""
     from officesentry import expected_changes
@@ -2945,6 +2955,7 @@ def activity_history(db, tenant_id: int, t: dict, now: datetime, days: int = 120
             (adminactivitydata.CA_ADDED, 90),
             *((event, 8) for event in approval()),
             *((event, 5) for event in renewal()),
+            *((event, 36) for u in snap.objects("users", "user") or [] if u["_id"] == "u2" for event in leaving(u)),
         )
         events.add_audits(
             base,

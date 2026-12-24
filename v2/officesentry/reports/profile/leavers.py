@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import cached_property
 
-from ... import azure, azure_facts, devices, usage
+from ... import azure, azure_facts, devices, happenings, usage
 from ...licences import SHARED_FREE_BYTES, assignments, load_prices, shared_needing_licence
 from ...mailflow import inbox_rule_risk, is_external, mailbox_forwarding, tenant_domains
 from ...snapshot import TenantSnapshot
@@ -24,6 +24,7 @@ from ..identity_reports import Money, _roles
 from ..mail_reports import _Directory, _grants, _no_exchange, _size
 from ..mobile_devices import ACTIVE_DAYS, _device
 from .base import CLOSED, Part, Person, _currency, _day, part
+from .leaver_record import LAST_SIGN_IN, Record, record
 from .licences import _held, _skus
 from .onedrive import _size_text
 from .page import find_user
@@ -556,9 +557,12 @@ def _reclaim_mailbox(stored: Stored, p: Person, box: dict, held, add, may: Calla
 def _checklist(p: Person) -> Reclaim:
     """Everything tied to the account, for whoever opens its page, but for the names of the files it shares: those
     take the report they're from."""
+    if (kept := getattr(p, "_kept_checklist", None)) is not None:
+        return kept
     files = p.repeats("shared-files")
     r = reclaim(p, may=lambda report: files or report != "shared-files")
     r.closed = "" if files else CLOSED
+    p._kept_checklist = r
     return r
 
 
@@ -604,6 +608,65 @@ def reclaim_part(p: Person) -> Part | None:
     return result
 
 
+def _record(p: Person) -> Record | None:
+    """What was done for this leaver, or None for an account that isn't one: a guest's, or one that was blocked all
+    along because it belongs to a shared mailbox, a room or a piece of equipment."""
+    if p.guest:
+        return None
+    found = record(p)
+    if found.blocked is not None and found.blocked.exact == happenings.BY and Stored(p.snap).shared_box(p.user):
+        return None
+    return found
+
+
+def _still_open(p: Person, found: Record) -> str:
+    """Such as "2 things, 41 days after sign-in was blocked", or "" when nothing is known to be."""
+    left, days = len(_checklist(p).left_open), found.days_since(p.now)
+    if not left:
+        return ""
+    return _plural(left, "thing") + (f", {_plural(days, 'day')} after sign-in was blocked" if days else "")
+
+
+RECORD = "What was done, and when"
+
+
+@part(6, "leaver-record", RECORD)
+def record_part(p: Person) -> Part | None:
+    if p.enabled and not getattr(p, "leaver", False):
+        return None
+    found = _record(p)
+    if found is None:
+        return None
+    result = Part("leaver-record", RECORD)
+    done = [s for s in found.steps if s.title != LAST_SIGN_IN]
+    if found.steps:
+        table = Section("Steps, oldest first", ["When", "Step", "What happened", "By"], compare=False)
+        for s in found.steps:
+            table.add([s.when, s.area, s.title, s.who])
+        result.tables = [table]
+    result.summary = _plural(len(done), "step") if done else "Nothing recorded"
+    result.empty = "Office Sentry has seen nothing done on this account in the last 30 days."
+    if still := _still_open(p, found):
+        result.facts = [("Still open", still)]
+    result.note = record_note(found)
+    return result
+
+
+def record_note(found: Record) -> str:
+    """How exactly the times are known, and what isn't here."""
+    between = any(s.exact == happenings.BETWEEN for s in found.steps)
+    return " ".join(
+        said
+        for said in (
+            "From 30 days before sign-in was blocked." if found.blocked else "The last 30 days.",
+            '"Between" two days means that a nightly read noticed it.' if between else "",
+            "Times and names come from the client's audit log, where it has them." if found.logged else "",
+            found.closed,
+        )
+        if said
+    )
+
+
 @dataclass
 class LeaverSheet:
     """The checklist on its own, for the sign-off PDF."""
@@ -616,6 +679,8 @@ class LeaverSheet:
     generated_at: datetime
     checklist: Reclaim
     sources: list[tuple[str, str | None]] = field(default_factory=list)
+    record: Record | None = None
+    record_note: str = ""
 
 
 def leaver_sheet(
@@ -631,6 +696,16 @@ def leaver_sheet(
     from ...collectors import REGISTRY
 
     sources = [(REGISTRY[c].title, snap.last_read(c)) for c in LEAVER_COLLECTORS if c in REGISTRY]
+    done = _record(p)
     return LeaverSheet(
-        dict(tenant), user_id, user.get("displayName") or p.label, p.upn, p.enabled, now, _checklist(p), sources
+        dict(tenant),
+        user_id,
+        user.get("displayName") or p.label,
+        p.upn,
+        p.enabled,
+        now,
+        _checklist(p),
+        sources,
+        done,
+        record_note(done) if done else "",
     )

@@ -482,6 +482,17 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   the OneDrive and shared files, devices, distribution lists, teams and
   groups the person alone owns, admin roles), each with what to do, and a
   PDF of it with a line for the client to sign.
+<!-- since 2.17.0 -->
+  Below it, **What was done, and when** is a dated record: the last sign-in,
+  sign-in blocked, password reset, signed out everywhere, licences, admin
+  roles, sign-in methods, computers and phones removed, and the mailbox
+  changed to a shared one or its forwarding turned off. It starts 30 days
+  before sign-in was blocked, and says how many days things have been left
+  open since. The time and who did it come from the client's audit log when
+  one event there can be the one, for whoever can open Admin activity.
+  Otherwise it says which two nightly reads it happened between. The PDF
+  has the same record.
+<!-- /since -->
   An account's page also has what the newer reports say about that person: why
   they're one of the *People to look at first*, what a new starter still needs
   (with a one-page PDF to work through), a route to admin rights, the
