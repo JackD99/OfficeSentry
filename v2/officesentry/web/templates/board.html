@@ -22,6 +22,11 @@
     <h1>{{ brand.display_name }}{% if group_scope and group_scope.group %} · {{ group_scope.group.name }}{% endif %} · <span class="day">{{ day }}</span></h1>
     <div class="clock" data-clock data-zone="{{ zone }}" aria-label="Time">{{ clock }}</div>
   </header>
+  {% if outages.outages %}
+  <ul class="board-outages" aria-label="Microsoft outages">
+    {% for o in outages.outages[:2] %}<li>{{ o.sentence() }} <span>{{ o.clients[0].tenant.name if o.clients|length == 1 else o.clients|length|plural('client') }}{% if loop.last and outages.outages|length > 2 %} · {{ (outages.outages|length - 2)|plural('more outage') }}{% endif %}</span></li>{% endfor %}
+  </ul>
+  {% endif %}
   {% if board.tiles %}
   <div class="tiles">
     {% for t in board.tiles %}<div class="tile{% if t.tone %} tone-{{ t.tone }}{% endif %}"><div class="label">{{ t.label }}</div><div class="value">{{ t.value }}</div><div class="foot">{{ t.foot }}</div></div>{% endfor %}

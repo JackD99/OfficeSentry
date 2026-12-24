@@ -386,6 +386,8 @@ Some cron examples: `0 2 * * 1-5` is weeknights only, and `30 1,13 * * *` is twi
 ([How often clients are read](docs/how-often-clients-are-read.md)).
 <!-- /since -->
 
+Microsoft's own outages are read about every 15 minutes too, unless that's turned off. <!-- since 2.18.0 -->
+
 **What goes first.** "Run now", a client's first collection and the refresh before an emailed report go ahead of the
 nightly queue.
 

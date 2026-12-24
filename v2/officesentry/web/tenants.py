@@ -15,6 +15,7 @@ from .. import (
     daytime,
     endpoints,
     grades,
+    home,
     issued,
     month_end,
     phone_calls,
@@ -31,6 +32,7 @@ from ..entra import admin_consent_url
 from ..reports import benchmark
 from ..reports.month_changes import CHANGE_REPORTS
 from ..text import one_line, plural
+from . import outages
 from .access import (
     can,
     is_staff,
@@ -186,7 +188,7 @@ def dashboard():
 
         return client_home.render(visible_tenants(g.db, g.user))
     from .across import narrow, rollup_page
-    from .home import get_started
+    from .home import get_started, open_to
 
     tenants = scoped_tenants()
     allowance = precomputed.Allowance(precomputed.ROWS_WAIT)
@@ -228,6 +230,8 @@ def dashboard():
         health=health,
         sparks={r["tenant"]["id"]: r["kpis"] for r in rows},
         get_started=get_started(),
+        # Microsoft's outages are on Today; without one, this is where someone starts.
+        outages=outages.across([] if home.TODAY in open_to(g.user) else tenants),
         # The grade column (grades.py): only clients whose findings the person sees, as last stored.
         grade_rows=grades.stored_letters(g.db, [t["id"] for t in secure_tenants]),
     )
@@ -383,6 +387,7 @@ def tenant(tenant_id: int):
         consent_link=_consent_link(t, connection),
         redirect_uri=_cfg().base_url + url_for("tenants.consent_callback"),
         report=report,
+        outages=outages.at_client(t),
         key_changes=key_changes,
         attention=attention,
         grade_row=grade_row,

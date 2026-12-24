@@ -2763,9 +2763,10 @@ def _issues(age: float) -> list[dict]:
         done = end is not None and end >= age
         status = "serviceRestored" if done else "serviceDegradation" if kind == "incident" else "investigating"
         text = f"Some users may see delays or errors ({impact})."
-        rows.append(
-            securitydata._issue(id_, title, service, kind, status, iso(start), iso(end) if done else None, impact=text)
+        row = securitydata._issue(
+            id_, title, service, kind, status, iso(start), iso(end) if done else None, impact=text
         )
+        rows.append(row | ({"feature": "E-Mail timely delivery"} if id_ == "EX1301" else {}))
     return rows
 
 
