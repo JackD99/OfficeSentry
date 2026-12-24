@@ -120,6 +120,7 @@ class Item:
     severity: str  # high, medium or low
     now: bool = False  # needs attention now whatever the date (lapsing, nearly full)
     href: str = ""  # a path in the portal to see or fix it
+    check: str = ""  # the check it's about, by key, so a client's copy can leave it out
 
     @property
     def window(self) -> str:
@@ -617,6 +618,7 @@ def _accepted_risks(conn, tenant, now: datetime, today: date) -> list[Item]:
                 days,
                 "medium" if days <= 30 else "low",
                 href=href,
+                check=f["rule_key"],
             )
         )
     return out

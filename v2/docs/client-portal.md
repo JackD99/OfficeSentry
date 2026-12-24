@@ -44,6 +44,8 @@ they agree with their home page and review. Your team's own pages still list it.
 Leaving a check out hides the finding, not the facts behind it. They can still show under **Needs attention** on a
 person's, mailbox's, group's or site's page, in detail reports and in evidence packs.
 
+Leaving a check out doesn't change *Questionnaire answers* in a custom report: those rest on every check, or they wouldn't be true. <!-- since 2.12.0 -->
+
 For an auditor or insurer who has no account, use an [auditor link](auditor-links.md) to one evidence pack instead.
 
 ## Different choices for some clients
