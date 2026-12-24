@@ -45,7 +45,7 @@
   <div class="summary-text">
     <p>{{ r.headline.headline }}</p>
     <p>{{ r.scheme.intro }}</p>
-    {% if n['Your evidence'] %}<p>{{ n['Your evidence']|plural('control') }} {{ 'needs' if n['Your evidence'] == 1 else 'need' }} evidence Microsoft 365 can't show (firewalls, patch timing, anti-malware settings and processes): each has a text to complete.</p>{% endif %}
+    {% if n['Your evidence'] %}<p>{{ n['Your evidence']|plural('control') }} {{ 'needs' if n['Your evidence'] == 1 else 'need' }} evidence Office Sentry doesn't work out from Microsoft 365 (such as firewalls, patch timing, anti-malware and processes): each has a text to complete.</p>{% endif %}
   </div>
   {{ ui.breakdown(r.controls|length ~ ' controls', r.breakdown) }}
 </section>

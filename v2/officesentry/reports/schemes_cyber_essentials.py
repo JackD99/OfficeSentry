@@ -7,19 +7,16 @@ engineer can go from a verdict to the form.
 
 Cyber Essentials is all or nothing: a control Microsoft 365 can judge with any gap is a Fail here, and
 the questions the assessment fails outright on are marked. What Microsoft 365 can't see (firewalls, patch
-timing, anti-malware settings, processes) is "Your evidence", with a text to complete and save.
+timing, processes) or Office Sentry doesn't judge (anti-malware, application versions) is "Your evidence", with a
+text to complete and save.
 """
 
 from __future__ import annotations
 
-from . import evidence_topics  # noqa: F401  (the topics the controls name must be registered first)
+from . import evidence_topics as topics  # the topics the controls name must be registered first
 from .schemes import Audit, Control, Scheme, Theme, figures_admins, figures_devices, figures_mfa_users, register
 
-FIREWALLS_SCOPE = (
-    "Firewalls aren't part of Microsoft 365. Intune can enforce the Windows firewall, but reading its "
-    "configuration profiles needs a permission the app doesn't hold, so answer from the firewall itself."
-)
-NOT_READ = "Office Sentry doesn't read device configuration profiles from Intune, so answer from the Intune policy."
+FIREWALLS_SCOPE = "Firewalls aren't part of Microsoft 365, so answer from the firewall itself."
 
 FIREWALLS = Theme(
     "firewalls",
@@ -42,7 +39,7 @@ FIREWALLS = Theme(
             "Software firewalls on every computer and server",
             "The built-in firewall is turned on for every laptop, desktop and server.",
             topic="software_firewall",
-            scope=FIREWALLS_SCOPE,
+            scope=f"The whole answer. {topics.FIREWALL_POLICIES}",
         ),
         Control(
             "firewall_passwords",
@@ -92,7 +89,7 @@ SECURE_CONFIGURATION = Theme(
             "Unused software and services removed from devices",
             "Software and services nobody uses are removed or turned off on every device.",
             topic="software_removal",
-            scope="Microsoft 365 doesn't report what's installed on devices.",
+            scope=f"Which software is still needed. {topics.APPS}",
         ),
         Control(
             "m365_services",
@@ -130,7 +127,7 @@ SECURE_CONFIGURATION = Theme(
             "Automatic running of downloaded files turned off",
             "AutoRun and AutoPlay are off, and downloaded files don't run without the user's say-so.",
             topic="autorun",
-            scope=NOT_READ,
+            scope=f"The whole answer. {topics.AUTORUN_POLICIES}",
         ),
         Control(
             "device_lock",
@@ -139,7 +136,7 @@ SECURE_CONFIGURATION = Theme(
             "Every device locks after inactivity and unlocks with a password, PIN of at least six digits or "
             "biometric (A5.10), with brute-force protection.",
             topic="device_lock",
-            scope=NOT_READ,
+            scope=f"The whole answer. {topics.LOCK_POLICIES}",
         ),
     ),
 )
@@ -172,8 +169,7 @@ UPDATES = Theme(
             "nothing is unlicensed or unsupported (A6.3, A6.6), and any unsupported software is on a separate "
             "sub-set (A6.7).",
             topic="software_supported",
-            scope="Microsoft 365 doesn't report installed application versions. Intune's discovered apps would "
-            "need a permission the app doesn't hold.",
+            scope=f"The whole answer. {topics.SUPPORTED_APPS}",
         ),
         Control(
             "os_updates_14_days",
@@ -195,7 +191,7 @@ UPDATES = Theme(
             "updates where possible (A6.5.1, A6.5.2).",
             topic="app_updates",
             autofail=True,
-            scope="Microsoft 365 doesn't see application versions on devices.",
+            scope=f"The whole answer. {topics.APP_UPDATES}",
         ),
     ),
 )
@@ -367,8 +363,8 @@ MALWARE = Theme(
             "(A8.4, A8.5).",
             topic="anti_malware",
             support=("device_compliance",),
-            scope="Office Sentry doesn't read Microsoft Defender or anti-malware settings. Intune compliance "
-            "supports the answer only if the compliance policy requires anti-malware; check the policy.",
+            scope=f"The whole answer. {topics.ANTIVIRUS} Intune compliance supports the answer only if the compliance "
+            "policy requires anti-malware; check the policy.",
         ),
     ),
 )
