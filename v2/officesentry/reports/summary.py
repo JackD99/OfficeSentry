@@ -18,7 +18,7 @@ NOT_CHECKED = "Not checked yet"  # the verdict when no check could run (the mont
 
 @dataclass
 class Verdict:
-    tone: str  # critical | high | medium | ok: drives the colour
+    tone: str  # critical | high | medium | ok, or info for one that says nothing good or bad: drives the colour
     label: str  # two or three words for a status pill
     headline: str  # one sentence
     detail: str = ""  # what the headline is about, when one thing stands out ("Most urgent: ...")

@@ -67,6 +67,7 @@ class Answer:
     topic: Question | None = None
     as_of: str | None = None  # when the data behind the suggestion was collected (the oldest run it uses)
     seen: Seen | None = None  # the part the data does show, when the rest is the engineer's to answer
+    left_out: bool = False  # this copy doesn't have what the data shows (evidence_devices.leave_out)
 
     @property
     def answer(self) -> str:

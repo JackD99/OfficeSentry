@@ -254,7 +254,8 @@ def context(
         generated_at = as_of
     results = {key: r for key, r in results.items() if key not in held_back}
     answers = evidence_answers.apply_overrides(
-        evidence_answers.suggest(snap, results), evidence_answers.overrides(conn, tenant["id"])
+        evidence_devices.leave_out(evidence_answers.suggest(snap, results), held_back),
+        evidence_answers.overrides(conn, tenant["id"]),
     )
     finished = [r["finished_at"] for r in snap.runs.values() if r["finished_at"]]
     return Context(dict(tenant), snap, generated_at, results, {a.key: a for a in answers}, min(finished, default=None))
@@ -449,6 +450,8 @@ def judge(c: Control, scheme: Scheme, ctx: Context) -> ControlResult:
     elif answer is not None:
         if answer.needs_input:
             out.verdict = MANUAL
+            if answer.left_out:
+                out.evidence.append(answer.why)
             if answer.seen:
                 out.evidence.append(("But: " if answer.seen.worry else "") + answer.seen.said)
         elif answer.suggested == NOT_KNOWN:
@@ -479,6 +482,11 @@ def judge(c: Control, scheme: Scheme, ctx: Context) -> ControlResult:
 
 
 # -- A scheme judged for one tenant ----------------------------------------------------------
+
+
+def left_out_for(scheme: Scheme, held_back: Collection[str]) -> int:
+    """The controls of a scheme that a copy without these checks leaves out what the data shows for."""
+    return sum(evidence_devices.CHECKS.get(c.topic) in held_back for c in scheme.controls)
 
 
 @dataclass
@@ -578,7 +586,27 @@ class SchemeResult:
         return sum(1 for c in self.controls if c.verdict in (PASS, FAIL, PARTLY))
 
     @property
+    def left_out(self) -> int:
+        """The controls this copy leaves out what the data shows for."""
+        return sum(c.verdict == MANUAL and c.answer is not None and c.answer.left_out for c in self.controls)
+
+    @property
     def headline(self) -> Verdict:
+        """The verdict, and that this copy leaves something out when it does: it can't say all is well then."""
+        v = self._verdict
+        if not self.left_out:
+            return v
+        controls = plural(self.left_out, "control")
+        said = f"This copy leaves out what the data shows for {controls}. Your IT provider has the full pack."
+        if self.counts[FAIL] or self.counts[PARTLY] or not self.judged:
+            return Verdict(v.tone, v.label, v.headline, said)
+        passes = f"Every control judged in this copy passes for {self.tenant['name']}"
+        if n := self.counts[UNKNOWN]:
+            passes += f"; {plural(n, 'control')} couldn't be checked yet"
+        return Verdict("info", "Not a full copy", f"{passes}.", said)
+
+    @property
+    def _verdict(self) -> Verdict:
         n, name, short = self.counts, self.tenant["name"], self.scheme.short
         if n[FAIL]:
             what = plural(n[FAIL], "control")

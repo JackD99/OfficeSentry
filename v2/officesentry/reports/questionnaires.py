@@ -667,7 +667,7 @@ def to_text(s: Sheet, brand_name: str = "") -> str:
             lines.append(f"Answer: {r.state}")
             lines.append(a.text)
             if r.based_on and not a.override:
-                lines.append(f"Based on: {r.based_on}")
+                lines.append(f"{'Why' if a.needs_input else 'Based on'}: {r.based_on}")
             if r.beyond:
                 lines.append(f"Still to check: {r.beyond}")
             date = a.override.set_at if a.override else (None if a.needs_input else a.as_of)

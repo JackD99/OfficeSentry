@@ -43,10 +43,16 @@ software past its support date with *Software weaknesses*, data loss policies in
 backups and open ports with *Azure backup and updates* and *Azure security and access*. **All** includes these reports; on
 the list a new install starts with, they're off until you tick them.
 
-Evidence packs follow the same choice. Without *Laptop protection* or *Software weaknesses*, the client's own copy of a pack,
-and one you email them, leaves the answers on antivirus, supported software and updates for you to write. Your team's copy
-has what the data shows, so it can say *Fail* where theirs says *Your evidence*. A pack you download, or share with an auditor
-link, is your team's copy.
+**Full evidence packs need two of these reports.** *Laptop protection* and *Software weaknesses* are where packs get their
+answers on antivirus, supported software and updates. Neither is on the list a new install starts with. Until you tick both,
+the client's own copy of a pack, and one you email them, says it leaves out what the data shows for those controls. It says
+so whether or not there's a problem, and never says that everything passes. Tick them if you want the client to have the
+full pack. An answer you write yourself is in every copy.
+
+Your team's copy always has what the data shows, so it can say *Fail* where the client's says *Your evidence*. A pack you
+download, or share with an [auditor link](auditor-links.md), is your team's copy. While a client's copy leaves something
+out, its people don't see the files made for an auditor in *Report history*, older ones included. Your team still does, and
+you can send one.
 
 **A person's page follows the same choice.** If you show *People, mailboxes, groups and sites*, an account's page has what a
 report says about that person only when you show that report too. So a route to admin rights is there only if you ticked
