@@ -475,7 +475,14 @@ def test_pdfs_cap_rollups_and_change_reports(app, monkeypatch):
 
         g.db, g.user = None, None
         printing.pdf_response("reports/rollup.html", "mfa", rollup=rollup, key="mfa")
-        printing.pdf_response("reports/tenant_changes.html", "changes", report=tc, title="What changed", titles={})
+        printing.pdf_response(
+            "reports/tenant_changes.html",
+            "changes",
+            report=tc,
+            title="What changed",
+            titles={},
+            found=lambda *a: "Found",
+        )
         from officesentry.reports.month_changes import Summary
 
         summaries = [Summary(t, 1, 0, 0, 0, {}, True, ["Accounts"]) for t in tenants]

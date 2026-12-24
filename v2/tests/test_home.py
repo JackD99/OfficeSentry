@@ -8,7 +8,7 @@ from html import unescape
 
 import pytest
 
-from officesentry import home, store, upcoming
+from officesentry import home, store, today_seen, upcoming
 from tests import licencedata as ld
 from tests.conftest import PASSWORD, login, make_user
 from tests.seed import seed_tenant
@@ -503,6 +503,47 @@ def test_lines_handed_to_you_are_kept_together_at_the_top(client, db, two_tenant
     assert 'id="handed"' in page and 'id="review"' not in page and 'id="waiting"' not in page
     # Taking a line yourself doesn't say you handed it to yourself.
     assert "Handed to you by ana" not in page
+
+
+def test_what_you_were_handed_stays_on_today_until_its_done(client, db, two_tenants):
+    alpha, bravo = two_tenants
+    make_user(db, "admin")
+    priya = make_user(db, "priya", role="analyst", tenants=[alpha, bravo])
+    now = datetime.now(UTC)
+
+    def add(tenant_id, rule_key, severity, subject, days):
+        _finding(db, tenant_id, rule_key, severity, age=timedelta(days=days, seconds=len(rows)))
+        rows.append(db.execute("SELECT MAX(id) FROM findings").fetchone()[0])
+        db.execute("UPDATE findings SET subject = ? WHERE id = ?", (subject, rows[-1]))
+        return rows[-1]
+
+    rows: list[int] = []
+    old = add(alpha, "mfa_registration", "high", "ann@x.com", 90)
+    add(alpha, "mfa_registration", "high", "ben@x.com", 90)  # nobody's
+    recent = add(alpha, "mfa_registration", "high", "cat@x.com", 2)
+    changed = add(bravo, "external_forwarding", "critical", "dan@x.com", 60)
+    admin = db.execute("SELECT id FROM users WHERE username = 'admin'").fetchone()[0]
+    db.execute("UPDATE findings SET handed_to = ?, handed_by = 'admin' WHERE id IN (?, ?)", (priya, old, changed))
+    db.execute("UPDATE findings SET handed_to = ?, handed_by = 'admin' WHERE id = ?", (admin, recent))
+    db.execute("UPDATE findings SET check_update = 'opened' WHERE id = ?", (changed,))  # not news, but still a job
+    login(client, "priya")
+    page = client.get("/today").get_data(as_text=True)
+    handed = page.split('id="handed"')[1].split('id="review"')[0]
+    assert handed.count('class="ledger-line') == 2 and "ann@x.com" in handed and "dan@x.com" in handed
+    assert "ben@x.com" not in page and "cat@x.com" not in handed  # a line of its own, not under admin's
+    user = db.execute("SELECT * FROM users WHERE id = ?", (priya,)).fetchone()
+    seen = today_seen.load(db, priya, home.base_for(user, now))
+    tenants = db.execute("SELECT * FROM tenants").fetchall()
+    data = home.today(db, tenants, now, seen=seen, reader=priya)
+    assert not any(e.new for e in data.handed_to(priya)) and data.new_critical == 0  # old work isn't news
+    # Marked as seen long ago, it doesn't come back as new when the mark would be tidied away.
+    today_seen.mark(db, priya, data.handed_to(priya), now - timedelta(days=40))
+    data = home.today(db, tenants, now, seen=today_seen.load(db, priya, now - timedelta(days=200)), reader=priya)
+    assert len(data.handed_to(priya)) == 2 and not data.past
+    # Fixed, accepted or handed on, it goes.
+    db.execute("UPDATE findings SET resolved_at = ? WHERE id = ?", (now.strftime(ISO), old))
+    db.execute("UPDATE findings SET accepted_at = ? WHERE id = ?", (now.strftime(ISO), changed))
+    assert home.today(db, tenants, now, reader=priya).handed_to(priya) == []
 
 
 def test_snooze_a_failed_collection_and_bring_it_back(client, db, two_tenants):

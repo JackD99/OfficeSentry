@@ -48,6 +48,7 @@ from . import (
 )
 from .checks import RULES
 from .devices import parse_ts
+from .findings import said
 from .licences import is_free, sku_name
 from .reports import auth_methods, precomputed, views
 from .reports.data_reports import DataReport, Rows, Section, Tile, UserLink
@@ -640,7 +641,8 @@ def _accepted_risks(conn, tenant, now: datetime, today: date) -> list[Item]:
             Item(
                 tenant,
                 RISK,
-                f"{RULE_TITLES.get(f['rule_key'], f['rule_key'])}: {f['subject']}",
+                # What was found is for who opens findings, and not everyone who sees this list does.
+                f"{said(f['rule_key'], f['subject'], None)} (check: {RULE_TITLES.get(f['rule_key'], f['rule_key'])})",
                 f"Accepted{who}. Review it by then: after that it counts as an open finding again.",
                 due.date(),
                 days,

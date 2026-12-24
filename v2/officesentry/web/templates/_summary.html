@@ -91,7 +91,7 @@
 <ul class="list compact">
   {% for f in findings %}{% set to = url_for('reports.finding', tenant_id=tenant.id, finding_id=f.id) %}{% set opens = can_open(to) %}
   <li{% if opens %} class="opens"{% endif %}><span class="sevtext {{ f.severity }} sevcol">{{ f.severity|capitalize }}</span>
-    <div class="grow"><div class="title">{% if opens %}<a class="stretch" href="{{ to }}">{{ f.title }}</a>{% else %}{{ f.title }}{% endif %}</div><div class="desc">{{ f.detail }} · since {{ f.first_seen|day }}</div></div></li>
+    <div class="grow"><div class="title">{% if opens %}<a class="stretch" href="{{ to }}">{{ f.detail or f.title }}</a>{% else %}{{ f.detail or f.title }}{% endif %}</div><div class="desc">{% if f.detail %}Check: {{ f.title }} · {% endif %}since {{ f.first_seen|day }}</div></div></li>
   {% endfor %}
 </ul>
 {%- endmacro %}

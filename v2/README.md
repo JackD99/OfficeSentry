@@ -202,7 +202,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   finding. A line you've seen is new again if the finding is fixed and comes back.
 - **Handed to you**: the lines handed to you sit together at the top of Today,
   above the ledger, with who handed each one on, and still count in the opening
-  sentence. A client's Findings tab has a *Handed to me* view of the open
+  sentence. Critical and high findings handed to you stay there, however old,
+  until they're fixed, accepted as a risk or handed on. A client's Findings tab has a *Handed to me* view of the open
   findings handed to you there, which keeps the sheet, filters and downloads,
   and every finding row tells staff who holds it. Client accounts never see who
   holds what.

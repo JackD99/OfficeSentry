@@ -10,6 +10,7 @@ from openpyxl import load_workbook
 
 from officesentry import deadlines, delivery, dnscheck, lifecycle, store, upcoming
 from officesentry.db import utcnow
+from officesentry.findings import said
 from officesentry.reports import precomputed
 from officesentry.snapshot import TenantSnapshot
 from tests import azuredata as az
@@ -298,7 +299,9 @@ def test_accepted_risks_due_for_review(db, tenant):
     assert len(risks) == 1
     risk = risks[0]
     assert (risk.window, risk.severity, risk.days) == ("8 to 30 days", "medium", 20)
-    assert risk.title.endswith(f": {f[0]['subject']}") and "Accepted by jack" in risk.detail
+    assert risk.title.startswith(said(f[0]["rule_key"], f[0]["subject"], None) + " (check: ")
+    assert "Accepted by jack" in risk.detail
+    assert f[0]["detail"] and f[0]["detail"] not in risk.title + risk.detail  # for who opens findings
 
 
 def test_our_own_certificates(db, tenant, connection_id):

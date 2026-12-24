@@ -1366,6 +1366,7 @@ def build_ledger_email(app, conn, schedule, contacts, *, now: datetime | None = 
         for e in data.entries:
             e.href = base + line_href(e)
             e.stamp, e.stamp_full = stamp(e.when, now, zone)
+            home.lead_with_what_was_found(e)
         today_url = base + url_for("home.today")
     since = stamp(data.since, now, zone)[1]
     html = render(
