@@ -10,7 +10,7 @@ from ..db import audit
 from ..reports import branding, data_reports, site_page
 from .access import needs, tenant_or_404
 from .printing import pdf_response
-from .reporting import findings_seen
+from .reporting import findings_seen, page_seen
 
 bp = Blueprint("site_pages", __name__)
 
@@ -21,7 +21,7 @@ def _slug(text: str) -> str:
 
 def _page(tenant_id: int, site_id: str):
     t = tenant_or_404(tenant_id)
-    page = site_page.build(g.db, t, site_id, **findings_seen(t["id"]))
+    page = site_page.build(g.db, t, site_id, **page_seen(t["id"]))
     if page is None:
         abort(404)
     return t, page

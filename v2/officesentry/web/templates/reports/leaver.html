@@ -32,9 +32,10 @@
     </tbody>
   </table></div>
   {% else %}
-  <p class="empty-note">Nothing is left on this account in the data collected.</p>
+  <p class="empty-note">Nothing {{ 'else ' if r.closed }}is left on this account in the data collected.</p>
   {% endif %}
   {% if r.missing %}<p class="section-intro">Not checked, because the data hasn't been collected or couldn't be read: {{ r.missing|join(', ') }}.</p>{% endif %}
+  {% if r.closed %}<p class="section-intro">{{ r.closed }}</p>{% endif %}
 </section>
 
 <section class="signoff keep">

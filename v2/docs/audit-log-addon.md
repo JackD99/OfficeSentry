@@ -95,7 +95,8 @@ client isn't signed in to, and its feed isn't started, until it's resumed.
   attention**, a table per kind of activity, who did most, and OneDrive sync per person and day.
 - **Alerts**, under *Settings → Alerts*, "Files and mailboxes": a Teams, Slack or webhook post, an Autotask ticket or an
   email to your team.
-- **Each person's Timeline** lists what they did to files, sharing and mailboxes, and what someone else did to their mailbox.
+- **Each person's Timeline** lists what they did to files, sharing and mailboxes, and what someone else did to their mailbox,
+  for whoever can open *Files and mailbox access* for that client.
 - **The client's Activity history page** says how many records are kept and where the add-on is up to.
 
 The report has filters, saved views, schedules, PDF, XLSX and CSV like any other, and one row per client on the Clients page.

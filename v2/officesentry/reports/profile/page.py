@@ -13,7 +13,7 @@ from ...licences import last_sign_in
 from ...snapshot import TenantSnapshot
 from ..data_reports import Highlight, Opens
 from ..identity_reports import P1
-from .base import PARTS, SEVERITY_RANK, Person, Profile, _day, _when, build_part
+from .base import ATTENTION_CLOSED, PARTS, SEVERITY_RANK, Person, Profile, _day, _when, build_part
 from .history import history
 from .licences import _skus
 
@@ -92,7 +92,8 @@ def build(
     """The page for one account, or None when the latest Users snapshot doesn't have it. ``without`` is the
     checks whose findings the reader doesn't see (``findings.open_findings``), and ``findings`` is False for one
     who can't open findings here at all: the profile then has None. ``opens`` is which detail reports they can
-    open: what one says about the person is only here for somebody who can (``from_reports.py``)."""
+    open: what one says about the person, and what the page repeats from a log or from shared files, is only here
+    for somebody who can (``from_reports.py``, ``base.CLOSED``)."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     user = find_user(snap, user_id)
@@ -138,8 +139,8 @@ def build(
         Highlight(
             "Needs attention",
             len(profile.attention),
-            "Nothing to do" if not profile.attention else f"Worst: {worst}",
-            "bad" if worst in ("critical", "high") else ("warn" if worst else "ok"),
+            f"Worst: {worst}" if worst else (ATTENTION_CLOSED if p.closed else "Nothing to do"),
+            "bad" if worst in ("critical", "high") else ("warn" if worst else (None if p.closed else "ok")),
         ),
         Highlight("Sign-in", "Allowed" if p.enabled else "Blocked", sign_in_foot, "warn" if stale else None),
     ]

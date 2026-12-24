@@ -29,9 +29,10 @@ from ..snapshot import TenantSnapshot, Watching
 from ..text import plural
 from ..times import ISO
 from . import rollups
-from .data_reports import Many, Section, link_pages, page_index, people_index, user_path
+from .data_reports import Many, Opens, Section, everything, link_pages, page_index, people_index, user_path
 from .profile import page as profile
 from .profile.base import Attention
+from .profile.timeline import SOURCES
 
 # The person page's parts whose facts are the evidence for a check of this category (a part that only has a
 # table gives its first rows as one fact); every other part in SUMMARY_PARTS gives its one-line summary.
@@ -47,6 +48,7 @@ PART_OF_CATEGORY = {
     "Groups": ("groups",),
     "Accounts": ("activity",),
 }
+REPEATED = frozenset({*SOURCES, "shared-files", "risky-users"})
 SUMMARY_PARTS = ("mfa", "roles", "licences", "devices")  # one line each, in this order
 TABLE_ROWS = 4  # how many rows of a table-only part go in its fact
 EVIDENCE_LIMIT = 12
@@ -166,9 +168,10 @@ def steps(recommendation: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=[.!?])\s+(?=[A-Z\"'(])", text) if s.strip()]
 
 
-def _account_evidence(conn, tenant, user_id: str, category: str, now: datetime) -> tuple[list, list, str]:
+def _account_evidence(conn, tenant, user_id: str, category: str, now: datetime, opens: Opens) -> tuple[list, list, str]:
     """Facts about the account from its page, the other things flagged on it, and its display name."""
-    p = profile.build(conn, tenant, user_id, now)
+    # Only what the page repeats from a log or shared files: the reports it's joined with are built whole, for its page.
+    p = profile.build(conn, tenant, user_id, now, opens=lambda key: key in REPEATED and opens(key))
     if p is None:
         return [], [], ""
     wanted = {"Account type", "Sign-in", "Source", "Created", "Password last changed", "Password expires"}
@@ -254,10 +257,18 @@ def _elsewhere(conn, others: list, key: str, now: datetime) -> list[Elsewhere]:
 
 
 def build(
-    conn, tenant, finding, others: list = (), staff: bool = True, now: datetime | None = None, link: str = ""
+    conn,
+    tenant,
+    finding,
+    others: list = (),
+    staff: bool = True,
+    now: datetime | None = None,
+    link: str = "",
+    opens: Opens = everything,
 ) -> Sheet:
     """The sheet for one stored finding. ``others`` are the other clients the viewer sees (for "Elsewhere");
-    ``staff`` False leaves out the team's own notes. ``link`` is the sheet's address for the ticket text."""
+    ``staff`` False leaves out the team's own notes. ``link`` is the sheet's address for the ticket text.
+    ``opens`` is whether the viewer can open a report on this client, by its key, as on the account's own page."""
     now = now or datetime.now(UTC)
     f = dict(finding)
     rule = next((r for r in RULES if r.key == f["rule_key"]), None)
@@ -306,7 +317,7 @@ def build(
     if user_id:
         sheet.subject_kind = "Account"
         sheet.subject_href = user_path(tenant["id"], user_id)
-        sheet.evidence, sheet.attention, _ = _account_evidence(conn, tenant, user_id, sheet.category, now)
+        sheet.evidence, sheet.attention, _ = _account_evidence(conn, tenant, user_id, sheet.category, now, opens)
         sheet.attention = [a for a in sheet.attention if a.text not in sheet.detail][:3]
     else:
         sheet.subject_href = _object_href(snap, f["subject"])

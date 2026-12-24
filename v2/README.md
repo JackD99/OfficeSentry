@@ -472,6 +472,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   last activity; each page (`/tenants/<id>/sites/<id>`) has storage over the
   kept months with the libraries and largest files, sharing settings and shared
   files, the team or group behind it, activity and a link to *Site access*.
+  What a page repeats from a log or from shared files (sign-ins, admin
+  changes, the audit log add-on's records) is there for whoever can open the
+  report it comes from.
   Every page opens with what needs attention and its open findings, shows
   what changed, and downloads as PDF and XLSX. Names and addresses in reports
   and search results open these pages. A blocked account's page, or any

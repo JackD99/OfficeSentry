@@ -10,7 +10,7 @@ from ..db import audit
 from ..reports import branding, data_reports, mailbox_page
 from .access import needs, tenant_or_404
 from .printing import pdf_response
-from .reporting import findings_seen
+from .reporting import findings_seen, page_seen
 
 bp = Blueprint("mailboxes", __name__)
 
@@ -21,7 +21,7 @@ def _slug(text: str) -> str:
 
 def _page(tenant_id: int, mailbox_id: str):
     t = tenant_or_404(tenant_id)
-    page = mailbox_page.build(g.db, t, mailbox_id, **findings_seen(t["id"]))
+    page = mailbox_page.build(g.db, t, mailbox_id, **page_seen(t["id"]))
     if page is None:
         abort(404)
     return t, page

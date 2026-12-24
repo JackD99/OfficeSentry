@@ -5,7 +5,7 @@ from __future__ import annotations
 from ...collectors.sharepoint import anyone_can_edit, org_can_edit, outside_can_edit
 from ...text import plural as _plural
 from ..data_reports import Link, Section
-from .base import Part, Person, _day, part
+from .base import CLOSED, Part, Person, _day, part
 
 # Whether the people in the "Shared with" column can edit, by the widest way the item is shared.
 CAN_EDIT = {"anyone": anyone_can_edit, "external": outside_can_edit, "organization": org_can_edit}
@@ -23,8 +23,9 @@ def onedrive_part(p: Person) -> Part:
     status = (p.snap.objects("sharepoint_usage", "usage_status") or [None])[0]
     drives = p.snap.objects("sharepoint_usage", "onedrive")
     scan = (p.snap.objects("shared_files", "scan_status") or [None])[0]
-    shared = (p.snap.objects("shared_files", "shared_item") or []) if scan and scan.get("available") else None
-    if drives is None and shared is None:
+    may = p.repeats("shared-files")
+    shared = (p.snap.objects("shared_files", "shared_item") or []) if may and scan and scan.get("available") else None
+    if drives is None and shared is None and may:
         result.unavailable = "OneDrive data hasn't been collected yet. Refresh SharePoint and OneDrive usage."
         return result
     if status and status.get("concealed"):
@@ -55,7 +56,9 @@ def onedrive_part(p: Person) -> Part:
         for s in shared or []
         if s.get("personal") and s.get("exposure") and isinstance(s.get("owner"), str) and s["owner"].lower() in names
     ]
-    if shared is None:
+    if not may:
+        result.note = f"{result.note} {CLOSED}".strip()
+    elif shared is None:
         result.note = (
             result.note + " " if result.note else ""
         ) + "Shared files haven't been scanned, so sharing isn't shown."

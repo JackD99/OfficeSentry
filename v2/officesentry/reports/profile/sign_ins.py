@@ -11,7 +11,7 @@ from ...text import plural as _plural
 from ...values import as_count
 from ..data_reports import Section
 from ..identity_reports import P1
-from .base import SIGNIN_HISTORY_DAYS, Part, Person, _day, _when, part
+from .base import CLOSED, SIGNIN_HISTORY_DAYS, Part, Person, _day, _when, part
 
 
 @part(90, "activity", "Sign-ins and admin changes")
@@ -30,12 +30,15 @@ def activity_part(p: Person) -> Part:
     else:
         result.facts.append(("Last sign-in", f"Not checked: sign-in dates need {P1}"))
 
+    left_out = [r for r in ("legacy-auth", "admin-activity") if not p.repeats(r)]
     status = (p.snap.objects("legacy_signins", "legacy_signin_status") or [None])[0]
     legacy = [
         s
         for s in p.snap.objects("legacy_signins", "legacy_signin") or []
         if s.get("userId") == p.id or p.named(s.get("user"))
     ]
+    if "legacy-auth" in left_out:
+        status, legacy = None, []
     if legacy:
         table = Section(
             "Legacy sign-ins in the last 30 days", ["Client", "Succeeded", "Failed", "Last attempt", "Countries"]
@@ -64,11 +67,15 @@ def activity_part(p: Person) -> Part:
     elif status and status.get("available"):
         result.facts.append(("Legacy sign-ins (30 days)", "None"))
 
-    window = (p.snap.objects("admin_activity", "audit_window") or [None])[0]
-    history = p.admin_history()
+    window = history = None
+    changes = []
+    if "admin-activity" not in left_out:
+        window = (p.snap.objects("admin_activity", "audit_window") or [None])[0]
+        history = p.admin_history()
+        changes = history[0] if history else p.snap.objects("admin_activity", "admin_event") or []
     period = history[1] if history else "the last 30 days"
     events = []
-    for e in history[0] if history else p.snap.objects("admin_activity", "admin_event") or []:
+    for e in changes:
         by = p.named(e.get("actor"))
         to = any(p.named(t) for t in e.get("targets") or [])
         if by or to:
@@ -97,7 +104,7 @@ def activity_part(p: Person) -> Part:
         if kept is not None
         else "Office Sentry doesn't keep the full sign-in log; the last week is summarised under Recent "
         "sign-ins, and legacy sign-ins and the last sign-in dates show here."
-    )
+    ) + (f" {CLOSED}" if left_out else "")
     return result
 
 
@@ -113,6 +120,9 @@ def sign_ins_part(p: Person) -> Part | None:
         return None
     days = status.get("days") if isinstance(status.get("days"), int) else signins.WINDOW_DAYS
     result = Part("signins", "Recent sign-ins")
+    if not p.repeats("sign-ins"):
+        result.unavailable, result.left_out = CLOSED, True
+        return result
     if not status.get("available"):
         result.unavailable = (
             "Not checked: Office Sentry can't read this tenant's sign-in log"
@@ -259,6 +269,8 @@ def sign_in_history_part(p: Person) -> Part | None:
     first = events_store.coverage(p.snap.conn, p.snap.tenant["id"], "signins").detailed_from
     if first is None:
         return None
+    if not p.repeats("sign-ins"):
+        return Part("signin_history", "Sign-in history", unavailable=CLOSED, left_out=True)
     kept = datetime.fromtimestamp(first, UTC)
     start = max(kept, p.end - timedelta(days=SIGNIN_HISTORY_DAYS))
     rows = events_store.daily_for(
@@ -321,6 +333,8 @@ def risk_part(p: Person) -> Part | None:
     status = identity_protection.status(p.snap)
     if not status or not status.get("available"):
         return None
+    if not p.repeats("risky-users"):  # said for everyone, or it would say who is at risk
+        return Part("risk", "Identity Protection risk", unavailable=CLOSED, left_out=True)
     row = next((r for r in identity_protection.rows(p.snap) if r.get("userId") == p.id or p.named(r.get("user"))), None)
     if row is None:
         return None

@@ -11,7 +11,7 @@ from ..reports import branding, data_reports
 from ..reports import profile as profiles
 from .access import current, needs, opens_on, tenant_or_404
 from .printing import pdf_response
-from .reporting import findings_seen
+from .reporting import findings_seen, page_seen
 
 bp = Blueprint("people", __name__)
 
@@ -24,8 +24,7 @@ def _profile(tenant_id: int, user_id: str):
     t = tenant_or_404(tenant_id)
     # ?leaver=1 shows the leaver checklist for an account whose sign-in is still allowed.
     leaver = request.args.get("leaver") == "1"
-    seen = findings_seen(t["id"])
-    profile = profiles.build(g.db, t, user_id, leaver=leaver, opens=opens_on(t["id"]), **seen)
+    profile = profiles.build(g.db, t, user_id, leaver=leaver, **page_seen(t["id"]))
     if profile is None:
         abort(404)
     profile.name_closed = current().is_staff
@@ -75,7 +74,7 @@ def person_xlsx(tenant_id: int, user_id: str):
 def leaver_pdf(tenant_id: int, user_id: str):
     """The 'Before you close this account' checklist as a PDF, for the client to sign off."""
     t = tenant_or_404(tenant_id)
-    sheet = profiles.leaver_sheet(g.db, t, user_id)
+    sheet = profiles.leaver_sheet(g.db, t, user_id, opens=opens_on(t["id"]))
     if sheet is None:
         abort(404)
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "leaver.pdf")

@@ -23,8 +23,30 @@ from ..checks import RULES
 from ..collectors import REGISTRY
 from ..findings import open_findings
 from ..snapshot import TenantSnapshot
-from .data_reports import DataReport, Highlight, Section, link_pages, link_people, page_index, people_index
-from .profile.base import FINDINGS_CLOSED, SEVERITY_RANK, Attention, Event, Part, _day, _when, _yes  # noqa: F401
+from .data_reports import (
+    DataReport,
+    Highlight,
+    Opens,
+    Section,
+    everything,
+    link_pages,
+    link_people,
+    page_index,
+    people_index,
+)
+from .profile.base import (  # noqa: F401
+    ATTENTION_CLOSED,
+    CLOSED,
+    FINDINGS_CLOSED,
+    SEVERITY_RANK,
+    Attention,
+    Event,
+    Part,
+    Reader,
+    _day,
+    _when,
+    _yes,
+)
 from .views import slug
 
 
@@ -52,6 +74,7 @@ class ObjectPage:
     reports: list[tuple[str, str]] = field(default_factory=list)  # (report title, href): where the facts came from
     external: tuple[str, str] | None = None  # (label, https address) to open the thing itself
     sources: list[tuple[str, str | None]] = field(default_factory=list)
+    closed: list[str] = field(default_factory=list)  # the reports the reader can't open that something was left out for
     nothing: str = "Nothing stands out in the data collected."  # under "Nothing needs attention"
 
     @property
@@ -69,7 +92,11 @@ class ObjectPage:
             sources=self.sources,
             highlights=self.tiles,
         )
-        todo = Section("Needs attention", ["What", "Area"], empty="Nothing needs attention.")
+        todo = Section(
+            "Needs attention",
+            ["What", "Area"],
+            empty=f"{ATTENTION_CLOSED}." if self.closed else "Nothing needs attention.",
+        )
         titles = {p.key: p.title for p in self.parts}
         for a in self.attention:
             todo.add([a.text, titles.get(a.part, self.about_title)], a.severity)
@@ -112,7 +139,10 @@ class Subject:
 
     kind = ""
 
-    def __init__(self, snap: TenantSnapshot, obj: dict, now: datetime):
+    def __init__(self, snap: TenantSnapshot, obj: dict, now: datetime, opens: Opens = everything):
+        """``opens`` is whether the reader can open a report on this client, by its key."""
+        self.reader = Reader(opens)
+        self.opens = self.reader.opens
         self.snap = snap
         self.obj = obj
         self.id = obj["_id"]
@@ -206,11 +236,12 @@ def sort_attention(items: list[Attention]) -> list[Attention]:
     return sorted(items, key=lambda a: SEVERITY_RANK.get(a.severity, 4))
 
 
-def attention_tile(items: list[Attention]) -> Highlight:
+def attention_tile(items: list[Attention], left_out: Collection[str] = ()) -> Highlight:
+    """``left_out`` is the reports something was left out for (``Reader``): none to see isn't then nothing to do."""
     worst = items[0].severity if items else None
     return Highlight(
         "Needs attention",
         len(items),
-        "Nothing to do" if not items else f"Worst: {worst}",
-        "bad" if worst in ("critical", "high") else ("warn" if worst else "ok"),
+        f"Worst: {worst}" if worst else (ATTENTION_CLOSED if left_out else "Nothing to do"),
+        "bad" if worst in ("critical", "high") else ("warn" if worst else (None if left_out else "ok")),
     )

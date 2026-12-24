@@ -479,3 +479,175 @@ def test_every_change_feed_and_figure_names_the_report_it_comes_from():
     assert {key for key, *_ in month_changes.FIGURES} <= set(month_changes.FIGURE_REPORTS)
     named = {*month_changes.CHANGE_REPORTS.values(), *month_changes.FIGURE_REPORTS.values()}
     assert named <= set(data_reports.REPORTS)
+
+
+# -- Pages that join several reports: a person, a group, a site, a mailbox ------------------------------------
+
+AUDITED = "Payroll forecast.xlsx"  # a file only the audit log add-on's records name
+GUEST_SHARED = "outsider@partner.example"
+# The reports these pages repeat from a log or from shared files -> what only that report says, on each page.
+LOGGED = {
+    "admin-activity": (">Admin change<", "Admin changes in the last", "Reset user password"),
+    "files-and-mailboxes": (AUDITED, GUEST_SHARED),
+    "shared-files": ("holiday.jpg", "with anyone who has the link"),
+    "sign-ins": ("Where this account signed in", "198.51.100.40", "failed sign-in"),
+    "legacy-auth": ("Legacy sign-ins in the last 30 days", "with legacy authentication"),
+}
+OWN_FACTS = ("Global Administrator", "Copy to home", "Microsoft 365 Business Premium")  # what the account is and has
+
+
+@pytest.fixture
+def joined(db, vault, alpha, monkeypatch):
+    """Alpha with the audit log add-on on, Ann in its records, and PDFs drawn as their HTML."""
+    from datetime import timedelta
+
+    from tests.auditdata import _sp, addon_on, collect, iso
+
+    now = datetime.now(UTC).replace(second=0, microsecond=0)
+    at = (now - timedelta(hours=1)).replace(tzinfo=None)
+    addon_on(db, vault, [alpha], started_at=iso(now - timedelta(hours=3)))
+    item = {"ObjectId": f"https://contoso.sharepoint.com/sites/hr/{AUDITED}"}
+    guest = {"TargetUserOrGroupName": GUEST_SHARED, "TargetUserOrGroupType": "Guest"}
+    records = [_sp(1, at, "FileDeleted", "ann@x.com", **item), _sp(2, at, "SharingSet", "ann@x.com", **item, **guest)]
+    batches = {"Audit.SharePoint": [(at + timedelta(minutes=20), records)]}
+    assert collect(db, alpha, batches, now)[0] == "succeeded"
+    monkeypatch.setattr("officesentry.web.printing.export.to_pdf", lambda html, *a, **kw: html.encode())
+    return alpha
+
+
+def _whole(client, url: str) -> str:
+    """The page with both its downloads, and a person's leaver checklist, as text."""
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    texts = [client.get(url), client.get(f"{url}.pdf")]
+    if "/users/" in url:
+        texts += [client.get(f"{url}?leaver=1"), client.get(f"{url}/leaver.pdf")]
+    assert {r.status_code for r in texts} == {200}
+    book = load_workbook(BytesIO(client.get(f"{url}.xlsx").data))
+    cells = [str(c) for ws in book for row in ws.iter_rows(values_only=True) for c in row if c is not None]
+    return "\n".join([*(r.get_data(as_text=True) for r in texts), *cells])
+
+
+def _said(text: str) -> set[str]:
+    return {key for key, words in LOGGED.items() if any(w in text for w in words)}
+
+
+def test_a_persons_page_repeats_only_the_reports_the_reader_opens(client, db, joined):
+    ann = f"/tenants/{joined}/users/u1"
+    make_user(db, "admin")
+    login(client, "admin")
+    assert _said(_whole(client, ann)) == set(LOGGED)
+    # First line holds People, identity, email and devices: not files, nor tenant reports such as admin activity.
+    role_user(db, "fl", "first_line", tenants=[joined])
+    _switch(client, "fl")
+    closed = {k for k in LOGGED if client.get(f"/tenants/{joined}/data/{k}").status_code == 403}
+    assert closed == {"admin-activity", "files-and-mailboxes", "shared-files"}
+    text = _whole(client, ann)
+    assert _said(text) == set(LOGGED) - closed
+    assert all(fact in text for fact in OWN_FACTS)
+    assert "Left out here: what comes from a report" in text
+    # An area taken away from one person on this client only.
+    uid = role_user(db, "sl", "second_line", tenants=[joined])
+    _deny(db, uid, "reports.identity", joined)
+    _switch(client, "sl")
+    assert _said(_whole(client, ann)) == {"admin-activity", "files-and-mailboxes", "shared-files"}
+
+
+@pytest.mark.parametrize("how", HOW)
+def test_a_clients_people_read_only_the_reports_chosen_for_them_on_a_page(client, db, vault, two_tenants, joined, how):
+    from officesentry import client_portal
+
+    ann = f"/tenants/{joined}/users/u1"
+    _client_account(db, vault, "it@alpha.example", joined, two_tenants[1], how)
+
+    def show(*reports):
+        choice = client_portal.Choice(frozenset({"users"}), frozenset(reports), frozenset())
+        client_portal.save(db, choice, "admin", joined)
+
+    show()
+    _switch(client, "it@alpha.example", how)
+    text = _whole(client, ann)
+    assert _said(text) == set() and all(fact in text for fact in OWN_FACTS)
+    for report in LOGGED:
+        show(report)
+        assert _said(_whole(client, ann)) == {report}
+    client_portal.save(db, client_portal.EVERYTHING, "admin", joined)
+    assert _said(_whole(client, ann)) == set(LOGGED)
+    assert client.get(f"/tenants/{two_tenants[1]}/users/u1").status_code == 404
+
+
+def test_every_event_on_a_timeline_names_the_report_it_comes_from(db, joined):
+    from officesentry import store
+    from officesentry.reports import data_reports
+    from officesentry.reports.profile import page, timeline
+    from officesentry.reports.profile.base import Person
+    from officesentry.snapshot import TenantSnapshot
+
+    assert set(timeline.SOURCES) <= set(data_reports.REPORTS)
+    snap = TenantSnapshot(db, store.get_tenant(db, joined))
+    ann = page.find_user(snap, "u1")
+    everything = {(e.area, e.text) for e in timeline.timeline(Person(snap, ann, NOW))}
+    apart = [
+        {(e.area, e.text) for e in timeline.timeline(Person(snap, ann, NOW, opens=key.__eq__))}
+        for key in timeline.SOURCES
+    ]
+    assert all(apart) and set.union(*apart) == everything
+    assert not timeline.timeline(Person(snap, ann, NOW, opens=lambda key: False))
+
+
+def test_group_site_and_mailbox_pages_repeat_only_the_reports_the_reader_opens(client, db, vault, two_tenants, joined):
+    from officesentry import client_portal, store
+    from officesentry.reports import group_page, mailbox_page, site_page
+    from officesentry.snapshot import TenantSnapshot
+
+    tenant = store.get_tenant(db, joined)
+    snap = TenantSnapshot(db, tenant)
+    group = group_page.groups(snap)[0]
+    run = snap.runs["admin_activity"]["id"]
+    when = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
+    event = {"time": when, "activity": "Update group", "actor": "admin@x.com", "targets": [group["displayName"]]}
+    store.add_objects(db, run, "admin_event", [("on-a-group", event)])
+    db.commit()
+    snap = TenantSnapshot(db, tenant)
+    pages = {
+        "admin-activity": (group_page, [g["_id"] for g in group_page.groups(snap)], "Admin changes"),
+        "shared-files": (site_page, [site_page.site_key(s) for s in site_page.sites(snap)], "Files shared from"),
+        "legacy-auth": (mailbox_page, [m["_id"] for m in mailbox_page.mailboxes(snap)], "Legacy sign-ins in"),
+    }
+
+    def rows(module, key, title, opens=lambda key: True) -> list[str]:
+        """The first cell of each row of the table with this title."""
+        page = module.build(db, tenant, key, opens=opens)
+        return [str(r[0]) for p in page.parts for t in p.tables if t.title.startswith(title) for r in t.rows]
+
+    make_user(db, "jo", role="client", tenants=[joined])
+    nothing = client_portal.Choice(frozenset({"users"}), frozenset(), frozenset())
+    client_portal.save(db, nothing, "admin", joined)
+    login(client, "jo")
+    for report, (module, keys, title) in pages.items():
+        found = next(k for k in keys if rows(module, k, title))
+        logged = rows(module, found, title)
+        assert not rows(module, found, title, lambda key, report=report: key != report), report
+        text = _whole(client, module.build(db, tenant, found).path)
+        assert "for this client." in text and title not in text.replace("Admin changes", ""), report
+        assert not any(first in text for first in logged), report
+
+
+def test_a_findings_sheet_repeats_only_the_reports_the_reader_opens(client, db, joined):
+    """What else is flagged on the account comes from its page."""
+    from officesentry import store
+    from officesentry.reports import finding_sheet
+
+    for category in {*finding_sheet.PART_OF_CATEGORY, "Other"}:
+        facts, flagged, _ = finding_sheet._account_evidence(
+            db, store.get_tenant(db, joined), "u1", category, NOW, lambda key: False
+        )
+        assert facts and not _said(" ".join([*(f"{k} {v}" for k, v in facts), *(a.text for a in flagged)]))
+    role_user(db, "am", "account_manager", tenants=[joined])
+    login(client, "am")
+    rows = db.execute("SELECT id FROM findings WHERE tenant_id = ? AND object_id = 'u1'", (joined,)).fetchall()
+    assert rows and all(
+        not _said(client.get(f"/findings/{r['id']}/sheet").get_data(as_text=True)) - {"admin-activity"} for r in rows
+    )
