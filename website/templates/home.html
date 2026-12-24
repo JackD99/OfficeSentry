@@ -21,7 +21,7 @@
     <div class="hero-inner">
       <h1>Microsoft&nbsp;365 reports your client can read and your engineer can check</h1>
       <div class="hero-copy">
-        <p class="lead">Free, read-only, self-hosted reporting for MSPs. Office Sentry checks every client’s Microsoft&nbsp;365 each night and never changes a setting.</p>
+        <p class="lead">Office Sentry is a free{{ ', open-source' if source_public }} Microsoft&nbsp;365 reporting tool for MSPs. It reads every client each night, runs on your own server and never changes a setting.</p>
         <div class="actions">
           <a class="btn primary lg" href="{{ demo_url }}">Try the demo <span aria-hidden="true">↗</span></a>
           <a class="btn lg" href="/docs/quick-start/">Install guide</a>
@@ -74,6 +74,7 @@
       <li>{{ icon(symbol) }}<div><h3><a href="/docs/how-to/{{ path }}/">{{ title }}</a></h3><p>{{ detail }}</p></div></li>
       {% endfor %}
     </ul>
+    <a class="more" href="/docs/how-to/">Where to find every Microsoft&nbsp;365 report</a>
   </div>
 </section>
 
