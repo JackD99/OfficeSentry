@@ -51,6 +51,8 @@ OPENED, CLOSED = "opened", "closed"
 # SQL conditions for a finding that is news about the client: new or back, and fixed.
 IS_NEWS = f"IFNULL(check_update, '') <> '{OPENED}'"
 IS_FIXED = f"IFNULL(check_update, '') <> '{CLOSED}'"
+# Open, and not a risk someone accepted: the one parameter is the time now (ISO).
+IS_OPEN = "resolved_at IS NULL AND (accepted_at IS NULL OR (accepted_until IS NOT NULL AND accepted_until <= ?))"
 # For how many were open on an earlier day: one a changed check opened was there all along as far as anyone can
 # tell, so a trend doesn't jump on the day of an upgrade. (Leave out those it closed with IS_FIXED.)
 OPEN_FROM = f"CASE WHEN check_update = '{OPENED}' THEN '' ELSE first_seen END AS first_seen"
@@ -65,6 +67,10 @@ BY_DAY = {r.key for r in RULES if r.by_day}
 # is news, as it always was.
 BACK_WITHIN = timedelta(hours=20)
 SINCE = " since "  # between the release and the day of the first look, in check_revisions while it waits
+
+
+def said(rule_key: str, subject: str, detail: str | None) -> str:
+    return f"{subject}: {detail}" if detail else subject
 
 
 def finding_key(f) -> str:

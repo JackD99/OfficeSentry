@@ -23,7 +23,14 @@ COLUMNS = frozenset(
     ["handed_to", "handed_by", "handed_at", "snoozed_until", "snoozed_by", "snoozed_at"]
     + ["do_by", "in_hand_by", "in_hand_at", "item_due"]
 )
-NOBODY = {"handed_to": None, "handed_by": None, "handed_at": None, "do_by": None, "in_hand_by": None, "in_hand_at": None}
+NOBODY = {
+    "handed_to": None,
+    "handed_by": None,
+    "handed_at": None,
+    "do_by": None,
+    "in_hand_by": None,
+    "in_hand_at": None,
+}
 
 States = dict[tuple[int, str], dict]
 

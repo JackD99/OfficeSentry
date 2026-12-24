@@ -740,7 +740,8 @@ LIVE = (
 def _stored(items: list[Item]) -> list[list]:
     """``items`` as ``summary_cache`` keeps them: without the client, whose row it is."""
     return [
-        [i.type, i.title, i.detail, i.due and i.due.isoformat(), i.days, i.severity, i.now, i.href, i.ref] for i in items
+        [i.type, i.title, i.detail, i.due and i.due.isoformat(), i.days, i.severity, i.now, i.href, i.ref]
+        for i in items
     ]
 
 

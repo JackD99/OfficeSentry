@@ -2,8 +2,8 @@
 for each person on the team.
 
 Staff only. A list has only what its reader may open: clients they see, and at each the kinds of line they open there
-(``home.LINE_NEEDS``, as on Today), whoever holds it. The team's page is for whoever hands work on (``findings.manage``),
-and hands on only at clients where they hold that. What someone was handed and can't do any more, because their account
+(``home.LINE_NEEDS``, as on Today), whoever holds it. The team's page is for those who hand work on
+(``findings.manage``), and hands on only at clients where they hold that. What someone was handed and can't do any more, because their account
 is gone or they lost access, is listed first there, and everyone who could hand it on is told on their own list.
 
 Whoever holds a job may set its date and say it's in hand; handing it to someone else takes ``findings.manage``. Nothing
@@ -36,11 +36,18 @@ MOST = 500  # jobs handed on at once
 
 def open_to(user) -> bool:
     """Whether the person could ever be handed something, so whether the menu has the page."""
-    return bool(user) and user["role"] != "client" and any(access_of(user).can(c) for c in home_pages.LINE_NEEDS.values())
+    return (
+        bool(user) and user["role"] != "client" and any(access_of(user).can(c) for c in home_pages.LINE_NEEDS.values())
+    )
 
 
 def _today() -> date:
     return datetime.now(formatting.current().tz).date()
+
+
+def first_day() -> str:
+    """The earliest day a job can be set for: today, where the MSP is."""
+    return _today().isoformat()
 
 
 def _work(holder: int | None = None) -> my_work.Work:
@@ -114,7 +121,7 @@ def index():
         sentence=mine.sentence(_date),
         stuck=len(stuck),
         opens=open_to(g.user),
-        first_day=_today().isoformat(),
+        first_day=first_day(),
         **_forms(mine.jobs),
     )
 
@@ -145,7 +152,7 @@ def team():
             sentence=person.work.sentence(_date),
             colleagues=_colleagues(forms["holders"], person.id),
             movable={j.id for j in movable},
-            first_day=_today().isoformat(),
+            first_day=first_day(),
             **forms,
         )
     clients = [t for t in visible_tenants(g.db, g.user) if t["enabled"] and can("findings.manage", t["id"])]
@@ -178,7 +185,9 @@ def _person(work: my_work.Work, chosen: str) -> Person:
     for t in visible_tenants(g.db, g.user):
         if can("findings.manage", t["id"]):
             for need in set(home_pages.LINE_NEEDS.values()):
-                if can(need, t["id"]) and (u := next((u for u in finding.holders(t["id"], need) if u["id"] == uid), None)):
+                if can(need, t["id"]) and (
+                    u := next((u for u in finding.holders(t["id"], need) if u["id"] == uid), None)
+                ):
                     return Person(uid, u["username"], held)
     abort(404)
 

@@ -1,8 +1,8 @@
 """My work (page in ``web/my_work.py``): everything handed to someone on the team, at every client, whatever its age.
 
 A **job** is one thing handed on: the findings of one check at one client, one thing on Coming up, a client's collection
-or access that needs someone, or a client's reply. It's on the list from when it's handed on until it's done: the finding
-closes or is accepted as a risk, the renewal goes through, the collection works. Nothing is stored for the list itself.
+or access that needs someone, or a client's reply. It's on the list from when it's handed on until it's done: the
+finding closes or is accepted as a risk, the renewal goes through, the collection works. Nothing is stored for the list.
 Findings say who holds them (``findings.handed_to``), everything else does in ``item_state`` (``item_states.py``), and
 Today and Coming up read the same.
 
@@ -131,7 +131,9 @@ class Work:
         if self.late:
             text.append(f"{self.late} {verb(self.late, 'is', 'are')} past {verb(self.late, 'its', 'their')} date.")
         if self.next:
-            text.append(f"The next is to be done by {day(self.next)}." if self.next > self.today else "One is for today.")
+            text.append(
+                f"The next is to be done by {day(self.next)}." if self.next > self.today else "One is for today."
+            )
         return " ".join(text)
 
 

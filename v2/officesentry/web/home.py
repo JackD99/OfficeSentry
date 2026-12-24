@@ -383,8 +383,8 @@ def hand_to(line: Picked, who) -> None:
     for finding_id in line.ids:
         findings.hand(g.db, finding_id, who["id"] if who else None, by)
     if not line.ids:
-        given = {"handed_to": who["id"], "handed_by": by, "handed_at": now, "in_hand_by": None, "in_hand_at": None}
-        keep(line, **(given if who else item_states.NOBODY))
+        given = {"handed_to": who["id"], "handed_by": by, "handed_at": now} if who else {}
+        keep(line, **item_states.NOBODY | {"in_hand_by": None, "in_hand_at": None} | given)
     action = "finding_handed" if line.ids else "item_handed"
     audit(g.db, by, action, tenant_id, f"{line.said} to {who['username'] if who else 'nobody'}")
 

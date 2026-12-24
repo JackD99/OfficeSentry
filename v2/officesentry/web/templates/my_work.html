@@ -1,0 +1,27 @@
+{#- My work (my_work.py): everything handed to the person signed in, at every client, whatever its age. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% from "_work.html" import job_list, left_off, work_lists, work_switch with context %}
+{% block title %}My work · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>My work</h1>
+    <div class="sub">Everything handed to you, at every client, until it's done.</div>
+  </div>
+  <div class="actions">{{ work_switch('mine') }}</div>
+</div>
+{% if stuck %}<p class="callout warn">{{ icon('alert') }}<span><strong>{{ stuck|plural('job') }} {{ 'needs' if stuck == 1 else 'need' }} someone else.</strong> Whoever had {{ 'it' if stuck == 1 else 'them' }} can't do {{ 'it' if stuck == 1 else 'them' }} any more. <a href="{{ url_for('my_work.team', person='stuck') }}">See and hand on</a></span></p>{% endif %}
+{% if work.jobs %}
+<div class="callout lead-answer {{ 'bad' if work.late else '' }}" role="status">{{ icon('alert' if work.late else 'check') }}<div><strong>{{ sentence }}</strong></div></div>
+{{ job_list(work) }}
+{% else %}
+<div class="card empty"><h2>Nothing is handed to you</h2>
+  <p>{% if opens %}When a colleague hands you a finding, a renewal or a client that needs a look, it's listed here until it's done. You can take one yourself from Today or Coming up.{% else %}Your role doesn't open the findings, deadlines or collections that can be handed on. Ask an admin if it should.{% endif %}</p>
+  {% if can_open('home.today') and opens %}<a class="btn" href="{{ url_for('home.today') }}">Open Today</a>{% endif %}
+</div>
+{% endif %}
+{{ left_off(work) }}
+{{ work_lists() }}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='today.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}
