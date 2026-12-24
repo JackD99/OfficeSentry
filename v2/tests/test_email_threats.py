@@ -381,6 +381,16 @@ def test_clicks_that_are_not_recorded_are_pointed_out(db, two_tenants):
     assert any("doesn't record clicks for the people covered by Built-In Protection Policy" in n for n in report.notes)
     assert _tones(report)["Blocked links possibly opened"] is None  # nought, but nobody can say it's good news
 
+    preset = [{"Name": "Standard Preset Security Policy", "State": "Enabled", "Priority": 0}]
+    _seed(
+        db,
+        alpha,
+        SafeLinksPolicy=[policy],
+        SafeLinksDetailReport=etd.clicks([]),
+        ATPProtectionPolicyRule=preset,
+    )
+    assert not any("doesn't record clicks" in n for n in _report(db, alpha).notes)  # nobody is on that policy
+
 
 def test_unavailable_when_nothing_could_be_read(db, two_tenants):
     alpha, bravo = two_tenants

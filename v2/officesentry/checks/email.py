@@ -387,6 +387,8 @@ def mail_rule_external_copy(snap: TenantSnapshot, now: datetime):
 def spam_allowed_domains(snap: TenantSnapshot, now: datetime):
     if missing := _protection_missing(snap, "anti_spam"):
         return missing
+    if level := mp.overridden(snap, "anti_spam"):
+        return ("pass", f"The {level} preset covers everyone, and it allows no sender domains", [])
     domains = tenant_domains(snap)
     policies = [p for p in mp.policies(snap, "anti_spam") if mp.in_effect(p)]
     findings = []
@@ -420,6 +422,8 @@ def spam_allowed_domains(snap: TenantSnapshot, now: datetime):
 def spoof_protection(snap: TenantSnapshot, now: datetime):
     if missing := _protection_missing(snap, "anti_phish"):
         return missing
+    if level := mp.overridden(snap, "anti_phish"):
+        return ("pass", f"The {level} preset covers everyone, and its spoof protection is on", [])
     policies = [
         p
         for p in mp.policies(snap, "anti_phish")
@@ -461,6 +465,8 @@ def spoof_protection(snap: TenantSnapshot, now: datetime):
 def malware_file_filter(snap: TenantSnapshot, now: datetime):
     if missing := _protection_missing(snap, "anti_malware"):
         return missing
+    if level := mp.overridden(snap, "anti_malware"):
+        return ("pass", f"The {level} preset covers everyone, and its common attachments filter is on", [])
     policies = [p for p in mp.policies(snap, "anti_malware") if mp.in_effect(p)]
     findings = [
         Finding("medium", p.get("Name") or p["_id"], "The common attachments filter is off", p["_id"])

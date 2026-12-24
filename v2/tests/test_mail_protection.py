@@ -379,3 +379,31 @@ def test_policies_a_preset_overrides_for_everyone_dont_need_attention(db, two_te
     kinds = {r["Kind"] for r in _table(report, "Needs attention")}
     assert "Anti-phishing policy" in kinds and "Safe Links policy" not in kinds
     assert mp.presets_on(_snap(db, alpha)) == {"Standard": "some people"}
+
+
+def test_checks_say_the_same_as_the_report_when_a_preset_covers_everyone(db, two_tenants):
+    alpha, _ = two_tenants
+    weak = {
+        "Get-AntiPhishPolicy": [{**mpd.ANTI_PHISH[0], "EnableSpoofIntelligence": False}],
+        "Get-HostedContentFilterPolicy": [{**mpd.ANTI_SPAM[0], "AllowedSenderDomains": ["gmail.com"]}],
+        "Get-MalwareFilterPolicy": [{**mpd.ANTI_MALWARE[0], "EnableFileFilter": False}],
+        "Get-MalwareFilterRule": [],
+    }
+    checks = ("spam_allowed_domains", "spoof_protection", "malware_file_filter")
+    preset = {"Name": "Strict Preset Security Policy", "State": "Enabled", "Priority": 0}
+    seed_tenant(db, alpha, exchange=_exchange(**weak, **{"Get-EOPProtectionPolicyRule": [preset]}))
+    results = _results(db, alpha)
+    assert {results[k].status for k in checks} == {"pass"}
+    assert all(results[k].summary.startswith("The Strict preset covers everyone, and ") for k in checks)
+    report = _report(db, alpha)
+    assert not [r for r in _table(report, "Needs attention") if r["Kind"].endswith("policy")]
+    assert next(t.value for t in report.tiles if t.label == "Allowed sender domains") == 0
+
+    # Someone left out of the preset is still on those policies.
+    but = {**preset, "ExceptIfSentToMemberOf": ["Finance"]}
+    seed_tenant(db, alpha, exchange=_exchange(**weak, **{"Get-EOPProtectionPolicyRule": [but]}))
+    results = _results(db, alpha)
+    assert {results[k].status for k in checks} == {"fail"}
+    report = _report(db, alpha)
+    assert len([r for r in _table(report, "Needs attention") if r["Kind"].endswith("policy")]) == 3
+    assert next(t.value for t in report.tiles if t.label == "Allowed sender domains") == 1

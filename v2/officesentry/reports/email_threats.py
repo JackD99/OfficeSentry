@@ -337,7 +337,11 @@ def _clicks(
     # clicked anything: neither is a sign that nobody clicked something dangerous.
     any_recorded = any(positive(r.get("messages")) or positive(r.get("people")) for r in totals.values())
     found = [c for c in _objects(snap, "link_click") if as_text(c.get("at"))[:10] > since]
-    untracked = [p for p in mp.policies(snap, "safe_links") if p.get("TrackClicks") is False and mp.in_effect(p)]
+    untracked = [
+        p
+        for p in mp.policies(snap, "safe_links")
+        if p.get("TrackClicks") is False and mp.in_effect(p) and not mp.overridden(snap, "safe_links")
+    ]
     silent = parts.get("link_totals") == READ and not any_recorded and not found
     span = (
         f"in the {counted(len(days), 'day')} read so far"
