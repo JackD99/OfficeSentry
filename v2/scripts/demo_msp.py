@@ -439,7 +439,12 @@ def activity(db, tenant_id: int, client: Client) -> None:
     world = World(client, 0)
     base, key = events.root(db), events.tenant_key(db, tenant_id, create=True)
     days = min(HISTORY_DAYS, client.since + 20)
-    rows = world.sign_ins(days)
+    compliant = {
+        d["userPrincipalName"]
+        for d in world.devices["MANAGED_DEVICES"]
+        if d["complianceState"] == "compliant" and d["operatingSystem"] in ("Windows", "macOS")
+    }
+    rows = dd.judged(world.sign_ins(days), world.policies, compliant)
     events.add_signins(base, key, rows)
     events.rebuild_daily(base, key, {r["createdDateTime"][:10] for r in rows})
     audited = min(client.since + 10, 200)

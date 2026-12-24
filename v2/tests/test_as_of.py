@@ -270,7 +270,10 @@ def test_every_report_builds_on_a_past_day(db, then_and_now):
     then = as_of.end_of(TODAY - timedelta(days=30))
     for key in data_reports.REPORTS:
         report = data_reports.build(db, tenant, key, as_of=then)
-        if key == "sign-ins":  # sign-in detail isn't in the daily history, and its snapshot has gone
+        if key in (
+            "sign-ins",
+            "ca-in-practice",
+        ):  # sign-in detail isn't in the daily history, and its snapshot has gone
             assert "no longer held" in report.unavailable
         else:  # as available as today's
             assert report.unavailable == data_reports.build(db, tenant, key).unavailable, key

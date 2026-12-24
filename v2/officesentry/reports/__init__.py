@@ -12,6 +12,7 @@ from . import (  # noqa: F401
     azure_overview,
     azure_security,
     ca_history,
+    ca_in_practice,
     ca_sessions,
     cloud_pcs,
     copilot,

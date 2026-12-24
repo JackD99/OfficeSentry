@@ -158,7 +158,7 @@ STAND_INS: dict[str, dict] = {
     **laptopdata.LIVE_STAND_INS,
     **emailthreatsdata.LIVE_STAND_INS,
 }
-NEW_FIELDS: frozenset[str] = frozenset({"/v1.0/deviceManagement/managedDevices"})
+NEW_FIELDS: frozenset[str] = frozenset({"/v1.0/deviceManagement/managedDevices", "/beta/auditLogs/signIns"})
 
 
 # Replaying every collector takes a few seconds, and the tests below only read what it stored, so the
@@ -360,6 +360,8 @@ def test_detail_reports_and_exports(db, live, key):
     elif key == "message-revisions":  # The recording predates ServiceMessage.Read.All consent.
         assert report.unavailable.startswith("Waiting for Live test to approve") and not report.sections
         assert "ServiceMessage.Read.All" in report.unavailable
+    elif key == "ca-in-practice":  # The recording predates asking which policies applied to each sign-in.
+        assert "without saying which policies applied" in report.unavailable and not report.sections
     elif key in data_reports.hidden(db, live):  # nor the audit log add-on
         assert report.unavailable and not report.sections
     else:

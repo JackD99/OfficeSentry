@@ -2327,7 +2327,7 @@ def build(
     draws_on = _draws_on(key)
     report.usable = usable(key, opens)
     try:
-        if draws_on and not report.usable:
+        if draws_on and not report.usable and not DECLARED[key].alone:
             report.unavailable = NONE_OPEN
         else:
             builder(snap, now, report)

@@ -186,6 +186,7 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `permission_batch.py` | new read-only permissions released together, so each client approves once |
 | `permission_probe.py` | `live-test --permissions`: tries each new permission once and says whether Microsoft answered |
 | `permissions.py` | the capabilities, and the built-in roles made of them |
+| `policy_results.py` | what each Conditional Access policy did at each sign-in, and counting it for the report | <!-- since 2.13.0 -->
 | `price_list.py` | reading a reseller's price list from a CSV |
 | `projects.py` | recommended projects: the work a client's tenant shows it needs |
 | `prospects.py` | the prospect check: a domain judged from public information only |

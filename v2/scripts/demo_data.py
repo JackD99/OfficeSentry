@@ -2712,6 +2712,8 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 "MEMBERS": {**directory["MEMBERS"], **group_extras["MEMBERS"]},
             },
         }
+        policies = seed.pop("ca", None) or ca_policies(t)
+        seed.setdefault("signins", judged([*graphdata.SIGNINS, *graphdata.LEGACY_SIGNINS], policies))
         with Swapped(extras):
             seed_tenant(
                 db,
@@ -2720,7 +2722,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 # The mailboxes' accounts are in the directory, not on the staff list.
                 users=[password_aged(u, now) for u in everyone + shared_accounts(t)] + guests(t, now),
                 deleted_users=deleted_people(t, now),
-                ca=seed.pop("ca", None) or ca_policies(t),
+                ca=policies,
                 skus=tenant_skus,
                 registration=mfa_registration(t, everyone, security_questions(registration, t)),
                 secure_scores=secure_scores(t["score"][0] - 4, t["score"][0], now)
@@ -2740,6 +2742,62 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 access_reviews=None if t.get("p2") else {"reviews": []},
                 **seed,
             )
+
+
+ENDED = {"met": "success", "asked": "failure", "refused": "failure"}  # a policy that's on, as Microsoft puts it
+TRIED = {"met": "reportOnlySuccess", "asked": "reportOnlyInterrupted", "refused": "reportOnlyFailure"}
+OLD_APPS = {"Authenticated SMTP": "other", "IMAP4": "other", "Exchange ActiveSync": "exchangeActiveSync"}
+
+
+def policies_applied(policies: list[dict], signin: dict, managed: set[str] | None = None) -> list[dict]:
+    """How each of the client's Conditional Access policies came out at a sign-in, as Microsoft lists them.
+    ``managed`` is the sign-in names of people with a compliant computer; without it, most people do."""
+    code, uid = signin["status"]["errorCode"], signin["userId"]
+    mfa = signin.get("authenticationRequirement") == "multiFactorAuthentication"
+    admin = uid == "u1"  # Ann, the fixtures' Global Administrator
+    guest, abroad = "#EXT#" in signin["userPrincipalName"], signin["location"]["countryOrRegion"] != "GB"
+    if managed is None:
+        ready = random.Random(f"{uid} laptop").random() < 0.88  # noqa: S311 (demo data, not security)
+    else:
+        ready = signin["userPrincipalName"] in managed
+    if code not in (0, 50074, 50140, 53003):  # a wrong password: no policy was reached
+        return []
+
+    def came_out(p: dict) -> str | None:
+        """Met, asked for more, refused, or None when the policy wasn't for this sign-in."""
+        when, grant = p["conditions"], p["grantControls"] or {}
+        users, controls = when["users"], set(grant.get("builtInControls") or [])
+        if (
+            uid in users.get("excludeUsers", [])
+            or (users.get("includeRoles") and not admin)
+            or (users.get("excludeRoles") and admin)
+            or (users.get("includeUsers") == ["GuestsOrExternalUsers"] and not guest)
+            or when["applications"].get("includeApplications") != ["All"]
+            or not {"all", OLD_APPS.get(signin["clientAppUsed"], "browser")} & set(when["clientAppTypes"])
+            or when.keys() & {"userRiskLevels", "signInRiskLevels"}  # none of these is as risky as that
+            # Everywhere but the UK, or a list of countries nobody signs in from.
+            or ("locations" in when and not (abroad and when["locations"]["includeLocations"] == ["All"]))
+        ):
+            return None
+        if "block" in controls or ("compliantDevice" in controls and not ready):
+            # A policy that's on would have stopped a sign-in that got through, so it can't have been for it.
+            return None if p["state"] == "enabled" and code != 53003 else "refused"
+        if grant.get("customAuthenticationFactors"):
+            return "asked"
+        if controls != {"mfa"}:  # a managed device, or only session settings
+            return "met"
+        return "asked" if code == 50074 else "met" if mfa else None
+
+    listed = []
+    for p in policies:
+        on, how = p["state"] == "enabled", came_out(p)
+        result = (ENDED if on else TRIED).get(how, "notApplied" if on else "reportOnlyNotApplied")
+        listed.append({"id": p["id"], "displayName": p["displayName"], "result": result})
+    return listed
+
+
+def judged(signins: list[dict], policies: list[dict], managed: set[str] | None = None) -> list[dict]:
+    return [{**s, "appliedConditionalAccessPolicies": policies_applied(policies, s, managed)} for s in signins]
 
 
 def activity_history(db, tenant_id: int, t: dict, now: datetime, days: int = 120) -> None:
@@ -2793,7 +2851,7 @@ def activity_history(db, tenant_id: int, t: dict, now: datetime, days: int = 120
     for n, row in enumerate(rows):
         row["id"] = f"demo-{tenant_id}-{n}"
     base, key = events.root(db), events.tenant_key(db, tenant_id, create=True)
-    events.add_signins(base, key, rows)
+    events.add_signins(base, key, judged(rows, ca_policies(t)))
     events.rebuild_daily(base, key, {r["createdDateTime"][:10] for r in rows})
     with Renamed(renamer(t)):
         older = (

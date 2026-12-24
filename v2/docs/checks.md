@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-77 checks, 59 data sources (collectors) and 82 detail reports.
+77 checks, 59 data sources (collectors) and 83 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -217,7 +217,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `shared_files` | Shared files | Every file and folder in SharePoint and OneDrive shared with anyone, the whole organisation, people outside it, or given its own permissions. Needs the Sites.Read.All permission. | `Sites.Read.All` |
 | `sharepoint_storage` | SharePoint storage | What fills each site's storage: libraries, folders, large and old files, version history and recycle bins. Needs the Sites.Read.All permission. | `Sites.Read.All` |
 | `sharepoint_usage` | SharePoint and OneDrive usage | Every site and OneDrive with storage, activity and sharing link counts, from Microsoft's usage reports. | `Reports.Read.All` |
-| `sign_ins` | Sign-in activity | Interactive sign-ins in the last 7 days, summarised by account, country, app and failure reason (needs Entra ID P1; sign-in risk needs P2). | `AuditLog.Read.All` |
+| `sign_ins` | Sign-in activity | Interactive sign-ins in the last 7 days, summarised by account, country, app and failure reason, and what each Conditional Access policy did (needs Entra ID P1; sign-in risk needs P2). | `AuditLog.Read.All`, `Policy.Read.All` |
 | `site_access` | Site access | Who owns, administers and can reach each SharePoint site: group owners and site admins, guests, what the default library grants, and sites open to everyone. Needs the Sites.Read.All permission. | `Sites.Read.All` |
 | `site_permissions` | Site permissions | Each SharePoint site's groups and their members, and the lists, libraries and subsites with permissions of their own. Needs Sites.Read.All on SharePoint (not Graph). | `SharePoint Sites.Read.All` |
 | `software_weaknesses` | Software weaknesses | Known weaknesses in the software on each device, the updates that fix them, and software that is out of support, from Microsoft Defender for Endpoint (needs Defender for Business or Defender for Endpoint Plan 2). | `Defender Machine.Read.All`, `Defender Software.Read.All`, `Defender Vulnerability.Read.All`, `Defender SecurityRecommendation.Read.All` |
@@ -244,6 +244,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `auto-replies` | Automatic replies | Mailboxes answering mail with an out-of-office reply, who outside hears it, and replies that have been on so long they look forgotten. | `auto_replies`, `users` |
 | `autopilot` | Autopilot and enrolment | Computers registered with Windows Autopilot and which were never set up, who may enrol a device in Intune, the personal devices enrolled now, and when Intune's Apple certificates and tokens run out. | `apple_tokens`, `autopilot`, `devices` |
 | `ca-history` | Conditional Access change history | Policy additions, edits and removals between consecutive collections over the last 90 days. | `conditional_access` |
+| `ca-in-practice` | Conditional Access in practice | What each policy did at last month's sign-ins, and who a report-only policy would stop if it were switched on. | `conditional_access`, `mfa_registration`, `sign_ins` |
 | `ca-sessions` | Conditional Access session controls | How often people must sign in and what happens to their sessions in each policy. | `conditional_access` |
 | `cloud-pcs` | Windows 365 Cloud PCs | Who has a Cloud PC, its plan, state and when it was last used, and the ones nobody uses with what they cost. | `cloud_pcs`, `tenant_profile`, `users` |
 | `conditional-access` | Conditional Access coverage | Every policy in plain words, and which accounts each one actually covers. | `admin_roles`, `conditional_access`, `devices`, `users` |
@@ -348,7 +349,7 @@ Every application permission the app requests (all read-only) and the collectors
 | `IdentityRiskyUser.Read.All` | Microsoft Graph | Risky users (Entra ID P2) | `risky_users` |
 | `MailboxSettings.Read` | Microsoft Graph | Inbox rules | `auto_replies`, `inbox_rules` |
 | `Organization.Read.All` | Microsoft Graph | Tenant details and subscriptions | `directory_sync`, `tenant_profile` |
-| `Policy.Read.All` | Microsoft Graph | Conditional Access and authorization policies | `auth_methods_policy`, `conditional_access`, `per_user_mfa`, `tenant_policies` |
+| `Policy.Read.All` | Microsoft Graph | Conditional Access and authorization policies | `auth_methods_policy`, `conditional_access`, `per_user_mfa`, `sign_ins`, `tenant_policies` |
 | `PrivilegedAssignmentSchedule.Read.AzureADGroup` | Microsoft Graph | Whether membership of a privileged group is permanent or time-limited (PIM) | `admin_roles` |
 | `PrivilegedEligibilitySchedule.Read.AzureADGroup` | Microsoft Graph | Who can activate membership of a privileged group (PIM) | `admin_roles` |
 | `Exchange.ManageAsApp` | Microsoft Exchange Online Protection | Data loss, sensitivity label, retention and alert rules in Microsoft Purview (read-only commands) | `data_protection` |

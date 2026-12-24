@@ -18,6 +18,9 @@ times out, and without a limit the run would hold a worker thread for hours.
 Whatever wasn't read stays in the cursor's gaps, and the next run reads it
 first, so a timeout, a crash or the per-run page budget loses nothing.
 
+Then it counts what each Conditional Access policy did over the 30 days Microsoft keeps (``policy_results.py``).
+Sign-ins stored before the policies were asked for are read once more, ``POLICY_PAGES`` pages a night at most.
+
 The legacy sign-in collector (``mail_usage.py``) reads the same stored log for
 its 30 days once the history covers them.
 """
@@ -28,9 +31,11 @@ import time
 from collections import Counter
 from datetime import datetime, timedelta
 
-from .. import events, signins
+from .. import events, policy_results, signins
 from ..db import iso
-from ..graph import LicenseRequired, PermissionMissing
+from ..devices import parse_ts
+from ..graph import GraphError, LicenseRequired, PermissionMissing
+from ..snapshot import TenantSnapshot
 from ..text import plural
 from ..times import from_unix
 from ..values import as_text
@@ -38,6 +43,7 @@ from .base import Collector, RunContext, register
 
 PAGE_SIZE = 1000
 SIGNIN_PAGES = 200  # pages read per run (200,000 sign-ins), newest first; the next run carries on from there
+POLICY_PAGES = 50  # and pages of older sign-ins read again each night for the policies that applied to them
 LOG_DAYS = 30  # how long Microsoft keeps the sign-in log; the first run reads back this far
 FAILURE_IP_LIMIT = 200
 RISKY_LIMIT = 500
@@ -350,15 +356,67 @@ def report_gaps(ctx: RunContext, got: events.Ingest, start: datetime, end: datet
     return missing
 
 
+def older_policies(ctx: RunContext, now: datetime) -> None:
+    """Read which policies applied to sign-ins stored before they were asked for. The report says from when it
+    counts, so a night when this can't be read is no reason to call the run incomplete."""
+    try:
+        got = events.read_policies(
+            ctx, LOG_DAYS, POLICY_PAGES, retries=QUERY_RETRIES, deadline=lambda: deadline(), now=now
+        )
+    except GraphError as exc:
+        ctx.log(f"Couldn't read which policies applied to older sign-ins: {exc}; the next run tries again")
+        return
+    if got:
+        ctx.log(
+            f"Read which policies applied to {plural(got.new, 'older sign-in')}"
+            + ("; the next run carries on" if got.coverage.gaps else "")
+        )
+
+
+def count_policies(ctx: RunContext, now: datetime, missing: bool) -> None:
+    """Store what each Conditional Access policy did in the last ``policy_results.DAYS`` days, and to whom."""
+    start = now - timedelta(days=policy_results.DAYS)
+    snap = TenantSnapshot(ctx.conn, ctx.tenant)
+    changed = {
+        p["_id"]: int(at.timestamp())
+        for p in snap.objects("conditional_access", "ca_policy") or []
+        if (at := parse_ts(p.get("modifiedDateTime")) or parse_ts(p.get("createdDateTime"))) and at > start
+    }
+    tally = policy_results.Tally(changed)
+    tally.count(events.policy_months(ctx.conn, ctx.tenant["id"], start, now))
+    tally.describe(events.policy_months(ctx.conn, ctx.tenant["id"], start, now))
+    ctx.objects(
+        "sign_in_policy_status",
+        [
+            (
+                "status",
+                {
+                    "since": iso(start),
+                    "to": iso(now),
+                    "days": policy_results.DAYS,
+                    "signIns": tally.total,
+                    "known": tally.known,
+                    "knownFrom": from_unix(tally.known_from) if tally.known_from is not None else None,
+                    "missing": missing,
+                },
+            )
+        ],
+    )
+    ctx.objects("sign_in_policy", tally.policy_rows(start))
+    ctx.objects("sign_in_policy_person", tally.person_rows())
+    ctx.log(f"Counted what {plural(len(tally.policies), 'policy', 'policies')} did at {plural(tally.known, 'sign-in')}")
+
+
 @register
 class SignIns(Collector):
     key = "sign_ins"
     title = "Sign-in activity"
     description = (
         f"Interactive sign-ins in the last {signins.WINDOW_DAYS} days, summarised by account, country, "
-        "app and failure reason (needs Entra ID P1; sign-in risk needs P2)."
+        "app and failure reason, and what each Conditional Access policy did (needs Entra ID P1; sign-in risk "
+        "needs P2)."
     )
-    permissions = ("AuditLog.Read.All",)
+    permissions = ("AuditLog.Read.All", "Policy.Read.All")
     needs = ("entra_p1",)
     more_with = ("entra_p2",)
 
@@ -423,3 +481,7 @@ class SignIns(Collector):
         if risk_visible:
             ctx.metric("signins.risky", len(summary.risky))
         ctx.log(f"Summarised {plural(summary.total, 'sign-in')} by {plural(len(data), 'account')}")
+        if not got.gave_up:
+            older_policies(ctx, now)
+        month = now - timedelta(days=policy_results.DAYS)
+        count_policies(ctx, now, bool(got.coverage.missing(int(month.timestamp()), int(now.timestamp()))))
