@@ -400,6 +400,15 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   client's Admin activity report; tick the ones you want. A client's first
   collection doesn't alert on what happened before it, and nothing new is
   needed from the client.
+  <!-- since 2.18.0 -->
+  Two of them are about apps: a secret or certificate added to an app ("Contoso:
+  Secret added to the app Mail Sync Pro"), and an app given an admin role or
+  powerful access across the whole organisation, such as reading everyone's
+  mail. A change Microsoft logs several times is told once. Replacing one of
+  the certificates Office Sentry signs in with isn't an alert, but a secret or
+  anyone else's certificate added to Office Sentry's own app still is. If you've ever saved this page, tick the
+  two to start them.
+  <!-- /since -->
 - **Audit log alerts** (Settings → Alerts, "Files and mailboxes", while the
   [audit log add-on](docs/audit-log-addon.md) is on): the same webhook when its
   records show mail forwarding set or an inbox or mail flow rule that forwards,

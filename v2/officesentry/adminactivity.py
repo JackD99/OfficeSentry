@@ -213,6 +213,7 @@ def normalise(event: dict) -> dict:
     ids = [_text(t.get("id")) for t in changed]  # for each of the labels
     detail, credential_added, ca_disabled, defaults_off = "", False, False, None
     broad, app_ids = [], []  # powerful permissions given for the whole tenant, and to which app
+    keys_added: dict[str, str] = {}  # the secrets and certificates added to an app: ID -> "secret" or "certificate"
 
     if kind.startswith("role_"):
         detail = role or ""
@@ -241,6 +242,8 @@ def normalise(event: dict) -> dict:
         app_ids = _consented_app(event, props)
     elif kind == "app_credential":
         detail, credential_added = _credential_detail(event, props)
+        keys_added = _keys_added(props)
+        app_ids = _consented_app(event, props)
     elif kind == "ca" and "ConditionalAccessPolicy" in props:
         old, new = (v if isinstance(v, dict) else {} for v in props["ConditionalAccessPolicy"])
         before, after = old.get("state"), new.get("state")
@@ -277,6 +280,8 @@ def normalise(event: dict) -> dict:
         "defaults_off": defaults_off,
         "broad": broad,
         "app_ids": app_ids,
+        "keys_added": keys_added,
+        "to_app": kind == "role_grant" and any(t.get("type") == "ServicePrincipal" for t in changed),
     }
 
 
@@ -316,7 +321,7 @@ def mark_own(events: list[dict], own_app_ids: set[str]) -> None:
     what Office Sentry asks for. Some name an app only by its ID in the client's directory, which the others give."""
     ours = set()
     for e in events:
-        if own_app_ids.intersection(e.get("app_ids") or ()):
+        if e.get("kind") != "app_credential" and own_app_ids.intersection(e.get("app_ids") or ()):
             ours.update(i for i in e.get("target_ids") or () if i)
     for e in events:
         app_ids = e.get("app_ids")
@@ -400,11 +405,19 @@ def _consented_app(event: dict, props: dict) -> list[str]:
     return []
 
 
+def _keys_added(props: dict) -> dict[str, str]:
+    """The ID and type of each credential an event says was added; none when it doesn't say."""
+    if "KeyDescription" not in props:
+        return {}
+    old, new = (_keys(v) for v in props["KeyDescription"])
+    return {k: KEY_TYPES.get(t, t) for k, t in new.items() if k not in old}
+
+
 def _credential_detail(event: dict, props: dict) -> tuple[str, bool]:
     """(what changed, whether a credential was added)."""
     if "KeyDescription" in props:
         old, new = (_keys(v) for v in props["KeyDescription"])
-        added = [KEY_TYPES.get(t, t) for k, t in new.items() if k not in old]
+        added = list(_keys_added(props).values())
         removed = [KEY_TYPES.get(t, t) for k, t in old.items() if k not in new]
         if added or removed:
             parts = ([f"Added {', '.join(added)}"] if added else []) + (
