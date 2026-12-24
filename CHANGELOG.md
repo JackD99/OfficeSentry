@@ -9,6 +9,10 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.11.0] - Unreleased
+
+In progress. What changed is listed here when 2.11.0 is released.
+
 ## [2.10.0] - 2026-12-24
 
 Backups and restores from the app, one place to deal with a break-in, eleven new reports, settings for a single client, and
@@ -2878,6 +2882,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
+[2.11.0]: https://github.com/JackD99/OfficeSentry/compare/v2.10.0...HEAD
 [2.10.0]: https://github.com/JackD99/OfficeSentry/compare/v2.8.0...v2.10.0
 [2.8.0]: https://github.com/JackD99/OfficeSentry/compare/v2.7.0...v2.8.0
 [2.7.0]: https://github.com/JackD99/OfficeSentry/compare/v2.6.5...v2.7.0
