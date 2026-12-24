@@ -22,6 +22,7 @@ from officesentry.api import spec, tokens
 from officesentry.checks import SEVERITY_RANK
 from officesentry.mcp import tools
 from officesentry.reports import data_reports, rollups, schemes
+from officesentry.times import ISO
 from officesentry.web import api
 from tests.conftest import make_user
 from tests.seed import SKUS, seed_tenant
@@ -145,7 +146,7 @@ def asked(client, db, two_tenants, connection_id, monkeypatch):
     now = datetime.now(UTC)
 
     def ago(days: int) -> str:
-        return (now - timedelta(days=days)).strftime(tokens.ISO)
+        return (now - timedelta(days=days)).strftime(ISO)
 
     then = ago(60)
     seed_tenant(db, alpha, users=USERS[:1])  # so its reports have changes, some more than one
