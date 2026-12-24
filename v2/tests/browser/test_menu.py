@@ -10,7 +10,7 @@ from playwright.sync_api import expect
 
 from tests.browser.test_pages import _axe
 
-ORDER = ["/today", "/", "/reports", "/reporting", "/clients", "/changes", "/upcoming", "/projects", "/emails"]
+ORDER = ["/today", "/", "/reports", "/reporting", "/clients", "/changes", "/upcoming", "/projects", "/seats", "/emails"]
 
 
 @contextmanager
