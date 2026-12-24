@@ -169,6 +169,8 @@ New in 2.13:
 
 - **New starters, fully set up** lists everyone who joined in the last 90 days, with what's still missing before they can
   work and before their account is safe.
+- **Outside organisations** shows which other companies can still reach something here, company by company: guest accounts,
+  files, teams, sites, mail and admin roles.
 <!-- /since -->
 
 New in 2.10:

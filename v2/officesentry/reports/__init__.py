@@ -47,6 +47,7 @@ from . import (  # noqa: F401
     microsoft_deadlines,
     mobile_devices,
     new_starters,
+    outside_organisations,
     people_first,
     phishing_training,
     phone_calls,

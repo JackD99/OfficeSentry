@@ -767,6 +767,19 @@ Each report is listed under its area in the report menu, in menu order.
 - *Guests and sharing*: invitation, consent and SharePoint sharing settings,
   and every guest with invitation state and last sign-in.
   Each guest's *From* names the organisation it comes from, to filter on.
+<!-- since 2.13.0 -->
+- *Outside organisations*: which other companies can still reach something here,
+  and through what, for when the work with a supplier has finished. It puts
+  together guest accounts, shared files and folders, teams and groups, private
+  and shared channels, sites, email lists, mail forwarding, inbox rules and
+  admin roles by the domain after the @. Organisations that get mail
+  automatically or hold a privileged role come first, then those whose guest
+  accounts nobody has used for 90 days (Entra ID P1). Personal addresses, such
+  as Gmail, are listed one by one, since nothing says who they work for. Files
+  shared with anyone who has the link can't be put down to a company, so they're
+  counted apart. Like *Leavers*, it leaves out what comes from a report you
+  can't open.
+<!-- /since -->
 - *Deleted users and groups*: the Entra ID recycle bin. Every deleted user
   (member or guest, the licences it held) and deleted team or Microsoft 365
   group, when it was deleted and the days left before Microsoft removes it

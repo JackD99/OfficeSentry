@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-77 checks, 59 data sources (collectors) and 81 detail reports.
+77 checks, 59 data sources (collectors) and 82 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -289,6 +289,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `mobile-devices` | Mobile devices | Phones and tablets that sync mail, with which app, when each last synced, and leavers' devices that are still connected. | `mailboxes`, `mobile_devices`, `users` |
 | `new-starters` | New starters, fully set up | Everyone whose account was added in the last 90 days, and what's still missing: a licence, a second factor, the teams and groups their department is in, a device, or a first sign-in. | `admin_activity`, `admin_roles`, `devices`, `groups`, `mailboxes`, `mfa_registration`, `tenant_profile`, `user_details`, `users` |
 | `onedrive` | OneDrive | Each person's OneDrive: storage, activity, sharing, and OneDrives of people who've left. | `shared_files`, `sharepoint_usage`, `users` |
+| `outside-organisations` | Outside organisations | Which other companies can still reach something here, and through what: guest accounts, files, teams, sites, mail and admin roles, by the domain of their address. | `admin_roles`, `distribution_lists`, `groups`, `inbox_rules`, `mailboxes`, `shared_files`, `site_access`, `teams`, `tenant_profile`, `users` |
 | `people-first` | People to look at first | Whose account would worry you most if it were stolen, with the reasons in words. | `admin_roles`, `conditional_access`, `device_health`, `devices`, `email_threats`, `inbox_rules`, `mailboxes`, `mfa_registration`, `per_user_mfa`, `phishing_training`, `risky_users`, `tenant_profile`, `user_details`, `users` |
 | `phishing-training` | Phishing simulations and training | What each phishing simulation caught, who keeps falling for them, and who still has training to finish. | `phishing_training`, `users` |
 | `phone-calls` | Teams phone calls | What calls to and from outside numbers cost each month, who made them and which numbers nobody rings. | `phone_calls`, `phone_numbers`, `users` |
