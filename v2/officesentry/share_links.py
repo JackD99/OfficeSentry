@@ -25,6 +25,7 @@ from datetime import UTC, datetime, timedelta
 
 from . import issued, secret_tokens
 from .db import audit, transaction, try_write
+from .times import ISO
 
 KIND = "link"  # secret_tokens kind: os_link_...
 SETTING = "share_links.enabled"
@@ -40,7 +41,6 @@ REFUSAL_WINDOW = timedelta(minutes=15)
 REFUSALS_ALLOWED = 20
 USE_WINDOW = timedelta(hours=1)  # one activity log row per link, address and hour
 
-ISO = "%Y-%m-%dT%H:%M:%SZ"
 # Everything but the page, which only the link itself needs.
 COLUMNS = (
     "id, tenant_id, scheme, title, name, hint, created_by_id, created_by, created_at, expires_at, opens,"

@@ -42,11 +42,11 @@ from statistics import quantiles
 
 from .. import grades
 from ..db import transaction, utcnow
+from ..times import ISO
 
 KIND = "peers"  # the summary_cache kind: the range of a client's others, kept for the month (its fingerprint)
 MIN_OTHERS = 5
 FRESH_DAYS = 31
-ISO = "%Y-%m-%dT%H:%M:%SZ"
 
 AHEAD, USUAL, BEHIND = "ahead", "usual", "behind"
 STANDINGS = {AHEAD: "Ahead of most", USUAL: "In the usual range", BEHIND: "Behind most"}

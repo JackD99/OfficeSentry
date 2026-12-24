@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from ..graph import LicenseRequired, PermissionMissing
 from ..identity_protection import OPEN_RISK, RESOLVED_DAYS, RESOLVED_STATES
 from ..text import plural
+from ..times import ISO
 from .base import Collector, RunContext, register
 
 PAGE_SIZE = 500
@@ -52,7 +53,7 @@ class RiskyUsers(Collector):
     needs = ("entra_p2",)
 
     def collect(self, ctx: RunContext) -> None:
-        since = (datetime.now(UTC) - timedelta(days=RESOLVED_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        since = (datetime.now(UTC) - timedelta(days=RESOLVED_DAYS)).strftime(ISO)
         if ctx.capabilities.get("entra_p2") is False:
             ctx.log("Tenant has no Entra ID P2; Identity Protection's risky users aren't available")
             ctx.objects("risky_user_status", [("status", {"available": False, "reason": "licence"})])

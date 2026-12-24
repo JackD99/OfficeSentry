@@ -70,10 +70,10 @@ from .reports import (
     workbook,
 )
 from .text import day, plural
+from .times import ISO
 
 log = logging.getLogger(__name__)
 
-ISO = "%Y-%m-%dT%H:%M:%SZ"
 FREQUENCIES = {"weekly": "Weekly", "monthly": "Monthly", "quarterly": "Quarterly"}
 DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 ALERT_LEVELS = {"critical": ("critical",), "high": ("critical", "high")}

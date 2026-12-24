@@ -13,6 +13,7 @@ from datetime import datetime, timedelta
 from ..devices import parse_ts
 from ..snapshot import TenantSnapshot
 from ..text import nouns
+from ..times import ISO
 from .data_reports import Chart, DataReport, Rows, Section, Tile, _date, metric_trend
 from .registry import report
 from .sharepoint import DENIED_TEXT, _item_cell, _location
@@ -110,7 +111,7 @@ def file_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
         for g in _grants(i)
         if g.get("outside") and g.get("kind") == "guest" and not _expired(g, now)
     }
-    new_since = (now - timedelta(days=NEW_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    new_since = (now - timedelta(days=NEW_DAYS)).strftime(ISO)
 
     def shared_on(i: dict) -> str | None:
         return i.get("sharedAt") or i.get("firstSeen")

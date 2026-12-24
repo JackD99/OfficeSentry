@@ -18,6 +18,7 @@ from flask import Blueprint, render_template, request, url_for
 from ..reports import summary, views
 from ..reports.branding import contrast
 from ..reports.data_reports import Chart, DataReport, Highlight, Link, Many, Section, Tile, Trend
+from ..times import ISO
 from .access import needs
 from .printing import pdf_response
 
@@ -166,7 +167,7 @@ def _report() -> DataReport:
         tenant={"id": 0, "name": _tenant().name, "tenant_ref": _tenant().tenant_ref},
         generated_at=now,
         sections=[people, files],
-        sources=[("Users", now.strftime("%Y-%m-%dT%H:%M:%SZ")), ("Sharing", None)],
+        sources=[("Users", now.strftime(ISO)), ("Sharing", None)],
         tiles=[
             Tile("Accounts", 4, "1 without a licence", trend=Trend([3, 3, 3, 4, 4, 4, 4], "3", "4", "12 Jul 2026")),
             Tile("Without MFA", 2, "of 4", tone="bad", trend=Trend([4, 4, 3, 3, 3, 2, 2], "4", "2", "12 Jul 2026")),
@@ -203,7 +204,7 @@ def index():
         report=report,
         tables=views.table_views(report, view, path),
         links=views.headline_links(report, path),
-        three_days_ago=(datetime.now(UTC) - timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        three_days_ago=(datetime.now(UTC) - timedelta(days=3)).strftime(ISO),
     )
 
 

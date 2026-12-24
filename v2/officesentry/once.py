@@ -20,11 +20,11 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from .db import utcnow
+from .times import ISO
 
 STARTED, DONE = "started", "done"
 KEEP = timedelta(days=30)
 UNDER_WAY = timedelta(minutes=5)  # longer than handing one over takes, so an older one was interrupted
-ISO = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def state(conn, key: str | None) -> str | None:

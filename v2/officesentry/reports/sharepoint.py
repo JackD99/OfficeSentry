@@ -16,6 +16,7 @@ from ..devices import parse_day
 from ..snapshot import TenantSnapshot
 from ..storage import tenant_storage
 from ..text import plural
+from ..times import ISO
 from ..usage import names_part, owner_label
 from ..usage_sites import hidden, usage_sites
 from .charts import chart_views, line_chart
@@ -149,7 +150,7 @@ def _objects_before(snap: TenantSnapshot, collector: str, kind: str, before: dat
     row = snap.conn.execute(
         "SELECT id FROM runs WHERE tenant_id = ? AND collector = ? AND status IN ('succeeded', 'partial')"
         " AND finished_at <= ? ORDER BY finished_at DESC, id DESC LIMIT 1",
-        (snap.tenant["id"], collector, before.strftime("%Y-%m-%dT%H:%M:%SZ")),
+        (snap.tenant["id"], collector, before.strftime(ISO)),
     ).fetchone()
     if row is None:
         return None

@@ -29,6 +29,7 @@ from pathlib import Path
 
 from . import __version__, backup_signing, backups, plainfile, schedule
 from .db import transaction
+from .times import ISO
 
 log = logging.getLogger(__name__)
 
@@ -155,9 +156,7 @@ def _is_past(stamp) -> bool:
     """Whether ``stamp`` is a time as ``schedule.iso`` writes it, and has been. One that hasn't would make every
     night until then look done."""
     try:
-        return schedule.iso(datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)) <= schedule.iso(
-            datetime.now(UTC)
-        )
+        return schedule.iso(datetime.strptime(stamp, ISO).replace(tzinfo=UTC)) <= schedule.iso(datetime.now(UTC))
     except (TypeError, ValueError):
         return False
 

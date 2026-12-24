@@ -37,6 +37,7 @@ from .. import home, passwords, sso, throttle, totp
 from ..config import clear_setup_token, setup_token
 from ..db import audit, audit_counted, transaction, utcnow
 from ..text import plural
+from ..times import ISO
 from . import appearance, gate, sessions
 from .access import login_required, safe_next
 from .confirm import MAX_FAILURES, confirm_first, confirm_password, use_code
@@ -85,7 +86,7 @@ def _locked(user, now: datetime | None = None) -> bool:
 
 
 def _iso(dt: datetime) -> str:
-    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return dt.strftime(ISO)
 
 
 class Attempt:

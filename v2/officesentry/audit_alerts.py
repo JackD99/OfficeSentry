@@ -28,6 +28,7 @@ from .db import audit
 from .formatting import when
 from .reports.file_activity import KEY
 from .text import plural
+from .times import ISO
 
 log = logging.getLogger(__name__)
 
@@ -214,7 +215,7 @@ def after_run(conn, alerting: alerts.Alerting | None, run_id: int, status: str) 
 
 def sample_message(base_url: str) -> alerts.Message:
     """What an audit log alert looks like, for the settings page's test button. Names no real tenant."""
-    at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    at = datetime.now(UTC).strftime(ISO)
     found = [
         {
             "_id": "record:example",

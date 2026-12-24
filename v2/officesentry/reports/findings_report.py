@@ -15,6 +15,7 @@ from datetime import UTC, datetime, timedelta
 from ..checks import RULES, SEVERITY_RANK, evaluate
 from ..findings import OPENED, judged_at, not_rechecked, with_note
 from ..snapshot import TenantSnapshot
+from ..times import ISO
 from .data_reports import DataReport, Rows, Section, Tile, UserLink, people_index, user_path
 from .monthly_review import checks_note, rollup_row
 from .summary import NOT_CHECKED
@@ -30,7 +31,6 @@ CHECK = "Check"
 SEVERITY = "Severity"
 FIRST_SEEN = "First seen"
 
-_ISO = "%Y-%m-%dT%H:%M:%SZ"
 # With a finding's sheet open beside the table, these columns wait in the Columns menu (the sheet shows them).
 COMPACT_OPTIONAL = {
     OPEN: ("Category", FIRST_SEEN),
@@ -45,7 +45,7 @@ _ORDER = (
 
 def is_accepted(row, now: datetime) -> bool:
     """Accepted and not past its review date (the same test as ``findings.lifecycle_map``)."""
-    return bool(row["accepted_at"]) and (row["accepted_until"] is None or row["accepted_until"] > now.strftime(_ISO))
+    return bool(row["accepted_at"]) and (row["accepted_until"] is None or row["accepted_until"] > now.strftime(ISO))
 
 
 def _day(value: str | None) -> str:
@@ -156,7 +156,7 @@ def build(
         )
         section.optional = aside.get(RESOLVED, ())
         report.sections = [section]
-        recent = sum(1 for f in rows if (f["resolved_at"] or "") >= (now - timedelta(days=30)).strftime(_ISO))
+        recent = sum(1 for f in rows if (f["resolved_at"] or "") >= (now - timedelta(days=30)).strftime(ISO))
         report.tiles = [
             Tile(RESOLVED, len(rows), "kept for the retention period", "ok" if rows else None),
             Tile(
@@ -222,9 +222,9 @@ def build(
 
     severe = sum(1 for f in open_rows if f["severity"] in ("critical", "high"))
     since = now - timedelta(days=30)
-    month_ago = since.strftime(_ISO)
+    month_ago = since.strftime(ISO)
     new = sum(1 for f in open_rows if (f["first_seen"] or "") >= month_ago)
-    old = sum(1 for f in open_rows if (f["first_seen"] or "") < (now - timedelta(days=90)).strftime(_ISO))
+    old = sum(1 for f in open_rows if (f["first_seen"] or "") < (now - timedelta(days=90)).strftime(ISO))
     updated = sum(1 for f in open_rows if f["check_update"] == OPENED and (f["first_seen"] or "") >= month_ago)
     checks = len({f["rule_key"] for f in open_rows})
     if not rows and not b.checked():

@@ -19,6 +19,7 @@ from datetime import UTC, datetime, timedelta
 from .. import events, store
 from ..devices import parse_ts
 from ..exchange import ExchangeError
+from ..times import ISO
 from .base import Collector, RunContext, register
 
 KEEP_DAYS = 30  # as far back as Microsoft lists the quarantine
@@ -49,7 +50,7 @@ STATES = {"requested": REQUESTED, "released": RELEASED, "approved": RELEASED, "d
 
 
 def _iso(dt: datetime) -> str:
-    return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return dt.astimezone(UTC).strftime(ISO)
 
 
 def _letters(value) -> str:

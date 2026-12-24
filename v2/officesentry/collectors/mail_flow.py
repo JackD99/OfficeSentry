@@ -20,6 +20,7 @@ from datetime import UTC, datetime, timedelta
 from .. import events, store
 from ..devices import parse_ts
 from ..exchange import ExchangeError
+from ..times import ISO
 from .base import Collector, RunContext, register
 
 TRACE_DAYS = 10  # the most Microsoft answers in one message trace query
@@ -44,7 +45,7 @@ DIRECTIONS = ("in", "out", "internal")
 
 
 def _iso(dt: datetime) -> str:
-    return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return dt.astimezone(UTC).strftime(ISO)
 
 
 def _int(value) -> int:

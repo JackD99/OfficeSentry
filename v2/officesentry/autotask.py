@@ -39,6 +39,7 @@ from .crypto import Vault
 from .db import audit, transaction, utcnow
 from .schedule import periodic
 from .text import duration
+from .times import ISO
 
 log = logging.getLogger(__name__)
 
@@ -472,7 +473,7 @@ def _rank(severity: str | None) -> int:
 
 
 def _iso(when: datetime) -> str:
-    return when.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return when.astimezone(UTC).strftime(ISO)
 
 
 def _clean(value, limit: int) -> str:

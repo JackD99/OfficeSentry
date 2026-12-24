@@ -15,13 +15,14 @@ from .. import events
 from ..adminactivity import FREE_RETENTION_DAYS, WINDOW_DAYS, kind_of, normalise
 from ..graph import LicenseRequired, PermissionMissing
 from ..text import plural
+from ..times import ISO
 from .base import Collector, RunContext, register
 
 PAGE_BUDGET = 50  # pages read per run (about 50,000 events), newest first; the next run carries on from there
 
 
 def _at(ts: int) -> str:
-    return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.fromtimestamp(ts, UTC).strftime(ISO)
 
 
 @register
@@ -39,7 +40,7 @@ class AdminActivity(Collector):
     def collect(self, ctx: RunContext) -> None:
         now = events.clock().replace(microsecond=0)
         start = now - timedelta(days=WINDOW_DAYS)
-        since = start.strftime("%Y-%m-%dT%H:%M:%SZ")
+        since = start.strftime(ISO)
         p1 = ctx.capabilities.get("entra_p1")
         window = {
             "requested_days": WINDOW_DAYS,

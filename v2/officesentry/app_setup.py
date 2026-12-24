@@ -41,6 +41,7 @@ from . import clouds, defender_app, entra, partner, permission_batch, sso, store
 from .auditlog import addon
 from .certs import generate_certificate
 from .db import audit
+from .times import ISO
 
 DEFAULT_NAME = "Office Sentry (read-only)"
 ANY_TENANT = "organizations"  # Microsoft works out the tenant from the account that signs in
@@ -68,7 +69,7 @@ SIGN_IN_PURPOSES = ("sign_in", "sign_in_update")
 
 
 def _iso(dt: datetime) -> str:
-    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return dt.strftime(ISO)
 
 
 def _parse(value: str) -> datetime:

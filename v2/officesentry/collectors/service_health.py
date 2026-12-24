@@ -17,6 +17,7 @@ from datetime import UTC, datetime, timedelta
 
 from ..graph import GraphError, PermissionMissing
 from ..text import plural
+from ..times import ISO
 from .base import Collector, RunContext, register
 from .connection import awaiting
 
@@ -83,8 +84,8 @@ class ServiceHealth(Collector):
 
     def collect(self, ctx: RunContext) -> None:
         now = datetime.now(UTC)
-        since = (now - timedelta(days=DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        today = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+        since = (now - timedelta(days=DAYS)).strftime(ISO)
+        today = now.strftime(ISO)
         waiting = awaiting(ctx, HEALTH, MESSAGES)
         if waiting:
             ctx.log(f"Waiting for the client to approve {', '.join(waiting)}; that part of service health is skipped")

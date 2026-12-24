@@ -31,6 +31,7 @@ from datetime import UTC, datetime, timedelta
 from .. import events, signins
 from ..graph import LicenseRequired, PermissionMissing
 from ..text import plural
+from ..times import ISO
 from .base import Collector, RunContext, register
 
 PAGE_SIZE = 1000
@@ -316,11 +317,11 @@ class Summary:
 
 
 def _iso(value: datetime) -> str:
-    return value.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return value.strftime(ISO)
 
 
 def _at(ts: int) -> str:
-    return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime.fromtimestamp(ts, UTC).strftime(ISO)
 
 
 def read_log(ctx: RunContext, now: datetime | None = None) -> events.Ingest:

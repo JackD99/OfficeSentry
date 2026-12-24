@@ -20,6 +20,7 @@ from .. import store
 from ..devices import parse_ts
 from ..exchange import ExchangeAccessDenied, ExchangeError
 from ..text import plural
+from ..times import ISO
 from .base import Collector, RunContext, register
 
 GROUP_FIELDS = (
@@ -71,7 +72,7 @@ NESTED_TYPES = {
 
 
 def _iso(dt: datetime) -> str:
-    return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return dt.astimezone(UTC).strftime(ISO)
 
 
 def _list_id(g: dict) -> str:

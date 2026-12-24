@@ -23,6 +23,7 @@ from ..graph import GraphError, PermissionMissing
 from ..mailflow import is_external, tenant_domains
 from ..snapshot import TenantSnapshot
 from ..text import plural
+from ..times import ISO
 from .base import Collector, RunContext, register
 from .sharepoint_logins import classify_login
 from .sharepoint_lookup import DRIVE_FIELDS, SITE_FIELDS, Lookups, refused
@@ -544,8 +545,8 @@ class SharedFiles(Collector):
         cursors = {c["_id"]: c for c in snap.objects("shared_files", "drive_cursor") or []}
         now = datetime.now(UTC)
         self.now_dt = now
-        self.now = now.strftime("%Y-%m-%dT%H:%M:%SZ")
-        rescan_before = (now - timedelta(days=FULL_SCAN_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.now = now.strftime(ISO)
+        rescan_before = (now - timedelta(days=FULL_SCAN_DAYS)).strftime(ISO)
         drives = _in_turn(drives, previous.get("next_drive"))
         budget = Budget()
         scanned = kept = changed = 0

@@ -25,6 +25,7 @@ from ..exchange import ExchangeAccessDenied, ExchangeError
 from ..graph import GraphError, LicenseRequired, PermissionMissing, is_transient
 from ..mailflow import size_bytes
 from ..text import plural
+from ..times import ISO
 from . import mailbox_window, sign_ins
 from .base import Collector, RunContext, register
 from .exchange import SYSTEM_MAILBOX_TYPES
@@ -269,7 +270,7 @@ def fetch_legacy_signins(
 
 
 def _iso(value: datetime) -> str:
-    return value.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return value.strftime(ISO)
 
 
 def summarise_signins(signins: list[dict]) -> list[tuple[str, dict]]:

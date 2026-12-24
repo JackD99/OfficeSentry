@@ -11,7 +11,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import NameOID
 
-ISO = "%Y-%m-%dT%H:%M:%SZ"
+from .times import ISO
 
 
 @dataclass

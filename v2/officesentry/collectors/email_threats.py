@@ -22,6 +22,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from .. import events, store
 from ..devices import parse_ts
 from ..exchange import ExchangeError
+from ..times import ISO
 from .base import Collector, RunContext, register
 
 KEEP_DAYS = 90  # as far back as Microsoft counts threats, and as long as clicks are kept
@@ -79,7 +80,7 @@ def _count(value) -> int:
 
 
 def _iso(dt: datetime) -> str:
-    return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return dt.astimezone(UTC).strftime(ISO)
 
 
 def _span(first: date, last: date) -> dict:

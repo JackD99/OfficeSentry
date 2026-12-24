@@ -59,6 +59,7 @@ from .crypto import Vault
 from .db import audit
 from .store import log_event
 from .text import plural
+from .times import ISO
 
 log = logging.getLogger(__name__)
 
@@ -468,7 +469,7 @@ def opened_items(conn, tenant_id: int, finding_ids, min_severity: str) -> list[I
     if not ids:
         return []
     limit = SEVERITY_RANK.get(min_severity, SEVERITY_RANK["high"])
-    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    now = datetime.now(UTC).strftime(ISO)
     titles = _rule_titles()
     rows = conn.execute(
         f"SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL AND id IN ({','.join('?' * len(ids))})",
@@ -884,7 +885,7 @@ def generic_payload(message: Message) -> dict:
         "severity": message.severity,
         "key": message.key,
         "resolves": message.resolves,
-        "sent_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "sent_at": datetime.now(UTC).strftime(ISO),
         "tenant": (
             {
                 "id": message.tenant["id"],

@@ -42,6 +42,7 @@ from .db import audit, connect, transaction
 from .devices import parse_ts
 from .schedule import periodic
 from .text import duration
+from .times import ISO
 
 log = logging.getLogger(__name__)
 
@@ -52,7 +53,6 @@ DISK_CLEAR = 80  # percent: a disk alert clears below this
 STATE_PREFIX = "system_alert."
 WORKER_KEYS = ("backup", "disk", "collection", "erase")  # checked by the worker
 WEB_KEYS = ("worker",)  # checked by the portal
-ISO = "%Y-%m-%dT%H:%M:%SZ"
 STATUS_PATH = "/admin/status"
 
 

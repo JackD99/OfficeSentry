@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 
 from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
+from ..times import ISO
 from .data_reports import DataReport, Rows, Section, Tile
 from .registry import report
 
@@ -92,9 +93,9 @@ def service_health_report(snap: TenantSnapshot, now: datetime, out: DataReport) 
     if waiting:
         out.notice = waiting_text(snap.tenant["name"], waiting)
     days = status.get("days") if isinstance(status.get("days"), int) else 30
-    today = now.strftime("%Y-%m-%dT%H:%M:%SZ")
-    soon = (now + timedelta(days=SOON_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    recent = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    today = now.strftime(ISO)
+    soon = (now + timedelta(days=SOON_DAYS)).strftime(ISO)
+    recent = (now - timedelta(days=days)).strftime(ISO)
 
     def missing(part: str, what: str) -> str:
         if parts.get(part) == "waiting":

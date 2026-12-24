@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from ..defender import ALERTS, DAYS, INCIDENTS, OPEN_INCIDENT
 from ..graph import GraphError, LicenseRequired, PermissionMissing
 from ..text import plural
+from ..times import ISO
 from .base import Collector, RunContext, register
 from .connection import awaiting, granted
 
@@ -110,7 +111,7 @@ class SecurityAlerts(Collector):
     permissions = (ALERTS, INCIDENTS)
 
     def collect(self, ctx: RunContext) -> None:
-        since = (datetime.now(UTC) - timedelta(days=DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        since = (datetime.now(UTC) - timedelta(days=DAYS)).strftime(ISO)
         waiting = awaiting(ctx, ALERTS, INCIDENTS)
         if waiting:
             ctx.log(f"Waiting for the client to approve {', '.join(waiting)}; those Defender lists are skipped")

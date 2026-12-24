@@ -28,6 +28,7 @@ from datetime import UTC, datetime, timedelta
 
 from .. import secret_tokens
 from ..db import audit, try_write
+from ..times import ISO
 
 # What a token is for (migration 0070): the API and the MCP server as its owner, as every token was before; one
 # person's AI assistant (the MCP server only, as its owner); or a connection the team shares (the MCP server only,
@@ -54,8 +55,6 @@ REFUSAL_WINDOW = timedelta(minutes=15)
 REFUSALS_ALLOWED = 20
 USE_WINDOW = timedelta(hours=1)  # one activity log row per token, address and hour
 PER_MINUTE = 120  # requests a token may make each minute
-
-ISO = "%Y-%m-%dT%H:%M:%SZ"
 
 
 class TokenError(ValueError):

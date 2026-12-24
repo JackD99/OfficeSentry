@@ -27,6 +27,7 @@ from ..mailer import Email, MailError
 from ..reports import data_reports, designs, findings_report
 from ..reports.data_reports import grouped as report_groups
 from ..text import plural
+from ..times import ISO
 from .access import (
     can,
     can_open,
@@ -45,7 +46,6 @@ from .warn import warn_first
 
 bp = Blueprint("email", __name__)
 
-ISO = "%Y-%m-%dT%H:%M:%SZ"
 # The rendered email is shown in a sandboxed frame: inline styles only, nothing else, and nowhere for a link's
 # base or a form to point (default-src doesn't cover either) when the body is opened on its own.
 EMAIL_CSP = (
@@ -309,7 +309,7 @@ def issued_report(tenant_id: int, report_id: int):
 
 
 def _days_ago(days: int) -> str:
-    return (datetime.now(UTC) - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return (datetime.now(UTC) - timedelta(days=days)).strftime(ISO)
 
 
 # -- Schedule form (report bundles and digests) ------------------------------------------

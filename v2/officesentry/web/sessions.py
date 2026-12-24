@@ -25,6 +25,7 @@ from datetime import UTC, datetime, timedelta
 from flask import current_app, g, request, session
 
 from ..db import try_write
+from ..times import ISO
 
 TOUCH_EVERY = timedelta(minutes=1)  # don't write on every request
 
@@ -34,7 +35,7 @@ def _hash(token: str) -> str:
 
 
 def _iso(dt: datetime) -> str:
-    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return dt.strftime(ISO)
 
 
 def _parse(value: str) -> datetime:

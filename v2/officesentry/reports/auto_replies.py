@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from ..devices import parse_ts
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
+from ..times import ISO
 from .data_reports import DataReport, Rows, Section, Tile, _type
 from .mail_reports import _no_exchange
 from .registry import report
@@ -62,7 +63,7 @@ def first_seen(snap: TenantSnapshot, now: datetime) -> dict[str, str]:
     collections (newest first) that found it sending, read from the daily history once a snapshot has gone."""
     from .. import state_history  # here: the history imports the worker's schedule
 
-    cutoff = snap.as_of or now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    cutoff = snap.as_of or now.strftime(ISO)
     runs = snap.conn.execute(
         "SELECT id, finished_at FROM runs WHERE tenant_id = ? AND collector = 'auto_replies'"
         " AND status IN ('succeeded', 'partial') AND finished_at <= ? ORDER BY finished_at DESC, id DESC",

@@ -27,12 +27,11 @@ from ..findings import CLOSED, OPENED, judged_at, not_rechecked
 from ..formatting import day, when
 from ..snapshot import TenantSnapshot, Watching
 from ..text import plural
+from ..times import ISO
 from . import rollups
 from .data_reports import Many, Section, link_pages, page_index, people_index, user_path
 from .profile import page as profile
 from .profile.base import Attention
-
-ISO = "%Y-%m-%dT%H:%M:%SZ"
 
 # The person page's parts whose facts are the evidence for a check of this category (a part that only has a
 # table gives its first rows as one fact); every other part in SUMMARY_PARTS gives its one-line summary.

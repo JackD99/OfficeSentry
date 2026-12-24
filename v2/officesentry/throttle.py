@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from .db import transaction
+from .times import ISO
 
 WINDOW = timedelta(minutes=15)
 PER_ADDRESS_AND_NAME = 5
@@ -47,7 +48,7 @@ class Refused:
 
 
 def _iso(dt: datetime) -> str:
-    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return dt.strftime(ISO)
 
 
 def _parse(value: str) -> datetime:

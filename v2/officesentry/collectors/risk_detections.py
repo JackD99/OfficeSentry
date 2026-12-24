@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 
 from ..signins import OPEN_RISK
 from ..text import plural
+from ..times import ISO
 from .base import Collector, RunContext, register
 from .batch_reads import UNLICENSED, read_all
 
@@ -60,7 +61,7 @@ class RiskDetections(Collector):
     needs = ("entra_p2",)
 
     def collect(self, ctx: RunContext) -> None:
-        since = (datetime.now(UTC) - timedelta(days=DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        since = (datetime.now(UTC) - timedelta(days=DAYS)).strftime(ISO)
         if ctx.capabilities.get("entra_p2") is False:
             ctx.log("Tenant has no Entra ID P2; Identity Protection's risk detections aren't available")
             items, state, truncated = [], UNLICENSED, False

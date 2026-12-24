@@ -28,6 +28,7 @@ from urllib.parse import quote, urlsplit
 import requests
 
 from . import outbound, plainfile
+from .times import ISO
 
 PART = 64 * 2**20  # bigger files go up in parts this size, so a dropped connection repeats one part
 TRIES = 3
@@ -362,7 +363,7 @@ def _limited(reply: requests.Response, limit: int, what: str = "An answer") -> b
 
 
 def _iso(when: datetime) -> str:
-    return when.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return when.astimezone(UTC).strftime(ISO)
 
 
 def _escape(text: str) -> str:
