@@ -1361,6 +1361,7 @@ def secure_score(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         if past
         else "Microsoft has only one day of Secure Score history for this tenant, so there's nothing to "
         "compare with yet.",
+        compare=False,  # already a list of changes: What changed would list each one's coming and going
     )
     past = [p for p in past if p.get("controlName")]
     controls = [c for c in controls if c.get("controlName")]
@@ -1382,7 +1383,7 @@ def secure_score(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
                         "medium" if delta < 0 else None,
                     )
                 )
-    for _, row, flag in sorted(rows, key=lambda r: r[0]):
+    for _, row, flag in sorted(rows, key=lambda r: (r[0], r[1][0].lower())):
         changes.add(row, flag)
 
     available = Section(

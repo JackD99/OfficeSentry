@@ -984,6 +984,7 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
         )
     report.sections.append(accounts)
     _, required, reason = coverage.device_requirements(snap, cov)
+    some = coverage.device_on_some_platforms(snap.objects("conditional_access", "ca_policy") or [])
     device_table = Section(
         "Device requirements",
         ["Account", "Type", "Required by"],
@@ -992,6 +993,8 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
         "break-glass accounts are listed, but not flagged.",
         empty=f"Unavailable. {reason}"
         if reason
+        else f"No enforced policy requires a compliant or hybrid-joined device on every platform: {some}."
+        if some
         else "No enforced policy requires a compliant or hybrid-joined device, so no account has to use one.",
     )
     if any(required.values()):  # with no policy, a row for every account would only repeat that

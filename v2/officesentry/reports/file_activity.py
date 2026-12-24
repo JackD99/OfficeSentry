@@ -184,7 +184,7 @@ def files_and_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport)
     since = devices.parse_ts(feed.get("historyFrom"))
     covered = f"the last {DAYS} days"
     if since and since > start:
-        covered = f"the time since {since:%d %b %Y}, when Office Sentry started reading the audit log"
+        covered = f"the audit log since {since:%d %b %Y}, when Office Sentry started reading it"
     names, spelled = _names(snap), {}
 
     def named(who: str) -> str:
@@ -209,7 +209,7 @@ def files_and_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport)
         "Needs attention",
         ["When (UTC)", "What", "Who", "Mailbox or person", "Item", "Why it matters"],
         compare=False,
-        intro=f"What in {covered} is worth confirming with the client: mailboxes opened by an admin, forwarding, "
+        intro=f"Worth confirming with the client, from {covered}: mailboxes opened by an admin, forwarding, "
         "rules that forward, delete or hide mail, anyone links, auditing turned off, mailbox exports, malware and mass "
         "deletes.",
         empty="Nothing in the window needs a second look.",

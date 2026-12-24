@@ -63,6 +63,12 @@ CLICK_RANK = {WENT_PAST: 0, DURING_SCAN: 1, BLOCKED: 2}
 LEVELS = ("Standard", "Strict")
 LISTS = {"Sender": "sender", "Url": "url", "FileHash": "file", "IP": "ip"}
 READ, FAILED, UNLICENSED = "read", "failed", "unlicensed"
+DKIM = "Dkim Signing Config"  # the configuration analyzer's name for it
+
+
+def signed_by_microsoft(group: str, policy: str) -> bool:
+    """Whether a setting is DKIM for an onmicrosoft.com address, which Microsoft signs without anyone turning it on."""
+    return group == DKIM and policy.lower().endswith(".onmicrosoft.com")
 
 
 def _letters(value) -> str:
@@ -269,7 +275,11 @@ class EmailThreats(Collector):
         ctx.objects("policy_gap", sorted(gaps.items()))
         if status["parts"]["standard"] == READ:
             ctx.metric(
-                "email_threats.below_standard", sum("standard" in g and bool(g["appliedTo"]) for g in gaps.values())
+                "email_threats.below_standard",
+                sum(
+                    "standard" in g and bool(g["appliedTo"]) and not signed_by_microsoft(g["group"], g["policy"])
+                    for g in gaps.values()
+                ),
             )
 
     def _lists(self, ctx: RunContext, status: dict) -> None:

@@ -210,6 +210,21 @@ def test_endpoint_analytics_not_collecting_is_said_not_guessed(db, two_tenants):
     assert report.notes[0].startswith("Endpoint analytics has no data for this client, so whether each laptop can run")
 
 
+def test_endpoint_analytics_off_is_no_failure(db, two_tenants):
+    """With it off Microsoft lists no metrics, and refuses the one the portal reads: nothing to retry or look into,
+    so the collection isn't partial and reports don't say something could be missing."""
+    alpha, _ = two_tenants
+    refused = {f"{lap.METRICS_URL}/allDevices/metricDevices": ERROR}
+    seed_tenant(db, alpha, laptops_kw={"performance": [], "metrics": [], "status": refused})
+    assert store.latest_run(db, alpha, "device_health")["status"] == "succeeded"
+    report = data_reports.build(db, store.get_tenant(db, alpha), "laptop-replacement")
+    assert report.parts == {"readiness": "empty", "performance": "empty"}
+    assert not any("couldn't be read" in n for n in report.notes)
+    # A list of metrics whose devices can't be read is a failure.
+    seed_tenant(db, alpha, laptops_kw={"performance": [], "status": refused})
+    assert store.latest_run(db, alpha, "device_health")["status"] == "partial"
+
+
 @pytest.mark.parametrize("answer", [ERROR, REFUSED])
 def test_endpoint_analytics_failing_is_said(db, two_tenants, answer):
     alpha, _ = two_tenants

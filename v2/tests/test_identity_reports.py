@@ -441,6 +441,7 @@ def test_secure_score_trend_and_control_changes(db, p1_tenant):
     assert changes.rows[0][0] == "Enable Conditional Access policies to block legacy authentication"
     assert changes.rows[0][4] == "-4" and changes.flags[0] == "medium"
     assert changes.rows[1][4] == "+5"
+    assert not changes.compare  # What changed would report every line of it, month after month
     assert s["Where the points are"].rows == [
         [
             "Enable Conditional Access policies to block legacy authentication",

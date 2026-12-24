@@ -117,7 +117,7 @@ def test_tenant_without_intune_collects_entra_only(db, two_tenants, factory):
     responses.get(f"{V1}/organization", json={"value": [{"id": "org1", "displayName": "Alpha"}]})
     responses.get(f"{V1}/subscribedSkus", json={"value": no_intune})
     responses.get(f"{V1}/directory/subscriptions", json={"value": []})
-    # Hybrid-joined servers: Windows Server 2022 and 2025, and a 2022 whose record just says "Windows".
+    # Hybrid-joined servers: Windows Server 2022 and 2025, and one of each whose record just says "Windows".
     servers = [
         {
             **dd.ENTRA_DEVICES[3],
@@ -132,6 +132,7 @@ def test_tenant_without_intune_collects_entra_only(db, two_tenants, factory):
                 ("Windows Server", "10.0.20348.2700"),
                 ("Windows Server 2025", "10.0.26100.1"),
                 ("Windows", "10.0.20348.2700"),
+                ("Windows", "10.0.26100.32522"),
             )
         )
     ]
@@ -150,6 +151,8 @@ def test_tenant_without_intune_collects_entra_only(db, two_tenants, factory):
     report = data_reports.build(db, store.get_tenant(db, alpha), "devices")
     systems = {row[0]: row[1] for row in report.sections[0].rows}
     assert systems["Windows Server"] == 1 and systems["Windows Server 2025"] == 1
+    assert devices.os_label(servers[3]) == "Windows Server 2025 (10.0.26100.32522)"
+    assert devices.is_windows({"operatingSystem": "Windows", "operatingSystemVersion": "10.0.26100.7623"})  # a PC
     assert "Windows 10" in systems and systems["Windows 10"] == 1  # LAPTOP-BOB only
 
 

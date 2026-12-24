@@ -466,6 +466,29 @@ def presets_on(snap: TenantSnapshot) -> dict[str, str]:
         name = str(p.get("Name") or "")
         level = "Strict" if "Strict" in name else "Standard" if "Standard" in name else None
         if level and p.get("State") == "Enabled":
-            named = [v for f in ("SentTo", "SentToMemberOf", "RecipientDomainIs") for v in text_list(p.get(f))]
-            out[level] = "some people" if named else "everyone"
+            whole = out.get(level) != "some people" and not _narrowed(p)  # Exchange's rule and Defender's
+            out[level] = "everyone" if whole else "some people"
     return out
+
+
+def _narrowed(rule: dict) -> bool:
+    """Whether a preset's rule covers only some people: those it names, or everyone but its exceptions."""
+    fields = ("SentTo", "SentToMemberOf", "RecipientDomainIs")
+    return any(text_list(rule.get(f)) or text_list(rule.get(f"ExceptIf{f}")) for f in fields)
+
+
+def overridden(snap: TenantSnapshot, kind: str) -> str:
+    """The preset ("Standard" or "Strict") that covers everyone for a kind of policy, so that kind's other policies
+    apply to nobody while it's on, or ""."""
+    source = "defender" if kind in DEFENDER else "eop"
+    for p in objects(snap, "preset_policy"):
+        if p.get("source") == source and p.get("State") == "Enabled" and not _narrowed(p):
+            return "Strict" if "Strict" in str(p.get("Name") or "") else "Standard"
+    return ""
+
+
+def policy_name(policy: dict) -> str:
+    """A policy's name, without the number Exchange puts after a preset's ("Standard Preset Security
+    Policy1775090278293")."""
+    name = str(policy.get("Name") or "")
+    return name.rstrip("0123456789") if preset_level(policy) else name

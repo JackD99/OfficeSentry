@@ -70,7 +70,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         ["Number", "Why", "Was used by", "Provided by", "Place"],
         intro="Not assigned to anyone, or assigned to an account that's blocked or gone. Check a number isn't kept on "
         "purpose, for a new starter or to stop someone else getting it, before you give it up: it may not come back.",
-        empty="Every number is assigned to someone or something in use.",
+        empty="Every number is assigned to someone or something in use." if held else "No Teams phone numbers.",
     )
     every = Section(
         EVERY,

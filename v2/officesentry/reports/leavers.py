@@ -168,7 +168,7 @@ def _sections(leavers, people: dict[str, dict], priced: bool) -> tuple[Section, 
         CLOSED,
         [*who, "Still kept"],
         intro="People who have left with nothing for anyone to do. Their mailbox or files may be kept on purpose.",
-        empty="No leaver has everything closed yet.",
+        empty="No leaver has everything closed yet." if leavers else "Nobody has left.",
         compare=False,
     )
     ranked = []
@@ -274,4 +274,4 @@ def partly_read(snap: TenantSnapshot, collectors) -> str:
     some = [REGISTRY[c].title for c in collectors if c in snap.runs and snap.runs[c]["status"] == "partial"]
     if not some:
         return ""
-    return f"Only partly read last time, so something could be missing: {', '.join(some)}."
+    return f"Only partly read last time, so something could be missing: {'; '.join(some)}."
