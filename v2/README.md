@@ -274,6 +274,16 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   who sees that client (`findings.note`, `hand` and `snooze`; migration 0048).
   Notes and hand-offs stay with the team: never on a client's pages, in a
   report or in an email. Nothing is ever written to the client's tenant.
+<!-- since 2.19.0 -->
+- **Copy anything into a ticket**: *Copy for a ticket* is also on the page of
+  every person, device, mailbox, group and site. It copies a short summary:
+  who or what it is, the client, what needs attention, the open findings with
+  how to fix them, and when the data was read. On the checklist for somebody
+  leaving, *Copy checklist for a ticket* copies every step as a list to tick
+  off (`- [ ]`, which many ticket systems turn into tick boxes). The text only
+  has what the person copying can open, and says so when something was left
+  out (`reports/ticket_text.py`).
+<!-- /since -->
 - **Client grades** (`/tenants/<id>/grade`, staff with *Security findings and
   reviews*): every client's grade from A to E, the worst of five parts (admin
   accounts, sign-in and accounts, mail, devices, sharing and apps), each part

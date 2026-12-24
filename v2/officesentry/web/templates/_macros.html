@@ -280,6 +280,12 @@
 {%- endif %}
 {%- endmacro %}
 
+{# Copies a page's summary, written for whoever is reading it (reports/ticket_text.py), to paste into a ticket. The
+   page's downloads go beside it, in the call. #}
+{% macro copy_ticket(text, label='Copy for a ticket') -%}
+<div class="copy-beside"><button type="button" class="btn sm copy-ticket" data-copy-text="{{ text }}" data-copied="Copied">{{ icon('copy') }} {{ label }}</button>{{ caller() if caller }}</div>
+{%- endmacro %}
+
 {# The Reports tab's one report picker: every report the tenant has, grouped, with a search box. On
    laptops a "Change report" menu above the report (its area beside it), so the report has the page's whole
    width; a select on phones. The page puts it in a .report-layout above

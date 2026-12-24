@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import re
 
-from flask import Blueprint, Response, abort, g, render_template, request
+from flask import Blueprint, Response, abort, g, render_template, request, url_for
 
 from ..db import audit
-from ..reports import branding, data_reports
+from ..reports import branding, data_reports, ticket_text
 from ..reports import profile as profiles
 from .access import current, needs, opens_on, tenant_or_404
 from .printing import pdf_response
@@ -44,7 +44,14 @@ def people(tenant_id: int):
 @needs("reports.people")
 def person(tenant_id: int, user_id: str):
     t, profile = _profile(tenant_id, user_id)
-    return render_template("user.html", tenant=t, profile=profile)
+    here = {"tenant_id": t["id"], "user_id": user_id, "_external": True}
+    tickets = {
+        "ticket": ticket_text.person(g.db, profile, url_for("people.person", **here)),
+        "leaver_ticket": ticket_text.leaver(
+            g.db, profile, url_for("people.person", **here, leaver=1, _anchor="part-reclaim")
+        ),
+    }
+    return render_template("user.html", tenant=t, profile=profile, **tickets)
 
 
 @bp.get("/tenants/<int:tenant_id>/users/<user_id>.pdf")

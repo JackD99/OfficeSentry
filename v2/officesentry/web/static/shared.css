@@ -450,3 +450,13 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
 
 /* Confirming in another tab (confirm.html): the change waiting here, apart from the button that opens the tab. */
 [data-confirm-here] form + form { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border); }
+
+/* Copy for a ticket, with the page's downloads beside it at the same height (copy_ticket in _macros.html). */
+.copy-beside { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-2); }
+.person-actions .copy-beside { justify-content: flex-end; }
+.copy-ticket { min-height: 0; }
+.copy-ticket.copied { min-width: 9.5rem; }
+@media (max-width: 640px) {
+  .person-actions .copy-beside { justify-content: flex-start; }
+  .copy-ticket { min-height: 44px; }
+}

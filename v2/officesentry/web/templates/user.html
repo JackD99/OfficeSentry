@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ts, tenant_header, downloads with context %}
+{% from "_macros.html" import icon, ts, tenant_header, downloads, copy_ticket with context %}
 {% from "_summary.html" import summary_tiles, attention_list, finding_list with context %}
 {% block title %}{{ profile.name }} · {{ tenant.name }}{% endblock %}
 {% set PILL = {'ok': 'ok', 'warn': 'warn', 'bad': 'bad'} %}
@@ -18,8 +18,8 @@
     <div class="badges">{% for text, tone in profile.badges %}<span class="pill {{ PILL.get(tone, '') }}">{{ text }}</span>{% endfor %}</div>
   </div>
   <div class="person-actions">
-    {{ downloads([('PDF', url_for('people.person_pdf', tenant_id=tenant.id, user_id=profile.user_id), 'This page as a PDF'),
-                  ('XLSX', url_for('people.person_xlsx', tenant_id=tenant.id, user_id=profile.user_id), 'Every table, one sheet each')]) }}
+    {% call copy_ticket(ticket) %}{{ downloads([('PDF', url_for('people.person_pdf', tenant_id=tenant.id, user_id=profile.user_id), 'This page as a PDF'),
+                  ('XLSX', url_for('people.person_xlsx', tenant_id=tenant.id, user_id=profile.user_id), 'Every table, one sheet each')]) }}{% endcall %}
     {% if profile.parts|selectattr('key', 'equalto', 'reclaim')|list|length == 0 %}
     <a class="small leaver-link" href="{{ url_for('people.person', tenant_id=tenant.id, user_id=profile.user_id, leaver=1) }}#part-reclaim">Leaving? Show what to tidy up</a>
     {% endif %}
@@ -74,8 +74,8 @@
         <h2>{{ p.title }}</h2>
         {% if p.unavailable %}<span class="pill">{{ 'Not included' if p.left_out else 'Not checked' }}</span>{% elif p.summary %}<span class="pill {{ PILL.get(p.tone, '') }}">{{ p.summary }}</span>{% endif %}
       </summary>
-      {% if p.key == 'reclaim' %}
-      <div class="part-downloads">{{ downloads([('PDF', url_for('people.leaver_pdf', tenant_id=tenant.id, user_id=profile.user_id), 'This checklist, with a line for the client to sign')]) }}</div>
+      {% if p.key == 'reclaim' and leaver_ticket %}
+      <div class="part-downloads">{% call copy_ticket(leaver_ticket, 'Copy checklist for a ticket') %}{{ downloads([('PDF', url_for('people.leaver_pdf', tenant_id=tenant.id, user_id=profile.user_id), 'This checklist, with a line for the client to sign')]) }}{% endcall %}</div>
       {% endif %}
       {% if p.key == 'starter' and not p.unavailable %}
       <div class="part-downloads">{{ downloads([('PDF', url_for('people.starter_pdf', tenant_id=tenant.id, user_id=profile.user_id), "What's left to do, on a page to print")]) }}</div>
