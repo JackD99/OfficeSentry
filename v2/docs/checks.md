@@ -376,9 +376,9 @@ Every application permission the app requests (all read-only) and the collectors
 | `SecurityIncident.Read.All` | Microsoft Graph | Microsoft Defender incidents | `security_alerts` |
 | `ServiceHealth.Read.All` | Microsoft Graph | Microsoft 365 service health: outages and advisories | `service_health` |
 | `ServiceMessage.Read.All` | Microsoft Graph | Microsoft 365 message centre: upcoming changes | `service_health` |
-| `Sites.Read.All` | SharePoint Online | Who is in each SharePoint site's own groups, and which lists have permissions of their own | `site_permissions` |
+| `Sites.Read.All` | SharePoint Online | Who is in each SharePoint site's own groups, and which lists have permissions of their own. It would allow opening files too; Office Sentry never does | `site_permissions` |
 | `SharePointTenantSettings.Read.All` | Microsoft Graph | SharePoint sharing settings | `tenant_policies` |
-| `Sites.Read.All` | Microsoft Graph | Which files are shared, and with whom (read-only) | `shared_files`, `sharepoint_storage`, `site_access` |
+| `Sites.Read.All` | Microsoft Graph | Which files are shared, and with whom, and what fills the storage. It would allow opening files too; Office Sentry never does | `shared_files`, `sharepoint_storage`, `site_access` |
 | `TeamsAppInstallation.ReadForTeam.All` | Microsoft Graph | Apps added to each team | `teams` |
 | `TeamsTelephoneNumber.Read.All` | Microsoft Graph | Teams phone numbers and who has each one | `phone_numbers` |
 | `User.Read.All` | Microsoft Graph | Users, licences, password age | `user_details`, `users` |

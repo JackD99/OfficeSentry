@@ -48,7 +48,7 @@ def pdfs(tmp_path_factory) -> dict[str, bytes]:
         with screenshots.Server(cfg) as server:
             server.beat()
             return screenshots.download(
-                server, passwords, {n: screenshots.EXAMPLES[n][0].format(t=ids[0]) for n in PDFS}
+                server, passwords, {n: screenshots.EXAMPLES[n][0].format(t=ids[0], l=ids[0]) for n in PDFS}
             )
     finally:
         traveller.stop()
