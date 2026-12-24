@@ -204,6 +204,9 @@ to find each client's latest collection. Nothing you've collected changes.
 ### Security
 
 - **Only people who may change a scheduled email can change what it sends.** This closes a gap in earlier versions.
+- **People, mailbox, group and site pages ask for each report they repeat.** Sign-ins, admin changes, audit log records and
+  shared files show on these pages, and in their downloads, only for people who can open the report they come from. That
+  goes for client accounts too.
 - The Autotask page lists tickets that were made in another company than the client's match, so you can find and remove them after a
   wrong match. Nothing more about what was found is sent to them.
 - The support package leaves out the companies a client was matched to before, and what Autotask said when it refused a ticket.
