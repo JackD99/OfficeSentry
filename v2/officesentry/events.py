@@ -1530,14 +1530,14 @@ def keys_on_disk(base: Path | None) -> set[int]:
     return found
 
 
-def counts(conn, tenant_id: int) -> dict[str, int]:
-    """How many rows each store holds for a tenant."""
+def counts(conn, tenant_id: int, stores: Iterable[str] = STORES) -> dict[str, int]:
+    """How many rows each store (or each of ``stores``) holds for a tenant."""
     where = _where(conn, tenant_id)
-    out = dict.fromkeys(STORES, 0)
+    out = dict.fromkeys(stores, 0)
     if where is None:
         return out
     base, key = where
-    for store in STORES:
+    for store in out:
         for month in months(base, store):
             with _open(_path(base, store, month), store) as db:
                 if db is not None:

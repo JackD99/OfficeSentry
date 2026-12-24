@@ -312,6 +312,7 @@ def test_tenants_never_see_each_others_events_and_deletion_is_clean(db, two_tena
     # The files are cleaned by the erase task the delete queues, in the background.
     assert tasks.drain(None, db, None, cfg) == 1
     assert events.counts(db, bravo)["signins"] == len(b_rows)
+    assert events.counts(db, bravo, ("signins",)) == {"signins": len(b_rows)}
     on_disk = b"".join(p.read_bytes() for p in events.root(db).rglob("*.db*"))
     assert b"ann@x.com" not in on_disk and b"zed@y.com" in on_disk
     for path in (events.root(db)).rglob("*.db"):
