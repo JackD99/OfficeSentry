@@ -40,7 +40,7 @@ def _device_label(d: dict) -> str:
     "Review exclusions and test a Conditional Access policy for all apps in report-only mode. "
     "Require a compliant or hybrid-joined device, protect emergency access and check the results before enforcing it.",
     needs=("entra_p1", "intune"),
-    revised="2.9",
+    revised="2.10",
 )
 def ca_device_required(snap: TenantSnapshot, now: datetime):
     accounts, required, reason = coverage.device_requirements(snap)
@@ -81,7 +81,7 @@ def _no_policy(snap: TenantSnapshot, device: dict) -> bool:
     "setting fails, fix it or retire the device, and block non-compliant devices with a Conditional "
     "Access policy that requires a compliant device.",
     needs=("intune",),
-    revised="2.9",
+    revised="2.10",
 )
 def device_compliance(snap: TenantSnapshot, now: datetime):
     managed, reason = _managed_devices(snap)
@@ -129,7 +129,7 @@ def device_compliance(snap: TenantSnapshot, now: datetime):
     "Turn on BitLocker (Windows) and FileVault (macOS) with an Intune disk encryption policy, with recovery "
     "keys escrowed to Entra ID, so a lost or stolen laptop doesn't expose the organisation's data.",
     needs=("intune",),
-    revised="2.9",
+    revised="2.10",
 )
 def device_encryption(snap: TenantSnapshot, now: datetime):
     managed, reason = _managed_devices(snap)
@@ -164,7 +164,7 @@ def device_encryption(snap: TenantSnapshot, now: datetime):
     "(Intune: Windows feature updates policy). Replace hardware that can't run Windows 11, or buy "
     "Extended Security Updates as a stopgap.",
     needs=("intune",),
-    revised="2.9",
+    revised="2.10",
 )
 def supported_windows(snap: TenantSnapshot, now: datetime):
     # Intune's computers and those only Entra ID knows: one enrolling doesn't make the rest go away.

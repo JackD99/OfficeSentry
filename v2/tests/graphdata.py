@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from tests import emailthreatsdata, exchangedata, mailflowdata, mailprotectiondata, quarantinedata
+from tests import emailthreatsdata, exchangedata, mailflowdata, mailprotectiondata, purviewdata, quarantinedata
 
 GA = "role-ga"
 EXCH = "role-exch"
@@ -475,7 +475,14 @@ APP_ROLE_ASSIGNMENTS = {
 # conftest's app connection signs in as OUR_APP; seeded tenants grant it every permission and Global Reader.
 
 OUR_APP = "11111111-2222-3333-4444-555555555555"
-OUR_SP = {"id": "sp-officesentry", "appId": OUR_APP, "displayName": "Office Sentry (read-only)", "accountEnabled": True}
+OUR_SP = {
+    "id": "sp-officesentry",
+    "appId": OUR_APP,
+    "displayName": "Office Sentry (read-only)",
+    "accountEnabled": True,
+    "keyCredentials": [],
+    "passwordCredentials": [],
+}
 GLOBAL_READER = "f2ef992c-3afb-46b9-b7cf-a126ee74c451"  # Microsoft's built-in role template ID
 
 
@@ -484,7 +491,14 @@ def _role_id(permission: str) -> str:
 
 
 def _resource_roles():
-    from officesentry.entra import EXCHANGE_APP_ID, GRAPH_APP_ID, GRAPH_PERMISSIONS, SHAREPOINT_APP_ID
+    from officesentry.entra import (
+        EXCHANGE_APP_ID,
+        GRAPH_APP_ID,
+        GRAPH_PERMISSIONS,
+        PURVIEW_APP_ID,
+        PURVIEW_ROLE_ID,
+        SHAREPOINT_APP_ID,
+    )
 
     graph = [{"id": "r-mailread", "value": "Mail.Read"}] + [{"id": _role_id(p), "value": p} for p in GRAPH_PERMISSIONS]
     return {
@@ -504,6 +518,11 @@ def _resource_roles():
                 {"id": "r-spo-sites", "value": "Sites.Read.All"},
                 {"id": "r-spo-full", "value": "Sites.FullControl.All"},
             ],
+        },
+        "sp-purview": {
+            "id": "sp-purview",
+            "appId": PURVIEW_APP_ID,
+            "appRoles": [{"id": PURVIEW_ROLE_ID, "value": "Exchange.ManageAsApp"}],
         },
     }
 
@@ -543,6 +562,16 @@ def our_assignments(missing=()) -> list[dict]:
                 "resourceId": "sp-sharepoint",
                 "resourceDisplayName": "Office 365 SharePoint Online",
                 "appRoleId": "r-spo-sites",
+                "principalId": OUR_SP["id"],
+            }
+        )
+    if "Purview Exchange.ManageAsApp" not in missing:
+        rows.append(
+            {
+                "id": "our-purview",
+                "resourceId": "sp-purview",
+                "resourceDisplayName": "Microsoft Exchange Online Protection",
+                "appRoleId": RESOURCE_APP_ROLES["sp-purview"]["appRoles"][0]["id"],
                 "principalId": OUR_SP["id"],
             }
         )
@@ -677,6 +706,7 @@ EXCHANGE.update(exchangedata.EXCHANGE)  # mobile devices and distribution lists
 EXCHANGE.update(mailprotectiondata.EXCHANGE)  # mail flow rules, connectors and protection policies
 EXCHANGE["Get-MessageTraceV2"] = mailflowdata.message_trace(exchangedata.MESSAGE_TRACE, mailflowdata.TRACE)
 EXCHANGE["Get-MailTrafficSummaryReport"] = mailflowdata.traffic_summary(mailflowdata.TOP)
+EXCHANGE.update(purviewdata.ANSWERS)
 EXCHANGE["Get-QuarantineMessage"] = quarantinedata.quarantine(quarantinedata.MESSAGES)
 EXCHANGE.update(emailthreatsdata.EXCHANGE)  # threats caught, link clicks, settings and the allow list
 # Sign-ins happen in the last few days, whenever the tests run: the activity history keeps the

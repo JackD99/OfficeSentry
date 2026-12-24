@@ -327,8 +327,9 @@ def view_attachments(who: str, chosen: list[ScheduledView]) -> list[tuple[Schedu
 
 
 def view_report(conn, tenant, v: ScheduledView, now: datetime, left_out=()) -> data_reports.DataReport:
-    """One tenant's report with the view applied, as its page, PDF and downloads show it. ``left_out`` is what
-    the month's reviewer left out of the client's copy: those checks aren't in a view of the findings."""
+    """One tenant's report with the view applied, as its page, PDF and downloads show it, less what isn't emailed.
+    ``left_out`` is what the month's reviewer left out of the client's copy: those checks aren't in a view of the
+    findings."""
     from .month_end import checks_left_out  # imports this module
 
     if v.report_key in findings_report.TITLES:
@@ -341,6 +342,7 @@ def view_report(conn, tenant, v: ScheduledView, now: datetime, left_out=()) -> d
         )
     else:
         report = data_reports.build(conn, tenant, v.report_key, now, opens=data_reports.everything)
+        report = data_reports.to_send(report)
     return views.apply(report, v.view())
 
 
@@ -696,7 +698,7 @@ def _attachments(
         else:
             # The team's default view for the report, when it has one (reports/defaults.py).
             report = data_reports.build(conn, tenant, key[5:], now, opens=data_reports.everything)
-            report = views.apply(report, defaults.view(conn, key[5:]))
+            report = views.apply(data_reports.to_send(report), defaults.view(conn, key[5:]))
             data = data_reports.to_xlsx(report, brand=brand)
         files.append((filename, "application/pdf" if filename.endswith(".pdf") else XLSX, data))
     for v in chosen_views:
@@ -1282,7 +1284,7 @@ def views_data(conn, chosen: list[ScheduledView], group_id: int | None, now: dat
         rows = rollups.all_rows(
             conn, shown, v.report_key, now, label=label, opens=lambda _tenant_id: data_reports.everything
         )
-        report = views.apply(rows.report, v.view())
+        report = views.apply(data_reports.to_send(rows.report), v.view())
         touched = set(view_tables(v))
         slugs = views.table_slugs(report)
         keep = [i for i, slug in enumerate(slugs) if slug in touched] or list(range(len(slugs)))

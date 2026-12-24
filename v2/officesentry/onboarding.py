@@ -743,6 +743,15 @@ CLIENT_WORDS: dict[str, str] = {
     "enrol.",
     "CloudPC.Read.All": "Your Windows 365 Cloud PCs: who each belongs to, its plan, its status and "
     "when it was last signed in to. Never what's on it.",
+    # Added in 2.10
+    "Purview Exchange.ManageAsApp": "The data protection rules set up in Microsoft Purview: data loss, sensitivity "
+    'label, retention and alert rules. Microsoft calls this permission "manage", but Office Sentry only runs '
+    "commands that read, and the Global Reader role you gave it can't change anything. Never your files, messages or "
+    "what a rule found.",
+    "TeamsTelephoneNumber.Read.All": "Your Teams phone numbers, what kind each one is and who has it.",
+    "CallRecord-PstnCalls.Read.All": "The log of Teams calls to and from outside phone numbers: who called, when, for "
+    "how long and what it cost. Added up by month as it's read, then thrown away. Totals for each person are kept, "
+    "for three months unless your provider changes it. Never what was said, and never calls or meetings inside Teams.",
 }
 NEVER_READS = (
     "Email, attachments, calendars or contacts.",

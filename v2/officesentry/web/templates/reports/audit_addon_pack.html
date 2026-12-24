@@ -53,6 +53,7 @@
   <h2>What the reports show</h2>
   <p class="section-intro">From your audit log:</p>
   <ul class="pack-list">{% for item in words %}<li>{{ item }}</li>{% endfor %}</ul>
+  <p class="section-intro">It can read your new records through the day, not only at night, so {{ brand.display_name }} can hear soon after something that needs a look: mail being forwarded outside your organisation, many files deleted at once, or auditing being turned off.</p>
   <p class="section-intro">What it reads is kept {{ retention }}, then deleted.</p>
 </section>
 

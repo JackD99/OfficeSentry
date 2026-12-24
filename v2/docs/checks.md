@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-77 checks, 54 data sources (collectors) and 75 detail reports.
+77 checks, 59 data sources (collectors) and 80 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -181,6 +181,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `cloud_pcs` | Windows 365 Cloud PCs | Every Cloud PC, who it belongs to, its plan and state, and when it was last used. | `CloudPC.Read.All` |
 | `conditional_access` | Conditional Access | Conditional Access policies, their named locations and the Security Defaults setting. | `Policy.Read.All` |
 | `connection` | Connection and permissions | Whether the app's permissions are granted in this tenant and it holds the Global Reader role. | `Application.Read.All`, `RoleManagement.Read.Directory` |
+| `data_protection` | Data protection rules | The data loss, sensitivity label and retention rules set up in Microsoft Purview: what they cover, and whether they're on. Never the files or messages themselves (needs Global Reader). | `Purview Exchange.ManageAsApp` |
 | `deleted_items` | Deleted users and groups | Users and Microsoft 365 groups in the Entra ID recycle bin, and how many days are left to restore each before Microsoft deletes it for good. | `Directory.Read.All` |
 | `detected_apps` | Installed apps | Every app and version Intune has found on managed devices, with how many devices have each. | `DeviceManagementManagedDevices.Read.All` |
 | `device_health` | Laptop health | Whether Microsoft Defender Antivirus is on, up to date and scanning on each Windows PC, the threats it found, and Endpoint analytics: Windows 11 readiness, start-up time, restarts and crashes. | `DeviceManagementManagedDevices.Read.All` |
@@ -202,8 +203,11 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `mailboxes` | Mailboxes | Mailboxes, forwarding, delegated access and organisation mail settings (needs Global Reader). | `Exchange.ManageAsApp` |
 | `mfa_registration` | MFA registration | Which users have registered a second factor. | `AuditLog.Read.All`, `UserAuthenticationMethod.Read.All` |
 | `mobile_devices` | Mobile devices | Phones and tablets that sync mail, and when each last synced (needs Global Reader). | `Exchange.ManageAsApp` |
+| `own_app` | Office Sentry's own app | Whether anyone else can sign in as Office Sentry's app, and whether every sign-in by it was Office Sentry's (sign-ins need Entra ID P1). | `Application.Read.All`, `AuditLog.Read.All`, `RoleManagement.Read.Directory` |
 | `per_user_mfa` | Per-user MFA | The per-user MFA setting on each member, for tenants without Entra ID P1. | `Policy.Read.All` |
 | `phishing_training` | Phishing simulations and training | Microsoft Defender's phishing simulations of the last year, who fell for or reported each, and the training people were given. | `AttackSimulation.Read.All` |
+| `phone_calls` | Teams phone calls | What calls to and from outside numbers cost each month and who made them, as totals only. | `CallRecord-PstnCalls.Read.All` |
+| `phone_numbers` | Teams phone numbers | Every Teams phone number, how it's provided and what it's assigned to. | `TeamsTelephoneNumber.Read.All` |
 | `quarantine` | Quarantine | How much mail was quarantined and why, who it was aimed at, and what people asked to have released (needs Global Reader). | `Exchange.ManageAsApp` |
 | `risk_detections` | Risk detections | What Entra ID Protection saw behind each risky sign-in and account in the last 90 days (needs Entra ID P2). | `IdentityRiskEvent.Read.All` |
 | `risky_users` | Risky users | Accounts Entra ID Protection rates at risk or confirmed compromised, and those resolved in the last 90 days (needs Entra ID P2). | `IdentityRiskyUser.Read.All` |
@@ -216,6 +220,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `sign_ins` | Sign-in activity | Interactive sign-ins in the last 7 days, summarised by account, country, app and failure reason (needs Entra ID P1; sign-in risk needs P2). | `AuditLog.Read.All` |
 | `site_access` | Site access | Who owns, administers and can reach each SharePoint site: group owners and site admins, guests, what the default library grants, and sites open to everyone. Needs the Sites.Read.All permission. | `Sites.Read.All` |
 | `site_permissions` | Site permissions | Each SharePoint site's groups and their members, and the lists, libraries and subsites with permissions of their own. Needs Sites.Read.All on SharePoint (not Graph). | `SharePoint Sites.Read.All` |
+| `software_weaknesses` | Software weaknesses | Known weaknesses in the software on each device, the updates that fix them, and software that is out of support, from Microsoft Defender for Endpoint (needs Defender for Business or Defender for Endpoint Plan 2). | `Defender Machine.Read.All`, `Defender Software.Read.All`, `Defender Vulnerability.Read.All`, `Defender SecurityRecommendation.Read.All` |
 | `teams` | Teams | Each team's channels, the guests and people from other organisations in private and shared channels, the apps added to each team, and when each team was last used. | `Directory.Read.All`, `Reports.Read.All`, `Channel.ReadBasic.All`, `ChannelMember.Read.All`, `TeamsAppInstallation.ReadForTeam.All` |
 | `tenant_policies` | Sharing and consent settings | Guest invitations, user consent to apps, default user permissions, admin consent requests, cross-tenant access settings, and SharePoint external sharing. | `Policy.Read.All`, `SharePointTenantSettings.Read.All` |
 | `tenant_profile` | Tenant profile and licences | Organization details, verified domains, subscriptions with renewal dates and licence capabilities. | `Organization.Read.All`, `Directory.Read.All` |
@@ -243,6 +248,8 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `cloud-pcs` | Windows 365 Cloud PCs | Who has a Cloud PC, its plan, state and when it was last used, and the ones nobody uses with what they cost. | `cloud_pcs`, `tenant_profile`, `users` |
 | `conditional-access` | Conditional Access coverage | Every policy in plain words, and which accounts each one actually covers. | `admin_roles`, `conditional_access`, `devices`, `users` |
 | `copilot` | Microsoft 365 Copilot | Who uses the Copilot licences you pay for and in which apps, which licences go unused and what they cost, and who could use Copilot next. | `m365_usage`, `tenant_profile`, `users` |
+| `copilot-ready` | Ready for Copilot | If you switch Copilot on, what people could suddenly find: sites and files open to everyone, sites nobody looks after, and what keeps sensitive files out of its answers. | `data_protection`, `groups`, `m365_usage`, `shared_files`, `sharepoint_usage`, `site_access`, `tenant_profile`, `users` |
+| `data-protection` | Data protection | Whether anything stops sensitive data from leaving by email, files, Teams or computers, who can use which sensitivity label, and how long things are kept. | `data_protection`, `security_alerts`, `tenant_profile` |
 | `deleted-items` | Deleted users and groups | Users, teams and Microsoft 365 groups in the recycle bin, with the licences they held and the days left to restore each before Microsoft deletes it for good after 30 days. | `deleted_items`, `tenant_profile` |
 | `devices` | Devices | Intune compliance, encryption and Windows support, BitLocker recovery keys saved in Entra ID, and every Entra ID device record. | `devices` |
 | `distribution-lists` | Distribution lists | Every distribution list with its members and owners, who can mail it, and empty, ownerless or unused lists. | `distribution_lists`, `mailboxes`, `users` |
@@ -283,6 +290,8 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `onedrive` | OneDrive | Each person's OneDrive: storage, activity, sharing, and OneDrives of people who've left. | `shared_files`, `sharepoint_usage`, `users` |
 | `people-first` | People to look at first | Whose account would worry you most if it were stolen, with the reasons in words. | `admin_roles`, `conditional_access`, `device_health`, `devices`, `email_threats`, `inbox_rules`, `mailboxes`, `mfa_registration`, `per_user_mfa`, `phishing_training`, `risky_users`, `tenant_profile`, `user_details`, `users` |
 | `phishing-training` | Phishing simulations and training | What each phishing simulation caught, who keeps falling for them, and who still has training to finish. | `phishing_training`, `users` |
+| `phone-calls` | Teams phone calls | What calls to and from outside numbers cost each month, who made them and which numbers nobody rings. | `phone_calls`, `phone_numbers`, `users` |
+| `phone-numbers` | Teams phone numbers | Every phone number, what it's used for, the ones nobody uses, and Calling Plan licences with no number. | `phone_numbers`, `tenant_profile`, `users` |
 | `pim-activations` | PIM role activations | Who activated an admin role through Privileged Identity Management, which role and when. | `admin_activity` |
 | `quarantine` | Quarantine and threats | Mail Microsoft quarantined by kind, the people most targeted with phishing and malware, messages waiting for someone to release them, and threats that were released. | `quarantine` |
 | `risk-detections` | Risk detections | Why Entra ID Protection flagged each risky sign-in or account, such as a leaked password, password spraying or an unfamiliar place (needs Entra ID P2). | `risk_detections` |
@@ -297,6 +306,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `sign-ins` | Sign-in activity | Failed and successful sign-ins over the last week by account, country and app: password guessing, unusual countries, sign-ins without MFA and risky sign-ins. | `sign_ins`, `tenant_profile` |
 | `site-access` | Site access | Who owns, administers and can reach each SharePoint site: ownerless sites, guests, and sites open to everyone in the organisation. | `groups`, `sharepoint_usage`, `site_access`, `users` |
 | `site-permissions` | Site permissions | Who is in each SharePoint site's owners, members, visitors and other groups, and the lists, libraries and subsites with permissions of their own. | `groups`, `site_permissions`, `users` |
+| `software-weaknesses` | Software weaknesses | Which updates would close the most known weaknesses, which have a published attack, and which software is no longer supported. | `devices`, `software_weaknesses` |
 | `subscriptions` | Licences and subscriptions | Every subscription with licences bought, assigned and available, its cost and renewal date, trials and lapsing subscriptions, and who has which licence, directly or by group. | `groups`, `tenant_profile`, `users` |
 | `teams` | Teams channels, guests and apps | Each team's private and shared channels and who is in them, guests and people from other organisations, the apps added to each team, and teams nobody has used lately. | `teams` |
 | `tenant-settings` | Tenant settings | What users and guests can do by default, and whether users can ask an admin to approve apps. | `tenant_policies` |
@@ -312,13 +322,18 @@ Every application permission the app requests (all read-only) and the collectors
 |---|---|---|---|
 | `AccessReview.Read.All` | Microsoft Graph | Access reviews: which run, who reviews and what they decided | `access_reviews` |
 | `AgentIdentity.Read.All` | Microsoft Graph | AI agents with their own identity in Entra ID (Entra Agent ID) | `agents` |
-| `Application.Read.All` | Microsoft Graph | App registrations, consents, secret expiry | `agents`, `app_consents`, `connection` |
+| `Application.Read.All` | Microsoft Graph | App registrations, consents, secret expiry | `agents`, `app_consents`, `connection`, `own_app` |
 | `AttackSimulation.Read.All` | Microsoft Graph | Phishing simulations and training (Attack simulation training) | `phishing_training` |
-| `AuditLog.Read.All` | Microsoft Graph | Sign-in activity and audit logs | `admin_activity`, `app_sign_ins`, `legacy_signins`, `mfa_registration`, `sign_ins`, `users` |
+| `AuditLog.Read.All` | Microsoft Graph | Sign-in activity and audit logs | `admin_activity`, `app_sign_ins`, `legacy_signins`, `mfa_registration`, `own_app`, `sign_ins`, `users` |
 | `BitlockerKey.ReadBasic.All` | Microsoft Graph | Whether a device's BitLocker recovery key is saved (never the key) | `devices` |
+| `CallRecord-PstnCalls.Read.All` | Microsoft Graph | Teams call logs: calls to and from outside phone numbers, for monthly totals | `phone_calls` |
 | `Channel.ReadBasic.All` | Microsoft Graph | Teams channels: standard, private and shared | `teams` |
 | `ChannelMember.Read.All` | Microsoft Graph | Who is in each private and shared channel, guests included | `teams` |
 | `CloudPC.Read.All` | Microsoft Graph | Windows 365 Cloud PCs | `cloud_pcs` |
+| `Machine.Read.All` | Defender for Endpoint (the Defender app) | Devices in Defender for Endpoint | `software_weaknesses` |
+| `SecurityRecommendation.Read.All` | Defender for Endpoint (the Defender app) | What Defender recommends updating | `software_weaknesses` |
+| `Software.Read.All` | Defender for Endpoint (the Defender app) | The software on each device, and when support for it ends | `software_weaknesses` |
+| `Vulnerability.Read.All` | Defender for Endpoint (the Defender app) | Known weaknesses in that software | `software_weaknesses` |
 | `DeviceLocalCredential.ReadBasic.All` | Microsoft Graph | Whether a computer's local admin password is backed up (never the password) | `devices` |
 | `DeviceManagementApps.Read.All` | Microsoft Graph | Intune app protection policies and managed apps | `intune_policies` |
 | `DeviceManagementConfiguration.Read.All` | Microsoft Graph | Intune configuration and compliance policies | `intune_policies` |
@@ -334,9 +349,10 @@ Every application permission the app requests (all read-only) and the collectors
 | `Policy.Read.All` | Microsoft Graph | Conditional Access and authorization policies | `auth_methods_policy`, `conditional_access`, `per_user_mfa`, `tenant_policies` |
 | `PrivilegedAssignmentSchedule.Read.AzureADGroup` | Microsoft Graph | Whether membership of a privileged group is permanent or time-limited (PIM) | `admin_roles` |
 | `PrivilegedEligibilitySchedule.Read.AzureADGroup` | Microsoft Graph | Who can activate membership of a privileged group (PIM) | `admin_roles` |
+| `Exchange.ManageAsApp` | Microsoft Exchange Online Protection | Data loss, sensitivity label, retention and alert rules in Microsoft Purview (read-only commands) | `data_protection` |
 | `ReportSettings.Read.All` | Microsoft Graph | Whether usage reports hide people's names | `m365_usage` |
 | `Reports.Read.All` | Microsoft Graph | Usage and MFA registration reports | `m365_usage`, `sharepoint_usage`, `teams` |
-| `RoleManagement.Read.Directory` | Microsoft Graph | Admin role holders and PIM | `admin_roles`, `connection` |
+| `RoleManagement.Read.Directory` | Microsoft Graph | Admin role holders and PIM | `admin_roles`, `connection`, `own_app` |
 | `SecurityAlert.Read.All` | Microsoft Graph | Microsoft Defender alerts | `security_alerts` |
 | `SecurityEvents.Read.All` | Microsoft Graph | Secure Score | `secure_score` |
 | `SecurityIncident.Read.All` | Microsoft Graph | Microsoft Defender incidents | `security_alerts` |
@@ -346,5 +362,6 @@ Every application permission the app requests (all read-only) and the collectors
 | `SharePointTenantSettings.Read.All` | Microsoft Graph | SharePoint sharing settings | `tenant_policies` |
 | `Sites.Read.All` | Microsoft Graph | Which files are shared, and with whom (read-only) | `shared_files`, `sharepoint_storage`, `site_access` |
 | `TeamsAppInstallation.ReadForTeam.All` | Microsoft Graph | Apps added to each team | `teams` |
+| `TeamsTelephoneNumber.Read.All` | Microsoft Graph | Teams phone numbers and who has each one | `phone_numbers` |
 | `User.Read.All` | Microsoft Graph | Users, licences, password age | `user_details`, `users` |
 | `UserAuthenticationMethod.Read.All` | Microsoft Graph | Registered MFA methods | `mfa_registration` |

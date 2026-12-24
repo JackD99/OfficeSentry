@@ -47,6 +47,8 @@ def send(conn, alerting: alerts.Alerting, message: alerts.Message, s: dict) -> b
         **look,
     )
     lines = [f"- {i.label}: {i.subject} ({i.detail})" for i in message.items]
+    if message.left_out:
+        lines.append(f"- and {message.left_out:,} more")
     email = mailer.Email(
         to=team,
         subject=title,

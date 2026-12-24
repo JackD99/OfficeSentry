@@ -63,6 +63,11 @@ changed* leaves out its changes (and findings, without *Security findings and re
 client's security summary, so setting up, changing or previewing one needs *Security findings and reviews* on that client.
 Pages don't link to what someone can't open: it shows as its name, and a button they can't use isn't shown.
 
+**Keep phone calls to those who need them.** *Phone calls* shows what each person's calls cost, so it's a capability apart
+from the other reports. Administrator, Team leader and Account manager have it to start with; Second line, First line and
+Auditor don't, and neither does a role you made. *Settings → Data retention* sets how long totals per person are kept and
+whether phone numbers show in full; the activity log notes when either changes.
+
 ## Behind a reverse proxy
 
 The portal expects a proxy in front of it that ends TLS and passes two headers:
@@ -163,6 +168,8 @@ The defaults are the secure ones. Nothing here needs switching on.
 | Sessions | Kept on the server: the cookie holds a random token. Two hours idle and eight in total, ended on sign-out and on any change to the account. `__Host-` cookie, HttpOnly, SameSite, Secure over HTTPS. |
 | Who sees what | Every page and download checks on the server what the signed-in person's role and capabilities allow, and on which clients. Clients see their own organisation only. Certificates, private keys and the encryption key can't be downloaded by anyone. |
 | Signs of a break-in | Every Administrator with an address, and the alert webhook, hear about a sign-in from a new address, a new Administrator, a changed alert address, unusual downloads and more. *Settings → Something's wrong* shuts out an account, cuts off a client or locks Office Sentry down ([If someone gets in](if-someone-gets-in.md)). |
+| Downloads | After downloads about 25 clients in an hour, the next one asks for the password and code again. After 300 files in an hour they stop for that person, and Administrators are told. *Settings → Alerts* changes both ([Download limits](if-someone-gets-in.md#download-limits)). |
+| Its own Microsoft app | Each night it checks in every client that nobody else can sign in, or did sign in, as Office Sentry's app ([Your own Microsoft app](if-someone-gets-in.md#your-own-microsoft-app)). |
 | Confirm it's you | The changes an intruder would want ask for the password and code again, so a stolen browser session can't make them. |
 | Forms | Every form and autosave carries an anti-forgery token. A missing or stale one is refused, explained, and counted in the activity log. |
 | Browser headers | A nonce-based Content-Security-Policy with no external scripts, styles or fonts, HSTS over HTTPS, `X-Frame-Options: DENY`, nosniff, `Referrer-Policy: same-origin`, a Permissions-Policy, cross-origin opener and resource policies of `same-origin`, `X-Permitted-Cross-Domain-Policies: none`, and `Cache-Control: no-store` on every page and download. |
@@ -178,3 +185,4 @@ The defaults are the secure ones. Nothing here needs switching on.
 | Microsoft 365 | Read-only Graph permissions and `Get-` Exchange cmdlets only; the certificate's private key never leaves the server. [What Office Sentry reads](what-office-sentry-reads.md) lists every permission. Emailing reports through Microsoft 365 uses a separate app in your own tenant, with `Mail.Send` only. |
 | Restoring a backup | For Administrators only. It asks for the password and code again, is in the activity log, which a restore never rewinds, and every Administrator is emailed ([Restoring a backup](restoring.md)). |
 | Audit log add-on | A second app with one permission, `ActivityFeed.Read`, that only clients you ask approve. Its only calls that aren't reads start and stop that client's activity feed. |
+| Defender app | A second app with four permissions to read Defender for Endpoint, that only clients you ask approve. It can't change anything. |

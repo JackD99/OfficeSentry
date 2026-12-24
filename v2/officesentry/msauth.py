@@ -1,4 +1,5 @@
-"""App-only tokens from the connection's certificate, for Graph, Exchange, SharePoint and the audit log feed."""
+"""App-only tokens from the connection's certificate, for Graph, Exchange, SharePoint, Purview, Defender for Endpoint
+and the audit log feed."""
 
 from __future__ import annotations
 
@@ -8,7 +9,7 @@ import threading
 from collections import OrderedDict
 from collections.abc import Callable
 
-from . import clouds
+from . import clouds, token_ids
 
 # A token, a signed request or a private key, should an error ever quote one.
 SECRET = re.compile(r"\beyJ[\w-]+\.[\w.-]+|-----BEGIN [^-]+-----.*?(-----END [^-]+-----|$)", re.DOTALL)
@@ -31,13 +32,13 @@ def authority(tenant_ref: str, cloud: str | None = None) -> str:
 
 
 def _check_resource(resource: str, cloud: str | None) -> None:
-    """A token for one cloud's sign-in must be for that same cloud's Graph, Exchange, a SharePoint host or (for
-    the audit log add-on) its Office 365 Management Activity feed."""
+    """A token for one cloud's sign-in must be for that same cloud's Graph, Exchange, Purview, a SharePoint host or
+    (for the Defender and audit log apps) its Defender for Endpoint or Office 365 Management Activity API."""
     c = clouds.get(cloud)
     if (
         resource not in (c.graph, c.exchange)
         and not c.is_sharepoint(resource)
-        and not (c.management and resource == c.management)
+        and not (resource and resource in (c.management, c.purview, c.defender_resource))
     ):
         raise ValueError(f"{resource} isn't a {c.label} resource")
 
@@ -75,6 +76,8 @@ def _client_token(tenant_ref: str, client_id: str, credential, resource: str, cl
             raise TokenError(
                 result.get("error", "auth_failed"), result.get("error_description", "token request failed")
             )
+        if result.get("token_source") == "identity_provider":  # a new one, not MSAL's copy of the last
+            token_ids.note(result["access_token"])
         return result["access_token"]
 
     return token

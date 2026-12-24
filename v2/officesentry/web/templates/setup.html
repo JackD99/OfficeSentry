@@ -24,5 +24,6 @@
   <label>Confirm password <input type="password" name="confirm" minlength="{{ min_password }}" autocomplete="new-password" required></label>
   <button class="primary">Create admin</button>
 </form>
+<p class="footnote center">Lost the server you had? <a href="{{ url_for('new_server.storage') }}">Restore from a backup instead</a></p>
 {% endif %}
 {% endblock %}

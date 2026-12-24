@@ -170,13 +170,18 @@ USES: tuple[Use, ...] = (
 # The reports each release adds, newest release first: the running one's are a job of their own on the Reports page
 # (``whats_new``), so they're found without reading the release notes. A key that isn't there yet is skipped.
 ADDED: dict[str, tuple[str, ...]] = {
-    "2.9": (
+    "2.10": (
+        "software-weaknesses",
+        "data-protection",
+        "copilot-ready",
         "microsoft-deadlines",
         "email-threats",
         "laptop-protection",
         "laptop-replacement",
         "people-first",
         "leavers",
+        "phone-calls",
+        "phone-numbers",
     ),
 }
 NEW = "new"  # the job's key

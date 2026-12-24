@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from functools import cache
 from urllib.parse import urlencode
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
@@ -13,7 +14,7 @@ from .. import delivery, findings, laptops, licences, list_prices, price_list, s
 from ..db import audit, transaction, utcnow
 from ..licences import sku_name
 from ..onboarding import decode
-from ..permissions import SUMMARY_CAPABILITY, area_capability
+from ..permissions import SUMMARY_CAPABILITY
 from ..reports import (
     behind,
     branding,
@@ -99,8 +100,13 @@ def exists(key: str, tenant_id: int | None = None) -> bool:
 
 
 def report_groups(tenant_id: int | None = None) -> list:
-    """The detail report menu, with only the areas this person may open (on this tenant)."""
-    return [gr for gr in data_reports.grouped(hidden_reports(tenant_id)) if can(area_capability(gr.key), tenant_id)]
+    """The detail report menu, with only the reports this person may open (on this tenant)."""
+    opens = cache(lambda capability: can(capability, tenant_id))
+    groups = []
+    for group in data_reports.grouped(hidden_reports(tenant_id)):
+        if reports := [r for r in group.reports if opens(report_capability(r[0]))]:
+            groups.append(data_reports.ReportGroup(group.key, group.title, reports))
+    return groups
 
 
 def custom_reports(tenant_id: int | None = None) -> list[dict]:

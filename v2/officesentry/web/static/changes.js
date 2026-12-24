@@ -97,6 +97,7 @@
       if (box && box.checked) { line.textContent = line.dataset.forever; return; }
       if (!input.checkValidity()) { line.textContent = ''; return; }
       if (line.dataset.unit === 'days') d.setDate(d.getDate() - n);
+      else if ('whole' in line.dataset) { d.setDate(1); d.setMonth(d.getMonth() - n + 1); }  // whole months, this one too
       else {
         var day = d.getDate(); d.setDate(1);
         d.setMonth(d.getMonth() - n * (line.dataset.unit === 'years' ? 12 : 1));

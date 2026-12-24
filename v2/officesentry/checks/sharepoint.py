@@ -24,7 +24,7 @@ def _where(item: dict) -> str:
 
 
 def _read_again(snap: TenantSnapshot) -> bool:
-    """Whether every library has been read since 2.9 told an item's own permissions from the ones it inherits."""
+    """Whether every library has been read since 2.10 told an item's own permissions from the ones it inherits."""
     status = (snap.objects("shared_files", "scan_status") or [None])[0]
     return not status or not status.get("available") or status.get("outdated") == 0
 
@@ -36,7 +36,7 @@ def _read_again(snap: TenantSnapshot) -> bool:
     "Remove anyone links that are no longer needed, and set the rest to view-only with an expiry date. "
     "The Shared files report lists each one.",
     needs=("sharepoint",),
-    revised="2.9",
+    revised="2.10",
     settled=_read_again,
 )
 def anyone_links(snap: TenantSnapshot, now: datetime):
@@ -246,7 +246,7 @@ def site_guest_full_control(snap: TenantSnapshot, now: datetime):
     "remove sharing that's no longer needed. The File and folder permissions report lists each person "
     "outside and what they can edit.",
     needs=("sharepoint",),
-    revised="2.9",
+    revised="2.10",
     settled=_read_again,
 )
 def outside_edit_access(snap: TenantSnapshot, now: datetime):

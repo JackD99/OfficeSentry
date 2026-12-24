@@ -15,7 +15,7 @@ from urllib.parse import parse_qs
 import pytest
 import responses
 
-from officesentry import canary, livetest, msauth
+from officesentry import canary, clouds, livetest, msauth
 from tests import replay
 from tests.test_clouds import TENANT, _mock_sign_in
 from tests.test_live_fixture import NEW_FIELDS, STAND_INS
@@ -202,10 +202,13 @@ def _run_canary(cfg, monkeypatch, served: dict, tmp_path) -> tuple[int, str]:
     ):
         # Calls added since the recording get the live replay's stand-ins; the canary lists them as not recorded.
         replay.mock(rsps, served, STAND_INS, NEW_FIELDS)
+        # The test tenant hasn't approved Defender for Endpoint's permissions.
+        rsps.get(re.compile(r"https://api\.security\.microsoft\.com/.*"), status=403, json={})
         code = livetest.run(cfg, canary=report)
-    # No secret: both Graph and Exchange sign in with GitHub's OIDC token.
+    # No secret: Graph, Exchange and Defender all sign in with GitHub's OIDC token.
     assert {(c, a) for c, a, _ in providers} == {(FIXTURE["client_id"], livetest.github_oidc_token)}
-    assert len(providers) == 2
+    signed_in = {resource for _, _, resource in providers}
+    assert signed_in == {clouds.get(None).graph, clouds.get(None).exchange, clouds.get(None).defender_resource}
     return code, report.read_text(encoding="utf-8")
 
 

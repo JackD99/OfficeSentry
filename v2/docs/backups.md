@@ -76,6 +76,9 @@ S3-compatible storage. Someone who takes over a server usually goes for its back
   can't read them.
 - **You hold the recovery key.** Your browser makes it when you connect, and only its public half reaches the server.
 
+Cloud copies are new in 2.10 and were tested with a stand-in, not yet at a real provider. Keep another copy off the server
+until *Settings → Backups* says one of yours was tested.
+
 ### Set it up
 
 You need to be an Administrator.
@@ -95,6 +98,12 @@ You need to be an Administrator.
    docker compose exec worker cat /tenant-keys/tenant-keys.json
    ```
 
+The file is locked for 30 days, as a copy is, and the worker also stores another over it, to see that the first is still
+there. Then it deletes the other one, which isn't locked. If the storage refuses that too, it may not be the lock that
+protects the first, so the page says the lock isn't confirmed. This check is new in 2.10 and hasn't been tried on a real
+provider yet, only on a stand-in. If the page says *not confirmed* on a bucket you know is locked, copies still go up:
+please [say so](https://github.com/JackD99/OfficeSentry/issues/new/choose).
+
 **The first copy goes a day later.** Otherwise someone signed in as an Administrator could have every client's data sent
 to storage of theirs within a minute. The page says when it goes, and backups on the server carry on meanwhile. To send
 it without waiting, run this on the server. It shows where copies would go, and asks first:
@@ -105,6 +114,30 @@ docker compose exec worker python -m officesentry cloud-send-now
 
 After that each backup goes up when it's made. Once a week the worker downloads the newest cloud copy, opens it and
 checks the database in it. The team gets a system alert when any of that fails.
+
+### Azure Blob Storage
+
+This is new in 2.10, and hasn't been tried on a real Azure account yet: it was tested with a stand-in that follows
+Microsoft's documentation, and in part with Microsoft's own emulator, which has no versions or locks. When you connect,
+Office Sentry checks your container and says what it can't confirm. Until you've seen a copy tested there (*Settings →
+Backups* says when), keep another copy off the server too.
+
+Use a storage account of your own company's,
+never one in a client's subscription, with versioning for blobs on and without a
+hierarchical namespace. Its word for a bucket is a container, and for Object Lock
+*version-level immutability support*: turn that on under *Advanced* when you make
+the container. Instead of a key ID and a secret key it takes a *SAS token* for that
+container alone, which you make in Cloud Shell in the Azure portal:
+
+```bash
+az storage container generate-sas --account-name <account> --name <container> --permissions rwdxli --expiry 2028-12-31 --https-only --auth-mode key -o tsv
+```
+
+The storage account's own key isn't accepted, because it opens everything else in
+the account too. A token has an end date. A month before it, the team gets a
+system alert: make a new one and enter it under *Change*. To withdraw one sooner,
+regenerate the account key it was made with (`key1`, unless you chose the other),
+which ends every token made with that key.
 
 ### If you get an email that you didn't expect
 
@@ -147,6 +180,58 @@ Where the worker's keys come from the environment (Kubernetes, a container manag
 Without one, copies still go up and aren't tested. `rotate-keys --new` in the worker's container changes this key too.
 
 To get a copy back: [Restoring from the cloud](restoring.md#restoring-from-the-cloud).
+
+## A copy of the activity log
+
+Someone who takes over the server can also change its activity log. With cloud
+storage connected, you can have each entry copied there as it's written: *Settings
+→ Backups → Copy of the activity log → Turn it on* (Administrators only). It's off
+until you do. It's new in 2.10 and hasn't been tried on a real provider's storage
+yet, only on a stand-in.
+
+- **When:** once a minute, if there's anything new, also during a lockdown. In the
+  first day after the storage is connected or changed nothing goes, and then all
+  of it does.
+- **What:** each entry's number, time, person, action, client, address and detail.
+  Anything that looks like a password, token or key is taken out first. An entry
+  that counts something, such as refused sign-ins, goes when it's written and again
+  when its hour is over.
+- **Who can read it:** only somebody with the recovery key. This server can't.
+- **How long:** with Object Lock, nobody can delete a file for 90 days. After that,
+  somebody in control of this server could, because its storage key may delete. The
+  worker deletes files after a year. A lifecycle rule at your provider that does the
+  same also covers a server that's gone.
+- **Names stay in it** for up to a year after you delete a person or a client here.
+  Say so in your own privacy notice if you turn it on.
+
+Every Administrator is told when it's turned on or off. When it's turned off, the
+entries up to that one still go. They're told within a minute when entries that were
+already copied were changed or are gone from the log on the server, when an entry
+has a number Office Sentry never gives, and when something in the database keeps the
+copy from being made. They're told within a day when the last file is gone from the
+storage. The team gets a system alert when the storage couldn't be reached for three
+hours. New entries wait on the server meanwhile.
+
+**What it can't do:** someone in control of the server can stop new entries, or have
+false ones sent, from then on. An entry they take out within the minute, before it's
+copied, may leave no trace: if it was the newest, its number is used again. What had
+gone before stays as it was.
+
+To read it, use any computer with Docker, not a server that may have been broken
+into. Have the note you saved with your recovery key to hand:
+
+```bash
+docker run -it --name activity-log ghcr.io/jackd99/officesentry:2 python -m officesentry cloud-log /data/activity-log.csv
+docker cp activity-log:/data/activity-log.csv .
+docker rm -v activity-log
+```
+
+It asks for each part of the note and how many days back to look, and saves one file
+that opens in Excel. It says when files are missing, were replaced or don't come
+from your server, and when numbers are missing because entries were gone from the log
+before they could be copied. The last thing it can't know: whether more happened after the last file. If
+the worker's keys or the recovery key were changed in that time, it asks for the
+ones from the older note too.
 
 ## Off-site backups
 
@@ -258,6 +343,15 @@ shows:
 OK: officesentry-20261009-034500.db.gz opens and passes SQLite's integrity check; database version 26, 12 clients, newest collection 2026-10-09 02:14
 ```
 
+It also looks for missing months of activity history (sign-ins, directory changes, files and mailbox events). The
+drill compares the files in the off-site storage with the list the worker made when it backed them up, without
+downloading them, and `check-backup` on the server also checks that each is unchanged. The check fails, and names the
+months, when one is gone. The drill also fails when the off-site copy has no activity history at all, or no list of it,
+though the logs were read. When a month was already gone from the server before the backup, the line after `OK` says
+*There's nothing for sign-ins for August 2026*: look for it in an older copy, unless your clients really had nothing
+that month. Every restore says the same about the copy it puts back, and one from *Settings → Backups* says it before
+you start.
+
 Once a year, rehearse the whole [recovery](restoring.md) on a scratch server, so you know the steps before you need them.
 
 ## Deleted clients stay in backups
@@ -282,7 +376,7 @@ What that means for you:
 - *Settings → Backups* lists files the worker didn't make apart from its own. They never count as a backup.
 - `restore` refuses a copy that was changed or isn't signed, and `check-backup` says whether the worker made it. Activity
   history files the worker didn't make aren't put back.
-- **Copies from before 2.9.0 aren't signed.** If you know where one came from, add `--unsigned`.
+- **Copies from before 2.10.0 aren't signed.** If you know where one came from, add `--unsigned`.
 - **A signed copy isn't restored without the key that checks it.** Put back the newest `tenant-keys.json` you saved first.
 - The restore drill and the off-site restore take the newest copy by its signature, not by the date in its name. If the
   off-site copy has none that's signed, `bash deploy/jobs.sh restore --unsigned` goes by the name.
@@ -293,7 +387,7 @@ What that means for you:
 A signature proves who made a copy and when, not that the data in it was good. Someone who could change the live database
 could change what the next copy holds, so after a break-in pick a copy from before it.
 
-**The key** is in `tenant-keys.json`. The worker adds it at its first backup on 2.9.0, so
+**The key** is in `tenant-keys.json`. The worker adds it at its first backup on 2.10.0, so
 [save that file again](keys.md) after updating. Where the worker's keys come from the environment, give the worker, never
 the portal, one as `OFFICESENTRY_BACKUP_SIGNING_KEY` (`openssl rand -base64 32` makes one). Without it, backups work but
 aren't signed. To change it, put the new key first and keep the old one after a comma while there are copies signed with

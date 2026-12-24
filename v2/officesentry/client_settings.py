@@ -35,6 +35,7 @@ RETENTION_KEYS = (
     "retention.history_activity_months",
     "retention.findings_days",
     "retention.issued_days",
+    "retention.call_months",
 )
 ALERT_KEYS = ("alerts.min_severity", "alerts.activity", "alerts.audit")
 AUTOTASK_KEYS = ("autotask.min_severity",)

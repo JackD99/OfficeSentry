@@ -1,0 +1,117 @@
+{#- Defender for Endpoint's settings (web/defender_app.settings): its app, and where each client has got. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% from "_device_code.html" import device_code %}
+{% from "_scope.html" import scope_here with context %}
+{% block title %}Defender for Endpoint · Office Sentry{% endblock %}
+{% block content %}
+{% set ready = connections|selectattr('client_id')|list %}
+{% set status = sign_in.status if sign_in else none %}
+{% set active = status in ('waiting', 'working') %}
+{% set left = offered|rejectattr(0, 'in', ready_clouds)|list %}
+<div class="page-head"><div><h2 class="page-title">Defender for Endpoint {% if ready %}<span class="pill ok">Ready</span>{% else %}<span class="pill">Not set up</span>{% endif %}</h2>
+  <div class="sub">The software on each client's devices, its known weaknesses and the updates that fix them. It uses a second app, with {{ permissions|length }} read-only permissions, that you only send to clients with Defender for Business or Defender for Endpoint Plan 2.</div></div></div>
+{{ scope_here() }}
+
+{% if not ready or sign_in %}
+<section class="card setup wizard" id="setup" aria-labelledby="setup-title">
+  <div class="card-head"><h2 id="setup-title">Create the Defender app</h2>
+    {% if active %}<span class="pill accent">Waiting for sign-in</span>{% endif %}</div>
+  <ol class="setup-steps flush-steps">
+    <li class="current">
+      <div class="step-title">Sign in to Microsoft</div>
+      <div class="step-body">
+      {% if active %}
+        {{ device_code(sign_in, url_for('defender_app.check_setup'), url_for('defender_app.cancel_setup'), seconds_left,
+            "Sign in as someone in your own (the MSP's) tenant who can create app registrations: a Global Administrator, Application Administrator or Cloud Application Administrator. Office Sentry uses this sign-in once, to create the app, and doesn't keep it.") }}
+      {% else %}
+        {% if status == 'failed' %}
+        <div class="callout bad" role="alert">{{ icon('alert') }}<div><strong>The app wasn't created.</strong> {{ sign_in.error }}{% if 'WindowsDefenderATP' in sign_in.error or 'fc780465' in sign_in.error %} Your own tenant may not have Defender for Endpoint yet.{% endif %}</div></div>
+        {% endif %}
+        The same sign-in as the App connection page: Office Sentry shows you a code, and you sign in on Microsoft's page in another tab. Your password and the sign-in itself never pass through Office Sentry.
+        <form method="post" action="{{ url_for('defender_app.start_setup') }}" class="step-form setup-start">
+          {{ csrf() }}
+          <div class="form-actions"><button class="primary">{{ icon('shield') }} Sign in to Microsoft</button></div>
+          <details class="by-hand small">
+            <summary>More options</summary>
+            <div class="form-row">
+              <label>Microsoft cloud <select name="cloud">{% for key, label in left %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+                <span class="hint">Commercial unless your own tenant is in US Government GCC High or DoD.</span></label>
+              <label>Your tenant <input name="tenant" placeholder="Any tenant" autocomplete="off" class="mono">
+                <span class="hint">Blank works for most people. If you sign in as a guest in your tenant, enter its domain or ID.</span></label>
+            </div>
+          </details>
+        </form>
+      {% endif %}
+      </div>
+    </li>
+    <li>
+      <div class="step-title">Office Sentry creates the app</div>
+      <div class="step-body">A multi-tenant app named “{{ default_name }}” with {{ permissions|length }} permissions to read Defender for Endpoint, and its own certificate whose private key never leaves Office Sentry. Nothing is read from any client yet.</div>
+    </li>
+    <li>
+      <div class="step-title">Ask the clients that have Defender for Endpoint</div>
+      <div class="step-body">From each client's Settings tab, Defender for Endpoint: send its Global Administrator the link. Other clients aren't asked, and keep every report they have.</div>
+    </li>
+  </ol>
+  {% if not active %}
+  <div class="card-foot">
+  <details class="by-hand other-ways">
+    <summary>Create the app by hand instead</summary>
+    <div class="small">
+      <p>If your Conditional Access blocks device sign-in:</p>
+      <ol>
+        <li>Generate the app's certificate below, then download its .cer file from App connection.</li>
+        <li>In the Entra admin centre: <em>App registrations → New registration</em>, named “{{ default_name }}”. Supported account types: <em>Accounts in any organizational directory</em>.</li>
+        <li>Redirect URI (Web): <code>{{ redirect_uri }}</code>.</li>
+        <li>Under <em>Certificates &amp; secrets</em>, upload the .cer file. Under <em>API permissions → Add a permission → APIs my organization uses → WindowsDefenderATP → Application permissions</em>, tick {% for name in permissions %}<code>{{ name }}</code>{% if not loop.last %}{{ ' and ' if loop.revindex == 2 else ', ' }}{% endif %}{% endfor %}, and nothing else.</li>
+        <li>Copy the app's <em>Application (client) ID</em> into its card on App connection.</li>
+      </ol>
+      <form method="post" action="{{ url_for('defender_app.create_by_hand') }}" class="form-row step-form">
+        {{ csrf() }}
+        <label>Microsoft cloud <select name="cloud">{% for key, label in left %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+        <button>Generate certificate</button>
+      </form>
+    </div>
+  </details>
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
+{% if ready %}
+<section class="card flush" id="clients">
+  <div class="card-head"><h2>Clients</h2></div>
+  {% if clients %}
+  <p class="intro muted">Only send the link to clients that have Defender for Endpoint. Microsoft refuses the approval in a tenant that has never had it.</p>
+  <table class="stack-sm">
+    <thead><tr><th>Client</th><th>Has a licence for it</th><th>Approval</th><th>What's happening</th></tr></thead>
+    <tbody>
+    {% for t, s, licensed in clients %}
+    <tr><td><a class="strong" href="{{ url_for('defender_app.client', tenant_id=t.id) }}">{{ t.name }}</a></td>
+      <td data-label="Has a licence for it">{{ 'Not known yet' if licensed is none else ('Yes' if licensed else 'No') }}</td>
+      <td data-label="Approval"><span class="pill {{ s.tone }}">{{ s.label }}</span></td>
+      <td data-label="What's happening">{% if s.key == 'not_asked' and licensed is false %}Nothing to do.{% else %}{{ s.detail }}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="intro muted">No clients yet.</p>
+  {% endif %}
+</section>
+<section class="card" id="app">
+  <div class="card-head"><h2>The app</h2></div>
+  <dl class="kv">
+    {% for c in ready %}<dt>App{% if not cloud_of(c).is_default %} ({{ cloud_of(c).label }}){% endif %}</dt><dd>{{ c.name }} · <span class="mono small">{{ c.client_id }}</span> · <a href="{{ url_for('admin.connections') }}#conn-{{ c.id }}">Certificate</a></dd>{% endfor %}
+  </dl>
+</section>
+{% endif %}
+
+<details class="card part">
+  <summary class="card-head"><h2>What the app reads</h2></summary>
+  <ul>{% for name, why in permissions.items() %}<li><code>{{ name }}</code>: {{ why }}</li>{% endfor %}</ul>
+  <p>It never reads:</p>
+  <ul>{% for line in never %}<li>{{ line }}</li>{% endfor %}</ul>
+  <p>These are apart from the main app because Microsoft approves everything an app asks for at once, or nothing: a client without Defender for Endpoint couldn't approve the main app any more.</p>
+</details>
+{% endblock %}

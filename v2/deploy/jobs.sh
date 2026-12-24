@@ -133,9 +133,9 @@ offsite_copy() {
 # With "history", the activity history copies come too, in /restore/data/backups/events beside it, where restore
 # looks for them. Records failures under "part".
 fetch_newest() {  # part [history]
-  local out newest names code=0
-  names=$(restic -- ls latest --tag officesentry 2>/dev/null \
-    | grep -E '^/data/backups/officesentry-[0-9]{8}-[0-9]{6}\.db\.gz(\.sig)?$' | sort)
+  local out newest listing names code=0
+  listing=$(restic -- ls latest --tag officesentry 2>/dev/null)
+  names=$(grep -E '^/data/backups/officesentry-[0-9]{8}-[0-9]{6}\.db\.gz(\.sig)?$' <<<"$listing" | sort)
   newest=$(grep '\.gz$' <<<"$names" | tail -n 1)
   if [ -z "$newest" ]; then
     fail "$1" "the newest off-site copy holds no database backup" >&2
@@ -170,10 +170,20 @@ or see \"Restoring from the off-site copy\" in DEPLOY.md to restore one anyway" 
     return 1
   fi
   local include=(--include "$newest" --include "$newest.sig")
-  [ "${2:-}" = history ] && include+=(--include /data/backups/events)
+  if [ "${2:-}" = history ]; then
+    include+=(--include /data/backups/events)
+  else  # the drill: the lists of what the history holds, and what the storage has of it, but not every month
+    include+=(--include /data/backups/events/signed.json --include /data/backups/events/manifest.json)
+  fi
   echo "Restoring $newest from the newest off-site copy into a scratch volume." >&2
   if ! out=$(restic -v "$SCRATCH:/restore" -- restore latest --tag officesentry --target /restore "${include[@]}" 2>&1); then
     fail "$1" "restoring $newest from the off-site copy failed: $(last_line "$out")" >&2
+    return 1
+  fi
+  if [ "${2:-}" != history ] && ! { grep '^/data/backups/events/' <<<"$listing" || true; } \
+      | docker compose run --rm --no-deps -T -v "$SCRATCH:/restore" worker \
+        sh -c 'cat > /restore/data/backups/history.txt'; then
+    fail "$1" "the list of the activity history in the off-site copy couldn't be saved" >&2
     return 1
   fi
   echo "/restore$newest"
@@ -192,9 +202,10 @@ drill() {
     return 1
   }
   # The worker's image opens it read-only, runs SQLite's integrity check and counts tenants, says whether the
-  # worker's key opens its certificate keys, and records the result itself. Nothing touches the live database.
+  # worker's key opens its certificate keys and whether a month of activity history is missing from the off-site
+  # copy, and records the result itself. Nothing touches the live database.
   if ! file=$(fetch_newest restore_check) || ! docker compose run --rm --no-deps -T -v "$SCRATCH:/restore" worker \
-      python -m officesentry check-backup "$file" --record; then
+      python -m officesentry check-backup "$file" --record --history /restore/data/backups/history.txt; then
     ok=1
   fi
   docker volume rm -f "$SCRATCH" > /dev/null

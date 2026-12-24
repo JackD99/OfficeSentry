@@ -151,7 +151,7 @@ def test_trends_dont_jump_on_the_day_of_an_upgrade(db, two_tenants):
 
 
 def test_a_check_waits_for_every_library_to_be_read_again(db, two_tenants):
-    """After 2.9 a large client's libraries are read whole again over several nights: what each night finds is the
+    """After 2.10 a large client's libraries are read whole again over several nights: what each night finds is the
     upgrade's doing until the last one is done."""
     alpha, _ = two_tenants
     seed_tenant(db, alpha)
@@ -168,7 +168,7 @@ def test_a_check_waits_for_every_library_to_be_read_again(db, two_tenants):
         return _sync(db, alpha)
 
     def judged():
-        rows = db.execute("SELECT rule_key FROM check_revisions WHERE tenant_id = ? AND revised = '2.9'", (alpha,))
+        rows = db.execute("SELECT rule_key FROM check_revisions WHERE tenant_id = ? AND revised = '2.10'", (alpha,))
         return {r["rule_key"] for r in rows}
 
     # What 2.8 left, then a night that got part of the way, then the last of them.

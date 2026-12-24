@@ -32,6 +32,7 @@ Press **Offboard…** and work down the page:
    A Global Administrator of the client's tenant removes the Global Reader assignment, then deletes the Office Sentry app
    under *Enterprise applications*. The page has the steps as text to send them. If they also approved client sign-in or
    the audit log add-on, those apps are deleted the same way.
+   So is the [Defender app](defender-app.md).
 3. **Check what will be deleted**: everything collected, findings and accepted risks, emailed reports, contacts, report
    history, and which of your team lose access to this client.
 4. **Delete permanently.** Tick any of the client's own accounts that should go too, type the client's name and press
@@ -49,6 +50,7 @@ If the client has asked for their data to be erased, these are the places to kno
 - **The activity log.** It still says who did what and when, including who deleted the client. Details that name the
   client's people are removed, and their deleted accounts show as *deleted client account #N*. The offboarding entry
   lists those accounts' usernames, as the record of what was erased.
+- **The activity log's copy**, if you turned that on. It keeps the names for up to a year ([A copy of the activity log](../DEPLOY.md#a-copy-of-the-activity-log)).
 - **The database.** Deleted data is overwritten, not just hidden.
 
 ### From the command line

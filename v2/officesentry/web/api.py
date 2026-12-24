@@ -70,6 +70,7 @@ from .access import (
     by_report,
     can,
     current,
+    given_to_token,
     need_also,
     needs,
     opens_on,
@@ -374,11 +375,14 @@ def _tenants() -> list:
     tenants = visible_tenants(g.db, g.user)
     raw = _args().get("group")
     if raw is None:
+        given_to_token(t["id"] for t in tenants)
         return tenants
     offered = {o.id for o in tenant_groups.options(g.db, tenants)}
     if not raw.isdecimal() or len(raw) > 18 or int(raw) not in offered:
         fail(400, "unknown_group", "There's no group with that id holding a client you see. See /api/v1/groups.")
-    return tenant_groups.only(g.db, tenants, int(raw))
+    tenants = tenant_groups.only(g.db, tenants, int(raw))
+    given_to_token(t["id"] for t in tenants)
+    return tenants
 
 
 # -- Who's asking ---------------------------------------------------------------------------------------------
@@ -688,9 +692,9 @@ def findings(tenant_id: int):
 def _catalogue(tenant_id: int | None) -> list[dict]:
     out = []
     for group in data_reports.grouped(hidden_reports(tenant_id)):
-        if not can(report_capability(group.reports[0][0]) if group.reports else "reports.tenant", tenant_id):
-            continue
         for key, title, description in group.reports:
+            if not can(report_capability(key), tenant_id):
+                continue
             out.append(
                 {
                     "key": key,

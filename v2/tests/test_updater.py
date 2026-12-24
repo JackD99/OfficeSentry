@@ -1171,8 +1171,8 @@ def test_a_release_carries_its_own_files(tmp_path):
     files = up.read_release_files(f"a warning\n{printed}\n")
     assert files == {n: (v2 / n).read_bytes() for n in up.RELEASE_FILES}
     # The installed compose file is the one release.yml attaches.
-    attached = up.release_copy("docker-compose.yml", files["docker-compose.yml"], Version.parse("2.9.0")).decode()
-    assert "officesentry:${OFFICESENTRY_VERSION:-2.9.0}" in attached and ":-2}" not in attached
+    attached = up.release_copy("docker-compose.yml", files["docker-compose.yml"], Version.parse("2.10.0")).decode()
+    assert "officesentry:${OFFICESENTRY_VERSION:-2.10.0}" in attached and ":-2}" not in attached
     # Caddy's pin is found, so its image is downloaded before the switch.
     assert "caddy" in {up.repository(ref) for ref in up.pinned_images(attached)}
 

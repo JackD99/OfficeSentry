@@ -45,6 +45,7 @@
   .tenant-head.slim .up, .tenant-head.slim .sub, .tenant-head.slim .actions { display: none; }
   .tenant-head.slim .head-title { flex: 1; justify-content: flex-start; }
   /* One line of tabs that moves sideways: the next one shows at the edge. */
+  .tabs a { display: flex; align-items: center; min-height: 44px; }
   .tenant-head.slim .tabs { flex-wrap: nowrap; overflow-x: auto; margin-bottom: var(--space-3); }
   .report-menu-sm { margin-bottom: var(--space-3); }
   .report-top { gap: var(--space-3); }
@@ -81,7 +82,7 @@
 }
 
 /* Links in the steps of a list and in facts are underlined too: in running text colour alone doesn't mark one. */
-main :is(ol li, ul.small li, .kv dd) a:not([class]) { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
+main :is(ol li, ul.small li, .kv dd, .page-head .sub) a:not([class]) { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
 /* A list of long addresses folds rather than pushing the row's button off the card. */
 .deliveries td.wrap { overflow-wrap: anywhere; }
 
@@ -138,6 +139,14 @@ details.how pre { margin: var(--space-2) 0; padding: var(--space-2-5) var(--spac
   .copy-row { flex-direction: column; }
   .copy-row > button { min-height: 44px; justify-content: center; }
 }
+
+/* -- Something's wrong: Replace every key, and Our app -- */
+.key-groups { counter-reset: step; }
+.setup-steps.key-steps { counter-reset: none; padding: 0; margin: 0; }
+.key-steps .step-body p { margin: var(--space-1) 0 0; }
+.key-past { margin-top: var(--space-4); }
+.table-note { margin: 0; padding: var(--space-3) var(--space-5) var(--space-4); }
+#registration h3:not(:first-of-type) { margin-top: var(--space-4); }
 .btn + details.help { margin-top: var(--space-3); }
 .older-sessions { padding: var(--space-2) var(--space-4) var(--space-3); }
 

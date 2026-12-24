@@ -13,7 +13,18 @@ from datetime import UTC, datetime, timedelta
 
 from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
 
-from .. import backup_copies, backups, cloud_backups, nightly_backup, restoring, schedule, system_health, tasks
+from .. import (
+    azure_blob,
+    backup_copies,
+    backups,
+    cloud_backups,
+    cloud_log,
+    nightly_backup,
+    restoring,
+    schedule,
+    system_health,
+    tasks,
+)
 from ..db import audit, transaction
 from ..text import plural
 from . import public_demo
@@ -130,8 +141,12 @@ def index():
         storage=storage,
         provider=cloud_backups.provider_name(storage) if storage else None,
         note=_sheet(storage, key=False) if storage else None,
+        key_ends=_day(azure_blob.ends(storage["key_id"])) if storage else None,
         kept_days=cloud_backups.LOCKED.days,
         waits=cloud_backups.waits_until(cloud, now) if cloud else None,
+        log_wanted=storage is not None and cloud_log.wanted(g.db),
+        log_copied=(cloud or {}).get("log") or {},
+        log_locked=cloud_log.LOCKED.days,
         others=told.get("others") or [],
         safety=sorted(told.get("safety") or [], key=lambda c: c["made_at"], reverse=True),
         restore_failed=found["failed"],
@@ -154,6 +169,10 @@ def index():
         size=system_health.size_text,
         timezone=found["timezone"],
     )
+
+
+def _day(when: datetime | None) -> str | None:
+    return f"{when.day} {when:%B %Y}" if when else None
 
 
 @bp.post("/backups/now")
@@ -207,6 +226,8 @@ def _tidy_or(expr: str) -> str:
 
 # -- Cloud storage ---------------------------------------------------------------------------------------
 
+# Not tried on a real account yet: the pages say so.
+NEW = ("Azure Blob Storage",)
 # How to make a bucket that can lock files, and a key for it alone, at each provider.
 GUIDES = (
     (
@@ -230,6 +251,19 @@ GUIDES = (
         "PutObject, PutObjectRetention, GetObjectRetention, DeleteObject and DeleteObjectVersion, then an access key.",
     ),
     (
+        "Azure Blob Storage",
+        "Use a storage account of your own company's, never a client's. Under Data protection, turn on versioning for "
+        "blobs. It can't have a hierarchical namespace.",
+        "Containers, Add container. Under Advanced, turn on version-level immutability support. Leave the default "
+        "policy alone: Office Sentry locks each file itself.",
+        "The address is <account>.blob.core.windows.net, with the storage account's name.",
+        "Open Cloud Shell, at the top of the Azure portal, and run this with your own names and a date a year or more "
+        "away:\naz storage container generate-sas --account-name <account> --name <container> --permissions rwdxli "
+        "--expiry 2028-12-31 --https-only --auth-mode key -o tsv",
+        "What it prints is the SAS token to enter here. It opens this container alone. Office Sentry tells you a month "
+        "before it ends.",
+    ),
+    (
         "Hetzner",
         "Object Storage. Object Lock has to be on from the start: if Create Bucket doesn't offer it, make the bucket "
         "with the command on Hetzner's page about Object Lock.",
@@ -246,7 +280,9 @@ def _sheet(stored=None, key: bool = True) -> str:
     signer = (backup_copies.published(g.db) or {}).get("signer")
     lines = ["Office Sentry cloud backups", *(["Recovery key: {key}"] if key else [])]
     if stored:
-        lines += [f"Storage: {stored['endpoint']}", f"Bucket: {stored['bucket']}", f"Region: {stored['region']}"]
+        lines += [f"Storage: {stored['endpoint']}", f"Bucket: {stored['bucket']}"]
+        if stored["provider"] != "azure":
+            lines.append(f"Region: {stored['region']}")
     else:
         lines.append("{where}")
     if signer:
@@ -258,7 +294,8 @@ def _sheet(stored=None, key: bool = True) -> str:
 def _connect_page(form: dict, stored) -> str:
     if cloud_backups.recipient_problem(form["recovery_public"]):
         form = {**form, "recovery_public": ""}  # a private key pasted there by mistake isn't sent back
-    guides = [{"name": name, "steps": steps} for name, *steps in GUIDES]
+    form = {**form, "endpoint": form["endpoint"].partition("?")[0]}  # nor a SAS token pasted with its address
+    guides = [{"name": name, "steps": steps, "new": name in NEW} for name, *steps in GUIDES]
     return render_template(
         "backup_cloud.html",
         form=form,
@@ -283,25 +320,20 @@ def cloud():
     return _connect_page(form, stored)
 
 
-def _sent(stored) -> tuple[dict, dict, str | None]:
-    """The connect form as it was sent: what was typed, the storage that makes, and what's wrong with it."""
+def _sent(stored) -> tuple[dict, dict, str | None, str | None]:
+    """The connect form as it was sent: what was typed, the storage that makes, its key (None to keep the one stored)
+    and what's wrong with it."""
     typed = {k: request.form.get(k, "").strip() for k in FIELDS}
-    fields = typed | {"endpoint": cloud_backups.address(typed["endpoint"])}
+    fields, secret = cloud_backups.filled_in(typed, request.form.get("secret", "").strip() or None)
     if stored:  # changed on its own page, because the browser has to make it
         fields["recovery_public"] = stored["recovery_public"]
-    fields["provider"], region = cloud_backups.provider_of(fields["endpoint"])
-    fields["region"] = region or fields["region"] or "us-east-1"
-    return typed, fields, _problem(fields, _secret(), stored)
-
-
-def _secret() -> str | None:
-    return request.form.get("secret", "").strip() or None
+    return typed, fields, secret, _problem(fields, secret, stored)
 
 
 # The page that asks for a password carries the form it interrupts. So only a form that would be saved is
 # interrupted: a private key pasted where the public one goes is refused by the view, and never sent back.
 def _storage_is_right() -> bool:
-    return _asked()[3] is None
+    return _asked()[-1] is None
 
 
 def _asked() -> tuple:
@@ -327,11 +359,10 @@ def _recovery_key_is_right() -> bool:
 def save_cloud():
     if g.public_demo:
         abort(404)
-    stored, typed, fields, problem = _asked()
+    stored, typed, fields, secret, problem = _asked()
     if problem:
         flash(problem, "error")
         return _connect_page(typed, stored), 400
-    secret = _secret()
     same = stored and (stored["endpoint"], stored["bucket"]) == (fields["endpoint"], fields["bucket"])
     with transaction(g.db):
         cloud_backups.save(g.db, current_app.extensions["officesentry.vault"], fields, secret, g.user["username"])
@@ -377,6 +408,32 @@ def cloud_off():
             g.db, g.user["username"], "backup_cloud_disconnected", detail=f"{stored['bucket']} at {stored['endpoint']}"
         )
     flash("Cloud backups are off. The copies already there stay until you delete them at your provider.", "success")
+    return redirect(url_for("backups.index"))
+
+
+@bp.post("/backups/cloud/log")
+@needs("system.manage", kind="admin")
+@confirm_first("copy the activity log to the cloud storage")
+def cloud_log_on():
+    return _switch_log(True, "On. The worker sends the first entries in a minute or two.")
+
+
+@bp.post("/backups/cloud/log/off")
+@needs("system.manage", kind="admin")
+@confirm_first("turn off the copy of the activity log")
+def cloud_log_off():
+    return _switch_log(False, "Off, once this change has gone too. The copy already there stays until it's a year old.")
+
+
+def _switch_log(on: bool, said: str):
+    if g.public_demo or (stored := cloud_backups.destination(g.db)) is None:
+        abort(404)
+    with transaction(g.db):
+        if cloud_log.wanted(g.db) != on:
+            cloud_log.switch(g.db, on)
+            where = f"{stored['bucket']} at {stored['endpoint']}"
+            audit(g.db, g.user["username"], "backup_cloud_log_on" if on else "backup_cloud_log_off", detail=where)
+    flash(said, "success")
     return redirect(url_for("backups.index"))
 
 

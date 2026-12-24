@@ -18,6 +18,7 @@ downloaded, by people who manage settings. Report emails sent through
 Microsoft 365 go from a mailbox in your own tenant, through a separate
 send-only app.
 The audit log add-on's own app also starts and stops the activity feed of each client who approves it: its only calls that aren't reads.
+Microsoft Purview's rules are read the same way as Exchange's, with a list of `Get-` commands of its own.
 
 **Certificates and extra access are watched.** People who manage settings see
 a banner, and the team gets an email and an alert, 60, 30 and 7 days before a
@@ -344,8 +345,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   turned off or a mailbox excluded from it, a mailbox export, malware in a file
   or, if ticked, an Anyone link. Each is posted once, by the collection that
   first reads it, however late Microsoft delivers it; records first read more
-  than 7 days late are only listed in the report. The run keeps what it alerted
-  as its `audit_alert` objects.
+  than 7 days late are only listed in the report.
+  What can't wait is looked for every 30 minutes, so you usually hear within
+  about two hours ([what goes when](docs/audit-log-addon.md#alerts-through-the-day)).
 - **Changes by email**: tick *Email these changes (and alerts) to the team contacts
   too* and risky changes and audit log alerts also go to your team contacts, one
   email per client per collection, with or without a webhook. New findings keep
@@ -386,6 +388,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   never reopens what was closed since (disabled accounts, ended tokens, deleted
   clients), and holds emails, alerts and tickets until someone has looked
   things over (DEPLOY.md, "Restoring a backup").
+  Azure Blob Storage is new as well, and not tried on a real Azure account
+  yet. If the
+  server is lost or someone broke into it, a new one brings everything back from
+  its first page, before there's an account: *Restore from a backup instead*
+  (DEPLOY.md, "Restoring from the cloud").
 - **People, mailboxes, groups and sites** (a client's *Users* tab): a page per
   account (`/tenants/<id>/users/<object id>`: sign-in, MFA and methods, admin
   roles, administrative units, licences and their use, forwarding and
@@ -610,6 +617,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   kept, with a count of what the next daily pass would delete and the date each
   goes back to. A shorter period lists what it would delete before it saves. Every default
   is in [DEPLOY.md](DEPLOY.md#how-long-data-is-kept).
+  Phone call totals per person have a period of their own, and the same page
+  says whether phone numbers show in full.
 - **Defaults and overrides** (a client's *Settings → Defaults and overrides*;
   [docs/client-overrides.md](docs/client-overrides.md)): the settings that
   apply to all clients, as this client has them. Any of them can be given a
@@ -876,6 +885,15 @@ Each report is listed under its area in the report menu, in menu order.
   the report doesn't show people given access to a site one by one or a
   group whose level was changed, and it says so. A group that hides its
   members shows as hidden, never as empty.
+- *Ready for Copilot*: what people could suddenly find if Copilot were
+  switched on. Sites everyone can open (shared with everyone, or a public
+  team), files and folders shared with everyone and whether Copilot finds
+  them straight away or only for people who opened the link, sites with no
+  owner, whether labels and data loss rules keep anything out, and how many
+  people already have a Copilot licence. *Check first* is a guess from names
+  ("payroll", "contract"): what's inside a file is never read. Needs no
+  Copilot licence and no new permission; the labels and data loss rules come
+  from *Data protection*, and say *Not known* without it.
 - *SharePoint storage*: for a client whose SharePoint is filling up. How
   full the tenant is (its quota estimated from licences: 1 TB + 10 GB per
   licence + extra storage) and when it will be full at the current rate;
@@ -975,6 +993,17 @@ Each report is listed under its area in the report menu, in menu order.
   is *Not known*, never *Protected*. Intune only knows about Microsoft's
   antivirus, so one that's off may have another product: the report says to
   check.
+- *Software weaknesses*: which updates would close the most known weaknesses
+  (CVEs) across a client's devices, which weaknesses have a published attack,
+  which software is no longer supported or soon won't be, and what each
+  device needs. It opens with a few plain answers a client can read, such as
+  how much updating the first three programs would close. It reads Microsoft
+  Defender for Endpoint, which Microsoft includes with Defender for Business
+  (part of Microsoft 365 Business Premium) and Defender for Endpoint Plan 2,
+  not Plan 1. One weakness is one CVE in one program on one device, so the
+  tables add up; Microsoft's portal counts each CVE once. A device Defender
+  has no software for is *Not known*, never clear, and a client without the
+  licence, or that hasn't approved access to Defender yet, is told so.
 - *Installed apps*: every app Intune has found on managed devices and how many devices have it, each app's versions newest first, and remote access tools (AnyDesk, ScreenConnect, TeamViewer and others) flagged to check they're expected.
 - *Intune policies*: which platforms have enrolled devices but no
   compliance policy, what each compliance policy requires, configuration
@@ -1011,6 +1040,14 @@ Each report is listed under its area in the report menu, in menu order.
 - *Security alerts*: Microsoft Defender's open incidents and alerts, most severe first, with who is dealing with each and the accounts and devices each names, then the alerts resolved in the last 30 days and what they turned out to be. A check fails while a high or medium alert is open. Never the email, file or command behind an alert.
   Alerts from data loss prevention and insider risk management are counted
   apart, and the table filters by where an alert came from.
+- *Data protection*: whether anything stops sensitive data from leaving by
+  email, SharePoint, OneDrive, Teams or computers, and how long things are
+  kept there. Data loss policies, with the ones that are only testing
+  flagged, what each rule looks for and does, the sensitivity labels and who
+  can use each, retention policies and labels, and the alerts that are set
+  up. Read from Microsoft Purview (nine `Get-` commands); it reads the
+  rules, never the files, and can't say how many files carry a label. A part
+  that couldn't be read says *Not known*, never none.
 - *Microsoft deadlines*: the changes Microsoft has given a date for, and which
   ones affect this client: text and voice codes, security questions, email sent
   with just a password (SMTP AUTH), Exchange Web Services, SharePoint and
@@ -1075,6 +1112,25 @@ Each report is listed under its area in the report menu, in menu order.
   unused. Its check names each unused one. Needs `CloudPC.Read.All`, added
   in 2.8; until a client approves it the report says it's waiting. Not
   offered in the US DoD cloud or in China.
+- *Teams phone numbers*: every number, what it's used for and who provides it
+  (a Calling Plan, Operator Connect or Direct Routing); the ones nobody uses,
+  because they aren't assigned or their user is blocked or gone; and Calling
+  Plan licences whose holder has no number, with what they cost at your
+  prices. Numbers show the country code and last three digits unless *Settings
+  → Data retention* says to show them in full. Needs
+  `TeamsTelephoneNumber.Read.All`, added in 2.10. Not offered in GCC High, the
+  US DoD cloud or China.
+- *Teams phone calls*: what calls to and from outside numbers cost each month,
+  who made them, which countries they went to, and which numbers had no calls
+  in the months kept. Microsoft only prices calls on its own Calling Plans:
+  where a phone company bills the calls, the report says so rather than
+  showing a cost of zero, and it can't say where Direct Routing calls went.
+  The collector adds calls up as it reads them, so a call, its time and the
+  outside number are never stored. The tables about people are left out of
+  emailed and approved copies. It opens only with the *Phone calls* capability
+  (Administrator, Team leader and Account manager to start with). Needs
+  `CallRecord-PstnCalls.Read.All`, added in 2.10, never the permission that
+  reads every call record. Not offered in China.
 - *Microsoft 365 usage*: who used email, Teams, OneDrive, SharePoint and
   the Office apps in the last 30 days (share of licensed people per
   service, and a trend from Office Sentry's own history), when each person
@@ -1277,6 +1333,7 @@ work without it.
   for Caddy, nginx, Traefik and a CDN.
 - [If someone gets in](docs/if-someone-gets-in.md): security alerts about Office Sentry itself, lockdown and the way back in, and the steps for a compromised account, client or server.
 - [The audit log add-on](docs/audit-log-addon.md): an optional second app that keeps who deleted, downloaded or shared files and who opened someone else's mailbox, for the clients who approve it.
+- [The Defender app](docs/defender-app.md): a second app that reads the software on devices and its known weaknesses, for the clients that have Defender for Endpoint.
 - [Autotask PSA](docs/autotask.md): a ticket in your Autotask, in the client's company, for the alerts you choose.
 - [Read-only API](docs/api.md): staff tokens that read collected reports, with the owner's current role and client grants.
 - [AI assistants](docs/mcp.md): connect Claude, Copilot or another assistant to the read-only MCP server.
@@ -1393,6 +1450,18 @@ work without it.
   (`restoring.py`). What's been closed since the copy stays closed, and the
   activity log is always today's. The portal never reads a backup file, and
   none can be downloaded or uploaded.
+- **Watching its own app.** The `own_app` collector reads, in each client, what
+  can sign in as Office Sentry's app and which sign-ins there were;
+  `own_app.py` decides what isn't ours. The worker notes the ID of each token
+  it gets (`token_ids.py`, the ID only), and Microsoft puts the same ID in the
+  sign-in log, so our own sign-ins and address are known without asking anyone.
+- **Download limits.** `web/download_limits.py` counts every file a signed-in
+  person downloads before it's made, asks them to confirm past 25 clients in an
+  hour and stops them past 300 files. `tests/test_download_limits.py` opens
+  every route, so a new download is counted, or named there with a reason.
+- **Replace every key.** `key_checklist.py` lists everything secret and how to
+  tell the old one is gone. `tests/test_key_checklist.py` fails when a new
+  encrypted column, token or key file has no step.
 - **Cookies** are `Secure`, `HttpOnly`, `SameSite=Lax` and use the `__Host-`
   prefix. Behind a reverse proxy, set `OFFICESENTRY_TRUSTED_PROXIES=1` so the
   real client IP and scheme are used.

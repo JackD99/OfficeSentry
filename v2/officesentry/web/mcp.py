@@ -38,7 +38,7 @@ from ..mcp.tools import BY_NAME, TOOLS, Tool
 from ..reports import month_changes
 from ..reports.views import slug
 from . import access, api, bearer, search
-from .access import can, needs, tenant_or_404, visible_tenants
+from .access import can, given_to_token, needs, tenant_or_404, visible_tenants
 
 bp = Blueprint("mcp", __name__)
 
@@ -360,6 +360,7 @@ def find(query: str, client_id: int | None = None) -> Response:
     q = query.strip().lower()
     if client_id is None:
         tenants = visible_tenants(g.db, g.user)
+        given_to_token(t["id"] for t in tenants)
         named = search.matching_clients(tenants, q)
     else:
         tenants, named = [tenant_or_404(client_id)], []

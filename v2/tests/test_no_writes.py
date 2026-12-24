@@ -4,7 +4,7 @@ Two layers. The source is scanned for any HTTP call that can send something
 (``.post``, ``.put``, ``.patch``, ``.delete``, ``.request``), which may only appear in
 the files listed in ``ALLOWED`` with the reason why. And a full collection of a
 seeded tenant is run with every request recorded: each is a GET, except Exchange's
-``InvokeCommand``, whose cmdlets ``test_phase4.py`` holds to ``Get-``.
+and Purview's ``InvokeCommand``, whose cmdlets ``test_phase4.py`` and ``test_purview.py`` hold to ``Get-``.
 """
 
 import ast
@@ -16,7 +16,7 @@ from unittest.mock import patch
 import responses
 
 import officesentry
-from officesentry import store
+from officesentry import purview, store
 from officesentry.collectors import REGISTRY
 from officesentry.exchange import READ_ONLY_CMDLETS
 from officesentry.graph import GraphClient
@@ -30,7 +30,8 @@ SENDING = {"post", "put", "patch", "delete", "request"}
 # something other than GET. Only ever add with the owner's review.
 ALLOWED = {
     "mailer.py": "sendMail from the MSP's own mailbox, through its own single-tenant mail app",
-    "exchange.py": "Exchange's admin API takes every cmdlet as a POST; only Get- cmdlets are allowed",
+    "exchange.py": "Exchange's admin API, and Purview's (purview.py, which sends through it), take every cmdlet as a "
+    "POST; only the Get- cmdlets on each one's own list are allowed",
     "entra.py": "creating Office Sentry's app (and the audit log add-on's) in the MSP's own tenant (create-app or "
     "the setup wizard), adding a release's new permissions to that app (update-app or the update wizard), and the "
     "device sign-in that allows it",
@@ -46,8 +47,9 @@ ALLOWED = {
     "the sign-in app in the MSP's own tenant from the setup wizard, and letting that same app accept other "
     "organisations' accounts for client sign-in (its supported account types, in the MSP's tenant only)",
     "s3.py": "stores, locks and deletes the encrypted copies of Office Sentry's own backups in the MSP's own cloud "
-    "storage, never anything at Microsoft",
+    "storage, never anything in Microsoft 365 (that storage can be the MSP's own Azure: azure_blob.py)",
     "cloud_backups.py": "calls s3.py's put and delete, for the same copies",
+    "cloud_log.py": "calls s3.py's put and delete, for the copy of the activity log in the same storage",
     "recording.py": "live-test's recording session passes on whatever method the caller used (GET)",
     "docker_api.py": "the updater container's calls to this server's own Docker engine (pull a checked release, "
     "restart the portal and worker), never to Microsoft",
@@ -109,7 +111,9 @@ def test_the_scan_catches_a_write(tmp_path):
 
 def test_a_full_collection_only_reads(db, connection_id):
     tenant = store.create_tenant(db, "Alpha Ltd", "alpha.onmicrosoft.com", connection_id)
-    factory = lambda t, c: GraphClient(lambda: "t", sleep=lambda s: None)  # noqa: E731
+    factory = lambda t, c: GraphClient(  # noqa: E731
+        lambda: "t", sleep=lambda s: None, tenant=t["tenant_ref"], resource_tokens=lambda h: lambda: "t"
+    )
     with (
         responses.RequestsMock(assert_all_requests_are_fired=False) as rsps,
         patch("officesentry.dnscheck.lookup", gd.fake_dns),
@@ -126,4 +130,21 @@ def test_a_full_collection_only_reads(db, connection_id):
             continue
         assert method == "POST" and re.search(r"/adminapi/beta/[^/]+/InvokeCommand(\?|$)", url), (method, url)
         cmdlet = json.loads(body)["CmdletInput"]["CmdletName"]
-        assert cmdlet.startswith("Get-") and cmdlet in READ_ONLY_CMDLETS, cmdlet
+        allowed = purview.READ_ONLY_CMDLETS if url.startswith(purview.PURVIEW_ROOT) else READ_ONLY_CMDLETS
+        assert cmdlet.startswith("Get-") and cmdlet in allowed, cmdlet
+
+
+def test_only_the_exchange_and_purview_clients_can_send_a_command():
+    """The allowed lists are checked in ``ExchangeClient.invoke``. Nothing else may build the request, reach past
+    ``invoke`` to the part that sends it, or change a list."""
+    found = []
+    for path in sorted(SOURCE.rglob("*.py")):
+        name = path.relative_to(SOURCE).as_posix()
+        if name in ("exchange.py", "purview.py"):
+            continue
+        text = path.read_text(encoding="utf-8")
+        found += [f"{name}: {word}" for word in ("CmdletInput", 'InvokeCommand"', ".cmdlets") if word in text]
+        if re.search(r"(exchange|purview|exo)\w*\._(post|send)\(", text, re.IGNORECASE):
+            found.append(f"{name}: calls the client's private sender")
+    found.remove("recording.py: CmdletInput")  # reads the command back out of a recorded request
+    assert found == [], found

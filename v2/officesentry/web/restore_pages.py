@@ -259,7 +259,9 @@ def finish():
 
 def steps(outcome: dict) -> dict:
     """How far a restore is, for the page everyone sees meanwhile. Nothing in it says who, or whose data."""
-    keys = [key for key, _ in restoring.STEPS]
+    # A new server has no data of its own to make a safety copy of (new_server.py).
+    every = [s for s in restoring.STEPS if s[0] != "safety" or not outcome.get("new_server")]
+    keys = [key for key, _ in every]
     at = keys.index(outcome["step"]) if outcome.get("step") in keys else -1
     return {
         "started_at": outcome.get("started_at") or outcome.get("asked_at"),
@@ -267,6 +269,6 @@ def steps(outcome: dict) -> dict:
         "stuck": outcome.get("state") == restoring.RUNNING and _older(outcome.get("beat") or utcnow(), restoring.STALE),
         "list": [
             {"title": title, "state": "done" if n < at else "current" if n == at else ""}
-            for n, (_, title) in enumerate(restoring.STEPS)
+            for n, (_, title) in enumerate(every)
         ],
     }

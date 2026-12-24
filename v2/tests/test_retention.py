@@ -90,6 +90,7 @@ FORM = {
     "history_audit_years": "7",
     "history_activity_months": "24",
     "state_months": "25",
+    "call_months": "3",
 }
 
 
@@ -143,7 +144,7 @@ def test_the_page_says_what_the_settings_keep(client, db, two_tenants):
     asked = client.post("/admin/retention", data=form)  # it would delete those findings, so it asks first
     assert confirmed(client, asked, "/admin/retention", form).status_code == 302
     page = client.get("/admin/retention").get_data(as_text=True)
-    assert "which is forever for monthly snapshots" in page and "13 months" not in page
+    assert "which is forever for monthly snapshots" in page and "about 13 months for monthly" not in page
     assert "about 1,234 resolved findings" in page
 
 

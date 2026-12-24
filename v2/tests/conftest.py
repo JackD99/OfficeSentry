@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from werkzeug.security import generate_password_hash
 
-from officesentry import store, tasks
+from officesentry import download_limits, store, tasks
 from officesentry.certs import generate_certificate
 from officesentry.config import ENV_PREFIX, load_config
 from officesentry.crypto import Vault
@@ -65,6 +65,7 @@ DATED_DATA = (
     "tests.deadlinesdata",
     "tests.devicedata",
     "tests.laptopdata",
+    "tests.weaknessdata",
     "tests.hybriddata",
     "tests.sharepoint_data",
 )
@@ -237,6 +238,12 @@ def cfg(tmp_path, monkeypatch):
 
 
 @pytest.fixture
+def storage_kind():
+    """Which stand-in cloud storage backups go to: fake_s3.py's, or in some files fake_azure.py's too."""
+    return "s3"
+
+
+@pytest.fixture
 def db(cfg):
     conn = connect(cfg.db_path)
     migrate(conn)
@@ -258,6 +265,12 @@ def app(cfg, db):
 def confirming(cfg):
     """Forms ask to confirm it's you, as they do when installed (web/confirm.confirm_first)."""
     cfg.extra.pop("disable_confirm")
+
+
+@pytest.fixture
+def no_download_limits(db):
+    """For a test where one person opens every download there is."""
+    download_limits.save(db, download_limits.Limits(0, 0))
 
 
 @pytest.fixture

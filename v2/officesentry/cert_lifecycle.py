@@ -230,11 +230,10 @@ def test(conn, vault, conn_id: int, tenant_ref: str, user: str):
     ``switch`` waits for: it proves the new certificate is on the app registration.
     """
     from . import clouds
-    from .connection_check import check, sign_in_check
+    from .connection_check import for_kind
 
     c = testable(conn, conn_id)
-    test_with = sign_in_check if c["kind"] == store.AUDIT else check  # the add-on's app can't read Graph
-    result = test_with(
+    result = for_kind(c["kind"])(
         tenant_ref,
         c["client_id"],
         tenant_keys.private_key(vault, c, replacement=True),
@@ -302,9 +301,9 @@ def forget_old(conn, conn_id: int, user: str) -> None:
 
 def test_tenant(conn, conn_id: int) -> str | None:
     """A client tenant to test a replacement against: one on this connection that has consented (for the audit
-    log add-on's app, the tenant it was created in)."""
+    log add-on's and Defender's apps, the tenant they were created in)."""
     c = conn.execute("SELECT kind, home_tenant FROM app_connections WHERE id = ?", (conn_id,)).fetchone()
-    if c is not None and c["kind"] == store.AUDIT:
+    if c is not None and c["kind"] != store.MAIN:
         return c["home_tenant"]
     row = conn.execute(
         "SELECT tenant_ref FROM tenants WHERE connection_id = ? AND consented_at IS NOT NULL"

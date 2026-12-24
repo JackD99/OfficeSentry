@@ -21,6 +21,8 @@ from officesentry.entra import (
     GRAPH_APP_ID,
     GRAPH_CLI_CLIENT_ID,
     GRAPH_PERMISSIONS,
+    PURVIEW_APP_ID,
+    PURVIEW_PERMISSIONS,
     SHAREPOINT_APP_ID,
     SHAREPOINT_PERMISSIONS,
 )
@@ -78,8 +80,8 @@ def _roles(wanted, extra):
     return [{"id": f"role-{name}", "value": name, "allowedMemberTypes": ["Application"]} for name in [*wanted, *extra]]
 
 
-# Microsoft Graph's, Exchange Online's and SharePoint Online's service principals in the MSP's tenant, offering
-# more than we ask for.
+# Microsoft Graph's, Exchange Online's, SharePoint Online's and Purview's service principals in the MSP's tenant,
+# offering more than we ask for.
 RESOURCES = {
     GRAPH_APP_ID: {
         "id": "sp-graph",
@@ -100,6 +102,7 @@ RESOURCES = {
             for name in [*SHAREPOINT_PERMISSIONS, "Sites.FullControl.All"]
         ],
     },
+    PURVIEW_APP_ID: {"id": "sp-eop", "appId": PURVIEW_APP_ID, "appRoles": _roles(PURVIEW_PERMISSIONS, [])},
 }
 
 
@@ -178,6 +181,7 @@ def test_fresh_install_reaches_first_tenant_consent_link_without_the_command_lin
     body = json.loads(created.calls[0].request.body)
     connection = store.list_connections(db)[0]
     assert body["signInAudience"] == "AzureADMultipleOrgs" and body["displayName"] == "Office Sentry (read-only)"
+    assert body["servicePrincipalLockConfiguration"] == {"isEnabled": True, "allProperties": True}
     assert body["web"]["redirectUris"] == ["http://localhost:8000/consent/callback"]
     assert body["keyCredentials"] == [key_credential(connection["cert_pem"])]
     roles = {app_id: {r["id"]: r["value"] for r in sp["appRoles"]} for app_id, sp in RESOURCES.items()}
@@ -189,12 +193,13 @@ def test_fresh_install_reaches_first_tenant_consent_link_without_the_command_lin
         GRAPH_APP_ID: sorted(GRAPH_PERMISSIONS),
         EXCHANGE_APP_ID: sorted(EXCHANGE_PERMISSIONS),
         SHAREPOINT_APP_ID: sorted(SHAREPOINT_PERMISSIONS),
+        PURVIEW_APP_ID: sorted(PURVIEW_PERMISSIONS),
     }
     assert {r["id"] for a in body["requiredResourceAccess"] for r in a["resourceAccess"]} >= {"spo-role-Sites.Read.All"}
     assert created.calls[0].request.headers["Authorization"] == f"Bearer {TOKEN}"
     # Microsoft was only ever asked to read, apart from creating this one app.
     graph_calls = [c.request for c in responses.calls if c.request.url.startswith(GRAPH)]
-    assert [r.method for r in graph_calls] == ["GET", "GET", "GET", "POST"]
+    assert [r.method for r in graph_calls] == ["GET", "GET", "GET", "GET", "POST"]
 
     assert [(c["client_id"], c["cloud"]) for c in store.list_connections(db)] == [(APP_ID.lower(), "commercial")]
     row = db.execute("SELECT * FROM setup_sign_ins").fetchone()

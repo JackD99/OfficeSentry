@@ -7,37 +7,43 @@ Ideas and questions are welcome in
 
 What has already shipped is in the [changelog](CHANGELOG.md).
 
-## Now: 2.9
+## Now: 2.10
 
-2.9 is the current release. It brings the first of the deeper reports, using permissions your clients
-have already approved, and makes Office Sentry easier to run and protect:
+2.10 is the current release, and the first since 2.8: what was planned for 2.9 is in it. It brings
+deeper reports, and makes Office Sentry easier to run and protect:
 
 - **Backups in the app.** See that backups work, make one and restore one from a page, without a
   command line. Copies can also go to cloud storage you choose, encrypted before they leave your
-  server and locked so they can't be deleted early.
+  server and locked so they can't be deleted early. If the server is lost, a new one brings them
+  back from its first page.
 - **Help if someone breaks in.** Alerts about security events in Office Sentry itself, and one page
   to act from: lock everything down, shut out one account, or cut off one client. These controls
   act on Office Sentry only, and never change anything in a client's tenant.
 - **Settings that can differ per client.** How long data is kept, alerts, support contact and more
   keep one default for everyone, with an exception for the client that needs one.
-- **Six new reports**: people to look at first, leavers with something still open, what email
-  protection stopped, Microsoft's deadlines, laptop replacement and laptop protection.
+- **Eleven new reports.** Six use permissions your clients have already approved: people to look at
+  first, leavers with something still open, what email protection stopped, Microsoft's deadlines,
+  laptop replacement and laptop protection. Five need new read-only ones or, for software
+  weaknesses, a separate app: data protection, ready for Copilot, software weaknesses, and Teams
+  phone numbers and calls.
+- **Audit log alerts through the day** instead of once a night.
 - **A clearer look**, with one menu in both layouts, and a monthly review that opens with what needs
   a decision.
 - **Faster pages for large MSPs**, starting with What changed.
 - **A fuller demo**, with 32 varied made-up clients and a year of history.
 
-## Next: 2.10 and deeper reports
+Cloud backups, Azure Blob Storage above all, the cloud copy of the activity log, audit log alerts
+through the day and the watch on Office Sentry's own app are new and haven't been tried on real accounts yet. If you try one, please
+[say how it went](https://github.com/JackD99/OfficeSentry/issues/new/choose).
 
-The releases after that add the report depth that's still missing, above all from the higher-end
-parts of Microsoft 365 such as Purview and Microsoft Defender. The aim isn't the longest list. It's
-reports you'll use, and that you can put in front of a client.
+## Next: more depth
+
+More of the report depth that's still missing, above all from the higher-end parts of Microsoft 365
+such as Purview and Microsoft Defender. The aim isn't the longest list. It's reports you'll use, and
+that you can put in front of a client.
 
 New read-only permissions come in as few batches as possible, so your clients aren't asked often,
 and 3.0 won't ask for any.
-
-2.10 also finishes the backups, with more places to keep the copies and a guided restore onto a new
-server.
 
 If there's a report you miss, now is the time to
 [ask for it](https://github.com/JackD99/OfficeSentry/issues/new/choose).
@@ -49,7 +55,7 @@ No new features. It makes Office Sentry dependable enough to stay on.
 - **Tested at size, again.** The first load test is done: 250 made-up clients with 84,000 accounts
   and a year of history, with some collections failing and a dozen people using it at once. Nothing
   crashed, and most pages opened in about two seconds. The slowest ones, mostly for very large
-  clients, were made faster in 2.9. This release repeats the test with every report added
+  clients, were made faster in 2.10. This release repeats the test with every report added
   since. The results, and the server each size needs, will be in the
   [install guide](v2/docs/server-size.md#how-fast).
 - **Reporting fixes.** Partly collected data says so on every review, PDF and spreadsheet, and
@@ -76,7 +82,6 @@ that you can install, update and leave running. It adds no big features. It brin
 Some of these may make it in before 3.0. What other MSPs ask for decides which:
 
 - tickets in ConnectWise and HaloPSA, and pushes to Hudu and IT Glue;
-- audit log alerts through the day instead of once a night;
 - API access for client accounts;
 - backup copies to a NAS or over SFTP;
 - encrypting collected data inside Office Sentry, on top of your server's disk encryption.

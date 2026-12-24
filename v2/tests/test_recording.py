@@ -7,6 +7,7 @@ import pytest
 
 from officesentry import recording
 from officesentry.recording import find_leaks, phone_leaks, scrub
+from tests import phonedata as pnd
 
 TENANT = "a1b2c3d4-1111-4222-8333-444455556666"
 CLIENT = "c0ffee00-1111-4222-8333-444455556666"
@@ -448,3 +449,17 @@ def test_device_numbers_and_free_text_are_redacted():
     assert trace["FromIP"].startswith("203.0.113.") and trace["ToIP"].startswith("2001:db8::")
     reply = entries[-1]["body"]
     assert reply["internalReplyMessage"] == "redacted" and reply["externalReplyMessage"] == ""
+
+
+def test_a_phone_calls_other_end_never_reaches_a_recording():
+    log = raw_log() + [
+        _graph("/v1.0/communications/callRecords/getPstnCalls(x)", {"value": pnd.calls()}),
+        _graph("/v1.0/communications/callRecords/getDirectRoutingCalls(x)", {"value": pnd.direct_calls()}),
+    ]
+    entries = scrub(log, TENANT, CLIENT)["entries"][-2:]
+    text = json.dumps(entries)
+    for private in (*pnd.OUTSIDE, pnd.ANN[1:], pnd.DESK[1:], "ann@x.com", "Gone Person"):
+        assert private not in text
+    rows = [r for e in entries for r in e["body"]["value"]]
+    assert all(r["callerNumber"].startswith("+1 555 01") for r in rows if r["callerNumber"])
+    assert phone_leaks(entries) == []

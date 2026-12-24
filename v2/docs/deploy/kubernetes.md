@@ -139,7 +139,7 @@ kubectl -n officesentry rollout restart deploy/officesentry
 [Cloud copies](../backups.md#cloud-copies) need that key. To have the worker test them each week, make a key with
 `age-keygen` and add its `AGE-SECRET-KEY-1...` line to the same Secret as `OFFICESENTRY_BACKUP_OPENING_KEY`.
 
-**Installed before 2.9.0?** These files used to have a CronJob for a nightly backup. The worker's own replaces it, so
+**Installed before 2.10.0?** These files used to have a CronJob for a nightly backup. The worker's own replaces it, so
 delete it: `kubectl -n officesentry delete cronjob officesentry-backup`.
 
 ## Updating
