@@ -412,6 +412,8 @@ PAGE_ENDPOINTS: dict[str, str] = {
     "reports.findings_download": "findings",
     "reports.finding": "findings",
     "finding.sheet": "findings",
+    "reports.findings_together": "findings",
+    "finding.together": "findings",
     "across.tenant_changes": "changes",
     "across.tenant_changes_download": "changes",
     "across.tenant_changes_pdf": "changes",

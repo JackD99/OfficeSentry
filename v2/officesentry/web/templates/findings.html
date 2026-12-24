@@ -39,7 +39,7 @@
 </div>
 {% endif %}
 
-<div class="findings-layout{{ ' with-sheet' if open_id }}">
+<div class="findings-layout{{ ' with-sheet' if open_id or group }}">
 <div class="findings-tables">
 {% for tv in tables %}
 {% if not tv.total %}
@@ -61,7 +61,7 @@
 {% endif %}
 {% endfor %}
 </div>
-{% if open_id %}{% include "_finding_sheet.html" %}{% endif %}
+{% if open_id %}{% include "_finding_sheet.html" %}{% elif group %}{% include "_group_sheet.html" %}{% endif %}
 </div>
 
 {% if report.sources[0][1] %}<p class="footnote">Latest collection {{ report.sources[0][1]|when }}.</p>{% endif %}

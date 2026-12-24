@@ -95,6 +95,11 @@
     <p class="muted small mt m0">Also on this account</p>
     <ul class="sheet-list">{% for a in s.attention %}<li><span class="sevtext {{ a.severity }}">{{ a.severity|capitalize }}</span> <span>{{ a.text }}</span></li>{% endfor %}</ul>
     {% endif %}
+    {% if s.also %}
+    <p class="muted small mt m0">Also on this {{ s.noun }}</p>
+    <ul class="sheet-list">{% for p in s.also[:5] %}<li><span class="sevtext {{ p.severity }}">{{ p.severity|capitalize }}</span> <span><a data-beside href="{{ url_for('reports.finding', tenant_id=tenant.id, finding_id=p.id) }}{{ ('?' ~ page_query) if page_query is defined and page_query else '' }}">{{ p.detail or p.title }}</a></span></li>{% endfor %}</ul>
+    {% endif %}
+    {% if s.job and s.job[1] > 1 %}<p class="small mt m0"><a data-beside href="{{ s.job[2] }}{{ ('?' ~ page_query) if page_query is defined and page_query else '' }}">See all {{ s.job[1] }} findings on {{ s.job[0] }} together</a></p>{% endif %}
     {% if s.sources %}
     <p class="muted small mt m0">Read from {% for name, at in s.sources %}{{ name }}{{ ', ' if not loop.last }}{% endfor %}{% if s.collected_at %}, {{ s.collected_word }} {{ s.collected_at|ago }}{% endif %}.</p>
     {% elif not s.evidence and not s.summary %}
@@ -131,6 +136,7 @@
   <section>
     <h3>Fix</h3>
     {% if s.fix %}<ol class="steps">{% for step in s.fix %}<li>{{ step }}</li>{% endfor %}</ol>{% else %}<p class="muted small m0">No recommendation for this check.</p>{% endif %}
+    {% if s.notice %}<h4>Who would notice</h4><p class="small m0">{{ s.notice.text|wrappable }}{% if can_open(s.notice.href) %} <a href="{{ s.notice.href }}">See {{ s.notice.report }}</a>{% endif %}</p>{% endif %}
     <p class="muted small mt m0">Office Sentry changes nothing at the client. The ticket text below names the {{ s.subject_kind|lower }}, the evidence and these steps.</p>
   </section>
 

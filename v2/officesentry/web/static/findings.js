@@ -6,9 +6,9 @@
  * popstate), and the open row marked. Escape or the sheet's close button go back to the table alone. */
 (function () {
   var laptop = window.matchMedia('(min-width: 961px)');
-  function sheetUrl(href) {  // /tenants/1/findings/5?f=... -> /findings/5/sheet
-    var found = href.match(/\/findings\/(\d+)(?:[?#]|$)/);
-    return found ? '/findings/' + found[1] + '/sheet' : null;
+  function sheetUrl(href) {  // /tenants/1/findings/5?f=... -> /findings/5/sheet, and .../5/together -> /findings/5/together
+    var found = href.match(/\/findings\/(\d+)(\/together)?(?:[?#]|$)/);
+    return found ? '/findings/' + found[1] + (found[2] || '/sheet') : null;
   }
   function layout() { return document.querySelector('.findings-layout'); }
   function mark(id) {
@@ -31,6 +31,8 @@
       .then(function (html) {
         var next = new DOMParser().parseFromString(html, 'text/html').querySelector('#finding-sheet');
         if (!next) throw new Error('reload');
+        var view = new URL(href, window.location.href).search;  // alone, a sheet doesn't know the view it's beside
+        next.querySelectorAll('.sheet-close, a[data-beside]').forEach(function (a) { a.search = view; });
         var current = document.getElementById('finding-sheet');
         if (current) current.replaceWith(next); else box.appendChild(next);
         box.classList.add('with-sheet');
@@ -54,7 +56,7 @@
     var closer = e.target.closest && e.target.closest('.sheet-close');
     if (closer) { e.preventDefault(); close(); return; }
     // The rest of the row opens it too, on every screen (rows.js clicks the row's link).
-    var link = e.target.closest && e.target.closest('.findings-tables a:is(.sheet-link, .row-open)');
+    var link = e.target.closest && e.target.closest('.findings-tables a:is(.sheet-link, .row-open, .group-link)');
     if (!link) return;
     e.preventDefault();
     open(link.href);
