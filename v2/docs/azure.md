@@ -26,7 +26,7 @@ For every subscription at once, a Global Administrator of the client:
 3. Opens **Access control (IAM)** and chooses **Add → Add role assignment**.
 4. Chooses the role **Reader**, then under **Members** selects the Office Sentry app by name.
 5. Presses **Review + assign**.
-6. Goes back to the setting in step 1 and chooses **No**. It gives control of every subscription, which nobody should keep.
+6. As the same person, goes back to the setting in step 1, chooses **No** and saves. It gives control of every subscription, which nobody should keep.
 
 For one subscription only, its Owner opens **Subscriptions**, the subscription, and does steps 3 to 5 there.
 
@@ -38,7 +38,7 @@ If the client gives a role that can change things, such as Contributor, the clie
 
 The names and settings of subscriptions, servers, disks, addresses, network rules and backup vaults, the roles people hold, budgets, and what Azure Advisor and Defender for Cloud suggest.
 
-It never reads what's stored: files, databases, disks, backups, keys or passwords. Reader doesn't allow that, and Office Sentry never asks.
+It never reads what's stored: files, databases, disks, backups, keys or passwords. Reader keeps nearly all of that shut as well, but not quite: anyone with it can see a password typed into an ordinary setting, such as a deployment's, and a few kinds of read-only key. Office Sentry asks for neither.
 
 It can't change anything. Every request to Azure is a GET, to an address on a fixed list (`AZURE` in `officesentry/endpoints.py`), and only for the client's own subscriptions: one that belongs to another organisation is left out.
 

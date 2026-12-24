@@ -29,6 +29,13 @@ def _group(resource_id: str) -> str:
     return found.group if found else ""
 
 
+def _in(sub: str, resource_id) -> arm.Resource | None:
+    """A resource listed for ``sub``, taken apart, or None when its ID isn't one or names another subscription: what's
+    inside it is asked for by that ID, and only the client's own subscriptions are ever asked about."""
+    found = arm.Resource.parse(resource_id)
+    return found if found and found.subscription.lower() == sub else None
+
+
 def _provider(sub: str, path: str) -> str:
     return f"/subscriptions/{sub}/providers/{path}"
 
@@ -153,7 +160,7 @@ class AzureEstate(Collector):
         ids: list[tuple[str, str, arm.Resource]] = []
         for sub in subs:
             for vm in reading.items(facts.SERVERS, sub, _provider(sub, "Microsoft.Compute/virtualMachines")):
-                p, key, named = props(vm), arm.key(vm.get("id")), arm.Resource.parse(vm.get("id"))
+                p, key, named = props(vm), arm.key(vm.get("id")), _in(sub, vm.get("id"))
                 if not key or named is None:
                     continue
                 profile = inside(p, "osProfile")
@@ -196,7 +203,7 @@ class AzureEstate(Collector):
                 ("backup", "Microsoft.DataProtection/backupVaults", "backupInstances"),
             ):
                 for v in reading.items(facts.VAULTS, sub, _provider(sub, path)):
-                    key, named = arm.key(v.get("id")), arm.Resource.parse(v.get("id"))
+                    key, named = arm.key(v.get("id")), _in(sub, v.get("id"))
                     if not key or named is None:
                         continue
                     vaults[key] = _vault(v, kind, sub, named)

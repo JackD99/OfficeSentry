@@ -4,7 +4,7 @@ Hi {{ (contact.contact_name.split()[0] if contact and contact.contact_name else 
 
 We'd like to include your Azure subscriptions in the reports we make for {{ tenant.name }}: what's in them, what they cost against their budgets, whether servers are backed up and up to date, and who has access.
 
-It needs one thing from you: Azure's built-in Reader role for our reporting app, "{{ app.name }}". Reader can see how things are set up. It can't change anything, and it can't open your files, databases, backups or passwords.
+It needs one thing from you: Azure's built-in Reader role for our reporting app, "{{ app.name }}". Reader can see how things are set up, and can't change anything. We never ask Azure for what's in your files, databases or backups, or for keys or passwords.
 
 For all your subscriptions at once (a Global Administrator, about five minutes):
 
@@ -13,7 +13,7 @@ For all your subscriptions at once (a Global Administrator, about five minutes):
 3. Open Access control (IAM) and choose Add, then Add role assignment.
 4. Choose the role "Reader" and press Next. Under Members keep "User, group, or service principal", press Select members, search for "{{ app.name }}" and select it.
 5. Press Review + assign.
-6. Go back to the setting in step 1, choose No and save.
+6. As the same person, go back to the setting in step 1, choose No and save.
 
 For one subscription only (its Owner): search for "Subscriptions", open the subscription, then do steps 3 to 5 there.
 

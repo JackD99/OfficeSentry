@@ -9,6 +9,7 @@ import responses
 from officesentry import arm, azure, clouds, store, tasks
 from officesentry.collectors import REGISTRY
 from officesentry.db import utcnow
+from officesentry.reports import precomputed
 from tests import azuredata as az
 from tests.conftest import login, make_user
 
@@ -151,6 +152,32 @@ def test_switching_off_stops_reading_and_can_delete_everything(app, db, vault, c
     assert not db.execute(
         "SELECT 1 FROM state_series WHERE tenant_id = ? AND collector LIKE 'azure%'", (alpha,)
     ).fetchone()
+
+
+def test_deleting_leaves_no_figures_or_stored_rows(db, alpha, two_tenants):
+    _, bravo = two_tenants
+    az.switched_on(db, alpha)
+    az.collect(db, alpha)
+    precomputed.refresh(db, _tenant(db, alpha))
+    for table, column, value in (("metrics", "key", "azure.%"), ("summary_cache", "kind", "rollup:azure%")):
+        assert db.execute(f"SELECT 1 FROM {table} WHERE tenant_id = ? AND {column} LIKE ?", (alpha, value)).fetchone()
+    store.add_metric(db, None, alpha, "users.total", 5)
+    store.add_metric(db, None, bravo, "azure.servers", 5)
+    azure.forget(db, alpha)
+    left = db.execute("SELECT tenant_id, key FROM metrics ORDER BY tenant_id").fetchall()
+    assert [tuple(r) for r in left] == [(alpha, "users.total"), (bravo, "azure.servers")]
+    assert not db.execute("SELECT 1 FROM summary_cache WHERE tenant_id = ?", (alpha,)).fetchone()
+
+
+def test_only_the_clients_own_subscriptions_are_ever_asked_about(db, alpha):
+    """Even if an answer about one of them named a server or a vault somewhere else."""
+    elsewhere = "99999999-9999-9999-9999-999999999999"
+    az.switched_on(db, alpha)
+    answers = az.estate()
+    for name, odd in (("servers", az.server("odd", sub=elsewhere)), ("vaults", az.vault("odd", sub=elsewhere))):
+        answers.answers[f"/subscriptions/{az.LIVE}/{az.LISTS[name]}".lower()].append(odd)
+    assert "failed" not in az.collect(db, alpha, answers)
+    assert answers.asked and not [path for path in answers.asked if elsewhere in path]
 
 
 def test_deleting_waits_if_its_switched_back_on(app, db, vault, cfg, alpha):

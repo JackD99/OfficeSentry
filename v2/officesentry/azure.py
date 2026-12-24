@@ -256,7 +256,9 @@ def _delete_task(ctx: tasks.TaskContext) -> dict:
 
 
 def forget(conn, tenant_id: int) -> int:
-    """Take out everything read from a client's Azure, its history included. Returns how many runs that was."""
+    """Take out everything read from a client's Azure, its history included. Returns how many runs that was. The
+    client's stored rows (``precomputed``) go too, whatever they're of, since several name what's in Azure: they're
+    built again from what's left."""
     marks = ", ".join("?" * len(COLLECTORS))
     with transaction(conn, immediate=True):
         runs = conn.execute(
@@ -270,6 +272,8 @@ def forget(conn, tenant_id: int) -> int:
             " JOIN state_series s ON s.id = v.series_id WHERE s.tenant_id = ?)",
             (tenant_id, tenant_id),
         )
+        conn.execute("DELETE FROM metrics WHERE tenant_id = ? AND key LIKE 'azure.%'", (tenant_id,))
+        conn.execute("DELETE FROM summary_cache WHERE tenant_id = ?", (tenant_id,))
     return runs
 
 

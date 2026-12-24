@@ -55,7 +55,7 @@
     <li>Open <strong>Access control (IAM)</strong> and choose <strong>Add</strong>, then <strong>Add role assignment</strong>.</li>
     <li>Choose the role <strong>Reader</strong> and press Next. Keep <strong>User, group, or service principal</strong>, press <strong>Select members</strong>, search for <strong>{{ app.name }}</strong> and select it.</li>
     <li>Press <strong>Review + assign</strong>.</li>
-    <li>Go back to the setting in step 1 and choose <strong>No</strong>. It gave you control of every subscription, which nobody should keep.</li>
+    <li>As the same person, go back to the setting in step 1, choose <strong>No</strong> and save. It gave you control of every subscription, which nobody should keep.</li>
   </ol>
   <p class="small">For one subscription only, its Owner can skip steps 1, 2 and 6: search for <strong>Subscriptions</strong>, open it, and do steps 3 to 5 there.</p>
   {% if app.id and directory %}
@@ -111,6 +111,7 @@
 <details class="card part">
   <summary class="card-head"><h2>What Office Sentry reads there</h2></summary>
   <p>The names and settings of subscriptions, servers, addresses, network rules and backup vaults, the roles people hold, budgets, and what Azure Advisor and Defender for Cloud suggest.</p>
-  <p>It never reads what's stored: files, databases, disks, backups, keys or passwords. Reader doesn't allow it, and it never asks. It can't change anything either.</p>
+  <p>It never reads what's stored: files, databases, disks, backups, keys or passwords. It can't change anything either.</p>
+  <p class="small">Reader keeps nearly all of that shut as well, but not quite: anyone with it can see a password typed into an ordinary setting, and a few kinds of read-only key. Office Sentry asks for neither.</p>
 </details>
 {% endblock %}

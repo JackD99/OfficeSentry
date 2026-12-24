@@ -348,7 +348,9 @@ Azure's own **Reader** role yourself, for every subscription or just one.
   role there, your budgets, and what Azure Advisor and Defender for Cloud
   suggest.
 - **What it never reads**: your files, databases, disks, backups, keys or
-  passwords. Reader doesn't allow it.
+  passwords. Reader keeps nearly all of that shut as well, but anyone with it
+  can see a password typed into an ordinary setting, and a few kinds of
+  read-only key. Office Sentry never asks for either.
 - **It can't change anything there.** Reader only allows looking, and Office
   Sentry only sends "GET" (read) requests.
 
