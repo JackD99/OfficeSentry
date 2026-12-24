@@ -27,6 +27,7 @@ from .. import (
     issued,
     logs,
     mailer,
+    memory,
     numerals,
     store,
     system_alerts,
@@ -41,6 +42,7 @@ from ..auditlog import addon as addon_switch
 from ..config import Config, cant_start, load_config, setup_token
 from ..crypto import Vault
 from ..db import audit_counted, connect, is_locked, migrate
+from ..reports import export
 from ..updates import available as release_available
 from . import (
     access,
@@ -61,8 +63,10 @@ from . import (
     client_access,
     client_overrides,
     client_portal,
+    client_tools,
     data_retention,
     designs,
+    device_pages,
     documentation,
     domain_lookups,
     download_limits,
@@ -182,7 +186,7 @@ class _DesignCache(dict):
 
 def _all_rows_href() -> str:
     """This page with every row of its long tables, not only the first (_report_table.html)."""
-    rest = [(k, v) for k, v in request.args.items(multi=True) if k != "rows"]
+    rest = [(k, v) for k, v in request.args.items(multi=True) if k not in ("rows", "row")]
     return f"{request.path}?{urlencode([*rest, ('rows', 'all')])}"
 
 
@@ -403,7 +407,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         return resp
 
     from .. import cert_lifecycle, clouds
-    from ..reports import library, views
+    from ..reports import library, registry, rows, views
 
     def _licence_gap(tenant, report: str):
         try:
@@ -422,9 +426,14 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         report_catalogue=lambda tenant_id=None: library.catalogue(
             reports.hidden_reports(tenant_id) if g.get("db") is not None else frozenset()
         ),
+        # A report with those shown on its page, as [(key, name)], for All clients, where each has a page of its own.
+        report_family=reports.family,
+        main_report=registry.main_of,
         can=access.can,
         # Whether a link opens for the signed-in person: templates draw it only then (access.can_open).
         can_open=access.can_open,
+        # The icon for the page a row or a name opens: a person's, a device's, a mailbox's (reports/rows.py).
+        page_icon=rows.page_icon,
         # A settings page the demo's visitor may read, for the menu (public_demo.py). False off the demo.
         looks_at=public_demo.looks_at,
         manages_groups=access.manages_groups,
@@ -545,6 +554,17 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         )
         return page, 503, {"Retry-After": "10"}
 
+    @app.errorhandler(export.Busy)
+    def _pdf_waiting(_exc):
+        page = render_template(
+            "error.html",
+            code=503,
+            message="Your PDF is waiting its turn.",
+            detail="Other long PDFs are being made. Leave this page open: it tries again every 15 seconds, and the "
+            "download starts by itself.",
+        )
+        return page, 503, {"Retry-After": "15", "Refresh": "15"}  # the browser asks again by itself
+
     @app.errorhandler(OverflowError)
     def _too_big(exc):
         # A number in the address or a form (?page=, a client or role picked) past what SQLite stores: the
@@ -661,6 +681,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(mailboxes.bp)
     app.register_blueprint(group_pages.bp)
     app.register_blueprint(site_pages.bp)
+    app.register_blueprint(device_pages.bp)
     app.register_blueprint(history.bp)
     app.register_blueprint(timeline.bp)
     app.register_blueprint(saved_views.bp)
@@ -691,4 +712,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(client_portal.bp)
     app.register_blueprint(client_overrides.bp)
     app.register_blueprint(domain_lookups.bp)
+    app.register_blueprint(client_tools.bp)
+    if portal and not cfg.testing:
+        app.wsgi_app = memory.GivesBack(app.wsgi_app)
     return app

@@ -24,6 +24,8 @@ These settings only decide what's shown. They never give anyone a role or access
 | Emailed reports | Which reports are emailed to them, and when | No |
 
 **Reports.** Pick detail reports and evidence schemes one by one, or choose **All**, which includes reports added later.
+
+Some reports have a part you choose by itself: *Risk detections* is part of *Risky users*, for example, and says so under its name. Tick both and the client sees them on one page. Tick one and that's all they see, on the page and in its downloads. A choice you made before the reports were joined shows them exactly what it did.
 **All** leaves out *Routes to admin*, which lists ways to become an admin: a client sees that only when you choose **Only
 those selected** and tick it. Until you do, the check behind it, *Nobody can give themselves admin rights*, is left out of
 their pages, their downloads and what you email them. When an alert goes to the client's own contacts and to your team, and
@@ -31,6 +33,29 @@ it has something from this check, the client's email leaves it out and your team
 The alert's preview shows both. If only the client's contacts are on the alert, nobody is emailed about it: put somebody
 from your team on it too, or use *Alerts for every client* on Email reports, which goes to your team only. Reviews, and
 the Monthly review as your team sees it, say when this check has found something.
+Six more checks work the same way, each with the report it goes with: antivirus with *Laptop protection*, known attacks and
+software past its support date with *Software weaknesses*, data loss policies in test mode with *Data protection*, and Azure
+backups and open ports with *Azure backup and updates* and *Azure security and access*. **All** includes these reports; on
+the list a new install starts with, they're off until you tick them.
+
+**Full evidence packs need two of these reports.** *Laptop protection* and *Software weaknesses* are where packs get their
+answers on antivirus, supported software and updates. Neither is on the list a new install starts with. Until you tick both,
+the client's own copy of a pack, and one you email them, says it leaves out what the data shows for those controls. It says
+so whether or not there's a problem, and never says that everything passes. Tick them if you want the client to have the
+full pack. An answer you write yourself is in every copy.
+
+Your team's copy always has what the data shows, so it can say *Fail* where the client's says *Your evidence*. A pack you
+download, or share with an [auditor link](auditor-links.md), is your team's copy. While a client's copy leaves something
+out, its people don't see the files made for an auditor in *Report history*, older ones included. Your team still does, and
+you can send one.
+
+**A person's page follows the same choice.** If you show *People, mailboxes, groups and sites*, an account's page has what a
+report says about that person only when you show that report too. So a route to admin rights is there only if you ticked
+*Routes to admin*.
+
+**A device's page comes with the *Devices* report.** It follows the same choice: its antivirus is there only if you show
+*Laptop protection*, for example. Selecting a row of any report shows the columns that table shows them, and nothing it
+leaves out.
 **Only those selected** keeps to your list. A new install starts with every evidence scheme and ten detail reports: MFA
 coverage, Admins and roles, Inactive accounts, Guests and sharing, Mail forwarding, Email domains, Devices, Secure Score
 trend, Licences and subscriptions, and Licence waste.

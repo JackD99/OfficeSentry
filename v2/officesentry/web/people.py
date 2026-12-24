@@ -9,9 +9,9 @@ from flask import Blueprint, Response, abort, g, render_template, request
 from ..db import audit
 from ..reports import branding, data_reports
 from ..reports import profile as profiles
-from .access import needs, opens_on, tenant_or_404
+from .access import current, needs, opens_on, tenant_or_404
 from .printing import pdf_response
-from .reporting import findings_seen, page_seen
+from .reporting import counted, findings_seen, page_seen
 
 bp = Blueprint("people", __name__)
 
@@ -22,9 +22,12 @@ def _slug(text: str) -> str:
 
 def _profile(tenant_id: int, user_id: str):
     t = tenant_or_404(tenant_id)
-    profile = profiles.build(g.db, t, user_id, **page_seen(t["id"]))
+    # ?leaver=1 shows the leaver checklist for an account whose sign-in is still allowed.
+    leaver = request.args.get("leaver") == "1"
+    profile = profiles.build(g.db, t, user_id, leaver=leaver, **page_seen(t["id"]))
     if profile is None:
         abort(404)
+    profile.name_closed = current().is_staff
     return t, profile
 
 
@@ -34,17 +37,13 @@ def people(tenant_id: int):
     t = tenant_or_404(tenant_id)
     found = profiles.directory(g.db, t, **findings_seen(t["id"]))
     rows, tiles = found if found else ([], [])
-    return render_template("people.html", tenant=t, rows=rows, tiles=tiles, collected=found is not None)
+    return render_template("people.html", tenant=t, collected=found is not None, **counted(rows, tiles))
 
 
 @bp.get("/tenants/<int:tenant_id>/users/<user_id>")
 @needs("reports.people")
 def person(tenant_id: int, user_id: str):
-    t = tenant_or_404(tenant_id)
-    # ?leaver=1 shows the leaver checklist for an account whose sign-in is still allowed.
-    profile = profiles.build(g.db, t, user_id, leaver=request.args.get("leaver") == "1", **page_seen(t["id"]))
-    if profile is None:
-        abort(404)
+    t, profile = _profile(tenant_id, user_id)
     return render_template("user.html", tenant=t, profile=profile)
 
 
@@ -80,3 +79,15 @@ def leaver_pdf(tenant_id: int, user_id: str):
         abort(404)
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "leaver.pdf")
     return pdf_response("reports/leaver.html", f"leaver-checklist-{_slug(sheet.upn or sheet.name)}", sheet=sheet)
+
+
+@bp.get("/tenants/<int:tenant_id>/users/<user_id>/starter.pdf")
+@needs("reports.people", "export")
+def starter_pdf(tenant_id: int, user_id: str):
+    """What's left to set up for a new starter, on one page to work through. Only for whoever can open New starters."""
+    t = tenant_or_404(tenant_id)
+    sheet = profiles.starter_sheet(g.db, t, user_id, opens_on(t["id"]))
+    if sheet is None:
+        abort(404)
+    audit(g.db, g.user["username"], "report_downloaded", t["id"], "starter.pdf")
+    return pdf_response("reports/starter.html", f"starter-checklist-{_slug(sheet.upn or sheet.name)}", sheet=sheet)

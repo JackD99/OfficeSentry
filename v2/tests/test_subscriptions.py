@@ -295,7 +295,7 @@ def test_library_lists_it_for_renewals_and_billing(db):
     uses = {u.key: u for u in library.USES}
     assert "subscriptions" in uses["renewal"].reports and "subscriptions" in uses["billing"].reports
     entry = next(e for a in library.catalogue() for e in a.entries if e.key == "subscriptions")
-    assert entry.area == "Tenant and licences" and "trial" in entry.search and "renewal" in entry.uses
+    assert entry.area == "Licences and usage" and "trial" in entry.search and "renewal" in entry.uses
 
 
 def test_subscription_dates_count_from_now(db, two_tenants):

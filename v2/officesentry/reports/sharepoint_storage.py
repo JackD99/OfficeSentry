@@ -99,7 +99,7 @@ def _months_left(free: int, growth: float | None) -> str:
     ("sharepoint_storage", "tenant_profile", "sharepoint_usage"),
     group="files",
     order=20,
-    keywords="spo quota versions recycle bin large old files cleanup",
+    keywords="spo quota full space versions recycle bin large old files cleanup",
 )
 def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     status = (snap.objects("sharepoint_storage", "storage_status") or [None])[0]
@@ -214,6 +214,7 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         intro="Everything stored in SharePoint sites, by what it is."
         + (f" The tenant has about {size(quota.total)} ({quota.explained})." if quota else ""),
         empty="No SharePoint storage in use.",
+        about=(),
     )
     parts.chart = Chart("Part", ("Size",), ranked=False, title="By part")
     other = max(used - current - versions - unsplit - recycle - hold, 0)

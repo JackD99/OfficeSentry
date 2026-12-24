@@ -54,7 +54,7 @@
 <section class="card narrow-lg danger-zone">
   <h2>Delete group</h2>
   <p class="muted small">The clients stay; only the group goes.
-    {% if usage.digests %}{{ usage.digests|plural('digest') }} covering this group will cover every client instead.{% endif %}
+    {% if usage.digests %}{{ usage.digests|plural('email') }} covering this group will be paused until you choose who {{ 'it covers' if usage.digests == 1 else 'they cover' }}.{% endif %}
     {% if usage.analysts %}{{ usage.analysts|plural('analyst') }} granted this group will stop seeing its clients, unless granted them another way.{% endif %}</p>
   <form method="post" action="{{ url_for('groups.delete', group_id=group.id) }}" data-confirm="Delete the group {{ group.name }}? Its clients are kept.">
     {{ csrf() }}<button class="danger">Delete {{ group.name }}</button>

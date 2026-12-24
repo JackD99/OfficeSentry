@@ -27,7 +27,7 @@ check, topic or question set that doesn't exist, so a mistake fails at import.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -36,7 +36,7 @@ from ..checks import RULES, RuleResult, evaluate
 from ..findings import ISO, acceptances, accepted_at, finding_key, may_miss
 from ..snapshot import TenantSnapshot
 from ..text import WHOLE_ORGANISATION, plural
-from . import evidence_answers, questionnaires
+from . import evidence_answers, evidence_devices, questionnaires
 from .evidence_base import NO, NOT_KNOWN, YES, Answer
 from .evidence_base import PARTLY as PARTLY_ANSWER
 from .monthly_review import build as build_review
@@ -94,6 +94,29 @@ TRAINING = {
     "fix": "Run a phishing simulation for everyone at least every quarter, and follow up training people haven't "
     "finished.",
 }
+
+
+# Malware protection and software, as every scheme asks about them. The data shows some of the devices, so a gap there
+# is a gap, and the rest is the engineer's to answer (evidence_devices.py).
+ANTI_MALWARE = {
+    "topic": "anti_malware",
+    "report": "laptop-protection",
+    "scope": "Phones, Macs, servers and other antivirus products. Windows computers in Intune are judged by what "
+    "Microsoft Defender Antivirus reports. Meeting an Intune compliance policy says nothing about malware unless the "
+    "policy asks for protection from it.",
+    "fix": evidence_devices.ANTIVIRUS_FIX,
+}
+SUPPORTED_SOFTWARE = {
+    "topic": "software_supported",
+    "report": "software-weaknesses",
+    "scope": "Whether software is licensed, and what's on devices Microsoft Defender for Endpoint doesn't protect. On "
+    "those it does, an application past its support date is a gap.",
+    "fix": evidence_devices.SOFTWARE_FIX,
+}
+UPDATES_SCOPE = (
+    "When an update was installed, so whether 14 days was met is yours to show. Where Microsoft Defender for Endpoint "
+    "is licensed and approved, the updates still waiting are listed."
+)
 
 
 @dataclass(frozen=True)
@@ -211,11 +234,14 @@ class Context:
         return _names(self.snap)
 
 
-def context(conn, tenant, now: datetime | None = None, as_of: datetime | None = None) -> Context:
+def context(
+    conn, tenant, now: datetime | None = None, as_of: datetime | None = None, held_back: Collection[str] = ()
+) -> Context:
     """The latest data (``as_of`` None), or the data as it stood at ``as_of``: the runs finished by then
     and the checks judged as of then, with the licences and accepted risks of that day. The engineer's
     saved answers are today's in both cases, so a comparison shows what the client changed, not what
-    someone wrote since."""
+    someone wrote since. ``held_back`` checks are left out, as if they had never run: those a client's own people
+    aren't shown (``client_portal.checks_held_back``)."""
     now = now or datetime.now(UTC)
     if as_of is None:
         review = build_review(conn, tenant, now)
@@ -226,8 +252,10 @@ def context(conn, tenant, now: datetime | None = None, as_of: datetime | None = 
         snap = TenantSnapshot(conn, tenant, as_of)
         results = {r.key: r for r in _accepted(evaluate(snap, as_of), _accepted_on(conn, tenant["id"], as_of))}
         generated_at = as_of
+    results = {key: r for key, r in results.items() if key not in held_back}
     answers = evidence_answers.apply_overrides(
-        evidence_answers.suggest(snap, results), evidence_answers.overrides(conn, tenant["id"])
+        evidence_devices.leave_out(evidence_answers.suggest(snap, results), held_back),
+        evidence_answers.overrides(conn, tenant["id"]),
     )
     finished = [r["finished_at"] for r in snap.runs.values() if r["finished_at"]]
     return Context(dict(tenant), snap, generated_at, results, {a.key: a for a in answers}, min(finished, default=None))
@@ -422,6 +450,10 @@ def judge(c: Control, scheme: Scheme, ctx: Context) -> ControlResult:
     elif answer is not None:
         if answer.needs_input:
             out.verdict = MANUAL
+            if answer.left_out:
+                out.evidence.append(answer.why)
+            if answer.seen:
+                out.evidence.append(("But: " if answer.seen.worry else "") + answer.seen.said)
         elif answer.suggested == NOT_KNOWN:
             out.verdict, out.reason = UNKNOWN, answer.why
         else:
@@ -450,6 +482,11 @@ def judge(c: Control, scheme: Scheme, ctx: Context) -> ControlResult:
 
 
 # -- A scheme judged for one tenant ----------------------------------------------------------
+
+
+def left_out_for(scheme: Scheme, held_back: Collection[str]) -> int:
+    """The controls of a scheme that a copy without these checks leaves out what the data shows for."""
+    return sum(evidence_devices.CHECKS.get(c.topic) in held_back for c in scheme.controls)
 
 
 @dataclass
@@ -549,7 +586,27 @@ class SchemeResult:
         return sum(1 for c in self.controls if c.verdict in (PASS, FAIL, PARTLY))
 
     @property
+    def left_out(self) -> int:
+        """The controls this copy leaves out what the data shows for."""
+        return sum(c.verdict == MANUAL and c.answer is not None and c.answer.left_out for c in self.controls)
+
+    @property
     def headline(self) -> Verdict:
+        """The verdict, and that this copy leaves something out when it does: it can't say all is well then."""
+        v = self._verdict
+        if not self.left_out:
+            return v
+        controls = plural(self.left_out, "control")
+        said = f"This copy leaves out what the data shows for {controls}. Your IT provider has the full pack."
+        if self.counts[FAIL] or self.counts[PARTLY] or not self.judged:
+            return Verdict(v.tone, v.label, v.headline, said)
+        passes = f"Every control judged in this copy passes for {self.tenant['name']}"
+        if n := self.counts[UNKNOWN]:
+            passes += f"; {plural(n, 'control')} couldn't be checked yet"
+        return Verdict("info", "Not a full copy", f"{passes}.", said)
+
+    @property
+    def _verdict(self) -> Verdict:
         n, name, short = self.counts, self.tenant["name"], self.scheme.short
         if n[FAIL]:
             what = plural(n[FAIL], "control")
@@ -611,24 +668,33 @@ class _Pack:
         return self.ctx.oldest_data
 
 
-def assess(conn, tenant, key: str, now: datetime | None = None, since: datetime | None = None) -> SchemeResult:
+def assess(
+    conn,
+    tenant,
+    key: str,
+    now: datetime | None = None,
+    since: datetime | None = None,
+    held_back: Collection[str] = (),
+) -> SchemeResult:
     """Scheme ``key`` judged for ``tenant`` from the latest data; with ``since``, compared with that day."""
     scheme = SCHEMES[key]
-    ctx = context(conn, tenant, now)
+    ctx = context(conn, tenant, now, held_back=held_back)
     result = _build(ctx, scheme)
     if since is not None:
-        result.since = compare(conn, tenant, scheme, result, since)
+        result.since = compare(conn, tenant, scheme, result, since, held_back)
     return result
 
 
-def assess_all(conn, tenant, now: datetime | None = None) -> list[SchemeResult]:
+def assess_all(conn, tenant, now: datetime | None = None, held_back: Collection[str] = ()) -> list[SchemeResult]:
     """Every scheme for one tenant, from one evaluation of the checks (the Evidence page's cards)."""
-    ctx = context(conn, tenant, now)
+    ctx = context(conn, tenant, now, held_back=held_back)
     return [_build(ctx, s) for s in SCHEMES.values()]
 
 
-def compare(conn, tenant, scheme: Scheme, result: SchemeResult, since: datetime) -> Comparison:
-    then = context(conn, tenant, since, as_of=since)
+def compare(
+    conn, tenant, scheme: Scheme, result: SchemeResult, since: datetime, held_back: Collection[str] = ()
+) -> Comparison:
+    then = context(conn, tenant, since, as_of=since, held_back=held_back)
     if not then.snap.runs:
         first = state_history.earliest(conn, tenant["id"])
         when = f"{since.day} {since:%B %Y}"

@@ -126,7 +126,7 @@ def _lines(r: SchemeResult, brand_name: str) -> list[tuple[str, str]]:
                 else ". No Microsoft 365 data has been collected yet."
             ),
         ),
-        ("p", f"{r.headline.label}. {r.headline.headline}"),
+        ("p", f"{r.headline.label}. {r.headline.headline} {r.headline.detail}".strip()),
     ]
     n = r.counts
     out.append(("label", "Controls: " + ", ".join(f"{n[v]} {v}" for v in VERDICTS if n[v])))
@@ -195,7 +195,7 @@ def _lines(r: SchemeResult, brand_name: str) -> list[tuple[str, str]]:
                 if a.override:
                     out.append(("muted", f"Answered by {a.override.set_by} on {_day(a.override.set_at)}"))
                 if row.based_on and not a.override:
-                    out.append(("muted", f"Based on: {row.based_on}"))
+                    out.append(("muted", f"{'Why' if a.needs_input else 'Based on'}: {row.based_on}"))
                 if row.beyond:
                     out.append(("muted", f"Still to check: {row.beyond}"))
     out.append(("h1", "About this evidence"))

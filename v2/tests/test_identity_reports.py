@@ -12,7 +12,7 @@ from openpyxl import load_workbook
 from officesentry import coverage, store
 from officesentry.db import utcnow
 from officesentry.graph import GRAPH_ROOT
-from officesentry.reports import views
+from officesentry.reports import data_reports, month_changes, views
 from officesentry.reports.data_reports import REPORTS, build
 from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
@@ -492,6 +492,80 @@ def test_secure_score_without_control_profiles(db, two_tenants, factory):  # noq
     assert any("control names" in n for n in report.notes)
     rows = {r[0]: r for r in sections(report)["Where the points are"].rows}
     assert rows["BlockLegacyAuthentication"][4] == "Unknown"  # no maximum without the profile
+
+
+def _score_night(db, tenant_id, connect, day, score, titles=None, more=()):
+    """Collect Secure Score as Microsoft had it on a day of October. No ``titles``: the controls' names are refused."""
+    controls = [("AdminMFAV2", score), ("BlockLegacyAuthentication", 4), *more]
+    scores = [
+        {
+            "createdDateTime": f"2026-10-{day:02d}T00:00:00Z",
+            "currentScore": 40.0,
+            "maxScore": 100.0,
+            "controlScores": [{"controlName": n, "controlCategory": "Identity", "score": s} for n, s in controls],
+        }
+    ]
+    with responses.RequestsMock() as rsps:
+        rsps.get(f"{V1}/security/secureScores", json={"value": scores})
+        url = f"{V1}/security/secureScoreControlProfiles"
+        if titles is None:
+            rsps.get(url, status=403, json={"error": {"code": "Authorization_RequestDenied", "message": "Denied"}})
+        else:
+            gone = [{"id": n, "title": n, "maxScore": 9, "deprecated": True} for n, _ in more]
+            named = [{"id": n, "title": t, "maxScore": 10, "userImpact": "Low"} for n, t in titles.items()]
+            rsps.get(url, json={"value": named + gone})
+        run_id, _ = _run(db, tenant_id, "secure_score", connect)
+    at = f"2026-10-{day:02d}T03:00:00Z"
+    db.execute("UPDATE runs SET started_at = ?, finished_at = ? WHERE id = ?", (at, at, run_id))
+
+
+TITLES = {"AdminMFAV2": "MFA for admins", "BlockLegacyAuthentication": "Block legacy sign-in"}
+
+
+def _score_changes(db, tenant_id):
+    tenant, since, until = store.get_tenant(db, tenant_id), datetime(2026, 10, 1, 12, tzinfo=UTC), NOW
+    then, now = TenantSnapshot(db, tenant, as_of=since), TenantSnapshot(db, tenant)
+    found = month_changes.compare_report(db, tenant, "secure-score", since, until, then, now)
+    assert not found.note
+    return [(c.kind, c.subject, c.diffs) for s in found.sections for c in s.changes]
+
+
+@pytest.mark.parametrize("first", ["names", "no names"])
+def test_names_read_on_one_day_only_are_not_changes(db, two_tenants, factory, first):  # noqa: F811
+    """Without the names, each control looked removed under Microsoft's code for it and added under its name. A
+    control Microsoft retired is only left out while the names say so. What really moved is still a change."""
+    alpha, _ = two_tenants
+    names = [TITLES, None] if first == "names" else [None, TITLES]
+    retired = [("OldControl", 0)]
+    _score_night(db, alpha, factory, 1, 5, names[0], retired)
+    _score_night(db, alpha, factory, 2, 7, names[1], retired)
+    named = "MFA for admins" if first == "no names" else "AdminMFAV2"
+    assert _score_changes(db, alpha) == [("changed", named, [("Points now", 5, 7)])]
+
+
+def test_a_control_microsoft_renames_is_the_same_control(db, two_tenants, factory):  # noqa: F811
+    alpha, _ = two_tenants
+    _score_night(db, alpha, factory, 1, 5, TITLES)
+    _score_night(db, alpha, factory, 2, 10, TITLES | {"BlockLegacyAuthentication": "Turn off legacy sign-in"})
+    assert _score_changes(db, alpha) == [("removed", "MFA for admins", [])]  # it has all its points now
+
+
+def test_rows_are_matched_on_their_id(db):
+    """A person who was renamed is one row that changed, not one gone and one new."""
+    old = data_reports.Section("People", ["Person", "Licence"])
+    new = data_reports.Section("People", ["Person", "Licence"])
+    old.add(["Ann Smith", "E3"], key="u1")
+    old.add(["Bob", "E3"], key="u2")
+    new.add(["Ann Jones", "E3"], key="u1")
+    new.add(["Ann Smith", "E5"], key="u3")
+    found = [(c.kind, c.subject, c.diffs) for c in month_changes.compare_sections(old, new).changes]
+    assert found == [
+        ("changed", "Ann Jones", [("Person", "Ann Smith", "Ann Jones")]),
+        ("added", "Ann Smith", []),
+        ("removed", "Bob", []),
+    ]
+    old.keys.pop()  # one without an id: by name, as before
+    assert {c.kind for c in month_changes.compare_sections(old, new).changes} == {"added", "removed", "changed"}
 
 
 # -- Per-user MFA collector ------------------------------------------------------------------------------

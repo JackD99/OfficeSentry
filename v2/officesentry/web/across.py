@@ -7,6 +7,7 @@ that same data through ``templates/reports/`` (see ``printing.pdf_response``).
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from datetime import UTC, datetime
 
@@ -24,6 +25,7 @@ from ..reports import (
     our_work,
     over_time,
     precomputed,
+    registry,
     rollups,
     tables,
     views,
@@ -32,7 +34,7 @@ from ..reports import (
 from ..reports.monthly_review import build as build_review
 from ..reports.monthly_review import leave_out
 from ..reports.registry import DECLARED
-from . import as_of
+from . import as_of, row_details
 from .access import by_report, can, need_also, needs, opens_on, require, tenant_or_404
 from .groups import group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
@@ -295,6 +297,9 @@ def _rows_read(data: rollups.AllRows, key: str) -> list[str]:
 @needs("clients.compare", also=by_report)
 @group_aware
 def rows(key: str, table: str):
+    if (part := registry.owner_of(key, table)) != key and exists(part):  # in a report that this one's page shows
+        query = request.query_string.decode()
+        return redirect(url_for("across.rows", key=part, table=table) + (f"?{query}" if query else ""))
     data = _all_rows(key, table)
     index = _table_or_404(data, table)
     chosen = defaults.chosen(g.db, key, request.args)
@@ -305,8 +310,12 @@ def rows(key: str, table: str):
     path = within(path, on_view)
     tv = views.table_view(data.report, index, view, path)
     truncated = rollups.cap_view(tv)
+    row = row_details.opened(data.report, [tv], view, path)
+    if alone := row_details.fragment(row):
+        return alone
     return render_template(
         "rollup_rows.html",
+        **row,
         data=data,
         key=key,
         table=table,
@@ -701,6 +710,7 @@ def _tenant_changes(t) -> dict:
         title = f"What changed from {period.start.day} {period.start:%b %Y} to {end.day} {end:%b %Y}"
     report = month_changes.only(report, opens_on(t["id"]))
     report = month_changes.without_checks(report, left_out_checks(t["id"]))
+    report = dataclasses.replace(report, reports=month_changes.by_page(report.reports))
     unchanged = [r for r in report.reports if not r.count and not r.note]
     return {
         "report": report,
@@ -715,13 +725,27 @@ def _tenant_changes(t) -> dict:
         "titles": RULE_TITLES,
         "areas": _change_areas(report),
         # A period that ends before today opens each report as it was at the end.
-        "report_query": {"on": period.end.isoformat()} if period and period.end else {},
+        "report_query": (at_end := {"on": period.end.isoformat()} if period and period.end else {}),
+        "row_href": lambda key, section, change: _changed_row(t["id"], key, section, change, at_end, report.since),
+        "area_reports": month_changes.CHANGE_REPORTS,
+        "figure_reports": month_changes.FIGURE_REPORTS,
     }
 
 
+def _changed_row(tenant_id: int, key: str, section, change, at_end: dict, since: datetime) -> str:
+    """Where a changed row opens: its report with only the rows of that name in its table. One that has gone opens the
+    report as it was when the period began, which still has it."""
+    day = {"on": since.date().isoformat()} if change.kind == "removed" else at_end
+    path = url_for("reports.data_report", tenant_id=tenant_id, key=key, **day)
+    table = views.slug(section.title)
+    view = views.View(filters={(table, views.slug(section.columns[0])): [change.subject]} if change.subject else {})
+    return views.link(path, view, views.anchor(table))
+
+
 def _change_areas(report) -> list[tuple[str, list]]:
-    """The reports with changes, under their menu group (Identity and access, Email, ...), in menu order."""
-    order = {key: (i, group.title) for i, group in enumerate(data_reports.grouped()) for key, _, _ in group.reports}
+    """The reports with changes, under their menu group (Users, Sign-in and MFA, ...), in menu order."""
+    groups = enumerate(data_reports.grouped(parts=True))
+    order = {key: (i, group.title) for i, group in groups for key, _, _ in group.reports}
     areas: dict[str, list] = {}
     for r in sorted((r for r in report.reports if r.count), key=lambda r: order.get(r.key, (len(order), ""))[0]):
         areas.setdefault(order.get(r.key, (0, "More reports"))[1], []).append(r)

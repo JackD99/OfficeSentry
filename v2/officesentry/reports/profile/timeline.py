@@ -70,7 +70,7 @@ def timeline(p: Person) -> list[_Happened]:
     the report it's from (``SOURCES``)."""
     out: list[_Happened] = []
     for report, events in SOURCES.items():
-        if (report != AUDIT_LOG or addon.shown(p.snap.conn, p.snap.tenant["id"])) and p.opens(report):
+        if (report != AUDIT_LOG or addon.shown(p.snap.conn, p.snap.tenant["id"])) and p.repeats(report):
             out.extend(events(p))
     cutoff = (p.now - timedelta(days=TIMELINE_DAYS)).strftime("%Y-%m-%d")
     out = [e for e in out if e.at[:10] >= cutoff]
@@ -352,7 +352,7 @@ def timeline_part(p: Person) -> Part:
     result = Part("timeline", "Timeline")
     events = timeline(p)
     log = addon.shown(p.snap.conn, p.snap.tenant["id"])
-    left_out = [r for r in SOURCES if (r != AUDIT_LOG or log) and not p.opens(r)]
+    left_out = [r for r in SOURCES if (r != AUDIT_LOG or log) and not p.repeats(r)]
     if not events and left_out:
         result.summary, result.empty = "Nothing to show", "Nothing dated in the reports you can open."
     elif not events:

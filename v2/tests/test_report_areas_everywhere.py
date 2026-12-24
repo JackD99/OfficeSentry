@@ -397,7 +397,7 @@ def _a_month_of_changes(db, tenant_id: int) -> None:
 
 
 GUEST = "g#EXT#@x.com"  # the deleted account
-ON_PAGE = f'<span class="strong">Accounts</span> {GUEST}'  # its key change on the Changes tab
+ON_PAGE = f">Accounts</a> {GUEST}"  # its key change on the Changes tab
 IN_CSV = f"Accounts,,Removed,{GUEST}"
 ON_OVERVIEW = '<span class="title">Accounts</span>'
 
@@ -422,7 +422,9 @@ def test_what_changed_shows_only_the_areas_the_person_opens(client, db, alpha):
     role_user(db, "am", "account_manager", tenants=[alpha])
     _switch(client, "am")
     page = client.get(f"/tenants/{alpha}/changes").data.decode()
-    assert ON_PAGE not in page and "Users with MFA" not in page and '<div class="label">New findings</div>' in page
+    assert (
+        ON_PAGE not in page and "Users with MFA" not in page and '<div class="label"><span>New findings</span>' in page
+    )
     assert "can&#39;t open them for this client: Identity and access, Email" in page
     csv = client.get(f"/tenants/{alpha}/changes.csv").data.decode()
     assert IN_CSV not in csv and "Admin activity," in csv  # their own areas stay
@@ -434,8 +436,8 @@ def test_what_changed_shows_only_the_areas_the_person_opens(client, db, alpha):
     _switch(client, "fl")
     page = client.get(f"/tenants/{alpha}/changes").data.decode()
     assert ON_PAGE in page and "Left out: you can't open findings for this client." in page
-    assert '<div class="label">New findings</div>' not in page
-    assert '<div class="label">Secure Score</div>' not in page  # the Secure Score trend is a tenant report
+    assert '<div class="label"><span>New findings</span>' not in page
+    assert '<div class="label"><span>Secure Score</span>' not in page  # the Secure Score trend is a tenant report
     assert "can&#39;t open them for this client: Findings, Files and Teams, Tenant and licences." in page
     assert "New findings" not in _sheets(client, f"/tenants/{alpha}/changes.xlsx")
     assert "new findings" not in client.get(f"/tenants/{alpha}").data.decode()
@@ -576,6 +578,35 @@ def test_a_clients_people_read_only_the_reports_chosen_for_them_on_a_page(client
     client_portal.save(db, client_portal.EVERYTHING, "admin", joined)
     assert _said(_whole(client, ann)) == set(LOGGED)
     assert client.get(f"/tenants/{two_tenants[1]}/users/u1").status_code == 404
+
+
+def test_a_newer_section_on_a_persons_page_brings_no_log_with_it_nor_a_log_the_section(client, db, two_tenants, joined):
+    """A person's page also has whole sections from newer reports. One of those chosen for a client shows its section
+    and nothing from a log, and the logs' reports show none of the sections."""
+    from officesentry import client_portal
+
+    sections = {  # each section's report -> its key on the page
+        "people-first": "look_first",
+        "new-starters": "starter",
+        "routes-to-admin": "routes",
+        "laptop-protection": "protection",
+        "software-weaknesses": "protection",
+        "ca-in-practice": "policies",
+    }
+    ann = f"/tenants/{joined}/users/u1"
+    make_user(db, "jo", role="client", tenants=[joined])
+    login(client, "jo")
+
+    def shown(*reports) -> tuple[set[str], set[str]]:
+        choice = client_portal.Choice(frozenset({"users"}), frozenset(reports), frozenset())
+        client_portal.save(db, choice, "admin", joined)
+        text = _whole(client, ann)
+        return {part for part in sections.values() if f'id="part-{part}"' in text}, _said(text)
+
+    seen = {report: shown(report) for report in sections}
+    assert all(parts <= {sections[report]} and not logs for report, (parts, logs) in seen.items()), seen
+    assert set.union(*(parts for parts, _ in seen.values())) >= {"look_first", "routes"}  # Ann has these
+    assert shown(*LOGGED) == (set(), set(LOGGED))
 
 
 def test_every_event_on_a_timeline_names_the_report_it_comes_from(db, joined):

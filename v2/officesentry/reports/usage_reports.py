@@ -141,6 +141,7 @@ def usage_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         ["Service", "Licensed", "Active", "Not active", "Active share"],
         intro=f"How many licensed people used each service in the last {ACTIVE_DAYS} days.",
         empty="Nobody is licensed for these services.",
+        about=(),
     )
     for key, name in SERVICES:
         holders = [r for r in rows.values() if _licensed(r, key)]
@@ -195,6 +196,7 @@ def usage_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         empty="Nobody used the Office apps."
         if (status.get("read") or {}).get("apps")
         else "Microsoft's Office apps report couldn't be read.",
+        about=(),
     )
     for key, name in APPS:
         where = [r["apps"][key] for r in rows.values() if (r.get("apps") or {}).get(key) is not None]
@@ -207,6 +209,7 @@ def usage_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         ["Person", "Product", "PCs", "Macs", "Phones and tablets", "Shared computer", "Last activated"],
         intro="Where each person has installed the Office apps. Microsoft allows five of each.",
         empty="No Office installs reported.",
+        about=("Person", "Product"),
     )
     for r in sorted(rows.values(), key=lambda r: usage.label(r).lower()):
         for a in r.get("activations") or []:

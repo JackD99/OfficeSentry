@@ -5,12 +5,13 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from officesentry import adminactivity, coverage, devices, events, month_end, state_history, store
-from officesentry.reports import data_reports, month_changes, monthly_review, precomputed, views
+from officesentry.reports import data_reports, month_changes, monthly_review, precomputed, rollups, views
 from officesentry.reports.registry import DECLARED
 from officesentry.snapshot import TenantSnapshot
 from officesentry.web import access
@@ -100,7 +101,7 @@ def test_a_long_what_changed_draws_its_first_rows_and_a_link_to_them_all(client,
     monkeypatch.setattr(views, "PAGE_ROWS", 3)
     page = client.get(url).get_data(as_text=True)
     users = page.split('id="in-all-users"', 1)[1].split("</section>", 1)[0]
-    assert users.count('<td class="wrap">new') == 3 and "Showing the first 3 of 5 rows. Show them all" in users
+    assert users.count('">new') == 3 and "Showing the first 3 of 5 rows. Show them all" in users
     assert f'href="/tenants/{alpha}/changes?days=30&amp;rows=all#in-all-users"' in users
     assert '<span class="count-badge">7</span>' in users
 
@@ -174,6 +175,40 @@ def test_only_the_admin_changes_asked_for_are_unpacked(db, two_tenants, monkeypa
     monkeypatch.setattr(adminactivity, "normalise", lambda e: read.append(e) or normalise(e))
     grants, _ = adminactivity.from_history(db, alpha, *span, ("role_grant",))
     assert grants == [e for e in every if e["kind"] == "role_grant"] and len(read) == len(grants) > 0
+
+
+def test_every_row_of_changes_to_review_reads_only_those_and_counts_the_rest(client, db, two_tenants, monkeypatch):
+    """The page over every client opens on the changes to review. The others are counted without being read, and the
+    counts are the same as when they are."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha, audits=DIRECTORY_AUDITS)  # in the snapshot and in the history
+    now = datetime.now(UTC)
+    cov = events.coverage(db, alpha, "audits")
+    assert cov.detailed_from is not None
+    tenant, normalise, read = store.get_tenant(db, alpha), adminactivity.normalise, []
+    for since in (cov.detailed_from, int((now - timedelta(days=2)).timestamp())):  # and some only in the snapshot
+        cov = events.coverage(db, alpha, "audits")
+        cov.since = since
+        events.save_coverage(db, alpha, cov)
+        whole = data_reports.build(db, tenant, "admin-activity", now)
+        read.clear()
+        with monkeypatch.context() as mp:
+            mp.setattr(adminactivity, "normalise", lambda e: read.append(normalise(e)) or read[-1])
+            one = data_reports.build(db, tenant, "admin-activity", now, only="changes-to-review")
+        review, *others = whole.sections
+        assert review.rows and one.sections[0] == review
+        assert [(s.title, s.columns, s.unmade) for s in one.sections[1:]] == [
+            (s.title, s.columns, len(s.rows)) for s in others
+        ]
+        assert read and {e["kind"] for e in read} <= adminactivity.REVIEWED
+
+    everything = rollups.all_rows(db, [tenant], "admin-activity", now)
+    assert rollups.all_rows(db, [tenant], "admin-activity", now, table="changes-to-review").totals == everything.totals
+    make_user(db, "admin")
+    login(client, "admin")
+    page = client.get("/across/admin-activity/rows/changes-to-review").get_data(as_text=True)
+    tabs = page.split('aria-label="Tables in this report"', 1)[1].split("</nav>", 1)[0]
+    assert re.findall(r'<span class="faint">(\d+)</span>', tabs) == [str(n) for n in everything.totals.values()]
 
 
 def test_every_row_that_names_someone_links_to_them():

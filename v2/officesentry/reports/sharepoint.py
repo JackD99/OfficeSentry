@@ -451,7 +451,7 @@ def _counts(row: dict, *keys: str) -> dict:
     ("sharepoint_usage", "users", "shared_files"),
     group="files",
     order=30,
-    keywords="odb personal storage leavers",
+    keywords="odb personal storage full space leavers",
 )
 def onedrive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     status = _usage(snap, report)
@@ -700,6 +700,7 @@ def shared_files(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         intro="Anyone who gets the link can open these without signing in, and links get forwarded. "
         "Remove the link, or set an expiry date and view-only.",
         empty="Nothing is shared with an anyone link.",
+        about=("File or folder", "Location"),
     )
     for i in sorted(anyone, key=lambda i: (not anyone_can_edit(i), _location(i), i.get("path") or "")):
         lk = [x for x in i["links"] if x.get("scope") == "anonymous"]
@@ -722,6 +723,7 @@ def shared_files(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         ["File or folder", "Location", "Shared with", "Can edit", "Last modified"],
         intro="Named people outside the organisation. Check each one still needs access.",
         empty="Nothing is shared with people outside the organisation.",
+        about=("File or folder", "Location", "Shared with"),
     )
     for i in sorted(outside, key=lambda i: (_location(i), i.get("path") or "")):
         edit = outside_can_edit(i)
@@ -736,6 +738,7 @@ def shared_files(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         intro="Everyone in the organisation can open these with the link. Once someone has opened one, search and "
         "Copilot can find it for them too, but not for people who haven't.",
         empty="Nothing is shared with the whole organisation.",
+        about=("File or folder", "Location"),
     )
     for i in sorted(org, key=lambda i: (_location(i), i.get("path") or "")):
         c.add(

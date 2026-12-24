@@ -10,8 +10,8 @@
   {% for i in message.items %}
   <tr><td valign="top" width="78" style="padding:9px 0;border-top:1px solid #e0e1df;">{{ sev(i.severity) }}</td>
     <td valign="top" style="padding:9px 0 9px 8px;border-top:1px solid #e0e1df;">
-      <div style="font-weight:600;color:#1c1e20;word-break:break-word;">{{ i.subject }}</div>
-      <div style="font-size:13px;color:#5a5f64;word-break:break-word;">{{ i.label }} · {{ i.detail }}</div>
+      <div style="font-weight:600;color:#1c1e20;word-break:break-word;">{{ i.subject|mail_name }}</div>
+      <div style="font-size:13px;color:#5a5f64;word-break:break-word;">{{ i.label }} · {{ i.detail|mail_detail }}</div>
     </td></tr>
   {% endfor %}
   {% if message.left_out %}<tr><td colspan="2" style="padding:9px 0;border-top:1px solid #e0e1df;color:#5a5f64;">And {{ '{:,}'.format(message.left_out) }} more, listed in Office Sentry.</td></tr>{% endif %}

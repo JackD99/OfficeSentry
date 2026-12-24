@@ -54,6 +54,7 @@ NOT_PAGES = {
     "auth.new_password": "only part-way through signing in",
     "sso.start": "goes to Microsoft",
     "sso.callback": "Microsoft comes back here",
+    "sso.confirmed_page": "only for somebody who has no password, in the tab they confirmed in",
     "tenants.consent_callback": "Microsoft comes back here",
     "home.index": "redirects to the person's home page",
     "across.index": "redirects to the Clients page, or the report its key names",
@@ -111,7 +112,7 @@ def _routes() -> tuple[list, dict[str, list[str]], list[str]]:
     import logging
 
     from officesentry.config import load_config
-    from officesentry.reports import data_reports, rollups, schemes
+    from officesentry.reports import data_reports, registry, rollups, schemes
     from officesentry.web import create_app
 
     logging.getLogger("officesentry").setLevel(logging.ERROR)  # "No admin account yet"
@@ -121,7 +122,9 @@ def _routes() -> tuple[list, dict[str, list[str]], list[str]]:
     # The Clients page (the monthly review for every client) is "/"; the other summary and every detail report
     # have a page of their own.
     keys = {"across.rollup": [k for k, _ in rollups.available() if k != "review"]}
-    return rules, keys | {"": sorted(data_reports.REPORTS)}, sorted(schemes.SCHEMES)
+    # One shown on another report's page is looked at there, which is where its address leads.
+    reports = sorted(k for k in data_reports.REPORTS if registry.main_of(k) == k)
+    return rules, keys | {"": reports}, sorted(schemes.SCHEMES)
 
 
 def is_page(rule) -> bool:

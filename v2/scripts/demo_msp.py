@@ -41,7 +41,7 @@ from officesentry.exchange import ExchangeClient
 from officesentry.graph import GraphClient
 from officesentry.reports import precomputed
 from officesentry.worker import execute_run
-from tests import auditdata, graphdata, seed
+from tests import auditdata, seed
 
 CA_POLICIES = f"{seed.V1}/identity/conditionalAccess/policies"
 DAILY = 33  # days of daily Conditional Access collections
@@ -309,7 +309,6 @@ def collect(db, tenant_id: int, client: Client, age: int, until: int = 0, waitin
         seed.mock_tenant(rsps, signins=[], audits=[], **given)
         session = Microsoft(rsps.registered())
         session.patterns.insert(0, (-1, sign_in_methods(world)))
-        session.instead(f"{seed.V1}/servicePrincipals/{graphdata.OUR_SP['id']}/transitiveMemberOf", [])
 
         def graph(tenant, connection):
             sign_in = lambda host: lambda: "t"  # noqa: E731

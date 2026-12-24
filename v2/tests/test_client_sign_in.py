@@ -23,8 +23,9 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509 import load_pem_x509_certificate
 from responses import matchers
 
-from officesentry import permissions, sso, store
+from officesentry import alerts, permissions, sso, store
 from officesentry import roles as office_roles
+from officesentry.db import utcnow
 from tests.conftest import PASSWORD, PASSWORD_HASH, login, make_user
 from tests.test_staff_sign_in import sent_on
 
@@ -873,6 +874,56 @@ def test_confirming_only_returns_to_this_site(client, db, world):
     sent = sent_on(resp)
     resp, _ = come_back(client, sent, id_token(JACK, sent["nonce"], roles=["Admin"]), MSP)
     assert resp.status_code == 302 and resp.headers["Location"] == "/account"
+
+
+@responses.activate
+def test_what_was_typed_waits_while_someone_without_a_password_confirms(client, db, world, confirming):
+    admin = client.application.test_client()
+    assert sign_in(admin, JACK, roles=["Admin"]).status_code == 302
+    kept = {"enabled": "1", "format": "generic", "min_severity": "high"}
+    typed = kept | {"url": "https://hooks.example/a-secret-address", "secret": "x" * 20}
+
+    def hidden(resp):
+        found = re.findall(r'<input type="hidden" name="([^"]*)" value="([^"]*)">', resp.get_data(as_text=True))
+        return {k: v for k, v in found if k != "csrf_token"}
+
+    asked = admin.post("/admin/alerts", data=typed)
+    text = asked.get_data(as_text=True)
+    assert 'target="_blank"' in text and asked.headers["Cache-Control"] == "no-store"
+    assert hidden(asked) == {"confirm_microsoft": "1"} | kept
+    # What's secret isn't kept meanwhile: the page asks for it again.
+    assert typed["url"] not in text and typed["secret"] not in text
+    assert 'type="password" name="url"' in text and 'type="password" name="secret"' in text
+
+    # Continuing without having confirmed changes nothing and still loses nothing.
+    early = admin.post("/admin/alerts", data=typed | hidden(asked))
+    assert "hasn&#39;t confirmed it&#39;s you yet" in early.get_data(as_text=True) and hidden(early) == hidden(asked)
+    assert "Not confirmed yet" in page(admin, "/account/microsoft/confirmed")
+    assert not alerts.settings(db)["alerts.url_enc"]
+
+    sent = sent_on(admin.post("/account/microsoft/confirm?next=/account/microsoft/confirmed"))
+    resp, _ = come_back(admin, sent, id_token(JACK, sent["nonce"], roles=["Admin"]), MSP)
+    assert resp.headers["Location"] == "/account/microsoft/confirmed"
+    done = page(admin, "/account/microsoft/confirmed")
+    assert "press Continue" in done and "Make the change within" not in done
+    assert admin.post("/admin/alerts", data=typed | hidden(asked)).status_code == 302
+    assert alerts.settings(db)["alerts.min_severity"] == "high" and alerts.settings(db)["alerts.url_enc"]
+
+    login(client, "owner")  # with a password there's nothing to do on that page
+    assert client.get("/account/microsoft/confirmed").status_code == 404
+
+
+@responses.activate
+def test_someone_without_a_password_confirms_before_a_recovery_key_is_made(client, db, world, confirming):
+    admin = client.application.test_client()
+    assert sign_in(admin, JACK, roles=["Admin"]).status_code == 302
+    text = page(admin, "/admin/backups/cloud")
+    assert "Confirm it's you first" in text and "/account/microsoft/confirm?next=/admin/backups/cloud" in text
+    assert "data-recovery" not in text and 'name="secret"' not in text and "recovery.js" not in text
+    db.execute("UPDATE sessions SET confirmed_at = ?", (utcnow(),))
+    db.commit()
+    text = page(admin, "/admin/backups/cloud")
+    assert "data-recovery" in text and 'name="secret"' in text and "confirm_password" not in text
 
 
 # -- Users page ---------------------------------------------------------------------------------------------

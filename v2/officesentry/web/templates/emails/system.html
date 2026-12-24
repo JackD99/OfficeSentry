@@ -6,6 +6,6 @@
 <h1 style="margin:0 0 8px;font-size:20px;line-height:1.3;color:#1c1e20;">{{ title }}</h1>
 <p style="margin:0 0 12px;color:#34383b;">{% if action == 'resolved' %}{{ text }}{% else %}<strong>{{ text }}</strong>{% endif %}</p>
 {% if fix %}<p style="margin:0 0 16px;color:#34383b;">{{ fix }}</p>{% endif %}
-{{ button(href, 'Open System status') }}
+{{ button(href, opens) }}
 {% endblock %}
-{% block footer %}Office Sentry tells {{ msp_name }}'s team when it needs attention itself: once when a problem starts, daily while it lasts and once when it's fixed. Turn these off under Settings → Alerts.{% endblock %}
+{% block footer %}Office Sentry tells {{ msp_name }}'s team when it needs attention itself: {% if lasts %}once when a problem starts, daily while it lasts and once when it's fixed{% else %}about something like this once{% endif %}. Turn these off under Settings → Alerts.{% endblock %}

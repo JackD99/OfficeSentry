@@ -625,13 +625,15 @@ def all_rows(
     label: str = "All clients",
     opens: OpensOn | None = None,
     table: str | None = None,
+    each: Callable[[dict, TenantSnapshot, DataReport], None] | None = None,
 ) -> AllRows:
     """Build the report for each tenant (with the same builders as its own page) and stack the rows.
 
     ``href(tenant)``, when given, is the tenant's own report page: the Tenant cell links to its table.
     ``label`` names the tenants on downloads (a tenant group's name when the page shows one). ``opens`` is
     ``data_rollup``'s. With ``table`` (a table's slug), only that table's rows are kept: the others keep their
-    columns, and ``totals`` still counts their rows.
+    columns, and ``totals`` still counts their rows. ``each`` is called with every tenant's own report before its rows
+    are stacked, and then each stacked row's key is its tenant's id.
     """
     now = now or datetime.now(UTC)
     title, description, _collectors, _builder = data_reports.REPORTS[key]
@@ -651,7 +653,11 @@ def all_rows(
     without = []
     for t in tenants:
         snap = TenantSnapshot(conn, t)
-        report = data_reports.build(conn, t, key, now, snap=snap, opens=opens(t["id"]) if opens else None, links=False)
+        report = data_reports.build(
+            conn, t, key, now, snap=snap, opens=opens(t["id"]) if opens else None, links=False, only=table or ""
+        )
+        if each is not None:
+            each(t, snap, report)
         for source, finished in report.sources:
             latest[source] = max(filter(None, (latest.get(source), finished)), default=None)
         if report.unavailable:
@@ -669,12 +675,13 @@ def all_rows(
                     chart=s.chart,
                     optional=s.optional + s.optional_across,
                     private=s.private,
+                    about=s.about,
                 )
                 combined.sections = list(sections.values())
                 slugs = dict(zip(sections, views.table_slugs(combined), strict=True))
-            totals[s.title] += len(s.rows)
+            totals[s.title] += len(s.rows) + s.unmade
             if table is not None and slugs[s.title] != table:
-                if s.rows:
+                if s.rows or s.unmade:
                     out.columns += [name for name in s.columns if name not in out.columns]
                 continue
             data_reports.link(snap, [s])
@@ -683,6 +690,8 @@ def all_rows(
             for row, flag in zip(s.rows, flags, strict=False):
                 out.rows.append(_place(out, s.columns, row, cell))
                 out.flags.append(flag)
+                if each is not None:
+                    out.keys.append(t["id"])
     for s in sections.values():  # rows placed before a later tenant added a column
         for line in s.rows:
             line.extend([""] * (len(s.columns) - len(line)))

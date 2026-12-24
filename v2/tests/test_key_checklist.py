@@ -103,6 +103,7 @@ def test_everything_secret_has_a_step(db, vault, connection_id, tmp_path, monkey
         *(f"token {k}" for k in secret_tokens.KINDS),
     }
     covered = {c for s in key_checklist.steps(db, "", {}) for c in s.covers} | set(key_checklist.SHORT_LIVED)
+    covered |= set(key_checklist.OPENS_NOTHING)
     assert held - covered == set()
     assert covered - held == {"setting health.token_hash"}  # only its hash is kept
 

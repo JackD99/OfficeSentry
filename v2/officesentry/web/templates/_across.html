@@ -9,7 +9,7 @@
 {#- The picker's heading a report is under, for the line above its name. -#}
 {% macro report_area(key) -%}
 {% if key in ('review', 'evidence', 'checks', 'over-time', 'our-work') %}Summaries
-{%- else %}{% for area in report_catalogue() if area.key != 'summaries' %}{% for e in area.entries if e.kind == 'data' and e.key == key %}{{ area.title }}{% endfor %}{% endfor %}{% endif %}
+{%- else %}{% for area in report_catalogue() if area.key != 'summaries' %}{% for e in area.entries if e.kind == 'data' and e.key == main_report(key) %}{{ area.title }}{% endfor %}{% endfor %}{% endif %}
 {%- endmacro %}
 
 {#- The report's name is the page's heading, so it is still named with the picker closed or in a cropped picture.
@@ -35,7 +35,14 @@
 {% macro across_bar(key, main, mode='') -%}
 {% if picker %}
 <div class="across-bar">
-{{ across_picker(key, main, mode) }}
+{{ across_picker(main_report(key), main, mode) }}
+{#- A client's page shows these together. Side by side for every client, each has its own columns, so its own page. -#}
+{% set family = report_family(key) if mode else [] %}
+{% if family|length > 1 %}
+<nav class="subtabs across-parts" aria-label="Parts of this report">
+  {% for k, name in family %}<a href="{{ url_for('across.rows_index' if mode == 'rows' else 'across.rollup', key=k) }}"{% if k == key %} class="active" aria-current="page"{% endif %}>{{ name }}</a>{% endfor %}
+</nav>
+{% endif %}
 {% if mode %}
 <nav class="subtabs across-mode" aria-label="Layout">
   <a href="{{ url_for('across.rollup', key=key) }}"{% if mode == 'tenants' %} class="active" aria-current="page"{% endif %} title="Headline figures, one row per client">One row per client</a>

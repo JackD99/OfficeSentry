@@ -1,8 +1,9 @@
 /* Every portal page. No dependencies.
  * Wide tables: a box that scrolls sideways can be focused, so keyboard users can scroll it too (WCAG 2.1.1).
  * PDF links (any link to a .pdf): a PDF can take a few seconds to build, so the link shows
- *   "Preparing your PDF…" until the file arrives, then saves it. A page instead of a PDF (no WeasyPrint:
- *   the print-ready page) or any error falls back to opening the link normally. */
+ *   "Preparing your PDF…" until the file arrives, then saves it. When other long ones are ahead of it, it says so and
+ *   asks again. A page instead of a PDF (no WeasyPrint: the print-ready page) or any error falls back to opening the
+ *   link normally. */
 (function () {
   if (!window.fetch || !window.URL || !URL.createObjectURL) return;
   var status = null;
@@ -31,7 +32,15 @@
     a.setAttribute('aria-busy', 'true');
     a.classList.add('preparing');
     say('Preparing your PDF…');
-    fetch(url.href, { credentials: 'same-origin' })
+    function ask() {
+      return fetch(url.href, { credentials: 'same-origin' }).then(function (r) {
+        // Other long PDFs are being made (the portal's own page for it asks again the same way).
+        if (r.status !== 503 || !r.headers.get('Refresh')) return r;
+        say('Waiting for other long PDFs…');
+        return new Promise(function (again) { setTimeout(again, 15000); }).then(ask);
+      });
+    }
+    ask()
       .then(function (r) {
         if (!r.ok || r.redirected || (r.headers.get('Content-Type') || '').indexOf('application/pdf') !== 0) throw new Error('open');
         var name = filename(r, url.pathname);

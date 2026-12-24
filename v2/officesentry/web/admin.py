@@ -18,7 +18,6 @@ from flask import (
     request,
     url_for,
 )
-from markupsafe import Markup
 from werkzeug.security import generate_password_hash
 
 from .. import (
@@ -26,10 +25,11 @@ from .. import (
     cert_lifecycle,
     clouds,
     defender_app,
-    delivery,
     entra,
+    mail_access,
     permission_batch,
     permissions,
+    portal_alerts,
     roles,
     signin_checks,
     sso,
@@ -42,10 +42,11 @@ from ..auditlog import addon
 from ..certs import cert_der, generate_certificate
 from ..db import audit, transaction, utcnow
 from ..text import plural
-from . import sessions
-from .access import can_open, current, needs, out_of_reach, unseen_client_accounts, visible_tenants
+from . import sessions, still_emailed
+from .access import current, needs, out_of_reach, unseen_client_accounts, visible_tenants
 from .auth import password_problem
 from .confirm import confirm_first
+from .warn import warn_first
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -178,7 +179,7 @@ def _microsoft_problem(username: str, role: roles.Role) -> str | None:
 
 @bp.post("/users")
 @needs("users.manage")
-@confirm_first("make an account")
+@confirm_first("make an account", secrets={"password": "Their password, again"})
 def create_user():
     username = request.form.get("username", "").strip()
     password = request.form.get("password", "")
@@ -237,36 +238,23 @@ def _end_tokens(user, why: str) -> int:
     return 0 if user["id"] == g.user["id"] else tokens.revoke_all(g.db, user["id"], g.user["username"], why)
 
 
-def _still_emailed(user) -> list[dict]:
-    """The contacts with this account's address, on the clients the signed-in person sees: who it's a contact of, and
-    the page to remove it on."""
-    names = {t["id"]: t["name"] for t in _manageable_tenants()}
-    out = []
-    for c in delivery.contacts_of(g.db, user):
-        if c["tenant_id"] is None:
-            page = url_for("email.overview", _anchor="team") if can_open("email.overview") else ""
-            out.append({"email": c["email"], "whose": "your team", "page": page})
-        elif c["tenant_id"] in names:
-            to = {"tenant_id": c["tenant_id"]}
-            page = url_for("email.tenant_emails", **to) if can_open("email.tenant_emails", **to) else ""
-            out.append({"email": c["email"], "whose": names[c["tenant_id"]], "page": page})
-    return out
-
-
-def _warn_still_emailed(user) -> None:
-    """After an account loses something: its address goes on getting emails until the contact is removed."""
-    if found := _still_emailed(user):
-        links = [
-            Markup('<a href="{}">{}</a>').format(f["page"], f["whose"]) if f["page"] else f["whose"] for f in found
-        ]
-        links = Markup(" and ").join([*([Markup(", ").join(links[:-1])] if links[1:] else []), links[-1]])
-        emails = " and ".join(dict.fromkeys(f["email"] for f in found))
-        flash(
-            Markup(
-                "{} is still a contact of {}, so emails go on being sent there. Remove the contact to stop them."
-            ).format(emails, links),
-            "warning",
-        )
+def _take_off_emails(user) -> None:
+    """Remove the contacts with this account's address, as ticked while it's disabled or deleted: its own address, and
+    apart from that the one its alerts go to, which others may read."""
+    ticked = request.form.getlist("remove_contacts")
+    chosen = [c for c in still_emailed.contacts(user) if ("alerts" if c["alerts_only"] else "own") in ticked]
+    if not chosen:
+        return
+    told = {a.casefold() for a in portal_alerts.recipients(g.db)}
+    leaving = [c["email"] for c in chosen if c["tenant_id"] is None and c["email"].casefold() in told]
+    if leaving:
+        warn_first(f"removed the team contact {leaving[0]}, who gets these alerts", leaving=leaving)
+    for c in chosen:
+        g.db.execute("DELETE FROM contacts WHERE id = ?", (c["id"],))
+        audit(g.db, g.user["username"], "contact_removed", c["tenant_id"], c["email"])
+    addresses = " and ".join(dict.fromkeys(c["email"] for c in chosen))
+    whose = still_emailed.joined(list(dict.fromkeys(c["whose"] for c in chosen)))
+    flash(f"Took {addresses} off the emails of {whose}.", "success")
 
 
 def _tokens_ended(count: int) -> str:
@@ -275,7 +263,7 @@ def _tokens_ended(count: int) -> str:
 
 @bp.route("/users/<int:user_id>", methods=["GET", "POST"])
 @needs("users.manage")
-@confirm_first("change what someone can do")
+@confirm_first("change what someone can do", secrets={"password": "Their new password, again"})
 def edit_user(user_id: int):
     user = _user_or_404(user_id)
     tenants = _manageable_tenants()
@@ -353,6 +341,11 @@ def edit_user(user_id: int):
                 f" disabled={disabled} tenants={sorted(grants)}"
                 + (f" groups={sorted(group_grants)}" if group_grants else ""),
             )
+            if disabled != user["disabled"]:
+                mail_access.account_back(g.db, user)
+            if role.kind == permissions.CLIENT:
+                had = before if user["role"] == "client" else {r[0] for r in g.db.execute("SELECT id FROM tenants")}
+                mail_access.client_lost(g.db, user, had - grants)
             # Gone for good, so they don't work again if the account is enabled or made staff again later.
             ended = _end_tokens(user, "account disabled") if disabled else 0
             if role.kind == permissions.CLIENT:
@@ -372,7 +365,9 @@ def edit_user(user_id: int):
         flash("Saved." + _tokens_ended(ended), "success")
         lost_client = before - grants or groups_before - group_grants or (user["all_tenants"] and not all_tenants)
         if role_changed or lost_client or (disabled and not user["disabled"]):
-            _warn_still_emailed(user)
+            if disabled:
+                _take_off_emails(user)
+            still_emailed.warn(still_emailed.contacts(user))
         return redirect(url_for("admin.edit_user", user_id=user_id))
     granted = {r["tenant_id"] for r in g.db.execute("SELECT tenant_id FROM user_tenants WHERE user_id = ?", (user_id,))}
     all_roles = roles.all_roles(g.db)
@@ -380,7 +375,7 @@ def edit_user(user_id: int):
     return render_template(
         "user_edit.html",
         user=user,
-        still_emailed=_still_emailed(user),
+        still_emailed=still_emailed.contacts(user),
         role=current_role,
         access=roles.access_for(g.db, user),
         tenants=tenants,
@@ -533,10 +528,13 @@ def delete_user(user_id: int):
     if user["role"] == "admin" and not user["disabled"] and _last_admin(user_id):
         flash("This is the only Administrator. Make someone else an Administrator first.", "error")
         return redirect(url_for("admin.edit_user", user_id=user_id))
-    g.db.execute("DELETE FROM users WHERE id = ?", (user_id,))
-    audit(g.db, g.user["username"], "user_deleted", detail=user["username"])
+    with transaction(g.db):
+        g.db.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        mail_access.account_gone(g.db, user)
+        audit(g.db, g.user["username"], "user_deleted", detail=user["username"])
     flash(f"Deleted {user['username']}.", "success")
-    _warn_still_emailed(user)
+    _take_off_emails(user)
+    still_emailed.warn(still_emailed.contacts(user))
     return redirect(url_for("admin.users"))
 
 
@@ -799,6 +797,24 @@ def _consent_again(conn_id: int, old: str, new: str) -> int:
     return len(ids)
 
 
+APP_KINDS = {store.MAIN: "main app", store.AUDIT: "audit log add-on", store.DEFENDER: "Defender app"}
+
+
+def _used_for_another(connection, client_id: str) -> str:
+    """Why this client ID can't be saved here: it's another kind of app's. One app for two would ask each client for the
+    permissions of both, and each would take the other's certificate for somebody else's."""
+    other = g.db.execute(
+        "SELECT * FROM app_connections WHERE client_id = ? AND kind <> ? LIMIT 1", (client_id, connection["kind"])
+    ).fetchone()
+    if other is None:
+        return ""
+    mine, theirs = APP_KINDS[connection["kind"]], APP_KINDS[other["kind"]]
+    return (
+        f"That's the client ID of the {theirs}, “{other['name']}”. The {mine} has to be an app registration of its "
+        "own, with only its own permissions. Copy the client ID from that one."
+    )
+
+
 @bp.post("/connections/<int:conn_id>/client-id")
 @needs("settings.manage")
 @confirm_first("change which app Office Sentry signs in as")
@@ -813,6 +829,8 @@ def set_client_id(conn_id: int):
         flash("The client ID is the app registration's Application (client) ID, a GUID.", "error")
     elif home and not GUID_RE.match(home):
         flash("The tenant ID is the Directory (tenant) ID on the app's overview page, a GUID.", "error")
+    elif taken := _used_for_another(connection, client_id):
+        flash(taken, "error")
     else:
         old = connection["client_id"]
         kind = connection["kind"]

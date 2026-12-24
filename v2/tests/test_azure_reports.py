@@ -367,7 +367,8 @@ def test_licence_features_only_counts_reports_that_are_there(db, two_tenants, al
         az.stored(db, tenant_id, "tenant_profile", "subscribed_sku", [("s1", {"skuId": "s1", "servicePlans": []})])
         report = _report(db, tenant_id, "licence-features")
         tile = next(h for h in report.highlights if h.label == "Reports they allow")
-        there = set(registry.DECLARED) - registry.hidden(db, store.get_tenant(db, tenant_id))
+        there = {key for key, d in registry.DECLARED.items() if not d.part_of}  # one on another's page counts with it
+        there -= registry.hidden(db, store.get_tenant(db, tenant_id))
         assert str(tile.value).endswith(f" of {len(there)}") and ("azure-overview" in there) == (tenant_id == alpha)
 
 

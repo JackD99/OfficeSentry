@@ -18,6 +18,7 @@ or because the world outside moved on: ``carry`` changes the copy, before it goe
   may have it reading more than it was later left with (``_team_connections``).
 * Phone numbers are shown in full only if the copy and today both say so.
 * Registries are asked about domain names only if the copy and today both say so, and a client left out today stays out.
+* An address kept on emails that its account can't open stays on them only if the copy and today both say so.
 * What's kept is kept for the longer of the copy's time and today's (``keep_longer``): the activity log is today's, and
   a shorter time that came back would cut it, and the activity history no copy holds, the next night. Phone call
   totals per person are kept for the shorter, and what has run out goes from the copy at once.
@@ -26,6 +27,8 @@ or because the world outside moved on: ``carry`` changes the copy, before it goe
   and today both have.) What was found out about our own Microsoft app is kept from both, and explained only where both
   say so. A download limit is the lower of the two.
 * Nothing that was waiting to run, or to be sent, when the copy was made is done again.
+* What was on the lists of an email that goes only when there's something new is today's, for the emails both have
+  (``_last_looks``), so what was already sent isn't sent again as new. After a break-in it's the copy's.
 * The copy of the activity log in cloud storage stays on if the backup or today has it on. Which entries went is in the
   worker's record, and the log is today's, so it goes on from there.
 * No id is handed out twice: a new client must never be given what's left on disk of one the copy doesn't know.
@@ -49,6 +52,7 @@ from . import (
     cloud_log,
     domain_lookups,
     download_limits,
+    new_rows,
     own_app,
     phone_numbers,
     retention,
@@ -275,6 +279,8 @@ def _carry(conn, asked: Asked) -> Carried:
     else:  # today's may say where an intruder had them sent
         _documentation_looked_at(conn)
     _nothing_twice(conn)
+    if asked.why != BROKE_IN:  # what was on a list may have been changed to hide what an intruder added
+        _last_looks(conn)
     _no_id_twice(conn)
     return done
 
@@ -392,12 +398,37 @@ def _people(conn, asked: Asked, done: Carried) -> None:
             f"UPDATE main.users SET disabled = 1 WHERE EXISTS (SELECT 1 FROM today.users t WHERE {SAME_USER}"
             " AND t.disabled = 1)"
         )
+    _addresses(conn)
     done.asked_by = _whoever_asked(conn, asked.by)
     conn.execute(
         "UPDATE main.users SET session_version = 1 + MAX(session_version, COALESCE((SELECT t.session_version"
         f" FROM today.users t WHERE {SAME_USER}), 0))"
     )
     _signed_out(conn)
+
+
+def _addresses(conn) -> None:
+    """An address whose account was deleted since stays marked as such, and one kept on although its account can't open
+    the emails is kept on only if today says so too: the copy may have it from before somebody changed their mind."""
+    same = "t.id = main.contacts.id AND t.created_at = main.contacts.created_at"
+    conn.execute(
+        "UPDATE main.contacts SET account_gone_at = (SELECT t.account_gone_at FROM today.contacts t"
+        f" WHERE {same}) WHERE account_gone_at IS NULL AND EXISTS (SELECT 1 FROM today.contacts t WHERE {same})"
+    )
+    # Its contact may have been removed with the account, and the copy brings that back.
+    conn.execute(
+        "UPDATE main.contacts SET account_gone_at = ? WHERE account_gone_at IS NULL"
+        f" AND NOT EXISTS (SELECT 1 FROM today.contacts t WHERE {same})"
+        " AND EXISTS (SELECT 1 FROM today.audit_log a WHERE a.action = 'user_deleted'"
+        " AND a.detail = main.contacts.email COLLATE NOCASE AND a.ts >= main.contacts.created_at)",
+        (utcnow(),),
+    )
+    conn.execute(
+        "DELETE FROM main.contact_choices WHERE NOT EXISTS (SELECT 1 FROM today.contact_choices t WHERE"
+        " t.contact_id = main.contact_choices.contact_id AND t.reason = main.contact_choices.reason"
+        " AND t.schedule_id IS main.contact_choices.schedule_id AND t.alert_id IS main.contact_choices.alert_id"
+        " AND t.choice = main.contact_choices.choice)"
+    )
 
 
 def _signed_out(conn) -> None:
@@ -588,6 +619,7 @@ def _documentation(conn) -> None:
     _replace(conn, "documentation_companies", "1")
     _replace(conn, "documentation_clients", "tenant_id IN (SELECT id FROM main.tenants)")
     _replace(conn, "documentation_leftovers", "1")
+    _replace(conn, "documentation_emptied", "tenant_id IN (SELECT id FROM main.tenants)")
 
 
 def _documentation_looked_at(conn) -> None:
@@ -878,6 +910,27 @@ def _nothing_twice(conn) -> None:
                 "UPDATE main.email_schedules SET last_period = ?, last_sent_at = ?, last_status = ? WHERE id = ?",
                 (s["last_period"], s["last_sent_at"], s["last_status"], s["id"]),
             )
+
+
+def _last_looks(conn) -> None:
+    """Today's starting points (``new_rows``) for the lists both have the same, and none for one only the copy has: its
+    next check starts from what's there. They're no use without today's key, which made their codes."""
+    conn.execute("DELETE FROM main.view_checks")  # and view_check_rows with it
+    same = (
+        "SELECT t.id FROM today.view_checks t"
+        " JOIN today.email_schedule_views tv ON tv.id = t.view_id"
+        " JOIN today.email_schedules ts ON ts.id = tv.schedule_id"
+        " JOIN main.email_schedule_views mv ON mv.id = tv.id AND mv.schedule_id = tv.schedule_id"
+        " AND mv.report_key = tv.report_key AND mv.query = tv.query"
+        " JOIN main.email_schedules ms ON ms.id = ts.id AND ms.created_at = ts.created_at AND ms.only_new = 1"
+        " JOIN main.tenants mt ON mt.id = t.tenant_id"
+    )
+    for table, column in (("view_checks", "id"), ("view_check_rows", "check_id")):
+        columns = ", ".join(_columns(conn, table))
+        conn.execute(
+            f"INSERT INTO main.{table} ({columns}) SELECT {columns} FROM today.{table} WHERE {column} IN ({same})"
+        )
+    _take_settings(conn, (new_rows.KEY_SETTING,))
 
 
 @dataclass(frozen=True)

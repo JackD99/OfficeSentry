@@ -32,6 +32,7 @@ from . import rollups
 from .data_reports import Many, Opens, Section, everything, link_pages, page_index, people_index, user_path
 from .profile import page as profile
 from .profile.base import Attention
+from .profile.timeline import SOURCES
 
 # The person page's parts whose facts are the evidence for a check of this category (a part that only has a
 # table gives its first rows as one fact); every other part in SUMMARY_PARTS gives its one-line summary.
@@ -47,6 +48,7 @@ PART_OF_CATEGORY = {
     "Groups": ("groups",),
     "Accounts": ("activity",),
 }
+REPEATED = frozenset({*SOURCES, "shared-files", "risky-users"})
 SUMMARY_PARTS = ("mfa", "roles", "licences", "devices")  # one line each, in this order
 TABLE_ROWS = 4  # how many rows of a table-only part go in its fact
 EVIDENCE_LIMIT = 12
@@ -168,7 +170,8 @@ def steps(recommendation: str) -> list[str]:
 
 def _account_evidence(conn, tenant, user_id: str, category: str, now: datetime, opens: Opens) -> tuple[list, list, str]:
     """Facts about the account from its page, the other things flagged on it, and its display name."""
-    p = profile.build(conn, tenant, user_id, now, opens=opens)
+    # Only what the page repeats from a log or shared files: the reports it's joined with are built whole, for its page.
+    p = profile.build(conn, tenant, user_id, now, opens=lambda key: key in REPEATED and opens(key))
     if p is None:
         return [], [], ""
     wanted = {"Account type", "Sign-in", "Source", "Created", "Password last changed", "Password expires"}
@@ -329,7 +332,7 @@ def build(
     if f["reopened_at"]:
         sheet.history.append(("Came back", f"{day(f['reopened_at'])}, after being fixed once"))
     if f["resolved_at"]:
-        why = ", when an update to Office Sentry changed this check" if f["check_update"] == CLOSED else ""
+        why = ", when this check changed or was switched off" if f["check_update"] == CLOSED else ""
         sheet.history.append(("Resolved", day(f["resolved_at"]) + why))
     elif f["last_seen"]:
         late = not_rechecked(f["last_seen"], judged_at(conn, tenant["id"], now))

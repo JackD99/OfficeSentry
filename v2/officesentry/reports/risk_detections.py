@@ -96,6 +96,9 @@ def is_open(row: dict) -> bool:
     keywords="identity protection risk reason why leaked credentials password spray impossible travel unfamiliar "
     "anonymous ip tor malicious token theft p2 sign-in risk",
     compared=False,
+    part_of="risky-users",
+    heading="Risk detections",
+    tables=(BY_KIND, EVERY),
 )
 def risk_detections_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     if why := clouds.missing(clouds.of(snap.tenant), "risk_detections"):

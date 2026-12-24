@@ -12,7 +12,7 @@ import re
 
 import pytest
 
-from officesentry.reports import data_reports, export, rollups
+from officesentry.reports import data_reports, export, registry, rollups
 from officesentry.web import printing
 from tests import auditdata, azuredata, domaindata
 from tests.conftest import login, make_user
@@ -45,8 +45,9 @@ def _pdf_urls(alpha: int) -> list[str]:
 
 
 def test_every_detail_report_is_in_one_menu_group():
-    keys = [k for group in data_reports.grouped() for k, _, _ in group.reports]
-    assert sorted(keys) == sorted(data_reports.REPORTS)
+    for parts in (False, True):  # those shown on another's page are listed only where each is chosen by itself
+        keys = [k for group in data_reports.grouped(parts=parts) for k, _, _ in group.reports]
+        assert sorted(keys) == sorted(k for k, d in registry.DECLARED.items() if parts or not d.part_of)
     assert all(k in data_reports.REPORTS for _, _, group in data_reports.GROUPS for k in group), (
         "a key in GROUPS has no report: rename it there"
     )
@@ -66,12 +67,12 @@ def test_detail_page_shows_its_group_and_downloads(client, db, two_tenants):
     page = client.get(f"/tenants/{alpha}/data/inbox-rules").get_data(as_text=True)
     # The report picker lists every group, the open report marked; phones get it as a grouped select.
     picker = page.split('<nav class="report-menu"')[1].split("</nav>")[0]
-    assert ">Email</p>" in picker and "Mailbox size" in picker and "MFA coverage" in picker
+    assert ">Mailboxes</p>" in picker and "Mailbox size" in picker and "MFA coverage" in picker
     assert f'href="/tenants/{alpha}/data/inbox-rules" title="' in picker
     assert 'aria-current="page">Inbox rules<' in picker
     assert f'/tenants/{alpha}/data/inbox-rules.pdf"' in page
     assert f'/tenants/{alpha}/data/inbox-rules.xlsx"' in page
-    assert '<optgroup label="Identity and access">' in page
+    assert '<optgroup label="Sign-in and MFA">' in page
 
 
 def test_detail_reports_tab_opens_the_catalogue_or_the_picked_report(full_client_portal, client, db, two_tenants):

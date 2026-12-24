@@ -314,6 +314,7 @@ def _renewals(subs, by_sku, now, known):
         intro="Each subscription and the date it next renews, lapses or is deleted. Trials and "
         "subscriptions in their grace period, suspended or locked come first.",
         empty="No subscriptions." if known else "Renewal dates haven't been collected.",
+        about=("Licence", "Subscription ID"),
     )
     rows = []
     soon = trials = 0
@@ -379,6 +380,7 @@ def _people(users: list[dict], held: dict, names: dict, groups: dict, stopped: s
         "group. Filter by licence to see who has it.",
         empty="Nobody holds a licence.",
         needs=("users",),
+        about=("Account", "Licence"),
     )
     problems = Section(
         PROBLEMS,
@@ -387,6 +389,7 @@ def _people(users: list[dict], held: dict, names: dict, groups: dict, stopped: s
         "licences assigned both directly and by a group.",
         empty="No licence assignment problems.",
         needs=("users",),
+        about=("Account", "Licence", "Problem"),
     )
     by_group: dict[str, dict] = {}
     errors = 0

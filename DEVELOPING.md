@@ -93,7 +93,7 @@ Paths are in `v2/`, except the website.
 |---|---|
 | `officesentry/collectors/` | one module per data source (`@register`); they read Microsoft and store snapshots |
 | `officesentry/checks/` | the checks, one module per area; they read snapshots only, never Microsoft |
-| `officesentry/reports/` | report builders (`@report`), charts, PDF/XLSX/CSV export, cross-tenant rollups, and the pages for a person, mailbox, group or site |
+| `officesentry/reports/` | report builders (`@report`), charts, PDF/XLSX/CSV export, cross-tenant rollups, the pages for a person, mailbox, group, site or device, and what selecting a row opens (`rows.py`) |
 | `officesentry/web/` | the Flask app: routes, `templates/`, `static/` (`tokens.css` holds every colour and size); `access.py` is the single authorization gate |
 | `officesentry/api/` | the read-only API's tokens and its OpenAPI document; the routes are in `web/api.py` |
 | `officesentry/auditlog/` | the audit log add-on: each opted-in client's Microsoft 365 audit log, read through the Office 365 Management Activity feed |

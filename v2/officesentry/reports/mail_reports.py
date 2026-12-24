@@ -97,6 +97,7 @@ def inbox_rules(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
             "of a compromised mailbox: check each one with the mailbox owner."
         ),
         empty="No inbox rule looks suspicious.",
+        about=("Mailbox", "Rule"),
     )
     for r, k in sorted(flagged, key=lambda rk: rank.get(rk[1].severity, 3)):
         check.add(
@@ -115,6 +116,7 @@ def inbox_rules(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         ["Mailbox", "Rule", "Enabled", "Sends to", "Outside the organisation"],
         intro="Every rule that forwards or redirects mail, including to colleagues.",
         empty="No inbox rule forwards or redirects mail.",
+        about=("Mailbox", "Rule", "Sends to"),
     )
     for r, k in risks:
         if k.forwards_to:
@@ -124,7 +126,10 @@ def inbox_rules(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
             )
 
     every = Section(
-        "All inbox rules", ["Mailbox", "Rule", "Enabled", "Conditions", "Actions"], empty="No inbox rules found."
+        "All inbox rules",
+        ["Mailbox", "Rule", "Enabled", "Conditions", "Actions"],
+        empty="No inbox rules found.",
+        about=("Mailbox", "Rule"),
     )
     for r, k in risks:
         every.add(
@@ -309,6 +314,7 @@ def mailbox_permissions(snap: TenantSnapshot, now: datetime, report: DataReport)
         ["Mailbox", "Mailbox type", "Person", "Access", "Account"],
         intro="One row per permission, for filtering in Excel.",
         empty="No permissions.",
+        about=("Mailbox", "Person", "Access"),
     )
     for box, box_label, person, user, right in sorted(grants, key=lambda g: (g[1].lower(), g[2].lower())):
         status, flag = _account(user, person, domains)
@@ -450,7 +456,7 @@ def shared_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) ->
     ("mailbox_usage",),
     group="email",
     order=50,
-    keywords="exo exchange online quota storage full large",
+    keywords="exo exchange online quota storage full large big biggest",
 )
 def mailbox_size(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     sizes = snap.objects("mailbox_usage", "mailbox_size")
@@ -577,6 +583,7 @@ def legacy_auth(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
                 "Microsoft's high volume email, then turn these protocols off."
             ),
             empty="No legacy sign-ins in the last 30 days.",
+            about=("Account", "Client"),
         )
         for s in sorted(signins or [], key=lambda s: (-(s.get("succeeded") or 0), -(s.get("failed") or 0))):
             if s.get("succeeded"):

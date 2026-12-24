@@ -9,6 +9,272 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.14.0] - 2026-12-24
+
+**Some scheduled emails stop going to some people when you update**, because Office Sentry now checks who may still get each
+one. This release also makes reports easier to find, opens what you select, and tells you when something new turns up on a list.
+
+### Action required
+
+1. **Look at who is left out of emails, soon after updating.** Open *Email reports* or *Today*: they list who no longer gets
+   which email, and why. For each you can give them access, remove the address, or keep sending. An email that has already gone
+   isn't sent to them later.
+2. **Check your contacts for leavers by hand too.** An account you deleted before updating is only found when its username was
+   the email address. Somebody who signed in as `sam` still gets emails at `sam@example.com` until you remove the address.
+3. **If you send evidence packs**, look at them after updating. Antivirus and supported software are now answered from the data,
+   so an answer that showed *Your evidence* can show *Fail*. For clients to have the full pack, choose *Laptop protection* and
+   *Software weaknesses* for them in *Client portal*.
+
+### New Microsoft permissions
+
+None. No client has to approve anything again.
+
+### Database upgrade
+
+Yes, applied on start as usual, after a copy of the database is made. 2.13.0 refuses the upgraded database, so going back means
+restoring that copy. Migrations 90 and 91 add what the new emails and the emptied Hudu and IT Glue records need. Both are
+instant, and nothing you've collected changes. 89 isn't used.
+
+### Added
+
+**Emails**
+
+- **Saved views by email only when there's something new.** Filter a list, such as guests or files shared outside, save the
+  view, and choose *Only when there's something new* when you schedule it. You hear when a row is added, with its name in the
+  email and the whole list attached, new rows first. It can check every weekday.
+  - The first email only says how many rows there are now. After that a quiet list sends nothing, and *Email reports* shows when
+    it was last checked.
+  - When Microsoft doesn't answer, nothing is called new and nothing is lost. Your team is told once if a list can't be checked
+    for over 3 days.
+  - It works for one client, or for every client or one group in one email to your team.
+  - It isn't offered for tables of settings, totals or events, views of the first few rows, or lists of over 10,000 rows for one
+    client. A list of findings goes to a client's contacts or to your team, not both. Your team's isn't kept in *Report
+    history*, which the client can open.
+
+**Pages**
+
+- A page for each device, opened from its name anywhere in Office Sentry: who uses it, whether it's compliant and encrypted,
+  whether its recovery key and local admin password are saved, its updates, antivirus and known weaknesses, its open findings
+  and what changed. It downloads as PDF and XLSX.
+- Selecting a row of a report opens what the row is about. A person, device, mailbox, group or site opens its page. Anything
+  else, such as a dangerous link somebody clicked, opens its own details, with what it means, related rows and a button to the
+  person or device it names.
+- An account's page has what the newer reports say about that person: why they're one of the people to look at first, what a new
+  starter still needs, a route to admin rights, the protection and known weaknesses on their computers, and what a report-only
+  policy would do to them. Each part is only there for people who can open its report.
+- A new starter's page has a one-page PDF of what's left to set up.
+
+**Finding a report**
+
+- **Search for a report with a whole question.** "who hasn't used their licence" finds *Licence waste*, and "which computers
+  need replacing" finds *Laptop replacement plan*. When no report has every word you typed, the Reports page and a client's
+  Reports tab show the closest ones and say so.
+- The Reports page has *By question* beside *All reports*: what you want to know, such as *Has a leaver lost all access?*, with
+  the reports that answer it, best first.
+- Two questions on the Reports page: *Who has admin rights?* and *Is it Microsoft, or is it us?*
+
+**Checks and deadlines**
+
+- **Six new checks**, from data Office Sentry already collects. What they find is on Today, Findings, the monthly review, alerts
+  and tickets, like any other finding:
+  - Antivirus is on, up to date and scanning on Windows computers.
+  - No software has a known attack and an update waiting.
+  - No software is past its support date.
+  - No data loss policy is left in test mode.
+  - Every Azure server is backed up.
+  - No Azure server has remote control or a database open to the internet.
+- **Microsoft's dates are in *Coming up***, such as the end of sending email with only a password, for the clients each one
+  affects. Before, only the end of text and voice codes was.
+
+**Setup, backups and recovery**
+
+- A new client's checklist goes on past Microsoft's approval, with what's left in your own tools: its ticket company, its Hudu
+  or IT Glue record, agreed seats and domain lookups. Only the tools you use are listed, and each can be marked as not needed
+  for a client.
+- *Client settings* can show only the clients with something left to set up.
+- Offboarding lists what to stop in your own tools.
+- **Back up now asks where to** once cloud storage is connected: the server and the cloud, the server only, or just sending the
+  newest backup that isn't in the cloud yet. A backup made for the server only stays there until somebody sends it, and the list
+  of copies says so. Scheduled backups always go to the cloud. Without cloud storage it's still one plain button.
+- **Test the newest cloud copy** whenever you like, with a button on Settings > Backups. It's the same test that runs every
+  week.
+- **A key code for each recovery key**, in the note you save and on Settings > Backups, so you can see that your note is for the
+  key in use. Notes saved before 2.14 don't have it: check those with *Check I still have it*.
+- While the first cloud copy waits its day, the Backups page shows the command that sends it now, with a copy button.
+- After a break-in, an account's *Still in place* list (*Settings › Something's wrong*) includes the clients whose company it
+  changed in Autotask, ConnectWise PSA or HaloPSA, since that decides where their tickets go.
+
+### Changed
+
+**Who gets an email**
+
+- **Some scheduled emails stop going to some people when you update.** Each time an email goes, Office Sentry now checks who may
+  still get it. An address is left out when its account is disabled or deleted, or can't open everything the email sends. An
+  email across all your clients needs an account that can see all of them, so somebody with 40 of your 200 clients who gets the
+  weekly digest no longer will. This covers client reports, report plans, the digest, *Coming up*, *Today's ledger*, saved
+  views, new findings and changes.
+  - After updating, open *Email reports* or *Today*: they list who is left out of which emails, and why. For each you can give
+    them access, remove the address, or keep sending. *Keep sending* needs *Settings* and your password, and goes in the
+    activity log.
+  - **Look at that list soon after updating.** An email that has already gone isn't sent later to somebody you give access or
+    keep on. They get the next one.
+  - **Check your contacts for leavers by hand too.** An account you deleted before updating is only found when its username was
+    the email address. A leaver who signed in as `sam` still gets emails at `sam@example.com` until you remove the address.
+  - An address with no account, such as a shared mailbox, still gets everything. So do your clients' own contacts, unless their
+    account was disabled or deleted, or had that client and lost it. A client's person whose portal account you deleted earlier
+    is on the list too, and *Keep sending* puts that right.
+  - An address somebody set for their own alerts never decides this. Only a username or Microsoft sign-in name does.
+  - The delivery history says who was left out each time. If nobody is left, the email shows as failed.
+- **Deleting a client group pauses the emails that cover it**, until you choose who they cover. Before, they went on to cover
+  every client.
+- Disabling or deleting an account offers to remove its address from the contacts.
+
+**Reports**
+
+- **Reports are in 14 short groups with plain names**, such as *Sign-in and MFA*, *Admin rights*, *Mailboxes* and *Licences and
+  usage*, instead of five long ones. They're the same on the Reports page, a client's Reports tab, the *Change report* menu,
+  *What changed*, the email and report plan forms and the client portal's settings.
+- **The Reports page is a compact list** that fits about one screen, instead of a block for each report. Point at a report, or
+  move to it with the keyboard, to see what it shows. On a phone each group opens and closes.
+- Favourites, recently viewed reports, custom reports and saved views take a line each at the top of the Reports page.
+- A report the client's licences don't cover keeps its place in the list, with a small lock. Its description says which licence
+  it needs.
+- Who can open which report hasn't changed. Roles still go by the same five areas, and each one now says which reports it
+  covers. Report addresses, favourites, saved views, client portal choices and the API are as they were.
+- **Five reports are now on the page of the report they belong to**, so there are fewer to choose between. *Conditional Access
+  session controls* and *Conditional Access change history* are on *Conditional Access coverage*, *Risk detections* is on *Risky
+  users*, *Mailbox size trend* is on *Mailbox size*, and *Message centre revision history* is on *Service health*. Every table
+  and figure is still there, further down the page, and the page's download buttons have them too.
+- Old links, bookmarks, saved views, favourites, team defaults, scheduled emails, report plans, custom reports and API names
+  keep working. An email, and a file link you kept, gives the same tables it did. A client who could see only one of two joined
+  reports still sees only that one.
+- Comparing clients keeps a view for each part, with buttons to switch between them.
+- **The questions on the Reports page list their reports best first**, in one list. *Has a leaver lost all access?* starts with
+  *Leavers, fully closed*, and *Was this account compromised?* with *People to look at first*. Every report now answers at least
+  one question.
+- The activity log names the parts that were in a downloaded file.
+- In the API, a report's answer is the same as before, and lists its parts under `parts`. Add `parts=all` to have them in the
+  same answer. The five old names still answer on their own and stay in the lists of reports, where `part_of` names the report
+  each is part of. 3.0 doesn't promise the old names. See `docs/api.md`.
+
+**Evidence packs**
+
+- **Evidence packs answer from the data on antivirus, supported software and updates**, instead of leaving a blank to fill in.
+  This is in Cyber Essentials, the insurance and supplier packs, UK GDPR, ISO 27001, SOC 2, HIPAA and the Essential Eight.
+  - Microsoft Defender Antivirus off or out of date on a Windows computer in Intune is a gap, with how many computers and what
+    to do.
+  - So is an application past its support date, by name.
+  - Updates waiting for a critical or high-risk weakness are listed beside the question about 14 days. Office Sentry still can't
+    see when an update was installed, so it doesn't answer that one for you.
+  - When all is well on the devices it can see, the text says so with the numbers, and leaves phones, Macs, servers and licences
+    for you to complete. It's only a Yes when there is nothing else to ask about.
+- **Look at your packs after updating**: a certification that showed *Your evidence* for antivirus or supported software can now
+  show *Fail*. An answer you wrote yourself stays, and says so if the data disagrees. Packs already sent and auditor links don't
+  change.
+- **For clients to have the full pack, choose *Laptop protection* and *Software weaknesses* for them** in Client portal. Both
+  are off on the list a new install starts with. Clients set to **All** reports already have them.
+  - Without them, the client's own copy of a pack, and one you email them, leaves those answers out. It says so whether or not
+    there's a problem, and never says that everything passes.
+  - An auditor link always has the full pack. The Share page tells you when the client's own copy leaves something out.
+  - While it does, the client's people don't see files made for an auditor in Report history, including those from before 2.14.
+    Nothing is deleted, and your team still sees them.
+
+**Selecting things**
+
+- On the page of a person, device, mailbox, group or site, each key figure and each line under *Needs attention* goes to the
+  part of the page it's about, and each open finding opens that finding.
+- Rows only light up under the pointer when selecting them opens something.
+- Searching for a device opens its own page.
+- Selecting a figure above *People*, *Mailboxes*, *Groups and teams* or *Sites* shows only the ones it counts. Selecting it
+  again shows them all.
+- On a client's *What changed*, a change opens its row in the report it came from, as it was at the start of the period if it
+  has gone since. Each finding opens that finding, and each key figure its report.
+- What pulls a client's grade down opens the finding behind it.
+- A computer on *Seats to bill* opens its page.
+- *Operating systems* on the Devices report opens the devices each line counts.
+- The figures at the top of a client's grade, *Email reports*, a client's emails, *Our work* and *Over time* go to the part of
+  the page they sum up.
+
+**Checks and collections**
+
+- **Updating doesn't send alerts or make tickets for problems a client already had.** The first look at each client is quiet.
+  The software and Azure checks also start quietly at a client you add, or approve access for, later. Anything new after that
+  alerts as usual.
+- The new checks don't count towards a client's grade. A check that has nothing recent to go on says it isn't checked, never
+  that all is well.
+- A client's own people only see one of the new checks if you've chosen the report behind it for them. The monthly review and
+  the alert email tell your team what was left out.
+- The check list in the docs names more of the data each check reads.
+- **Some collections will show *Partial* where they used to show *Succeeded*.** Nothing new is wrong. When Microsoft didn't
+  answer for a few groups, teams, sites or apps, the collection used to say it had succeeded although they were missing. It now
+  says *Partial*, with how many are missing, so the status is more accurate. You needn't do anything: the next collection asks
+  for them again.
+- Alerts about Office Sentry itself, such as a failed backup, and reminders about certificates that expire no longer go to team
+  contacts whose account is disabled or deleted. The delivery history says who was left out, and System status says so when
+  nobody is left to get them.
+- *Software weaknesses* says how many different weaknesses have a known attack, next to the count for every device: "107 of
+  them, 4 different ones".
+- When Microsoft Defender is off on most of a client's computers, they stay one finding until it's off on fewer than a tenth of
+  them. Before, falling just under half gave every one of them a finding, and an alert, of its own.
+- **Copilot's *Unused licences* counts the people in the list below it.** Licences nobody has been given are named beside it
+  instead of being added in. *Unused cost / month* still covers both, and now opens the *Copilot licences* table, which has a
+  new column that adds up to it. When Microsoft's Copilot report couldn't be read, *Unused licences* says *Not known* instead of
+  0.
+- **Office Sentry says where Defender for Endpoint's permissions belong.** If they're on the main app, the client's Settings tab
+  says that the main app never uses them, that they belong only on the separate Defender app, whether that app is set up, and
+  what to do first.
+- **One app registration can't be saved as both the main app and the Defender app, or the audit log add-on's.** Each needs its
+  own.
+
+**Speed, memory and backups**
+
+- **Licence changes for every client opens about five times faster.** At 250 clients it took nearly a minute and a half.
+- **Admin activity for every client opens faster on Changes to review**, as it now reads only the changes that can need a look.
+- **The portal gives memory back** after long pages, PDFs and spreadsheets, and the worker does after large jobs. Until now they
+  kept what they had needed at their busiest until they restarted.
+- **Long PDFs are made one after another**, which is quicker than several at once and leaves room for everyone else's pages. If
+  yours has to wait, it says so and starts by itself.
+- Backups to Azure Blob Storage have been tried on a real account: connecting, locking, sending a copy and opening it again.
+  Restoring a whole server from there hasn't been yet.
+
+### Fixed
+
+- **A night when Microsoft doesn't answer for some of the data no longer looks like news.** Findings about what wasn't answered
+  for used to close as fixed, and come back the next night as new, with alerts, tickets and emails. They now stay open. If
+  Microsoft doesn't answer for more than 3 days, what was read is used as it is.
+  - *What changed* compares the last data that was read in full, and says so. Before, it could list access, members or apps as
+    removed one night and added the next.
+  - Shared files and SharePoint storage keep what was last read of a site, library or OneDrive that didn't answer.
+- Emails that go only when there's something new no longer list clients without the licence as ones that couldn't be checked.
+  The first email says how many there are.
+- Devices on a person's page looked as if they could be opened, but couldn't.
+- Selecting a dangerous link in *What email protection stopped* opened the person instead of the details of the click.
+- A device's page and a person's page name only the software that makes a computer urgent. "3 known weaknesses with a published
+  attack. Update…" also listed software that has none.
+- On the Reports page, a screen reader read the wrong description for one of the questions.
+- **Confirming with Microsoft no longer empties the form.** If you sign in only with Microsoft, Microsoft now opens in a new tab
+  and your change waits in the first one. Only passwords and keys are typed again.
+- Connecting cloud storage and making a new recovery key ask you to confirm before they show the form, so you never save a
+  recovery key and then get a different one. If a new recovery key can't be saved because something else on the form was
+  missing, the same key is kept.
+- Two custom reports with the same name now say when each was made, and a new one that isn't given a name gets a number.
+- The Reports page and a client's Reports tab give the same number of reports.
+- The email and report plan forms count only the reports they offer.
+- What changed no longer lists Secure Score controls as removed and added because Microsoft's names for them weren't read on one
+  of the two days. Points that really moved are still listed.
+- What changed no longer lists everybody from outside as added in a group with over 5,000 members the first time that group is
+  read after the update to 2.13.
+- Taking a client away from somebody through a client group, or by removing the group, now says when their address is still a
+  contact of that client, with a link to remove it.
+- A client that's matched back to an earlier company in Hudu or IT Glue gets its own emptied record back instead of a second
+  one. A record that somebody changed, archived or moved is left alone, and so is one that was another client's.
+- On a phone, a link to a row further down a long table opens the table and goes to that row.
+
+### Security
+
+- Names in alert, change, ledger and *Coming up* emails can no longer turn into links in a mail program. Somebody outside could
+  choose a name such as a web address.
+
 ## [2.13.0] - 2026-12-24
 
 Five new reports, a page that counts the seats you bill, tickets in ConnectWise PSA and HaloPSA, and a record of each client in
@@ -3327,6 +3593,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
+[2.14.0]: https://github.com/JackD99/OfficeSentry/compare/v2.13.0...v2.14.0
 [2.13.0]: https://github.com/JackD99/OfficeSentry/compare/v2.12.0...v2.13.0
 [2.12.0]: https://github.com/JackD99/OfficeSentry/compare/v2.11.0...v2.12.0
 [2.11.0]: https://github.com/JackD99/OfficeSentry/compare/v2.10.0...v2.11.0

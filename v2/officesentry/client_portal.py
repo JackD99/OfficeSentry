@@ -155,8 +155,16 @@ SUGGESTED = Choice(frozenset({"review", "grade", "findings", "replies", "history
 OPT_IN = frozenset({"compare"})
 # Reports that "every report" leaves out: a list of ways in isn't for a client's people unless somebody ticked it.
 BY_NAME = frozenset({"routes-to-admin"})
-# The checks that point to one of them, by key: a client's people see those with the report, or not at all.
-CHECKS_BY_NAME = {"admin_routes": "routes-to-admin"}
+# The checks that say what one report says, by key: a client's people see those with the report, or not at all.
+CHECKS_BY_NAME = {
+    "admin_routes": "routes-to-admin",
+    "antivirus_on": "laptop-protection",
+    "software_attacks": "software-weaknesses",
+    "software_supported": "software-weaknesses",
+    "dlp_test_mode": "data-protection",
+    "azure_server_backup": "azure-backup",
+    "azure_open_to_internet": "azure-security",
+}
 # What migration 0059 stored on installs that already had client accounts.
 EVERYTHING = Choice(frozenset(PAGE_KEYS) - OPT_IN)
 # What a stored choice that can't be read counts as: the home page alone. Moving on to the next level down could show
@@ -412,6 +420,7 @@ PAGE_ENDPOINTS: dict[str, str] = {
     "people.person_pdf": "users",
     "people.person_xlsx": "users",
     "people.leaver_pdf": "users",
+    "people.starter_pdf": "users",
     "mailboxes.mailboxes": "users",
     "mailboxes.mailbox": "users",
     "mailboxes.mailbox_pdf": "users",
@@ -433,6 +442,8 @@ PAGE_ENDPOINTS: dict[str, str] = {
 REPORT_ENDPOINTS = frozenset(
     {"reports.data_report", "reports.data_report_pdf", "reports.data_report_xlsx", "across.data_report_csv"}
 )
+# A device's page is read out of the device reports, so it goes with the one that lists every device.
+DEVICE_ENDPOINTS = frozenset({"device_pages.device", "device_pages.device_pdf", "device_pages.device_xlsx"})
 SCHEME_ENDPOINTS = frozenset(
     {
         "evidence.scheme_page",
@@ -456,6 +467,8 @@ def item_for(endpoint: str | None, values: dict | None) -> tuple[str, str] | Non
         return ("page", PAGE_ENDPOINTS[endpoint])
     if endpoint in REPORT_ENDPOINTS:
         return ("report", str(values.get("key", "")))
+    if endpoint in DEVICE_ENDPOINTS:
+        return ("report", "devices")
     if endpoint in SCHEME_ENDPOINTS:
         return ("scheme", str(values.get("scheme", "")))
     if endpoint == "reports.data_index":

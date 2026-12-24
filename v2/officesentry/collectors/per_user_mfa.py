@@ -60,6 +60,7 @@ class PerUserMfa(Collector):
                 return
             except GraphError as exc:
                 ctx.log(f"Could not read per-user MFA for {u.get('userPrincipalName')}: {exc.message}", "warning")
+                ctx.missed("account", exc)
                 continue
             rows.append((u["_id"], {"userPrincipalName": u.get("userPrincipalName"), "state": state or "disabled"}))
         ctx.objects("per_user_mfa", rows)

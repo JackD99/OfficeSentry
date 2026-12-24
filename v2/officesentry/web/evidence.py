@@ -12,7 +12,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from flask import Blueprint, Response, abort, g, render_template, request
 
-from .. import share_links
+from .. import client_portal, share_links
 from ..db import audit
 from ..reports import (
     branding,
@@ -33,7 +33,7 @@ from ..reports import (
     tables,
 )
 from ..reports.docx_writer import MIMETYPE as DOCX
-from .access import can, can_open, needs, tenant_or_404
+from .access import can, can_open, is_staff, needs, tenant_or_404
 from .printing import MIMETYPES, pdf_response
 
 bp = Blueprint("evidence", __name__)
@@ -61,9 +61,16 @@ def since_day(raw: str | None, now: datetime | None = None) -> datetime | None:
     return datetime(day.year, day.month, day.day, 23, 59, 59, tzinfo=UTC)
 
 
+def held_back(tenant) -> frozenset[str]:
+    """The checks a pack leaves out for whoever is reading: for a client's own people, those whose report nobody
+    picked for them."""
+    return frozenset() if is_staff() else client_portal.checks_held_back(g.db, tenant["id"])
+
+
 def _result(tenant, key: str) -> schemes.SchemeResult:
     scheme_or_404(key)
-    return schemes.assess(g.db, tenant, key, since=since_day(request.args.get("since")))
+    since = since_day(request.args.get("since"))
+    return schemes.assess(g.db, tenant, key, since=since, held_back=held_back(tenant))
 
 
 @dataclass

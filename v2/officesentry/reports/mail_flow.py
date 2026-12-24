@@ -72,6 +72,7 @@ def mail_flow_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> No
         ["Domain", "Received", "Sent", "Between colleagues", *(w for _, w in OUTCOMES), "Failed share"],
         empty="No mail was counted for this tenant's domains yet.",
         drifts=("Received", "Sent", "Between colleagues", *(w for _, w in OUTCOMES), "Failed share"),
+        about=(),
     )
     daily = Section(
         DAILY,

@@ -28,7 +28,7 @@ from officesentry.checks import RULES
 from officesentry.collectors import REGISTRY, core
 from officesentry.entra import DEFENDER_PERMISSIONS, PERMISSIONS
 from officesentry.reports.data_reports import REPORTS
-from officesentry.reports.registry import DECLARED
+from officesentry.reports.registry import DECLARED, family, parts_of, with_parts
 
 PACKAGE = "officesentry"
 SNAPSHOT_READS = {"objects", "has"}
@@ -84,14 +84,23 @@ def _walk(fn: Callable, seen: set) -> list[tuple[Callable, ast.AST]]:
     return found
 
 
+def _named_collector(node: ast.expr, namespace: dict) -> str | None:
+    """The collector a constant stands for, as in ``snap.objects(laptops.COLLECTOR, ...)``."""
+    value = _resolve(node, namespace)
+    return value if isinstance(value, str) and value in REGISTRY else None
+
+
 def collectors_read(fn: Callable) -> list[str]:
     """Collector keys whose snapshots ``fn`` (or anything it calls) reads."""
     keys = set()
-    for _, tree in _walk(fn, set()):
+    for read, tree in _walk(fn, set()):
         for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            # A named collector is only handed on to be read; one written out may be anything, so its call has to be.
+            keys.update(filter(None, (_named_collector(arg, read.__globals__) for arg in node.args)))
             if (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
+                isinstance(node.func, ast.Attribute)
                 and node.func.attr in SNAPSHOT_READS
                 and node.args
                 and isinstance(node.args[0], ast.Constant)
@@ -137,15 +146,27 @@ def _cell(text: object) -> str:
     return " ".join(str(text).split()).replace("|", "\\|")
 
 
+def _sources(fn: Callable) -> str:
+    """What a check reads. An add-on's collector is named in words: it's documented with the add-on."""
+    keys = collectors_read(fn)
+    addons = [f"{REGISTRY[k].title} (when it's switched on)" for k in keys if REGISTRY[k].addon]
+    return ", ".join([*(f"`{k}`" for k in keys if not REGISTRY[k].addon), *addons]) or "none"
+
+
 def _codes(items) -> str:
     return ", ".join(f"`{i}`" for i in items) or "none"
 
 
 def main_reports() -> dict:
     """The detail reports built from the main app's data (an add-on's report is documented with the add-on,
-    even one that puts names to accounts with the main app's list of people)."""
+    even one that puts names to accounts with the main app's list of people). One shown on another's page is named
+    with it."""
     sources = set(core())
-    return {k: v for k, v in REPORTS.items() if sources & set(v[2]) and DECLARED[k].shown is None}
+    return {
+        k: (title, with_parts(description, parts_of(k)), {s for f in family(k) for s in REPORTS[f][2]}, builder)
+        for k, (title, description, reads, builder) in REPORTS.items()
+        if sources & set(reads) and DECLARED[k].shown is None and not DECLARED[k].part_of
+    }
 
 
 def permission_users() -> dict[str, list[str]]:
@@ -189,7 +210,7 @@ def render() -> str:
         for r in sorted(categories[category], key=lambda r: r.key):
             notes = "; ".join(licence_notes(r.check))
             out.append(
-                f"| **{_cell(r.title)}**<br>`{r.key}` | {_codes(collectors_read(r.check))} "
+                f"| **{_cell(r.title)}**<br>`{r.key}` | {_sources(r.check)} "
                 f"| {_cell(notes)} | {_cell(r.recommendation)} |"
             )
         out.append("")

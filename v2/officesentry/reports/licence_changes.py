@@ -116,33 +116,38 @@ def _text(*values) -> str:
     return next((v for v in values if isinstance(v, str) and v), "")
 
 
-def _holdings(users: list[dict]) -> dict[str, Held]:
-    out = {}
-    for u in users:
-        uid = u.get("_id")
-        if not isinstance(uid, str):
-            continue
-        ids = u.get("skuIds") if isinstance(u.get("skuIds"), list) else []
-        out[uid] = Held(
-            _text(u.get("userPrincipalName"), u.get("displayName")) or uid,
-            u.get("accountEnabled") is not False,
-            frozenset(s for s in ids if isinstance(s, str)),
-            assignments(u),
-        )
-    return out
+def _holding(uid: str, u: dict) -> Held:
+    ids = u.get("skuIds") if isinstance(u.get("skuIds"), list) else []
+    return Held(
+        _text(u.get("userPrincipalName"), u.get("displayName")) or uid,
+        u.get("accountEnabled") is not False,
+        frozenset(s for s in ids if isinstance(s, str)),
+        assignments(u),
+    )
 
 
 def _held_at(snap: TenantSnapshot, run_id: int) -> dict[str, Held]:
     """Who held what in one Users run, read once for all the snapshots that share ``snap.memo``. Most accounts
-    hold what they did in the run before, so those share one ``Held``: 40 runs of 6,000 accounts add up."""
+    hold what they did in the run before, so those share one ``Held``: 40 runs of 6,000 accounts add up. The daily
+    history says which accounts changed, so the others aren't read again."""
+    from .. import state_history
+
     runs, last = snap.memo.setdefault("licence_changes.runs", {}), snap.memo.setdefault("licence_changes.last", {})
+
+    def shared(uid: str, u: dict) -> Held:
+        held = _holding(uid, u)
+        if last.get(uid) != held:
+            last[uid] = held
+        return last[uid]
+
     if run_id not in runs:
-        held = _holdings(_objects(snap, "users", "user", run_id))
-        for uid, h in held.items():
-            if last.get(uid) == h:
-                held[uid] = last[uid]
-            else:
-                last[uid] = h
+        held = None
+        if run_id != snap.runs["users"]["id"]:
+            known = snap.memo.setdefault("licence_changes.known", {})
+            held = state_history.made_of(snap.conn, run_id, "user", shared, known)
+        if held is None:  # the snapshot's own run, or one the history hasn't recorded yet
+            users = _objects(snap, "users", "user", run_id)
+            held = {u["_id"]: shared(u["_id"], u) for u in users if isinstance(u.get("_id"), str)}
         runs[run_id] = held
     return runs[run_id]
 
@@ -159,7 +164,7 @@ def _moves(history: list[tuple[datetime, dict[str, Held]]], groups: dict[str, st
     """Every paid licence assigned or removed between consecutive collections, oldest first."""
     out = []
     for (t0, old), (t1, new) in zip(history, history[1:], strict=False):
-        for uid in sorted(old.keys() | new.keys()):
+        for uid in sorted(uid for uid in old.keys() | new.keys() if old.get(uid) is not new.get(uid)):
             a, b = old.get(uid), new.get(uid)
             before, after = (a.skus if a else frozenset()), (b.skus if b else frozenset())
             if before == after:

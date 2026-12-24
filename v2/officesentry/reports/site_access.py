@@ -314,6 +314,7 @@ def site_access(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         empty="Nothing to show.",
         group="Site",
         filter_columns=("How",),
+        about=("Site", "Who"),
     )
     for r in sorted(rows, key=lambda r: (r.get("name") or "").lower()):
         for cells, flag in _access_rows(r, groups):

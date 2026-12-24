@@ -103,6 +103,7 @@ class _Builder:
             group=CHECK,
             filter_columns=(CHECK,),
             review=title == OPEN,
+            about=("Account or item", CHECK),  # and the finding's own id (``new_lists``)
         )
         for row in _by_check(rows):
             check = self.title(row["rule_key"])

@@ -163,11 +163,13 @@
    * type for a report ("ca sessions") before its description. One or two letters inside a word only count in a
    * title, or "ca" would find every report about locations. The jump box ranks the same way (web/jump.py). */
   var FIELDS = [1, 0.75, 0.25];
-  var LINKING = ['a', 'an', 'and', 'at', 'for', 'in', 'of', 'on', 'the', 'to'];
-  /* The words typed, without those that only join the others ("malware on laptops"). The last stays: it may be the
-   * start of a longer one. */
+  var LINKING = ("a an and any are at been being can do does find for has hasn't have haven't how in is isn't many " +
+    "much need needs no not of on our show still that the their there they this to what what's when where " +
+    "which who who's whose with without").split(' ');  // web/jump.py has the same
+  /* The words typed, without those that only join the others ("malware on laptops") or ask the question ("who
+   * hasn't"). The last stays: it may be the start of a longer one. */
   function typedWords(text) {
-    return text.trim().toLowerCase().split(/\s+/).filter(function (word, i, all) {
+    return text.trim().toLowerCase().replace(/\u2019/g, "'").replace(/\?+$/, '').split(/\s+/).filter(function (word, i, all) {
       return word && (i === all.length - 1 || LINKING.indexOf(word) === -1);
     });
   }
@@ -175,7 +177,7 @@
     var fields = name.split(' | ').map(function (text) { return ' ' + text.replace(/[^a-z0-9]+/g, ' ') + ' ' + text + ' '; });
     var total = 0;
     var all = words.every(function (word, n) {
-      var best = 0, one = word.length > 2 && word.slice(-1) === 's' ? word.slice(0, -1) : '';  // "pcs" finds "pc"
+      var best = 0, one = word.length > 2 && word.slice(-1) === 's' ? word.slice(0, /(x|ch|sh|ss)es$/.test(word) ? -2 : -1) : '';  // "pcs" finds "pc"
       fields.forEach(function (text, i) {
         var score = text.indexOf(' ' + word + ' ') !== -1 ? 3 : text.indexOf(' ' + word) !== -1 || one && text.indexOf(' ' + one + ' ') !== -1 ? 2
           : text.indexOf(word) !== -1 && (word.length > 2 || !i) ? 1 : 0;
@@ -186,6 +188,17 @@
       return best > 0;
     });
     return all ? total : 0;
+  }
+  /* A question no report answers to the word still shows the nearest: what matches the most of its words, half of
+   * them at least. */
+  function nearest(items, words) {
+    var most = Math.max(1, Math.ceil(words.length / 2));
+    var found = items.map(function (item) {
+      var scores = words.map(function (word) { return relevance(item.getAttribute('data-name'), [word]); }).filter(Boolean);
+      return { item: item, n: scores.length, score: scores.reduce(function (a, b) { return a + b; }, 0) };
+    });
+    found.forEach(function (f) { most = Math.max(most, f.n); });
+    return found.filter(function (f) { return f.n >= most; });
   }
   /* Put items in order of their score, each parent's among themselves; equal scores keep the page's own order. */
   function arrange(items, score) {
@@ -206,23 +219,27 @@
     root.querySelectorAll('input[data-report-search]').forEach(function (input) {
       var list = document.getElementById(input.getAttribute('data-report-search'));
       if (!list) return;
-      var none = list.parentNode.querySelector('.no-match');
+      var none = list.parentNode.querySelector('.no-match'), near = list.parentNode.querySelector('[data-near]');
       var best = null;  // what Enter opens
       function run() {
         var words = typedWords(input.value), shown = 0;
+        list.classList.toggle('searching', words.length > 0);  // a row each, with what it shows (shared.css)
         var groups = Array.prototype.slice.call(list.querySelectorAll('.report-group')), all = [];
+        var items = Array.prototype.slice.call(list.querySelectorAll('.report-group [data-name]'));
+        items.forEach(function (item) { item.officeSentryScore = words.length ? relevance(item.getAttribute('data-name'), words) : 0; });
+        var close = near && words.length > 1 && !items.some(score) ? nearest(items, words) : [];
+        close.forEach(function (f) { f.item.officeSentryScore = f.score; });
+        if (near) near.hidden = !close.length;
         groups.forEach(function (group) {
           var searchOnly = group.hasAttribute('data-search-only'), visible = 0;
-          var count = group.querySelector('h2 > .n');  // a section's count: how many of it match
+          var count = group.querySelector('h2 .n');  // a section's count: how many of it match
           group.officeSentryScore = 0;
           group.querySelectorAll('[data-name]').forEach(function (item) {
-            var score = words.length ? relevance(item.getAttribute('data-name'), words) : 0;
-            item.officeSentryScore = score;
-            item.hidden = words.length ? !score : searchOnly;
+            item.hidden = words.length ? !score(item) : searchOnly;
             all.push(item);
             if (item.hidden) return;
             visible++;
-            group.officeSentryScore = Math.max(group.officeSentryScore, score);
+            group.officeSentryScore = Math.max(group.officeSentryScore, score(item));
           });
           group.hidden = !visible;
           shown += visible;
@@ -233,6 +250,12 @@
         function score(el) { return el.officeSentryScore; }
         arrange(all, score);
         arrange(groups, score);
+        // The person's own reports lead, unless the whole list has a better match than they do.
+        var blocks = Array.prototype.slice.call(list.querySelectorAll('.report-own, .report-all'));
+        blocks.forEach(function (block) {
+          block.officeSentryScore = Math.max.apply(null, [0].concat(Array.prototype.map.call(block.querySelectorAll('.report-group'), score)));
+        });
+        arrange(blocks, score);
         best = null;
         if (words.length) list.querySelectorAll('[data-name]').forEach(function (item) {
           if (!item.hidden && (!best || score(item) > score(best))) best = item;
@@ -247,6 +270,22 @@
         if (a) { e.preventDefault(); a.click(); }
       });
       if (input.value) run();
+    });
+  }
+  /* The line under a list of report names: what the one under the pointer, or the keyboard, shows. */
+  function about(root) {
+    root.querySelectorAll('[data-about]').forEach(function (line) {
+      var list = document.getElementById(line.getAttribute('data-about'));
+      if (!list) return;
+      function tell(e) {
+        var item = e.target.closest('li[data-name]'), text = item && item.querySelector('.desc');
+        if (!text) return;
+        var name = document.createElement('strong');
+        name.textContent = item.querySelector('.title').textContent;
+        line.replaceChildren(name, ' ' + text.textContent.trim());
+      }
+      list.addEventListener('mouseover', tell);
+      list.addEventListener('focusin', tell);
     });
   }
   function autosubmit(root) {
@@ -294,7 +333,7 @@
   // differently, so a table that fitted then may not now: measure again once the fonts are in.
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { wide(document); });
 
-  function init(root) { sortable(root); rowSearch(root); reportSearch(root); autosubmit(root); foldOnPhones(root); wide(root); }
+  function init(root) { sortable(root); rowSearch(root); reportSearch(root); about(root); autosubmit(root); foldOnPhones(root); wide(root); }
   init(document);
 
   /* Row groups fold to their heading. Delegated, so groups loaded in place by a view work too. */
@@ -590,8 +629,13 @@
     copy.querySelectorAll('.sr-only, .n, [aria-hidden]').forEach(function (el) { el.remove(); });
     return copy.textContent.replace(/\s+/g, ' ').trim();
   }
-  function page(href) { return href.split('#')[0]; }
-  var latest = 0, request = null, showing = page(window.location.href), hash = window.location.hash;
+  /* A page's address without its #place or the row whose details are open over it (rows.js). */
+  function page(href) {
+    var url = new URL(href, window.location.href);
+    url.searchParams.delete('row');
+    return url.origin + url.pathname + url.search;
+  }
+  var latest = 0, request = null, showing = page(window.location.href);
   /* push: add the page to the history; keep: stay where the person was; from: the table card that asked, and
    * its words (what), and done: what the change did, for a screen reader. Only the newest request counts: an older one is dropped,
    * answered or not. */
@@ -620,10 +664,10 @@
         document.title = doc.title;
         if (push) history.pushState({ view: true }, '', href);
         showing = page(href);
-        hash = window.location.hash;
         init(main);
         capRows(main);
         if (window.officeSentryHead) window.officeSentryHead();
+        if (window.officeSentryRowLinks) window.officeSentryRowLinks();
         if (window.officeSentryCharts) window.officeSentryCharts(main);
         if (window.officeSentryCompare) window.officeSentryCompare();
         if (before) restore(before);
@@ -659,9 +703,7 @@
     });
   });
   window.addEventListener('popstate', function (e) {
-    var jumped = page(window.location.href) === showing && window.location.hash !== hash;
-    hash = window.location.hash;
-    if (jumped) return;  // a link to a #place on this page changes nothing in it
+    if (page(window.location.href) === showing) return;  // a #place on this page, or a row's details (rows.js), changes nothing in it
     var was = e.state || {};
     popped = was.used || used;
     returning = !!was.used;
@@ -671,10 +713,15 @@
       if (loaded && was.used) window.scrollTo(0, was.scroll);
     });
   });
-  /* A table folded to its heading opens when a link goes to it. */
+  /* A table folded to its heading opens when a link goes to it, and so does a long one's row past "Show all". */
   function unfold(el) {
     var fold = el && el.closest('details.folded');
     if (fold) fold.open = true;
+    var row = el && el.closest('tr.over-cap'), table = row && row.closest('table');
+    if (!table || !table.cap) return;
+    table.cap.shown = Infinity;
+    showCap(table);
+    el.scrollIntoView();
   }
   main.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[href^="#"]');

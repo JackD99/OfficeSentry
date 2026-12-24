@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, csrf %}
-{% from "_email.html" import people, schedule_item, deliveries_table, contact_checks, next_tile with context %}
+{% from "_email.html" import people, schedule_item, left_out_card, deliveries_table, contact_checks, next_tile with context %}
 {% from "_coverage.html" import coverage_card with context %}
 {% block title %}Email reports · Office Sentry{% endblock %}
 {% block content %}
@@ -18,12 +18,12 @@
 {% if schedules or digests or coming_up or view_emails or ledgers or tenant_alerts or deliveries or sent or failed %}
 <div class="tiles">
   {{ next_tile(upcoming, (tenants[upcoming.tenant_id].name if upcoming.tenant_id else upcoming.titles[0]) if upcoming else '') }}
-  <div class="tile"><div class="label">Scheduled emails</div><div class="value">{{ (schedules + digests + coming_up + view_emails + ledgers)|selectattr('enabled')|list|length }}</div>
-    <div class="foot">{{ schedules|map(attribute='tenant_id')|unique|list|length }} of {{ tenants|length }} clients covered</div></div>
-  <div class="tile"><div class="label">Sent in the last 30 days</div><div class="value">{{ sent }}</div>
-    <div class="foot">{{ tenant_alerts }} client alert{{ 's' if tenant_alerts != 1 }} on</div></div>
-  <div class="tile"><div class="label">Failed in the last 30 days</div><div class="value {{ 'bad-text' if failed }}">{{ failed }}</div>
-    <div class="foot">{% if failing %}<span class="bad-text">{{ failing|length }} schedule{{ 's' if failing|length != 1 }} need{{ 's' if failing|length == 1 }} a look</span>{% elif failed %}alerts and other emails: see Delivery history{% else %}Everything arrived{% endif %}</div></div>
+  <a href="#scheduled" class="tile link"><div class="label"><span>Scheduled emails</span>{{ icon('arrow', 'go') }}</div><div class="value">{{ (schedules + digests + coming_up + view_emails + ledgers)|selectattr('enabled')|list|length }}</div>
+    <div class="foot">{{ schedules|map(attribute='tenant_id')|unique|list|length }} of {{ tenants|length }} clients covered</div></a>
+  <a href="#history" class="tile link"><div class="label"><span>Sent in the last 30 days</span>{{ icon('arrow', 'go') }}</div><div class="value">{{ sent }}</div>
+    <div class="foot">{{ tenant_alerts }} client alert{{ 's' if tenant_alerts != 1 }} on</div></a>
+  <a href="#history" class="tile link"><div class="label"><span>Failed in the last 30 days</span>{{ icon('arrow', 'go') }}</div><div class="value {{ 'bad-text' if failed }}">{{ failed }}</div>
+    <div class="foot">{% if failing %}<span class="bad-text">{{ failing|length }} schedule{{ 's' if failing|length != 1 }} need{{ 's' if failing|length == 1 }} a look</span>{% elif failed %}alerts and other emails: see Delivery history{% else %}Everything arrived{% endif %}</div></a>
 </div>
 {% endif %}
 
@@ -34,11 +34,13 @@
 </div>
 {% endfor %}
 
+{% if left_out %}{{ left_out_card(left_out, keeps) }}{% endif %}
+
 <div class="grid-main">
 <div>
   {{ coverage_card(coverage, admin) }}
 
-  <section class="card flush">
+  <section class="card flush" id="scheduled">
     <div class="card-head toolbar"><h2>Client report emails</h2><span class="meta">Add one from a client's Emails tab</span></div>
     {% if schedules %}
     <ul class="list sched-list">{% for s in schedules %}{{ schedule_item(s, True, tenants[s.tenant_id].name) }}{% endfor %}</ul>
@@ -49,7 +51,7 @@
     {% endif %}
   </section>
 
-  <section class="card flush">
+  <section class="card flush" id="history">
     <div class="card-head toolbar"><h2>Delivery history</h2>{% if deliveries %}<span class="meta">Last {{ deliveries|length }}</span>{% endif %}</div>
     {% if deliveries %}{{ deliveries_table(deliveries, True, 'overview', stale) }}
     {% else %}<div class="empty compact"><p>Nothing has been sent yet.</p></div>{% endif %}
@@ -75,7 +77,7 @@
     <ul class="list sched-list compact-sched">{% for s in coming_up %}{{ schedule_item(s) }}{% endfor %}</ul>
     <a class="btn sm" href="{{ url_for('email.new_upcoming') }}">{{ icon('plus') }} Another one</a>
     {% else %}
-    <p class="muted small">A weekly email for your team of what falls due in the next 90 days: renewals and trials, expiring app secrets and certificates, mailboxes filling up, DMARC still at p=none and accepted risks to review. <a href="{{ url_for('upcoming.index') }}">See it now</a>.</p>
+    <p class="muted small">A weekly email for your team of what falls due in the next 90 days: renewals and trials, expiring app secrets and certificates, what Microsoft is switching off, mailboxes filling up, DMARC still at p=none and accepted risks to review. <a href="{{ url_for('upcoming.index') }}">See it now</a>.</p>
     <a class="btn sm" href="{{ url_for('email.new_upcoming') }}">{{ icon('plus') }} Set up the weekly email</a>
     {% endif %}
   </section>

@@ -25,14 +25,17 @@ from ..reports import (
     export,
     findings_report,
     library,
+    registry,
     schemes,
     tables,
     views,
 )
 from ..reports.monthly_review import SUMMARY_STEM, build, leave_out
+from ..reports.rows import ByKey
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from . import as_of, saved_views
+from . import as_of, row_details, saved_views
+from . import evidence as evidence_pages
 from . import finding as finding_pages
 from .access import (
     by_report,
@@ -108,12 +111,13 @@ def custom_reports(tenant_id: int | None = None) -> list[dict]:
     if tenant_id is None:
         first = next((t for t in visible_tenants(g.db, g.user) if can("reports.security", t["id"])), None)
         tenant_id = first["id"] if first else None
-    used = designs.usage(g.db)
+    used, apart = designs.usage(g.db), designs.apart(rows)
     return [
         {
             "id": r["id"],
             "key": designs.key_of(r["id"]),
             "name": r["name"],
+            "apart": apart.get(r["id"], ""),  # beside the name, when another one has the same
             "description": r["description"] or "",
             "href": url_for("designs.tenant_design", tenant_id=tenant_id, design_id=r["id"]) if tenant_id else "",
             "edit": url_for("designs.edit", design_id=r["id"], tenant=tenant_id)
@@ -142,7 +146,7 @@ def my_views(tenant_id: int | None = None) -> list[dict]:
         if key not in titles or key in hidden:
             continue
         if tenant_id is not None:
-            page = page_url(key, tenant_id)
+            page = page_url(registry.listed_as(key, hidden), tenant_id)
         elif delivery.can_schedule_view(key, across=True):
             page = url_for("across.rows_index", key=key)
         else:
@@ -155,12 +159,20 @@ def my_views(tenant_id: int | None = None) -> list[dict]:
                 "key": key,
                 "name": v["name"],
                 "report": titles[key],
-                "href": saved_views.href(page, v),
+                "href": saved_views.href(page, v)
+                + (saved_views.spot(key, v["query"]) if tenant_id is not None else ""),
                 "words": views.in_words(views.View.parse(v["query"])),
                 "search": library.search_text(v["name"], titles[key], "saved view"),
             }
         )
     return out
+
+
+def family(key: str) -> list[tuple[str, str]]:
+    """The report whose page shows ``key`` and the parts of it that the person may open, with what each is called."""
+    hide = hidden_reports()
+    keys = [k for k in registry.family(key) if k not in hide and can(report_capability(k))]
+    return [(k, registry.DECLARED[k].heading or registry.DECLARED[k].title) for k in keys]
 
 
 def _library_href(entry: library.Entry, tenant_id: int | None) -> str:
@@ -191,6 +203,7 @@ def overview():
     if tenant is None and not compares:
         tenant = tenants[0] if tenants else None  # clients always look at one of their tenants
     use = next((u for u in library.jobs() if u.key == request.args.get("use")), None)
+    by_question = use is None and request.args.get("by") == "question"
     hidden = hidden_reports(tenant["id"] if tenant else None)
     areas = library.catalogue(hidden)
     for area in areas:
@@ -198,9 +211,11 @@ def overview():
     # What each question and the page count is what this person can open, so the figures match the list.
     opens = [e for area in areas for e in area.entries]
     uses = [(u, sum(u.key in e.uses for e in opens)) for u in library.jobs()]
+    if use:  # one list in the job's own order, which says where to start
+        found = {e.key: e for e in opens if use.key in e.uses}
+        in_order = [found[key] for key in use.reports if key in found]
+        areas = [library.Area("job", "Reports" if use.key == library.NEW else "Start with the first", in_order)]
     for area in areas:
-        if use:
-            area.entries = [e for e in area.entries if use.key in e.uses]
         for e in area.entries:
             e.href = _library_href(e, tenant["id"] if tenant else None) if tenants else ""
             e.across = _library_href(e, None) if compares and tenant else ""
@@ -213,7 +228,10 @@ def overview():
         staff=staff,
         compares=compares,
         use=use,
-        uses=[(u, n) for u, n in uses if is_staff() or u.key != library.NEW],
+        questions=[(u, n) for u, n in uses if n and u.key != library.NEW],
+        new=next(((u, n) for u, n in uses if n and u.key == library.NEW and is_staff()), None),
+        by_question=by_question,
+        hrefs={e.key: e.href for e in opens},
         total=len(opens),
         settings=settings,
         custom=custom_reports(tenant["id"] if tenant else None) if tenants and not use else [],
@@ -291,7 +309,7 @@ def evidence_pack(tenant_id: int):
         return redirect(
             url_for("evidence.scheme_page", tenant_id=t["id"], scheme=_scheme_for(request.args["set"]), show=_show())
         )
-    results = schemes.assess_all(g.db, t)
+    results = schemes.assess_all(g.db, t, held_back=evidence_pages.held_back(t))
     if not is_staff():  # a client account sees the schemes its client's portal shows
         results = [r for r in results if portal_of(t["id"]).shows_scheme(r.scheme.key)]
     by_key = {r.scheme.key: r for r in results}
@@ -405,16 +423,10 @@ def _worst(tenant) -> list[tuple]:
 
 
 def report_count(tenant_id: int) -> int:
-    """How many reports the person opens on this client, as the Reports tab lists them: the summaries and
-    detail reports, and the MSP's custom reports."""
+    """How many reports the person opens on this client: the number the Reports page gives for the client too, so
+    not the MSP's custom reports."""
     areas = library.catalogue(hidden_reports(tenant_id))
-    listed = sum(
-        1
-        for a in areas
-        for e in a.entries
-        if e.kind in ("data", "review", "evidence") and can(entry_capability(e), tenant_id)
-    )
-    return listed + len(custom_reports(tenant_id))
+    return sum(can(entry_capability(e), tenant_id) for a in areas for e in a.entries)
 
 
 @bp.get("/tenants/<int:tenant_id>/data/<key>")
@@ -424,16 +436,24 @@ def data_report(tenant_id: int, key: str):
     if not exists(key, t["id"]):
         abort(404)
     require(*by_report(key), tenant_id=t["id"])
+    main = registry.listed_as(key, hidden_reports(t["id"]))
+    if main != key:  # it's shown on that report's page now, and an old link or saved view keeps its filters there
+        # A link with filters has its table after the #, which a browser keeps unless this names a place.
+        spot = None if defaults.names_a_view(request.args) else f"part-{key}"
+        query = f"?{request.query_string.decode()}" if request.args else ""
+        page = url_for("reports.data_report", tenant_id=t["id"], key=main) + query
+        return redirect(f"{page}#{spot}" if spot else page)
     groups = report_groups(t["id"])
     active = next(gr for gr in groups if any(k == key for k, _, _ in gr.reports))
     day = as_of.day(g.db, t["id"], request.args.get("on"))
-    report = data_reports.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
-    chosen = defaults.chosen(g.db, key, request.args)
+    report = data_reports.build_joined(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
+    parts = [part.key for part in report.joined]
+    chosen = defaults.chosen(g.db, key, request.args, parts)
     view = chosen.view
     carried = _carried(t, key, report, view)
     if carried and carried.kept and not defaults.names_a_view(request.args):
         return redirect(f"{request.path}?{urlencode([*_day_pairs(day), *carried.kept.params(), ('was', carried.was)])}")
-    saved = saved_views.mine(g.db, g.user["id"], key)
+    saved = saved_views.mine(g.db, g.user["id"], key, parts)
     on_view = saved_views.opened(saved, view, request.args)
     # A past day stays in every link the tables make (filters, sorting, the rows behind a figure).
     base = request.path + (f"?on={day.on.isoformat()}" if day.on else "")
@@ -441,13 +461,18 @@ def data_report(tenant_id: int, key: str):
     # every row; downloads name the view shown, or that it's every row.
     off = f"{defaults.OFF}=off" if chosen.default else ""
     path = saved_views.within(base + (("&" if "?" in base else "?") + off if off else ""), on_view)
+    shown = views.table_views(report, view, path)
+    row = row_details.opened(report, shown, view, path, day.label if day.on else "")
+    if alone := row_details.fragment(row):
+        return alone
     return render_template(
         "data_report.html",
+        **row,
         tenant=t,
         report=report,
         groups=groups,
         group=active,
-        tables=views.table_views(report, view, path),
+        tables=shown,
         view_query=view.query(),
         download_query=view.query() or off,
         team_default=chosen,
@@ -506,7 +531,22 @@ def _price_note(t, key: str) -> str:
 def _viewed(report):
     """The report with the view the page shows applied (the link's own, else the team default), for a download
     that matches the page."""
-    return views.apply(report, defaults.chosen(g.db, report.key, request.args).view)
+    return views.apply(report, defaults.chosen(g.db, report.key, request.args, [p.key for p in report.joined]).view)
+
+
+PARTS = "parts"  # ?parts=all: with the reports shown on this one's page, as the page's own download buttons ask
+
+
+def _to_download(t, key: str, day, ext: str) -> data_reports.DataReport:
+    """The report as a file has it. An address that doesn't ask for its parts gives the file it always gave, and the
+    activity log names those that are in it."""
+    build = data_reports.build_joined if request.args.get(PARTS) == "all" else data_reports.build
+    report = build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
+    inside = ", ".join(p.key for p in report.joined)
+    audit(
+        g.db, g.user["username"], "report_downloaded", t["id"], f"{key}.{ext}" + (f" with {inside}" if inside else "")
+    )
+    return _viewed(report)
 
 
 @bp.get("/tenants/<int:tenant_id>/data/<key>.pdf")
@@ -516,13 +556,12 @@ def data_report_pdf(tenant_id: int, key: str):
     if not exists(key, t["id"]):
         abort(404)
     require(*by_report(key), tenant_id=t["id"])
-    audit(g.db, g.user["username"], "report_downloaded", t["id"], f"{key}.pdf")
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     name = tables.filename(key, t["name"], on=day.on)
     return pdf_response(
         "reports/detail.html",
         name,
-        report=_viewed(data_reports.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))),
+        report=_to_download(t, key, day, "pdf"),
         day=day,
     )
 
@@ -534,12 +573,11 @@ def data_report_xlsx(tenant_id: int, key: str):
     if not exists(key, t["id"]):
         abort(404)
     require(*by_report(key), tenant_id=t["id"])
-    audit(g.db, g.user["username"], "report_downloaded", t["id"], f"{key}.xlsx")
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     name = tables.filename(key, t["name"], on=day.on)
     return file_response(
         data_reports.to_xlsx(
-            _viewed(data_reports.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))),
+            _to_download(t, key, day, "xlsx"),
             brand=branding.load(g.db),
         ),
         name,
@@ -740,6 +778,14 @@ def _findings_page(t, resolved: bool, open_finding=None):
     extra = {"first_review_day": finding_pages.first_review_day()}
     if open_finding is not None:
         extra.update(finding_pages.sheet_for(t, open_finding))
+    shown = views.table_views(report, view, path)
+    # A row is a finding, so it opens the finding, on every screen; the person or thing it's about is a link in it.
+    query = "&".join(q for q in ("mine=1" if handed else "", view.query()) if q)
+    for tv in shown:
+        tv.opener = ByKey(
+            tv,
+            lambda key: url_for("reports.finding", tenant_id=t["id"], finding_id=key) + (f"?{query}" if query else ""),
+        )
     return render_template(
         "findings.html",
         tenant=t,
@@ -747,8 +793,8 @@ def _findings_page(t, resolved: bool, open_finding=None):
         resolved=resolved,
         handed=handed,
         view_query=view.query(),
-        page_query="&".join(q for q in ("mine=1" if handed else "", view.query()) if q),
-        tables=views.table_views(report, view, path),
+        page_query=query,
+        tables=shown,
         saved=saved,
         on_view=on_view,
         lapsed=lapsed,

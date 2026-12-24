@@ -387,6 +387,10 @@ depend on your MSP. Ask them where their server is and who can access it.
 - **Email delivery.** If your MSP schedules monthly reports by email, the
   report is sent as PDF and spreadsheet attachments, through your MSP's own
   mail server or Microsoft 365 mailbox, to the addresses they enter.
+- **Emails sent only when a list has something new.** To tell what's new, Office Sentry keeps a code for each row the list
+  had at its last check, made with a secret key of its own. It isn't the name, but someone who had both the database and
+  its keys could test whether a name they already know was on the list. The codes go when the email, the client or the
+  saved view does. The email itself names what's new, to people who already get the whole list.
 
 ### How long it is kept
 

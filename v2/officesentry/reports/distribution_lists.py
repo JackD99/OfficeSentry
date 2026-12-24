@@ -131,7 +131,12 @@ def lists_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         empty="Every list has members and an owner who can still sign in, and none looks unused.",
         needs=("users",),
     )
-    members = Section(MEMBERS, ["List", "Member", "Address", "Member type"], empty="No members were read.")
+    members = Section(
+        MEMBERS,
+        ["List", "Member", "Address", "Member type"],
+        empty="No members were read.",
+        about=("List", "Member", "Address"),
+    )
     empty = ownerless = unused = open_outside = 0
     unused_why: set[str] = set()  # the reasons unused lists carry, which their figure's link filters on
     needs: list[tuple[int, list, str]] = []

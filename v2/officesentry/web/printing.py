@@ -15,9 +15,10 @@ list. The XLSX and CSV downloads always have every row.
 from __future__ import annotations
 
 import dataclasses
+from contextlib import nullcontext
 from pathlib import Path
 
-from flask import Response, render_template, url_for
+from flask import Response, g, render_template, request, url_for
 
 from ..reports import export
 from ..reports.data_reports import DataReport
@@ -26,6 +27,7 @@ from ..reports.rollups import Rollup
 from ..reports.views import shares
 
 PDF_MAX_ROWS = 500  # per table
+PDF_WAIT = 10  # seconds a long one waits for another before the browser is asked to try again
 ALL_IN_XLSX = "The spreadsheet (XLSX) has them all."
 
 STATIC_DIR = Path(__file__).parent / "static"
@@ -43,6 +45,12 @@ def file_response(body: bytes, filename: str, ext: str) -> Response:
     return Response(
         body, mimetype=MIMETYPES[ext], headers={"Content-Disposition": f'attachment; filename="{filename}.{ext}"'}
     )
+
+
+def _who() -> int | None:
+    """Whose long PDF it is, for one at a time each. The demo's visitors share an account, so there it's nobody's."""
+    user = g.get("user")
+    return None if user is None or g.get("public_demo") else user["id"]
 
 
 def pdf_response(template: str, filename: str, **context) -> Response:
@@ -65,8 +73,12 @@ def pdf_response(template: str, filename: str, **context) -> Response:
             css_href=(STATIC_DIR / "report.css").as_uri(),
             **context,
         )
+        # The browser asks again by itself, which it can't do for a form: sharing a pack with an auditor makes its PDF.
+        asks_again = request.method in ("GET", "HEAD")
+        with export.waiting_at_most(PDF_WAIT, _who()) if asks_again else nullcontext():
+            body = export.to_pdf(html, STATIC_DIR.as_uri() + "/")
         return Response(
-            export.to_pdf(html, STATIC_DIR.as_uri() + "/"),
+            body,
             mimetype="application/pdf",
             headers={"Content-Disposition": f'attachment; filename="{filename}.pdf"'},
         )

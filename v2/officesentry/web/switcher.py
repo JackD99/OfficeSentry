@@ -28,6 +28,8 @@ LISTS = {
     "email.issued_report": "email.report_history",
     "tenant_admin.offboard": "tenant_admin.manage",
 }
+# A device is listed by a report, so the switcher opens that.
+LISTED_IN = {"device_pages.device": "devices"}
 # URL arguments that mean the same for every client: a report, a scheme, a report design.
 SHARED = frozenset({"key", "scheme", "design_id"})
 FALLBACK = "tenants.tenant"
@@ -45,6 +47,8 @@ def _target(endpoint: str, args: dict) -> tuple[str, dict]:
     """The page to open on another client, and the URL arguments it keeps."""
     endpoint = LISTS.get(endpoint, endpoint)
     kept = {k: v for k, v in args.items() if k in SHARED}
+    if endpoint in LISTED_IN:
+        endpoint, kept = "reports.data_report", {"key": LISTED_IN[endpoint]}
     for rule in current_app.url_map.iter_rules(endpoint):
         if "GET" in rule.methods and rule.arguments == {"tenant_id", *kept}:
             return endpoint, kept

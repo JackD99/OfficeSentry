@@ -4,14 +4,74 @@
 {% from "_report_table.html" import report_table with context %}
 {% from "_views.html" import saved_views, view_line with context %}
 {% from "_favourite.html" import star with context %}
+{% from "_row.html" import row_sheet %}
 {#- What the rows a figure opens are, when it isn't a count of them (data_reports.Rows.by). -#}
 {% macro listed_by(item, href) %}{% if href and item.rows and item.rows.by %}<span class="by">Listed by {{ item.rows.by }}</span>{% endif %}{% endmacro %}
+{#- The macros draw the report itself, and again each report shown on its page (DataReport.joined). -#}
+{% macro headline(report, links) %}
+{% if report.tiles or report.highlights %}
+<div class="tiles">
+  {% for t in report.tiles %}{% set href = links.tiles[loop.index0] %}
+  <{{ 'a' if href else 'div' }} class="tile{% if t.tone %} tone-{{ t.tone }}{% endif %}{{ ' link' if href }}"{% if href %} href="{{ href }}" data-view title="Show the rows behind this figure"{% endif %}>
+    <div class="label">{{ t.label }}{% if href %}{{ icon('arrow', 'go') }}{% endif %}</div>
+    <div class="{{ figure_class(t.value) }}{{ ' has-spark' if t.trend }}">{{ figure(t.value) }}{% if t.trend %}{{ sparkline(t.trend.values, label=t.trend.label)|safe }}{% endif %}</div>
+    <div class="foot">{% if t.foot %}{{ t.foot }}{% elif not listed_by(t, href) %}&nbsp;{% endif %}{{ listed_by(t, href) }}</div>
+  </{{ 'a' if href else 'div' }}>
+  {% endfor %}
+  {% for h in report.highlights %}{% set href = links.highlights[loop.index0] %}
+  <{{ 'a' if href else 'div' }} class="tile{{ ' link' if href }}"{% if href %} href="{{ href }}" data-view title="Show the rows behind this figure"{% endif %}>
+    <div class="label"><span>{% if h.tone %}<span class="dot {{ 'bad' if h.tone == 'bad' else ('ok' if h.tone == 'ok' else 'warn') }}"></span>{% endif %}{{ h.label }}</span>{% if href %}{{ icon('arrow', 'go') }}{% endif %}</div>
+    <div class="{{ figure_class(h.value) }}{{ ' has-spark' if h.trend }}">{{ figure(h.value) }}{% if h.trend %}{{ sparkline(h.trend.values, label=h.trend.label)|safe }}{% endif %}</div>
+    {% if h.foot or listed_by(h, href) %}<div class="foot">{{ h.foot }}{{ listed_by(h, href) }}</div>{% endif %}
+  </{{ 'a' if href else 'div' }}>
+  {% endfor %}
+</div>
+{% endif %}
+{% endmacro %}
+{% macro not_checked(report) %}
+{% if report.notes %}
+<div class="callout report-notes">{{ icon('alert') }}<div><strong>Not checked</strong>
+  {% for note in report.notes %}<p class="m0">{{ note }}</p>{% endfor %}</div></div>
+{% endif %}
+{% endmacro %}
+{% macro over_time(report) %}
+{% if report.chart %}
+<section class="card chart-card">
+  {% if report.chart_title %}<div class="card-head"><h2>{{ report.chart_title }}</h2></div>{% endif %}
+  {{ report.chart|safe }}
+</section>
+{% endif %}
+{% endmacro %}
+{% macro table_card(tv, key, number) %}
+{% if not tv.total %}
+<section class="card flush empty-section" id="t-{{ tv.slug }}">
+  <h2{% if tv.section.intro %} title="{{ tv.section.intro }}"{% endif %}>{{ tv.section.title }} <span class="count-badge">0</span></h2>
+  <p>{{ tv.section.empty }}</p>
+</section>
+{% else %}
+{% if tv.folded %}<details class="folded" id="fold-{{ tv.slug }}"><summary><h2>{{ tv.section.title }} <span class="count-badge">{{ tv.total }}</span></h2>{{ icon('chevron', 'chev') }}</summary>{% endif %}
+{{ report_table(tv, url_for('across.data_report_csv', tenant_id=tenant.id, key=key, section=number, **day.query) ~ ('&' ~ download_query if download_query), **({'compare': key == 'mfa' and tv.section.columns and tv.section.columns[0] in ('Account', 'Guest')} if look.design != 'previous' else {})) }}
+{% if tv.folded %}</details>{% endif %}
+{% endif %}
+{% endmacro %}
+{#- One report's tables, with its chart: before them when change over time is its question, else after the first with
+    rows. Each table's CSV is asked for by the report it's from, and its number there. -#}
+{% macro its_tables(report, part) %}
+{% if report.chart_first %}{{ over_time(report) }}{% endif %}
+{% set drawn = namespace(chart=report.chart_first or not report.chart) %}
+{% for tv in tables if tv.section.part == part %}
+{{ table_card(tv, report.key, loop.index) }}
+{% if tv.total and not drawn.chart %}{% set drawn.chart = true %}{{ over_time(report) }}{% endif %}
+{% endfor %}
+{% if not drawn.chart %}{{ over_time(report) }}{% endif %}
+{% endmacro %}
 {% block title %}{{ report.title }} · {{ tenant.name }}{% endblock %}
 {% block content %}
 {{ tenant_header(tenant, 'data', slim=true) }}
 <div class="report-layout">
 {{ report_picker(tenant, report.key, day.on.isoformat() if day.on else None, carry=(report.key ~ '?' ~ view_query) if view_query else none) }}
 <div class="report-main" id="report" tabindex="-1">
+{% if row_asked and not report.unavailable %}{{ row_sheet(row, row_back, row_day) }}{% endif %}
 {#- The report's name, the date of its data and its description, then what can be done with it. -#}
 <div class="report-top">
   <div class="report-name">
@@ -24,7 +84,7 @@
   {% if day.earliest %}
   {#- Any day the data reaches back to: the report as the tenant was at the end of it. Filters stay. -#}
   <form class="date-pick" method="get" action="{{ request.path }}">
-    {% for k, v in request.args.items(multi=True) if k != 'on' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    {% for k, v in request.args.items(multi=True) if k not in ('on', 'row') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
     <label><span><span class="long">Show as it was on</span><span class="short">Date</span></span> <input type="date" name="on" value="{{ (day.on or day.today).isoformat() }}" min="{{ day.earliest.isoformat() }}" max="{{ day.today.isoformat() }}" required></label>
     <button class="sm">Show</button>
   </form>
@@ -44,7 +104,7 @@
         {% if review_href %}<a href="{{ review_href }}">{{ icon('doc') }} <span>Monthly review<span class="sr-only"> for {{ tenant.name }}</span></span></a>{% endif %}
       </div>
     </details>
-    {% set shown = [day_query, download_query]|select|join('&') %}{% set q = ('?' ~ shown) if shown else '' %}
+    {% set shown = [day_query, download_query, 'parts=all' if report.joined else '']|select|join('&') %}{% set q = ('?' ~ shown) if shown else '' %}
     {{ downloads([('PDF', url_for('reports.data_report_pdf', tenant_id=tenant.id, key=report.key) ~ q, 'The rows and columns shown, as a PDF' if view_query else 'The whole report as a PDF'),
                       ('XLSX', url_for('reports.data_report_xlsx', tenant_id=tenant.id, key=report.key) ~ q, 'The rows and columns shown, one sheet per table' if view_query else 'Every table, one sheet each')], label='Download this view' if view_query else 'Download') }}
   </div>
@@ -75,62 +135,39 @@
 <div class="card empty"><h2>Not available</h2><p>{{ report.unavailable }}</p></div>
 {% else %}
 {% if report.notice %}<div class="callout warn">{{ icon('alert') }}<div>{{ report.notice }}</div></div>{% endif %}
-{% if report.tiles or report.highlights %}
-<div class="tiles">
-  {% for t in report.tiles %}{% set href = links.tiles[loop.index0] %}
-  <{{ 'a' if href else 'div' }} class="tile{% if t.tone %} tone-{{ t.tone }}{% endif %}{{ ' link' if href }}"{% if href %} href="{{ href }}" data-view title="Show the rows behind this figure"{% endif %}>
-    <div class="label">{{ t.label }}{% if href %}{{ icon('arrow', 'go') }}{% endif %}</div>
-    <div class="{{ figure_class(t.value) }}{{ ' has-spark' if t.trend }}">{{ figure(t.value) }}{% if t.trend %}{{ sparkline(t.trend.values, label=t.trend.label)|safe }}{% endif %}</div>
-    <div class="foot">{% if t.foot %}{{ t.foot }}{% elif not listed_by(t, href) %}&nbsp;{% endif %}{{ listed_by(t, href) }}</div>
-  </{{ 'a' if href else 'div' }}>
-  {% endfor %}
-  {% for h in report.highlights %}{% set href = links.highlights[loop.index0] %}
-  <{{ 'a' if href else 'div' }} class="tile{{ ' link' if href }}"{% if href %} href="{{ href }}" data-view title="Show the rows behind this figure"{% endif %}>
-    <div class="label"><span>{% if h.tone %}<span class="dot {{ 'bad' if h.tone == 'bad' else ('ok' if h.tone == 'ok' else 'warn') }}"></span>{% endif %}{{ h.label }}</span>{% if href %}{{ icon('arrow', 'go') }}{% endif %}</div>
-    <div class="{{ figure_class(h.value) }}{{ ' has-spark' if h.trend }}">{{ figure(h.value) }}{% if h.trend %}{{ sparkline(h.trend.values, label=h.trend.label)|safe }}{% endif %}</div>
-    {% if h.foot or listed_by(h, href) %}<div class="foot">{{ h.foot }}{{ listed_by(h, href) }}</div>{% endif %}
-  </{{ 'a' if href else 'div' }}>
-  {% endfor %}
-</div>
-{% endif %}
+{{ headline(report, links) }}
 {% if price_note %}<p class="price-note muted small">{{ price_note }}{% if can('settings.manage') %} <a href="{{ url_for('reports.prices') }}">Licence prices</a>{% endif %}</p>{% endif %}
-{% if report.notes %}
-<div class="callout report-notes">{{ icon('alert') }}<div><strong>Not checked</strong>
-  {% for note in report.notes %}<p class="m0">{{ note }}</p>{% endfor %}</div></div>
-{% endif %}
-{% set over_time %}
-{% if report.chart %}
-<section class="card chart-card">
-  {% if report.chart_title %}<div class="card-head"><h2>{{ report.chart_title }}</h2></div>{% endif %}
-  {{ report.chart|safe }}
-</section>
-{% endif %}
-{% endset %}
-{% if tables|length > 1 %}
+{{ not_checked(report) }}
+{% set own = tables|selectattr('section.part', 'equalto', '')|list %}
+{% if own|length > 1 or report.joined %}
 <div class="jump">
-  {% for tv in tables %}<a href="#t-{{ tv.slug }}">{{ tv.section.title }} <span class="faint">{{ tv.rows|length }}</span></a>{% endfor %}
+  {% for tv in own %}<a href="#t-{{ tv.slug }}">{{ tv.section.title }} <span class="faint">{{ tv.rows|length }}</span></a>{% endfor %}
+  {% for part in report.joined %}<a href="#part-{{ part.key }}">{{ part.heading }}</a>{% endfor %}
 </div>
 {% endif %}
-{% if report.chart_first %}{{ over_time }}{% endif %}
-{#- The first rows come before a chart that isn't the report's question. -#}
-{% set drawn = namespace(chart=report.chart_first or not report.chart) %}
-{% for tv in tables %}
-{% if not tv.total %}
-<section class="card flush empty-section" id="t-{{ tv.slug }}">
-  <h2{% if tv.section.intro %} title="{{ tv.section.intro }}"{% endif %}>{{ tv.section.title }} <span class="count-badge">0</span></h2>
-  <p>{{ tv.section.empty }}</p>
+{{ its_tables(report, '') }}
+{% if report.footnote and report.joined %}<p class="footnote">{{ report.footnote }}</p>{% endif %}
+{% for part in report.joined %}
+{#- A report with its own figures and notes that belongs on this page. An old link to it lands here. -#}
+<section class="report-part" id="part-{{ part.key }}" aria-labelledby="part-{{ part.key }}-name">
+  <div class="part-head">
+    <h2 id="part-{{ part.key }}-name">{{ part.heading }}</h2>
+    <p class="muted small m0">{{ part.description }}</p>
+  </div>
+  {% if part.unavailable %}
+  <div class="callout">{{ icon('info') }}<div><strong>Not available</strong><p class="m0">{{ part.unavailable }}</p></div></div>
+  {% else %}
+  {% if part.notice %}<div class="callout warn">{{ icon('alert') }}<div>{{ part.notice }}</div></div>{% endif %}
+  {{ headline(part, links[part.key]) }}
+  {{ not_checked(part) }}
+  {{ its_tables(part, part.key) }}
+  {% if part.footnote %}<p class="footnote">{{ part.footnote }}</p>{% endif %}
+  {% endif %}
 </section>
-{% else %}
-{% if tv.folded %}<details class="folded" id="fold-{{ tv.slug }}"><summary><h2>{{ tv.section.title }} <span class="count-badge">{{ tv.total }}</span></h2>{{ icon('chevron', 'chev') }}</summary>{% endif %}
-{{ report_table(tv, url_for('across.data_report_csv', tenant_id=tenant.id, key=report.key, section=loop.index, **day.query) ~ ('&' ~ download_query if download_query), **({'compare': report.key == 'mfa' and tv.section.columns and tv.section.columns[0] in ('Account', 'Guest')} if look.design != 'previous' else {})) }}
-{% if tv.folded %}</details>{% endif %}
-{% if not drawn.chart %}{% set drawn.chart = true %}{{ over_time }}{% endif %}
-{% endif %}
 {% endfor %}
-{% if not drawn.chart %}{{ over_time }}{% endif %}
 {% endif %}
 
-{% if report.footnote and not report.unavailable %}<p class="footnote">{{ report.footnote }}</p>{% endif %}
+{% if report.footnote and not report.unavailable and not report.joined %}<p class="footnote">{{ report.footnote }}</p>{% endif %}
 <p class="footnote">Data from
 {% for title, finished in report.sources %}{{ title }} ({% if finished %}{{ ts(finished) }}{% else %}not collected yet{% endif %}){% if not loop.last %}, {% endif %}{% endfor %}.</p>
 </div>

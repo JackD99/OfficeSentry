@@ -198,6 +198,7 @@ class Teams(Collector):
             return None
         except GraphError as exc:  # a team being deleted, or one Teams can't open yet
             ctx.log(f"Could not read the channels of {team}: {exc.message}", "warning")
+            ctx.missed("channel list", exc)
             return None
         channels = []
         for c in found:
@@ -224,6 +225,7 @@ class Teams(Collector):
             return {}
         except GraphError as exc:
             ctx.log(f"Could not read the members of {team} / {channel.get('displayName')}: {exc.message}", "warning")
+            ctx.missed("channel", exc)
             return {}
         people = [_member(m, channel.get("tenantId")) for m in found]
         return {
@@ -245,5 +247,6 @@ class Teams(Collector):
             return None
         except GraphError as exc:
             ctx.log(f"Could not read the apps of {team}: {exc.message}", "warning")
+            ctx.missed("app list", exc)
             return None
         return sorted((_app(a) for a in found), key=lambda a: (a["name"] or "").lower())

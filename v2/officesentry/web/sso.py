@@ -31,7 +31,7 @@ from ..db import audit, audit_counted, transaction, utcnow
 from . import gate, sessions
 from .access import login_required, needs, out_of_reach, safe_next, visible_tenants
 from .admin import _user_or_404
-from .confirm import confirm_first
+from .confirm import confirm_first, confirmed_lately
 from .current import app_config, app_vault
 from .home import home_url
 
@@ -249,8 +249,18 @@ def _confirmed(identity: sso.Identity, back: str):
         return redirect(back)
     sessions.confirm()
     audit(g.db, g.user["username"], "confirmed_with_microsoft")
-    flash(f"Confirmed. Make the change within {sso.CONFIRM_MINUTES} minutes.", "success")
+    if back != url_for("sso.confirmed_page"):  # that page says it itself
+        flash(f"Confirmed. Make the change within {sso.CONFIRM_MINUTES} minutes.", "success")
     return redirect(back)
+
+
+@bp.get("/account/microsoft/confirmed")
+@login_required
+def confirmed_page():
+    """Where the tab that ``confirm.html`` opens ends up. The change is in the tab before it, never here."""
+    if sso.has_password(g.user):
+        abort(404)
+    return render_template("sso_confirmed.html", confirmed=confirmed_lately())
 
 
 # -- A client's administrator approving the sign-in app for their organisation ----------------------------

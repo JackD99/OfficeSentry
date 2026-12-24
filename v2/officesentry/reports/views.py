@@ -201,6 +201,13 @@ class View:
             self.filters or self.ages or self.hidden or self.sorts or self.shown or self.excluded or self.tops
         ) or bool(self.omitted or self.orders)
 
+    def split(self, owner) -> dict[str, View]:
+        """The view cut by whose tables it shapes: ``owner(<table's slug>)`` names whose each is."""
+        found: dict[str, list] = {}
+        for name, value in self.params():
+            found.setdefault(owner(re.split("[/:]", value, maxsplit=1)[0]), []).append((name, value))
+        return {key: View.parse(params) for key, params in found.items()}
+
     def tables(self) -> set[str]:
         keys = [*self.filters, *self.ages, *self.hidden, *self.shown, *self.excluded]
         return {t for t, _ in keys} | set(self.sorts) | set(self.tops) | set(self.omitted) | set(self.orders)
@@ -487,6 +494,17 @@ def _matching_rows(section: Section, table: str, view: View, today: date) -> lis
     return rows
 
 
+def on_it(section: Section, table: str, view: View, today: date) -> list[int]:
+    """The rows a view's filters keep, whatever it does to their order or number."""
+    kept = View(filters=view.filters, excluded=view.excluded, ages=view.ages)
+    return _matching_rows(section, table, kept, today)
+
+
+def rows_shown(section: Section, table: str, view: View, today: date) -> list[int]:
+    """The rows a view shows, by their place in the table, in its order: the ones ``apply`` keeps."""
+    return _matching_rows(section, table, view, today)
+
+
 def left_out(report: DataReport, view: View) -> set[str]:
     """The tables (by slug) the view leaves out of ``report``: never every one of them."""
     slugs = table_slugs(report)
@@ -675,6 +693,8 @@ def apply(report: DataReport, view: View) -> DataReport:
                 review=section.review,
                 chart=section.chart,
                 figure=chart(section, table, rows),
+                part=section.part,
+                about=section.about,
             )
         )
     out.filtered = describe(report, view)
@@ -923,6 +943,18 @@ class Group:
         return " ".join([self.label] + [" ".join(map(str, cells)) + f" {flag or ''}" for cells, flag, _ in self.rows])
 
 
+class Cells(list):
+    """The cells a row of the page draws, which know the row of the section they're from (``at``)."""
+
+    at: int = 0
+
+    @classmethod
+    def of(cls, row: list, columns: list[int], at: int) -> Cells:
+        cells = cls(row[i] for i in columns)
+        cells.at = at
+        return cells
+
+
 @dataclass
 class TableView:
     section: Section
@@ -943,6 +975,7 @@ class TableView:
     groups: list[Group] = field(default_factory=list)
     group_column: Column | None = None
     chart: str = ""  # the section's chart of the rows shown, each bar opening its rows
+    opener: object = None  # what selecting a row opens (rows.Opener); None on a page whose rows open nothing
 
     def first(self) -> tuple[list[tuple[list, str | None]], list[Group]]:
         """What the page draws before "Show all": the first ``PAGE_ROWS`` rows, or, under group headings, that many
@@ -1173,7 +1206,7 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
         table,
         [columns[i] for i in arrangement],
         flag,
-        rows=[([section.rows[r][i] for i in visible], flags[r]) for r in rows],
+        rows=[(Cells.of(section.rows[r], visible, r), flags[r]) for r in rows],
         chips=chips,
         clear_href=link(path, view.without_filters(table), anchor(table)),
         show_all_href=link(
@@ -1208,7 +1241,7 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
             label = str(section.rows[r][at])
             if label not in groups:
                 groups[label] = Group(label, section.group_ids.get(label) or f"{table}-g-{slug(label)}", [])
-            groups[label].rows.append(([section.rows[r][i] for i in cells_of], flags[r], keys[n] if keys else None))
+            groups[label].rows.append((Cells.of(section.rows[r], cells_of, r), flags[r], keys[n] if keys else None))
         tv.groups = list(groups.values())
     _moves(tv, arrangement, view, path)
     return tv
@@ -1284,8 +1317,9 @@ def rows_link(report: DataReport, rows: Rows | None, path: str = "") -> str:
     return link(path, view, where) if where else ""
 
 
-def headline_links(report: DataReport, path: str = "") -> dict[str, list[str]]:
-    """Where each tile and highlight leads. A figure named like a table leads to that table."""
+def headline_links(report: DataReport, path: str = "") -> dict[str, list[str] | dict]:
+    """Where each tile and highlight leads. A figure named like a table leads to that table. Those of each part of a
+    joined report (``DataReport.joined``) are under the part's key."""
     titles = {s.title for s in report.sections}
 
     def target(item) -> str:
@@ -1294,7 +1328,10 @@ def headline_links(report: DataReport, path: str = "") -> dict[str, list[str]]:
             rows = Rows(item.label)
         return rows_link(report, rows, path)
 
-    return {"tiles": [target(t) for t in report.tiles], "highlights": [target(h) for h in report.highlights]}
+    def of(r: DataReport) -> dict:
+        return {"tiles": [target(t) for t in r.tiles], "highlights": [target(h) for h in r.highlights]}
+
+    return of(report) | {part.key: of(part) for part in report.joined}
 
 
 def flagged_link(report: DataReport, path: str = "") -> str:

@@ -38,10 +38,10 @@ from ..checks.apps import app_risks
 from ..collectors import REGISTRY
 from ..findings import CLOSED, IS_NEWS, OPENED, resolved_since
 from ..snapshot import TenantSnapshot
-from ..text import plural, verb
+from ..text import listed, plural, verb
 from . import data_reports
 from .precomputed import Rows, queue_missing
-from .registry import DECLARED
+from .registry import DECLARED, main_of
 from .tables import Table
 
 PERIODS = (7, 30, 90)  # days the report can look back
@@ -249,19 +249,32 @@ def _key_width(old_rows: list, new_rows: list) -> tuple[int, set]:
     return best[0], best[1]
 
 
+def _ids(section: data_reports.Section | None) -> list | None:
+    """Each row's id (``Section.keys``), or None when the table hasn't one of its own for every row."""
+    if section is None:
+        return []
+    ids = section.keys
+    return ids if len(ids) == len(section.rows) == len(set(ids)) else None
+
+
 def compare_sections(old: data_reports.Section | None, new: data_reports.Section | None) -> SectionChanges | None:
     """Row-level differences between one table then and now.
 
-    Rows are matched on their first column, or the first two when the first
-    isn't unique. Rows whose key isn't unique then or now fall back to whole
-    rows, which only produces added and removed rows; the rest of the table is
-    still matched on its key.
+    Rows are matched on Microsoft's id when the table keeps one for each
+    (``Section.keys``), so one that's renamed is still the same row. Else on
+    their first column, or the first two when the first isn't unique. Rows whose
+    key isn't unique then or now fall back to whole rows, which only produces
+    added and removed rows; the rest of the table is still matched on its key.
     """
     ref = new or old
     if ref is None or not ref.compare:
         return None
     columns = ref.columns
-    keep = [i for i, c in enumerate(columns) if not _volatile(c) and c not in ref.drifts]
+    unread = {*(old.unread if old else ()), *(new.unread if new else ())}
+    # Read on one day only: what those columns say, and which rows are listed because of it, can't be compared.
+    half_read = old is not None and new is not None and old.unread != new.unread
+    skip = {*ref.drifts, *(unread if half_read else ())}
+    keep = [i for i, c in enumerate(columns) if not _volatile(c) and c not in skip]
     dated = {i: columns.index(CLOCK_BUCKETS[c]) for i, c in enumerate(columns) if CLOCK_BUCKETS.get(c) in columns}
 
     def cell(row, i):
@@ -273,9 +286,14 @@ def compare_sections(old: data_reports.Section | None, new: data_reports.Section
 
     old_rows, new_rows = (old.rows if old else []), (new.rows if new else [])
     out = SectionChanges(ref.title, columns)
-    width, shared = _key_width(old_rows, new_rows)
-    before = {k: r for r in old_rows if (k := _key(r, width)) not in shared}
-    after = {k: r for r in new_rows if (k := _key(r, width)) not in shared}
+    old_ids, new_ids = _ids(old), _ids(new)
+    if old_ids is not None and new_ids is not None:
+        width, shared = 0, set()
+        before, after = dict(zip(old_ids, old_rows, strict=True)), dict(zip(new_ids, new_rows, strict=True))
+    else:
+        width, shared = _key_width(old_rows, new_rows)
+        before = {k: r for r in old_rows if (k := _key(r, width)) not in shared}
+        after = {k: r for r in new_rows if (k := _key(r, width)) not in shared}
     for key, row in after.items():
         if key not in before:
             out.changes.append(RowChange("added", row))
@@ -300,6 +318,8 @@ def compare_sections(old: data_reports.Section | None, new: data_reports.Section
             else:
                 out.changes.append(RowChange(kind, row))
     out.changes += [RowChange("removed", row) for key, row in before.items() if key not in after]
+    if half_read:
+        out.changes = [c for c in out.changes if c.kind == "changed"]
     for change in out.changes:
         change.columns = columns
     return out
@@ -412,8 +432,8 @@ def _figures(conn, tenant_id: int, since: str, until: str | None = None, apps: b
         return []
     until_at = datetime.fromisoformat(until.replace("Z", "+00:00")) if until else None
     since_at = datetime.fromisoformat(since.replace("Z", "+00:00"))
-    now_snap = TenantSnapshot(conn, tenant, as_of=until_at)
-    then_snap = TenantSnapshot(conn, tenant, as_of=since_at)
+    now_snap = TenantSnapshot(conn, tenant, as_of=until_at, whole=True)
+    then_snap = TenantSnapshot(conn, tenant, as_of=since_at, whole=True)
     out = []
     for key, label, unit, better in FIGURES:
         if key == APPS:
@@ -465,8 +485,8 @@ def _updated_checks(conn, tenant_id: int, since: str, until: str | None) -> str:
     if not did:
         return ""
     return (
-        f"{UPDATED_CHECKS}an update {' and '.join(did)} here without anything changing at the client, so they "
-        "aren't counted as new or fixed."
+        f"{UPDATED_CHECKS}an update, or switching one on or off, {' and '.join(did)} here without anything "
+        "changing at the client, so they aren't counted as new or fixed."
     )
 
 
@@ -491,9 +511,22 @@ def build(
     tenant = dict(tenant)
     notes = []
 
-    old_snap = TenantSnapshot(conn, tenant, as_of=since)
+    old_snap = TenantSnapshot(conn, tenant, as_of=since, whole=True)
     shared = current if until is None else None
-    new_snap = shared.snap if shared else TenantSnapshot(conn, tenant, as_of=until)
+    new_snap = TenantSnapshot(conn, tenant, as_of=until, whole=True)
+    latest = shared.snap if shared else TenantSnapshot(conn, tenant, as_of=until)
+    ids = {collector: run["id"] for collector, run in latest.runs.items()}
+    if part := sorted(c for c, run in new_snap.runs.items() if run["id"] != ids[c]):
+        if shared:  # what it built is from what was read in part
+            shared.whole = shared.whole or Current(new_snap)
+            shared = shared.whole
+            new_snap = shared.snap
+        titles = [REGISTRY[c].title for c in part if c in REGISTRY]
+        notes.append(
+            f"{listed(titles)} couldn't be read in full at the last collection, so the one before is compared here."
+        )
+    elif shared:
+        new_snap = shared.snap
     old_snap.memo = new_snap.memo  # both read the same history
     finished = [r["finished_at"] for r in old_snap.runs.values() if r["finished_at"]]
     baseline = min(finished) if finished else None
@@ -606,7 +639,7 @@ def _left_out(opens: Callable[[str], bool]) -> list[str]:
     out = [] if opens(FINDINGS) else ["Findings"]
     return out + [
         g.title
-        for g in data_reports.grouped()
+        for g in data_reports.by_area()
         if not all(opens(key) for key, *_ in g.reports if not DECLARED[key].capability)
     ]
 
@@ -643,6 +676,22 @@ def only(tc: TenantChanges, opens: Callable[[str], bool]) -> TenantChanges:
         findings_shown=findings,
         score_shown=opens(FIGURE_REPORTS["secure_score.pct"]),
     )
+
+
+def by_page(reports: list[ReportChanges]) -> list[ReportChanges]:
+    """The reports' changes as people find those reports: what changed in one shown on another's page
+    (``registry.part_of``) under that report, when it's in ``reports`` too. After ``only``, which asks about each."""
+    listed = {r.key: replace(r, sections=[*r.sections]) for r in reports}
+    out = []
+    for r in reports:
+        main = listed.get(main_of(r.key), listed[r.key])
+        if main.key == r.key:
+            out.append(main)
+        elif r.note and r.note != main.note:  # why this part couldn't be compared, though the rest could
+            out.append(r)
+        else:
+            main.sections += r.sections
+    return out
 
 
 NOT_COMPARED = "Not compared"  # what the downloads say of a report with nothing to compare, with the reason
@@ -818,6 +867,7 @@ class Current:
 
     snap: TenantSnapshot
     reports: dict = field(default_factory=dict)
+    whole: Current | None = None  # the same with the last data read in full, when some of it was only read in part
 
 
 BIG = 1_000  # accounts

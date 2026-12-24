@@ -73,6 +73,7 @@ from tests import auditdata
 from tests import sharepoint_data as sd
 from tests import test_client_sign_in as csi
 from tests.conftest import login, make_user
+from tests.devicedata import MANAGED_DEVICES
 from tests.seed import seed_tenant
 from tests.test_collectors import USERS
 
@@ -108,6 +109,7 @@ OTHER_ARGS = {
     "gid",
     "leftover_id",  # a record in Hudu or IT Glue nobody keeps now: only for whoever manages every client's settings
     "site_id",
+    "device_id",
     "conn_id",
     "plan_id",
     "session_id",
@@ -188,6 +190,7 @@ NOT_POSTED = NO_NETWORK | {
 # walk sends it a form the route would act on, not an empty one it may refuse before looking at the
 # tenant. ``ids`` is the world's: B's objects by URL argument, and its groups by name.
 FORMS = {
+    "client_tools.needed": lambda ids: {"item": "seats", "needed": "0"},
     "seats.agreed": lambda ids: {"from_month": f"{datetime.now(UTC):%Y-%m}", "agreed-people": "5", "price-people": "9"},
     "seats.client_rules": lambda ids: {"guests": "1", "stale_days": "60"},
     "seats.item": lambda ids: {"line": "people", "key": "seat-of-b", "counts": "never", "note": "Left"},
@@ -365,8 +368,11 @@ def world(app, db, vault, connection_id):
     alpha = store.create_tenant(db, "Alpha Ltd", "alpha.onmicrosoft.com", connection_id)
     bravo = store.create_tenant(db, "Bravo Inc", "bravo.onmicrosoft.com", connection_id)
     db.execute("UPDATE tenants SET consented_at = ?", (utcnow(),))
-    seed_tenant(db, alpha)
-    seed_tenant(db, bravo, mark=B_MARK)
+    # Ann's account is new enough for a new starter's checklist, which is walked with the rest.
+    joined = (datetime.now(UTC) - timedelta(days=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    people = [{**USERS[0], "createdDateTime": joined}, *USERS[1:]]
+    seed_tenant(db, alpha, users=people)
+    seed_tenant(db, bravo, mark=B_MARK, users=people)
     # The audit log add-on on for both, B's audit log naming B's mark (its report and pages are walked too).
     now = datetime.now(UTC)
     auditdata.addon_on(db, vault, [alpha, bravo], started_at=auditdata.iso(now - timedelta(hours=3)))
@@ -476,6 +482,7 @@ def _url(rule, ids: dict, ext: str = "csv") -> str:
         "mailbox_id": USERS[0]["id"],  # Ann's mailbox has her account's object ID
         "gid": "g1",  # the Sales team
         "site_id": sd.SITE_USAGE[0]["siteId"],  # Finance
+        "device_id": MANAGED_DEVICES[0]["id"],
     }
 
     def value(m):

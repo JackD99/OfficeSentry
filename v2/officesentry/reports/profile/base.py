@@ -14,6 +14,8 @@ from ... import adminactivity, devices, outsiders
 from ...licences import is_stale
 from ...severity import SEVERITY_RANK  # noqa: F401
 from ...snapshot import TenantSnapshot
+from ...text import verb
+from .. import data_reports
 from ..data_reports import (
     DataReport,
     Highlight,
@@ -60,6 +62,12 @@ class Part:
     left_out: bool = False  # unavailable to this reader (``CLOSED``), not unchecked
     note: str = ""  # what's partial or left out, in small print
     chart: str = ""  # a server-side SVG drawn above the tables (``reports/charts.py``)
+    reports: tuple[str, ...] = ()  # the detail reports it comes from, for whoever can open them
+
+    @property
+    def links(self) -> list[tuple[str, str]]:
+        """Those reports by key and title, to open in full."""
+        return [(key, data_reports.REPORTS[key][0]) for key in self.reports]
 
 
 @dataclass
@@ -88,7 +96,18 @@ class Profile:
     history_unavailable: str = ""  # why the history couldn't be worked out; shown in its place
     findings: list[dict] | None = field(default_factory=list)  # None: the reader can't open findings here
     sources: list[tuple[str, str | None]] = field(default_factory=list)
-    closed: list[str] = field(default_factory=list)  # the reports the reader can't open that something was left out for
+    closed: list[str] = field(default_factory=list)  # reports left out because the reader can't open them, by title
+    name_closed: bool = True  # False for a client's own people, who aren't told which reports there are
+
+    @property
+    def left_out(self) -> str:
+        """What isn't here because of who is reading, so that nothing found doesn't read as fine."""
+        if not self.closed:
+            return ""
+        if not self.name_closed:
+            return "This page covers the reports that are shared with you."
+        them = verb(len(self.closed), "it", "them")
+        return f"Not counted here, because you can't open {them}: {', '.join(self.closed)}."
 
     def as_report(self) -> DataReport:
         """The same content as a detail report, for the PDF and XLSX downloads."""
@@ -100,6 +119,7 @@ class Profile:
             self.generated_at,
             sources=self.sources,
             highlights=self.tiles,
+            notes=[self.left_out] if self.left_out else [],
         )
         todo = Section(
             "Needs attention",
@@ -127,7 +147,12 @@ class Profile:
                     Section(t.title, t.columns, list(t.rows), list(t.flags), t.intro, t.empty, compare=False)
                 )
             if not p.facts and not p.tables:
-                sections.append(Section(p.title, ["Note"], rows=[[p.empty or p.summary]], flags=[None]))
+                said = p.empty or p.summary
+                if p.reports and p.summary and p.empty:
+                    said = f"{p.summary}. {p.empty}"
+                sections.append(Section(p.title, ["Note"], rows=[[said]], flags=[None]))
+            if p.reports and p.note:  # it says what isn't known, so a copy has it too
+                sections[-1].intro = f"{sections[-1].intro} {p.note}".strip()
         if self.findings is None:
             sections.append(Section("Open findings", ["Note"], rows=[[FINDINGS_CLOSED]], flags=[None]))
         elif self.findings:
@@ -185,12 +210,11 @@ class Person:
         user: dict,
         now: datetime,
         roles: dict[str, dict] | None = None,
-        opens: Opens = everything,
+        opens: Opens | None = None,
     ):
         """``roles`` is everyone's (``identity_reports._roles``), when the caller reads many people. ``opens`` is
-        whether the reader can open a report on this client, by its key."""
-        self.reader = Reader(opens)
-        self.opens = self.reader.opens
+        which reports whoever is reading can open; without it, none (``report``), and nobody is reading
+        (``repeats``)."""
         self.snap = snap
         self.user = user = _clean(user)
         self.id = user["_id"]
@@ -207,6 +231,9 @@ class Person:
         self._everyones_roles = roles
         self._index: dict[str, str] | None = None
         self._pages: list = []
+        self._opens = opens
+        self.closed: list[str] = []  # the reports asked for that the reader can't open, by title
+        self.sources: dict[str, str | None] = {}  # what the others read, and when it was collected
 
     @cached_property
     def roles(self) -> dict | None:
@@ -224,6 +251,28 @@ class Person:
 
     def flag(self, severity: str, text: str, part: str = "") -> None:
         self.attention.append(Attention(severity, text, part))
+
+    def opens(self, key: str) -> bool:
+        """Whether whoever is reading can open a detail report. One they can't is named under ``closed``."""
+        if self._opens is not None and self._opens(key):
+            return True
+        title = data_reports.REPORTS[key][0]
+        if title not in self.closed:
+            self.closed.append(title)
+        return False
+
+    def repeats(self, key: str) -> bool:
+        """Whether the page may repeat what this report says from a log or from shared files (``CLOSED``). Every page
+        and download says who is reading (``web/reporting.py``, ``page_seen``)."""
+        return self._opens is None or self.opens(key)
+
+    def report(self, key: str) -> DataReport | None:
+        """A detail report as whoever is reading would see it, or None when they can't open it."""
+        if not self.opens(key):
+            return None
+        report = data_reports.build(self.snap.conn, self.snap.tenant, key, self.now, snap=self.snap, opens=self._opens)
+        self.sources |= dict(report.sources)
+        return report
 
     def link(self, sections: list[Section]) -> None:
         if self._index is None:

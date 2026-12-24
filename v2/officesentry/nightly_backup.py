@@ -41,12 +41,19 @@ def _queue(ctx) -> None:
 
 @tasks.handler("backup")
 def _backup(ctx) -> dict:
-    # Nothing about which backup this is comes from the task, for the same reason: ``make`` knows what's due.
+    # Nothing about which backup this is comes from the task, for the same reason: ``make`` knows what's due, and only
+    # listens to ``server_only`` for one that isn't.
+    server_only = ctx.payload.get("server_only") is True
     try:
-        dest, removed = backup_copies.make(ctx.conn, ctx.cfg, "asked")
+        dest, removed = backup_copies.make(ctx.conn, ctx.cfg, "asked", server_only=server_only)
     except backups.BackupFailed as exc:
         raise tasks.TaskFailed(str(exc)) from exc
     log.info("Saved %s%s", dest.name, f" (removed {len(removed)} older)" if removed else "")
+    try:  # for the button, now rather than at the next minute: the page goes from the one to the other
+        if ctx.task["key"] == NOW and cloud_backups.due(ctx.conn, ctx.cfg, datetime.now(UTC)):
+            tasks.enqueue(ctx.conn, "cloud_backup", key=CLOUD, priority=ctx.task["priority"])
+    except cloud_backups.CloudError as exc:  # it's looked at again every minute (``_queue``), and told there
+        log.error("%s", exc)
     return {"file": dest.name, "removed": len(removed)}
 
 
@@ -54,7 +61,10 @@ def _backup(ctx) -> dict:
 def _cloud(ctx) -> dict:
     """What the cloud storage needs (``cloud_backups.due``), which may be more than one thing."""
     cloud_backups.clear_work(ctx.cfg)
-    done, kind = [], "check" if ctx.payload.get("check") else cloud_backups.due(ctx.conn, ctx.cfg, datetime.now(UTC))
+    asked = ctx.payload.get("asked") if ctx.payload.get("asked") in CLOUD_WORK else ""
+    if asked == "copy":
+        cloud_backups.include_newest(ctx.conn, ctx.cfg)
+    done, kind = [], "check" if asked == "check" else cloud_backups.due(ctx.conn, ctx.cfg, datetime.now(UTC), asked)
     while kind and kind not in done:
         done.append(kind)
         try:
@@ -63,16 +73,32 @@ def _cloud(ctx) -> dict:
             raise tasks.TaskFailed(str(exc)) from exc
         if kind != "copy" and not result["ok"]:
             raise tasks.TaskFailed(result["error"])
-        kind = cloud_backups.due(ctx.conn, ctx.cfg, datetime.now(UTC))
+        kind = cloud_backups.due(ctx.conn, ctx.cfg, datetime.now(UTC), asked)
     return {"done": done}
 
 
 def check_cloud_now(conn, user: str) -> int:
     """Queue a try of the cloud storage, and the first copy to it if that works."""
+    return _cloud_now(conn, user, "check")
+
+
+def send_newest_now(conn, user: str) -> int:
+    """Queue the newest backup for the cloud storage, also one that was made for this server alone."""
+    return _cloud_now(conn, user, "copy")
+
+
+def test_cloud_now(conn, user: str) -> int:
+    """Queue the weekly test of the newest cloud copy for now."""
+    return _cloud_now(conn, user, "test")
+
+
+def _cloud_now(conn, user: str, asked: str) -> int:
     priority = tasks.PRIORITY_WAITING
-    return tasks.enqueue(conn, "cloud_backup", key=CLOUD, payload={"check": True}, priority=priority, user=user)
+    return tasks.enqueue(conn, "cloud_backup", key=CLOUD, payload={"asked": asked}, priority=priority, user=user)
 
 
-def back_up_now(conn, user: str) -> int:
-    """Queue a copy for the worker to make now, ahead of everything else."""
-    return tasks.enqueue(conn, "backup", key=NOW, priority=tasks.PRIORITY_WAITING, user=user)
+def back_up_now(conn, user: str, server_only: bool = False) -> int:
+    """Queue a copy for the worker to make now, ahead of everything else. With ``server_only`` it doesn't go to cloud
+    storage until somebody asks (``send_newest_now``)."""
+    payload = {"server_only": True} if server_only else None
+    return tasks.enqueue(conn, "backup", key=NOW, payload=payload, priority=tasks.PRIORITY_WAITING, user=user)

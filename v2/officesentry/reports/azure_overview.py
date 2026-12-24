@@ -165,6 +165,7 @@ def _budgets(estate: Estate) -> Section:
         else "Budgets couldn't be read.",
         drifts=("Spent so far", "Used", "Expected"),
         filter_columns=("State",),
+        about=("Budget", "Covers"),
     )
     order = [OVER, HEADING_OVER, NEARLY, NOT_KNOWN, WITHIN]
     for b in sorted(
@@ -240,6 +241,7 @@ def _savings(estate: Estate) -> Section:
         optional=("Dismissed",),
         filter_columns=("What it takes", "Dismissed"),
         drifts=("Could save a year",),
+        about=("Suggestion", "For"),
     )
     rows = [a for a in estate.objects("azure_advice") if a.get("what") == "saving"]
     rows.sort(key=lambda a: (bool(a.get("dismissed")), _pays_ahead(a), -(_yearly(a) or 0), text(a.get("name")).lower()))
@@ -312,6 +314,7 @@ def _everything(estate: Estate) -> Section:
         optional=("Where", "Size"),
         filter_columns=("Kind", "Group", "Subscription"),
         chart=Chart("Kind", title="Resources by kind"),
+        about=("Name", "Kind", "Group", "Subscription"),
     )
     rows = sorted(estate.objects("azure_resource"), key=lambda r: text(r.get("name")).lower())
     for r in sorted(rows, key=lambda r: text(r.get("created"))[:10], reverse=True):

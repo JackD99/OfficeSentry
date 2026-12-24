@@ -16,7 +16,7 @@ from ..devices import iso_day
 from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
-from .data_reports import Chart, DataReport, Rows, Section, Tile, metric_trend
+from .data_reports import Chart, DataReport, Rows, Section, Tile, device_link, metric_trend
 from .registry import report
 
 COMPUTERS = "Autopilot computers"
@@ -43,7 +43,7 @@ FLAGS = {
 
 def _computers(snap: TenantSnapshot, now: datetime) -> tuple[Section, list[Tile]]:
     names = {
-        d["_id"].lower(): d.get("deviceName")
+        d["_id"].lower(): device_link(snap, d)
         for d in devices.objects(snap, "managed_device") or []
         if isinstance(d.get("_id"), str)
     }
@@ -140,6 +140,7 @@ def _who(snap: TenantSnapshot) -> tuple[Section, Tile]:
         "to; a person in several policies' groups gets the one with the highest priority. Platforms where the "
         "default lets personal devices in are flagged.",
         empty="Microsoft gave no enrolment restrictions.",
+        about=("Policy", "Applies to", "Platform"),
     )
     for p in enrolment.policies(snap):
         default = bool(p.get("default"))
@@ -192,7 +193,7 @@ def _personal(snap: TenantSnapshot) -> Section | None:
     for d in sorted(own, key=lambda d: (d.get("deviceName") or "").lower()):
         table.add(
             [
-                d.get("deviceName") or "Unnamed device",
+                device_link(snap, d, "Unnamed device"),
                 d.get("userPrincipalName") or "",
                 devices.os_label(d),
                 iso_day(d.get("enrolledDateTime")),
@@ -221,6 +222,7 @@ def _apple(snap: TenantSnapshot, now: datetime, out: DataReport) -> Section | No
         empty="None in what could be read."
         if failed
         else "Intune isn't linked to Apple, so it manages no iPhones, iPads or Macs.",
+        about=("What", "Name"),
     )
     for link in enrolment.apple_links(snap):
         end = devices.parse_ts(link.get("expires"))

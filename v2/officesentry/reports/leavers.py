@@ -154,6 +154,7 @@ def _sections(leavers, people: dict[str, dict], priced: bool) -> tuple[Section, 
         "keeps access. Work down the list: the table below says what to do about each part.",
         empty="Nobody whose sign-in is blocked has anything still open in the data collected.",
         compare=False,
+        about=("Account",),
     )
     items = Section(
         ITEMS,
@@ -163,6 +164,7 @@ def _sections(leavers, people: dict[str, dict], priced: bool) -> tuple[Section, 
         empty="Nothing is left on any leaver's account in the data collected.",
         compare=False,
         filter_columns=("What",),
+        about=("Account", "What", "What's left"),
     )
     closed = Section(
         CLOSED,
@@ -170,6 +172,7 @@ def _sections(leavers, people: dict[str, dict], priced: bool) -> tuple[Section, 
         intro="People who have left with nothing for anyone to do. Their mailbox or files may be kept on purpose.",
         empty="No leaver has everything closed yet." if leavers else "Nobody has left.",
         compare=False,
+        about=("Account",),
     )
     ranked = []
     for p, found in leavers:

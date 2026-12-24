@@ -10,7 +10,7 @@ from ..db import audit
 from ..reports import branding, data_reports, site_page
 from .access import needs, tenant_or_404
 from .printing import pdf_response
-from .reporting import findings_seen, page_seen
+from .reporting import counted, findings_seen, page_seen
 
 bp = Blueprint("site_pages", __name__)
 
@@ -34,7 +34,7 @@ def sites(tenant_id: int):
     found = site_page.directory(g.db, t, **findings_seen(t["id"]))
     rows, tiles, notice = found if found else ([], [], "")
     return render_template(
-        "sites_list.html", tenant=t, rows=rows, tiles=tiles, notice=notice, collected=found is not None
+        "sites_list.html", tenant=t, notice=notice, collected=found is not None, **counted(rows, tiles, "key")
     )
 
 

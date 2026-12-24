@@ -179,7 +179,8 @@ PARTS: tuple[Part, ...] = (
         ),
     ),
 )
-# Checks about cost, capacity and housekeeping, which say nothing about how exposed a client is.
+# Checks about cost, capacity and housekeeping, which say nothing about how exposed a client is, and checks that can
+# only look at some clients.
 UNGRADED = frozenset(
     {
         "licensed_disabled",
@@ -196,6 +197,13 @@ UNGRADED = frozenset(
         "admin_access_reviews",
         "guest_access_reviews",
         "admin_routes",  # watches for what's new, and says nothing of a client until what it needs was read
+        # From data only some clients have: grading it would put a client below another nobody could look at.
+        "antivirus_on",
+        "software_attacks",
+        "software_supported",
+        "dlp_test_mode",
+        "azure_server_backup",
+        "azure_open_to_internet",
     }
 )
 PART_OF: dict[str, str] = {check: part.key for part in PARTS for check in part.checks}

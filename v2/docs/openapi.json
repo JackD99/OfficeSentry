@@ -1231,13 +1231,37 @@
                               "key",
                               "title"
                             ]
+                          },
+                          "parts": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "key": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "title"
+                              ]
+                            }
+                          },
+                          "part_of": {
+                            "type": "string",
+                            "nullable": true
                           }
                         },
                         "required": [
                           "key",
                           "title",
                           "description",
-                          "area"
+                          "area",
+                          "parts",
+                          "part_of"
                         ]
                       }
                     },
@@ -1340,6 +1364,28 @@
                               "title"
                             ]
                           },
+                          "parts": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "key": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "title"
+                              ]
+                            }
+                          },
+                          "part_of": {
+                            "type": "string",
+                            "nullable": true
+                          },
                           "url": {
                             "type": "string"
                           }
@@ -1349,6 +1395,8 @@
                           "title",
                           "description",
                           "area",
+                          "parts",
+                          "part_of",
                           "url"
                         ]
                       }
@@ -1457,6 +1505,14 @@
           },
           {
             "name": "default",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "parts",
             "in": "query",
             "required": false,
             "schema": {
@@ -1652,6 +1708,72 @@
                             ]
                           }
                         },
+                        "parts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "unavailable": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "notice": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "notes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              },
+                              "footnote": {
+                                "type": "string",
+                                "nullable": true
+                              },
+                              "figures": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "label": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "$ref": "#/components/schemas/Cell"
+                                    },
+                                    "note": {
+                                      "type": "string",
+                                      "nullable": true
+                                    },
+                                    "tone": {
+                                      "description": "Not promised: it may change or go."
+                                    }
+                                  },
+                                  "required": [
+                                    "label",
+                                    "value",
+                                    "note",
+                                    "tone"
+                                  ]
+                                }
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "title"
+                            ]
+                          }
+                        },
                         "view": {
                           "description": "Not promised: it may change or go."
                         },
@@ -1668,6 +1790,10 @@
                               },
                               "title": {
                                 "type": "string"
+                              },
+                              "part": {
+                                "type": "string",
+                                "nullable": true
                               },
                               "intro": {
                                 "type": "string",
@@ -1704,6 +1830,7 @@
                               "key",
                               "number",
                               "title",
+                              "part",
                               "intro",
                               "columns",
                               "rows",
@@ -1751,6 +1878,7 @@
                         "footnote",
                         "sources",
                         "figures",
+                        "parts",
                         "view",
                         "tables",
                         "portal_url",
@@ -2673,12 +2801,36 @@
                           },
                           "url": {
                             "type": "string"
+                          },
+                          "parts": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "key": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "key",
+                                "title"
+                              ]
+                            }
+                          },
+                          "part_of": {
+                            "type": "string",
+                            "nullable": true
                           }
                         },
                         "required": [
                           "key",
                           "title",
-                          "url"
+                          "url",
+                          "parts",
+                          "part_of"
                         ]
                       }
                     },

@@ -65,6 +65,7 @@ _NOUNS = {
     upcoming.TRIAL: "trial",
     upcoming.APP_KEY_TYPE: "app secret",
     upcoming.APP_CERTIFICATE: "app certificate",
+    upcoming.MICROSOFT: "change",
     upcoming.QUOTA: "mailbox",
     upcoming.DMARC: "domain",
     upcoming.RISK: "accepted risk",

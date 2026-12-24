@@ -271,6 +271,13 @@ def test_every_check_runs_on_real_data(db, live):
         "risky_users",
         # Access reviews need the 2.8 permission, and Entra ID P2 or Governance. It has no guests to review.
         "admin_access_reviews",
+        # It was recorded before Laptop health, Defender for Endpoint, data loss policies and Azure were read.
+        "antivirus_on",
+        "software_attacks",
+        "software_supported",
+        "dlp_test_mode",
+        "azure_server_backup",
+        "azure_open_to_internet",
     }
     assert {k for k, r in results.items() if r.status == "unavailable"} == nothing_to_check
     assert results["legacy_auth_blocked"].status == "pass"
@@ -421,7 +428,7 @@ def test_pages_and_downloads(client, db, live):
     if export.pdf_available():
         pages += [f"{t}/report.pdf", f"{t}/evidence/insurance.pdf", f"{t}/evidence/cyber-essentials.pdf"]
     for url in pages:
-        assert client.get(url).status_code == 200, url
+        assert client.get(url, follow_redirects=True).status_code == 200, url
     page = client.get(f"{t}/report").get_data(as_text=True)
     # The first report: nothing to compare with yet, but admin changes from the activity history are listed
     # (an app secret added on 6 Oct 2026) while the report's period still reaches back to the recording.

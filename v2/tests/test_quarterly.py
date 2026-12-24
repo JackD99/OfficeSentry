@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from officesentry import findings, month_end, projects, store
+from officesentry import findings, hybrid, month_end, projects, store, upcoming
 from officesentry.reports import designs, quarterly
 from officesentry.reports.monthly_review import ISO, _month_starts, build
 from tests.conftest import login, make_user
@@ -127,6 +127,21 @@ def test_quarterly_widgets_are_in_the_palette_and_take_their_settings():
     )
     assert doc["blocks"][0]["settings"] == {"heading": "What was fixed", "max": 50, "subjects": 2}
     assert doc["blocks"][1]["settings"] == {"heading": "Coming up", "max": 10}
+
+
+def test_what_staff_still_have_to_check_is_not_in_the_clients_quarter(db, two_tenants, monkeypatch):
+    monkeypatch.setattr(hybrid, "sync_status", lambda snap: {"enabled": True})  # its server's version isn't known
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    tenant = store.get_tenant(db, alpha)
+    kept = dropped = 0
+    for now in (datetime(2027, 1, 10, tzinfo=UTC), datetime(2027, 4, 20, tzinfo=UTC)):
+        listed = [i for i in upcoming.collect(db, [tenant], now).items if i.type == upcoming.MICROSOFT]
+        staff = [i.title for i in listed if "Check this one" in i.detail]
+        shown = [i.title for i in designs.Context(db, tenant, now).quarter.upcoming if i.type == upcoming.MICROSOFT]
+        assert shown == [i.title for i in listed if i.title not in staff]
+        kept, dropped = kept + len(shown), dropped + len(staff)
+    assert kept and dropped
 
 
 def test_what_the_reviewer_left_out_is_left_out_of_the_quarter_too(db, two_tenants):

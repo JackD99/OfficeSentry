@@ -43,7 +43,7 @@ You need Unraid 6.12 or later with the **Docker Compose Manager** plugin (*Apps*
    with your own values:
 
    ```text
-   OFFICESENTRY_VERSION=2.13.0
+   OFFICESENTRY_VERSION=2.14.0
    OFFICESENTRY_BASE_URL=https://sentry.yourmsp.com
    OFFICESENTRY_TIMEZONE=Europe/London
    OFFICESENTRY_DATA=/mnt/user/appdata/officesentry/data
@@ -98,7 +98,7 @@ so you write your settings into the stack file itself, which stays on the NAS.
      ```
 
    - **The release.** On the `image:` line, put the release in place of `${OFFICESENTRY_VERSION:-2}`, such as
-     `ghcr.io/jackd99/officesentry:2.13.0`.
+     `ghcr.io/jackd99/officesentry:2.14.0`.
    - **Cloudflare Tunnel, if you use it.** Under `cloudflared`, delete the `profiles: ["tunnel"]` line and put your
      token in place of `${CLOUDFLARE_TUNNEL_TOKEN:-}`.
    - Leave the data and keys as Docker volumes.

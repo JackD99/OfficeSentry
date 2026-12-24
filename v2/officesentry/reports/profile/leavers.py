@@ -556,7 +556,7 @@ def _reclaim_mailbox(stored: Stored, p: Person, box: dict, held, add, may: Calla
 def _checklist(p: Person) -> Reclaim:
     """Everything tied to the account, for whoever opens its page, but for the names of the files it shares: those
     take the report they're from."""
-    files = p.opens("shared-files")
+    files = p.repeats("shared-files")
     r = reclaim(p, may=lambda report: files or report != "shared-files")
     r.closed = "" if files else CLOSED
     return r
@@ -619,7 +619,7 @@ class LeaverSheet:
 
 
 def leaver_sheet(
-    conn, tenant, user_id: str, now: datetime | None = None, opens: Opens = everything
+    conn, tenant, user_id: str, now: datetime | None = None, opens: Opens | None = None
 ) -> LeaverSheet | None:
     """``opens`` is whether the reader can open a report on this client, by its key."""
     now = now or datetime.now(UTC)

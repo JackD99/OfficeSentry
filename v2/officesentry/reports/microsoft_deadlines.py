@@ -34,13 +34,6 @@ COLLECTORS = (
     "tenant_profile",
 )
 STATES = {d.AFFECTED: "Affected", d.CHECK: "Check it"}
-URGENT_DAYS, SOON_DAYS = 30, 120
-
-
-def _flag(result: d.Result, days: int) -> str:
-    if result.state == d.CHECK:
-        return "medium" if days <= URGENT_DAYS else "low"
-    return "high" if days <= URGENT_DAYS else "medium" if days <= SOON_DAYS else "low"
 
 
 @report(
@@ -99,6 +92,7 @@ def microsoft_deadlines(snap: TenantSnapshot, now: datetime, out: DataReport) ->
         intro="Everyone and everything behind the changes above. Filter by what's ending to work through one change.",
         empty="Nothing here is affected by the changes Office Sentry could check.",
         filter_columns=("What's ending", "Kind"),
+        about=("Name", "What's ending"),
     )
     unread = Section(
         NOT_CHECKED,
@@ -122,7 +116,7 @@ def microsoft_deadlines(snap: TenantSnapshot, now: datetime, out: DataReport) ->
             nothing.add([item.title, item.date_text, match.summary, link])
         else:
             left = days if days >= 0 else "Passed"
-            flag = _flag(r, days)
+            flag = d.severity(r.state, days)
             affects.add(
                 [item.title, item.date_text, left, STATES[r.state], match.summary, item.stops, item.action, link], flag
             )

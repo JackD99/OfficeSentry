@@ -1,5 +1,13 @@
 {% extends "base.html" %}
 {% block title %}{{ user.username }} · Users{% endblock %}
+{#- While an account is disabled or deleted: its address comes off the emails too. The address its alerts went to can
+    be one that others read, so that's not ticked. -#}
+{% macro off_emails(contacts) -%}
+{% for alerts_only, group in contacts|groupby('alerts_only') %}
+<label class="check"><input type="checkbox" name="remove_contacts" value="{{ 'alerts' if alerts_only else 'own' }}"{% if not alerts_only %} checked{% endif %}>
+  <span>Take {{ group|map(attribute='email')|unique|join(' and ') }} off the emails of {{ group|map(attribute='whose')|unique|join(', ') }}{% if alerts_only %} <span class="muted small">(it's where their alerts go, so others may read it)</span>{% endif %}</span></label>
+{% endfor %}
+{%- endmacro %}
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('admin.users') }}">&larr; Users</a></div>
 <div class="page-head"><div><h2 class="page-title">{{ user.username }}</h2>
@@ -43,6 +51,7 @@
   <label>{{ 'Password' if user.password_hash == '!' else 'New password' }} <span class="faint">(optional)</span><input type="password" name="password" minlength="12" autocomplete="new-password">
     <span class="hint">{% if user.password_hash == '!' and not user.entra_oid %}This account has no password, so it only opens with a Microsoft sign-in. Set one to let them use a password; they choose their own when they first sign in.{% elif user.password_hash == '!' %}This account signs in with Microsoft and has no password. Set one only as a fallback; they choose their own at their first password sign-in.{% else %}Leave blank to keep the current password. Setting one signs them out, and they choose their own at their next sign-in.{% endif %}</span></label>
   <label class="check"><input type="checkbox" name="disabled" value="1" {% if user.disabled %}checked{% endif %}> Disable this account (they can't sign in)</label>
+  {% if still_emailed and not user.disabled %}<div data-with-disabled>{{ off_emails(still_emailed) }}</div>{% endif %}
   <div class="form-actions"><button class="primary">Save changes</button><a class="btn ghost" href="{{ url_for('admin.users') }}">Cancel</a></div>
 </form>
 {% endif %}
@@ -119,7 +128,7 @@
     <dt>Signed in on</dt>
     <dd>{{ sessions|length }} browser{{ '' if sessions|length == 1 else 's' }}</dd>
     {% if still_emailed %}<dt>Emails</dt>
-    <dd>{% for email, places in still_emailed|groupby('email') %}{{ email }} is a contact of {% for c in places %}{% if not loop.first %}{{ ' and ' if loop.last else ', ' }}{% endif %}{% if c.page %}<a href="{{ c.page }}">{{ c.whose }}</a>{% else %}{{ c.whose }}{% endif %}{% endfor %}.{{ ' ' }}{% endfor %}<span class="muted small">Disabling the account or taking a client away doesn't stop those emails. Removing the contact does.</span></dd>{% endif %}
+    <dd>{% for email, places in still_emailed|groupby('email') %}{{ email }} is a contact of {% for c in places %}{% if not loop.first %}{{ ' and ' if loop.last else ', ' }}{% endif %}{% if c.page %}<a href="{{ c.page }}">{{ c.whose }}</a>{% else %}{{ c.whose }}{% endif %}{% endfor %}.{{ ' ' }}{% endfor %}<span class="muted small">{% if still_emailed|rejectattr('alerts_only')|list %}Each email checks that the account can still open what's in it.{% endif %}{% if still_emailed|selectattr('alerts_only')|list %} Nothing is checked for {{ still_emailed|selectattr('alerts_only')|map(attribute='email')|unique|join(' and ') }}, which is only where their alerts go: remove the contact to stop those emails.{% endif %}</span></dd>{% endif %}
     {% if locked %}<dt>Status</dt><dd><span class="pill warn">Two-step locked</span> <span class="muted small">Too many wrong two-step codes, which needs their password. Unlocks by itself {{ user.locked_until|ago }}; consider resetting their password.</span></dd>{% endif %}
     {% if failures[0] %}<dt>Failed sign-ins</dt><dd>{{ failures[0]|plural('wrong password') }} from {{ failures[1]|plural('address', 'addresses') }} in the last 15 minutes. <span class="muted small">Those addresses are slowed down; {{ user.username }} can still sign in from anywhere else.</span></dd>{% endif %}
   </dl>
@@ -152,6 +161,7 @@
   <p class="muted small">Removes the account for good. Disabling is usually better, as it keeps their name in the activity history.</p>
   <form method="post" action="{{ url_for('admin.delete_user', user_id=user.id) }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if still_emailed %}{{ off_emails(still_emailed) }}{% endif %}
     <button class="danger" data-confirm="Delete {{ user.username }}? This can't be undone.">Delete {{ user.username }}</button>
   </form>
 </section>
@@ -166,6 +176,12 @@
     var picked = document.querySelector('[data-roles] input[type=radio]:checked');
     var staff = picked && picked.dataset.kind === 'staff';
     staffOnly.forEach(function (el) { el.hidden = !staff; });
+  }
+  var disabled = document.querySelector('input[name=disabled]'), off = document.querySelector('[data-with-disabled]');
+  if (disabled && off) {
+    var follow = function () { off.hidden = !disabled.checked; };
+    disabled.addEventListener('change', follow);
+    follow();
   }
   radios.forEach(function (r) { r.addEventListener('change', show); });
   show();

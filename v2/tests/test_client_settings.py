@@ -677,14 +677,17 @@ FOR_ALL_CLIENTS = {
     ("autotask.py", "check"),
     ("carry_over.py", "kept_for"),  # a database from before clients had their own
     ("cert_lifecycle.py", "warn"),
+    ("client_tools.py", "_desk"),  # whether the desk is on, for every client at once
     ("connectwise.py", "check"),
     ("desks.py", "connected"),
     ("halopsa.py", "check"),
     ("key_checklist.py", "_the_rest"),  # whether there is a webhook or an Autotask API user to replace
+    ("left_out.py", "everything"),  # whether changes are emailed at all, which no client has its own answer to
     ("portal_alerts.py", "look"),  # alerts about Office Sentry itself
     ("portal_alerts.py", "warn_first"),
     ("recovery.py", "also_replace"),
     ("system_alerts.py", "_send"),
+    ("system_alerts.py", "tell_once"),
     ("ticketing.py", "_ready"),
     ("ticketing.py", "for_log"),  # only where it's connected to
     ("ticketing.py", "test_ticket"),

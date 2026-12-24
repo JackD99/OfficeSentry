@@ -37,6 +37,7 @@ ANYONE = {
     "sso.connect",
     "sso.disconnect",
     "sso.confirm",
+    "sso.confirmed_page",
     "reports.overview",
     "tenants.dashboard",
     "tenants.tenant",

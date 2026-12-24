@@ -47,6 +47,7 @@ from . import (
     gate,
     lifecycle,
     logs,
+    memory,
     once,
     ratelimit,
     restoring,
@@ -370,6 +371,7 @@ def _run_collector(
             if failure := ctx.sign_in_failure():
                 raise failure  # what it read isn't the tenant's data: keep the last good run
             ctx.note_exchange_cuts()
+            ctx.note_missed()
     except (
         NotConnected,
         NothingToRead,
@@ -653,6 +655,7 @@ JOB_MODULES = (
     "officesentry.halopsa",
     "officesentry.documentation.work",
     "officesentry.delivery",
+    "officesentry.left_out",
     "officesentry.cert_lifecycle",
     "officesentry.packing",
     "officesentry.state_history",
@@ -1058,6 +1061,7 @@ def _run_worker(
         if today != last_day and (daily is None or not daily.is_alive()):
             daily = _daily_thread(cfg, liveness)
             last_day = today
+        memory.give_back(at_rest=not liveness.runs)  # a very large client's figures take over 1 GB to work out
         liveness.tick()
         while not stop.wait(IDLE_WAIT) and time.monotonic() - started < TICK_EVERY:
             if restoring.waiting(cfg.data_dir):

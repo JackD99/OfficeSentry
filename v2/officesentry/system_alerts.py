@@ -282,7 +282,8 @@ def _email(app, conn, vault, cfg, key: str, action: str, problem: Problem | None
     """Email the team contacts. Returns what happened, for the audit log."""
     from . import delivery
 
-    team = [c["email"] for c in delivery.team_contacts(conn)]
+    contacts, left = delivery.system_contacts(conn)
+    team = [c["email"] for c in contacts]
     if app is None or not team or not mailer.is_configured(mailer.mail_settings(conn)):
         return "email not set up"
     look, inline = delivery.email_brand(conn)
@@ -296,6 +297,8 @@ def _email(app, conn, vault, cfg, key: str, action: str, problem: Problem | None
         text=problem.text if problem else message.text,
         fix=problem.fix if problem else "",
         href=message.link,
+        opens="Open System status" if key in LABELS else message.button,
+        lasts=key in LABELS,
         **look,
     )
     email = mailer.Email(
@@ -311,7 +314,15 @@ def _email(app, conn, vault, cfg, key: str, action: str, problem: Problem | None
     except mailer.MailError as exc:
         used, error = None, str(exc)
     delivery.record(
-        conn, kind="alert", email=email, subject=subject, error=error, transport=used, trigger="schedule", user=None
+        conn,
+        kind="alert",
+        email=email,
+        subject=subject,
+        error=error,
+        transport=used,
+        trigger="schedule",
+        user=None,
+        left=left,
     )
     return f"email failed: {error}"[:200] if error else "email sent"
 
@@ -325,7 +336,36 @@ def _send(
         s = alerts.settings(conn)
         if s.get("alerts.system") != "1":
             return None
-        message = _message(cfg, key, action, problem, state, now)
+        return _through(app, conn, vault, cfg, key, action, problem, _message(cfg, key, action, problem, state, now), s)
+    except Exception:
+        log.exception("Sending a %s system alert failed", key)
+        return False
+
+
+def tell_once(app, conn, vault, cfg, problem: Problem, link: str, button: str) -> bool | None:
+    """Tell the team about something that isn't checked again here (``left_out.py``), through the same channels and
+    under the same switch. Never raises; returns what ``_send`` does."""
+    try:
+        s = alerts.settings(conn)
+        if s.get("alerts.system") != "1":
+            return None
+        message = alerts.Message(
+            f"system.{problem.key}",
+            problem.title,
+            f"{problem.text} {problem.fix}",
+            link,
+            extra={"system": {"problem": problem.key, "state": "start", **problem.data}},
+            button=button,
+            severity="high",
+        )
+        return _through(app, conn, vault, cfg, problem.key, "start", problem, message, s)
+    except Exception:
+        log.exception("Sending a %s system alert failed", problem.key)
+        return False
+
+
+def _through(app, conn, vault, cfg, key: str, action: str, problem, message: alerts.Message, s: dict) -> bool | None:
+    try:
         mailed = _email(app, conn, vault, cfg, key, action, problem, message)
         outcome, tried, took = [mailed], mailed != "email not set up", mailed == "email sent"
         hooked = alerts.deliver(conn, alerts.Alerting(cfg.base_url, vault, app), message, s=s)
@@ -334,7 +374,8 @@ def _send(
             tried, took = True, took or bool(hooked)
         if tried and not took:
             outcome.append(f"trying again in {duration(RETRY.total_seconds())}")
-        audit(conn, None, "system_alert", detail=f"{LABELS[key]}, {action}: {'; '.join(outcome)}"[:500])
+        what = LABELS.get(key) or problem.title
+        audit(conn, None, "system_alert", detail=f"{what}, {action}: {'; '.join(outcome)}"[:500])
         return took if tried else None
     except Exception:
         log.exception("Sending a %s system alert failed", key)

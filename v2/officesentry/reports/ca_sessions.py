@@ -43,9 +43,12 @@ def _control(settings, key, field=None, labels=None):
     "How often people must sign in and what happens to their sessions in each policy.",
     ("conditional_access",),
     group="identity",
-    order=42,
+    order=41,
     keywords="ca sessions sign-in frequency persistent browser defender for cloud apps cloud app security mcas "
     "resilience defaults restrictions",
+    part_of="conditional-access",
+    heading="Session controls",
+    tables=("Session controls", "Policies without session controls"),
 )
 def sessions(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     policies = snap.objects("conditional_access", "ca_policy")
@@ -79,6 +82,7 @@ def sessions(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         "Policies without session controls",
         ["Policy", "State"],
         intro="These decide who can sign in and how, and leave the session as it is.",
+        folded=True,  # the same policies are listed in full at the top of the page this is on
     )
     for policy in sorted(policies or [], key=lambda p: str(policy_name(p)).casefold()):
         controls = policy.get("sessionControls") or {}

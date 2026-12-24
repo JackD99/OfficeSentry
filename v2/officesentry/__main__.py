@@ -23,6 +23,7 @@ from . import (
     cloud_backups,
     logs,
     mailer,
+    new_rows,
     sso,
     store,
     tenant_keys,
@@ -227,6 +228,7 @@ ENCRYPTED_SETTINGS = (
     *autotask.ENCRYPTED_KEYS,
     *sso.ENCRYPTED_KEYS,
     *totp.ENCRYPTED_KEYS,
+    *new_rows.ENCRYPTED_KEYS,
 )
 
 

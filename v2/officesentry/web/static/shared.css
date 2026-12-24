@@ -236,35 +236,81 @@ details.ledger-card:not([open]) > summary.card-head { border-bottom: 0; }
 .jump-counts strong { font-variant-numeric: tabular-nums; }
 @media (max-width: 640px) { .jump-counts .lead { flex-basis: 100%; } .jump-counts a { min-height: 32px; } }
 
-/* -- The Reports page (library.html): where the person left off, questions, then every report by area ----------- */
-.lib-carry { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: 0 var(--space-6); }
-.lib-rows { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--border); }
-.lib-rows li { border-bottom: 1px solid var(--border); }
-.report-group .lib-rows a { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); padding: var(--space-2) 0; color: var(--text); }
-.report-group .lib-rows a:hover { text-decoration: none; }
-.report-group .lib-rows a:hover .title { color: var(--accent); }
-.lib-rows .title { font-weight: 600; }
-.lib-rows .where { color: var(--muted); font-size: var(--fs-sm); }
-.lib-rows .words { flex-basis: 100%; color: var(--muted); font-size: var(--fs-sm); }
-.lib-carry h2 { min-height: 32px; align-items: center; }
-.lib-area h2 .lib-clear { margin-left: auto; font-weight: 400; }
-.lib-more > summary { padding: var(--space-2) 0; color: var(--accent); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
-details.lib-area > summary { display: flex; align-items: center; justify-content: space-between; list-style: none; cursor: pointer; }
-details.lib-area > summary::-webkit-details-marker { display: none; }
-details.lib-area > summary h2 { margin: 0; }
-details.lib-area > summary .chev { width: 16px; height: 16px; color: var(--muted); }
-details.lib-area[open] > summary { margin-bottom: var(--space-2); }
-details.lib-area[open] > summary .chev { transform: rotate(180deg); }
-details.lib-area { scroll-margin-top: 4.5rem; }
-.lib-card .needs { color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
-.lib-card.without .title { color: var(--muted); }
-.library.searching :is(.uses, .use-intro, .lib-jump, .lib-clear) { display: none; }
+/* -- Lists of reports (_report_list.html): the Reports page, a client's Reports tab and its overview --------------
+   Names in short groups, down columns. What each shows is one line under them (.report-about, tables.js); a search,
+   a question's own list and a phone put it with the name instead. */
+.report-columns { columns: 5 200px; column-gap: var(--space-6); }
+.report-columns .report-group { break-inside: avoid; padding-bottom: var(--space-5); }
+.report-columns :is(h2, h3) { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-1); font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
+.report-columns h2 .n { color: var(--faint); font-size: var(--fs-xs); font-weight: 400; font-variant-numeric: tabular-nums; }
+.report-columns ul { list-style: none; margin: 0; padding: 0; }
+.report-columns li > a:first-child { display: block; padding: 3px 0; color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; line-height: 1.4; }
+.report-columns li > a:first-child:hover { color: var(--accent); }
+.report-columns :is(.desc, .lib-across) { display: none; }
+/* One the client's licences don't cover keeps its place and its line: quieter, with a lock. */
+.report-columns .without > a:first-child, .picker-list .report-group li a.without { color: var(--muted); }
+.icon.locked { width: 12px; height: 12px; margin-left: var(--space-1); color: var(--decor); vertical-align: -1px; }
+.report-about { position: sticky; bottom: 0; min-height: 2.9em; margin: 0; padding: var(--space-2) 0; border-top: 1px solid var(--border); background: var(--surface); color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
+.report-about strong { color: var(--text); font-weight: 600; }
+.report-all:not(.card) { padding-top: var(--space-4); border-top: 1px solid var(--border); }
+
+/* A search's results and a question's reports: a row each, with what it shows and the same report for every client. */
+:is(.searching, .one-by-one) .report-columns { columns: auto; }
+:is(.searching, .one-by-one) .report-about { display: none; }
+:is(.searching, .one-by-one) .report-columns li { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr) auto; gap: 0 var(--space-5); align-items: baseline; padding: var(--space-1-5) 0; border-top: 1px solid var(--border); }
+:is(.searching, .one-by-one) .report-columns li[hidden] { display: none; }
+:is(.searching, .one-by-one) .report-columns li > a:first-child { padding: 0; color: var(--text); font-weight: 600; }
+:is(.searching, .one-by-one) .report-columns li > a:first-child:hover { color: var(--accent); }
+:is(.searching, .one-by-one) .report-columns .desc { display: block; color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
+:is(.searching, .one-by-one) .report-columns .lib-across { display: inline-flex; align-items: center; gap: var(--space-1-5); color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; }
+.lib-across:hover { color: var(--accent); text-decoration: none; }
+.lib-across .icon { width: 14px; height: 14px; }
+.searching .lib-clear { display: none; }
+.searching .report-all:not(:has(.report-group:not([hidden]))) { display: none; }
+
+/* -- The Reports page (library.html) ------------------------------------------------------------------------- */
+.lib-by { margin-bottom: var(--space-3); }
+.library.searching .lib-by { display: none; }
+.lib-card { padding-bottom: 0; }
+.one-by-one .lib-card, .searching .lib-card { padding-bottom: var(--space-3); }
+.lib-clear { align-self: center; }
+.lib-clear button { min-height: 0; padding-block: 2px; }
+/* The person's own: a line each, its name on the left. */
+.library .report-own { display: block; margin-bottom: var(--space-4); }
+.library .report-own .report-group { display: grid; grid-template-columns: 8.5rem minmax(0, 1fr); align-items: baseline; margin-bottom: var(--space-1-5); }
+.library .report-own .report-group[hidden], .opt-pair[hidden] { display: none; }
+.library .report-own h3 { margin: 0; color: var(--text-2); }
+.more-opts > summary { padding: 3px 0; color: var(--accent); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
+.more-opts[open] { flex-basis: 100%; }
+.use-head { margin-bottom: var(--space-3); }
+.use-head h2 { margin: 0; }
+.use-head p { max-width: 70ch; margin: var(--space-1) 0 0; color: var(--muted); }
+/* A question's reports: numbered, since the order says where to start. */
+.lib-area.job ul { counter-reset: job; }
+.lib-area.job li { counter-increment: job; }
+.lib-area.job li > a:first-child::before { content: counter(job) ". " / ""; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.lib-fold { display: contents; }
+@media (hover: none) { .report-about { display: none; } }
 @media (max-width: 640px) {
-  .lib-jump { display: none; }
-  details.lib-area { margin-bottom: 0; border-top: 1px solid var(--border); }
-  details.lib-area > summary { min-height: 48px; }
-  details.lib-area[open] { padding-bottom: var(--space-4); }
-  .report-group .lib-rows a { min-height: 44px; }
+  .report-about { display: none; }
+  .report-all:not(.card) .report-columns { columns: 2 8rem; column-gap: var(--space-4); }
+  .searching .report-all .report-columns { columns: auto; }
+  .library .report-own .report-group { display: block; margin-bottom: var(--space-3); }
+  .library .report-own h3 { margin-bottom: var(--space-1); }
+  .library .report-own .opts { flex-wrap: nowrap; margin-right: calc(-1 * var(--space-4)); padding-right: var(--space-4); overflow-x: auto; scrollbar-width: none; }
+  .library .report-own .opts > * { flex: none; max-width: none; white-space: nowrap; }
+  .library .report-own .opts :is(.opt, .opt-out) { min-height: 40px; }
+  .library .report-columns .report-group { padding-bottom: 0; border-top: 1px solid var(--border); }
+  .library .report-columns .report-group:first-child { border-top: 0; }
+  .library .report-columns h2 { margin: 0; font-size: var(--fs-base); }
+  .lib-fold { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 48px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+  .lib-fold .chev { width: 16px; height: 16px; margin-left: auto; color: var(--muted); }
+  .lib-fold[aria-expanded="true"] .chev { transform: rotate(180deg); }
+  .library:not(.searching) .folded-up ul { display: none; }
+  .library .report-columns li, :is(.searching, .one-by-one) .report-columns li { display: block; padding: var(--space-2) 0; border-top: 1px solid var(--border); }
+  .library .report-columns li[hidden] { display: none; }
+  .library .report-columns li > a:first-child { padding: 0; color: var(--text); font-size: var(--fs-base); font-weight: 600; }
+  .library .report-columns .desc { display: block; color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
 }
 
 /* -- The saved view a report is on (_views.html), and what a change of report kept ------------------------------- */
@@ -278,7 +324,15 @@ details.lib-area { scroll-margin-top: 4.5rem; }
 @media (max-width: 640px) { .view-acts :is(.btn, button) { min-height: 44px; } }
 
 /* -- Long reports (data_report.html): the first rows soon, and what's over folded to its heading ------------------- */
-.report-main > .report-notes:not(.verdict-callout) > div { max-width: none; }
+:is(.report-main, .report-part) > .report-notes:not(.verdict-callout) > div { max-width: none; }
+/* A report shown on another one's page: a rule and its name in larger type, so its figures read as its own. */
+.report-part { margin-top: var(--space-8); padding-top: var(--space-5); border-top: 1px solid var(--border-strong); }
+.part-head { margin-bottom: var(--space-4); }
+.part-head h2 { margin: 0 0 var(--space-1); font-size: var(--fs-xl); }
+.part-head p { max-width: 70ch; }
+/* In a list of reports to choose from: one that's on the page of the report above it, and is chosen by itself. */
+label.choice.of-page { margin-left: var(--space-6); }
+.across-bar > nav.across-parts { margin-right: auto; }
 .price-note { margin: calc(-1 * var(--space-1)) 0 var(--space-4); }
 .folded { margin-bottom: var(--space-4); border-top: 1px solid var(--border); }
 .folded > summary { display: flex; align-items: center; gap: var(--space-2); min-height: 48px; list-style: none; cursor: pointer; }
@@ -327,3 +381,62 @@ li.layout-just { padding: var(--space-1) var(--space-3) var(--space-3); list-sty
 /* -- What a client's record in Hudu or IT Glue says, part by part -------------------------------------------- */
 .record-parts h3 { margin: var(--space-6) 0 var(--space-1); }
 .footnote.pad.wide { max-width: none; }
+
+/* -- Rows that open something (reports/rows.py, rows.js): the name opens the row, and so does the rest of it. The
+   small link beside the name is the page of the person or device the row is about, when the row is about something
+   that happened to them. ------------------------------------------------------------------------------------- */
+tr.opens:hover a:is(.row-open, [data-opens]) { text-decoration: underline; text-underline-offset: 2px; }
+a.row-page { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -4px 0 -4px var(--space-1); border-radius: var(--radius-sm); color: var(--muted); vertical-align: middle; }
+a.row-page:hover, a.row-page:focus-visible { color: var(--text); background: var(--sunken); }
+a.row-page .icon { width: 15px; height: 15px; }
+/* Beside a severity, more than its colour says that the name is a link. */
+td:has(> .flag-pill) > a.row-open { font-weight: 500; }
+tr.opening > td { opacity: .6; }
+@media (max-width: 640px) {
+  /* A card that opens says so with an arrow at its right edge; its other links keep a finger's room. */
+  table.stack-sm tr.opens { position: relative; -webkit-tap-highlight-color: transparent; }
+  table.stack-sm tr.opens > td:first-child { padding-right: var(--space-6) !important; }
+  table.stack-sm tr.opens::after { content: ""; position: absolute; top: calc(var(--space-2-5) + 9px); right: calc(var(--space-4) + 2px); width: 7px; height: 7px; border-right: 2px solid var(--muted); border-top: 2px solid var(--muted); transform: rotate(45deg); }
+  table.stack-sm tr.opens:active > td { background: var(--surface-2); }
+  a.row-page { width: 36px; height: 36px; margin: -8px 0 -8px 0; }
+  a.row-page .icon { width: 17px; height: 17px; }
+}
+
+/* A line of a list that opens something: its link covers the whole line. */
+a.tile.on { background: var(--accent-soft); }
+a.tile.on .go { opacity: 1; color: var(--accent); }
+li.opens { position: relative; }
+li.opens a.stretch::after { content: ""; position: absolute; inset: 0; }
+li.opens:hover { background: var(--surface-2); }
+li.opens a.stretch:focus-visible { outline: none; }
+li.opens a.stretch:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* -- A row's details: a panel down the right of the page, over all of it on a phone. ------------------------- */
+.row-dialog { position: fixed; inset: 0 0 0 auto; width: min(480px, 100vw); max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; border-left: 1px solid var(--border-strong); background: var(--surface); color: var(--text); box-shadow: var(--shadow-menu); overflow: auto; overscroll-behavior: contain; }
+.row-dialog::backdrop { background: var(--scrim); }
+.row-dialog > .sheet { margin: 0; border: 0; border-radius: 0; overflow: visible; background: none; }
+.row-dialog .sheet-head { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+.row-dialog .sheet-close { min-width: 32px; min-height: 32px; justify-content: center; }
+.row-sheet h2:focus { outline: none; }
+.row-sheet dd { overflow-wrap: anywhere; }
+.row-sheet .sheet-actions .btn { max-width: 100%; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .row-dialog { width: 100vw; border-left: 0; }
+  .row-dialog .sheet-close { min-height: 44px; }
+  .row-dialog .sheet-actions .btn { min-height: 44px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .row-dialog[open] { animation: row-in .16s ease-out; }
+  @keyframes row-in { from { transform: translateX(24px); opacity: 0; } }
+}
+
+/* A menu whose choices each say what they do: Back up now (backups.html). */
+details.menu > summary.primary, details.menu[open] > summary.primary { background: var(--accent); color: var(--accent-text); }
+details.menu > summary.primary:hover { background: var(--accent-hover); }
+.menu-choice, .menu-choice:hover { display: block; width: 100%; height: auto; padding: var(--space-2-5) var(--space-2); border: 0; background: none; color: var(--text); font-weight: 400; text-align: left; white-space: normal; }
+.menu-choice:hover { background: var(--sunken); }
+.menu-choice strong { display: block; font-weight: 600; }
+.menu-choice span { color: var(--muted); font-size: var(--fs-sm); }
+
+/* Confirming in another tab (confirm.html): the change waiting here, apart from the button that opens the tab. */
+[data-confirm-here] form + form { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border); }

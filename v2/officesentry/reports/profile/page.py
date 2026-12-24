@@ -11,7 +11,7 @@ from ...checks import RULES
 from ...findings import open_findings
 from ...licences import last_sign_in
 from ...snapshot import TenantSnapshot
-from ..data_reports import Highlight, Opens, everything
+from ..data_reports import Highlight, Opens
 from ..identity_reports import P1
 from .base import ATTENTION_CLOSED, PARTS, SEVERITY_RANK, Person, Profile, _day, _when, build_part
 from .history import history
@@ -87,12 +87,13 @@ def build(
     leaver: bool = False,
     without: Collection[str] = (),
     findings: bool = True,
-    opens: Opens = everything,
+    opens: Opens | None = None,
 ) -> Profile | None:
     """The page for one account, or None when the latest Users snapshot doesn't have it. ``without`` is the
     checks whose findings the reader doesn't see (``findings.open_findings``), and ``findings`` is False for one
-    who can't open findings here at all: the profile then has None. ``opens`` is whether the reader can open a
-    report on this client, by its key: what the page repeats from a log or from shared files takes its report."""
+    who can't open findings here at all: the profile then has None. ``opens`` is which detail reports they can
+    open: what one says about the person, and what the page repeats from a log or from shared files, is only here
+    for somebody who can (``from_reports.py``, ``base.CLOSED``)."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     user = find_user(snap, user_id)
@@ -104,8 +105,8 @@ def build(
     profile = Profile(dict(tenant), user_id, user, now, user.get("displayName") or p.label, p.upn)
     _account_attention(p)
     profile.parts = [x for x in (build_part(p, entry) for entry in PARTS) if x is not None]
+    profile.closed = p.closed if opens else []
     profile.account = _account_facts(p)
-    profile.closed = p.reader.closed
     profile.attention = sorted(p.attention, key=lambda a: SEVERITY_RANK.get(a.severity, 4))
     profile.findings = _findings(snap, p, without) if findings else None
     try:
@@ -138,10 +139,17 @@ def build(
         Highlight(
             "Needs attention",
             len(profile.attention),
-            f"Worst: {worst}" if worst else (ATTENTION_CLOSED if p.reader.closed else "Nothing to do"),
-            "bad" if worst in ("critical", "high") else ("warn" if worst else (None if p.reader.closed else "ok")),
+            f"Worst: {worst}" if worst else (ATTENTION_CLOSED if p.closed else "Nothing to do"),
+            "bad" if worst in ("critical", "high") else ("warn" if worst else (None if p.closed else "ok")),
+            part="attention",
         ),
-        Highlight("Sign-in", "Allowed" if p.enabled else "Blocked", sign_in_foot, "warn" if stale else None),
+        Highlight(
+            "Sign-in",
+            "Allowed" if p.enabled else "Blocked",
+            sign_in_foot,
+            "warn" if stale else None,
+            part=next((k for k in ("signins", "activity") if k in parts), ""),
+        ),
     ]
     for key, label in (("mfa", "MFA"), ("roles", "Admin roles"), ("licences", "Licences"), ("devices", "Devices")):
         x = parts.get(key)
@@ -156,7 +164,7 @@ def build(
         elif key == "roles" and not x.unavailable and x.summary != "None":
             n = len(x.tables[0].rows) if x.tables else 0
             value, foot = str(n), x.summary
-        profile.tiles.append(Highlight(label, value, foot, x.tone))
+        profile.tiles.append(Highlight(label, value, foot, x.tone, part=key))
     sources = (
         "users",
         "mfa_registration",
@@ -181,4 +189,6 @@ def build(
         for c in sources
         if c in REGISTRY
     ]
+    known = {title for title, _ in profile.sources}
+    profile.sources += [(title, at) for title, at in p.sources.items() if title not in known]
     return profile

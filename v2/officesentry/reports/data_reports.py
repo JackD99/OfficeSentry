@@ -33,7 +33,18 @@ from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from . import workbook
-from .registry import DECLARED, GROUPS, REPORTS, ReportGroup, grouped, hidden, report  # noqa: F401  (read from here)
+from .registry import (  # noqa: F401  (read from here)
+    DECLARED,
+    GROUPS,
+    REPORTS,
+    ReportGroup,
+    by_area,
+    grouped,
+    hidden,
+    parts_of,
+    report,
+    with_parts,
+)
 from .tables import Table
 
 
@@ -85,7 +96,11 @@ class Section:
     optional: tuple[str, ...] = ()
     # And columns only Every row leaves out (rollups.all_rows), where its Client column takes their room.
     optional_across: tuple[str, ...] = ()
+    # An id per row, for row actions and for What changed, which matches rows on it rather than on their name.
     keys: list = field(default_factory=list)
+    # Columns whose source couldn't be read this time, so they say "Unknown" or show an id. What changed doesn't compare
+    # them with a time when it could be, nor take a row that comes or goes meanwhile for a change.
+    unread: tuple[str, ...] = ()
     review: bool = True  # False: rows already dealt with (accepted, resolved), so no "<n> to review"
     chart: Chart | None = None  # drawn from the rows the view leaves (views.chart)
     ask: str = ""  # the column most people narrow this table by first: it gets a button of its own beside Filter
@@ -97,12 +112,31 @@ class Section:
     uncut: Section | None = None  # the whole table, when a PDF keeps only its first rows (printing.cap_rows)
     cut: str = ""  # and what the PDF says about it: how many rows there are, and where they all are
     matched: int = 0  # how many rows there were, when Every row kept only the first (rollups.cap_section)
+    unmade: int = 0  # how many rows it has, when they weren't made because only another table was wanted (``only``)
     # Collectors without which an empty table would read as good news. When one has never run, the table says
     # it wasn't checked instead (``say_what_is_missing``).
     needs: tuple[str, ...] = ()
     # Columns left out because this client has nothing for them. The page and downloads do without; the API sends
     # them empty, so a tool finds the same columns for every client.
     absent: tuple[str, ...] = ()
+    part: str = ""  # on a joined report (``build_joined``): the key of the part it came from, "" for the report's own
+    # The columns that say who or what a row is about, for emails sent only when a list has something new
+    # (``new_rows``): never a date, a size, a state or a count, which change while the row stays the same thing. None:
+    # the first column, in a table What changed compares. (): settings, totals or a log, which have no new rows to tell.
+    about: tuple[str, ...] | None = None
+    # What a column's values mean, {column: {value: a sentence}}, said in a row's details (``rows.find``) where the
+    # table has no room for it.
+    meanings: dict[str, dict[str, str]] = field(default_factory=dict)
+    # In a table that counts the rows of another ("Operating systems"): what each row counts, by its first value. Only
+    # where the other table shows exactly as many.
+    behind: dict[str, Rows] = field(default_factory=dict)
+
+    @property
+    def named_by(self) -> tuple[str, ...]:
+        """The columns that name its rows, or () when it isn't a list something can be new on."""
+        if self.about is not None:
+            return self.about
+        return tuple(self.columns[:1]) if self.compare else ()
 
     def add(self, row: list, flag: str | None = None, key=None) -> None:
         self.rows.append([_cell(v) for v in row])
@@ -227,6 +261,14 @@ def page_index(snap: TenantSnapshot) -> list[tuple[dict[str, str], Callable[[str
             out.append((found, index.where))
     snap.memo["page_index", snap.as_of] = out
     return out
+
+
+def device_link(snap: TenantSnapshot, device: dict, name: str = "") -> str:
+    """A device's name as a cell that opens its page: by its ID, since two devices can share a name. ``name`` is what
+    a table calls one that has none."""
+    text = device.get("deviceName") or device.get("displayName") or ""
+    href = devices.page_of(snap, device) if text else ""
+    return PageLink(text, href) if href else text or name
 
 
 def link_pages(sections: list[Section], indexes: list[tuple[dict[str, str], Callable | None]]) -> None:
@@ -407,6 +449,8 @@ class Highlight:
     rows: Rows | None = None  # what clicking it shows, as for Tile
     trend: Trend | None = None  # a sparkline of its history, as for Tile
     needs: tuple[str, ...] = ()  # collectors the figure can't do without, as for Tile
+    part: str = ""  # on a page about one thing: the part of it (``Part.key``) the figure sums up, or "attention"
+    ids: frozenset[str] | None = None  # on a list of people, mailboxes, groups or sites: the ones the figure counts
 
 
 @dataclass
@@ -436,6 +480,17 @@ class DataReport:
     parts: dict[str, str] = field(default_factory=dict)
     # The reports this one draws on that the person reading it can open (``build``); empty for most reports.
     usable: frozenset[str] = frozenset()
+    # The one table wanted (its slug), for a page that shows one from every client. A builder may use it to count the
+    # rows of its other tables (``Section.unmade``) rather than make them, and to leave out everything but the tables.
+    only: str = ""
+    # The reports shown on this one's page after its own tables (``build_joined``), for their headings, figures and
+    # notes. Their tables are at the end of ``sections`` too, so a view, a download or a link treats them as any other.
+    joined: list[DataReport] = field(default_factory=list)
+
+    @property
+    def heading(self) -> str:
+        """What this report is called on the page of the one it's part of."""
+        return DECLARED[self.key].heading
 
     @property
     def logs_events(self) -> bool:
@@ -482,7 +537,7 @@ def _date(value: str | None) -> str:
     ("mailboxes", "inbox_rules"),
     group="email",
     order=10,
-    keywords="exo exchange online forwarding redirect external smtp",
+    keywords="exo exchange online email forwarding forwarded redirect external outside smtp",
 )
 def mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     boxes = snap.objects("mailboxes", "mailbox")
@@ -513,6 +568,7 @@ def mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         "A forward outside that the outbound spam policy blocks bounces, but someone set it up: check why.",
         empty="No mailbox forwards mail.",
         needs=("mailboxes", "inbox_rules"),
+        about=("Mailbox", "Forwards to"),
     )
 
     def add(mailbox, target, set_by, on: bool, keeps) -> None:
@@ -574,6 +630,7 @@ def mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         controls = Section(
             "What stops forwarding",
             ["Setting", "Applies to", "Automatic forwarding outside"],
+            about=(),
             intro="Organisation settings that allow or block automatic forwarding to outside "
             "addresses. The strictest one wins.",
             empty="No settings found.",
@@ -820,11 +877,17 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         return
     covered = adminactivity.window_text(window)
     end = devices.parse_ts(snap.as_of) or now
-    history = adminactivity.from_history(
-        snap.conn, snap.tenant["id"], end - timedelta(days=adminactivity.HISTORY_DAYS), end
-    )
+    year = snap.conn, snap.tenant["id"], end - timedelta(days=adminactivity.HISTORY_DAYS), end
+    # Of every client's year of changes, the page over all of them opens on the few to review: only those are read.
+    to_review = report.only == "changes-to-review"
+    history = adminactivity.from_history(*year, adminactivity.REVIEWED if to_review else None)
+    counted = None  # how many changes there are and who made them, when they weren't all read
     if history is not None:
         # The activity history goes back further than the snapshot's 30 days once it has been kept a while.
+        if to_review:
+            older = adminactivity.with_snapshot(([], history[1]), events)
+            made, people = adminactivity.count_history(*year)
+            counted = made + len(older), people | {e.get("actor") or "Unknown" for e in older}
         events, cov = adminactivity.with_snapshot(history, events), history[1]
         start = datetime.fromtimestamp(cov.detailed_from, UTC)
         span = (end - start).days
@@ -866,6 +929,8 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
                 [_when(e.get("time")), e.get("activity"), e.get("actor"), _targets(e), e.get("detail"), flag[1]],
                 flag[0],
             )
+        if counted:
+            continue
         result = (
             "Succeeded"
             if e.get("result") == "success"
@@ -899,6 +964,9 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
     for name, a in sorted(actors.items(), key=lambda kv: (-kv[1]["count"], kv[0].lower())):
         who.add([name, {"user": "User", "app": "App"}.get(a["type"], ""), a["count"], _when(a["last"])])
     report.sections = [review, every, who]
+    if counted:
+        every.unmade, who.unmade = counted[0], len(counted[1])
+        return
 
     # Headline figures cover the last 30 days, whatever the tables cover, so clients compare side by side.
     recent = [e for e in events if _in_last_30_days(e.get("time"), now)]
@@ -1133,7 +1201,7 @@ def guests(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     if users is None and policy is None:
         report.unavailable = "User and sharing data hasn't been collected yet."
         return
-    settings = Section("External access settings", ["Setting", "Value"], needs=("tenant_policies",))
+    settings = Section("External access settings", ["Setting", "Value"], needs=("tenant_policies",), about=())
     if policy:
         settings.add(
             ["Who can invite guests", INVITES.get(policy.get("allowInvitesFrom"), policy.get("allowInvitesFrom"))],
@@ -1275,6 +1343,7 @@ def tenant_settings(snap: TenantSnapshot, now: datetime, report: DataReport) -> 
     settings = Section(
         "Settings",
         ["Setting", "Value", "Recommended"],
+        about=(),
         intro="What users and guests can do without an admin. Most of these are allowed by default.",
     )
 
@@ -1306,6 +1375,7 @@ def tenant_settings(snap: TenantSnapshot, now: datetime, report: DataReport) -> 
     consent = Section(
         "Admin consent requests",
         ["Setting", "Value", "Recommended"],
+        about=(),
         intro="Whether users who can't consent to an app themselves can ask an admin to approve it.",
         empty=admin_consent_missing(policy) + ".",
     )
@@ -1478,7 +1548,7 @@ def _owner_names(g: dict) -> str:
 def _group_settings_section(snap: TenantSnapshot) -> Section:
     settings = (snap.objects("groups", "group_settings") or [{}])[0]
     policy = (snap.objects("groups", "expiration_policy") or [{}])[0]
-    section = Section("Settings", ["Setting", "Value"])
+    section = Section("Settings", ["Setting", "Value"], about=())
     if settings.get("available"):
         if settings.get("source") == "default":
             section.intro = "No group settings have been saved in this tenant, so Microsoft's defaults apply."
@@ -1535,6 +1605,7 @@ def group_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         intro="Teams and groups without an enabled owner, or with only one. Owners approve members "
         "and guests and renew the group.",
         empty="Every team and group has at least two enabled owners.",
+        about=("Team or group", "Type", "Problem"),
     )
     every = Section(
         "Teams and groups",
@@ -1549,6 +1620,7 @@ def group_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         intro="People from outside the organisation who are members of a team or group, and can read "
         "its files and conversations.",
         empty="No team or group has guest members.",
+        about=("Guest", "Team or group"),
     )
     needs = []
     for g in groups:
@@ -1625,6 +1697,7 @@ def group_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         intro="Groups that aren't teams or Microsoft 365 groups. They grant access and deliver mail, "
         "but have no shared files or conversations.",
         empty="No other groups.",
+        about=(),
     )
     for kind, label in OTHER_GROUPS:
         of_kind = [g for g in rows if g.get("kind") == kind]
@@ -1766,7 +1839,7 @@ def _seen(value: str | None, read: datetime, now: datetime) -> str:
     ("devices",),
     group="devices",
     order=10,
-    keywords="intune compliance bitlocker recovery key escrow encryption windows",
+    keywords="intune compliance bitlocker recovery key escrow encryption windows 10 11 version",
 )
 def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     entra = devices.objects(snap, "entra_device")
@@ -1800,6 +1873,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
             else f"Devices that signed in to Entra ID in the last {devices.STALE_DAYS} days."
         ),
         empty="No devices.",
+        about=(),
     )
     flags = {"ended": "high", "pro_ended": "medium", "ending": "low"}
     for (name, state), n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0][0])):
@@ -1839,10 +1913,10 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         for d in sorted(managed, key=lambda d: (d.get("deviceName") or "").lower()):
             issues, flag = _device_issues(d, now, keys, joins, read)
             if issues:  # a list cell: the page shows each problem on its own, and a filter offers each
-                attention.add([d.get("deviceName"), d.get("userPrincipalName"), devices.os_label(d), issues], flag)
+                attention.add([device_link(snap, d), d.get("userPrincipalName"), devices.os_label(d), issues], flag)
             every.add(
                 [
-                    d.get("deviceName"),
+                    device_link(snap, d),
                     d.get("userPrincipalName"),
                     (d.get("managedDeviceOwnerType") or "").capitalize(),
                     devices.os_label(d),
@@ -1856,9 +1930,16 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
             )
         attention.rows, attention.flags = _by_flag(attention)
         sections += [attention, every]
+        labels: dict[str, list[str]] = {}
+        for d in managed:
+            release = devices.windows_support(devices.version(d), now.date()).release if devices.is_windows(d) else None
+            labels.setdefault(release or d.get("operatingSystem") or "Unknown", []).append(devices.os_label(d))
+        for name, n, *_ in systems.rows:
+            if len(labels.get(name, ())) == n:  # not when some are only in Entra ID
+                systems.behind[name] = Rows(every.title, {"Operating system": sorted(set(labels[name]))})
 
     if key_state == "read":
-        sections.append(_recovery_key_section(entra, managed, keys or {}, read, now))
+        sections.append(_recovery_key_section(snap, entra, managed, keys or {}, read, now))
     elif key_state == "waiting":
         report.notes.append(
             "Whether each computer's BitLocker recovery key is saved isn't shown yet. "
@@ -1868,7 +1949,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         report.notes.append("BitLocker recovery keys couldn't be read; see the Devices collection's log.")
     laps_state = devices.laps_state(snap)
     if laps_state == "read":
-        sections.append(_laps_section(entra, devices.laps_backups(snap), read, now))
+        sections.append(_laps_section(snap, entra, devices.laps_backups(snap), read, now))
     elif laps_state == "waiting":
         report.notes.append(
             "Whether each computer backs up its local admin password with Windows LAPS isn't shown yet. "
@@ -1891,7 +1972,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         unseen += bool(stale)
         records.add(
             [
-                d.get("displayName"),
+                device_link(snap, d),
                 devices.os_label(d),
                 JOIN_TYPES.get(d.get("trustType"), d.get("trustType") or "Unknown"),
                 d.get("isManaged"),
@@ -2014,7 +2095,9 @@ RECOVERY_KEYS = "BitLocker recovery keys"
 LAPS_SECTION = "Local admin passwords"
 
 
-def _laps_section(entra: list[dict], backups: dict[str, dict], read: datetime, now: datetime) -> Section:
+def _laps_section(
+    snap: TenantSnapshot, entra: list[dict], backups: dict[str, dict], read: datetime, now: datetime
+) -> Section:
     """Joined Windows computers seen recently and whether Windows LAPS backs up their local admin password in
     Entra ID. Without LAPS, a computer's local admin password is usually shared with every other computer, or
     never changed, so one leak opens them all."""
@@ -2035,7 +2118,7 @@ def _laps_section(entra: list[dict], backups: dict[str, dict], read: datetime, n
         last, refresh = found.get("lastBackupDateTime"), found.get("refreshDateTime")
         section.add(
             [
-                d.get("displayName"),
+                device_link(snap, d),
                 JOIN_TYPES.get(d.get("trustType"), d.get("trustType") or "Unknown"),
                 bool(found),
                 _date(last if isinstance(last, str) else None),
@@ -2049,7 +2132,7 @@ def _laps_section(entra: list[dict], backups: dict[str, dict], read: datetime, n
 
 
 def _recovery_key_section(
-    entra: list[dict], managed: list[dict], keys: dict[str, dict], read: datetime, now: datetime
+    snap: TenantSnapshot, entra: list[dict], managed: list[dict], keys: dict[str, dict], read: datetime, now: datetime
 ) -> Section:
     """Joined Windows computers seen recently and whether each has its recovery key saved in Entra ID. Without
     it, a computer that asks for its recovery key (after a firmware update, say) can't be unlocked."""
@@ -2074,7 +2157,7 @@ def _recovery_key_section(
         is_encrypted = encrypted.get(device_id)
         section.add(
             [
-                d.get("displayName"),
+                device_link(snap, d),
                 JOIN_TYPES.get(d.get("trustType"), d.get("trustType") or "Unknown"),
                 is_encrypted if isinstance(is_encrypted, bool) else "",
                 has_key,
@@ -2146,7 +2229,7 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
     users = snap.objects("users", "user")
     enabled = bool(status.get("enabled"))
 
-    sync = Section("Sync status", ["Setting", "Value", "Last run (UTC)"])
+    sync = Section("Sync status", ["Setting", "Value", "Last run (UTC)"], about=())
     if not enabled and status.get("onPremisesSyncEnabled") is False:
         sync.intro = (
             "Cloud-only tenant: directory sync was turned off, so accounts that came from on-premises "
@@ -2225,6 +2308,7 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         intro="Synced accounts are managed in Active Directory: changes made to them in Microsoft 365 "
         "are overwritten at the next sync.",
         empty="User data hasn't been collected yet.",
+        about=(),
     )
     if users is not None:
         for label, outside in (("Members", False), ("Guests", True), ("All accounts", None)):
@@ -2327,14 +2411,16 @@ def build(
     snap: TenantSnapshot | None = None,
     opens: Opens | None = None,
     links: bool = True,
+    only: str = "",
 ) -> DataReport:
     """Build one detail report from the latest data, or from the data held at ``as_of``. ``opens`` says which other
     reports the person reading can open, for a report that draws on them (``registry``'s ``draws_on``). Without
-    ``links``, names don't open their pages until the caller links the tables it shows (``link``)."""
+    ``links``, names don't open their pages until the caller links the tables it shows (``link``). ``only`` names the
+    one table the caller shows (``DataReport.only``)."""
     title, description, collectors, builder = REPORTS[key]
     now = as_of or now or datetime.now(UTC)
     snap = snap or TenantSnapshot(conn, tenant, as_of=as_of)
-    report = DataReport(key, title, description, dict(tenant), now)
+    report = DataReport(key, title, description, dict(tenant), now, only=only)
     report.sources = [
         (REGISTRY[c].title, (snap.runs.get(c) or {"finished_at": None})["finished_at"]) for c in collectors
     ]
@@ -2363,6 +2449,40 @@ def build(
     return report
 
 
+def build_joined(
+    conn,
+    tenant,
+    key: str,
+    now: datetime | None = None,
+    as_of: datetime | None = None,
+    snap: TenantSnapshot | None = None,
+    *,
+    opens: Opens,
+    links: bool = True,
+) -> DataReport:
+    """The report as its page shows it: with its parts (``registry``'s ``part_of``) that ``opens`` allows, each asked
+    about by its own key. ``build`` never adds them, so an email, a report design or a comparison that names the
+    report gets what it always got."""
+    now = as_of or now or datetime.now(UTC)
+    allowed = [k for k in parts_of(key) if opens(k)]
+    snap = snap or TenantSnapshot(conn, tenant, as_of=as_of)
+    report = build(conn, tenant, key, now, as_of, snap, opens, links)
+    if not allowed:
+        return report
+    parts = [build(conn, tenant, k, now, as_of, snap, opens, links) for k in allowed]
+    for part in parts:
+        for section in part.sections:
+            section.part = part.key
+    out = replace(report, joined=parts, description=with_parts(report.description, allowed))
+    out.sources = list(dict.fromkeys(s for r in (report, *parts) for s in r.sources))
+    if report.unavailable and any(not p.unavailable for p in parts):
+        # What one of its parts can show still shows, under why the rest can't.
+        out.notice, out.unavailable = " ".join(filter(None, (report.unavailable, report.notice))), None
+    if not out.unavailable:
+        out.sections = [s for r in (report, *parts) if not r.unavailable for s in r.sections]
+    return out
+
+
 PRIVATE_NOTE = "Left out of emailed copies: {}. Open the report in Office Sentry to see {}."
 
 
@@ -2372,13 +2492,16 @@ def to_send(report: DataReport) -> DataReport:
     if not private:
         return report
     note = PRIVATE_NOTE.format(", ".join(private), "it" if len(private) == 1 else "them")
-    return replace(
-        report,
-        sections=[s for s in report.sections if not s.private],
-        tiles=[t for t in report.tiles if t.rows is None or t.rows.table not in private],
-        highlights=[h for h in report.highlights if h.rows is None or h.rows.table not in private],
-        notes=[*report.notes, note],
-    )
+
+    def without(r: DataReport) -> DataReport:
+        return replace(
+            r,
+            sections=[s for s in r.sections if not s.private],
+            tiles=[t for t in r.tiles if t.rows is None or t.rows.table not in private],
+            highlights=[h for h in r.highlights if h.rows is None or h.rows.table not in private],
+        )
+
+    return replace(without(report), notes=[*report.notes, note], joined=[without(p) for p in report.joined])
 
 
 NOT_CHECKED = "Not checked"  # a figure whose data was never collected
@@ -2515,8 +2638,12 @@ def xlsx_cover(report: DataReport, brand=None) -> workbook.Cover:
     clients = report.tenant["clients"] if "clients" in report.tenant.keys() else 0
     facts = [("Clients", clients, "")] if clients else []
     facts += [(t.label, t.value, t.foot) for t in report.tiles + report.highlights]
+    facts += [(f"{p.heading}: {t.label}", t.value, t.foot) for p in report.joined for t in p.tiles + p.highlights]
     notes = [("Note", report.notice)] if report.notice else []
     notes += [("Not checked", note) for note in report.notes]
+    for p in report.joined:
+        said = [p.unavailable] if p.unavailable else [p.notice, *p.notes]
+        notes += [(p.heading, note) for note in said if note]
     notes += [("Filtered view", line) for line in report.filtered]
     if report.unavailable:
         notes.append(("Not available", report.unavailable))

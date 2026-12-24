@@ -41,9 +41,11 @@ import time
 import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from . import retention, schedule, store
 from .text import plural
+from .times import ISO
 
 log = logging.getLogger(__name__)
 
@@ -89,6 +91,24 @@ VOLATILE: dict[str, tuple[str, ...]] = {
 HOLDS_OBJECTS = "(runs.object_count = 0 OR EXISTS (SELECT 1 FROM objects o WHERE o.run_id = runs.id))"
 # A run whose data can be read: from its snapshot, or rebuilt from the history.
 READABLE = f"({HOLDS_OBJECTS} OR EXISTS (SELECT 1 FROM state_runs s WHERE s.run_id = runs.id))"
+
+
+WHOLE_WITHIN = timedelta(days=3)  # how much older a run read in full may be than one that wasn't
+
+
+def whole(conn, run):
+    """The run to compare: ``run`` itself, or the last one read in full in the days before it when it was only read in
+    part. What Microsoft didn't answer for that night would look taken away, and new again the night after. A failed
+    run is passed over the same way. A source that's only ever read in part is compared as it is."""
+    if run is None or run["status"] != "partial" or not run["finished_at"]:
+        return run
+    since = (datetime.fromisoformat(run["finished_at"]) - WHOLE_WITHIN).strftime(ISO)
+    better = conn.execute(
+        "SELECT * FROM runs WHERE tenant_id = ? AND collector = ? AND status = 'succeeded' AND id < ?"
+        f" AND finished_at >= ? AND {READABLE} ORDER BY id DESC LIMIT 1",
+        (run["tenant_id"], run["collector"], run["id"], since),
+    ).fetchone()
+    return better or run
 
 
 def _skipped() -> frozenset[str]:
@@ -347,6 +367,31 @@ def run_objects(conn, run_id: int, kind: str | None = None, limit: int | None = 
         if limit and len(out) >= limit:
             return out[:limit]
     return out
+
+
+def made_of(conn, run_id: int, kind: str, make: Callable[[str, object], object], known: dict) -> dict | None:
+    """{object id: ``make(object id, data)``} of a recorded run's objects of one kind, or None when the run isn't
+    recorded. ``data`` leaves out the fast-changing fields (``VOLATILE``).
+
+    For comparing many runs of one tenant: an object that didn't change between two is one version, so what was made of
+    it is kept in ``known`` (one dict per kind and ``make``) and only versions not met before are read."""
+    run = recorded(conn, run_id)
+    if run is None:
+        return None
+    series_id = _series(conn, run["tenant_id"], run["collector"]).get(kind)
+    if series_id is None:
+        return {}
+    versions = conn.execute(_VALID, (series_id, run_id, run_id)).fetchall()
+    unread: dict[int, list[str]] = {}
+    for object_id, pack_id in versions:
+        if (object_id, pack_id) not in known:
+            unread.setdefault(pack_id, []).append(object_id)
+    reader = _Reader(conn)
+    for pack_id, ids in unread.items():
+        lines = reader._pack(pack_id)
+        for object_id, data in store.read_lines([lines[i] for i in ids]):
+            known[object_id, pack_id] = make(object_id, data)
+    return {object_id: known[object_id, pack_id] for object_id, pack_id in versions}
 
 
 def objects_of(conn, run_id: int, kind: str | None = None) -> list[dict]:

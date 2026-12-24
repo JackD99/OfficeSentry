@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, tenant_header with context %}
-{% from "_email.html" import people, when_local with context %}
+{% from "_email.html" import people, not_to, when_local with context %}
 {% block title %}Preview · Office Sentry{% endblock %}
 {#- What an alert that goes to the client's own contacts doesn't tell them (delivery.alert_copies). -#}
 {% macro not_told() -%}
-{% if held_back %}<p class="footnote">{{ tenant.name }} isn't told about new findings of <em>{{ held_back|join(', ') }}</em>, because nobody has chosen the report behind it for them. {{ 'Your team gets those in an email of its own.' if team_gets_it else 'Nobody on your team gets this alert either.' }}{% if can('reports.security', tenant.id) %} <a href="{{ url_for('client_portal.client', tenant_id=tenant.id) }}">Choose what they see</a>{% endif %}</p>{% endif %}
+{% if held_back %}<p class="footnote">{{ tenant.name }} isn't told about new findings of <em>{{ held_back|join('; ') }}</em>, because nobody has chosen the {{ 'report behind it' if held_back|length == 1 else 'reports behind them' }} for them. {{ 'Your team gets those in an email of its own.' if team_gets_it else 'Nobody on your team gets this alert either.' }}{% if can('reports.security', tenant.id) %} <a href="{{ url_for('client_portal.client', tenant_id=tenant.id) }}">Choose what they see</a>{% endif %}</p>{% endif %}
 {%- endmacro %}
 {% block content %}
 {% set back = url_for('email.tenant_emails', tenant_id=tenant.id) if tenant else url_for('email.overview') %}
@@ -12,19 +12,25 @@
 {% else %}<div class="crumbs"><a href="{{ back }}">Email reports</a><span>/</span><span>Preview</span></div>{% endif %}
 {% set tag = 'h2' if tenant else 'h1' %}
 <div class="page-head">
-  <div><{{ tag }}{% if tenant %} class="page-title"{% endif %}>{{ email.subject if email else 'Alert preview' }}</{{ tag }}>
+  <div><{{ tag }}{% if tenant %} class="page-title"{% endif %}>{{ email.subject if email else (s.titles|join(' + ') if s else 'Alert preview') }}</{{ tag }}>
     <div class="sub">Preview{% if s %} · {{ s.describe }} ({{ s.tz }}){% endif %}</div></div>
   <div class="actions">
     {% if s %}
     {% if s.on_approval %}{% if can_open('reporting.index') %}<a class="btn primary" href="{{ url_for('reporting.index') }}">{{ icon('check') }} Review</a>{% endif %}
-    {% elif not s.client_off and can_open('email.send_now', schedule_id=s.id, tenant=s.tenant_id) %}<form method="post" action="{{ url_for('email.send_now', schedule_id=s.id) }}" data-busy="Sending…">{{ csrf() }}<input type="hidden" name="from" value="preview"><button class="primary">{{ icon('send') }} Send now</button></form>{% endif %}
+    {% elif not s.client_off and not s.group_deleted and can_open('email.send_now', schedule_id=s.id, tenant=s.tenant_id) %}<form method="post" action="{{ url_for('email.send_now', schedule_id=s.id) }}" data-busy="Sending…">{{ csrf() }}<input type="hidden" name="from" value="preview"><button class="primary">{{ icon('send') }} Send now</button></form>{% endif %}
     {% if s.plan_id %}{% if can_open('reporting.edit_plan', plan_id=s.plan_id) %}<a class="btn" href="{{ url_for('reporting.edit_plan', plan_id=s.plan_id) }}">{{ icon('edit') }} Edit plan</a>{% endif %}
     {% elif can_open('email.edit_schedule', schedule_id=s.id, tenant=s.tenant_id) %}<a class="btn" href="{{ url_for('email.edit_schedule', schedule_id=s.id) }}">{{ icon('edit') }} Edit</a>{% endif %}
     {% endif %}
   </div>
 </div>
 
-{% if not email %}
+{% if nothing is defined %}
+<div class="card empty">
+  <h2>Nothing would go now</h2>
+  <p>{{ nothing|replace(', so nothing was sent', '') }}</p>
+  <p class="small muted">{{ s.standing.text }}</p>
+</div>
+{% elif not email %}
 <div class="card empty">
   <h2>Nothing to show yet</h2>
   {% if held_back %}<p>There are no open findings at this level that this alert would send, so there's nothing to build an example from.</p>
@@ -44,6 +50,7 @@
       {% if attachments %}<dt>Attached</dt><dd>{% for a in attachments %}<span class="file">{{ icon('doc') }} {{ a }}</span>{% endfor %}</dd>{% endif %}
       {% if s and s.next %}<dt>Next send</dt><dd>{% if s.due_now %}Due now{% else %}{{ when_local(s.next) }} ({{ s.tz }}){% endif %}</dd>{% endif %}
     </dl>
+    {{ not_to((s or alert).left_out) }}
     {% if alert %}<p class="footnote">An example built from findings that are open now. Real alerts only include what a scan finds new.</p>
     {{ not_told() }}{% endif %}
   </section>

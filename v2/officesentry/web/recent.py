@@ -1,6 +1,6 @@
 """Recently viewed: the reports a member of staff opened last, however they got there. The jump box shows them while
 it's empty (``jump.recently``), the Reports page above everything else, and the report menus and a client's Reports
-tab in a line beside the favourites (``_macros.report_picker``, ``_macros.report_directory``).
+tab in a line beside the favourites (``_macros.report_picker``, ``_report_list.report_directory``).
 
 A page that is a report (``PAGES``) notes itself once it has answered, as a report key and a client
 (``recent_reports``, migration 0067): never when, nor what was filtered or read. The list is worked out again on
@@ -23,7 +23,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.routing import RequestRedirect
 
 from ..db import try_write
-from ..reports import designs, library
+from ..reports import designs, library, registry
 from .access import can, can_open, is_staff, visible_tenants
 from .reports import _library_href, custom_reports, entry_capability, hidden_reports
 
@@ -82,7 +82,7 @@ def _note(resp):
     if g.get("db") is not None and keeps():
         values = request.view_args or {}
         with contextlib.suppress(sqlite3.IntegrityError):  # the client was deleted meanwhile
-            remember(g.db, g.user["id"], key_of(values), values.get("tenant_id"))
+            remember(g.db, g.user["id"], registry.main_of(key_of(values)), values.get("tenant_id"))
     return resp
 
 
@@ -117,12 +117,11 @@ def _rows() -> list[tuple[int | None, str]]:
     if g.get("db") is None or not keeps():
         return []
     if "recent_rows" not in g:
-        g.recent_rows = [
-            (r["tenant_id"], r["report_key"])
-            for r in g.db.execute(
-                "SELECT tenant_id, report_key FROM recent_reports WHERE user_id = ? ORDER BY id DESC", (g.user["id"],)
-            )
-        ]
+        rows = g.db.execute(
+            "SELECT tenant_id, report_key FROM recent_reports WHERE user_id = ? ORDER BY id DESC", (g.user["id"],)
+        )
+        # A report shown on another one's page counts as that one, and is listed once.
+        g.recent_rows = list(dict.fromkeys((r["tenant_id"], registry.main_of(r["report_key"])) for r in rows))
     return g.recent_rows
 
 
@@ -167,7 +166,7 @@ def page_of(path: str) -> tuple[int | None, str] | None:
         endpoint, values = current_app.url_map.bind("").match(unquote(urlsplit(path).path), method="GET")
     except (HTTPException, RequestRedirect):
         return None
-    return (values.get("tenant_id"), PAGES[endpoint](values)) if endpoint in PAGES else None
+    return (values.get("tenant_id"), registry.main_of(PAGES[endpoint](values))) if endpoint in PAGES else None
 
 
 def everywhere(limit: int = SHOWN, current: tuple[int | None, str] | None = None) -> list[Recent]:

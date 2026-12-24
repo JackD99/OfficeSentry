@@ -159,7 +159,8 @@ TOOLS = (
         "list_reports",
         "List reports",
         "The detail reports there are (MFA, devices, licences, mailboxes, sharing and so on), each with the key "
-        "get_report and compare_clients take. Give client_id for the ones that open for that client.",
+        "get_report and compare_clients take. A report's page also shows its parts: ask for each by its own key. "
+        "Give client_id for the ones that open for that client.",
         {
             "client_id": _number("Only reports that open for this client: an id from list_clients."),
             "limit": _limit("reports", 100),

@@ -69,6 +69,7 @@ class AdminUnits(Collector):
                 break
             except GraphError as exc:  # e.g. deleted since the list was read
                 ctx.log(f"Could not read the members of {rows[uid]['displayName']}: {exc.message}", "warning")
+                ctx.missed("administrative unit", exc)
         ctx.objects("admin_unit", list(rows.items()))
         ctx.objects("admin_unit_status", [("status", {"available": True, "units": len(rows)})])
 

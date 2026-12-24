@@ -184,6 +184,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         ["Department", "Members", "Sign-in allowed", "Licensed", "No manager"],
         intro="Member accounts by department, as set on each account. Guests and members from outside are left out.",
         empty="No member accounts." if details is not None else NO_DETAILS,
+        about=(),
     )
     counts: dict[str, list[int]] = {}
     for u in users:

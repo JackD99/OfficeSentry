@@ -1,6 +1,7 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ts, tenant_header, change_tag, sev_split, report_directory with context %}
-{% from "_tenant_health.html" import checklist with context %}
+{% from "_macros.html" import icon, ts, tenant_header, change_tag, sev_split with context %}
+{% from "_report_list.html" import report_directory with context %}
+{% from "_tenant_health.html" import checklist, tools_card with context %}
 {% from "_grade.html" import badge %}
 {% from "_peers.html" import peers_table %}
 {% from "_review.html" import review_steps, next_run, STATE_PILLS with context %}
@@ -19,7 +20,9 @@
 {% endif %}
 
 {% if setup and not tenant.archived_at %}
-{{ checklist(setup, tenant, consent_link, redirect_uri, setup_can_check) }}
+{{ checklist(setup, tenant, consent_link, redirect_uri, setup_can_check, tools=tools) }}
+{% elif tools|selectattr('item.left')|list and not tenant.archived_at %}
+{{ tools_card(tools|selectattr('item.left')|list, tenant, 'overview') }}
 {% endif %}
 
 {% if not collected and not (setup and not tenant.archived_at) %}

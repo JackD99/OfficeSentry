@@ -25,7 +25,8 @@ def test_catalogue_mentions_every_check_collector_and_report():
     for key in REGISTRY:  # an add-on's collector and report are documented with the add-on
         assert (f"`{key}`" in text) == (not REGISTRY[key].addon), key
     for key in REPORTS:
-        assert (f"`{key}`" in text) == (DECLARED[key].shown is None), key
+        d = DECLARED[key]  # one on another report's page is described with that report
+        assert (f"`{key}`" in text) == (d.shown is None and not d.part_of), key
 
 
 def test_catalogue_finds_the_collectors_a_check_reads():

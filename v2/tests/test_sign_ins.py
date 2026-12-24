@@ -294,9 +294,9 @@ def test_report_needs_a_tenant_the_user_can_see(client, db, two_tenants):
 
 def test_library_lists_the_report_for_compromised_accounts():
     use = next(u for u in library.USES if u.key == "compromise")
-    assert use.reports[0] == "sign-ins"
+    assert use.reports[:3] == ("people-first", "sign-ins", "risky-users")
     entry = next(e for a in library.catalogue() for e in a.entries if e.key == "sign-ins")
-    assert entry.area == "Identity and access" and "password spray" in entry.search
+    assert entry.area == "Alerts and activity" and "password spray" in entry.search
 
 
 # -- Risky sign-ins (Entra ID P2) and the check ----------------------------------------------

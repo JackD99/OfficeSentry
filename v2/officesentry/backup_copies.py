@@ -224,7 +224,7 @@ def _save(cfg, found: dict, keys) -> None:
 
 def _publish(conn, cfg, found: dict, keys) -> None:
     """Tell the portal. Only what a person looking at the page needs."""
-    shown = ("name", "made_at", "bytes", "db_version", "release", "clients", "why", "state", "small")
+    shown = ("name", "made_at", "bytes", "db_version", "release", "clients", "why", "state", "small", "server_only")
     text = json.dumps(
         {
             "signed": keys is not None,
@@ -286,6 +286,7 @@ def _shown_cloud(cloud: dict) -> dict:
         "last",
         "test",
         "stuck",
+        "testable",
         "strangers",
     )
     return {k: cloud.get(k) for k in shown} | {"copies": copies, "log": log}
@@ -337,6 +338,11 @@ def good(found: dict | None) -> list[dict]:
     return sorted(
         (c for c in (found or {}).get("copies", []) if c.get("state") == OK), key=lambda c: c["made_at"], reverse=True
     )
+
+
+def to_send(found: dict | None) -> dict | None:
+    """The newest good copy that goes to cloud storage: one made for this server alone stays here."""
+    return next((c for c in good(found) if not c.get("server_only")), None)
 
 
 # -- Looking at the files ------------------------------------------------------------------------------
@@ -463,12 +469,13 @@ def due(conn, cfg, now: datetime, found: dict | None) -> str | None:
     return schedule.iso(slot) if slot else None
 
 
-def make(conn, cfg, why: str, limit: int | None = None) -> tuple[Path, list[Path]]:
+def make(conn, cfg, why: str, limit: int | None = None, server_only: bool = False) -> tuple[Path, list[Path]]:
     """Copy the database into the backups folder, sign and record the copy, and remove the oldest ones beyond
     ``limit`` (the setting, unless the ``backup`` command was given a number, which then covers every backup in
     the folder; 0 keeps all). ``why`` is "asked" for the button and "command" for the command; when the night's
-    backup is due, this is it, and it's "scheduled". Returns the copy and what was removed. Raises
-    ``backups.BackupFailed``."""
+    backup is due, this is it, and it's "scheduled". ``server_only`` keeps a copy somebody asked for from going to
+    cloud storage by itself, and never a scheduled one: the portal can ask for it. Returns the copy and what was
+    removed. Raises ``backups.BackupFailed``."""
     with _making, backups.one_at_a_time(cfg.data_dir):
         try:
             with transaction(conn):
@@ -493,6 +500,8 @@ def make(conn, cfg, why: str, limit: int | None = None) -> tuple[Path, list[Path
                     raise
                 incomplete, dest = exc, exc.__cause__.dest  # the database copy is sound: only the history failed
             facts = {**_facts(conn, dest, now, made), "why": why}
+            if server_only and why == "asked":
+                facts["server_only"] = True
             if keys:
                 plainfile.replace(backup_signing.beside(dest), keys.sign(facts))
                 _sign_events(cfg, found["events"], keys)

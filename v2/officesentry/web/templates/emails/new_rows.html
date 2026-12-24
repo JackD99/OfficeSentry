@@ -1,0 +1,57 @@
+{% extends "emails/_layout.html" %}
+{% from "emails/_parts.html" import button, heading, sev with context %}
+{#- Saved views sent only when there's something new (new_lists.build). look: new_lists.Look; lists(link) gives its
+    new_lists.ShownList, whose names are already safe to show (mail_text). -#}
+{%- set shown = lists(link) -%}
+{%- macro rows(items, tint) -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+  {%- for r in items %}
+  <tr><td valign="top" style="padding:9px 0;border-top:1px solid #e0e1df;">
+    {% if r.client %}<div style="font-size:12px;color:#5a5f64;">{{ r.client }}</div>{% endif %}
+    <div style="font-weight:600;color:#1c1e20;word-break:break-word;">{{ r.name }}{% if r.flag %} {{ sev(r.flag) }}{% endif %}</div>
+    {% if r.facts %}<div style="font-size:13px;color:#5a5f64;word-break:break-word;">{% for name, value in r.facts %}{{ name }}: <span style="color:#34383b;">{{ value }}</span>{{ ' · ' if not loop.last }}{% endfor %}</div>{% endif %}
+  </td></tr>
+  {%- endfor %}
+</table>
+{%- endmacro -%}
+{% block preheader %}{% for one in shown %}{{ one.name }}: {{ one.line }} {% endfor %}{% endblock %}
+{% block kicker %}{{ 'New email' if look.starts else "What's new" }}{% endblock %}
+{% block body %}
+<h1 style="margin:0 0 4px;font-size:22px;line-height:1.3;color:#1c1e20;">{% if look.starts %}You'll hear when there's something new{% else %}{{ subject.split(' · ')[0] }}{% endif %}</h1>
+<div style="color:#5a5f64;margin-bottom:18px;">{{ look.who }}</div>
+
+{% if message %}
+<div data-verbatim style="margin:0 0 20px;padding:12px 14px;background:#ececea;border-radius:6px;color:#34383b;white-space:pre-line;">{{ message }}</div>
+{% endif %}
+
+{% if look.starts %}
+<p style="margin:0 0 14px;color:#34383b;">{{ 'This list is' if shown|length == 1 else 'These lists are' }} checked {{ often }}. An email comes only when something has been added since the last check.</p>
+{% endif %}
+
+{% for one in shown %}
+<div style="padding:14px 0 2px;{% if not loop.first %}margin-top:18px;border-top:2px solid #e0e1df;{% endif %}">
+  <div style="font-weight:700;font-size:16px;"><a href="{{ one.url }}" style="color:#1c1e20;text-decoration:{{ 'none' if shown|length == 1 else 'underline' }};">{{ one.name }}</a></div>
+  <div style="font-size:13px;color:#5a5f64;">{{ one.report }}</div>
+  <div style="margin-top:4px;color:#34383b;">{{ one.since ~ ': ' if one.since }}{{ one.line }}</div>
+</div>
+{% for note in one.notes %}<div style="margin-top:8px;padding:8px 12px;background:#fdf6e1;border-radius:6px;font-size:13px;color:#5c4400;">{{ note }}</div>
+{% endfor %}
+{% for t in one.tables %}
+{% if t.new %}{{ heading(t.title) }}{{ rows(t.new) }}{% endif %}
+{% if t.maybe %}{{ heading(t.title ~ ': may be new') }}{{ rows(t.maybe) }}{% endif %}
+{% if t.more %}<div style="font-size:13px;color:#5a5f64;margin-top:6px;">And {{ t.more|plural('more row', 'more rows') }} in the attached file.</div>{% endif %}
+{% endfor %}
+{% endfor %}
+
+{% if files %}
+{{ heading('Attached') }}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:13px;">
+  {% for title, name in files %}
+  <tr><td style="padding:6px 0;border-top:1px solid #e0e1df;"><span style="color:#1c1e20;">{{ name }}</span><br><span style="color:#5a5f64;font-size:12px;">{{ title }}: the whole list, with what's new first</span></td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+
+{% if shown|length == 1 %}<div style="margin-top:22px;">{{ button(shown[0].url, 'Open the list') }}</div>{% endif %}
+{% endblock %}
+{% block footer %}Sent by {{ msp_name }} with Office Sentry, only when there's something new. It's checked {{ often }}, against what was on the list at the last check.{% endblock %}

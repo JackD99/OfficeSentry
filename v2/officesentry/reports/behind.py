@@ -83,6 +83,12 @@ REPORT = {
     "cloud_pcs_unused": "cloud-pcs",
     "admin_access_reviews": "access-reviews",
     "guest_access_reviews": "access-reviews",
+    "antivirus_on": "laptop-protection",
+    "software_attacks": "software-weaknesses",
+    "software_supported": "software-weaknesses",
+    "dlp_test_mode": "data-protection",
+    "azure_server_backup": "azure-backup",
+    "azure_open_to_internet": "azure-security",
 }
 
 

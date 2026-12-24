@@ -23,7 +23,7 @@ def onedrive_part(p: Person) -> Part:
     status = (p.snap.objects("sharepoint_usage", "usage_status") or [None])[0]
     drives = p.snap.objects("sharepoint_usage", "onedrive")
     scan = (p.snap.objects("shared_files", "scan_status") or [None])[0]
-    may = p.opens("shared-files")
+    may = p.repeats("shared-files")
     shared = (p.snap.objects("shared_files", "shared_item") or []) if may and scan and scan.get("available") else None
     if drives is None and shared is None and may:
         result.unavailable = "OneDrive data hasn't been collected yet. Refresh SharePoint and OneDrive usage."

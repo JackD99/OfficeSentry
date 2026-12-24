@@ -18,7 +18,7 @@ from .. import weaknesses as w
 from ..snapshot import TenantSnapshot
 from ..text import counted, verb
 from ..values import as_text, positive
-from .data_reports import Chart, DataReport, Link, Many, Rows, Section, Tile, metric_trend
+from .data_reports import Chart, DataReport, Link, Many, Rows, Section, Tile, device_link, metric_trend
 from .registry import report
 
 SUMMARY = "In short"
@@ -130,7 +130,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
 
     known = parts.get(w.WEAKNESSES) == w.READ
     software = [s for s in _objects(snap, "weak_software") if positive(s.get("weaknesses"))] if known else []
-    software.sort(key=lambda s: (-_fixes(s), -positive(s.get("weaknesses")), _name(s).lower()))
+    software.sort(key=lambda s: (-w.fixes(s), -positive(s.get("weaknesses")), _name(s).lower()))
     seen = _devices(snap)
 
     ended = _ended(snap, seen, software, now.date())
@@ -143,7 +143,8 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     table = _device_table(software, seen, parts)
 
     _tiles(snap, now, out, parts, updates, ended, table)
-    summary = _summary(software, updates, ended, table, parts)
+    different = 0 if "attacks" in _names(status.get("cut")) else len(attacks.rows)  # with some left out, not known
+    summary = _summary(software, updates, ended, table, parts, different)
     out.sections = [summary, updates]
     if parts.get(w.SOFTWARE) == w.READ:
         out.sections.append(ended)
@@ -165,14 +166,6 @@ def _name(s: dict) -> str:
     return w.software_name(as_text(s.get("vendor")), as_text(s.get("name")), as_text(s.get("title")))
 
 
-def _fixes(s: dict) -> int:
-    """How many weaknesses updating it would close: not those Microsoft says have no update, nor any the client
-    has decided in Defender to live with."""
-    if s.get("excepted") is True:
-        return 0
-    return max(positive(s.get("weaknesses")) - positive(s.get("unfixed")), 0)
-
-
 def _devices(snap: TenantSnapshot) -> dict[str, dict]:
     """The devices Defender protects, by its own ID: not those it has only noticed on the network. One Intune
     manages too has its name there, as in the other device reports, and its ``user``."""
@@ -187,6 +180,7 @@ def _devices(snap: TenantSnapshot) -> dict[str, dict]:
         if joined or positive(d.get("software")) or positive(d.get("weaknesses")):
             known = managed.get(as_text(d.get("entraId")).lower(), {})
             name = known.get("deviceName") or as_text(d.get("name")).split(".")[0]  # without Defender's domain
+            name = device_link(snap, {"_id": d.get("entraId"), "deviceName": name})
             out[as_text(d.get("_id"))] = {**d, "name": name, "user": known.get("userPrincipalName") or ""}
     return out
 
@@ -202,12 +196,6 @@ def _device_name(d: dict) -> str:
 # -- What to update ---------------------------------------------------------------------------------
 
 
-def _component(s: dict) -> bool:
-    """Whether it's part of other programs, such as OpenSSL. Microsoft calls these "Attention Required": there is
-    nothing to install for the part itself."""
-    return as_text(s.get("advice")).lower().startswith("attention required")
-
-
 def _instruction(s: dict) -> str:
     """Microsoft's own advice, when it says what to do."""
     advice = as_text(s.get("advice"))
@@ -219,9 +207,9 @@ def _what_to_do(s: dict, unsupported: set[str]) -> str:
         return "Nothing: an exception is set in Defender"
     if _name(s) in unsupported:
         return REPLACE
-    if _component(s):
+    if w.component(s):
         return COMPONENT
-    if not _fixes(s):
+    if not w.fixes(s):
         return "No update yet: watch for one, or remove it"
     if advice := _instruction(s):
         return advice
@@ -376,10 +364,10 @@ def _ended(snap: TenantSnapshot, seen: dict[str, dict], software: list[dict], to
         known = weak.get(name, {})
         if one["all"]:
             to_do = REPLACE if over else "Plan to replace it: every version is ending"
-        elif _component(known):
+        elif w.component(known):
             to_do = COMPONENT
         else:  # the same words as in Updates that close the most
-            to_do = (_instruction(known) if _fixes(known) else "") or (MOVE if over else "Move to a newer version")
+            to_do = (_instruction(known) if w.fixes(known) else "") or (MOVE if over else "Move to a newer version")
         table.add(
             [
                 name,
@@ -479,6 +467,24 @@ def _column(table: Section, name: str) -> list:
     return [row[i] for row in table.rows]
 
 
+def update_first(report: DataReport, cells: dict[str, object]) -> str:
+    """Which of a device's software (a row of ``DEVICES``) makes it "Fix first": it has a weakness with a known attack,
+    or else a critical one. All that needs an update when the other table doesn't say."""
+    mine = cells["Software to update"]
+    updates = next((s for s in report.sections if s.title == UPDATES), None)
+    if updates is None:
+        return str(mine)
+    attacked = cells["With a known attack"]
+    worst = {
+        name
+        for name, attack, critical in zip(
+            *(_column(updates, c) for c in ("Software", "Known attack", "Critical")), strict=True
+        )
+        if (attack != NO_ATTACK if attacked else critical)
+    }
+    return str(Many([name for name in getattr(mine, "parts", ()) if name in worst]) or mine)
+
+
 def _tiles(
     snap: TenantSnapshot, now: datetime, out: DataReport, parts: dict, updates: Section, ended: Section, table: Section
 ) -> None:
@@ -532,19 +538,22 @@ def _tiles(
 
 def _best(software: list[dict]) -> tuple[list[str], int]:
     """The fewest updates that close most of what can be closed, and how many weaknesses that is."""
-    software = [s for s in software if not _component(s)]  # there's no update for the part itself
-    closable = sum(map(_fixes, software))
+    software = [s for s in software if not w.component(s)]  # there's no update for the part itself
+    closable = sum(map(w.fixes, software))
     names, closed = [], 0
     for s in software[:MOST]:  # the ones that close the most come first
-        if not _fixes(s) or closed >= closable * ENOUGH:
+        if not w.fixes(s) or closed >= closable * ENOUGH:
             break
         names.append(_name(s))
-        closed += _fixes(s)
+        closed += w.fixes(s)
     return names, closed
 
 
-def _summary(software: list[dict], updates: Section, ended: Section, table: Section, parts: dict) -> Section:
-    """The report in a few plain answers, for whoever pays for the work."""
+def _summary(
+    software: list[dict], updates: Section, ended: Section, table: Section, parts: dict, attacks: int
+) -> Section:
+    """The report in a few plain answers, for whoever pays for the work. ``attacks`` is how many different weaknesses
+    have a known attack, or 0 when that isn't known: every other count here has one for each device."""
     section = Section(SUMMARY, ["Question", "Answer", "What to do"], compare=False)
     states = _column(table, "State")
     if parts.get(w.WEAKNESSES) == w.READ:
@@ -575,10 +584,13 @@ def _summary(software: list[dict], updates: Section, ended: Section, table: Sect
                 )
             attacked = [row[0] for row in updates.rows if row[2] != NO_ATTACK]
             n = sum(_column(updates, "With a known attack"))
+            different = ""
+            if 0 < attacks < n:
+                different = ", all the same one" if attacks == 1 else f", {attacks:,} different ones"
             section.add(
                 [
                     "Is there a known attack for any?",
-                    f"Yes, for {n:,} of them{f', in {_some(attacked)}' if attacked else ''}."
+                    f"Yes, for {n:,} of them{different}{f', in {_some(attacked)}' if attacked else ''}."
                     if n
                     else "No, none has been published.",
                     "Update these first, whatever their place in the list." if n else "",

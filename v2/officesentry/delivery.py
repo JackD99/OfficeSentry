@@ -43,7 +43,9 @@ from . import (
     grades,
     home,
     issued,
+    mail_access,
     mailer,
+    new_rows,
     numerals,
     once,
     schedule,
@@ -56,7 +58,10 @@ from .checks import RULES
 from .db import utcnow, while_locked
 from .findings import IS_FIXED, IS_NEWS
 from .formatting import money
+from .mail_access import About, LeftOut, Needs
+from .mail_text import mail_detail, mail_name
 from .mailer import Email, MailError
+from .report_access import sent_report_capabilities, whole_report_capabilities
 from .reports import (
     branding,
     data_reports,
@@ -184,12 +189,15 @@ def catalog(conn=None) -> list[ReportOption]:
         ),
     ]
     if conn is not None:
-        for row in designs.list_designs(conn):
+        rows = designs.list_designs(conn)
+        apart = designs.apart(rows)
+        for row in rows:
+            made = f"M{apart[row['id']][1:]}. " if row["id"] in apart else ""
             options.append(
                 ReportOption(
                     designs.key_of(row["id"]),
                     row["name"],
-                    row["description"] or "Your custom report, built from blocks, as a PDF.",
+                    made + (row["description"] or "Your custom report, built from blocks, as a PDF."),
                     True,
                     False,
                 )
@@ -302,12 +310,36 @@ def tenant_views(conn, schedule_id: int | None, tenant) -> list[ScheduledView]:
 
 
 def set_schedule_views(conn, schedule_id: int, chosen: list[ScheduledView]) -> None:
-    conn.execute("DELETE FROM email_schedule_views WHERE schedule_id = ?", (schedule_id,))
-    conn.executemany(
-        "INSERT INTO email_schedule_views (schedule_id, saved_view_id, report_key, name, query, format, position)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?)",
-        [(schedule_id, v.saved_view_id, v.report_key, v.name, v.query, v.format, i) for i, v in enumerate(chosen)],
-    )
+    """The views a schedule sends, in order. One it sends already keeps its row, which what was on its list hangs on
+    (``new_rows``): saving the form without changing that view mustn't take a new starting point."""
+    there = {v.id: v for v in schedule_views(conn, schedule_id)}
+    kept: dict[int, int] = {}  # place in ``chosen``: the row
+    for i, v in enumerate(chosen):
+        same = [
+            row_id
+            for row_id, old in there.items()
+            if row_id not in kept.values()
+            and old.report_key == v.report_key
+            and (row_id == v.id or (v.id is None and v.saved_view_id and old.saved_view_id == v.saved_view_id))
+        ]
+        if same:
+            kept[i] = same[0]
+    gone = [(row_id,) for row_id in there if row_id not in kept.values()]
+    conn.executemany("DELETE FROM email_schedule_views WHERE id = ?", gone)
+    for i, v in enumerate(chosen):
+        values = (v.saved_view_id, v.name, v.query, v.format, i)
+        if i in kept:
+            conn.execute(
+                "UPDATE email_schedule_views SET saved_view_id = ?, name = ?, query = ?, format = ?, position = ?"
+                " WHERE id = ?",
+                (*values, kept[i]),
+            )
+        else:
+            conn.execute(
+                "INSERT INTO email_schedule_views (saved_view_id, name, query, format, position, schedule_id,"
+                " report_key) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (*values, schedule_id, v.report_key),
+            )
 
 
 def view_format(fmt: str) -> str:
@@ -318,9 +350,7 @@ def view_format(fmt: str) -> str:
 def view_tables(v: ScheduledView) -> list[str]:
     """The slugs of the tables a view filters, sorts or hides columns of, in the order it names them, less the
     tables it leaves out."""
-    view = v.view()
-    named = dict.fromkeys(value.partition("/")[0].partition(":")[0] for _, value in view.params())
-    return [t for t in named if t not in view.omitted]
+    return new_rows.shaped(v.view())
 
 
 def view_plan(v: ScheduledView, stem: str) -> list[tuple[str, str]]:
@@ -449,8 +479,9 @@ def period_done(last: str | None, period: str) -> bool:
 
 
 def cadence(s) -> str:
-    """How often a schedule sends: its frequency, or every weekday for Today's ledger (``LEDGER_KEY``)."""
-    return WEEKDAYS if is_ledger(s) else s["frequency"]
+    """How often a schedule sends: its frequency, or every weekday for Today's ledger (``LEDGER_KEY``) and for saved
+    views that go only when there's something new, where someone chose that."""
+    return WEEKDAYS if is_ledger(s) or (_field(s, "only_new") and _field(s, "every_weekday")) else s["frequency"]
 
 
 def schedule_slot(s, default_tz: str, now: datetime) -> tuple[str, datetime]:
@@ -569,6 +600,12 @@ def team_contacts(conn) -> list:
     return conn.execute("SELECT * FROM contacts WHERE tenant_id IS NULL ORDER BY name COLLATE NOCASE, email").fetchall()
 
 
+def system_contacts(conn) -> tuple[list, list[LeftOut]]:
+    """The team contacts who get the alerts about Office Sentry itself and the reminders about certificates, and
+    those whose account is disabled or deleted. These hold no client's data, so nothing else is asked."""
+    return mail_access.sort_out(conn, team_contacts(conn), mail_access.Needs(), About())
+
+
 def contacts_of(conn, user) -> list:
     """The contacts with an account's own address, the team's first. A contact isn't tied to an account, so it goes on
     getting emails when the account is disabled or loses a client."""
@@ -612,6 +649,62 @@ def set_recipients(conn, owner: str, owner_id: int, contact_ids: list[int]) -> N
     conn.executemany(
         f"INSERT OR IGNORE INTO {table} ({col}, contact_id) VALUES (?, ?)", [(owner_id, cid) for cid in contact_ids]
     )
+
+
+def covered(conn, group_id: int | None) -> list:
+    """The clients an email across clients covers now: every active one, or one group's."""
+    in_group = " AND id IN (SELECT tenant_id FROM tenant_group_members WHERE group_id = :group)" if group_id else ""
+    return conn.execute(
+        f"SELECT * FROM tenants WHERE enabled = 1 AND archived_at IS NULL{in_group} ORDER BY name COLLATE NOCASE",
+        {"group": group_id},
+    ).fetchall()
+
+
+def schedule_needs(conn, schedule) -> Needs:
+    """What somebody has to be able to open to get a scheduled email: every client it covers, and there what each of
+    its reports needs. Across clients also what the page with the same figures asks for."""
+    if schedule["kind"] == "report":
+        tenant = store.get_tenant(conn, schedule["tenant_id"])
+        sent = {f"view:{v.report_key}" for v in tenant_views(conn, schedule["id"], tenant)}
+        # Every report email opens with the security summary, but one that only sends what's new in a list.
+        caps = set() if _field(schedule, "only_new", 0) else {"reports.security"}
+        for key in sent | set(json.loads(schedule["reports"] or "[]")):
+            caps |= sent_report_capabilities(conn, key)
+        return Needs({tenant["id"]: frozenset(caps)}, {tenant["id"]: tenant["name"]})
+    if is_views(schedule):
+        caps = {c for v in schedule_views(conn, schedule["id"]) for c in whole_report_capabilities(v.report_key)}
+    elif is_upcoming(schedule):
+        caps = {"reports.tenant"}
+    else:
+        caps = {"reports.security", "reports.tenant"} if is_ledger(schedule) else {"reports.security"}
+    tenants = covered(conn, None if is_upcoming(schedule) else schedule["group_id"])
+    return Needs(
+        {t["id"]: frozenset(caps) for t in tenants},
+        {t["id"]: t["name"] for t in tenants},
+        frozenset({"clients.compare"}),
+    )
+
+
+def alert_needs(tenant) -> Needs:
+    """An alert about new findings names one client's."""
+    return Needs({tenant["id"]: frozenset({"reports.security"})}, {tenant["id"]: tenant["name"]})
+
+
+def who_gets(conn, schedule, accounts: mail_access.Accounts | None = None) -> tuple[list, list[LeftOut]]:
+    """The people a scheduled email goes to now, and those on it who may no longer get it (``mail_access``)."""
+    chosen = recipients(conn, "schedule", schedule["id"])
+    if not chosen:
+        return [], []
+    return mail_access.sort_out(conn, chosen, schedule_needs(conn, schedule), About(schedule["id"]), accounts)
+
+
+def who_gets_alert(conn, alert, tenant, accounts: mail_access.Accounts | None = None) -> tuple[list, list[LeftOut]]:
+    """The same for an alert's emails about one client."""
+    about = About(alert_id=alert["id"])
+    return mail_access.sort_out(conn, recipients(conn, "alert", alert["id"]), alert_needs(tenant), about, accounts)
+
+
+GROUP_DELETED = "It covered the client group “{group}”, which has been deleted. Edit it and choose who it covers first."
 
 
 def split_recipients(contacts) -> tuple[list[str], list[str]]:
@@ -708,7 +801,8 @@ def _attachments(
         elif key == monthly_review.SUMMARY_KEY:
             data = _pdf(app, "reports/monthly_review.html", report=monthly(), appendix=False, **(review_context or {}))
         elif key == "evidence":
-            result = built.setdefault(key, schemes.assess(conn, tenant, "insurance", now))
+            held_back = client_portal.checks_held_back(conn, tenant["id"])
+            result = built.setdefault(key, schemes.assess(conn, tenant, "insurance", now, held_back=held_back))
             data = (
                 _pdf(app, "reports/scheme_pack.html", r=result, V=schemes)
                 if filename.endswith(".pdf")
@@ -903,13 +997,9 @@ def digest_data(conn, frequency: str, now: datetime, group_id: int | None = None
     ``group_id`` (the schedule's) keeps it to one tenant group; None is every tenant."""
     since = (now - DIGEST_LOOKBACK[frequency]).strftime(ISO)
     group = tenant_groups.get(conn, group_id)
-    in_group = " AND id IN (SELECT tenant_id FROM tenant_group_members WHERE group_id = :group)" if group else ""
     rows = []
     # Paused and archived tenants aren't being collected, so they stay out of the digest.
-    for t in conn.execute(
-        f"SELECT * FROM tenants WHERE enabled = 1 AND archived_at IS NULL{in_group} ORDER BY name COLLATE NOCASE",
-        {"group": group_id},
-    ):
+    for t in covered(conn, group_id):
         row = monthly_review.rollup_row(conn, t, now)
         counts = conn.execute(
             "SELECT"
@@ -931,7 +1021,7 @@ def digest_data(conn, frequency: str, now: datetime, group_id: int | None = None
     new_findings = conn.execute(
         "SELECT f.*, t.name AS tenant_name FROM findings f JOIN tenants t ON t.id = f.tenant_id"
         " WHERE t.enabled = 1 AND t.archived_at IS NULL"
-        + (" AND t.id IN (SELECT tenant_id FROM tenant_group_members WHERE group_id = :group)" if group else "")
+        + (" AND t.id IN (SELECT tenant_id FROM tenant_group_members WHERE group_id = :group)" if group_id else "")
         + " AND f.resolved_at IS NULL AND f.severity IN ('critical', 'high')"
         f" AND (f.first_seen >= :since OR IFNULL(f.reopened_at, '') >= :since) AND {IS_NEWS}"
         f" AND {NOT_ACCEPTED}"
@@ -1123,9 +1213,7 @@ def build_upcoming_email(app, conn, schedule, contacts, *, now: datetime | None 
     label = period_label(email_period(schedule, _cfg(app).timezone, now)[0])
     up = upcoming.collect(
         conn,
-        conn.execute(
-            "SELECT * FROM tenants WHERE enabled = 1 AND archived_at IS NULL ORDER BY name COLLATE NOCASE"
-        ).fetchall(),
+        covered(conn, None),
         now,
         ours=True,
     )
@@ -1158,7 +1246,9 @@ def build_upcoming_email(app, conn, schedule, contacts, *, now: datetime | None 
         lines += ["", f"{w}:"]
         for i in items[:EMAIL_ROWS]:
             when = f"{day(i.due.isoformat())} ({i.when})" if i.due else ""
-            lines.append(f"  {when + ' ' if when else ''}{i.tenant_name}: {i.title}. {i.detail}")
+            lines.append(
+                f"  {when + ' ' if when else ''}{i.tenant_name}: {mail_detail(i.title)}. {mail_detail(i.detail)}"
+            )
         if len(items) > EMAIL_ROWS:
             lines.append(f"  And {len(items) - EMAIL_ROWS} more in Office Sentry.")
     to, bcc = split_recipients(contacts)
@@ -1198,12 +1288,7 @@ def ledger_data(conn, schedule, default_tz: str, now: datetime) -> tuple[home.To
     local = since.astimezone(zone)
     label = "yesterday" if days <= 1 else local.strftime("%A") if days < 7 else f"{local.day} {local.strftime('%b')}"
     group = tenant_groups.get(conn, schedule["group_id"])
-    in_group = " AND id IN (SELECT tenant_id FROM tenant_group_members WHERE group_id = ?)" if group else ""
-    tenants = conn.execute(
-        f"SELECT * FROM tenants WHERE enabled = 1 AND archived_at IS NULL{in_group} ORDER BY name COLLATE NOCASE",
-        (group["id"],) if group else (),
-    ).fetchall()
-    return home.today(conn, tenants, now, since=since, since_label=label), group
+    return home.today(conn, covered(conn, schedule["group_id"]), now, since=since, since_label=label), group
 
 
 def ledger_subject(data: home.Today, when: date, group: str | None = None) -> str:
@@ -1268,7 +1353,8 @@ def build_ledger_email(app, conn, schedule, contacts, *, now: datetime | None = 
         for e in items[:limit]:
             held = f" Handed to {e.holder}." if e.holder else ""
             lines.append(
-                f"  {e.stamp} {e.word} · {e.tenant['name']}: {e.text}.{' ' + e.detail if e.detail else ''}{held}"
+                f"  {e.stamp} {e.word} · {e.tenant['name']}: {mail_detail(e.text)}."
+                f"{' ' + mail_detail(e.detail) if e.detail else ''}{held}"
             )
         if len(items) > limit:
             lines.append(f"  And {len(items) - limit} more on Today.")
@@ -1292,11 +1378,7 @@ class ViewResult:
 def views_data(conn, chosen: list[ScheduledView], group_id: int | None, now: datetime) -> dict:
     """Each view over every active tenant, or one group's, stacked like the All tenants "every row" page."""
     group = tenant_groups.get(conn, group_id)
-    in_group = " AND id IN (SELECT tenant_id FROM tenant_group_members WHERE group_id = :group)" if group else ""
-    tenants = conn.execute(
-        f"SELECT * FROM tenants WHERE enabled = 1 AND archived_at IS NULL{in_group} ORDER BY name COLLATE NOCASE",
-        {"group": group_id},
-    ).fetchall()
+    tenants = covered(conn, group_id)
     label = group["name"] if group else "All clients"
     results = []
     for v in chosen:
@@ -1422,7 +1504,7 @@ def alert_copies(conn, tenant, contacts, items: list[alerts.Item], only: str = "
     held_back = client_portal.checks_held_back(conn, tenant["id"]) if theirs else ()
     left_out = {i.data["check"]: i.title for i in items if i.data["check"] in held_back}
     if not left_out and not only:
-        return [AlertCopy(contacts, items)] if items else []
+        return [AlertCopy(contacts, items)] if items and contacts else []
     told = [i for i in items if i.data["check"] not in left_out]
     copies = (
         AlertCopy(theirs, told, CLIENT_COPY),
@@ -1439,8 +1521,8 @@ def build_alert_email(app, conn, alert, tenant, part: AlertCopy, *, preview: boo
     look, inline = email_brand(conn)
     note = ""
     if part.held_back:
-        note = f"Not sent to {tenant['name']}'s own contacts: {', '.join(part.held_back)}. Nobody has chosen the "
-        note += "report behind it for them."
+        note = f"Not sent to {tenant['name']}'s own contacts: {'; '.join(part.held_back)}. Nobody has chosen the "
+        note += f"{'report behind it' if len(part.held_back) == 1 else 'reports behind them'} for them."
     html = render(
         app,
         "emails/alert.html",
@@ -1454,7 +1536,10 @@ def build_alert_email(app, conn, alert, tenant, part: AlertCopy, *, preview: boo
     )
     lines = [subject, ""]
     for i in items:
-        lines.append(f"[{i.severity.upper()}] {i.title}: {i.subject}" + (f" ({i.detail})" if i.detail else ""))
+        lines.append(
+            f"[{i.severity.upper()}] {i.title}: {mail_name(i.subject)}"
+            + (f" ({mail_detail(i.detail)})" if i.detail else "")
+        )
     lines += ["", note] if note else []
     to, bcc = split_recipients(part.contacts)
     return Built(Email(to=to, bcc=bcc, subject=subject, text="\n".join(lines), html=html, inline=inline), [])
@@ -1482,13 +1567,14 @@ def record(
     retry_at: str | None = None,
     to=(),
     bcc=(),
+    left: list[LeftOut] | tuple = (),
 ) -> int:
     if email is not None:
         to, bcc = email.to, email.bcc
     return conn.execute(
         "INSERT INTO email_deliveries (kind, schedule_id, alert_id, tenant_id, period, subject, recipients, bcc,"
-        " attachments, payload, attempt, retry_at, transport, trigger, status, error, sent_by, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " attachments, payload, attempt, retry_at, transport, trigger, status, error, sent_by, created_at, left_out)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             kind,
             schedule_id,
@@ -1508,6 +1594,7 @@ def record(
             error[:1000] if error else None,
             user,
             utcnow(),
+            mail_access.words(left),
         ),
     ).lastrowid
 
@@ -1558,6 +1645,7 @@ def send_team(
     once_key: str | None = None,
     tenant_id: int | None = None,
     also=None,
+    left: list[LeftOut] | tuple = (),
 ) -> str | None:
     """Send the team one of Office Sentry's own emails (an alert, a certificate's warning) and log it. Returns the
     error, or None when it went: now, or before a worker stopped (``once_key`` is done). ``also(error)`` writes the
@@ -1583,6 +1671,7 @@ def send_team(
             trigger="schedule",
             user=None,
             tenant_id=tenant_id,
+            left=left,
         )
         if over:
             once.done(conn, once_key, tenant_id)
@@ -1623,22 +1712,37 @@ def send_schedule(
     on_sent=None,
     once_key: str = "",
 ) -> str | None:
-    """Send a report or digest schedule now. Returns an error message or None.
+    """Send a report or digest schedule now. Returns an error message or None, or why there was nothing to send
+    (``new_lists.NothingSent``) for one that goes only when there's something new.
 
     ``on_sent()`` writes the caller's own record of the send in the same transaction as the email's, and
     ``once_key`` names the post that the report is ready (``report_ready``)."""
     now = now or datetime.now(UTC)
     default_tz = _cfg(app).timezone
     period, _due = schedule_slot(schedule, default_tz, now)
-    contacts = recipients(conn, "schedule", schedule["id"])
+    if schedule["group_deleted"]:
+        return GROUP_DELETED.format(group=schedule["group_deleted"])
+    if schedule["only_new"]:
+        if schedule["tenant_id"] and (refused := not_sending_to(store.get_tenant(conn, schedule["tenant_id"]))):
+            return refused
+        from . import new_lists  # imports this module
+
+        return new_lists.send(app, conn, vault, schedule, trigger=trigger, user=user, now=now, on_sent=on_sent)
+    contacts, left = who_gets(conn, schedule)
     built: list[Built] = []
     tenant = None
+
+    def somebody() -> None:
+        if left and not contacts:
+            raise MailError(mail_access.nobody_left(left))
+
     if schedule["kind"] == "report":
         tenant = store.get_tenant(conn, schedule["tenant_id"])
         if refused := not_sending_to(tenant):  # Send now and Retry: the timer skips these already
             return refused
 
         def build():
+            somebody()
             if nothing_collected(conn, tenant["id"]):  # a report with no data would tell the client nothing true
                 raise MailError(
                     f"Nothing has been collected for {tenant['name']} yet, so there's no report to send."
@@ -1652,6 +1756,7 @@ def send_schedule(
         builder = digest_builder(schedule)
 
         def build():
+            somebody()
             return builder(app, conn, schedule, contacts, now=now)
 
         fallback = schedule_titles(schedule, conn)[0]
@@ -1675,6 +1780,7 @@ def send_schedule(
             archive=built[-1].email if out.error is None and built else None,
             tenant=tenant,
             contacts=contacts,
+            left=left,
         )
         once.forget(conn, key)
         if out.error is None and on_sent is not None:
@@ -1740,6 +1846,7 @@ def _after_send(
     archive: Email | None,
     tenant,
     contacts=(),
+    left=(),
 ) -> None:
     error = out.error
     to, bcc = split_recipients(contacts) if out.unconfirmed else ((), ())  # who may have it already
@@ -1757,6 +1864,7 @@ def _after_send(
         period=period,
         to=to,
         bcc=bcc,
+        left=left,
     )
     ts = now.strftime(ISO)
     if archive is not None:
@@ -1822,9 +1930,11 @@ def send_frozen(
     ``once_key`` names the email (``once.py``), so one that a worker handed over before it stopped isn't sent
     again."""
     now = now or datetime.now(UTC)
-    contacts = recipients(conn, "schedule", schedule["id"])
+    contacts, left = who_gets(conn, schedule)
 
     def build():
+        if left and not contacts:
+            raise MailError(mail_access.nobody_left(left))
         built = build_report_email(app, conn, schedule, tenant, contacts, now=now, attach=False, period=period)
         built.email.attachments = list(files)
         return built
@@ -1849,6 +1959,7 @@ def send_frozen(
             period=period,
             to=to if out.unconfirmed else (),
             bcc=bcc if out.unconfirmed else (),
+            left=left,
         )
         once.forget(conn, once_key)
         if error is None:
@@ -1915,6 +2026,7 @@ def send_alert(
     now: datetime | None = None,
     once_key: str | None = None,
     retry_of: int | None = None,
+    left: list[LeftOut] | tuple = (),
 ) -> str | None:
     """Send one of an alert's emails. An automatic send that fails is tried again by ``tick()`` with backoff, unless
     it may have arrived. ``retry_of`` is the failed delivery this one tries again, which then stops waiting for it."""
@@ -1950,6 +2062,7 @@ def send_alert(
             retry_at=None if out.unconfirmed else retry_at,
             to=to if out.unconfirmed else (),
             bcc=bcc if out.unconfirmed else (),
+            left=[x for x in left if part.to in ("", TEAM_COPY if x.contact["tenant_id"] is None else CLIENT_COPY)],
         )
         if retry_of is not None:
             conn.execute("UPDATE email_deliveries SET retry_at = NULL WHERE id = ?", (retry_of,))
@@ -1995,11 +2108,16 @@ def after_sync(app, conn, vault, tenant, finding_ids, run_id: int | None = None,
     for a in rows:
         key = f"{once_key}:alert:{a['id']}" if once_key else None
         try:
-            contacts = recipients(conn, "alert", a["id"])
-            if not contacts:
+            contacts, left = who_gets_alert(conn, a, tenant)
+            if not contacts and not left:
                 continue
             items = alert_items(conn, tenant["id"], finding_ids, a["min_severity"])
-            for error in _send_copies(app, conn, vault, a, tenant, alert_copies(conn, tenant, contacts, items), key):
+            if not contacts:
+                if items and once.state(conn, key) != once.DONE:
+                    _nobody_told(conn, a, tenant, items, left, key)
+                continue
+            copies = alert_copies(conn, tenant, contacts, items)
+            for error in _send_copies(app, conn, vault, a, tenant, copies, key, left=left):
                 attempted += 1
                 if run_id is not None:
                     store.log_event(
@@ -2013,17 +2131,38 @@ def after_sync(app, conn, vault, tenant, finding_ids, run_id: int | None = None,
     return attempted
 
 
+def _nobody_told(conn, alert, tenant, items, left: list[LeftOut], key: str | None) -> None:
+    """Everybody on an alert lost their access: it shows as failed, and can be sent once somebody may get it."""
+    with store.atomic(conn):
+        record(
+            conn,
+            kind="alert",
+            email=None,
+            subject=f"New findings in {tenant['name']}",
+            error=mail_access.nobody_left(left),
+            transport=None,
+            trigger="schedule",
+            user=None,
+            alert_id=alert["id"],
+            tenant_id=tenant["id"],
+            payload=json.dumps([i.data["id"] for i in items]),
+            left=left,
+        )
+        once.done(conn, key, tenant["id"])
+
+
 def _alert_resend(conn, delivery) -> tuple:
-    """(alert, tenant, copies) to send a failed alert again, to the people it was for; it lists only what is still
-    open."""
+    """(alert, tenant, copies, who's left out) to send a failed alert again, to the people it was for who may still get
+    it; it lists only what is still open."""
     alert = conn.execute("SELECT * FROM email_alerts WHERE id = ?", (delivery["alert_id"],)).fetchone()
     tenant = store.get_tenant(conn, delivery["tenant_id"]) if delivery["tenant_id"] else None
     if alert is None or tenant is None:
-        return alert, tenant, []
+        return alert, tenant, [], []
     payload = json.loads(delivery["payload"] or "[]")
     ids, only = (payload["findings"], payload["to"]) if isinstance(payload, dict) else (payload, "")
     items = alerts.opened_items(conn, tenant["id"], ids, alert["min_severity"])
-    return alert, tenant, alert_copies(conn, tenant, recipients(conn, "alert", alert["id"]), items, only)
+    contacts, left = who_gets_alert(conn, alert, tenant)
+    return alert, tenant, alert_copies(conn, tenant, contacts, items, only), left
 
 
 def retry_refused(conn, schedule, delivery, default_tz: str, now: datetime | None = None) -> str | None:
@@ -2087,27 +2226,27 @@ def retry_delivery(app, conn, vault, delivery, user: str) -> str | None:
         return send_schedule(app, conn, vault, schedule, trigger="retry", user=user)
     if delivery["alert_id"] and delivery["payload"]:
         conn.execute("UPDATE email_deliveries SET retry_at = NULL WHERE id = ?", (delivery["id"],))
-        alert, tenant, copies = _alert_resend(conn, delivery)
+        alert, tenant, copies, left = _alert_resend(conn, delivery)
         if alert is None or tenant is None:
             return "That alert has been removed"
         if not copies:
             return "Those findings have been fixed or accepted since, or nobody is left to tell, so nothing was sent"
-        errors = _send_copies(app, conn, vault, alert, tenant, copies, None, trigger="retry", user=user)
+        errors = _send_copies(app, conn, vault, alert, tenant, copies, None, trigger="retry", user=user, left=left)
         return next(filter(None, errors), None)
     return "This email can't be sent again"
 
 
 def _due(conn, s, cfg, now: datetime) -> bool:
     """Whether a schedule should send now (before refreshing its data). Writes nothing."""
-    if not s["enabled"] or _field(s, "on_approval", 0):
+    if not s["enabled"] or _field(s, "on_approval", 0) or s["group_deleted"]:
         return False  # a report plan that waits for approval: month_end.approve sends it
     period, _ = schedule_slot(s, cfg.timezone, now)
     if period_done(s["last_period"], period):
         return False
     if s["retry_at"] and now.strftime(ISO) < s["retry_at"]:
         return False
-    if not recipients(conn, "schedule", s["id"]):
-        return False  # the schedules page shows "No recipients"
+    if not who_gets(conn, s)[0]:
+        return False  # the schedules page shows "No recipients", or who's left out (``_say_nobody_to_email``)
     if s["kind"] == "report":
         tenant = store.get_tenant(conn, s["tenant_id"])
         if tenant is None or not tenant["enabled"] or tenant["archived_at"]:
@@ -2147,35 +2286,44 @@ def being_sent(conn, s, default_tz: str, now: datetime | None = None) -> bool:
 
 
 def _say_nobody_to_email(conn, s, cfg, now: datetime) -> None:
-    """A report plan that sends by itself reached its send time with nobody to send to (the client has no
-    contacts). Say so once in the email history, and the schedule shows its last send failed, rather than skip
-    it without a word. A contact added later joins the plan's email (``month_end.contact_added``), and the
-    month goes out at the next tick."""
-    if s["kind"] != "report" or not _field(s, "plan_id") or not s["enabled"] or _field(s, "on_approval", 0):
+    """A scheduled email reached its send time with nobody to send to: everybody on it lost their access, or it's a
+    report plan's and the client has no contacts. Say so once in the email history, and the schedule shows its last send
+    failed, rather than skip it without a word. The period isn't done: a contact added later joins the plan's email
+    (``month_end.contact_added``), somebody can be given their access back, and it goes out at the next tick."""
+    if not s["enabled"] or _field(s, "on_approval", 0) or s["group_deleted"]:
         return
     period, _ = schedule_slot(s, cfg.timezone, now)
-    if period_done(s["last_period"], period) or recipients(conn, "schedule", s["id"]):
+    if period_done(s["last_period"], period):
         return
-    tenant = store.get_tenant(conn, s["tenant_id"])
-    if tenant is None or not tenant["enabled"] or tenant["archived_at"]:
+    gets, left = who_gets(conn, s)
+    if gets or not (left or _field(s, "plan_id")):
+        return
+    tenant = store.get_tenant(conn, s["tenant_id"]) if s["tenant_id"] else None
+    if s["kind"] == "report" and (tenant is None or client_off(tenant)):
         return
     said = conn.execute("SELECT 1 FROM email_deliveries WHERE schedule_id = ? AND period = ?", (s["id"], period))
     if said.fetchone():
         return
+    error = (
+        mail_access.nobody_left(left)
+        if left
+        else f"Not sent: {tenant['name']} has no contacts to email it to. Add one on the client's Emails page "
+        "and it goes out then."
+    )
     with store.atomic(conn):
         record(
             conn,
-            kind="report",
+            kind=s["kind"],
             email=None,
-            subject=f"{tenant['name']} security report",
-            error=f"Not sent: {tenant['name']} has no contacts to email it to. Add one on the client's Emails page "
-            "and it goes out then.",
+            subject=f"{tenant['name']} security report" if tenant else schedule_titles(s, conn)[0],
+            error=error,
             transport=None,
             trigger="schedule",
             user=None,
             schedule_id=s["id"],
             tenant_id=s["tenant_id"],
             period=period,
+            left=left,
         )
         conn.execute("UPDATE email_schedules SET last_status = 'failed' WHERE id = ?", (s["id"],))
 
@@ -2220,7 +2368,7 @@ def _send_schedule_task(ctx: tasks.TaskContext) -> dict:
     s = ctx.conn.execute("SELECT * FROM email_schedules WHERE id = ?", (ctx.payload["schedule_id"],)).fetchone()
     now = datetime.fromisoformat(ctx.payload["now"].replace("Z", "+00:00"))
     if ctx.done == EMAILED:  # and then the worker stopped: all that's left is saying so
-        if s is not None and s["kind"] == "report":
+        if s is not None and s["kind"] == "report" and not s["only_new"]:
             period, _ = schedule_slot(s, ctx.cfg.timezone, now)
             titles = schedule_titles(s, ctx.conn)
             report_ready(ctx.app, ctx.conn, ctx.vault, ctx.tenant, period, titles, once_key=ready_key(ctx))
@@ -2241,20 +2389,25 @@ def _send_schedule_task(ctx: tasks.TaskContext) -> dict:
             on_sent=lambda: ctx.checkpoint(EMAILED),
             once_key=ready_key(ctx),
         )
+    from .new_lists import NothingSent  # imports this module
+
+    if isinstance(error, NothingSent):
+        return {"sent": False, "why": str(error)}
     if error:
         raise tasks.TaskFailed(error)  # the schedule itself retries with backoff (send_schedule)
     return {"sent": True}
 
 
 def _retry_alert(app, conn, vault, d, now: datetime) -> bool:
-    alert, tenant, copies = _alert_resend(conn, d)
+    alert, tenant, copies, left = _alert_resend(conn, d)
     if alert is None or not alert["enabled"] or tenant is None or not tenant["enabled"] or not copies:
         # A paused (or archived) tenant's alerts aren't retried.
         conn.execute("UPDATE email_deliveries SET retry_at = NULL WHERE id = ?", (d["id"],))
         return False
     # The failed row waits for its retry until the retry is recorded, so a worker that stops first tries again.
     key = f"alert-again:{d['id']}"
-    _send_copies(app, conn, vault, alert, tenant, copies, key, retry_of=d["id"], attempt=d["attempt"] + 1, now=now)
+    again = {"retry_of": d["id"], "attempt": d["attempt"] + 1}
+    _send_copies(app, conn, vault, alert, tenant, copies, key, now=now, left=left, **again)
     return True
 
 

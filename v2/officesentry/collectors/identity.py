@@ -475,6 +475,7 @@ def _expand_groups(ctx: RunContext, policies: list[dict]) -> list[tuple[str, dic
             )
         except GraphError as exc:
             ctx.log(f"Could not read group {gid}: {exc.message}", "warning")
+            ctx.missed("group", exc)
             rows.append((gid, {"displayName": None, "members": None}))
             continue
         rows.append(

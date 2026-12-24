@@ -162,9 +162,12 @@ def _policies(snap, run):
     "Policy additions, edits and removals between consecutive collections over the last 90 days.",
     (SOURCE,),
     group="identity",
-    order=41,
+    order=42,
     keywords="ca changes ca history reversal policy changes before after",
     compared=False,
+    part_of="conditional-access",
+    heading="Change history",
+    tables=("Policy changes", "Not compared"),
 )
 def history(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     changes = Section(
@@ -180,6 +183,7 @@ def history(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         ["Seen (UTC)", "Reason"],
         intro="A complete collection after a gap sets a new baseline.",
         compare=False,
+        folded=True,
     )
     names = _names(snap)
     previous = last = None

@@ -272,6 +272,7 @@ def intune_policies(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
         intro="Policies that do nothing or leave a gap, and platforms with devices but no compliance policy.",
         empty="Nothing needs attention: every policy read is assigned and every platform in use has a "
         "compliance policy.",
+        about=("Policy", "Kind", "Platform", "What to check"),
     )
     needs: list[tuple[list, str | None]] = []
 
@@ -504,6 +505,7 @@ def intune_policies(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
         "otherwise, so Conditional Access can't tell it apart.",
         empty="No devices are enrolled and no policies are assigned.",
         drifts=("Enrolled devices",),
+        about=(),
     )
     compliance_read = parts.get("compliance") == "read"
     gaps = 0

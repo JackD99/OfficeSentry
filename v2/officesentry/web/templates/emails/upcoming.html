@@ -17,7 +17,7 @@
 {% if first %}
 <div style="margin:0 0 18px;padding:12px 14px;border-radius:6px;background:{{ '#fef2f2' if first.window == w.NOW else ('#fff7ed' if first.window in (w.DAYS_7, w.DAYS_30) else '#ececea') }};color:#1c1e20;">
   <strong>{% if counts[w.NOW] %}{{ counts[w.NOW]|plural('item') }} {{ 'needs' if counts[w.NOW] == 1 else 'need' }} attention now.{% else %}Next up {{ first.when }}, on {{ first.due.isoformat()|day }}.{% endif %}</strong>
-  {{ first.tenant_name }}: {{ first.title }}.
+  {{ first.tenant_name }}: {{ first.title|mail_detail }}.
 </div>
 {% else %}
 <div style="margin:0 0 18px;padding:12px 14px;border-radius:6px;background:#ecfdf3;color:#1c1e20;"><strong>Nothing is due in the next 90 days.</strong></div>
@@ -41,8 +41,8 @@
     </td>
     <td valign="top" style="padding:10px 0;border-top:1px solid #e0e1df;">
       <div style="font-size:12px;color:#5a5f64;">{{ (i.tenant.name ~ ' · ') if i.tenant }}{{ i.type }}</div>
-      <div style="font-weight:600;color:#1c1e20;">{% if i.href %}<a href="{{ base_url ~ i.href }}" style="color:#1c1e20;text-decoration:none;">{{ i.title }}</a>{% else %}{{ i.title }}{% endif %}</div>
-      <div style="font-size:13px;color:#5a5f64;">{{ i.detail }}</div>
+      <div style="font-weight:600;color:#1c1e20;">{% if i.href %}<a href="{{ base_url ~ i.href }}" style="color:#1c1e20;text-decoration:none;">{{ i.title|mail_detail }}</a>{% else %}{{ i.title|mail_detail }}{% endif %}</div>
+      <div style="font-size:13px;color:#5a5f64;">{{ i.detail|mail_detail }}</div>
     </td>
   </tr>
   {% endfor %}

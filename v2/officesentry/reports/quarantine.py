@@ -184,6 +184,7 @@ def quarantine(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         intro=f"Why mail was held {span}, one count per message and person it was sent to.",
         empty=f"Nothing was quarantined {span}.",
         drifts=("Messages", "Share", "People"),
+        about=(),
     )
     for key, name in KIND_NAMES.items():
         if totals[key]:

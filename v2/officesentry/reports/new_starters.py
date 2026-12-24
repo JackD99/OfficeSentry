@@ -433,6 +433,7 @@ def _sections(starters: list[Starter], r: _Reader, added: dict[str, str]) -> lis
         compare=False,
         filter_columns=("Status", "Department"),
         optional=("Added by",),
+        about=("Account",),
     )
     items = Section(
         ITEMS,
@@ -443,6 +444,7 @@ def _sections(starters: list[Starter], r: _Reader, added: dict[str, str]) -> lis
         compare=False,
         filter_columns=("What", "Status"),
         optional_across=("Status",),
+        about=("Account", "What"),
     )
     if not added:
         people.columns.remove("Added by")

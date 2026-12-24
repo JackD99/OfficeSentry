@@ -19,7 +19,7 @@ with its ``checked`` date; a new release of Windows is dated in ``devices.WINDOW
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
@@ -585,11 +585,21 @@ def in_azure(snap: TenantSnapshot, now: datetime) -> list[Result]:
     return out
 
 
-def check(snap: TenantSnapshot, now: datetime) -> list[Result]:
-    """Every deadline with what it means for this client, soonest first."""
+URGENT_DAYS, SOON_DAYS = 30, 120
+
+
+def severity(state: str, days: int) -> str:
+    """How pressing a change that is ``AFFECTED`` or ``CHECK`` is, ``days`` before its date."""
+    if state == CHECK:
+        return "medium" if days <= URGENT_DAYS else "low"
+    return "high" if days <= URGENT_DAYS else "medium" if days <= SOON_DAYS else "low"
+
+
+def check(snap: TenantSnapshot, now: datetime, without: Collection[str] = ()) -> list[Result]:
+    """Every deadline with what it means for this client, soonest first, but for those ``without`` names by key."""
     today = now.date()
     elsewhere = clouds.of(snap.tenant).key != clouds.DEFAULT
-    found = [d for d in (*DEADLINES, windows(today)) if d is not None]
+    found = [d for d in (*DEADLINES, windows(today)) if d is not None and d.key not in without]
     out = []
     for d in sorted(found, key=lambda d: (d.when, d.title)):
         if elsewhere and not d.every_cloud:

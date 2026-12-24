@@ -132,6 +132,7 @@ def run(
     else:
         if missing := [name for name in DEFENDER_PERMISSIONS if name not in held]:
             say(f"  careful: not approved yet: {', '.join(missing)}")
+            say("  These are the Defender app's. Never add them to the app that clients approve")
         defender = DefenderClient(provider, cloud=cloud.key, max_retries=2, **more)
         for path, params, name in DEFENDER_CALLS:
             what = f"{path} ({name})"

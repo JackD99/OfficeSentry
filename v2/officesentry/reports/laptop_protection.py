@@ -14,7 +14,7 @@ from .. import laptops
 from ..devices import iso_day
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
-from .data_reports import Chart, DataReport, Rows, Section, Tile
+from .data_reports import Chart, DataReport, Rows, Section, Tile, device_link
 from .registry import report
 
 EVERY = "Every computer"
@@ -37,7 +37,7 @@ def _answer(value, yes: str = "Yes", no: str = "No") -> str:
     return {True: yes, False: no}.get(value if isinstance(value, bool) else None, "Not known")
 
 
-def _threats(rows: list[dict], names: dict[str, dict]) -> Section:
+def _threats(snap: TenantSnapshot, rows: list[dict], names: dict[str, dict]) -> Section:
     table = Section(
         FOUND,
         [
@@ -57,6 +57,7 @@ def _threats(rows: list[dict], names: dict[str, dict]) -> Section:
         optional_across=("Kind",),
         drifts=("Times found",),
         filter_columns=("What happened",),
+        about=("Computer", "Threat"),
     )
 
     def key(r: dict):
@@ -69,7 +70,7 @@ def _threats(rows: list[dict], names: dict[str, dict]) -> Section:
         times = laptops.number(r.get("times"))
         table.add(
             [
-                d.get("deviceName") or (name if isinstance(name, str) and name else "Unnamed computer"),
+                device_link(snap, d, name if isinstance(name, str) and name else "Unnamed computer"),
                 d.get("userPrincipalName") or "",
                 threat if isinstance(threat, str) and threat else "Not named",
                 laptops.category(r.get("category")),
@@ -157,7 +158,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         a = reports.get(key, {})
         state, problems = laptops.protection(d, a, key in dirty, read)
         overdue = a.get("signaturesOverdue")
-        name = d.get("deviceName") or "Unnamed computer"
+        name = device_link(snap, d, "Unnamed computer")
         rows.append(
             (
                 (laptops.STATES.index(state), name.lower()),
@@ -223,7 +224,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             "collection's log."
         )
     if threats_read:
-        out.sections.append(_threats(threats, names))
+        out.sections.append(_threats(snap, threats, names))
         # Nothing found means nothing when no computer reports.
         heard = bool(threats) or len(rows) > silent
         out.tiles.append(

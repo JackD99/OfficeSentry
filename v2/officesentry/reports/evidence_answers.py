@@ -277,11 +277,12 @@ def suggest(snap: TenantSnapshot, results: dict[str, RuleResult]) -> list[Answer
     out = []
     for q in QUESTIONS:
         try:
-            answer, why = q.answer(snap, results)
+            answer, why, *seen = q.answer(snap, results)
         except Exception:  # damaged stored data: this answer is unknown, the rest of the pack still renders
             log.exception("Evidence answer %s failed", q.key)
-            answer, why = NOT_KNOWN, "The stored data for this couldn't be read."
-        out.append(Answer(q.key, q.question, answer, why, q.source, topic=q, as_of=_as_of(snap, q)))
+            answer, why, seen = NOT_KNOWN, "The stored data for this couldn't be read.", []
+        found = seen[0] if seen else None
+        out.append(Answer(q.key, q.question, answer, why, q.source, topic=q, as_of=_as_of(snap, q), seen=found))
     return out
 
 

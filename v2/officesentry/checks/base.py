@@ -22,11 +22,11 @@ import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from ..severity import SEVERITIES, SEVERITY_RANK  # noqa: F401
 from ..snapshot import TenantSnapshot
-from ..text import every, verb
+from ..text import day, every, verb
 
 
 @dataclass
@@ -176,6 +176,24 @@ def _nothing_in_part(reason: str, keep: list[str], closed: list[str]) -> tuple:
     """Unavailable because only part of the data could be read, and that part showed nothing. Earlier findings stay,
     but for those in ``closed``."""
     return ("unavailable", reason, [], None, keep, "", True, closed)
+
+
+READ_LATELY = timedelta(days=2)  # after two missed nights, what was fine may not be any more
+
+
+def _too_old(snap: TenantSnapshot, now: datetime, *collectors: str) -> str:
+    """Why what ``collectors`` last read is too old to say how things are now, or "". For a check whose answer goes
+    out of date by itself, together with ``lapses``."""
+    read = min(snap.read_at(c, now) for c in collectors)
+    if now - read <= READ_LATELY:
+        return ""
+    return f"Last read on {day(read.isoformat())}, which is too long ago to say how things are now"
+
+
+def _open_now(snap: TenantSnapshot, key: str) -> set[str]:
+    """The IDs of a check's findings that are open, for one that must know what it said before."""
+    sql = "SELECT object_id FROM findings WHERE tenant_id = ? AND rule_key = ? AND resolved_at IS NULL"
+    return {r["object_id"] for r in snap.conn.execute(sql, (snap.tenant["id"], key))}
 
 
 def _subjects(findings: list[Finding]) -> int:

@@ -44,12 +44,15 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   summary pages on their own. The page, the PDF, the email and the client's home
   page open with the same points in the same order. On the page each one links to
   its evidence and back; on a phone the evidence opens under it.
-- **Reports** (`/reports`): every report in one searchable page, by area and by
-  question ("Who can access client data?", "Which licences are going to waste?"...),
-  opened for one client or across all of them. Reports you saved or opened
-  recently come first, each with its client; *Clear* empties the recent ones. The
-  search also finds clients and settings.
-  It knows the short forms people type too, such as CA sessions, PIM or EXO.
+- **Reports** (`/reports`): every report on one page, in short groups with plain names (Sign-in and MFA, Mailboxes, Licences and
+  usage...), opened for one client or across all of them. Point at a report, or
+  move to it with the keyboard, to see what it shows. *By question* lists them by what
+  you want to know instead ("Has a leaver lost all access?"...). Your favourites,
+  reports you opened recently, custom reports and saved views come first, a line each; *Clear* empties the
+  recent ones. The search also finds clients and settings. It knows the short
+  forms people type, such as CA sessions, PIM or EXO, and takes a whole question:
+  "who hasn't used their licence" finds *Licence waste*. When no report has every
+  word, it shows the closest ones and says so.
 - **Clients** (`/`): every client you look after, worst first, in a comparison
   of the monthly review's figures. Select a client to inspect its findings,
   collection health and review PDF beside the list, or under the client on a
@@ -137,6 +140,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   can be managed until it's renewed.
   People who can only use a text or voice code are listed too, with the day
   Microsoft stops sending them.
+  So is everything else Microsoft is switching off that something at the
+  client still uses, such as printers that send email with a password or a
+  version of Windows about to lose its updates. One that somebody has to look
+  at says so. The client's *Microsoft deadlines* report has who and what each
+  one affects, and which couldn't be checked.
   Domain names that run out are listed as well, once you turn on
   [domain lookups](docs/domain-names.md).
 - **Search all clients** (*Search* in the menu, `/search`, for
@@ -305,7 +313,30 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   - Recipients are contacts: the client's people get the email, your team gets a
     hidden copy. Optional note at the top of the email.
     New contacts also get the client's report plan emails, so only someone who can open every report the plan sends adds one.
-  - Contacts aren't tied to accounts. When you disable or delete an account, or take a client away from it, Office Sentry says which emails its address is still on the list for, and the account's page keeps saying so. Remove the contact to stop them.
+  - **Only when there's something new**, for saved views: the email goes when a row is on the list that wasn't at the
+    last check, such as a new guest or a file shared outside, and names it. Check weekly, monthly, quarterly or every
+    weekday. What's compared is who or what each row is about, so a changed date, size or name isn't news, and neither
+    is a column you hide. One that came and went between two checks isn't seen.
+    - The first email only says how many rows there are now. The file has the whole list, with what's new first.
+    - When something couldn't be read, nothing is called new and nothing is lost: the next check that works compares
+      with the last one that did. Your team is told once if that goes on for over 3 days, and *Email reports* always
+      shows when each list was last checked. Something missing for 14 days becomes the new starting point, and the
+      email says so.
+    - It isn't offered for tables of settings, totals or events, views of the first few rows, or lists of over 10,000
+      rows for one client. A list of findings goes to the client's contacts or to your team, not both.
+      Your team's isn't kept in Report history, which the client can open.
+  - **Who may get an email is checked each time it goes.** An address that belongs to a disabled or deleted account, or
+    to one that can't open everything the email sends, is left out, and the delivery history says who and why. An email
+    across clients needs them all. An address with no account, such as a shared mailbox, still gets it, and so does a
+    client's contact whose own sign-in was never for that client. *Email reports* and *Today* list who is left out: give
+    them access, remove the address, or keep sending.
+    - **Look at that list soon after updating.** An email that has already gone isn't sent again to somebody you give
+      access or keep on later: they get the next one.
+    - **Check for leavers by hand too.** An account deleted before 2.14.0 is only found when its username was the email
+      address. If somebody signed in with another name, remove their address from the contacts yourself.
+    - Alerts about Office Sentry itself, such as a failed backup, and reminders about certificates that expire go to
+      every team contact whose account isn't disabled or deleted. System status says so when that leaves nobody.
+  - Deleting a client group pauses the emails that cover it, until someone chooses who they cover.
   - A cross-client **digest** for your team, worst clients first.
   - A weekly **Coming up** email for your team, with the same list as the
     Coming up page above.
@@ -409,8 +440,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   never reopens what was closed since (disabled accounts, ended tokens, deleted
   clients), and holds emails, alerts and tickets until someone has looked
   things over (DEPLOY.md, "Restoring a backup").
-  Azure Blob Storage is new as well, and not tried on a real Azure account
-  yet. If the
+  Backups can go to Azure Blob Storage too. If the
   server is lost or someone broke into it, a new one brings everything back from
   its first page, before there's an account: *Restore from a backup instead*
   (DEPLOY.md, "Restoring from the cloud").
@@ -444,11 +474,42 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   the OneDrive and shared files, devices, distribution lists, teams and
   groups the person alone owns, admin roles), each with what to do, and a
   PDF of it with a line for the client to sign.
+  An account's page also has what the newer reports say about that person: why
+  they're one of the *People to look at first*, what a new starter still needs
+  (with a one-page PDF to work through), a route to admin rights, the
+  protection and known weaknesses on their computers, and what a report-only
+  policy would do to them. Each part needs the same access as its report, on
+  the page and in its downloads. Someone on your team who can't open one is
+  told which reports are left out. Data that's missing or more than a week old
+  reads *Not known*.
+- **A page for each device** (`/tenants/<id>/devices/<id>`, by its Intune or Entra
+  ID; also as PDF and XLSX): who uses it, whether it's compliant and encrypted,
+  whether its recovery key and local admin password are saved, its updates,
+  antivirus and known weaknesses, whether it's due for replacement, its Autopilot
+  and Entra ID records, its open findings and what changed. It opens from the
+  device's name on a person's page, in every report that knows which device it
+  means, and in search. It needs *Devices*, and says only what the reports the
+  reader can open say. Where two devices share a name, a table that has only the
+  name doesn't link to either.
+- **Selecting a row** opens what the row is about. A row about a person, mailbox,
+  group, site or device opens its page. A row about something that happened, or
+  a setting, opens its details beside the table: every column, what its result
+  means, the rows elsewhere in the report about the same thing, and a button to
+  the person or device it names. The small icon beside the name goes straight to
+  that person or device. The details have an address (`?row=`) to share with
+  anyone who can open the report; it holds no name or email address, and once
+  newer data no longer has the row, the page says so. A row with nothing more to
+  say doesn't open.
+  Figures work the same way. One above *People*, *Mailboxes*, *Groups and teams* or
+  *Sites* shows only the ones it counts (`?only=`), and one that sums up a part of
+  its page goes there. On *What changed*, a change opens its row in the report it
+  came from (as it was at the start, when it has gone since) and a finding opens
+  that finding. A counted computer on *Seats to bill* opens its page.
 - **Detail reports** (`/tenants/<id>/data/<report>`, each also as PDF, XLSX and CSV),
-  grouped by area as in the report menu ([Detail reports by
-  area](#detail-reports-by-area), below). A client's Reports tab (`/tenants/<id>/data`)
+  grouped as in the report menu ([Detail reports by
+  group](#detail-reports-by-group), below). A client's Reports tab (`/tenants/<id>/data`)
   opens on its report catalogue: the summaries, your custom reports and saved views, and
-  every detail report by area, with a search box; the "Change report" menu above each
+  every detail report by group, with a search box; the "Change report" menu above each
   report and the overview's Reports card list the same. Every table can be
   filtered by the values in it (or by age, for dates), sorted, and have columns
   hidden; headers stay visible while scrolling, a table wider than the page says
@@ -507,8 +568,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   open on that client. A report leaves the list when you can no longer open it,
   or its client. Only the report and the client are kept, not when you looked,
   and nobody else sees your list.
-- **New in this release**: the reports a release adds have a button of their own
-  on the Reports page, beside the questions.
+- **New in this release**: the reports a release adds have a list of their own
+  on the Reports page, beside *All reports* and *By question*.
 - **What a saved view shows**: opening one names it, its client and its filters
   above the table. Change a filter and it reads as changed, with *Update*, *Save
   as new* and *Back to saved*; *Rename* is there while it's as saved. Changing
@@ -535,6 +596,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   couldn't, a certification shows Not collected and every other scheme shows
   Partly, with what wasn't checked and why. Something the client doesn't have
   (no SharePoint licence, no teams) doesn't count against it.
+  Antivirus, supported software and updates come from the data where it's
+  there. Defender off or out of date on a Windows computer, or an application
+  past its support date, is a gap. When all is well on what can be seen, the
+  text says so with the numbers and leaves the rest for you to complete, such
+  as phones, Macs, servers and licences. Updates still waiting are listed, but
+  14 days is never judged: Office Sentry can't see when one was installed.
   An earlier day is judged with the risks accepted on that day, also when one was renewed or withdrawn since.
   For days before the update to 2.12.0 those come from the activity log, so one may be missing, and the page says so.
   **IASME Cyber Assurance**, **ISO/IEC 27001 Annex
@@ -669,16 +736,55 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   that differ. A change that would delete history, or show a client's people
   more than they see now, says exactly what and asks before it saves.
 
-### Detail reports by area
+### Detail reports by group
 
-Each report is listed under its area in the report menu, in menu order.
+Each report is listed under its group in the report menu, in menu order. Who can open one goes by its area (users and
+sign-ins, email, files and Teams, devices and apps, or tenant and licences), which roles choose from.
 
-#### Identity and access
+#### Users
 
 - *All users*: every account with its department, job title, manager,
   licences, source (cloud or synced) and last sign-in; each manager with
   their direct reports; member counts by department. Accounts reporting to
   a manager whose sign-in is blocked are flagged.
+- *New starters, fully set up*: everyone whose account was added in the last 90
+  days, and what's still missing: a licence, a second factor, a manager or
+  department, the teams and groups most of their department is in, a device, or
+  a first sign-in. What somebody should have is judged by the people they work
+  with: at least three quarters of a department of three or more, or nine in ten
+  of the whole company. Accounts made ready for somebody who hasn't started are
+  listed apart, with what to finish before their first day. A new account with
+  an admin role is always flagged, since that's also how somebody who broke in
+  stays in. It says who added each account where the directory audit log has it.
+  Shared mailboxes, rooms and guests aren't counted, and somebody who has left
+  again is under *Leavers*. An outside account set up as a member is listed as
+  from outside, with nothing to set up, unless it holds an admin role. Like *Leavers*, it leaves out what comes from a
+  report you can't open.
+- *Leavers, fully closed*: every blocked account with what's still open on it
+  (licences and what they cost, forwarding, phones and tablets, access to other
+  mailboxes, shared files, devices, admin roles, and groups and lists nobody
+  else owns), what to do about each, and the leavers with nothing left. It's
+  the checklist on a person's own page for everybody who has left. Shared
+  mailboxes, rooms and new starters' accounts aren't counted as leavers. App
+  registrations, Power Automate flows and phone numbers aren't collected.
+
+  Both draw on other reports, and follow each person's access to them: what
+  comes from a report you can't open is left out, and the page says so.
+  Emailing one, or opening a copy that was emailed, needs access to all of them.
+- *Inactive accounts*: members and guests with no sign-in for 90 days, or
+  never signed in and created over 30 days ago (admins and licensed accounts
+  first), guest invitations still unaccepted after 30 days, and disabled
+  accounts still holding licences or admin roles. Sign-in dates need Entra ID
+  P1.
+- *Deleted users and groups*: the Entra ID recycle bin. Every deleted user
+  (member or guest, the licences it held) and deleted team or Microsoft 365
+  group, when it was deleted and the days left before Microsoft removes it
+  for good after 30 days. Licensed members and teams with 7 days or less
+  left are flagged. Restoring is done in the Entra or Microsoft 365 admin
+  centre; Office Sentry only reads the recycle bin.
+
+#### Sign-in and MFA
+
 - *MFA coverage*: who has set up MFA, who is required to use it (Security
   Defaults, Conditional Access or per-user MFA) and where the two don't match:
   how the tenant requires it, accounts with a gap (admins first), protected
@@ -703,6 +809,40 @@ Each report is listed under its area in the report menu, in menu order.
   they must register a passkey before they can sign in. A client with its own
   telephony provider isn't affected, and Office Sentry can't see whether it has
   one.
+- *Conditional Access coverage*: every policy in plain words, and for each
+  account which enforced policy requires MFA, whether legacy sign-in is
+  blocked, which policies exclude it (group membership expanded), and whether
+  an enforced policy requires a compliant or hybrid-joined device. Further down
+  the page, *Session controls*: how often people must sign in, persistent
+  browser, app-enforced restrictions, Defender for Cloud Apps and resilience
+  defaults, per policy, with the policy state shown separately. Then *Change
+  history*: policy additions, edits and removals between consecutive collections
+  over the last 90 days, with before and after values. Same-day reversals stay
+  separate.
+- *Conditional Access in practice*: what each policy did over the last 30 days,
+  counted from the sign-in log (Entra ID P1), and what a report-only policy
+  would do if it were switched on: who got in and wouldn't have, on which apps
+  and devices, and who would be asked for MFA, flagged when they haven't set it
+  up. A report-only policy is judged from when it was last changed. For the
+  others: which stopped somebody, who and why, and which applied to nobody. It
+  lists up to 500 people for a policy and counts everyone. Only sign-ins where
+  somebody typed or tapped something count, not the ones apps make in the
+  background. Sign-ins kept from before 2.13 are read again over the first
+  nights, 50,000 a night at most.
+  For the client, add it to a custom report and leave it at one table: the
+  headline figures and the report-only policies, without anyone's name. Where
+  you show a client this report but not *MFA coverage*, it leaves out who has
+  set up MFA.
+- *Legacy sign-ins*: SMTP AUTH, IMAP, POP and other basic-auth sign-ins from
+  the last 30 days of the sign-in log (Entra ID P1), and which mailboxes
+  still allow SMTP AUTH, POP and IMAP.
+- *Hybrid identity*: whether accounts are synced from on-premises Active
+  Directory, when directory sync and password hash sync last ran, which
+  domains are federated, admin accounts synced from AD, and synced versus
+  cloud-only account counts. Cloud-only tenants are labelled as such.
+
+#### Admin rights
+
 - *Admins and roles*: every admin role holder with MFA, PIM and sign-in
   status, privileged roles apart from the rest, and a break-glass check.
   Someone who holds a role through a group for a limited time (PIM for groups)
@@ -747,6 +887,15 @@ Each report is listed under its area in the report menu, in menu order.
   pages, their downloads and what you email them, and Reviews says so. An alert
   that goes to them and to your team is then sent as two emails: theirs without
   it, and your team's with everything.
+- *PIM role activations*: who activated an admin role through Privileged Identity
+  Management, which role and when. Only successful, completed activations count.
+- *Access reviews* (Entra ID P2, or ID Governance): every access review set
+  up in Entra ID, what it covers, who reviews and how often, then each round
+  of the last 13 months with how many decisions were made and how many people
+  are to be removed. It says first whether admin roles and guests are reviewed
+  at all, and which reviews nobody acts on. Two checks and the evidence packs
+  use it; a client without the licence keeps its own written answer. Needs
+  `AccessReview.Read.All`, added in 2.8.
 - *Intune admins*: who can manage devices through Intune's own admin roles,
   which Admins and roles doesn't show, or through an Entra ID role that covers
   Intune: through which group, over which devices and people, and whether they
@@ -758,38 +907,9 @@ Each report is listed under its area in the report menu, in menu order.
   it; every scoped admin, flagged when the account is blocked or a guest;
   and the members of each unit by name. Each person's page shows the units
   they are in and administer.
-- *Conditional Access coverage*: every policy in plain words, and for each
-  account which enforced policy requires MFA, whether legacy sign-in is
-  blocked, which policies exclude it (group membership expanded), and whether
-  an enforced policy requires a compliant or hybrid-joined device.
-- *Conditional Access change history*: policy additions, edits and removals
-  between consecutive collections over the last 90 days, with before and after
-  values. Same-day reversals stay separate.
-- *Conditional Access in practice*: what each policy did over the last 30 days,
-  counted from the sign-in log (Entra ID P1), and what a report-only policy
-  would do if it were switched on: who got in and wouldn't have, on which apps
-  and devices, and who would be asked for MFA, flagged when they haven't set it
-  up. A report-only policy is judged from when it was last changed. For the
-  others: which stopped somebody, who and why, and which applied to nobody. It
-  lists up to 500 people for a policy and counts everyone. Only sign-ins where
-  somebody typed or tapped something count, not the ones apps make in the
-  background. Sign-ins kept from before 2.13 are read again over the first
-  nights, 50,000 a night at most.
-  For the client, add it to a custom report and leave it at one table: the
-  headline figures and the report-only policies, without anyone's name. Where
-  you show a client this report but not *MFA coverage*, it leaves out who has
-  set up MFA.
-- *Conditional Access session controls*: how often people must sign in, persistent
-  browser, app-enforced restrictions, Defender for Cloud Apps and resilience defaults,
-  per policy, with the policy state shown separately.
-- *PIM role activations*: who activated an admin role through Privileged Identity
-  Management, which role and when. Only successful, completed activations count.
-- *Trusted organisations and locations*: the cross-tenant access settings (what other organisations' people can do here, as guests and in Teams shared channels, and whether their MFA and devices are trusted), each organisation with settings of its own, and every named location with the Conditional Access policies that include or leave it out. Trusting every organisation's MFA and wide IP ranges marked trusted are flagged.
-- *Inactive accounts*: members and guests with no sign-in for 90 days, or
-  never signed in and created over 30 days ago (admins and licensed accounts
-  first), guest invitations still unaccepted after 30 days, and disabled
-  accounts still holding licences or admin roles. Sign-in dates need Entra ID
-  P1.
+
+#### Alerts and activity
+
 - *People to look at first*: whose account would worry you most if it were
   stolen, for a review call. Each person has their reasons in words, never a
   score: an account Microsoft says is at risk, mail sent outside, a dangerous
@@ -799,30 +919,18 @@ Each report is listed under its area in the report menu, in menu order.
   looks wrong, or when their account could do a lot of damage and is easy to
   steal. Then what to do about each reason, and what was looked at: anything
   that isn't licensed or couldn't be read says so.
-- *Leavers, fully closed*: every blocked account with what's still open on it
-  (licences and what they cost, forwarding, phones and tablets, access to other
-  mailboxes, shared files, devices, admin roles, and groups and lists nobody
-  else owns), what to do about each, and the leavers with nothing left. It's
-  the checklist on a person's own page for everybody who has left. Shared
-  mailboxes, rooms and new starters' accounts aren't counted as leavers. App
-  registrations, Power Automate flows and phone numbers aren't collected.
-
-  Both draw on other reports, and follow each person's access to them: what
-  comes from a report you can't open is left out, and the page says so.
-  Emailing one, or opening a copy that was emailed, needs access to all of them.
-- *New starters, fully set up*: everyone whose account was added in the last 90
-  days, and what's still missing: a licence, a second factor, a manager or
-  department, the teams and groups most of their department is in, a device, or
-  a first sign-in. What somebody should have is judged by the people they work
-  with: at least three quarters of a department of three or more, or nine in ten
-  of the whole company. Accounts made ready for somebody who hasn't started are
-  listed apart, with what to finish before their first day. A new account with
-  an admin role is always flagged, since that's also how somebody who broke in
-  stays in. It says who added each account where the directory audit log has it.
-  Shared mailboxes, rooms and guests aren't counted, and somebody who has left
-  again is under *Leavers*. An outside account set up as a member is listed as
-  from outside, with nothing to set up, unless it holds an admin role. Like *Leavers*, it leaves out what comes from a
-  report you can't open.
+- *Security alerts*: Microsoft Defender's open incidents and alerts, most severe first, with who is dealing with each and the accounts and devices each names, then the alerts resolved in the last 30 days and what they turned out to be. A check fails while a high or medium alert is open. Never the email, file or command behind an alert.
+  Alerts from data loss prevention and insider risk management are counted
+  apart, and the table filters by where an alert came from.
+- *Risky users* (Entra ID P2): accounts Entra ID Protection rates at risk
+  or confirmed compromised, with the risk level and why, then the risk
+  remediated, dismissed or confirmed safe in the last 90 days and how. A
+  check fails while any account is at risk, and the account's page flags it.
+  Further down the page, *Risk detections*: why each of those accounts was
+  flagged, for the last 90 days. Each kind of risk (a leaked password, password spraying,
+  an unfamiliar place) with how many are still open, how many accounts it
+  touched and what to do about it, then every detection with its place, IP
+  address and how it ended. Needs `IdentityRiskEvent.Read.All`, added in 2.8.
 - *Sign-in activity*: the last 7 days of interactive sign-ins from the
   Entra ID sign-in log (Entra ID P1), summarised rather than stored: accounts
   with repeated failures (wrong passwords, lockouts), addresses failing
@@ -833,22 +941,22 @@ Each report is listed under its area in the report menu, in menu order.
   Entra ID P2, risky sign-ins too. Each run reads on from where the last
   one stopped, into the activity history, and says which part is still to
   read if it stops. Each account's page shows its own summary.
-- *Risky users* (Entra ID P2): accounts Entra ID Protection rates at risk
-  or confirmed compromised, with the risk level and why, then the risk
-  remediated, dismissed or confirmed safe in the last 90 days and how. A
-  check fails while any account is at risk, and the account's page flags it.
-- *Risk detections* (Entra ID P2): why each of those accounts was flagged, for
-  the last 90 days. Each kind of risk (a leaked password, password spraying,
-  an unfamiliar place) with how many are still open, how many accounts it
-  touched and what to do about it, then every detection with its place, IP
-  address and how it ended. Needs `IdentityRiskEvent.Read.All`, added in 2.8.
-- *Access reviews* (Entra ID P2, or ID Governance): every access review set
-  up in Entra ID, what it covers, who reviews and how often, then each round
-  of the last 13 months with how many decisions were made and how many people
-  are to be removed. It says first whether admin roles and guests are reviewed
-  at all, and which reviews nobody acts on. Two checks and the evidence packs
-  use it; a client without the licence keeps its own written answer. Needs
-  `AccessReview.Read.All`, added in 2.8.
+- *Admin activity*: security-relevant changes from the Entra ID directory
+  audit log over the last 12 months of the activity history (Microsoft keeps
+  30 days, or 7 without Entra ID P1, so the history starts when Office Sentry
+  first read the tenant): admin roles granted or removed (including PIM), Conditional
+  Access policies added, changed or deleted, consents and app permissions,
+  secrets and certificates added to apps, domain and federation changes,
+  admin password resets, deleted users, security info changed by admins or
+  removed by its owner, and security defaults turned on or off. Federation
+  changes, new app credentials, powerful permissions approved for an app
+  across the whole organisation (Office Sentry's own aside), role grants,
+  Conditional Access policies deleted or switched off and security defaults
+  turned off are listed first, then every change and who made them.
+- *Files and mailbox access*, for clients with the [audit log add-on](docs/audit-log-addon.md): who deleted, downloaded and shared files, who opened someone else's mailbox, and the inbox rules, forwarding and mailbox permissions set up, from the client's Microsoft 365 audit log.
+
+#### Sharing and outside access
+
 - *Guests and sharing*: invitation, consent and SharePoint sharing settings,
   and every guest with invitation state and last sign-in.
   Each guest's *From* names the organisation it comes from, to filter on.
@@ -877,118 +985,24 @@ Each report is listed under its area in the report menu, in menu order.
   there are and how many hold an admin role. Partners with delegated admin access and other
   companies' apps aren't counted here. Like *Leavers*, it leaves out what comes
   from a report you can't open.
-- *Deleted users and groups*: the Entra ID recycle bin. Every deleted user
-  (member or guest, the licences it held) and deleted team or Microsoft 365
-  group, when it was deleted and the days left before Microsoft removes it
-  for good after 30 days. Licensed members and teams with 7 days or less
-  left are flagged. Restoring is done in the Entra or Microsoft 365 admin
-  centre; Office Sentry only reads the recycle bin.
-- *Legacy sign-ins*: SMTP AUTH, IMAP, POP and other basic-auth sign-ins from
-  the last 30 days of the sign-in log (Entra ID P1), and which mailboxes
-  still allow SMTP AUTH, POP and IMAP.
-- *Hybrid identity*: whether accounts are synced from on-premises Active
-  Directory, when directory sync and password hash sync last ran, which
-  domains are federated, admin accounts synced from AD, and synced versus
-  cloud-only account counts. Cloud-only tenants are labelled as such.
+- *Shared files*: every file and folder shared with anyone, with people
+  outside the organisation or with the whole organisation. Needs
+  `Sites.Read.All`.
+- *File and folder permissions*: who can open each shared file or folder
+  in SharePoint and OneDrive and how (given access directly, sent a link,
+  an anyone or organisation-wide link), who shared it and when, what was
+  newly shared in the last 30 days, links past their expiry or expiring
+  within 30 days, and access by person with guests and outside addresses
+  first. After a library's first walk, each night asks Microsoft only for
+  what changed in it and re-reads those items' permissions; every library
+  is walked whole again after 30 days. Needs `Sites.Read.All`.
+  What an item inherits from its library or folder isn't counted as its own,
+  even where SharePoint has copied the site's groups to it. Something shared
+  before a library was first read has no shared date unless Microsoft gives
+  one, and isn't counted as newly shared.
+- *Trusted organisations and locations*: the cross-tenant access settings (what other organisations' people can do here, as guests and in Teams shared channels, and whether their MFA and devices are trusted), each organisation with settings of its own, and every named location with the Conditional Access policies that include or leave it out. Trusting every organisation's MFA and wide IP ranges marked trusted are flagged.
 
-#### Email
-
-- *Mail forwarding*: every forward (admin-set or inbox rule), and the
-  outbound spam policies and remote domains that allow or block it.
-- *Inbox rules*: rules that forward outside, delete or hide mail, every
-  rule that sends mail elsewhere, and every rule in every mailbox.
-- *Mailbox permissions*: full access, send as and send on behalf, by person
-  and by mailbox, with blocked, guest and outside accounts flagged.
-- *Mailbox auditing*: the Exchange organisation default beside the auditing
-  flag returned for each mailbox. Off and unknown values stay visible even
-  when the organisation check passes.
-  Mailboxes Exchange keeps for itself, such as the Discovery Search Mailbox,
-  are left out.
-- *Shared mailboxes*: shared, room and equipment mailboxes whose account can
-  be signed in to, their last sign-in, who has access, and their size.
-- *Mailbox size*: each mailbox's size against its send quota
-  (`Get-MailboxStatistics`), with mailboxes over 90% flagged.
-- *Mailbox size trend*: each mailbox's growth over one and three months
-  from Office Sentry's own kept snapshots, the date each will fill at that
-  rate, and the client's total month by month.
-  *Months until full* gives the same forecast as a number to sort on.
-- *Outlook and mail apps*: which Outlook release each person connects with
-  on Windows and Mac, flagged once Microsoft's support for it ends (Outlook
-  2016 and 2019 ended on 14 Oct 2025, and Outlook 2021 on 13 Oct 2026),
-  with whether their licence includes the desktop apps to move to Microsoft
-  365's Outlook; who uses POP, IMAP or SMTP apps (a phone's own mail app, a
-  scanner sending as someone); and every mail app each person used in the
-  last 30 days. From Microsoft's email apps usage report
-  (`Reports.Read.All`), so it needs no Entra ID P1.
-- *Mail flow by domain*: for each of the tenant's domains, how much mail
-  came in, went out and passed between colleagues, and how much was
-  delivered, sent to Junk, quarantined or failed, counted per day from the
-  message trace and kept for 30 days (only counts, never subjects or
-  addresses). Domains where more than 5% of mail fails are flagged. Also
-  Microsoft's top 20 spam and phishing recipients for the last 30 days
-  (`Get-MailTrafficSummaryReport`).
-- *Quarantine and threats*: mail Microsoft quarantined in the last 30 days by
-  kind (phishing, malware, spam, bulk, mail flow rules), the people sent the
-  most phishing and malware, messages people asked to have released that
-  nobody has answered, and phishing or malware that was released
-  (`Get-QuarantineMessage`; subjects are never kept).
-- *What email protection stopped*: phishing, malware and spam caught each day
-  for 90 days and by which kind of check, dangerous links people clicked and
-  whether any may have opened, settings weaker than Microsoft's Standard and
-  Strict presets, and what the Tenant Allow/Block List lets past the filter.
-  Link clicks need Defender for Office 365. Microsoft lists them for only 7
-  days, so Office Sentry adds each night's to its own 90-day history. Days
-  Microsoft gave no figures for, and parts that couldn't be read or aren't in
-  the client's licence, are named as such and never shown as 0.
-- *Mailbox holds and archiving*: which mailboxes are on litigation hold or
-  have an online archive, leavers' mailboxes (blocked or converted) that
-  aren't on hold, and large mailboxes without an archive that are close to
-  their quota.
-- *Automatic replies*: mailboxes sending an out-of-office reply (Graph,
-  `MailboxSettings.Read`), who outside hears it, and replies on for over 30
-  days on an active account, dated from the kept snapshots.
-- *Distribution lists*: members, owners and who outside can mail each list,
-  with empty, ownerless and unused lists flagged. How much mail each gets is
-  counted from the message trace (`Get-MessageTraceV2`, read 10 days at a
-  time from where the last run stopped) and kept per day for 90 days.
-  Lists hidden from the address list are marked.
-- *Mobile devices*: phones and tablets syncing mail (`Get-MobileDevice` and
-  `Get-MobileDeviceStatistics`), with which app and when each last synced;
-  leavers' devices still connected, ones waiting for approval and ones
-  unused for 90 days come first.
-- *Email domains*: SPF (with DNS lookup count), DMARC and DKIM for every
-  verified domain, from public DNS. SPF checks also catch multiple records,
-  +all/?all, the ptr mechanism and includes that publish no SPF record;
-  DMARC checks catch multiple records, a missing p= policy, pct below 100,
-  sp=none and no rua= address. Domains that receive mail are also checked
-  for MTA-STS (the `_mta-sts` record and the policy file at
-  `https://mta-sts.<domain>/.well-known/mta-sts.txt`: mode, mx hosts
-  covering the domain's MX, max_age; fetched like sending servers do, with
-  no redirects) and TLS-RPT (`_smtp._tls`). MTA-STS and TLS-RPT have their own
-  checks.
-- *Mail rules and protection*: every mail flow (transport) rule in the order
-  it runs, with what it picks mail out by, what it does and its exceptions
-  in plain words; inbound and outbound connectors (servers, domains,
-  encryption); and the anti-spam, anti-phishing and anti-malware policies,
-  with Safe Links and Safe Attachments where Defender for Office 365 is
-  licensed, each with whom it applies to and whether a Standard or Strict
-  preset covers them (`Get-TransportRule`, `Get-InboundConnector`,
-  `Get-OutboundConnector` and the policy and rule cmdlets of each kind).
-  Rules that skip spam filtering or send mail outside, sender domains allowed
-  past the spam filter and protection turned off come first.
-- *Phishing simulations and training*: every phishing simulation run from
-  Microsoft Defender in the last 12 months, with how many people clicked,
-  fell for it and reported it; who keeps falling for them; the training
-  people were given and haven't finished; and everyone tested. Its check
-  names people who fell for one and still have training to do. Where it
-  shows two or more simulations a year reaching most of the staff, it also
-  answers the staff training question on insurance and compliance forms;
-  otherwise that stays yours to write. The results of the newest 24
-  simulations are read. Needs Defender for Office 365 Plan 2 and
-  `AttackSimulation.Read.All`, added in 2.8; until a client approves it the
-  report says it's waiting. Commercial cloud only.
-
-#### Files and Teams
+#### SharePoint and OneDrive
 
 - *SharePoint sites*: every site's storage and growth, sites shared outside
   the organisation and inactive sites, from Microsoft's usage reports.
@@ -1013,15 +1027,6 @@ Each report is listed under its area in the report menu, in menu order.
   the report doesn't show people given access to a site one by one or a
   group whose level was changed, and it says so. A group that hides its
   members shows as hidden, never as empty.
-- *Ready for Copilot*: what people could suddenly find if Copilot were
-  switched on. Sites everyone can open (shared with everyone, or a public
-  team), files and folders shared with everyone and whether Copilot finds
-  them straight away or only for people who opened the link, sites with no
-  owner, whether labels and data loss rules keep anything out, and how many
-  people already have a Copilot licence. *Check first* is a guess from names
-  ("payroll", "contract"): what's inside a file is never read. Needs no
-  Copilot licence and no new permission; the labels and data loss rules come
-  from *Data protection*, and say *Not known* without it.
 - *SharePoint storage*: for a client whose SharePoint is filling up. How
   full the tenant is (its quota estimated from licences: 1 TB + 10 GB per
   licence + extra storage) and when it will be full at the current rate;
@@ -1040,31 +1045,19 @@ Each report is listed under its area in the report menu, in menu order.
   from their OneDrive with anyone, the whole organisation or people outside,
   and every OneDrive with its storage against its quota, files and last
   activity, with storage over time.
-- *Shared files*: every file and folder shared with anyone, with people
-  outside the organisation or with the whole organisation. Needs
-  `Sites.Read.All`.
-- *File and folder permissions*: who can open each shared file or folder
-  in SharePoint and OneDrive and how (given access directly, sent a link,
-  an anyone or organisation-wide link), who shared it and when, what was
-  newly shared in the last 30 days, links past their expiry or expiring
-  within 30 days, and access by person with guests and outside addresses
-  first. After a library's first walk, each night asks Microsoft only for
-  what changed in it and re-reads those items' permissions; every library
-  is walked whole again after 30 days. Needs `Sites.Read.All`.
-  What an item inherits from its library or folder isn't counted as its own,
-  even where SharePoint has copied the site's groups to it. Something shared
-  before a library was first read has no shared date unless Microsoft gives
-  one, and isn't counted as newly shared.
-- *Groups and Teams*: who can create teams and groups, whether guests are
-  allowed and unused groups expire, teams and Microsoft 365 groups with no
-  enabled owner or a single one, every team and group with its owners,
-  members and guests, every guest in a team or group, and counts of security
-  groups and distribution lists.
+
+#### Teams, groups and phones
+
 - *Teams channels, guests and apps*: each team's private and shared
   channels with their members, owners, guests and people from other
   organisations, the apps added to each team (custom uploads flagged), and
   teams with no activity in 90 days. Channels and apps need the 2.2
   permissions; until a client approves them the report says it's waiting.
+- *Groups and Teams*: who can create teams and groups, whether guests are
+  allowed and unused groups expire, teams and Microsoft 365 groups with no
+  enabled owner or a single one, every team and group with its owners,
+  members and guests, every guest in a team or group, and counts of security
+  groups and distribution lists.
 - *Group membership*: who is in which team and Microsoft 365 group: each
   person's teams and groups, each group's members, and every membership in
   one table. Security groups and distribution lists aren't included.
@@ -1077,12 +1070,123 @@ Each report is listed under its area in the report menu, in menu order.
   because sign-in is meant to be blocked for them.
   Dynamic groups on the old memberOf rule, which Microsoft stopped updating on
   3 November 2026, are flagged until they're moved to its replacement.
-- *Files and mailbox access*, for clients with the [audit log add-on](docs/audit-log-addon.md): who deleted, downloaded and shared files, who opened someone else's mailbox, and the inbox rules, forwarding and mailbox permissions set up, from the client's Microsoft 365 audit log.
-- *Azure security and access*, for clients with [Azure](docs/azure.md) switched on: who can change things in Azure and
-  how they got that, access left behind by deleted accounts, what the network rules let anyone on the internet reach on
-  each server's public address, and Defender for Cloud's score and recommendations.
+- *Teams phone numbers*: every number, what it's used for and who provides it
+  (a Calling Plan, Operator Connect or Direct Routing); the ones nobody uses,
+  because they aren't assigned or their user is blocked or gone; and Calling
+  Plan licences whose holder has no number, with what they cost at your
+  prices. Numbers show the country code and last three digits unless *Settings
+  → Data retention* says to show them in full. Needs
+  `TeamsTelephoneNumber.Read.All`, added in 2.10. Not offered in GCC High, the
+  US DoD cloud or China.
+- *Teams phone calls*: what calls to and from outside numbers cost each month,
+  who made them, which countries they went to, and which numbers had no calls
+  in the months kept. Microsoft only prices calls on its own Calling Plans:
+  where a phone company bills the calls, the report says so rather than
+  showing a cost of zero, and it can't say where Direct Routing calls went.
+  The collector adds calls up as it reads them, so a call, its time and the
+  outside number are never stored. The tables about people are left out of
+  emailed and approved copies. It opens only with the *Phone calls* capability
+  (Administrator, Team leader and Account manager to start with). Needs
+  `CallRecord-PstnCalls.Read.All`, added in 2.10, never the permission that
+  reads every call record. Not offered in China.
 
-#### Devices and apps
+#### Mailboxes
+
+- *Mail forwarding*: every forward (admin-set or inbox rule), and the
+  outbound spam policies and remote domains that allow or block it.
+- *Inbox rules*: rules that forward outside, delete or hide mail, every
+  rule that sends mail elsewhere, and every rule in every mailbox.
+- *Mailbox permissions*: full access, send as and send on behalf, by person
+  and by mailbox, with blocked, guest and outside accounts flagged.
+- *Shared mailboxes*: shared, room and equipment mailboxes whose account can
+  be signed in to, their last sign-in, who has access, and their size.
+- *Mailbox size*: each mailbox's size against its send quota
+  (`Get-MailboxStatistics`), with mailboxes over 90% flagged. Further down the
+  page, *Growth and forecast*: each mailbox's growth over one and three months
+  from Office Sentry's own kept snapshots, the date each will fill at that
+  rate, and the client's total month by month.
+  *Months until full* gives the same forecast as a number to sort on.
+- *Mailbox holds and archiving*: which mailboxes are on litigation hold or
+  have an online archive, leavers' mailboxes (blocked or converted) that
+  aren't on hold, and large mailboxes without an archive that are close to
+  their quota.
+- *Mailbox auditing*: the Exchange organisation default beside the auditing
+  flag returned for each mailbox. Off and unknown values stay visible even
+  when the organisation check passes.
+  Mailboxes Exchange keeps for itself, such as the Discovery Search Mailbox,
+  are left out.
+- *Automatic replies*: mailboxes sending an out-of-office reply (Graph,
+  `MailboxSettings.Read`), who outside hears it, and replies on for over 30
+  days on an active account, dated from the kept snapshots.
+- *Distribution lists*: members, owners and who outside can mail each list,
+  with empty, ownerless and unused lists flagged. How much mail each gets is
+  counted from the message trace (`Get-MessageTraceV2`, read 10 days at a
+  time from where the last run stopped) and kept per day for 90 days.
+  Lists hidden from the address list are marked.
+
+#### Email security and delivery
+
+- *What email protection stopped*: phishing, malware and spam caught each day
+  for 90 days and by which kind of check, dangerous links people clicked and
+  whether any may have opened, settings weaker than Microsoft's Standard and
+  Strict presets, and what the Tenant Allow/Block List lets past the filter.
+  Link clicks need Defender for Office 365. Microsoft lists them for only 7
+  days, so Office Sentry adds each night's to its own 90-day history. Days
+  Microsoft gave no figures for, and parts that couldn't be read or aren't in
+  the client's licence, are named as such and never shown as 0.
+- *Quarantine and threats*: mail Microsoft quarantined in the last 30 days by
+  kind (phishing, malware, spam, bulk, mail flow rules), the people sent the
+  most phishing and malware, messages people asked to have released that
+  nobody has answered, and phishing or malware that was released
+  (`Get-QuarantineMessage`; subjects are never kept).
+- *Mail rules and protection*: every mail flow (transport) rule in the order
+  it runs, with what it picks mail out by, what it does and its exceptions
+  in plain words; inbound and outbound connectors (servers, domains,
+  encryption); and the anti-spam, anti-phishing and anti-malware policies,
+  with Safe Links and Safe Attachments where Defender for Office 365 is
+  licensed, each with whom it applies to and whether a Standard or Strict
+  preset covers them (`Get-TransportRule`, `Get-InboundConnector`,
+  `Get-OutboundConnector` and the policy and rule cmdlets of each kind).
+  Rules that skip spam filtering or send mail outside, sender domains allowed
+  past the spam filter and protection turned off come first.
+- *Email domains*: SPF (with DNS lookup count), DMARC and DKIM for every
+  verified domain, from public DNS. SPF checks also catch multiple records,
+  +all/?all, the ptr mechanism and includes that publish no SPF record;
+  DMARC checks catch multiple records, a missing p= policy, pct below 100,
+  sp=none and no rua= address. Domains that receive mail are also checked
+  for MTA-STS (the `_mta-sts` record and the policy file at
+  `https://mta-sts.<domain>/.well-known/mta-sts.txt`: mode, mx hosts
+  covering the domain's MX, max_age; fetched like sending servers do, with
+  no redirects) and TLS-RPT (`_smtp._tls`). MTA-STS and TLS-RPT have their own
+  checks.
+- *Mail flow by domain*: for each of the tenant's domains, how much mail
+  came in, went out and passed between colleagues, and how much was
+  delivered, sent to Junk, quarantined or failed, counted per day from the
+  message trace and kept for 30 days (only counts, never subjects or
+  addresses). Domains where more than 5% of mail fails are flagged. Also
+  Microsoft's top 20 spam and phishing recipients for the last 30 days
+  (`Get-MailTrafficSummaryReport`).
+- *Phishing simulations and training*: every phishing simulation run from
+  Microsoft Defender in the last 12 months, with how many people clicked,
+  fell for it and reported it; who keeps falling for them; the training
+  people were given and haven't finished; and everyone tested. Its check
+  names people who fell for one and still have training to do. Where it
+  shows two or more simulations a year reaching most of the staff, it also
+  answers the staff training question on insurance and compliance forms;
+  otherwise that stays yours to write. The results of the newest 24
+  simulations are read. Needs Defender for Office 365 Plan 2 and
+  `AttackSimulation.Read.All`, added in 2.8; until a client approves it the
+  report says it's waiting. Commercial cloud only.
+- *Outlook and mail apps*: which Outlook release each person connects with
+  on Windows and Mac, flagged once Microsoft's support for it ends (Outlook
+  2016 and 2019 ended on 14 Oct 2025, and Outlook 2021 on 13 Oct 2026),
+  with whether their licence includes the desktop apps to move to Microsoft
+  365's Outlook; who uses POP, IMAP or SMTP apps (a phone's own mail app, a
+  scanner sending as someone); and every mail app each person used in the
+  last 30 days. From Microsoft's email apps usage report
+  (`Reports.Read.All`), so it needs no Entra ID P1.
+
+#### Computers and phones
 
 - *Devices*: operating systems with Windows support dates, Intune devices
   that are non-compliant, unencrypted, out of support or not checking in,
@@ -1095,28 +1199,6 @@ Each report is listed under its area in the report menu, in menu order.
   checked for encryption, and a device Intune calls compliant with no
   compliance policy behind it isn't counted as compliant.
   Also which computers back up their local admin password with Windows LAPS (never the password), with its own check.
-- *Autopilot and enrolment*: every computer registered with Windows
-  Autopilot by serial number, and whether it's set up, never was (still in
-  its box, or set up another way), failed, or has left Intune since. Then
-  who may enrol a device, for each platform and policy: whether it's
-  allowed, whether people's own devices are, and which OS versions; and the
-  personal devices enrolled now. Its check fails while the default policy
-  lets personal devices in. Needs Intune and
-  `DeviceManagementServiceConfig.Read.All`, added in 2.8; until a client
-  approves it the report says it's waiting.
-  It also lists Intune's Apple push certificate, app purchase tokens and
-  enrolment tokens, when each runs out and the Apple account it was made with.
-- *Laptop replacement plan*: which of a client's laptops to replace now,
-  within 12 months and in each year after, with why, and what to budget when
-  you've set a price. A laptop is due when it reaches the age you replace them
-  at (4 years unless you change it) or can't run Windows 11. Microsoft gives
-  no purchase date, so age counts from the day a laptop was enrolled in
-  Intune: one bought earlier, or wiped and enrolled again, is older than it
-  looks. Slow starts, blue screens, a nearly full drive, a hard disk and an
-  unsupported Windows version are listed as problems to look at first. Those,
-  and whether a laptop can run Windows 11, need Endpoint analytics; without it
-  the plan goes by age and says so. Desktops, personal and virtual computers
-  are left out and counted.
 - *Laptop protection*: whether Microsoft Defender Antivirus is on, up to date
   and scanning on every Windows laptop and desktop Intune manages, and each
   threat it found with what happened to it, the ones that still need someone
@@ -1143,6 +1225,35 @@ Each report is listed under its area in the report menu, in menu order.
   iPhones and Android phones (PIN, sharing, copy and paste, backups), each
   with who it's assigned to. Policies assigned to nobody and paused update
   rings are flagged.
+- *Autopilot and enrolment*: every computer registered with Windows
+  Autopilot by serial number, and whether it's set up, never was (still in
+  its box, or set up another way), failed, or has left Intune since. Then
+  who may enrol a device, for each platform and policy: whether it's
+  allowed, whether people's own devices are, and which OS versions; and the
+  personal devices enrolled now. Its check fails while the default policy
+  lets personal devices in. Needs Intune and
+  `DeviceManagementServiceConfig.Read.All`, added in 2.8; until a client
+  approves it the report says it's waiting.
+  It also lists Intune's Apple push certificate, app purchase tokens and
+  enrolment tokens, when each runs out and the Apple account it was made with.
+- *Laptop replacement plan*: which of a client's laptops to replace now,
+  within 12 months and in each year after, with why, and what to budget when
+  you've set a price. A laptop is due when it reaches the age you replace them
+  at (4 years unless you change it) or can't run Windows 11. Microsoft gives
+  no purchase date, so age counts from the day a laptop was enrolled in
+  Intune: one bought earlier, or wiped and enrolled again, is older than it
+  looks. Slow starts, blue screens, a nearly full drive, a hard disk and an
+  unsupported Windows version are listed as problems to look at first. Those,
+  and whether a laptop can run Windows 11, need Endpoint analytics; without it
+  the plan goes by age and says so. Desktops, personal and virtual computers
+  are left out and counted.
+- *Mobile devices*: phones and tablets syncing mail (`Get-MobileDevice` and
+  `Get-MobileDeviceStatistics`), with which app and when each last synced;
+  leavers' devices still connected, ones waiting for approval and ones
+  unused for 90 days come first.
+
+#### Apps and Copilot
+
 - *Apps and consents*: third-party apps with what they were granted
   (application permissions, tenant-wide and per-user consent), and app
   registration secrets or certificates expiring.
@@ -1161,123 +1272,15 @@ Each report is listed under its area in the report menu, in menu order.
   directory or hold a powerful role, and agents Microsoft has switched off,
   are flagged. Needs `AgentIdentity.Read.All`, added in 2.6; until a client
   approves it the report says it's waiting.
-- *Azure backup and updates*, for clients with [Azure](docs/azure.md) switched on: every server in Azure with whether
-  Azure Backup is really backing it up, when it last worked, the security and other updates waiting on it and whether it
-  needs a restart; everything else that's backed up; and each backup vault with whether deleted backups are kept.
-
-#### Tenant and licences
-
-- *Secure Score trend*: Secure Score over time and month by month, the
-  controls whose points changed in the last 30 days, and where the points
-  are: each control's points now against the most possible, with its user
-  impact and effort.
-- *Security alerts*: Microsoft Defender's open incidents and alerts, most severe first, with who is dealing with each and the accounts and devices each names, then the alerts resolved in the last 30 days and what they turned out to be. A check fails while a high or medium alert is open. Never the email, file or command behind an alert.
-  Alerts from data loss prevention and insider risk management are counted
-  apart, and the table filters by where an alert came from.
-- *Data protection*: whether anything stops sensitive data from leaving by
-  email, SharePoint, OneDrive, Teams or computers, and how long things are
-  kept there. Data loss policies, with the ones that are only testing
-  flagged, what each rule looks for and does, the sensitivity labels and who
-  can use each, retention policies and labels, and the alerts that are set
-  up. Read from Microsoft Purview (nine `Get-` commands); it reads the
-  rules, never the files, and can't say how many files carry a label. A part
-  that couldn't be read says *Not known*, never none.
-- *Microsoft deadlines*: the changes Microsoft has given a date for, and which
-  ones affect this client: text and voice codes, security questions, email sent
-  with just a password (SMTP AUTH), Exchange Web Services, SharePoint and
-  OneDrive plans sold on their own, custom controls in Conditional Access, older
-  versions of Entra Connect Sync, the old memberOf rule and Windows 11 versions.
-  For each: the date, who and what is affected, what happens and what to do,
-  with a link to Microsoft's page. A change that couldn't be checked is listed
-  as that, with the reason, never as fine. The dates come with each version of
-  Office Sentry; the report says when they were last checked.
-- *Azure on a page*, for clients with [Azure](docs/azure.md) switched on: each subscription and what's in it, what it has
-  spent this month against its budget, Azure Advisor's ways to spend less, and the services Microsoft is retiring that
-  something there still uses.
-- *Domain names*, once you turn on [domain lookups](docs/domain-names.md): when each of the client's domain names runs out,
-  who it's registered with, its name servers and the day those changed, from the public registries. A name the registry
-  extended by itself is flagged, because its new date doesn't show that anybody paid. Where a registry gives no date, the
-  report says so and never works one out.
-- *Licences and subscriptions*: for renewals and fixing licence problems.
-  Every product with licences purchased, in a grace period, suspended,
-  assigned and available, and its monthly cost at your prices; every
-  subscription behind them (`/directory/subscriptions`) with its status and
-  the date it next renews, lapses or is deleted, with trials and
-  subscriptions in their grace period, suspended or locked listed first and
-  bucketed into 30, 60 and 90 days; who holds which licence, directly or by
-  group (filter by licence); group licensing errors (not enough licences,
-  conflicting or missing base licences, usage location) in plain words with
-  what to do; licensed accounts without a usage location; licences assigned
-  both directly and by a group; and the groups that hand licences out.
-- *Licence features*: what the client's licences actually cover. Each
-  feature Office Sentry reports on (Entra ID P1 and P2, Intune, Defender for
-  Office 365 P1 and P2, Exchange Online, SharePoint) with whether it's
-  covered, the licences that provide it, how many active accounts hold it,
-  and the reports and checks that have nothing to show without it; every
-  licence with the features inside it; and the reports and checks this
-  client's licences leave out, so nobody hunts for data that can't exist.
-  The client's report lists say so too: a report its licences leave out is
-  tagged *Needs Entra ID P2* (or whichever it is) on the Reports tab and in
-  the report menu, and its page says the licence is missing, with a link here.
-  Features come from the service plans inside the licences, the same reading
-  the collectors go by (`officesentry/capabilities.py`; collectors declare
-  what they need with `needs` and `more_with`, checks with `@rule(needs=...)`).
-- *Licence changes*: every paid licence given to or taken from an account,
-  from Office Sentry's own kept collections (to the day for the last month,
-  to the month before that), whether it came directly or from a group, and
-  who made the change and when where the directory audit log has been read
-  (Admin activity). Licences bought and assigned at the end of each month
-  for the last year, with the cost at your prices and a chart of assigned
-  against bought; headline figures say how bought licences and the monthly
-  cost moved since a month ago. Free licences are left out.
-- *Licence waste*: paid licences nobody uses (unassigned, or on disabled or
-  inactive accounts), by subscription and in money a month and a year at
-  your prices; the disabled and inactive accounts holding them, most
-  expensive first; and people holding a licence whose features another
-  licence they have already includes. Free and trial licences are left out.
-- *Licence right-sizing*: people who could move to a cheaper licence, with
-  the saving at your prices: nothing used in 30 days (remove the licence,
-  or convert to a shared mailbox when it still receives mail), Copilot
-  unused, only email used (Exchange Online Plan 1, or Plan 2 for big,
-  archived or held mailboxes), no desktop Office apps used (Business
-  Standard to Basic, Office 365 E3 to E1, apps-only plans removed), and
-  Exchange Online Plan 2 on small mailboxes. Also lists services people are
-  licensed for but don't use. Disabled and inactive accounts stay in
-  Licence waste so nothing is counted twice. When the tenant hides names in
-  usage reports, people show as short codes, licences are read from
-  Microsoft's product names, and the page explains how to show names.
-- *Windows 365 Cloud PCs*: every Cloud PC with its user, plan, state, when
-  it was last used and what its licence costs at your prices; and the ones
-  nobody uses, with no sign-in for 30 days or an account that's blocked or
-  gone. One Microsoft has no sign-in for is counted separately, never as
-  unused. Its check names each unused one. Needs `CloudPC.Read.All`, added
-  in 2.8; until a client approves it the report says it's waiting. Not
-  offered in the US DoD cloud or in China.
-- *Teams phone numbers*: every number, what it's used for and who provides it
-  (a Calling Plan, Operator Connect or Direct Routing); the ones nobody uses,
-  because they aren't assigned or their user is blocked or gone; and Calling
-  Plan licences whose holder has no number, with what they cost at your
-  prices. Numbers show the country code and last three digits unless *Settings
-  → Data retention* says to show them in full. Needs
-  `TeamsTelephoneNumber.Read.All`, added in 2.10. Not offered in GCC High, the
-  US DoD cloud or China.
-- *Teams phone calls*: what calls to and from outside numbers cost each month,
-  who made them, which countries they went to, and which numbers had no calls
-  in the months kept. Microsoft only prices calls on its own Calling Plans:
-  where a phone company bills the calls, the report says so rather than
-  showing a cost of zero, and it can't say where Direct Routing calls went.
-  The collector adds calls up as it reads them, so a call, its time and the
-  outside number are never stored. The tables about people are left out of
-  emailed and approved copies. It opens only with the *Phone calls* capability
-  (Administrator, Team leader and Account manager to start with). Needs
-  `CallRecord-PstnCalls.Read.All`, added in 2.10, never the permission that
-  reads every call record. Not offered in China.
-- *Microsoft 365 usage*: who used email, Teams, OneDrive, SharePoint and
-  the Office apps in the last 30 days (share of licensed people per
-  service, and a trend from Office Sentry's own history), when each person
-  was last active in each service, Office apps by platform (Windows, Mac,
-  mobile, web), Office installs per person, and email and Teams activity
-  counts. From Microsoft's usage reports (`Reports.Read.All`).
+- *Ready for Copilot*: what people could suddenly find if Copilot were
+  switched on. Sites everyone can open (shared with everyone, or a public
+  team), files and folders shared with everyone and whether Copilot finds
+  them straight away or only for people who opened the link, sites with no
+  owner, whether labels and data loss rules keep anything out, and how many
+  people already have a Copilot licence. *Check first* is a guess from names
+  ("payroll", "contract"): what's inside a file is never read. Needs no
+  Copilot licence and no new permission; the labels and data loss rules come
+  from *Data protection*, and say *Not known* without it.
 - *Microsoft 365 Copilot*: who uses the Copilot licences you pay for (share
   of people with Copilot who used it in the last 30 days, with a trend from
   Office Sentry's own history), in which apps (Copilot Chat, Teams, Outlook,
@@ -1294,32 +1297,124 @@ Each report is listed under its area in the report menu, in menu order.
   all count; a suite's Copilot has no price of its own, so it isn't costed.
   From Microsoft's Copilot usage reports (`Reports.Read.All`); not offered
   in GCC High, DoD or 21Vianet.
+
+#### Licences and usage
+
+- *Licence waste*: paid licences nobody uses (unassigned, or on disabled or
+  inactive accounts), by subscription and in money a month and a year at
+  your prices; the disabled and inactive accounts holding them, most
+  expensive first; and people holding a licence whose features another
+  licence they have already includes. Free and trial licences are left out.
+- *Licence right-sizing*: people who could move to a cheaper licence, with
+  the saving at your prices: nothing used in 30 days (remove the licence,
+  or convert to a shared mailbox when it still receives mail), Copilot
+  unused, only email used (Exchange Online Plan 1, or Plan 2 for big,
+  archived or held mailboxes), no desktop Office apps used (Business
+  Standard to Basic, Office 365 E3 to E1, apps-only plans removed), and
+  Exchange Online Plan 2 on small mailboxes. Also lists services people are
+  licensed for but don't use. Disabled and inactive accounts stay in
+  Licence waste so nothing is counted twice. When the tenant hides names in
+  usage reports, people show as short codes, licences are read from
+  Microsoft's product names, and the page explains how to show names.
+- *Licences and subscriptions*: for renewals and fixing licence problems.
+  Every product with licences purchased, in a grace period, suspended,
+  assigned and available, and its monthly cost at your prices; every
+  subscription behind them (`/directory/subscriptions`) with its status and
+  the date it next renews, lapses or is deleted, with trials and
+  subscriptions in their grace period, suspended or locked listed first and
+  bucketed into 30, 60 and 90 days; who holds which licence, directly or by
+  group (filter by licence); group licensing errors (not enough licences,
+  conflicting or missing base licences, usage location) in plain words with
+  what to do; licensed accounts without a usage location; licences assigned
+  both directly and by a group; and the groups that hand licences out.
+- *Licence changes*: every paid licence given to or taken from an account,
+  from Office Sentry's own kept collections (to the day for the last month,
+  to the month before that), whether it came directly or from a group, and
+  who made the change and when where the directory audit log has been read
+  (Admin activity). Licences bought and assigned at the end of each month
+  for the last year, with the cost at your prices and a chart of assigned
+  against bought; headline figures say how bought licences and the monthly
+  cost moved since a month ago. Free licences are left out.
+- *Licence features*: what the client's licences actually cover. Each
+  feature Office Sentry reports on (Entra ID P1 and P2, Intune, Defender for
+  Office 365 P1 and P2, Exchange Online, SharePoint) with whether it's
+  covered, the licences that provide it, how many active accounts hold it,
+  and the reports and checks that have nothing to show without it; every
+  licence with the features inside it; and the reports and checks this
+  client's licences leave out, so nobody hunts for data that can't exist.
+  The client's report lists say so too: a report its licences leave out keeps
+  its place with a small lock on the Reports page, the Reports tab and in the
+  report menu, its description starts with what it needs (*Needs Entra ID P2*,
+  say), and its page says the licence is missing, with a link here.
+  Features come from the service plans inside the licences, the same reading
+  the collectors go by (`officesentry/capabilities.py`; collectors declare
+  what they need with `needs` and `more_with`, checks with `@rule(needs=...)`).
+- *Microsoft 365 usage*: who used email, Teams, OneDrive, SharePoint and
+  the Office apps in the last 30 days (share of licensed people per
+  service, and a trend from Office Sentry's own history), when each person
+  was last active in each service, Office apps by platform (Windows, Mac,
+  mobile, web), Office installs per person, and email and Teams activity
+  counts. From Microsoft's usage reports (`Reports.Read.All`).
+- *Windows 365 Cloud PCs*: every Cloud PC with its user, plan, state, when
+  it was last used and what its licence costs at your prices; and the ones
+  nobody uses, with no sign-in for 30 days or an account that's blocked or
+  gone. One Microsoft has no sign-in for is counted separately, never as
+  unused. Its check names each unused one. Needs `CloudPC.Read.All`, added
+  in 2.8; until a client approves it the report says it's waiting. Not
+  offered in the US DoD cloud or in China.
+
+#### The whole tenant
+
+- *Secure Score trend*: Secure Score over time and month by month, the
+  controls whose points changed in the last 30 days, and where the points
+  are: each control's points now against the most possible, with its user
+  impact and effort.
 - *Tenant settings*: what users and guests can do without an admin
   (create tenants, register apps, join by verifying an email address,
   sign up for trials, guest directory access) against the recommended
   value, and the admin consent request workflow (reviewers, emails,
   expiry).
-- *Admin activity*: security-relevant changes from the Entra ID directory
-  audit log over the last 12 months of the activity history (Microsoft keeps
-  30 days, or 7 without Entra ID P1, so the history starts when Office Sentry
-  first read the tenant): admin roles granted or removed (including PIM), Conditional
-  Access policies added, changed or deleted, consents and app permissions,
-  secrets and certificates added to apps, domain and federation changes,
-  admin password resets, deleted users, security info changed by admins or
-  removed by its owner, and security defaults turned on or off. Federation
-  changes, new app credentials, powerful permissions approved for an app
-  across the whole organisation (Office Sentry's own aside), role grants,
-  Conditional Access policies deleted or switched off and security defaults
-  turned off are listed first, then every change and who made them.
-- *Service health*: whether each Microsoft 365 service is working for the client, Microsoft's open outages and advisories and those resolved in the last 30 days, and the message centre's upcoming changes, those with a date to act by first (flagged when due within 30 days), then major changes.
-- *Message centre revision history*: changes to Microsoft 365 post titles, deadlines and other metadata over the last 90 days. Post bodies are not read.
+- *Data protection*: whether anything stops sensitive data from leaving by
+  email, SharePoint, OneDrive, Teams or computers, and how long things are
+  kept there. Data loss policies, with the ones that are only testing
+  flagged, what each rule looks for and does, the sensitivity labels and who
+  can use each, retention policies and labels, and the alerts that are set
+  up. Read from Microsoft Purview (nine `Get-` commands); it reads the
+  rules, never the files, and can't say how many files carry a label. A part
+  that couldn't be read says *Not known*, never none.
+- *Domain names*, once you turn on [domain lookups](docs/domain-names.md): when each of the client's domain names runs out,
+  who it's registered with, its name servers and the day those changed, from the public registries. A name the registry
+  extended by itself is flagged, because its new date doesn't show that anybody paid. Where a registry gives no date, the
+  report says so and never works one out.
+- *Microsoft deadlines*: the changes Microsoft has given a date for, and which
+  ones affect this client: text and voice codes, security questions, email sent
+  with just a password (SMTP AUTH), Exchange Web Services, SharePoint and
+  OneDrive plans sold on their own, custom controls in Conditional Access, older
+  versions of Entra Connect Sync, the old memberOf rule and Windows 11 versions.
+  For each: the date, who and what is affected, what happens and what to do,
+  with a link to Microsoft's page. A change that couldn't be checked is listed
+  as that, with the reason, never as fine. The dates come with each version of
+  Office Sentry; the report says when they were last checked.
+- *Service health*: whether each Microsoft 365 service is working for the client, Microsoft's open outages and advisories and those resolved in the last 30 days, and the message centre's upcoming changes, those with a date to act by first (flagged when due within 30 days), then major changes. Further down the page, *Message centre revisions*: changes to Microsoft 365 post titles, deadlines and other metadata over the last 90 days. Post bodies are not read.
   It also lists the collections that couldn't be compared, and why.
+
+#### Azure
+
+- *Azure on a page*, for clients with [Azure](docs/azure.md) switched on: each subscription and what's in it, what it has
+  spent this month against its budget, Azure Advisor's ways to spend less, and the services Microsoft is retiring that
+  something there still uses.
+- *Azure security and access*, for clients with [Azure](docs/azure.md) switched on: who can change things in Azure and
+  how they got that, access left behind by deleted accounts, what the network rules let anyone on the internet reach on
+  each server's public address, and Defender for Cloud's score and recommendations.
+- *Azure backup and updates*, for clients with [Azure](docs/azure.md) switched on: every server in Azure with whether
+  Azure Backup is really backing it up, when it last worked, the security and other updates waiting on it and whether it
+  needs a restart; everything else that's backed up; and each backup vault with whether deleted backups are kept.
 
 ### Checks
 
-78 checks in 14 areas: Accounts, Admins, Apps, Devices, Email, Groups,
-Guests, Hybrid identity, Identity, Licences, Sharing, Storage, Tenant
-settings and Threats. Each check has a title that states its goal ("No inactive
+84 checks in 16 areas: Accounts, Admins, Apps, Azure, Data protection,
+Devices, Email, Groups, Guests, Hybrid identity, Identity, Licences, Sharing,
+Storage, Tenant settings and Threats. Each check has a title that states its goal ("No inactive
 accounts"), a summary of what was found ("4 accounts inactive for 90+ days"),
 a recommendation that says what to do and where, and, when it fails, a
 severity taken from its worst finding. A check whose data hasn't been
@@ -1328,6 +1423,30 @@ without an Intune licence, risky users without Entra ID P2), shows as not
 checked with the reason, rather than passing or failing. [The check
 catalogue](docs/checks.md) lists every check with the data it reads, what it
 needs and its recommendation.
+
+Six checks look at what the newer reports read: antivirus on Windows computers
+(*Laptop protection*), software with a known attack and an update waiting,
+software past its support date (*Software weaknesses*), data loss policies left
+in test mode (*Data protection*), Azure servers without a good backup (*Azure
+backup and updates*), and Azure servers with remote control or a database open
+to the internet (*Azure security and access*).
+
+- They go out of date. When what they need wasn't read in the last two days,
+  they show as not checked, not as passed, and findings already open stay open.
+  The same goes for a subscription or a list that couldn't be read in full.
+- They don't count towards a client's grade, since they need licences, an
+  approval or a role that not every client has.
+- Updating Office Sentry sends no alerts or tickets about problems that were
+  there before. Nor does approving Defender for Endpoint or switching on Azure
+  for a client: what's found the first time is listed, and only what comes after
+  is news.
+- When Microsoft Defender is off on at least half of the computers that
+  reported, and on more than one, that's one finding rather than one for each:
+  another antivirus product is probably protecting them, and Intune doesn't say.
+  Computers that already had a finding of their own keep it, and it stays one
+  finding until Defender is off on fewer than a tenth of them.
+- A client's own people see each check only when they were given its report
+  (see [what clients see](docs/client-portal.md)).
 
 ### Reviews: checking monthly reports before they go
 
@@ -1402,7 +1521,7 @@ naming any of them. It's in none of the starting designs, so a client only gets 
 A custom report belongs to the MSP and works for every client: a block with nothing to show for a client
 (no accepted risks, no commentary yet) is left out of that client's report. Each client's **Reports →
 Custom reports** lists every one as a page and a PDF; the client's Reports tab, the "Change report" menu
-above a client's reports and the Reports page list them too, and a report plan or a client's email schedule
+above a client's reports and the Reports page list them too (two with the same name each say when they were made), and a report plan or a client's email schedule
 can send one (as a PDF) alongside or instead of the monthly review: *Send on a schedule* beside a custom
 report on a client's Custom reports page starts a schedule with it ticked, and that page says which of the
 client's emails already send each one. Text blocks and the cover's title
@@ -1676,6 +1795,16 @@ and follows it through consent, Global Reader and its first collection.
   *Healthy*, *Needs attention*, *Paused*, *Archived*), consent, missing
   permissions, Global Reader, last good collection and failing data sources,
   worst first.
+  *Something left to set up* shows only the clients that were missed: a step
+  left in Microsoft 365, or in the tools you've switched on (ticket company,
+  documentation record, agreed seats).
+- **Your own tools** (a new client's checklist, and its *Manage* page) lists
+  what each client still needs in those tools, with a link to do it. Mark one
+  *Not needed* for a client that doesn't have it. Staff who can't open a
+  tool's page see what's left without company names, and agreed seats only
+  show to people who can open them. Offboarding lists the same tools, so
+  nothing carries on after a client leaves
+  ([Your own tools](docs/onboarding-a-client.md#your-own-tools)).
 - **Onboarding many clients** (*Settings → Onboarding*, for
   people who can manage clients): **Import from CSV** adds clients from a
   spreadsheet (name, tenant ID or domain, and optionally groups, a contact and
@@ -1769,8 +1898,8 @@ and Copilot usage reports in GCC High, DoD and China), the collection is
 marked *partial* with the reason, and the report or check shows it as
 unavailable instead of failing. The list is `missing` in `officesentry/clouds.py`.
 
-In China the *Risk detections* report has nothing to read either, for the same
-reason as risky users.
+In China the *Risk detections* on the *Risky users* report have nothing to read
+either, for the same reason.
 
 Report emails are sent from your own mailbox through the commercial cloud,
 whatever cloud the clients are in.

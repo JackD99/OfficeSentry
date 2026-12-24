@@ -2,7 +2,7 @@
 {% from "_macros.html" import icon, ts, tenant_header, downloads, report_picker with context %}
 {% from "_evidence.html" import answer_row, answer_form, question_link, verdict_pill with context %}
 {% block title %}{{ scheme.title }} · {{ tenant.name }}{% endblock %}
-{% set HEAD_TONE = {'ok': 'ok', 'medium': 'warn', 'high': 'bad', 'critical': 'bad'} %}
+{% set HEAD_TONE = {'ok': 'ok', 'medium': 'warn', 'high': 'bad', 'critical': 'bad', 'info': 'info'} %}
 {% set n = r.counts %}
 {% set here = {'tenant_id': tenant.id, 'scheme': scheme.key} %}
 {% set here_since = dict(here, since=since) if since else here %}
@@ -38,7 +38,8 @@
   <div class="grow">
     <span class="pill {{ HEAD_TONE[r.headline.tone] }}">{{ r.headline.label }}</span>
     <p class="m0 headline">{{ r.headline.headline }}</p>
-    <p class="small muted m0">{% if r.oldest_data %}Judged from Microsoft 365 data, the oldest of it collected {{ ts(r.oldest_data) }}{% else %}No Microsoft 365 data collected yet{% endif %}{% if n[V.MANUAL] %}; {{ n[V.MANUAL]|plural('control') }} {{ 'needs' if n[V.MANUAL] == 1 else 'need' }} evidence Microsoft 365 can't show{% endif %}.</p>
+    {% if r.headline.detail %}<p class="m0">{{ r.headline.detail }}</p>{% endif %}
+    <p class="small muted m0">{% if r.oldest_data %}Judged from Microsoft 365 data, the oldest of it collected {{ ts(r.oldest_data) }}{% else %}No Microsoft 365 data collected yet{% endif %}{% if n[V.MANUAL] %}; {{ n[V.MANUAL]|plural('control') }} {{ 'needs' if n[V.MANUAL] == 1 else 'need' }} evidence {{ 'from you' if r.left_out else "Microsoft 365 can't show" }}{% endif %}.</p>
   </div>
 </div>
 
@@ -47,7 +48,7 @@
   {#- Links to the list of fixes only when there is one: the section isn't drawn otherwise. -#}
   {% set fixes = r.to_fix or r.to_review %}
   <{{ 'a' if fixes else 'div' }} class="tile"{% if fixes %} href="#fix"{% endif %}><div class="label"><span class="dot{{ ' bad' if n[V.FAIL] else (' ok' if r.judged else '') }}"></span> To fix</div><div class="value">{{ n[V.FAIL] if r.judged else '–' }}</div><div class="foot">{% if n[V.PARTLY] %}plus {{ n[V.PARTLY] }} to review{% elif not r.judged %}nothing judged yet{% elif not n[V.FAIL] %}nothing found to fix{% else %}{{ 'fail the scheme' if scheme.strict else 'not in place' }}{% endif %}</div></{{ 'a' if fixes else 'div' }}>
-  <a class="tile" href="#controls"><div class="label"><span class="dot accent"></span> Your evidence</div><div class="value">{{ n[V.MANUAL] }}</div><div class="foot">outside Microsoft 365</div></a>
+  <a class="tile" href="#controls"><div class="label"><span class="dot accent"></span> Your evidence</div><div class="value">{{ n[V.MANUAL] }}</div><div class="foot">{{ 'to complete' if r.left_out else 'outside Microsoft 365' }}</div></a>
   <a class="tile" href="#since"><div class="label">Since {{ since_options[since][0] if since else 'last time' }}</div><div class="value small-value">{% if r.since and r.since.available %}{{ r.since.changes|length|plural('change') }}{% elif r.since %}No data{% else %}Compare{% endif %}</div><div class="foot">{% if r.since and r.since.available and r.since.changes %}{{ r.since.improved|length }} better, {{ r.since.worsened|length }} worse{% else %}what changed since the last submission{% endif %}</div></a>
 </div>
 

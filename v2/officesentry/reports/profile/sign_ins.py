@@ -30,7 +30,7 @@ def activity_part(p: Person) -> Part:
     else:
         result.facts.append(("Last sign-in", f"Not checked: sign-in dates need {P1}"))
 
-    left_out = [r for r in ("legacy-auth", "admin-activity") if not p.opens(r)]
+    left_out = [r for r in ("legacy-auth", "admin-activity") if not p.repeats(r)]
     status = (p.snap.objects("legacy_signins", "legacy_signin_status") or [None])[0]
     legacy = [
         s
@@ -120,7 +120,7 @@ def sign_ins_part(p: Person) -> Part | None:
         return None
     days = status.get("days") if isinstance(status.get("days"), int) else signins.WINDOW_DAYS
     result = Part("signins", "Recent sign-ins")
-    if not p.opens("sign-ins"):
+    if not p.repeats("sign-ins"):
         result.unavailable, result.left_out = CLOSED, True
         return result
     if not status.get("available"):
@@ -269,7 +269,7 @@ def sign_in_history_part(p: Person) -> Part | None:
     first = events_store.coverage(p.snap.conn, p.snap.tenant["id"], "signins").detailed_from
     if first is None:
         return None
-    if not p.opens("sign-ins"):
+    if not p.repeats("sign-ins"):
         return Part("signin_history", "Sign-in history", unavailable=CLOSED, left_out=True)
     kept = datetime.fromtimestamp(first, UTC)
     start = max(kept, p.end - timedelta(days=SIGNIN_HISTORY_DAYS))
@@ -333,7 +333,7 @@ def risk_part(p: Person) -> Part | None:
     status = identity_protection.status(p.snap)
     if not status or not status.get("available"):
         return None
-    if not p.opens("risky-users"):  # said for everyone, or it would say who is at risk
+    if not p.repeats("risky-users"):  # said for everyone, or it would say who is at risk
         return Part("risk", "Identity Protection risk", unavailable=CLOSED, left_out=True)
     row = next((r for r in identity_protection.rows(p.snap) if r.get("userId") == p.id or p.named(r.get("user"))), None)
     if row is None:

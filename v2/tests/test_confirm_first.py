@@ -5,11 +5,13 @@ from __future__ import annotations
 import html
 import inspect
 import re
+from pathlib import Path
 
 import pytest
 
 from officesentry import totp
 from officesentry.config import load_config, setup_token
+from officesentry.desks import DESKS
 from officesentry.web import create_app
 from officesentry.web.confirm import MAX_FAILURES
 from tests.conftest import PASSWORD, login, make_user
@@ -76,6 +78,9 @@ NOT_CONFIRMED = {
     "documentation.switch_off": STAFF_WORK,
     # The copies stay where an Administrator already sends them; changing where, or how often, is confirmed.
     "backups.check_cloud": STAFF_WORK,
+    # The newest backup, to storage an Administrator confirmed.
+    "backups.send_newest": STAFF_WORK,
+    "backups.test_cloud": STAFF_WORK,
     "backups.now": STAFF_WORK,
     # They only keep data from leaving, in the first day after somebody changed where it goes.
     "backups.cloud_stop": STOPS_ACCESS,
@@ -89,6 +94,7 @@ NOT_CONFIRMED = {
     "client_portal.save_client": STAFF_WORK,
     "client_portal.save_settings": STAFF_WORK,
     "client_portal.withdraw": STAFF_WORK,
+    "client_tools.needed": STAFF_WORK,
     # Making the app asks first (``defender_app.setup``). Marking a link sent is a note, and the check only signs in.
     "defender_app.cancel_setup": NOTHING_SAVED,
     "defender_app.check": NOTHING_SAVED,
@@ -102,6 +108,8 @@ NOT_CONFIRMED = {
     "email.delete_alert": STAFF_WORK,
     "email.delete_contact": STOPS_ACCESS,
     "email.delete_schedule": STAFF_WORK,
+    "email.leave_out": STAFF_WORK,
+    "email.remove_left_out": STOPS_ACCESS,
     "email.retry": SENT_TO_KNOWN,
     "email.send_now": SENT_TO_KNOWN,
     "email.toggle_schedule": SENT_TO_KNOWN,
@@ -249,6 +257,33 @@ def test_every_post_route_asks_first_or_says_why_not(app):
             (asks if getattr(view, "confirms", None) else silent).add(rule.endpoint)
     assert silent == set(NOT_CONFIRMED)
     assert len(asks) > 40
+
+
+def test_a_form_with_a_secret_in_it_names_it(app):
+    """While somebody with no password confirms with Microsoft in another tab, the page they left holds what they typed.
+    So a field that hides what's typed in it has to be in the view's ``secrets`` or ``again``."""
+    no_action = {"user_edit.html": ["admin.edit_user"], "email_settings.html": ["email.settings"]}
+    # Nobody without a password is shown this one.
+    skipped = {"auth.change_password"}
+    folder, looked_at, missing = Path(app.root_path, app.template_folder), set(), set()
+    for template in folder.glob("*.html"):
+        for form in re.findall(r"<form.*?</form>", template.read_text(encoding="utf-8"), re.S):
+            fields = set(re.findall(r'type="password" name="(\w+|{{ c.field }})"', form)) - {"confirm_password"}
+            named = re.findall(r"action=\"{{ url_for\((?:'([\w.]+)'|desk.key ~ '([\w.]+)')", form)[:1]
+            views = no_action.get(template.name, []) if not named else [named[0][0]]
+            if named and named[0][1]:
+                views = [desk.key + named[0][1] for desk in DESKS]
+            for name in set(views) - skipped if fields else ():
+                view = app.view_functions[name]
+                if not getattr(view, "confirms", None):
+                    continue
+                looked_at.add(name)
+                desk = next((d for d in DESKS if name.startswith(d.key + ".")), None)
+                secret = {c.field for c in desk.credentials if c.secret} if desk else fields
+                missing |= {(name, field) for field in secret - view.typed_again}
+    assert not missing
+    assert looked_at >= {"admin.create_user", "admin.edit_user", "alerts.save", "backups.save_cloud"}
+    assert looked_at >= {"documentation.save", "email.settings", *(f"{d.key}.save" for d in DESKS)}
 
 
 def test_only_a_post_is_ever_taken_as_a_form(app):
