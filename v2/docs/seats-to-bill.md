@@ -36,7 +36,7 @@ On the client's page, under **What's agreed**, enter the number of people and co
 | Computers | Windows, Mac and Linux computers in Entra ID or Intune | Servers, personal computers, disabled ones, and ones not seen for 90 days. Phones and tablets never count |
 | Shared mailboxes | Not charged for, unless you turn it on | Rooms and equipment |
 
-You can count anyone who can sign in, licence or not, count only computers in Intune, change the number of days, count any of the kinds that are left out, and list the starts of names that aren't people, such as *scanner* or *reception*.
+You can count anyone who can sign in, licence or not, count only computers in Intune, change the number of days, count any of the kinds that are left out, and list the starts of names that aren't people, such as *scanner* or *reception*. A client's file gives your rules in words, so clients can read those too.
 
 One client can have rules of its own: on its page, **Change the rules for this client**. Anything you leave the same as all clients follows that when it changes.
 
@@ -80,5 +80,5 @@ The names in recorded months are kept for 25 months, then only the figures. Chan
 
 A client role can't be given either. A role you had changed before the update keeps what you chose, so add them under **Settings → Roles** if you want them.
 
-The activity log notes who changed an agreed number, a rule or an account, and who recorded a month. It says what was changed, not the number or the price. API tokens, AI assistants and the support package never include agreed numbers or prices.
+The activity log notes who changed an agreed number, a rule or an account, and who recorded a month. It says what was changed, not the number or the price. Deleting a client clears the names from its lines. API tokens, AI assistants and the support package never include agreed numbers or prices.
 <!-- /since -->

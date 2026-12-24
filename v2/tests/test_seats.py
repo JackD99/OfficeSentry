@@ -6,6 +6,7 @@ import io
 import json
 import re
 import zipfile
+import zlib
 from datetime import UTC, datetime, timedelta
 from html import unescape
 from pathlib import Path
@@ -23,7 +24,8 @@ from officesentry import (
     support,
     tenant_groups,
 )
-from officesentry.lifecycle import delete_tenant
+from officesentry.lifecycle import REDACTED, delete_tenant
+from officesentry.reports import seat_tables
 from tests.conftest import login, make_user
 from tests.seatdata import World, ago, collect, entra, intune, person
 
@@ -386,7 +388,7 @@ def test_a_number_or_price_that_cannot_be_used_saves_nothing(db, alpha, boss, nu
 def test_prices_as_people_type_them():
     said = {"12.50": 1250, "£12.50": 1250, "12,50": 1250, "1,200": 120000, "": None, "0": 0}
     assert {raw: seat_records.parse_price(raw)[0] for raw in said} == said
-    for raw in ("free", "-1", "1.234", "NaN", "Infinity", "1e99"):
+    for raw in ("free", "-1", "1.234", "NaN", "Infinity", "1e99", "1E999999", ".", ",", "1.2.3", "١٢", "9" * 50):
         assert seat_records.parse_price(raw)[1], raw
 
 
@@ -535,6 +537,14 @@ def test_recording_the_ticked_clients(db, alpha, two_tenants, boss):
     ).get_data(as_text=True)
 
 
+def test_a_number_that_only_looks_like_one_is_refused(db, alpha, boss):
+    for odd in ("²", "9" * 5000, "-1", "x"):
+        resp = boss.post("/seats/record", data={"tenants": odd}, follow_redirects=True)
+        assert resp.status_code == 200 and "Tick at least one client" in resp.get_data(as_text=True)
+        resp = boss.post(f"/tenants/{alpha['id']}/seats/agreed", data={"remove": odd}, follow_redirects=True)
+        assert resp.status_code == 200 and "had already gone" in resp.get_data(as_text=True)
+
+
 def test_the_stored_row_is_what_would_be_counted_now(db, alpha, boss):
     """All clients reads rows the worker made. Anything a count is made of must make a new one."""
     this = this_month()
@@ -607,6 +617,58 @@ def test_a_clients_file_has_the_count_and_never_what_was_agreed(db, alpha, boss,
     assert sum(r["Counts as"] == "Person" and r["Counted"] == "Yes" for r in rows) == 4
     logged = db.execute("SELECT detail FROM audit_log WHERE action = 'report_downloaded' ORDER BY id").fetchall()
     assert [r["detail"] for r in logged] == [f"seats-to-bill.{ext}, {this_month()}" for ext in ("csv", "xlsx", "pdf")]
+
+
+@pytest.mark.parametrize("keep", [False, True], ids=["counted", "recorded"])
+def test_a_clients_file_has_no_staff_notes_in_what_changed(db, two_tenants, boss, monkeypatch, keep):
+    monkeypatch.setattr("officesentry.reports.export.pdf_available", lambda: False)
+    tid, last = two_tenants[0], seats.shift(this_month(), -1)
+    collect(db, tid, at=end_of(last))
+    collect(db, tid)
+
+    def decide(key, counts):
+        data = {"line": "people", "key": key, "counts": counts, "note": "Secret remark"}
+        assert boss.post(f"/tenants/{tid}/seats/item", data=data).status_code == 302
+
+    decide("id-bob-birch", "never")
+    record(boss, tid, last)
+    decide("id-bob-birch", "rules")
+    decide("id-ann-ash", "never")
+    if keep:
+        assert "Recorded" in record(boss, tid)
+    url = f"/tenants/{tid}/seats"
+    team = text_of(page(boss, url))
+    assert "Was left out: never counted, set by boss" in team and "Secret remark" in team
+    changed = seat_tables.client_report(
+        dict(store.get_tenant(db, tid)), this_month(), {}, moved_names(db, tid, keep), {}, private=False
+    ).sections[0]
+    why = {str(r[0]): r[3] for r in changed.rows}
+    assert why == {"Bob Birch": "Was left out by hand", "Ann Ash": "Left out by hand"}
+    for text in (
+        boss.get(f"{url}.csv").get_data(as_text=True),
+        sheets(boss.get(f"{url}.xlsx").data),
+        unescape(boss.get(f"{url}.pdf").get_data(as_text=True)),
+    ):
+        assert "Ann Ash" in text and "Left out by hand" in text
+        assert "ecret remark" not in text and "set by" not in text and "boss" not in text
+
+
+def moved_names(db, tid, kept):
+    if kept:
+        return seat_records.names_of(db, seat_records.latest(db, [tid], this_month())[tid])
+    return seat_records.work_out(db, store.get_tenant(db, tid), this_month()).names
+
+
+def test_a_move_kept_without_words_for_a_client_gets_plain_ones(db, alpha):
+    ann = seats.Item("id-ann-ash", "Ann Ash", "", True, "licensed", "Has a paid licence")
+    stored = seat_records.Names(
+        {"people": []}, {"people": []}, {"people": [seats.Move(ann, "Never counted, set by boss: Secret remark")]}
+    )
+    old = json.loads(zlib.decompress(stored.packed()))
+    del old["gone"]["people"][0]["for_client"]
+    names_ = seat_records.Names.unpacked(zlib.compress(json.dumps(old).encode()))
+    report = seat_tables.client_report(dict(alpha), this_month(), {}, names_, {}, private=False)
+    assert [r[3] for r in report.sections[0].rows] == ["Was counted the month before"]
 
 
 def test_a_clients_file_says_what_is_not_known(db, alpha, boss):
@@ -832,11 +894,18 @@ def test_deleting_a_client_deletes_all_of_it(db, alpha, boss):
     tid = alpha["id"]
     save_agreed(boss, tid, agreed_people=2)
     boss.post(f"/tenants/{tid}/seats/item", data={"line": "people", "key": "id-fay-fern", "counts": "always"})
+    boss.post(f"/tenants/{tid}/seats/rules", data={"names": "olive", "names_from": "own"})
+    boss.post("/admin/seats", data={"names": "everywhere"})  # for all clients, so it stays in the log
     record(boss, tid)
     seat_records.overview(db, [alpha], this_month())
     delete_tenant(db, alpha, "boss")
     for table in ("seat_agreements", "seat_choices", "seat_months"):
         assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0, table
+    logged = db.execute("SELECT detail FROM audit_log WHERE action IN ('seats_choice_changed', 'seats_rules_changed')")
+    assert [r["detail"] for r in logged] == [REDACTED, REDACTED, "Other names that aren't people: everywhere"]
+    for (table,) in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall():
+        said = " ".join(str(v) for row in db.execute(f'SELECT * FROM "{table}"') for v in tuple(row)).casefold()
+        assert not [w for w in ("fay fern", "fay-fern", "fay.fern", "olive") if w in said], table
 
 
 def test_the_retention_setting_reaches_the_names(db, alpha, boss, cfg):

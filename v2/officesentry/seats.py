@@ -228,6 +228,7 @@ REASONS = {
     "duplicate": ("Another record of the same computer", "Microsoft lists some computers more than once."),
     "unknown": ("Not a computer we recognise", "Microsoft doesn't say these run Windows, macOS or Linux."),
 }
+BY_HAND = ("always", "never")  # their ``why`` has who decided and their note, which are for the team only
 
 
 @dataclass(frozen=True)
@@ -718,6 +719,7 @@ class Move:
 
     item: Item
     why: str
+    for_client: str = ""  # the same without who decided it by hand and their note; "" if it was kept without
 
 
 def moves(before: list[Item], after: list[Item], line: str) -> tuple[list[Move], list[Move]]:
@@ -730,8 +732,8 @@ def moves(before: list[Item], after: list[Item], line: str) -> tuple[list[Move],
         same = Counter(i.name.casefold() for i in added) & Counter(i.name.casefold() for i in gone)
         added, gone = _without(added, same), _without(gone, same)
     return (
-        [Move(i, _came(i, was.get(i.key), line)) for i in added],
-        [Move(i, _went(i, now.get(i.key), line)) for i in gone],
+        [Move(i, _came(i, was.get(i.key), line), _came(i, was.get(i.key), line, False)) for i in added],
+        [Move(i, _went(i, now.get(i.key), line), _went(i, now.get(i.key), line, False)) for i in gone],
     )
 
 
@@ -745,7 +747,14 @@ def _without(items: list[Item], names: Counter) -> list[Item]:
     return out
 
 
-def _came(item: Item, was: Item | None, line: str) -> str:
+def why(item: Item, private: bool) -> str:
+    """Why an item counts or doesn't. ``private``: with who decided it by hand and their note."""
+    return item.why if private or item.reason not in BY_HAND else REASONS[item.reason][0]
+
+
+def _came(item: Item, was: Item | None, line: str, private: bool = True) -> str:
+    if was is not None and was.reason in BY_HAND and not private:
+        return "Was left out by hand"
     if was is not None:
         return f"Was left out: {was.why[:1].lower()}{was.why[1:]}"
     if line == PEOPLE and item.seen:
@@ -753,9 +762,9 @@ def _came(item: Item, was: Item | None, line: str) -> str:
     return "Not there last month"
 
 
-def _went(item: Item, now: Item | None, line: str) -> str:
+def _went(item: Item, now: Item | None, line: str, private: bool = True) -> str:
     if now is not None:
-        return now.why
+        return why(now, private)
     return {PEOPLE: "The account was deleted", COMPUTERS: "Microsoft no longer lists it"}.get(line, "It was deleted")
 
 

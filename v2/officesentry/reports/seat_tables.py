@@ -22,15 +22,12 @@ TITLE = "Seats to bill"
 DETAIL = {seats.PEOPLE: "Sign-in name", seats.COMPUTERS: "System", seats.MAILBOXES: "Address"}
 SEEN = {seats.PEOPLE: "Account made", seats.COMPUTERS: "Last seen", seats.MAILBOXES: "Made"}
 NOT_KNOWN = "Not known"
+# What a client's file says about a move that was kept without words for a client
+MOVED = {"Added": "Wasn't counted the month before", "No longer counted": "Was counted the month before"}
 
 
 def title(line: str, counted: bool) -> str:
     return f"{seats.TITLES[line]} {'counted' if counted else 'left out'}"
-
-
-def why(item: seats.Item, private: bool) -> str:
-    """Why an item counts or doesn't. ``private``: with who decided it by hand and their note."""
-    return item.why if private or item.reason not in ("always", "never") else seats.REASONS[item.reason][0]
 
 
 def client_report(
@@ -78,7 +75,7 @@ def _moved(tenant_id: int, month: str, names: Names, private: bool) -> Section |
     for line in seats.LINES:
         for label, moves in (("Added", names.added.get(line, [])), ("No longer counted", names.gone.get(line, []))):
             for m in moves:
-                said = m.why if private or m.item.reason not in ("always", "never") else why(m.item, False)
+                said = m.why if private else m.for_client or MOVED[label]
                 out.add([_name(tenant_id, line, m.item), label, seats.ONE[line].capitalize(), said])
     return out if out.rows else None
 
@@ -97,7 +94,7 @@ def _section(tenant_id: int, line: str, items: list[seats.Item], counted: bool, 
     )
     order = {reason: n for n, reason in enumerate(seats.REASONS)}
     for i in items if counted else sorted(items, key=lambda i: order.get(i.reason, len(order))):
-        row = [_name(tenant_id, line, i), i.detail, why(i, private), i.seen]
+        row = [_name(tenant_id, line, i), i.detail, seats.why(i, private), i.seen]
         if not counted:
             row.insert(2, seats.REASONS[i.reason][0])
         out.add(row, key=f"{line}|{i.key}")
@@ -115,7 +112,7 @@ def client_table(report: DataReport, figures: dict[str, Figure], names: Names | 
         elif names is None:
             out.rows.append([one, "", "", f.count, "", report.unavailable])
         for i in names.items.get(line, []) if names else []:
-            out.rows.append([one, i.name, i.detail, i.counted, seats.REASONS[i.reason][0], why(i, False)])
+            out.rows.append([one, i.name, i.detail, i.counted, seats.REASONS[i.reason][0], seats.why(i, False)])
     return out
 
 

@@ -118,6 +118,9 @@ def parse_price(raw: str) -> tuple[int | None, str | None]:
     raw = re.sub(r"^[^\w,.\-]+", "", (raw or "").strip())  # a currency sign
     if not raw:
         return None, None
+    wrong = "Enter a price like 12.50, or leave it blank."
+    if not re.fullmatch(r"[0-9,]{0,20}(\.[0-9]{0,20})?", raw):
+        return None, wrong
     if re.fullmatch(r"\d+,\d{1,2}", raw):  # 12,50
         raw = raw.replace(",", ".")
     try:
@@ -125,7 +128,7 @@ def parse_price(raw: str) -> tuple[int | None, str | None]:
     except InvalidOperation:
         minor = Decimal("-1")
     if not minor.is_finite() or minor != minor.to_integral_value() or not 0 <= minor <= PRICE_MAX_MINOR:
-        return None, "Enter a price like 12.50, or leave it blank."
+        return None, wrong
     return int(minor), None
 
 
@@ -299,7 +302,10 @@ class Names:
     @classmethod
     def unpacked(cls, blob: bytes) -> Names:
         def moves(found: dict) -> Moves:
-            return {line: [seats.Move(Item(**m["item"]), m["why"]) for m in ms] for line, ms in found.items()}
+            return {
+                line: [seats.Move(Item(**m["item"]), m["why"], m.get("for_client", "")) for m in ms]
+                for line, ms in found.items()
+            }
 
         stored = json.loads(zlib.decompress(blob))
         items = {line: [Item(**i) for i in found] for line, found in stored["items"].items()}

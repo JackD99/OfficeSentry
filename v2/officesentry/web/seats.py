@@ -149,6 +149,11 @@ def index_download(ext: str):
     return file_response(tables.to_xlsx([table], cover), name, ext)
 
 
+def _number(raw: str) -> int | None:
+    """An id from a form, or None for anything else."""
+    return int(raw) if raw.isdecimal() and len(raw) <= 18 else None
+
+
 @bp.post("/seats/record")
 @needs("clients.compare", "billing.manage", "billing.view", kind="staff")
 @group_aware
@@ -156,7 +161,7 @@ def record_ticked():
     """Record the ticked clients' month, each only if it's still what was on the page."""
     tenants = {t["id"]: t for t in scoped_tenants()}
     month, _ = _month(tenants)
-    ticked = [int(x) for x in request.form.getlist("tenants") if x.isdigit()]
+    ticked = [n for x in request.form.getlist("tenants") if (n := _number(x)) is not None]
     chosen = [tenants[t] for t in dict.fromkeys(ticked) if t in tenants and can("billing.manage", t)]
     back = redirect(url_for("seats.index", month=month, show=request.form.get("show") or None))
     if not chosen:
@@ -356,7 +361,8 @@ def agreed(tenant_id: int):
     who, name = g.user["username"], tenant["name"]
     if remove := request.form.get("remove", ""):
         with transaction(g.db):
-            was = seat_records.withdraw(g.db, tenant_id, int(remove)) if remove.isdigit() else None
+            number = _number(remove)
+            was = seat_records.withdraw(g.db, tenant_id, number) if number is not None else None
             if was is not None:
                 detail = f"{seats.TITLES[was.line]} from {was.from_month}: removed"
                 audit(g.db, who, "seats_agreed_changed", tenant_id, detail)
@@ -467,7 +473,8 @@ HINTS = {
     "guests": "People from another organisation who were given access.",
     "shared": "Accounts made for a mailbox, not a person. Count them only if you charge for one like a person.",
     "services": "Accounts for software, directory sync and emergencies, found by their names, such as svc-backup.",
-    "names": "What a name or username starts with, separated by commas: scanner, reception, test.",
+    "names": "What a name or username starts with, separated by commas: scanner, reception, test."
+    " Clients can read these words in the files you send them.",
     "computers": "Windows, Mac and Linux. Phones and tablets never count.",
     "personal": "People's own computers, by how they were added to Entra ID or Intune.",
     "servers": "Only servers that Entra ID or Intune lists, which many clients' aren't.",
