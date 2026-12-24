@@ -53,10 +53,11 @@ import requests
 
 from . import client_settings, gate, issued, numerals, once, outbound
 from .auditlog import watch
-from .checks import RULES, SEVERITIES, SEVERITY_RANK
+from .checks import RULES
 from .collectors import REGISTRY
 from .crypto import Vault
 from .db import audit
+from .severity import PROBLEMS, SEVERITIES, SEVERITY_RANK
 from .store import log_event
 from .text import plural
 from .times import ISO
@@ -64,7 +65,7 @@ from .times import ISO
 log = logging.getLogger(__name__)
 
 FORMATS = {"teams": "Microsoft Teams (Workflows)", "slack": "Slack", "generic": "Generic JSON webhook"}
-ALERT_SEVERITIES = ("critical", "high", "medium", "low")
+ALERT_SEVERITIES = PROBLEMS
 INFO = "info"  # a message's severity when nothing is wrong: a report sent, a collection working again, a test
 # Changes in a client's tenant that can be alerted on (activity_alerts.py), as the settings page offers them.
 ACTIVITY_ALERTS = {

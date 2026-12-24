@@ -11,6 +11,7 @@ from .. import grades
 from ..checks import RULES
 from ..findings import may_miss
 from ..reports.monthly_review import rollup_row, setting
+from ..severity import PROBLEMS
 from .access import can, needs, tenant_or_404, visible_tenants
 
 bp = Blueprint("grade", __name__)
@@ -48,5 +49,5 @@ def page(tenant_id: int):
         parts=grades.PARTS,
         ungraded=sorted(grades.UNGRADED),
         titles={r.key: r.title for r in RULES},
-        grade_of={s: grades.SEVERITY_GRADE[s] for s in ("critical", "high", "medium", "low")},
+        grade_of={s: grades.SEVERITY_GRADE[s] for s in PROBLEMS},
     )

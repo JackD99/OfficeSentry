@@ -9,10 +9,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
+from ..severity import PROBLEMS
 from .asks import ASKS, GO_AHEAD
 from .branding import money
 
-SEVERITIES = ("critical", "high", "medium", "low")
 NOT_CHECKED = "Not checked yet"  # the verdict when no check could run (the month-end queue flags it)
 
 
@@ -86,7 +86,7 @@ def monthly(report) -> ExecSummary:
     name = report.tenant["name"]
     whose = possessive(name)
     failing = report.failing
-    by_sev = {s: [r for r in failing if r.severity == s] for s in SEVERITIES}
+    by_sev = {s: [r for r in failing if r.severity == s] for s in PROBLEMS}
     ran = len(report.results) - len(report.unavailable)
     accepted = [r for r in report.results if getattr(r, "status", None) == "accepted"]
     passing = [r for r in report.results if getattr(r, "status", "pass") == "pass"]
@@ -151,7 +151,7 @@ def monthly(report) -> ExecSummary:
         more = f"{len(report.unavailable)} more" if ran else plural(len(report.unavailable), "check")
         paragraphs.append(f"{more} couldn't be assessed, because the data or a licence they need is missing.")
     if failing:
-        parts = [f"{len(by_sev[s])} {s}" for s in SEVERITIES if by_sev[s]]
+        parts = [f"{len(by_sev[s])} {s}" for s in PROBLEMS if by_sev[s]]
         paragraphs.append(f"Of the checks that need attention, by priority: {_join(parts)}.")
         if passing := report.passing:
             named = _join([f"“{r.title}”" for r in passing[:3]])

@@ -69,6 +69,7 @@ from .reports import (
     views,
     workbook,
 )
+from .severity import PROBLEMS
 from .text import day, plural
 from .times import ISO
 
@@ -793,7 +794,7 @@ def build_report_email(
         asked = summary.decisions(review, me["actions"], waiting=me.get("waiting", False))
     kpis = [] if "part:kpis" in me["hidden"] else [k for k in review.kpis if k.value is not None]
     # Severities by check, as the attached report counts them (not the accounts each one affects).
-    by_check = {s: sum(1 for r in failing if r.severity == s) for s in summary.SEVERITIES}
+    by_check = {s: sum(1 for r in failing if r.severity == s) for s in PROBLEMS}
     subject = (
         fill_placeholders(_field(schedule, "subject", "") or "", tenant["name"], label).strip()
         or f"{tenant['name']} security report · {label}"

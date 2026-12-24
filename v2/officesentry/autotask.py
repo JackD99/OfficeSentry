@@ -34,10 +34,10 @@ from urllib.parse import urlsplit
 import requests
 
 from . import alerts, client_settings
-from .checks import SEVERITIES, SEVERITY_RANK
 from .crypto import Vault
 from .db import audit, transaction, utcnow
 from .schedule import periodic
+from .severity import PROBLEMS, SEVERITIES, SEVERITY_RANK
 from .text import duration
 from .times import ISO
 
@@ -64,7 +64,7 @@ EVENTS = {
     "collection.failed": "A collection fails after working last time",
     "system": "Problems with Office Sentry itself (in your own company)",
 }
-PRIORITY_SEVERITIES = ("critical", "high", "medium", "low")
+PRIORITY_SEVERITIES = PROBLEMS
 # The ticket fields whose choices are read from Autotask, and the setting each one fills.
 TICKET_FIELDS = {"queueID": "queue", "status": "status", "ticketType": "ticket_type", "source": "source"}
 NOTE_FIELDS = ("noteType", "publish")

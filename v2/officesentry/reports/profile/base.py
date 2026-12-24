@@ -11,12 +11,12 @@ from datetime import UTC, datetime, timedelta
 from functools import cached_property
 
 from ... import adminactivity, devices
+from ...severity import SEVERITY_RANK  # noqa: F401
 from ...snapshot import TenantSnapshot
 from ..data_reports import DataReport, Highlight, Section, link_pages, link_people, page_index, people_index
 from ..identity_reports import _roles
 from ..monthly_review import setting
 
-SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 INACTIVE_DAYS = 90
 HISTORY_LIMIT = 60
 SIGNIN_HISTORY_DAYS = 365  # months shown under Sign-in history

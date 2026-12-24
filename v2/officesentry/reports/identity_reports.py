@@ -31,6 +31,7 @@ from ..licences import (
     trials_readable,
 )
 from ..permission_batch import waiting_text
+from ..severity import SEVERITIES, SEVERITY_RANK
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from .charts import line_chart
@@ -481,7 +482,7 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         set_up = "Unknown" if registered is None else registered
         gap_rows.append(
             (
-                (0 if admin else 1, ["critical", "high", "medium", None].index(severity), label.lower()),
+                (0 if admin else 1, SEVERITY_RANK.get(severity, len(SEVERITIES)), label.lower()),
                 [
                     label,
                     roles.get(uid),
@@ -655,11 +656,11 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             problems.append(("medium", "App with an admin role: a leaked secret bypasses MFA"))
         elif p["type"] == "group":
             problems.append(("low", "Role given to a group: check who can add members"))
-        severity = min((s for s, _ in problems), key=["critical", "high", "medium", "low"].index, default=None)
+        severity = min((s for s, _ in problems), key=SEVERITY_RANK.__getitem__, default=None)
         rows.append(
             (
                 (
-                    ["critical", "high", "medium", "low", None].index(severity),
+                    SEVERITY_RANK.get(severity, len(SEVERITIES)),
                     not p["global_admin"],
                     p["label"].lower(),
                 ),
@@ -870,7 +871,7 @@ def _break_glass(
             problems.append(
                 ("medium", f"Conditional Access applies ({', '.join(cov.policies)}): a broken policy could lock it out")
             )
-        severity = min((s for s, _ in problems), key=["critical", "high", "medium", "low"].index, default=None)
+        severity = min((s for s, _ in problems), key=SEVERITY_RANK.__getitem__, default=None)
         section.add(
             [
                 p["label"],
