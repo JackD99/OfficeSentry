@@ -87,6 +87,8 @@ def offer(
     held = next((r for r in newer if updates.fits(r, current, follow) and updates.before_ours(r, current, ours)), None)
     if target is None:
         return Offer(None, reason="current", left_out=left_out, held=held)
+    if held and held.parsed < target.parsed:
+        held = None  # a later one, offered here, has what it brought
     # A fix to the long-term version that came out after a later version isn't in it.
     brings = [r for r in newer if r.parsed <= target.parsed and not updates.before_ours(target, r.parsed, r)]
     plan = Offer(target, brings, cut=cut, major=target.parsed.major != current.major, left_out=left_out, held=held)

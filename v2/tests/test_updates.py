@@ -585,10 +585,10 @@ def test_the_next_major_version_shows_what_changes_and_waits_for_the_tick(admin,
     known(db, gh("3.0.0", MAJOR), gh("2.2.0"))
     updater_says(cfg.data_dir)
     page_ = admin.get("/admin/updates").get_data(as_text=True)
-    assert "3.0.0 is a new major version, and the long-term one" in page_ and "Update to 3.0.0" in page_
+    assert "3.0 is a new major version, and the long-term one" in page_ and "Update to 3.0.0" in page_
     assert "The old webhook format is gone." in page_ and "The previous layout." in page_
     # Even though it asks nothing under Action required.
-    assert "<strong>what changes</strong> in 3.0.0 above" in page_ and 'name="read" value="1" required' in page_
+    assert "<strong>what changes</strong> in 3.0 above" in page_ and 'name="read" value="1" required' in page_
     refused = admin.post("/admin/updates/start", data={"version": "3.0.0"}, follow_redirects=True)
     assert "read what changes first" in refused.get_data(as_text=True) and updates.read_request(cfg.data_dir) is None
     admin.post("/admin/updates/start", data={"version": "3.0.0", "read": "1"})
@@ -687,6 +687,10 @@ def test_a_later_version_that_came_out_before_isnt_offered(admin, cfg, db, long_
     updater_says(cfg.data_dir)
     page_ = admin.get("/admin/updates").get_data(as_text=True)
     assert "3.1.0</a> isn't offered: it came out before 3.0.2" in page_ and "Update to" not in page_
+    assert "3.0.2 is the newest release for you" in page_
+    known(db, *[gh(version, **on(day)) for version, day in reversed(MORE)])  # 3.2.0 has them all
+    page_ = admin.get("/admin/updates").get_data(as_text=True)
+    assert "Update to 3.2.0" in page_ and "isn't offered" not in page_
 
 
 def test_past_the_long_term_version_there_is_no_choice(admin, db, monkeypatch, docker):
