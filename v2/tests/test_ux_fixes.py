@@ -25,6 +25,7 @@ SETTINGS_AREAS = {
         "/admin/connections",
         "/admin/audit-addon",
         "/admin/defender",
+        "/admin/seats",
     ),
     "Reports and email": (
         "/admin/branding",

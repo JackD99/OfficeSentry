@@ -722,7 +722,7 @@ def test_taking_it_away_on_one_client_hides_that_client(db, app, alpha, two_tena
 
 
 def test_an_update_gives_it_only_to_roles_still_as_they_came(db):
-    sql = (Path(seats.__file__).parent / "migrations" / "0080_seats_to_bill.sql").read_text()
+    sql = (Path(seats.__file__).parent / "migrations" / "0080_seats_to_bill.sql").read_text(encoding="utf-8")
     grants = "UPDATE roles" + sql.split("UPDATE roles", 1)[1]
     db.execute("UPDATE roles SET capabilities = '[\"export\"]', updated_at = NULL")
     db.execute("UPDATE roles SET updated_at = ? WHERE key = 'team_leader'", (ago(1),))
