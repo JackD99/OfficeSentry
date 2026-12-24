@@ -382,8 +382,11 @@ def edit_user(user_id: int):
                 f" disabled={disabled} tenants={sorted(grants)}"
                 + (f" groups={sorted(group_grants)}" if group_grants else ""),
             )
-            if user["disabled"] and not disabled:
+            if disabled != user["disabled"]:
                 mail_access.account_back(g.db, user)
+            if role.kind == permissions.CLIENT:
+                had = before if user["role"] == "client" else {r[0] for r in g.db.execute("SELECT id FROM tenants")}
+                mail_access.client_lost(g.db, user, had - grants)
             # Gone for good, so they don't work again if the account is enabled or made staff again later.
             ended = _end_tokens(user, "account disabled") if disabled else 0
             if role.kind == permissions.CLIENT:

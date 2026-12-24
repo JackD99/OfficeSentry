@@ -248,6 +248,16 @@ def test_what_can_be_read_again_is_kept_apart(db, alpha, send):
     assert "1 that may be new" in text and "can be read in full now" in text
 
 
+def test_a_licence_the_client_does_not_have_is_no_gap(db, alpha, send):
+    sid = email_of(db, alpha)
+    for n, guests in enumerate(([1, 2], [1], [1, 2])):
+        at = night(db, alpha, n, [guest(g) for g in guests])
+        said_so = "Sign-in activity needs Entra ID P1; collected users without it"
+        db.execute("UPDATE runs SET status = 'partial', error = ? WHERE collector = 'users'", (said_so,))
+        _, went = send(sid, at)
+    assert "1 new" in said(went[0]) and "couldn't be read" not in said(went[0])  # Guest 2 left, and is back
+
+
 def test_a_source_never_read_waits(db, alpha, send):
     sid = email_of(db, alpha)
     out, went = send(sid, night(db, alpha, 0, [guest(1)], refused=("users",)))
@@ -470,6 +480,8 @@ def test_a_client_is_not_told_of_checks_it_is_not_shown_and_they_start_quietly(d
     add_finding(db, alpha, rule_key="admin_routes", object_id="u1", subject="Hidden route")
     assert isinstance(send(theirs, at)[0], new_lists.NothingSent)
     assert "Hidden route" in said(send(ours, at)[1][0])
+    # The client's people open Report history too, so the team's file isn't in it.
+    assert db.execute("SELECT COUNT(*) FROM issued_reports").fetchone()[0] == 0
     # Once the client is given the report, what was left out until then isn't news.
     shown = client_portal.Choice(frozenset({"findings"}), frozenset({"routes-to-admin"}), frozenset())
     client_portal.save(db, shown, "boss", alpha)

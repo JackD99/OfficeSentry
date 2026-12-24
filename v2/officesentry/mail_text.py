@@ -17,9 +17,9 @@ DETAIL_MAX = 300
 # spam filters take for somebody hiding an address.
 _GAP = "\u200a"
 # The dots a mail program takes for one in a web address (the full-width and ideographic ones too), before a letter or a
-# digit; what comes after "https:" or "tel:"; and the @ of an address.
+# digit; what comes after "https:" or "tel:"; the two backslashes before a server's name; and the @ of an address.
 _DOT = re.compile(r"(?<=\w)(?=[.\u3002\uff0e\uff61][^\W_])")
-_SCHEME = re.compile(r"(?<=[A-Za-z]:)(?=[^\s])")
+_SCHEME = re.compile(r"(?<=[A-Za-z]:)(?=[^\s])|(?<=\\)(?=\\)")
 _FIGURE = re.compile(r"^\W{0,2}\d[\d,.]*[A-Z%]{0,2}\W{0,2}$")  # "105.4", "(3.5%)", "10.0.19045", "£1,204.50"
 
 

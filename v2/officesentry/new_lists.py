@@ -636,7 +636,7 @@ def send(app, conn, vault, schedule, *, trigger: str, user: str | None, now: dat
                 user=user,
                 now=now,
                 fallback=delivery.schedule_titles(schedule, conn)[0],
-                archive=built.email if out.error is None and tenant and built.email.attachments else None,
+                archive=_for_history(look, built.email, contacts) if out.error is None and tenant else None,
                 tenant=tenant,
                 contacts=contacts,
                 left=left,
@@ -654,6 +654,18 @@ def send(app, conn, vault, schedule, *, trigger: str, user: str | None, now: dat
         except Exception:  # what was new has gone and is recorded
             log.exception("Telling the team about lists that couldn't be checked failed")
     return out.error if out is not None else look.nothing
+
+
+def _for_history(look: Look, email: Email, contacts) -> Email | None:
+    """The email with the files that Report history keeps. The client's people open that page too, so a list of findings
+    that went to the team alone isn't kept: it has the checks the client isn't shown."""
+    ours = set()
+    if all(c["tenant_id"] is None for c in contacts):
+        for one in look.lists:
+            if new_rows.of_findings(one.view.report_key):
+                ours |= {name for _, name in delivery.view_plan(one.view, delivery.view_stem(one.view, look.who))}
+    kept = [a for a in email.attachments if a[0] not in ours]
+    return replace(email, attachments=kept) if kept else None
 
 
 def _period_done(conn, schedule, period: str, trigger: str) -> None:

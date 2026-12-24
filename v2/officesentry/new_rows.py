@@ -202,7 +202,11 @@ def _stem(warning: str) -> str:
 
 
 def _warnings(run) -> dict[str, bool]:
-    out = {_stem(w): bool(_WITHOUT.search(w)) for w in (run["error"] or "").split("; ") if _stem(w)}
+    out = {}
+    for w in (run["error"] or "").split("; "):
+        # A warning can have a "; " of its own: "Sign-in activity needs Entra ID P1; collected users without it".
+        if _stem(w) and not (out and w[:1].islower()):
+            out[_stem(w)] = bool(_WITHOUT.search(w))
     if run["status"] == "partial" and not out:
         out["part of it"] = False
     if run["truncated"]:

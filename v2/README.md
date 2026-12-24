@@ -326,8 +326,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
       rows for one client. A list of findings goes to the client's contacts or to your team, not both.
   - **Who may get an email is checked each time it goes.** An address that belongs to a disabled or deleted account, or
     to one that can't open everything the email sends, is left out, and the delivery history says who and why. An email
-    across clients needs them all. An address with no account, such as a shared mailbox, still gets it. *Email reports*
-    and *Today* list who is left out: give them access, remove the address, or keep sending.
+    across clients needs them all. An address with no account, such as a shared mailbox, still gets it, and so does a
+    client's contact whose own sign-in was never for that client. *Email reports* and *Today* list who is left out: give
+    them access, remove the address, or keep sending.
   - Deleting a client group pauses the emails that cover it, until someone chooses who they cover.
 <!-- /since -->
   - A cross-client **digest** for your team, worst clients first.

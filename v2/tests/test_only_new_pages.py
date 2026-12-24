@@ -223,6 +223,20 @@ def test_after_a_break_in_the_copys_starting_points_come_back(app, vault, db, al
         assert _checks(conn) == then
 
 
+def test_a_restore_does_not_send_to_a_client_account_deleted_since(app, vault, db, alpha, install):  # noqa: F811
+    uid = make_user(db, "left@alpha.com", role="client", tenants=[alpha])
+    delivery.add_contact(db, alpha, "", "left@alpha.com")
+    name = install.backup()
+    db.execute("DELETE FROM contacts")
+    db.execute("DELETE FROM users WHERE id = ?", (uid,))
+    db.execute(
+        "INSERT INTO audit_log (ts, action, detail) VALUES ('2099-01-01T00:00:00Z', 'user_deleted', 'left@alpha.com')"
+    )
+    install.restore(name)
+    with closing(connect(install.cfg.db_path)) as conn:
+        assert conn.execute("SELECT account_gone_at FROM contacts").fetchone()[0]
+
+
 # -- Clients, groups and views that go --------------------------------------------------------------------------------
 
 

@@ -415,6 +415,14 @@ def _addresses(conn) -> None:
         "UPDATE main.contacts SET account_gone_at = (SELECT t.account_gone_at FROM today.contacts t"
         f" WHERE {same}) WHERE account_gone_at IS NULL AND EXISTS (SELECT 1 FROM today.contacts t WHERE {same})"
     )
+    # Its contact may have been removed with the account, and the copy brings that back.
+    conn.execute(
+        "UPDATE main.contacts SET account_gone_at = ? WHERE account_gone_at IS NULL"
+        f" AND NOT EXISTS (SELECT 1 FROM today.contacts t WHERE {same})"
+        " AND EXISTS (SELECT 1 FROM today.audit_log a WHERE a.action = 'user_deleted'"
+        " AND a.detail = main.contacts.email COLLATE NOCASE AND a.ts >= main.contacts.created_at)",
+        (utcnow(),),
+    )
     conn.execute(
         "DELETE FROM main.contact_choices WHERE NOT EXISTS (SELECT 1 FROM today.contact_choices t WHERE"
         " t.contact_id = main.contact_choices.contact_id AND t.reason = main.contact_choices.reason"

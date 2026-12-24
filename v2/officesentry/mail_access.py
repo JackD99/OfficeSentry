@@ -10,8 +10,9 @@ everything is enough.
 
 * An address with no account goes on: a client's own people and shared mailboxes mostly have none, and nothing here can
   tell who reads them. Unless its account was deleted: ``account_gone`` marks the contact as that happens.
-* A client's own account is only asked whether it's disabled and still given that client. What its people see in
-  the portal is narrower than what the MSP chose to email them, and that was somebody's decision.
+* A client's own account is only asked whether it's disabled, and whether it was given the client and lost it
+  (``client_lost``). What its people see in the portal is narrower than what the MSP chose to email them, and that was
+  somebody's decision: so is emailing one client's report to somebody whose sign-in only opens another.
 * Nothing is cut down for one person. An email that covers a client they can't see doesn't go to them.
 * Somebody who manages the settings can keep an address on (``contact_choices``): a leaver's mailbox that a colleague
   reads now ("gone": it holds for every email), or somebody who should get one email without the access ("access": for
@@ -164,6 +165,10 @@ def _stopped(accounts: Accounts, contact, needs: Needs) -> tuple[str, str, int |
     enabled = [u for u in owners if not u["disabled"]]
     if not enabled:
         return GONE, "the account is disabled", owners[0]["id"]
+    own = contact["tenant_id"]
+    if own is not None and set(needs.clients) == {own} and not contact["account_gone_at"]:
+        if any(u["role"] == "client" for u in enabled):
+            return None  # a contact of this client whose account never had it, or still does
     first = None
     for user in enabled:
         missing = _missing(accounts, user, needs)
@@ -192,14 +197,26 @@ def account_gone(conn, user) -> None:
     """The account is being deleted: mark the contacts that have its address, so they don't pass for an address that
     never had one. Contacts somebody chose to keep on go on."""
     own = [a for a in (user["username"], user["entra_upn"]) if a]
+    if not user["disabled"]:  # anything decided is from an earlier account with this address
+        account_back(conn, user)
     conn.execute(
         f"UPDATE contacts SET account_gone_at = ? WHERE email IN ({','.join('?' * len(own))})", (utcnow(), *own)
     )
 
 
+def client_lost(conn, user, tenant_ids: Iterable[int]) -> None:
+    """A client's own account doesn't have these clients any more: mark its address among their contacts. Until then a
+    contact whose account doesn't have the client is somebody who was only ever meant to get the emails."""
+    own = [a for a in (user["username"], user["entra_upn"]) if a]
+    conn.executemany(
+        f"UPDATE contacts SET account_gone_at = ? WHERE tenant_id = ? AND email IN ({','.join('?' * len(own))})",
+        [(utcnow(), t, *own) for t in tenant_ids],
+    )
+
+
 def account_back(conn, user) -> None:
-    """The account is enabled again: what was decided about its address while it was gone is over, so the address is
-    asked about afresh if the account is ever disabled again."""
+    """The account is enabled again, or is being disabled or deleted afresh: what was decided about its address while it
+    was gone before is over, so the address is asked about again."""
     own = [a for a in (user["username"], user["entra_upn"]) if a]
     conn.execute(
         "DELETE FROM contact_choices WHERE reason = ? AND contact_id IN"
