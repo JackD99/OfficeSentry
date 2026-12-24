@@ -30,7 +30,7 @@ _at_rest = _last = 0
 def in_use() -> int | None:
     """The bytes this process has to itself, or None where the system doesn't say (only Linux does)."""
     try:
-        _size, resident, shared, *_rest = _STATM.read_text().split()
+        _size, resident, shared, *_rest = _STATM.read_text(encoding="utf-8").split()
         return (int(resident) - int(shared)) * os.sysconf("SC_PAGE_SIZE")
     except (OSError, ValueError):
         return None
