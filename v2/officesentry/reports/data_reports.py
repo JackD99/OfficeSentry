@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import logging
 import re
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from operator import attrgetter
 from urllib.parse import quote
 
-from .. import adminactivity, clouds, coverage, devices, dnscheck, hybrid, outsiders
+from .. import adminactivity, clouds, compliance, coverage, devices, dnscheck, hybrid, outsiders
 from ..checks.apps import app_risks, custom_consent_policies, user_consent_level
 from ..checks.groups import group_owner_problem, group_type, m365_groups
 from ..checks.sharing import SHARING_LEVELS
@@ -1911,12 +1912,62 @@ def _device_problems(
     return found
 
 
+def _device_why(snap: TenantSnapshot, d: dict, read: datetime) -> list[str]:
+    """Why a managed device isn't compliant or has stopped checking in, as far as Microsoft says."""
+    return compliance.why(snap, d) + ([compliance.CERTIFICATE_OUT] if compliance.certificate_out(d, read) else [])
+
+
+WHY = "Why devices aren't compliant"
+
+
+def _why_section(snap: TenantSnapshot, managed: list[dict], every: Section) -> Section | None:
+    """Each setting that devices fail, with how many do and what puts it right, or None when Microsoft wasn't asked
+    or didn't answer."""
+    state = compliance.state(snap)
+    if state not in (compliance.READ, compliance.PART):
+        return None
+    failing = [d for d in managed if d.get("complianceState") in compliance.NOT_MET]
+    counts: Counter[str] = Counter()
+    fixes: dict[str, str] = {}
+    for d in failing:
+        counts.update(compliance.why(snap, d))
+        for f in compliance.reasons(snap).get(d["_id"], []):
+            fixes.setdefault(compliance.says(f), compliance.fix(f))
+    unsaid = sum(not compliance.why(snap, d) for d in failing)
+    table = Section(
+        WHY,
+        ["Setting", "Devices", "What to do"],
+        intro="The settings in the compliance policies that devices fail, most common first. A device can fail several."
+        + (f" Microsoft gave no reason for {plural(unsaid, 'device')}." if unsaid else "")
+        + (" Some couldn't be read, so a count may be low." if state == compliance.PART else ""),
+        empty="Microsoft gave no reasons.",
+        compare=False,
+        about=(),
+    )
+    for name, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
+        table.add([name, n, fixes[name]])
+        table.behind[name] = Rows(every.title, {"Why": name})
+    return table
+
+
 def _support_advice(support: devices.OsSupport) -> str:
     """What a Windows release's support state means, without the release's name (the row already has it)."""
     if support.status == "supported" or support.release == "Windows":  # nothing to say, or no version to name
         return ""
     text = support.detail.removeprefix(support.release).lstrip(": ")
     return text[:1].upper() + text[1:]
+
+
+def _leave_out_empty(table: Section, *columns: str) -> None:
+    """Take out those of a table's columns that no row has anything in."""
+    for name in columns:
+        if name not in table.columns or any(row[table.columns.index(name)] for row in table.rows):
+            continue
+        at = table.columns.index(name)
+        table.columns.pop(at)
+        table.absent += (name,)
+        for row in table.rows:
+            row.pop(at)
 
 
 def _seen(value: str | None, read: datetime, now: datetime) -> str:
@@ -1934,8 +1985,8 @@ def _seen(value: str | None, read: datetime, now: datetime) -> str:
 @report(
     "devices",
     "Devices",
-    "Intune compliance, encryption and Windows support, BitLocker recovery keys saved in Entra ID, and every "
-    "Entra ID device record.",
+    "Intune compliance and why devices fail it, encryption and Windows support, BitLocker recovery keys saved in "
+    "Entra ID, and every Entra ID device record.",
     ("devices",),
     group="devices",
     order=10,
@@ -1987,12 +2038,14 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
     if intune:
         attention = Section(
             "Needs attention",
-            ["Device", "User", "Operating system", "Problems"],
+            ["Device", "User", "Operating system", "Problems", "Why"],
             intro="Managed devices that aren't compliant, aren't encrypted, run an unsupported "
             "Windows release or have stopped checking in.",
             empty="Every managed device is compliant, encrypted, supported and checking in.",
             # A client that approves the permission for recovery keys hasn't got new problems.
             unread=() if key_state == "read" else ("Problems",),
+            # Extra to the problems, and not always readable, so a reason that comes or goes isn't a change.
+            drifts=("Why",),
         )
         every = Section(
             "Managed devices",
@@ -2006,19 +2059,24 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
                 "Last check-in",
                 "Enrolled",
                 "Model",
+                "Why",
+                "Certificate runs out",
             ],
             empty="No devices are enrolled in Intune.",
-            optional=("Enrolled", "Model"),
+            optional=("Enrolled", "Model", "Why", "Certificate runs out"),
+            drifts=("Why", "Certificate runs out"),
         )
         every.chart = Chart("Compliance")
         people = people_index(snap)
         joins = {(e.get("deviceId") or "").lower(): e.get("trustType") for e in entra if e.get("deviceId")}
         for d in sorted(managed, key=lambda d: (d.get("deviceName") or "").lower()):
             issues, flag = _device_issues(d, now, keys, joins, read)
+            why = _device_why(snap, d, read) or ""
+            ends = compliance.certificate_ends(d)
             person = d.get("userId") or people.get((d.get("userPrincipalName") or "").lower())
             if issues:  # a list cell: the page shows each problem on its own, and a filter offers each
                 attention.add(
-                    [device_link(snap, d), d.get("userPrincipalName"), devices.os_label(d), issues],
+                    [device_link(snap, d), d.get("userPrincipalName"), devices.os_label(d), issues, why],
                     flag,
                     key=d["_id"],
                     person=person,
@@ -2034,13 +2092,17 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
                     _seen(d.get("lastSyncDateTime"), read, now),
                     _date(d.get("enrolledDateTime")),
                     " ".join(p for p in (d.get("manufacturer"), d.get("model")) if p),
+                    why,
+                    ends.isoformat() if ends else "",
                 ],
                 flag,
                 key=d["_id"],
                 person=person,
             )
         attention.worst_first()
-        sections += [attention, every]
+        for table in (attention, every):  # a client with nothing to say in them does without the columns
+            _leave_out_empty(table, "Why", "Certificate runs out")
+        sections += [attention, *filter(None, [_why_section(snap, managed, every)]), every]
         report.facts = {
             d["_id"]: {
                 "compliance": d.get("complianceState"),
@@ -2328,15 +2390,51 @@ def _sync_word(problem: tuple[str, str] | None, last: str | None, lately: bool) 
     return word if problem or lately else Lapsed("Not known", word)
 
 
+SYNC_CLASHES = "Sync clashes"
+CLASH_TYPES = {"user": "Account", "group": "Group", "contact": "Contact"}
+
+
+def _clash_section(snap: TenantSnapshot, clashes: list[hybrid.Clash] | None) -> Section:
+    columns = ["Name", "Type", "What clashes", "Address", "Already used by", "Since"]
+    table = Section(
+        SYNC_CLASHES,
+        columns,
+        intro="Accounts, groups and contacts synced with an address that another already has. Microsoft leaves the "
+        "address out: mail to it doesn't reach them, and an account whose sign-in name clashes gets a made-up one. "
+        "Give one of the two a different address in Active Directory, and Microsoft puts it right in about an hour.",
+        empty="No synced address clashes with another."
+        if clashes is not None
+        else "Sync clashes haven't been read from Microsoft.",
+        unread=() if clashes is not None else tuple(columns),
+    )
+    known = {u["_id"] for u in snap.objects("users", "user") or []}
+    for c in clashes or []:
+        person = c.object_id if c.object_id in known else None
+        table.add(
+            [
+                UserLink(c.name, user_path(snap.tenant["id"], c.object_id)) if person else c.name,
+                CLASH_TYPES.get(c.type, c.type),
+                "Sign-in name" if c.sign_in else "Email address",
+                c.address,
+                c.holder or "Not an account's main address",
+                _date(c.since),
+            ],
+            "medium",
+            key=f"{c.object_id} {'upn' if c.sign_in else 'mail'} {c.address.lower()}",
+            person=person,
+        )
+    return table
+
+
 @report(
     "hybrid",
     "Hybrid identity",
-    "Directory sync from on-premises AD, password hash sync, how each domain signs in, "
+    "Directory sync from on-premises AD, password hash sync, sync clashes, how each domain signs in, "
     "and admin accounts synced from AD.",
     ("directory_sync", "users", "admin_roles"),
     group="identity",
     order=110,
-    keywords="ad connect entra connect sync on-premises password hash",
+    keywords="ad connect entra connect sync on-premises password hash duplicate address clash conflict",
 )
 def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     status = hybrid.sync_status(snap)
@@ -2419,6 +2517,10 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
             admins.add([a["label"], a["roles"], a["accountEnabled"]], "high" if a["accountEnabled"] else "medium")
         sections.append(admins)
 
+    clashes = hybrid.clashes(snap) if enabled else None
+    if enabled:
+        sections.append(_clash_section(snap, clashes))
+
     source = Section(
         "Accounts by source",
         ["Accounts", "Synced from AD", "Cloud-only", "Total"],
@@ -2455,6 +2557,16 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
                 ("bad" if "high" in admin_rows.flags else "warn") if admin_rows.rows else "ok",
                 Rows(admin_rows.title),
                 needs=admin_rows.needs,
+            )
+        )
+    if clashes is not None:
+        report.tiles.append(
+            Tile(
+                SYNC_CLASHES,
+                len(clashes),
+                "Addresses left out because something else has them" if clashes else "No address clashes with another",
+                "warn" if clashes else "ok",
+                Rows(SYNC_CLASHES),
             )
         )
     report.tiles.append(

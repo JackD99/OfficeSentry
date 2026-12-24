@@ -1569,7 +1569,7 @@ class World:
     def devices(self) -> dict:
         """A computer for everyone at a desk, and the phones some people enrol. Clients without Intune have the
         records Entra ID keeps and nothing more."""
-        entra, managed, keys, laps = [], [], [], []
+        entra, managed, keys, laps, fails = [], [], [], [], {}
         newest = device_rules.WINDOWS_RELEASES[0].min_build
         makes = (  # and, for the ones still on Windows 10, a model too old for Windows 11
             (("Dell", "Latitude 7450"), ("Dell", "Latitude 7480")),
@@ -1583,6 +1583,8 @@ class World:
         def add(p, key, name, system, version, make, model, joined, seen, owner="company", **state):
             compliant, encrypted = state.get("compliant", True), state.get("encrypted", True)
             space, spare = (256, 512, 512, 1024)[self._n("disk", key, 4)] * GB, self.c.chance("space", key)
+            if not compliant:
+                fails[f"md-{key}"] = dd.compliance_fails(system, version, encrypted, seen, self._n("fails", key, 3))
             entra.append(
                 {
                     "id": f"ed-{key}",
@@ -1608,6 +1610,7 @@ class World:
                         "complianceState": "compliant" if compliant else "noncompliant",
                         "isEncrypted": encrypted,
                         "lastSyncDateTime": iso(seen),
+                        "managementCertificateExpirationDate": iso(dd.certificate_age(seen, self._n("mdm", key, 300))),
                         "enrolledDateTime": iso(joined),
                         "userPrincipalName": p.address,
                         "managedDeviceOwnerType": owner,
@@ -1704,7 +1707,26 @@ class World:
                         "registrationDateTime": iso(1500 + n),
                     }
                 )
-        return {"ENTRA_DEVICES": entra, "MANAGED_DEVICES": managed, "RECOVERY_KEYS": keys, "LAPS_BACKUPS": laps}
+        return {
+            "ENTRA_DEVICES": entra,
+            "MANAGED_DEVICES": managed,
+            "COMPLIANCE_FAILS": fails,
+            "RECOVERY_KEYS": keys,
+            "LAPS_BACKUPS": laps,
+        }
+
+    @cached_property
+    def sync_clashes(self) -> dict[str, list[dict]]:
+        """Addresses Active Directory has twice, at a client that syncs and hasn't tidied them up."""
+        if not self.c.hybrid or self.c.level_at(self.age) > 80:
+            return {"users": [], "groups": [], "contacts": []}
+        clash = lambda *a, days, **more: hybriddata.clash(*a, since=iso(days + self.age), **more)  # noqa: E731
+        first, second, third = self.staff[1], self.staff[2], self.staff[3]
+        return {
+            "users": [clash(first.uid, first.name, f"smtp:{second.address}", days=74)],
+            "groups": [clash("ad-accounts", "Accounts (old)", f"smtp:accounts@{self.c.domain}", days=310)],
+            "contacts": [clash("ad-contact", f"{third.name} (home)", f"smtp:{third.address}", days=128)],
+        }
 
     @cached_property
     def laptops(self) -> dict:
@@ -2929,7 +2951,8 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
             "DOMAINS": [
                 hybriddata._domain(n, default=i == 0, services=("Email",) if i != 1 else ())
                 for i, n in enumerate(names)
-            ]
+            ],
+            "CLASHES": w.sync_clashes,
         },
         tenantsettingsdata: {"ADMIN_CONSENT_POLICY": w.consent_requests},
         devicedata: w.devices,

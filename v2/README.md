@@ -912,6 +912,11 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   Directory, when directory sync and password hash sync last ran, which
   domains are federated, admin accounts synced from AD, and synced versus
   cloud-only account counts. Cloud-only tenants are labelled as such.
+  <!-- since 2.16.0 -->
+  Its *Sync clashes* table lists the accounts, groups and contacts whose
+  address Microsoft left out because something else already has it, and which
+  account has it, where Office Sentry knows.
+  <!-- /since -->
 
 #### Admin rights
 
@@ -1285,6 +1290,15 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   checked for encryption, and a device Intune calls compliant with no
   compliance policy behind it isn't counted as compliant.
   Also which computers back up their local admin password with Windows LAPS (never the password), with its own check.
+  <!-- since 2.16.0 -->
+  For each device that isn't compliant it says which settings it fails, such as
+  BitLocker or an old system version. *Why devices aren't compliant* counts the
+  devices behind each setting and says what puts it right. The findings and the
+  device's page give the same reasons. It also has the day Intune's management
+  certificate on each device runs out: once it has, the device can't check in
+  until it's enrolled again. Where Microsoft won't say why, the report just says
+  *Not compliant*.
+  <!-- /since -->
 - *Laptop protection*: whether Microsoft Defender Antivirus is on, up to date
   and scanning on every Windows laptop and desktop Intune manages, and each
   threat it found with what happened to it, the ones that still need someone

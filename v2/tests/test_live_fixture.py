@@ -158,6 +158,11 @@ STAND_INS: dict[str, dict] = {
     **adminroutesdata.LIVE_STAND_INS,
     **laptopdata.LIVE_STAND_INS,
     **emailthreatsdata.LIVE_STAND_INS,
+    # Why devices aren't compliant (collectors/compliance_reasons.py), and sync clashes (collectors/directory_sync.py).
+    "/v1.0/deviceManagement/deviceCompliancePolicySettingStateSummaries": {"value": []},
+    f"/v1.0/users{replay.CLASHED}": {"value": []},
+    f"/v1.0/groups{replay.CLASHED}": {"value": []},
+    f"/v1.0/contacts{replay.CLASHED}": {"value": []},
 }
 NEW_FIELDS: frozenset[str] = frozenset(
     {
