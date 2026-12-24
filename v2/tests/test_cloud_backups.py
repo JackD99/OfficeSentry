@@ -275,7 +275,9 @@ def test_someone_at_the_server_can_skip_the_wait(new_cloud, monkeypatch, capsys)
     for typed in ("no", "yes"):
         monkeypatch.setattr("builtins.input", lambda prompt="", typed=typed: typed)
         try:
-            cli.cmd_cloud_send_now(None, cloud.own)
+            with monkeypatch.context() as patched:  # the command reads the time itself
+                patched.setattr("datetime.datetime", Clock)
+                cli.cmd_cloud_send_now(None, cloud.own)
         except SystemExit as exc:
             said.append(str(exc))
         cloud.night()
