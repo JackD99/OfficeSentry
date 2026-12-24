@@ -169,6 +169,8 @@ New in 2.14:
 
 - **A person's page** now has what the newer reports say about them: why they need a look, what a new starter still needs, a
   route to admin rights, and whether their computers are protected.
+- **A new client's checklist** carries on after Microsoft's approval, with what's left in your own tools: its ticket company,
+  documentation record and agreed seats. One page shows which clients were missed.
 <!-- /since -->
 
 <!-- since 2.13.0 -->

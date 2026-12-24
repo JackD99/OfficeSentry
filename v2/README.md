@@ -1704,6 +1704,18 @@ and follows it through consent, Global Reader and its first collection.
   *Healthy*, *Needs attention*, *Paused*, *Archived*), consent, missing
   permissions, Global Reader, last good collection and failing data sources,
   worst first.
+  <!-- since 2.14.0 -->
+  *Something left to set up* shows only the clients that were missed: a step
+  left in Microsoft 365, or in the tools you've switched on (ticket company,
+  documentation record, agreed seats).
+- **Your own tools** (a new client's checklist, and its *Manage* page) lists
+  what each client still needs in those tools, with a link to do it. Mark one
+  *Not needed* for a client that doesn't have it. Staff who can't open a
+  tool's page see what's left without company names, and agreed seats only
+  show to people who can open them. Offboarding lists the same tools, so
+  nothing carries on after a client leaves
+  ([Your own tools](docs/onboarding-a-client.md#your-own-tools)).
+  <!-- /since -->
 - **Onboarding many clients** (*Settings → Onboarding*, for
   people who can manage clients): **Import from CSV** adds clients from a
   spreadsheet (name, tenant ID or domain, and optionally groups, a contact and

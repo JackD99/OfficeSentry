@@ -13,6 +13,8 @@ works out the value in force from what's here, and everything else asks that mod
 
 ``tests/test_client_settings.py`` fails when code that has a client in hand loads one without naming it.
 
+What a client doesn't need set up in the MSP's own tools is kept here as well (``NOT_NEEDED_KEYS``).
+
 Two settings differed per client before this and keep their own storage: the client portal's choices
 (``client_portal.for_tenant``, which also has a layer for client groups) and the licence margin
 (``licences.price_book``).
@@ -58,7 +60,15 @@ SEAT_KEYS = (
     "seats.servers",
     "seats.stale_days",
 )
+# Set on a client's setup checklist, not on its Defaults and overrides page, and there's no setting for all clients
+# behind them: what this client doesn't need set up (client_tools.py).
+NOT_NEEDED = "not_needed."
+NOT_NEEDED_KEYS = tuple(NOT_NEEDED + tool for tool in ("autotask", "connectwise", "halopsa", "documentation", "seats"))
 KEYS = frozenset((*RETENTION_KEYS, *ALERT_KEYS, *TICKET_KEYS, SUPPORT_KEY, LOOKUP_KEY, *SEAT_KEYS))
+
+
+def not_needed_key(tool: str) -> str:
+    return NOT_NEEDED + tool
 
 
 def own(conn, tenant_id: int, keys) -> dict[str, str]:
@@ -87,7 +97,7 @@ def changed(conn, tenant_id: int) -> dict[str, tuple[str, str]]:
 
 def save(conn, tenant_id: int, key: str, value: str, user: str) -> None:
     """Give the client its own value (the caller checks and audits it)."""
-    if key not in KEYS:
+    if key not in KEYS and key not in NOT_NEEDED_KEYS:
         raise KeyError(key)
     conn.execute(
         "INSERT INTO client_settings (tenant_id, key, value, updated_by, updated_at) VALUES (?, ?, ?, ?, ?)"

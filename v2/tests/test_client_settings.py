@@ -677,6 +677,7 @@ FOR_ALL_CLIENTS = {
     ("autotask.py", "check"),
     ("carry_over.py", "kept_for"),  # a database from before clients had their own
     ("cert_lifecycle.py", "warn"),
+    ("client_tools.py", "_desk"),  # whether the desk is on, for every client at once
     ("connectwise.py", "check"),
     ("desks.py", "connected"),
     ("halopsa.py", "check"),

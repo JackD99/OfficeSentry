@@ -365,6 +365,7 @@ def tenant(tenant_id: int):
         peers = peers.only(lambda m: can(m.area, t["id"]))
     sev_rank = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
     attention = sorted(report.failing, key=lambda r: (sev_rank.get(r.severity, 5), r.unconfirmed, -len(r.findings)))
+    from . import client_tools
     from .tenant_admin import _check_problem
 
     setup = tenant_health.assess(g.db, t)  # the onboarding checklist, until every step is done
@@ -387,6 +388,7 @@ def tenant(tenant_id: int):
         review=_review_card(t),
         peers=peers if peers is not None and peers.compared else None,
         setup=None if setup.onboarded else setup,
+        tools=client_tools.shown([t])[t["id"]],
         setup_can_check=_check_problem(t) is None and can("collect", t["id"]),
         cloud_problem=cloud_problem,
     )

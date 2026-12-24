@@ -46,6 +46,17 @@ This stops all access straight away. We are deleting everything Office Sentry co
       </details>
     </div>
   </li>
+  {% if own_tools %}
+  <li>
+    <div class="step-title">Stop it in your own tools</div>
+    <div class="step-body">
+      <ul>
+        {% for s, says, href in own_tools %}<li><strong>{% if href %}<a href="{{ href }}">{{ s.title }}</a>{% else %}{{ s.title }}{% endif %}.</strong> {{ says }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </li>
+  {% endif %}
   <li>
     <div class="step-title">Check what will be deleted</div>
     <div class="step-body">

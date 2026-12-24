@@ -45,6 +45,12 @@ If the client has a record in [Hudu or IT Glue](hudu-and-it-glue.md), the page a
 longer updated, or emptied if you tick that. Office Sentry never deletes it there.
 <!-- /since -->
 
+<!-- since 2.14.0 -->
+If the client is still in your own tools, the page has one more step, **Stop it in your own tools**. It covers tickets that may
+still be open in Autotask, ConnectWise or HaloPSA, the record in Hudu or IT Glue, and the seats you agreed. Office Sentry
+won't close those tickets or change your bills, so do that yourself.
+<!-- /since -->
+
 It's all or nothing: if anything of the client's would be left behind, nothing is deleted.
 
 ### What's left afterwards
