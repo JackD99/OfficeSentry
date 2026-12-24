@@ -57,6 +57,9 @@ listed.
   the list of releases, which *Settings → Updates* can turn off.
   Data protection reports read Microsoft Purview at `ps.compliance.protection.outlook.com` and the address of each client's region, such as `eur01b.ps.compliance.protection.outlook.com`: allow `*.ps.compliance.protection.outlook.com`.
   The Defender app reads Defender for Endpoint at `api.security.microsoft.com`.
+<!-- since 2.13.0 -->
+  Domain lookups, if you turn them on, ask each registry at the address *Settings → Domain lookups* lists.
+<!-- /since -->
 - **Very little incoming.** Only people using the portal need to reach it, plus a client's administrator coming
   back from Microsoft's consent page (`/consent/callback`). Microsoft never connects to it.
 

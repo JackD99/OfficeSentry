@@ -190,6 +190,11 @@ New in 2.10:
 everything but the clients' certificates comes back from your cloud storage. Backups can also go to **Azure Blob Storage**,
 which is new and hasn't been tried on a real Azure account yet.
 
+<!-- since 2.13.0 -->
+**Domain names** shows when each client's domain names run out, before their email and website stop, and which ones only look
+renewed. It asks the public registries, so it's [off until you turn it on](v2/docs/domain-names.md).
+<!-- /since -->
+
 The **Reports** page finds any report by name or by the question you have, such as "Who can access client data?" or
 "What will the insurer ask for?". The [catalogue](v2/docs/checks.md#detail-reports) lists every one with the data it reads, and the
 [technical reference](v2/README.md#reports) describes them by area.
@@ -638,3 +643,8 @@ Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.
 Office Sentry is free software under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0-only).
 You can use, change and share it; if you run a modified version for others over a network, you must offer them
 its source code under the same licence.
+
+<!-- since 2.13.0 -->
+Part of the [Public Suffix List](https://publicsuffix.org) comes with it, in `v2/officesentry/public_suffixes.txt`, under its
+own licence, the [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/).
+<!-- /since -->
