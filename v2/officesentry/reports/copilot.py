@@ -456,7 +456,9 @@ def _tiles(
         Tile(
             "Unused licences",
             len(unused) + unassigned,
-            f"Not used in {ACTIVE_DAYS} days, or not assigned",
+            f"{len(unused)} not used in {ACTIVE_DAYS} days, listed below, and {unassigned} not assigned"
+            if unassigned
+            else f"Not used in {ACTIVE_DAYS} days",
             "warn" if unused or unassigned else ("ok" if holders else None),
             Rows(UNUSED),
         ),

@@ -436,6 +436,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   When a figure relies on data that was never collected for that client, it says
   *Not checked* instead of 0, or that it may be wrong, and a note at the top of
   the report names what to refresh.
+  A figure that isn't a count of rows says what they are, such as *Listed by domain*. <!-- since 2.12.0 -->
+  *All clients* says beside the client when one of its figures may be short because of data that was never collected. <!-- since 2.12.0 -->
   *Show as it was on* (`?on=`) shows a report, its PDF and its XLSX as the
   client was at the end of any earlier day the kept data reaches back to (the
   daily history, 25 months by default), with a link to what changed since then.
@@ -509,6 +511,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   couldn't, a certification shows Not collected and every other scheme shows
   Partly, with what wasn't checked and why. Something the client doesn't have
   (no SharePoint licence, no teams) doesn't count against it.
+  An earlier day is judged with the risks accepted on that day, also when one was renewed or withdrawn since. <!-- since 2.12.0 -->
+  For days before the update to 2.12.0 those come from the activity log, so one may be missing, and the page says so. <!-- since 2.12.0 -->
   **IASME Cyber Assurance**, **ISO/IEC 27001 Annex
   A** (by control number) and **UK GDPR** (the ICO's security outcomes and
   the accountability records) are packs on the same page, with the

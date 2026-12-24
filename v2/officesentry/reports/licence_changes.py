@@ -485,7 +485,7 @@ def _month_on_month(latest, month_ago, prices, by_sku, currency) -> list[Highlig
                 "Licences bought",
                 bought,
                 f"Paid licences{trials}; the change shows after a week",
-                rows=Rows(MONTHS),
+                rows=Rows(MONTHS, by="month and licence"),
             ),
             Highlight(
                 "Monthly cost",
@@ -503,7 +503,7 @@ def _month_on_month(latest, month_ago, prices, by_sku, currency) -> list[Highlig
             "Licences bought",
             _signed(bought - then_bought),
             f"{bought} now, {then_bought} on {since}{trials}",
-            rows=Rows(MONTHS),
+            rows=Rows(MONTHS, by="month and licence"),
         ),
         Highlight(
             "Monthly cost",

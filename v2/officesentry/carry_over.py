@@ -164,7 +164,10 @@ def losses(conn, made_at: str) -> list[str]:
         said.append(f"{plural(len(added), 'client')} added: {named}")
     changed = _changed_schedules(conn)
     notes = (
-        count("today.findings WHERE note_at > :at OR accepted_at > :at")
+        count(
+            "today.findings f WHERE note_at > :at OR accepted_at > :at OR EXISTS"
+            " (SELECT 1 FROM today.finding_acceptances WHERE finding_id = f.id AND ended_at > :at)"
+        )
         + count("today.finding_notes WHERE created_at > :at")
         + count("today.report_actions WHERE created_at > :at OR updated_at > :at")
     )

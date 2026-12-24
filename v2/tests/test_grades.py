@@ -182,8 +182,8 @@ def _month(now: datetime, back: int) -> date:
 def test_month_starts_and_ends():
     now = datetime(2026, 3, 15, tzinfo=UTC)
     assert grades._month_starts(now, 4) == [date(2025, 12, 1), date(2026, 1, 1), date(2026, 2, 1), date(2026, 3, 1)]
-    assert grades._month_end(date(2026, 2, 1)) == "2026-02-28T23:59:59Z"
-    assert grades._month_end(date(2025, 12, 1)) == "2025-12-31T23:59:59Z"
+    assert grades.month_end(date(2026, 2, 1)) == "2026-02-28T23:59:59Z"
+    assert grades.month_end(date(2025, 12, 1)) == "2025-12-31T23:59:59Z"
 
 
 def test_history_is_the_grade_on_each_month_end_from_the_findings_open_then(db, two_tenants):

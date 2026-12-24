@@ -25,7 +25,7 @@ from datetime import UTC, date, datetime, timedelta
 from .. import adminactivity, issued, store
 from ..checks import RULES
 from ..collectors import REGISTRY
-from ..findings import CLOSED, OPENED
+from ..findings import CLOSED, OPENED, acceptances, past_acceptances
 from ..formatting import parse
 from ..permission_batch import BATCHES
 from ..text import plural, subject_label
@@ -280,7 +280,7 @@ def _names(items: list[str], keep: int = 2) -> str:
 # -- Sources ---------------------------------------------------------------------------------------
 
 
-def _finding_entries(rows: list) -> list[Entry]:
+def _finding_entries(rows: list, past: list) -> list[Entry]:
     """Found (grouped per day and check, the first collection's as one line), fixed, came back and accepted."""
     out: list[Entry] = []
     if not rows:
@@ -335,17 +335,20 @@ def _finding_entries(rows: list) -> list[Entry]:
                 count=len(found),
             )
         )
-    for r in rows:
-        if not r["accepted_at"]:
-            continue
-        parts = [subject_label(r["subject"]), f"by {r['accepted_by']}" if r["accepted_by"] else ""]
-        if r["accepted_until"]:
-            parts.append(f"until {_day_text(r['accepted_until'])}")
-        if r["accepted_note"]:
-            parts.append(_short(r["accepted_note"], 120))
+    by_id = {r["id"]: r for r in rows}
+    accepted = [(r, r) for r in rows if r["accepted_at"]]
+    accepted += [(by_id[a["finding_id"]], a) for a in past if a["finding_id"] in by_id]
+    for r, a in accepted:
+        parts = [subject_label(r["subject"]), f"by {a['accepted_by']}" if a["accepted_by"] else ""]
+        if a["accepted_until"]:
+            parts.append(f"until {_day_text(a['accepted_until'])}")
+        if a is not r and not a["renewed"]:
+            parts.append(f"withdrawn {_day_text(a['ended_at'])}")
+        if a["accepted_note"]:
+            parts.append(_short(a["accepted_note"], 120))
         out.append(
             Entry(
-                _at(r["accepted_at"]),
+                _at(a["accepted_at"]),
                 "findings",
                 "accepted",
                 RULE_TITLES.get(r["rule_key"], r["rule_key"]),
@@ -604,7 +607,7 @@ def _client_entries(conn, tenant: dict) -> list[Entry]:
 # -- Measures --------------------------------------------------------------------------------------
 
 
-def _open_severe(rows: list, end: datetime) -> int | None:
+def _open_severe(rows: list, end: datetime, accepted: dict) -> int | None:
     """Critical and high findings open at ``end`` (found before it, not fixed or accepted by then); None before
     the first collection."""
     end_iso = end.strftime(ISO)
@@ -618,23 +621,20 @@ def _open_severe(rows: list, end: datetime) -> int | None:
         and (r["check_update"] == OPENED or r["first_seen"] < end_iso)
         and r["check_update"] != CLOSED
         and (not r["resolved_at"] or r["resolved_at"] >= end_iso)
-        and not (
-            r["accepted_at"]
-            and r["accepted_at"] < end_iso
-            and (not r["accepted_until"] or r["accepted_until"] >= end_iso)
-        )
+        and not any(at < end_iso and (not until or until >= end_iso) for at, until in accepted.get(r["id"], ()))
     )
 
 
 def _measures(conn, tenant_id: int, months: list[date], now: datetime, opens, findings: list) -> list[Measure]:
     months = months[-MAX_MEASURE_MONTHS:]
     ends = [min(datetime.combine(_add_months(m, 1), datetime.min.time(), tzinfo=UTC), now) for m in months]
+    accepted = acceptances(conn, [tenant_id])
     out = []
     for key, label, unit, better in MEASURES:
         if key == OPEN_SEVERE:
             if not opens(FINDINGS):
                 continue
-            values: list[float | None] = [_open_severe(findings, end) for end in ends]
+            values: list[float | None] = [_open_severe(findings, end, accepted) for end in ends]
         else:
             if not opens(FIGURE_REPORTS[key]):
                 continue
@@ -743,7 +743,7 @@ def build(
 
     entries: list[Entry] = []
     sources: list[tuple[str, Callable[[], list[Entry]]]] = [
-        ("findings", lambda: _finding_entries(findings)),
+        ("findings", lambda: _finding_entries(findings, past_acceptances(conn, [tid]))),
         ("reports", lambda: _report_entries(conn, tid, opens)),
         ("notes", lambda: _note_entries(conn, tid, opens(FINDINGS), reviews)),
         ("client", lambda: _client_entries(conn, tenant)),

@@ -146,7 +146,7 @@ def test_trends_dont_jump_on_the_day_of_an_upgrade(db, two_tenants):
     counts = over_time._open_severe(db, [alpha], ends)[alpha]
     assert counts[-1] and len(set(counts)) == 1
     rows = db.execute("SELECT * FROM findings WHERE tenant_id = ?", (alpha,)).fetchall()
-    earlier, now = (timeline._open_severe(rows, end) for end in (NOW - timedelta(days=30), NOW + timedelta(days=1)))
+    earlier, now = (timeline._open_severe(rows, end, {}) for end in (NOW - timedelta(days=30), NOW + timedelta(days=1)))
     assert earlier == now == counts[-1]
 
 

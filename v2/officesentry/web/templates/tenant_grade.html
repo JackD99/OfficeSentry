@@ -94,7 +94,7 @@
   <section class="card" id="history">
     <div class="card-head"><h2>Twelve months of grades</h2></div>
     {{ history_row(months) }}
-    <p class="footnote">The grade on each month-end, from the findings open then, with this month so far at the end.{% if trend %} {{ trend.text }}.{% endif %} Months before the first collection aren't graded.</p>
+    <p class="footnote">The grade on each month-end, from the findings open then, with this month so far at the end.{% if trend %} {{ trend.text }}.{% endif %} Months before the first collection aren't graded.{% if caveat %} {{ caveat }}{% endif %}</p>
   </section>
   <section class="card" id="comparison">
     <div class="card-head"><h2>{{ 'Compared with your clients of a similar size' if comparison and comparison.band else 'Compared with your other clients' }}</h2>{% if comparison %}<span class="meta">{{ comparison.peers|plural('client') }}{% if comparison.band %} of {{ comparison.band }}{% endif %}</span>{% endif %}</div>

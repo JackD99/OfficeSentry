@@ -22,6 +22,8 @@ from ..findings import (
     IS_FIXED,
     OPEN_FROM,
     OPENED,
+    acceptances,
+    accepted_at,
     finding_key,
     judged_at,
     lifecycle_map,
@@ -663,10 +665,12 @@ def dashboard_trends(conn, rows: list[dict], now: datetime | None = None) -> dic
     marks = ",".join("?" * len(ids))
     first = conn.execute(f"SELECT MIN(finished_at) FROM runs WHERE tenant_id IN ({marks})", ids).fetchone()[0]
     found = conn.execute(
-        f"SELECT {OPEN_FROM}, resolved_at, accepted_at, accepted_until FROM findings WHERE tenant_id IN ({marks})"
+        f"SELECT id, {OPEN_FROM}, resolved_at FROM findings WHERE tenant_id IN ({marks})"
         f" AND severity IN ('critical', 'high') AND (resolved_at IS NULL OR resolved_at >= ?) AND {IS_FIXED}",
         (*ids, weeks[0].strftime(ISO)),
     ).fetchall()
+
+    spans = acceptances(conn, ids)
 
     def open_at(at: str) -> int:
         return sum(
@@ -674,11 +678,7 @@ def dashboard_trends(conn, rows: list[dict], now: datetime | None = None) -> dic
             for f in found
             if f["first_seen"] <= at
             and (f["resolved_at"] is None or f["resolved_at"] > at)
-            and not (
-                f["accepted_at"]
-                and f["accepted_at"] <= at
-                and (f["accepted_until"] is None or f["accepted_until"] > at)
-            )
+            and not accepted_at(spans.get(f["id"], ()), at)
         )
 
     shown = [w for w in weeks[:-1] if first and w.strftime(ISO) >= first]

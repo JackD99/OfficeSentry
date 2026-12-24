@@ -462,7 +462,7 @@ def sign_in_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
             len(rare_accounts),
             "Accounts that signed in from one",
             "warn" if rare_accounts else "ok",
-            Rows(UNUSUAL),
+            Rows(UNUSUAL, by="account and country"),
         ),
         Tile(
             "Without MFA",

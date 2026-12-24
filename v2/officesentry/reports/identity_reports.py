@@ -10,6 +10,7 @@ can't provide is listed in ``report.notes`` rather than shown as a pass.
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 
 from .. import clouds, coverage
@@ -1080,7 +1081,7 @@ def licences(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             wasted,
             _where_unused(paid.values(), users is not None, summary.stale_available),
             "warn" if wasted else "ok",
-            WASTE_ROWS,
+            replace(WASTE_ROWS, by="subscription"),
             needs=("users",),
         ),
         Highlight(
@@ -1465,7 +1466,7 @@ def secure_score(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
             "Points available",
             f"{remaining:g}" if profiles else "Unknown",
             f"From {plural(len(open_rows), 'control')} not fully in place",
-            rows=Rows(available.title),
+            rows=Rows(available.title, by="control"),
         ),
         Highlight(
             "History",

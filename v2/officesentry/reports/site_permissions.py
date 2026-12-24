@@ -322,7 +322,7 @@ def site_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
             Rows("Lists and libraries with their own permissions"),
             metric_trend(snap, "site_permissions.unique_lists", now),
         ),
-        Tile("Sites", len(rows), "Not counting OneDrives", rows=Rows("SharePoint groups")),
+        Tile("Sites", len(rows), "Not counting OneDrives", rows=Rows("SharePoint groups", by="SharePoint group")),
     ]
     if hidden:
         report.tiles.insert(

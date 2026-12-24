@@ -152,7 +152,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "Licences in use",
             f"{assigned} of {bought}",
             "Paid licences assigned",
-            rows=Rows(SUBSCRIPTIONS, some=("Assigned",)),
+            rows=Rows(SUBSCRIPTIONS, some=("Assigned",), by="subscription"),
         ),
         Highlight(
             "Lapsing within 30 days",

@@ -294,6 +294,8 @@ class Rows:
     ``flagged`` keeps the rows flagged for review;
     ``some`` names columns that mustn't be 0 or blank, for a figure that adds up one column of a table
     ("Anyone links").
+    ``by`` says what each row is, for a figure that isn't a count of rows (devices listed by Windows version), so
+    the page says so beside the figure rather than opening a different number without a word.
     """
 
     table: str
@@ -301,6 +303,7 @@ class Rows:
     age: tuple[str, str] | None = None
     flagged: bool = False
     some: tuple[str, ...] = ()
+    by: str = ""
 
 
 @dataclass
@@ -380,6 +383,7 @@ class DataReport:
     sources: list[tuple[str, str | None]] = field(default_factory=list)  # (collector title, finished_at)
     tiles: list[Tile] = field(default_factory=list)
     notice: str = ""  # something to fix before the data is complete, shown above everything
+    gaps: str = ""  # why its figures may be short, for a list of clients that shows them without its notes
     chart: str = ""  # server-side SVG
     chart_title: str = ""
     # The chart comes before the first table only where change over time is the report's question; elsewhere the
@@ -1883,7 +1887,7 @@ def _device_tiles(
         ended,
         f"And {pro_ended} more if Home or Pro" if pro_ended else "No more security updates",
         "bad" if ended else ("warn" if pro_ended else "ok"),
-        Rows("Operating systems", {"Security updates": SUPPORT["ended"]}),
+        Rows("Operating systems", {"Security updates": SUPPORT["ended"]}, by="Windows version"),
     )
     if managed is None:
         return [
@@ -2154,7 +2158,7 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
                 "Synced accounts",
                 synced,
                 f"Of {plural(len(users), 'account')}",
-                rows=Rows(source.title, {"Accounts": "All accounts"}),
+                rows=Rows(source.title, {"Accounts": "All accounts"}, by="source"),
             )
         )
     admin_rows = next((s for s in sections if s.title == "Synced admin accounts"), None)
@@ -2335,6 +2339,10 @@ def say_what_is_missing(snap: TenantSnapshot, report: DataReport) -> None:
             f"{title} not collected {when}, so these may be missing something: {', '.join(names)}. {fix}".strip()
         )
     report.notes = notes + report.notes
+    # Every source it reads, not only those a figure can't do without: how many rows are flagged rests on them all.
+    if short := [title for title, at in report.sources if not at]:
+        why = f"{' and '.join(short)} not collected {when}, so figures may be missing something"
+        report.gaps = f"{report.gaps}. {why}" if report.gaps else why
 
 
 def detail_removed(conn, collector: str, run) -> bool:

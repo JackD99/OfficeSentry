@@ -632,6 +632,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     ]
     # What this person can't open has a note of its own (``data_reports.build``).
     if unread := [what for what, key, _, gap in r.looked if gap and out.may_use(key)]:
+        out.gaps = f"{plural(len(unread), 'thing')} {verb(len(unread), 'wasn', 'weren')}'t fully looked at"
         out.notes.append(
             f"Somebody could be missing, because {plural(len(unread), 'thing')} {verb(len(unread), 'wasn', 'weren')}'t "
             f"fully looked at: {', '.join(unread)}. {LOOKED}, below, says why."

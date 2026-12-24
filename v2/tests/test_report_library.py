@@ -279,6 +279,38 @@ def test_headline_figures_count_the_rows_they_open(db, two_tenants):
             assert len(shown) == tiles[label].value, (key, label)
 
 
+def test_a_figure_that_opens_a_different_number_of_rows_says_what_they_are(db, two_tenants):
+    """A figure that adds a column up (messages per domain) can't match its rows, so it says how they're listed. One
+    that says how many rows it opens beside the figure ("4 reports have nothing to show") is clear already."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    tenant = db.execute("SELECT * FROM tenants WHERE id = ?", (alpha,)).fetchone()
+    unsaid, checked = [], 0
+    for key in data_reports.REPORTS:
+        report = data_reports.build(db, tenant, key)
+        titles = {s.title: s for s in report.sections}
+        slugs = dict(zip(titles, views.table_slugs(report), strict=True))
+        for item in report.tiles + report.highlights:
+            rows = item.rows or (data_reports.Rows(item.label) if item.label in titles else None)
+            figure = re.match(r"[+-]?[\d,]+", str(item.value))
+            # Shares, money and sizes aren't counts, and don't read as one.
+            if (
+                not rows
+                or rows.table not in titles
+                or not figure
+                or re.search(r"[%£$€.]|[KMGT]?B\b|bytes|day", str(item.value))
+            ):
+                continue
+            checked += 1
+            view, _anchor = views.rows_view(report, rows)
+            shown = views._matching_rows(titles[rows.table], slugs[rows.table], view, report.generated_at.date())
+            said = {int(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", f"{figure[0]} {item.foot}")}
+            if len(shown) not in said and not rows.by:
+                unsaid.append((key, item.label, item.value, item.foot, len(shown)))
+    assert not unsaid, unsaid
+    assert checked > 100
+
+
 def test_every_report_has_headline_figures(db, two_tenants):
     """All clients compares a report's headline figures, so a report without them only counts table rows."""
     alpha, _ = two_tenants

@@ -80,6 +80,7 @@
 </div>
 {% elif detail %}
 {% set flagged = row.values.get('_flagged') or 0 %}
+{% if row.partly %}<p class="callout warn">{{ icon('alert') }}<span>{{ row.partly }}.</span></p>{% endif %}
 {% if row.first %}
 <div class="inspect-group">
   <h3>Look at first</h3>
@@ -265,7 +266,7 @@
             {% if review %}<span class="sub client-domain">{{ t.tenant_ref|wrappable }}</span>{% endif %}
             {% if state and state[0] != 'ok' %}<span class="pill {{ state[0] }}">{{ state[1] }}</span>
             {% elif row.note %}<span class="sub muted">{{ row.note }}</span>{% endif %}
-            {%- if row.partly and can('reports.security', t.id) %}<span class="sub muted">{{ row.partly }}</span>{% endif %}</td>
+            {%- if row.partly and (not review or can('reports.security', t.id)) %}<span class="sub muted">{{ row.partly }}</span>{% endif %}</td>
           {% if row.note %}
           {# On the Clients page a phone drops the wide columns, so the merged cell is in two parts. #}
           {% if review %}<td class="no-data muted" colspan="{{ 2 if columns|selectattr('key', 'equalto', 'open')|list else 1 }}">No data yet</td>
@@ -330,7 +331,7 @@
         {% if review %}<span class="sub client-domain">{{ t.tenant_ref|wrappable }}</span>{% endif %}
         {% if state and state[0] != 'ok' %}<span class="pill {{ state[0] }}"{% if state[2] %} title="{{ state[2] }}"{% endif %}>{{ state[1] }}</span>
         {% elif row.note %}<span class="sub muted">{{ row.note }}</span>{% endif %}
-            {%- if row.partly and can('reports.security', t.id) %}<span class="sub muted">{{ row.partly }}</span>{% endif %}</td>
+            {%- if row.partly and (not review or can('reports.security', t.id)) %}<span class="sub muted">{{ row.partly }}</span>{% endif %}</td>
       {% if row.note %}
       <td colspan="{{ columns|length + (1 if reviews else 0) }}" class="muted" data-label="Status">{{ 'No data yet' if review else 'Not available' }}</td>
       {% else %}

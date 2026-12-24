@@ -9,6 +9,7 @@ from flask import Blueprint, g, render_template
 
 from .. import grades
 from ..checks import RULES
+from ..findings import may_miss
 from ..reports.monthly_review import rollup_row, setting
 from .access import can, needs, tenant_or_404, visible_tenants
 
@@ -26,6 +27,7 @@ def page(tenant_id: int):
     now = datetime.now(UTC)
     graded = grades.assess(g.db, t, now)
     months = grades.history(g.db, t["id"], graded, now)
+    first = next((m for m in months if m.letter and not m.current), None)
     grades.rows(g.db, [t], graded={t["id"]: graded})  # keeps the stored row (the header's badge) current
     rollup_row(g.db, t, cached=True)  # this client's figures for the comparison, as the lists show them
     others = [o["id"] for o in visible_tenants(g.db, g.user) if o["id"] != t["id"] and o["enabled"]]
@@ -37,6 +39,7 @@ def page(tenant_id: int):
         tenant=t,
         graded=graded,
         months=months,
+        caveat=may_miss(g.db, grades.month_end(first.month)) if first else "",
         trend=grades.trend(months),
         comparison=comparison,
         currency=setting(g.db, "currency", "GBP"),

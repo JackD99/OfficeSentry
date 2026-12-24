@@ -180,21 +180,21 @@ def mail_flow_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> No
         return Tile(label, value, foot, tone, rows)
 
     out.tiles = [
-        counted("Messages", messages, f"Once per recipient, {span}", None, Rows(DOMAINS)),
+        counted("Messages", messages, f"Once per recipient, {span}", None, Rows(DOMAINS, by="domain")),
         counted("Delivered", _share(totals["delivered"], messages) or 0, plural(totals["delivered"], "message"), None),
         counted(
             "Quarantined",
             totals["quarantined"],
             "Held in quarantine",
             "warn" if totals["quarantined"] else "ok",
-            Rows(DOMAINS, some=("Quarantined",)),
+            Rows(DOMAINS, some=("Quarantined",), by="domain"),
         ),
         counted(
             "Failed",
             totals["failed"],
             "Not delivered",
             "warn" if totals["failed"] else "ok",
-            Rows(DOMAINS, some=("Failed",)),
+            Rows(DOMAINS, some=("Failed",), by="domain"),
         ),
         Tile(
             "Phishing recipients",
