@@ -167,7 +167,9 @@ report you haven't picked is never mentioned.
 | Devices that break your rules | *Devices* | Only devices with no check-in for more than 30 days are asked about |
 | Too many Global Administrators | *Admin activity* | Says how many made a change lately, and asks about the rest |
 
-When something is missing, such as a date, the client reads the usual request.
+*Unused apps* and *Admin activity* aren't in the suggested set, so requests about apps and Global Administrators only get
+shorter for clients you've picked those reports for. For everyone else, and when something is missing, such as a date, the
+client reads the usual request.
 
 **Confirm an emergency account** on the client's month-end review, under *not covered by MFA*. It shows accounts that look
 like one, with when each was created and last used. Attackers use names like *breakglass* too, so check with whoever set it
