@@ -10,6 +10,7 @@
 * The audit log add-on switched on for the stress client, with three days of its file and mailbox records
   (``audit_addon()``), so the add-on's pages and report are checked too.
 * Azure switched on for the stress client (``azure()``), so its three reports are checked with long names too.
+* Registries' answers about its domain names (``domain_names()``), one of them as long as a name can be.
 
 Empty states come from the demo's client still being onboarded (no data yet) and from ``empty_site()``: a new
 install with an admin and nothing else.
@@ -278,6 +279,21 @@ def azure(db, tenant: int) -> None:
     from scripts import demo_azure
 
     demo_azure.fill(db, {tenant: demo_azure.busy})
+
+
+def domain_names(db, tenant: int) -> None:
+    """Registries' answers about ``tenant``'s domain names, with a name and a registrar as long as they can be."""
+    from tests import domaindata as dd
+
+    longest = f"{'northern-mutual-managed-services-' * 2}{'x' * 5}.example"
+    registrar = "Northern Mutual Internet Domain Name Registration and Brand Protection Services International Limited"
+    extended = {"ends": 350, "status": ("auto renew period",), "registrar": registrar}
+    rows = {
+        longest: dd.row(longest, servers=("ns1", "ns2", "ns3", "ns4"), **extended),
+        "stress.example": dd.row("stress.example", ends=12),
+        "gone.example": dd.gone("gone.example"),
+    }
+    dd.store_rows(db, tenant, rows)
 
 
 def backups(db, cfg) -> None:
