@@ -8,6 +8,7 @@ is listed as "Not assessed" rather than guessed.
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -162,7 +163,8 @@ def _extra_evidence(key: str, snap: TenantSnapshot, now: datetime | None = None)
     return []
 
 
-def build(conn, tenant, now: datetime | None = None) -> EvidencePack:
+def build(conn, tenant, now: datetime | None = None, held_back: Collection[str] = ()) -> EvidencePack:
+    """``held_back`` checks don't reach the answers: those a client's own people aren't shown."""
     review = build_review(conn, tenant, now)
     snap = TenantSnapshot(conn, tenant)
     by_key = {r.key: r for r in review.results}
@@ -196,7 +198,8 @@ def build(conn, tenant, now: datetime | None = None) -> EvidencePack:
 
     finished = [r["finished_at"] for r in snap.runs.values() if r["finished_at"]]
     answers = evidence_answers.apply_overrides(
-        evidence_answers.suggest(snap, by_key), evidence_answers.overrides(conn, tenant["id"])
+        evidence_answers.suggest(snap, {k: r for k, r in by_key.items() if k not in held_back}),
+        evidence_answers.overrides(conn, tenant["id"]),
     )
     return EvidencePack(
         dict(tenant),

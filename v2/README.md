@@ -547,6 +547,14 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   couldn't, a certification shows Not collected and every other scheme shows
   Partly, with what wasn't checked and why. Something the client doesn't have
   (no SharePoint licence, no teams) doesn't count against it.
+<!-- since 2.14.0 -->
+  Antivirus, supported software and updates come from the data where it's
+  there. Defender off or out of date on a Windows computer, or an application
+  past its support date, is a gap. When all is well on what can be seen, the
+  text says so with the numbers and leaves the rest for you to complete, such
+  as phones, Macs, servers and licences. Updates still waiting are listed, but
+  14 days is never judged: Office Sentry can't see when one was installed.
+<!-- /since -->
   An earlier day is judged with the risks accepted on that day, also when one was renewed or withdrawn since. <!-- since 2.12.0 -->
   For days before the update to 2.12.0 those come from the activity log, so one may be missing, and the page says so. <!-- since 2.12.0 -->
   **IASME Cyber Assurance**, **ISO/IEC 27001 Annex

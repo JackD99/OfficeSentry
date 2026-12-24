@@ -699,7 +699,8 @@ def _attachments(
         elif key == monthly_review.SUMMARY_KEY:
             data = _pdf(app, "reports/monthly_review.html", report=monthly(), appendix=False, **(review_context or {}))
         elif key == "evidence":
-            result = built.setdefault(key, schemes.assess(conn, tenant, "insurance", now))
+            held_back = client_portal.checks_held_back(conn, tenant["id"])
+            result = built.setdefault(key, schemes.assess(conn, tenant, "insurance", now, held_back=held_back))
             data = (
                 _pdf(app, "reports/scheme_pack.html", r=result, V=schemes)
                 if filename.endswith(".pdf")

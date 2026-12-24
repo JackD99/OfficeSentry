@@ -19,6 +19,21 @@ def _antivirus_only(report: dict) -> dict:
     return {k: v for k, v in report.items() if k != "deviceState"}
 
 
+def computers(snap: TenantSnapshot, now: datetime) -> list[tuple[dict, str, list[str]]]:
+    """Each Windows computer in Intune, how its antivirus is (``laptops.STATES``) and what's wrong."""
+    reports = {
+        str(r.get("_id")).lower(): r
+        for r in snap.objects(laptops.COLLECTOR, "antivirus_state") or []
+        if isinstance(r, dict)
+    }
+    read = snap.read_at(laptops.COLLECTOR, now)
+    return [
+        (d, *laptops.protection(d, _antivirus_only(reports.get(str(d["_id"]).lower(), {})), False, read))
+        for d in laptops.managed(snap)
+        if laptops.is_pc(d) and laptops.has_antivirus(d)
+    ]
+
+
 @rule(
     "antivirus_on",
     "Antivirus is on, up to date and scanning on Windows computers",
@@ -41,19 +56,12 @@ def antivirus_on(snap: TenantSnapshot, now: datetime):
         return _unavailable("Whether antivirus is on couldn't be read")
     if old := _too_old(snap, now, "devices", laptops.COLLECTOR):
         return _unavailable(old)
-    pcs = [d for d in laptops.managed(snap) if laptops.is_pc(d) and laptops.has_antivirus(d)]
+    pcs = computers(snap, now)
     if not pcs:
         return _nothing("No Windows computers are enrolled in Intune")
 
-    reports = {
-        str(r.get("_id")).lower(): r
-        for r in snap.objects(laptops.COLLECTOR, "antivirus_state") or []
-        if isinstance(r, dict)
-    }
-    read = snap.read_at(laptops.COLLECTOR, now)
     others, off, silent = [], [], []
-    for d in pcs:
-        state, problems = laptops.protection(d, _antivirus_only(reports.get(str(d["_id"]).lower(), {})), False, read)
+    for d, state, problems in pcs:
         if state == laptops.SILENT:
             silent.append(d["_id"])
         elif state != laptops.PROTECTED:

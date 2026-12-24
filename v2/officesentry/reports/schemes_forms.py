@@ -9,7 +9,18 @@ and from the engineer's saved answer where it can't, with the form's own wording
 from __future__ import annotations
 
 from . import evidence_topics as topics  # the topics the controls name must be registered first
-from .schemes import TRAINING, Control, Scheme, Theme, figures_admins, figures_devices, figures_mfa_users, register
+from .schemes import (
+    ANTI_MALWARE,
+    TRAINING,
+    UPDATES_SCOPE,
+    Control,
+    Scheme,
+    Theme,
+    figures_admins,
+    figures_devices,
+    figures_mfa_users,
+    register,
+)
 
 OUTSIDE = "Not something Microsoft 365 shows; answer from the client's own records."
 M365_ONLY = "Judged for Microsoft 365 sign-ins only. Add VPNs, remote desktop and other systems."
@@ -178,7 +189,8 @@ DEVICES = Theme(
             "Critical security updates are installed within 14 days of release (some forms say 30).",
             topic="patching_14_days",
             support=("device_checkin",),
-            scope="Intune shows when each device last checked in, not when updates were installed.",
+            report="software-weaknesses",
+            scope=UPDATES_SCOPE,
         ),
     ),
 )
@@ -579,16 +591,16 @@ S_DEVICES = Theme(
             "Security updates are applied within an agreed time, 14 days for critical ones.",
             topic="patching_14_days",
             support=("device_checkin",),
-            scope="Intune shows when each device last checked in, not when updates were installed.",
+            report="software-weaknesses",
+            scope=UPDATES_SCOPE,
         ),
         Control(
             "anti_malware",
             "",
             "Anti-malware on every device",
             "Anti-malware software is installed and kept up to date on all devices.",
-            topic="anti_malware",
             support=("device_compliance",),
-            scope=f"The whole answer. {topics.ANTIVIRUS}",
+            **ANTI_MALWARE,
         ),
     ),
 )

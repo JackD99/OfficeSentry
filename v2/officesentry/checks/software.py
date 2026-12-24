@@ -58,14 +58,36 @@ def _names(value) -> list[str]:
     return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
 
 
-def _name(s: dict) -> str:
+def software_name(s: dict) -> str:
     return weaknesses.software_name(as_text(s.get("vendor")), as_text(s.get("name")), as_text(s.get("title")))
 
 
-def _looked_at(snap: TenantSnapshot) -> str:
+def looked_at(snap: TenantSnapshot) -> str:
     """ "on the 12 devices Defender reports on", or without the number when it isn't known."""
     n = sum(positive(d.get("software")) > 0 for d in _objects(snap, "weakness_device"))
     return f"on the {plural(n, 'device')} Defender lists software for" if n else "on the devices Defender protects"
+
+
+def systems(snap: TenantSnapshot) -> set[str]:
+    """The names of the operating systems Defender lists as out of support, or soon to be."""
+    return {software_name(e) for e in _objects(snap, "software_ending") if weaknesses.operating_system(e)}
+
+
+def updates_waiting(snap: TenantSnapshot, systems_too: bool = True) -> tuple[list[dict], int, bool]:
+    """The software with a critical or high-risk weakness that an update closes, worst first, how many devices need one,
+    and whether that's all of it. Counts say how many weaknesses have no update, not which, so software is only here
+    when that can't be all its critical and high-risk ones. Windows and other systems are left out on request."""
+    waiting, whole = [], not _cut(snap, weaknesses.WEAKNESSES)
+    for s in _objects(snap, "weak_software"):
+        serious = positive(s.get("critical")) + positive(s.get("high"))
+        if not serious or weaknesses.component(s) or (weaknesses.operating_system(s) and not systems_too):
+            continue
+        if s.get("excepted") is not True and serious > positive(s.get("unfixed")):
+            waiting.append(s)
+        elif positive(s.get("weaknesses")) > positive(s.get("unfixed")):
+            whole = False  # one of them may have an update, or the client has decided to wait
+    waiting.sort(key=lambda s: (-positive(s.get("critical")), -positive(s.get("high")), software_name(s).lower()))
+    return waiting, len({d for s in waiting for d in _names(s.get("devices"))}), whole
 
 
 def _attacks_can_be_stopped(software: dict, attacks: list[dict]) -> bool:
@@ -113,7 +135,7 @@ def software_attacks(snap: TenantSnapshot, now: datetime):
         findings.append(
             Finding(
                 "medium" if level == weaknesses.ATTACKS[0] else "high",
-                _name(s),
+                software_name(s),
                 f"On {counted(on, 'device')}. {said} {verb(n, 'a weakness', 'weaknesses')} an update closes",
                 f"{ATTACK}|{s.get('_id')}",
             )
@@ -130,11 +152,39 @@ def software_attacks(snap: TenantSnapshot, now: datetime):
         return ("fail", summary, findings, None, [ATTACK] if cut else [])
     if cut:
         return _nothing_in_part("There are more weaknesses than Office Sentry reads at once", [ATTACK], [])
-    return ("pass", f"None with a known attack and an update waiting {_looked_at(snap)}{waiting}", [])
+    return ("pass", f"None with a known attack and an update waiting {looked_at(snap)}{waiting}", [])
 
 
 def _software_read_in_full(snap: TenantSnapshot) -> bool:
     return _part(snap, weaknesses.SOFTWARE) == weaknesses.READ and not _cut(snap, weaknesses.SOFTWARE)
+
+
+def ended(snap: TenantSnapshot, now: datetime) -> list[Finding]:
+    """The software past its support date, a finding for each."""
+    today = snap.read_at(weaknesses.COLLECTOR, now).date()
+    parts = {software_name(s) for s in _objects(snap, "weak_software") if weaknesses.component(s)}
+    found: dict[str, dict] = {}
+    for e in _objects(snap, "software_ending"):
+        status, day = as_text(e.get("status")), devices.parse_day(e.get("date"))
+        if not weaknesses.support_ended(status, day, today):
+            continue
+        one = found.setdefault(software_name(e), {"on": set(), "versions": set(), "all": False})
+        one["on"].update(_names(e.get("devices")))
+        one["versions"].update(_names(e.get("versions")))
+        one["all"] |= "software" in status.lower()  # not only some of its versions
+    findings = []
+    for name, one in found.items():
+        on = f"On {counted(len(one['on']), 'device')}"
+        if one["all"]:
+            severity, detail = "high", f"{on}. No version of it is supported any more"
+        elif name in parts:
+            severity, detail = "low", f"{on}. {COMPONENT}"
+        else:
+            n = len(one["versions"])
+            old = f"{counted(n, 'version')} there {verb(n, 'is', 'are')}" if n else "Versions there are"
+            severity, detail = "medium", f"{on}. {old} no longer supported; newer ones are"
+        findings.append(Finding(severity, name, detail, f"{ENDED}|{name.lower()}"))
+    return findings
 
 
 @rule(
@@ -151,29 +201,7 @@ def _software_read_in_full(snap: TenantSnapshot) -> bool:
 def software_supported(snap: TenantSnapshot, now: datetime):
     if why := _why_not(snap, now, weaknesses.SOFTWARE, "Which software is out of support"):
         return why
-    today = snap.read_at(weaknesses.COLLECTOR, now).date()
-    parts = {_name(s) for s in _objects(snap, "weak_software") if weaknesses.component(s)}
-    ended: dict[str, dict] = {}
-    for e in _objects(snap, "software_ending"):
-        status, day = as_text(e.get("status")), devices.parse_day(e.get("date"))
-        if not weaknesses.support_ended(status, day, today):
-            continue
-        one = ended.setdefault(_name(e), {"on": set(), "versions": set(), "all": False})
-        one["on"].update(_names(e.get("devices")))
-        one["versions"].update(_names(e.get("versions")))
-        one["all"] |= "software" in status.lower()  # not only some of its versions
-    findings = []
-    for name, one in ended.items():
-        on = f"On {counted(len(one['on']), 'device')}"
-        if one["all"]:
-            severity, detail = "high", f"{on}. No version of it is supported any more"
-        elif name in parts:
-            severity, detail = "low", f"{on}. {COMPONENT}"
-        else:
-            n = len(one["versions"])
-            old = f"{counted(n, 'version')} there {verb(n, 'is', 'are')}" if n else "Versions there are"
-            severity, detail = "medium", f"{on}. {old} no longer supported; newer ones are"
-        findings.append(Finding(severity, name, detail, f"{ENDED}|{name.lower()}"))
+    findings = ended(snap, now)
     cut = _cut(snap, weaknesses.SOFTWARE)
     if findings:
         n = len(findings)
@@ -181,4 +209,4 @@ def software_supported(snap: TenantSnapshot, now: datetime):
         return ("fail", summary, findings, None, [ENDED] if cut else [])
     if cut:
         return _nothing_in_part("There is more software than Office Sentry reads at once", [ENDED], [])
-    return ("pass", f"Microsoft lists none as out of support {_looked_at(snap)}", [])
+    return ("pass", f"Microsoft lists none as out of support {looked_at(snap)}", [])

@@ -7,14 +7,27 @@ engineer can go from a verdict to the form.
 
 Cyber Essentials is all or nothing: a control Microsoft 365 can judge with any gap is a Fail here, and
 the questions the assessment fails outright on are marked. What Microsoft 365 can't see (firewalls, patch
-timing, processes) or Office Sentry doesn't judge (anti-malware, application versions) is "Your evidence", with a
-text to complete and save.
+timing, processes) is "Your evidence", with a text to complete and save. So are antivirus and supported software,
+unless Defender or an application past its support is a gap: see ``evidence_devices``.
 """
 
 from __future__ import annotations
 
+from . import evidence_devices
 from . import evidence_topics as topics  # the topics the controls name must be registered first
-from .schemes import Audit, Control, Scheme, Theme, figures_admins, figures_devices, figures_mfa_users, register
+from .schemes import (
+    ANTI_MALWARE,
+    SUPPORTED_SOFTWARE,
+    UPDATES_SCOPE,
+    Audit,
+    Control,
+    Scheme,
+    Theme,
+    figures_admins,
+    figures_devices,
+    figures_mfa_users,
+    register,
+)
 
 FIREWALLS_SCOPE = "Firewalls aren't part of Microsoft 365, so answer from the firewall itself."
 
@@ -89,7 +102,7 @@ SECURE_CONFIGURATION = Theme(
             "Unused software and services removed from devices",
             "Software and services nobody uses are removed or turned off on every device.",
             topic="software_removal",
-            scope=f"Which software is still needed. {topics.APPS}",
+            scope=f"Which software is still needed. {evidence_devices.APPS}",
         ),
         Control(
             "m365_services",
@@ -168,8 +181,7 @@ UPDATES = Theme(
             "Browsers, anti-malware, email and office applications are supported versions (A6.2.1 to A6.2.4), "
             "nothing is unlicensed or unsupported (A6.3, A6.6), and any unsupported software is on a separate "
             "sub-set (A6.7).",
-            topic="software_supported",
-            scope=f"The whole answer. {topics.SUPPORTED_APPS}",
+            **SUPPORTED_SOFTWARE,
         ),
         Control(
             "os_updates_14_days",
@@ -180,8 +192,8 @@ UPDATES = Theme(
             topic="patching_14_days",
             support=("device_checkin",),
             autofail=True,
-            scope="Intune shows which Windows release each computer runs and when it last checked in, not "
-            "when updates were installed.",
+            report="software-weaknesses",
+            scope=UPDATES_SCOPE,
         ),
         Control(
             "app_updates_14_days",
@@ -191,7 +203,8 @@ UPDATES = Theme(
             "updates where possible (A6.5.1, A6.5.2).",
             topic="app_updates",
             autofail=True,
-            scope=f"The whole answer. {topics.APP_UPDATES}",
+            report="software-weaknesses",
+            scope=UPDATES_SCOPE,
         ),
     ),
 )
@@ -361,10 +374,8 @@ MALWARE = Theme(
             "Each device has anti-malware software that updates itself, scans files on access and blocks "
             "malicious websites (A8.2, A8.3), or installs apps only from an approved store or allow list "
             "(A8.4, A8.5).",
-            topic="anti_malware",
             support=("device_compliance",),
-            scope=f"The whole answer. {topics.ANTIVIRUS} Intune compliance supports the answer only if the compliance "
-            "policy requires anti-malware; check the policy.",
+            **ANTI_MALWARE,
         ),
     ),
 )
@@ -422,7 +433,8 @@ CE_PLUS_TESTS = (
         "A sample of computers, servers and cloud servers is scanned while signed in. Any high-risk or critical "
         "update older than 14 days, or an unsupported operating system or application, fails the test.",
         "The Windows release of each managed computer and whether it's still supported, so unsupported "
-        "machines can be replaced before the sample is picked. Patch dates aren't visible.",
+        "machines can be replaced before the sample is picked. Where Microsoft Defender for Endpoint is licensed and "
+        "approved, also software past its support date and updates still waiting. Patch dates aren't visible.",
         ("supported_os", "os_updates_14_days", "app_updates_14_days"),
     ),
     Audit(
@@ -430,7 +442,7 @@ CE_PLUS_TESTS = (
         "On each sampled device the assessor checks that anti-malware is installed, updating and scanning "
         "(or that only approved apps can install), then sends test files by email and downloads them in the "
         "browser: they must be blocked.",
-        "Whether managed devices meet their Intune compliance policy, if that policy requires anti-malware. "
+        "Whether Microsoft Defender Antivirus is on and up to date on Windows computers in Intune. "
         "The email test lands in Exchange Online: Exchange Online Protection or the mail gateway must block it.",
         ("anti_malware",),
     ),

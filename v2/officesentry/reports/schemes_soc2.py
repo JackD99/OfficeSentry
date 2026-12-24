@@ -9,8 +9,9 @@ speaks. Criteria identifiers are the AICPA's; the criteria are paraphrased.
 
 from __future__ import annotations
 
-from . import evidence_topics as topics  # the topics the controls name must be registered first
+from . import evidence_topics  # noqa: F401  (the topics the controls name must be registered first)
 from .schemes import (
+    ANTI_MALWARE,
     TRAINING,
     Audit,
     Control,
@@ -154,11 +155,9 @@ ACCESS = Theme(
             "CC6.8",
             "Malicious software prevented or detected",
             "Unauthorised or malicious software is prevented or detected on managed devices.",
-            topic="anti_malware",
             support=("malware_file_filter", "intune_enrolled", "intune_compliance_coverage"),
-            report="devices",
             figures=figures_devices,
-            scope=f"Whether every device runs malware protection. {topics.ANTIVIRUS}",
+            **ANTI_MALWARE,
         ),
     ),
 )

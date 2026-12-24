@@ -38,6 +38,11 @@ Six more checks work the same way, each with the report it goes with: antivirus 
 software past its support date with *Software weaknesses*, data loss policies in test mode with *Data protection*, and Azure
 backups and open ports with *Azure backup and updates* and *Azure security and access*. **All** includes these reports; on
 the list a new install starts with, they're off until you tick them.
+
+Evidence packs follow the same choice. Without *Laptop protection* or *Software weaknesses*, the client's own copy of a pack,
+and one you email them, leaves the answers on antivirus, supported software and updates for you to write. Your team's copy
+has what the data shows, so it can say *Fail* where theirs says *Your evidence*. A pack you download, or share with an auditor
+link, is your team's copy.
 <!-- /since -->
 **Only those selected** keeps to your list. A new install starts with every evidence scheme and ten detail reports: MFA
 coverage, Admins and roles, Inactive accounts, Guests and sharing, Mail forwarding, Email domains, Devices, Secure Score

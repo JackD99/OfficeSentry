@@ -2,10 +2,11 @@
 
 Some are answered from the stored snapshot (the device and cloud service lists
 Cyber Essentials asks for, how mail is filtered, admin access, sign-in risk).
-The rest are outside what Microsoft 365 can show (firewalls, patch timing,
-plans and processes) or aren't worked out here (anti-malware, software
-versions): each one says so, and which report has part of it, and gives the
-engineer a fill-in text with the [parts] to complete. Nothing here is guessed.
+Antivirus, supported software and updates are answered in part
+(``evidence_devices``). The rest are outside what Microsoft 365 can show
+(firewalls, plans and processes): each one says so, and which report has part
+of it, and gives the engineer a fill-in text with the [parts] to complete.
+Nothing here is guessed.
 
 The texts are worded the way forms expect, third person, about "the
 organisation". Imported at the bottom of ``evidence_answers`` (which the
@@ -23,6 +24,7 @@ from ..checks.identity import _privileged_users
 from ..licences import sku_name, working_units
 from ..snapshot import TenantSnapshot
 from ..text import plural
+from . import evidence_devices
 from .evidence_base import (
     NO,
     NOT_KNOWN,
@@ -37,6 +39,7 @@ from .evidence_base import (
     gap,
     lead,
 )
+from .evidence_devices import IN_PART, WHERE
 
 LIST_LIMIT = 20  # names listed in an answer before "and N more"
 COUNTRIES = {
@@ -436,26 +439,14 @@ DATA = (
 )
 
 M365 = "Microsoft 365 can't show this."
-IN_PART = "Microsoft 365 can't show all of this."
 
-# Where to look for the part Office Sentry does read, for the topics here and the schemes' notes on a control. The
+# Where to look for the part Office Sentry does read, for the topics here and the schemes' notes on a control. These
 # answers aren't worked out from it, and a client may not have the licence or the permission, so each says both.
-_WHERE = "Where the client's licences and permissions allow, the"
-ANTIVIRUS = (
-    f"{_WHERE} Laptop protection report shows whether Microsoft Defender Antivirus is on and up to date on Windows "
-    "computers in Intune. Check phones, Macs, servers and any other antivirus product yourself."
-)
 EDR = (
-    f"{_WHERE} Software weaknesses report lists the devices Microsoft Defender for Endpoint knows about. It doesn't "
+    f"{WHERE} Software weaknesses report lists the devices Microsoft Defender for Endpoint knows about. It doesn't "
     "say who watches the alerts, and Office Sentry doesn't read other EDR products."
 )
-APPS = f"{_WHERE} Installed apps report lists the apps Intune has found on devices, and their versions."
-SUPPORTED_APPS = f"{APPS} The Software weaknesses report says which software is no longer supported."
-APP_UPDATES = (
-    f"{_WHERE} Software weaknesses report lists the updates still to install. Office Sentry can't see when an update "
-    "was installed."
-)
-_POLICIES = f"{_WHERE} Intune policies report lists"
+_POLICIES = f"{WHERE} Intune policies report lists"
 FIREWALL_POLICIES = f"{_POLICIES} the policies for the software firewall, not whether it's on for each computer."
 LOCK_POLICIES = (
     f"{_POLICIES} the policies that ask for a PIN, a password or a screen lock, but not what's inside settings catalog "
@@ -470,9 +461,11 @@ APP_CONTROL_POLICIES = (
     "allow-lists."
 )
 RETENTION_POLICIES = (
-    f"{_WHERE} Data protection report lists the Microsoft 365 retention policies. Office Sentry can't see whether "
+    f"{WHERE} Data protection report lists the Microsoft 365 retention policies. Office Sentry can't see whether "
     "personal data kept anywhere else is deleted."
 )
+
+FROM_DEVICES = {q.key: q for q in evidence_devices.QUESTIONS}
 
 GAPS = (
     gap(
@@ -497,38 +490,10 @@ GAPS = (
         "[EDR product, for example Microsoft Defender for Endpoint] is installed on all [number] computers and "
         "servers. Alerts are monitored by [team or security provider] [24/7 or in business hours].",
     ),
-    gap(
-        "anti_malware",
-        "Are all computers, tablets and phones protected from malware?",
-        f"{IN_PART} {ANTIVIRUS}",
-        "All desktops and laptops run [anti-malware product, for example Microsoft Defender Antivirus], which "
-        "updates automatically, scans files when they're opened and blocks malicious websites. Tablets and phones "
-        "only install apps from the official app stores.",
-    ),
-    gap(
-        "patching_14_days",
-        "Are critical and high-risk security updates installed within 14 days of release?",
-        f"{M365} Intune shows which Windows version each computer runs (see the supported systems answer), not "
-        "when updates were installed.",
-        "Operating system updates install automatically through [Windows Update for Business, Intune update rings or "
-        "the RMM tool]. Critical and high-risk updates, including router and firewall firmware, are installed within "
-        "14 days of release, and this is checked [weekly] by [IT provider].",
-    ),
-    gap(
-        "software_supported",
-        "Is every application supported by its vendor and licensed, with unsupported software removed?",
-        f"{IN_PART} {SUPPORTED_APPS}",
-        "All software in use is supported by its vendor and licensed: [browser and version], [anti-malware "
-        "product and version], [email application and version] and [office applications and version]. Software "
-        "that is no longer supported has been removed[, or runs on a separate sub-set outside the scope].",
-    ),
-    gap(
-        "app_updates",
-        "Are critical and high-risk updates for applications installed within 14 days of release?",
-        f"{IN_PART} {APP_UPDATES}",
-        "Applications update automatically where they can (Microsoft 365 Apps, web browsers and [other software]). "
-        "Updates that can't install automatically are applied within 14 days of release by [process or tool].",
-    ),
+    FROM_DEVICES["anti_malware"],
+    FROM_DEVICES["patching_14_days"],
+    FROM_DEVICES["software_supported"],
+    FROM_DEVICES["app_updates"],
     gap(
         "incident_response",
         "Is there a documented, tested incident response plan?",

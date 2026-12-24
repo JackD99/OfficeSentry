@@ -13,7 +13,7 @@ requirements are paraphrased.
 from __future__ import annotations
 
 from . import evidence_topics  # noqa: F401  (the topics the controls name must be registered first)
-from .schemes import Control, Scheme, Theme, figures_admins, figures_devices, figures_mfa_users, register
+from .schemes import UPDATES_SCOPE, Control, Scheme, Theme, figures_admins, figures_devices, figures_mfa_users, register
 
 OUTSIDE = "All of this. Answer from Intune, Group Policy or the tool that sets it."
 
@@ -37,7 +37,8 @@ PREVENT = Theme(
             "Internet-facing services, browsers, Office, PDF software and email clients are patched promptly, and "
             "unsupported applications are removed.",
             topic="app_updates",
-            scope=OUTSIDE,
+            report="software-weaknesses",
+            scope=UPDATES_SCOPE,
         ),
         Control(
             "office_macros",

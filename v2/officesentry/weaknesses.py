@@ -78,6 +78,16 @@ def fixes(software: dict) -> int:
     return max(positive(software.get("weaknesses")) - positive(software.get("unfixed")), 0)
 
 
+_SYSTEM = re.compile(
+    r"windows_(server(_\w+)?|\d\w*|xp|vista|rt)|mac_?os(_x)?(_\w+)?|(\w+_)?linux(_\w+)?|ubuntu|debian", re.I
+)
+
+
+def operating_system(software: dict) -> bool:
+    """Whether it's Windows, macOS or Linux itself, which Defender lists beside the applications on it."""
+    return bool(_SYSTEM.fullmatch(as_text(software.get("name")).strip().replace(" ", "_")))
+
+
 def component(software: dict) -> bool:
     """Whether it's part of other programs, such as OpenSSL. Microsoft calls these "Attention Required": there is
     nothing to install for the part itself."""

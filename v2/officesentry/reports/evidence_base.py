@@ -47,6 +47,15 @@ class Override:
     suggested: str  # what Office Sentry suggested when it was set
 
 
+@dataclass(frozen=True)
+class Seen:
+    """What the data does show for a question it can't answer in full, for the engineer to finish."""
+
+    said: str  # a sentence for whoever fills the answer in
+    text: str = ""  # the text to paste, with the [parts] left to fill in; blank keeps the question's template
+    worry: bool = False  # it argues against a Yes
+
+
 @dataclass
 class Answer:
     key: str
@@ -57,6 +66,7 @@ class Answer:
     override: Override | None = None
     topic: Question | None = None
     as_of: str | None = None  # when the data behind the suggestion was collected (the oldest run it uses)
+    seen: Seen | None = None  # the part the data does show, when the rest is the engineer's to answer
 
     @property
     def answer(self) -> str:
@@ -80,7 +90,7 @@ class Answer:
         if self.override and self.override.note:
             return self.override.note
         if self.needs_input:
-            return self.topic.template
+            return (self.seen.text if self.seen else "") or self.topic.template
         lead = self.topic.lead.get(self.answer, "") if self.topic else ""
         if self.override and self.override.answer != self.suggested:
             return lead  # the evidence argued for a different answer
@@ -98,7 +108,7 @@ class Question:
 
     key: str
     question: str
-    answer: Callable  # (snap, results by rule key) -> (answer, justification)
+    answer: Callable  # (snap, results by rule key) -> (answer, justification), and Seen when it's only part
     source: Source | None = None
     lead: dict = field(default_factory=dict)  # answer -> the opening sentence of the text to paste, in form wording
     beyond: str = ""  # the part of the question Microsoft 365 can't show, for the engineer to check

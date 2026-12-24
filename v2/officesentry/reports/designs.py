@@ -22,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from .. import grades
+from .. import client_portal, grades
 from ..db import utcnow
 from ..severity import PROBLEMS
 from . import benchmark, data_reports, evidence, monthly_review, quarterly, summary
@@ -163,7 +163,8 @@ class Context:
     @property
     def evidence(self) -> evidence.EvidencePack:
         if self._evidence is None:
-            self._evidence = evidence.build(self.conn, self.tenant, self.now)
+            held_back = client_portal.checks_held_back(self.conn, self.tenant["id"])
+            self._evidence = evidence.build(self.conn, self.tenant, self.now, held_back)
         return self._evidence
 
     @property
