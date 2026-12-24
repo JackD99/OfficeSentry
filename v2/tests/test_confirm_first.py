@@ -103,6 +103,8 @@ NOT_CONFIRMED = {
     "email.delete_alert": STAFF_WORK,
     "email.delete_contact": STOPS_ACCESS,
     "email.delete_schedule": STAFF_WORK,
+    "email.leave_out": STAFF_WORK,
+    "email.remove_left_out": STOPS_ACCESS,
     "email.retry": SENT_TO_KNOWN,
     "email.send_now": SENT_TO_KNOWN,
     "email.toggle_schedule": SENT_TO_KNOWN,

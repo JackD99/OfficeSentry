@@ -33,6 +33,7 @@ from officesentry import (
     connectwise,
     halopsa,
     logs,
+    new_rows,
     outside_services,
     secret_tokens,
     share_links,
@@ -148,6 +149,7 @@ def planted(app, db, vault, cfg, world):  # noqa: F811
         },
     )
     secrets |= {"webhook key": WEBHOOK_KEY, "signing secret": SIGNING_SECRET}
+    secrets |= {"key for the codes of rows": new_rows.row_key(db, vault).decode()}
 
     # Autotask, connected and turned on, so its page shows everything it does.
     autotask.save_settings(

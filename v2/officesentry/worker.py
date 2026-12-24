@@ -653,6 +653,7 @@ JOB_MODULES = (
     "officesentry.halopsa",
     "officesentry.documentation.work",
     "officesentry.delivery",
+    "officesentry.left_out",
     "officesentry.cert_lifecycle",
     "officesentry.packing",
     "officesentry.state_history",

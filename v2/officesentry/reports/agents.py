@@ -123,6 +123,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         intro="Every permission an agent holds: on its own (application), or for the people who consented "
         "(delegated). Those that reach mail, files or the whole directory are flagged.",
         empty="No agent holds a permission.",
+        about=("Agent", "API", "Permission", "How"),
     )
     rows, reach = [], []
     for aid, a in agents.items():

@@ -397,6 +397,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         empty="Nobody from another organisation can reach anything in the data collected.",
         compare=False,
         filter_columns=("Through", "Status"),
+        about=("Organisation",),
     )
     single = Section(
         PERSONAL,
@@ -406,6 +407,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         empty="Nobody uses a personal address in the data collected.",
         compare=False,
         filter_columns=("Through", "Status"),
+        about=("Address",),
     )
     for table, found in ((organisations, companies), (single, {p.address: [p] for p in private})):
         rows = [(name, people, r.status(people)) for name, people in found.items()]
@@ -423,6 +425,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         compare=False,
         group="Organisation",
         filter_columns=("Through",),
+        about=("Who", "Through", "What"),
     )
     for p in [*(p for name in sorted(companies) for p in companies[name]), *private]:
         home = "Personal address" if p.personal else p.domain

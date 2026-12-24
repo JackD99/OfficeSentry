@@ -81,6 +81,7 @@ def mail_protection(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
         ["Item", "Kind", "What to check"],
         intro="Rules and settings that let unwanted mail in or company mail out, worst first.",
         empty="Nothing needs attention in the rules, connectors and policies read.",
+        about=("Item", "Kind", "What to check"),
     )
 
     rules = Section(
@@ -164,6 +165,7 @@ def mail_protection(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
         "Strict) overrides the policies below for the people it covers.",
         empty="No protection policies were read.",
         filter_columns=("Kind",),
+        about=("Policy", "Kind"),
     )
     kinds = list(mp.KIND_TITLES)
     unread = [

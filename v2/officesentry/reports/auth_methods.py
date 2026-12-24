@@ -172,6 +172,7 @@ def _people(users: list[dict], reg: Registration, role_names: dict[str, list[str
         ["Strength", "People", "Admins", "Share of members", "What it means"],
         intro="Each enabled member counted once, by the strongest method they have.",
         empty="No enabled members.",
+        about=(),
     )
     spread.chart = Chart("Strength", ("People",), ranked=False)
     for tier in (*TIERS, NO_SECOND_FACTOR, UNKNOWN):
@@ -195,6 +196,7 @@ def _people(users: list[dict], reg: Registration, role_names: dict[str, list[str
         ["Method", "Strength", "People", "Admins"],
         intro="How many enabled members have each method. People usually have more than one.",
         empty="Nobody has registered a sign-in method yet, or registration hasn't been read.",
+        about=(),
     )
     registered.chart = Chart("Method", ("People",))
     order = {t: i for i, t in enumerate((*TIERS, RESET_ONLY))}
@@ -220,6 +222,7 @@ def _policy(snap: TenantSnapshot, report: DataReport) -> Section | None:
     section = Section(
         "Sign-in methods policy",
         ["Setting", "Current", "Recommended", "Why"],
+        about=(),
         intro="Which methods people may register and use, from the tenant's authentication methods "
         "policy, against what's recommended for a small business.",
         empty="Microsoft returned no method settings.",

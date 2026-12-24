@@ -64,6 +64,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         "says what isn't looked at.",
         filter_columns=("Kind", "Could reach", "Route"),
         compare=False,
+        about=("Account", "Could reach"),
     )
     order = sorted(f.accounts.items(), key=lambda a: (RANK[a[1].severity], not a[1].full, str(a[1].label).lower()))
     for uid, a in order:
@@ -111,6 +112,7 @@ def _apps_table(f: Finder, gaps: list[Look]) -> Section:
         else "No app was found that could hand out admin rights.",
         filter_columns=("Could reach", "Made by"),
         compare=False,
+        about=("App", "Could reach"),
     )
     rows = []
     for aid, app in f.apps.items():

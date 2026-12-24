@@ -116,6 +116,7 @@ def _budget(counts: Counter, order: list[str], price: float | None, currency: st
         intro=f"At {Money(price, currency)} a laptop." if price else "",
         empty="Intune manages no company laptops here.",
         review=False,
+        about=(),
     )
     for when in order:
         n = counts[when]

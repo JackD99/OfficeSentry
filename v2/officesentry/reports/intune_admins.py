@@ -87,6 +87,7 @@ def intune_admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         "show on Admins and roles.",
         empty="Nobody can manage devices.",
         needs=("admin_roles",),
+        about=("Account", "Role", "Through", "Over"),
     )
     entries = [(m, role, "Intune", through, over) for (_, role, through), (m, over) in people.items()]
     for r in snap.objects("admin_roles", "role_assignment") or []:

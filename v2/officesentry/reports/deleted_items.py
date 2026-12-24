@@ -153,6 +153,7 @@ def _users(rows: list[dict], names: dict, now: datetime) -> Section:
         f"{EXPIRING_DAYS} days or less left are flagged.",
         empty="No deleted users: the recycle bin is empty.",
         optional_across=("Department",),
+        about=("Name", "Sign-in name"),
     )
     out = []
     for u in rows:
@@ -184,6 +185,7 @@ def _groups(rows: list[dict], now: datetime) -> Section:
         f"{EXPIRING_DAYS} days or less left are flagged. Only Microsoft 365 groups go to the "
         "recycle bin: deleted security groups and distribution lists are gone straight away.",
         empty="No deleted teams or groups.",
+        about=("Name", "Kind"),
     )
     out = []
     for g in rows:

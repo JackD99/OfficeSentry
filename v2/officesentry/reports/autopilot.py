@@ -140,6 +140,7 @@ def _who(snap: TenantSnapshot) -> tuple[Section, Tile]:
         "to; a person in several policies' groups gets the one with the highest priority. Platforms where the "
         "default lets personal devices in are flagged.",
         empty="Microsoft gave no enrolment restrictions.",
+        about=("Policy", "Applies to", "Platform"),
     )
     for p in enrolment.policies(snap):
         default = bool(p.get("default"))
@@ -221,6 +222,7 @@ def _apple(snap: TenantSnapshot, now: datetime, out: DataReport) -> Section | No
         empty="None in what could be read."
         if failed
         else "Intune isn't linked to Apple, so it manages no iPhones, iPads or Macs.",
+        about=("What", "Name"),
     )
     for link in enrolment.apple_links(snap):
         end = devices.parse_ts(link.get("expires"))

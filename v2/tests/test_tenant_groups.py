@@ -66,14 +66,14 @@ def test_admin_creates_fills_renames_and_deletes_a_group(client, db, two_tenants
     assert "North" in page and "Region" in page and "Leeds" in page
     assert db.execute("SELECT COUNT(*) FROM audit_log WHERE action LIKE 'tenant_group_%'").fetchone()[0] == 2
 
-    # A digest on the group covers every tenant once the group is gone; the tenants stay.
+    # A digest on the group is paused once the group is gone, not widened to every tenant; the tenants stay.
     db.execute(
         "INSERT INTO email_schedules (kind, reports, frequency, hour, group_id, created_at)"
         " VALUES ('digest', '[]', 'weekly', 8, ?, '2026-01-01T00:00:00Z')",
         (group["id"],),
     )
     resp = client.post(f"/admin/groups/{group['id']}/delete", follow_redirects=True)
-    assert "1 digest now covers every client" in _text(resp)
+    assert "1 email that covered it is paused" in _text(resp)
     assert db.execute("SELECT group_id FROM email_schedules").fetchone()[0] is None
     assert db.execute("SELECT COUNT(*) FROM tenants").fetchone()[0] == 2
     assert db.execute("SELECT COUNT(*) FROM tenant_group_members").fetchone()[0] == 0

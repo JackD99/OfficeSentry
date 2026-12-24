@@ -406,6 +406,7 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     how = Section(
         "How MFA is required",
         ["Setting", "Value"],
+        about=(),
         intro="Setting up MFA and being required to use it are separate. Both are needed.",
     )
     for row, flag in enf.describe_rows():

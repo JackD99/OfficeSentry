@@ -17,6 +17,7 @@ still shows in lists, marked *Paused*, and their own people can still sign in to
 
 **Resume** picks up at the next nightly collection. An emailed report that came due in the meantime isn't sent late; the
 next one goes as usual. You can still approve and send a month from **Reviews**.
+An email that goes only when there's something new keeps what was on its list, so afterwards it tells you what was added meanwhile. <!-- since 2.14.0 -->
 
 **Archive** also pauses the client, and hides them from your lists, reports and digests and from their own people. Find
 them again under *Settings → Client settings → Archived*. **Restore** brings them back still paused, so press **Resume**

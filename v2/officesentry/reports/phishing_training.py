@@ -55,6 +55,7 @@ def _simulations(ran: list[dict]) -> Section:
             ranked=False,
             other=False,
         ),
+        about=("Simulation", "Sent"),
     )
     for s in ran:
         read = isinstance(s.get("people"), int)
@@ -81,6 +82,7 @@ def _keep_falling(people: list[phishing.Person]) -> Section:
         intro="Caught by two or more simulations. Talk to them, and check their account has phishing-resistant MFA. "
         "Times caught is Microsoft's count over every simulation it has run here.",
         empty="Nobody has fallen for more than one.",
+        about=("Email",),
     )
     for p in sorted(people, key=lambda p: (-max(p.repeat, p.fell), p.label.lower())):
         table.add(
@@ -96,6 +98,7 @@ def _to_do(people: list[phishing.Person]) -> Section:
         ["Person", "Email", "Training", "Status", "Assigned"],
         intro="Training people were given after a simulation and haven't finished, oldest first.",
         empty="No training is waiting to be done.",
+        about=("Email", "Training"),
     )
     rows = [(p, t) for p in people for t in p.to_do]
     for p, t in sorted(rows, key=lambda r: (iso_day(r[1].get("assigned")) or "9999", r[0].label.lower())):
@@ -119,6 +122,7 @@ def _everyone(people: list[phishing.Person]) -> Section:
         ["Person", "Email", "Simulations", "Clicked", "Fell for", "Reported", "Training", "Account"],
         intro="Everyone sent a simulation in the last 12 months, the ones who fell for most first.",
         empty="Nobody was sent one.",
+        about=("Email",),
     )
     tested = [p for p in people if p.sent]
     for p in sorted(tested, key=lambda p: (-p.fell, -p.clicked, p.label.lower())):

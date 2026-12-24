@@ -138,6 +138,7 @@ def test_every_table_with_a_secret_or_an_account_was_thought_of(db):
         "api_token_tenants": "which clients a token may read, and none works",
         "backup_destinations": "where backups go: nobody gets in with it, and the guide says to look at it",
         "state_versions": "what a report said, to compare",
+        "view_check_rows": "what was on an emailed list, to tell what's new",
     }
     marks = ("token", "hash", "secret", "password", "session", "nonce", "code")
     found = {

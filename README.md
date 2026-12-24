@@ -314,6 +314,7 @@ written to the client's tenant.
   turned off, a sign-in method removed from an admin. With the audit log add-on you also hear about forwarding rules, mass
   deletions and admins opening other people's mailboxes.
 - **A morning email** for your team every weekday with what happened across your clients, worst first.
+- **Only when there's something new:** email a filtered list, such as guests or files shared outside, only when something is added to it. <!-- since 2.14.0 -->
 - **Tickets in Autotask PSA** for the alerts you choose, one per problem, with a note added when it clears
   ([Connecting Autotask](v2/docs/autotask.md)).
 <!-- since 2.13.0 -->

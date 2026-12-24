@@ -1,0 +1,21 @@
+{% extends "emails/_layout.html" %}
+{% from "emails/_parts.html" import button with context %}
+{#- For the team only: lists nobody has been able to check for days (new_lists.tell_team). rows: (list, client, why). -#}
+{% block preheader %}Nothing new could be told for {{ (rows|length + more)|plural('list') }}.{% endblock %}
+{% block kicker %}Not checked{% endblock %}
+{% block body %}
+<h1 style="margin:0 0 4px;font-size:20px;line-height:1.3;color:#1c1e20;">{{ 'A list' if rows|length == 1 else 'Some lists' }} couldn't be checked</h1>
+<div style="color:#34383b;margin-bottom:12px;">You asked to hear only when there's something new. No email has come about {{ 'this one' if rows|length == 1 else 'these' }} because {{ 'it' if rows|length == 1 else 'they' }} couldn't be checked, not because nothing changed. Nothing is lost: the next check that works has everything new since the last good one.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+  {% for name, client, why in rows %}
+  <tr><td style="padding:9px 0;border-top:1px solid #e0e1df;">
+    <div style="font-size:12px;color:#5a5f64;">{{ client }}</div>
+    <div style="font-weight:600;color:#1c1e20;">{{ name }}</div>
+    <div style="font-size:13px;color:#5a5f64;">{{ why }}</div>
+  </td></tr>
+  {% endfor %}
+</table>
+{% if more %}<div style="font-size:13px;color:#5a5f64;margin-top:6px;">And {{ '{:,}'.format(more) }} more, on Emailed reports.</div>{% endif %}
+<div style="margin-top:18px;">{{ button(link('email.overview'), 'Open Emailed reports') }}</div>
+{% endblock %}
+{% block footer %}Sent to {{ msp_name }}'s team only, once, until a check has worked again.{% endblock %}

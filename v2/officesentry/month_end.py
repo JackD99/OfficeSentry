@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
-from . import client_portal, delivery, issued, mailer, projects, store, tasks
+from . import client_portal, delivery, issued, mail_access, mailer, projects, store, tasks
 from .checks import RULES
 from .db import audit, transaction, utcnow
 from .findings import IS_NEWS
@@ -300,6 +300,7 @@ class Coverage:
 def coverage(conn, tenants) -> Coverage:
     """Which active clients get a monthly report, and what's missing for the rest."""
     rows, paused = [], 0
+    accounts = mail_access.Accounts(conn)
     for t in tenants:
         if not t["enabled"] or t["archived_at"]:
             paused += 1
@@ -307,11 +308,11 @@ def coverage(conn, tenants) -> Coverage:
         plan, _ = plan_for(conn, t["id"])
         schedules = conn.execute(
             "SELECT * FROM email_schedules WHERE tenant_id = ? AND kind = 'report'"
-            " AND enabled = 1 AND frequency = 'monthly'",
+            " AND enabled = 1 AND frequency = 'monthly' AND only_new = 0",
             (t["id"],),
         ).fetchall()
         contacts = len(delivery.tenant_contacts(conn, t["id"]))
-        people = {c["id"] for s in schedules for c in delivery.recipients(conn, "schedule", s["id"])}
+        people = {c["id"] for s in schedules for c in delivery.who_gets(conn, s, accounts)[0]}
         portal = plan is not None and plan["delivery"] == "portal"
         row = CoverageRow(dict(t), plan["name"] if plan else None, len(schedules) or int(portal), contacts, len(people))
         if not row.monthly:
@@ -640,7 +641,7 @@ def going(conn, tenant, default_tz: str, now: datetime | None = None) -> Going |
     if plan["delivery"] == "portal":
         to, nobody = "Client portal only", False
     else:
-        contacts = delivery.recipients(conn, "schedule", schedule["id"]) if schedule else []
+        contacts = delivery.who_gets(conn, schedule)[0] if schedule else []
         names = [delivery.contact_label(c) for c in contacts if c["tenant_id"] is not None]
         nobody = not names
         to = "Nobody yet" if nobody else names[0]
@@ -1121,7 +1122,7 @@ def deliver(
         if link["schedule_id"]
         else None
     )
-    contacts = delivery.recipients(conn, "schedule", schedule["id"]) if schedule else []
+    contacts, left = delivery.who_gets(conn, schedule) if schedule else ([], [])
 
     def sent(conn) -> None:
         update_review(conn, tenant["id"], period, user, state="sent", sent_at=now.strftime(ISO), error=None)
@@ -1132,7 +1133,11 @@ def deliver(
     if plan["delivery"] == "email" and not contacts:
         # The files are in the report history, but nobody was emailed: that isn't Sent. The month stays
         # Approved with the reason, so Send again emails these same files once the client has a contact.
-        error = f"Nobody to email: {tenant['name']} has no contacts on its report plan. Add one, then send it again."
+        error = (
+            mail_access.nobody_left(left)
+            if left
+            else f"Nobody to email: {tenant['name']} has no contacts on its report plan. Add one, then send it again."
+        )
         with store.atomic(conn):
             if schedule is not None:
                 # The month is done, so an automatic plan's timer doesn't email a live copy of it later.
@@ -1380,7 +1385,12 @@ def _timer_sending(conn, cfg, tenant_id: int) -> bool:
 
 def emailed(plan, conn, tenant_id: int) -> bool:
     """Whether approving emails anyone (else it only publishes to the report history)."""
+    if plan["delivery"] != "email":
+        return False
     _, link = plan_for(conn, tenant_id)
-    return plan["delivery"] == "email" and bool(
-        link and link["schedule_id"] and delivery.recipients(conn, "schedule", link["schedule_id"])
+    schedule = (
+        conn.execute("SELECT * FROM email_schedules WHERE id = ?", (link["schedule_id"],)).fetchone()
+        if link and link["schedule_id"]
+        else None
     )
+    return schedule is not None and bool(delivery.who_gets(conn, schedule)[0])

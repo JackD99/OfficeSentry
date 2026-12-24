@@ -28,8 +28,10 @@ from .. import (
     defender_app,
     delivery,
     entra,
+    mail_access,
     permission_batch,
     permissions,
+    portal_alerts,
     roles,
     signin_checks,
     sso,
@@ -46,6 +48,7 @@ from . import sessions
 from .access import can_open, current, needs, out_of_reach, unseen_client_accounts, visible_tenants
 from .auth import password_problem
 from .confirm import confirm_first
+from .warn import warn_first
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -238,35 +241,61 @@ def _end_tokens(user, why: str) -> int:
 
 
 def _still_emailed(user) -> list[dict]:
-    """The contacts with this account's address, on the clients the signed-in person sees: who it's a contact of, and
-    the page to remove it on."""
+    """The contacts with this account's address, on the clients the signed-in person sees: who it's a contact of, the
+    page to remove it on, and whether it's only the account's alert address, which nothing is checked for
+    (``mail_access``)."""
     names = {t["id"]: t["name"] for t in _manageable_tenants()}
+    own = {(user["username"] or "").casefold(), (user["entra_upn"] or "").casefold()}
     out = []
     for c in delivery.contacts_of(g.db, user):
+        found = {"id": c["id"], "tenant_id": c["tenant_id"], "email": c["email"], "page": ""}
+        found["alerts_only"] = c["email"].casefold() not in own
         if c["tenant_id"] is None:
             page = url_for("email.overview", _anchor="team") if can_open("email.overview") else ""
-            out.append({"email": c["email"], "whose": "your team", "page": page})
+            out.append({**found, "whose": "your team", "page": page})
         elif c["tenant_id"] in names:
             to = {"tenant_id": c["tenant_id"]}
             page = url_for("email.tenant_emails", **to) if can_open("email.tenant_emails", **to) else ""
-            out.append({"email": c["email"], "whose": names[c["tenant_id"]], "page": page})
+            out.append({**found, "whose": names[c["tenant_id"]], "page": page})
     return out
 
 
+def _take_off_emails(user) -> None:
+    """Remove the contacts with this account's address, as ticked while it's disabled or deleted: its own address, and
+    apart from that the one its alerts go to, which others may read."""
+    ticked = request.form.getlist("remove_contacts")
+    chosen = [c for c in _still_emailed(user) if ("alerts" if c["alerts_only"] else "own") in ticked]
+    if not chosen:
+        return
+    told = {a.casefold() for a in portal_alerts.recipients(g.db)}
+    leaving = [c["email"] for c in chosen if c["tenant_id"] is None and c["email"].casefold() in told]
+    if leaving:
+        warn_first(f"removed the team contact {leaving[0]}, who gets these alerts", leaving=leaving)
+    for c in chosen:
+        g.db.execute("DELETE FROM contacts WHERE id = ?", (c["id"],))
+        audit(g.db, g.user["username"], "contact_removed", c["tenant_id"], c["email"])
+    addresses = " and ".join(dict.fromkeys(c["email"] for c in chosen))
+    flash(f"Took {addresses} off the emails of {_and(list(dict.fromkeys(c['whose'] for c in chosen)))}.", "success")
+
+
+def _and(parts: list):
+    """ "your team, Alpha Ltd and Bravo Inc", links included."""
+    return Markup(" and ").join([*([Markup(", ").join(parts[:-1])] if parts[1:] else []), parts[-1]])
+
+
 def _warn_still_emailed(user) -> None:
-    """After an account loses something: its address goes on getting emails until the contact is removed."""
-    if found := _still_emailed(user):
-        links = [
-            Markup('<a href="{}">{}</a>').format(f["page"], f["whose"]) if f["page"] else f["whose"] for f in found
-        ]
-        links = Markup(" and ").join([*([Markup(", ").join(links[:-1])] if links[1:] else []), links[-1]])
-        emails = " and ".join(dict.fromkeys(f["email"] for f in found))
-        flash(
-            Markup(
-                "{} is still a contact of {}, so emails go on being sent there. Remove the contact to stop them."
-            ).format(emails, links),
-            "warning",
-        )
+    """After an account loses something: where its address is still a contact, and what goes there now."""
+    every = _still_emailed(user)
+    for alerts_only, then in (
+        (False, "Emails the account can't open no longer go there. Remove the contact if it shouldn't get any."),
+        (True, "It's only where their alerts went, so emails go on being sent there. Remove the contact to stop them."),
+    ):
+        if found := [f for f in every if f["alerts_only"] == alerts_only]:
+            links = [
+                Markup('<a href="{}">{}</a>').format(f["page"], f["whose"]) if f["page"] else f["whose"] for f in found
+            ]
+            emails = " and ".join(dict.fromkeys(f["email"] for f in found))
+            flash(Markup("{} is still a contact of {}. {}").format(emails, _and(links), then), "warning")
 
 
 def _tokens_ended(count: int) -> str:
@@ -353,6 +382,8 @@ def edit_user(user_id: int):
                 f" disabled={disabled} tenants={sorted(grants)}"
                 + (f" groups={sorted(group_grants)}" if group_grants else ""),
             )
+            if user["disabled"] and not disabled:
+                mail_access.account_back(g.db, user)
             # Gone for good, so they don't work again if the account is enabled or made staff again later.
             ended = _end_tokens(user, "account disabled") if disabled else 0
             if role.kind == permissions.CLIENT:
@@ -372,6 +403,8 @@ def edit_user(user_id: int):
         flash("Saved." + _tokens_ended(ended), "success")
         lost_client = before - grants or groups_before - group_grants or (user["all_tenants"] and not all_tenants)
         if role_changed or lost_client or (disabled and not user["disabled"]):
+            if disabled:
+                _take_off_emails(user)
             _warn_still_emailed(user)
         return redirect(url_for("admin.edit_user", user_id=user_id))
     granted = {r["tenant_id"] for r in g.db.execute("SELECT tenant_id FROM user_tenants WHERE user_id = ?", (user_id,))}
@@ -533,9 +566,12 @@ def delete_user(user_id: int):
     if user["role"] == "admin" and not user["disabled"] and _last_admin(user_id):
         flash("This is the only Administrator. Make someone else an Administrator first.", "error")
         return redirect(url_for("admin.edit_user", user_id=user_id))
-    g.db.execute("DELETE FROM users WHERE id = ?", (user_id,))
-    audit(g.db, g.user["username"], "user_deleted", detail=user["username"])
+    with transaction(g.db):
+        g.db.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        mail_access.account_gone(g.db, user)
+        audit(g.db, g.user["username"], "user_deleted", detail=user["username"])
     flash(f"Deleted {user['username']}.", "success")
+    _take_off_emails(user)
     _warn_still_emailed(user)
     return redirect(url_for("admin.users"))
 

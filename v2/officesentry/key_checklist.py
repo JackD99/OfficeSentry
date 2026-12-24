@@ -25,6 +25,7 @@ from . import (
     autotask,
     cloud_backups,
     mailer,
+    new_rows,
     outside_services,
     own_app,
     reset_access,
@@ -55,6 +56,9 @@ GROUPS = {
 
 # Encrypted for a few minutes and useless after, so there's nothing to replace.
 SHORT_LIVED = ("column setup_sign_ins.device_code_enc",)
+# Lets nobody in and reads nothing: with the database as well, it only says whether a row somebody already knows of was
+# on a list (``new_rows``). A new one would start every one of those lists again.
+OPENS_NOTHING = tuple(f"setting {k}" for k in new_rows.ENCRYPTED_KEYS)
 
 
 @dataclass(frozen=True)

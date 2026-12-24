@@ -203,6 +203,7 @@ def file_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
         "anything but still show on the file; remove them so the list stays honest.",
         empty=f"No sharing expires in the next {EXPIRING_DAYS} days.",
         filter_columns=("Status",),
+        about=("File or folder", "Location", "Who", "Can"),
     )
     for i, g, days, people in sorted(expiring, key=lambda e: (e[2], e[0].get("path") or "")):
         gone = _expired(g, now)
@@ -225,6 +226,7 @@ def file_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
         intro="Every file and folder with permissions of its own, one row each.",
         empty="No file or folder has permissions of its own.",
         group="Location",
+        about=("File or folder", "Location"),
     )
     for i in sorted(items, key=lambda i: (_location(i), i.get("path") or "")):
         each.add([_item_cell(i), _location(i), _shared_with(i), i.get("sharedBy") or "", _date(shared_on(i))])
@@ -239,6 +241,7 @@ def file_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
         group="Location",
         filter_columns=("How", "Can", "Outside"),
         ask="Who",
+        about=("File or folder", "Location", "Who", "How"),
     )
     who.chart = Chart("How", title="Ways in")
     rows = 0

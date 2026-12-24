@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, csrf, tenant_header with context %}
-{% from "_email.html" import people, schedule_item, deliveries_table, contact_checks, next_tile with context %}
+{% from "_email.html" import people, not_to, schedule_item, deliveries_table, contact_checks, next_tile with context %}
 {% block title %}Emails · {{ tenant.name }}{% endblock %}
 {% block content %}
 {{ tenant_header(tenant, 'schedules') }}
@@ -67,6 +67,7 @@
     {% set previews = can_open('email.preview_alert', alert_id=alert.id, tenant=tenant.id) %}
     {% set turns_off = can_open('email.delete_alert', alert_id=alert.id, tenant=tenant.id) %}
     <p class="small">Emails {{ people(alert.recipients) }} when a scan finds something new that's <strong>{{ 'critical' if alert.min_severity == 'critical' else 'critical or high' }}</strong>.</p>
+    {{ not_to(alert.left_out) }}
     {% if previews or turns_off %}
     <div class="form-actions">
       {% if previews %}<a class="btn sm" href="{{ url_for('email.preview_alert', alert_id=alert.id) }}">{{ icon('eye') }} Preview</a>{% endif %}

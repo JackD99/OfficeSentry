@@ -41,6 +41,7 @@ class TenantSnapshot:
         # What a report worked out from the tenant's earlier runs, by its own keys. What changed shares one
         # between the snapshots it compares, so they don't each read the same history.
         self.memo: dict = {}
+        self.asked: set[str] = set()  # the collectors something asked about, read or not (``new_rows``)
 
     @cached_property
     def runs(self) -> dict:
@@ -87,6 +88,7 @@ class TenantSnapshot:
         return own_app_ids(self.conn)
 
     def has(self, collector: str) -> bool:
+        self.asked.add(collector)
         return collector in self.runs
 
     def read_at(self, collector: str, now: datetime) -> datetime:
@@ -94,11 +96,13 @@ class TenantSnapshot:
 
         Use it, not the time now, to judge how long ago something last happened: a last sign-in, sync or
         check-in may well have happened again since. Dates ahead, such as an expiry, are judged by now."""
+        self.asked.add(collector)
         run = self.runs.get(collector)
         finished = parse_ts(run["finished_at"]) if run is not None else None
         return min(finished, now) if finished else now
 
     def objects(self, collector: str, kind: str) -> list[dict] | None:
+        self.asked.add(collector)
         run = self.runs.get(collector)
         if run is None:
             return None
