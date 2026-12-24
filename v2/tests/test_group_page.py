@@ -258,6 +258,39 @@ def test_history_spots_renames_owners_guests_and_nesting(db, two_tenants):
     assert not [a for a in creators.attention if "Nobody is a member" in a.text]
 
 
+def test_history_does_not_call_members_from_outside_new_on_the_day_of_the_update(db, two_tenants):
+    """Before 2.13 only guests were kept with a group, so the first reading after it holds people who were there."""
+    alpha, _ = two_tenants
+    pat = {**grp._guest("gx1", "pat@supplier.com"), "userType": "Member"}
+    account = {
+        **USERS[0],
+        "id": "gx1",
+        "displayName": "Pat",
+        "mail": "pat@supplier.com",
+        "externalUserState": "Accepted",
+    }
+    account["userPrincipalName"] = "pat_supplier.com#EXT#@x.onmicrosoft.com"
+    with patch.object(grp, "MEMBERS", {**grp.MEMBERS, "g1": [grp._member("u1")]}):
+        _seed(db, alpha, users=[*USERS, account])
+    with patch.object(grp, "MEMBERS", {**grp.MEMBERS, "g1": [grp._member("u1"), pat]}):
+        _seed(db, alpha, users=[*USERS, account])
+    tenant, real = _tenant(db, alpha), store.object_copies
+
+    def guests() -> list:
+        return [(e.text, e.tone) for e in group_page.build(db, tenant, "g1", NOW).history if e.area == "Guests"]
+
+    assert guests() == [("pat@supplier.com added, from outside", None)]
+
+    def earlier(*args):
+        copies = real(*args)
+        for _, row in copies[:1]:
+            row.pop("outsideMemberCount", None)
+        return copies
+
+    with patch.object(store, "object_copies", earlier):
+        assert guests() == []
+
+
 def test_groups_page_lists_every_group(db, two_tenants):
     alpha, bravo = two_tenants
     _seed(db, alpha)

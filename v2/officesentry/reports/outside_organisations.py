@@ -35,6 +35,7 @@ from .site_access import _group_guests
 
 ORGANISATIONS = "Outside organisations"
 PERSONAL = "Personal addresses"
+UNKNOWN = "Organisation not known"
 ITEMS = "What each person has"
 
 NOT_COLLECTED = "Nothing about guests, files or mail has been collected yet. Refresh Users on the client page."
@@ -81,10 +82,18 @@ class Outsider:
     # Whether mail still gets there: Exchange may block what a mailbox or rule is set to send on.
     sent: bool = False
     powerful: bool = False
+    # False when every address here is the client's own, so only the account says they're from outside.
+    placed: bool = True
 
     @property
     def domain(self) -> str:
+        if not self.placed:
+            return UNKNOWN
         return self.address.rsplit("@", 1)[1]
+
+    @property
+    def personal(self) -> bool:
+        return self.placed and is_personal_address(self.address)
 
     @property
     def ways(self) -> list[str]:
@@ -104,6 +113,11 @@ def address_of(value) -> str:
     return text if name and domain else ""
 
 
+def address_domain(value) -> str:
+    """What's after the last @, in lower case, or ""."""
+    return value.rpartition("@")[2].strip().lower() if isinstance(value, str) and "@" in value else ""
+
+
 class _Reader:
     """Everybody outside, by address, from the client's stored data and only what the person reading may see."""
 
@@ -112,6 +126,9 @@ class _Reader:
         self.stored = Stored(snap)
         self.domains = self.stored.domains
         self.people: dict[str, Outsider] = {}
+        # Accounts from outside with no address outside: an admin can invite somebody who has an account already, and
+        # they keep the address they had here. By that address, or by id when there's none.
+        self.unplaced: dict[str, Outsider] = {}
         self.missing: list[str] = []
         self.partly: Counter = Counter()  # what was read, but not to the end: how many channels, lists, groups or sites
         self.unnamed: set[str] = set()  # outsiders Microsoft only gives a name for
@@ -119,13 +136,19 @@ class _Reader:
         self.read = 0  # how many kinds of data were there to read
 
         users = snap.objects("users", "user")
+        # A sign-in name always ends in one of the client's own domains, also one mail isn't set up for.
+        names = [address_domain(u.get("userPrincipalName")) for u in users or []]
+        self.own = self.domains | {n for n in names if n}
         # Usually a guest, but an admin can make an outside account a member, and cross-tenant sync does so itself.
         outside = [u for u in users or [] if from_outside(u)]
         self.dated = any(u.get("signInActivityAvailable") for u in users or [])
         self.by_id: dict[str, str] = {}
         for u in outside:
-            if address := self._home(u):
-                self.by_id[u["_id"]] = address
+            address = self._home(u)
+            if self._who(address) is None:
+                shown, address = address or u.get("displayName") or u["_id"], address or u["_id"]
+                self.unplaced.setdefault(address, Outsider(shown, placed=False))
+            self.by_id[u["_id"]] = address
         self.addresses = set(self.by_id.values())
         guests = self._got("guests", users, "guest accounts")
         members = self._got("all-users", users, "guest accounts")
@@ -133,9 +156,7 @@ class _Reader:
         for u in outside:
             if not (guests if is_guest(u) else members):
                 continue
-            if u["_id"] not in self.by_id:
-                self.unnamed.add(u.get("displayName") or u["_id"])
-            elif who := self._who(self.by_id[u["_id"]]):
+            if who := self._known(self.by_id[u["_id"]]):
                 who.account = u
         self._files()
         self._sites_and_groups()
@@ -159,14 +180,18 @@ class _Reader:
         """The address an outside account has where it comes from. One made a member can be given an address here
         too, and then only its sign-in name still says where it's from."""
         found = [a for a in (address_of(user.get("mail")), address_of(user.get("userPrincipalName"))) if a]
-        return next((a for a in found if is_external(a, self.domains)), found[0] if found else "")
+        return next((a for a in found if is_external(a, self.own)), found[0] if found else "")
 
     def _who(self, value) -> Outsider | None:
         """The person outside at an address; None for one of the client's own, or for only a name."""
         address = address_of(value)
-        if not address or (self.domains and not is_external(address, self.domains)):
+        if not address or (self.own and not is_external(address, self.own)):
             return None
         return self.people.setdefault(address, Outsider(address))
+
+    def _known(self, value) -> Outsider | None:
+        """As ``_who``, and also somebody only their account says is from outside."""
+        return self._who(value) or self.unplaced.get(address_of(value) or value)
 
     def _files(self) -> None:
         status = (self.snap.objects("shared_files", "scan_status") or [None])[0] or {}
@@ -193,7 +218,7 @@ class _Reader:
                     continue  # it opens nothing any more
                 if not address_of(g.get("who")):
                     self.unnamed.add(g.get("who") or "")
-                elif who := self._who(g["who"]):
+                elif who := self._known(g["who"]):
                     who.files[key] = name
                     if g.get("can") in EDITS:
                         who.edits.add(key)
@@ -205,7 +230,7 @@ class _Reader:
                 self.partly["group"] += not g.get("examined") or g.get("memberIdsComplete") is False
                 ids = {self.by_id.get(m) for m in g.get("memberIds") or [] if isinstance(m, str)}
                 for address in {a for a in ids if a} | {a for a in g.get("guests") or [] if isinstance(a, str)}:
-                    if who := self._who(address):
+                    if who := self._known(address):
                         who.has[GROUPS].add(g.get("displayName") or "Unnamed group")
         status = (self.snap.objects("site_access", "access_status") or [None])[0] or {}
         if status.get("reason") == "no_sharepoint":
@@ -221,7 +246,7 @@ class _Reader:
             # A member of the site's own group is listed with the group.
             _, listed = _group_guests(s, by_id) if self.out.may_use("group-membership") else (None, set())
             for address in s.get("guests") or []:
-                if isinstance(address, str) and address.lower() not in listed and (who := self._who(address)):
+                if isinstance(address, str) and address.lower() not in listed and (who := self._known(address)):
                     who.has[SITES].add(s.get("name") or s.get("url") or "A site")
 
     def _channels(self) -> None:
@@ -246,7 +271,7 @@ class _Reader:
                         continue
                     if not address_of(m.get("email")):
                         self.unnamed.add(m.get("name") or "")
-                    elif who := self._who(m["email"]):
+                    elif who := self._known(m["email"]):
                         who.has[CHANNELS].add(f"{team.get('displayName') or 'A team'}: {c.get('name') or 'a channel'}")
 
     def _mail(self) -> None:
@@ -274,13 +299,13 @@ class _Reader:
                 self.partly["email list"] += not g.get("membersRead") or (g.get("memberCount") or 0) > len(members)
                 for m in members:
                     known = m.get("type") in EXTERNAL_TYPES or address_of(m.get("address")) in self.addresses
-                    if known and (who := self._who(m.get("address"))):
+                    if known and (who := self._known(m.get("address"))):
                         who.has[LISTS].add(g.get("DisplayName") or g.get("Name") or "Unnamed list")
 
     def _roles(self) -> None:
         if self._got("admins", self.stored.assignments, "admin roles"):
             for uid, names in (self.stored.assignments or {}).items():
-                if uid in self.by_id and (who := self._who(self.by_id[uid])):
+                if uid in self.by_id and (who := self._known(self.by_id[uid])):
                     who.has[ROLE] |= names
                     who.powerful |= bool((self.stored.roles.get(uid) or {}).get("privileged"))
         if not azure.shown(self.snap.conn, self.snap.tenant):
@@ -288,7 +313,7 @@ class _Reader:
         if self._got("azure-security", self.stored.azure_roles, "Azure roles"):
             for uid, address in self.by_id.items():
                 for name, place, level in (self.stored.azure_roles or {}).get(uid.lower(), ()):
-                    if who := self._who(address):
+                    if who := self._known(address):
                         who.has[AZURE].add(f"{name} on {place}")
                         who.powerful |= level in azure_facts.STRONG
 
@@ -358,8 +383,8 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         return
     companies: dict[str, list[Outsider]] = defaultdict(list)
     private: list[Outsider] = []
-    for p in sorted((p for p in r.people.values() if p.ways), key=lambda p: p.address):
-        if is_personal_address(p.address):
+    for p in sorted((p for p in [*r.people.values(), *r.unplaced.values()] if p.ways), key=lambda p: p.address):
+        if p.personal:
             private.append(p)
         else:
             companies[p.domain].append(p)
@@ -394,19 +419,19 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         ["Organisation", "Who", "Through", "What", "Details"],
         intro="One row for each way in, by organisation. To take access away, remove the account and stop "
         "sharing the files: a file shared by a link that needs no account stays open without one.",
-        empty="Nothing to show.",
+        empty="Nobody from outside in the data collected.",
         compare=False,
         group="Organisation",
         filter_columns=("Through",),
     )
     for p in [*(p for name in sorted(companies) for p in companies[name]), *private]:
-        home = "Personal address" if is_personal_address(p.address) else p.domain
+        home = "Personal address" if p.personal else p.domain
         for way in p.ways:
             what, details, flag = _way(r, p, way)
             items.add([home, p.address, way, what, details], flag)
     out.sections = [organisations, single, items]
     _tiles(out, organisations, single, companies, r)
-    _notes(out, r)
+    _notes(out, r, companies.get(UNKNOWN, []))
 
 
 def _reach(r: _Reader, people: list[Outsider]) -> list:
@@ -510,7 +535,16 @@ def _tiles(out: DataReport, organisations: Section, single: Section, companies, 
     ]
 
 
-def _notes(out: DataReport, r: _Reader) -> None:
+def _notes(out: DataReport, r: _Reader, unplaced: list[Outsider]) -> None:
+    if n := len(unplaced):
+        admins = sum(bool(p.has.get(ROLE) or p.powerful) for p in unplaced)
+        who = "They hold" if n == 1 else f"{admins:,} of them {verb(admins, 'holds', 'hold')}"
+        out.notes.append(
+            f"{plural(n, 'person signs', 'people sign')} in with another organisation's account, but Microsoft gives "
+            "no address for them outside this client, so nobody can say which organisation it is."
+            + (f" {who} an admin role." if admins else "")
+            + f" See {UNKNOWN}, under {ITEMS}."
+        )
     if r.missing:
         out.notes.append(
             f"Not checked, because the data hasn't been collected or couldn't be read: {', '.join(r.missing)}."

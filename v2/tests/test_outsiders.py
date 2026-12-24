@@ -108,7 +108,7 @@ def test_guest_totals_agree_wherever_they_appear(db, alpha):
     source = {r["Accounts"]: r["Total"] for r in rows(build(db, alpha, "hybrid"), "Accounts by source")}
     assert (source["Members"], source["Guests"]) == (str(members), str(n))
     snap = snapshot(db, alpha)
-    assert (snap.metric("users.members"), snap.metric("users.guests")) == (members, n)
+    assert snap.metric("users.from_outside") == n
     why = evidence_base._guests_kept_up(snap, checks(snap))[1]
     assert why.startswith(f"{n} guest accounts (3 set up as members): ")
 
@@ -212,6 +212,35 @@ def test_teams_and_groups_count_them_without_calling_it_a_problem(db, alpha):
     listed, _ = group_page.directory(db, store.get_tenant(db, alpha))
     row = next(r for r in listed if r.id == "g1")
     assert (row.guests, row.marked_guests) == (1, 0)
+
+
+def test_a_group_counts_somebody_only_their_account_gives_away(db, two_tenants, microsoft, monkeypatch):
+    plain = {**grp._member("gx5"), "userPrincipalName": "ivy@x.com", "externalUserState": "Accepted"}
+    monkeypatch.setattr(grp, "MEMBERS", {**grp.MEMBERS, "g1": [grp._member("u1"), plain]})
+    seed(db, two_tenants[0], [*USERS, {**IVY_HERE, "userPrincipalName": "ivy@x.com"}])
+    group = next(g for g in snapshot(db, two_tenants[0]).objects("groups", "group") if g["_id"] == "g1")
+    assert (group["guestCount"], group["outsideMemberCount"]) == (1, 1)
+
+
+def test_the_trend_does_not_show_members_from_outside_arriving_on_the_day_of_the_update(db, two_tenants, microsoft):
+    """Earlier releases only counted those Microsoft marks as guests, so the two aren't drawn as one line."""
+
+    def days_before(tenant_id: int) -> None:
+        run = db.execute("SELECT MAX(id) FROM runs WHERE tenant_id = ? AND collector = 'users'", (tenant_id,))
+        run_id = run.fetchone()[0]
+        for days in (3, 2, 1):
+            db.execute(
+                "INSERT INTO metrics (tenant_id, run_id, key, value, captured_at) VALUES (?, ?, 'users.guests', 1, ?)",
+                (tenant_id, run_id, days_ago(days)),
+            )
+
+    mixed, plain = two_tenants
+    seed(db, mixed)
+    seed(db, plain, USERS)
+    days_before(mixed)
+    days_before(plain)
+    assert tile(build(db, mixed, "guests"), "Guests").trend is None
+    assert set(tile(build(db, plain, "guests"), "Guests").trend.values) == {1}
 
 
 def test_a_review_of_guests_says_who_it_would_miss(db, two_tenants, microsoft):

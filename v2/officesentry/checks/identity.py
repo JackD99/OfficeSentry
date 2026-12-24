@@ -381,6 +381,7 @@ def global_admin_count(snap: TenantSnapshot, now: datetime):
     "Remove admin roles from accounts that belong to another organisation, whether they're guests or set up as "
     "members. If an external partner needs access, use GDAP or an account of this tenant's own, protected by MFA. If "
     "the account comes from another tenant of the same company and is meant to have the role, accept the risk.",
+    revised="2.13",
 )
 def guest_admins(snap: TenantSnapshot, now: datetime):
     if reason := admin_members_unavailable(snap):

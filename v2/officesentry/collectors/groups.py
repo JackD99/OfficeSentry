@@ -4,7 +4,7 @@ them and whether unused ones expire."""
 from __future__ import annotations
 
 from ..graph import GraphError, PermissionMissing
-from ..outsiders import from_outside, is_outside_member
+from ..outsiders import from_outside, is_outside_member, marked_guests
 from .base import Collector, RunContext, register
 
 GROUP_FIELDS = (
@@ -12,7 +12,7 @@ GROUP_FIELDS = (
     "createdDateTime,mail,membershipRule,onPremisesSyncEnabled,expirationDateTime,assignedLicenses"
 )
 OWNER_FIELDS = "id,displayName,userPrincipalName,accountEnabled,userType"
-MEMBER_FIELDS = "id,userType,accountEnabled,userPrincipalName,mail"
+MEMBER_FIELDS = "id,userType,accountEnabled,userPrincipalName,mail,externalUserState"
 GROUP_LIMIT = 1000  # Microsoft 365 groups whose owners and members are read (two or more calls each)
 MEMBER_PAGES = 100  # 999 members a page
 OWNERS_KEPT = 20  # owner names stored per group; the counts are always complete
@@ -115,7 +115,9 @@ class Groups(Collector):
         ctx.metric("groups.m365", len(m365))
         ctx.metric("groups.teams", sum(rows[gid]["isTeam"] for gid in m365))
         ctx.metric("groups.ownerless", sum(not g["enabledOwnerCount"] for g in checked))
-        ctx.metric("groups.with_guests", sum(bool(g["guestCount"]) for g in checked))
+        # By Microsoft's guest mark, as before 2.13, so its trend doesn't step; the other has everyone from outside.
+        ctx.metric("groups.with_guests", sum(bool(marked_guests(g)) for g in checked))
+        ctx.metric("groups.with_outside", sum(bool(g["guestCount"]) for g in checked))
         ctx.metric("groups.guest_memberships", sum(g["guestCount"] for g in checked))
 
     @staticmethod

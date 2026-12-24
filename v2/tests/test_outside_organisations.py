@@ -24,6 +24,7 @@ from tests.test_collectors import SKUS, USERS
 from tests.test_people_and_leavers import EXCHANGE, reader
 
 KEY = "outside-organisations"
+UNKNOWN = "Organisation not known"
 ORGANISATIONS, PERSONAL, ITEMS = "Outside organisations", "Personal addresses", "What each person has"
 SENT, ADMIN = "Gets mail automatically", "Holds an admin role"
 IDLE, ACTIVE = "No account used for 90 days", "Used or invited in the last 90 days"
@@ -111,8 +112,9 @@ def test_each_company_once_with_every_way_in(db, alpha):
         "fresh.example": ACTIVE,
         "other.com": NO_ACCOUNT,
         "partner.example": NO_ACCOUNT,
+        UNKNOWN: ADMIN,  # two guests with no address elsewhere, one of them a Global Administrator
     }
-    assert list(found)[:2] == ["home.example", "itfirm.example"]  # the worst first
+    assert list(found)[:3] == ["home.example", UNKNOWN, "itfirm.example"]  # the worst first
     assert found["supplier.com"]["Through"] == "Teams and groups, Account here"
     assert found["supplier.com"]["Last sign-in"] == days_ago(200)[:10]
     assert found["builders.example"]["Last sign-in"] == "Never"
@@ -169,6 +171,16 @@ def test_an_outside_account_made_a_member_is_still_outside(db, two_tenants, micr
     assert NO_ACCOUNT not in {r["Status"] for r in rows(report, ORGANISATIONS)}
 
 
+def test_the_clients_onmicrosoft_domain_is_not_another_company(db, two_tenants, microsoft):
+    """Exchange only lists the domains mail is set up for, but every sign-in name is on one of the client's own."""
+    here = as_member(IVY, mail=None, userPrincipalName="ivy@x.onmicrosoft.com")
+    seed(db, two_tenants[0], users=[*USERS, here])
+    report = build(db, two_tenants[0])
+    assert "x.onmicrosoft.com" not in organisations(report)
+    assert "Admin role" in has(report, "ivy@x.onmicrosoft.com")
+    assert next(r for r in rows(report, ITEMS) if r["Who"] == "ivy@x.onmicrosoft.com")["Organisation"] == UNKNOWN
+
+
 def test_personal_addresses_are_kept_apart(db, alpha):
     report = build(db, alpha)
     found = {r["Address"]: r for r in rows(report, PERSONAL)}
@@ -180,21 +192,54 @@ def test_personal_addresses_are_kept_apart(db, alpha):
 
 
 def test_what_cannot_be_put_down_to_a_company_is_counted(db, alpha):
-    said = build(db, alpha).footnote
+    report = build(db, alpha)
+    said = report.footnote
     assert "shared with anyone who has the link, so nobody can say which organisations open them" in said
-    assert "Microsoft gives only a name for 1 person from outside" in said
+    note = next(n for n in report.notes if "another organisation's account" in n)
+    assert note.startswith("2 people sign in") and "1 of them holds an admin role" in note
+    assert "Exchange Administrator" in {r["What"] for r in rows(report, ITEMS) if r["Organisation"] == UNKNOWN}
+
+
+def outside_with_an_address_here(id_: str, name: str) -> dict:
+    """Somebody who had an account here before they were invited: they keep its names, and only Microsoft's invitation
+    state says they sign in with another organisation's account."""
+    address = f"{name.split()[0].lower()}@x.com"
+    return as_member(guest(id_, address, name, last=1), userPrincipalName=address)
+
+
+def test_somebody_with_only_an_address_here_is_counted_and_an_admin_named(db, two_tenants, microsoft, monkeypatch):
+    ivy, max_ = outside_with_an_address_here("gx5", "Ivy Admin"), outside_with_an_address_here("gx8", "Max Quiet")
+    member = {**grp._member("gx8"), "userPrincipalName": "max@x.com", "externalUserState": "Accepted"}
+    monkeypatch.setattr(grp, "MEMBERS", {**grp.MEMBERS, "g1": [*grp.MEMBERS["g1"], member]})
+    staff = [u for u in USERS if u["userType"] != "Guest"]
+    seed(db, two_tenants[0], users=[*staff, PAT, ivy, max_])
+    report = build(db, two_tenants[0])
+    row = organisations(report)[UNKNOWN]
+    assert (row["People"], row["Status"]) == ("2", ADMIN)
+    assert has(report, "ivy@x.com")["Admin role"]["What"] == "Global Administrator"
+    assert set(has(report, "max@x.com")) == {"Teams and groups", "Account here"}
+    note = next(n for n in report.notes if "another organisation's account" in n)
+    assert note.startswith("2 people sign in") and "1 of them holds an admin role" in note
+    assert "ivy" not in note  # names from a client only go in tables
+    assert "x.com" not in organisations(report)
+
+    # Somebody who can't open All users still sees the admin, and not the other. Without Admins it's not shown at all.
+    report = build(db, two_tenants[0], opens=lambda key: key not in ("all-users", "group-membership"))
+    assert set(has(report, "ivy@x.com")) == {"Admin role"} and not has(report, "max@x.com")
+    report = build(db, two_tenants[0], opens=lambda key: key not in ("all-users", "group-membership", "admins"))
+    assert UNKNOWN not in organisations(report) and UNKNOWN not in str(report.notes)
 
 
 def test_the_figures_open_their_rows(db, alpha):
     report = build(db, alpha)
     assert tiles(report) == {
-        "Outside organisations": 8,
-        "To look at first": 4,
+        "Outside organisations": 9,
+        "To look at first": 5,
         "Not used for 90 days": 2,
         "Personal addresses": 3,
     }
     flags = next(s for s in report.sections if s.title == ORGANISATIONS).flags
-    assert flags.count("high") == flags.count("medium") == 2
+    assert (flags.count("high"), flags.count("medium")) == (3, 2)
 
 
 def test_sharing_that_has_ended_opens_nothing(db, alpha):

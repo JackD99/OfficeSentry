@@ -6,9 +6,12 @@ from datetime import UTC, datetime, timedelta
 from officesentry import delivery, findings, store
 from officesentry.reports import findings_report, month_changes, monthly_review, over_time, timeline
 from officesentry.rules import RULES
+from officesentry.snapshot import TenantSnapshot
 from tests import devicedata as dd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
+from tests.test_collectors import USERS
+from tests.test_outside_organisations import as_member, guest
 
 NOW = datetime.now(UTC)
 WEEK_AGO = (NOW - timedelta(days=7)).strftime(findings.ISO)
@@ -82,6 +85,31 @@ def test_no_page_counts_them_as_new_or_fixed(client, db, two_tenants):
     assert "1 because a check changed, not the client" in tiles["First seen in 30 days"].foot
     after = db.execute(f"SELECT COUNT(*) FROM findings WHERE resolved_at IS NULL AND severity IN {severe}").fetchone()
     assert after[0] == before  # one opened, one closed
+
+
+def test_counting_members_from_outside_alerts_nobody(db, two_tenants):
+    """2.13 looks at everyone from outside, not only guests: what was there all along isn't news about the client."""
+    alpha, _ = two_tenants
+    ivy = as_member(guest("gx1", "ivy@itfirm.example", "Ivy", invited=60, externalUserState="PendingAcceptance"))
+    seed_tenant(db, alpha, users=[*USERS, ivy])
+    assert _find(db, alpha, "guest_admins") and _find(db, alpha, "pending_guests")
+    for key in ("guest_admins", "pending_guests"):  # as 2.12 left it
+        db.execute("DELETE FROM findings WHERE rule_key = ?", (key,))
+        db.execute("DELETE FROM check_revisions WHERE rule_key = ?", (key,))
+    stats = _sync(db, alpha)
+    assert (stats["new"], stats["opened"]) == (0, []) and stats["updated"] >= 2
+    marks = [f["check_update"] for key in ("guest_admins", "pending_guests") for f in _find(db, alpha, key)]
+    assert set(marks) == {"opened"}
+
+
+def test_guests_with_full_control_waits_for_the_groups_to_be_read_again(db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    rule = next(r for r in RULES if r.key == "site_guest_full_control")
+    snap = TenantSnapshot(db, store.get_tenant(db, alpha))
+    assert rule.revised == "2.13" and rule.settled(snap)
+    next(g for g in snap.objects("groups", "group") if g.get("examined")).pop("outsideMemberCount")
+    assert not rule.settled(snap)
 
 
 def test_what_changes_after_the_upgrade_is_news_again(db, two_tenants, monkeypatch):

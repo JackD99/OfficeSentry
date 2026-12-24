@@ -836,7 +836,12 @@ def _history(m: Group) -> tuple[list[Event], str | None]:
                 events.append(Event(day, "Owners", "No active owner left", "bad"))
             before_g = {_lower(x) for x in old.get("guests") or []}
             after_g = {_lower(x) for x in new.get("guests") or []}
-            events += [Event(day, "Guests", f"{w} added as a guest", "warn") for w in sorted(after_g - before_g)]
+            for w in sorted(after_g - before_g):
+                member = outsiders.is_outside_member(m.people.find(address=w) or {})
+                if member and "outsideMemberCount" not in old:
+                    continue  # only guests were counted then, so this isn't somebody new
+                text = f"{w} added, from outside" if member else f"{w} added as a guest"
+                events.append(Event(day, "Guests", text, None if member else "warn"))
             events += [Event(day, "Guests", f"{w} removed") for w in sorted(before_g - after_g)]
             a, b = old.get("memberCount"), new.get("memberCount")
             if isinstance(a, int) and isinstance(b, int) and a != b:

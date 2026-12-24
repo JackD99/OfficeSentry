@@ -158,7 +158,14 @@ STAND_INS: dict[str, dict] = {
     **laptopdata.LIVE_STAND_INS,
     **emailthreatsdata.LIVE_STAND_INS,
 }
-NEW_FIELDS: frozenset[str] = frozenset({"/v1.0/deviceManagement/managedDevices", "/beta/auditLogs/signIns"})
+NEW_FIELDS: frozenset[str] = frozenset(
+    {
+        "/v1.0/deviceManagement/managedDevices",
+        "/beta/auditLogs/signIns",
+        # The members of the recording's groups: externalUserState, asked for since 2.13.
+        *(f"/v1.0/groups/5e000{n}-0000-4000-8000-000000000{n}/members" for n in range(734, 739)),
+    }
+)
 
 
 # Replaying every collector takes a few seconds, and the tests below only read what it stored, so the
