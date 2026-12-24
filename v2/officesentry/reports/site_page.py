@@ -747,8 +747,26 @@ def directory(
     tiles = [
         Highlight("Sites", len(user), f"plus {plural(system, 'system site')}" if system else ""),
         Highlight("Storage used", size(sum(r.storage_sort for r in out)), "Every site together"),
-        Highlight("With anyone links", len(shared), "Files open without signing in", "bad" if shared else "ok"),
-        Highlight("Inactive", len(idle), f"No activity in {INACTIVE_DAYS} days", "warn" if idle else None),
-        Highlight("Near their limit", len(full), f"Over {NEAR_LIMIT:.0%} of their own limit", "warn" if full else None),
+        Highlight(
+            "With anyone links",
+            len(shared),
+            "Files open without signing in",
+            "bad" if shared else "ok",
+            ids=frozenset(r.key for r in shared),
+        ),
+        Highlight(
+            "Inactive",
+            len(idle),
+            f"No activity in {INACTIVE_DAYS} days",
+            "warn" if idle else None,
+            ids=frozenset(r.key for r in idle),
+        ),
+        Highlight(
+            "Near their limit",
+            len(full),
+            f"Over {NEAR_LIMIT:.0%} of their own limit",
+            "warn" if full else None,
+            ids=frozenset(r.key for r in full),
+        ),
     ]
     return out, tiles, CONCEALED_NOTICE if concealed else ""

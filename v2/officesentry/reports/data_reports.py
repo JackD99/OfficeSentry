@@ -122,6 +122,9 @@ class Section:
     # What a column's values mean, {column: {value: a sentence}}, said in a row's details (``rows.find``) where the
     # table has no room for it.
     meanings: dict[str, dict[str, str]] = field(default_factory=dict)
+    # In a table that counts the rows of another ("Operating systems"): what each row counts, by its first value. Only
+    # where the other table shows exactly as many.
+    behind: dict[str, Rows] = field(default_factory=dict)
 
     @property
     def named_by(self) -> tuple[str, ...]:
@@ -442,6 +445,7 @@ class Highlight:
     trend: Trend | None = None  # a sparkline of its history, as for Tile
     needs: tuple[str, ...] = ()  # collectors the figure can't do without, as for Tile
     part: str = ""  # on a page about one thing: the part of it (``Part.key``) the figure sums up, or "attention"
+    ids: frozenset[str] | None = None  # on a list of people, mailboxes, groups or sites: the ones the figure counts
 
 
 @dataclass
@@ -1921,6 +1925,13 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
             )
         attention.rows, attention.flags = _by_flag(attention)
         sections += [attention, every]
+        labels: dict[str, list[str]] = {}
+        for d in managed:
+            release = devices.windows_support(devices.version(d), now.date()).release if devices.is_windows(d) else None
+            labels.setdefault(release or d.get("operatingSystem") or "Unknown", []).append(devices.os_label(d))
+        for name, n, *_ in systems.rows:
+            if len(labels.get(name, ())) == n:  # not when some are only in Entra ID
+                systems.behind[name] = Rows(every.title, {"Operating system": sorted(set(labels[name]))})
 
     if key_state == "read":
         sections.append(_recovery_key_section(snap, entra, managed, keys or {}, read, now))

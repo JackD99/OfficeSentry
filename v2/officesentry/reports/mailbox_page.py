@@ -749,7 +749,7 @@ def directory(
             counts[key] = counts.get(key, 0) + 1
 
     rows = []
-    outside = near = shared_open = 0
+    outside, near, shared_open = set(), set(), set()
     for m in boxes:
         address = as_text(m.get("PrimarySmtpAddress"))
         user = users.get(m.get("ExternalDirectoryObjectId"))
@@ -757,14 +757,15 @@ def directory(
         total, quota = s.get("totalBytes"), s.get("sendQuotaBytes")
         share = round(100 * total / quota) if isinstance(total, int) and quota else None
         if share is not None and total >= NEAR_QUOTA * quota:
-            near += 1
+            near.add(m["_id"])
         target = mailbox_forwarding(m)
         fwd = ("Outside" if is_external(target, domains) else "Inside") if target else ""
-        outside += fwd == "Outside"
+        if fwd == "Outside":
+            outside.add(m["_id"])
         mine = rules.get(m["_id"]) or rules.get(address.lower()) or []
         flagged = sum(inbox_rule_risk(r, domains).severity in ("high", "medium") for r in mine)
         if m.get("RecipientTypeDetails") == "SharedMailbox" and user is not None and user.get("accountEnabled"):
-            shared_open += 1
+            shared_open.add(m["_id"])
         rows.append(
             MailboxRow(
                 m["_id"],
@@ -783,6 +784,7 @@ def directory(
             )
         )
     rows.sort(key=lambda r: (-(r.findings or 0), -r.flagged_rules, r.forwarding != "Outside", fold(r.name)))
+    shared = frozenset(r.id for r in rows if r.access)
     by_type = {}
     for r in rows:
         by_type[r.type] = by_type.get(r.type, 0) + 1
@@ -792,19 +794,27 @@ def directory(
             len(rows),
             ", ".join(f"{n} {t.lower()}" for t, n in sorted(by_type.items(), key=lambda kv: -kv[1])),
         ),
-        Highlight("Forwarding outside", outside, "Mail leaves the organisation", "bad" if outside else "ok"),
+        Highlight(
+            "Forwarding outside",
+            len(outside),
+            "Mail leaves the organisation",
+            "bad" if outside else "ok",
+            ids=frozenset(outside),
+        ),
         Highlight(
             f"Over {NEAR_QUOTA:.0%} full",
-            near if sizes else "Not checked",
+            len(near) if sizes else "Not checked",
             "Close to their sending limit",
             "warn" if near else None,
+            ids=frozenset(near) if sizes else None,
         ),
-        Highlight("Shared with others", sum(1 for r in rows if r.access), "Someone else can open or send from them"),
+        Highlight("Shared with others", len(shared), "Someone else can open or send from them", ids=shared),
         Highlight(
             "Shared mailboxes with sign-in",
-            shared_open,
+            len(shared_open),
             "The account should be blocked",
             "warn" if shared_open else None,
+            ids=frozenset(shared_open),
         ),
     ]
     return rows, tiles

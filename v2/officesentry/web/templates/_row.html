@@ -6,7 +6,7 @@
     ``row-open``, and rows.js makes the rest of the row open it too. -#}
 {% macro row_lead(v, to, is_page=false, in_place=true) -%}
 {% set text = v.short if v.parts is defined and v.short else (v.text if v.text is defined else v|readable) %}
-<a class="row-open" href="{{ to }}"{% if in_place and not is_page %} data-row{% endif %}>{% if text|string|trim %}{{ text|wrappable }}{% else %}Details{% endif %}</a>
+<a class="row-open" href="{{ to }}"{% if in_place and not is_page and 'row=' in to %} data-row{% endif %}>{% if text|string|trim %}{{ text|wrappable }}{% else %}Details{% endif %}</a>
 {%- if not is_page %}
 {%- if v.page_href is defined and v.page_href and can_open(v.page_href) %}<a class="row-page" href="{{ v.page_href }}" title="Open {{ (v.text or v)|possessive }} page">{{ icon(page_icon(v.page_href)) }}<span class="sr-only">Open {{ (v.text or v)|possessive }} page</span></a>
 {%- elif v.safe_href is defined and v.safe_href %}<a class="row-page" href="{{ v.safe_href }}" target="_blank" rel="noopener noreferrer" title="Open it in a new tab">{{ icon('external') }}<span class="sr-only">Open {{ v.text }} in a new tab</span></a>{% endif %}

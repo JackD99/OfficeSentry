@@ -355,6 +355,8 @@ tr.opening > td { opacity: .6; }
 }
 
 /* A line of a list that opens something: its link covers the whole line. */
+a.tile.on { background: var(--accent-soft); }
+a.tile.on .go { opacity: 1; color: var(--accent); }
 li.opens { position: relative; }
 li.opens a.stretch::after { content: ""; position: absolute; inset: 0; }
 li.opens:hover { background: var(--surface-2); }

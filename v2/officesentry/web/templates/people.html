@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, tenant_header with context %}
+{% from "_summary.html" import list_tiles, only_these with context %}
 {% block title %}Users · {{ tenant.name }}{% endblock %}
 {% set PILL = {'ok': 'ok', 'warn': 'warn', 'bad': 'bad'} %}
 {% set sees_findings = can('reports.security', tenant.id) %}
@@ -9,23 +10,16 @@
 {% if not collected %}
 <div class="card empty"><h2>No users yet</h2><p>Accounts show here once Users has been collected.</p></div>
 {% else %}
-<div class="tiles">
-  {% for h in tiles %}
-  <div class="tile">
-    <div class="label">{% if h.tone %}<span class="dot {{ 'bad' if h.tone == 'bad' else ('ok' if h.tone == 'ok' else 'warn') }}"></span>{% endif %}{{ h.label }}</div>
-    <div class="value{% if h.value is string and h.value|length > 9 %} wordy{% endif %}">{{ h.value }}</div>
-    {% if h.foot %}<div class="foot">{{ h.foot }}</div>{% endif %}
-  </div>
-  {% endfor %}
-</div>
+{{ list_tiles(tiles, only) }}
 
 <section class="card flush">
   <div class="card-head toolbar">
-    <h2>Every account <span class="count-badge">{{ rows|length }}</span></h2>
+    <h2 id="list">{{ chosen.label if chosen else 'Every account' }} <span class="count-badge">{{ rows|length }}</span></h2>
     <div class="toolbar-actions">
       <input class="search sm" type="search" data-filter="people" placeholder="Find a person…" aria-label="Find a person">
     </div>
   </div>
+  {{ only_these(chosen, all_rows) }}
   <p class="intro">{% if sees_findings %}Accounts with open findings first.{% else %}Admins first.{% endif %}</p>
   <div class="table-scroll{{ ' tall' if rows|length > 12 }}" data-key="people">
   <table class="stack-sm sortable" id="people">

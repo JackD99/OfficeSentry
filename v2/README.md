@@ -514,6 +514,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   anyone who can open the report; it holds no name or email address, and once
   newer data no longer has the row, the page says so. A row with nothing more to
   say doesn't open.
+  Figures work the same way. One above *People*, *Mailboxes*, *Groups and teams* or
+  *Sites* shows only the ones it counts (`?only=`), and one that sums up a part of
+  its page goes there. On *What changed*, a change opens its row in the report it
+  came from (as it was at the start, when it has gone since) and a finding opens
+  that finding. A counted computer on *Seats to bill* opens its page.
   <!-- /since -->
 - **Detail reports** (`/tenants/<id>/data/<report>`, each also as PDF, XLSX and CSV),
   grouped by area as in the report menu ([Detail reports by

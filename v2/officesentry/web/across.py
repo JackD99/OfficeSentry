@@ -725,8 +725,21 @@ def _tenant_changes(t) -> dict:
         "titles": RULE_TITLES,
         "areas": _change_areas(report),
         # A period that ends before today opens each report as it was at the end.
-        "report_query": {"on": period.end.isoformat()} if period and period.end else {},
+        "report_query": (at_end := {"on": period.end.isoformat()} if period and period.end else {}),
+        "row_href": lambda key, section, change: _changed_row(t["id"], key, section, change, at_end, report.since),
+        "area_reports": month_changes.CHANGE_REPORTS,
+        "figure_reports": month_changes.FIGURE_REPORTS,
     }
+
+
+def _changed_row(tenant_id: int, key: str, section, change, at_end: dict, since: datetime) -> str:
+    """Where a changed row opens: its report with only the rows of that name in its table. One that has gone opens the
+    report as it was when the period began, which still has it."""
+    day = {"on": since.date().isoformat()} if change.kind == "removed" else at_end
+    path = url_for("reports.data_report", tenant_id=tenant_id, key=key, **day)
+    table = views.slug(section.title)
+    view = views.View(filters={(table, views.slug(section.columns[0])): [change.subject]} if change.subject else {})
+    return views.link(path, view, views.anchor(table))
 
 
 def _change_areas(report) -> list[tuple[str, list]]:

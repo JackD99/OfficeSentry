@@ -20,10 +20,10 @@
 {% set first = grid.months[0] %}
 {% set latest, moved = grid.now_and_change() %}
 <div class="tiles">
-  <div class="tile{% if grid.improved %} tone-ok{% endif %}"><div class="label">Improved</div><div class="value">{{ grid.improved|length }} of {{ grid.counted|length }}</div>
-    <div class="foot">better now than in {{ first.strftime('%B %Y') }}, or than in their first month here</div></div>
-  <div class="tile{% if grid.slipped %} tone-bad{% endif %}"><div class="label">Slipped</div><div class="value">{{ grid.slipped|length }}</div>
-    <div class="foot">{% if grid.slipped %}{{ names(grid.slipped) }}{% else %}no client is worse than it was{% endif %}</div></div>
+  <a href="#over-time" class="tile link{% if grid.improved %} tone-ok{% endif %}"><div class="label"><span>Improved</span>{{ icon('arrow', 'go') }}</div><div class="value">{{ grid.improved|length }} of {{ grid.counted|length }}</div>
+    <div class="foot">better now than in {{ first.strftime('%B %Y') }}, or than in their first month here</div></a>
+  <a href="#over-time" class="tile link{% if grid.slipped %} tone-bad{% endif %}"><div class="label"><span>Slipped</span>{{ icon('arrow', 'go') }}</div><div class="value">{{ grid.slipped|length }}</div>
+    <div class="foot">{% if grid.slipped %}{{ names(grid.slipped) }}{% else %}no client is worse than it was{% endif %}</div></a>
   <div class="tile"><div class="label">{{ 'On average' if grid.averages else 'In total' }}</div>
     <div class="value">{{ m.figure(latest, unit=true) }}{% if moved is not none %} <span class="delta {{ 'worse' if m.worse(moved) else ('better' if m.better_by(moved) else 'flat') }}">{{ m.change_text(moved) }}</span>{% endif %}</div>
     <div class="foot">{{ m.label }} now, across these clients{% if moved is not none %}, against the start of these months{% endif %}</div></div>

@@ -341,7 +341,7 @@ def test_a_check_left_out_of_the_month_is_left_out_of_what_changed(client, db, t
     left = db.execute(
         "SELECT COUNT(*) FROM findings WHERE tenant_id = ? AND rule_key NOT IN (?, ?)", (alpha, new, fixed)
     ).fetchone()[0]
-    assert re.search(rf'New findings</div><div class="value">{left}<', seen()[0])
+    assert re.search(rf'<span>New findings</span>.*?<div class="value">{left}<', seen()[0])
     month_end.put_back(db, alpha, period)
     assert all(RULE_TITLES[key] in text for text in seen() for key in (new, fixed))
 

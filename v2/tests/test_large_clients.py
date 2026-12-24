@@ -101,7 +101,7 @@ def test_a_long_what_changed_draws_its_first_rows_and_a_link_to_them_all(client,
     monkeypatch.setattr(views, "PAGE_ROWS", 3)
     page = client.get(url).get_data(as_text=True)
     users = page.split('id="in-all-users"', 1)[1].split("</section>", 1)[0]
-    assert users.count('<td class="wrap">new') == 3 and "Showing the first 3 of 5 rows. Show them all" in users
+    assert users.count('">new') == 3 and "Showing the first 3 of 5 rows. Show them all" in users
     assert f'href="/tenants/{alpha}/changes?days=30&amp;rows=all#in-all-users"' in users
     assert '<span class="count-badge">7</span>' in users
 

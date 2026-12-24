@@ -3,6 +3,7 @@
 * a row that is a person, device, mailbox, group or site opens that one's page;
 * any other row (a link somebody clicked, a sign-in, a policy, an app) opens its own details: every column, what it
   means, the pages of whoever and whatever it names, and the rows that go with it;
+* a row that counts another table's rows ("Operating systems") opens that table with only those (``Section.behind``);
 * a row with nothing more to show than the page already does opens nothing, and doesn't look as if it would.
 
 Details are the same report with ``?row=<table>.<code>`` in its address (``web/reports.py``, ``web/across.py``), so
@@ -183,6 +184,8 @@ class Opener:
     def details(self, cells: views.Cells) -> str:
         """The address of the row's details, or "" when there's nothing more to say about it."""
         row = self.section.rows[cells.at]
+        if behind := self.section.behind.get(str(row[0])):
+            return views.rows_link(self.report, behind, self.path)
         more = (
             self.says_more
             or any(_has_page(row[i]) for i in self.columns if self.section.columns[i] != CLIENT)

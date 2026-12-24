@@ -58,7 +58,7 @@ def directory(
             counts[uid] = counts.get(uid, 0) + 1
 
     rows = []
-    no_mfa = inactive = 0
+    no_mfa, inactive = set(), set()
     read = snap.read_at("users", now)
     for u in users:
         uid = u["_id"]
@@ -69,7 +69,8 @@ def directory(
         else:
             last = last_sign_in(u)
             seen, seen_sort = (_day(last), last.isoformat()) if last else (never_signed_in(u), "0")
-            inactive += bool(enabled and is_stale(u, read, INACTIVE_DAYS))
+            if enabled and is_stale(u, read, INACTIVE_DAYS):
+                inactive.add(uid)
         label = u.get("userPrincipalName") or u.get("displayName") or uid
         registered = reg.registered(uid)
         sources, _ = enf.for_user(uid, label, "Guest" if guest else "Member") if enf.known else ([], [])
@@ -91,7 +92,7 @@ def directory(
         else:
             mfa, tone = "Unknown", None
         if enabled and not guest and mfa == "No MFA":
-            no_mfa += 1
+            no_mfa.add(uid)
         r = roles.get(uid)
         rows.append(
             DirectoryRow(
@@ -111,21 +112,26 @@ def directory(
         )
     rows.sort(key=lambda r: (-(r.findings or 0), not r.roles, fold(r.name)))
     members = sum(r.kind == outsiders.MEMBER for r in rows)
+    blocked = frozenset(r.id for r in rows if not r.enabled)
+    admins = frozenset(r.id for r in rows if r.roles)
+    seen_at_all = any(u.get("signInActivityAvailable") for u in users)
     tiles = [
         Highlight("Accounts", len(rows), f"{_plural(members, 'member')}, {outsiders.counted(users)}"),
-        Highlight("Sign-in blocked", sum(not r.enabled for r in rows), "Can't sign in"),
+        Highlight("Sign-in blocked", len(blocked), "Can't sign in", ids=blocked),
         Highlight(
             "No MFA at all",
-            no_mfa if enf.known and not reg.note else "Not checked",
+            len(no_mfa) if enf.known and not reg.note else "Not checked",
             "Enabled members who aren't asked for it",
             "bad" if no_mfa else None,
+            ids=frozenset(no_mfa) if enf.known and not reg.note else None,
         ),
-        Highlight("Admins", sum(bool(r.roles) for r in rows), "Hold an admin role"),
+        Highlight("Admins", len(admins), "Hold an admin role", ids=admins),
         Highlight(
             f"Inactive {INACTIVE_DAYS}+ days",
-            inactive if any(u.get("signInActivityAvailable") for u in users) else "Not checked",
+            len(inactive) if seen_at_all else "Not checked",
             "Enabled, no recent sign-in",
             "warn" if inactive else None,
+            ids=frozenset(inactive) if seen_at_all else None,
         ),
     ]
     return rows, tiles

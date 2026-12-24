@@ -15,6 +15,24 @@
 </div>
 {%- endmacro %}
 
+{#- The figures above a list of people, mailboxes, groups or sites. One that counts some of them (Highlight.ids) shows
+    only those (web/reporting.counted), and shows them all again when it's chosen already. -#}
+{% macro list_tiles(items, only) -%}
+<div class="tiles">
+  {% for h, key in items %}{% set on = key and key == only %}
+  <{{ 'a' if key else 'div' }} class="tile{{ ' link' if key }}{{ ' on' if on }}"{% if key %} href="{{ request.path ~ ('' if on else '?only=' ~ key) }}#list"{% if on %} aria-current="true"{% endif %} title="{{ 'Show them all' if on else 'Show only these' }}"{% endif %}>
+    <div class="label"><span>{% if h.tone %}<span class="dot {{ 'bad' if h.tone == 'bad' else ('ok' if h.tone == 'ok' else 'warn') }}"></span>{% endif %}{{ h.label }}</span>{% if key %}{{ icon('close' if on else 'arrow', 'go') }}{% endif %}</div>
+    <div class="value{% if h.value is string and h.value|length > 9 %} wordy{% endif %}">{{ h.value }}</div>
+    {% if h.foot %}<div class="foot">{{ h.foot }}</div>{% endif %}
+  </{{ 'a' if key else 'div' }}>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro only_these(chosen, total) -%}
+{% if chosen %}<p class="intro"><strong>Only these are shown.</strong> <a href="{{ request.path }}#list">Show all {{ '{:,}'.format(total) }}</a></p>{% endif %}
+{%- endmacro %}
+
 {% macro attention_list(items) -%}
 <ul class="list">
   {% for a in items %}

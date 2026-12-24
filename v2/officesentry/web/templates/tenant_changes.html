@@ -34,20 +34,20 @@
 {% endif %}
 {% for note in report.notes %}<div class="callout warn">{{ icon('alert') }}<div>{{ note }}</div></div>{% endfor %}
 
+{% macro tile(label, value, foot, to, tone='') -%}
+<a class="tile link{{ ' ' ~ tone if tone }}" href="{{ to }}"><div class="label"><span>{{ label }}</span>{{ icon('arrow', 'go') }}</div><div class="value">{{ value }}</div><div class="foot">{{ foot }}</div></a>
+{%- endmacro %}
 <div class="tiles">
-  <div class="tile"><div class="label">Changes</div><div class="value">{{ report.total }}</div>
-    <div class="foot">{{ report.key_changes|length }} key, {{ report.report_changes }} in detail reports</div></div>
+  {{ tile('Changes', report.total, report.key_changes|length ~ ' key, ' ~ report.report_changes ~ ' in detail reports', '#key-changes') }}
   {% if report.findings_shown %}
-  <div class="tile{% if report.new_findings %} tone-warn{% endif %}"><div class="label">New findings</div><div class="value">{{ report.new_findings|length }}</div>
-    <div class="foot">new or come back</div></div>
-  <div class="tile{% if report.fixed_findings %} tone-ok{% endif %}"><div class="label">Fixed findings</div><div class="value">{{ report.fixed_findings|length }}</div>
-    <div class="foot">no longer found</div></div>
+  {{ tile('New findings', report.new_findings|length, 'new or come back', '#findings', 'tone-warn' if report.new_findings) }}
+  {{ tile('Fixed findings', report.fixed_findings|length, 'no longer found', '#findings', 'tone-ok' if report.fixed_findings) }}
   {% endif %}
   {% if report.score_shown %}
   {% set score = (report.figures|selectattr('key', 'equalto', 'secure_score.pct')|list or [none])[0] %}
-  <div class="tile"><div class="label">Secure Score</div>
+  <a class="tile link" href="{{ url_for('reports.data_report', tenant_id=tenant.id, key='secure-score', **report_query) }}"><div class="label"><span>Secure Score</span>{{ icon('arrow', 'go') }}</div>
     <div class="value">{% if score and score.after is not none %}{{ '%g'|format(score.after) }}%{% else %}–{% endif %}</div>
-    <div class="foot">{% if score and score.delta %}<span class="delta {{ score.trend }}">{{ '%+g'|format(score.delta) }} pts</span> since {{ report.since|day }}{% elif score and score.delta is not none %}No change since {{ report.since|day }}{% else %}&nbsp;{% endif %}</div></div>
+    <div class="foot">{% if score and score.delta %}<span class="delta {{ score.trend }}">{{ '%+g'|format(score.delta) }} pts</span> since {{ report.since|day }}{% elif score and score.delta is not none %}No change since {{ report.since|day }}{% else %}&nbsp;{% endif %}</div></a>
   {% endif %}
 </div>
 
@@ -59,7 +59,7 @@
       <thead><tr><th>Measure</th><th class="num">{{ report.since|day }}</th><th class="num">{{ report.until|day if period and period.end else 'Now' }}</th></tr></thead>
       <tbody>
       {% for f in report.figures %}
-      <tr><td>{{ f.label }}</td>
+      <tr><td><a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key=figure_reports[f.key], **report_query) }}">{{ f.label }}</a></td>
         <td class="num" data-label="{{ report.since|day }}">{% if f.before is not none %}{{ '%g'|format(f.before) }}{{ f.unit }}{% else %}<span class="faint">–</span>{% endif %}</td>
         <td class="num" data-label="{{ report.until|day if period and period.end else 'Now' }}">{{ '%g'|format(f.after) }}{{ f.unit }}{% if f.delta %} <span class="delta {{ f.trend }} tiny">{{ '%+g'|format(f.delta) }}{{ ' pts' if f.unit == '%' }}</span>{% endif %}</td></tr>
       {% endfor %}
@@ -68,14 +68,15 @@
     {% else %}<div class="empty compact"><p>No figures collected yet.</p></div>{% endif %}
   </section>
 
-  <section class="card flush">
+  <section class="card flush" id="findings">
     <div class="card-head"><h2>Findings</h2></div>
     {% if not report.findings_shown %}<div class="empty compact"><p>Left out: you can't open findings for this client.</p></div>
     {% elif report.new_findings or report.fixed_findings %}
+    {% macro finding(f) %}{% set to = url_for('reports.finding', tenant_id=tenant.id, finding_id=f.id) %}{% if can_open(to) %}<a class="stretch" href="{{ to }}">{{ titles.get(f.rule_key, f.rule_key) }}</a>{% else %}{{ titles.get(f.rule_key, f.rule_key) }}{% endif %}{% endmacro %}
     <ul class="change-list">
-      {% for f in report.new_findings[:12] %}<li><span class="chg chg-added">New</span><div><span class="sevtext {{ f.severity }}">{{ f.severity|capitalize }}</span> {{ titles.get(f.rule_key, f.rule_key) }}<span class="desc">{{ f.subject }}</span></div></li>{% endfor %}
+      {% for f in report.new_findings[:12] %}<li class="opens"><span class="chg chg-added">New</span><div><span class="sevtext {{ f.severity }}">{{ f.severity|capitalize }}</span> {{ finding(f) }}<span class="desc">{{ f.subject }}</span></div></li>{% endfor %}
       {% if report.new_findings|length > 12 %}<li class="muted small">…and {{ report.new_findings|length - 12 }} more new. The download lists them all.</li>{% endif %}
-      {% for f in report.fixed_findings[:12] %}<li><span class="chg chg-resolved">Fixed</span><div>{{ titles.get(f.rule_key, f.rule_key) }}<span class="desc">{{ f.subject }}</span></div></li>{% endfor %}
+      {% for f in report.fixed_findings[:12] %}<li class="opens"><span class="chg chg-resolved">Fixed</span><div>{{ finding(f) }}<span class="desc">{{ f.subject }}</span></div></li>{% endfor %}
       {% if report.fixed_findings|length > 12 %}<li class="muted small">…and {{ report.fixed_findings|length - 12 }} more fixed.</li>{% endif %}
     </ul>
     {% else %}<div class="empty compact"><p>No findings appeared or were fixed in this period.</p></div>{% endif %}
@@ -92,13 +93,13 @@
   <p class="intro">Admin roles, Conditional Access, accounts, mail forwarding, app permissions, devices and groups.</p>
   <ul class="change-list">
     {% for c in report.key_changes[:rows] %}
-    <li>{{ change_tag(c.kind) }}<div><span class="strong">{{ c.area }}</span> {{ c.subject }}<span class="desc">{{ c.detail }}</span></div></li>
+    <li class="opens">{{ change_tag(c.kind) }}<div><a class="strong stretch" href="{{ url_for('reports.data_report', tenant_id=tenant.id, key=area_reports[c.area], **({'on': report.since.date().isoformat()} if c.kind == 'removed' else report_query)) }}">{{ c.area }}</a> {{ c.subject }}<span class="desc">{{ c.detail }}</span></div></li>
     {% endfor %}
   </ul>
   {{ show_all(report.key_changes|length, 'key-changes') }}
 </section>
 {% else %}
-<section class="card flush empty-section">
+<section class="card flush empty-section" id="key-changes">
   <h2>Key changes <span class="count-badge">0</span></h2>
   <p>{% if report.has_baseline %}No changes to admin roles, Conditional Access, accounts, mail forwarding, app permissions, devices or groups, comparing the two dates.{% else %}Nothing to compare yet.{% endif %}</p>
 </section>
@@ -123,8 +124,8 @@
     <thead><tr><th class="flagcol"><span class="sr-only">Change</span></th><th>{{ s.columns[0] }}</th><th>What changed</th></tr></thead>
     <tbody>
     {% for c in s.changes[:rows] %}
-    <tr><td class="flagcol">{{ change_tag(c.kind) }}</td>
-      <td class="wrap">{{ c.subject }}</td><td class="wrap" data-label="What changed">{{ c.detail }}</td></tr>
+    <tr class="opens"><td class="flagcol">{{ change_tag(c.kind) }}</td>
+      <td class="wrap"><a class="row-open" href="{{ row_href(r.key, s, c) }}">{{ c.subject or 'Details' }}</a></td><td class="wrap" data-label="What changed">{{ c.detail }}</td></tr>
     {% endfor %}
     </tbody>
   </table>
