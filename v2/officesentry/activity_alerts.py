@@ -206,23 +206,25 @@ def _as_chosen(change: Happening | None, kinds) -> Happening | None:
 
 
 def _app(event: dict) -> str:
-    """Which app a change is about, by Microsoft's ID for it in the client."""
-    return next((str(i) for i in event.get("target_ids") or [] if i), "") or _who(event)
+    """Which app a change is about, by Microsoft's ID for it in the client, or its app ID. A change that gives neither
+    could be about any app, even one of the same name, so it's never taken for part of another."""
+    ids = [*(event.get("target_ids") or []), *(event.get("app_ids") or [])]
+    return next((str(i) for i in ids if i), "") or f"event {event['_id']}"
 
 
 def once_each(found: list[tuple[Happening, bool]]) -> list[Happening]:
     """The new changes among ``found`` (each with whether it's new), oldest first, with the ones Microsoft logged more
-    than once told once: the same key added, or permissions given to one app by one person, within ``TOGETHER``. An ID
-    used again on another day or another app is another change."""
+    than once told once: the same key added, or permissions given, to one app by one person within ``TOGETHER``. An
+    ID used again on another day, on another app or by somebody else is another change."""
     out: list[Happening] = []
-    keys: dict[tuple[str, str], list[datetime]] = defaultdict(list)
+    keys: dict[tuple[str, ...], list[datetime]] = defaultdict(list)
     given: dict[tuple[str, str], list[_Given]] = defaultdict(list)
     # What's known first: Microsoft can publish an earlier event after a later one was told.
     for change, new in sorted(found, key=lambda f: (f[1], str(f[0].record.get("time") or ""))):
         event = change.record
         if change.kind == "app_key" and event.get("keys_added"):
             app = next(iter(event.get("app_ids") or ()), "") or _app(event)
-            added = [(app, k.lower()) for k in event["keys_added"]]
+            added = [(app, str(event.get("actor") or ""), k.lower(), held) for k, held in event["keys_added"].items()]
             if new and all(any(abs(change.at - at) <= TOGETHER for at in keys[k]) for k in added):
                 continue
             for k in added:
