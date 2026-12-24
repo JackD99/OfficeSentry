@@ -518,6 +518,17 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   23 Dec 2026". It says what it looked at and what hasn't been read, and
   leaves out what comes from a report you can't open.
   <!-- /since -->
+  <!-- since 2.16.0 -->
+  *Compare with someone else, or an earlier day* on an account's page is for "it
+  works for them but not for me" and "it worked last week". It shows only what's
+  different between two people at the same client, or about one person since a
+  day you pick: teams and groups, licences and what they include, admin roles,
+  MFA and Conditional Access policies, the mailbox, which other mailboxes they
+  can open, devices and apps. Under that is what's the same and what couldn't
+  be compared: something that wasn't read is never shown as "No". The address
+  holds both people, or the day, so you can send it to a colleague. It's for
+  your team only. An earlier day shows what comes from the reports you can open.
+  <!-- /since -->
 - **A page for each device** (`/tenants/<id>/devices/<id>`, by its Intune or Entra
   ID; also as PDF and XLSX): who uses it, whether it's compliant and encrypted,
   whether its recovery key and local admin password are saved, its updates,

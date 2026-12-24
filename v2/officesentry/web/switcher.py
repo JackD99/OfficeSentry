@@ -22,6 +22,7 @@ from .reports import report_groups
 # An account, mailbox, group, site or emailed report is one client's own: the switcher opens its list.
 LISTS = {
     "people.person": "people.people",
+    "compare_people.compare": "people.people",
     "mailboxes.mailbox": "mailboxes.mailboxes",
     "group_pages.group": "group_pages.groups",
     "site_pages.site": "site_pages.sites",

@@ -1,0 +1,57 @@
+{#- Two people side by side, or one person on two days (reports/compare_people.py). Only what's different is in the
+    table. What's the same, and what couldn't be compared, are the lines under it. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, tenant_header with context %}
+{% set person = c.b.name if c.since else c.a.name %}
+{% block title %}{{ c.title }} · {{ tenant.name }}{% endblock %}
+{% macro page_of(id, name) %}<a href="{{ url_for('people.person', tenant_id=tenant.id, user_id=id) }}">{{ name }}</a>{% endmacro %}
+{% block content %}
+{{ tenant_header(tenant, 'users') }}
+
+<div class="toolbar report-title">
+  <div>
+    <div class="crumbs"><a href="{{ url_for('people.person', tenant_id=tenant.id, user_id=user_id) }}">&larr; {{ person }}</a></div>
+    <h2 class="section-title">{{ c.title }}</h2>
+    <p class="m0">{{ c.said|join(' ') }}</p>
+    {% if note %}<p class="muted small m0">{{ note }}</p>{% endif %}
+  </div>
+  <div class="toolbar-actions">
+    {% if other %}<a class="btn sm" href="{{ url_for('compare_people.compare', tenant_id=tenant.id, user_id=other, with=user_id) }}">{{ icon('switch') }} Swap</a>{% endif %}
+    <a class="btn sm" href="{{ url_for('compare_people.compare', tenant_id=tenant.id, user_id=user_id) }}">{{ 'Compare with someone else' if other else 'Pick a person or another day' }}</a>
+    <button type="button" class="sm" data-copy-text="{{ c.as_text() }}" title="Copy this comparison as text, for a ticket or a message">Copy</button>
+  </div>
+</div>
+
+{% set first, second = c.columns %}
+<section class="card flush">
+  <div class="card-head"><h2>Different <span class="count-badge">{{ c.total }}</span></h2></div>
+  {% if c.groups %}
+  <div class="scroll-x">
+  <table id="different">
+    <thead><tr><th scope="col" width="34%">What</th>
+      <th scope="col" width="33%">{% if c.since %}{{ first }}{% else %}{{ page_of(c.a.id, first) }}{% endif %}</th>
+      <th scope="col" width="33%">{% if c.since %}{{ second }}{% else %}{{ page_of(c.b.id, second) }}{% endif %}</th></tr></thead>
+    <tbody>
+    {% for g in c.groups %}
+    <tr class="group"><td colspan="3">{{ g.title }}</td></tr>
+    {% for r in g.rows %}
+    <tr><td class="wrap">{{ r.label|wrappable }}{% if r.sub %}<span class="sub">{{ r.sub }}</span>{% endif %}</td>
+      {% for v in (r.a, r.b) %}<td class="wrap{{ ' muted' if v in ('No', 'None', 'Not included', "Doesn't apply") }}">{{ v|wrappable }}</td>{% endfor %}</tr>
+    {% endfor %}
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty compact"><h3>{{ 'Nothing different' if c.compared else 'Nothing to compare' }}</h3>
+    <p>{% if not c.compared %}Nothing here could be compared.{% elif c.unread %}Not everything could be compared. What couldn't is listed below.{% else %}Everything that was compared is the same.{% endif %}</p></div>
+  {% endif %}
+</section>
+
+{% if c.same_line %}<p class="footnote">{{ c.same_line }}</p>{% endif %}
+{% if c.unread %}
+<p class="footnote">Couldn't be compared:</p>
+<ul class="footnote">{% for x in c.unread %}<li>{{ x }}</li>{% endfor %}</ul>
+{% endif %}
+<p class="footnote">{{ c.always }} {{ scope }} A difference isn't always a mistake, so check before you give one person what the other has.</p>
+{% endblock %}
