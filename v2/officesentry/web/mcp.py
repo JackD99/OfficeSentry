@@ -58,6 +58,10 @@ VALUES = 20  # of a column's values named when a filter on it matched nothing
 PRIORITY = "priority"  # what Coming up calls the mark on its rows (``Section.flag_name``), as a slug
 CLIENTS = 25  # clients whose own name matches a search
 
+NOT_IN_ANSWER = (
+    "A filter or sort names a table or column that isn't in this answer. Ask again without them to see the tables' "
+    "titles and columns."
+)
 # What the API's answers carry for its own callers: addresses of other endpoints, and the view as a query.
 _API_ONLY = ("url", "links", "next", "view")
 
@@ -157,8 +161,8 @@ def _shaped(tool: Tool, answer: dict, left_out: bool | str = False) -> dict:
     """An endpoint's answer as the tool gives it: without the API's own addresses, cleaned, short enough, with
     ``next_cursor`` where a list or a table goes on, and marked as data."""
     data = answer["data"]
-    tables = data.get("tables", []) if isinstance(data, dict) else []
-    for item in (answer, *(data if isinstance(data, list) else [data]), *tables):
+    parts = [*data.get("tables", ()), *data.get("reports", ())] if isinstance(data, dict) else []
+    for item in (answer, *(data if isinstance(data, list) else [data]), *parts):
         for key in _API_ONLY:
             item.pop(key, None)
     answer = _longer(answer, content.clean(answer))
@@ -191,7 +195,9 @@ def _call(view: Callable, query: list[tuple[str, object]], /, **values) -> dict:
         return view(**values).get_json()
     except HTTPException as exc:
         if exc.response is not None and exc.response.is_json:
-            _refuse(exc.response.get_json()["error"]["message"])
+            error = exc.response.get_json()["error"]
+            # The API names tables and columns by slug; an assistant names them as it read them.
+            _refuse(NOT_IN_ANSWER if error["data"]["reason"] == "bad_view" else error["message"])
         if exc.code == 403:
             access.refused()
             if api.lacks_downloads(view, values.get("tenant_id", values.get("client_id"))):
@@ -227,21 +233,6 @@ def _tables(a: dict, flag: str = "flag", limit: int = catalogue.LIMIT) -> list[t
     return out
 
 
-def _known_tables(a: dict, answer: dict, flag: str = "flag") -> None:
-    """Refuse a filter or a sort that names a table or a column the answer doesn't have. The page ignores one, and
-    an assistant would take every row for the rows it asked for."""
-    asked = [*a.get("filters", ()), *([a["sort"]] if "sort" in a else [])]
-    if not asked or answer["data"]["unavailable"]:
-        return
-    # A table whose rows carry no mark, or none that's left, doesn't list the column for it.
-    columns = {slug(t["title"]): {flag, *map(slug, t["columns"])} for t in answer["data"]["tables"]}
-    if any(slug(x["column"]) not in columns.get(slug(x["table"]), ()) for x in asked):
-        raise ToolError(
-            "A filter or sort names a table or column that isn't in this answer. Ask again without them to see the "
-            "tables' titles and columns."
-        )
-
-
 def _report(a: dict) -> dict:
     # A whole report is its figures and the top of each table: some have nine tables, and the rest is a call away.
     rows = catalogue.LIMIT if a.get("table") else catalogue.FIRST_ROWS
@@ -253,7 +244,6 @@ def _report(a: dict) -> dict:
         if str(exc) == api.ERRORS[404][1]:
             _no_such_report(a)
         raise
-    _known_tables(a, answer)
     _values_instead(a, answer)
     return answer
 
@@ -293,7 +283,7 @@ def _compare(a: dict) -> dict:
         if str(exc) == api.ERRORS[404][1]:
             raise ToolError(NOT_COMPARED) from None
         raise
-    # A column's key is the app's own name for it ("_flagged", "c:..."); its label is what the page shows.
+    # An assistant reads a column by its label, which is what the page shows.
     columns = answer["report"]["columns"]
     labels = {c["key"]: c["label"] for c in columns}
     if len(set(labels.values())) == len(labels):
@@ -306,9 +296,7 @@ def _compare(a: dict) -> dict:
 
 
 def _upcoming(a: dict) -> dict:
-    answer = _call(api.coming_up, [*_tables(a, PRIORITY), ("group", a.get("group"))])
-    _known_tables(a, answer, PRIORITY)
-    return answer
+    return _call(api.coming_up, [*_tables(a, PRIORITY), ("group", a.get("group"))])
 
 
 def _reports(a: dict) -> dict:

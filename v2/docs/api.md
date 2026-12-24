@@ -46,6 +46,102 @@ A figure that couldn't be worked out is `null`, never 0, with the reason in a `n
 
 When fewer than half of a client's checks could run, the `note` says how many did ("Only 2 of 77 checks could run"), and a severity nothing was found at is `null` in its open findings.
 
+<!-- since 2.12.0 -->
+### Asking for a day, a filter or a table
+
+A request the API can't do gets a 400 that names the problem, so a typing mistake never comes back as an ordinary answer:
+
+| Code | When |
+|---|---|
+| `unknown_parameter` | The address doesn't take that parameter. The message lists the ones it does. |
+| `bad_date` | A day isn't written `YYYY-MM-DD`, is in the future, or `to` came without `from`. Days are UTC days. |
+| `bad_days` | `days` isn't 7, 30 or 90, or came together with `from`. |
+| `bad_view` | A filter or sort can't be read, or names a table or column the report doesn't have. |
+
+A report from `on` a day before Office Sentry's data starts is the first day there is: `on` in the answer says which, and `notes` says why.
+
+Each table in a report has a `key`. Use it in `table=` to read one table, and in filters and sorts. The table's `number` works too, but moves when a table is left out. A table has the same columns for every client: a column with nothing in it is `null` in each row, and so is a blank cell.
+
+In a comparison, a column's `kind` is `number`, `percent`, `money`, `severity`, `status` or `text`. A column of numbers can still say "Not known" for one client.
+
+### Names that changed in 2.12
+
+Some answers used two names for one thing, or one name for two. If you built something on 2.7 to 2.11, check it against this list before you update.
+
+**Fields**
+
+| Was | Is now |
+|---|---|
+| `clients`, in `/me`, `/groups` and `/upcoming` | `clients_total` |
+| `figures` of one client, a list | `figure_details`. Its `figures` is now by name, as in `/clients`. |
+| `grade` of one client, an object | `grade_details`. Its `grade` is now the letter, as in `/clients`. |
+| `"better": "none"`, for one client | `"better": null` |
+| `note` of a finding | `team_note` |
+| `verdict` of an evidence scheme | `overall` |
+| `controls` of an evidence scheme | `control_counts` |
+| `since` in a scheme's answer | `comparison` |
+
+A theme's own `verdict` and `controls` haven't changed, and the parameter is still `since`.
+
+**Figures**, in `/across/review` and in `/clients/{client_id}/changes`
+
+| Was | Is now |
+|---|---|
+| `open` | `open_findings` |
+| `new` | `new_findings_4_weeks` |
+| `resolved` | `fixed_findings_4_weeks` |
+| `stale` | `inactive_90_days` |
+| `waste` | `licence_waste_per_month` |
+| `secure_score.pct` | `secure_score_percent` |
+| `mfa.registered_pct` | `mfa_registered_percent` |
+| `admins.privileged_principals` | `privileged_accounts` |
+| `admins.global_admins` | `global_admins` |
+| `users.licensed` | `licensed_users` |
+| `licences.unassigned_paid` | `unassigned_paid_licences` |
+| `apps.third_party` | `third_party_apps` |
+| `mailboxes.forwarding` | `mailboxes_forwarding` |
+| `ca.policies_enabled` | `conditional_access_policies_on` |
+| `devices.noncompliant` | `noncompliant_devices` |
+| `groups.ownerless` | `groups_without_owner` |
+
+**Other comparisons**, in `/across/{key}`
+
+| Was | Is now |
+|---|---|
+| `_flagged` | `flagged` |
+| `c:Fully protected`, and so on | `fully_protected`, and so on |
+| A column's `kind`: `num`, `pct`, `sev` | `number`, `percent`, `severity` |
+| `kind` was `text` for every headline figure | What the figure holds |
+
+**`counts` in `/upcoming`**
+
+| Was | Is now |
+|---|---|
+| `Now` | `now` |
+| `This week` | `days_0_to_7` |
+| `8 to 30 days` | `days_8_to_30` |
+| `31 to 60 days` | `days_31_to_60` |
+| `61 to 90 days` | `days_61_to_90` |
+| `No date` | `no_date` |
+| `Next 30 days` | Gone: add `days_0_to_7` and `days_8_to_30` |
+
+**Every answer**
+
+| Was | Is now |
+|---|---|
+| A flag column only when a row had a flag | Always there, and `null` in a row without one |
+| `""` in a blank cell | `null` |
+| `4.0` for a whole number | `4` |
+
+### Long lists, and code written from the OpenAPI document
+
+`/clients/{client_id}/changes` gives up to `limit` changes for each report. When a report has more, it has a `next` link to the rest, and `report=` with a report's key keeps to that one. Key changes and findings are always complete. `/clients/{client_id}/evidence` now follows `limit` and `cursor` like the other lists.
+
+The OpenAPI document describes every field of every answer, with its type and whether it can be `null`, so a tool that writes code from it gets something to work with.
+
+The OpenAPI document calls the client's id in an address `client_id`. It was `tenant_id`; the addresses themselves are the same.
+<!-- /since -->
+
 Requests use the owner's current permissions and client grants. A missing or invalid token returns 401. Missing permissions return 403. A hidden client, the disabled API and the public demo return 404. For 429 or 503 wait for the number of seconds in Retry-After. Quote the request ID when reporting an error.
 
 Revoke individual tokens in My account or Settings. Turning off the API pauses access. Turning it back on restores unexpired tokens that have not been revoked.

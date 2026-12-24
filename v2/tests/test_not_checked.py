@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from openpyxl import load_workbook
 
-from officesentry import delivery, grades, store
+from officesentry import delivery, grades, roles, store
 from officesentry.checks import evaluate
 from officesentry.reports import export, findings_report, identity_reports, monthly_review, rollups, summary
 from officesentry.snapshot import TenantSnapshot
@@ -15,6 +15,7 @@ from tests.conftest import login, make_user
 from tests.seed import SKUS, seed_tenant
 from tests.test_api import BASE, issue
 from tests.test_identity_reports import price
+from tests.test_roles import role_user, store_user
 
 NOW = datetime.now(UTC)
 
@@ -159,6 +160,32 @@ def test_a_client_few_checks_ran_for_shows_no_zero_findings(client, db, two_tena
     login(client, "reader")
     home = client.get("/").get_data(as_text=True)
     assert "none critical or high" not in home
+
+
+def test_how_many_checks_ran_goes_with_the_findings(client, db, two_tenants):
+    """Someone who opens a client's findings on Bravo and not on Alpha reads how many checks ran for Bravo only,
+    in the API's lists and in the downloads across clients, as on the Clients page."""
+    alpha, bravo = two_tenants
+    for t in (alpha, bravo):
+        seed_tenant(db, t)
+        _only_tenant_profile(db, t)
+    said = monthly_review.checks_note(monthly_review.rollup_row(db, store.get_tenant(db, alpha)))
+    assert said.startswith("Only ")
+    uid = role_user(db, "engineer", "second_line", tenants=[alpha, bravo])
+    _, header = issue(db, uid)
+
+    def notes():
+        return {c["id"]: c["note"] for c in client.get(f"{BASE}/clients", headers=header).json["data"]}
+
+    assert notes() == {alpha: said, bravo: said}
+    roles.set_overrides(db, "owner", store_user(db, uid), [roles.Override("reports.security", alpha, False)])
+    assert notes() == {alpha: None, bravo: said}
+    assert "checks could run" not in client.get(f"{BASE}/clients/{alpha}", headers=header).text
+    compared = client.get(f"{BASE}/across/review", headers=header).json["data"]
+    assert [r["client"]["id"] for r in compared] == [bravo]
+    login(client, "engineer")
+    page = client.get("/across/review.csv").text
+    assert "Alpha Ltd" not in page and said in page
 
 
 def test_a_client_few_checks_ran_for_says_the_same_on_its_own_pages(client, db, two_tenants):
