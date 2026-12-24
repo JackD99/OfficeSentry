@@ -160,7 +160,7 @@ def in_words(r: Rules) -> dict[str, str]:
             text
             for on, text in (
                 (r.blocked, "people blocked from signing in"),
-                (r.guests, "guests"),
+                (r.guests, "people from other organisations"),
                 (r.shared, "the accounts behind mailboxes (shared, room and equipment)"),
                 (r.services, "service accounts"),
             )
@@ -170,7 +170,7 @@ def in_words(r: Rules) -> dict[str, str]:
             text
             for on, text in (
                 (r.blocked, "people blocked from signing in"),
-                (r.guests, "guests"),
+                (r.guests, "people from other organisations"),
                 (r.shared, "the accounts behind mailboxes (shared, room and equipment)"),
                 (r.services, "service accounts (for software, directory sync and emergencies, going by their names)"),
             )
