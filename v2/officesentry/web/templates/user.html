@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, tenant_header, downloads with context %}
 {% from "_summary.html" import summary_tiles, attention_list, finding_list with context %}
+{% from "_outages.html" import outages_here with context %}
 {% block title %}{{ profile.name }} · {{ tenant.name }}{% endblock %}
 {% set PILL = {'ok': 'ok', 'warn': 'warn', 'bad': 'bad'} %}
 {#- Cells as report tables draw them: links, long lists folded to a summary that opens in place, long addresses
@@ -29,6 +30,7 @@
   </div>
 </div>
 
+{{ outages_here(outages, tenant) }}
 {{ summary_tiles(profile.tiles) }}
 
 <div class="grid-main">
