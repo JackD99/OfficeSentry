@@ -217,6 +217,7 @@ GRAPH: tuple[Endpoint, ...] = (
     Endpoint("/directory/administrativeUnits", V1, "Directory.Read.All", ("directory",)),
     Endpoint("/directory/administrativeUnits/{id}/members", V1, "Directory.Read.All", ("directory",), cost=3),
     Endpoint("/applications", V1, "Application.Read.All", ("directory",), cost=2),
+    Endpoint("/applications/{id}", V1, "Application.Read.All", ("directory",)),
     Endpoint("/applications/{id}/federatedIdentityCredentials", V1, "Application.Read.All", ("directory",)),
     Endpoint("/applications/{id}/owners", V1, "Application.Read.All", ("directory",)),
     Endpoint("/servicePrincipals", V1, "Application.Read.All", ("directory",)),
