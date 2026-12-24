@@ -216,7 +216,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
         current.reports[key] = data_reports.DataReport(
             key, title, description, dict(tenant), datetime.now(UTC), unavailable=rollup(key)
         )
-    current.snap.memo.clear()
+    current.snap.memo.clear()  # the past runs they read
     for days in () if quick else month_changes.PERIODS:
         month_changes.across(conn, [tenant], days, rebuild=rebuild, current=current)
     rollups.check_matrix(conn, [tenant], rebuild=rebuild)
