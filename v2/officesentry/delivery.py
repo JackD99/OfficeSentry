@@ -2450,19 +2450,39 @@ def _say_nobody_to_email(conn, s, cfg, now: datetime) -> None:
         conn.execute("UPDATE email_schedules SET last_status = 'failed' WHERE id = ?", (s["id"],))
 
 
+def _held_at_its_time(conn, s, cfg, now: datetime):
+    """(client, why) when a schedule's send time has come and it's held as the client's first report, else None."""
+    if s["kind"] != "report" or s["only_new"] or not s["enabled"] or _field(s, "on_approval", 0):
+        return None
+    if period_done(s["last_period"], schedule_slot(s, cfg.timezone, now)[0]):
+        return None
+    tenant = store.get_tenant(conn, s["tenant_id"])
+    if tenant is None or client_off(tenant) or not (waits := first_reports.held(conn, tenant)):
+        return None
+    return (tenant, waits) if who_gets(conn, s)[0] else None
+
+
+def first_reports_waiting(conn, cfg, tenant_ids, now: datetime | None = None) -> list[tuple]:
+    """(client, why) for each of these clients whose first report should have gone by now and is held: for Today."""
+    now, out = now or datetime.now(UTC), {}
+    for s in conn.execute(
+        "SELECT * FROM email_schedules WHERE enabled = 1 AND kind = 'report'"
+        " AND tenant_id NOT IN (SELECT tenant_id FROM first_reports) ORDER BY id"
+    ).fetchall():
+        if s["tenant_id"] in tenant_ids and (found := _held_at_its_time(conn, s, cfg, now)):
+            out[s["tenant_id"]] = found
+    return list(out.values())
+
+
 def _say_held(conn, s, cfg, now: datetime) -> None:
     """A client's first report reached its send time and isn't ready to go (``first_reports.held``). Say why in the
     email history, once for each reason. The period isn't done, so it goes at the first tick once it's ready, and
     only for the latest period however many went by."""
-    if s["kind"] != "report" or s["only_new"] or not s["enabled"] or _field(s, "on_approval", 0):
+    if (found := _held_at_its_time(conn, s, cfg, now)) is None:
         return
-    tenant = store.get_tenant(conn, s["tenant_id"])
-    if tenant is None or client_off(tenant) or not (waits := first_reports.held(conn, tenant)):
-        return
+    tenant, waits = found
     period, _ = schedule_slot(s, cfg.timezone, now)
     contacts, left = who_gets(conn, s)
-    if period_done(s["last_period"], period) or not contacts:
-        return
     error = f"{first_reports.HELD}{waits.text} It goes by itself once that's done."
     if conn.execute(
         "SELECT 1 FROM email_deliveries WHERE schedule_id = ? AND period = ? AND error = ?", (s["id"], period, error)
