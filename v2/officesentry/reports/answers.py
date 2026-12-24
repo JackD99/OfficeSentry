@@ -539,8 +539,8 @@ def build(
     conn, tenant, key: str, now: datetime | None = None, *, as_of=None, opens: Opens | None = None, parts=False
 ) -> DataReport:
     """One report with its answer. ``opens`` is what the member of staff reading it can open; without it, the report is
-    for a copy that's sent, so it holds what a copy may and its sentence names nobody. With ``parts`` the reports shown on
-    its page come with it (``data_reports.build_joined``)."""
+    for a copy that's sent, so it holds what everybody who gets it may have and its sentence names nobody. With
+    ``parts`` the reports shown on its page come with it (``data_reports.build_joined``)."""
     snap = TenantSnapshot(conn, tenant, as_of=as_of)
     make = data_reports.build_joined if parts else data_reports.build
     report = make(conn, tenant, key, now, as_of=as_of, snap=snap, opens=opens or data_reports.emailed)

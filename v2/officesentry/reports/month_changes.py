@@ -381,10 +381,7 @@ def _same_runs(key: str, old_snap: TenantSnapshot, new_snap: TenantSnapshot) -> 
     sources = data_reports.REPORTS[key][2]
     if any(c in new_snap.pictures for c in sources):
         return False
-    ids = [
-        [r["id"] if (r := snap.runs.get(c)) else None for c in sources]
-        for snap in (old_snap, new_snap)
-    ]
+    ids = [[r["id"] if (r := snap.runs.get(c)) else None for c in sources] for snap in (old_snap, new_snap)]
     return ids[0] == ids[1]
 
 
