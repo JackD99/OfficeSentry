@@ -90,7 +90,7 @@ svg.chart.days rect.hit[data-step]:hover { fill: var(--text); fill-opacity: .06;
 
 @media (max-width: 820px) {
   .graph-wide { display: none; }
-  .graph-narrow { display: block; max-width: 560px; }
+  .graph-narrow { display: block; max-width: 440px; }
 }
 @media (max-width: 640px) {
   .graph-card { padding: var(--space-4) var(--space-3-5); }
@@ -104,3 +104,4 @@ svg.chart.days rect.hit[data-step]:hover { fill: var(--text); fill-opacity: .06;
   :is(.moved, .graph-steps, .graph-signins) summary { padding-block: var(--space-2-5); }
   .moved li { flex-direction: column; }
 }
+.graph-card .chart-day + p { margin-top: var(--space-2); }

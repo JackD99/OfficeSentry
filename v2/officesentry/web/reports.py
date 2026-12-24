@@ -640,9 +640,7 @@ def data_report_pdf(tenant_id: int, key: str):
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     name = tables.filename(key, t["name"], on=day.on)
     report, detail = _to_download(t, key, day, "pdf")
-    resp = pdf_response(
-        "reports/detail.html", name, report=report, graph=graphs.for_file(t, report, day), day=day
-    )
+    resp = pdf_response("reports/detail.html", name, report=report, graph=graphs.for_file(t, report, day), day=day)
     audit(g.db, g.user["username"], "report_downloaded", t["id"], detail)
     return resp
 

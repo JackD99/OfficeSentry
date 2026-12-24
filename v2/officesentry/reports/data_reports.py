@@ -486,6 +486,9 @@ def metric_trend(
     daily: dict[str, float] = {}
     for captured, value in snap.history(key, since):
         daily[captured[:10]] = value
+    for picture in snap.pictures.values():  # read again since the night, which is what the page shows
+        if key in picture.metrics:
+            daily[picture.read_at[:10]] = picture.metrics[key]
     if len(daily) < 3:
         return None
     if latest is not None:

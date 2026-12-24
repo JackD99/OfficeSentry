@@ -40,8 +40,7 @@
     <span class="since">{{ g.since }}</span>
     <a class="graph-close" href="{{ g.close }}" data-view data-focus="graph:{{ g.name }}" data-done="Graph closed" title="Close the graph">{{ icon('close') }}<span class="sr-only">Close the graph</span></a>
   </div>
-  <div class="chart-views graph-wide">{{ g.wide|safe }}</div>
-  <div class="chart-views graph-narrow">{{ g.narrow|safe }}</div>
+  <div class="chart-views"><div class="graph-wide">{{ g.wide|safe }}</div><div class="graph-narrow">{{ g.narrow|safe }}</div></div>
   {% if g.step %}
   <div class="graph-step">
     <div class="graph-step-head">

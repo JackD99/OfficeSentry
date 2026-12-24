@@ -8,7 +8,7 @@ from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 
-from officesentry import events, permissions, roles, store
+from officesentry import day_pictures, events, permissions, roles, store
 from officesentry.reports import charts, data_reports, days, graphs, views
 from officesentry.snapshot import TenantSnapshot
 from tests import devicedata as dd
@@ -93,6 +93,18 @@ def test_a_collection_read_in_part_is_said_so(db, nights):
     tenant = three_nights(nights)
     db.execute("UPDATE runs SET status = 'partial' WHERE collector = 'devices' AND finished_at < ?", (ago(1),))
     assert opened(db, tenant, "devices", "not-compliant").caution == graphs.PART_READ
+
+
+def test_a_line_ends_on_what_was_read_since_the_night(db, nights):
+    tenant = three_nights(nights)
+    run = db.execute("SELECT MAX(id) FROM runs WHERE collector = 'devices'").fetchone()[0]
+    snap = TenantSnapshot(db, tenant)
+    held = {o["_id"]: o for o in snap.objects("devices", "managed_device")}
+    day_pictures.save(
+        db, tenant["id"], "devices", run, datetime.now(UTC), {"managed_device": held}, {"devices.noncompliant": 9}
+    )
+    trend = data_reports.metric_trend(TenantSnapshot(db, tenant), "devices.noncompliant", datetime.now(UTC))
+    assert trend.values == [3, 3, 9]
 
 
 def test_the_page_opens_the_graph_and_exactly_its_rows(client, db, nights):

@@ -592,6 +592,7 @@ class Line:
     values: list[float]
     name: str
     outer: bool = False  # the whole the other line is part of, drawn in grey
+    counts: str = ""  # what its values count, said after each one: "used", "compliant"
 
 
 def _ticks(top: float, whole: bool, unit: float = 1) -> list[float]:
@@ -769,7 +770,7 @@ def history(
     at = [px(days[i]) for i in spots]
     mids = [(a + b) / 2 for a, b in pairwise(at)]
     for i, x, left, right in zip(spots, at, [pad_l, *mids], [*mids, pad_l + w + 6], strict=False):
-        said = ", ".join(show(line.values[i]) for line in lines)
+        said = ", ".join(f"{show(line.values[i])} {line.counts}".rstrip() for line in lines)
         what = "step" if marks is not None else "day"
         text = f"{days[i].day} {days[i]:%b %Y}: {said}"
         parts.append(

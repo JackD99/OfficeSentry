@@ -413,8 +413,10 @@ def open_graph(
     title = f"{item.label}, last {data_reports.TREND_DAYS} days"
     first, last = trend.days[0], trend.days[-1]
     since = f"Since {day_words(first, first.year != last.year)}"
-    if not trend.counts or _rows_of(owner, item.label) is None:
-        # A share, a size or a month's mail has no rows that come and go: any day of it opens the report as it was then.
+    behind = _rows_of(owner, item.label) if trend.counts else None
+    if behind is None or len(behind) != trend.values[-1]:
+        # A share, a size or a month's mail has no rows that come and go, and a figure its own table doesn't add up to
+        # has none to name: any day of it opens the report as it was then.
         shown = dict(zip(trend.values, trend.said, strict=True))
         big = not trend.counts and max(trend.values) >= 1 << 20
         share = "%" if "%" in trend.last else ""
@@ -475,8 +477,8 @@ def _draw_left(which: Left, series: _Series, link, step) -> tuple[Opened, list[i
     at, steps = _steps(series.days, series.gap, show, link, step) if counts and link else ([], [])
     chosen = next((i for i, s in zip(at, reversed(steps), strict=True) if s.selected), None)
     lines = [
-        charts.Line(series.total, f"{show(series.total[-1])} {which.total_name}", outer=True),
-        charts.Line(series.part, f"{show(series.part[-1])} {which.part_name}"),
+        charts.Line(series.total, f"{show(series.total[-1])} {which.total_name}", outer=True, counts=which.total_name),
+        charts.Line(series.part, f"{show(series.part[-1])} {which.part_name}", counts=which.part_name),
     ]
     said = f"{which.title}. {lines[0].name}, {lines[1].name}. {words}"
     gap = series.gap
