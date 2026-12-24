@@ -1101,13 +1101,13 @@ WASTE_ROWS = Rows("Waste by subscription", {"Flag": ["medium", "low"]})  # low: 
 # -- Inactive accounts ------------------------------------------------------------------------
 
 
-def _inactive_for(user: dict, now: datetime) -> tuple[str, int | None]:
+def _inactive_for(user: dict, read: datetime) -> tuple[str, int | None]:
     last = last_sign_in(user)
     if last is None:
         created = _parse(user.get("createdDateTime"))
-        days = (now - created).days if created else None
+        days = (read - created).days if created else None
         return "Never signed in", days
-    days = (now - last).days
+    days = (read - last).days
     if days >= 365:
         bucket = "Over a year"
     elif days >= 180:
@@ -1212,7 +1212,7 @@ def inactive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             pending.add([label, _day(created), (now - created).days], "low")
         if not activity or not is_stale(u, read):
             continue
-        bucket, days = _inactive_for(u, now)
+        bucket, days = _inactive_for(u, read)
         last = last_sign_in(u)
         if guest:
             counts["guests"] += 1

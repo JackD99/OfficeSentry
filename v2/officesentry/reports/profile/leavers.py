@@ -345,7 +345,7 @@ def reclaim(p: Person, stored: Stored | None = None, may: Callable[[str], bool] 
     if may("mobile-devices"):
         for d in (stored.phones or {}).get(p.id.lower(), ()):
             last = devices.parse_ts(d.get("LastSuccessSync"))
-            days = (p.now - last).days if last else None
+            days = (p.snap.read_at("mobile_devices", p.now) - last).days if last else None
             add(
                 ReclaimItem(
                     "Phone",

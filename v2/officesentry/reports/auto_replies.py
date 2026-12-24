@@ -102,6 +102,7 @@ def auto_replies_report(snap: TenantSnapshot, now: datetime, out: DataReport) ->
         return
     users = {u["_id"]: u for u in snap.objects("users", "user") or []}
     seen = first_seen(snap, now)
+    read = snap.read_at("auto_replies", now)  # it may have been turned off since
 
     every = Section(
         EVERY,
@@ -129,7 +130,7 @@ def auto_replies_report(snap: TenantSnapshot, now: datetime, out: DataReport) ->
         audience = OUTSIDE.get(as_text(r.get("externalAudience")), as_text(r.get("externalAudience")) or "Unknown")
         since = seen.get(mailbox_id, "") if _sending(current) else ""
         since_at = parse_ts(since)
-        long_on = bool(since_at and (now - since_at).days >= FORGOTTEN_DAYS)
+        long_on = bool(since_at and (read - since_at).days >= FORGOTTEN_DAYS)
         is_on = _sending(current)
         sending += is_on
         outside += is_on and audience != "No"

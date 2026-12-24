@@ -475,7 +475,7 @@ def activity_part(s: Site) -> Part:
     site = s.site
     last = as_text(site.get("lastActivityDate"))
     day = parse_day(last)
-    days = (s.end.date() - day).days if day else None
+    days = (s.snap.read_at("sharepoint_usage", s.end).date() - day).days if day else None
     result.facts.append(("Last activity", _day(last) if last else "None recorded"))
     result.facts.append(("Files used in the last 30 days", f"{as_count(site.get('activeFiles')):,}"))
     result.facts.append(("Page views in the last 30 days", f"{as_count(site.get('pageViews')):,}"))
@@ -688,14 +688,14 @@ def directory(
         key = keys.get(url_key(f["object_id"])) or keys.get(url_key(f["subject"]))
         if key:
             counts[key] = counts.get(key, 0) + 1
-    end = parse_ts(snap.as_of) or now
+    read = snap.read_at("sharepoint_usage", parse_ts(snap.as_of) or now)
     out = []
     for r in rows:
         st = storage.get(url_key(r["url"]))
         used = st["used"] if st is not None and isinstance(st.get("used"), int) else as_count(r.get("storageUsed"))
         limit = (st or {}).get("limit")
         day = parse_day(r.get("lastActivityDate"))
-        inactive = day is None or (end.date() - day).days >= INACTIVE_DAYS
+        inactive = day is None or (read.date() - day).days >= INACTIVE_DAYS
         out.append(
             SiteRow(
                 site_key(r),

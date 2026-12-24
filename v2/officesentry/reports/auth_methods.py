@@ -35,7 +35,7 @@ from ..devices import parse_ts
 from ..licences import FAILED_ONLY, last_sign_in, never_signed_in
 from ..snapshot import TenantSnapshot
 from ..text import day, plural
-from .data_reports import Chart, DataReport, Highlight, Many, Rows, Section
+from .data_reports import Chart, DataReport, Highlight, Many, Rows, Section, seen_on
 from .identity_reports import P1, Registration, _label, _roles
 from .registry import report
 
@@ -438,7 +438,9 @@ def _never_expires(u: dict, by_domain: dict[str, bool]) -> bool:
     return not u.get("onPremisesSyncEnabled") and by_domain.get(domain, False)
 
 
-def _passwords(users: list[dict], reg: Registration, now: datetime, by_domain: dict[str, bool]) -> tuple[Section, dict]:
+def _passwords(
+    users: list[dict], reg: Registration, read: datetime, by_domain: dict[str, bool]
+) -> tuple[Section, dict]:
     section = Section(
         PASSWORDS,
         [
@@ -472,12 +474,13 @@ def _passwords(users: list[dict], reg: Registration, now: datetime, by_domain: d
         last = last_sign_in(u)
         never = bool(u.get("signInActivityAvailable")) and last is None
         # By calendar day, as the table's "Older than a year" filter counts, so the figure opens these rows.
-        old = bool(changed and (now.date() - changed.date()).days > OLD_DAYS)
+        shown = seen_on(changed, read) if changed else UNKNOWN
+        old = bool(changed and shown.days > OLD_DAYS)
         never_expires = _never_expires(u, by_domain)
         stats["never_expires"] += never_expires
         stats["old"] += old
         flag, meaning = None, ""
-        if never and set_at and set_at < now - timedelta(days=NEVER_USED_DAYS):
+        if never and set_at and set_at < read - timedelta(days=NEVER_USED_DAYS):
             stats["never_used"] += 1
             flag = "medium"
             meaning = (
@@ -495,10 +498,10 @@ def _passwords(users: list[dict], reg: Registration, now: datetime, by_domain: d
             seen = _iso(last) if last else never_signed_in(u)
         rows.append(
             (
-                (flag is None, changed or now),
+                (flag is None, changed or read),
                 [
                     label,
-                    _iso(changed) or UNKNOWN,
+                    shown,
                     never_expires,
                     bool(u.get("onPremisesSyncEnabled")),
                     seen,
@@ -615,7 +618,7 @@ def auth_methods(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
     for extra in (_policy(snap, report), _strengths(snap, report)):
         if extra is not None:
             sections.append(extra)
-    passwords, pw = _passwords(users, reg, now, _domain_never_expires(snap))
+    passwords, pw = _passwords(users, reg, snap.read_at("users", now), _domain_never_expires(snap))
     sections.append(passwords)
     expiry = _expiry(snap, report)
     if expiry is not None:

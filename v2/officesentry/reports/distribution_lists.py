@@ -77,8 +77,8 @@ def _activity(snap: TenantSnapshot) -> tuple[dict, dict | None]:
     return rows, status if isinstance(status, dict) else None
 
 
-def _recent(entry: dict, now: datetime, days: int) -> int:
-    since = (now - timedelta(days=days)).date().isoformat()
+def _recent(entry: dict, read_at: datetime, days: int) -> int:
+    since = (read_at - timedelta(days=days)).date().isoformat()
     counts = entry.get("days") if isinstance(entry.get("days"), dict) else {}
     return sum(n for d, n in counts.items() if isinstance(n, int) and isinstance(d, str) and d >= since)
 
@@ -103,6 +103,7 @@ def lists_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         return
     owners = _Owners(snap)
     activity, status = _activity(snap)
+    read_at = snap.read_at("distribution_lists", now)  # mail since then hasn't been counted
     traced = bool(status and status.get("available"))
 
     every = Section(
@@ -147,9 +148,9 @@ def lists_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         entry = activity.get(address.lower()) if address else None
         entry = entry if isinstance(entry, dict) else None
         watched_from = parse_ts((entry or {}).get("watchedFrom"))
-        watched = (now - watched_from).days if watched_from else 0
+        watched = (read_at - watched_from).days if watched_from else 0
         last = parse_ts((entry or {}).get("last"))
-        recent = _recent(entry, now, RECENT_DAYS) if entry and traced else None
+        recent = _recent(entry, read_at, RECENT_DAYS) if entry and traced else None
 
         reasons: list[tuple[str, str]] = []
         if count == 0:
@@ -161,7 +162,7 @@ def lists_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         elif not able:
             ownerless += 1
             reasons.append(("medium", LEAVER_OWNERS))
-        if traced and entry and watched >= MIN_WATCHED and not _recent(entry, now, min(watched, UNUSED_DAYS)):
+        if traced and entry and watched >= MIN_WATCHED and not _recent(entry, read_at, min(watched, UNUSED_DAYS)):
             unused += 1
             # The last mail's date has its own column, so lists share a few reasons to filter on, not one each.
             why = f"No mail in {min(watched, UNUSED_DAYS)} days"

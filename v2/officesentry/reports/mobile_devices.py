@@ -13,7 +13,7 @@ from ..devices import iso_day, parse_ts
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from ..values import as_text
-from .data_reports import DataReport, Rows, Section, Tile
+from .data_reports import DataReport, Rows, Section, Tile, seen_on
 from .mail_reports import _no_exchange
 from .registry import report
 
@@ -114,13 +114,14 @@ def devices_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None
     by_platform: dict[str, list[int]] = {}
     needs: list[tuple[int, list, str]] = []
     active = blocked_users = stale = waiting = 0
+    read = snap.read_at("mobile_devices", now)
     rows = sorted(found, key=lambda d: (as_text(d.get("mailbox")) or as_text(d.get("ownerName"))).lower())
     for d in rows:
         mailbox = as_text(d.get("mailbox")) or as_text(d.get("ownerName")) or "Unknown mailbox"
         user = users.get(as_text(d.get("mailboxId")))
         last = parse_ts(d.get("LastSuccessSync"))
-        last_day = last.date().isoformat() if last else ""
-        days = (now - last).days if last else None
+        last_day = seen_on(last, read) if last else ""
+        days = (read - last).days if last else None
         access = as_text(d.get("DeviceAccessState"))
         name, plat = _device(d), platform(d.get("DeviceOS"))
         reasons: list[tuple[str, str]] = []
@@ -144,7 +145,7 @@ def devices_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None
                 )
             )
         # By calendar day, as the table's "Older than 90 days" filter counts, so the figure opens these rows.
-        if last and (now.date() - last.date()).days > STALE_DAYS:
+        if last and last_day.days > STALE_DAYS:
             stale += 1
             reasons.append(("low", f"Not synced for {days} days: the partnership can be removed"))
         if days is not None and days < ACTIVE_DAYS:
