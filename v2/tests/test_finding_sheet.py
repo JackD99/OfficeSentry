@@ -257,8 +257,11 @@ def test_what_changed_says_what_was_fixed_not_a_code(client, db, world):
         )
     login(client, "analyst")
     page = client.get(f"/tenants/{alpha}/changes").get_data(as_text=True)
-    assert "<div>A way for an account to give itself admin rights was closed (Route ABCDEFGH)" in page
-    assert "<div>zoe@x.com: High risk" in page
+    fixed = re.findall(r'<a class="stretch" href="[^"]+/findings/\d+">([^<]+)', page)
+    assert any(
+        f.startswith("A way for an account to give itself admin rights was closed (Route ABCDEFGH)") for f in fixed
+    )
+    assert any(f.startswith("zoe@x.com: High risk") for f in fixed)
     assert findings.said("admin_routes", "Route ABCDEFGH", detail) == (
         "An account could give itself admin rights. Routes to admin has the details under Route ABCDEFGH"
     )
