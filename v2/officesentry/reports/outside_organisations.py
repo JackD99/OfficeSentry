@@ -309,7 +309,7 @@ class _Reader:
             return NO_ACCOUNT if self.listed else NO_DATES
         if not self.dated:
             return NO_DATES
-        since = self.now - timedelta(days=IDLE_DAYS)
+        since = self.snap.read_at("users", self.now) - timedelta(days=IDLE_DAYS)
         dates = [d for a in accounts for d in (last_sign_in(a), parse_ts(a.get("createdDateTime"))) if d]
         return ACTIVE if any(d >= since for d in dates) else IDLE
 
