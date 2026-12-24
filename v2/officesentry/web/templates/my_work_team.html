@@ -1,0 +1,43 @@
+{#- Who has what (web/my_work.team): what nobody can do any more first, then everyone who could be handed work. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% from "_work.html" import left_off, work_switch with context %}
+{% block title %}Work by person · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Work by person</h1>
+    <div class="sub">What's handed to each person at the clients you see, so far as you can open it too.</div>
+  </div>
+  <div class="actions">{{ work_switch('team') }}</div>
+</div>
+{% set n = stuck.jobs|length %}
+{% if n %}<p class="callout warn">{{ icon('alert') }}<span><strong>{{ n|plural('job') }} {{ 'needs' if n == 1 else 'need' }} someone else.</strong> Whoever had {{ 'it' if n == 1 else 'them' }} can't do {{ 'it' if n == 1 else 'them' }} any more. <a href="{{ url_for('my_work.team', person='stuck') }}">See and hand on</a></span></p>{% endif %}
+{% if people %}
+<section class="card flush table-card">
+  <div class="card-head"><h2>People <span class="count-badge">{{ people|length }}</span></h2>
+    <span class="meta small muted">{{ total|plural('job') }} handed on, most first</span></div>
+  <div class="table-scroll">
+  <table class="stack-sm">
+    <thead><tr><th>Person</th><th class="num">Jobs</th><th class="num">Clients</th><th class="num">Past their date</th><th class="num">Critical or high</th><th class="num">In hand</th><th>Longest held</th></tr></thead>
+    <tbody>
+    {% for p in people %}{% set w = p.work %}
+    <tr{% if not w.jobs %} class="muted"{% endif %}>
+      <td><a href="{{ url_for('my_work.team', person=p.id) }}">{{ p.name }}</a>{{ ' (me)' if p.id == current_user.id }}</td>
+      <td class="num" data-label="Jobs">{{ w.jobs|length }}</td>
+      <td class="num" data-label="Clients">{{ w.clients }}</td>
+      <td class="num" data-label="Past their date">{% if w.late %}<span class="pill bad">{{ w.late }}</span>{% else %}0{% endif %}</td>
+      <td class="num" data-label="Critical or high">{{ w.severe }}</td>
+      <td class="num" data-label="In hand">{{ w.in_hand|length }}</td>
+      <td data-label="Longest held">{% if w.oldest %}Handed on {{ w.oldest|ago }}{% else %}Nothing handed on{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% else %}
+<div class="card empty"><h2>Nobody to show</h2><p>Nobody can be handed work at the clients you see.</p></div>
+{% endif %}
+{% if paused %}{{ left_off({'paused': paused, 'without': without}) }}{% elif without %}{{ left_off({'paused': [], 'without': without}) }}{% endif %}
+{% endblock %}

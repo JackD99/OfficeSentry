@@ -110,7 +110,7 @@ def test_a_deadline_still_to_come_is_never_called_due_now():
             upcoming.Item({"id": 1}, upcoming.SUBSCRIPTION, f"Plan {n}", "", None, days, "high", now=urgent)
             for n, (days, urgent) in enumerate(items)
         ]
-        return [e.word for e in home._due({"id": 1, "name": "A"}, due, now)]
+        return [e.word for e in home.due_lines({"id": 1, "name": "A"}, due, now)]
 
     assert words((20, True)) == words((20, True), (3, False)) == ["Act now"]
     assert words((None, True)) == words((-2, False)) == words((20, True), (-2, False)) == words((0, True)) == ["Now"]
@@ -375,12 +375,12 @@ def test_sidebar_home_link(client, db, two_tenants):
         return first, more.split("</details>")[0]
 
     first, more = places(page)
-    assert re.findall(r'<a href="([^"]+)"', first) == ["/today", "/", "/reports", "/reporting"]
+    assert re.findall(r'<a href="([^"]+)"', first) == ["/today", "/my-work", "/", "/reports", "/reporting"]
     assert re.search(r'href="/today" data-go="h".*?<span>Today</span> <span class="home-mark">Home</span></a>', first)
     assert 'href="/clients"' in more and "home-mark" not in more
     client.post("/account/home", data={"home": "clients"})
     first, more = places(client.get("/today").get_data(as_text=True))
-    assert re.findall(r'<a href="([^"]+)"', first) == ["/clients", "/", "/reports", "/reporting"]
+    assert re.findall(r'<a href="([^"]+)"', first) == ["/clients", "/my-work", "/", "/reports", "/reporting"]
     assert re.search(r'href="/clients" data-go="h".*?<span>Renewals and costs</span> <span class="home-mark">', first)
     assert 'href="/today" class="active"' in more and "home-mark" not in more
     assert 'class="brand" href="/home"' in page

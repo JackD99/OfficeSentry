@@ -1,0 +1,36 @@
+{#- One person's list, for whoever hands work on (web/my_work.team), or the jobs whose holder can't do them any more.
+    Tick some to hand them on together. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf with context %}
+{% from "_work.html" import job_list, left_off, work_lists, work_switch with context %}
+{% block title %}{{ person.name }} · My work · Office Sentry{% endblock %}
+{% block content %}
+{% set stuck = person.id == 'stuck' %}
+<div class="page-head">
+  <div>
+    <h1>{{ person.name }}</h1>
+    <div class="sub"><a href="{{ url_for('my_work.team') }}">{{ icon('arrow', 'back') }} Everyone's work</a></div>
+  </div>
+  <div class="actions">{{ work_switch('team') }}</div>
+</div>
+{% if work.jobs %}
+<div class="callout lead-answer {{ 'warn' if stuck else 'bad' if work.late else '' }}" role="status">{{ icon('alert' if stuck or work.late else 'person') }}<div><strong>{{ sentence }}</strong>
+  {% if stuck %}<div class="small">Their holders' accounts are gone, or can't open them any more. Hand them to someone who can.</div>{% endif %}</div></div>
+{% if movable and colleagues %}
+<form id="hand-many" class="hand-many" method="post" action="{{ url_for('my_work.hand_many') }}">{{ csrf() }}<input type="hidden" name="person" value="{{ person.id }}">
+  <button type="button" class="btn sm ghost" data-tick-all hidden>Tick all</button>
+  <label class="small">Hand the ticked jobs to <select name="to" required><option value="">Choose…</option>
+    {% for u in colleagues %}<option value="{{ u.id }}">{{ u.username }}{{ ' (me)' if u.id == current_user.id }}</option>{% endfor %}</select></label>
+  <button class="btn sm primary">Hand on</button>
+</form>
+{% endif %}
+{{ job_list(work, movable if movable and colleagues else none) }}
+{% else %}
+<div class="card empty"><h2>{{ 'Every job has someone who can do it' if stuck else 'Nothing is handed to ' ~ person.name }}</h2>
+  <p>{{ 'A job is listed here when its holder’s account goes, or they lose access to it.' if stuck else 'Nothing at the clients you see, that is.' }}</p></div>
+{% endif %}
+{{ left_off(work) }}
+{{ work_lists() }}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='today.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='my_work.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

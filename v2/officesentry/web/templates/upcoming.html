@@ -3,6 +3,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, downloads %}
 {% from "_report_table.html" import report_table with context %}
+{% from "_work.html" import work_menu, work_lists with context %}
 {% block title %}Coming up · Office Sentry{% endblock %}
 {% block content %}
 {% set q = ('?' ~ view_query) if view_query else '' %}
@@ -60,12 +61,22 @@
   <p>{{ tv.section.empty }}</p>
 </section>
 {% else %}
+{% if work.rows %}
+{% call(place) report_table(tv, url_for('upcoming.download', ext='csv') ~ q, action='Do') %}
+{% if place in work.rows %}{% set item, row = work.rows[place] %}
+{{ work_menu({'tenant': item.tenant, 'text': item.title, 'key': 'due:' ~ item.type, 'ids': [], 'item_key': item.key, 'holder': row.handed_to, 'do_by': row.do_by, 'in_hand': row.in_hand_at}, work.holders.get((item.tenant.id, 'due')), first_day, request.full_path.rstrip('?')) }}
+{% endif %}
+{% endcall %}
+{% else %}
 {{ report_table(tv, url_for('upcoming.download', ext='csv') ~ q) }}
+{% endif %}
 {% endif %}
 {% endfor %}
 <p class="footnote">From each client's latest collection, paused clients left out{% if can('settings.manage') %}, with Office Sentry's own certificates{% endif %}. Microsoft doesn't say whether a paid subscription renews automatically. Microsoft's dates are listed where they affect a client; the client's Microsoft deadlines report says which couldn't be checked. Mailboxes are forecast from their growth over the last two to eight weeks.{% if can('settings.manage') %} <a href="{{ url_for('email.overview') }}#coming-up">Email this to your team every week</a>.{% endif %}</p>
+{{ work_lists() }}
 {% endif %}
 {% endblock %}
 {% block scripts %}
+<script src="{{ url_for('static', filename='today.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
 {% endblock %}

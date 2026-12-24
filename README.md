@@ -286,6 +286,8 @@ fix as numbered steps. From there you can copy a ready-made ticket, open an emai
 app, accept the risk, or hand it to a colleague with a note. Notes and hand-offs stay inside your team, and nothing is ever
 written to the client's tenant.
 
+Everything handed to you, at every client, stays on *My work* until it's done, and team leaders see the same list by person. <!-- since 2.18.0 -->
+
 <!-- since 2.16.0 -->
 Group the findings by person, device or item, and an account with six findings becomes one job with one ticket. Where one
 piece of work closes several, it says so: "A security key on this account answers 3 of the 6." For a setting left open, such

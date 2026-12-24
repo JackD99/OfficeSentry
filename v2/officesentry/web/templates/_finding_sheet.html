@@ -75,7 +75,7 @@
               {% for u in holders %}<option value="{{ u.id }}"{% if finding.handed_to == u.id %} selected{% endif %}>{{ u.username }}{% if u.id == current_user.id %} (me){% endif %}</option>{% endfor %}
             </select></label>
             <button class="btn sm primary">Hand over</button>
-            <p class="menu-note">Only people who open this client's findings are listed. It shows on Today, never to the client.</p>
+            <p class="menu-note">Only people who open this client's findings are listed. It shows on their My work until it's done, never to the client.</p>
           </form>
         </div>
       </details>

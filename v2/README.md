@@ -234,6 +234,27 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   findings handed to you there, which keeps the sheet, filters and downloads,
   and every finding row tells staff who holds it. Client accounts never see who
   holds what.
+<!-- since 2.18.0 -->
+- **My work** (`/my-work`, `g y`): everything handed to you, at every client you
+  see, whatever its age or severity, until it's done: findings (one line for
+  each check at each client), things on Coming up, failed collections, access
+  not granted yet and clients' replies. Give a job a day to do it by, and
+  what's past its day comes first. Paused clients' work isn't listed, but the
+  page names those clients. Client accounts never see any of it.
+- **Work by person** (`/my-work/team`): the same list for each person on the
+  team, for anyone who can annotate findings, at the clients where they can.
+  It shows how many jobs each person has, at how many clients, how many are past
+  their day, and who has none. Tick several to hand them to a colleague
+  together, to cover someone who's off: what that colleague can't open stays
+  where it is, and the page says so. Work whose holder's account was deleted or
+  switched off, or who can't open it any more, is listed as *needs someone else*,
+  and everyone who could hand it on is told on their own My work.
+- **Hand on from Coming up**: each row says who it's with, and its *More* menu
+  hands it to a colleague, sets a day to do it by, or marks it as in hand, which
+  puts it on your list if nobody has it. It stays with them when its title or
+  date changes. When a subscription renews, the next renewal starts with nobody
+  (migration 0099).
+<!-- /since -->
 - **Today by email**: an admin can send Today's ledger to the team every weekday
   morning (*Email reports → Today's ledger*), below.
 - **Office board** (`/board`, *Office board* on the Clients page): every client
