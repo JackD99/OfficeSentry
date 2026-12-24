@@ -41,6 +41,7 @@ from . import (
     alerts,
     client_portal,
     first_read,
+    first_reports,
     grades,
     home,
     issued,
@@ -782,6 +783,37 @@ def email_brand(conn) -> tuple[dict, list[tuple[str, str, bytes]]]:
     return ctx, [(LOGO_CID, image[0], image[1])]
 
 
+def client_file(app, conn, schedule, tenant, n: int, now: datetime | None = None) -> tuple[str, str, bytes] | None:
+    """The ``n``th file a report schedule's email attaches (from 0), made as it would go now, for the page that shows
+    it before it's sent. None when there isn't one."""
+    from . import month_end  # imports this module
+
+    now = now or datetime.now(UTC)
+    xlsx = bool(schedule["include_xlsx"])
+    plan = attachment_plan(tenant, json.loads(schedule["reports"] or "[]"), xlsx, conn)
+    chosen = tenant_views(conn, schedule["id"], tenant)
+    period, sent_on = email_period(schedule, _cfg(app).timezone, now)
+    context = month_end.report_context(
+        conn,
+        tenant["id"],
+        f"{sent_on.year}-{sent_on.month:02d}",
+        staff=False,
+        approved_only=month_end.needs_approval(conn, tenant["id"]),
+    )
+    if n < len(plan):
+        key, name = plan[n]
+        keys, views_ = [key], []
+    else:
+        every = view_attachments(tenant["name"], chosen)
+        if n - len(plan) >= len(every):
+            return None
+        view, name = every[n - len(plan)]
+        keys, views_ = [], [view]
+    review = monthly_review.build(conn, tenant, now, period=period)
+    files = _attachments(app, conn, tenant, keys, xlsx, now, review, review_context=context, chosen_views=views_)
+    return next((f for f in files if f[0] == name), None)
+
+
 def _attachments(
     app, conn, tenant, keys, include_xlsx, now, review=None, review_context: dict | None = None, chosen_views=()
 ) -> list[tuple[str, str, bytes]]:
@@ -851,6 +883,7 @@ class Built:
     email: Email
     attachment_names: list[str]
     titles: list[str] = field(default_factory=list)  # what the attachments are, once each
+    facts: dict = field(default_factory=dict)  # what the review in it says (``first_reports.facts``)
 
 
 def _asked_lines(asked: summary.Decisions) -> list[str]:
@@ -865,10 +898,12 @@ def _asked_lines(asked: summary.Decisions) -> list[str]:
             lines.append(f"     What we need from you: {d.request}")
         if d.status_label:
             lines.append(f"     {d.status_label}{f' (target: {d.target})' if d.target else ''}")
-    after = asked.rest[:3] if asked.heading == summary.ASKED else []
+    after = asked.rest[:3] if asked.heading in (summary.ASKED, summary.FIRST_STEPS) else []
     if after:
-        lines += ["", f"{summary.RECOMMENDED}:"]
-        lines += [f"  - {d.title.rstrip('.')}. {d.status_label}." for d in after]
+        lines += ["", f"{summary.RECOMMENDED if asked.heading == summary.ASKED else summary.PLANNED}:"]
+        lines += [
+            f"  - {d.title.rstrip('.')}. {d.status_label}{f' (target: {d.target})' if d.target else ''}." for d in after
+        ]
     if len(asked.rest) > len(after):
         lines.append(f"  And {len(asked.rest) - len(after)} more in the full report.")
     return [numerals.text(line) for line in lines] + ([""] if lines else [])
@@ -902,7 +937,9 @@ def build_report_email(
     context = month_end.report_context(
         conn, tenant["id"], month, staff=False, approved_only=month_end.needs_approval(conn, tenant["id"])
     )
-    review = monthly_review.leave_out(monthly_review.build(conn, tenant, now), context["month_end"]["hidden"])
+    review = monthly_review.leave_out(
+        monthly_review.build(conn, tenant, now, period=period), context["month_end"]["hidden"]
+    )
     known = catalog_map(conn)
     plan = attachment_plan(tenant, keys, bool(schedule["include_xlsx"]), conn)
     chosen = tenant_views(conn, schedule["id"], tenant)
@@ -919,12 +956,13 @@ def build_report_email(
     asked = summary.Decisions("")
     if "part:next" not in me["hidden"]:
         asked = summary.decisions(review, me["actions"], waiting=me.get("waiting", False))
+    improved = first_reports.progress(review, me["actions"])
     kpis = [] if "part:kpis" in me["hidden"] else [k for k in review.kpis if k.value is not None]
     # Severities by check, as the attached report counts them (not the accounts each one affects).
     by_check = {s: sum(1 for r in failing if r.severity == s) for s in PROBLEMS}
     subject = (
         fill_placeholders(_field(schedule, "subject", "") or "", tenant["name"], label).strip()
-        or f"{tenant['name']} security report · {label}"
+        or f"{tenant['name']} security {'starting point' if summary.starts(review) else 'report'} · {label}"
     )
     message = fill_placeholders(schedule["message"] or "", tenant["name"], label)
     look, inline = email_brand(conn)
@@ -940,6 +978,7 @@ def build_report_email(
         by_check=by_check,
         commentary=commentary,
         asked=asked,
+        improved=improved,
         files=files,
         stale=stale,
         message=message,
@@ -954,6 +993,9 @@ def build_report_email(
     # The answer first, as the HTML has it.
     lines += [f"{verdict.label}: {numerals.text(verdict.headline)}"]
     lines += ([numerals.text(verdict.detail)] if verdict.detail else []) + [""]
+    if improved:
+        lines += [f"Since your starting point on {day(improved.since)}: {improved.headline}", *improved.lines]
+        lines += [f"  - {s.title.rstrip('.')}. {s.state}." for s in improved.steps] + [""]
     if commentary:
         lines += [f"From {msp}:"] + [f"{p}" for p in commentary] + [""]
     if stale:
@@ -994,6 +1036,7 @@ def build_report_email(
         ),
         [name for _, name in files],
         list(dict.fromkeys(title for title, _ in files)),
+        first_reports.facts(review, asked),
     )
 
 
@@ -1785,6 +1828,8 @@ def send_schedule(
         tenant = store.get_tenant(conn, schedule["tenant_id"])
         if refused := not_sending_to(tenant):  # Send now and Retry: the timer skips these already
             return refused
+        if waits := first_reports.held(conn, tenant):  # and these
+            return waits.text
 
         def build():
             somebody()
@@ -1809,6 +1854,7 @@ def send_schedule(
     # portal that stopped is reported as not confirmed by whichever comes next, never sent again by the timer.
     key = send_key(schedule, period)
     out = _attempt(conn, vault, build, schedule["kind"], key, schedule["tenant_id"])
+    facts = _facts_sent(conn, tenant, out, built, period, now) if schedule["kind"] == "report" else {}
 
     # Everything the send changes is written at once, so a worker that stops after sending doesn't leave the
     # period looking unsent (and send it again).
@@ -1827,6 +1873,8 @@ def send_schedule(
             contacts=contacts,
             left=left,
         )
+        if schedule["kind"] == "report":
+            _first_or_second(conn, tenant, contacts, out, period, facts, now)
         once.forget(conn, key)
         if out.error is None and on_sent is not None:
             on_sent()
@@ -1876,6 +1924,29 @@ def ready_figures(conn, tenant) -> alerts.Figures | None:
         secure_score=score.value if score else None,
         secure_score_change=score.delta if score else None,
     )
+
+
+def _facts_sent(conn, tenant, out: Outcome, built: list[Built], period: str, now: datetime) -> dict:
+    """What the client's report said, for the next one to compare with. One handed over by a worker that then stopped
+    wasn't built here, so what it said is worked out again."""
+    if built:
+        return built[-1].facts
+    if not out.unconfirmed or not first_reports.is_first(conn, tenant["id"]):
+        return {}
+    from . import month_end  # imports this module
+
+    try:
+        return month_end.first_facts(conn, tenant, period, now)
+    except Exception:  # that it went still has to be written down
+        log.exception("Working out what tenant %s's first report said failed", tenant["id"])
+        return {}
+
+
+def _first_or_second(conn, tenant, contacts, out: Outcome, period: str, facts: dict, now: datetime) -> None:
+    """Remember that the client has had its first report, or its second. Only one that went to somebody there counts,
+    not a copy the team sent itself to look at, and so does one that may have arrived: it mustn't get another first."""
+    if (out.error is None or out.unconfirmed) and any(c["tenant_id"] is not None for c in contacts):
+        first_reports.given(conn, tenant["id"], period, facts, now)
 
 
 def _after_send(
@@ -1976,15 +2047,18 @@ def send_frozen(
     again."""
     now = now or datetime.now(UTC)
     contacts, left = who_gets(conn, schedule)
+    made: list[Built] = []
 
     def build():
         if left and not contacts:
             raise MailError(mail_access.nobody_left(left))
         built = build_report_email(app, conn, schedule, tenant, contacts, now=now, attach=False, period=period)
         built.email.attachments = list(files)
+        made.append(built)
         return built
 
     out = _attempt(conn, vault, build, "report", once_key, tenant["id"])
+    facts = _facts_sent(conn, tenant, out, made, period, now)
     error = out.error
     fallback = f"{tenant['name']} security report"
     to, bcc = split_recipients(contacts)
@@ -2006,6 +2080,7 @@ def send_frozen(
             bcc=bcc if out.unconfirmed else (),
             left=left,
         )
+        _first_or_second(conn, tenant, contacts, out, period, facts, now)
         once.forget(conn, once_key)
         if error is None:
             # Re-issuing an earlier month never moves the schedule back, or the next tick sends again.
@@ -2298,6 +2373,8 @@ def _due(conn, s, cfg, now: datetime) -> bool:
             return False
         if _field(s, "plan_id") and _approving(conn, s["tenant_id"], period):
             return False  # someone approved the month in Reviews: its approved files go instead
+        if not s["only_new"] and first_reports.held(conn, tenant):
+            return False  # its first report isn't ready to be seen (``_say_held``)
     return True
 
 
@@ -2373,9 +2450,48 @@ def _say_nobody_to_email(conn, s, cfg, now: datetime) -> None:
         conn.execute("UPDATE email_schedules SET last_status = 'failed' WHERE id = ?", (s["id"],))
 
 
+def _say_held(conn, s, cfg, now: datetime) -> None:
+    """A client's first report reached its send time and isn't ready to go (``first_reports.held``). Say why in the
+    email history, once for each reason. The period isn't done, so it goes at the first tick once it's ready, and
+    only for the latest period however many went by."""
+    if s["kind"] != "report" or s["only_new"] or not s["enabled"] or _field(s, "on_approval", 0):
+        return
+    tenant = store.get_tenant(conn, s["tenant_id"])
+    if tenant is None or client_off(tenant) or not (waits := first_reports.held(conn, tenant)):
+        return
+    period, _ = schedule_slot(s, cfg.timezone, now)
+    contacts, left = who_gets(conn, s)
+    if period_done(s["last_period"], period) or not contacts:
+        return
+    error = f"{first_reports.HELD}{waits.text} It goes by itself once that's done."
+    if conn.execute(
+        "SELECT 1 FROM email_deliveries WHERE schedule_id = ? AND period = ? AND error = ?", (s["id"], period, error)
+    ).fetchone():
+        return
+    to, bcc = split_recipients(contacts)
+    with store.atomic(conn):
+        record(
+            conn,
+            kind=s["kind"],
+            email=None,
+            subject=f"{tenant['name']} security report",
+            error=error,
+            transport=None,
+            trigger="schedule",
+            user=None,
+            schedule_id=s["id"],
+            tenant_id=s["tenant_id"],
+            period=period,
+            to=to,
+            bcc=bcc,
+            left=left,
+        )
+
+
 def _tick_schedule(app, conn, vault, s, cfg, now: datetime, queue: bool = False) -> bool:
     if not _due(conn, s, cfg, now):
         _say_nobody_to_email(conn, s, cfg, now)
+        _say_held(conn, s, cfg, now)
         return False
     period, due = schedule_slot(s, cfg.timezone, now)
     if queue and tasks.pending(conn, send_key(s, period)):

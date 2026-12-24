@@ -118,6 +118,25 @@ are missing, it names them and gives you a link to approve again.
 
 When the checklist is finished, open **Monthly review** at the top of the client's page. That's your first report.
 
+<!-- since 2.18.0 -->
+### The client's first report
+
+The first report a client gets is a **starting point**. It says where things stand today, the three things to do first
+and what you plan to do about them. Every finding and figure is still in it.
+
+1. Add your company name under **Settings › Branding**, if you haven't. The first report waits for it.
+2. Open the client's **Emails** tab and press **Send now** on the report. Nothing goes yet: you see the email, its files
+   and who gets it. If you approve reports before they go, open the client's review under **Reviews** instead.
+3. Beside each of the three things, choose the month you plan to do it. Leave any you haven't agreed.
+4. Press **Send now** on that page, or leave it to go when it's scheduled.
+
+The first report also waits until the first collection has finished. A scheduled one goes by itself, once, when it's
+ready. The second report then shows what has improved.
+
+Did you already report to this client another way, or send the first one by hand? Say so under **First report** on their
+**Emails** tab.
+<!-- /since -->
+
 If something says **not checked**, the client's licence usually doesn't include it, or the data hasn't arrived yet.
 The reason is always next to it.
 

@@ -15,6 +15,7 @@ from ..db import audit
 from ..reports import branding, designs
 from ..reports.export import pdf_available
 from .access import can, hidden_reports, needs, report_capability, sees_behind, tenant_or_404, visible_tenants
+from .first_report import not_ready
 from .printing import pdf_response
 
 bp = Blueprint("designs", __name__)
@@ -245,6 +246,8 @@ def tenant_design(tenant_id: int, design_id: int):
 def tenant_design_pdf(tenant_id: int, design_id: int):
     t = tenant_or_404(tenant_id)
     row = _design_or_404(design_id)
+    if (wait := not_ready(t)) is not None:
+        return wait
     resp = pdf_response("reports/design.html", f"{_slug(row['name'])}-{_slug(t['name'])}", **_report_context(t, row))
     audit(g.db, g.user["username"], "report_downloaded", t["id"], f"design:{row['id']} pdf")
     return resp

@@ -130,6 +130,15 @@ def test_without_an_earlier_report_a_client_never_counts_as_nothing_new(client, 
     assert 'id="same"' not in page and 'id="check-admin_mfa"' in page
 
 
+def test_a_first_report_is_named_and_cant_be_ticked(client, db, clients):
+    alpha, bravo = clients
+    db.execute("DELETE FROM first_reports WHERE tenant_id = ?", (alpha,))
+    db.execute("DELETE FROM issued_reports WHERE tenant_id = ?", (alpha,))
+    page = client.get(f"/reporting/{PERIOD}").get_data(as_text=True)
+    assert "First report" in page and f'value="{alpha}" form="bulk"' not in page
+    assert f'value="{bravo}" form="bulk"' in page and not _rows(db)[alpha].quiet
+
+
 def test_another_report_sent_since_doesnt_hide_what_is_new(db, clients):
     """A weekly list of licences shows the client no findings, so it isn't what the review compares with."""
     alpha, _ = clients
@@ -192,6 +201,7 @@ def test_next_client_goes_through_the_list_in_order(client, db, clients, connect
         names[t] = f"Client {n}"
     db.execute("DELETE FROM report_plans")
     db.execute("DELETE FROM report_plan_tenants")
+    db.execute("INSERT OR IGNORE INTO first_reports (tenant_id, source) SELECT id, 'before' FROM tenants")
     _plan(client, list(names))
     listed = client.get(f"/reporting/{PERIOD}").get_data(as_text=True)
     order = [int(i) for i in re.findall(rf'class="strong" href="/reporting/{PERIOD}/(\d+)"', listed)]

@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import accumulate
 
-from .. import day_pictures, first_read
+from .. import day_pictures, first_read, first_reports
 from ..changes import Change, all_changes
 from ..checks import SEVERITY_RANK, Finding, RuleResult, evaluate
 from ..codeversion import code_version as _code_version
@@ -157,6 +157,8 @@ class Report:
     resolved: list = field(default_factory=list)  # findings rows resolved in the period
     accepted: list[tuple[RuleResult, Finding, object]] = field(default_factory=list)
     new_count: int = 0
+    # Whether it's the client's first report, set out as a starting point, or its second (first_reports.py).
+    stage: first_reports.Stage | None = None
     first_report: bool = False  # history starts inside this period, so there's nothing to compare with
     months: list[MonthCount] = field(default_factory=list)  # oldest first, ending with this month
     fixed: list[FixedGroup] = field(default_factory=list)  # most fixed first
@@ -348,9 +350,12 @@ def fixed_groups(resolved, results: list[RuleResult]) -> list[FixedGroup]:
     return sorted(groups.values(), key=lambda g: (-len(g.subjects), SEVERITY_RANK.get(g.severity, 9), g.title))
 
 
-def build(conn, tenant, now: datetime | None = None, since: datetime | None = None) -> Report:
+def build(
+    conn, tenant, now: datetime | None = None, since: datetime | None = None, period: str | None = None
+) -> Report:
     """The month's review. ``since`` starts the period somewhere else than 30 days ago (a quarterly review
-    compares with the start of its quarter): what is new, fixed and changed, and each figure's change."""
+    compares with the start of its quarter): what is new, fixed and changed, and each figure's change. ``period`` is the
+    one an email or a month's approval is for (``first_reports.stage``)."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     results = standing(snap, now)
@@ -451,6 +456,7 @@ def build(conn, tenant, now: datetime | None = None, since: datetime | None = No
         resolved=resolved,
         accepted=accepted,
         new_count=new_count,
+        stage=first_reports.stage(conn, tenant["id"], now, period),
         first_report=first_report,
         months=found_and_fixed(conn, tenant["id"], now, baseline_end),
         fixed=fixed_groups(resolved, results),

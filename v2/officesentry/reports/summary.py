@@ -9,10 +9,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
+from ..first_reports import FIRST
 from ..severity import PROBLEMS
 from .asks import ASKS, GO_AHEAD
 from .branding import money
 
+STARTING_POINT = "Starting point"  # the verdict of a client's first report
 NOT_CHECKED = "Not checked yet"  # the verdict when no check could run (the month-end queue flags it)
 
 
@@ -81,8 +83,34 @@ def tally(report) -> tuple[str, str]:
     return f"{ran} assessed: {', '.join(parts)}", f"{missing} more couldn't be assessed" if missing else ""
 
 
-def monthly(report) -> ExecSummary:
-    """Summary of a ``monthly_review.Report``."""
+def starts(report) -> bool:
+    """Whether a review is the client's first, set out as a starting point."""
+    return report.stage is not None and report.stage.kind == FIRST and bool(report.ran)
+
+
+def _starting_point(report, whose: str, by_sev: dict) -> Verdict:
+    """What a first report opens with: the same findings as any other, as where things stand today."""
+    failing = report.failing
+    worst = [(len(by_sev["critical"]), "critical"), (len(by_sev["high"]), "high-risk")]
+    worst = [f"{n} {word}" for n, word in worst if n]
+    if worst:
+        one = len(by_sev["critical"]) + len(by_sev["high"]) == 1
+        found = f", with {_join(worst)} {'gap' if one else 'gaps'} to close"
+    elif failing:
+        found = f", with {plural(len(failing), 'smaller item')} to tidy up"
+    else:
+        found = " and no security check that could run needs attention"
+    partly = ""
+    if len(report.unavailable) > report.ran:
+        partly = (
+            f" Only {report.ran} of {len(report.results)} security checks could run, so it isn't the full picture yet."
+        )
+    return Verdict("info", STARTING_POINT, f"This is where {whose} Microsoft 365 stands today{found}.{partly}")
+
+
+def monthly(report, framed: bool = True) -> ExecSummary:
+    """Summary of a ``monthly_review.Report``. A client's first one is a starting point, unless it's for the team's own
+    pages (``framed`` False), which judge every client alike."""
     name = report.tenant["name"]
     whose = possessive(name)
     failing = report.failing
@@ -128,6 +156,10 @@ def monthly(report) -> ExecSummary:
     else:
         verdict = Verdict("ok", "In good shape", f"{whose} Microsoft 365 passed every security check we could run.")
 
+    first = framed and starts(report)
+    if first:
+        verdict = _starting_point(report, whose, by_sev)
+
     # The verdict names the most urgent item, so the summary under it doesn't repeat it.
     top = failing[0] if failing else None
     if ran and top is not None and top.severity in ("critical", "high"):
@@ -172,6 +204,8 @@ def monthly(report) -> ExecSummary:
     since = f"{start.day} {start:%B}" if start else "last month"
     if progress:
         paragraphs.append(f"Since {since}, {_join(progress)}.")
+    elif first:
+        pass  # said below, whatever has changed
     elif not report.changes and report.first_report:
         paragraphs.append(
             "This is the first report with this data, so there's nothing to compare yet. "
@@ -179,6 +213,9 @@ def monthly(report) -> ExecSummary:
         )
     elif not report.changes and ran:
         paragraphs.append(f"Since {since}, nothing new came up, nothing was fixed and no key setting changed.")
+
+    if first:
+        paragraphs.append("This is the starting point. The next report shows what has improved since.")
 
     waste = report.licences.monthly_waste if report.licences.lines else None
     if report.licences.lines and not report.licences.users_known:
@@ -222,6 +259,7 @@ class Decision:
     target: str = ""  # "January 2027"
     anchor: str = ""  # id of the section of the review with the evidence
     checked: str | None = None  # when that evidence was collected
+    check: str | None = None  # the check behind it
     added: str | None = None  # when the MSP added it, for one with no check behind it
 
 
@@ -243,6 +281,8 @@ class Decisions:
 
 ASKED = "What needs a decision"
 RECOMMENDED = "What we recommend next"
+FIRST_STEPS = "What to do first"  # a client's first report
+PLANNED = "What else we plan to do"  # and the rest of what the MSP plans, in it
 ATTENTION = "What needs attention"  # before anyone at the MSP has approved the month: findings, and nothing asked
 LEAD = 3  # decisions a review opens with: more than this and none of them is first
 
@@ -259,6 +299,8 @@ def decisions(report, actions=(), limit: int = LEAD, anchors: bool = True, waiti
     heading = ATTENTION if waiting else ASKED
     failing = {r.key: r for r in report.failing}
     open_actions = [a for a in actions if a["status"] != "done"]
+    if starts(report) and not waiting:
+        return _first_steps(report, open_actions, failing, limit, anchors)
     if open_actions:
         asked = [a for a in open_actions if a["status"] == "waiting"]
         lead = (asked or open_actions)[:limit]
@@ -284,6 +326,35 @@ def decisions(report, actions=(), limit: int = LEAD, anchors: bool = True, waiti
     return Decisions(heading, "Nothing this month.")
 
 
+def _first_steps(report, open_actions: list, failing: dict, limit: int, anchors: bool) -> Decisions:
+    """What a client's first report opens with: its worst findings, each with what the MSP plans to do about it and by
+    when, then the rest of what the MSP plans. The findings lead whatever is planned, so nothing serious is left for
+    the reader to come across."""
+    plans: dict[str, dict] = {}
+    for a in open_actions:
+        plans.setdefault(a.get("rule_key") or "", a)
+    lead, used = [], set()
+    for r in report.failing[:limit]:
+        d = _asked(r, report, anchors)
+        if a := plans.get(r.key):
+            used.add(a["id"])
+            # What the client is asked for stays only while it's waiting on them: planned work needs no go-ahead.
+            d = replace(
+                d,
+                item=f"action:{a['id']}",
+                title=a["title"],
+                request=d.request if a["status"] == "waiting" else "",
+                status=a["status"],
+                status_label=a["status_label"],
+                target=a.get("target_label") or "",
+            )
+        lead.append(d)
+    rest = [_planned(a, report, failing, anchors) for a in open_actions if a["id"] not in used]
+    if lead:
+        return Decisions(FIRST_STEPS, "The most serious first.", lead, rest)
+    return Decisions(FIRST_STEPS, "" if rest else "Nothing needs doing.", rest[:limit], rest[limit:])
+
+
 def _asked(r, report, anchors: bool) -> Decision:
     ask = ASKS.get(r.key)
     return Decision(
@@ -295,6 +366,7 @@ def _asked(r, report, anchors: bool) -> Decision:
         severity=r.severity or "info",
         anchor=f"check-{r.key}" if anchors else "",
         checked=report.checked_on(r),
+        check=r.key,
     )
 
 
@@ -315,6 +387,7 @@ def _planned(a: dict, report, failing: dict, anchors: bool) -> Decision:
         target=a.get("target_label") or "",
         anchor=f"check-{behind.key}" if behind and anchors else "",
         checked=report.checked_on(behind) if behind else None,
+        check=behind.key if behind else None,
         added=a.get("created_at"),
     )
 

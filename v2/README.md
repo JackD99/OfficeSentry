@@ -356,6 +356,15 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     They name the findings, so choosing who gets them needs security findings.
   - Preview (desktop and phone width), Send now, pause, and a delivery history
     with failures, automatic retries (5 min, 30 min, 2 h) and a Retry button.
+<!-- since 2.18.0 -->
+    Send now on a client's report opens its preview: who it goes to, the email and each attached file. Nothing goes
+    until you press Send now there. It also says when your company name is missing.
+  - A client's **first report** is set out as a starting point: where things stand today, the three things to do first,
+    and when you plan to do them. Every finding and figure is still in it. The second report shows what has improved.
+    The first one waits, with the reason on the client's *Emails* tab, until you've added your company name and the
+    first collection has finished, then a scheduled one goes by itself, once. Its PDF and Excel files wait too. Clients
+    that have already had a report don't get one.
+<!-- /since -->
   - No email goes twice by itself. When Office Sentry stopped, or the mail server didn't answer, just as one was
     handed over, the history says *Not confirmed*: check whether it arrived, and press Retry if it didn't.
   - Sent over SMTP or Microsoft 365 (Graph `sendMail` from a mailbox in your own
