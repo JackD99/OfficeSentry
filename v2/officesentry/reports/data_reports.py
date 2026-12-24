@@ -13,9 +13,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from operator import attrgetter
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from .. import adminactivity, clouds, compliance, coverage, devices, dnscheck, hybrid, outsiders
+from ..app_access import keys_text
 from ..checks.apps import app_risks, custom_consent_policies, user_consent_level
 from ..checks.groups import group_owner_problem, group_type, m365_groups
 from ..checks.sharing import SHARING_LEVELS
@@ -831,6 +832,11 @@ def _describe_actions(r: dict) -> str:
 
 
 ONE_EXPIRING = "One expiring soon"  # and another that lasts
+THIRD_PARTY = "Third-party apps with access"
+REGISTERED = "App registrations and their credentials"
+OTHER_APPS = "Other apps"
+APP_ID = "App ID"  # each table's column for it, so a link can open one app's row
+KEYS_ADDED = "Secrets and certificates added here"
 
 
 @report(
@@ -848,12 +854,25 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         report.unavailable = "App data hasn't been collected yet. Refresh Apps and consents on the client page."
         return
     third = Section(
-        "Third-party apps with access",
-        ["App", "Publisher", "Application permissions", "Consented for everyone", "Consented by users", "Risk"],
+        THIRD_PARTY,
+        [
+            "App",
+            "Publisher",
+            "Application permissions",
+            "Consented for everyone",
+            "Consented by users",
+            "Risk",
+            KEYS_ADDED,
+            APP_ID,
+        ],
         intro="Apps from outside Microsoft that hold permissions in this tenant. Application permissions "
         "work without anyone signed in.",
         empty="No third-party app holds permissions.",
+        drifts=(KEYS_ADDED,),  # not read before 2.18, so its first reading isn't a change
+        optional=(KEYS_ADDED, APP_ID),
     )
+    principals = {sp["_id"]: sp for sp in snap.objects("app_consents", "service_principal") or []}
+    read = snap.read_at("app_consents", now)
     for a in risks:
         publisher = a["publisher"] + (
             " (verified)" if a["verified"] else (" (unverified)" if a["publisher"] else "Unverified")
@@ -861,18 +880,33 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         users = f"{plural(a['users'], 'user')}: {', '.join(a['user_scopes'])}" if a["user_scopes"] else ""
         # The level first, then what earns it ("High: Mail.Read"), so every value in the column is a level.
         risk = f"{(a['severity'] or 'low').title()}: {', '.join(a['risky'])}" if a["risky"] else "Low"
-        third.add([a["name"], publisher, a["app_permissions"], a["tenant_scopes"], users, risk], a["severity"])
+        sp = principals[a["id"]]
+        third.add(
+            [
+                a["name"],
+                publisher,
+                a["app_permissions"],
+                a["tenant_scopes"],
+                users,
+                risk,
+                keys_text(sp.get("credentials"), read),
+                _app_page(sp),
+            ],
+            a["severity"],
+        )
 
     regs = Section(
-        "App registrations and their credentials",
-        ["App", "Created", "Credentials", "Next expiry", "Another lasts until", "Status"],
+        REGISTERED,
+        ["App", "Created", "Credentials", "Next expiry", "Another lasts until", "Status", APP_ID],
         intro="Apps registered in this tenant. Expired secrets usually mean an integration has stopped "
         "working, or the app is no longer used. Where one is about to expire and another lasts, check that "
         "whatever uses the first has moved to the other: it stops working on that day if it hasn't.",
         empty="No app registrations.",
+        optional=(APP_ID,),
     )
     soon = now.timestamp() + 30 * 86400
     registrations = snap.objects("app_consents", "application") or []
+    statuses = []
     for a in sorted(registrations, key=lambda a: (a.get("displayName") or "").lower()):
         creds = a.get("credentials") or []
         ends = sorted(c["endDateTime"] for c in creds if devices.parse_ts(c.get("endDateTime")))
@@ -900,11 +934,12 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 _date(future[0]) if future else (_date(ends[-1]) + " (expired)" if ends else ""),
                 _date(future[-1]) if status == ONE_EXPIRING else "",
                 status,
+                _app_page(a),
             ],
             flag,
         )
-    report.sections = [third, regs]
-    statuses = [row[-1] for row in regs.rows]
+        statuses.append(status)
+    report.sections = [third, regs, _other_apps(snap, {a["id"] for a in risks}, read)]
     covered = statuses.count(ONE_EXPIRING)
     expiring, expired = statuses.count("Expiring soon") + covered, statuses.count("All expired")
     report.tiles = [
@@ -938,6 +973,55 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             Rows(regs.title, {"Status": "All expired"}),
         ),
     ]
+
+
+def _app_page(app: dict) -> str:
+    """An app's ID, opening every client that has it (reports/one_app.py) for whoever compares clients."""
+    app_id = app.get("appId")
+    if not isinstance(app_id, str) or not app_id:
+        return ""
+    return PageLink(app_id, f"/across/one-app?{urlencode({'app': app_id.lower()})}")
+
+
+def _other_apps(snap: TenantSnapshot, listed: set[str], read: datetime) -> Section:
+    """The apps not in the first table, so each one in the tenant has a row to open. Of Microsoft's own, which every
+    tenant has hundreds of, only those someone added a secret or certificate to."""
+    section = Section(
+        OTHER_APPS,
+        ["App", "Made by", "Switched on", "Permissions", KEYS_ADDED, APP_ID],
+        intro="Apps from outside Microsoft that hold no permissions here or whose permissions couldn't be read, and "
+        "Microsoft's own apps that have had a secret or certificate added here.",
+        empty="No other apps.",
+        compare=False,
+        folded=True,
+        optional=(APP_ID,),
+    )
+    for sp in sorted(
+        snap.objects("app_consents", "service_principal") or [], key=lambda sp: (sp.get("displayName") or "").lower()
+    ):
+        microsoft = sp.get("microsoft") is True
+        if sp["_id"] in listed or (sp.get("appId") or "").lower() in snap.own_app_ids:
+            continue
+        if microsoft and not sp.get("credentials"):
+            continue
+        if microsoft:
+            maker = "Microsoft"
+        elif sp.get("ownTenant") is True:
+            maker = "This organisation"
+        else:
+            maker = sp.get("verifiedPublisher") or sp.get("publisherName") or "Unknown publisher"
+        unread = microsoft or sp.get("permissionsUnread") or sp.get("type") != "Application"
+        section.add(
+            [
+                sp.get("displayName") or sp["_id"],
+                maker,
+                sp.get("accountEnabled") is not False,
+                "Not read" if unread else "None",
+                keys_text(sp.get("credentials"), read),
+                _app_page(sp),
+            ]
+        )
+    return section
 
 
 def _ts(iso: str) -> float:

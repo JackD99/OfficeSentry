@@ -3,6 +3,9 @@ activity."""
 
 from __future__ import annotations
 
+from .devices import parse_ts
+from .text import day
+
 HIGH_RISK_PERMISSIONS = {
     "Mail.Read",
     "Mail.ReadWrite",
@@ -71,3 +74,37 @@ def scopes_in(text: str | None) -> list[str]:
     """The delegated permissions in a grant's text. Whoever makes a grant through Graph types it, so a powerful one is
     known in any case and given as Microsoft writes it."""
     return sorted({_WRITTEN.get(s.lower(), s) for s in (text or "").split()})
+
+
+NOT_READ_YET = "Not read yet"  # collected before Office Sentry read them, or Microsoft didn't list them
+
+
+def _one_each(credentials: list[dict]) -> list[dict]:
+    """A certificate an app signs people in with (SAML) is listed three times: to sign, to check a signature, and the
+    password that opens it. Only the first is kept, so one certificate reads as one."""
+    signing = [c for c in credentials if c.get("type") == "certificate" and c.get("usage") == "Sign"]
+    ids = {c.get("keyId") for c in signing if c.get("keyId")}
+    dates = {(c.get("startDateTime"), c.get("endDateTime")) for c in signing}
+    return [
+        c
+        for c in credentials
+        if c in signing
+        or not (
+            (c.get("type") == "secret" and c.get("keyId") in ids)
+            or (c.get("usage") == "Verify" and (c.get("startDateTime"), c.get("endDateTime")) in dates)
+        )
+    ]
+
+
+def keys_text(credentials: list[dict] | None, read) -> list[str] | str:
+    """Each secret and certificate on an app in words, newest first: "Secret from 3 Oct 2026 to 3 Oct 2027". "None" when
+    it has none and ``NOT_READ_YET`` when that isn't known. ``read`` is when it was read, to say what had expired."""
+    if credentials is None:
+        return NOT_READ_YET
+    out = []
+    for c in sorted(_one_each(credentials), key=lambda c: str(c.get("startDateTime") or ""), reverse=True):
+        kind = "Sign-in certificate" if c.get("usage") == "Sign" else str(c.get("type") or "secret").capitalize()
+        starts, ends = (d if parse_ts(d) else "" for d in (c.get("startDateTime"), c.get("endDateTime")))
+        dates = f"from {day(starts)} to {day(ends)}" if starts and ends else f"ends {day(ends)}" if ends else ""
+        out.append(" ".join(w for w in (kind, dates) if w) + (" (expired)" if ends and parse_ts(ends) <= read else ""))
+    return out or "None"

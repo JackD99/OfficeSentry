@@ -77,6 +77,7 @@ class Hit:
     detail: str
     href: str
     account: bool = False  # links to a person's page: one result per person
+    everywhere: str = ""  # for an app, the page listing every client that has it
 
     @property
     def key(self):
@@ -247,7 +248,12 @@ def _app(t: Tenant, sp: dict, _v: str) -> Hit:
         else (as_text(sp.get("verifiedPublisher")) or as_text(sp.get("publisherName")) or "Unverified publisher")
     )
     href = t.report("apps", "Third-party apps with access", "App", name) if name in t.risky_apps else t.report("apps")
-    return Hit("App", name, f"{publisher}, app ID {as_text(sp.get('appId'))}", href)
+    return Hit("App", name, f"{publisher}, app ID {as_text(sp.get('appId'))}", href, everywhere=_everywhere(sp))
+
+
+def _everywhere(app: dict) -> str:
+    app_id = as_text(app.get("appId")).lower()
+    return url_for("across.one_app_page", app=app_id) if app_id else ""
 
 
 def _registration(t: Tenant, a: dict, _v: str) -> Hit:
@@ -257,6 +263,7 @@ def _registration(t: Tenant, a: dict, _v: str) -> Hit:
         name,
         f"Registered in this tenant, app ID {as_text(a.get('appId'))}",
         t.report("apps", "App registrations and their credentials", "App", name),
+        everywhere=_everywhere(a),
     )
 
 

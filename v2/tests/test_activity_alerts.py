@@ -1,12 +1,15 @@
 """Activity alerts: risky changes in a client's tenant, from the directory audit log, posted once each."""
 
+import base64
 import json
 import socket
+import ssl
 
 import pytest
 import responses
 
 from officesentry import activity_alerts, adminactivity, alerts, lifecycle, store
+from officesentry.certs import generate_certificate
 from officesentry.db import utcnow
 from officesentry.graph import GraphClient
 from tests import adminactivitydata as ad
@@ -392,5 +395,201 @@ def test_an_update_that_lists_more_kinds_of_change_alerts_on_nothing_old(
         collect(db, alpha, factory, log)
     run_id, status = collect(db, alpha, factory, log)
     run = db.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
-    assert [e["kind"] for e in activity_alerts.new_events(db, run)] == ["app_credential"]  # listed from now on
+    assert not activity_alerts.new_events(db, run)
     assert activity_alerts.after_run(db, alerting, run_id, status) is None and not hook_calls()
+
+
+# -- Apps -----------------------------------------------------------------------------------------
+
+APPS = ["app_key", "app_access"]
+OURS = "11111111-2222-3333-4444-555555555555"  # the test connection's app (conftest.connection_id)
+THEIRS = "5f3c1a52-0b1d-4c6e-9a77-1d2e3f405162"
+
+
+def key(key_id, kind="Password"):
+    return f"[KeyIdentifier={key_id},KeyType={kind},KeyUsage=Verify,DisplayName=Office Sentry]"
+
+
+def key_added(eid, days, *new, old=(), app=THEIRS, name="Zoom", activity="Add service principal credentials"):
+    keys = ad.prop("KeyDescription", json.dumps([*old, *new]), json.dumps(list(old)), raw=True)
+    e = ad.event(
+        eid,
+        "ApplicationManagement",
+        activity,
+        ad.ago(days),
+        ad.by_user(ad.ADMIN),
+        [ad.target("ServicePrincipal", name, props=[keys], tid=f"id-{name}")],
+    )
+    return {**e, "additionalDetails": [{"key": "AppId", "value": app}]}
+
+
+def app_given(eid, permission, days, name="Zoom", tid="id-Zoom"):
+    given = [
+        ad.prop("AppRole.Value", permission),
+        ad.prop("ServicePrincipal.DisplayName", name),
+        ad.prop("ServicePrincipal.ObjectID", tid),
+        ad.prop("ServicePrincipal.AppId", THEIRS),
+    ]
+    return ad.event(
+        eid,
+        "ApplicationManagement",
+        "Add app role assignment to service principal",
+        ad.ago(days),
+        ad.by_user(ad.ADMIN),
+        [ad.target("ServicePrincipal", "Microsoft Graph", props=given, tid="sp-graph")],
+    )
+
+
+def app_made(eid, role, days, name="Zoom"):
+    return ad.event(
+        eid,
+        "RoleManagement",
+        "Add member to role",
+        ad.ago(days),
+        ad.by_user(ad.ADMIN),
+        [ad.target("ServicePrincipal", name, props=[ad.prop("Role.DisplayName", role)], tid=f"id-{name}")],
+    )
+
+
+def sent(db, alerting, tenant_id, factory, items):
+    """The changes the alert after collecting ``items`` lists, or [] when none was sent."""
+    before = len(hook_calls())
+    run_id, status = collect(db, tenant_id, factory, items)
+    activity_alerts.after_run(db, alerting, run_id, status)
+    return [c for call in hook_calls()[before:] for c in json.loads(call.request.body)["changes"]]
+
+
+@responses.activate
+def test_a_secret_added_to_an_app_sends_one_alert_and_never_a_second(db, vault, alerting, two_tenants, factory):
+    alpha, bravo = two_tenants
+    configure(db, vault)  # chosen by default
+    responses.post(HOOK, status=202)
+    old = key_added("k0", 3, key("old"))
+    assert not sent(db, alerting, alpha, factory, [old])  # the first look alerts on nothing
+
+    new = key_added("k1", 0.1, key("new"), old=[key("old")])
+    [found] = sent(db, alerting, alpha, factory, [old, new])
+    assert (found["type"], found["text"], found["severity"]) == ("app_key", "Secret added to the app Zoom", "medium")
+    assert (found["actor"], found["time"], found["app_id"]) == (ad.ADMIN, new["activityDateTime"], THEIRS)
+    call = json.loads(hook_calls()[0].request.body)
+    assert call["title"] == "Alpha Ltd: Secret added to the app Zoom" and call["tenant"]["id"] == alpha
+
+    assert not sent(db, alerting, alpha, factory, [old, new])
+    # Microsoft can log the same key again under another activity, or late: still the same change.
+    again = key_added(
+        "k2", 0.099, key("new"), old=[key("old")], activity="Update application – Certificates and secrets management "
+    )
+    assert not sent(db, alerting, alpha, factory, [old, new, again])
+    assert not sent(db, alerting, bravo, factory, [old, new, again])  # another client's first look
+    # Whoever adds a key can choose its ID, so using one again doesn't hide it.
+    reused = [key_added("k3", 0.02, key("new")), key_added("k4", 0.099, key("new"), app=OURS, name="Other")]
+    assert len(sent(db, alerting, alpha, factory, [old, new, again, *reused])) == 2
+
+
+@responses.activate
+def test_what_an_app_was_given_is_one_change(db, vault, alerting, two_tenants, factory):
+    alpha, _ = two_tenants
+    configure(db, vault, kinds=APPS)
+    responses.post(HOOK, status=202)
+    sent(db, alerting, alpha, factory, ad.NOISE)
+    log = [
+        app_given("g1", "User.Read.All", 0.2),  # not a powerful one
+        app_given("g2", "Mail.Read", 0.2),
+        app_given("g3", "Directory.ReadWrite.All", 0.199),
+        app_given("g4", "Mail.Read", 0.1),  # hours later, so another change
+        app_made("r1", "Global Administrator", 0.05),
+        app_made("r2", "Message Center Reader", 0.04),
+        grant("r3", "eve@x.com", "Global Administrator", 0.03),  # a person: a kind that isn't chosen
+    ]
+    found = sent(db, alerting, alpha, factory, log)
+    assert [(c["type"], c["severity"], c["text"]) for c in found] == [
+        (
+            "app_access",
+            "high",
+            "The app Zoom given Directory.ReadWrite.All, Mail.Read across the whole organisation",
+        ),
+        ("app_access", "medium", "The app Zoom given Mail.Read across the whole organisation"),
+        ("app_access", "high", "The app Zoom made Global Administrator"),
+    ]
+    # One more event of a change that was already told, logged late, says nothing; a new permission does.
+    late = app_given("g5", "Mail.Read", 0.1)
+    assert not sent(db, alerting, alpha, factory, [*log, late])
+    more = app_given("g6", "Files.Read.All", 0.1)
+    [found] = sent(db, alerting, alpha, factory, [*log, late, more])
+    assert found["text"] == "The app Zoom given Files.Read.All across the whole organisation"
+
+
+def test_an_admin_role_given_to_an_app_is_told_once_whichever_is_chosen():
+    change = activity_alerts.match(_normalised(app_made("r1", "Global Administrator", 1)), {})
+    kinds = [{"admin_role", "app_access"}, {"app_access"}, {"admin_role"}, {"ca_off"}]
+    chosen = [activity_alerts._as_chosen(change, k) for k in kinds]
+    assert [c and c.kind for c in chosen] == ["app_access", "app_access", "admin_role", None]
+    person = activity_alerts.match(_normalised(grant("r2", "a@x.com", "Global Administrator", 1)), {})
+    assert person.kind == "admin_role" and activity_alerts._as_chosen(person, {"app_access"}) is None
+
+
+@responses.activate
+def test_only_our_own_certificate_is_left_out(db, vault, alerting, two_tenants, factory):
+    alpha, _ = two_tenants
+    configure(db, vault, kinds=APPS)
+    responses.post(HOOK, status=202)
+    mine = db.execute("SELECT thumbprint, cert_pem FROM app_connections").fetchone()
+    foreign = generate_certificate("test").cert_pem  # somebody else's, called the same
+
+    def held(key_id, pem):
+        der = base64.b64encode(ssl.PEM_cert_to_DER_cert(pem)).decode()
+        return {"keyId": key_id, "customKeyIdentifier": mine["thumbprint"], "displayName": "Office Sentry", "key": der}
+
+    here = {"id": "o", "appId": OURS}
+    responses.get(f"{V1}/applications", json={"value": [here]})
+    certificates = [held("ours", mine["cert_pem"]), held("copy", foreign)]
+    asked = responses.get(f"{V1}/applications/o", json={**here, "keyCredentials": certificates})
+    sent(db, alerting, alpha, factory, ad.NOISE)
+    cert = "AsymmetricX509Cert"
+
+    def ours(eid, *new):
+        return key_added(eid, 0.1, *new, app=OURS, name="Office Sentry")
+
+    log = [ours("o1", key("ours", cert))]
+    assert not sent(db, alerting, alpha, factory, log)
+    assert asked.call_count == 1
+    stored = store.run_objects(db, store.latest_run(db, alpha, "admin_activity")["id"], "admin_event")
+    assert certificates[0]["key"] not in json.dumps(stored)
+    # Only the certificate itself counts: another certificate, a secret, both at once, or one that's gone again.
+    for n, new in enumerate(
+        [[key("copy", cert)], [key("s1")], [key("ours2", cert)], [key("ours", cert), key("s2")]], start=2
+    ):
+        log.append(ours(f"o{n}", *new))
+        [found] = sent(db, alerting, alpha, factory, log)
+        assert found["type"] == "app_key" and "the app Office Sentry" in found["text"]
+    # The same certificate on somebody else's app isn't ours either.
+    log.append(key_added("o9", 0.1, key("ours3", cert), app=THEIRS, name="Office Sentry"))
+    assert len(sent(db, alerting, alpha, factory, log)) == 1
+
+
+@responses.activate
+def test_our_own_app_alerts_when_microsoft_wont_say_whose_certificate_it_is(db, vault, alerting, two_tenants, factory):
+    alpha, _ = two_tenants
+    configure(db, vault, kinds=APPS)
+    responses.post(HOOK, status=202)
+    responses.get(f"{V1}/applications", status=403, json={"error": {"code": "Forbidden", "message": "no"}})
+    sent(db, alerting, alpha, factory, ad.NOISE)
+    [found] = sent(db, alerting, alpha, factory, [key_added("o1", 0.1, key("k", "AsymmetricX509Cert"), app=OURS)])
+    assert found["text"] == "Certificate added to the app Zoom"
+
+
+@responses.activate
+def test_the_update_sends_nothing_about_what_was_there_before_it(db, vault, alerting, two_tenants, factory):
+    """A run from before 2.18 says nothing of what it listed, and left some changes to apps out."""
+    alpha, _ = two_tenants
+    configure(db, vault)
+    responses.post(HOOK, status=202)
+    old, missed = key_added("k0", 3, key("a")), app_given("g0", "Mail.Read", 2)
+    run_id, _ = collect(db, alpha, factory, [old])
+    window = store.run_objects(db, run_id, "audit_window")[0]
+    db.execute("DELETE FROM objects WHERE run_id = ? AND kind = 'audit_window'", (run_id,))
+    store.add_objects(db, run_id, "audit_window", [("window", {k: v for k, v in window.items() if k != "listed"})])
+    db.execute("UPDATE runs SET started_at = ? WHERE id = ?", (ad.ago(1)[:19] + "Z", run_id))
+    since = key_added("k1", 0.5, key("b"))
+    assert [c["time"] for c in sent(db, alerting, alpha, factory, [old, missed, since])] == [since["activityDateTime"]]
+    assert not sent(db, alerting, alpha, factory, [old, missed, since])

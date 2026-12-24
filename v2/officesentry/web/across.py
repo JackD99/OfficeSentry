@@ -24,6 +24,7 @@ from ..reports import (
     data_reports,
     defaults,
     month_changes,
+    one_app,
     our_work,
     over_time,
     precomputed,
@@ -87,6 +88,8 @@ def index():
         return redirect(url_for("across.over_time_page"))
     if key == "our-work" and can(OUR_WORK_NEEDS):
         return redirect(url_for("across.our_work_page"))
+    if key == one_app.KEY and can(ONE_APP_NEEDS):
+        return redirect(url_for("across.one_app_page"))
     if key in ("", "review") or key not in dict(_available()):
         return redirect(url_for("tenants.dashboard"))
     return redirect(url_for("across.rollup", key=key))
@@ -129,9 +132,15 @@ def _picker() -> dict:
     monthly review is the Clients page itself, open to every staff role; the insurance evidence and Checks
     need the security capability."""
     if not can("clients.compare"):
-        return {"main": [], "picker": False, "over_time": False, "our_work": False}
+        return {"main": [], "picker": False, "over_time": False, "our_work": False, "one_app": False}
     main = [(k, title) for k, title in rollups.available()[:2] if k == "review" or can(_rollup_capability(k))]
-    return {"main": main, "picker": True, "over_time": bool(_measures()), "our_work": can(OUR_WORK_NEEDS)}
+    return {
+        "main": main,
+        "picker": True,
+        "over_time": bool(_measures()),
+        "our_work": can(OUR_WORK_NEEDS),
+        "one_app": can(ONE_APP_NEEDS),
+    }
 
 
 def last_read(tenants, key: str = "") -> dict[int, str]:
@@ -587,6 +596,73 @@ def our_work_pdf():
     resp = pdf_response("reports/our_work.html", name, work=work, named=named, prepared=datetime.now(UTC))
     audit(g.db, g.user["username"], "rollup_downloaded", None, f"{name}.pdf")
     return resp
+
+
+# -- One app, every client -----------------------------------------------------------
+
+ONE_APP_NEEDS = report_capability("apps")  # it shows what Apps and consents does, so only the clients it opens on
+
+
+def _one_app(app_id: str) -> one_app.OneApp:
+    return one_app.build(g.db, scoped_tenants(), app_id, datetime.now(UTC), scope().label)
+
+
+@bp.get("/across/one-app")
+@needs("clients.compare", ONE_APP_NEEDS)
+@group_aware
+def one_app_page():
+    """Which clients have an app. ``?app=`` is its ID, the address to link to; ``?q=`` is what someone typed or
+    pasted, which goes to that address when it means one app."""
+    ref = request.args.get("app", "").strip()
+    if ref and one_app.APP_REF.fullmatch(ref):
+        one = _one_app(ref)
+        view = views.View.parse(request.args)
+        path = url_for("across.one_app_page", app=one.app_id)
+        return render_template(
+            "one_app.html",
+            q="",
+            one=one,
+            report=one.report,
+            tables=views.table_views(one.report, view, path),
+            links=views.headline_links(one.report, path),
+            view_query=view.query(),
+            **_picker(),
+        )
+    q = (request.args.get("q", "") or ref).strip()[: one_app.MAX_LENGTH]
+    if pasted := one_app.app_ref(q):
+        return redirect(url_for("across.one_app_page", app=pasted))
+    found = None
+    if len(q) >= one_app.MIN_LENGTH:
+        found = one_app.find(g.db, scoped_tenants(), q, datetime.now(UTC))
+        if len(found.matches) == 1 and not found.more:
+            return redirect(url_for("across.one_app_page", app=found.matches[0].app_id))
+    return render_template("one_app.html", q=q, one=None, found=found, min_length=one_app.MIN_LENGTH, **_picker())
+
+
+@bp.get("/across/one-app.pdf", defaults={"ext": "pdf"})
+@bp.get("/across/one-app.xlsx", defaults={"ext": "xlsx"})
+@bp.get("/across/one-app.csv", defaults={"ext": "csv"})
+@needs("clients.compare", ONE_APP_NEEDS, "export")
+@group_aware
+def one_app_download(ext: str):
+    """The page's tables with its view applied: a PDF, a workbook, or one table (``section=``) as CSV."""
+    ref = request.args.get("app", "")
+    if not one_app.APP_REF.fullmatch(ref):
+        abort(404)
+    one = _one_app(ref)
+    view = views.View.parse(request.args)
+    report = views.apply(one.report, view.with_every_table() if ext == "csv" else view)
+    index = request.args.get("section", 1, type=int)
+    if ext == "csv" and not 1 <= index <= len(report.sections):
+        abort(404)
+    part = report.sections[index - 1].title if ext == "csv" and index > 1 else ""
+    name = _across_name(one_app.KEY, one.name or one.app_id, part)
+    audit(g.db, g.user["username"], "rollup_downloaded", None, f"{name}.{ext}")
+    if ext == "pdf":
+        return pdf_response("reports/detail.html", name, report=report)
+    if ext == "xlsx":
+        return file_response(data_reports.to_xlsx(report, brand=branding.load(g.db)), name, ext)
+    return file_response(tables.to_csv(data_reports.section_table(report.sections[index - 1])), name, ext)
 
 
 @bp.get("/across/<key>.csv", defaults={"ext": "csv"})

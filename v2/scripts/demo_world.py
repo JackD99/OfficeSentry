@@ -31,6 +31,7 @@ import demo_data as dd
 import demo_phones
 import demo_score
 import demo_weaknesses
+from demo_admin_routes import app_id
 from demo_sectors import FIRST_NAMES, LAST_NAMES, SECTORS
 
 from officesentry import defender_app
@@ -1120,7 +1121,8 @@ class World:
         list of apps allowed to use it when asked for that by name."""
         level = self.c.level_at(self.age)
         row = {"AuditDisabled": False, "InPlaceHolds": [], "EwsEnabled": level < 78}
-        apps = ["app-sp-main"] * (self.c.chance("old calendar link") < 0.6) + ["app-sp-mail"] * self.has("risky_app")
+        apps = [app_id(self.sector.app)] * (self.c.chance("old calendar link") < 0.6)
+        apps += [app_id("Mail Sync Pro")] * self.has("risky_app")
         return [row | {"EwsAllowedAppIDs": ",".join(apps)} if asked else row]
 
     @cached_property
@@ -2224,10 +2226,19 @@ class World:
     def apps(self) -> dict:
         """Third-party apps the client signs in to, what they may read, and its own registrations."""
 
+        def secret(app, days, until):
+            """What Microsoft lists for a secret added to an app inside the client."""
+            return {
+                "keyId": app_id(f"{app} {self.c.name} {days}"),
+                "displayName": None,
+                "startDateTime": iso(days),
+                "endDateTime": iso(-until),
+            }
+
         def principal(sid, name, publisher, verified):
             row = {
                 "id": sid,
-                "appId": f"app-{sid}",
+                "appId": app_id(name),
                 "displayName": name,
                 "appOwnerOrganizationId": f"org-{sid}",
                 "publisherName": publisher,
@@ -2249,6 +2260,10 @@ class World:
             kind = {"consentType": "Principal", "principalId": who} if who else {"consentType": "AllPrincipals"}
             return {"id": f"grant-{sid}-{who}", "clientId": sid, "resourceId": "sp-graph", "scope": scope, **kind}
 
+        def own_id(name):
+            """An app registered in the client: its ID is found nowhere else."""
+            return app_id(f"{self.c.name} {name}")
+
         activity = graphdata._activity
         principals = [
             graphdata.SERVICE_PRINCIPALS[0],
@@ -2264,24 +2279,24 @@ class World:
             grant("sp-expense", "openid User.Read", "u1"),
         ]
         used = [
-            activity("app-sp-zoom", delegatedClient=2),
-            activity("app-sp-main", delegatedClient=0, applicationAuthenticationClient=0),
-            activity("app-sp-expense", delegatedClient=9 if self.c.level > 60 else 210),
+            activity(app_id("Zoom"), delegatedClient=2),
+            activity(app_id(self.sector.app), delegatedClient=0, applicationAuthenticationClient=0),
+            activity(app_id("Expense Pal"), delegatedClient=9 if self.c.level > 60 else 210),
             activity("00000003-0000-0000-c000-000000000000", delegatedResource=0, applicationAuthenticationResource=0),
         ]
         if not self.has("forgotten_app"):  # otherwise its secret still works and nobody uses it
-            used.append(activity("reg-1", applicationAuthenticationClient=1))
+            used.append(activity(own_id("reg-1"), applicationAuthenticationClient=1))
         if self.has("risky_app"):
             principals.append(principal("sp-mail", "Mail Sync Pro", "Unknown publisher", False))
             roles["sp-mail"] = [role("sp-mail", "Mail.Read", 500)]
             grants.append(grant("sp-mail", "Mail.Read offline_access", "u1"))
-            used.append(activity("app-sp-mail", applicationAuthenticationClient=200))
+            used.append(activity(app_id("Mail Sync Pro"), applicationAuthenticationClient=200))
         if self.c.level < 84:
             principals.append(principal("sp-survey", "Survey Tool", "Survey Tool", False))
         registrations = [
             {
                 "id": "reg1",
-                "appId": "reg-1",
+                "appId": own_id("reg-1"),
                 "displayName": "Website contact form",
                 "createdDateTime": iso(800),
                 "passwordCredentials": [{"displayName": "secret", "endDateTime": iso(-300)}],
@@ -2289,7 +2304,7 @@ class World:
             }
         ]
         if self.c.hybrid and self.c.level > 65:  # the sync server signs in as an app, as Microsoft now asks
-            server = {"id": "reg3", "appId": "reg-3", "displayName": "ConnectSyncProvisioning_SYNC01_5f2c"}
+            server = {"id": "reg3", "appId": own_id("reg-3"), "displayName": "ConnectSyncProvisioning_SYNC01_5f2c"}
             key = {"displayName": "CN=Entra Connect", "endDateTime": iso(-80)}
             registrations.append(
                 server | {"createdDateTime": iso(140), "passwordCredentials": [], "keyCredentials": [key]}
@@ -2298,7 +2313,7 @@ class World:
             registrations.append(
                 {
                     "id": "reg2",
-                    "appId": "reg-2",
+                    "appId": own_id("reg-2"),
                     "displayName": "Old CRM connector",
                     "createdDateTime": iso(1300),
                     "passwordCredentials": [{"displayName": "secret", "endDateTime": iso(210)}],
@@ -2314,6 +2329,16 @@ class World:
         }
         if "Microsoft_365_Copilot" in self.c.add_ons:
             out["SERVICE_PRINCIPALS"] = principals + agentdata.SERVICE_PRINCIPALS
+        # The line-of-business app's setup guide has a secret added at the client; SignRight signs people in with a
+        # certificate, which Microsoft lists twice; and someone added one to Mail Sync Pro lately.
+        added = {"sp-main": {"passwordCredentials": [secret("main", 400, 330)]}}
+        if self.c.level > 60:
+            signing = secret("sign", 200, 895)
+            added["sp-sign"] = {"keyCredentials": [signing | {"usage": u} for u in ("Sign", "Verify")]}
+        if self.has("risky_app"):
+            added["sp-mail"] = {"passwordCredentials": [secret("mail", 500, -135), secret("mail", 6, 724)]}
+        listed = {"passwordCredentials": [], "keyCredentials": []}
+        out["SERVICE_PRINCIPALS"] = [sp | listed | added.get(sp["id"], {}) for sp in out["SERVICE_PRINCIPALS"]]
         return out
 
     @cached_property
