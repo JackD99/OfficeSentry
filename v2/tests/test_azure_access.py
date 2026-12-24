@@ -1,6 +1,7 @@
 """Azure, one client at a time (azure.py, web/azure_client.py): off until somebody switches it on, on only once the
 client's role is seen, only ever the client's own subscriptions, and gone when it's switched off."""
 
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -184,6 +185,30 @@ def test_deleting_keeps_the_months_comparison_and_builds_the_rest_again(app, db,
     rows = {r["kind"]: r["data"] for r in db.execute("SELECT * FROM summary_cache WHERE tenant_id = ?", (alpha,))}
     assert rows[benchmark.KIND] == "{}" and "grade" in rows
     assert not [kind for kind, data in rows.items() if az.LIVE in data]
+
+
+def test_a_rebuild_already_running_puts_nothing_back(app, db, vault, cfg, alpha, monkeypatch):
+    """Two tasks run at once. A refresh that read the client's Azure before the delete may store its rows after the
+    delete and the rebuild behind it have both ended."""
+    az.switched_on(db, alpha)
+    az.collect(db, alpha)
+    db.execute("DELETE FROM tasks")
+    precomputed.queue(db, alpha)
+    running = tasks.claim_next(db)
+    save, deleted = precomputed.Rows.save, []
+
+    def slow(self, tenant, fingerprint, data):
+        if self.kind == "rollup:azure-security" and not deleted:
+            deleted.append(bool(data["first"]))
+            azure.switch_off(db, _tenant(db, alpha), "admin", delete=True)
+            tasks.drain(app, db, vault, cfg)  # what the other thread does meanwhile
+        return save(self, tenant, fingerprint, data)
+
+    monkeypatch.setattr(precomputed.Rows, "save", slow)
+    tasks.run(app, db, vault, cfg, running)
+    assert deleted == [True]  # the row being stored did name something in Azure
+    row = db.execute("SELECT data FROM summary_cache WHERE kind = 'rollup:azure-security'").fetchone()
+    assert "isn't switched on" in json.loads(row["data"])["note"] and not json.loads(row["data"])["first"]
 
 
 def test_only_the_clients_own_subscriptions_are_ever_asked_about(db, alpha):

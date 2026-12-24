@@ -52,6 +52,7 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
+import uuid
 from datetime import UTC, datetime
 
 from .. import laptops, licences, phone_numbers, tasks
@@ -227,8 +228,15 @@ def warm(conn, tenants) -> None:
 def queue(conn, tenant_id: int, rebuild: bool = False) -> int:
     """Queue a refresh of one tenant's rows (once: a refresh already queued is reused, and made a rebuild if
     this one is). A rebuild asked for while the tenant's refresh is already running is queued behind it under
-    its own key, since the running one read its payload when it started and would finish without rebuilding."""
+    its own key, since the running one read its payload when it started and would finish without rebuilding. Every
+    one that's running is told as well (``_refresh_task``): it may end last, and would store rows built from what it
+    read before, such as data deleted since."""
     key = f"{KIND}:{tenant_id}"
+    if rebuild:
+        conn.execute(
+            "UPDATE tasks SET payload = ? WHERE kind = ? AND tenant_id = ? AND status = 'running'",
+            (json.dumps({"rebuild": True, "asked": uuid.uuid4().hex}), KIND, tenant_id),
+        )
     if rebuild and (running := tasks.pending(conn, key)) and running["status"] == "running":
         key = f"{key}:again"
     task_id = tasks.enqueue(
@@ -266,5 +274,15 @@ def queue_all(conn, rebuild: bool = False) -> int:
 @tasks.handler(KIND)
 def _refresh_task(ctx: tasks.TaskContext) -> None:
     tenant = ctx.tenant
-    if tenant is not None and tenant["archived_at"] is None:
-        refresh(ctx.conn, tenant, rebuild=bool(ctx.payload.get("rebuild")))
+    if tenant is None or tenant["archived_at"] is not None:
+        return
+    payload = ctx.payload
+    refresh(ctx.conn, tenant, rebuild=bool(payload.get("rebuild")))
+    while (asked := _payload(ctx)) != payload:  # a rebuild was asked for meanwhile: what this one read may be gone
+        payload = asked
+        refresh(ctx.conn, tenant, rebuild=True)
+
+
+def _payload(ctx: tasks.TaskContext) -> dict:
+    row = ctx.conn.execute("SELECT payload FROM tasks WHERE id = ?", (ctx.id,)).fetchone()
+    return json.loads(row["payload"]) if row else ctx.payload
