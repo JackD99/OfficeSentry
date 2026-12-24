@@ -11,7 +11,7 @@ from ...checks import RULES
 from ...findings import open_findings
 from ...licences import last_sign_in
 from ...snapshot import TenantSnapshot
-from ..data_reports import Highlight
+from ..data_reports import Highlight, Opens
 from ..identity_reports import P1
 from .base import PARTS, SEVERITY_RANK, Person, Profile, _day, _when, build_part
 from .history import history
@@ -87,21 +87,24 @@ def build(
     leaver: bool = False,
     without: Collection[str] = (),
     findings: bool = True,
+    opens: Opens | None = None,
 ) -> Profile | None:
     """The page for one account, or None when the latest Users snapshot doesn't have it. ``without`` is the
     checks whose findings the reader doesn't see (``findings.open_findings``), and ``findings`` is False for one
-    who can't open findings here at all: the profile then has None."""
+    who can't open findings here at all: the profile then has None. ``opens`` is which detail reports they can
+    open: what one says about the person is only here for somebody who can (``from_reports.py``)."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     user = find_user(snap, user_id)
     if user is None:
         return None
-    p = Person(snap, user, now)
+    p = Person(snap, user, now, opens=opens)
     user = p.user
     p.leaver = leaver  # show the leaver checklist even though sign-in is allowed
     profile = Profile(dict(tenant), user_id, user, now, user.get("displayName") or p.label, p.upn)
     _account_attention(p)
     profile.parts = [x for x in (build_part(p, entry) for entry in PARTS) if x is not None]
+    profile.closed = p.closed if opens else []
     profile.account = _account_facts(p)
     profile.attention = sorted(p.attention, key=lambda a: SEVERITY_RANK.get(a.severity, 4))
     profile.findings = _findings(snap, p, without) if findings else None
@@ -178,4 +181,6 @@ def build(
         for c in sources
         if c in REGISTRY
     ]
+    known = {title for title, _ in profile.sources}
+    profile.sources += [(title, at) for title, at in p.sources.items() if title not in known]
     return profile

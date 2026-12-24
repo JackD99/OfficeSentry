@@ -1,0 +1,48 @@
+{#- What's left to set up for a new starter (profile.starter_sheet), on a page to print and work through. -#}
+{% extends "reports/_layout.html" %}
+{% import "reports/_components.html" as ui with context %}
+{% set compact_cover = true %}
+{% set document = true %}
+{% set part = sheet.checklist %}
+{% set collected = sheet.sources|map(attribute=1)|select|list %}
+
+{% block doc_title %}New starter checklist{% endblock %}
+{% block client %}{{ sheet.tenant.name }}{% endblock %}
+{% block cover_subtitle %}<p class="cover-sub">{{ sheet.name }}{% if sheet.upn and sheet.upn != sheet.name %} ({{ sheet.upn }}){% endif %}</p>{% endblock %}
+{% block cover_meta %}
+  {{ ui.meta('Account created', sheet.created|day) }}
+  {{ ui.meta('Date', sheet.generated_at|day) }}
+  {{ ui.meta('Data collected', (collected|max)|when if collected else 'Not collected yet') }}
+{% endblock %}
+
+{% block body %}
+<section class="doc-section">
+  <h2>What's left to set up{% if part.tables %} <span class="count">{{ part.tables[0].rows|length }}</span>{% endif %}</h2>
+  {% if part.tables %}
+  <div class="table-wrap"><table class="data checklist">
+    <thead><tr><th class="flag">Done</th>{% for c in part.tables[0].columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for what, missing, todo in part.tables[0].rows %}
+    <tr><td class="flag"><span class="tickbox" aria-label="Not done yet"></span></td><td class="nw">{{ what }}</td><td>{{ missing|breakable }}</td><td>{{ todo }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <p class="empty-note">{{ part.summary }}. {{ part.empty }}</p>
+  {% endif %}
+  {% if part.note %}<p class="section-intro">{{ part.note }}</p>{% endif %}
+</section>
+
+<section class="signoff keep">
+  <h2>Set up by</h2>
+  <div class="signoff-grid">
+    <div><div class="line"><span>Name</span></div></div>
+    <div><div class="line"><span>Date</span></div></div>
+  </div>
+</section>
+
+<footer class="about keep">
+  <p>Prepared by {{ brand.display_name }}{% if brand.contact %} ({{ brand.contact }}){% endif %}. Read from Microsoft 365 with read-only access; nothing was changed. Make these changes in the Microsoft 365 admin centre.
+  {{ ui.collected(sheet.sources) }}</p>
+</footer>
+{% endblock %}

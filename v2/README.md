@@ -449,6 +449,16 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   the OneDrive and shared files, devices, distribution lists, teams and
   groups the person alone owns, admin roles), each with what to do, and a
   PDF of it with a line for the client to sign.
+  <!-- since 2.14.0 -->
+  An account's page also has what the newer reports say about that person: why
+  they're one of the *People to look at first*, what a new starter still needs
+  (with a one-page PDF to work through), a route to admin rights, the
+  protection and known weaknesses on their computers, and what a report-only
+  policy would do to them. Each part needs the same access as its report, on
+  the page and in its downloads. Someone on your team who can't open one is
+  told which reports are left out. Data that's missing or more than a week old
+  reads *Not known*.
+  <!-- /since -->
 - **Detail reports** (`/tenants/<id>/data/<report>`, each also as PDF, XLSX and CSV),
   grouped by area as in the report menu ([Detail reports by
   area](#detail-reports-by-area), below). A client's Reports tab (`/tenants/<id>/data`)

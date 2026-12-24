@@ -412,6 +412,7 @@ PAGE_ENDPOINTS: dict[str, str] = {
     "people.person_pdf": "users",
     "people.person_xlsx": "users",
     "people.leaver_pdf": "users",
+    "people.starter_pdf": "users",
     "mailboxes.mailboxes": "users",
     "mailboxes.mailbox": "users",
     "mailboxes.mailbox_pdf": "users",
