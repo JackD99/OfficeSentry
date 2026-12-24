@@ -34,7 +34,7 @@
   </div>
   {% endfor %}
 </fieldset>
-<p class="footnote m0">The email follows the view: save it again under the same name and the next email sends it as it is then. If a view is deleted, the email keeps sending the last version.{% if not digest %} With only saved views ticked, it can also wait until there's something new.{% endif %}{% if digest %} <a href="{{ rows_page }}">Make another view</a>.{% endif %}</p>
+<p class="footnote m0">The email follows the view: save it again under the same name and the next email sends it as it is then. If a view is deleted, the email keeps sending the last version. Views filtered on Who or on what changed aren't listed, because they can't be emailed.{% if not digest %} With only saved views ticked, it can also wait until there's something new.{% endif %}{% if digest %} <a href="{{ rows_page }}">Make another view</a>.{% endif %}</p>
 {% if not pdf_available %}<p class="footnote m0">This server can't make PDFs, so a view chosen as PDF goes as a spreadsheet (XLSX).</p>{% endif %}
 {% else %}
 <div class="empty compact"><p>{% if digest %}<strong>Save a view first.</strong> Every row opens on All users, and its list of reports opens any other. Filter, sort or hide columns, then save it under <strong>Views</strong>. The message that says it's saved brings you back here with it chosen.{% else %}You haven't saved any views yet. Open a report, filter, sort or hide columns, then choose <strong>Views</strong> and save it. It can then be sent here.{% endif %}</p>

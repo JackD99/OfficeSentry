@@ -29,6 +29,7 @@ from functools import cached_property
 import demo_admin_routes
 import demo_data as dd
 import demo_phones
+import demo_score
 import demo_weaknesses
 from demo_sectors import FIRST_NAMES, LAST_NAMES, SECTORS
 
@@ -2300,26 +2301,22 @@ class World:
     @cached_property
     def secure_scores(self) -> list[dict]:
         """Microsoft's daily Secure Score for the last 100 days, and which recommendations count towards it."""
-        rows = []
-        for back in range(0, 100):
-            level = self.c.level_at(self.age + back)
-            score = 12 + level * 0.72 + 1.2 * (self.c.chance("score", (self.age + back) // 6) - 0.5)
-            rows.append(
-                {
-                    "createdDateTime": f"{(self.now - timedelta(days=back)):%Y-%m-%d}T00:00:00Z",
-                    "currentScore": round(min(score, 96), 1),
-                    "maxScore": 100.0,
-                    "controlScores": [
-                        {
-                            "controlName": key,
-                            "controlCategory": category,
-                            "score": most if level >= at else round(most * max(0, level - at + 40) / 40),
-                        }
-                        for key, _, most, category, at in SCORE_CONTROLS
-                    ],
-                }
-            )
-        return rows
+        enrolled = [
+            datetime.fromisoformat(d["enrolledDateTime"].replace("Z", "+00:00"))
+            for d in self.devices["MANAGED_DEVICES"]
+            if d["operatingSystem"] in ("Windows", "macOS")
+        ]
+        opened, closed = self.c.open.get("legacy_auth", (0, 0))
+        added = 4 + round(self.c.chance("score added") * 20) if self.c.chance("score controls") < 0.3 else 0
+        return demo_score.daily(
+            self.c.base,
+            self.now - timedelta(days=self.age),
+            100,
+            lambda back: self.c.level_at(self.age + back),
+            enrolled,
+            added=max(round(added - self.age), 0),
+            legacy=(max(round(opened - self.age), 0), max(round(closed - self.age), 0)),
+        )
 
     @cached_property
     def security(self) -> dict:
@@ -2721,40 +2718,6 @@ class World:
         return sorted(rows, key=lambda r: r["activityDateTime"], reverse=True)
 
 
-SCORE_CONTROLS = [  # name, title, points, category, the level it's done at
-    (
-        "AdminMFAV2",
-        "Ensure multifactor authentication is enabled for all users in administrative roles",
-        10,
-        "Identity",
-        24,
-    ),
-    ("MFARegistrationV2", "Ensure all users can complete multifactor authentication", 9, "Identity", 68),
-    (
-        "BlockLegacyAuthentication",
-        "Enable Conditional Access policies to block legacy authentication",
-        8,
-        "Identity",
-        38,
-    ),
-    ("OneAdmin", "Designate more than one global admin", 1, "Identity", 10),
-    (
-        "IntegratedApps",
-        "Ensure user consent to apps accessing company data on their behalf is not allowed",
-        4,
-        "Identity",
-        62,
-    ),
-    ("mdo_safeattachments", "Ensure Safe Attachments policy is enabled", 8, "Apps", 55),
-    ("mdo_safelinksforemail", "Create Safe Links policies for email messages", 9, "Apps", 58),
-    ("mdo_blockmailforward", "Ensure all forms of mail forwarding are blocked and/or disabled", 1, "Apps", 50),
-    ("exo_mailboxaudit", "Ensure mailbox auditing is enabled for all users", 5, "Apps", 30),
-    ("spo_external_sharing", "Ensure external content sharing is restricted", 5, "Data", 72),
-    ("scid_2090", "Encrypt all BitLocker-supported drives", 9, "Device", 52),
-    ("scid_2003", "Turn on Tamper Protection", 9, "Device", 60),
-]
-
-
 def _issues(age: float) -> list[dict]:
     """Microsoft 365 incidents and advisories, the same for every client."""
     rows = []
@@ -2950,17 +2913,7 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
                 "verifiedDomains": [{"name": n, "isDefault": i == 0} for i, n in enumerate(names)],
                 **sync,
             },
-            "SECURE_SCORE_PROFILES": [
-                {
-                    "id": key,
-                    "title": title,
-                    "maxScore": most,
-                    "controlCategory": category,
-                    "userImpact": "Low" if most < 9 else "Moderate",
-                    "implementationCost": "Low" if most < 9 else "Moderate",
-                }
-                for key, title, most, category, _ in SCORE_CONTROLS
-            ],
+            "SECURE_SCORE_PROFILES": demo_score.PROFILES,
             "ADMIN_UNITS": [],
             "DELETED_GROUPS": [{**graphdata.DELETED_GROUPS[0], "mail": f"falcon@{client.domain}"}] if age < 20 else [],
             **apps,

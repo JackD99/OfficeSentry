@@ -16,6 +16,7 @@ from ..licences import sku_name
 from ..onboarding import decode
 from ..permissions import SUMMARY_CAPABILITY
 from ..reports import (
+    answers,
     behind,
     branding,
     data_reports,
@@ -446,7 +447,7 @@ def data_report(tenant_id: int, key: str):
     groups = report_groups(t["id"])
     active = next(gr for gr in groups if any(k == key for k, _, _ in gr.reports))
     day = as_of.day(g.db, t["id"], request.args.get("on"))
-    report = data_reports.build_joined(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
+    report = _built(t, key, day, parts=True)
     parts = [part.key for part in report.joined]
     chosen = defaults.chosen(g.db, key, request.args, parts)
     view = chosen.view
@@ -477,6 +478,7 @@ def data_report(tenant_id: int, key: str):
         download_query=view.query() or off,
         team_default=chosen,
         links=views.headline_links(report, path),
+        answer=views.answer_links(report, path),
         saved=saved,
         on_view=on_view,
         carried=carried,
@@ -528,6 +530,15 @@ def _price_note(t, key: str) -> str:
     return licences.price_book(g.db, t).note(parts)
 
 
+def _built(t, key: str, day, parts: bool) -> data_reports.DataReport:
+    """The report as the person reading opens it, with its answer for the team. A client's own people don't get one."""
+    opens = opens_on(t["id"])
+    if is_staff():
+        return answers.build(g.db, t, key, as_of=day.as_of, opens=opens, parts=parts)
+    build = data_reports.build_joined if parts else data_reports.build
+    return build(g.db, t, key, as_of=day.as_of, opens=opens)
+
+
 def _viewed(report):
     """The report with the view the page shows applied (the link's own, else the team default), for a download
     that matches the page."""
@@ -540,8 +551,7 @@ PARTS = "parts"  # ?parts=all: with the reports shown on this one's page, as the
 def _to_download(t, key: str, day, ext: str) -> data_reports.DataReport:
     """The report as a file has it. An address that doesn't ask for its parts gives the file it always gave, and the
     activity log names those that are in it."""
-    build = data_reports.build_joined if request.args.get(PARTS) == "all" else data_reports.build
-    report = build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
+    report = _built(t, key, day, parts=request.args.get(PARTS) == "all")
     inside = ", ".join(p.key for p in report.joined)
     audit(
         g.db, g.user["username"], "report_downloaded", t["id"], f"{key}.{ext}" + (f" with {inside}" if inside else "")

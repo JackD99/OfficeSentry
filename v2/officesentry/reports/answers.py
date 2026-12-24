@@ -13,8 +13,8 @@ Every number in a sentence opens the rows it counts, so what is counted here is 
 * When nothing is wrong, what was checked, and only if all of it was read.
 * Nothing from a report the reader can't open (``matters``), and never leading with what somebody has already decided.
 
-``add`` is called after ``data_reports.build`` by whatever shows a report on its own: its page, its downloads, an
-email or the API. What changed, the reports across clients and the pages about one person never ask, so they don't
+``build`` is ``data_reports.build`` with the answer, for whatever shows a report on its own: its page, its downloads,
+an email or the API. What changed, the reports across clients and the pages about one person never ask, so they don't
 pay for it.
 """
 
@@ -30,7 +30,7 @@ from ..devices import NO_SYNC_DAYS
 from ..findings import is_snoozed
 from ..snapshot import TenantSnapshot
 from ..text import verb
-from . import month_changes
+from . import data_reports, month_changes
 from .data_reports import REPORTS, Answer, DataReport, Opens, Part, Rows, Section
 from .identity_reports import GAP_TEXT, SCORE_CHANGES, SCORE_MOVES, _privileged_names, _roles
 from .matters import GLOBAL_ADMIN, HAS_LEFT, Matters, mark, of
@@ -47,7 +47,7 @@ NOW_ASKED = "Now asked for MFA"
 NOT_ASKED = "No longer asked for MFA"
 
 LONG = 130  # an answer much longer than this is a paragraph
-LONG_NAME = 60  # a control's name longer than this would be the whole sentence
+LONG_NAME = 70  # a control's name longer than this would be the whole sentence
 
 
 @dataclass
@@ -522,3 +522,16 @@ def add(report: DataReport, conn, tenant, snap: TenantSnapshot, *, opens: Opens 
     except Exception:  # a sentence that can't be made mustn't take the report's page with it
         logging.getLogger(__name__).exception("The answer of report %s failed", report.key)
         report.answer = None
+
+
+def build(
+    conn, tenant, key: str, now: datetime | None = None, *, as_of=None, opens: Opens | None = None, parts=False
+) -> DataReport:
+    """One report with its answer. ``opens`` is what the member of staff reading it can open; without it, the report is
+    for a copy that's sent, so it holds everything and its sentence names nobody. With ``parts`` the reports shown on
+    its page come with it (``data_reports.build_joined``)."""
+    snap = TenantSnapshot(conn, tenant, as_of=as_of)
+    make = data_reports.build_joined if parts else data_reports.build
+    report = make(conn, tenant, key, now, as_of=as_of, snap=snap, opens=opens or data_reports.everything)
+    add(report, conn, tenant, snap, opens=opens, today=as_of is None)
+    return report

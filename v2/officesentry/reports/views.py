@@ -39,7 +39,8 @@ FLAG = "flag"
 # What a row's cells don't say, filtered like a column: who it's about (``Section.who``) and what happened to it since
 # the start of the period (``Section.moved``).
 WHO, MOVED = "row-who", "row-change"
-CHANGED = "Changed"  # what a row whose cells differ is marked with
+CHANGED = "Changed"
+PERSON_COLUMNS = ("User", "Account")  # what a row whose cells differ is marked with
 FLAGS = {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low", "info": "Info", "none": "No flag"}
 REVIEW = ("critical", "high", "medium")  # what "to review" counts
 AGES = {
@@ -1122,12 +1123,19 @@ class TableView:
         """What the page shows beside the rows: only what they're filtered on, so a table stays quiet until asked."""
         return {c.slug for c in self.marks if c.filtered}
 
-    def pills(self, cells: Cells) -> list[str]:
-        """What to say beside a row's name: that it's new or fixed, or whose it is."""
-        at = cells.at
-        who = [*self.section.who[at]] if WHO in self._telling else []
-        moved = [v for v in self.section.moved[at] if v != CHANGED] if MOVED in self._telling else []
-        return moved + who
+    def pills(self, cells: Cells, column: Column) -> list[str]:
+        """What to say beside a cell: beside the row's name, that it's new or fixed; beside a person, who they are."""
+        said = []
+        if MOVED in self._telling and column is self.visible[0]:
+            said += [v for v in self.section.moved[cells.at] if v != CHANGED]
+        if WHO in self._telling and column is self._person:
+            said += self.section.who[cells.at]
+        return said
+
+    @cached_property
+    def _person(self) -> Column:
+        """The column that names whose each row is, else the first."""
+        return next((c for c in self.visible if c.name in PERSON_COLUMNS), self.visible[0])
 
     def before(self, cells: Cells, column: Column) -> str | None:
         """What a cell said at the start of the period, when that's what the rows are filtered on and it differs."""

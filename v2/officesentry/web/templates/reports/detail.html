@@ -54,7 +54,7 @@
 {% endblock %}
 
 {% block body %}
-<p class="lede">{{ report.description }}</p>
+<p class="lede">{{ report.summary }}</p>
 {% if day is defined and day.on %}<div class="callout"><strong>As it was on {{ day.label }}.</strong> {{ day.note or 'This is the data Office Sentry held at the end of that day.' }}</div>{% endif %}
 {% if report.unavailable %}
 <div class="callout"><strong>Not available.</strong> {{ report.unavailable }}</div>
