@@ -398,6 +398,18 @@ def from_history(conn, tenant_id: int, start, end, kinds=None) -> tuple[list[dic
     return found, cov
 
 
+def count_history(conn, tenant_id: int, start, end) -> tuple[int, set[str]]:
+    """How many changes ``from_history`` would give, and who made them, without unpacking any."""
+    from . import events
+
+    made, people = 0, set()
+    for category, activity, by, n in events.audits_counted(conn, tenant_id, start, end):
+        if kind_of({"category": category, "activityDisplayName": activity}):
+            made += n
+            people.add(by or "Unknown")
+    return made, people
+
+
 def with_snapshot(history: tuple[list[dict], object], snapshot: list[dict] | None) -> list[dict]:
     """``from_history``'s changes, then the snapshot's from before the history starts (newest first): a past
     day from before Office Sentry kept the tenant's audit log has them only in that day's snapshot."""

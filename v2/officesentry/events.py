@@ -763,6 +763,27 @@ def audits_between(
                     log.warning("Unreadable directory audit event in %s", month)
 
 
+def audits_counted(conn, tenant_id: int, start: datetime, end: datetime) -> Iterator[tuple[str, str, str, int]]:
+    """(category, activity, who did it, how many) of the stored directory audit events from ``start`` to ``end``,
+    a month at a time."""
+    where = _where(conn, tenant_id)
+    if where is None:
+        return
+    base, key = where
+    lo, hi = int(start.timestamp()), int(end.timestamp())
+    for month in _months(lo, hi):
+        with _open(_path(base, "audits", month), "audits") as db:
+            if db is None:
+                continue
+            names = _names(db, key)
+            for category, activity, initiator, n in db.execute(
+                "SELECT category, activity, initiator, COUNT(*) FROM audit WHERE tenant = ? AND ts BETWEEN ? AND ?"
+                " GROUP BY category, activity, initiator",
+                (key, lo, hi),
+            ):
+                yield names.get(category, ""), names.get(activity, ""), names.get(initiator, ""), n
+
+
 def activity_between(
     conn, tenant_id: int, start: datetime, end: datetime, records: bool = False, people: set[str] | None = None
 ) -> Iterator[Activity]:
