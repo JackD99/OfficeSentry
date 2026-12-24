@@ -641,9 +641,19 @@ def due(conn, cfg, now: datetime, asked: str = "") -> str | None:
     if newest and newest["name"] not in sent and not tried:
         return "copy"
     wait = TEST_EVERY if (cloud.get("test") or {}).get("ok") else timedelta(days=1)
-    if sent and (asked == "test" or ago("test") >= wait) and openers(cfg):
+    wanted = asked == "test" and not just_tested(cloud, now)
+    if sent and (wanted or ago("test") >= wait) and openers(cfg):
         return "test"
     return None
+
+
+def just_tested(cloud: dict, now: datetime) -> bool:
+    """Whether the newest cloud copy passed its test in the last hour. Every test downloads the whole copy, which most
+    providers charge for, and another one now would say the same."""
+    test, copies = cloud.get("test") or {}, backup_copies.in_cloud(cloud)
+    if not test.get("ok") or not copies or now - datetime.fromisoformat(test["at"]) >= TRY_AGAIN:
+        return False
+    return max(copies, key=lambda c: c["made_at"])["name"] == test.get("name")
 
 
 def include_newest(conn, cfg) -> None:

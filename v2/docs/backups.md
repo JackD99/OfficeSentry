@@ -122,6 +122,7 @@ checks the database in it. The team gets a system alert when any of that fails.
 
 <!-- since 2.14.0 -->
 To try one without waiting for the week, press *Test the newest copy* under *Cloud storage*. It's the same test.
+It downloads the whole copy, so one that passed isn't tested again within the hour.
 
 **Back up now** asks where to once cloud storage is connected:
 

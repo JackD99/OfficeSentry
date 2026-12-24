@@ -88,6 +88,7 @@ def confirm_first(
             return view(*args, **kwargs)
 
         wrapper.confirms = what
+        wrapper.typed_again = frozenset({**(again or {}), **(secrets or {})})
         return wrapper
 
     return decorator

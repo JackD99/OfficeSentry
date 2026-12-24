@@ -190,6 +190,19 @@ def test_back_up_now_says_where_to(form, client, db, worker, monkeypatch):  # no
     assert json.loads(db.execute("SELECT payload FROM tasks ORDER BY id DESC").fetchone()[0]) == {"asked": "copy"}
 
 
+def test_testing_a_copy_is_noted_and_not_repeated_at_once(form, client, db, monkeypatch):
+    _connect(client, form)
+    db.execute("DELETE FROM tasks")
+    assert client.post("/admin/backups/cloud/test").status_code == 302
+    assert json.loads(db.execute("SELECT payload FROM tasks").fetchone()[0]) == {"asked": "test"}
+    assert _actions(db)[-1] == "backup_test_requested"
+    db.execute("DELETE FROM tasks")
+    monkeypatch.setattr(cloud_backups, "just_tested", lambda *a: True)
+    answer = client.post("/admin/backups/cloud/test", follow_redirects=True).get_data(as_text=True)
+    assert "passed its test less than an hour ago" in answer
+    assert not db.execute("SELECT 1 FROM tasks").fetchone() and _actions(db).count("backup_test_requested") == 1
+
+
 def test_the_page_and_the_note_name_the_key_in_use(form, client, db):
     _connect(client, form)
     end = form["recovery_public"][-12:]

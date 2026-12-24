@@ -257,6 +257,12 @@ def test_the_weekly_test_can_be_run_now(cloud, monkeypatch):
     nightly_backup.test_cloud_now(cloud.db, "someone")
     assert cloud._drain() == [] and cloud.state["test"]["at"] > was and cloud.state["test"]["ok"]
     assert backup_copies.published(cloud.db)["cloud"]["testable"] is True
+    # Pressed over and over it downloads nothing more: the newest one passed a moment ago.
+    was = cloud.state["test"]["at"]
+    Clock.at += timedelta(minutes=30)
+    nightly_backup.test_cloud_now(cloud.db, "someone")
+    assert cloud._drain() == [] and cloud.state["test"]["at"] == was
+    Clock.at += timedelta(hours=1)
     # Without a key of its own the worker can't open them, and saying so isn't a failed test.
     monkeypatch.setattr(cloud_backups, "openers", lambda cfg: [])
     was = cloud.state["test"]

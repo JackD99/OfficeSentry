@@ -422,7 +422,12 @@ def send_newest():
 def test_cloud():
     if g.public_demo or cloud_backups.destination(g.db) is None:
         abort(404)
-    nightly_backup.test_cloud_now(g.db, g.user["username"])
+    if cloud_backups.just_tested((backup_copies.published(g.db) or {}).get("cloud") or {}, datetime.now(UTC)):
+        flash("The newest cloud copy passed its test less than an hour ago.", "info")
+        return redirect(url_for("backups.index"))
+    with transaction(g.db):
+        nightly_backup.test_cloud_now(g.db, g.user["username"])
+        audit(g.db, g.user["username"], "backup_test_requested")
     return redirect(url_for("backups.index"))
 
 
