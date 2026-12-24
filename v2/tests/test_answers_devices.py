@@ -336,7 +336,10 @@ def test_azure_backup():
 # -- All of them ----------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("key", [*answers_devices.ANSWERS])
+HERE = {answers_devices.__name__, answers_tenant.__name__}
+
+
+@pytest.mark.parametrize("key", [k for k, says in answers.ANSWERS.items() if says.__module__ in HERE])
 def test_every_answer_on_collected_data(db, two_tenants, caplog, key):
     """Whatever the reader may open, a sentence is made without an error, every number in it opens its rows, and one
     for a copy that's sent has nobody's name."""
@@ -352,4 +355,3 @@ def test_every_answer_on_collected_data(db, two_tenants, caplog, key):
             if opens is None:
                 assert not [u["displayName"] for u in users if u["displayName"] in made.answer.text]
     assert "failed" not in caplog.text
-    assert answers_tenant  # its entries are in ANSWERS too
