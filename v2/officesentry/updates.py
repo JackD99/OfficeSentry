@@ -327,9 +327,12 @@ def long_term_line(current: Version) -> tuple[int, int] | None:
 
 def fits(release: Release, current: Version, choice: str) -> bool:
     """Whether ``release`` is one this install follows. Following the long-term version leaves out what comes
-    after it (3.1.0); an install already past it follows every release, since there's no going back."""
-    line = long_term_line(current)
-    return choice == "every" or line is None or release.parsed.line <= line
+    after it (3.1.0), up to the next major version's first (4.0.x), which someone on 3.0 can move to; ``pick`` puts
+    3.0's own fixes before it. An install already past it follows every release, since there's no going back."""
+    line, theirs = long_term_line(current), release.parsed.line
+    if choice == "every" or line is None or theirs <= line:
+        return True
+    return current.line == line and theirs == (line[0] + 1, 0)
 
 
 def before_ours(release: Release, current: Version, ours: Release | None) -> bool:

@@ -15,7 +15,9 @@ import re
 from dataclasses import dataclass
 
 # The long-term versions. The updater takes a release from a maintenance branch only for a line listed here,
-# in the code of the release that is already running.
+# in the code of the release that is already running, so the next one goes in here, and in a fix to the one before
+# it, ahead of its first release. Each is the first version of a major one (X.0): that is what an install that
+# follows the long-term version is offered next (``updates.fits``).
 LONG_TERM = ((3, 0),)
 
 VERSION = re.compile(r"(\d{1,4})\.(\d{1,4})\.(\d{1,4})", re.ASCII)

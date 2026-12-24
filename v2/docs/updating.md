@@ -87,7 +87,8 @@ can replace a version the button pinned (`<version>@sha256:...`) with a plain on
 3.2 and so on. *Settings → Updates → Which releases to follow* has two choices, and you can change it whenever you like:
 
 - **The long-term version**, which is how it starts. The page offers every release up to 3.0, and after that only 3.0's own
-  fixes (3.0.1, 3.0.2 and so on).
+  fixes (3.0.1, 3.0.2 and so on). When 4.0 comes out, you can stay on 3.0 for as long as it gets fixes. The page offers 4.0
+  once you have the newest 3.0, and you're only moved to it if you read what changes and press Update.
 - **Every release.** The page offers 3.1 and later too, as they come out. Once you've installed one there's no going back to
   3.0, except by [rolling back](#rolling-back-an-update) to the data from before.
 

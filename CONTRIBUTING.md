@@ -340,6 +340,10 @@ exist, anyone who can push here could make the branch first. Servers refuse a re
 5. Check it: `gh api repos/JackD99/OfficeSentry/rules/branches/maintenance-3.0 --jq '.[].type'` lists `creation`,
    `deletion`, `non_fast_forward`, `pull_request` and `required_status_checks`.
 
+**When the next long-term version is coming.** Add it to `LONG_TERM` (`(4, 0)`) in a 3.0 fix, and on `main`, before 4.0.0
+comes out. A server only takes a fix from `maintenance-4.0` when the version it runs lists 4.0. A long-term version is always
+the first of a major one, because that's what the Updates page offers someone on the one before.
+
 **Making a fix.**
 
 1. Fix it on `main` first, then open a pull request with the same change against `maintenance-3.0`. CI tests it there as

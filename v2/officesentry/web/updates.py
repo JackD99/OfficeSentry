@@ -41,7 +41,8 @@ class Offer:
     major: bool = False  # it's a new major version, so the page asks for its changes to be read whatever they are
     next_major: updates.Release | None = None  # out too, and offered once ``target`` is installed
     left_out: updates.Release | None = None  # the newest one that following the long-term version leaves out
-    held: updates.Release | None = None  # a higher number that came out before the one running (``before_ours``)
+    # A higher number that came out before the one running, or before ``target`` (``before_ours``).
+    held: updates.Release | None = None
 
     @property
     def button(self) -> bool:
@@ -83,16 +84,24 @@ def offer(
     newer = [r for r in known if r.parsed > current]
     ours = next((r for r in known if r.parsed == current), None)
     target = updates.pick(known, current, follow)
-    left_out = next((r for r in newer if not updates.fits(r, current, follow)), None)
-    held = next((r for r in newer if updates.fits(r, current, follow) and updates.before_ours(r, current, ours)), None)
+    # What else is out, as it will look from the release offered: a lower number is part of that one.
+    base = target.parsed if target else current
+    later = [r for r in newer if r.parsed > base]
+    followed = [
+        r
+        for r in later
+        if updates.fits(r, current, follow) or (r.parsed.major > base.major and updates.fits(r, base, follow))
+    ]
+    left_out = next((r for r in later if r not in followed and r.parsed.major <= base.major + 1), None)
+    held = next((r for r in followed if updates.before_ours(r, base, target or ours)), None)
     if target is None:
         return Offer(None, reason="current", left_out=left_out, held=held)
-    if held and held.parsed < target.parsed:
-        held = None  # a later one, offered here, has what it brought
     # A fix to the long-term version that came out after a later version isn't in it.
     brings = [r for r in newer if r.parsed <= target.parsed and not updates.before_ours(target, r.parsed, r)]
     plan = Offer(target, brings, cut=cut, major=target.parsed.major != current.major, left_out=left_out, held=held)
-    plan.next_major = updates.pick([r for r in known if r.parsed.major > target.parsed.major], target.parsed, follow)
+    plan.next_major = updates.pick([target, *(r for r in later if r.parsed.major > base.major)], base, follow)
+    if held and plan.next_major and held.parsed < plan.next_major.parsed:
+        plan.held = None  # what comes next has what it brought
     if public_demo:
         plan.reason = "demo"
     elif target.parsed.major > current.major + 1:
