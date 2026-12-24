@@ -180,6 +180,36 @@ def test_every_address_in_every_cloud(db, contoso, cloud):
         microsoft_links.documented(key, cloud) if link else None
 
 
+@pytest.mark.parametrize("cloud", list(clouds.CLOUDS))
+def test_an_address_that_isnt_documented_has_another_way_there_that_is(db, contoso, cloud):
+    db.execute("UPDATE tenants SET cloud = ? WHERE id = ?", (cloud, contoso))
+    client = _client(db, contoso)
+    for key, a in ADDRESSES.items():
+        if (link := client.link(key, ANN)) is None:
+            continue
+        way = link.instead
+        if cloud == "commercial":
+            assert bool(way) != microsoft_links.documented(key, cloud), key
+        if way and a.place in ("entra", "intune"):  # the same client's first page there
+            assert way.href == client.link(a.place).href and client.link(a.place).instead is None, key
+        elif way:
+            assert "Service management" in way.then, key
+            assert way.href == clouds.get(cloud).partner_center, key  # the MSP's own list: no client to get wrong
+    assert microsoft_links.PARTNER_CENTER.documented and microsoft_links.PARTNER_LIST.documented
+
+
+def test_the_other_way_is_on_the_page(staff, db, contoso):
+    fid = _finding(db, contoso, "external_forwarding", "ann@contoso.com", f"mailbox:{ANN}")
+    text = staff.get(f"/findings/{fid}/sheet").get_data(as_text=True)
+    assert (
+        f'Not working? <a href="https://entra.microsoft.com/{TID}/" target="_blank" rel="noopener noreferrer">' in text
+    )
+    assert "home page</a>, then go to Users." in text
+    assert (
+        "Open your customers in Partner Center</a>, choose this client, then Service management, then Exchange." in text
+    )
+
+
 @pytest.mark.parametrize("bad", ["", None, "u1", f"{ANN}/../x", f"{ANN}\n", "a@contoso.com", "../" + ANN, 7])
 def test_only_an_id_goes_in_an_address(db, contoso, bad):
     client = _client(db, contoso)

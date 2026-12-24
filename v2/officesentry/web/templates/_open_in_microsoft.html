@@ -6,5 +6,6 @@
 {% for link in microsoft_links(tenant, about) %}
 <a class="{{ 'btn sm' if button else 'small external-link' }}" href="{{ link.href }}" target="_blank" rel="noopener noreferrer" title="Opens in a new tab, with your own Microsoft sign-in">{% if button %}{{ icon('external') }} {{ link.label }}{% else %}{{ link.label }} {{ icon('external') }}{% endif %}<span class="sr-only"> (new tab)</span></a>
 {% if link.hint %}<span class="microsoft-hint muted small">{{ link.hint }}</span>{% endif %}
+{% if link.instead %}<span class="microsoft-hint muted small">Not working? {% if link.instead.href %}<a href="{{ link.instead.href }}" target="_blank" rel="noopener noreferrer">{{ link.instead.text }}</a>{% else %}{{ link.instead.text }}{% endif %}, {{ link.instead.then }}.</span>{% endif %}
 {% endfor %}
 {%- endmacro %}

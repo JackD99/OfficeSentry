@@ -46,7 +46,7 @@ the token resource): ``management.azure.com``, ``management.usgovcloudapi.net`` 
 ``management.chinacloudapi.cn``. ``azure_portal`` is where the client gives Office Sentry its Reader role.
 
 Microsoft's admin pages (``admin_centre``, ``azure_portal``, ``intune_portal``, ``exchange_portal``,
-``defender_portal``) are only ever linked to, for staff to open with their own sign-in
+``defender_portal``, ``partner_center``) are only ever linked to, for staff to open with their own sign-in
 (``microsoft_links.py``, which has Microsoft's documentation for each).
 
 SharePoint hostnames differ too (``*.sharepoint.com``, ``*.sharepoint.us``,
@@ -96,6 +96,7 @@ class Cloud:
     intune_portal: str = ""
     exchange_portal: str = ""
     defender_portal: str = ""
+    partner_center: str = ""  # the MSP's own list of its clients there
     sharepoint_admin: bool = False  # whether Microsoft gives <name>-admin.<sharepoint_suffix> as its admin centre
 
     def scope(self, resource: str) -> str:
@@ -154,6 +155,7 @@ CLOUDS: dict[str, Cloud] = {
         intune_portal="https://intune.microsoft.com",
         exchange_portal="https://admin.exchange.microsoft.com",
         defender_portal="https://security.microsoft.com",
+        partner_center="https://partner.microsoft.com/dashboard/v2/customers/list",
         sharepoint_admin=True,
         management="https://manage.office.com",
         purview="https://ps.compliance.protection.outlook.com",

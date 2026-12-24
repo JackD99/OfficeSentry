@@ -292,7 +292,8 @@ The links use your own Microsoft sign-in, not Office Sentry's.
 - **A mailbox's link opens Entra instead of Exchange**: Exchange needs the client's first `.onmicrosoft.com` name, which
   Office Sentry learns when it collects *Tenant profile and licences*. Until then the link opens the client's Entra page
   and says where to go next.
-- **It opens an admin centre's home page**: Microsoft may have moved the page. Please
+- **It opens an admin centre's home page**: Microsoft may have moved the page. Use the *Not working?* line under the link,
+  which starts from a page Microsoft documents, and please
   [report it](getting-help.md) with the kind of thing you opened it from. Don't include the address: it has the client's
   tenant ID in it.
 <!-- /since -->

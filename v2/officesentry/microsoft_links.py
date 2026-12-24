@@ -6,7 +6,8 @@ and the thing's own ID, never a name or an email address: where there's somethin
 
 ``ADDRESSES`` is every address, each with where it comes from. ``documented`` is True where Microsoft's own
 documentation gives it, and False where it's only known to work: Microsoft can change those without saying so. Where
-nobody gives an address for one thing, the link goes to the nearest page that has one, with what to search for. The
+nobody gives an address for one thing, the link goes to the nearest page that has one, with what to search for. Beside
+every link Microsoft doesn't document in full is another way there that it does (``Client.instead``). The
 hosts are ``clouds.py``'s, one per Microsoft cloud, and ``HOSTS`` says where each comes from.
 
 **An address always names the client.** Without it Microsoft opens whichever client the engineer used last, so where
@@ -271,12 +272,38 @@ WHOLE_CLIENT = frozenset({"tenant", "organisation", "whole organisation"})
 POLICY_REPORTS = frozenset({"conditional-access", "ca-sessions", "ca-in-practice", "ca-history"})
 
 
+# Where to go from an admin centre's own first page, for the pages Microsoft doesn't document a client's address of.
+FROM_HOME = {
+    "person": "Users",
+    "people": "Users",
+    "group": "Groups",
+    "groups": "Groups",
+    "policy": "Conditional Access",
+    "policies": "Conditional Access",
+    "device": "Devices",
+    "devices": "Devices",
+}
+# Partner Center opens each client's admin centres from its Service management page.
+PARTNER_CENTER = Source(LEARN + "partner-center/customers/add-admin-on-behalf-of-links")
+PARTNER_LIST = Source(LEARN + "partner-center/customers/customers-overview")
+
+
+@dataclass(frozen=True)
+class Instead:
+    """Another way to the same thing, for when a link opens the wrong page: a documented page, and what to do there."""
+
+    text: str
+    then: str
+    href: str = ""  # "" where Microsoft gives that page no address in this cloud
+
+
 @dataclass(frozen=True)
 class Link:
     href: str
     label: str  # "Open in Microsoft Entra"
     hint: str = ""  # what to do on the page it opens, where that isn't the thing itself
     place: str = ""
+    instead: Instead | None = None
 
 
 def _guid(value) -> str:
@@ -356,7 +383,19 @@ class Client:
         root = self._root(a.place, site)
         if not root:
             return None
-        return Link(root + a.path.replace("{id}", thing), f"Open in {NAMES[a.place]}", hint, a.place)
+        href = root + a.path.replace("{id}", thing)
+        return Link(href, f"Open in {NAMES[a.place]}", hint, a.place, self.instead(address, root))
+
+    def instead(self, address: str, root: str) -> Instead | None:
+        """What to do when an address Microsoft doesn't document in full stops working. In Entra and Intune the client's
+        first page is one step up; the others are opened from Partner Center, which names the client itself."""
+        place = ADDRESSES[address].place
+        if address in FROM_HOME:
+            return Instead(f"Start at the client's {NAMES[place]} home page", f"then go to {FROM_HOME[address]}", root)
+        if NAMING[place].documented:
+            return None
+        then = f"choose this client, then Service management, then {place.capitalize()}"
+        return Instead("Open your customers in Partner Center", then, self.cloud.partner_center)
 
     def near(self, address: str, name: str = "", site: str = "") -> Link | None:
         """The page nearest to something, saying what to search for, or the client's Entra page saying which admin
