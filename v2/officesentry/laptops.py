@@ -246,7 +246,9 @@ def _due(enrolled: date, years: int) -> date:
         return enrolled.replace(year=enrolled.year + years, day=28)
 
 
-def assess(device: dict, readiness: dict | None, performance: dict | None, years: int, now: datetime) -> Laptop:
+def assess(
+    device: dict, readiness: dict | None, performance: dict | None, years: int, read: datetime, now: datetime
+) -> Laptop:
     """When a laptop is due to be replaced and why, and what else is wrong with it."""
     performance = performance or {}
     eleven = windows_11(device, readiness)
@@ -271,7 +273,7 @@ def assess(device: dict, readiness: dict | None, performance: dict | None, years
 
     found = Laptop(device, NO_AGE, "", eleven, problems, performance)
     enrolled = devices.parse_day(device.get("enrolledDateTime"))
-    unseen = devices.days_since(device.get("lastSyncDateTime"), now)
+    unseen = devices.days_since(device.get("lastSyncDateTime"), read)
     if unseen is not None and unseen > devices.STALE_DAYS:
         found.when = UNSEEN
         found.why = f"No check-in for more than {devices.STALE_DAYS} days: find out if it's still used before budgeting"

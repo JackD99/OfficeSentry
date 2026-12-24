@@ -151,7 +151,7 @@ def in_use(snap, now: datetime) -> list[dict] | None:
     managed = (objects(snap, "managed_device") or []) if status and status[0].get("available") else []
     if entra is None and not managed:
         return None
-    return [*managed, *not_enrolled(entra or [], managed, now)]
+    return [*managed, *not_enrolled(entra or [], managed, snap.read_at("devices", now))]
 
 
 def not_enrolled(entra: list[dict], managed: list[dict], now: datetime) -> list[dict]:

@@ -32,14 +32,18 @@ def directory_sync_running(snap: TenantSnapshot, now: datetime):
     status, reason = _sync_on(snap)
     if status is None:
         return _unavailable(reason)
-    hours = hybrid.hours_since(status.get("lastSyncDateTime"), now)
-    summary = "Turned on but has never synced" if hours is None else f"Last sync {hybrid.age(hours)}"
-    problem = hybrid.sync_problem(status, now)
+    read = hybrid.read_at(snap, now)
+    hours = hybrid.hours_since(status.get("lastSyncDateTime"), read)
+    ago = "" if hours is None else hybrid.age(hours, read, now)
+    summary = f"Last sync {ago}" if ago else "Turned on but has never synced"
+    problem = hybrid.sync_problem(status, read, now)
     if problem:
         severity, detail = problem
-        if hours is not None:  # say it's a problem, not just when it last ran
-            summary = f"Not syncing: last sync {hybrid.age(hours)}"
+        if ago:  # say it's a problem, not just when it last ran
+            summary = f"Not syncing: last sync {ago}"
         return ("fail", summary, [Finding(severity, "Directory sync", detail)])
+    if not hybrid.read_lately(read, now):  # it ran then, which says nothing about now
+        return _unavailable(f"Directory sync was running when it was last read, {hybrid.last_read(read, now)}")
     return ("pass", summary, [])
 
 
@@ -57,7 +61,8 @@ def password_hash_sync(snap: TenantSnapshot, now: datetime):
         return _unavailable(reason)
     if not status.get("passwordSyncChecked"):
         return _unavailable("The last password hash sync time couldn't be read")
-    problem = hybrid.password_sync_problem(status, now)
+    read = hybrid.read_at(snap, now)
+    problem = hybrid.password_sync_problem(status, read, now)
     if problem:
         severity, detail = problem
         federated = hybrid.federated_domains(snap)
@@ -69,8 +74,10 @@ def password_hash_sync(snap: TenantSnapshot, now: datetime):
             else "Password hash sync has stopped"
         )
         return ("fail", summary, [Finding(severity, "Password hash sync", detail)])
-    hours = hybrid.hours_since(status["lastPasswordSyncDateTime"], now)
-    return ("pass", f"Last password sync {hybrid.age(hours)}", [])
+    if not hybrid.read_lately(read, now):
+        return _unavailable(f"Password hash sync had no problem when it was last read, {hybrid.last_read(read, now)}")
+    hours = hybrid.hours_since(status["lastPasswordSyncDateTime"], read)
+    return ("pass", f"Last password sync {hybrid.age(hours, read, now)}", [])
 
 
 @rule(

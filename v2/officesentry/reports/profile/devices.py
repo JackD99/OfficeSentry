@@ -29,7 +29,7 @@ def devices_part(p: Person) -> Part:
     table = Section("Devices", ["Device", "Operating system", "Compliance", "Encrypted", "Last check-in", "Problems"])
     problems = 0
     for d in sorted(mine, key=lambda d: (d.get("deviceName") or "").lower()):
-        issues, flag = _device_issues(d, p.now)
+        issues, flag = _device_issues(d, p.now, read=p.snap.read_at("devices", p.now))
         days = devices.days_since(d.get("lastSyncDateTime"), p.now)
         table.add(
             [
