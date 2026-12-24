@@ -45,6 +45,7 @@ plainly:
   CIPP or your RMM rather than replacing them.
 - **Nightly, not real time.** It collects every night, or when you ask, and alerts by email, Teams, Slack, a
   webhook or a ticket in Autotask PSA (other PSAs through the webhook).
+  The exception: admin changes, risky users and Defender alerts are also read about every 15 minutes. <!-- since 2.15.0 -->
 - **You run it.** There's no hosted version, and support is the docs and GitHub Discussions.
 
 [How it compares](website/pages/compare/reporting-tools.md) with Microsoft's admin centres, PowerShell, CIPP and
