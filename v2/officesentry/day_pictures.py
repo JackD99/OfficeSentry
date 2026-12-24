@@ -18,26 +18,43 @@ from datetime import datetime
 
 from .times import ISO
 
+EDITED = ""  # a picture's ``read_at`` while all it has over the night's is edits that aren't news
+
 
 @dataclass(frozen=True)
 class Picture:
     collector: str
-    read_at: str
+    read_at: str  # when the last change that's news was read, or EDITED
     objects: dict[str, list[dict]]  # by kind, each object with ``_kind`` and ``_id`` as ``store.run_objects`` gives it
     metrics: dict[str, float]
 
 
 def save(
-    conn, tenant_id: int, collector: str, base_run_id: int, read_at: datetime, objects: dict, metrics: dict
+    conn,
+    tenant_id: int,
+    collector: str,
+    base_run_id: int,
+    read_at: datetime,
+    objects: dict,
+    metrics: dict,
+    news: bool = True,
 ) -> None:
-    """Keep ``objects`` ({kind: {object id: data}}) and ``metrics`` as what the source holds now."""
+    """Keep ``objects`` ({kind: {object id: data}}) and ``metrics`` as what the source holds now. Without ``news``
+    (``daytime.Source.ignores``) the stored rows made from the picture before stay good: ``stamp`` doesn't move."""
+    at = read_at.strftime(ISO)
+    if not news:
+        row = conn.execute(
+            "SELECT read_at FROM day_pictures WHERE tenant_id = ? AND collector = ? AND base_run_id = ?",
+            (tenant_id, collector, base_run_id),
+        ).fetchone()
+        at = row["read_at"] if row else EDITED
     packed = zlib.compress(json.dumps({k: sorted(rows.items()) for k, rows in objects.items()}).encode())
     conn.execute(
         "INSERT INTO day_pictures (tenant_id, collector, base_run_id, read_at, objects, metrics)"
         " VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (tenant_id, collector) DO UPDATE SET"
         " base_run_id = excluded.base_run_id, read_at = excluded.read_at, objects = excluded.objects,"
         " metrics = excluded.metrics",
-        (tenant_id, collector, base_run_id, read_at.strftime(ISO), packed, json.dumps(metrics)),
+        (tenant_id, collector, base_run_id, at, packed, json.dumps(metrics)),
     )
 
 
@@ -74,11 +91,12 @@ def reads(conn, tenant_id: int, runs: dict) -> dict[str, str]:
 
 
 def stamp(conn, tenant_id: int) -> str | None:
-    """What a stored row's fingerprint needs of them (``reports/precomputed.py``): it moves with every new picture. An
-    old one that no longer counts does no harm, since the run that took over is in the fingerprint as well."""
+    """What a stored row's fingerprint needs of them (``reports/precomputed.py``): it moves with every new picture
+    that's news. An old one that no longer counts does no harm, since the run that took over is in the fingerprint as
+    well."""
     row = conn.execute(
         "SELECT GROUP_CONCAT(collector || ' ' || base_run_id || ' ' || read_at) FROM"
-        " (SELECT * FROM day_pictures WHERE tenant_id = ? ORDER BY collector)",
-        (tenant_id,),
+        " (SELECT * FROM day_pictures WHERE tenant_id = ? AND read_at <> ? ORDER BY collector)",
+        (tenant_id, EDITED),
     ).fetchone()
     return row[0]

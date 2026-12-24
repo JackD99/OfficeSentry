@@ -874,3 +874,21 @@ def test_a_deleted_client_leaves_nothing_behind(portal):
     lifecycle.delete_tenant(portal.db, store.get_tenant(portal.db, portal.a), "admin")
     for table in ("day_reads", "day_pictures", "change_alerts", "event_cursors"):
         assert not portal.db.execute(f"SELECT 1 FROM {table} WHERE tenant_id = ?", (portal.a,)).fetchone(), table
+
+
+# -- What a source ignores -------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("key", ["admin_activity", "security_alerts", "risky_users", "risk_detections"])
+def test_the_security_sources_count_every_change_as_news(key):
+    """``Source.ignores`` is for service health. These four judge a read exactly as they did without it."""
+    source = daytime.SOURCES[key]
+    assert source.ignores == ()
+    for kind in source.data:
+        held = {kind: {"1": {"title": "a", "updated": "x", "impact": "y"}}}
+        for field in ("title", "updated", "impact"):
+            after = {kind: {"1": held[kind]["1"] | {field: "other"}}}
+            assert source.changed(held, after) and not source.edited(held, after)
+        assert source.changed(held, {kind: held[kind] | {"2": {}}})
+        assert source.changed(held, {kind: {}}) is not source.fades
+        assert not source.changed(held, held) and not source.edited(held, held)
