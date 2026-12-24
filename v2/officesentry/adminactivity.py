@@ -316,6 +316,10 @@ def _credential_detail(event: dict, props: dict) -> tuple[str, bool]:
     return ("Credential added" if name.startswith("add ") else "Credentials changed"), True
 
 
+# The kinds ``review`` looks at.
+REVIEWED = frozenset(("federation", "app_credential", "role_grant", "ca", "consent", "app_role", "auth_policy"))
+
+
 def review(event: dict) -> tuple[str, str] | None:
     """(severity, why) for a successful change worth a second look, else None."""
     if event.get("result") != "success":
@@ -372,16 +376,21 @@ def window_text(window: dict | None) -> str:
 HISTORY_DAYS = 365  # how far back the Admin activity report and account pages read the activity history
 
 
-def from_history(conn, tenant_id: int, start, end) -> tuple[list[dict], object] | None:
+def from_history(conn, tenant_id: int, start, end, kinds=None) -> tuple[list[dict], object] | None:
     """The changes worth knowing about between ``start`` and ``end`` from the activity history, newest first,
-    and the history's coverage; None when the tenant's audit log has never been read into it."""
+    and the history's coverage; None when the tenant's audit log has never been read into it. With ``kinds``, only
+    those: a large client has tens of thousands of changes a year, and only the ones asked for are unpacked."""
     from . import events
     from .snapshot import own_app_ids
 
     cov = events.coverage(conn, tenant_id, "audits")
     if cov.detailed_from is None:
         return None
-    keep = lambda category, activity: kind_of({"category": category, "activityDisplayName": activity})  # noqa: E731
+
+    def keep(category, activity) -> bool:
+        kind = kind_of({"category": category, "activityDisplayName": activity})
+        return kind is not None and (kinds is None or kind in kinds)
+
     found = [normalise(e) for e in events.audits_between(conn, tenant_id, start, end, keep=keep)]
     mark_own(found, own_app_ids(conn))
     return found, cov

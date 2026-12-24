@@ -321,7 +321,9 @@ def audit_changes(conn, tenant_id: int, before: str, until: str | None = None) -
     since = parse_ts(before)
     if since is None:
         return []
-    history = adminactivity.from_history(conn, tenant_id, since, parse_ts(until) if until else datetime.now(UTC))
+    history = adminactivity.from_history(
+        conn, tenant_id, since, parse_ts(until) if until else datetime.now(UTC), adminactivity.REVIEWED
+    )
     if history is None:
         return []
     out = []

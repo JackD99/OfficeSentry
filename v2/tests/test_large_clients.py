@@ -9,10 +9,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import events, store
+from officesentry import adminactivity, events, store
 from officesentry.reports import data_reports, month_changes
 from officesentry.reports.registry import DECLARED
 from officesentry.snapshot import TenantSnapshot
+from tests.adminactivitydata import DIRECTORY_AUDITS
 from tests.auditdata import addon_on, collect, iso, sample
 from tests.seed import seed_tenant
 from tests.test_rollups import _backdate
@@ -98,6 +99,26 @@ def test_a_list_of_audit_records_leaves_the_full_records_unread(db, vault, two_t
 
     monkeypatch.setattr(json, "loads", lambda *a, **k: pytest.fail("a full record was read"))
     assert list(events.activity_between(db, alpha, *span)) == [dataclasses.replace(a, record=None) for a in full]
+
+
+def test_only_the_admin_changes_asked_for_are_unpacked(db, two_tenants, monkeypatch):
+    """A page about role activations doesn't read a year of account changes, and what's left out is never something
+    it would have shown."""
+    alpha, _ = two_tenants
+    now = datetime.now(UTC)
+    events.add_audits(events.root(db), events.tenant_key(db, alpha, create=True), DIRECTORY_AUDITS)
+    cov = events.coverage(db, alpha, "audits")
+    cov.since, cov.read_to = int((now - timedelta(days=60)).timestamp()), int(now.timestamp())
+    events.save_coverage(db, alpha, cov)
+    span = (now - timedelta(days=60), now)
+    every, _ = adminactivity.from_history(db, alpha, *span)
+    assert {e["kind"] for e in every if adminactivity.review(e)} <= adminactivity.REVIEWED
+    assert len({e["kind"] for e in every}) > len(adminactivity.REVIEWED)
+
+    read, normalise = [], adminactivity.normalise
+    monkeypatch.setattr(adminactivity, "normalise", lambda e: read.append(e) or normalise(e))
+    grants, _ = adminactivity.from_history(db, alpha, *span, ("role_grant",))
+    assert grants == [e for e in every if e["kind"] == "role_grant"] and len(read) == len(grants) > 0
 
 
 def test_every_row_that_names_someone_links_to_them():
