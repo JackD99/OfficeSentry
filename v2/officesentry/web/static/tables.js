@@ -544,6 +544,8 @@
     var filter = was.card && document.getElementById(was.card.replace(/^t-/, 'filter-'));
     var el = pick(function (x) { return named(x) === was.name; }) ||
       (column && pick(function (x) { var n = x.getAttribute('data-focus'); return n && n.slice(n.indexOf(':')) === column; })) ||
+      // The first or last change on a graph has only the other way to go.
+      (/^graph-(earlier|later)$/.test(was.name) && pick(function (x) { return /^graph-(earlier|later)$/.test(named(x)); })) ||
       (was.menu && document.querySelector('#' + CSS.escape(was.menu) + ' > summary')) ||
       (filter && filter.querySelector('summary')) ||
       heading(was.card && document.getElementById(was.card));
@@ -558,7 +560,7 @@
   }
   function state() {
     var s = { scroll: window.scrollY, menus: {}, searches: {}, inner: {}, caps: {}, focus: returning || document.activeElement === document.body ? popped : place(document.activeElement) };
-    main.querySelectorAll('details.menu[open][id]').forEach(function (d) {
+    main.querySelectorAll('details.menu[open][id], details.graph-steps[open][id]').forEach(function (d) {
       var panel = d.querySelector('.menu-panel');
       s.menus[d.id] = panel ? panel.scrollTop : 0;
     });

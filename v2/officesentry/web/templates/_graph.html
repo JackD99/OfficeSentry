@@ -57,7 +57,7 @@
     {% if g.rows %}<p class="m0"><a class="graph-rows" href="{{ g.rows }}">{{ g.rows_words }}</a></p>{% endif %}
   </div>
   {% if g.steps|length > 1 %}
-  <details class="graph-steps">
+  <details class="graph-steps" id="graph-steps">
     <summary>Every change <span class="count-badge">{{ g.steps|length }}</span></summary>
     <ol reversed>{% for s in g.steps %}<li><a href="{{ s.href }}" data-view data-step="{{ s.day.isoformat() }}" data-focus="step:{{ s.day.isoformat() }}" data-done="{{ s.words }} {{ s.between }}"{% if s.selected %} aria-current="true"{% endif %}>{{ s.words }} {{ s.between }}</a></li>{% endfor %}</ol>
   </details>
@@ -110,7 +110,7 @@
     {% elif not picked.total %}<p class="muted m0">Nothing was recorded that day.</p>{% endif %}
   </div>
   {% else %}<p class="muted m0 graph-hint">Select a day to see what happened on it.</p>{% endif %}
-  <details class="graph-steps">
+  <details class="graph-steps" id="graph-steps">
     <summary>Every day <span class="count-badge">{{ g.stops|length }}</span></summary>
     <ol reversed>{% for s in g.stops %}<li><a href="{{ s.href }}" data-view data-step="{{ s.day.isoformat() }}" data-focus="step:{{ s.day.isoformat() }}" data-done="{{ s.said }}"{% if s.selected %} aria-current="true"{% endif %}>{{ s.said }}{% if s.marked %} <span class="muted">({{ d.mark|lower }})</span>{% endif %}</a></li>{% endfor %}</ol>
   </details>

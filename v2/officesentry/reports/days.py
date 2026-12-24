@@ -109,18 +109,16 @@ def _sign_ins(report: DataReport, snap: TenantSnapshot) -> Days | None:
     covered = activity_history._covered_days(source, window[0], window[-1])
     if not covered:
         return None
-    rows = events.daily_between(snap.conn, tenant, window[0].isoformat(), window[-1].isoformat())
-    totals: dict[str, Counter] = defaultdict(Counter)
-    for r in rows:
-        totals[r.day].update(ok=r.succeeded, failed=r.failed, prompt=r.interrupted)
-    new = _new_countries(snap, source.since, window, rows)
+    first, last = window[0].isoformat(), window[-1].isoformat()
+    totals = {t.period: t for t in events.totals(snap.conn, tenant, first, last)[0]}
+    new = _new_countries(snap, source.since, window)
     days = []
     for d in window:
-        n = totals[d.isoformat()]
-        words = f"{n['ok']:,} got in, {n['failed']:,} failed"
-        if n["prompt"]:
-            words += f", {n['prompt']:,} stopped at a prompt"
-        days.append(Day(d, n["ok"], n["failed"], d.isoformat() in covered, words, new.get(d, [])))
+        t = totals.get(d.isoformat()) or events.Totals(d.isoformat())
+        words = f"{t.succeeded:,} got in, {t.failed:,} failed"
+        if t.interrupted:
+            words += f", {t.interrupted:,} stopped at a prompt"
+        days.append(Day(d, t.succeeded, t.failed, d.isoformat() in covered, words, new.get(d, [])))
     return Days(
         f"Sign-ins by day, last {SHOWN} days",
         "Got in",
@@ -131,24 +129,20 @@ def _sign_ins(report: DataReport, snap: TenantSnapshot) -> Days | None:
     )
 
 
-def _new_countries(snap, since: date, window: list[date], rows: list[events.DayRow]) -> dict[date, list[Noted]]:
+def _new_countries(snap: TenantSnapshot, since: date, window: list[date]) -> dict[date, list[Noted]]:
     """Who first got in from a country nobody had got in from before, by day. Only once there's a fortnight of
     sign-ins to call "before"."""
-    settled = since + timedelta(days=ESTABLISHED)
-    seen: set[str] = set()
-    if since < window[0]:
-        before = events.daily_between(
-            snap.conn, snap.tenant["id"], since.isoformat(), (window[0] - timedelta(days=1)).isoformat()
-        )
-        seen = {r.country for r in before if r.succeeded and r.country}
-    out: dict[date, list[Noted]] = {}
-    for day in sorted({r.day for r in rows}):
-        d = date.fromisoformat(day)
-        here = [r for r in rows if r.day == day and r.succeeded and r.country and r.country not in seen]
-        if d >= settled and here:
-            people = sorted({(r.user, r.country) for r in here})
-            out[d] = [Noted(who, f"From {signins.country(where)}") for who, where in people]
-        seen |= {r.country for r in here}
+    conn, tenant = snap.conn, snap.tenant["id"]
+    settled = max(since + timedelta(days=ESTABLISHED), window[0]).isoformat()
+    first: dict[str, str] = {}
+    for day, country in events.countries_by_day(conn, tenant, since.isoformat(), window[-1].isoformat()):
+        first.setdefault(country, day)
+    out = {}
+    for day in {d for d in first.values() if d >= settled}:
+        here = {(r.user, r.country) for r in events.daily_between(conn, tenant, day, day) if r.succeeded}
+        out[date.fromisoformat(day)] = [
+            Noted(who, f"From {where}") for who, where in sorted(here, key=str) if first.get(where) == day
+        ]
     return out
 
 

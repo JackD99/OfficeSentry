@@ -11,14 +11,16 @@ import sys
 import time
 from collections import Counter
 from contextlib import closing, redirect_stdout
+from datetime import date
 from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 
 from officesentry import grades, store
 from officesentry.config import load_config
 from officesentry.db import connect
-from officesentry.reports import answers, data_reports
+from officesentry.reports import answers, data_reports, days, graphs, views
 from officesentry.snapshot import TenantSnapshot
 from officesentry.web import create_app, public_demo
 
@@ -209,6 +211,70 @@ def test_the_settings_pages_are_filled_in(demo):
         assert text in page, url
         assert not [s for s in secrets if s in page], url
         assert "PRIVATE KEY-----" not in page, url
+
+
+def _rows_at(db, tenant, key, href) -> int:
+    """How many rows the table an address opens is left with, on the day it's for."""
+    parts = urlsplit(href)
+    query = parse_qsl(parts.query)
+    on = dict(query).get("on")
+    as_of = graphs.end_of(date.fromisoformat(on)) if on else None
+    report = data_reports.build(db, tenant, key, as_of=as_of)
+    tables, view = views.table_slugs(report), views.View.parse(query)
+    at = tables.index(parts.fragment.removeprefix("t-"))
+    return len(views.rows_shown(report.sections[at], tables[at], view, report.generated_at.date()))
+
+
+def test_every_step_of_a_graph_names_its_rows(demo):
+    """Over every report with a line to open: what joined and left a figure comes to the step, and the link beside it
+    opens as many rows as the line says."""
+    links = {"link": lambda d: f"?step={d}", "on": lambda d: f"?on={d}" if d else ""}
+    named = steps = 0
+    for tenant in _tenants(demo):
+        for key in data_reports.REPORTS:
+            report, snap = data_reports.build(demo, tenant, key), TenantSnapshot(demo, tenant)
+            if report.unavailable:
+                continue
+            draws = [*graphs.names(report).values(), *(["left"] if graphs.offer(report, snap) else [])]
+            assert not (draws and data_reports.DECLARED[key].draws_on), key  # its lines count what a reader can't see
+            for name in draws:
+
+                def opened(step=None, report=report, snap=snap, name=name, tenant=tenant):
+                    how = {"opens": data_reports.everything, "step": step, **links}
+                    return graphs.open_graph(demo, tenant, report, snap, name, **how)
+
+                for step in opened().steps:
+                    g = opened(step.day)
+                    steps += 1
+                    if g.note:
+                        assert not g.came and not g.went
+                        continue
+                    named += 1
+                    was, now = (int(n.replace(",", "")) for n in (step.was, step.now))
+                    where = (tenant["name"], key, name, step.day)
+                    assert now - was == g.joined - g.left, where
+                    assert _rows_at(demo, tenant, key, g.rows) == now if g.rows else not now, where
+    assert named > 0.9 * steps > 40
+
+
+def test_every_day_opens_what_it_counts(demo):
+    seen = set()
+    for tenant in _tenants(demo):
+        for key in days.DAYS:
+            report, snap = data_reports.build(demo, tenant, key), TenantSnapshot(demo, tenant)
+            found = days.build(report, snap)
+            for d in found.days if found else ():
+                if not d.read:
+                    continue
+                seen.add(key)
+                if rows := found.rows_on(d.day):
+                    n = _rows_at(demo, tenant, key, views.rows_link(report, rows))
+                    assert (n > 0) == bool(d.base or d.extra) if key == "mail-flow" else n == d.base + d.extra
+                else:
+                    listed = days.signin_list(demo, tenant["id"], d.day)
+                    assert sum(s.failed for s in listed) == d.extra
+                    assert sum(s.result == "Signed in" for s in listed) == d.base
+    assert seen == days.DAYS.keys()
 
 
 def test_the_clients_differ_and_have_a_past(demo):
