@@ -15,19 +15,53 @@ MICROSOFT_TENANTS = {
 APP_LIMIT = 1000
 
 
+HELD = (("secret", "passwordCredentials"), ("certificate", "keyCredentials"))
+
+
 def _credentials(app: dict) -> list[dict]:
     out = []
-    for kind, key in (("secret", "passwordCredentials"), ("certificate", "keyCredentials")):
+    for kind, key in HELD:
         for c in app.get(key) or []:
-            out.append({"type": kind, "displayName": c.get("displayName"), "endDateTime": c.get("endDateTime")})
+            out.append(
+                {
+                    "type": kind,
+                    "displayName": c.get("displayName"),
+                    "startDateTime": c.get("startDateTime"),
+                    "endDateTime": c.get("endDateTime"),
+                    "keyId": c.get("keyId"),
+                }
+            )
     return out
+
+
+def _added_here(sp: dict) -> list[dict] | None:
+    """The secrets and certificates added to an app inside this client, apart from its maker's own: what each is, its
+    ID and its dates, never a value, a hint of one or the certificate itself. None when Microsoft didn't list them, so
+    that isn't taken for "none". A certificate the app signs people in with (SAML) says so in ``usage``."""
+    if not all(isinstance(sp.get(key), list) for _, key in HELD):
+        return None
+    return [
+        {
+            "type": kind,
+            "keyId": c.get("keyId"),
+            "startDateTime": c.get("startDateTime"),
+            "endDateTime": c.get("endDateTime"),
+            **({"usage": c.get("usage")} if kind == "certificate" else {}),
+        }
+        for kind, key in HELD
+        for c in sp[key]
+        if isinstance(c, dict)
+    ]
 
 
 @register
 class AppConsents(Collector):
     key = "app_consents"
     title = "Apps and consents"
-    description = "Third-party apps, the permissions granted to them, and app secrets or certificates expiring."
+    description = (
+        "Third-party apps, the permissions granted to them, the secrets and certificates added to them here, and app "
+        "secrets or certificates expiring."
+    )
     permissions = ("Application.Read.All", "Directory.Read.All")
 
     def collect(self, ctx: RunContext) -> None:
@@ -36,7 +70,7 @@ class AppConsents(Collector):
                 "/servicePrincipals",
                 params={
                     "$select": "id,appId,displayName,appOwnerOrganizationId,publisherName,verifiedPublisher,"
-                    "servicePrincipalType,accountEnabled,homepage",
+                    "servicePrincipalType,accountEnabled,homepage,passwordCredentials,keyCredentials",
                     "$top": "999",
                 },
             )
@@ -53,6 +87,7 @@ class AppConsents(Collector):
                 "ownTenant": sp.get("appOwnerOrganizationId") == ctx.tenant.get("tenant_ref"),
                 "type": sp.get("servicePrincipalType"),
                 "accountEnabled": sp.get("accountEnabled"),
+                "credentials": _added_here(sp),
             }
 
         grants = ctx.paged(ctx.graph.get_all("/oauth2PermissionGrants", params={"$top": "999"}))
@@ -77,6 +112,8 @@ class AppConsents(Collector):
         third_party = [sid for sid, sp in by_id.items() if not sp["microsoft"] and sp["type"] == "Application"]
         if len(third_party) > APP_LIMIT:
             ctx.warn(f"Read application permissions for the first {APP_LIMIT} of {len(third_party)} apps")
+            for sid in third_party[APP_LIMIT:]:
+                by_id[sid]["permissionsUnread"] = True
             third_party = third_party[:APP_LIMIT]
         role_names: dict[str, dict[str, str]] = {}
         rows = []
@@ -86,6 +123,7 @@ class AppConsents(Collector):
             except GraphError as exc:
                 ctx.log(f"Could not read permissions for {by_id[sid]['displayName']}: {exc.message}", "warning")
                 ctx.missed("app", exc)
+                by_id[sid]["permissionsUnread"] = True  # so nothing reads it as an app with none
                 continue
             for a in assignments:
                 rid = a.get("resourceId")

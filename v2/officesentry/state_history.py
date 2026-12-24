@@ -484,6 +484,25 @@ def object_copies(conn, tenant_id: int, collector: str, kind: str, object_id: st
     return out
 
 
+def first_held(conn, tenant_id: int, collector: str, kind: str, object_id: str) -> tuple[str, bool] | None:
+    """(when the first run known to hold an object finished, whether that was the first run there is), or None when none
+    held it. With the second true the object may be far older: it was there when anyone first looked."""
+    first = conn.execute(
+        "SELECT r.id, r.finished_at, (SELECT MIN(run_id) FROM state_runs WHERE tenant_id = :tenant"
+        " AND collector = :collector) AS earliest FROM runs r WHERE r.id = ("
+        " SELECT MIN(v.from_run) FROM state_versions v JOIN state_series s ON s.id = v.series_id"
+        " WHERE s.tenant_id = :tenant AND s.collector = :collector AND s.kind = :kind AND v.object_id = :object)",
+        {"tenant": tenant_id, "collector": collector, "kind": kind, "object": object_id},
+    ).fetchone()
+    if first is not None:
+        return first["finished_at"], first["earliest"] is None or first["id"] <= first["earliest"]
+    copies = store.object_copies(conn, tenant_id, collector, kind, object_id)  # not in the history yet
+    if not copies:
+        return None
+    runs = _runs(conn, tenant_id, collector)
+    return copies[0][0], not runs or copies[0][0] <= runs[0][1]
+
+
 def matching_objects(
     conn, tenant_id: int, collector: str, kind: str, field: str, value: str
 ) -> list[tuple[str, str, int, dict]]:

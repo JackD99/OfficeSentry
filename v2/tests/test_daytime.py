@@ -246,6 +246,39 @@ def test_what_happens_by_day_shows_and_alerts_within_the_half_hour_and_never_aga
     assert portal.ids("admin_activity", "admin_event") == ["Directory_g1"]
 
 
+def app_event(eid: str, at: datetime, *props: dict) -> dict:
+    """A key or a permission given to one supplier's app, as ``props`` say."""
+    given = "ServicePrincipal.ObjectID" in json.dumps(props)
+    did = "Add app role assignment to service principal" if given else "Add service principal credentials"
+    app = ad.target("ServicePrincipal", "Microsoft Graph" if given else "Zoom", props=list(props), tid="sp-1")
+    event = ad.event(eid, "ApplicationManagement", did, stamp(at), ad.by_user(ad.ADMIN), [app])
+    return {**event, "additionalDetails": [{"key": "AppId", "value": "5f3c1a52-0b1d-4c6e-9a77-1d2e3f405162"}]}
+
+
+def test_a_change_to_an_app_microsoft_logs_in_parts_is_told_once_across_reads(portal):
+    def added(eid, at):
+        key = "[KeyIdentifier=k1,KeyType=Password,KeyUsage=Verify,DisplayName=x]"
+        return app_event(eid, at, ad.prop("KeyDescription", json.dumps([key]), "[]", raw=True))
+
+    def given(eid, at, permission):
+        names = {"AppRole.Value": permission, "ServicePrincipal.DisplayName": "Zoom", "ServicePrincipal.ObjectID": "z"}
+        return app_event(eid, at, *(ad.prop(k, v) for k, v in names.items()))
+
+    portal.ms.publish(grant("g0", "old@x.com", portal.at(-HOUR)))
+    portal.night()
+    portal.ms.publish(added("k2", portal.at(12 * MINUTE)))
+    portal.ms.publish(given("p1", portal.at(11 * MINUTE), "Mail.Read"))
+    portal.ms.publish(given("p2", portal.at(12 * MINUTE), "Files.Read.All"))
+    told = texts(portal.day(20 * MINUTE))
+    assert len(told) == 2 and any("Files.Read.All" in t and "Mail.Read" in t for t in told)
+    # The same key again, logged earlier but published later, and a third permission that turned up since.
+    portal.ms.publish(added("k1", portal.at(11 * MINUTE)), late=25 * MINUTE)
+    portal.ms.publish(given("p3", portal.at(13 * MINUTE), "User.ReadWrite.All"), late=20 * MINUTE)
+    [more] = texts(portal.day(50 * MINUTE))
+    assert "User.ReadWrite.All" in more and "Mail.Read" not in more
+    assert texts(portal.day(80 * MINUTE)) == [] == texts(portal.night(5 * HOUR))
+
+
 def test_one_or_two_requests_a_source_and_only_reads(portal):
     portal.night()
     portal.day(16 * MINUTE)

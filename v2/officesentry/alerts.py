@@ -74,6 +74,8 @@ ACTIVITY_ALERTS = {
     "ca_off": "A Conditional Access policy is deleted, turned off or set to report-only",
     "security_defaults_off": "Security defaults are turned off",
     "admin_mfa_removed": "A sign-in method is removed from an admin",
+    "app_key": "A secret or certificate is added to an app",
+    "app_access": "An app is given an admin role, or powerful access across the whole organisation",
 }
 # What the audit log add-on reads that can be alerted on (audit_alerts.py, auditlog/watch.py), offered while the
 # add-on is switched on.
