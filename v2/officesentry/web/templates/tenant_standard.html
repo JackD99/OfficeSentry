@@ -1,7 +1,7 @@
 {#- One client against the checks it was promised (web/standards.py): what's missing first, then what's agreed, what
     couldn't be read and what's met. Staff only: it shows who accepted a risk and why. -#}
 {% extends "base.html" %}
-{% from "_macros.html" import icon, tenant_header with context %}
+{% from "_macros.html" import icon, csrf, tenant_header with context %}
 {% block title %}Our standard · {{ tenant.name }}{% endblock %}
 {% set missing, agreed, unread, met, nothing = row.having('missing'), row.having('exception'), row.having('unread'), row.having('met'), row.having('nothing') %}
 {% macro finding(i, view=none) -%}
@@ -72,6 +72,13 @@
   </table>
 </section>
 {% endfor %}
+<section class="card narrow-lg" id="review">
+  <h2>In the monthly review</h2>
+  <p class="muted small">{% if in_review %}{{ tenant.name }}'s monthly review shows what you promised, and what's met, missing or agreed. Who agreed an exception, and why, is only in its Accepted risks part, which you can leave out when you review the month.{% else %}{{ tenant.name }}'s monthly review doesn't mention its standard.{% endif %}</p>
+  {% if can('month_end.review', tenant.id) %}
+  <form method="post" action="{{ url_for('standards.in_review', tenant_id=tenant.id) }}">{{ csrf() }}<input type="hidden" name="show" value="{{ 0 if in_review else 1 }}"><button class="sm">{{ 'Leave it out' if in_review else 'Show it to ' ~ tenant.name }}</button></form>
+  {% endif %}
+</section>
 <p class="footnote">{% if manages %}{% for s in row.held_to %}<a href="{{ url_for('standards.edit', standard_id=s.id) }}">Change {{ s.name }}</a> · {% endfor %}{% endif %}{% if can('clients.compare') %}<a href="{{ url_for('across.standard_page') }}">Every client against its standard</a>{% else %}From the latest collection.{% endif %}</p>
 {% endif %}
 {% endblock %}

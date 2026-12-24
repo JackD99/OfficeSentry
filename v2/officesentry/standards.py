@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 
+from . import client_settings
 from .checks import RULES
 from .db import utcnow
 from .text import plural
@@ -48,7 +49,7 @@ class Standard:
     name: str
     checks: frozenset[str]  # only those this release has
     groups: tuple[tuple[int, str], ...]  # (id, name), by name
-    in_reviews: bool
+    in_reviews: bool  # each client's result is in its monthly review, unless the client's own choice differs
     updated_by: str
     updated_at: str
 
@@ -99,6 +100,28 @@ def of_clients(conn, tenant_ids: Collection[int]) -> dict[int, list[Standard]]:
     return {t: [s for i, s in known.items() if i in out[t]] for t in tenant_ids if t in out}
 
 
+def in_review(conn, tenant_id: int) -> list[Standard]:
+    """The standards this client's monthly review shows its result for: those switched on for it, unless the client's
+    own choice says all of them or none. Off until somebody chooses it."""
+    held_to = of_clients(conn, [tenant_id]).get(tenant_id, [])
+    key = client_settings.STANDARD_KEY
+    own = client_settings.own(conn, tenant_id, (key,)).get(key) if held_to else None
+    if own:
+        return held_to if own == "on" else []
+    return [s for s in held_to if s.in_reviews]
+
+
+def show_in_review(conn, tenant_id: int, show: bool, user: str) -> bool:
+    """Show this client's result in its monthly review, or don't. Returns whether that changed anything. Call it in a
+    transaction."""
+    if show == bool(in_review(conn, tenant_id)):
+        return False
+    client_settings.clear(conn, tenant_id, client_settings.STANDARD_KEY)  # follow the standard where it says the same
+    if show != bool(in_review(conn, tenant_id)):
+        client_settings.save(conn, tenant_id, client_settings.STANDARD_KEY, "on" if show else "off", user)
+    return True
+
+
 def promised(held_to: Iterable[Standard]) -> list[str]:
     """Every check in any of these standards, in the checks' own order."""
     return in_order(frozenset().union(*(s.checks for s in held_to)))
@@ -121,10 +144,17 @@ def clean(conn, name: str, checks: Iterable[str], standard_id: int | None = None
 
 
 def save(
-    conn, standard_id: int | None, name: str, checks: Collection[str], groups: Collection[int], user: str
+    conn,
+    standard_id: int | None,
+    name: str,
+    checks: Collection[str],
+    groups: Collection[int],
+    user: str,
+    in_reviews: bool = False,
 ) -> tuple[int, str]:
-    """Keep a standard, new or changed, for exactly these groups: one that had another standard moves to this one. Call
-    it in a transaction. Returns its id, and what changed for the activity log ("" when nothing did)."""
+    """Keep a standard, new or changed, for exactly these groups: one that had another standard moves to this one.
+    ``in_reviews`` puts each client's result in its monthly review. Call it in a transaction. Returns its id, and what
+    changed for the activity log ("" when nothing did)."""
     before = get(conn, standard_id) if standard_id is not None else None
     names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM tenant_groups")}
     others = {g: s.name for s in every(conn) if s.id != standard_id for g, _ in s.groups}
@@ -142,17 +172,21 @@ def save(
         said.append(f"now for {', '.join(sorted(names[g] + moved.get(g, '') for g in new))}")
     if gone := held - groups:
         said.append(f"no longer for {', '.join(sorted(names[g] for g in gone))}")
+    if in_reviews != bool(before and before.in_reviews):
+        said.append("now in the monthly review" if in_reviews else "no longer in the monthly review")
     if before is not None and not said:
         return before.id, ""
     now = utcnow()
     if before is None:
         standard_id = conn.execute(
-            "INSERT INTO standards (name, created_by, created_at, updated_by, updated_at) VALUES (?, ?, ?, ?, ?)",
-            (name, user, now, user, now),
+            "INSERT INTO standards (name, in_reviews, created_by, created_at, updated_by, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            (name, in_reviews, user, now, user, now),
         ).lastrowid
     else:
         conn.execute(
-            "UPDATE standards SET name = ?, updated_by = ?, updated_at = ? WHERE id = ?", (name, user, now, before.id)
+            "UPDATE standards SET name = ?, in_reviews = ?, updated_by = ?, updated_at = ? WHERE id = ?",
+            (name, in_reviews, user, now, before.id),
         )
         conn.execute("DELETE FROM standard_checks WHERE standard_id = ?", (before.id,))
         conn.execute("DELETE FROM standard_groups WHERE standard_id = ?", (before.id,))

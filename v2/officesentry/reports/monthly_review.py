@@ -12,6 +12,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import accumulate
+from typing import TYPE_CHECKING
 
 from .. import day_pictures, first_read
 from ..changes import Change, all_changes
@@ -45,6 +46,9 @@ from ..licences import (
 from ..snapshot import TenantSnapshot, Watching
 from ..text import plural
 from .charts import line_chart, month_columns
+
+if TYPE_CHECKING:
+    from .our_standard import InReview
 
 TITLE = "Monthly Security & Licensing Review"
 # The review without its appendix: the two summary pages, as its own report a plan or schedule can send.
@@ -161,6 +165,7 @@ class Report:
     months: list[MonthCount] = field(default_factory=list)  # oldest first, ending with this month
     fixed: list[FixedGroup] = field(default_factory=list)  # most fixed first
     read_at: Callable[[str], str | None] | None = None  # a check's key -> when the data behind it was collected
+    standard: InReview | None = None  # against what the client was promised, when its review is to say so
 
     @property
     def months_chart(self) -> str:
@@ -351,6 +356,8 @@ def fixed_groups(resolved, results: list[RuleResult]) -> list[FixedGroup]:
 def build(conn, tenant, now: datetime | None = None, since: datetime | None = None) -> Report:
     """The month's review. ``since`` starts the period somewhere else than 30 days ago (a quarterly review
     compares with the start of its quarter): what is new, fixed and changed, and each figure's change."""
+    from . import our_standard  # it imports the pages over every client, which import this module
+
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     results = standing(snap, now)
@@ -455,6 +462,7 @@ def build(conn, tenant, now: datetime | None = None, since: datetime | None = No
         months=found_and_fixed(conn, tenant["id"], now, baseline_end),
         fixed=fixed_groups(resolved, results),
         read_at=lambda key: _read_at(snap, key, judged_at(conn, tenant["id"], now)),
+        standard=our_standard.for_review(conn, snap, results, accepted, now),
     )
 
 
@@ -469,13 +477,15 @@ def _read_at(snap: TenantSnapshot, key: str, now: datetime) -> str | None:
 def leave_out(report: Report, hidden) -> Report:
     """The report without what a month-end reviewer left out of the client's copy (``month_end.hidden``):
     ``check:<key>`` drops that check everywhere (lists, counts, the summary, what was fixed and accepted) and
-    ``kpi:<key>`` drops a key figure. Other items (parts of the report, recommendations) are the templates'.
+    ``kpi:<key>`` drops a key figure. ``part:standard`` drops the client's standard, which the workbook has as well.
+    Other items (parts of the report, recommendations) are the templates'.
     Returns the same report when nothing applies; never changes the one it's given."""
     hidden = set(hidden or ())
     checks = {item[6:] for item in hidden if item.startswith("check:")}
     kpis = {item[4:] for item in hidden if item.startswith("kpi:")}
+    standard = None if "part:standard" in hidden else report.standard
     if not checks and not kpis:
-        return report
+        return report if standard is report.standard else replace(report, standard=standard)
     results = [r for r in report.results if r.key not in checks]
     counts = {s: 0 for s in report.counts} if report.counts else {s: 0 for s in SEVERITY_RANK}
     new_count = 0
@@ -492,6 +502,7 @@ def leave_out(report: Report, hidden) -> Report:
         accepted=[a for a in report.accepted if a[0].key not in checks],
         resolved=[row for row in report.resolved if _rule_key(row) not in checks],
         fixed=[g for g in report.fixed if g.key not in checks],
+        standard=standard.without(checks) if standard else None,
     )
 
 

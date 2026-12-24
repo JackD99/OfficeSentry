@@ -12,7 +12,7 @@ from openpyxl import load_workbook
 
 from officesentry import findings, standards, store, tenant_groups
 from officesentry.checks import base, evaluate
-from officesentry.reports import our_standard, rollups
+from officesentry.reports import export, monthly_review, our_standard, rollups
 from officesentry.snapshot import TenantSnapshot
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
@@ -265,3 +265,83 @@ def test_the_suggestion_needs_no_dearer_licence():
     needs = {r.key: set(r.needs) for r in base.RULES}
     assert all(k in needs for k in standards.STARTER)
     assert not any(needs[k] & {"intune", "entra_p2"} for k in standards.STARTER)
+
+
+# -- In the client's monthly review ----------------------------------------------------------------
+
+
+@pytest.fixture
+def reviewed(db, judged):
+    """Alpha's promise with one check met, one missing and one an exception somebody wrote a private reason for."""
+    alpha, bravo, found = judged
+    agreed = found["fail"][1]
+    [gold, _] = standards.every(db)
+    checks = {*gold.checks, agreed}
+    standards.save(db, gold.id, gold.name, checks, [gid for gid, _ in gold.groups], "sam")
+    for r in db.execute("SELECT id FROM findings WHERE tenant_id = ? AND rule_key = ?", (alpha, agreed)).fetchall():
+        findings.accept(db, r["id"], "priya.private", "They won't pay for it", "2099-01-31")
+    return alpha, found["pass"][0], found["fail"][0], agreed
+
+
+def review(db, tenant_id):
+    return monthly_review.build(db, store.get_tenant(db, tenant_id), NOW)
+
+
+def block(page: str) -> str:
+    start = page.index('<section id="standard">')
+    return page[start : page.index("</section>", start)]
+
+
+def test_the_review_says_nothing_until_somebody_chooses_it(client, db, reviewed):
+    alpha, *_ = reviewed
+    assert review(db, alpha).standard is None
+    make_user(db, "admin")
+    login(client, "admin")
+    assert "What we promised" not in client.get(f"/tenants/{alpha}/report").get_data(as_text=True)
+    client.post(f"/tenants/{alpha}/standard/review", data={"show": "1"})
+    assert last_audit(db, "client_standard_in_review") == "Our standard: shown"
+    assert "What we promised" in client.get(f"/tenants/{alpha}/report").get_data(as_text=True)
+    client.post(f"/tenants/{alpha}/standard/review", data={"show": "0"})
+    assert review(db, alpha).standard is None
+    # Following its standard again leaves nothing stored; differing from it does.
+    assert not db.execute("SELECT 1 FROM client_settings WHERE key = 'standard.in_review'").fetchone()
+    [gold, _] = standards.every(db)
+    form = {"name": gold.name, "checks": list(gold.checks), "groups": [g for g, _ in gold.groups], "in_reviews": "1"}
+    client.post(f"/admin/standards/{gold.id}", data=form)
+    assert "now in the monthly review" in last_audit(db, "standard_updated")
+    assert review(db, alpha).standard.standard == "Gold promise"
+    client.post(f"/tenants/{alpha}/standard/review", data={"show": "0"})
+    assert review(db, alpha).standard is None
+
+
+def test_the_client_reads_the_promise_without_who_or_why(client, db, reviewed):
+    alpha, met, missing, agreed = reviewed
+    standards.show_in_review(db, alpha, True, "sam")
+    held = review(db, alpha).standard
+    assert {i.key: i.state for i in held.items} == {met: "met", missing: "missing", agreed: "exception"}
+    row = rows(db)[alpha]  # the same as the team's page
+    assert {i.key: i.state for i in row.items} == {i.key: i.state for i in held.items}
+    make_user(db, "owner", role="client", tenants=[alpha])
+    login(client, "owner")
+    page = client.get(f"/tenants/{alpha}/report").get_data(as_text=True)
+    said = block(page)
+    assert "Our standard for you has 3 checks: 1 is met, 1 is missing and 1 is an agreed exception." in said
+    assert "To look at again on 31 Jan 2099" in said
+    for secret in ("priya.private", "They won&#39;t pay", "They won't pay", "Silver promise", "Bravo", "Gold,"):
+        assert secret not in said
+    assert client.post(f"/tenants/{alpha}/standard/review", data={"show": "0"}).status_code == 403
+    book = load_workbook(BytesIO(export.to_xlsx(review(db, alpha))))
+    cells = [str(c.value) for r in book["What we promised"].iter_rows() for c in r]
+    assert standards.TITLES[missing] in cells and not any("priya" in c or "pay for" in c for c in cells)
+
+
+def test_what_a_reviewer_leaves_out_stays_out_of_the_promise(db, reviewed):
+    alpha, _, missing, _ = reviewed
+    standards.show_in_review(db, alpha, True, "sam")
+    report = review(db, alpha)
+    kept = monthly_review.leave_out(report, {f"check:{missing}"}).standard
+    # Not named, but not passed off as all there is either.
+    assert missing not in {i.key for i in kept.items} and kept.left_out == 1
+    assert monthly_review.leave_out(report, {"part:standard"}).standard is None
+    assert monthly_review.leave_out(report, {"part:standard", f"check:{missing}"}).standard is None
+    assert len(report.standard.items) == 3

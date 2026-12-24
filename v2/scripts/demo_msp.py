@@ -519,7 +519,7 @@ def client_groups(db, ids: dict[str, int]) -> None:
             tenant_groups.set_members(db, gid, members)
             if category == "Tier":
                 promised = {*standards.STARTER, *(dd.MORE_PROMISED if name == "Managed+" else ())}
-                standards.save(db, None, name, promised, [gid], "sam.lead")
+                standards.save(db, None, name, promised, [gid], "sam.lead", in_reviews=name == "Managed+")
 
 
 GROUPED = {  # sectors small enough to share a group

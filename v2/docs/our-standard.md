@@ -49,11 +49,26 @@ The XLSX download has the clients shown, every promised check and every exceptio
 There's nothing new to learn. Open the finding, choose **Accept risk**, say why, and set a date to look at it again. The
 check becomes an exception, and is missing again from that date.
 
+## Put it in the monthly review
+
+It's off until you choose it. Then the client's monthly review has a part called **What we promised**: the standard's
+name, how many of its checks are met, and which are missing, agreed as exceptions or couldn't be read. An exception shows
+only the check and when you'll look at it again. The page, the PDF and the workbook all have it.
+
+- **For every client on a standard**: tick **Show each client its own result** on the standard.
+- **For one client**: open its **Our standard** page and choose **Show it**, or **Leave it out**. That beats what the
+  standard says.
+- **For one month**: untick **What we promised** when you review the month. A check you leave out of the month isn't named
+  here either. The part then says how many of its checks the report doesn't cover.
+
+The review's own **Accepted risks** part still says who accepted each risk, and why, as it always has. Leave that part out if
+the client shouldn't read it.
+
 ## Who can do what
 
 Administrators and team leaders make, change and delete standards. Everybody on the team who sees a client's findings
-sees how that client stands, for the clients they're given. Clients don't see these pages. Each change is in the
-activity log, with the checks added and taken out.
+sees how that client stands, for the clients they're given. Whoever reviews a client's month chooses whether its review
+shows it. Clients don't see these pages. Each change is in the activity log, with the checks added and taken out.
 
 A standard changes no finding, alert or grade. [Client grades](client-grades.md) use the same rules for every client.
 <!-- /since -->

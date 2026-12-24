@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Collection
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
 from .. import standards
@@ -278,6 +278,84 @@ def _item(key: str, cell: rollups.CheckCell | None, then: str | None, agreed: li
     return Item(
         key, rule.title, rule.category, state, cell.unsure or cell.summary, cell.severity, cell.count, slipped, held
     )
+
+
+# -- In the client's own review --------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Promise:
+    """One promised check as the client reads it. Who agreed an exception, and why, isn't here."""
+
+    key: str
+    title: str
+    state: str
+    summary: str = ""
+    until: str | None = None  # the first of its accepted risks to look at again
+
+
+@dataclass(frozen=True)
+class InReview:
+    """How a client stands against its standard, for its monthly review: nothing about anybody else, and no notes."""
+
+    standard: str
+    items: tuple[Promise, ...]
+    left_out: int = 0  # promised checks the reviewer, or the client portal's choices, keep out of this copy
+
+    def having(self, state: str) -> list[Promise]:
+        return [i for i in self.items if i.state == state]
+
+    @property
+    def total(self) -> int:
+        return sum(1 for i in self.items if i.state != NOTHING)
+
+    @property
+    def counted(self) -> str:
+        """ "12 are met, 3 are missing and 1 couldn't be read"."""
+        met, missing, unread, agreed = (len(self.having(s)) for s in (MET, MISSING, UNREAD, EXCEPTION))
+        parts = [f"{met} {verb(met, 'is', 'are')} met"]
+        if missing:
+            parts.append(f"{missing} {verb(missing, 'is', 'are')} missing")
+        if agreed:
+            parts.append(f"{agreed} {verb(agreed, 'is an agreed exception', 'are agreed exceptions')}")
+        if unread:
+            parts.append(f"{unread} couldn't be read")
+        return listed(parts, len(parts))
+
+    def without(self, checks: Collection[str]) -> InReview:
+        kept = tuple(i for i in self.items if i.key not in checks)
+        return replace(self, items=kept, left_out=self.left_out + len(self.items) - len(kept))
+
+
+def _rank(result) -> int:
+    failing = result is not None and result.status == "fail"
+    return SEVERITY_RANK.get(result.severity, 9) if failing else 9
+
+
+def for_review(conn, snap: TenantSnapshot, results, accepted, now: datetime) -> InReview | None:
+    """What a monthly review says about the client's standard, or None when it isn't to say anything. ``results`` and
+    ``accepted`` are the review's own, with the accepted risks already set aside, so the two never disagree."""
+    held_to = standards.in_review(conn, snap.tenant["id"])
+    if not held_to:
+        return None
+    by_key = {r.key: r for r in results}
+    until: dict[str, list[str]] = {}
+    for r, _, life in accepted:
+        until.setdefault(r.key, []).append(life.accepted_until or "")
+    items = []
+    # What's missing is read the worst first, as on the team's page.
+    worst = sorted(standards.promised(held_to), key=lambda k: _rank(by_key.get(k)))
+    for key in worst:
+        r = by_key.get(key)
+        if r is None:
+            items.append(Promise(key, RULES[key].title, UNREAD, NOT_LISTED))
+            continue
+        absent = r.status == "unavailable" and bool(r.absent)
+        cell = rollups.CheckCell(r.status, r.summary, absent=absent, unsure=rollups.unsure(snap, r, now))
+        state = _state(key, cell)
+        dates = [d for d in until.get(key, ()) if d] if state == EXCEPTION else []
+        items.append(Promise(key, r.title, state, cell.unsure or r.summary, min(dates, default=None)))
+    return InReview(" and ".join(s.name for s in held_to), tuple(items))
 
 
 # -- A month ago -------------------------------------------------------------------------------

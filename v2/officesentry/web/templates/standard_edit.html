@@ -47,6 +47,11 @@
       <p class="muted">You have no client groups yet. Save the standard, then <a href="{{ url_for('groups.index') }}">make a group</a> for the clients it's for and come back to tick it.</p>
       {% endif %}
     </section>
+    <section class="card">
+      <h2>In the monthly review</h2>
+      <label class="check"><input type="checkbox" name="in_reviews" value="1"{% if in_reviews %} checked{% endif %}>
+        <span>Show each client its own result<span class="sub faint small">They read this standard's name, the checks in it, and what's met, missing or agreed. You can choose differently for one client on its Our standard page.</span></span></label>
+    </section>
   </div>
   <div class="form-actions across"><button class="primary">Save standard</button><a class="btn ghost" href="{{ url_for('standards.index') }}">Cancel</a></div>
 </form>

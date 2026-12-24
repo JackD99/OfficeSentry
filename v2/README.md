@@ -97,7 +97,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   client against the checks you promise at its service level: met, missing,
   slipped in the last 30 days, agreed as an exception (an accepted risk), or
   not read, which never counts as met. Set the standards up under *Settings →
-  Our standards* and give each to client groups
+  Our standards* and give each to client groups. If you choose to, the
+  client's monthly review says what you promised and how it stands
   ([Our own standard](docs/our-standard.md)).
   <!-- /since -->
 - **What changed** (`/changes`, and each client's *Changes* tab): a standalone

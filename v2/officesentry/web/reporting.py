@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
-from .. import client_portal, delivery, mailer, month_end, tasks, worker
+from .. import client_portal, delivery, mailer, month_end, standards, tasks, worker
 from ..db import audit, transaction, utcnow
 from ..reports import branding, designs, monthly_review, precomputed, summary
 from ..reports.data_reports import grouped as report_groups
@@ -545,7 +545,8 @@ def review(period: str, tenant_id: int):
         period_label=month_end.issued.period_label,
         left_out=month_end.hidden(g.db, t["id"], period),
         held_back=client_portal.checks_held_back(g.db, t["id"]),
-        parts=month_end.PARTS,
+        # The standard is only in the reviews it was switched on for.
+        parts={k: v for k, v in month_end.PARTS.items() if k != "standard" or standards.in_review(g.db, t["id"])},
         contents=_contents(plan),
     )
 

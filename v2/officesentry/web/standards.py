@@ -60,7 +60,9 @@ def _areas() -> list[tuple[str, list]]:
     return list(out.items())
 
 
-def _form(name: str, checks, groups, standard: standards.Standard | None = None, problem: str = ""):
+def _form(
+    name: str, checks, groups, in_reviews: bool = False, standard: standards.Standard | None = None, problem: str = ""
+):
     """The one page a standard is made and changed on. Nothing is kept until it's saved."""
     every = standards.every(g.db)
     page = render_template(
@@ -69,6 +71,7 @@ def _form(name: str, checks, groups, standard: standards.Standard | None = None,
         name=name,
         checks=checks,
         groups=groups,
+        in_reviews=in_reviews,
         areas=_areas(),
         starter=standards.STARTER,
         all_groups=tenant_groups.all_groups(g.db),
@@ -99,22 +102,23 @@ def edit(standard_id: int):
     found = _standard_or_404(standard_id)
     if request.method == "POST":
         return _save(found)
-    return _form(found.name, found.checks, {gid for gid, _ in found.groups}, found)
+    return _form(found.name, found.checks, {gid for gid, _ in found.groups}, found.in_reviews, found)
 
 
 def _save(standard: standards.Standard | None):
     chosen = {int(x) for x in request.form.getlist("groups") if x.isdecimal()}
+    in_reviews = request.form.get("in_reviews") == "1"
     standard_id = standard.id if standard else None
     with transaction(g.db):
         name, checks, problem = standards.clean(
             g.db, request.form.get("name", ""), request.form.getlist("checks"), standard_id
         )
         if not problem:
-            _, said = standards.save(g.db, standard_id, name, checks, chosen, g.user["username"])
+            _, said = standards.save(g.db, standard_id, name, checks, chosen, g.user["username"], in_reviews)
             if said:
                 audit(g.db, g.user["username"], "standard_updated" if standard else "standard_created", detail=said)
     if problem:
-        return _form(name, checks, chosen, standard, problem)
+        return _form(name, checks, chosen, in_reviews, standard, problem)
     text = f"Saved “{name}” with {plural(len(checks), 'check')}."
     flash(text + ("" if chosen else " It isn't for any client group yet, so no client is held to it."), "success")
     return redirect(url_for("standards.index"))
@@ -138,5 +142,29 @@ def client(tenant_id: int):
     tenant = tenant_or_404(tenant_id)
     found = our_standard.build(g.db, [tenant])
     return render_template(
-        "tenant_standard.html", tenant=tenant, row=found.rows[0], since=found.since, manages=manages_groups()
+        "tenant_standard.html",
+        tenant=tenant,
+        row=found.rows[0],
+        since=found.since,
+        manages=manages_groups(),
+        in_review=bool(standards.in_review(g.db, tenant_id)),
     )
+
+
+@bp.post("/tenants/<int:tenant_id>/standard/review")
+@needs("reports.security", "month_end.review", kind="staff")
+def in_review(tenant_id: int):
+    """Put this one client's result in its monthly review, or take it out, whatever its standard says."""
+    tenant = tenant_or_404(tenant_id)
+    show = request.form.get("show") == "1"
+    with transaction(g.db):
+        if standards.show_in_review(g.db, tenant_id, show, g.user["username"]):
+            said = "shown" if show else "not shown"
+            audit(g.db, g.user["username"], "client_standard_in_review", tenant_id, f"Our standard: {said}")
+    flash(
+        f"{tenant['name']}'s monthly review now says how it stands against what you promised."
+        if show
+        else f"{tenant['name']}'s monthly review doesn't mention its standard.",
+        "success",
+    )
+    return redirect(url_for("standards.client", tenant_id=tenant_id))

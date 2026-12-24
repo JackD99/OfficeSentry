@@ -10,7 +10,8 @@ works out the value in force from what's here, and everything else asks that mod
 * ``alerts.settings(conn, tenant_id)`` and ``ticketing.Desk.settings(conn, tenant_id)``: which alerts about it go out;
 * ``reports.branding.load(conn, tenant_id)``: who its people contact for support;
 * ``daytime.choice(conn, tenant_id)``: whether its security data is read through the day as well;
-* ``seats.rules(conn, tenant_id)``: which of its people and computers count towards its bill.
+* ``seats.rules(conn, tenant_id)``: which of its people and computers count towards its bill;
+* ``standards.in_review(conn, tenant_id)``: which of its standards its monthly review shows.
 
 ``tests/test_client_settings.py`` fails when code that has a client in hand loads one without naming it.
 
@@ -62,11 +63,16 @@ SEAT_KEYS = (
     "seats.servers",
     "seats.stale_days",
 )
+# "on" or "off": whether the client's monthly review says how it stands against its standard (standards.in_review). Set
+# on the client's Our standard page.
+STANDARD_KEY = "standard.in_review"
 # Set on a client's setup checklist, not on its Defaults and overrides page, and there's no setting for all clients
 # behind them: what this client doesn't need set up (client_tools.py).
 NOT_NEEDED = "not_needed."
 NOT_NEEDED_KEYS = tuple(NOT_NEEDED + tool for tool in ("autotask", "connectwise", "halopsa", "documentation", "seats"))
-KEYS = frozenset((*RETENTION_KEYS, *ALERT_KEYS, *TICKET_KEYS, SUPPORT_KEY, LOOKUP_KEY, DAYTIME_KEY, *SEAT_KEYS))
+KEYS = frozenset(
+    (*RETENTION_KEYS, *ALERT_KEYS, *TICKET_KEYS, SUPPORT_KEY, LOOKUP_KEY, DAYTIME_KEY, STANDARD_KEY, *SEAT_KEYS)
+)
 
 
 def not_needed_key(tool: str) -> str:
