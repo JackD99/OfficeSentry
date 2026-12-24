@@ -1,0 +1,24 @@
+{#- The message that asks a client's administrator for the Reader role (azure_client.html). First line is the subject. -#}
+Subject: Please give our reports read-only access to your Azure
+Hi {{ (contact.contact_name.split()[0] if contact and contact.contact_name else 'there') }},
+
+We'd like to include your Azure subscriptions in the reports we make for {{ tenant.name }}: what's in them, what they cost against their budgets, whether servers are backed up and up to date, and who has access.
+
+It needs one thing from you: Azure's built-in Reader role for our reporting app, "{{ app.name }}". Reader can see how things are set up. It can't change anything, and it can't open your files, databases, backups or passwords.
+
+For all your subscriptions at once (a Global Administrator, about five minutes):
+
+1. Sign in at {{ cloud.azure_portal }} and open Microsoft Entra ID, Manage, Properties. Under "Access management for Azure resources" choose Yes and save. Then sign out and in again.
+2. Search for "Management groups" and open the one at the top, usually called "Tenant Root Group".
+3. Open Access control (IAM) and choose Add, then Add role assignment.
+4. Choose the role "Reader" and press Next. Under Members keep "User, group, or service principal", press Select members, search for "{{ app.name }}" and select it.
+5. Press Review + assign.
+6. Go back to the setting in step 1, choose No and save.
+
+For one subscription only (its Owner): search for "Subscriptions", open the subscription, then do steps 3 to 5 there.
+
+You can take the role away at any time in the same place.
+
+Thanks,
+{{ brand.display_name }}{% if brand.contact %}
+{{ brand.contact }}{% endif %}

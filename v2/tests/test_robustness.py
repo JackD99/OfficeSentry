@@ -47,7 +47,7 @@ from officesentry.db import connect, migrate
 from officesentry.reports import data_reports, evidence, monthly_review, scheme_export, schemes
 from officesentry.rules import RULES, SEVERITY_RANK, Finding, Rule, evaluate
 from officesentry.snapshot import TenantSnapshot
-from tests import auditdata
+from tests import auditdata, azuredata
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.stored import unpack
@@ -218,10 +218,13 @@ def seeded(tmp_path_factory):
     )
     tid = store.create_tenant(conn, "Alpha Ltd", "alpha.onmicrosoft.com", cid)
     seed_tenant(conn, tid)
+    azuredata.switched_on(conn, tid, directory=None)
+    azuredata.collect(conn, tid)
     # Push the first collection back so the second one has a baseline for "what changed".
     old = (datetime.now(UTC) - timedelta(days=40)).strftime("%Y-%m-%dT%H:%M:%SZ")
     conn.execute("UPDATE runs SET finished_at = ?, started_at = ?, created_at = ?", (old, old, old))
     seed_tenant(conn, tid)
+    azuredata.collect(conn, tid)
     degrader = Degrader(conn, tid)
     yield Seeded(conn, store.get_tenant(conn, tid), degrader, build_cases(degrader.latest_rows()), datetime.now(UTC))
     conn.close()
@@ -579,11 +582,14 @@ def wreck_tenant(db, connection_id):
     """A tenant collected twice, then every object of the latest collection degraded."""
     tid = store.create_tenant(db, "Alpha Ltd", "alpha.onmicrosoft.com", connection_id)
     seed_tenant(db, tid)
+    azuredata.switched_on(db, tid, directory=None)
+    azuredata.collect(db, tid)
     findings.sync(db, store.get_tenant(db, tid))
     old = (datetime.now(UTC) - timedelta(days=40)).strftime("%Y-%m-%dT%H:%M:%SZ")
     db.execute("UPDATE runs SET finished_at = ?", (old,))
     db.execute("UPDATE findings SET first_seen = ?, last_seen = ?", (old, old))
     seed_tenant(db, tid)
+    azuredata.collect(db, tid)
     latest = [r["id"] for r in db.execute("SELECT MAX(id) AS id FROM runs GROUP BY collector")]
     marks = ",".join("?" * len(latest))
     unpack(db)

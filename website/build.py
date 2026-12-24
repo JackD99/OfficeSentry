@@ -204,6 +204,11 @@ SECTIONS = [
                 "Defender for Endpoint.",
             ),
             Doc(
+                "v2/docs/azure.md",
+                "azure",
+                blurb="Report on a client's Azure: what's there, whether servers are backed up, and who has access.",
+            ),
+            Doc(
                 "v2/docs/autotask.md",
                 "autotask",
                 blurb="A ticket in your Autotask, in the client's company, for the alerts you choose.",

@@ -11,7 +11,7 @@ import pytest
 from jinja2 import nodes
 
 from officesentry.reports import data_reports, designs
-from tests import auditdata
+from tests import auditdata, azuredata
 from tests import sharepoint_data as sd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
@@ -109,6 +109,7 @@ def test_report_picker_links_every_report(client, db, vault, seeded):
     """The Reports tab has one picker: the summaries and every detail report, the open one marked."""
     alpha = seeded
     auditdata.everywhere(db, vault)  # the add-on's report too
+    azuredata.everywhere(db)  # and Azure's
     make_user(db, "admin")
     login(client, "admin")
     for url, current, viewed in (
@@ -189,6 +190,7 @@ def test_reports_tab_opens_on_the_catalogue(client, db, vault, seeded):
     is the same list. A key that isn't there shows it too."""
     alpha = seeded
     auditdata.everywhere(db, vault)  # the add-on's report too
+    azuredata.everywhere(db)  # and Azure's
     make_user(db, "admin")
     login(client, "admin")
     did = designs.create(db, "Board pack", "admin", designs.STARTERS["executive"][2], "For the board")

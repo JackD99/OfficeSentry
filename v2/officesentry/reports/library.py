@@ -170,6 +170,7 @@ USES: tuple[Use, ...] = (
 # The reports each release adds, newest release first: the running one's are a job of their own on the Reports page
 # (``whats_new``), so they're found without reading the release notes. A key that isn't there yet is skipped.
 ADDED: dict[str, tuple[str, ...]] = {
+    "2.11": ("azure-overview", "azure-backup", "azure-security"),
     "2.10": (
         "software-weaknesses",
         "data-protection",
@@ -306,11 +307,13 @@ def catalogue(hide: frozenset[str] = frozenset()) -> list[Area]:
     return areas
 
 
-def uses() -> list[tuple[Use, int]]:
-    """Each use with how many of its reports exist."""
-    known = {e.key for a in catalogue() for e in a.entries}
-    return [(u, sum(1 for k in u.reports if k in known)) for u in jobs()]
+def uses(hide: frozenset[str] = frozenset()) -> list[tuple[Use, int]]:
+    """Each use with how many of its reports exist, but those in ``hide`` (as ``catalogue``). This release's new
+    reports aren't offered when none of them is there, say because they're all for something no client has on."""
+    known = {e.key for a in catalogue(hide) for e in a.entries}
+    counted = [(u, sum(1 for k in u.reports if k in known)) for u in jobs()]
+    return [(u, n) for u, n in counted if n or u.key != NEW]
 
 
-def count() -> int:
-    return sum(len(a.entries) for a in catalogue())
+def count(hide: frozenset[str] = frozenset()) -> int:
+    return sum(len(a.entries) for a in catalogue(hide))

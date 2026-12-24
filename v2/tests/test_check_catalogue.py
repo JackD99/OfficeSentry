@@ -5,6 +5,7 @@ from pathlib import Path
 
 from officesentry.collectors import REGISTRY
 from officesentry.reports.data_reports import REPORTS
+from officesentry.reports.registry import DECLARED
 from officesentry.rules import RULES
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "gen_check_catalogue.py"
@@ -23,8 +24,8 @@ def test_catalogue_mentions_every_check_collector_and_report():
         assert f"`{r.key}`" in text, r.key
     for key in REGISTRY:  # an add-on's collector and report are documented with the add-on
         assert (f"`{key}`" in text) == (not REGISTRY[key].addon), key
-    for key, (_title, _description, sources, _builder) in REPORTS.items():
-        assert (f"`{key}`" in text) == any(not REGISTRY[s].addon for s in sources), key
+    for key in REPORTS:
+        assert (f"`{key}`" in text) == (DECLARED[key].shown is None), key
 
 
 def test_catalogue_finds_the_collectors_a_check_reads():

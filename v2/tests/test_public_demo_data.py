@@ -91,7 +91,9 @@ def test_nobody_in_it_is_an_admin(demo):
 
 
 def test_every_report_has_something_to_show(demo):
-    empty = set(data_reports.REPORTS)
+    hidden = data_reports.hidden(demo, None)
+    assert hidden == {"azure-overview", "azure-backup", "azure-security"}  # not switched on in the demo yet
+    empty = set(data_reports.REPORTS) - hidden
     for t in _tenants(demo):
         snap = TenantSnapshot(demo, t)
         for key in sorted(empty):

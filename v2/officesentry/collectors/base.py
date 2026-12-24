@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import ClassVar
 
-from .. import defender_api, purview, store
+from .. import arm, defender_api, purview, store
 from ..auditlog.feed import FeedClient
 from ..db import transaction
 from ..defender_api import DefenderClient
@@ -62,6 +62,7 @@ class RunContext:
     defender_factory: Callable[[], DefenderClient] | None = None
     _defender: DefenderClient | None = None
     _purview: PurviewClient | None = None
+    _arm: arm.ArmClient | None = None
 
     @property
     def exchange(self) -> ExchangeClient:
@@ -115,6 +116,16 @@ class RunContext:
                 if domain.get("isInitial") and isinstance(domain.get("name"), str):
                     return domain["name"]
         return ""
+
+    @property
+    def arm(self) -> arm.ArmClient:
+        """Azure's own API (``arm.py``), signed in as the same app as Graph, created on first use. Only the Azure
+        data sources use it, for the clients Azure is switched on for."""
+        if self._arm is None:
+            self._arm = arm.beside(self.graph)
+            if self._arm is None:
+                raise arm.ArmAccessDenied(401, "no_certificate", "this app connection can't sign in to Azure")
+        return self._arm
 
     def log(self, message: str, level: str = "info") -> None:
         store.log_event(self.conn, self.run_id, level, message)

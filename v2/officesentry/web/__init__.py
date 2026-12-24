@@ -19,6 +19,7 @@ from werkzeug.routing import IntegerConverter
 from .. import (
     __version__,
     address_check,
+    azure,
     capabilities,
     formatting,
     grades,
@@ -52,6 +53,7 @@ from . import (
     assistant_pages,
     auth,
     autotask,
+    azure_client,
     backup_pages,
     bearer,
     board,
@@ -442,6 +444,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # The same two for the Defender app (``defender_app.py``): whether it's set up, and where a client has got.
         defender_app_on=lambda: g.get("db") is not None and defender.enabled(g.db),
         defender_app_state=lambda tenant_id: defender.state(defender.row_for(g.db, tenant_id)),
+        # Whether Azure is switched on for one client, and how that stands (``azure.py``), for the same place.
+        azure_state=lambda tenant_id: azure.state_for(g.db, tenant_id),
         # A client's grade as last stored (grades.py), for the badge in the client header: never built there.
         # How a client's data collection stands and when it last finished, for the same header.
         client_data=lambda tenant: tenants.data_state(tenant) if g.get("db") is not None else None,
@@ -650,6 +654,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(onboarding.bp)
     app.register_blueprint(addon_pages.bp)
     app.register_blueprint(defender_pages.bp)
+    app.register_blueprint(azure_client.bp)
     app.register_blueprint(activity.bp)
     app.register_blueprint(search.bp)
     app.register_blueprint(jump.bp)
