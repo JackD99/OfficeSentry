@@ -71,7 +71,8 @@ def to_pause(taken: list[Claim], throttle_scope: str = "") -> list[str]:
 
     ``x-ms-throttle-scope`` looks like ``Tenant_Application/ReadWrite/<app>/<tenant>``: an ``Application``
     scope pauses the app-wide buckets, the others the per-tenant ones. Without it, every bucket the
-    endpoint has besides the general ``graph`` one (pausing that would stop every tenant's collection).
+    endpoint has besides the general ``graph`` and ``directory_app`` ones (pausing those would stop every tenant's
+    collection, and it's nearly always the tenant's own limit that was reached).
     """
     specific = [c for c in taken if not c.key.startswith("graph|")]
     scope = throttle_scope.split("/", 1)[0].lower()
@@ -80,7 +81,7 @@ def to_pause(taken: list[Claim], throttle_scope: str = "") -> list[str]:
     elif scope in ("tenant", "tenant_application"):
         picked = [c for c in specific if c.scope != "app"]
     else:
-        picked = specific
+        picked = [c for c in specific if not c.key.startswith("directory_app|")]
     return [c.key for c in picked or specific]
 
 

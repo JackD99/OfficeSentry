@@ -10,8 +10,10 @@ import pytest
 
 from officesentry import __main__ as cli
 from officesentry import (
+    activity_alerts,
     backup_copies,
     carry_over,
+    change_ledger,
     cloud_backups,
     cloud_log,
     domain_lookups,
@@ -344,6 +346,20 @@ def test_nothing_that_was_waiting_or_sent_goes_out_again(install, db, two_tenant
     assert install.names("SELECT last_period FROM email_schedules") == ["2026-12"]
     assert install.names("SELECT status FROM tasks WHERE key = 'was-waiting'") == ["failed"]
     assert install.names("SELECT status FROM runs") == ["failed"]
+
+
+def test_a_change_that_alerted_since_the_backup_isnt_told_again(install, db, two_tenants):
+    def note(event):
+        change = activity_alerts.Change("ca_off", "high", "Policy turned off", {"_id": event, "time": utcnow()})
+        change_ledger.note(db, two_tenants[0], [change], datetime.now(UTC))
+
+    note("before")
+    name = install.backup()
+    note("since")
+    change_ledger.sent(db, change_ledger.waiting(db, two_tenants[0])[1:], datetime.now(UTC))
+    install.restore(name)
+    rows = install.db.execute("SELECT event_id, state FROM change_alerts ORDER BY id")
+    assert [tuple(r) for r in rows] == [("before", "waiting"), ("since", "sent")]
 
 
 def _address(db, address, proven=None, confirmed=None):

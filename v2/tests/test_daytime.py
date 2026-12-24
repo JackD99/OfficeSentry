@@ -38,6 +38,7 @@ from officesentry.graph import GraphClient
 from officesentry.snapshot import TenantSnapshot
 from tests import adminactivitydata as ad
 from tests import securitydata as sec
+from tests.conftest import login, make_user
 
 V1 = "https://graph.microsoft.com/v1.0"
 HOOK = "https://hooks.example.com/workflows/abc/triggers/manual/run?sig=TOPSECRETSIG"
@@ -550,3 +551,79 @@ def test_status_says_when_it_cant_keep_up(portal):
     ok = daytime.status(portal.db, portal.at(20 * MINUTE))
     assert (ok.clients, ok.failing, ok.every, ok.requests) == (1, 0, None, 5)
     assert daytime.status(portal.db, portal.at(76 * MINUTE)).every == HOUR
+
+
+# -- Settings, Data collection --------------------------------------------------------------------------------------
+
+URL = "/admin/data-collection"
+
+
+def test_the_setting_for_every_client(portal, client):
+    make_user(portal.db, "boss")
+    login(client, "boss")
+    portal.night()
+    portal.day(16 * MINUTE)
+    page = client.get(URL).text
+    assert "Security data through the day" in page and "None: every client follows this page" in page
+    assert re.search(r'value="standard" checked', page)
+    client.post(URL, data={"value": "night"})
+    assert daytime.setting(portal.db) == daytime.NIGHT
+    client.post(URL, data={"value": "night"})
+    said = portal.db.execute("SELECT detail FROM audit_log WHERE action = 'data_collection_changed'").fetchall()
+    assert [r["detail"] for r in said] == ["Nightly only"]
+    assert client.post(URL, data={"value": "hourly"}).status_code == 400
+    assert "No client is read by day" in client.get(URL).text
+
+
+def test_a_clients_own_choice(portal, client):
+    make_user(portal.db, "boss")
+    login(client, "boss")
+    page = f"/tenants/{portal.a}/overrides"
+    assert "How often it&#39;s read" in client.get(page).text
+    client.post(page, data={"key": daytime.SETTING, "action": "save", "value": "night"})
+    assert (daytime.choice(portal.db, portal.a), daytime.choice(portal.db, portal.b)) == ("night", "standard")
+    listed = client.get(URL).text
+    assert "Clients with their own choice" in listed and "How often it&#39;s read: <strong>Nightly only" in listed
+    assert client.post(page, data={"key": daytime.SETTING, "action": "save", "value": "hourly"}).status_code == 400
+    client.post(page, data={"key": daytime.SETTING, "action": "clear"})
+    assert daytime.choice(portal.db, portal.a) == "standard"
+
+
+def test_system_status_says_how_often(portal, client):
+    make_user(portal.db, "boss")
+    login(client, "boss")
+    assert "Security data" not in client.get("/admin/status").text
+    portal.night()
+    assert "Security data for 1 of them about every 15 minutes" in client.get("/admin/status").text
+
+
+def test_somebody_who_sees_one_client_sees_only_its_picture(portal, client):
+    portal.night()
+    portal.ms.risky = [risky("bob", portal.at(5 * MINUTE))]
+    portal.day(16 * MINUTE)
+    make_user(portal.db, "some", role="analyst", tenants=[portal.b])
+    login(client, "some")
+    assert client.get(f"/tenants/{portal.a}/data/risky-users").status_code == 404
+    assert "bob@x.com" not in client.get(f"/tenants/{portal.b}/data/risky-users").text
+    assert client.get(URL).status_code == 403 and client.post(URL, data={"value": "night"}).status_code == 403
+    assert daytime.setting(portal.db) == daytime.STANDARD
+
+
+def test_the_report_shows_what_was_read_by_day(portal, client):
+    make_user(portal.db, "boss")
+    login(client, "boss")
+    portal.night()
+    address = f"/tenants/{portal.a}/data/risky-users"
+    assert "bob@x.com" not in client.get(address).text
+    portal.ms.risky = [risky("bob", portal.at(5 * MINUTE))]
+    portal.day(16 * MINUTE)
+    assert "bob@x.com" in client.get(address).text
+
+
+def test_a_deleted_client_leaves_nothing_behind(portal):
+    portal.night()
+    portal.ms.publish(grant("g1", "eve@x.com", portal.at(5 * MINUTE)))
+    portal.day(16 * MINUTE)
+    lifecycle.delete_tenant(portal.db, store.get_tenant(portal.db, portal.a), "admin")
+    for table in ("day_reads", "day_pictures", "change_alerts", "event_cursors"):
+        assert not portal.db.execute(f"SELECT 1 FROM {table} WHERE tenant_id = ?", (portal.a,)).fetchone(), table

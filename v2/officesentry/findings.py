@@ -53,12 +53,12 @@ OPEN_FROM = f"CASE WHEN check_update = '{OPENED}' THEN '' ELSE first_seen END AS
 
 # How long a changed check waits for its data to be read again before what it finds is news, whatever the data says.
 SETTLE_DAYS = 14
-# A finding that closes and comes back sooner than this is the same problem still. Through the day a list can lose
+# The checks a read by day can answer (``daytime.py``).
+BY_DAY = {r.key for r in RULES if r.by_day}
+# A finding of one of those that closes and comes back sooner than this is the same problem still: a list can lose
 # something and have it back within the hour. It's less than a day, so what one night closed and the next found again
 # is news, as it always was.
 SAME_PROBLEM = timedelta(hours=20)
-# The checks a read by day can answer (``daytime.py``).
-BY_DAY = {r.key for r in RULES if r.by_day}
 SINCE = " since "  # between the release and the day of the first look, in check_revisions while it waits
 
 
@@ -101,8 +101,8 @@ def sync(conn, tenant, now: datetime | None = None, alert: bool = False, by_day:
     would otherwise never alert on it, since it isn't new the next time.
 
     ``by_day`` judges only the checks whose data is read through the day (``Rule.by_day``), after such a read, and
-    leaves every other finding alone. A finding that comes back within ``SAME_PROBLEM`` of closing is the same problem
-    still: nobody is told twice."""
+    leaves every other finding alone. One of theirs that comes back within ``SAME_PROBLEM`` of closing, by day or by
+    night, is the same problem still: nobody is told twice."""
     now = now or datetime.now(UTC)
     ts = now.strftime(ISO)
     snap = TenantSnapshot(conn, tenant)
@@ -220,7 +220,10 @@ def sync(conn, tenant, now: datetime | None = None, alert: bool = False, by_day:
 
 
 def _same_problem(row, f: Finding, now: datetime) -> bool:
-    """Whether a finding that's back is the one that closed a moment ago, no worse than it was."""
+    """Whether a finding that's back is the one that closed a moment ago, no worse than it was, of a check that's judged
+    through the day."""
+    if row["rule_key"] not in BY_DAY:
+        return False
     closed = parse_ts(row["resolved_at"])
     worse = SEVERITY_RANK.get(f.severity, 9) < SEVERITY_RANK.get(row["severity"], 9)
     return closed is not None and now - closed < SAME_PROBLEM and not worse and row["check_update"] != CLOSED

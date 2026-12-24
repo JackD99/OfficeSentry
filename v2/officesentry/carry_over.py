@@ -372,8 +372,15 @@ def _clients(conn, asked: Asked) -> None:
     )
     here = "tenant_id IN (SELECT id FROM main.tenants)"
     # What's switched on at Microsoft, and how far the history on disk goes: a client that's back starts again.
-    # What was read and not yet alerted on goes with it, since it won't be read again.
-    for table in ("audit_feeds", "azure_access", "defender_approvals", "event_cursors", "audit_alerts"):
+    # What was read and not yet alerted on goes with it, since it won't be read again, and what was isn't said twice.
+    for table in (
+        "audit_feeds",
+        "azure_access",
+        "defender_approvals",
+        "event_cursors",
+        "audit_alerts",
+        "change_alerts",
+    ):
         _replace(conn, table, here)
     columns = ", ".join(_columns(conn, "event_tenants"))
     conn.execute(

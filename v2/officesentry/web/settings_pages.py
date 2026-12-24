@@ -132,6 +132,15 @@ SETTINGS: tuple[Setting, ...] = (
     ),
     Setting(
         CLIENTS,
+        "data_collection.settings",
+        "Data collection",
+        "How often is each client read?",
+        "default",
+        "A client with a choice of its own keeps it.",
+        keywords="nightly daytime real time live refresh every 15 minutes schedule requests throttling",
+    ),
+    Setting(
+        CLIENTS,
         "audit_addon.settings",
         "Audit log add-on",
         "Should we keep clients' Microsoft 365 activity?",

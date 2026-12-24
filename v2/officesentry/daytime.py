@@ -64,7 +64,8 @@ from .times import ISO, parse_iso
 log = logging.getLogger(__name__)
 
 SETTING = client_settings.DAYTIME_KEY
-STANDARD, NIGHT = "standard", "night"  # through the day as well, or nightly only
+STANDARD, NIGHT = "standard", "night"
+CHOICES = {STANDARD: "Security data through the day", NIGHT: "Nightly only"}
 
 EVERY = timedelta(minutes=15)
 WAITS = tuple(timedelta(minutes=m) for m in (30, 60, 120, 240))  # after the first, second... failed read in a row

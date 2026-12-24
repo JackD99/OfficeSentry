@@ -91,7 +91,7 @@ def test_pause_holds_a_bucket():
 def test_claims_follow_the_catalogue():
     users = endpoints.graph(USERS, ACTIVITY)
     keys = [c.key for c in ratelimit.claims(users, "app1", "t1")]
-    assert keys == ["signin_activity|app1", "directory|app1|t1", "graph|app1"]
+    assert keys == ["signin_activity|app1", "directory|app1|t1", "directory_app|app1", "graph|app1"]
     assert ratelimit.claims(users, "app1", "t1")[1].cost == 2  # GET users is 2 directory resource units
     report = endpoints.graph(f"{GRAPH_ROOT}/beta/reports/getM365AppUserDetail(period='D30')")
     assert [c.key for c in ratelimit.claims(report, "a", "t")][
@@ -104,7 +104,9 @@ def test_claims_follow_the_catalogue():
     assert ratelimit.to_pause(logs, "Application/ReadWrite/a") == ["identity_reports|a"]
     assert ratelimit.to_pause(ratelimit.claims(endpoints.graph(f"{GRAPH_ROOT}/v1.0/groups"), "a", "t")) == [
         "directory|a|t"
-    ]  # never Graph's general bucket, which every tenant shares
+    ]  # never Graph's general bucket, or the directory's, which every tenant shares
+    directory = ratelimit.claims(endpoints.graph(f"{GRAPH_ROOT}/v1.0/groups"), "a", "t")
+    assert ratelimit.to_pause(directory, "Application/ReadWrite/a") == ["directory_app|a"]  # unless Microsoft says so
 
 
 # -- Several worker threads against simulated Graph -----------------------------------------
