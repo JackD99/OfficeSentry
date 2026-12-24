@@ -27,6 +27,7 @@ from .. import (
     issued,
     logs,
     mailer,
+    memory,
     numerals,
     store,
     system_alerts,
@@ -41,6 +42,7 @@ from ..auditlog import addon as addon_switch
 from ..config import Config, cant_start, load_config, setup_token
 from ..crypto import Vault
 from ..db import audit_counted, connect, is_locked, migrate
+from ..reports import export
 from ..updates import available as release_available
 from . import (
     access,
@@ -549,6 +551,17 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         )
         return page, 503, {"Retry-After": "10"}
 
+    @app.errorhandler(export.Busy)
+    def _pdf_waiting(_exc):
+        page = render_template(
+            "error.html",
+            code=503,
+            message="Your PDF is waiting its turn.",
+            detail="Other long PDFs are being made. Leave this page open: it tries again every 15 seconds, and the "
+            "download starts by itself.",
+        )
+        return page, 503, {"Retry-After": "15", "Refresh": "15"}  # the browser asks again by itself
+
     @app.errorhandler(OverflowError)
     def _too_big(exc):
         # A number in the address or a form (?page=, a client or role picked) past what SQLite stores: the
@@ -696,4 +709,6 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(client_overrides.bp)
     app.register_blueprint(domain_lookups.bp)
     app.register_blueprint(client_tools.bp)
+    if portal and not cfg.testing:
+        app.wsgi_app = memory.GivesBack(app.wsgi_app)
     return app
