@@ -24,6 +24,10 @@ These settings only decide what's shown. They never give anyone a role or access
 | Emailed reports | Which reports are emailed to them, and when | No |
 
 **Reports.** Pick detail reports and evidence schemes one by one, or choose **All**, which includes reports added later.
+<!-- since 2.13.0 -->
+**All** leaves out *Routes to admin*, which lists ways to become an admin: a client sees that only when you choose **Only
+those selected** and tick it.
+<!-- /since -->
 **Only those selected** keeps to your list. A new install starts with every evidence scheme and ten detail reports: MFA
 coverage, Admins and roles, Inactive accounts, Guests and sharing, Mail forwarding, Email domains, Devices, Secure Score
 trend, Licences and subscriptions, and Licence waste.

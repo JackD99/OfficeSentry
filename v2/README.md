@@ -684,10 +684,14 @@ Each report is listed under its area in the report menu, in menu order.
   Then the apps that could hand out admin rights with nobody signed in, and
   who owns each. It ends with everything it looked at: what couldn't be read,
   isn't licensed or hasn't been collected says so, and a figure of nought then
-  reads *Not known*. It draws on *Admins and roles*, *Apps and consents* and
-  *Empty, nested and dynamic groups*, and leaves out what comes from one you
-  can't open. Roles inside Exchange, Intune and Azure aren't covered, nor is
-  who could reset somebody's password. It needs no new permission.
+  reads *Not known*. It draws on *Admins and roles*, *Apps and consents*,
+  *Empty, nested and dynamic groups* and *Administrative units*, and leaves out
+  what comes from one you can't open. The roles and permissions it goes by were
+  compared with Microsoft's own lists on 24 December 2026. An empty list isn't
+  proof: the page names what it doesn't look at, such as roles inside Exchange,
+  Intune and Azure, who could reset somebody's password, access packages, and
+  accounts synced from a client's own servers. A client's own people see it
+  only when you select it by name for their portal. It needs no new permission.
 <!-- /since -->
 - *Intune admins*: who can manage devices through Intune's own admin roles,
   which Admins and roles doesn't show, or through an Entra ID role that covers

@@ -123,6 +123,7 @@ def _editor(tenant=None, group=None):
         pages=portal.PAGES,
         areas=library.catalogue(),
         schemes=schemes.grouped(),
+        by_name={key: data_reports.DECLARED[key].title for key in sorted(portal.BY_NAME)},
         limit=portal.MESSAGE_MAX,
         replies=portal.recent(g.db, tid) if tid else [],
     )

@@ -2717,6 +2717,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
             demo_admin_routes.role_group(extras, ann, working[2])
         if t["base"] != "contoso":
             demo_admin_routes.left_over_app(extras, working[5])
+        demo_admin_routes.apps_with_roles(extras)
         with Swapped(extras):
             seed_tenant(
                 db,

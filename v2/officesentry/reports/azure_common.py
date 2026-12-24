@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from .. import arm, azure
 from .. import azure_facts as facts
 from ..snapshot import TenantSnapshot
-from ..text import counted, verb
+from ..text import counted, listed, verb
 from .data_reports import DataReport
 
 NOT_KNOWN = "Not known"
@@ -36,13 +36,6 @@ def texts(value) -> list[str]:
 
 def objects(snap: TenantSnapshot, collector: str, kind: str) -> list[dict]:
     return [o for o in snap.objects(collector, kind) or [] if isinstance(o, dict)]
-
-
-def listed(names: list[str], most: int = 3) -> str:
-    """``A, B and C``, or the first ``most`` and how many more."""
-    if len(names) > most:
-        return f"{', '.join(names[:most])} and {len(names) - most:,} more"
-    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}" if names else ""
 
 
 class Estate:

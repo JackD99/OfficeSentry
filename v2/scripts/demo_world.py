@@ -2992,6 +2992,7 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
         demo_admin_routes.role_group(swaps, w.user(w.ann), heads[-1])
     if heads and w.has("left_over_app"):
         demo_admin_routes.left_over_app(swaps, heads[0])
+    demo_admin_routes.apps_with_roles(swaps)
     partners = [trustdata.PARTNERS[0]] + ([trustdata.PARTNERS[1]] if client.chance("partner") < 0.3 else [])
     office, wide, uk, lab = trustdata.NAMED_LOCATIONS
     phones = {**w.t, "phones": w.phones}

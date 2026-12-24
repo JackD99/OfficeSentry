@@ -48,6 +48,26 @@ def role_group(swaps: dict, admin: dict, owner: dict) -> None:
     _plus(swaps, graphdata, "ROLE_ASSIGNMENTS", [held])
 
 
+def apps_with_roles(swaps: dict) -> None:
+    """An app that holds an admin role is in the client's list of apps too, as it always is at Microsoft."""
+    given = swaps.get(graphdata, {})
+    apps = {sp["id"] for sp in given.get("SERVICE_PRINCIPALS", graphdata.SERVICE_PRINCIPALS)}
+    for a in given.get("ROLE_ASSIGNMENTS", graphdata.ROLE_ASSIGNMENTS):
+        holder = a["principal"]
+        if holder["@odata.type"].endswith("servicePrincipal") and holder["id"] not in apps:
+            apps.add(holder["id"])
+            app = {
+                "id": holder["id"],
+                "appId": f"app-{holder['id']}",
+                "displayName": holder["displayName"],
+                "appOwnerOrganizationId": f"org-{holder['id']}",
+                "publisherName": f"{holder['displayName']} Ltd",
+                "servicePrincipalType": "Application",
+                "accountEnabled": True,
+            }
+            _plus(swaps, graphdata, "SERVICE_PRINCIPALS", [app])
+
+
 def left_over_app(swaps: dict, owner: dict) -> None:
     """The mailbox move finished long ago; its app still has everything it was given, and somebody's name on it."""
     app = {

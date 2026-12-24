@@ -94,11 +94,14 @@ SUMMARY_PAGE = {"review": "review", "findings": "findings", "changes": "changes"
 @dataclass(frozen=True)
 class Choice:
     """What a client's people see: pages by key, and the detail reports and evidence schemes (None: every one,
-    including those added in later releases)."""
+    including those added in later releases, but not a report in ``BY_NAME``)."""
 
     pages: frozenset[str]
     reports: frozenset[str] | None = None
     schemes: frozenset[str] | None = None
+
+    def shows_report(self, key: str) -> bool:
+        return key not in BY_NAME if self.reports is None else key in self.reports
 
     def to_json(self) -> str:
         return json.dumps(
@@ -135,17 +138,23 @@ class Choice:
     def narrowed(self, other: Choice) -> Choice:
         """What both choices show (a client in two groups with a choice each)."""
 
-        def both(a, b):
+        def both(a, b, by_name=frozenset()):
             if a is None:
-                return b
-            return a if b is None else a & b
+                return b if b is None else b - by_name
+            return a - by_name if b is None else a & b
 
-        return Choice(self.pages & other.pages, both(self.reports, other.reports), both(self.schemes, other.schemes))
+        return Choice(
+            self.pages & other.pages,
+            both(self.reports, other.reports, BY_NAME),
+            both(self.schemes, other.schemes),
+        )
 
 
 SUGGESTED = Choice(frozenset({"review", "grade", "findings", "replies", "history"}), frozenset(SUGGESTED_REPORTS))
 # Pages about more than the client's own data: only ever shown where someone ticked them.
 OPT_IN = frozenset({"compare"})
+# Reports that "every report" leaves out: a list of ways in isn't for a client's people unless somebody ticked it.
+BY_NAME = frozenset({"routes-to-admin"})
 # What migration 0059 stored on installs that already had client accounts.
 EVERYTHING = Choice(frozenset(PAGE_KEYS) - OPT_IN)
 # What a stored choice that can't be read counts as: the home page alone. Moving on to the next level down could show
@@ -167,7 +176,7 @@ class Portal:
         return key in self.choice.pages
 
     def shows_report(self, key: str) -> bool:
-        return self.choice.reports is None or key in self.choice.reports
+        return self.choice.shows_report(key)
 
     def shows_scheme(self, key: str) -> bool:
         return self.choice.schemes is None or key in self.choice.schemes
@@ -360,7 +369,7 @@ def added(before: Choice, after: Choice, reports, schemes) -> Added:
 
     return Added(
         more(before.pages, after.pages, PAGE_KEYS),
-        more(before.reports, after.reports, reports),
+        tuple(k for k in reports if after.shows_report(k) and not before.shows_report(k)),
         more(before.schemes, after.schemes, schemes),
         any(
             now is None and was is not None

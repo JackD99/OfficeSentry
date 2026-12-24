@@ -80,6 +80,17 @@ def world(monkeypatch):
     owners = {"rg1": [owns(OLLIE), owns(ann), owns(bob, accountEnabled=False)], "rg2": [owns(GWEN, userType="Guest")]}
     monkeypatch.setattr(grp, "OWNERS", {**grp.OWNERS, **owners})
     monkeypatch.setattr(grp, "MEMBERS", {**grp.MEMBERS, "rg1": [], "rg2": []})
+    known = [
+        {
+            "id": i,
+            "appId": f"app-{i}",
+            "displayName": n,
+            "appOwnerOrganizationId": "other",
+            "publisherName": "Unknown Ltd",
+        }
+        for i, n in (("sp1", "Some app"), ("sp-bot", "Deploy bot"))
+    ]
+    monkeypatch.setattr(gd, "SERVICE_PRINCIPALS", [*gd.SERVICE_PRINCIPALS, *known])
     locked = {"unified": False, "mail": False, "security": True, "isAssignableToRole": True}
     return {
         "users": [*USERS, OLLIE, DINA, PRIYA, MO, GWEN],
@@ -202,10 +213,12 @@ def test_the_apps_and_who_looks_after_them(db, alpha):
 
 
 def test_an_app_role_leads_nowhere_without_a_strong_app(db, two_tenants, world):
-    """Application Administrator can act as any app, which matters once one can hand out admin rights."""
+    """Application Administrator can act as any app: as far as the furthest one, here one that manages Exchange."""
     seed_tenant(db, two_tenants[0], **{**world, "admin_apps_kw": {}})
     report = build(db, two_tenants[0])
-    assert not {"priya@x.com", "dina@x.com"} & found(report).keys()
+    priya = found(report)["priya@x.com"]
+    assert priya["Could reach"] == SOME and "any app the client has, Some app included" in priya["How"]
+    assert flags(report)["priya@x.com"] == "low" and "dina@x.com" not in found(report)
     assert [r["App"] for r in rows(report, APPS)] == ["Some app"]
 
 
@@ -290,7 +303,7 @@ def test_a_figure_of_nought_with_a_gap_is_not_known(db, two_tenants, monkeypatch
     seed_tenant(db, alpha, **quiet)
     report = build(db, alpha)
     assert set(tiles(report).values()) == {0} and not report.notes
-    assert "in everything listed in the last table" in report.sections[0].empty
+    assert "isn't proof" in report.sections[0].empty
 
     db.execute("DELETE FROM runs WHERE collector = 'admin_apps'")
     report = build(db, alpha)

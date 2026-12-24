@@ -420,3 +420,64 @@ def test_a_check_left_out_of_the_month_is_left_out_of_every_single_page_and_list
     month_end.put_back(db, alpha, period)
     for kind in kinds:
         assert seen(kind) == [(True, True)] * 3 and counted(kind) == everything[kind], kind
+
+
+def _names_routes(client, tenant_id: int, page: str) -> bool:
+    answer = client.get(f"/tenants/{tenant_id}/{page}")
+    assert answer.status_code == 200, page
+    return "routes-to-admin" in answer.text or "Routes to admin" in answer.text
+
+
+def _routes_shown(client, tenant_id: int) -> dict[str, bool]:
+    """Whether a client's own account comes across Routes to admin, by where it might."""
+    page, home = f"/tenants/{tenant_id}/data/routes-to-admin", client.get(f"/tenants/{tenant_id}")
+    menu = client.get(f"/tenants/{tenant_id}/data/mfa")
+    assert home.status_code == menu.status_code == 200
+    opens = {p: client.get(p).status_code for p in (page, f"{page}.csv", f"{page}.xlsx", f"{page}.pdf")}
+    assert set(opens.values()) in ({200}, {404}), opens
+    library = client.get(f"/tenants/{tenant_id}/data")
+    return {
+        "opens": opens[page] == 200,
+        "home": "routes-to-admin" in home.text,
+        "menu": "routes-to-admin" in menu.text,
+        "library": "routes-to-admin" in library.text,
+    }
+
+
+def test_routes_to_admin_is_only_shown_when_picked_by_name(client, app, db, two_tenants, monkeypatch):
+    """Every report is what installs with client accounts were given on an upgrade: nobody chose this one."""
+    monkeypatch.setattr("officesentry.reports.export.pdf_available", lambda: False)
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    portal.save(db, portal.EVERYTHING, "admin")
+    make_user(db, "jo", role="client", tenants=[alpha])
+    login(client, "jo")
+    shown = _routes_shown(client, alpha)
+    assert not any(shown.values()), shown
+    assert not any(_names_routes(client, alpha, page) for page in ("schedules", "report-history", "changes"))
+    assert not portal.for_tenant(db, alpha).shows_report("routes-to-admin")
+
+    portal.save(db, portal.Choice(frozenset(), frozenset({"mfa", "routes-to-admin"})), "admin", alpha)
+    shown = _routes_shown(client, alpha)
+    assert shown["opens"] and shown["menu"], shown
+
+
+def test_everything_and_a_list_never_add_up_to_routes_to_admin():
+    """A client in two groups sees what both show, and "every report" doesn't show it."""
+    every, picked = portal.EVERYTHING, portal.Choice(frozenset(), frozenset({"mfa", "routes-to-admin"}))
+    assert every.narrowed(picked).reports == picked.narrowed(every).reports == {"mfa"}
+    assert picked.narrowed(picked).reports == picked.reports
+    keys = ("mfa", "routes-to-admin")
+    assert portal.added(every, picked, keys, ()).reports == ("routes-to-admin",)
+    assert portal.added(portal.NOTHING, every, keys, ()).reports == ("mfa",)
+
+
+def test_the_settings_say_a_report_has_to_be_picked_by_name(client, db, two_tenants):
+    portal.save(db, portal.EVERYTHING, "admin")
+    make_user(db, "admin")
+    login(client, "admin")
+    page = client.get("/admin/client-portal").text
+    assert "All, including future additions, but not Routes to admin" in page
+    box = re.search(r'<input type="checkbox" name="reports" value="routes-to-admin"[^>]*>', page)[0]
+    assert "checked" not in box and "data-by-name" in box
+    assert "checked" in re.search(r'<input type="checkbox" name="reports" value="mfa"[^>]*>', page)[0]
