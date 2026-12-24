@@ -5,6 +5,7 @@ never show anyone a tenant they can't open."""
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
@@ -517,10 +518,8 @@ def test_the_other_pages_read_the_stored_rows(client, db, history):
     assert "Stored size" in client.get("/projects.csv").get_data(as_text=True)
 
 
-def test_the_month_end_queue_reads_the_stored_rows(client, db, history):
-    alpha, bravo = history
-    make_user(db, "admin")
-    login(client, "admin")
+def _on_a_plan(db, *tenant_ids: int) -> str:
+    """Put the clients on a monthly plan that waits for approval. Returns this month's period."""
     values = {
         "name": "Monthly",
         "reports": ["review"],
@@ -535,8 +534,15 @@ def test_the_month_end_queue_reads_the_stored_rows(client, db, history):
         "bcc_team": 0,
     }
     plan = month_end.get_plan(db, month_end.save_plan(db, values, "admin"))
-    month_end.apply_plan(db, plan, [alpha, bravo], "admin", "UTC")
-    period = month_end.current_period("UTC")
+    month_end.apply_plan(db, plan, list(tenant_ids), "admin", "UTC")
+    return month_end.current_period("UTC")
+
+
+def test_the_month_end_queue_reads_the_stored_rows(client, db, history):
+    alpha, bravo = history
+    make_user(db, "admin")
+    login(client, "admin")
+    period = _on_a_plan(db, alpha, bravo)
     queue = {r.tenant["id"]: r for r in month_end.queue(db, _tenants(db), period)}
     live = {r.tenant["id"]: r for r in month_end.queue(db, _tenants(db), period, now=datetime.now(UTC))}
     assert {t: (r.verdict, r.flags, r.new_severe) for t, r in queue.items()} == {
@@ -640,7 +646,6 @@ def test_what_changed_leaves_the_rows_it_has_no_time_for_to_the_worker(client, d
 @pytest.mark.parametrize("layout", ["compare", "previous"])
 def test_the_clients_page_leaves_the_rows_it_has_no_time_for_to_the_worker(client, db, history, monkeypatch, layout):
     """The same for the Dashboard and for the reports picked on it: a client not ready is never counted as nothing."""
-    from officesentry.web import across
 
     alpha, bravo = history
     make_user(db, "admin")
@@ -659,7 +664,7 @@ def test_the_clients_page_leaves_the_rows_it_has_no_time_for_to_the_worker(clien
 
     outdate(bravo)
     db.execute("DELETE FROM tasks")
-    monkeypatch.setattr(across, "ROWS_WAIT", 0)
+    monkeypatch.setattr(precomputed, "ROWS_WAIT", 0)
     for page in pages:
         text = client.get(page).text
         assert "1 client still being worked out." in text and "Not ready yet" in text, page
@@ -688,7 +693,6 @@ def test_the_clients_page_leaves_the_rows_it_has_no_time_for_to_the_worker(clien
 @pytest.mark.parametrize("layout", ["compare", "previous"])
 def test_the_findings_total_says_how_many_clients_it_counts(client, db, history, monkeypatch, layout):
     """Someone kept out of Alpha's findings has a total of Bravo's alone, and the line under it says so."""
-    from officesentry.web import across
 
     alpha, bravo = history
     make_user(db, "sam", role="analyst", all_tenants=True)
@@ -701,7 +705,7 @@ def test_the_findings_total_says_how_many_clients_it_counts(client, db, history,
     assert "across the 1 client whose findings you can open</div>" in client.get("/").text
     # Alpha is ready and Bravo isn't: none of the ready clients is in the total.
     db.execute("DELETE FROM rollup_cache WHERE tenant_id = ?", (bravo,))
-    monkeypatch.setattr(across, "ROWS_WAIT", 0)
+    monkeypatch.setattr(precomputed, "ROWS_WAIT", 0)
     assert "across the 0 clients ready so far</div>" in client.get("/").text
 
 
@@ -719,6 +723,86 @@ def test_the_dashboards_totals_leave_out_the_clients_not_ready(db, history):
     ready = rollups.review_rollup(db, [t for t in tenants if t["id"] != third], now, built=built)
     assert part.total_row().values == ready.total_row().values
     assert part.total_row().values != rollups.review_rollup(db, tenants, now, built=built).total_row().values
+
+
+OVER_EVERY_CLIENT = {
+    "/clients": ("review", "projects", "upcoming"),
+    "/across/checks": ("checks",),
+    "/projects": ("projects",),
+    "/reporting/{period}": ("review",),
+}
+
+
+@pytest.mark.parametrize("page", OVER_EVERY_CLIENT)
+def test_a_page_over_every_client_leaves_the_rows_it_has_no_time_for_to_the_worker(
+    client, db, history, monkeypatch, page
+):
+    """The same for Renewals and costs, Checks, Projects and Reviews."""
+
+    alpha, bravo = history
+    period = _on_a_plan(db, alpha, bravo)
+    make_user(db, "admin")
+    login(client, "admin")
+    for tenant in _tenants(db):
+        precomputed.refresh(db, tenant)
+    monkeypatch.setattr(precomputed, "ROWS_WAIT", 0)
+    path = page.format(period=period)
+    ready = client.get(path).text
+    assert "still being worked out" not in ready.lower() and "Not ready yet" not in ready
+
+    db.execute("DELETE FROM tasks")
+    db.execute("DELETE FROM summary_cache WHERE tenant_id = ?", (bravo,))
+    late = client.get(path).text
+    assert f"1 {'review' if 'reporting' in page else 'client'} still being worked out." in late
+    assert "Alpha Ltd" in late
+    if page != "/projects":  # which lists projects, not clients
+        assert "Bravo Inc" in late and "Not ready yet" in late
+    queued = db.execute("SELECT tenant_id FROM tasks WHERE kind = 'precompute'").fetchall()
+    assert [r["tenant_id"] for r in queued] == [bravo]
+    kinds = ",".join("?" * len(OVER_EVERY_CLIENT[page]))
+    missing = f"SELECT kind FROM summary_cache WHERE tenant_id = ? AND kind IN ({kinds})"
+    assert not db.execute(missing, (bravo, *OVER_EVERY_CLIENT[page])).fetchall()
+
+    db.execute("DELETE FROM summary_cache")  # nothing ready at all: the page still opens
+    assert f"2 {'reviews' if 'reporting' in page else 'clients'} still being worked out." in client.get(path).text
+
+    monkeypatch.setattr(
+        precomputed, "ROWS_WAIT", 60
+    )  # with time to spare it builds what's missing, all of each client's
+    text = client.get(path).text
+    assert "still being worked out" not in text.lower() and "Not ready yet" not in text
+    assert len(db.execute(missing, (bravo, *OVER_EVERY_CLIENT[page])).fetchall()) == len(OVER_EVERY_CLIENT[page])
+
+
+def test_a_review_not_worked_out_yet_is_never_ready_to_approve(client, db, history, monkeypatch):
+    """Nobody should approve a month before the page can say what needs their eyes."""
+
+    alpha, bravo = history
+    period = _on_a_plan(db, alpha, bravo)
+    make_user(db, "admin")
+    login(client, "admin")
+    monkeypatch.setattr(precomputed, "ROWS_WAIT", 0)
+    rows = {r.tenant["id"]: r for r in month_end.queue(db, _tenants(db), period, wait=60)}
+    assert not any(r.pending for r in rows.values())
+    db.execute("DELETE FROM summary_cache WHERE tenant_id = ?", (bravo,))
+    late = {r.tenant["id"]: r for r in month_end.queue(db, _tenants(db), period, wait=0)}
+    assert late[bravo].pending and not late[bravo].ready and late[bravo].state == rows[bravo].state == "draft"
+    assert late[alpha].verdict == rows[alpha].verdict and late[alpha].flags == rows[alpha].flags
+    page = client.get(f"/reporting/{period}").text
+    ticks = re.findall(r'name="tenants" value="(\d+)"', page)
+    assert str(bravo) not in ticks and str(alpha) in ticks
+    assert "2 of 2 reviews still need a look." in page  # its state is known, so it's counted there
+
+
+def test_downloads_of_checks_and_projects_wait_for_every_client(client, db, history, monkeypatch):
+
+    make_user(db, "admin")
+    login(client, "admin")
+    monkeypatch.setattr(precomputed, "ROWS_WAIT", 0)
+    for path in ("/across/checks.csv", "/projects.csv"):
+        whole = client.get(path).text
+        db.execute("DELETE FROM summary_cache")
+        assert client.get(path).text == whole and precomputed.PENDING not in whole
 
 
 def test_an_allowance_stops_building_once_its_time_has_gone(monkeypatch):

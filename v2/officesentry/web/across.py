@@ -112,9 +112,6 @@ def _tenants_for(key: str) -> list:
     return [t for t in tenants if key not in data_reports.hidden(g.db, t)]
 
 
-ROWS_WAIT = 3  # seconds the Clients page may spend building rows the worker hasn't yet (precomputed.Allowance)
-
-
 def _rollup_or_404(key: str, allowance: precomputed.Allowance | None = None):
     if key not in dict(rollups.available()) or key in hidden_reports():
         abort(404)
@@ -230,7 +227,7 @@ def rollup_page(data: rollups.Rollup, **extra):
 def rollup(key: str):
     if key == "review":  # the Clients page
         return redirect(url_for("tenants.dashboard"))
-    allowance = precomputed.Allowance(ROWS_WAIT)
+    allowance = precomputed.Allowance(precomputed.ROWS_WAIT)
     data = _rollup_or_404(key, allowance)
     precomputed.queue_missing(g.db, allowance.late)
     return rollup_page(data)
@@ -382,8 +379,8 @@ def save_rows_view(key: str, table: str):
 # -- Every check, for every tenant ---------------------------------------------------------
 
 
-def _check_matrix():
-    return rollups.check_matrix(g.db, scoped_tenants())
+def _check_matrix(wait: float | None = None):
+    return rollups.check_matrix(g.db, scoped_tenants(), wait=wait)
 
 
 def _chosen_category(matrix: rollups.CheckMatrix):
@@ -396,7 +393,7 @@ def _chosen_category(matrix: rollups.CheckMatrix):
 @needs("clients.compare", "reports.security")
 @group_aware
 def checks():
-    matrix = _check_matrix()
+    matrix = _check_matrix(precomputed.ROWS_WAIT)
     categories = matrix.categories
     return render_template(
         "check_matrix.html",

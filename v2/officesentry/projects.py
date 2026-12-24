@@ -38,6 +38,7 @@ from .checks import SEVERITY_RANK, Finding, RuleResult
 from .checks.apps import app_risks
 from .db import utcnow
 from .findings import finding_key, lifecycle_map, standing
+from .reports import precomputed
 from .reports.precomputed import Rows, stored_rows
 from .snapshot import TenantSnapshot
 from .text import WHOLE_ORGANISATION, plural
@@ -726,6 +727,7 @@ class TenantRow:
     recommendations: list[Recommendation] = field(default_factory=list)
     quick_fixes: list[Reason] = field(default_factory=list)
     note: str = ""  # why there are none to show: no data yet, or it couldn't be worked out
+    pending: bool = False  # the worker is still working them out; ``note`` says so
 
 
 @dataclass
@@ -763,20 +765,33 @@ class Pipeline:
         return sum(1 for row in self.rows if row.note)
 
     @property
+    def pending(self) -> int:
+        return sum(1 for row in self.rows if row.pending)
+
+    @property
     def quick_fixes(self) -> int:
         return sum(len(row.quick_fixes) for row in self.rows)
 
 
 def pipeline(
-    conn, tenants, now: datetime | None = None, rebuild: bool = False, *, cached: bool | None = None
+    conn,
+    tenants,
+    now: datetime | None = None,
+    rebuild: bool = False,
+    *,
+    cached: bool | None = None,
+    wait: float | None = None,
 ) -> Pipeline:
     """Every tenant's recommendations. ``cached`` (by default when ``now`` isn't given: the pages, which show
     the present) reads each tenant's row from ``precomputed`` while that's current, and builds and stores it
-    when it isn't (always, with ``rebuild``)."""
+    when it isn't (always, with ``rebuild``). ``wait`` is how many seconds a page may spend building
+    (``precomputed.ready``)."""
     cached = now is None if cached is None else cached
+    tenants, late = precomputed.ready(conn, tenants, ("projects",), wait) if wait is not None else (tenants, [])
     stored = stored_rows(conn, "projects", tenants, None if cached else now, rebuild)
     now = now or datetime.now(UTC)
-    return Pipeline([_tenant_row(conn, t, now, stored) for t in tenants], now)
+    rows = [_tenant_row(conn, t, now, stored) for t in tenants]
+    return Pipeline(rows + [TenantRow(dict(t), note=precomputed.PENDING, pending=True) for t in late], now)
 
 
 def _tenant_row(conn, tenant, now: datetime, stored: Rows | None) -> TenantRow:

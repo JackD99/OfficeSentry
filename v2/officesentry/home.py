@@ -27,6 +27,7 @@ from datetime import UTC, date, datetime, timedelta
 from . import client_portal, findings, store, tenant_health, today_seen, upcoming
 from .collectors import REGISTRY
 from .formatting import parse
+from .reports import precomputed
 from .reports.monthly_review import STALE_AFTER
 from .rules import RULES
 from .text import plural, subject_label, verb
@@ -864,6 +865,7 @@ class Clients:
     period: str  # the month-end period being reported
     period_label: str
     on_plan: int  # clients on a month-end report plan
+    pending: list[dict] = field(default_factory=list)  # clients the worker is still working out, in no figure here
 
     @property
     def waste(self) -> float | None:
@@ -939,18 +941,22 @@ def clients(
     rollup=None,
     queue=None,
     pipeline=None,
+    wait: float | None = None,
 ) -> Clients:
     """Per client: waste, renewals, this month's report and projects.
 
     ``rollup(tenant)`` gives the cached rollup row (``monthly_review.rollup_row``), ``queue(tenants)`` this
     month's month-end rows and ``pipeline(tenants)`` the recommended projects; the page passes them so this
-    reads the same cached data the other pages do.
+    reads the same cached data the other pages do. ``wait`` is how many seconds it may spend building that data
+    (``precomputed.ready``).
     """
     from . import month_end, projects
     from .reports.monthly_review import rollup_row
 
     moment, now = now, now or datetime.now(UTC)
-    active = _active(tenants)
+    active, late = _active(tenants), []
+    if wait is not None:
+        active, late = precomputed.ready(conn, active, ("review", "projects", "upcoming"), wait)
     rollup = rollup or (lambda t: rollup_row(conn, t, cached=True))
     queued = {
         r.tenant["id"]: r for r in (queue or (lambda ts: month_end.queue(conn, ts, period, now, cached=True)))(active)
@@ -996,4 +1002,5 @@ def clients(
         )
     # A client with something lapsing first, then the most licence waste.
     rows.sort(key=lambda r: (not r.lapsings, -(r.waste or 0), -r.renewals, r.tenant["name"].lower()))
-    return Clients(rows, currency, period, period_label, len(queued))
+    late.sort(key=lambda t: t["name"].lower())
+    return Clients(rows, currency, period, period_label, len(queued), late)

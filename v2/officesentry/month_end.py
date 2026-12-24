@@ -35,7 +35,7 @@ from . import delivery, issued, mailer, projects, store, tasks
 from .checks import RULES
 from .db import audit, transaction, utcnow
 from .findings import IS_NEWS
-from .reports import designs, monthly_review, summary
+from .reports import designs, monthly_review, precomputed, summary
 from .reports.precomputed import Rows, stored_rows
 from .text import plural
 
@@ -381,7 +381,7 @@ class QueueRow:
     plan: dict
     state: str
     reviewer: str | None
-    verdict: object
+    verdict: object  # None while ``pending``
     new_severe: int
     flags: list[str]
     sent_at: str | None = None
@@ -391,6 +391,7 @@ class QueueRow:
     blocked: str | None = None  # why approving would send nothing (``nothing_to_send``)
     edited: bool = False  # changed since it was approved (``changed_since_approval``)
     going: Going | None = None  # who it goes to and when, and the last one that went (``going``)
+    pending: bool = False  # the worker is still working out its verdict and flags
 
     @property
     def state_label(self) -> str:
@@ -411,7 +412,8 @@ class QueueRow:
 
     @property
     def ready(self) -> bool:
-        return self.state in ("draft", "in_review") and not self.flags and not self.paused and not self.approving
+        waiting = self.pending or self.paused or self.approving
+        return self.state in ("draft", "in_review") and not self.flags and not waiting
 
 
 def _last_report_at(conn, tenant_id: int, period: str) -> str:
@@ -552,30 +554,41 @@ def flags_for(conn, tenant, facts: ReviewFacts, period: str, now: datetime) -> t
     return counts["severe"] or 0, flags
 
 
-def queue(conn, tenants, period: str, now: datetime | None = None, *, cached: bool | None = None) -> list[QueueRow]:
+def queue(
+    conn,
+    tenants,
+    period: str,
+    now: datetime | None = None,
+    *,
+    cached: bool | None = None,
+    wait: float | None = None,
+) -> list[QueueRow]:
     """One row per visible tenant on a plan, for ``period``.
 
     ``cached`` (by default, when ``now`` isn't given: the pages, which show the present) reads each tenant's
-    review facts from the stored rows while those are current.
+    review facts from the stored rows while those are current. ``wait`` is how many seconds a page may spend
+    building those (``precomputed.ready``): the rest are listed, ``pending``, with what's known without them.
     """
     cached = now is None if cached is None else cached
     now = now or datetime.now(UTC)
     rows = []
     jobs = approval_tasks(conn, period)
     planned = [t for t in tenants if not t["archived_at"] and plan_for(conn, t["id"])[0] is not None]
-    facts = review_facts(conn, planned, None if cached else now)
+    built = precomputed.ready(conn, planned, ("review",), wait)[0] if wait is not None else planned
+    facts = review_facts(conn, built, None if cached else now)
     for t in planned:
         plan, _ = plan_for(conn, t["id"])
         r = review(conn, t["id"], period)
         state = state_of(conn, t["id"], period, r)
-        severe, flags = flags_for(conn, t, facts[t["id"]], period, now)
+        known = facts.get(t["id"])
+        severe, flags = flags_for(conn, t, known, period, now) if known else (0, [])
         rows.append(
             QueueRow(
                 dict(t),
                 dict(plan),
                 state,
                 r["reviewer"] if r else None,
-                facts[t["id"]].verdict,
+                known.verdict if known else None,
                 severe,
                 flags,
                 sent_at=r["sent_at"] if r else None,
@@ -584,6 +597,7 @@ def queue(conn, tenants, period: str, now: datetime | None = None, *, cached: bo
                 task=dict(jobs[t["id"]]) if t["id"] in jobs else None,
                 blocked=nothing_to_send(conn, t, plan),
                 edited=changed_since_approval(conn, t["id"], period, r, state),
+                pending=known is None,
             )
         )
     rows.sort(key=lambda q: (list(STATES).index(q.state), -len(q.flags), q.tenant["name"].lower()))

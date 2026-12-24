@@ -18,7 +18,7 @@ from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template
 
 from .. import delivery, mailer, month_end, tasks, worker
 from ..db import audit, transaction, utcnow
-from ..reports import branding, designs, monthly_review, summary
+from ..reports import branding, designs, monthly_review, precomputed, summary
 from ..reports.data_reports import grouped as report_groups
 from ..reports.data_reports import hidden
 from ..text import plural
@@ -267,7 +267,7 @@ def queue(period: str):
     show = request.args.get("show", "")
     if show not in FILTERS:
         show = ""
-    every = month_end.queue(g.db, scoped_tenants(), period)
+    every = month_end.queue(g.db, scoped_tenants(), period, wait=precomputed.ROWS_WAIT)
     for r in every:
         r.going = month_end.going(g.db, r.tenant, app_config().timezone)
     paused = [r for r in every if _waits_for_resume(r)]
@@ -303,6 +303,7 @@ def queue(period: str):
         current=_period_now(),
         admin=can("month_end.approve"),
         bulk=_bulk_progress(period, every),
+        pending=sum(r.pending for r in rows),
         worker_running=worker.is_alive(g.db),
         lead=_lead(rows, period),
     )

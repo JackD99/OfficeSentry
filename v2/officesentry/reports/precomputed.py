@@ -35,9 +35,9 @@ A stored row is used only while its fingerprint matches what the row would be bu
 * ``rollup:files-and-mailboxes``: the last read by day that found something new.
 
 When it doesn't match, the page builds that tenant's row as before and stores it, so nobody ever
-sees a figure built from older data than the live page would use. What changed and the Clients page stop building
-after a few seconds, say which clients are still being worked out and leave them to the worker
-(``Allowance``, ``queue_missing``). New and fixed findings and the key figures on What changed are always read live:
+sees a figure built from older data than the live page would use. The pages over every client stop building
+after a few seconds, say which clients are still being worked out and leave them to the worker (``ready``,
+``Allowance``, ``queue_missing``). New and fixed findings and the key figures on What changed are always read live:
 they're cheap, and they move as findings sync.
 The daily retention pass can remove a period's starting data, so after it removes anything every
 row is built again.
@@ -66,6 +66,7 @@ log = logging.getLogger(__name__)
 KIND = "precompute"  # the task kind
 PRIORITY = tasks.PRIORITY_BACKGROUND - 1  # after approvals and emails, which people wait for
 ISO = "%Y-%m-%dT%H:%M:%SZ"
+PENDING = "Still being worked out"  # why a client has no figures on a page that ran out of time
 
 
 def _last_run(conn, tenant_id: int, before: str | None = None) -> list:
@@ -123,6 +124,9 @@ def stored_rows(conn, kind: str, tenants, now: datetime | None, rebuild: bool = 
     return Rows(conn, kind, tenants, now or datetime.now(UTC), rebuild) if now is None else None
 
 
+ROWS_WAIT = 3  # the seconds a page over every client may spend building rows the worker hasn't yet
+
+
 class Allowance:
     """How long one page may spend building rows the worker hasn't yet, in seconds. After an update every client's is
     out of date, and building hundreds takes far longer than anyone waits. Only the building counts, so each visit
@@ -144,16 +148,51 @@ class Allowance:
             self.left -= monotonic() - started
 
 
+def ready(conn, tenants, kinds: tuple[str, ...], wait: float) -> tuple[list, list]:
+    """``tenants`` in two lists: those whose rows of every one of ``kinds`` are current, and those left for the
+    worker, which is asked for them. It builds what's missing for ``wait`` seconds, a whole client at a time, so a
+    page that needs several kinds has some clients to show and not half of each."""
+    behind: dict[int, list[str]] = {}
+    now, facts = datetime.now(UTC), {}
+    for kind in kinds:
+        stored = Rows(conn, kind, tenants, now, facts=facts)
+        for t in tenants:
+            if not stored.current(t):
+                behind.setdefault(t["id"], []).append(kind)
+    allowance = Allowance(wait)
+    for t in tenants:
+        if t["id"] in behind:
+            allowance.build(t, lambda t=t: [_build(conn, t, kind) for kind in behind[t["id"]]])
+    late = set(allowance.late)
+    queue_missing(conn, allowance.late)
+    return [t for t in tenants if t["id"] not in late], [t for t in tenants if t["id"] in late]
+
+
+def _build(conn, tenant, kind: str) -> None:
+    """Build and store one tenant's row of a kind the pages over every client read."""
+    from .. import month_end, projects, upcoming
+    from . import rollups  # they import this module
+
+    make = {
+        "checks": rollups.check_matrix,
+        "projects": projects.pipeline,
+        "review": month_end.review_facts,  # and the monthly review's rollup row with it
+        "upcoming": upcoming.collect,
+    }
+    make[kind](conn, [tenant])
+
+
 class Rows:
     """One kind's stored rows for a list of tenants, read in one query.
 
     ``fingerprint(tenant, since)`` is what the tenant's row would be built from now; ``get`` returns
     the stored data only when it was built from the same, and ``save`` stores a row just built.
-    ``rebuild`` ignores what's stored (the daily refresh after retention removed something).
+    ``rebuild`` ignores what's stored (the daily refresh after retention removed something). ``facts`` is shared
+    by the ``Rows`` of several kinds looked at together, so each reads a tenant's last run and findings once.
     """
 
-    def __init__(self, conn, kind: str, tenants, now: datetime, rebuild: bool = False):
-        self.conn, self.kind, self.now = conn, kind, now
+    def __init__(self, conn, kind: str, tenants, now: datetime, rebuild: bool = False, facts: dict | None = None):
+        self.conn, self.kind, self.now, self.facts = conn, kind, now, facts
         self.busy = False  # a write waited its turn and didn't get it
         prices = licences.price_fingerprint(conn)
         apps = conn.execute("SELECT GROUP_CONCAT(client_id) FROM app_connections").fetchone()[0]
@@ -174,15 +213,23 @@ class Rows:
             )
             self.stored = {r["tenant_id"]: (r["fingerprint"], r["data"]) for r in rows}
 
+    def _fact(self, tenant, read: Callable, *args):
+        if self.facts is None:
+            return read(self.conn, tenant["id"], *args)
+        key = (read, tenant["id"])
+        if key not in self.facts:
+            self.facts[key] = read(self.conn, tenant["id"], *args)
+        return self.facts[key]
+
     def fingerprint(self, tenant, since: datetime | None = None) -> str:
-        parts = [*self.shared, tenant["capabilities"], tenant["cloud"], _last_run(self.conn, tenant["id"])]
+        parts = [*self.shared, tenant["capabilities"], tenant["cloud"], self._fact(tenant, _last_run)]
         parts.append(licences.own_margin(tenant))
         if since is not None:
             parts.append(_last_run(self.conn, tenant["id"], since.strftime(ISO)))
         if self.kind in DAY_KINDS:
             parts.append(_last_found(self.conn, tenant["id"]))
         if self.kind in FINDINGS_KINDS:
-            parts.append(_open_findings(self.conn, tenant["id"], self.now))
+            parts.append(self._fact(tenant, _open_findings, self.now))
         if self.kind == "projects":
             parts.append(_project_statuses(self.conn, tenant["id"]))
         return json.dumps(parts)
@@ -190,6 +237,10 @@ class Rows:
     def get(self, tenant, fingerprint: str):
         hit = self.stored.get(tenant["id"])
         return json.loads(hit[1]) if hit and hit[0] == fingerprint else None
+
+    def current(self, tenant) -> bool:
+        hit = self.stored.get(tenant["id"])
+        return hit is not None and hit[0] == self.fingerprint(tenant)
 
     def save(self, tenant, fingerprint: str, data) -> None:
         """Store a row just built. A busy database only costs the next page view a rebuild, and while it's

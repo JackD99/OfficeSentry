@@ -27,11 +27,11 @@ from ..checks import RULES, SEVERITY_RANK
 from ..findings import finding_key, lifecycle_map, standing
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from . import data_reports, evidence, views
+from . import data_reports, evidence, precomputed, views
 from .data_reports import DataReport, Section, UserLink
 from .identity_reports import Money
 from .monthly_review import checks_note, mostly_unchecked, open_counts, rollup_row, setting
-from .precomputed import Allowance, Rows, stored_rows
+from .precomputed import PENDING, Allowance, Rows, stored_rows
 from .tables import Table
 
 # For a tenant's id, which of its reports the person reading can open (``web.access.opens_on``).
@@ -175,9 +175,6 @@ def _whole(value):
 
 
 # -- Monthly review ----------------------------------------------------------------
-
-
-PENDING = "Still being worked out"
 
 
 def review_rollup(conn, tenants, now: datetime, cached: bool = False, built: dict | None = None) -> Rollup:
@@ -765,6 +762,7 @@ class CheckRow:
     tenant: dict
     cells: dict[str, CheckCell] = field(default_factory=dict)
     note: str = ""
+    pending: bool = False  # the worker is still working its checks out; ``note`` says so
 
     def count(self, status: str) -> int:
         return sum(1 for c in self.cells.values() if c.status == status)
@@ -794,6 +792,10 @@ class CheckMatrix:
         for check in self.checks:
             out.setdefault(check[2], []).append(check)
         return list(out.items())
+
+    @property
+    def pending(self) -> int:
+        return sum(1 for r in self.rows if r.pending)
 
     @property
     def with_failures(self) -> int:
@@ -826,19 +828,23 @@ class CheckMatrix:
         return Table("Checks", header, rows)
 
 
-def check_matrix(conn, tenants, now: datetime | None = None, rebuild: bool = False) -> CheckMatrix:
+def check_matrix(
+    conn, tenants, now: datetime | None = None, rebuild: bool = False, wait: float | None = None
+) -> CheckMatrix:
     """Every check for every tenant, from the latest stored data and the findings' accepted risks.
 
     The same evaluation and accepted-risk handling as the monthly review; nothing is written but
     the stored rows. Without ``now`` (the page, which shows the present), each tenant's row comes
     from ``precomputed`` while that's current, and is built and stored when it isn't (always, with
-    ``rebuild``).
+    ``rebuild``). ``wait`` is how many seconds a page may spend building (``precomputed.ready``).
     """
     live = now is None
+    tenants, late = precomputed.ready(conn, tenants, ("checks",), wait) if wait is not None else (tenants, [])
     now = now or datetime.now(UTC)
     stored = Rows(conn, "checks", tenants, now, rebuild) if live else None
     checks = [(r.key, r.title, r.category) for r in RULES]
     rows = [_check_row(conn, t, now, stored) for t in tenants]
+    rows += [CheckRow(dict(t), note=PENDING, pending=True) for t in late]
     rows.sort(key=lambda r: (bool(r.note), -r.attention, -r.count("fail"), r.tenant["name"].lower()))
     return CheckMatrix(checks, rows, now)
 
