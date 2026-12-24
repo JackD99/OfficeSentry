@@ -21,7 +21,7 @@
 
   <section>
     <h3>What was found</h3>
-    {% if group.line %}<p class="m0"><strong>{{ group.line }}</strong></p>{% endif %}
+    {% if group.line %}<p class="small"><strong>{{ group.line }}</strong></p>{% endif %}
     <ul class="sheet-list">{% for p in group.parts %}<li><span class="sevtext {{ p.severity }}">{{ p.severity|capitalize }}</span> <span><a data-beside href="{{ url_for('reports.finding', tenant_id=tenant.id, finding_id=p.id) }}{{ q }}">{{ p.title }}</a><span class="block muted small">{{ p.detail|wrappable }}</span></span></li>{% endfor %}</ul>
   </section>
 

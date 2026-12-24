@@ -136,6 +136,7 @@
   <section>
     <h3>Fix</h3>
     {% if s.fix %}<ol class="steps">{% for step in s.fix %}<li>{{ step }}</li>{% endfor %}</ol>{% else %}<p class="muted small m0">No recommendation for this check.</p>{% endif %}
+    {% if s.notice %}<h4>Who would notice</h4><p class="small m0">{{ s.notice.text|wrappable }}{% if can_open(s.notice.href) %} <a href="{{ s.notice.href }}">See {{ s.notice.report }}</a>{% endif %}</p>{% endif %}
     <p class="muted small mt m0">Office Sentry changes nothing at the client. The ticket text below names the {{ s.subject_kind|lower }}, the evidence and these steps.</p>
   </section>
 

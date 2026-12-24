@@ -28,7 +28,7 @@ from ..formatting import day, when
 from ..snapshot import TenantSnapshot, Watching
 from ..text import plural
 from ..times import ISO
-from . import finding_groups, one_fix, rollups
+from . import finding_groups, one_fix, rollups, who_would_notice
 from .data_reports import Many, Opens, Section, everything, link_pages, page_index, people_index, user_path
 from .profile import page as profile
 from .profile.base import Attention
@@ -94,6 +94,7 @@ class Sheet:
     actions: list[dict] = field(default_factory=list)  # month-end "What we recommend next" items on it
     notes: list[dict] = field(default_factory=list)  # month-end notes on the check or this item
     fix: list[str] = field(default_factory=list)
+    notice: who_would_notice.Notice | None = None  # who a fix that turns a setting off would reach
     generated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
     link: str = ""  # the sheet's own address, for the ticket text
 
@@ -125,6 +126,8 @@ class Sheet:
         if self.fix:
             lines.append("Fix:")
             lines += [f"{n}. {step}" for n, step in enumerate(self.fix, 1)]
+        if self.notice:
+            lines.append(f"Who would notice: {self.notice.text}")
         source = "Office Sentry"
         if self.sources:
             source += ", " + ", ".join(name for name, _ in self.sources)
@@ -333,6 +336,11 @@ def _sources(snap: TenantSnapshot, read: list[str]) -> list[tuple[str, str | Non
     return [(REGISTRY[c].title, snap.last_read(c)) for c in read if c in REGISTRY]
 
 
+def _in_order(row) -> tuple:
+    """Worst first, then as the Findings page has them (``findings_report``)."""
+    return SEVERITY_RANK.get(row["severity"], 9), row["rule_key"], str(row["subject"]).lower()
+
+
 def _part_of(row, things: finding_groups.Things, judged: datetime) -> Part:
     detail = with_note(row["detail"], not_rechecked(row["last_seen"], judged))
     if things.names_another(row):
@@ -346,7 +354,7 @@ def _beside(sheet: Sheet, things: finding_groups.Things, rows: list, judged: dat
     already says what else is flagged on it (``attention``), so only other things list theirs here."""
     f, tid = sheet.finding, sheet.tenant["id"]
     itself, thing = things.itself(f), things.of(f)
-    rows = sorted(rows, key=lambda r: SEVERITY_RANK.get(r["severity"], 9))
+    rows = sorted(rows, key=_in_order)
     if itself.kind not in (finding_groups.PERSON, finding_groups.CLIENT):
         same = [r for r in rows if things.itself(r) == itself]
         sheet.noun = things.together(itself, same or [f]).noun
@@ -377,7 +385,7 @@ def together(
     mine = [r for r in rows if things.of(r) == thing]
     if finding["id"] not in {r["id"] for r in mine}:
         return None
-    about = things.together(thing, sorted(mine, key=lambda r: SEVERITY_RANK.get(r["severity"], 9)))
+    about = things.together(thing, sorted(mine, key=_in_order))
     if not about.one_job:
         return None
     rules = {r.key: r for r in RULES}
@@ -456,6 +464,8 @@ def build(
     if not sheet.fix and rule:
         sheet.fix = steps(rule.recommendation)
     sheet.sources = _sources(snap, watched.read)
+    if not f["resolved_at"]:
+        sheet.notice = who_would_notice.of(snap, f["rule_key"], now, opens)
 
     # The account or item: a person's page and its facts, or an object's page.
     people = people_index(snap)
