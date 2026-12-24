@@ -57,6 +57,10 @@ you can send one.
 **A person's page follows the same choice.** If you show *People, mailboxes, groups and sites*, an account's page has what a
 report says about that person only when you show that report too. So a route to admin rights is there only if you ticked
 *Routes to admin*.
+
+**A device's page comes with the *Devices* report.** It follows the same choice: its antivirus is there only if you show
+*Laptop protection*, for example. Selecting a row of any report shows the columns that table shows them, and nothing it
+leaves out.
 <!-- /since -->
 **Only those selected** keeps to your list. A new install starts with every evidence scheme and ten detail reports: MFA
 coverage, Admins and roles, Inactive accounts, Guests and sharing, Mail forwarding, Email domains, Devices, Secure Score

@@ -1,6 +1,6 @@
-/* The finding sheet (web/finding.py, _finding_sheet.html). Each row's Open link is the page that shows the
+/* The finding sheet (web/finding.py, _finding_sheet.html). Each row's name and Open link are the page that shows the
  * table with the sheet beside it (first, on a phone), its columns narrowed to leave the sheet room; a phone,
- * a middle click or no script just goes there. On a laptop, the rest of the row opens it too, and once a
+ * a middle click or no script just goes there. On a laptop, once a
  * sheet is open the next row's sheet is swapped in without reloading the page: fetched alone, put in place,
  * the address kept in step so Back and a copied link work (tables.js reloads the page in place on
  * popstate), and the open row marked. Escape or the sheet's close button go back to the table alone. */
@@ -53,13 +53,9 @@
     if (!laptop.matches || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     var closer = e.target.closest && e.target.closest('.sheet-close');
     if (closer) { e.preventDefault(); close(); return; }
-    var link = e.target.closest && e.target.closest('a.sheet-link');
-    if (!link) {  // the rest of the row opens it too, except its own links and controls
-      var row = e.target.closest && e.target.closest('tr');
-      if (!row || e.target.closest('a, button, input, select, textarea, summary, label, form, details')) return;
-      link = row.querySelector('a.sheet-link');
-      if (!link) return;
-    }
+    // The rest of the row opens it too, on every screen (rows.js clicks the row's link).
+    var link = e.target.closest && e.target.closest('.findings-tables a:is(.sheet-link, .row-open)');
+    if (!link) return;
     e.preventDefault();
     open(link.href);
   });

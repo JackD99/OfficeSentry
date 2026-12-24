@@ -1,0 +1,37 @@
+{#- The top of a person's, device's, mailbox's, group's or site's page (user.html, object_page.html): its key figures,
+    what needs attention and its open findings. Each one opens what it's about. -#}
+{% from "_macros.html" import icon %}
+
+{#- A figure that sums up a part of the page (Highlight.part) goes to it; app.js opens the part if it's folded. -#}
+{% macro summary_tiles(items) -%}
+<div class="tiles">
+  {% for h in items %}{% set to = ('#attention' if h.part == 'attention' else '#part-' ~ h.part) if h.part else '' %}
+  <{{ 'a' if to else 'div' }} class="tile{{ ' link' if to }}"{% if to %} href="{{ to }}"{% endif %}>
+    <div class="label"><span>{% if h.tone %}<span class="dot {{ 'bad' if h.tone == 'bad' else ('ok' if h.tone == 'ok' else 'warn') }}"></span>{% endif %}{{ h.label }}</span>{% if to %}{{ icon('arrow', 'go') }}{% endif %}</div>
+    <div class="value{% if h.value is string and h.value|length > 9 %} wordy{% endif %}">{{ h.value }}</div>
+    {% if h.foot %}<div class="foot">{{ h.foot }}</div>{% endif %}
+  </{{ 'a' if to else 'div' }}>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro attention_list(items) -%}
+<ul class="list">
+  {% for a in items %}
+  <li{% if a.part %} class="opens"{% endif %}>
+    <span class="sevtext {{ a.severity }} sevcol">{{ a.severity|capitalize }}</span>
+    <div class="grow">{{ a.text }}</div>
+    {% if a.part %}<a class="small nowrap stretch" href="#part-{{ a.part }}">Details</a>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
+{% macro finding_list(findings, tenant) -%}
+<ul class="list compact">
+  {% for f in findings %}{% set to = url_for('reports.finding', tenant_id=tenant.id, finding_id=f.id) %}{% set opens = can_open(to) %}
+  <li{% if opens %} class="opens"{% endif %}><span class="sevtext {{ f.severity }} sevcol">{{ f.severity|capitalize }}</span>
+    <div class="grow"><div class="title">{% if opens %}<a class="stretch" href="{{ to }}">{{ f.title }}</a>{% else %}{{ f.title }}{% endif %}</div><div class="desc">{{ f.detail }} · since {{ f.first_seen|day }}</div></div></li>
+  {% endfor %}
+</ul>
+{%- endmacro %}

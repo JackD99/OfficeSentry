@@ -31,9 +31,10 @@ from ..reports import (
     views,
 )
 from ..reports.monthly_review import SUMMARY_STEM, build, leave_out
+from ..reports.rows import ByKey
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from . import as_of, saved_views
+from . import as_of, row_details, saved_views
 from . import evidence as evidence_pages
 from . import finding as finding_pages
 from .access import (
@@ -461,13 +462,18 @@ def data_report(tenant_id: int, key: str):
     # every row; downloads name the view shown, or that it's every row.
     off = f"{defaults.OFF}=off" if chosen.default else ""
     path = saved_views.within(base + (("&" if "?" in base else "?") + off if off else ""), on_view)
+    shown = views.table_views(report, view, path)
+    row = row_details.opened(report, shown, view, path, day.label if day.on else "")
+    if alone := row_details.fragment(row):
+        return alone
     return render_template(
         "data_report.html",
+        **row,
         tenant=t,
         report=report,
         groups=groups,
         group=active,
-        tables=views.table_views(report, view, path),
+        tables=shown,
         view_query=view.query(),
         download_query=view.query() or off,
         team_default=chosen,
@@ -773,6 +779,14 @@ def _findings_page(t, resolved: bool, open_finding=None):
     extra = {"first_review_day": finding_pages.first_review_day()}
     if open_finding is not None:
         extra.update(finding_pages.sheet_for(t, open_finding))
+    shown = views.table_views(report, view, path)
+    # A row is a finding, so it opens the finding, on every screen; the person or thing it's about is a link in it.
+    query = "&".join(q for q in ("mine=1" if handed else "", view.query()) if q)
+    for tv in shown:
+        tv.opener = ByKey(
+            tv,
+            lambda key: url_for("reports.finding", tenant_id=t["id"], finding_id=key) + (f"?{query}" if query else ""),
+        )
     return render_template(
         "findings.html",
         tenant=t,
@@ -780,8 +794,8 @@ def _findings_page(t, resolved: bool, open_finding=None):
         resolved=resolved,
         handed=handed,
         view_query=view.query(),
-        page_query="&".join(q for q in ("mine=1" if handed else "", view.query()) if q),
-        tables=views.table_views(report, view, path),
+        page_query=query,
+        tables=shown,
         saved=saved,
         on_view=on_view,
         lapsed=lapsed,

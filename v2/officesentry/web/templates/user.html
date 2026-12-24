@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, tenant_header, downloads with context %}
+{% from "_summary.html" import summary_tiles, attention_list, finding_list with context %}
 {% block title %}{{ profile.name }} · {{ tenant.name }}{% endblock %}
 {% set PILL = {'ok': 'ok', 'warn': 'warn', 'bad': 'bad'} %}
 {#- Cells as report tables draw them: links, long lists folded to a summary that opens in place, long addresses
@@ -25,30 +26,14 @@
   </div>
 </div>
 
-<div class="tiles">
-  {% for h in profile.tiles %}
-  <div class="tile">
-    <div class="label">{% if h.tone %}<span class="dot {{ 'bad' if h.tone == 'bad' else ('ok' if h.tone == 'ok' else 'warn') }}"></span>{% endif %}{{ h.label }}</div>
-    <div class="value{% if h.value is string and h.value|length > 9 %} wordy{% endif %}">{{ h.value }}</div>
-    {% if h.foot %}<div class="foot">{{ h.foot }}</div>{% endif %}
-  </div>
-  {% endfor %}
-</div>
+{{ summary_tiles(profile.tiles) }}
 
 <div class="grid-main">
   <div>
     <section class="card" id="attention">
       <div class="card-head"><h2>Needs attention</h2>{% if profile.attention %}<span class="count-badge">{{ profile.attention|length }}</span>{% endif %}</div>
       {% if profile.attention %}
-      <ul class="list">
-        {% for a in profile.attention %}
-        <li>
-          <span class="sevtext {{ a.severity }} sevcol">{{ a.severity|capitalize }}</span>
-          <div class="grow">{{ a.text }}</div>
-          {% if a.part %}<a class="small nowrap" href="#part-{{ a.part }}">Details</a>{% endif %}
-        </li>
-        {% endfor %}
-      </ul>
+      {{ attention_list(profile.attention) }}
       {% else %}
       <div class="empty compact">{{ icon('check', 'big ok') }}<h3>Nothing needs attention</h3><p>Nothing stands out for this account in the {{ 'reports you can open' if profile.closed else 'data collected' }}.</p></div>
       {% endif %}
@@ -65,12 +50,7 @@
       <div class="card-head"><h2>Open findings</h2>
         {% if profile.findings and can_open('reports.tenant_findings', tenant_id=tenant.id) %}<a class="small" href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}">All findings</a>{% endif %}</div>
       {% if profile.findings %}
-      <ul class="list compact">
-        {% for f in profile.findings %}
-        <li><span class="sevtext {{ f.severity }} sevcol">{{ f.severity|capitalize }}</span>
-          <div class="grow"><div class="title">{{ f.title }}</div><div class="desc">{{ f.detail }} · since {{ f.first_seen|day }}</div></div></li>
-        {% endfor %}
-      </ul>
+      {{ finding_list(profile.findings, tenant) }}
       {% elif profile.findings is none %}
       <p class="muted small m0">You can't open findings for this client, so they aren't shown here.</p>
       {% else %}

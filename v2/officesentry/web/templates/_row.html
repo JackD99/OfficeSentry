@@ -1,0 +1,50 @@
+{#- What selecting a row opens (reports/rows.py), for both layouts' _report_table.html, and the row's details. -#}
+{% from "_macros.html" import icon %}
+
+{#- The name in the cell that opens its row. ``to`` is the row's details, with a small link beside the name for the
+    page of the person or thing it is (or where Microsoft keeps it); or that page itself. The link carries
+    ``row-open``, and rows.js makes the rest of the row open it too. -#}
+{% macro row_lead(v, to, is_page=false, in_place=true) -%}
+{% set text = v.short if v.parts is defined and v.short else (v.text if v.text is defined else v|readable) %}
+<a class="row-open" href="{{ to }}"{% if in_place and not is_page %} data-row{% endif %}>{% if text|string|trim %}{{ text|wrappable }}{% else %}Details{% endif %}</a>
+{%- if not is_page %}
+{%- if v.page_href is defined and v.page_href and can_open(v.page_href) %}<a class="row-page" href="{{ v.page_href }}" title="Open {{ (v.text or v)|possessive }} page">{{ icon(page_icon(v.page_href)) }}<span class="sr-only">Open {{ (v.text or v)|possessive }} page</span></a>
+{%- elif v.safe_href is defined and v.safe_href %}<a class="row-page" href="{{ v.safe_href }}" target="_blank" rel="noopener noreferrer" title="Open it in a new tab">{{ icon('external') }}<span class="sr-only">Open {{ v.text }} in a new tab</span></a>{% endif %}
+{%- endif %}
+{%- endmacro %}
+
+{#- One row's details, beside the page on a laptop and over it on a phone (rows.js puts it in a dialog; without a
+    script it's drawn at the top of the page). ``row`` is a rows.Details, or None when the report has no such row. -#}
+{% macro row_sheet(row, back, day='') -%}
+{% from "_report_table.html" import cell %}
+<aside class="sheet card flush row-sheet" id="row-sheet" aria-labelledby="row-title">
+  <div class="sheet-head">
+    <div class="sheet-top">
+      {% if row and row.flag %}<span class="sevtext {{ row.flag }}">{{ row.flag|capitalize }}</span>{% endif %}
+      <span class="muted small">{{ row.table if row else 'Not here any more' }}</span>
+      <a class="sheet-close" href="{{ back }}" title="Close" data-row-close><span class="lg">{{ icon('close') }}<span class="sr-only">Close the details</span></span><span class="sm">{{ icon('close') }} Close</span></a>
+    </div>
+    <h2 id="row-title" tabindex="-1" autofocus>{% if row %}{{ (row.name|string or row.table)|wrappable }}{% else %}This row has gone or changed{% endif %}</h2>
+    {% if not row %}<p class="sheet-detail">It isn't in the report as it stands{{ (' on ' ~ day) if day }}. Newer data may have replaced it since the link was made, so look for it in the table.</p>{% endif %}
+    {% if row and row.pages %}
+    <div class="sheet-actions">
+      {% for p in row.pages %}{% if p.outside %}<a class="btn sm" href="{{ p.href }}" target="_blank" rel="noopener noreferrer">{{ icon('external') }} Open {{ p.name|truncate(40) if p.name else 'it' }}</a>
+      {% elif can_open(p.href) %}<a class="btn sm" href="{{ p.href }}">{{ icon(page_icon(p.href)) }} <span>{{ p.name }}<span class="sr-only">: open {{ ('the ' ~ p.kind ~ "'s page") if p.kind else 'its page' }}</span></span></a>{% endif %}{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% if row %}
+  <section>
+    <dl class="kv">{% for name, v in row.facts %}<dt>{{ name }}</dt><dd>{% if v.parts is defined %}{% for p in v.parts %}<span class="block">{% if v.hrefs.get(p) and can_open(v.hrefs[p]) %}<a href="{{ v.hrefs[p] }}">{{ p|wrappable }}</a>{% else %}{{ p|wrappable }}{% endif %}</span>{% endfor %}{% else %}{{ cell(v) }}{% endif %}</dd>{% endfor %}</dl>
+  </section>
+  {% for name, v in row.notes %}
+  <section><h3>{{ name }}</h3><p class="m0">{{ cell(v) }}</p></section>
+  {% endfor %}
+  {% if row.related %}
+  <section><h3>Related rows</h3>
+    <ul class="sheet-list">{% for r in row.related %}<li><a href="{{ r.href }}">{{ '{:,}'.format(r.count) }} {{ r.text }}</a></li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+  {% endif %}
+</aside>
+{%- endmacro %}

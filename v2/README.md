@@ -495,6 +495,25 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   told which reports are left out. Data that's missing or more than a week old
   reads *Not known*.
   <!-- /since -->
+  <!-- since 2.14.0 -->
+- **A page for each device** (`/tenants/<id>/devices/<id>`, by its Intune or Entra
+  ID; also as PDF and XLSX): who uses it, whether it's compliant and encrypted,
+  whether its recovery key and local admin password are saved, its updates,
+  antivirus and known weaknesses, whether it's due for replacement, its Autopilot
+  and Entra ID records, its open findings and what changed. It opens from the
+  device's name on a person's page, in every report that knows which device it
+  means, and in search. It needs *Devices*, and says only what the reports the
+  reader can open say. Where two devices share a name, a table that has only the
+  name doesn't link to either.
+- **Selecting a row** opens what the row is about. A row about a person, mailbox,
+  group, site or device opens its page. A row about something that happened, or
+  a setting, opens its details beside the table: every column, what its result
+  means, the rows elsewhere in the report about the same thing, and a button to
+  the person or device it names. The name itself still opens the person. Its
+  address (`?row=`) can be shared with anyone who can open the report; it holds
+  no name or email address, and once newer data no longer has the row, the page
+  says so. A row with nothing more to say doesn't open.
+  <!-- /since -->
 - **Detail reports** (`/tenants/<id>/data/<report>`, each also as PDF, XLSX and CSV),
   grouped by area as in the report menu ([Detail reports by
   area](#detail-reports-by-area), below). A client's Reports tab (`/tenants/<id>/data`)

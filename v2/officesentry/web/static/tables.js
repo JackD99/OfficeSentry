@@ -590,8 +590,13 @@
     copy.querySelectorAll('.sr-only, .n, [aria-hidden]').forEach(function (el) { el.remove(); });
     return copy.textContent.replace(/\s+/g, ' ').trim();
   }
-  function page(href) { return href.split('#')[0]; }
-  var latest = 0, request = null, showing = page(window.location.href), hash = window.location.hash;
+  /* A page's address without its #place or the row whose details are open over it (rows.js). */
+  function page(href) {
+    var url = new URL(href, window.location.href);
+    url.searchParams.delete('row');
+    return url.origin + url.pathname + url.search;
+  }
+  var latest = 0, request = null, showing = page(window.location.href);
   /* push: add the page to the history; keep: stay where the person was; from: the table card that asked, and
    * its words (what), and done: what the change did, for a screen reader. Only the newest request counts: an older one is dropped,
    * answered or not. */
@@ -620,10 +625,10 @@
         document.title = doc.title;
         if (push) history.pushState({ view: true }, '', href);
         showing = page(href);
-        hash = window.location.hash;
         init(main);
         capRows(main);
         if (window.officeSentryHead) window.officeSentryHead();
+        if (window.officeSentryRowLinks) window.officeSentryRowLinks();
         if (window.officeSentryCharts) window.officeSentryCharts(main);
         if (window.officeSentryCompare) window.officeSentryCompare();
         if (before) restore(before);
@@ -659,9 +664,7 @@
     });
   });
   window.addEventListener('popstate', function (e) {
-    var jumped = page(window.location.href) === showing && window.location.hash !== hash;
-    hash = window.location.hash;
-    if (jumped) return;  // a link to a #place on this page changes nothing in it
+    if (page(window.location.href) === showing) return;  // a #place on this page, or a row's details (rows.js), changes nothing in it
     var was = e.state || {};
     popped = was.used || used;
     returning = !!was.used;

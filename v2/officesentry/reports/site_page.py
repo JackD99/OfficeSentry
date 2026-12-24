@@ -640,16 +640,27 @@ def build(
     parts = {p.key: p for p in page.parts}
     storage = parts["storage"]
     foot = f"{_percent(s.used, s.limit)} of {size(s.limit)}" if s.limit else "No limit of its own"
-    page.tiles = [attention_tile(page.attention, page.closed), Highlight("Storage", size(s.used), foot, storage.tone)]
+    page.tiles = [
+        attention_tile(page.attention, page.closed),
+        Highlight("Storage", size(s.used), foot, storage.tone, part=storage.key),
+    ]
     sharing = parts["sharing"]
-    page.tiles.append(Highlight("Sharing", sharing.summary, "From Microsoft's link counts", sharing.tone))
+    page.tiles.append(
+        Highlight("Sharing", sharing.summary, "From Microsoft's link counts", sharing.tone, part=sharing.key)
+    )
     team = parts.get("team")
     if team is not None:
-        page.tiles.append(Highlight(team.title, team.summary, "Its members can open the site", team.tone))
+        page.tiles.append(
+            Highlight(team.title, team.summary, "Its members can open the site", team.tone, part=team.key)
+        )
     activity = parts["activity"]
     page.tiles.append(
         Highlight(
-            "Last activity", _day(as_text(site.get("lastActivityDate"))) or "None", activity.summary, activity.tone
+            "Last activity",
+            _day(as_text(site.get("lastActivityDate"))) or "None",
+            activity.summary,
+            activity.tone,
+            part=activity.key,
         )
     )
     return page

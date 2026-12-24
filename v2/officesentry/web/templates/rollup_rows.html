@@ -4,6 +4,7 @@
 {% from "_macros.html" import icon, csrf, downloads with context %}
 {% from "_across.html" import across_head with context %}
 {% from "_report_table.html" import report_table with context %}
+{% from "_row.html" import row_sheet %}
 {% from "_views.html" import saved_views, view_line with context %}
 {% set report = data.report %}
 {% block title %}{{ report.title }} · Every row · Clients · Office Sentry{% endblock %}
@@ -11,6 +12,7 @@
 {% set sorted_by = tv.shown|selectattr('sort')|first if tv else none %}
 {% set rows_order = '' if not tv else ('Sorted by ' ~ sorted_by.name if sorted_by else 'Client by client') %}
 {{ across_head(key, main, report.title, 'rows', count=count, order=rows_order) }}
+{% if tv and row_asked %}{{ row_sheet(row, row_back) }}{% endif %}
 
 <div class="toolbar report-title">
   <div>

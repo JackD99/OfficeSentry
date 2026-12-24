@@ -1,6 +1,6 @@
 /* Keyboard shortcuts on staff pages, listed in the box "?" opens (templates/_keys.html).
- * j and k move a highlight down and up the rows of the page's tables; Enter or o opens the highlighted row (its
- * sheet on Findings, otherwise the row's first link). g then a letter opens an entry of the menu: the menu's links
+ * j and k move a highlight down and up the rows of the page's tables; Enter or o opens the highlighted row (what
+ * selecting it opens, rows.js, otherwise the row's first link). g then a letter opens an entry of the menu: the menu's links
  * carry their letter (data-go, base.html), so the box lists only what this person's menu has.
  * Keys typed into a field, or held with Ctrl, Alt or ⌘, are left alone; "/" and Ctrl+K are the jump box's (jump.js). */
 (function () {
@@ -45,7 +45,7 @@
   }
   function open() {
     if (!cursor || !cursor.isConnected) return false;
-    var link = cursor.querySelector('a.sheet-link') || cursor.querySelector('a[href]:not([target])') || cursor.querySelector('a[href]');
+    var link = cursor.querySelector('a.row-open, a.sheet-link, a[data-opens]') || cursor.querySelector('a[href]:not([target])') || cursor.querySelector('a[href]');
     if (!link) return false;
     link.click();
     return true;

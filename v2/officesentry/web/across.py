@@ -34,7 +34,7 @@ from ..reports import (
 from ..reports.monthly_review import build as build_review
 from ..reports.monthly_review import leave_out
 from ..reports.registry import DECLARED
-from . import as_of
+from . import as_of, row_details
 from .access import by_report, can, need_also, needs, opens_on, require, tenant_or_404
 from .groups import group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
@@ -310,8 +310,12 @@ def rows(key: str, table: str):
     path = within(path, on_view)
     tv = views.table_view(data.report, index, view, path)
     truncated = rollups.cap_view(tv)
+    row = row_details.opened(data.report, [tv], view, path)
+    if alone := row_details.fragment(row):
+        return alone
     return render_template(
         "rollup_rows.html",
+        **row,
         data=data,
         key=key,
         table=table,

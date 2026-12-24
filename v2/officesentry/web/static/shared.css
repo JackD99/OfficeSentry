@@ -335,3 +335,47 @@ li.layout-just { padding: var(--space-1) var(--space-3) var(--space-3); list-sty
 /* -- What a client's record in Hudu or IT Glue says, part by part -------------------------------------------- */
 .record-parts h3 { margin: var(--space-6) 0 var(--space-1); }
 .footnote.pad.wide { max-width: none; }
+
+/* -- Rows that open something (reports/rows.py, rows.js): the name opens the row, and so does the rest of it. The
+   small link beside the name is the page of the person or device the row is about, when the row is about something
+   that happened to them. ------------------------------------------------------------------------------------- */
+tr.opens:hover a:is(.row-open, [data-opens]) { text-decoration: underline; text-underline-offset: 2px; }
+a.row-page { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -4px 0 -4px var(--space-1); border-radius: var(--radius-sm); color: var(--muted); vertical-align: middle; }
+a.row-page:hover, a.row-page:focus-visible { color: var(--text); background: var(--sunken); }
+a.row-page .icon { width: 15px; height: 15px; }
+tr.opening > td { opacity: .6; }
+@media (max-width: 640px) {
+  /* A card that opens says so with an arrow at its right edge; its other links keep a finger's room. */
+  table.stack-sm tr.opens { position: relative; -webkit-tap-highlight-color: transparent; }
+  table.stack-sm tr.opens > td:first-child { padding-right: var(--space-6) !important; }
+  table.stack-sm tr.opens::after { content: ""; position: absolute; top: calc(var(--space-2-5) + 9px); right: calc(var(--space-4) + 2px); width: 7px; height: 7px; border-right: 2px solid var(--muted); border-top: 2px solid var(--muted); transform: rotate(45deg); }
+  table.stack-sm tr.opens:active > td { background: var(--surface-2); }
+  a.row-page { width: 36px; height: 36px; margin: -8px 0 -8px 0; }
+  a.row-page .icon { width: 17px; height: 17px; }
+}
+
+/* A line of a list that opens something: its link covers the whole line. */
+li.opens { position: relative; }
+li.opens a.stretch::after { content: ""; position: absolute; inset: 0; }
+li.opens:hover { background: var(--surface-2); }
+li.opens a.stretch:focus-visible { outline: none; }
+li.opens a.stretch:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* -- A row's details: a panel down the right of the page, over all of it on a phone. ------------------------- */
+.row-dialog { position: fixed; inset: 0 0 0 auto; width: min(480px, 100vw); max-width: none; height: 100%; max-height: none; margin: 0; padding: 0; border: 0; border-left: 1px solid var(--border-strong); background: var(--surface); color: var(--text); box-shadow: var(--shadow-menu); overflow: auto; overscroll-behavior: contain; }
+.row-dialog::backdrop { background: var(--scrim); }
+.row-dialog > .sheet { margin: 0; border: 0; border-radius: 0; overflow: visible; background: none; }
+.row-dialog .sheet-head { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+.row-dialog .sheet-close { min-width: 32px; min-height: 32px; justify-content: center; }
+.row-sheet h2:focus { outline: none; }
+.row-sheet dd { overflow-wrap: anywhere; }
+.row-sheet .sheet-actions .btn { max-width: 100%; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .row-dialog { width: 100vw; border-left: 0; }
+  .row-dialog .sheet-close { min-height: 44px; }
+  .row-dialog .sheet-actions .btn { min-height: 44px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .row-dialog[open] { animation: row-in .16s ease-out; }
+  @keyframes row-in { from { transform: translateX(24px); opacity: 0; } }
+}

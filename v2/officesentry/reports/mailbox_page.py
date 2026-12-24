@@ -672,20 +672,30 @@ def build(
         foot = "Not read" if not m.sizes_collected else "Size not returned"
     page.tiles = [
         attention_tile(page.attention, page.closed),
-        Highlight("Size", _size(m.total) if m.total is not None else "Not checked", foot, size.tone if size else None),
+        Highlight(
+            "Size",
+            _size(m.total) if m.total is not None else "Not checked",
+            foot,
+            size.tone if size else None,
+            part=size.key if size else "",
+        ),
     ]
     access = parts.get("access")
     if access is not None:
-        page.tiles.append(Highlight("Others with access", access.summary, "Can open or send from it", access.tone))
+        page.tiles.append(
+            Highlight("Others with access", access.summary, "Can open or send from it", access.tone, part=access.key)
+        )
     fwd = parts.get("forwarding")
     if fwd is not None:
-        page.tiles.append(Highlight("Forwarding and rules", fwd.summary, "", fwd.tone))
+        page.tiles.append(Highlight("Forwarding and rules", fwd.summary, "", fwd.tone, part=fwd.key))
     settings = parts.get("settings")
     if settings is not None and settings.summary:
-        page.tiles.append(Highlight("Protocols", settings.summary, "", settings.tone))
+        page.tiles.append(Highlight("Protocols", settings.summary, "", settings.tone, part=settings.key))
     devices = parts.get("devices")
     if devices is not None:
-        page.tiles.append(Highlight("Phones and tablets", devices.summary, "Sync this mailbox", devices.tone))
+        page.tiles.append(
+            Highlight("Phones and tablets", devices.summary, "Sync this mailbox", devices.tone, part=devices.key)
+        )
     return page
 
 

@@ -18,7 +18,7 @@ from .. import weaknesses as w
 from ..snapshot import TenantSnapshot
 from ..text import counted, verb
 from ..values import as_text, positive
-from .data_reports import Chart, DataReport, Link, Many, Rows, Section, Tile, metric_trend
+from .data_reports import Chart, DataReport, Link, Many, Rows, Section, Tile, device_link, metric_trend
 from .registry import report
 
 SUMMARY = "In short"
@@ -179,6 +179,7 @@ def _devices(snap: TenantSnapshot) -> dict[str, dict]:
         if joined or positive(d.get("software")) or positive(d.get("weaknesses")):
             known = managed.get(as_text(d.get("entraId")).lower(), {})
             name = known.get("deviceName") or as_text(d.get("name")).split(".")[0]  # without Defender's domain
+            name = device_link(snap, {"_id": d.get("entraId"), "deviceName": name})
             out[as_text(d.get("_id"))] = {**d, "name": name, "user": known.get("userPrincipalName") or ""}
     return out
 

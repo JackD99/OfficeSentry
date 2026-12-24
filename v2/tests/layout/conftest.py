@@ -107,6 +107,12 @@ def _tenant_link(kind: str):
     return find
 
 
+def _device(site, browser, page, tenant):
+    """A device the Devices report lists; each one's page opens from its name there."""
+    href = rf'href="/tenants/{tenant}/devices/([^/"?#.]+)"'
+    return site.first_link(browser, f"/tenants/{tenant}/data/devices", href)
+
+
 def _period(site, browser, page, tenant):
     from officesentry import month_end
 
@@ -155,6 +161,7 @@ RESOLVERS = {
     "gid": _tenant_link("groups"),
     "mailbox_id": _tenant_link("mailboxes"),
     "site_id": _tenant_link("sites"),
+    "device_id": _device,
     "run_id": lambda site, browser, page, tenant: site.query(
         "SELECT id FROM runs WHERE tenant_id = ? ORDER BY id DESC LIMIT 1", tenant
     ),

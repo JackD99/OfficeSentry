@@ -64,6 +64,7 @@ from . import (
     client_tools,
     data_retention,
     designs,
+    device_pages,
     documentation,
     domain_lookups,
     download_limits,
@@ -183,7 +184,7 @@ class _DesignCache(dict):
 
 def _all_rows_href() -> str:
     """This page with every row of its long tables, not only the first (_report_table.html)."""
-    rest = [(k, v) for k, v in request.args.items(multi=True) if k != "rows"]
+    rest = [(k, v) for k, v in request.args.items(multi=True) if k not in ("rows", "row")]
     return f"{request.path}?{urlencode([*rest, ('rows', 'all')])}"
 
 
@@ -404,7 +405,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         return resp
 
     from .. import cert_lifecycle, clouds
-    from ..reports import library, registry, views
+    from ..reports import library, registry, rows, views
 
     def _licence_gap(tenant, report: str):
         try:
@@ -429,6 +430,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         can=access.can,
         # Whether a link opens for the signed-in person: templates draw it only then (access.can_open).
         can_open=access.can_open,
+        # The icon for the page a row or a name opens: a person's, a device's, a mailbox's (reports/rows.py).
+        page_icon=rows.page_icon,
         # A settings page the demo's visitor may read, for the menu (public_demo.py). False off the demo.
         looks_at=public_demo.looks_at,
         manages_groups=access.manages_groups,
@@ -665,6 +668,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(mailboxes.bp)
     app.register_blueprint(group_pages.bp)
     app.register_blueprint(site_pages.bp)
+    app.register_blueprint(device_pages.bp)
     app.register_blueprint(history.bp)
     app.register_blueprint(timeline.bp)
     app.register_blueprint(saved_views.bp)

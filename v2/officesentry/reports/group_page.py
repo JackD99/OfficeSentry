@@ -1012,19 +1012,19 @@ def build(
     page.tiles = [attention_tile(page.attention, page.closed)]
     owners = parts.get("owners")
     if owners is not None:
-        page.tiles.append(Highlight("Owners", owners.summary, "", owners.tone))
+        page.tiles.append(Highlight("Owners", owners.summary, "", owners.tone, part=owners.key))
     members = parts.get("members")
     if members is not None:
-        page.tiles.append(Highlight("Members", members.summary, "", members.tone))
+        page.tiles.append(Highlight("Members", members.summary, "", members.tone, part=members.key))
     access = parts.get("access")
     if access is not None:
-        page.tiles.append(Highlight("Gives members", access.summary, "", access.tone))
+        page.tiles.append(Highlight("Gives members", access.summary, "", access.tone, part=access.key))
     mail = parts.get("mail")
     if mail is not None and m.dl is not None:
-        page.tiles.append(Highlight("Email", mail.summary, "", mail.tone))
+        page.tiles.append(Highlight("Email", mail.summary, "", mail.tone, part=mail.key))
     files = parts.get("files")
     if files is not None and files.facts:
-        page.tiles.append(Highlight("Files", files.summary, "Team site", files.tone))
+        page.tiles.append(Highlight("Files", files.summary, "Team site", files.tone, part=files.key))
     return page
 
 

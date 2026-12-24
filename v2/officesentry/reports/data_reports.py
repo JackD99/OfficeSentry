@@ -119,6 +119,9 @@ class Section:
     # (``new_rows``): never a date, a size, a state or a count, which change while the row stays the same thing. None:
     # the first column, in a table What changed compares. (): settings, totals or a log, which have no new rows to tell.
     about: tuple[str, ...] | None = None
+    # What a column's values mean, {column: {value: a sentence}}, said in a row's details (``rows.find``) where the
+    # table has no room for it.
+    meanings: dict[str, dict[str, str]] = field(default_factory=dict)
 
     @property
     def named_by(self) -> tuple[str, ...]:
@@ -250,6 +253,14 @@ def page_index(snap: TenantSnapshot) -> list[tuple[dict[str, str], Callable[[str
             out.append((found, index.where))
     snap.memo["page_index", snap.as_of] = out
     return out
+
+
+def device_link(snap: TenantSnapshot, device: dict, name: str = "") -> str:
+    """A device's name as a cell that opens its page: by its ID, since two devices can share a name. ``name`` is what
+    a table calls one that has none."""
+    text = device.get("deviceName") or device.get("displayName") or ""
+    href = devices.page_of(snap, device) if text else ""
+    return PageLink(text, href) if href else text or name
 
 
 def link_pages(sections: list[Section], indexes: list[tuple[dict[str, str], Callable | None]]) -> None:
@@ -430,6 +441,7 @@ class Highlight:
     rows: Rows | None = None  # what clicking it shows, as for Tile
     trend: Trend | None = None  # a sparkline of its history, as for Tile
     needs: tuple[str, ...] = ()  # collectors the figure can't do without, as for Tile
+    part: str = ""  # on a page about one thing: the part of it (``Part.key``) the figure sums up, or "attention"
 
 
 @dataclass
@@ -1892,10 +1904,10 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         for d in sorted(managed, key=lambda d: (d.get("deviceName") or "").lower()):
             issues, flag = _device_issues(d, now, keys, joins, read)
             if issues:  # a list cell: the page shows each problem on its own, and a filter offers each
-                attention.add([d.get("deviceName"), d.get("userPrincipalName"), devices.os_label(d), issues], flag)
+                attention.add([device_link(snap, d), d.get("userPrincipalName"), devices.os_label(d), issues], flag)
             every.add(
                 [
-                    d.get("deviceName"),
+                    device_link(snap, d),
                     d.get("userPrincipalName"),
                     (d.get("managedDeviceOwnerType") or "").capitalize(),
                     devices.os_label(d),
@@ -1911,7 +1923,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         sections += [attention, every]
 
     if key_state == "read":
-        sections.append(_recovery_key_section(entra, managed, keys or {}, read, now))
+        sections.append(_recovery_key_section(snap, entra, managed, keys or {}, read, now))
     elif key_state == "waiting":
         report.notes.append(
             "Whether each computer's BitLocker recovery key is saved isn't shown yet. "
@@ -1921,7 +1933,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         report.notes.append("BitLocker recovery keys couldn't be read; see the Devices collection's log.")
     laps_state = devices.laps_state(snap)
     if laps_state == "read":
-        sections.append(_laps_section(entra, devices.laps_backups(snap), read, now))
+        sections.append(_laps_section(snap, entra, devices.laps_backups(snap), read, now))
     elif laps_state == "waiting":
         report.notes.append(
             "Whether each computer backs up its local admin password with Windows LAPS isn't shown yet. "
@@ -1944,7 +1956,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         unseen += bool(stale)
         records.add(
             [
-                d.get("displayName"),
+                device_link(snap, d),
                 devices.os_label(d),
                 JOIN_TYPES.get(d.get("trustType"), d.get("trustType") or "Unknown"),
                 d.get("isManaged"),
@@ -2067,7 +2079,9 @@ RECOVERY_KEYS = "BitLocker recovery keys"
 LAPS_SECTION = "Local admin passwords"
 
 
-def _laps_section(entra: list[dict], backups: dict[str, dict], read: datetime, now: datetime) -> Section:
+def _laps_section(
+    snap: TenantSnapshot, entra: list[dict], backups: dict[str, dict], read: datetime, now: datetime
+) -> Section:
     """Joined Windows computers seen recently and whether Windows LAPS backs up their local admin password in
     Entra ID. Without LAPS, a computer's local admin password is usually shared with every other computer, or
     never changed, so one leak opens them all."""
@@ -2088,7 +2102,7 @@ def _laps_section(entra: list[dict], backups: dict[str, dict], read: datetime, n
         last, refresh = found.get("lastBackupDateTime"), found.get("refreshDateTime")
         section.add(
             [
-                d.get("displayName"),
+                device_link(snap, d),
                 JOIN_TYPES.get(d.get("trustType"), d.get("trustType") or "Unknown"),
                 bool(found),
                 _date(last if isinstance(last, str) else None),
@@ -2102,7 +2116,7 @@ def _laps_section(entra: list[dict], backups: dict[str, dict], read: datetime, n
 
 
 def _recovery_key_section(
-    entra: list[dict], managed: list[dict], keys: dict[str, dict], read: datetime, now: datetime
+    snap: TenantSnapshot, entra: list[dict], managed: list[dict], keys: dict[str, dict], read: datetime, now: datetime
 ) -> Section:
     """Joined Windows computers seen recently and whether each has its recovery key saved in Entra ID. Without
     it, a computer that asks for its recovery key (after a firmware update, say) can't be unlocked."""
@@ -2127,7 +2141,7 @@ def _recovery_key_section(
         is_encrypted = encrypted.get(device_id)
         section.add(
             [
-                d.get("displayName"),
+                device_link(snap, d),
                 JOIN_TYPES.get(d.get("trustType"), d.get("trustType") or "Unknown"),
                 is_encrypted if isinstance(is_encrypted, bool) else "",
                 has_key,
