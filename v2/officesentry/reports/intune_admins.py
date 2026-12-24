@@ -143,7 +143,7 @@ def intune_admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
             len(live),
             "People with a role that reaches Intune",
             # A disabled holder is the only one flagged low: leave them out, as the figure does.
-            rows=Rows(PEOPLE, {table.flag_name: ["critical", "high", "medium", "none"]}),
+            rows=Rows(PEOPLE, {table.flag_name: ["critical", "high", "medium", "none"]}, by="person and role"),
             needs=("admin_roles",),
         ),
         Highlight(

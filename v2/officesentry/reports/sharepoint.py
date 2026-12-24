@@ -47,7 +47,7 @@ SHARED_SITES = "Sites shared outside the organisation"
 def _with_links(rows: list[dict], column: str, key: str) -> Rows | None:
     """The shared sites that have one kind of link, which is what its figure counts."""
     counts = {r[key] for r in rows if r[key]}
-    return Rows(SHARED_SITES, {column: [str(n) for n in sorted(counts)]}) if counts else None
+    return Rows(SHARED_SITES, {column: [str(n) for n in sorted(counts)]}, by="site") if counts else None
 
 
 def size(n: int | float | None) -> str:

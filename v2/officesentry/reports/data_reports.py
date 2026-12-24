@@ -277,6 +277,8 @@ class Rows:
     ``flagged`` keeps the rows flagged for review;
     ``some`` names columns that mustn't be 0 or blank, for a figure that adds up one column of a table
     ("Anyone links").
+    ``by`` says what each row is, for a figure that isn't a count of rows (devices listed by Windows version), so
+    the page says so beside the figure rather than opening a different number without a word.
     """
 
     table: str
@@ -284,6 +286,7 @@ class Rows:
     age: tuple[str, str] | None = None
     flagged: bool = False
     some: tuple[str, ...] = ()
+    by: str = ""
 
 
 @dataclass
@@ -1864,7 +1867,7 @@ def _device_tiles(
         ended,
         f"And {pro_ended} more if Home or Pro" if pro_ended else "No more security updates",
         "bad" if ended else ("warn" if pro_ended else "ok"),
-        Rows("Operating systems", {"Security updates": SUPPORT["ended"]}),
+        Rows("Operating systems", {"Security updates": SUPPORT["ended"]}, by="Windows version"),
     )
     if managed is None:
         return [
@@ -2135,7 +2138,7 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
                 "Synced accounts",
                 synced,
                 f"Of {plural(len(users), 'account')}",
-                rows=Rows(source.title, {"Accounts": "All accounts"}),
+                rows=Rows(source.title, {"Accounts": "All accounts"}, by="source"),
             )
         )
     admin_rows = next((s for s in sections if s.title == "Synced admin accounts"), None)

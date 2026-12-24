@@ -221,7 +221,7 @@ def quarantine(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             threats,
             f"Quarantined {span}",
             None,
-            Rows(BY_KIND, {"Kind": [KIND_NAMES[k] for k in THREATS]}),
+            Rows(BY_KIND, {"Kind": [KIND_NAMES[k] for k in THREATS]}, by="kind of message"),
             metric_trend(snap, "quarantine.threats", now),
         ),
         Tile("People targeted", sum(r[1] > 0 for r in rows), "Sent phishing or malware", None, targets),
@@ -237,7 +237,7 @@ def quarantine(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             everything,
             f"To {counted(len(rows), 'person', 'people')} {span}",
             None,
-            Rows(BY_KIND),
+            Rows(BY_KIND, by="kind of message"),
             metric_trend(snap, "quarantine.messages", now),
         ),
     ]

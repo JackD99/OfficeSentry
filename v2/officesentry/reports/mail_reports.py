@@ -657,7 +657,7 @@ def legacy_auth(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
                 "Blocked attempts",
                 attempts,
                 "Usually password guessing",
-                rows=Rows(LEGACY_ROWS.table, some=("Failed",)),
+                rows=Rows(LEGACY_ROWS.table, some=("Failed",), by="account"),
             )
         )
     elif status is not None:

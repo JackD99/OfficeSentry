@@ -111,19 +111,19 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "Reports they allow",
             f"{len(DECLARED) - len(reports_off)} of {len(DECLARED)}",
             f"{plural(len(reports_off), 'report')} {'has' if len(reports_off) == 1 else 'have'} nothing to show",
-            rows=Rows(BLOCKED, {"Kind": "Report"}),
+            rows=Rows(BLOCKED, {"Kind": "Report"}) if reports_off else None,  # the ones left out
         ),
         Highlight(
             "Checks they allow",
             f"{len(RULES) - len(checks_off)} of {len(RULES)}",
             f"{plural(len(checks_off), 'check')} can't run on these licences",
-            rows=Rows(BLOCKED, {"Kind": "Check"}),
+            rows=Rows(BLOCKED, {"Kind": "Check"}) if checks_off else None,
         ),
         Highlight(
             "People with Entra ID P1",
             people["entra_p1"] if users is not None else "Not known",
             "Active accounts whose licence includes it",
-            rows=Rows(FEATURES, {"Feature": capabilities.label("entra_p1")}),
+            rows=Rows(FEATURES, {"Feature": capabilities.label("entra_p1")}, by="feature"),
         ),
     ]
     report.footnote = (

@@ -309,7 +309,7 @@ def _caught(
                 totals[verdict] if known else NO_FIGURES if read else NOT_READ,
                 foot,
                 None,
-                Rows(HOW, some=(column,)),
+                Rows(HOW, some=(column,), by="how it was caught"),
                 metric_trend(snap, f"{COLLECTOR}.{verdict}", now) if known else None,
             )
         )

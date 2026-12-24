@@ -219,7 +219,7 @@ def mail_protection(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
             skipping if rules_read else "Not read",
             "Mail flow rules turned on" if rules_read else "See the collection's log",
             ("bad" if skipping else "ok") if rules_read else None,
-            Rows(RULES, {"Then": SKIPS}),
+            Rows(RULES, {"Then": SKIPS, "On": "Yes"}),  # one turned off skips nothing
         ),
         Tile(
             "Rules sending mail outside",
@@ -233,7 +233,7 @@ def mail_protection(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
             allowed_domains if parts.get("anti_spam") == "read" else "Not read",
             "Skip spam filtering by name alone",
             ("warn" if allowed_domains else "ok") if parts.get("anti_spam") == "read" else None,
-            Rows(POLICIES, {"Kind": "Anti-spam"}),
+            Rows(POLICIES, {"Kind": "Anti-spam"}, by="policy"),
         ),
         Tile(
             "Preset protection",
