@@ -39,7 +39,7 @@ A check reads only the data its collectors stored. When that data is missing, or
 |---|---|---|---|
 | **App secrets and certificates are current**<br>`app_credentials` | `app_consents` |  | Renew credentials before they expire to avoid an outage, and delete app registrations whose credentials have all expired if nothing uses them any more. |
 | **Third-party apps hold only the access they need**<br>`risky_app_permissions` | `app_consents` |  | Review each app with the people who use it. Remove apps nobody recognises (Enterprise applications > Delete), and for the rest confirm the vendor and that it still needs mailbox or file access. |
-| **Users can't consent to apps on their own**<br>`user_consent` | `tenant_policies` |  | Set user consent to "Allow user consent for apps from verified publishers, for selected permissions" or turn it off and use the admin consent workflow. Consent phishing relies on this setting. |
+| **Users can't consent to apps on their own**<br>`user_consent` | `tenant_policies` |  | Set user consent to "Allow user consent for apps from verified publishers, for selected permissions" or turn it off and use the admin consent workflow. Consent phishing relies on this setting. If people can approve apps Microsoft thinks are risky, turn that off too: set allowUserConsentForRiskyApps to false with Microsoft Graph PowerShell (Update-MgPolicyAuthorizationPolicy). |
 
 ### Azure
 

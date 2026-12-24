@@ -1335,6 +1335,10 @@ def tenant_settings(snap: TenantSnapshot, now: datetime, report: DataReport) -> 
 
     add("Users can create tenants", "allowedToCreateTenants", False)
     add("Users can register apps", "allowedToCreateApps", False)
+    if policy.get("allowUserConsentForRiskyApps") is None and "allowUserConsentForRiskyApps" in policy:
+        settings.add(["Users can approve apps Microsoft thinks are risky", "No (Microsoft's default)", False])
+    else:
+        add("Users can approve apps Microsoft thinks are risky", "allowUserConsentForRiskyApps", False, "medium")
     guest_role = policy.get("guestUserRoleId")
     level = GUEST_ROLES.get(guest_role)
     settings.add(
