@@ -5,12 +5,14 @@ client. A finding can only be handed to someone who opens that client's findings
 """
 
 from datetime import UTC, datetime, timedelta
+from urllib.parse import quote, unquote
 
 import pytest
 
 from officesentry import findings, store
-from officesentry.checks import Finding, RuleResult
+from officesentry.checks import RULES, Finding, RuleResult
 from officesentry.reports import finding_sheet
+from officesentry.text import WHOLE_ORGANISATION
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 
@@ -82,7 +84,8 @@ def test_builder_gathers_evidence_history_fix_and_the_ticket(db, world):
     assert sheet.others == 1 and [e.tenant["id"] for e in sheet.elsewhere] == [bravo]
     assert sheet.elsewhere[0].count >= 1 and sheet.elsewhere[0].href == f"/tenants/{bravo}/findings"
     ticket = sheet.ticket
-    assert ticket.startswith(f"Alpha Ltd: Every admin has MFA registered\nAccount: {row['subject']}\n")
+    assert ticket.startswith(f"Alpha Ltd: {row['subject']}: {row['detail']}\nAccount: {row['subject']}\n")
+    assert "\nCheck: Every admin has MFA registered. Today: " in ticket
     assert f"Severity: {row['severity'].capitalize()} (open since" in ticket
     assert "Evidence:\n- " in ticket and "Fix:\n1. " in ticket and "2. " in ticket
     assert "Source: Office Sentry, " in ticket and "Admin roles" in ticket
@@ -90,6 +93,21 @@ def test_builder_gathers_evidence_history_fix_and_the_ticket(db, world):
     # Nobody else to compare with: no "Elsewhere" at all.
     alone = finding_sheet.build(db, tenant, row, others=[])
     assert alone.others == 0 and alone.elsewhere == []
+
+
+def test_a_ticket_and_an_email_never_open_by_saying_nothing_is_wrong(db, world):
+    """A check's title is how things should be, so as a title it told a client that all was well."""
+    alpha, _ = world
+    tenant = store.get_tenant(db, alpha)
+    contact = {"name": "Kim Lee", "email": "kim@alpha.example"}
+    for row in db.execute("SELECT * FROM findings WHERE tenant_id = ? GROUP BY rule_key", (alpha,)).fetchall():
+        sheet = finding_sheet.build(db, tenant, row)
+        subject = unquote(sheet.email(contact).split("subject=")[1].split("&body=")[0])
+        for title in (sheet.ticket.splitlines()[0], subject):
+            assert title.startswith("Alpha Ltd: ") and sheet.title not in title and len(title) < 200, title
+            if row["subject"] not in WHOLE_ORGANISATION:
+                assert row["subject"][:40] in title
+            assert (row["detail"] or "").split("; ")[0][:20] in title
 
 
 def test_builder_for_something_that_is_not_an_account(db, world):
@@ -200,8 +218,30 @@ def test_email_the_contact_opens_the_mail_app(client, db, world):
     delivery.add_contact(db, alpha, "Pat Lee", "pat@alpha.example")
     page = client.get(f"/findings/{row['id']}/sheet").get_data(as_text=True)
     assert "Email the contact" in page and "Pat Lee" in page
-    assert 'href="mailto:pat@alpha.example?subject=Alpha%20Ltd%3A%20Every%20admin%20has%20MFA%20registered' in page
+    assert 'href="mailto:pat@alpha.example?subject=Alpha%20Ltd%3A%20' + quote(row["subject"]) in page
     assert "body=Hello%20Pat%2C" in page and "Fix%3A" in page
+
+
+def test_what_changed_names_what_was_found_before_the_check(client, db, world):
+    alpha, _ = world
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    db.execute("UPDATE findings SET resolved_at = first_seen WHERE tenant_id = ?", (alpha,))
+    db.execute(  # a client for a while, so what's found today is new
+        "INSERT INTO runs (tenant_id, collector, status, trigger, created_at, finished_at)"
+        " VALUES (?, 'users', 'succeeded', 'schedule', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+        (alpha,),
+    )
+    db.execute(
+        "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail, first_seen, last_seen)"
+        " VALUES (?, 'risky_users', 'u9', 'high', 'zoe@alpha.example', 'High risk since Monday', ?, ?)",
+        (alpha, now, now),
+    )
+    title = next(r.title for r in RULES if r.key == "risky_users")
+    login(client, "analyst")
+    page = client.get(f"/tenants/{alpha}/changes").get_data(as_text=True)
+    line = page.split("zoe@alpha.example")[1].split("</li>")[0]
+    assert line.startswith(": High risk since Monday") and f"Check: {title}" in line
+    assert title not in page.split("zoe@alpha.example")[0].rsplit("<li", 1)[1]
 
 
 def test_note_is_kept_and_never_logged(client, db, world):

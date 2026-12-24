@@ -19,7 +19,7 @@ Which files become pages is the `SECTIONS` list at the top of `build.py`:
 | Set up more | `v2/docs/staff-sign-in.md`, `v2/docs/audit-log-addon.md`, `v2/docs/defender-app.md`, `v2/docs/azure.md`, `v2/docs/how-often-clients-are-read.md`, `v2/docs/autotask.md`, `v2/docs/connectwise.md`, `v2/docs/halopsa.md`, `v2/docs/auditor-links.md`, `v2/docs/mcp.md` |
 | Deploy | `v2/docs/deploy/README.md` (the list of platforms) and each guide in `v2/docs/deploy/` |
 | Reference | `v2/README.md`, `v2/docs/checks.md`, `v2/docs/client-grades.md`, `v2/docs/api.md`, `v2/docs/what-office-sentry-reads.md`, `examples/README.md` |
-| How-to | `website/pages/how-to/`: one page per job people search for (an MFA report, mail forwarding, unused licences, Cyber Essentials evidence, SharePoint storage, keeping sign-in logs), the manual way first, then Office Sentry's report |
+| How-to | `website/pages/how-to/`: one page per job people search for (an MFA report, mail forwarding, mailbox permissions, inactive users, external sharing, unused licences and so on), the manual way first, then Office Sentry's report |
 | Compare | `website/pages/compare/`: Office Sentry next to the other ways of reporting on Microsoft 365, and next to AdminDroid and CIPP. Each says when it was checked; keep them factual and fair, and correct them when a product changes |
 | Project | `SECURITY.md`, `CHANGELOG.md`, `ROADMAP.md`, `DEVELOPING.md`, `CONTRIBUTING.md`, `SUPPORT.md` |
 | Guides | any other file in `v2/docs/`, added by itself |
@@ -107,7 +107,9 @@ also puts those two at the site's root, where they're looked for.
 ## Search engines
 
 Every page has a title, a description, its canonical address and link preview tags, all in
-`templates/base.html`. A doc's description is its `blurb` in `SECTIONS`, so give every listed doc one. The
+`templates/base.html`. A doc's description is its `blurb` in `SECTIONS`, so give every listed doc one.
+Its title there is its heading, or its `search_title` when the heading alone doesn't say enough to somebody who hasn't
+heard of Office Sentry ("Backups", "Azure"). The build stops if two pages would have the same one. The
 front page also tells search engines the site's name and what Office Sentry is (`home_data` in `build.py`),
 and each doc page says it sits under Docs (`breadcrumbs`). The build writes `sitemap.xml` with every page and
 a `robots.txt` that points to it, and it uses `SITE_URL` with its host in lower case wherever it gives the

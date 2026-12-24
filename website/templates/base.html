@@ -11,10 +11,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  {% set full_title = (title ~ ' · Office Sentry') if title else 'Office Sentry: free Microsoft 365 reporting tool for MSPs' %}
+  {% set page_title = search_title or title %}
+  {% set full_title = (page_title if 'Office Sentry' in page_title else page_title ~ ' · Office Sentry') if page_title else 'Office Sentry: free Microsoft 365 reporting tool for MSPs' %}
   <title>{{ full_title }}</title>
   <meta name="description" content="{% block description %}Free{{ ", open-source" if source_public }} Microsoft 365 reporting tool for MSPs: security, licence, MFA and SharePoint reports for every client, with history. Read-only, self-hosted.{% endblock %}">
-  <link rel="canonical" href="{{ site_url }}{{ path }}">
+  {% block canonical %}<link rel="canonical" href="{{ site_url }}{{ path }}">{% endblock %}
+
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Office Sentry">
   <meta property="og:locale" content="en_GB">

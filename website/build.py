@@ -59,6 +59,7 @@ class Doc:
     path: str  # in the repository
     slug: str  # the page is /docs/<slug>/
     title: str = ""  # default: the file's first heading
+    search_title: str = ""  # for search results and browser tabs, where the title alone doesn't say enough
     section: str = ""  # only this "## " section of the file (for the root README's Quick start)
     blurb: str = ""  # one line for the docs home page
     lead: str = ""  # a template shown above the page's own words, for what only the site's readers need
@@ -83,12 +84,14 @@ SECTIONS = [
                 "quick-start",
                 "Quick start",
                 section="Quick start",
+                search_title="Install Office Sentry with Docker",
                 blurb="Run it with Docker, create the read-only app and add your first client.",
             ),
             Doc(
                 "v2/DEPLOY.md",
                 "install",
                 "Running it on your own server",
+                search_title="Run Office Sentry on your own server",
                 blurb="Docker on a Linux server: HTTPS, monitoring, sign-in protection, data retention and Windows.",
             ),
             Doc(
@@ -159,6 +162,7 @@ SECTIONS = [
             Doc(
                 "v2/docs/backups.md",
                 "backups",
+                search_title="Back up Office Sentry",
                 blurb="What happens every night, keeping a copy somewhere else, and checking that it restores.",
             ),
             Doc(
@@ -199,6 +203,7 @@ SECTIONS = [
             Doc(
                 "v2/docs/audit-log-addon.md",
                 "audit-log-addon",
+                search_title="Keep the Microsoft 365 audit log for every client",
                 blurb="An optional second app that keeps who deleted, downloaded or shared files and who opened "
                 "someone else's mailbox.",
             ),
@@ -211,11 +216,13 @@ SECTIONS = [
             Doc(
                 "v2/docs/azure.md",
                 "azure",
+                search_title="Azure reports for MSPs: servers, backups and access",
                 blurb="Report on a client's Azure: what's there, whether servers are backed up, and who has access.",
             ),
             Doc(
                 "v2/docs/domain-names.md",
                 "domain-names",
+                search_title="Track when clients' domain names expire",
                 blurb="Know when each client's domain names run out, before their email and website stop.",
             ),
             Doc(
@@ -226,21 +233,25 @@ SECTIONS = [
             Doc(
                 "v2/docs/autotask.md",
                 "autotask",
+                search_title="Autotask tickets from Microsoft 365 alerts",
                 blurb="A ticket in your Autotask, in the client's company, for the alerts you choose.",
             ),
             Doc(
                 "v2/docs/connectwise.md",
                 "connectwise",
+                search_title="ConnectWise PSA tickets from Microsoft 365 alerts",
                 blurb="A ticket in your ConnectWise PSA, in the client's company, for the alerts you choose.",
             ),
             Doc(
                 "v2/docs/halopsa.md",
                 "halopsa",
+                search_title="HaloPSA tickets from Microsoft 365 alerts",
                 blurb="A ticket in your HaloPSA, for the right client, for the alerts you choose.",
             ),
             Doc(
                 "v2/docs/hudu-and-it-glue.md",
                 "hudu-and-it-glue",
+                search_title="Microsoft 365 documentation in Hudu and IT Glue",
                 blurb="Keep a record of each client's Microsoft 365 up to date in your documentation tool.",
             ),
             Doc(
@@ -251,6 +262,7 @@ SECTIONS = [
             Doc(
                 "v2/docs/mcp.md",
                 "mcp",
+                search_title="Ask an AI assistant about your Microsoft 365 clients (MCP)",
                 blurb="Let your team ask an assistant about their clients, over a read-only connection.",
             ),
         ],
@@ -267,6 +279,7 @@ SECTIONS = [
             Doc(
                 "v2/docs/deploy/portainer.md",
                 "deploy/portainer",
+                search_title="Host Office Sentry with Portainer",
                 blurb="One stack with HTTPS, behind your own proxy, backups and updates.",
             ),
             Doc(
@@ -278,23 +291,27 @@ SECTIONS = [
                 "v2/docs/deploy/nas.md",
                 "deploy/nas",
                 "Unraid, Synology, TrueNAS",
+                search_title="Host Office Sentry on Unraid, Synology or TrueNAS",
                 blurb="On a NAS, with its own folders, scheduled backups and reverse proxy.",
             ),
             Doc(
                 "v2/docs/deploy/kubernetes.md",
                 "deploy/kubernetes",
+                search_title="Host Office Sentry on Kubernetes",
                 blurb="Manifests for AKS, EKS, GKE, k3s and others: one pod, a disk, backups and restores.",
             ),
             Doc(
                 "v2/docs/deploy/azure.md",
                 "deploy/azure",
                 "Azure",
+                search_title="Host Office Sentry on Azure",
                 blurb="A small Linux VM set up with one paste, its firewall, backups and updates.",
             ),
             Doc(
                 "v2/docs/deploy/aws.md",
                 "deploy/aws",
                 "AWS",
+                search_title="Host Office Sentry on AWS",
                 blurb="A Lightsail or EC2 server set up with one paste, its firewall, snapshots and updates.",
             ),
             Doc(
@@ -305,6 +322,7 @@ SECTIONS = [
             Doc(
                 "v2/docs/deploy/cloudflare.md",
                 "deploy/cloudflare",
+                search_title="Put Office Sentry behind Cloudflare",
                 blurb="DNS only, a Cloudflare Tunnel with Access, or proxied, and what Cloudflare must leave alone.",
             ),
         ],
@@ -316,9 +334,15 @@ SECTIONS = [
                 "v2/README.md",
                 "reference",
                 "Reports and features",
+                search_title="Microsoft 365 reports and features for MSPs",
                 blurb="Every report and check, Exchange data, sign-in security, national clouds.",
             ),
-            Doc("v2/docs/checks.md", "checks", blurb="Every check with its data source, detail report and permission."),
+            Doc(
+                "v2/docs/checks.md",
+                "checks",
+                search_title="Microsoft 365 security checks and reports: the full list",
+                blurb="Every check with its data source, detail report and permission.",
+            ),
             Doc(
                 "v2/docs/client-grades.md",
                 "client-grades",
@@ -327,6 +351,7 @@ SECTIONS = [
             Doc(
                 "v2/docs/api.md",
                 "api",
+                search_title="Microsoft 365 reporting API, read-only",
                 blurb="Read collected reports from your own scripts: turning it on, tokens and every address.",
             ),
             Doc(
@@ -338,6 +363,7 @@ SECTIONS = [
                 "examples/README.md",
                 "examples",
                 "Example reports",
+                search_title="Example Microsoft 365 reports (PDF and Excel)",
                 blurb="Real PDF and spreadsheet exports, made from fictional demo data.",
                 lead="_examples.html",
                 own_words=True,
@@ -347,6 +373,12 @@ SECTIONS = [
     (
         "How-to",
         [
+            Doc(
+                "website/pages/how-to/reports.md",
+                "how-to",
+                blurb="Where to find each Microsoft 365 report: MFA, sign-ins, licences, mail, sharing and devices, "
+                "how far back it goes and what it needs.",
+            ),
             Doc(
                 "website/pages/how-to/mfa-report.md",
                 "how-to/mfa-report",
@@ -358,6 +390,18 @@ SECTIONS = [
                 "how-to/mail-forwarding",
                 blurb="Find every mailbox forwarding mail outside, from mailbox settings and inbox rules, and whether "
                 "the tenant allows it.",
+            ),
+            Doc(
+                "website/pages/how-to/mailbox-permissions.md",
+                "how-to/mailbox-permissions",
+                blurb="List full access, send as and send on behalf for every Exchange Online mailbox with PowerShell, "
+                "and what to look for.",
+            ),
+            Doc(
+                "website/pages/how-to/inactive-users.md",
+                "how-to/inactive-users",
+                blurb="List accounts nobody has signed in to for 90 days, in Entra or with PowerShell, and what to "
+                "check before you block them.",
             ),
             Doc(
                 "website/pages/how-to/unused-licences.md",
@@ -378,6 +422,12 @@ SECTIONS = [
                 "big sites) and how to get it back.",
             ),
             Doc(
+                "website/pages/how-to/external-sharing.md",
+                "how-to/external-sharing",
+                blurb="What the settings allow, which guests exist and which files are shared outside, and what "
+                "Microsoft's free sharing report leaves out.",
+            ),
+            Doc(
                 "website/pages/how-to/sign-in-logs.md",
                 "how-to/sign-in-logs",
                 blurb="Entra ID keeps sign-in and audit logs for 30 days. Ways to keep them longer, from PowerShell "
@@ -392,6 +442,7 @@ SECTIONS = [
             Doc(
                 "website/pages/how-to/audit-log.md",
                 "how-to/audit-log",
+                search_title="Microsoft 365 audit log: who deleted, shared or opened it",
                 blurb="Search the Microsoft 365 audit log for files deleted or shared, mail opened by someone else "
                 "and new inbox rules, and keep it for every client.",
             ),
@@ -409,12 +460,14 @@ SECTIONS = [
             Doc(
                 "website/pages/compare/admindroid.md",
                 "compare/admindroid",
+                search_title="AdminDroid alternative for MSPs, free and open source",
                 blurb="An AdminDroid alternative for MSPs? Office Sentry and AdminDroid compared on cost, reports, "
                 "audit trail and views across clients.",
             ),
             Doc(
                 "website/pages/compare/cipp.md",
                 "compare/cipp",
+                search_title="CIPP and Office Sentry compared for MSPs",
                 blurb="CIPP manages your clients' Microsoft 365; Office Sentry reports on it and keeps the history. "
                 "How they differ, and why to use both.",
             ),
@@ -427,6 +480,7 @@ SECTIONS = [
                 "SECURITY.md",
                 "security",
                 "Security",
+                search_title="Security model",
                 blurb="The security model, and how to report a vulnerability privately.",
                 lead="_security_lead.html",
                 fold=True,
@@ -1011,6 +1065,16 @@ def home_data(cfg: dict, released: str) -> dict:
     return {"@context": "https://schema.org", "@graph": [site_info, app]}
 
 
+def check_titles(docs: list[Doc]) -> None:
+    """Stops the build when two pages would look the same in search results."""
+    seen: dict[str, str] = {}
+    for doc in docs:
+        title = doc.search_title or doc.title
+        if title in seen:
+            sys.exit(f"{doc.path} and {seen[title]} are both called {title!r}: give one a search_title in SECTIONS")
+        seen[title] = doc.path
+
+
 def breadcrumbs(cfg: dict, doc: Doc) -> dict:
     """Schema.org data for a doc page, so search results show "Docs > page" rather than its address."""
     trail = [("Docs", "/docs/"), (doc.title, doc.url)]
@@ -1045,6 +1109,7 @@ def build() -> Path:
     md, links = markdown(), Links(docs)
     for doc in docs:
         render(md, doc, links)
+    check_titles(docs)
 
     if OUT.exists():
         shutil.rmtree(OUT)
@@ -1104,6 +1169,7 @@ def build() -> Path:
             doc=doc,
             section=section_names[doc.slug],
             title=doc.title,
+            search_title=doc.search_title,
             edit=f"{GITHUB}/edit/{BRANCH}/{doc.path}",
             structured_data=breadcrumbs(cfg, doc),
         )

@@ -33,7 +33,8 @@ A stored row is used only while its fingerprint matches what the row would be bu
 * ``changes:<days>`` and ``changes-detail:<days>``: the tenant's latest run finished by the
   start of the period, the data the period is compared with;
 * ``checks``, ``evidence``, ``review``, ``projects`` and ``grade``: the tenant's open findings and which
-  of them are accepted risks now; ``projects`` also what the account manager set on each project;
+  of them are accepted risks now; ``projects`` also what the account manager set on each project,
+  and ``evidence`` the answers an engineer saved on the client's forms;
 * ``rollup:files-and-mailboxes``: the last read by day that found something new;
 * ``seats:<month>``: the rules for what counts, what was decided by hand, the month before as recorded, and the
   time zone and style its dates are in. Never what was agreed: that's read as it is.
@@ -107,6 +108,16 @@ def _open_findings(conn, tenant_id: int, now: datetime) -> list:
 
 # Rows built from the audit log add-on's events, which are read between runs too (auditlog/day.py).
 DAY_KINDS = ("rollup:files-and-mailboxes",)
+
+
+def _saved_answers(conn, tenant_id: int) -> list:
+    """The engineer's saved answers to the forms' questions, which decide what the insurance evidence says."""
+    rows = conn.execute(
+        "SELECT question_key, answer, note != '', set_at FROM evidence_answer_overrides WHERE tenant_id = ?"
+        " ORDER BY question_key",
+        (tenant_id,),
+    )
+    return [list(r) for r in rows]
 
 
 def _last_found(conn, tenant_id: int) -> str | None:
@@ -272,6 +283,8 @@ class Rows:
             parts.append(_last_found(self.conn, tenant["id"]))
         if self.kind in FINDINGS_KINDS:
             parts.append(self._fact(tenant, _open_findings, self.now))
+        if self.kind == "evidence":
+            parts.append(_saved_answers(self.conn, tenant["id"]))
         if self.kind == "upcoming":  # what's switched off in Azure goes with Azure
             parts.append(azure.shown(self.conn, tenant))
         if self.kind == "projects":

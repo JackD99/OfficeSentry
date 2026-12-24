@@ -11,6 +11,7 @@ from openpyxl import load_workbook
 from officesentry import findings, grades, store
 from officesentry.graph import GRAPH_ROOT, GraphClient
 from officesentry.reports import data_reports, evidence, month_changes, monthly_review, rollups
+from officesentry.reports.schemes_forms import INSURANCE
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
@@ -321,7 +322,7 @@ def test_cloud_only_admins_needs_user_data(db, two_tenants, factory):
 
 def test_insurance_privileged_control_includes_synced_admins(db, two_tenants, hybrid):
     alpha, _ = two_tenants
-    assert "cloud_only_admins" in {c.key: c for c in evidence.CONTROLS}["privileged"].rules
+    assert "cloud_only_admins" in INSURANCE.control["privileged"].rules
     seed_tenant(db, alpha, users=hd.USERS)
     control = {c.control.key: c for c in evidence.build(db, store.get_tenant(db, alpha)).controls}["privileged"]
     assert any("synced from on-premises AD" in g for g in control.gaps)

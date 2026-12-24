@@ -1,7 +1,7 @@
 # Office Sentry
 
-**Branded Microsoft 365 security and licensing reports for every client, without gathering anything by hand.**
-Office Sentry reads each client's Microsoft 365 every night, keeps the history, and turns it into the reports an MSP
+**A free, open-source Microsoft 365 reporting tool for MSPs: branded security and licensing reports for every client,
+without gathering anything by hand.** Office Sentry reads each client's Microsoft 365 every night, keeps the history, and turns it into the reports an MSP
 actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 79 detail reports, a page for
 every person, device, mailbox, group and site, a view across all clients, and what changed since last month. It never changes
 anything in a client's tenant.
