@@ -1123,6 +1123,8 @@ details.menu[open] > summary { margin: 0; background: var(--sunken); }
     border-left: 1px solid var(--border-strong); background: linear-gradient(to right, var(--scroll-shade), transparent); }
 }
 .table-scroll.tall { max-height: max(420px, calc(100vh - 140px - var(--pin-h, 0px))); overflow: auto; overscroll-behavior: contain; }
+/* A link to one check's findings stops with the group's name under the headings that stay in view, not behind them. */
+@media (min-width: 641px) { .table-scroll tbody.group { scroll-margin-top: 2.75rem; } }
 .table-scroll thead th { position: sticky; top: 0; z-index: 2; box-shadow: inset 0 -1px 0 var(--border-strong); }
 th a.sort { color: inherit; }
 th a.sort:hover { color: var(--text); text-decoration: none; }
