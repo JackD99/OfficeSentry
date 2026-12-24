@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from ... import adminactivity, devices
+from ...licences import is_stale
 from ...snapshot import TenantSnapshot
 from ..data_reports import DataReport, Highlight, Section, link_pages, link_people, page_index, people_index
 from ..identity_reports import _roles
@@ -137,6 +138,11 @@ class Person:
     @property
     def admin(self) -> bool:
         return bool(self.roles and (self.roles["active"] or self.roles["eligible"]))
+
+    @property
+    def inactive(self) -> bool | None:
+        """No sign-in for ``INACTIVE_DAYS`` when Users was read, or None when sign-in dates aren't known."""
+        return is_stale(self.user, self.snap.read_at("users", self.now), INACTIVE_DAYS)
 
     def flag(self, severity: str, text: str, part: str = "") -> None:
         self.attention.append(Attention(severity, text, part))

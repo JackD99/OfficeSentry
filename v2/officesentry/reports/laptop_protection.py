@@ -155,11 +155,11 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         filter_columns=("Protection", "Why"),
         chart=Chart("Protection"),
     )
-    rows = []
+    rows, read = [], snap.read_at(laptops.COLLECTOR, now)
     for d in pcs:
         key = _id(d.get("_id"))
         a = reports.get(key, {})
-        state, problems = laptops.protection(d, a, key in dirty, now)
+        state, problems = laptops.protection(d, a, key in dirty, read)
         overdue = a.get("signaturesOverdue")
         name = d.get("deviceName") or "Unnamed computer"
         rows.append(

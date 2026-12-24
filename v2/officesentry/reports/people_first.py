@@ -332,11 +332,12 @@ class _Reader:
             for r in self.snap.objects(laptops.COLLECTOR, "device_threat") or []
             if laptops.happened(r)[1]
         }
+        read = self.snap.read_at(laptops.COLLECTOR, self.now)
         for d in laptops.managed(self.snap):
             if not laptops.is_pc(d) or not laptops.has_antivirus(d):
                 continue
             key = _text(d.get("_id")).lower()
-            state, problems = laptops.protection(d, reports.get(key), key in dirty, self.now)
+            state, problems = laptops.protection(d, reports.get(key), key in dirty, read)
             name = d.get("deviceName") or "Their computer"
             if state == laptops.THREAT:
                 self.add(
@@ -451,8 +452,10 @@ class _Reader:
             return WAITING, True
         if available is False:
             return self._no_intune()
+        read = self.snap.read_at("devices", self.now)
         for d in laptops.managed(self.snap):
-            wrong = [text for text, severity in _device_problems(d, self.now) if severity in ("high", "medium")]
+            found = _device_problems(d, self.now, read=read)
+            wrong = [text for text, severity in found if severity in ("high", "medium")]
             if wrong:
                 said = ", ".join(_lower_first(t) for t in wrong)
                 self.add(
@@ -464,8 +467,9 @@ class _Reader:
         if not any(u.get("signInActivityAvailable") for u in self.users.values()):
             return _needs("Entra ID P1")
         glass = coverage.break_glass(self.snap, {uid: _text(u.get("displayName")) for uid, u in self.users.items()})
+        read = self.snap.read_at("users", self.now)
         for uid, u in self.users.items():
-            if uid in glass or not is_stale(u, self.now):  # an emergency account is meant to sit unused
+            if uid in glass or not is_stale(u, read):  # an emergency account is meant to sit unused
                 continue
             last = last_sign_in(u)
             self.add(

@@ -103,6 +103,9 @@ class Rule:
     # then every judgement counts as the first one, or the later nights would read as news about the client
     # (``findings.SETTLE_DAYS`` at most).
     settled: Callable[[TenantSnapshot], bool] | None = None
+    # A pass that's only good for so long after its data was read, so pages judge this check by the time now, even
+    # when nothing has been collected since (``findings.judge``).
+    lapses: bool = False
 
 
 RULES: list[Rule] = []
@@ -117,9 +120,10 @@ def rule(
     needs: tuple[str, ...] = (),
     revised: str = "",
     settled: Callable[[TenantSnapshot], bool] | None = None,
+    lapses: bool = False,
 ):
     def decorator(fn):
-        RULES.append(Rule(key, title, category, recommendation, fn, needs, revised, settled))
+        RULES.append(Rule(key, title, category, recommendation, fn, needs, revised, settled, lapses))
         return fn
 
     return decorator

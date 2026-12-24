@@ -389,7 +389,7 @@ def build(conn, tenant, now: datetime | None = None, since: datetime | None = No
         skus,
         users,
         load_prices(conn, snap.tenant),
-        now,
+        snap.read_at("users", now),
         subscriptions,
         shared_needing_licence(snap),
         trials_known=trials_readable(snap),
