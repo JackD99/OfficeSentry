@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, csrf, tenant_header with context %}
-{% from "_tenant_health.html" import check_list, checklist, check_button, status_pill with context %}
+{% from "_tenant_health.html" import check_list, checklist, tools_card, check_button, status_pill with context %}
 {% from "_signin_check.html" import signin_check %}
 {% from "_progress.html" import progress_script with context %}
 {% from "_groups.html" import group_chips with context %}
@@ -27,7 +27,9 @@
 {% if check %}{{ signin_check(check, url_for('tenants.signin_progress', tenant_id=tenant.id, task_id=check.id)) }}{% endif %}
 
 {% if not health.onboarded and not tenant.archived_at %}
-{{ checklist(health, tenant, consent_link, redirect_uri, can_check, 'manage') }}
+{{ checklist(health, tenant, consent_link, redirect_uri, can_check, 'manage', tools) }}
+{% elif tools and not tenant.archived_at %}
+{{ tools_card(tools, tenant) }}
 {% endif %}
 
 <div class="grid-main manage-grid">

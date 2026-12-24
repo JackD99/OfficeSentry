@@ -19,7 +19,7 @@ from ..discovery import tenant_id_for_domain
 from ..documentation import settings as documentation
 from ..reports.summary import possessive
 from ..text import one_line, plural
-from . import portal_changes
+from . import client_tools, portal_changes
 from .access import can, manages_groups, needs, refused, tenant_or_404, visible_tenants
 from .confirm import confirm_first
 from .current import app_config
@@ -58,19 +58,31 @@ def clients():
     group = scope().group
     tenants = tenant_groups.only(g.db, visible_tenants(g.db, g.user, archived=admin), group.id if group else None)
     archived = [t for t in tenants if t["archived_at"]]
-    show_archived = admin and request.args.get("show") == "archived"
+    show = request.args.get("show")
+    show_archived = admin and show == "archived"
     rows = [
         tenant_health.assess(g.db, t)
         for t in (archived if show_archived else [t for t in tenants if not t["archived_at"]])
     ]
+    # What each still needs in the MSP's own tools, as this person may see it.
+    tools = client_tools.shown([] if show_archived else [h.tenant for h in rows])
+    left = {tid: [s.item.title for s in items if s.item.left] for tid, items in tools.items()}
+    unfinished = [h for h in rows if not h.onboarded or left.get(h.tenant["id"])]
+    active_count, show_left = len(rows), show == "left" and not show_archived
     rows.sort(key=lambda h: (STATUS_ORDER[h.status], h.tenant["name"].lower()))
     totals = {s: sum(1 for h in rows if h.status == s) for s in STATUS_ORDER}
+    if show_left:
+        rows = [h for h in rows if h in unfinished]
     return render_template(
         "tenants_admin.html",
         rows=rows,
         totals=totals,
         archived_count=len(archived),
         show_archived=show_archived,
+        show_left=show_left,
+        left=left,
+        left_count=len(unfinished),
+        active_count=active_count,
         describe=tenant_health.describe,
         cells=tenant_health.counts,
         groups_of=tenant_groups.of_tenants(g.db, [h.tenant["id"] for h in rows]),
@@ -90,6 +102,7 @@ def manage(tenant_id: int):
         "manage.html",
         tenant=t,
         health=tenant_health.assess(g.db, t),
+        tools=client_tools.shown([t])[t["id"]],
         connection=connection,
         connections=store.list_connections(g.db),
         consent_link=_consent_link(t, connection),
@@ -406,6 +419,7 @@ def offboard(tenant_id: int):
         documentation=_its_record(t["id"]),
         tenant=t,
         health=health,
+        own_tools=client_tools.to_stop(t),
         other_apps=other_apps,
         stored=lifecycle.stored(g.db, t["id"]),
         client_users=client_users,

@@ -121,6 +121,31 @@ When the checklist is finished, open **Monthly review** at the top of the client
 If something says **not checked**, the client's licence usually doesn't include it, or the data hasn't arrived yet.
 The reason is always next to it.
 
+<!-- since 2.14.0 -->
+## Your own tools
+
+Under Microsoft's steps, the checklist has a second part, **Your own tools**. It only lists what you use:
+
+| On the list | When it's there | What to do |
+|---|---|---|
+| **Autotask, ConnectWise or HaloPSA** | You've connected it and tickets are on | Match the client to its company, so its tickets go to the right place |
+| **Hudu or IT Glue** | You've connected it | Match the client to its company and switch its record on |
+| **Agreed seats** | You've agreed a number of seats with any client | Enter what you agreed with this one |
+| **Domain lookups** | You've switched them on | Nothing. It says whether this client's domain names are looked up |
+
+**Set up** opens the right page. If this client doesn't have one of them, press **Not needed** and it's no longer counted
+as left. **It is needed** puts it back.
+
+An item says **Check** when it was set up and something has changed since, such as a company that was renamed in Autotask.
+
+Once Microsoft's side is finished, anything left stays at the top of the client's page. The whole list is always on
+**Settings → Manage**. If you can't open a tool's settings, the list says so, and somebody who manages settings can do it.
+The client's own people never see this part.
+
+**Which clients were missed?** *Settings → Client settings → Something left to set up* lists every client with a step
+left, in Microsoft 365 or in your own tools, and names what's left in your tools.
+<!-- /since -->
+
 ## What next
 
 - <a id="5-connection-health-the-manage-page"></a><a id="6-read-the-data-collection-page"></a><a id="warnings-on-partial-runs"></a><a id="errors-on-failed-runs"></a><a id="checks-that-show-not-checked"></a>**A warning or an error on a client?**

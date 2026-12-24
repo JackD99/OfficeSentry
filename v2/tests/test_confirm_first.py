@@ -89,6 +89,7 @@ NOT_CONFIRMED = {
     "client_portal.save_client": STAFF_WORK,
     "client_portal.save_settings": STAFF_WORK,
     "client_portal.withdraw": STAFF_WORK,
+    "client_tools.needed": STAFF_WORK,
     # Making the app asks first (``defender_app.setup``). Marking a link sent is a note, and the check only signs in.
     "defender_app.cancel_setup": NOTHING_SAVED,
     "defender_app.check": NOTHING_SAVED,

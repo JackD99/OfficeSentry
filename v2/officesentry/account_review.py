@@ -92,6 +92,7 @@ _CLIENTS = {
     "documentation_off": ("Its record in Hudu or IT Glue", "documentation.client", None),
     "documentation_decided": ("Its record in Hudu or IT Glue", "documentation.client", None),
     "documentation_matched": ("Its record in Hudu or IT Glue", "documentation.client", None),
+    "client_setup_not_needed": ("What it doesn't need set up", "tenant_admin.manage", None),
     "client_setting_cleared": ("A client's own settings", "client_overrides.page", None),
 }
 # The company one client's tickets go to, in each PSA: (label, the page with every client on it, at that client).

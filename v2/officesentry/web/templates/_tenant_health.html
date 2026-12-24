@@ -44,14 +44,42 @@
 </ul>
 {%- endmacro %}
 
+{#- What a client needs in the MSP's own tools (web/client_tools.py): one line for each this person may see. -#}
+{% set TOOL_STATE = {'done': ('ok', 'Done'), 'todo': ('accent', 'To do'), 'look': ('warn', 'Check'), 'skipped': ('', 'Not needed')} %}
+{% macro tool_list(tools, tenant, back='manage') -%}
+<ul class="list health-list">
+  {% for t in tools %}{% set st = TOOL_STATE[t.item.state] %}
+  <li class="health-{{ 'ok' if t.item.state == 'done' else t.item.state }}">
+    <span class="pill {{ st[0] }} health-state">{{ 'Left out' if t.item.state == 'skipped' and not t.item.may_skip else st[1] }}</span>
+    <div class="grow"><div class="title">{{ t.item.title }}</div><div class="desc">{{ t.says }}</div></div>
+    <div class="health-action">
+      {% if t.href %}<a class="btn sm{{ '' if t.item.left else ' ghost' }}" href="{{ t.href }}">{{ 'Set up' if t.item.state == 'todo' else 'Look' if t.item.state == 'look' else 'Open' }}<span class="sr-only"> {{ t.item.title }}</span></a>{% endif %}
+      {% if t.can_skip and t.item.state in ('todo', 'skipped') %}<form method="post" action="{{ url_for('client_tools.needed', tenant_id=tenant.id) }}" class="inline">{{ csrf() }}<input type="hidden" name="item" value="{{ t.item.key }}"><input type="hidden" name="back" value="{{ back }}"><button class="sm ghost" name="needed" value="{{ 0 if t.item.state == 'todo' else 1 }}">{{ 'Not needed' if t.item.state == 'todo' else 'It is needed' }}<span class="sr-only">: {{ t.item.title }}</span></button></form>{% endif %}
+    </div>
+  </li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
+{#- The same on a card of its own, once Microsoft's side is done. -#}
+{% macro tools_card(tools, tenant, back='manage') -%}
+{% set left = tools|selectattr('item.left')|list|length %}
+<section class="card flush" id="tools">
+  <div class="card-head toolbar"><div><h2>Your own tools</h2>
+    <span class="meta">{% if left %}{{ left|plural('thing') }} left to set up for {{ tenant.name }}{% else %}Nothing left to set up{% endif %}</span></div></div>
+  {{ tool_list(tools, tenant, back) }}
+</section>
+{%- endmacro %}
+
 {# The onboarding checklist. It ticks itself off from real state and disappears once every step is done. #}
-{% macro checklist(health, tenant, consent_link, redirect_uri, can_check, back='overview') -%}
+{% macro checklist(health, tenant, consent_link, redirect_uri, can_check, back='overview', tools=()) -%}
 {% set nxt = health.next_step %}
 {% set r = health.result or {} %}
 {% set admin = can('clients.manage') %}
 <section class="card setup onboarding">
   <div class="card-head"><h2>{{ icon('shield') }} Set up {{ tenant.name }}</h2>
     <span class="meta">{{ health.steps|selectattr('done')|list|length }} of {{ health.steps|length }} done</span></div>
+  {% if tools %}<h3>Microsoft 365</h3>{% endif %}
   <ol class="setup-steps flush-steps">
     {% for s in health.steps %}
     <li class="{{ 'done' if s.done else ('current' if nxt and s.key == nxt.key else '') }}">
@@ -106,5 +134,9 @@
     </li>
     {% endfor %}
   </ol>
+  {% if tools %}
+  <h3 id="tools">Your own tools</h3>
+  {{ tool_list(tools, tenant, back) }}
+  {% endif %}
 </section>
 {%- endmacro %}
