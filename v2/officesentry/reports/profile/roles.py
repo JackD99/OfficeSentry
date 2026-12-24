@@ -6,7 +6,7 @@ from ..data_reports import Section
 from .base import Part, Person, part
 
 
-@part(30)
+@part(30, "roles", "Admin roles")
 def roles_part(p: Person) -> Part:
     result = Part("roles", "Admin roles")
     rows = p.snap.objects("admin_roles", "role_assignment")

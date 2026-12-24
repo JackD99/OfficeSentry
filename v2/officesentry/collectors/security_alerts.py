@@ -18,6 +18,8 @@ from datetime import UTC, datetime, timedelta
 from ..defender import ALERTS, DAYS, INCIDENTS, OPEN_INCIDENT
 from ..graph import GraphError, LicenseRequired, PermissionMissing
 from ..text import plural
+from ..times import ISO
+from ..values import text_or_none
 from .base import Collector, RunContext, register
 from .connection import awaiting, granted
 
@@ -27,10 +29,6 @@ NAMED = 10  # accounts or devices kept per alert
 
 USER_EVIDENCE = ("userEvidence", "mailboxEvidence")
 DEVICE_EVIDENCE = ("deviceEvidence",)
-
-
-def _text(value) -> str | None:
-    return value if isinstance(value, str) and value else None
 
 
 def _kind(evidence: dict) -> str:
@@ -47,17 +45,19 @@ def named(evidence: list | None) -> tuple[list[str], list[str]]:
         kind = _kind(e)
         if kind in USER_EVIDENCE:
             account = e.get("userAccount") or {}
-            local = "\\".join(x for x in (_text(account.get("domainName")), _text(account.get("accountName"))) if x)
+            local = "\\".join(
+                x for x in (text_or_none(account.get("domainName")), text_or_none(account.get("accountName"))) if x
+            )
             user = (
-                _text(account.get("userPrincipalName"))
-                or _text(e.get("primaryAddress"))
-                or _text(account.get("displayName"))
+                text_or_none(account.get("userPrincipalName"))
+                or text_or_none(e.get("primaryAddress"))
+                or text_or_none(account.get("displayName"))
                 or local
             )
             if user:
                 users[user.lower() if "@" in user else user] = None
         elif kind in DEVICE_EVIDENCE:
-            device = _text(e.get("hostName")) or _text(e.get("deviceDnsName"))
+            device = text_or_none(e.get("hostName")) or text_or_none(e.get("deviceDnsName"))
             if device:
                 devices[device] = None
     return list(users)[:NAMED], list(devices)[:NAMED]
@@ -66,19 +66,19 @@ def named(evidence: list | None) -> tuple[list[str], list[str]]:
 def alert(a: dict) -> dict:
     users, devices = named(a.get("evidence"))
     return {
-        "title": _text(a.get("title")),
-        "severity": _text(a.get("severity")),
-        "status": _text(a.get("status")),
-        "classification": _text(a.get("classification")),
-        "determination": _text(a.get("determination")),
-        "category": _text(a.get("category")),
-        "source": _text(a.get("serviceSource")),
-        "incident": _text(a.get("incidentId")),
-        "assignedTo": _text(a.get("assignedTo")),
-        "created": _text(a.get("createdDateTime")),
-        "updated": _text(a.get("lastUpdateDateTime")),
-        "resolved": _text(a.get("resolvedDateTime")),
-        "url": _text(a.get("alertWebUrl")),
+        "title": text_or_none(a.get("title")),
+        "severity": text_or_none(a.get("severity")),
+        "status": text_or_none(a.get("status")),
+        "classification": text_or_none(a.get("classification")),
+        "determination": text_or_none(a.get("determination")),
+        "category": text_or_none(a.get("category")),
+        "source": text_or_none(a.get("serviceSource")),
+        "incident": text_or_none(a.get("incidentId")),
+        "assignedTo": text_or_none(a.get("assignedTo")),
+        "created": text_or_none(a.get("createdDateTime")),
+        "updated": text_or_none(a.get("lastUpdateDateTime")),
+        "resolved": text_or_none(a.get("resolvedDateTime")),
+        "url": text_or_none(a.get("alertWebUrl")),
         "users": users,
         "devices": devices,
     }
@@ -87,15 +87,15 @@ def alert(a: dict) -> dict:
 def incident(i: dict) -> dict:
     tags = i.get("customTags")
     return {
-        "name": _text(i.get("displayName")),
-        "severity": _text(i.get("severity")),
-        "status": _text(i.get("status")),
-        "classification": _text(i.get("classification")),
-        "determination": _text(i.get("determination")),
-        "assignedTo": _text(i.get("assignedTo")),
-        "created": _text(i.get("createdDateTime")),
-        "updated": _text(i.get("lastUpdateDateTime")),
-        "url": _text(i.get("incidentWebUrl")),
+        "name": text_or_none(i.get("displayName")),
+        "severity": text_or_none(i.get("severity")),
+        "status": text_or_none(i.get("status")),
+        "classification": text_or_none(i.get("classification")),
+        "determination": text_or_none(i.get("determination")),
+        "assignedTo": text_or_none(i.get("assignedTo")),
+        "created": text_or_none(i.get("createdDateTime")),
+        "updated": text_or_none(i.get("lastUpdateDateTime")),
+        "url": text_or_none(i.get("incidentWebUrl")),
         "tags": [t for t in tags if isinstance(t, str)][:NAMED] if isinstance(tags, list) else [],
     }
 
@@ -110,7 +110,7 @@ class SecurityAlerts(Collector):
     permissions = (ALERTS, INCIDENTS)
 
     def collect(self, ctx: RunContext) -> None:
-        since = (datetime.now(UTC) - timedelta(days=DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        since = (datetime.now(UTC) - timedelta(days=DAYS)).strftime(ISO)
         waiting = awaiting(ctx, ALERTS, INCIDENTS)
         if waiting:
             ctx.log(f"Waiting for the client to approve {', '.join(waiting)}; those Defender lists are skipped")
@@ -121,7 +121,7 @@ class SecurityAlerts(Collector):
         if parts["alerts"] == "read":
             found = self._read(ctx, parts, "alerts", ALERTS, "/security/alerts_v2", status)
             if found is not None:
-                rows = [(a["id"], alert(a)) for a in found if isinstance(a, dict) and _text(a.get("id"))]
+                rows = [(a["id"], alert(a)) for a in found if isinstance(a, dict) and text_or_none(a.get("id"))]
                 kept = [(k, r) for k, r in rows if r["status"] != "resolved" or (r["updated"] or "") >= since]
                 ctx.objects("security_alert", kept)
                 live = [r for _, r in kept if r["status"] != "resolved"]

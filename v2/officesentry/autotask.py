@@ -34,10 +34,10 @@ from urllib.parse import urlsplit
 import requests
 
 from . import alerts, client_settings
-from .checks import SEVERITIES, SEVERITY_RANK
 from .crypto import Vault
-from .db import audit, transaction, utcnow
+from .db import audit, iso, transaction, utcnow
 from .schedule import periodic
+from .severity import PROBLEMS, SEVERITIES, SEVERITY_RANK
 from .text import duration
 
 log = logging.getLogger(__name__)
@@ -63,7 +63,7 @@ EVENTS = {
     "collection.failed": "A collection fails after working last time",
     "system": "Problems with Office Sentry itself (in your own company)",
 }
-PRIORITY_SEVERITIES = ("critical", "high", "medium", "low")
+PRIORITY_SEVERITIES = PROBLEMS
 # The ticket fields whose choices are read from Autotask, and the setting each one fills.
 TICKET_FIELDS = {"queueID": "queue", "status": "status", "ticketType": "ticket_type", "source": "source"}
 NOTE_FIELDS = ("noteType", "publish")
@@ -471,10 +471,6 @@ def _rank(severity: str | None) -> int:
     return SEVERITY_RANK.get(severity or "", len(SEVERITIES))
 
 
-def _iso(when: datetime) -> str:
-    return when.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
 def _clean(value, limit: int) -> str:
     text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]", " ", str(value or "")).strip()
     return text if len(text) <= limit else text[: limit - 1] + "…"
@@ -521,7 +517,7 @@ def build_ticket(s: dict, message: alerts.Message, company: int, now: datetime) 
         if s.get(f"autotask.{key}"):
             ticket[field] = int(s[f"autotask.{key}"])
     if s.get("autotask.due_hours"):
-        ticket["dueDateTime"] = _iso(now + timedelta(hours=int(s["autotask.due_hours"])))
+        ticket["dueDateTime"] = iso(now + timedelta(hours=int(s["autotask.due_hours"])))
     return ticket
 
 
@@ -552,7 +548,7 @@ def _attempt(conn, client: Client, row, now: datetime) -> str:
         ticket_id = client.create_ticket(json.loads(row["payload"]))
     except AutotaskError as exc:
         again = exc.retry and attempts <= len(RETRY_AFTER)
-        retry_at = _iso(now + RETRY_AFTER[attempts - 1]) if again else None
+        retry_at = iso(now + RETRY_AFTER[attempts - 1]) if again else None
         conn.execute(
             "UPDATE autotask_tickets SET attempts = ?, error = ?, retry_at = ? WHERE id = ?",
             (attempts, str(exc)[:500], retry_at, row["id"]),
@@ -569,7 +565,7 @@ def _attempt(conn, client: Client, row, now: datetime) -> str:
     conn.execute(
         "UPDATE autotask_tickets SET attempts = ?, ticket_id = ?, ticket_number = ?, error = NULL, retry_at = NULL,"
         " sent_at = ? WHERE id = ?",
-        (attempts, ticket_id, number, _iso(now), row["id"]),
+        (attempts, ticket_id, number, iso(now), row["id"]),
     )
     return number or f"ticket {ticket_id}"
 
@@ -587,8 +583,8 @@ def _record(conn, message: alerts.Message, ticket: dict, now: datetime) -> int:
             ticket["title"],
             ticket["companyID"],
             json.dumps(ticket, separators=(",", ":")),
-            _iso(now),
-            _iso(now + RETRY_AFTER[0]),
+            iso(now),
+            iso(now + RETRY_AFTER[0]),
         ),
     ).lastrowid
 
@@ -619,7 +615,7 @@ def resolve(conn, vault: Vault, s: dict, message: alerts.Message, now: datetime 
     if row is None:
         return False
     now = now or datetime.now(UTC)
-    conn.execute("UPDATE autotask_tickets SET resolved_at = ?, retry_at = NULL WHERE id = ?", (_iso(now), row["id"]))
+    conn.execute("UPDATE autotask_tickets SET resolved_at = ?, retry_at = NULL WHERE id = ?", (iso(now), row["id"]))
     if not row["ticket_id"]:
         return True  # never created: stop trying
     found = choices(s)
@@ -686,7 +682,7 @@ def retry_due(conn, vault: Vault, now: datetime | None = None) -> int:
     now = now or datetime.now(UTC)
     rows = conn.execute(
         "SELECT * FROM autotask_tickets WHERE retry_at IS NOT NULL AND retry_at <= ? ORDER BY id LIMIT 20",
-        (_iso(now),),
+        (iso(now),),
     ).fetchall()
     if not rows:
         return 0
@@ -723,7 +719,7 @@ def retry_one(conn, vault: Vault, ticket_row_id: int, now: datetime | None = Non
 
 
 def prune(conn, now: datetime | None = None) -> int:
-    cutoff = _iso((now or datetime.now(UTC)) - timedelta(days=KEEP_DAYS))
+    cutoff = iso((now or datetime.now(UTC)) - timedelta(days=KEEP_DAYS))
     return conn.execute("DELETE FROM autotask_tickets WHERE created_at < ?", (cutoff,)).rowcount
 
 

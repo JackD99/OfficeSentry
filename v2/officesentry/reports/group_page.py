@@ -29,6 +29,7 @@ from ..licences import sku_name
 from ..snapshot import TenantSnapshot
 from ..text import fold, plural
 from ..usage_sites import usage_sites
+from ..values import as_text
 from .data_reports import PAGE_INDEXES, VISIBILITY, Highlight, Link, PageIndex, PageLink, Section
 from .distribution_lists import MEMBER_TYPES, _activity, _Owners, _recent
 from .distribution_lists import RECENT_DAYS as MAIL_DAYS
@@ -73,19 +74,15 @@ def group_path(tenant_id: int, gid: str) -> str:
     return object_path(tenant_id, URL, gid)
 
 
-def _text(value) -> str:
-    return value if isinstance(value, str) else ""
-
-
 def _lower(value) -> str:
-    return _text(value).lower()
+    return as_text(value).lower()
 
 
 def group_type(g: dict) -> str:
     """Team, Microsoft 365 group, Security group, Mail-enabled security group or Distribution list."""
     if g.get("kind") == "microsoft365":
         return "Team" if g.get("isTeam") else "Microsoft 365 group"
-    return KINDS.get(_text(g.get("kind")), "Group")
+    return KINDS.get(as_text(g.get("kind")), "Group")
 
 
 def groups(snap: TenantSnapshot) -> list[dict] | None:
@@ -158,7 +155,7 @@ class _People:
             if isinstance(u.get("_id"), str):
                 self.by_id[u["_id"]] = u
             for key in ("userPrincipalName", "mail"):
-                if _text(u.get(key)):
+                if as_text(u.get(key)):
                     self.by_key.setdefault(u[key].lower(), u)
 
     def find(self, uid=None, address=None) -> dict | None:
@@ -176,7 +173,7 @@ class _People:
 
     @staticmethod
     def label(u: dict | None, fallback: str) -> str:
-        return _text((u or {}).get("userPrincipalName")) or fallback
+        return as_text((u or {}).get("userPrincipalName")) or fallback
 
 
 class Group(Subject):
@@ -185,8 +182,8 @@ class Group(Subject):
     def __init__(self, snap: TenantSnapshot, g: dict, now: datetime):
         super().__init__(snap, g, now)
         self.g = g
-        self.name = _text(g.get("displayName")) or self.id
-        self.mail = _text(g.get("mail"))
+        self.name = as_text(g.get("displayName")) or self.id
+        self.mail = as_text(g.get("mail"))
         self.type = group_type(g)
         self.m365 = g.get("kind") == "microsoft365"
         self.people = _People(snap)
@@ -220,7 +217,7 @@ class Group(Subject):
 
     @property
     def created(self) -> str:
-        return _text(self.g.get("createdDateTime")) or _text((self.dl or {}).get("WhenCreatedUTC"))
+        return as_text(self.g.get("createdDateTime")) or as_text((self.dl or {}).get("WhenCreatedUTC"))
 
     @property
     def membership(self) -> str:
@@ -262,7 +259,7 @@ def owners_part(m: Group) -> Part:
                 else:
                     status = m.people.account(u)
                 table.add(
-                    [_text(o.get("name")) or "?", _text(o.get("upn")) or "", status],
+                    [as_text(o.get("name")) or "?", as_text(o.get("upn")) or "", status],
                     None if o.get("enabled") else "medium",
                 )
             more = (g.get("ownerCount") or 0) - len(owners)
@@ -301,7 +298,7 @@ def owners_part(m: Group) -> Part:
             ok = u is None or u.get("accountEnabled") is not False
             active += ok
             table.add(
-                [name if label == name else _text(u.get("displayName")) or name, label, status],
+                [name if label == name else as_text(u.get("displayName")) or name, label, status],
                 None if ok else "medium",
             )
         result.tables.append(table)
@@ -355,7 +352,7 @@ def members_part(m: Group) -> Part:
             table.add(
                 [
                     m.people.label(u, uid),
-                    _text(u.get("displayName")),
+                    as_text(u.get("displayName")),
                     "Guest" if guest else "Member",
                     m.people.account(u),
                 ],
@@ -365,7 +362,7 @@ def members_part(m: Group) -> Part:
             if _lower(address) not in listed:
                 u = m.people.find(address=address)
                 table.add(
-                    [address, _text((u or {}).get("displayName")), "Guest", m.people.account(u) if u else "Guest"]
+                    [address, as_text((u or {}).get("displayName")), "Guest", m.people.account(u) if u else "Guest"]
                 )
                 if u is None and g.get("memberIdsComplete") is not False:
                     unmatched -= 1  # its object ID was among the unmatched ones
@@ -394,12 +391,12 @@ def members_part(m: Group) -> Part:
         for mem in m.dl.get("members") or []:
             if not isinstance(mem, dict):
                 continue
-            kind = _text(mem.get("type"))
+            kind = as_text(mem.get("type"))
             u = m.people.find(uid=mem.get("id"), address=mem.get("address"))
             table.add(
                 [
-                    _text(mem.get("name")) or _text(mem.get("address")) or "?",
-                    _text(mem.get("address")),
+                    as_text(mem.get("name")) or as_text(mem.get("address")) or "?",
+                    as_text(mem.get("address")),
                     MEMBER_TYPES.get(kind, kind or "Unknown"),
                 ],
                 "low" if u is not None and u.get("accountEnabled") is False else None,
@@ -434,7 +431,7 @@ def members_part(m: Group) -> Part:
         for uid in ca["members"][:MEMBER_ROWS]:
             u = m.people.find(uid=uid)
             if u is not None:
-                table.add([m.people.label(u, uid), _text(u.get("displayName")), m.people.account(u)])
+                table.add([m.people.label(u, uid), as_text(u.get("displayName")), m.people.account(u)])
         if table.rows:
             tables.append(table)
             result.summary = plural(len(ca["members"]), "person", "people") + (
@@ -452,7 +449,7 @@ def members_part(m: Group) -> Part:
             child = names.get(gid)
             table.add(
                 [
-                    PageLink(_text((child or {}).get("displayName")) or gid, group_path(m.tenant_id, gid)),
+                    PageLink(as_text((child or {}).get("displayName")) or gid, group_path(m.tenant_id, gid)),
                     group_type(child) if child else "Group",
                     (child or {}).get("memberCount") if (child or {}).get("examined") else "",
                 ]
@@ -486,11 +483,11 @@ def access_part(m: Group) -> Part | None:
         excluded = m.id in (users.get("excludeGroups") or [])
         if included or excluded:
             state = {"enabled": "On", "disabled": "Off", "enabledForReportingButNotEnforced": "Report-only"}.get(
-                _text(p.get("state")), _text(p.get("state")) or "Unknown"
+                as_text(p.get("state")), as_text(p.get("state")) or "Unknown"
             )
             used.append(
                 (
-                    [_text(p.get("displayName")) or p.get("_id"), "Excluded" if excluded else "Included", state],
+                    [as_text(p.get("displayName")) or p.get("_id"), "Excluded" if excluded else "Included", state],
                     "medium" if excluded and state == "On" else None,
                 )
             )
@@ -518,14 +515,14 @@ def access_part(m: Group) -> Part | None:
         for r in roles:
             table.add(
                 [
-                    _text(r.get("roleName")) or "Unknown role",
+                    as_text(r.get("roleName")) or "Unknown role",
                     "Eligible" if r.get("assignment") == "eligible" else "Active",
                     bool(r.get("privileged")),
                 ],
                 "high" if r.get("privileged") else "medium",
             )
         tables.append(table)
-        privileged = [_text(r.get("roleName")) for r in roles if r.get("privileged")]
+        privileged = [as_text(r.get("roleName")) for r in roles if r.get("privileged")]
         if privileged:
             m.flag(
                 "high",
@@ -571,7 +568,7 @@ def mail_part(m: Group) -> Part | None:
     if not m.mail and m.dl is None:
         return None
     result = Part("mail", "Email")
-    result.facts.append(("Address", m.mail or _text(m.dl.get("PrimarySmtpAddress"))))
+    result.facts.append(("Address", m.mail or as_text(m.dl.get("PrimarySmtpAddress"))))
     dl = m.dl
     if dl is None:
         result.summary = "Mail-enabled"
@@ -587,7 +584,8 @@ def mail_part(m: Group) -> Part | None:
         (
             "Joining",
             joins.get(
-                _text(dl.get("MemberJoinRestriction")), _text(dl.get("MemberJoinRestriction")) or "Owners add members"
+                as_text(dl.get("MemberJoinRestriction")),
+                as_text(dl.get("MemberJoinRestriction")) or "Owners add members",
             ),
         )
     )
@@ -595,8 +593,8 @@ def mail_part(m: Group) -> Part | None:
         (
             "Leaving",
             joins.get(
-                _text(dl.get("MemberDepartRestriction")),
-                _text(dl.get("MemberDepartRestriction")) or "Owners remove members",
+                as_text(dl.get("MemberDepartRestriction")),
+                as_text(dl.get("MemberDepartRestriction")) or "Owners remove members",
             )
             .replace("join", "leave")
             .replace("add", "remove"),
@@ -668,7 +666,7 @@ def files_part(m: Group) -> Part | None:
             "No team site was matched to this group in the SharePoint usage report.",
         )
         return result
-    url = _text(site.get("url"))
+    url = as_text(site.get("url"))
     storage = next(
         (
             r
@@ -712,10 +710,10 @@ def structure_part(m: Group) -> Part:
     result = Part("structure", "How it's set up")
     g, n = m.g, m.nesting or {}
     result.facts.append(("Membership", m.membership))
-    rule = _text(n.get("rule"))
+    rule = as_text(n.get("rule"))
     if rule:
         result.facts.append(("Rule", rule))
-        state = _text(n.get("ruleState"))
+        state = as_text(n.get("ruleState"))
         processing = PROCESSING.get(state, state) if state else ""
         if processing:
             result.facts.append(("Rule processing", processing))
@@ -728,7 +726,7 @@ def structure_part(m: Group) -> Part:
             )
     if m.created:
         result.facts.append(("Created", _day(m.created)))
-    expires = _text(g.get("expirationDateTime"))
+    expires = as_text(g.get("expirationDateTime"))
     if expires:
         when = parse_ts(expires)
         result.facts.append(("Expires", _day(expires) + " unless renewed"))
@@ -743,7 +741,7 @@ def structure_part(m: Group) -> Part:
         result.facts.append(("Can be assigned admin roles", "Yes"))
     if m.m365:
         result.facts.append(
-            ("Visibility", VISIBILITY.get(g.get("visibility"), _text(g.get("visibility")) or "Unknown"))
+            ("Visibility", VISIBILITY.get(g.get("visibility"), as_text(g.get("visibility")) or "Unknown"))
         )
         result.facts.append(("Team", "Yes" if g.get("isTeam") else "No"))
     parents = [x for x in m.snap.objects("group_nesting", "group") or [] if m.id in (x.get("groupIds") or [])]
@@ -751,7 +749,7 @@ def structure_part(m: Group) -> Part:
         table = Section("Inside of", ["Group", "Kind"], intro="Members of this group also get what these give.")
         for p in sorted(parents, key=lambda x: _lower(x.get("displayName"))):
             table.add(
-                [PageLink(_text(p.get("displayName")) or p["_id"], group_path(m.tenant_id, p["_id"])), group_type(p)]
+                [PageLink(as_text(p.get("displayName")) or p["_id"], group_path(m.tenant_id, p["_id"])), group_type(p)]
             )
         result.tables.append(table)
     count = m.member_count
@@ -770,9 +768,9 @@ def admin_changes_part(m: Group) -> Part | None:
     result = Part("admin", "Admin changes")
     cutoff = (m.now - timedelta(days=ADMIN_CHANGE_DAYS)).strftime("%Y-%m-%d")
     mine = [
-        e for e in events if any(m.named(t) for t in e.get("targets") or []) and _text(e.get("time"))[:10] >= cutoff
+        e for e in events if any(m.named(t) for t in e.get("targets") or []) and as_text(e.get("time"))[:10] >= cutoff
     ]
-    mine.sort(key=lambda e: _text(e.get("time")), reverse=True)
+    mine.sort(key=lambda e: as_text(e.get("time")), reverse=True)
     if not mine:
         result.summary = "None"
         result.empty = (
@@ -784,10 +782,10 @@ def admin_changes_part(m: Group) -> Part | None:
     for e in mine[:ADMIN_CHANGE_LIMIT]:
         table.add(
             [
-                _text(e.get("time"))[:16].replace("T", " "),
-                _text(e.get("activity")),
-                _text(e.get("actor")),
-                _text(e.get("detail")),
+                as_text(e.get("time"))[:16].replace("T", " "),
+                as_text(e.get("activity")),
+                as_text(e.get("actor")),
+                as_text(e.get("detail")),
             ]
         )
     result.tables.append(table)
@@ -843,7 +841,7 @@ def _history(m: Group) -> tuple[list[Event], str | None]:
             events.append(Event(day, "Licences", "Licences given to members changed"))
     nests = store.object_copies(conn, tid, "group_nesting", "group", m.id)
     since = min(x for x in (since, nests[0][0] if nests else None) if x) if (since or nests) else None
-    names = {x["_id"]: _text(x.get("displayName")) or x["_id"] for x in groups(m.snap) or []}
+    names = {x["_id"]: as_text(x.get("displayName")) or x["_id"] for x in groups(m.snap) or []}
     for (_, old), (when, new) in zip(nests, nests[1:], strict=False):
         day = when[:10]
         if old.get("examined") and new.get("examined"):
@@ -894,15 +892,15 @@ def _about(m: Group) -> list[tuple[str, object]]:
     if m.mail:
         facts.append(("Email", m.mail))
     if m.m365:
-        facts.append(("Visibility", VISIBILITY.get(m.g.get("visibility"), _text(m.g.get("visibility")) or "Unknown")))
+        facts.append(("Visibility", VISIBILITY.get(m.g.get("visibility"), as_text(m.g.get("visibility")) or "Unknown")))
     facts.append(("Membership", m.membership))
     count = m.member_count
     facts.append(("Members", f"{count:,}" if isinstance(count, int) else "Not read"))
     if m.created:
         facts.append(("Created", _day(m.created)))
-    if _text(m.g.get("expirationDateTime")):
-        facts.append(("Expires", _day(_text(m.g["expirationDateTime"]))))
-    if _text(m.g.get("description")):
+    if as_text(m.g.get("expirationDateTime")):
+        facts.append(("Expires", _day(as_text(m.g["expirationDateTime"]))))
+    if as_text(m.g.get("description")):
         facts.append(("Description", m.g["description"]))
     return facts
 
@@ -1036,7 +1034,7 @@ def directory(
         for d in snap.objects("distribution_lists", "distribution_list") or []
         if isinstance(d.get("_id"), str)
     }
-    names = {_lower(g.get("displayName")): g["_id"] for g in rows if _text(g.get("displayName"))}
+    names = {_lower(g.get("displayName")): g["_id"] for g in rows if as_text(g.get("displayName"))}
     counts: dict[str, int] = {}
     for r in open_findings(conn, tenant["id"], without):
         key = r["object_id"] if r["object_id"] in names.values() else names.get(_lower(r["subject"]))
@@ -1076,15 +1074,15 @@ def directory(
         out.append(
             GroupRow(
                 g["_id"],
-                _text(g.get("displayName")) or g["_id"],
+                as_text(g.get("displayName")) or g["_id"],
                 group_type(g),
-                _text(g.get("mail")) or _text((dl or {}).get("PrimarySmtpAddress")),
+                as_text(g.get("mail")) or as_text((dl or {}).get("PrimarySmtpAddress")),
                 owners,
                 ok,
                 members,
                 guests or 0,
                 "Dynamic" if is_dynamic else ("Synced" if synced else "Assigned"),
-                (_text(g.get("createdDateTime")) or _text((dl or {}).get("WhenCreatedUTC")))[:10],
+                (as_text(g.get("createdDateTime")) or as_text((dl or {}).get("WhenCreatedUTC")))[:10],
                 counts.get(g["_id"], 0),
             )
         )

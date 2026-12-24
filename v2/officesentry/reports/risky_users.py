@@ -12,6 +12,7 @@ from .. import clouds
 from .. import identity_protection as ip
 from ..snapshot import TenantSnapshot
 from ..text import plural
+from ..times import to_the_minute
 from .data_reports import DataReport, Rows, Section, Tile
 from .registry import report
 
@@ -29,10 +30,6 @@ NO_PERMISSION = (
 
 AT_RISK = "At risk now"
 RESOLVED = "Recently resolved"
-
-
-def _utc(value) -> str:
-    return value[:16].replace("T", " ") if isinstance(value, str) and len(value) >= 16 else ""
 
 
 @report(
@@ -83,7 +80,7 @@ def risky_users_report(snap: TenantSnapshot, now: datetime, report: DataReport) 
                 ip.state(r),
                 ip.detail(r),
                 r.get("deleted") is True,
-                _utc(r.get("updated")),
+                to_the_minute(r.get("updated")),
             ],
             "low" if r.get("deleted") is True else ip.severity(r),
         )
@@ -100,7 +97,14 @@ def risky_users_report(snap: TenantSnapshot, now: datetime, report: DataReport) 
     )
     for r in sorted((r for r in rows if not ip.open_risk(r)), key=newest, reverse=True):
         resolved.add(
-            [r.get("user"), r.get("displayName"), ip.level(r), ip.state(r), ip.detail(r), _utc(r.get("updated"))]
+            [
+                r.get("user"),
+                r.get("displayName"),
+                ip.level(r),
+                ip.state(r),
+                ip.detail(r),
+                to_the_minute(r.get("updated")),
+            ]
         )
     report.sections = [at_risk, resolved]
 

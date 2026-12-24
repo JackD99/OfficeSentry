@@ -7,23 +7,16 @@ from collections.abc import Callable
 from functools import wraps
 from urllib.parse import urlparse
 
-from flask import current_app, flash, g, redirect, render_template, request, url_for
+from flask import flash, g, redirect, render_template, request, url_for
 from werkzeug.security import check_password_hash
 
 from .. import sso, totp
 from ..db import audit, utcnow
 from . import sessions
 from .access import safe_next
+from .current import app_config, app_vault
 
 MAX_FAILURES = 5  # wrong answers before this browser is signed out; at sign-in, wrong codes before auth.LOCKOUT
-
-
-def _cfg():
-    return current_app.extensions["officesentry.config"]
-
-
-def _vault():
-    return current_app.extensions["officesentry.vault"]
 
 
 def _use_totp(user, secret: str, value: str) -> bool:
@@ -47,14 +40,14 @@ def use_code(user, value: str) -> str | None:
     """Check and use up a second-step code: "app" for one from the authenticator, "recovery" for a recovery code,
     None when it's wrong."""
     if not totp.looks_like_recovery_code(value):
-        return "app" if _use_totp(user, _vault().decrypt(user["totp_secret_enc"]), value) else None
+        return "app" if _use_totp(user, app_vault().decrypt(user["totp_secret_enc"]), value) else None
     # Claimed in one statement, so two requests can't both use the same code.
     claimed = g.db.execute(
         "UPDATE user_recovery_codes SET used_at = ? WHERE user_id = ? AND code_hash IN (?, ?) AND used_at IS NULL",
         (
             utcnow(),
             user["id"],
-            *totp.recovery_code_hashes(value, totp.recovery_key(g.db, _vault())),
+            *totp.recovery_code_hashes(value, totp.recovery_key(g.db, app_vault())),
         ),
     ).rowcount
     if not claimed:
@@ -78,7 +71,9 @@ def confirm_first(what: str, when: Callable[[], bool] | None = None, again: dict
     def decorator(view):
         @wraps(view)
         def wrapper(*args, **kwargs):
-            asks = request.method == "POST" and (when is None or when()) and not _cfg().extra.get("disable_confirm")
+            asks = (
+                request.method == "POST" and (when is None or when()) and not app_config().extra.get("disable_confirm")
+            )
             if asks and not confirmed():
                 if g.user is None:  # signed out after too many wrong answers
                     return redirect(url_for("auth.login"))
@@ -97,7 +92,9 @@ CONFIRM_FIELDS = ("confirm_password", "confirm_code")
 def confirmed_lately() -> bool:
     """Whether ``confirm_first`` won't ask now. A form can ask along with its own fields (``confirm_here`` in
     ``_macros.html``) where the page in between would be a nuisance."""
-    return bool(_cfg().extra.get("disable_confirm")) or sessions.recently_confirmed(g.session_row, sso.CONFIRM_MINUTES)
+    return bool(app_config().extra.get("disable_confirm")) or sessions.recently_confirmed(
+        g.session_row, sso.CONFIRM_MINUTES
+    )
 
 
 def confirmed(minutes: int = sso.CONFIRM_MINUTES) -> bool:

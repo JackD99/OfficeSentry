@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 
 from .snapshot import TenantSnapshot
+from .values import as_count
 
 WINDOW_DAYS = 7
 REPEATED_FAILURES = 5  # failed sign-ins in the window that make an account worth a look
@@ -152,26 +153,22 @@ def status(snap: TenantSnapshot) -> dict | None:
     return rows[0] if rows else None
 
 
-def _num(value) -> int:
-    return value if isinstance(value, int) and not isinstance(value, bool) else 0
-
-
 def unusual_countries(snap: TenantSnapshot) -> set[str]:
     """Countries the tenant rarely signs in from: under ``RARE_SHARE`` of successful sign-ins, and
     neither the organisation's own country nor the one most sign-ins come from."""
     rows = [r for r in snap.objects("sign_ins", "sign_in_country") or [] if isinstance(r.get("country"), str)]
-    total = sum(_num(r.get("succeeded")) for r in rows)
+    total = sum(as_count(r.get("succeeded")) for r in rows)
     if not total:
         return set()
     home = {o.get("countryLetterCode") for o in snap.objects("tenant_profile", "organization") or []}
-    top = max(rows, key=lambda r: _num(r.get("succeeded")))["country"]
+    top = max(rows, key=lambda r: as_count(r.get("succeeded")))["country"]
     return {
         r["country"]
         for r in rows
-        if _num(r.get("succeeded"))
+        if as_count(r.get("succeeded"))
         and r["country"] not in home
         and r["country"] != top
-        and _num(r.get("succeeded")) / total < RARE_SHARE
+        and as_count(r.get("succeeded")) / total < RARE_SHARE
     }
 
 

@@ -14,6 +14,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from .times import ISO
+
 
 @dataclass
 class Step:
@@ -110,7 +112,7 @@ def _still_collecting(conn) -> tuple[int, int] | None:
         " FROM runs WHERE tenant_id = ?",
         (tenants[0]["tenant_id"],),
     ).fetchone()
-    a_day_ago = (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    a_day_ago = (datetime.now(UTC) - timedelta(days=1)).strftime(ISO)
     if row["tried"] == row["every"] or row["began"] < a_day_ago:
         return None
     return row["tried"], row["every"]

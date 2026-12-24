@@ -8,7 +8,7 @@ from ..data_reports import Section
 from .base import Part, Person, part
 
 
-@part(80)
+@part(80, "apps", "Apps this person allowed")
 def apps_part(p: Person) -> Part:
     result = Part("apps", "Apps this person allowed")
     grants = p.snap.objects("app_consents", "delegated_grant")

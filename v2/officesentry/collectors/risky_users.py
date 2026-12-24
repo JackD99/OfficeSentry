@@ -13,6 +13,8 @@ from datetime import UTC, datetime, timedelta
 from ..graph import LicenseRequired, PermissionMissing
 from ..identity_protection import OPEN_RISK, RESOLVED_DAYS, RESOLVED_STATES
 from ..text import plural
+from ..times import ISO
+from ..values import text_or_none
 from .base import Collector, RunContext, register
 
 PAGE_SIZE = 500
@@ -22,19 +24,17 @@ FIELDS = (
 )
 
 
-def _text(value) -> str | None:
-    return value if isinstance(value, str) and value else None
-
-
 def normalise(u: dict) -> dict:
     return {
-        "user": _text(u.get("userPrincipalName")) or _text(u.get("userDisplayName")) or _text(u.get("id")),
-        "userId": _text(u.get("id")),
-        "displayName": _text(u.get("userDisplayName")),
-        "level": _text(u.get("riskLevel")),
-        "state": _text(u.get("riskState")),
-        "detail": _text(u.get("riskDetail")),
-        "updated": _text(u.get("riskLastUpdatedDateTime")),
+        "user": text_or_none(u.get("userPrincipalName"))
+        or text_or_none(u.get("userDisplayName"))
+        or text_or_none(u.get("id")),
+        "userId": text_or_none(u.get("id")),
+        "displayName": text_or_none(u.get("userDisplayName")),
+        "level": text_or_none(u.get("riskLevel")),
+        "state": text_or_none(u.get("riskState")),
+        "detail": text_or_none(u.get("riskDetail")),
+        "updated": text_or_none(u.get("riskLastUpdatedDateTime")),
         "deleted": u.get("isDeleted") is True,
         "processing": u.get("isProcessing") is True,
     }
@@ -52,7 +52,7 @@ class RiskyUsers(Collector):
     needs = ("entra_p2",)
 
     def collect(self, ctx: RunContext) -> None:
-        since = (datetime.now(UTC) - timedelta(days=RESOLVED_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        since = (datetime.now(UTC) - timedelta(days=RESOLVED_DAYS)).strftime(ISO)
         if ctx.capabilities.get("entra_p2") is False:
             ctx.log("Tenant has no Entra ID P2; Identity Protection's risky users aren't available")
             ctx.objects("risky_user_status", [("status", {"available": False, "reason": "licence"})])
@@ -76,7 +76,7 @@ class RiskyUsers(Collector):
         items = ctx.paged(result)
         kept = []
         for u in items:
-            if not isinstance(u, dict) or not _text(u.get("id")):
+            if not isinstance(u, dict) or not text_or_none(u.get("id")):
                 continue
             row = normalise(u)
             if row["state"] in OPEN_RISK or (row["state"] in RESOLVED_STATES and (row["updated"] or "") >= since):

@@ -7,6 +7,7 @@ time. Keyed by the account's object ID, like Users, so the All users report join
 
 from __future__ import annotations
 
+from ..values import trimmed_or_none
 from .base import Collector, RunContext, register
 
 FIELDS = "id,department,jobTitle,companyName,officeLocation,city,country,employeeId,employeeType"
@@ -23,25 +24,21 @@ TEXT_FIELDS = (
 )
 
 
-def _text(value) -> str | None:
-    return value.strip() or None if isinstance(value, str) else None
-
-
 def _manager(value) -> dict | None:
     if not isinstance(value, dict) or not value.get("id"):
         return None
     kind = (value.get("@odata.type") or "").rsplit(".", 1)[-1] or "user"
     return {
         "id": value["id"],
-        "name": _text(value.get("displayName")),
-        "upn": _text(value.get("userPrincipalName")) or _text(value.get("mail")),
+        "name": trimmed_or_none(value.get("displayName")),
+        "upn": trimmed_or_none(value.get("userPrincipalName")) or trimmed_or_none(value.get("mail")),
         "type": kind,
         "enabled": value.get("accountEnabled") if isinstance(value.get("accountEnabled"), bool) else None,
     }
 
 
 def summarise(user: dict) -> dict:
-    out = {key: _text(user.get(key)) for key in TEXT_FIELDS}
+    out = {key: trimmed_or_none(user.get(key)) for key in TEXT_FIELDS}
     out["manager"] = _manager(user.get("manager"))
     return out
 

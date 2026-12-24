@@ -25,7 +25,7 @@ from . import public_demo
 from .access import can, needs, tenant_or_404, visible_tenants
 from .branding import current_brand
 from .confirm import confirm_first
-from .tenants import _cfg
+from .current import app_config
 
 bp = Blueprint("defender_app", __name__)
 
@@ -37,7 +37,7 @@ def _serializer() -> URLSafeSerializer:
 
 
 def _redirect_uri() -> str:
-    return _cfg().base_url + url_for("tenants.consent_callback")
+    return app_config().base_url + url_for("tenants.consent_callback")
 
 
 def client_link(t, connection) -> str | None:

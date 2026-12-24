@@ -14,6 +14,7 @@ from ..devices import parse_day
 from ..graph import GraphError, PermissionMissing
 from ..permission_batch import BATCH_OF
 from ..usage import concealed
+from ..values import to_int
 from .base import Collector, RunContext, register
 from .connection import awaiting, granted
 from .groups import GROUP_FIELDS
@@ -34,13 +35,6 @@ MEMBER_PAGES = 20
 LISTED = ("private", "shared")
 # Microsoft's distribution methods for an app, in words.
 DISTRIBUTION = {"store": "Teams store", "organization": "Your organisation", "sideloaded": "Custom upload"}
-
-
-def _int(value) -> int:
-    try:
-        return int(value or 0)
-    except (TypeError, ValueError):
-        return 0
 
 
 def _day(value) -> str | None:
@@ -81,18 +75,18 @@ def activity_rows(items: list[dict]) -> dict[str, dict]:
         if not tid or r.get("isDeleted"):
             continue
         details = next(
-            (d for d in r.get("details") or [] if _int(d.get("reportPeriod")) == ACTIVITY_DAYS),
+            (d for d in r.get("details") or [] if to_int(d.get("reportPeriod")) == ACTIVITY_DAYS),
             (r.get("details") or [r])[0],
         )
         rows[tid.lower()] = {
             "lastActivity": _day(r.get("lastActivityDate")),
             "reportDate": _day(r.get("reportRefreshDate")),
-            "activeUsers": _int(details.get("activeUsers")),
-            "activeChannels": _int(details.get("activeChannels")),
-            "messages": _int(details.get("channelMessages"))
-            + _int(details.get("postMessages"))
-            + _int(details.get("replyMessages")),
-            "meetings": _int(details.get("meetingsOrganized")),
+            "activeUsers": to_int(details.get("activeUsers")),
+            "activeChannels": to_int(details.get("activeChannels")),
+            "messages": to_int(details.get("channelMessages"))
+            + to_int(details.get("postMessages"))
+            + to_int(details.get("replyMessages")),
+            "meetings": to_int(details.get("meetingsOrganized")),
             "concealed": concealed(r.get("teamName")),
         }
     return rows

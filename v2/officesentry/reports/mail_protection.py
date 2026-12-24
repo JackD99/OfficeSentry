@@ -14,6 +14,7 @@ from datetime import datetime
 from .. import mailprotection as mp
 from ..mailflow import tenant_domains
 from ..snapshot import TenantSnapshot
+from ..values import as_text
 from .data_reports import DataReport, Rows, Section, Tile
 from .mail_reports import _no_exchange
 from .registry import report
@@ -34,12 +35,8 @@ FLAG_ORDER = {"high": 0, "medium": 1, "low": 2, None: 3}
 TLS_WORDS = mp.TLS
 
 
-def _text(value) -> str:
-    return value if isinstance(value, str) else ""
-
-
 def _day(value) -> str:
-    return _text(value)[:10]
+    return as_text(value)[:10]
 
 
 def _worst(problems: list[tuple[str, str]]) -> str | None:
@@ -127,7 +124,7 @@ def mail_protection(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
         else _unread(parts.get("connectors"), "Connectors"),
     )
     found_connectors = mp.objects(snap, "connector")
-    for c in sorted(found_connectors, key=lambda c: (c.get("direction") != "in", _text(c.get("Name")).lower())):
+    for c in sorted(found_connectors, key=lambda c: (c.get("direction") != "in", as_text(c.get("Name")).lower())):
         inbound = c.get("direction") == "in"
         problems = mp.connector_problems(c)
         for severity, text in problems:
@@ -141,7 +138,7 @@ def mail_protection(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
             )
         else:
             servers = mp.text_list(c.get("SmartHosts")) or (["MX records"] if c.get("UseMXRecord") else [])
-            tls = TLS_WORDS.get(_text(c.get("TlsSettings")), "Not required")
+            tls = TLS_WORDS.get(as_text(c.get("TlsSettings")), "Not required")
         domains_field = "SenderDomains" if inbound else "RecipientDomains"
         named = [mp.domain_of(d) for d in mp.text_list(c.get(domains_field))]
         rule_scoped = not inbound and c.get("IsTransportRuleScoped")
@@ -149,7 +146,7 @@ def mail_protection(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
             [
                 c.get("Name"),
                 "Incoming" if inbound else "Outgoing",
-                _text(c.get("ConnectorType")),
+                as_text(c.get("ConnectorType")),
                 c.get("Enabled") is not False,
                 ["Any domain" if d == "*" else d for d in named] or ("Mail a rule sends here" if rule_scoped else ""),
                 servers,
@@ -186,11 +183,11 @@ def mail_protection(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
         key=lambda p: (
             kinds.index(p["kind"]) if p.get("kind") in kinds else 9,
             not mp.is_default(p),
-            _text(p.get("Name")),
+            as_text(p.get("Name")),
         ),
     ):
         problems = mp.policy_problems(p, domains, defender)
-        title = mp.KIND_TITLES.get(_text(p.get("kind")), _text(p.get("kind")))
+        title = mp.KIND_TITLES.get(as_text(p.get("kind")), as_text(p.get("kind")))
         for severity, text in problems:
             needs.append(([p.get("Name"), f"{title} policy", text], severity))
         if p.get("kind") == "anti_spam" and mp.in_effect(p):
@@ -207,7 +204,7 @@ def mail_protection(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
             _worst(problems),
         )
 
-    for row, flag in sorted(needs, key=lambda n: (FLAG_ORDER[n[1]], _text(n[0][1]), _text(n[0][0]).lower())):
+    for row, flag in sorted(needs, key=lambda n: (FLAG_ORDER[n[1]], as_text(n[0][1]), as_text(n[0][0]).lower())):
         attention.add(row, flag)
     out.sections = [attention, rules, connectors, policies]
 

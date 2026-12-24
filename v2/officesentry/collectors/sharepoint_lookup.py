@@ -20,13 +20,13 @@ from urllib.parse import urlsplit
 from .. import store
 from ..graph import GraphError, PermissionMissing
 from ..text import plural
+from ..times import ISO
 from .base import RunContext
 from .connection import granted
 
 COLLECTORS = ("shared_files", "sharepoint_storage", "site_access", "site_permissions")
 REUSE_HOURS = 6
 NO_DRIVE_DAYS = 7
-ISO = "%Y-%m-%dT%H:%M:%SZ"
 # What both collectors ask for each site and OneDrive: shared_files needs root, name, driveType and owner,
 # sharepoint_storage needs quota. Asking for the union costs nothing extra and lets every lookup be reused.
 SITE_FIELDS = "id,displayName,webUrl,isPersonalSite,root"

@@ -35,11 +35,12 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from .. import home, passwords, sso, throttle, totp
 from ..config import clear_setup_token, setup_token
-from ..db import audit, audit_counted, transaction, utcnow
+from ..db import audit, audit_counted, iso, transaction, utcnow
 from ..text import plural
 from . import appearance, gate, sessions
 from .access import login_required, safe_next
 from .confirm import MAX_FAILURES, confirm_first, confirm_password, use_code
+from .current import app_config, app_vault
 from .home import home_url, open_to
 
 bp = Blueprint("auth", __name__)
@@ -63,14 +64,6 @@ def password_problem(password: str, confirm: str | None = None, username: str | 
     return passwords.problem(password, username)
 
 
-def _cfg():
-    return current_app.extensions["officesentry.config"]
-
-
-def _vault():
-    return current_app.extensions["officesentry.vault"]
-
-
 def _has_users() -> bool:
     return g.db.execute("SELECT 1 FROM users LIMIT 1").fetchone() is not None
 
@@ -82,10 +75,6 @@ def _user(user_id: int):
 def _locked(user, now: datetime | None = None) -> bool:
     now = now or datetime.now(UTC)
     return bool(user["locked_until"] and datetime.fromisoformat(user["locked_until"].replace("Z", "+00:00")) > now)
-
-
-def _iso(dt: datetime) -> str:
-    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 class Attempt:
@@ -119,7 +108,7 @@ def _reserve_attempt(user) -> Attempt | None:
     lock lifts it again if it turns out to be right (``Attempt.succeeded``).
     """
     now = datetime.now(UTC)
-    until = _iso(now + LOCKOUT)
+    until = iso(now + LOCKOUT)
     # An expired lock starts the count again. SQLite evaluates every SET expression on the old row.
     row = g.db.execute(
         "UPDATE users SET"
@@ -128,7 +117,7 @@ def _reserve_attempt(user) -> Attempt | None:
         "   THEN ? ELSE NULL END"
         " WHERE id = ? AND (locked_until IS NULL OR locked_until <= ?)"
         " RETURNING failed_logins, locked_until",
-        (MAX_FAILURES, until, user["id"], _iso(now)),
+        (MAX_FAILURES, until, user["id"], iso(now)),
     ).fetchone()
     if row is None:
         return None
@@ -246,7 +235,7 @@ def new_password():
 
 
 def _needs_enrolment(user) -> bool:
-    return not user["totp_enabled_at"] and _cfg().mfa_required(user["role"], g.db)
+    return not user["totp_enabled_at"] and app_config().mfa_required(user["role"], g.db)
 
 
 @bp.route("/login", methods=["GET", "POST"])
@@ -303,7 +292,7 @@ def client_ip() -> str:
     OFFICESENTRY_TRUSTED_PROXIES says how many proxies to trust; a header sent
     straight to the portal is ignored.
     """
-    if "X-Forwarded-For" in request.headers and not _cfg().trusted_proxies and not _proxy_warning["given"]:
+    if "X-Forwarded-For" in request.headers and not app_config().trusted_proxies and not _proxy_warning["given"]:
         _proxy_warning["given"] = True
         current_app.logger.warning(
             "Requests carry X-Forwarded-For but OFFICESENTRY_TRUSTED_PROXIES is 0, so every visitor appears to come "
@@ -381,7 +370,7 @@ def two_step_setup():
     if user["totp_enabled_at"] or g.get("public_demo"):
         # The demo's shared visitor never sets up an authenticator: even the pending secret is a change.
         return redirect(url_for("auth.account"))
-    vault = _vault()
+    vault = app_vault()
 
     if request.method == "POST" and user["totp_pending_enc"] and signed_in and not confirm_password():
         # From the account page, adding an authenticator needs the password: a stolen session isn't enough.
@@ -442,7 +431,7 @@ def _setup_page(user, signed_in: bool, fresh: bool):
     (with a stolen session, say) doesn't know the one the person goes on to add. A wrong code shows the same
     one, and so does this browser reloading the page within ``SAME_SECRET_SECONDS`` of making it, so a QR code
     just scanned still works."""
-    vault = _vault()
+    vault = app_vault()
     pending = user["totp_pending_enc"]
     shown = session.get("two_step_shown") or {}
     recent = (
@@ -467,7 +456,7 @@ def _setup_page(user, signed_in: bool, fresh: bool):
 
 
 def _store_recovery_codes(user_id: int, codes: list[str]) -> None:
-    key = totp.recovery_key(g.db, _vault())
+    key = totp.recovery_key(g.db, app_vault())
     g.db.execute("DELETE FROM user_recovery_codes WHERE user_id = ?", (user_id,))
     g.db.executemany(
         "INSERT INTO user_recovery_codes (user_id, code_hash) VALUES (?, ?)",
@@ -491,7 +480,7 @@ def setup():
     """Create the first admin. Needs the one-time setup link printed when the portal starts."""
     if _has_users():
         return redirect(url_for("auth.login"))
-    cfg = _cfg()
+    cfg = app_config()
     expected = setup_token(cfg.data_dir)
 
     supplied = request.values.get("token", "").strip()
@@ -544,7 +533,7 @@ def account():
         min_password=MIN_PASSWORD,
         sessions=sessions.list_for(g.user["id"]),
         codes_left=codes_left,
-        two_step_required=_cfg().mfa_required(g.user["role"], g.db),
+        two_step_required=app_config().mfa_required(g.user["role"], g.db),
         homes={k: v for k, v in home.HOMES.items() if k in open_to(g.user)},
         home_choice=home.home_of(g.user),
         has_password=sso.has_password(g.user),
@@ -638,7 +627,7 @@ def change_password():
 @login_required
 @confirm_first("turn off two-step sign-in")
 def two_step_off():
-    if _cfg().mfa_required(g.user["role"], g.db):
+    if app_config().mfa_required(g.user["role"], g.db):
         flash("Two-step sign-in is required for your account, so it can't be turned off.", "error")
     else:
         with transaction(g.db):

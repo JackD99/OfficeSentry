@@ -14,6 +14,7 @@ from ..collectors.mobile_devices import mailbox_index
 from ..devices import parse_ts
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
+from ..values import as_text
 from .data_reports import DataReport, Rows, Section, Tile
 from .mail_reports import _no_exchange
 from .registry import report
@@ -51,10 +52,6 @@ MEMBER_TYPES = {
 }
 
 
-def _text(value) -> str:
-    return value if isinstance(value, str) else ""
-
-
 class _Owners:
     """Turns a list's ManagedBy entries into (name people read, account or None)."""
 
@@ -68,9 +65,9 @@ class _Owners:
 
     def resolve(self, name: str) -> tuple[str, dict | None]:
         box = self.boxes.get(name.lower())
-        user = self.users.get(_text((box or {}).get("ExternalDirectoryObjectId")).lower()) if box else None
+        user = self.users.get(as_text((box or {}).get("ExternalDirectoryObjectId")).lower()) if box else None
         user = user or self.users.get(name.lower())
-        label = _text((user or {}).get("userPrincipalName")) or _text((box or {}).get("PrimarySmtpAddress")) or name
+        label = as_text((user or {}).get("userPrincipalName")) or as_text((box or {}).get("PrimarySmtpAddress")) or name
         return label, user
 
 
@@ -138,9 +135,9 @@ def lists_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     unused_why: set[str] = set()  # the reasons unused lists carry, which their figure's link filters on
     needs: list[tuple[int, list, str]] = []
     watched_short: list[str] = []
-    for g in sorted(lists, key=lambda g: (_text(g.get("DisplayName")) or _text(g.get("Name"))).lower()):
-        name = _text(g.get("DisplayName")) or _text(g.get("Name")) or "Unnamed list"
-        address = _text(g.get("PrimarySmtpAddress"))
+    for g in sorted(lists, key=lambda g: (as_text(g.get("DisplayName")) or as_text(g.get("Name"))).lower()):
+        name = as_text(g.get("DisplayName")) or as_text(g.get("Name")) or "Unnamed list"
+        address = as_text(g.get("PrimarySmtpAddress"))
         read = g.get("membersRead") is True
         count = g.get("memberCount") if read and isinstance(g.get("memberCount"), int) else None
         resolved = [owners.resolve(o) for o in g.get("ManagedBy") or [] if isinstance(o, str) and o]
@@ -183,7 +180,7 @@ def lists_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             [
                 name,
                 address,
-                TYPES.get(_text(g.get("RecipientTypeDetails")), "Distribution list"),
+                TYPES.get(as_text(g.get("RecipientTypeDetails")), "Distribution list"),
                 "" if count is None else count,
                 labels or "None",
                 g.get("externalCount") if read and isinstance(g.get("externalCount"), int) else "",
@@ -192,7 +189,7 @@ def lists_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                 last_day,
                 hidden if isinstance(hidden, bool) else None,
                 bool(g.get("IsDirSynced")),
-                (_text(g.get("WhenCreatedUTC")) or "")[:10],
+                (as_text(g.get("WhenCreatedUTC")) or "")[:10],
             ],
             flag,
         )
@@ -206,8 +203,8 @@ def lists_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             )
         for m in g.get("members") or [] if read else []:
             if isinstance(m, dict):
-                kind = _text(m.get("type"))
-                members.add([name, _text(m.get("name")), _text(m.get("address")), MEMBER_TYPES.get(kind, kind)])
+                kind = as_text(m.get("type"))
+                members.add([name, as_text(m.get("name")), as_text(m.get("address")), MEMBER_TYPES.get(kind, kind)])
     for _, row, flag in sorted(needs, key=lambda n: n[0]):
         attention.add(row, flag)
 

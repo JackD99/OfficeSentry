@@ -25,6 +25,7 @@ from ..text import plural
 from . import client_overrides
 from .access import needs
 from .confirm import confirm_first
+from .current import app_vault
 from .warn import warn_first
 
 bp = Blueprint("alerts", __name__, url_prefix="/admin")
@@ -32,10 +33,6 @@ bp = Blueprint("alerts", __name__, url_prefix="/admin")
 # The shortest signing secret accepted. Every signed request is a known body and timestamp with its HMAC, so a
 # short secret can be found by trying them all, and then anyone can sign a request.
 MIN_SECRET = 16
-
-
-def _vault():
-    return current_app.extensions["officesentry.vault"]
 
 
 @dataclass(frozen=True)
@@ -71,7 +68,7 @@ def _places(s: dict, team: int, mail_ready: bool, administrators: list[tuple[str
         changes.append(f"{plural(len(kinds), 'kind')} of file and mailbox activity")
     signs = [f"{plural(len(kinds), 'sign')} of a break-in"] if (kinds := alerts.portal_kinds(s)) else []
     system = ["problems with Office Sentry"] if s["alerts.system"] == "1" else []
-    url = alerts.masked_url(_vault(), s)
+    url = alerts.masked_url(app_vault(), s)
     reached = [address for _, address in administrators if address]
     psa = autotask.settings(g.db)
     return [
@@ -145,7 +142,7 @@ def settings():
         destinations=_places(s, team, mail_ready, administrators),
         previews=_previews(),
         s=s,
-        url_hint=alerts.masked_url(_vault(), s),
+        url_hint=alerts.masked_url(app_vault(), s),
         formats=alerts.FORMATS,
         severities=alerts.ALERT_SEVERITIES,
         activity=alerts.ACTIVITY_ALERTS,
@@ -172,7 +169,7 @@ def settings():
 @needs("settings.manage")
 @confirm_first("change where alerts go")
 def save():
-    vault = _vault()
+    vault = app_vault()
     current = alerts.settings(g.db)
     fmt = request.form.get("format", "")
     severity = request.form.get("min_severity", "")
@@ -311,14 +308,14 @@ def send_test():
         return _email_test(s, base_url)
     _, what, build = samples.get(sample, ("", "Test alert", alerts.test_message))
     try:
-        alerts.send(g.db, _vault(), build(base_url), s)
+        alerts.send(g.db, app_vault(), build(base_url), s)
     except alerts.AlertError as exc:
         audit(g.db, g.user["username"], "alert_test_failed", detail=str(exc)[:500])
         flash(f"Test failed: {exc}", "error")
     else:
         detail = s["alerts.format"] + (f" {sample}" if sample in samples else "")
         audit(g.db, g.user["username"], "alert_test_sent", detail=detail)
-        flash(f"{what} sent to {alerts.masked_url(_vault(), s)}", "success")
+        flash(f"{what} sent to {alerts.masked_url(app_vault(), s)}", "success")
     return redirect(url_for("alerts.settings"))
 
 
@@ -350,7 +347,7 @@ def _email_test(s: dict, base_url: str):
     """Email a sample change to the team contacts, as alert_email.py would."""
     message = activity_alerts.sample_message(base_url)
     message.event = "activity.changes"  # what the email destination takes
-    alerting = alerts.Alerting(base_url, _vault(), current_app._get_current_object())
+    alerting = alerts.Alerting(base_url, app_vault(), current_app._get_current_object())
     try:
         if not alert_email.send(g.db, alerting, message, s):
             raise alerts.AlertError("Add a team contact under Email reports first.")

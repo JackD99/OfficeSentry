@@ -27,7 +27,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from .. import secret_tokens
-from ..db import audit, try_write
+from ..db import audit, iso, try_write
+from ..times import parse_iso
 
 # What a token is for (migration 0070): the API and the MCP server as its owner, as every token was before; one
 # person's AI assistant (the MCP server only, as its owner); or a connection the team shares (the MCP server only,
@@ -55,19 +56,9 @@ REFUSALS_ALLOWED = 20
 USE_WINDOW = timedelta(hours=1)  # one activity log row per token, address and hour
 PER_MINUTE = 120  # requests a token may make each minute
 
-ISO = "%Y-%m-%dT%H:%M:%SZ"
-
 
 class TokenError(ValueError):
     """Why a token couldn't be made, in words for the page."""
-
-
-def _iso(dt: datetime) -> str:
-    return dt.strftime(ISO)
-
-
-def _parse(value: str) -> datetime:
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
 # -- The switch ---------------------------------------------------------------------------------------------
@@ -134,14 +125,14 @@ def note_knock(conn, now: datetime | None = None) -> None:
         try_write(
             conn,
             "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            (KNOCK, _iso(now)),
+            (KNOCK, iso(now)),
         )
 
 
 def last_knock(conn) -> datetime | None:
     row = conn.execute("SELECT value FROM settings WHERE key = ?", (KNOCK,)).fetchone()
     try:
-        return _parse(row[0]) if row else None
+        return parse_iso(row[0]) if row else None
     except ValueError:
         return None
 
@@ -170,7 +161,7 @@ class Token:
         """The token's state now: active, expired or revoked."""
         if self.revoked_at is not None:
             return "revoked"
-        if _parse(self.expires_at) <= (now or datetime.now(UTC)):
+        if parse_iso(self.expires_at) <= (now or datetime.now(UTC)):
             return "expired"
         return "active"
 
@@ -252,7 +243,7 @@ def create(conn, user, name: str, days: int, now: datetime | None = None, purpos
     cur = conn.execute(
         "INSERT INTO api_tokens (user_id, name, token_hash, hint, scopes, created_at, expires_at, purpose)"
         " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (user["id"], name, issued.digest, issued.hint, " ".join(SCOPES), _iso(now), _iso(expires), purpose),
+        (user["id"], name, issued.digest, issued.hint, " ".join(SCOPES), iso(now), iso(expires), purpose),
     )
     what = {API: "api_token_created", ASSISTANT: "assistant_connection_created"}.get(purpose)
     if what:  # a team connection's maker says what it reads (connections.create)
@@ -268,7 +259,7 @@ def revoke(conn, token_id: int, actor: str, owner_id: int | None = None, now: da
         return None
     conn.execute(
         "UPDATE api_tokens SET revoked_at = ?, revoked_by = ? WHERE id = ? AND revoked_at IS NULL",
-        (_iso(now or datetime.now(UTC)), actor, token_id),
+        (iso(now or datetime.now(UTC)), actor, token_id),
     )
     whose = "" if actor == token.username else f" of {token.username}"
     audit(conn, actor, "api_token_revoked", detail=f"{token.name}{whose}")
@@ -282,13 +273,13 @@ def revoke_all(conn, user_id: int, actor: str, why: str = "", now: datetime | No
     rows = conn.execute(
         "SELECT t.name, u.username FROM api_tokens t JOIN users u ON u.id = t.user_id"
         " WHERE t.user_id = ? AND t.revoked_at IS NULL AND t.expires_at > ?",
-        (user_id, _iso(now)),
+        (user_id, iso(now)),
     ).fetchall()
     if not rows:
         return 0
     conn.execute(
         "UPDATE api_tokens SET revoked_at = ?, revoked_by = ? WHERE user_id = ? AND revoked_at IS NULL",
-        (_iso(now), actor, user_id),
+        (iso(now), actor, user_id),
     )
     whose = "" if actor == rows[0]["username"] else f" of {rows[0]['username']}"
     detail = f"{len(rows)} token{'' if len(rows) == 1 else 's'}{whose}" + (f" ({why})" if why else "")
@@ -308,7 +299,7 @@ def verify(conn, raw: str | None, kinds: tuple[str, ...], now: datetime | None =
     token = conn.execute("SELECT * FROM api_tokens WHERE token_hash = ?", (secret_tokens.digest(raw),)).fetchone()
     if token is None or KIND_OF.get(token["purpose"]) != kind:
         return None
-    if token["revoked_at"] is not None or _parse(token["expires_at"]) <= (now or datetime.now(UTC)):
+    if token["revoked_at"] is not None or parse_iso(token["expires_at"]) <= (now or datetime.now(UTC)):
         return None
     user = conn.execute("SELECT * FROM users WHERE id = ?", (token["user_id"],)).fetchone()
     if user is None or user["disabled"] or user["role"] == "client":
@@ -324,20 +315,20 @@ def refused_for(conn, address: str, now: datetime | None = None) -> int | None:
     now = now or datetime.now(UTC)
     rows = conn.execute(
         "SELECT ts FROM api_refusals WHERE ip = ? AND ts >= ? ORDER BY ts DESC LIMIT ?",
-        (address, _iso(now - REFUSAL_WINDOW), REFUSALS_ALLOWED),
+        (address, iso(now - REFUSAL_WINDOW), REFUSALS_ALLOWED),
     ).fetchall()
     if len(rows) < REFUSALS_ALLOWED:
         return None
     # The oldest of the last REFUSALS_ALLOWED has to leave the window first.
-    return max(1, int((_parse(rows[-1]["ts"]) + REFUSAL_WINDOW - now).total_seconds()) + 1)
+    return max(1, int((parse_iso(rows[-1]["ts"]) + REFUSAL_WINDOW - now).total_seconds()) + 1)
 
 
 def note_refusal(conn, address: str, now: datetime | None = None) -> None:
     """Count a token that didn't work from this address, and forget ones older than the window."""
     now = now or datetime.now(UTC)
     # Best effort, as below: the answer is a 401 either way, and it never waits for the write lock.
-    if try_write(conn, "INSERT INTO api_refusals (ip, ts) VALUES (?, ?)", (address, _iso(now))):
-        try_write(conn, "DELETE FROM api_refusals WHERE ts < ?", (_iso(now - REFUSAL_WINDOW),))
+    if try_write(conn, "INSERT INTO api_refusals (ip, ts) VALUES (?, ?)", (address, iso(now))):
+        try_write(conn, "DELETE FROM api_refusals WHERE ts < ?", (iso(now - REFUSAL_WINDOW),))
 
 
 # -- Requests per token -------------------------------------------------------------------------------------
@@ -370,13 +361,13 @@ def touch(conn, token, address: str, now: datetime | None = None, assistant: boo
     now = now or datetime.now(UTC)
     last = token["last_used_at"]
     first = assistant and not token["mcp_used_at"]
-    if last and now - _parse(last) < TOUCH_EVERY and token["last_address"] == address and not first:
+    if last and now - parse_iso(last) < TOUCH_EVERY and token["last_address"] == address and not first:
         return
     try_write(
         conn,
         "UPDATE api_tokens SET last_used_at = ?, last_address = ?,"
         " mcp_used_at = CASE WHEN ? THEN ? ELSE mcp_used_at END WHERE id = ?",
-        (_iso(now), address, assistant, _iso(now), token["id"]),
+        (iso(now), address, assistant, iso(now), token["id"]),
     )
 
 
@@ -390,7 +381,7 @@ def count_use(conn, token, username: str, address: str, what: str, now: datetime
     row = conn.execute(
         "SELECT id, detail FROM audit_log WHERE action = 'api_used' AND username IS ? AND ip = ? AND ts >= ?"
         " AND instr(detail, ?) > 0 ORDER BY id DESC LIMIT 1",
-        (username, address, _iso(now - USE_WINDOW), tag),
+        (username, address, iso(now - USE_WINDOW), tag),
     ).fetchone()
     count = max(1, (int((row["detail"] or "0").split(" ", 1)[0] or 0) if row else 0) + more)
     detail = f"{count} request{'' if count == 1 else 's'}{tag}{token['name'][:NAME_MAX]}), last {what[:200]}"
@@ -400,20 +391,20 @@ def count_use(conn, token, username: str, address: str, what: str, now: datetime
         try_write(
             conn,
             "INSERT INTO audit_log (ts, username, action, detail, ip) VALUES (?, ?, 'api_used', ?, ?)",
-            (_iso(now), username, detail, address),
+            (iso(now), username, detail, address),
         )
 
 
 def prune(conn, now: datetime | None = None) -> int:
     """Delete tokens that expired or were revoked more than ``KEEP_DAYS`` ago (the daily retention pass)."""
-    cutoff = _iso((now or datetime.now(UTC)) - timedelta(days=KEEP_DAYS))
+    cutoff = iso((now or datetime.now(UTC)) - timedelta(days=KEEP_DAYS))
     return conn.execute("DELETE FROM api_tokens WHERE expires_at < ? OR revoked_at < ?", (cutoff, cutoff)).rowcount
 
 
 def counts(conn, now: datetime | None = None) -> dict[str, int]:
     """How many tokens there are in each state, and how many people hold an active one: for the support
     package and the settings page. Never their names or owners."""
-    now_iso = _iso(now or datetime.now(UTC))
+    now_iso = iso(now or datetime.now(UTC))
     row = conn.execute(
         "SELECT"
         " SUM(revoked_at IS NULL AND expires_at > :now) AS active,"

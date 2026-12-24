@@ -10,7 +10,7 @@ import json
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from flask import Blueprint, abort, current_app, flash, g, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
 from .. import backup_copies, carry_over, delivery, gate, restoring, sso, system_health, tasks
 from ..db import audit, latest_version, transaction, utcnow
@@ -18,16 +18,13 @@ from ..text import plural
 from .access import needs
 from .auth import start_again
 from .confirm import confirm_first
+from .current import app_config
 
 bp = Blueprint("restore", __name__, url_prefix="/admin/backups")
 
 WAY_IN = "restore_way_in"  # the cookie of the browser a restore was asked from
 WAY_IN_FOR = timedelta(hours=1)  # after it's done
 WORD = "restore"  # typed, so that nobody does this with a stray click
-
-
-def _cfg():
-    return current_app.extensions["officesentry.config"]
 
 
 def copy_named(name: str) -> dict | None:
@@ -80,9 +77,9 @@ def choose(name: str):
         progress=task["progress"] if task else None,
         problem=task["error"] if task and task["status"] == "failed" else None,
         found=found,
-        updating=restoring.updating(_cfg().data_dir),
+        updating=restoring.updating(app_config().data_dir),
         db_version=latest_version(),
-        worker=system_health.check_worker(g.db, _cfg(), datetime.now(UTC)),
+        worker=system_health.check_worker(g.db, app_config(), datetime.now(UTC)),
         size=system_health.size_text,
     )
 
@@ -116,7 +113,7 @@ def _typed_right() -> bool:
 @needs("system.manage", kind="admin")
 @confirm_first("restore a backup", when=_typed_right)
 def start(name: str):
-    copy, cfg = _copy_or_404(name), _cfg()
+    copy, cfg = _copy_or_404(name), app_config()
     back = redirect(url_for("restore.choose", name=name))
     why, (_, found) = _why(copy, request.form.get("why")), _look(name)
     if found is None:
@@ -158,8 +155,8 @@ def restoring_now():
     """Where the browser that asked waits: how far it is, then on to the list. It's open to anyone, since everyone is
     signed out meanwhile, and says nothing. After a break-in nobody's password works any more, so the browser that
     asked, and gave a password and code for it, gets to choose a new one here."""
-    outcome = restoring.read(_cfg().data_dir)
-    if g.user is not None and g.user["role"] == "admin" and restoring.busy(_cfg().data_dir):
+    outcome = restoring.read(app_config().data_dir)
+    if g.user is not None and g.user["role"] == "admin" and restoring.busy(app_config().data_dir):
         return render_template("backup_restoring.html", steps=steps(outcome))
     if (user := _comes_back(outcome)) is not None:
         return start_again(user["id"], url_for("restore.restored"))
@@ -189,7 +186,7 @@ def _comes_back(outcome: dict):
 @bp.get("/restored")
 @needs("system.manage", kind="admin")
 def restored():
-    cfg = _cfg()
+    cfg = app_config()
     # While emails are held back there's always a way to turn them on, even if the restore wasn't from here (the
     # command removes the outcome) or a later one failed.
     outcome, holding = restoring.read(cfg.data_dir), gate.holding(cfg.data_dir)
@@ -238,7 +235,7 @@ def restored_progress():
 @needs("system.manage", kind="admin")
 @confirm_first("turn emails, alerts and tickets back on", when=lambda: request.form.get("access") == "1")
 def finish():
-    cfg = _cfg()
+    cfg = app_config()
     if g.public_demo or not gate.holding(cfg.data_dir):
         abort(404)
     if request.form.get("access") != "1":

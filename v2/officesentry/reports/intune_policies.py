@@ -15,6 +15,7 @@ from .. import devices, intune
 from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
 from ..text import plural
+from ..values import as_text
 from .data_reports import DataReport, Rows, Section, Tile
 from .registry import report
 
@@ -99,12 +100,8 @@ IOS_ENCRYPTION = {
 FLAG_ORDER = {"high": 0, "medium": 1, "low": 2, None: 3}
 
 
-def _text(value) -> str:
-    return value if isinstance(value, str) else ""
-
-
 def _day(value) -> str:
-    return _text(value)[:10]
+    return as_text(value)[:10]
 
 
 def _number(value) -> int | None:
@@ -141,7 +138,7 @@ def assigned_to(policy: dict, groups: dict[str, str]) -> list[str] | str:
 
 
 def type_label(odata_type: str | None) -> str:
-    t = _text(odata_type)
+    t = as_text(odata_type)
     if t in TYPE_LABELS:
         return TYPE_LABELS[t]
     if "Certificate" in t:
@@ -191,7 +188,7 @@ def profile_settings(profile: dict) -> list[str]:
         out.append(f"Screen locks after {lock} min")
     if s.get("storageBlockRemovableStorage"):
         out.append("Blocks USB storage")
-    if _text(s.get("desiredOsVersion")):
+    if as_text(s.get("desiredOsVersion")):
         out.append(f"Installs version {s['desiredOsVersion']}")
     if _number(s.get("enforcedSoftwareUpdateDelayInDays")):
         out.append(f"Holds updates back {s['enforcedSoftwareUpdateDelayInDays']} days")
@@ -229,7 +226,7 @@ def _pin(s: dict) -> str:
 def _encryption(policy: dict) -> str:
     s = intune.settings(policy)
     if policy.get("platform") == "iOS":
-        return IOS_ENCRYPTION.get(_text(s.get("appDataEncryptionType")), _text(s.get("appDataEncryptionType")))
+        return IOS_ENCRYPTION.get(as_text(s.get("appDataEncryptionType")), as_text(s.get("appDataEncryptionType")))
     if "encryptAppData" in s:
         return "Encrypted" if s.get("encryptAppData") else "Not encrypted"
     return ""
@@ -292,7 +289,7 @@ def intune_policies(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
         by_platform.setdefault(platform, {})
         by_platform[platform][column] = by_platform[platform].get(column, 0) + 1
 
-    for p in sorted(intune.policies(snap, "compliance_policy"), key=lambda p: _text(p.get("name")).lower()):
+    for p in sorted(intune.policies(snap, "compliance_policy"), key=lambda p: as_text(p.get("name")).lower()):
         platform = intune.type_platform(p.get("type"))
         requires = intune.compliance_requires(p)
         is_on = intune.assigned(p)
@@ -354,7 +351,7 @@ def intune_policies(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
         else missing("configuration", RINGS),
     )
     paused_rings = 0
-    for p in sorted(intune.policies(snap, "configuration_profile"), key=lambda p: _text(p.get("name")).lower()):
+    for p in sorted(intune.policies(snap, "configuration_profile"), key=lambda p: as_text(p.get("name")).lower()):
         platform = intune.type_platform(p.get("type"))
         is_on = intune.assigned(p)
         flag = None
@@ -411,10 +408,10 @@ def intune_policies(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
         if parts.get("settings") == "read"
         else missing("settings", "Endpoint security and settings catalog policies"),
     )
-    for p in sorted(intune.policies(snap, "settings_policy"), key=lambda p: _text(p.get("name")).lower()):
+    for p in sorted(intune.policies(snap, "settings_policy"), key=lambda p: as_text(p.get("name")).lower()):
         platforms = intune.catalog_platforms(p.get("platforms"))
-        family = _text(p.get("templateFamily"))
-        kind = TEMPLATE_FAMILIES.get(family) or _text(p.get("templateName")) or "Settings catalog"
+        family = as_text(p.get("templateFamily"))
+        kind = TEMPLATE_FAMILIES.get(family) or as_text(p.get("templateName")) or "Settings catalog"
         is_on = intune.assigned(p)
         if not is_on:
             needs.append(([p.get("name"), kind, ", ".join(platforms), UNASSIGNED], "low"))
@@ -445,7 +442,8 @@ def intune_policies(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
     )
     protected: set[str] = set()
     for p in sorted(
-        intune.policies(snap, "app_protection"), key=lambda p: (_text(p.get("platform")), _text(p.get("name")).lower())
+        intune.policies(snap, "app_protection"),
+        key=lambda p: (as_text(p.get("platform")), as_text(p.get("name")).lower()),
     ):
         s = intune.settings(p)
         platform = intune.IOS if p.get("platform") == "iOS" else intune.ANDROID
@@ -468,8 +466,8 @@ def intune_policies(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
                 p.get("name"),
                 platform,
                 _pin(s),
-                SHARING.get(_text(s.get("allowedOutboundDataTransferDestinations")), ""),
-                CLIPBOARD.get(_text(s.get("allowedOutboundClipboardSharingLevel")), ""),
+                SHARING.get(as_text(s.get("allowedOutboundDataTransferDestinations")), ""),
+                CLIPBOARD.get(as_text(s.get("allowedOutboundClipboardSharingLevel")), ""),
                 ("Blocked" if s.get("dataBackupBlocked") else "Allowed") if "dataBackupBlocked" in s else "",
                 _encryption(p),
                 _number(p.get("deployedAppCount")) if _number(p.get("deployedAppCount")) is not None else "",
@@ -531,7 +529,7 @@ def intune_policies(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
             "medium" if gap else None,
         )
 
-    for row, flag in sorted(needs, key=lambda n: (FLAG_ORDER[n[1]], _text(n[0][1]), _text(n[0][0]).lower())):
+    for row, flag in sorted(needs, key=lambda n: (FLAG_ORDER[n[1]], as_text(n[0][1]), as_text(n[0][0]).lower())):
         attention.add(row, flag)
     out.sections = [coverage, attention, compliance, rings, profiles, catalog, protection]
 

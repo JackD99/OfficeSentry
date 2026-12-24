@@ -11,7 +11,7 @@ from .base import Part, Person, part
 PROTOCOLS = (("PopEnabled", "POP"), ("ImapEnabled", "IMAP"), ("ActiveSyncEnabled", "ActiveSync"), ("EwsEnabled", "EWS"))
 
 
-@part(50)
+@part(50, "mailbox", "Mailbox")
 def mailbox_part(p: Person) -> Part:
     result = Part("mailbox", "Mailbox")
     boxes = p.snap.objects("mailboxes", "mailbox")

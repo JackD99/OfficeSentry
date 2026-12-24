@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from .values import as_text
+
 # Strength tiers, strongest first.
 PHISHING_RESISTANT = "Phishing-resistant"
 APP = "Authenticator app or token"
@@ -116,10 +118,6 @@ def mfa_set_up(reg: dict | None) -> bool | None:
     return bool(capable if isinstance(capable, bool) else reg.get("isMfaRegistered"))
 
 
-def _text(value) -> str:
-    return value if isinstance(value, str) else ""
-
-
 def strength(reg: dict | None) -> Strength | None:
     """None when there's no registration row for the person."""
     if reg is None:
@@ -128,10 +126,10 @@ def strength(reg: dict | None) -> Strength | None:
     order = {t: i for i, t in enumerate((*TIERS, RESET_ONLY))}
     found: dict[str, str] = {}
     for m in raw if isinstance(raw, list) else []:
-        key = _text(m).lower()
+        key = as_text(m).lower()
         if key in NOT_METHODS:
             continue
-        label, tier = METHODS.get(key, (_text(m), RESET_ONLY))
+        label, tier = METHODS.get(key, (as_text(m), RESET_ONLY))
         found.setdefault(label, tier)
     return Strength(sorted(found.items(), key=lambda m: order.get(m[1], len(order))))
 
@@ -141,11 +139,11 @@ def preferred(reg: dict | None) -> str:
     reg = reg or {}
     system = reg.get("systemPreferredAuthenticationMethods")
     if reg.get("isSystemPreferredAuthenticationMethodEnabled") and isinstance(system, list):
-        names = [PREFERRED.get(_text(m).lower(), _text(m)) for m in system if _text(m).lower() not in NOT_METHODS]
+        names = [PREFERRED.get(as_text(m).lower(), as_text(m)) for m in system if as_text(m).lower() not in NOT_METHODS]
         if names:
             return names[0]
     for key in ("userPreferredMethodForSecondaryAuthentication", "defaultMfaMethod"):
-        value = _text(reg.get(key))
+        value = as_text(reg.get(key))
         if value.lower() not in NOT_METHODS:
             return PREFERRED.get(value.lower(), value)
     return ""
@@ -236,7 +234,7 @@ def targets(value, groups: dict[str, str]) -> list[str]:
     for t in value if isinstance(value, list) else []:
         if not isinstance(t, dict):
             continue
-        gid = _text(t.get("id"))
+        gid = as_text(t.get("id"))
         if gid == ALL_USERS:
             out.append("All users")
         elif gid:

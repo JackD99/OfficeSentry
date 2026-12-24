@@ -7,7 +7,7 @@ reads stored data only and returns plain data; ``user.html`` and the exports
 format it.
 
 Each area of the page is a "part" in its own module: a function decorated
-with ``@part(order)`` (``base.py``) that returns a ``Part`` (or None to leave
+with ``@part(order, key, title)`` (``base.py``) that returns a ``Part`` (or None to leave
 the area out) and can raise items for "Needs attention" with
 ``person.flag()``. Orders are spaced by 10 so a new area slots in between
 without touching the others; import its module here. ``page.build()`` puts

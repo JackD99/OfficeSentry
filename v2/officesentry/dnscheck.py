@@ -11,6 +11,8 @@ import re
 import time
 from dataclasses import asdict, dataclass, field
 
+from .severity import SEVERITY_RANK
+
 SPF_LOOKUP_LIMIT = 10
 M365_MX = "mail.protection.outlook.com"
 DKIM_SELECTORS = ("selector1", "selector2")
@@ -461,8 +463,7 @@ def issues(h: DomainHealth, transport: bool = False) -> list[Issue]:
         ]
     if transport and h.transport_checked and h.sends_mail:  # MTA-STS and TLS-RPT are for receiving mail
         out += _transport_issues(h)
-    rank = {"critical": 0, "high": 1, "medium": 2, "low": 3}
-    return sorted((i for i in out if not h.unknown(i.area)), key=lambda i: rank[i.severity])
+    return sorted((i for i in out if not h.unknown(i.area)), key=lambda i: SEVERITY_RANK[i.severity])
 
 
 def _valid_sts_record(h: DomainHealth) -> bool:

@@ -40,7 +40,8 @@ import requests
 from . import clouds, defender_app, entra, partner, permission_batch, sso, store
 from .auditlog import addon
 from .certs import generate_certificate
-from .db import audit
+from .db import audit, iso
+from .times import parse_iso
 
 DEFAULT_NAME = "Office Sentry (read-only)"
 ANY_TENANT = "organizations"  # Microsoft works out the tenant from the account that signs in
@@ -65,14 +66,6 @@ PURPOSES = ("connection", "sign_in", "update", "sign_in_update", "audit", "defen
 # Purposes that create an app of their own beside the shared one -> its name in Entra, and in the activity log.
 OTHER_APPS = {"audit": (addon.AUDIT_NAME, "audit log add-on"), "defender": (defender_app.NAME, "Defender app")}
 SIGN_IN_PURPOSES = ("sign_in", "sign_in_update")
-
-
-def _iso(dt: datetime) -> str:
-    return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _parse(value: str) -> datetime:
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
 def tenant_ref(value: str) -> str | None:
@@ -224,10 +217,10 @@ def start(
             code.user_code,
             code.verification_uri,
             max(code.interval, 1),
-            _iso(now + timedelta(seconds=code.expires_in)),
-            _iso(now),
-            _iso(now),
-            _iso(now),
+            iso(now + timedelta(seconds=code.expires_in)),
+            iso(now),
+            iso(now),
+            iso(now),
             purpose,
             connection["id"] if connection is not None else None,
         ),
@@ -251,7 +244,7 @@ def cancel(conn, user_id: int, purpose: str = "connection") -> None:
 def _fail(conn, row, message: str, actor: str) -> None:
     conn.execute(
         "UPDATE setup_sign_ins SET status = 'failed', error = ?, device_code_enc = NULL, updated_at = ? WHERE id = ?",
-        (message, _iso(datetime.now(UTC)), row["id"]),
+        (message, iso(datetime.now(UTC)), row["id"]),
     )
     audit(
         conn,
@@ -279,17 +272,17 @@ def check(
     if row is None or row["status"] not in ACTIVE:
         return row
     if row["status"] == "working":
-        if _parse(row["updated_at"]) + STUCK_AFTER <= now:
+        if parse_iso(row["updated_at"]) + STUCK_AFTER <= now:
             _fail(conn, row, INTERRUPTED.format(name=row["name"]), actor)
         return current(conn, user_id, purpose)
-    if _parse(row["expires_at"]) <= now:
+    if parse_iso(row["expires_at"]) <= now:
         _fail(conn, row, entra.SIGN_IN_PROBLEMS["expired_token"], actor)
         return current(conn, user_id, purpose)
-    if row["next_poll_at"] and _parse(row["next_poll_at"]) > now:
+    if row["next_poll_at"] and parse_iso(row["next_poll_at"]) > now:
         return row
     claimed = conn.execute(
         "UPDATE setup_sign_ins SET status = 'working', updated_at = ? WHERE id = ? AND status = 'waiting'",
-        (_iso(now), row["id"]),
+        (iso(now), row["id"]),
     ).rowcount
     if not claimed:
         return current(conn, user_id, purpose)  # another check got there first
@@ -298,7 +291,7 @@ def check(
         conn.execute(
             "UPDATE setup_sign_ins SET status = 'waiting', poll_seconds = ?, next_poll_at = ?, error = ?,"
             " updated_at = ? WHERE id = ?",
-            (seconds, _iso(now + timedelta(seconds=max(seconds - 1, 1))), note, _iso(now), row["id"]),
+            (seconds, iso(now + timedelta(seconds=max(seconds - 1, 1))), note, iso(now), row["id"]),
         )
 
     try:
@@ -334,7 +327,7 @@ def check(
     conn.execute(
         "UPDATE setup_sign_ins SET status = 'done', device_code_enc = NULL, error = NULL, connection_id = ?,"
         " client_id = ?, home_tenant = ?, updated_at = ? WHERE id = ?",
-        (conn_id, str(app["appId"]).lower(), home, _iso(now), row["id"]),
+        (conn_id, str(app["appId"]).lower(), home, iso(now), row["id"]),
     )
     audit(conn, actor, "connection_created", detail=f"{row['name']} {app['appId']} {row['cloud']} (setup wizard)")
     return current(conn, user_id)
@@ -353,7 +346,7 @@ def _finish_update(conn, row, token: str, home: str | None, actor: str, user_id:
     conn.execute(
         "UPDATE setup_sign_ins SET status = 'done', device_code_enc = NULL, error = NULL, client_id = ?,"
         " home_tenant = ?, updated_at = ? WHERE id = ?",
-        (connection["client_id"], home, _iso(now), row["id"]),
+        (connection["client_id"], home, iso(now), row["id"]),
     )
     audit(
         conn, actor, "app_updated", detail=f"{connection['name']} {connection['client_id']}: {added} permissions added"
@@ -376,7 +369,7 @@ def _finish_other_app(conn, vault, row, token: str, redirect_uri: str, actor: st
     conn.execute(
         "UPDATE setup_sign_ins SET status = 'done', device_code_enc = NULL, error = NULL, connection_id = ?,"
         " client_id = ?, home_tenant = ?, updated_at = ? WHERE id = ?",
-        (conn_id, str(app["appId"]).lower(), home, _iso(now), row["id"]),
+        (conn_id, str(app["appId"]).lower(), home, iso(now), row["id"]),
     )
     audit(
         conn,
@@ -401,7 +394,7 @@ def _finish_partner(conn, row, token: str, actor: str, home, now, session):
     conn.execute(
         "UPDATE setup_sign_ins SET status = 'done', device_code_enc = NULL, error = NULL, home_tenant = ?, found = ?,"
         " updated_at = ? WHERE id = ?",
-        (home, partner.store_found(customers, domains), _iso(now), row["id"]),
+        (home, partner.store_found(customers, domains), iso(now), row["id"]),
     )
     audit(conn, actor, "partner_customers_read", detail=f"{len(customers)} GDAP customers in {home or 'your tenant'}")
     return current(conn, row["user_id"], "partner")
@@ -423,7 +416,7 @@ def _finish_sign_in_app(conn, vault, row, token: str, redirect_uri: str, actor: 
     conn.execute(
         "UPDATE setup_sign_ins SET status = 'done', device_code_enc = NULL, error = NULL, client_id = ?,"
         " home_tenant = ?, updated_at = ? WHERE id = ?",
-        (created.client_id, home, _iso(now), row["id"]),
+        (created.client_id, home, iso(now), row["id"]),
     )
     audit(conn, actor, "sign_in_app_created", detail=f"{row['name']} {created.client_id} {row['cloud']} (setup wizard)")
     return current(conn, row["user_id"], "sign_in")
@@ -444,14 +437,14 @@ def _finish_sign_in_update(conn, row, token: str, actor: str, home, now, session
     conn.execute(
         "UPDATE setup_sign_ins SET status = 'done', device_code_enc = NULL, error = NULL, client_id = ?,"
         " home_tenant = ?, updated_at = ? WHERE id = ?",
-        (s["sso_client_id"], home, _iso(now), row["id"]),
+        (s["sso_client_id"], home, iso(now), row["id"]),
     )
     audit(conn, actor, "sign_in_app_updated", detail=f"{s['sso_client_id']}: accepts other organisations (wizard)")
     return current(conn, row["user_id"], "sign_in_update")
 
 
 def seconds_left(row, now: datetime | None = None) -> int:
-    return max(0, int((_parse(row["expires_at"]) - (now or datetime.now(UTC))).total_seconds()))
+    return max(0, int((parse_iso(row["expires_at"]) - (now or datetime.now(UTC))).total_seconds()))
 
 
 def prune(conn, now: datetime | None = None) -> int:
@@ -460,6 +453,6 @@ def prune(conn, now: datetime | None = None) -> int:
     conn.execute(
         "UPDATE setup_sign_ins SET device_code_enc = NULL, status = 'failed', error = ?"
         " WHERE status IN ('waiting', 'working') AND expires_at <= ?",
-        (entra.SIGN_IN_PROBLEMS["expired_token"], _iso(now)),
+        (entra.SIGN_IN_PROBLEMS["expired_token"], iso(now)),
     )
-    return conn.execute("DELETE FROM setup_sign_ins WHERE updated_at < ?", (_iso(now - timedelta(days=1)),)).rowcount
+    return conn.execute("DELETE FROM setup_sign_ins WHERE updated_at < ?", (iso(now - timedelta(days=1)),)).rowcount

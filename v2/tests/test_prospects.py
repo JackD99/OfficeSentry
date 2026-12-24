@@ -11,6 +11,7 @@ import responses
 
 from officesentry import discovery, dnscheck, prospects, tasks
 from officesentry.reports import export
+from officesentry.severity import SEVERITY_RANK
 from tests.conftest import login, make_user
 from tests.test_roles import role_user
 
@@ -153,7 +154,7 @@ def test_typical_microsoft_365_domain(typed):
     assert result.on_microsoft_365 and not result.federated and result.provider == "Microsoft 365"
     areas = [p.area for p in result.to_fix]
     assert {"DMARC", "DKIM", "MTA-STS"} <= set(areas)
-    assert result.points == sorted(result.points, key=lambda p: prospects.RANK[p.severity])  # worst first
+    assert result.points == sorted(result.points, key=lambda p: SEVERITY_RANK[p.severity])  # worst first
     dmarc = next(p for p in result.points if p.area == "DMARC")
     # In words for the meeting, naming the domain, with what to do.
     assert dmarc.why.startswith(

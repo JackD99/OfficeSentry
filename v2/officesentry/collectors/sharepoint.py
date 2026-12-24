@@ -23,6 +23,8 @@ from ..graph import GraphError, PermissionMissing
 from ..mailflow import is_external, tenant_domains
 from ..snapshot import TenantSnapshot
 from ..text import plural
+from ..times import ISO
+from ..values import to_int
 from .base import Collector, RunContext, register
 from .sharepoint_logins import classify_login
 from .sharepoint_lookup import DRIVE_FIELDS, SITE_FIELDS, Lookups, refused
@@ -45,13 +47,6 @@ def concealed(row: dict) -> bool:
     return not row.get("siteUrl") and bool(HASHED.match(row.get("ownerDisplayName") or ""))
 
 
-def _int(value) -> int:
-    try:
-        return int(value or 0)
-    except (TypeError, ValueError):
-        return 0
-
-
 def site_row(r: dict) -> dict:
     return {
         "url": r.get("siteUrl"),
@@ -61,16 +56,16 @@ def site_row(r: dict) -> dict:
         "template": r.get("rootWebTemplate"),
         "deleted": bool(r.get("isDeleted")),
         "lastActivityDate": r.get("lastActivityDate"),
-        "files": _int(r.get("fileCount")),
-        "activeFiles": _int(r.get("activeFileCount")),
-        "pageViews": _int(r.get("pageViewCount")),
-        "storageUsed": _int(r.get("storageUsedInBytes")),
-        "storageAllocated": _int(r.get("storageAllocatedInBytes")),
+        "files": to_int(r.get("fileCount")),
+        "activeFiles": to_int(r.get("activeFileCount")),
+        "pageViews": to_int(r.get("pageViewCount")),
+        "storageUsed": to_int(r.get("storageUsedInBytes")),
+        "storageAllocated": to_int(r.get("storageAllocatedInBytes")),
         "externalSharing": None if r.get("externalSharing") is None else bool(r["externalSharing"]),
-        "anyoneLinks": _int(r.get("anonymousLinkCount")),
-        "companyLinks": _int(r.get("companyLinkCount")),
-        "guestLinks": _int(r.get("secureLinkForGuestCount")),
-        "memberLinks": _int(r.get("secureLinkForMemberCount")),
+        "anyoneLinks": to_int(r.get("anonymousLinkCount")),
+        "companyLinks": to_int(r.get("companyLinkCount")),
+        "guestLinks": to_int(r.get("secureLinkForGuestCount")),
+        "memberLinks": to_int(r.get("secureLinkForMemberCount")),
         "sensitivityLabel": r.get("siteSensitivityLabelId") or None,
         "unmanagedDevicePolicy": r.get("unmanagedDevicePolicy"),
         "concealed": concealed(r),
@@ -85,10 +80,10 @@ def onedrive_row(r: dict) -> dict:
         "ownerPrincipalName": (r.get("ownerPrincipalName") or "").lower() or None,
         "deleted": bool(r.get("isDeleted")),
         "lastActivityDate": r.get("lastActivityDate"),
-        "files": _int(r.get("fileCount")),
-        "activeFiles": _int(r.get("activeFileCount")),
-        "storageUsed": _int(r.get("storageUsedInBytes")),
-        "storageAllocated": _int(r.get("storageAllocatedInBytes")),
+        "files": to_int(r.get("fileCount")),
+        "activeFiles": to_int(r.get("activeFileCount")),
+        "storageUsed": to_int(r.get("storageUsedInBytes")),
+        "storageAllocated": to_int(r.get("storageAllocatedInBytes")),
         "concealed": concealed(r),
         "reportDate": r.get("reportRefreshDate"),
     }
@@ -102,7 +97,7 @@ def _key(row: dict, fallback: str) -> str:
 def _series(rows: list[dict]) -> list[list]:
     """Daily storage from Microsoft's D180 report, oldest first."""
     points = {
-        r["reportDate"]: _int(r.get("storageUsedInBytes"))
+        r["reportDate"]: to_int(r.get("storageUsedInBytes"))
         for r in rows
         if r.get("reportDate") and r.get("siteType") in (None, "All")
     }
@@ -544,8 +539,8 @@ class SharedFiles(Collector):
         cursors = {c["_id"]: c for c in snap.objects("shared_files", "drive_cursor") or []}
         now = datetime.now(UTC)
         self.now_dt = now
-        self.now = now.strftime("%Y-%m-%dT%H:%M:%SZ")
-        rescan_before = (now - timedelta(days=FULL_SCAN_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.now = now.strftime(ISO)
+        rescan_before = (now - timedelta(days=FULL_SCAN_DAYS)).strftime(ISO)
         drives = _in_turn(drives, previous.get("next_drive"))
         budget = Budget()
         scanned = kept = changed = 0

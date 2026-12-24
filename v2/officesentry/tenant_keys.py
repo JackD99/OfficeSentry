@@ -43,6 +43,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from .db import transaction, utcnow
+from .times import ISO
 
 log = logging.getLogger(__name__)
 
@@ -526,7 +527,7 @@ def start_again(conn, vault, cfg, by: str = "cli") -> list[str]:
                     cert.cert_pem,
                     keys.seal(cert.key_pem, _bound_to(c["id"], cert.thumbprint)),
                     cert.thumbprint,
-                    cert.not_after.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                    cert.not_after.strftime(ISO),
                     c["id"],
                 ),
             )

@@ -14,6 +14,7 @@ from ..collectors.quarantine import KEEP_DAYS, OTHER, RELEASED, REQUESTED, THREA
 from ..devices import parse_ts
 from ..snapshot import TenantSnapshot
 from ..text import counted
+from ..values import positive
 from . import charts
 from .data_reports import DataReport, Rows, Section, Tile, metric_trend
 from .mail_reports import _no_exchange
@@ -41,10 +42,6 @@ BY_KIND = "Quarantined by kind"
 PEOPLE = "Most targeted people"
 
 
-def _count(value) -> int:
-    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
-
-
 def _people(snap: TenantSnapshot, since: str) -> dict[str, dict[str, Counter]]:
     """{address: {day: counts by kind}} for the days the report covers."""
     out: dict[str, dict[str, Counter]] = {}
@@ -56,7 +53,7 @@ def _people(snap: TenantSnapshot, since: str) -> dict[str, dict[str, Counter]]:
         for day, kinds in days.items():
             if not isinstance(day, str) or day < since or not isinstance(kinds, dict):
                 continue
-            counts = Counter({k if k in KIND_NAMES else OTHER: _count(n) for k, n in kinds.items()})
+            counts = Counter({k if k in KIND_NAMES else OTHER: positive(n) for k, n in kinds.items()})
             if counts.total():
                 out.setdefault(address, {}).setdefault(day, Counter()).update(counts)
     return out

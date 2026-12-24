@@ -123,7 +123,9 @@
 
     <section class="card" id="history">
       <div class="card-head"><h2>History</h2></div>
-      {% if profile.history %}
+      {% if profile.history_unavailable %}
+      <p class="muted m0">{{ profile.history_unavailable }}</p>
+      {% elif profile.history %}
       <ul class="timeline">
         {% for e in profile.history %}
         <li class="{{ 'tone-' ~ e.tone if e.tone }}"><span class="when">{{ e.day|day }}</span>
@@ -133,7 +135,7 @@
       {% else %}
       <p class="muted small m0">No changes spotted{% if profile.history_since %} since {{ profile.history_since|day }}{% endif %}.</p>
       {% endif %}
-      <p class="footnote">{% if profile.history_since %}Since {{ profile.history_since|day }}. {% endif %}Dated by the collection that first saw each change.</p>
+      {% if not profile.history_unavailable %}<p class="footnote">{% if profile.history_since %}Since {{ profile.history_since|day }}. {% endif %}Dated by the collection that first saw each change.</p>{% endif %}
     </section>
 </div>
 

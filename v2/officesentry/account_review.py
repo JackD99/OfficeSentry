@@ -11,6 +11,7 @@ from .api import tokens
 from .db import audit, transaction
 from .sso import NO_PASSWORD
 from .text import plural
+from .times import ISO
 
 DAYS = 30
 
@@ -83,7 +84,7 @@ _CLIENTS = {
 
 
 def since(now: datetime | None = None) -> str:
-    return ((now or datetime.now(UTC)) - timedelta(days=DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return ((now or datetime.now(UTC)) - timedelta(days=DAYS)).strftime(ISO)
 
 
 def _rows(conn, username: str, after: str, actions) -> list:

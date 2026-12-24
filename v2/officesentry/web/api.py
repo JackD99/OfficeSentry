@@ -68,6 +68,7 @@ from ..reports import data_reports, defaults, findings_report, month_changes, ro
 from ..reports.identity_reports import Money
 from ..reports.monthly_review import checks_note, mostly_unchecked, open_counts, rollup_row
 from ..reports.registry import DECLARED
+from ..times import ISO
 from . import across, as_of, bearer
 from .access import (
     by_report,
@@ -334,7 +335,7 @@ def _iso(value) -> str | None:
     if value is None:
         return None
     if isinstance(value, datetime):
-        return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        return value.astimezone(UTC).strftime(ISO)
     return str(value)
 
 

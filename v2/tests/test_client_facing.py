@@ -10,6 +10,7 @@ from markupsafe import escape
 
 from officesentry import delivery, month_end, store
 from officesentry.reports import monthly_review, summary
+from officesentry.severity import PROBLEMS
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_email import _row, _schedule
@@ -99,7 +100,7 @@ def test_the_report_email_carries_the_month_as_the_pdf_does(app, db, two_tenants
     review = monthly_review.build(db, t)
 
     built = delivery.build_report_email(app, db, s, t, [], attach=False, period=period).email
-    counts = {sev: sum(1 for r in review.failing if r.severity == sev) for sev in summary.SEVERITIES}
+    counts = {sev: sum(1 for r in review.failing if r.severity == sev) for sev in PROBLEMS}
     breakdown = ", ".join(f"{n} {sev}" for sev, n in counts.items() if n)
     assert f"Needs attention: {len(review.failing)} checks ({breakdown})" in built.text
     assert f"{counts['high']} high" in built.html and "findings)" not in built.html

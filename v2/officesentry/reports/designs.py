@@ -24,6 +24,7 @@ from datetime import UTC, datetime
 
 from .. import grades
 from ..db import utcnow
+from ..severity import PROBLEMS
 from . import benchmark, data_reports, evidence, monthly_review, quarterly, summary
 
 log = logging.getLogger(__name__)
@@ -34,7 +35,7 @@ LONG_TEXT_MAX = 4000
 WIDTHS = ("full", "half")
 # The cover: a page of its own (with the contents), or a header band on the first page for short reports.
 COVERS = ("full", "compact")
-SEVERITIES = (("critical", "Critical"), ("high", "High"), ("medium", "Medium"), ("low", "Low"))
+SEVERITIES = tuple((s, s.capitalize()) for s in PROBLEMS)
 KPI_OPTIONS = (
     ("secure_score.pct", "Secure Score"),
     ("mfa.registered_pct", "Users with MFA"),

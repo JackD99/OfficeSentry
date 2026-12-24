@@ -32,10 +32,10 @@ from .db import audit, transaction, utcnow
 from .devices import parse_ts
 from .schedule import periodic
 from .text import day, plural
+from .times import ISO
 
 log = logging.getLogger(__name__)
 
-ISO = "%Y-%m-%dT%H:%M:%SZ"
 WARN_DAYS = (60, 30, 7)  # a warning when a certificate gets this close to expiring, then one when it has
 RANK = {None: 0, "60": 1, "30": 2, "7": 3, "expired": 4}
 RETRY = timedelta(minutes=15)  # after a warning no channel took

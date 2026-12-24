@@ -32,6 +32,7 @@ from . import gate, sessions
 from .access import login_required, needs, out_of_reach, safe_next, visible_tenants
 from .admin import _user_or_404
 from .confirm import confirm_first
+from .current import app_config, app_vault
 from .home import home_url
 
 bp = Blueprint("sso", __name__)
@@ -44,16 +45,8 @@ GUID_RE = re.compile(r"^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$")
 HINT_RE = re.compile(r"^[^@\s]{1,100}@[A-Za-z0-9.-]{1,100}$")
 
 
-def _cfg():
-    return current_app.extensions["officesentry.config"]
-
-
-def _vault():
-    return current_app.extensions["officesentry.vault"]
-
-
 def _redirect_uri() -> str:
-    return sso.redirect_uri(_cfg().base_url)
+    return sso.redirect_uri(app_config().base_url)
 
 
 def _begin(flow: sso.Flow, s: dict, login_hint: str | None = None, prompt: str | None = None):
@@ -130,7 +123,7 @@ def callback():
 
     try:
         try:
-            key_pem = _vault().decrypt(s["sso_key_enc"])
+            key_pem = app_vault().decrypt(s["sso_key_enc"])
         except InvalidToken as exc:  # the keys were rotated without re-encrypting the settings
             raise sso.SignInError(
                 "Office Sentry can't read the key of its sign-in certificate. An admin should make a new"
@@ -583,7 +576,7 @@ def start_update():
     try:
         app_setup.start(
             g.db,
-            _vault(),
+            app_vault(),
             g.user["id"],
             g.user["username"],
             s["sso_tenant"],
@@ -599,7 +592,9 @@ def start_update():
 @bp.post("/admin/sign-in/clients/setup/check")
 @needs("settings.manage")
 def check_update():
-    row = app_setup.check(g.db, _vault(), g.user["id"], g.user["username"], _redirect_uri(), purpose="sign_in_update")
+    row = app_setup.check(
+        g.db, app_vault(), g.user["id"], g.user["username"], _redirect_uri(), purpose="sign_in_update"
+    )
     if request.accept_mimetypes.best == "application/json":
         if row is None:
             return jsonify(status="none")
@@ -650,7 +645,7 @@ def start_setup():
         flash("The sign-in app is already set up. Remove it first to create a new one.", "error")
     else:
         try:
-            app_setup.start(g.db, _vault(), g.user["id"], g.user["username"], tenant, cloud, name, purpose="sign_in")
+            app_setup.start(g.db, app_vault(), g.user["id"], g.user["username"], tenant, cloud, name, purpose="sign_in")
         except entra.SignInError as exc:
             flash(str(exc), "error")
     return _to_setup()
@@ -659,7 +654,7 @@ def start_setup():
 @bp.post("/admin/sign-in/setup/check")
 @needs("settings.manage")
 def check_setup():
-    row = app_setup.check(g.db, _vault(), g.user["id"], g.user["username"], _redirect_uri(), purpose="sign_in")
+    row = app_setup.check(g.db, app_vault(), g.user["id"], g.user["username"], _redirect_uri(), purpose="sign_in")
     if request.accept_mimetypes.best == "application/json":
         if row is None:
             return jsonify(status="none")
@@ -706,8 +701,8 @@ def save_manual():
         return _page()
     with transaction(g.db):
         if not s.get("sso_key_enc"):
-            sso.new_certificate(g.db, _vault())
-        sso.store_manual(g.db, _vault(), tenant, client_id, cloud, name, g.user["username"])
+            sso.new_certificate(g.db, app_vault())
+        sso.store_manual(g.db, app_vault(), tenant, client_id, cloud, name, g.user["username"])
         audit(g.db, g.user["username"], "sign_in_app_saved", detail=f"{client_id} in {tenant} ({cloud}), by hand")
     flash(
         "Saved. Upload the certificate to the app registration, then turn Microsoft sign-in on and try it.", "success"
@@ -722,7 +717,7 @@ def make_certificate():
     """The first certificate (for the hand-made path), or a replacement to switch to later."""
     s = sso.settings(g.db)
     replace = bool(s.get("sso_key_enc"))
-    cert = sso.new_certificate(g.db, _vault(), replace=replace)
+    cert = sso.new_certificate(g.db, app_vault(), replace=replace)
     audit(
         g.db,
         g.user["username"],

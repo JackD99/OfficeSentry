@@ -1,20 +1,22 @@
 """What every part of a person's page is built from: ``Person`` (the account and the ways other
-data names it), ``Part``, ``Profile`` and the ``@part(order)`` registry.
+data names it), ``Part``, ``Profile`` and the ``@part(order, key, title)`` registry.
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from functools import cached_property
 
 from ... import adminactivity, devices
+from ...severity import SEVERITY_RANK  # noqa: F401
 from ...snapshot import TenantSnapshot
 from ..data_reports import DataReport, Highlight, Section, link_pages, link_people, page_index, people_index
 from ..identity_reports import _roles
 from ..monthly_review import setting
 
-SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 INACTIVE_DAYS = 90
 HISTORY_LIMIT = 60
 SIGNIN_HISTORY_DAYS = 365  # months shown under Sign-in history
@@ -64,6 +66,7 @@ class Profile:
     parts: list[Part] = field(default_factory=list)
     history: list[Event] = field(default_factory=list)
     history_since: str | None = None
+    history_unavailable: str = ""  # why the history couldn't be worked out; shown in its place
     findings: list[dict] = field(default_factory=list)
     sources: list[tuple[str, str | None]] = field(default_factory=list)
 
@@ -109,9 +112,27 @@ class Profile:
         history = Section("History", ["Seen", "Area", "Change"], compare=False, empty="No changes recorded yet.")
         for e in self.history:
             history.add([e.day, e.area, e.text])
+        if self.history_unavailable:
+            history = Section("History", ["Note"], rows=[[self.history_unavailable]], flags=[None], compare=False)
         sections.append(history)
         report.sections = sections
         return report
+
+
+# Fields of the account that are text. A value of any other type is treated as missing, as ``devices.clean`` does.
+TEXT_FIELDS = (
+    "userPrincipalName",
+    "displayName",
+    "mail",
+    "userType",
+    "externalUserState",
+    "createdDateTime",
+    "lastPasswordChangeDateTime",
+)
+
+
+def _clean(user: dict) -> dict:
+    return {k: None if k in TEXT_FIELDS and not isinstance(v, str) else v for k, v in user.items()}
 
 
 class Person:
@@ -120,7 +141,7 @@ class Person:
     def __init__(self, snap: TenantSnapshot, user: dict, now: datetime, roles: dict[str, dict] | None = None):
         """``roles`` is everyone's (``identity_reports._roles``), when the caller reads many people."""
         self.snap = snap
-        self.user = user
+        self.user = user = _clean(user)
         self.id = user["_id"]
         self.now = now
         self.upn = user.get("userPrincipalName") or ""
@@ -130,9 +151,14 @@ class Person:
         # Exchange, SharePoint and Intune name people by sign-in name or address.
         self.keys = {k.lower() for k in (self.upn, user.get("mail")) if isinstance(k, str) and k}
         self.attention: list[Attention] = []
-        self.roles = ((_roles(snap) or {}) if roles is None else roles).get(self.id)
+        self._everyones_roles = roles
         self._index: dict[str, str] | None = None
         self._pages: list = []
+
+    @cached_property
+    def roles(self) -> dict | None:
+        everyone = self._everyones_roles
+        return ((_roles(self.snap) or {}) if everyone is None else everyone).get(self.id)
 
     @property
     def admin(self) -> bool:
@@ -184,16 +210,44 @@ class Person:
 
 
 Builder = Callable[[Person], Part | None]
-PARTS: list[tuple[int, Builder]] = []
 
 
-def part(order: int) -> Callable[[Builder], Builder]:
+@dataclass(frozen=True)
+class Entry:
+    """A registered part. The key and title are the ones its ``Part`` has, for when it can't be built."""
+
+    order: int
+    key: str
+    title: str
+    builder: Builder
+
+
+PARTS: list[Entry] = []
+
+
+def part(order: int, key: str, title: str) -> Callable[[Builder], Builder]:
     def register(fn: Builder) -> Builder:
-        PARTS.append((order, fn))
-        PARTS.sort(key=lambda p: p[0])
+        PARTS.append(Entry(order, key, title, fn))
+        PARTS.sort(key=lambda e: e.order)
         return fn
 
     return register
+
+
+def build_part(p: Person, entry: Entry) -> Part | None:
+    """One part of the page. One that breaks on odd data says so in its place, and the rest of the page is shown."""
+    try:
+        result = entry.builder(p)
+    except Exception as exc:
+        logging.getLogger(__name__).exception("Part %s of the person page failed", entry.key)
+        p.flag("low", f"{entry.title} couldn't be checked, so nothing from it is counted here.", entry.key)
+        return Part(entry.key, entry.title, unavailable=f"This part couldn't be built: {type(exc).__name__}")
+    if result is not None:
+        try:
+            p.link(result.tables)
+        except Exception:  # the same words, without links to other pages
+            logging.getLogger(__name__).exception("Links in part %s of the person page failed", entry.key)
+    return result
 
 
 # -- Small formatting helpers ------------------------------------------------------------------

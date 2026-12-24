@@ -50,6 +50,7 @@ from . import (
 from .db import latest_version, schema_version
 from .devices import parse_ts
 from .text import duration, plural
+from .times import ISO
 
 log = logging.getLogger(__name__)
 
@@ -60,7 +61,6 @@ DISK_WARN = 85  # percent used: needs attention, and a system alert
 DISK_FAIL = 95  # percent used: writes are about to fail, so /health/ready answers 503
 COLLECTION_GRACE = timedelta(hours=12)  # on top of the time between two collection slots
 TOKEN_KEY = "health.token_hash"  # noqa: S105 - a settings key; the value is the token's SHA-256
-ISO = "%Y-%m-%dT%H:%M:%SZ"
 
 
 @dataclass

@@ -15,6 +15,7 @@ from .. import clouds
 from .. import defender as d
 from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
+from ..times import to_the_minute
 from .data_reports import DataReport, Link, Rows, Section, Tile, metric_trend
 from .registry import report
 
@@ -27,10 +28,6 @@ NO_DEFENDER = (
 INCIDENTS = "Open incidents"
 ALERTS = "Open alerts"
 RESOLVED = "Recently resolved"
-
-
-def _utc(value) -> str:
-    return value[:16].replace("T", " ") if isinstance(value, str) and len(value) >= 16 else ""
 
 
 def _link(url) -> Link | str:
@@ -107,8 +104,8 @@ def security_alerts_report(snap: TenantSnapshot, now: datetime, out: DataReport)
                 d.INCIDENT_STATES.get(i.get("status") or "", d.words(i.get("status"))),
                 i.get("assignedTo") or "",
                 per_incident.get(str(i.get("_id")), 0) if parts.get("alerts") == "read" else "",
-                _utc(i.get("created")),
-                _utc(i.get("updated")),
+                to_the_minute(i.get("created")),
+                to_the_minute(i.get("updated")),
                 _link(i.get("url")),
             ],
             d.FLAGS.get(i.get("severity") or ""),
@@ -151,7 +148,7 @@ def security_alerts_report(snap: TenantSnapshot, now: datetime, out: DataReport)
                 a.get("users") or [],
                 a.get("devices") or [],
                 a.get("assignedTo") or "",
-                _utc(a.get("created")),
+                to_the_minute(a.get("created")),
                 _link(a.get("url")),
             ],
             flag,
@@ -176,7 +173,7 @@ def security_alerts_report(snap: TenantSnapshot, now: datetime, out: DataReport)
                 _outcome(a),
                 a.get("users") or [],
                 a.get("devices") or [],
-                _utc(a.get("resolved") or a.get("updated")),
+                to_the_minute(a.get("resolved") or a.get("updated")),
             ]
         )
     out.sections = [incident_table, alert_table, resolved]

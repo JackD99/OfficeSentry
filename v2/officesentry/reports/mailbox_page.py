@@ -21,6 +21,7 @@ from ..licences import last_sign_in, never_signed_in
 from ..mailflow import inbox_rule_risk, is_external, mailbox_forwarding, org_holds, retention_hold, tenant_domains
 from ..snapshot import TenantSnapshot
 from ..text import fold, plural
+from ..values import as_text
 from .auto_replies import OUTSIDE, _at, first_seen, state
 from .data_reports import (
     PAGE_INDEXES,
@@ -78,26 +79,22 @@ def mailbox_path(tenant_id: int, mailbox_id: str) -> str:
     return object_path(tenant_id, URL, mailbox_id)
 
 
-def _text(value) -> str:
-    return value if isinstance(value, str) else ""
-
-
 def mailboxes(snap: TenantSnapshot) -> list[dict] | None:
     """Every mailbox people use (system mailboxes left out), or None before Mailboxes is collected."""
     boxes = snap.objects("mailboxes", "mailbox")
     if boxes is None:
         return None
-    return [m for m in boxes if _text(m.get("RecipientTypeDetails")) not in SYSTEM_MAILBOX_TYPES]
+    return [m for m in boxes if as_text(m.get("RecipientTypeDetails")) not in SYSTEM_MAILBOX_TYPES]
 
 
 def _index(snap: TenantSnapshot) -> dict[str, str]:
     """Mailbox addresses that aren't an account's (those link to the person's page already) -> page path."""
     out: dict[str, str] = {}
     accounts = {
-        _text(u.get(k)).lower() for u in snap.objects("users", "user") or [] for k in ("userPrincipalName", "mail")
+        as_text(u.get(k)).lower() for u in snap.objects("users", "user") or [] for k in ("userPrincipalName", "mail")
     }
     for m in mailboxes(snap) or []:
-        address = _text(m.get("PrimarySmtpAddress")).lower()
+        address = as_text(m.get("PrimarySmtpAddress")).lower()
         if address and address not in accounts:
             out.setdefault(address, mailbox_path(snap.tenant["id"], m["_id"]))
     return out
@@ -116,15 +113,15 @@ class Mailbox(Subject):
     def __init__(self, snap: TenantSnapshot, box: dict, now: datetime):
         super().__init__(snap, box, now)
         self.box = box
-        self.address = _text(box.get("PrimarySmtpAddress"))
-        self.name = _text(box.get("DisplayName")) or self.address or self.id
-        self.type = _text(box.get("RecipientTypeDetails"))
+        self.address = as_text(box.get("PrimarySmtpAddress"))
+        self.name = as_text(box.get("DisplayName")) or self.address or self.id
+        self.type = as_text(box.get("RecipientTypeDetails"))
         self.users = snap.objects("users", "user") or []
         self.user = next((u for u in self.users if u["_id"] == box.get("ExternalDirectoryObjectId")), None)
         self.domains = tenant_domains(snap) or set()
         self.retention_hold = retention_hold(box, org_holds(snap))
         self.keys = {
-            k.lower() for k in (self.address, _text(box.get("UserPrincipalName")), (self.user or {}).get("mail")) if k
+            k.lower() for k in (self.address, as_text(box.get("UserPrincipalName")), (self.user or {}).get("mail")) if k
         }
         sizes = snap.objects("mailbox_usage", "mailbox_size")
         self.sizes_collected = sizes is not None
@@ -383,9 +380,9 @@ def auto_reply_part(m: Mailbox) -> Part | None:
     current = state(reply, m.now)
     result.summary = current.capitalize() if isinstance(current, str) else "On"
     result.facts.append(("State", result.summary))
-    audience = OUTSIDE.get(_text(reply.get("externalAudience")), _text(reply.get("externalAudience")) or "Unknown")
+    audience = OUTSIDE.get(as_text(reply.get("externalAudience")), as_text(reply.get("externalAudience")) or "Unknown")
     result.facts.append(("Replies outside the organisation", audience))
-    if _text(reply.get("status")) == "scheduled":
+    if as_text(reply.get("status")) == "scheduled":
         for label, key in (("From", "start"), ("Until", "end")):
             when = _at(reply.get(key))
             if when:
@@ -394,9 +391,9 @@ def auto_reply_part(m: Mailbox) -> Part | None:
     if since:
         result.facts.append(("First seen on", _when(since, m.now)))
     if reply.get("internalText"):
-        result.facts.append(("Reply to colleagues", _text(reply["internalText"])[:300]))
+        result.facts.append(("Reply to colleagues", as_text(reply["internalText"])[:300]))
     if reply.get("externalText"):
-        result.facts.append(("Reply to outside senders", _text(reply["externalText"])[:300]))
+        result.facts.append(("Reply to outside senders", as_text(reply["externalText"])[:300]))
     return result
 
 
@@ -412,10 +409,10 @@ def devices_part(m: Mailbox) -> Part | None:
         return result
     table = Section("Devices", ["Device", "Platform", "App", "Access", "First sync", "Last sync"])
     stale = waiting = 0
-    for d in sorted(mine, key=lambda d: _text(d.get("LastSuccessSync")), reverse=True):
+    for d in sorted(mine, key=lambda d: as_text(d.get("LastSuccessSync")), reverse=True):
         last = parse_ts(d.get("LastSuccessSync"))
         days = (m.now - last).days if last else None
-        access = _text(d.get("DeviceAccessState"))
+        access = as_text(d.get("DeviceAccessState"))
         flag = None
         if access == "Quarantined":
             waiting += 1
@@ -427,7 +424,7 @@ def devices_part(m: Mailbox) -> Part | None:
             [
                 _device(d),
                 platform(d.get("DeviceOS")),
-                APPS.get(_text(d.get("ClientType")), _text(d.get("ClientType")) or "Unknown"),
+                APPS.get(as_text(d.get("ClientType")), as_text(d.get("ClientType")) or "Unknown"),
                 ACCESS.get(access, access or "Unknown"),
                 _day(d.get("FirstSyncTime")),
                 _day(last) if last else "Never",
@@ -716,9 +713,9 @@ def directory(
             access.setdefault(box["_id"], set()).add(person.lower())
     rules: dict[str, list[dict]] = {}
     for r in snap.objects("inbox_rules", "inbox_rule") or []:
-        key = r.get("mailboxId") or _text(r.get("mailbox")).lower()
+        key = r.get("mailboxId") or as_text(r.get("mailbox")).lower()
         rules.setdefault(key, []).append(r)
-    addresses = {_text(m.get("PrimarySmtpAddress")).lower(): m["_id"] for m in boxes}
+    addresses = {as_text(m.get("PrimarySmtpAddress")).lower(): m["_id"] for m in boxes}
     counts: dict[str, int] = {}
     for r in open_findings(conn, tenant["id"], without):
         key = r["object_id"] if r["object_id"] in addresses.values() else addresses.get((r["subject"] or "").lower())
@@ -728,7 +725,7 @@ def directory(
     rows = []
     outside = near = shared_open = 0
     for m in boxes:
-        address = _text(m.get("PrimarySmtpAddress"))
+        address = as_text(m.get("PrimarySmtpAddress"))
         user = users.get(m.get("ExternalDirectoryObjectId"))
         s = sizes.get(m["_id"]) or {}
         total, quota = s.get("totalBytes"), s.get("sendQuotaBytes")
@@ -745,7 +742,7 @@ def directory(
         rows.append(
             MailboxRow(
                 m["_id"],
-                _text(m.get("DisplayName")) or address or m["_id"],
+                as_text(m.get("DisplayName")) or address or m["_id"],
                 address,
                 mailbox_type(m.get("RecipientTypeDetails")),
                 ("Active" if user.get("accountEnabled") else "Sign-in blocked") if user else "No account",

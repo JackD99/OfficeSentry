@@ -17,7 +17,7 @@ def _size_text(n) -> str:
     return size(n)
 
 
-@part(70)
+@part(70, "onedrive", "OneDrive")
 def onedrive_part(p: Person) -> Part:
     result = Part("onedrive", "OneDrive")
     status = (p.snap.objects("sharepoint_usage", "usage_status") or [None])[0]

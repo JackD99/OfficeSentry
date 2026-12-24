@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 
+from ..severity import PROBLEMS
 from .protocol import sendable
 
 ANNOTATIONS = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
@@ -147,7 +148,7 @@ TOOLS = (
         {
             "client_id": CLIENT,
             "status": _text("Which findings.", 20, enum=["open", "accepted", "resolved"], default="open"),
-            "severity": _text("Only this severity.", 20, enum=["critical", "high", "medium", "low"]),
+            "severity": _text("Only this severity.", 20, enum=list(PROBLEMS)),
             "limit": _limit("findings"),
             "cursor": CURSOR,
         },

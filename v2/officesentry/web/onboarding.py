@@ -36,8 +36,9 @@ from ..reports import tables
 from . import public_demo
 from .access import can, current, manages_groups, needs, tenant_or_404, visible_tenants
 from .branding import current_brand
+from .current import app_config
 from .printing import pdf_response
-from .tenants import _cfg, _consent_link, cloud_mismatch
+from .tenants import _consent_link, cloud_mismatch
 
 bp = Blueprint("onboarding", __name__, url_prefix="/admin/onboarding")
 
@@ -61,7 +62,7 @@ def client_link(t, connection) -> str | None:
     return admin_consent_url(
         connection["client_id"],
         t["tenant_ref"],
-        _cfg().base_url + url_for("tenants.consent_callback"),
+        app_config().base_url + url_for("tenants.consent_callback"),
         state,
         clouds.of(t).key,
     )

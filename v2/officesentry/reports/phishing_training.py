@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from .. import clouds, phishing
-from ..devices import parse_ts
+from ..devices import iso_day
 from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
 from ..text import day, plural, verb
@@ -31,11 +31,6 @@ UNLICENSED = (
 )
 FAILED = "Phishing simulations couldn't be read; see the Phishing simulations and training collection's log."
 NOT_READ = "Not read"
-
-
-def _day(value) -> str:
-    when = parse_ts(value)
-    return when.date().isoformat() if when else ""
 
 
 def _percent(part: int, whole: int) -> str:
@@ -68,7 +63,7 @@ def _simulations(ran: list[dict]) -> Section:
         table.add(
             [
                 s.get("name") or "Unnamed simulation",
-                _day(s.get("launched")),
+                iso_day(s.get("launched")),
                 phishing.TECHNIQUES.get(technique, "Other") if technique else "",
                 *counts,
                 _percent(s["compromised"], s["people"]) if read and s["people"] else "",
@@ -89,7 +84,7 @@ def _keep_falling(people: list[phishing.Person]) -> Section:
     )
     for p in sorted(people, key=lambda p: (-max(p.repeat, p.fell), p.label.lower())):
         table.add(
-            [p.name, p.email, max(p.repeat, p.fell), p.fell, _day(p.last_fell), p.training],
+            [p.name, p.email, max(p.repeat, p.fell), p.fell, iso_day(p.last_fell), p.training],
             "low" if p.trainings and not p.to_do else "medium",
         )
     return table
@@ -103,7 +98,7 @@ def _to_do(people: list[phishing.Person]) -> Section:
         empty="No training is waiting to be done.",
     )
     rows = [(p, t) for p in people for t in p.to_do]
-    for p, t in sorted(rows, key=lambda r: (_day(r[1].get("assigned")) or "9999", r[0].label.lower())):
+    for p, t in sorted(rows, key=lambda r: (iso_day(r[1].get("assigned")) or "9999", r[0].label.lower())):
         status = t.get("status")
         table.add(
             [
@@ -111,7 +106,7 @@ def _to_do(people: list[phishing.Person]) -> Section:
                 p.email,
                 t.get("name") or "Unnamed training",
                 phishing.TRAINING_STATUS.get(status, "Not known"),
-                _day(t.get("assigned")),
+                iso_day(t.get("assigned")),
             ],
             "medium" if p.keeps_falling or status == "overdue" else "low",
         )
@@ -178,7 +173,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         Tile(
             "Simulations",
             status["total"] if isinstance(status.get("total"), int) else len(ran),
-            f"In the last 12 months, the last on {day(_day(ran[0]['launched']))}"
+            f"In the last 12 months, the last on {day(iso_day(ran[0]['launched']))}"
             if ran
             else "None in the last 12 months",
             None if ran else "warn",

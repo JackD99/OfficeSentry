@@ -15,6 +15,7 @@ from __future__ import annotations
 from ..enrolment import AUTOPILOT, PERMISSION, RESTRICTIONS
 from ..graph import GraphError, LicenseRequired, PermissionMissing
 from ..text import plural
+from ..values import trimmed_or_none
 from .base import Collector, RunContext, register
 from .connection import awaiting, granted
 
@@ -37,25 +38,21 @@ RESTRICTED = {
 ONE_PLATFORM_KEYS = ("windows", "mac", "ios", "androidForWork", "android", "linux", "allPlatforms")
 
 
-def _text(value) -> str | None:
-    return value.strip() or None if isinstance(value, str) else None
-
-
 def _flag(value) -> bool | None:
     return value if isinstance(value, bool) else None
 
 
 def device(d: dict) -> dict:
     return {
-        "serial": _text(d.get("serialNumber")),
-        "manufacturer": _text(d.get("manufacturer")),
-        "model": _text(d.get("model")),
-        "groupTag": _text(d.get("groupTag")),
-        "purchaseOrder": _text(d.get("purchaseOrderIdentifier")),
-        "state": _text(d.get("enrollmentState")),
-        "lastContact": _text(d.get("lastContactedDateTime")),
-        "user": _text(d.get("userPrincipalName")) or _text(d.get("addressableUserName")),
-        "managedDeviceId": _text(d.get("managedDeviceId")),
+        "serial": trimmed_or_none(d.get("serialNumber")),
+        "manufacturer": trimmed_or_none(d.get("manufacturer")),
+        "model": trimmed_or_none(d.get("model")),
+        "groupTag": trimmed_or_none(d.get("groupTag")),
+        "purchaseOrder": trimmed_or_none(d.get("purchaseOrderIdentifier")),
+        "state": trimmed_or_none(d.get("enrollmentState")),
+        "lastContact": trimmed_or_none(d.get("lastContactedDateTime")),
+        "user": trimmed_or_none(d.get("userPrincipalName")) or trimmed_or_none(d.get("addressableUserName")),
+        "managedDeviceId": trimmed_or_none(d.get("managedDeviceId")),
     }
 
 
@@ -65,8 +62,8 @@ def _limits(restriction) -> dict | None:
     return {
         "blocked": _flag(restriction.get("platformBlocked")),
         "personalBlocked": _flag(restriction.get("personalDeviceEnrollmentBlocked")),
-        "min": _text(restriction.get("osMinimumVersion")),
-        "max": _text(restriction.get("osMaximumVersion")),
+        "min": trimmed_or_none(restriction.get("osMinimumVersion")),
+        "max": trimmed_or_none(restriction.get("osMaximumVersion")),
     }
 
 
@@ -105,7 +102,7 @@ def policy(p: dict) -> dict | None:
         return None
     priority = p.get("priority")
     return {
-        "name": _text(p.get("displayName")),
+        "name": trimmed_or_none(p.get("displayName")),
         "default": _is_default(p),
         "priority": priority if isinstance(priority, int) and not isinstance(priority, bool) else None,
         "platforms": platforms,
