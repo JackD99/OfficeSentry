@@ -149,6 +149,15 @@ SETTINGS: tuple[Setting, ...] = (
         keywords="software weaknesses vulnerabilities app mde",
     ),
     Setting(
+        CLIENTS,
+        "domain_lookups.settings",
+        "Domain lookups",
+        "When do clients' domain names run out?",
+        "clients",
+        "Off until you turn it on. A client can be left out.",
+        keywords="domain names renewal expiry registrar registry rdap whois nameservers",
+    ),
+    Setting(
         EMAIL,
         "branding.settings",
         "Branding",

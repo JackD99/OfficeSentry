@@ -19,6 +19,8 @@
 <label>Phone <input name="support_phone" value="{{ r.value.phone }}" maxlength="{{ support_limits.phone }}"></label>
 {% elif r.kind == 'margin' %}
 <label>Margin (%) <input name="value" inputmode="decimal" value="{{ r.value }}" required></label>
+{% elif r.kind == 'leave_out' %}
+<p>Leave this client out?</p>
 {% endif %}
 {%- endmacro %}
 

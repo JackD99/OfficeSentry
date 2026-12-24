@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_macros.html" import csrf with context %}
+{% from "_overrides.html" import differing with context %}
+{% from "_scope.html" import scope_here with context %}
+{% block title %}Domain lookups · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div><h2 class="page-title">Domain lookups</h2>
+  <p class="sub">Know when each client's domain names run out, before their mail and website stop.</p></div>
+  {% if enabled and can_open('upcoming.index') %}<a class="btn" href="{{ url_for('upcoming.index') }}">Coming up</a>{% endif %}</div>
+{{ scope_here() }}
+<section class="card">
+  <h2>Domain lookups are {{ 'on' if enabled else 'off' }}</h2>
+  <p>Microsoft doesn't know when a domain name runs out. The registry that holds it does, and publishes the date, who it's registered with and its name servers. Office Sentry asks about once a week, and every day once a name has {{ soon }} days left.</p>
+  <p><strong>What a registry learns:</strong> the domain name and this server's address, never a client's name or anything from Microsoft 365. A registry could still work out from this which domain names you look after.</p>
+  <form method="post" action="{{ url_for('domain_lookups.switch') }}">{{ csrf() }}
+    <button name="enabled" value="{{ 'off' if enabled else 'on' }}"{% if not enabled %} class="primary"{% endif %}>Turn domain lookups {{ 'off' if enabled else 'on' }}</button>
+  </form>
+</section>
+<section class="card{{ ' flush' if registries }}">
+  <div class="card-head"><h2>Registries {{ 'asked' if enabled else 'that would be asked' }}</h2></div>
+  {% if registries %}
+  <table class="stack-sm">
+    <thead><tr><th>Address</th><th>For names ending in</th><th class="num">Names</th></tr></thead>
+    <tbody>
+    {% for r in registries %}
+    <tr><td><strong>{{ r.host }}</strong></td><td class="wrap" data-label="For names ending in">{{ r.endings|join(', ') }}</td><td class="num" data-label="Names">{{ r.names }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="footnote pad">If a firewall limits what this server can reach, allow HTTPS to these. Office Sentry only ever asks the registries listed in its own release.{% if without %} {{ without|plural('more name') }} {{ 'has' if without == 1 else 'have' }} no public lookup, so nobody is asked about {{ 'it' if without == 1 else 'them' }}.{% endif %}</p>
+  {% else %}
+  <p class="muted">{% if without %}None of your clients' domain names has a public lookup.{% else %}No client's domain names have been collected yet.{% endif %}</p>
+  {% endif %}
+</section>
+{{ differing(differs, 'choice', id='left-out') }}
+{% endblock %}

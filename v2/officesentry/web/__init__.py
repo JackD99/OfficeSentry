@@ -63,6 +63,7 @@ from . import (
     client_portal,
     data_retention,
     designs,
+    domain_lookups,
     download_limits,
     email,
     evidence,
@@ -675,4 +676,5 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(client_access.bp)
     app.register_blueprint(client_portal.bp)
     app.register_blueprint(client_overrides.bp)
+    app.register_blueprint(domain_lookups.bp)
     return app
