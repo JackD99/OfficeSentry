@@ -36,6 +36,7 @@ def roles_part(p: Person) -> Part:
     privileged = sorted({r.get("roleName") for r in mine if r.get("privileged") and r.get("roleName")})
     if not p.enabled:
         p.flag("high", f"Sign-in is blocked but the account still holds {', '.join(names)}. Remove the roles.", "roles")
-    elif p.guest and privileged:
-        p.flag("high", f"A guest from another organisation holds {', '.join(privileged)}.", "roles")
+    elif p.outside and privileged:
+        who = "A guest" if p.guest else "An account"
+        p.flag("high", f"{who} from another organisation holds {', '.join(privileged)}.", "roles")
     return result

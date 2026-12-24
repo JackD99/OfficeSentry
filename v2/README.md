@@ -764,7 +764,8 @@ Each report is listed under its area in the report menu, in menu order.
   an admin role is always flagged, since that's also how somebody who broke in
   stays in. It says who added each account where the directory audit log has it.
   Shared mailboxes, rooms and guests aren't counted, and somebody who has left
-  again is under *Leavers*. Like *Leavers*, it leaves out what comes from a
+  again is under *Leavers*. An outside account set up as a member is listed as
+  from outside, with nothing to set up, unless it holds an admin role. Like *Leavers*, it leaves out what comes from a
   report you can't open.
 <!-- /since -->
 - *Sign-in activity*: the last 7 days of interactive sign-ins from the
@@ -796,6 +797,31 @@ Each report is listed under its area in the report menu, in menu order.
 - *Guests and sharing*: invitation, consent and SharePoint sharing settings,
   and every guest with invitation state and last sign-in.
   Each guest's *From* names the organisation it comes from, to filter on.
+<!-- since 2.13.0 -->
+
+  Somebody who signs in with another organisation's account can be set up here
+  as a member instead of a guest. Companies with several tenants often do that
+  on purpose, to share their people. They're counted with the guests here, in
+  *All users*, *Inactive accounts*, *Group membership* and the evidence packs,
+  so the totals agree, and lists of accounts call them *Member from outside*.
+  That's only a fact about the account, unless it holds an admin role, which
+  the *No guests or members from outside hold admin roles* check flags.
+  Conditional Access and MFA still go by how Microsoft marks the account, so
+  the policies shown for each person are the ones that really apply.
+- *Outside organisations*: which other companies can still reach something here,
+  and through what, for when the work with a supplier has finished. It puts
+  together guest accounts, shared files and folders, teams and groups, private
+  and shared channels, sites, email lists, mail forwarding, inbox rules and
+  admin roles by the domain after the @. Organisations that get mail
+  automatically or hold a privileged role come first, then those whose guest
+  accounts nobody has used for 90 days (Entra ID P1). Personal addresses, such
+  as Gmail, are listed one by one, since nothing says who they work for. Files
+  shared with anyone who has the link can't be put down to a company, so they're
+  counted apart. An outside account is known by where it signs in, so one set up
+  as a member counts too. Partners with delegated admin access and other
+  companies' apps aren't counted here. Like *Leavers*, it leaves out what comes
+  from a report you can't open.
+<!-- /since -->
 - *Deleted users and groups*: the Entra ID recycle bin. Every deleted user
   (member or guest, the licences it held) and deleted team or Microsoft 365
   group, when it was deleted and the days left before Microsoft removes it

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from .. import outsiders
 from ..licences import last_sign_in, never_signed_in, sku_name
 from ..snapshot import TenantSnapshot
 from ..text import plural
@@ -91,8 +92,9 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "Created",
             "Last sign-in",
         ],
-        intro="Every member and guest account. Accounts that report to someone whose sign-in is blocked "
-        "are flagged: the manager has usually left, so approvals and HR records go nowhere.",
+        intro="Every member and guest account. A member from outside signs in with another organisation's account, "
+        "like a guest. Accounts that report to someone whose sign-in is blocked are flagged: the manager has usually "
+        "left, so approvals and HR records go nowhere.",
         empty="The tenant has no accounts.",
         optional=("Job title", "Manager", "Source", "Created"),
     )
@@ -127,7 +129,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 [
                     _label(u),
                     name,
-                    "Guest" if u.get("userType") == "Guest" else "Member",
+                    outsiders.kind(u),
                     ALLOWED if enabled else BLOCKED,
                     d.get("department"),
                     d.get("jobTitle"),
@@ -180,12 +182,12 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     departments = Section(
         DEPARTMENTS,
         ["Department", "Members", "Sign-in allowed", "Licensed", "No manager"],
-        intro="Member accounts by department, as set on each account. Guests are left out.",
+        intro="Member accounts by department, as set on each account. Guests and members from outside are left out.",
         empty="No member accounts." if details is not None else NO_DETAILS,
     )
     counts: dict[str, list[int]] = {}
     for u in users:
-        if u.get("userType") == "Guest":
+        if outsiders.from_outside(u):
             continue
         dept = (people.get(u.get("_id")) or {}).get("department")
         c = counts.setdefault(dept if isinstance(dept, str) and dept else NO_DEPARTMENT, [0, 0, 0, 0])
@@ -198,7 +200,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             departments.add([dept, *c])
     report.sections = [every, managers, departments]
 
-    members = [u for u in users if u.get("userType") != "Guest"]
+    members = [u for u in users if not outsiders.from_outside(u)]
     blocked = [u for u in users if u.get("accountEnabled") is not True]
     licensed_blocked = sum(bool(u.get("skuIds")) for u in blocked)
     no_manager = sum(u.get("accountEnabled") is True and manager_of(u.get("_id")) is None for u in members)
@@ -206,7 +208,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         Tile(
             "Accounts",
             len(users),
-            f"{plural(len(members), 'member')}, {plural(len(users) - len(members), 'guest')}",
+            f"{plural(len(members), 'member')}, {outsiders.counted(users)}",
             rows=Rows(EVERY),
         ),
         Tile(

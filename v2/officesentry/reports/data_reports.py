@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from operator import attrgetter
 from urllib.parse import quote
 
-from .. import adminactivity, clouds, coverage, devices, dnscheck, hybrid
+from .. import adminactivity, clouds, coverage, devices, dnscheck, hybrid, outsiders
 from ..checks.apps import app_risks, custom_consent_policies, user_consent_level
 from ..checks.groups import group_owner_problem, group_type, m365_groups
 from ..checks.sharing import SHARING_LEVELS
@@ -1006,7 +1006,7 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
         accounts.add(
             [
                 c.label,
-                c.user_type,
+                c.kind,
                 c.roles,
                 c.mfa_policies or ("Security Defaults" if sd else "Nothing"),
                 c.legacy_blocked or sd,
@@ -1034,7 +1034,7 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
         for account in cov:
             names = required[account.id]
             device_table.add(
-                [account.label, account.user_type, names or "Not required"],
+                [account.label, account.kind, names or "Not required"],
                 None if names or account.id not in staff else "medium",
             )
     report.sections.append(device_table)
@@ -1164,14 +1164,15 @@ def guests(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         activity = any(u.get("signInActivityAvailable") for u in users)
         guest = Section(
             "Guest accounts",
-            ["Guest", "Name", "From", "Invited", "Invitation", "Last sign-in", "Sign-in allowed"],
-            intro="Every external account, oldest activity first. From is the organisation the guest comes from"
-            " (their address's domain), so you can see which partners have accounts here."
+            ["Guest", "Name", "From", "Set up as", "Invited", "Invitation", "Last sign-in", "Sign-in allowed"],
+            intro="Everyone who signs in with another organisation's account, oldest activity first. From is the "
+            "organisation they come from (their address's domain), so you can see which partners have accounts here. "
+            "Most are guests. Companies with several tenants often set each other's people up as members instead."
             + ("" if activity else " Sign-in dates need Entra ID P1."),
             empty="No guest accounts.",
             filter_columns=("From",),
         )
-        rows = [u for u in users if u.get("userType") == "Guest"]
+        rows = [u for u in users if outsiders.from_outside(u)]
         rows.sort(key=lambda u: (last_sign_in(u) or datetime.min.replace(tzinfo=UTC), u.get("createdDateTime") or ""))
         cutoff = snap.read_at("users", now).timestamp() - 90 * 86400
         for u in rows:
@@ -1183,6 +1184,7 @@ def guests(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                     u.get("mail") or u.get("userPrincipalName"),
                     u.get("displayName") or "",
                     guest_home(u),
+                    outsiders.GUEST if outsiders.is_guest(u) else outsiders.MEMBER,
                     _date(u.get("createdDateTime")),
                     "Not accepted" if pending else "Accepted",
                     last.date().isoformat() if last else (never_signed_in(u) if activity else "Unknown"),
@@ -1192,7 +1194,13 @@ def guests(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             )
         sections.append(guest)
         report.tiles += [
-            Tile("Guests", len(rows), rows=Rows(guest.title), trend=metric_trend(snap, "users.guests", now)),
+            Tile(
+                "Guests",
+                len(rows),
+                outsiders.as_members(sum(not outsiders.is_guest(u) for u in rows)),
+                rows=Rows(guest.title),
+                trend=metric_trend(snap, "users.guests", now),
+            ),
             Tile(
                 "Guests to review",
                 guest.flags.count("low"),
@@ -2207,8 +2215,8 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         empty="User data hasn't been collected yet.",
     )
     if users is not None:
-        for label, kind in (("Members", "Member"), ("Guests", "Guest"), ("All accounts", None)):
-            group = [u for u in users if kind is None or (u.get("userType") or "Member") == kind]
+        for label, outside in (("Members", False), ("Guests", True), ("All accounts", None)):
+            group = [u for u in users if outside is None or outsiders.from_outside(u) == outside]
             synced = sum(bool(u.get("onPremisesSyncEnabled")) for u in group)
             source.add([label, synced, len(group) - synced, len(group)])
     sections.append(source)

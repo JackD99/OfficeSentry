@@ -38,8 +38,8 @@ def _account_facts(p: Person) -> list[tuple[str, object]]:
     facts: list[tuple[str, object]] = [("Name", u.get("displayName") or ""), ("Sign-in name", p.upn)]
     if u.get("mail") and u["mail"].lower() != p.upn.lower():
         facts.append(("Email", u["mail"]))
-    kind = "Guest" if p.guest else "Member"
-    if p.guest and u.get("externalUserState"):
+    kind = p.kind
+    if p.outside and u.get("externalUserState"):
         kind += {"PendingAcceptance": ", invitation not accepted", "Accepted": ", invitation accepted"}.get(
             u["externalUserState"], ""
         )
@@ -73,7 +73,7 @@ def _account_attention(p: Person) -> None:
         )
     elif stale:
         p.flag("low", f"Has never signed in (created {_day(u.get('createdDateTime')) or 'a while ago'}).", "activity")
-    if p.guest and u.get("externalUserState") == "PendingAcceptance":
+    if p.outside and u.get("externalUserState") == "PendingAcceptance":
         created = devices.parse_ts(u.get("createdDateTime"))
         if created and (read - created).days > 30:
             p.flag("low", f"Invited {_day(created)} and never accepted. Remove the invitation if it's not needed.")
@@ -113,7 +113,7 @@ def build(
 
     parts = {x.key: x for x in profile.parts}
     profile.badges = [
-        ("Guest" if p.guest else "Member", None),
+        (p.kind, None),
         ("Sign-in allowed", "ok") if p.enabled else ("Sign-in blocked", "bad"),
         ("Synced from AD" if user.get("onPremisesSyncEnabled") else "Cloud-only", None),
     ]

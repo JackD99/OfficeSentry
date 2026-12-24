@@ -108,8 +108,9 @@ CONCEALED_ACTIVITY = [
 ]
 
 
-def mock_teams(rsps, *, channels=None, members=None, apps=None, activity=None, status=200):
-    """Graph's Teams calls for the seeded teams. ``status`` answers every per-team call (403: not approved)."""
+def mock_teams(rsps, *, channels=None, members=None, apps=None, activity=None, status=200, gone=()):
+    """Graph's Teams calls for the seeded teams. ``status`` answers every per-team call (403: not approved); teams and
+    channels in ``gone`` answer 404, as one being deleted does."""
     channels = CHANNELS if channels is None else channels
     members = MEMBERS if members is None else members
     apps = APPS if apps is None else apps
@@ -120,6 +121,8 @@ def mock_teams(rsps, *, channels=None, members=None, apps=None, activity=None, s
             key = request.path_url.split("?")[0].split("/")[-2]
             if status != 200:
                 return status, {}, json.dumps(denied)
+            if key in gone:
+                return 404, {}, json.dumps({"error": {"code": "NotFound", "message": "No such thread."}})
             return 200, {}, json.dumps({"value": table.get(key, [])})
 
         return callback

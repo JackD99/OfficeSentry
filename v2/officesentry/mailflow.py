@@ -54,6 +54,28 @@ def is_external(address: str | None, domains: set[str]) -> bool:
     return not any(domain == d or domain.endswith("." + d) for d in domains)
 
 
+# Where anybody can sign up for an address, so nobody can say which organisation its owner works for. The first few give
+# out addresses in many countries (hotmail.co.uk, yahoo.fr).
+PERSONAL_PROVIDERS = re.compile(r"(aol|gmx|hotmail|outlook|yahoo|ymail)\.(com?\.[a-z]{2}|com|net|[a-z]{2})")
+PERSONAL_DOMAINS = frozenset(
+    "gmail.com googlemail.com live.com live.co.uk live.ie live.nl live.fr live.de live.be live.ca live.com.au msn.com "
+    "windowslive.com passport.com icloud.com me.com mac.com rocketmail.com aim.com proton.me protonmail.com pm.me "
+    "tutanota.com tuta.com tuta.io fastmail.com fastmail.fm hey.com zohomail.com zohomail.eu mail.com email.com "
+    "inbox.com hushmail.com duck.com web.de t-online.de freenet.de free.fr orange.fr wanadoo.fr laposte.net sfr.fr "
+    "libero.it virgilio.it ziggo.nl kpnmail.nl telenet.be skynet.be eircom.net btinternet.com btopenworld.com "
+    "talktalk.net tiscali.co.uk virginmedia.com virgin.net ntlworld.com blueyonder.co.uk sky.com plus.net "
+    "plusnet.com o2.co.uk ee.co.uk mail.ru yandex.com yandex.ru qq.com 163.com 126.com naver.com comcast.net "
+    "verizon.net att.net sbcglobal.net bellsouth.net cox.net charter.net shaw.ca rogers.com bigpond.com "
+    "bigpond.net.au optusnet.com.au xtra.co.nz".split()
+)
+
+
+def is_personal_address(address: str) -> bool:
+    """Whether an address is with a provider anybody can sign up to (Gmail, Outlook.com, a home broadband company)."""
+    domain = address.rsplit("@", 1)[-1].strip().lower()
+    return domain in PERSONAL_DOMAINS or PERSONAL_PROVIDERS.fullmatch(domain) is not None
+
+
 def tenant_domains(snap) -> set[str] | None:
     """Accepted domains from Exchange, else verified domains from the tenant profile."""
     accepted = snap.objects("mailboxes", "accepted_domain")

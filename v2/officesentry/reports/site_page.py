@@ -27,6 +27,7 @@ from .. import store
 from ..collectors.sharepoint import anyone_can_edit, org_can_edit, outside_can_edit
 from ..devices import parse_day, parse_ts
 from ..findings import open_findings
+from ..outsiders import marked_guests
 from ..snapshot import TenantSnapshot
 from ..text import fold, plural
 from ..usage_sites import hidden, usage_sites
@@ -463,7 +464,7 @@ def team_part(s: Site) -> Part:
                 "who joins it or keeps the site tidy.",
                 "team",
             )
-        elif guests:
+        elif marked_guests(g):
             result.tone = "warn"
     result.note = "Members of the group can open the site. The group's page has who they are."
     return result

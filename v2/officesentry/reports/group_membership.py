@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from .. import outsiders
 from ..checks.groups import m365_groups
 from ..collectors.groups import GROUP_LIMIT, MEMBER_IDS_KEPT
 from ..snapshot import TenantSnapshot
@@ -29,9 +30,17 @@ SCOPE_NOTE = (
 
 
 class _Person:
-    def __init__(self, account: str, name: str, guest: bool, status: str):
-        self.account, self.name, self.guest, self.status = account, name, guest, status
+    def __init__(self, account: str, name: str, kind: str, status: str):
+        self.account, self.name, self.kind, self.status = account, name, kind, status
         self.groups: dict[str, str] = {}  # group id -> name
+
+    @property
+    def guest(self) -> bool:
+        return self.kind == outsiders.GUEST
+
+    @property
+    def outside(self) -> bool:
+        return self.kind != outsiders.MEMBER
 
     @property
     def disabled(self) -> bool:
@@ -69,7 +78,7 @@ def membership(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         people[u["_id"]] = _Person(
             account,
             u.get("displayName") or "",
-            u.get("userType") == "Guest",
+            outsiders.kind(u),
             "Enabled" if u.get("accountEnabled") else "Disabled",
         )
         for key in ("mail", "userPrincipalName"):
@@ -91,7 +100,7 @@ def membership(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             key = by_address.get(address.lower())
             if key is None:
                 key = f"guest:{address.lower()}"
-                people.setdefault(key, _Person(address, "", True, "Not in the user list"))
+                people.setdefault(key, _Person(address, "", outsiders.GUEST, "Not in the user list"))
                 if g.get("memberIdsComplete") is not False:
                     unmatched -= 1  # its object ID was among the unmatched ones
             if key not in keys:
@@ -121,7 +130,7 @@ def membership(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             [
                 p.account,
                 p.name,
-                "Guest" if p.guest else "Member",
+                p.kind,
                 p.status,
                 count,
                 sorted(p.groups.values(), key=_sort_name),
@@ -191,7 +200,7 @@ def membership(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 [
                     p.account,
                     p.name,
-                    "Guest" if p.guest else "Member",
+                    p.kind,
                     p.status,
                     name,
                     g.get("isTeam"),
@@ -207,7 +216,8 @@ def membership(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     # -- Headline figures
     in_some = [p for p in people.values() if p.groups]
     counts = sorted({str(len(p.groups)) for p in in_some}, key=int)
-    guests_in = [p for p in in_some if p.guest]
+    guests_in = [p for p in in_some if p.outside]
+    set_up = outsiders.as_members(sum(not p.guest for p in guests_in))
     disabled_in = sum(p.disabled for p in in_some)
     report.tiles = [
         Tile(
@@ -233,8 +243,9 @@ def membership(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         Tile(
             "Guests in teams",
             len(guests_in),
-            f"{plural(sum(g.get('guestCount') or 0 for g in checked), 'guest membership')} in all",
-            rows=Rows(BY_PERSON, {"Type": "Guest", "Teams and groups": counts}) if guests_in else None,
+            (f"{set_up}, " if set_up else "")
+            + f"{plural(sum(g.get('guestCount') or 0 for g in checked), 'guest membership')} in all",
+            rows=Rows(BY_PERSON, {"Type": list(outsiders.OUTSIDE), "Teams and groups": counts}) if guests_in else None,
         ),
     ]
 

@@ -12,7 +12,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from .. import adminactivity, coverage, events
+from .. import adminactivity, coverage, events, outsiders
 from ..checks.groups import m365_groups
 from ..devices import parse_ts
 from ..licences import FAILED_ONLY, assignment_error, assignments, last_sign_in, never_signed_in, sku_name
@@ -33,7 +33,8 @@ TO_DO = "Something left to do"
 WAITING = "Not started yet"
 UNSURE = "Nothing found, but not everything was checked"
 READY = "All set"
-ORDER = (TO_DO, WAITING, UNSURE, READY)
+OUTSIDE = "From outside, nothing to set up"
+ORDER = (TO_DO, WAITING, UNSURE, READY, OUTSIDE)
 
 DAYS = 90  # how long somebody is a new starter
 SETTLE_DAYS = 14  # an account this new that nobody has used yet is made ready for somebody's first day
@@ -173,7 +174,7 @@ class _Reader:
         created = parse_ts(u.get("createdDateTime"))
         return bool(
             u.get("accountEnabled")
-            and (u.get("userType") or "Member") == "Member"
+            and not outsiders.from_outside(u)
             and created
             and created < starting
             and self.paid(u)
@@ -282,10 +283,11 @@ class _Reader:
         if not held or not held["privileged"]:
             return []
         names = sorted(held["privileged_roles"] or held["privileged_eligible_roles"])
+        outside = ", and signs in with another organisation's account" if p.outside else ""
         return [
             Missing(
                 "Admin role",
-                f"Already holds {_and(names)}",
+                f"Already holds {_and(names)}{outside}",
                 "Check who asked for it. A new account made an admin is also how somebody who broke in stays in.",
                 "high" if held["privileged_active"] else "medium",
             )
@@ -397,6 +399,9 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
 
 
 def _judge(p: Person, r: _Reader, days: int) -> Starter:
+    if p.outside:  # their own organisation gives them a licence, a device and a second factor
+        found = r.admin(p)
+        return Starter(p, TO_DO if found else OUTSIDE, found)
     s = Starter(p, items=r.ready(p))
     used = last_sign_in(p.user) is not None
     known = used or bool(p.user.get("signInActivityAvailable"))
@@ -421,7 +426,8 @@ def _sections(starters: list[Starter], r: _Reader, added: dict[str, str]) -> lis
         PEOPLE,
         ["Account", "Name", "Department", "Added", "Status", "What's left", "Last sign-in", "Added by"],
         intro=f"Everyone whose account was added in the last {DAYS} days. Those with something left to do come first, "
-        "then accounts made ready for somebody who hasn't started. Compare the list with who HR says has joined: an "
+        "then accounts made ready for somebody who hasn't started. Somebody who signs in with another organisation's "
+        "account but is set up as a member is listed as from outside. Compare the list with who HR says has joined: an "
         "account nobody asked for is worth a question.",
         empty=f"No accounts were added in the last {DAYS} days.",
         compare=False,
@@ -471,14 +477,20 @@ def _tiles(out: DataReport, starters: list[Starter], r: _Reader) -> None:
     count = Counter(s.status for s in starters)
     todo = [s for s in starters if s.status == TO_DO]
     bare = sum(i.area == "Second factor" for s in todo for i in s.items)
+    here = len(starters) - count[OUTSIDE]
     out.tiles = [
-        Tile("New starters", len(starters), f"Added in the last {DAYS} days", rows=Rows(PEOPLE)),
+        Tile(
+            "New starters",
+            here,
+            f"Added in the last {DAYS} days" + (f", and {count[OUTSIDE]} from outside" if count[OUTSIDE] else ""),
+            rows=Rows(PEOPLE, {"Status": [s for s in ORDER if s != OUTSIDE]} if count[OUTSIDE] else {}),
+        ),
         Tile(
             "With something left to do",
             len(todo) if todo or r.whole else NOT_KNOWN,
             ("Licence, second factor, groups or a first sign-in" if r.whole else f"At least. {unsure}")
             if todo
-            else ("Nothing left to do" if starters else "Nobody has joined")
+            else ("Nothing left to do" if here else "Nobody has joined")
             if r.whole
             else unsure,
             ("bad" if any(s.worst == "high" for s in todo) else "warn") if todo else "ok" if r.whole else None,
@@ -507,8 +519,8 @@ def _tiles(out: DataReport, starters: list[Starter], r: _Reader) -> None:
 
 
 def _notes(out: DataReport, users: list[dict], starters: list[Starter], r: _Reader, aside: Counter) -> None:
-    members = sum((u.get("userType") or "Member") == "Member" and u.get("accountEnabled") is True for u in users)
-    here = sum(s.person.enabled for s in starters)
+    members = sum(not outsiders.from_outside(u) and u.get("accountEnabled") is True for u in users)
+    here = sum(s.person.enabled and not s.person.outside for s in starters)
     if here >= MOVED_IN and here * 2 > members:
         out.notes.append(
             f"{here} of this client's {members} accounts were added in the last {DAYS} days, which usually means they "

@@ -20,12 +20,13 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from .. import store
+from .. import outsiders, store
 from ..checks.groups import group_owner_problem
 from ..collectors.groups import GROUP_LIMIT, MEMBER_IDS_KEPT
 from ..devices import parse_ts
 from ..findings import open_findings
 from ..licences import sku_name
+from ..outsiders import marked_guests
 from ..snapshot import TenantSnapshot
 from ..text import fold, plural
 from ..usage_sites import usage_sites
@@ -163,13 +164,13 @@ class _People:
 
     @staticmethod
     def account(u: dict | None) -> str:
-        """Active, Sign-in blocked, Guest, Guest (sign-in blocked)."""
+        """Active, Sign-in blocked, Guest, Guest (sign-in blocked), and the same for a member from outside."""
         if u is None:
             return "Not in the user list"
-        guest = u.get("userType") == "Guest"
+        kind = outsiders.kind(u) if outsiders.from_outside(u) else ""
         if u.get("accountEnabled") is False:
-            return "Guest (sign-in blocked)" if guest else "Sign-in blocked"
-        return "Guest" if guest else "Active"
+            return f"{kind} (sign-in blocked)" if kind else "Sign-in blocked"
+        return kind or "Active"
 
     @staticmethod
     def label(u: dict | None, fallback: str) -> str:
@@ -348,12 +349,11 @@ def members_part(m: Group) -> Part:
                 continue
             listed.add(_lower(u.get("userPrincipalName")))
             listed.add(_lower(u.get("mail")))
-            guest = u.get("userType") == "Guest"
             table.add(
                 [
                     m.people.label(u, uid),
                     as_text(u.get("displayName")),
-                    "Guest" if guest else "Member",
+                    outsiders.kind(u),
                     m.people.account(u),
                 ],
                 "low" if u.get("accountEnabled") is False else None,
@@ -362,7 +362,12 @@ def members_part(m: Group) -> Part:
             if _lower(address) not in listed:
                 u = m.people.find(address=address)
                 table.add(
-                    [address, as_text((u or {}).get("displayName")), "Guest", m.people.account(u) if u else "Guest"]
+                    [
+                        address,
+                        as_text((u or {}).get("displayName")),
+                        outsiders.kind(u) if u else outsiders.GUEST,
+                        m.people.account(u) if u else outsiders.GUEST,
+                    ]
                 )
                 if u is None and g.get("memberIdsComplete") is not False:
                     unmatched -= 1  # its object ID was among the unmatched ones
@@ -382,7 +387,7 @@ def members_part(m: Group) -> Part:
             f", {guests} {'guest' if guests == 1 else 'guests'}" if guests else ""
         )
         result.note = "; ".join(notes) + ("." if notes else "")
-        if guests and g.get("visibility") == "Private" and g.get("isTeam"):
+        if marked_guests(g) and g.get("visibility") == "Private" and g.get("isTeam"):
             result.tone = "warn"
         if not count:
             result.empty = "Nobody is a member."
@@ -1016,7 +1021,8 @@ class GroupRow:
     owners: str  # "2", "1 of 2 active", "None", "Not checked", ""
     owners_ok: bool
     members: int | None
-    guests: int
+    guests: int  # everyone from outside
+    marked_guests: int  # those Microsoft marks as guests: the rest are set up as members
     membership: str
     created: str
     findings: int | None  # None for someone who can't open findings
@@ -1046,7 +1052,7 @@ def directory(
             counts[key] = counts.get(key, 0) + 1
 
     out = []
-    ownerless = with_guests = empty = dynamic = teams = m365 = 0
+    ownerless = with_guests = with_marked = empty = dynamic = teams = m365 = 0
     for g in rows:
         m365_group = g.get("kind") == "microsoft365"
         n, dl = nesting.get(g["_id"]) or {}, lists.get(g["_id"])
@@ -1071,6 +1077,7 @@ def directory(
             members = n["memberCount"]
         ownerless += not ok
         with_guests += bool(guests)
+        with_marked += bool(guests and marked_guests(g))
         empty += members == 0
         is_dynamic = bool(g.get("dynamic") or n.get("dynamic"))
         dynamic += is_dynamic
@@ -1085,6 +1092,7 @@ def directory(
                 ok,
                 members,
                 guests or 0,
+                marked_guests(g) if guests else 0,
                 "Dynamic" if is_dynamic else ("Synced" if synced else "Assigned"),
                 (as_text(g.get("createdDateTime")) or as_text((dl or {}).get("WhenCreatedUTC")))[:10],
                 counts.get(g["_id"], 0) if findings else None,
@@ -1104,7 +1112,7 @@ def directory(
             "Nobody approves members or renews them",
             "warn" if ownerless else "ok",
         ),
-        Highlight("With guests", with_guests, "People from outside are members", "warn" if with_guests else None),
+        Highlight("With guests", with_guests, "People from outside are members", "warn" if with_marked else None),
         Highlight("Empty", empty, "No members at all", "warn" if empty else None),
         Highlight("Dynamic", dynamic, "Members set by a rule"),
     ]

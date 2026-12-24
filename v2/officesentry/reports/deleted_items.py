@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+from .. import outsiders
 from ..collectors.deleted_items import EXPIRING_DAYS, RETENTION_DAYS, purge_date
 from ..devices import parse_ts
 from ..licences import sku_name
@@ -156,11 +157,11 @@ def _users(rows: list[dict], names: dict, now: datetime) -> Section:
     out = []
     for u in rows:
         deleted, purge, left, within = _window(u.get("deletedDateTime"), now)
-        kind = "Guest" if u.get("userType") == "Guest" else "Member"
+        kind = outsiders.kind(u)
         licences = [names.get(s, "Unknown licence") for s in u.get("licenceSkuIds") or []]
         flag = None
         if within == SOON:
-            flag = "medium" if kind == "Member" and licences else "low"
+            flag = "medium" if kind != outsiders.GUEST and licences else "low"
         name = u.get("displayName") or u.get("userPrincipalName") or u.get("_id")
         out.append(
             (

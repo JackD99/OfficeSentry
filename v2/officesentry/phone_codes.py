@@ -17,6 +17,7 @@ from datetime import date
 
 from . import clouds
 from .authmethods import strength
+from .outsiders import is_guest, signs_in_elsewhere
 from .snapshot import TenantSnapshot
 
 MOST = date(2027, 2, 1)
@@ -40,11 +41,6 @@ def applies(tenant) -> bool:
     return clouds.of(tenant).key == clouds.DEFAULT
 
 
-def is_external(user: dict) -> bool:
-    """Someone who signs in with another organisation's account, whether a guest or a member here."""
-    return bool(user.get("externalUserState")) or "#ext#" in str(user.get("userPrincipalName") or "").lower()
-
-
 def global_admins(snap: TenantSnapshot) -> set[str] | None:
     """Who holds Global Administrator all the time. Microsoft's later date is only for the role while it's
     active, so someone who has to activate it (PIM) has everyone else's date. None before roles are read."""
@@ -59,11 +55,11 @@ def global_admins(snap: TenantSnapshot) -> set[str] | None:
 
 
 def group_of(user: dict, admins: set[str] | None) -> str:
-    if is_external(user):
+    if signs_in_elsewhere(user):
         return EXTERNAL
     if user["_id"] in (admins or ()):
         return GLOBAL_ADMIN
-    return INTERNAL_GUEST if user.get("userType") == "Guest" else MEMBER
+    return INTERNAL_GUEST if is_guest(user) else MEMBER
 
 
 def ends(group: str) -> date:

@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import cached_property
 
-from ... import adminactivity, devices
+from ... import adminactivity, devices, outsiders
 from ...licences import is_stale
 from ...severity import SEVERITY_RANK  # noqa: F401
 from ...snapshot import TenantSnapshot
@@ -151,7 +151,9 @@ class Person:
         self.now = now
         self.upn = user.get("userPrincipalName") or ""
         self.label = self.upn or user.get("displayName") or self.id
-        self.guest = (user.get("userType") or "Member") == "Guest"
+        self.guest = (user.get("userType") or "Member") == "Guest"  # what Microsoft's own rules go by
+        self.kind = outsiders.kind(user)
+        self.outside = self.kind != outsiders.MEMBER
         self.enabled = bool(user.get("accountEnabled"))
         # Exchange, SharePoint and Intune name people by sign-in name or address.
         self.keys = {k.lower() for k in (self.upn, user.get("mail")) if isinstance(k, str) and k}

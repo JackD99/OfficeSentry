@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from .. import devices
+from ..outsiders import from_outside
 from ..snapshot import TenantSnapshot
 from ..text import day, plural
 from .apps import _authorization_policy
@@ -88,11 +89,7 @@ def pending_guests(snap: TenantSnapshot, now: datetime):
     findings = []
     for u in users:
         created = u.get("createdDateTime")
-        if (
-            u.get("userType") != "Guest"
-            or u.get("externalUserState") != "PendingAcceptance"
-            or not devices.parse_ts(created)
-        ):
+        if not from_outside(u) or u.get("externalUserState") != "PendingAcceptance" or not devices.parse_ts(created):
             continue
         if devices.parse_ts(created).timestamp() < cutoff:
             findings.append(Finding("low", _label(u), f"Invited {day(created)}, never accepted", u["_id"]))

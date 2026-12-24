@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from .. import outsiders
 from ..collectors.intune_roles import EVERYONE
 from ..snapshot import TenantSnapshot
 from . import batch_states
@@ -98,6 +99,7 @@ def intune_admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
             who = {**r, "id": r["principalId"]}
             entries.append((who, r["roleName"], "Entra ID", r.get("viaGroup") or "Given directly", [EVERYTHING]))
     ranked = []
+    outside = outsiders.outside_members(snap)
     for m, role, source, through, over in entries:
         label = str(m.get("userPrincipalName") or m.get("displayName") or m["id"])
         registered = reg.registered(m["id"])
@@ -107,9 +109,10 @@ def intune_admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         else:
             if registered is False:
                 flag, check = "high", ["No MFA set up"]
-            if m.get("userType") == "Guest":
+            if outsiders.from_outside(m) or m["id"] in outside:
                 flag = "high"
-                check.append("Guest account that can manage devices")
+                whose = "Guest account" if outsiders.is_guest(m) else "Account from outside"
+                check.append(f"{whose} that can manage devices")
         row = [
             label,
             role,

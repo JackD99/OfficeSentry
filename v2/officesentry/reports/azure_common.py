@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from .. import arm, azure
+from .. import arm, azure, outsiders
 from .. import azure_facts as facts
 from ..snapshot import TenantSnapshot
 from ..text import counted, verb
@@ -199,7 +199,9 @@ def name_of(resource_id: str) -> str:
 
 # -- Who holds a role -------------------------------------------------------------------------------
 
-PERSON, GUEST, GROUP, APP = "Person", "Guest", "Group", "App"
+PERSON, GUEST, GROUP, APP = "Person", outsiders.GUEST, "Group", "App"
+OUTSIDE = outsiders.OUTSIDE  # the kinds of person who are from outside
+SOMEBODY = (PERSON, *OUTSIDE)
 PARTNER = "Another organisation"
 GONE = "Deleted account"
 UNSURE = "Not in the directory"
@@ -247,11 +249,11 @@ class Directory:
         u = self.users.get(uid.lower())
         if u is None:
             return None
-        guest = u.get("userType") == "Guest"
+        guest = outsiders.from_outside(u)
         # A guest's sign-in name is their address rewritten for this directory, so the address itself says more.
         fields = ("mail", "userPrincipalName") if guest else ("userPrincipalName", "mail")
         name = next((text(u.get(f)) for f in (*fields, "displayName") if text(u.get(f))), uid)
-        return Who(uid, name, GUEST if guest else PERSON, u.get("accountEnabled") is False)
+        return Who(uid, name, outsiders.kind(u) if guest else PERSON, u.get("accountEnabled") is False)
 
     def find(self, role: dict) -> Who:
         """Who a role was given to."""
@@ -328,7 +330,7 @@ def people(estate: Estate, directory: Directory, tenant_directory: str = "") -> 
         level = text(role.get("level"))
         level = level if level in facts.LEVELS else facts.UNKNOWN
         who = directory.find(role)
-        if who.kind in (PERSON, GUEST):
+        if who.kind in SOMEBODY:
             holders = [(who, "In their own name")]
         elif who.kind == GROUP:
             holders = [(found, f"Through {who.name}") for uid in who.members if (found := directory.person(uid))]

@@ -75,7 +75,7 @@ ASKS = {
     # Who has control
     "guest_admins": Ask(
         "Take administrator rights away from people outside the organisation",
-        "You don't control how a guest's own account is protected, and this one can change your settings.",
+        "You don't control how another organisation's account is protected, and this one can change your settings.",
         "Tell us whether they still need this access, and what for.",
     ),
     "global_admin_count": Ask(

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from .. import coverage
+from .. import coverage, outsiders
 from ..authmethods import mfa_set_up
 from ..licences import is_stale, last_sign_in, licence_summary, load_prices, shared_needing_licence, trials_readable
 from ..snapshot import TenantSnapshot
@@ -376,10 +376,11 @@ def global_admin_count(snap: TenantSnapshot, now: datetime):
 
 @rule(
     "guest_admins",
-    "No guests hold admin roles",
+    "No guests or members from outside hold admin roles",
     "Admins",
-    "Remove admin roles from guest accounts. If an external partner needs access, use GDAP or a "
-    "member account in this tenant protected by MFA.",
+    "Remove admin roles from accounts that belong to another organisation, whether they're guests or set up as "
+    "members. If an external partner needs access, use GDAP or an account of this tenant's own, protected by MFA. If "
+    "the account comes from another tenant of the same company and is meant to have the role, accept the risk.",
 )
 def guest_admins(snap: TenantSnapshot, now: datetime):
     if reason := admin_members_unavailable(snap):
@@ -387,15 +388,31 @@ def guest_admins(snap: TenantSnapshot, now: datetime):
     admins = _privileged_users(snap, eligible=True)
     if admins is None:
         return _unavailable("Admin role data hasn't been collected yet")
-    guests = _by_principal([a for a in admins if a.get("userType") == "Guest"])
+    known = outsiders.outside_members(snap)
+    people = _by_principal([a for a in admins if outsiders.from_outside(a) or a.get("principalId") in known])
+    guests = {pid for pid, held in people.items() if any(outsiders.is_guest(a) for a in held)}
     findings = [
-        Finding("high", _label(held[0]), f"Guest holding {_roles_text(held)}", pid) for pid, held in guests.items()
+        Finding(
+            "high",
+            _label(held[0]),
+            f"{outsiders.GUEST if pid in guests else outsiders.OUTSIDE_MEMBER} holding {_roles_text(held)}",
+            pid,
+        )
+        for pid, held in people.items()
     ]
-    return (
-        ("fail", f"{plural(len(findings), 'guest')} with admin roles", findings)
-        if findings
-        else ("pass", "No guest holds a privileged role", [])
+    members = len(people) - len(guests)
+    said = " and ".join(
+        x for x in (plural(len(guests), "guest") if guests else "", _outside_members(members) if members else "") if x
     )
+    return (
+        ("fail", f"{said} with admin roles", findings)
+        if findings
+        else ("pass", "Nobody from outside holds a privileged role", [])
+    )
+
+
+def _outside_members(n: int) -> str:
+    return plural(n, outsiders.OUTSIDE_MEMBER.lower(), "members from outside")
 
 
 @rule(
@@ -511,7 +528,9 @@ def stale_users(snap: TenantSnapshot, now: datetime):
             if last
             else f"never signed in, created {day(u.get('createdDateTime'))}"
         )
-        kind = "Guest" if u.get("userType") == "Guest" else ("Licensed member" if u.get("licensed") else "Member")
+        kind = outsiders.kind(u)
+        if u.get("licensed") and kind != outsiders.GUEST:
+            kind = f"Licensed {kind.lower()}"
         severity = "medium" if u.get("licensed") else "low"
         findings.append(Finding(severity, _label(u), f"{kind}, {when}" + coverage.care(u, "inactive"), u["_id"]))
     return (

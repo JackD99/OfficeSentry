@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from . import outsiders
 from .licences import is_free
 from .text import plural
 
@@ -538,6 +539,12 @@ class UserCoverage:
     legacy_blocked: bool = False
     policies: list[str] = field(default_factory=list)
     excluded_from: list[str] = field(default_factory=list)
+    outside: bool = False  # signs in with another organisation's account; ``user_type`` is what policies go by
+
+    @property
+    def kind(self) -> str:
+        """The account's type, in words."""
+        return outsiders.OUTSIDE_MEMBER if self.outside and self.user_type != "Guest" else self.user_type
 
     @property
     def mfa(self) -> bool:
@@ -603,6 +610,9 @@ def user_coverage(snap) -> list[UserCoverage] | None:
         for u in users
         if u.get("accountEnabled")
     ]
+    outside = outsiders.outside_members(snap)
+    for c in out:
+        c.outside = c.id in outside
     out.sort(key=lambda c: (c.mfa, not c.roles, c.label.lower()))
     snap.memo[key] = out
     return list(out)

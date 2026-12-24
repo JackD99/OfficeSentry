@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from .. import outsiders
 from ..collectors.admin_units import UNIT_LIMIT
 from ..snapshot import TenantSnapshot
 from ..text import plural
@@ -180,11 +181,11 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 group = by_group.get(r.get("principalId")) or {}
                 account = {"userPrincipalName": group.get("mail"), "displayName": group.get("displayName")}
             else:
-                guest = (account or {}).get("userType") == "Guest" or r.get("userType") == "Guest"
+                kinds = {outsiders.kind(x) for x in (account, r) if x} - {outsiders.MEMBER}
                 enabled = account.get("accountEnabled") if account else r.get("accountEnabled")
-                type_ = "Guest" if guest else "Member"
+                type_ = outsiders.GUEST if outsiders.GUEST in kinds else next(iter(kinds), outsiders.MEMBER)
                 sign_in = ALLOWED if enabled is True else (BLOCKED if enabled is False else "Not known")
-                flag = "high" if guest else ("medium" if enabled is False else None)
+                flag = "high" if kinds else ("medium" if enabled is False else None)
             label = _label(account) or r.get("userPrincipalName") or admin_name(r)
             rows.append(
                 (
@@ -218,7 +219,8 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             if not isinstance(uid, str):
                 continue
             account = people.get(uid)
-            kind = "Guest" if (account or {}).get("userType") == "Guest" else "User"
+            kind = outsiders.kind(account or {})
+            kind = "User" if kind == outsiders.MEMBER else kind
             rows.append(
                 [unit_name, _label(account, uid), (account or {}).get("displayName") or "", kind, _sign_in(account)]
             )

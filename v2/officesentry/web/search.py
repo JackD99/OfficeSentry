@@ -26,7 +26,7 @@ from urllib.parse import urlencode
 
 from flask import Blueprint, abort, g, render_template, request, url_for
 
-from .. import search_index
+from .. import outsiders, search_index
 from ..checks.apps import app_risks
 from ..licences import is_free, sku_name
 from ..reports import sign_in_reports, subscriptions
@@ -141,8 +141,8 @@ class Tenant:
 
 def _person(t: Tenant, u: dict, _v: str) -> Hit:
     words = [as_text(u.get("userPrincipalName"))]
-    if u.get("userType") == "Guest":
-        words.append("guest")
+    if outsiders.from_outside(u):
+        words.append(outsiders.kind(u).lower())
     if u.get("accountEnabled") is False:
         words.append("sign-in blocked")
     return Hit(

@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-77 checks, 59 data sources (collectors) and 81 detail reports.
+77 checks, 59 data sources (collectors) and 82 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -29,7 +29,7 @@ A check reads only the data its collectors stored. When that data is missing, or
 | **Admins use phishing-resistant sign-in methods**<br>`admin_phishing_resistant` | `admin_roles`, `mfa_registration`, `users` |  | Have every admin register a passkey (in Microsoft Authenticator or on a security key) or Windows Hello for Business, then require the Phishing-resistant MFA authentication strength for admin roles in Conditional Access. Codes and push approvals can be relayed by a fake sign-in page; these can't. |
 | **Every admin is covered by an MFA policy**<br>`admins_ca_mfa` | `admin_roles`, `conditional_access`, `users` |  | Make sure each admin is included in an enabled Conditional Access policy that requires MFA for all apps, and isn't excluded from it directly or through a group. Use a separate policy for break-glass accounts. |
 | **Between 2 and 4 Global Administrators**<br>`global_admin_count` | `admin_roles` |  | Keep two to four Global Administrators: enough for a break-glass account, few enough to protect. Move day-to-day work to narrower roles such as User or Exchange Administrator. |
-| **No guests hold admin roles**<br>`guest_admins` | `admin_roles` |  | Remove admin roles from guest accounts. If an external partner needs access, use GDAP or a member account in this tenant protected by MFA. |
+| **No guests or members from outside hold admin roles**<br>`guest_admins` | `admin_roles`, `users` |  | Remove admin roles from accounts that belong to another organisation, whether they're guests or set up as members. If an external partner needs access, use GDAP or an account of this tenant's own, protected by MFA. If the account comes from another tenant of the same company and is meant to have the role, accept the risk. |
 | **Apps with admin roles are reviewed**<br>`service_principal_admins` | `admin_roles` |  | Check each app that holds a privileged directory role still needs it. A compromised app secret with an admin role bypasses MFA entirely. |
 
 ### Apps
@@ -289,6 +289,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `mobile-devices` | Mobile devices | Phones and tablets that sync mail, with which app, when each last synced, and leavers' devices that are still connected. | `mailboxes`, `mobile_devices`, `users` |
 | `new-starters` | New starters, fully set up | Everyone whose account was added in the last 90 days, and what's still missing: a licence, a second factor, the teams and groups their department is in, a device, or a first sign-in. | `admin_activity`, `admin_roles`, `devices`, `groups`, `mailboxes`, `mfa_registration`, `tenant_profile`, `user_details`, `users` |
 | `onedrive` | OneDrive | Each person's OneDrive: storage, activity, sharing, and OneDrives of people who've left. | `shared_files`, `sharepoint_usage`, `users` |
+| `outside-organisations` | Outside organisations | Which other companies can still reach something here, and through what: guest accounts, files, teams, sites, mail and admin roles, by the domain of their address. | `admin_roles`, `distribution_lists`, `groups`, `inbox_rules`, `mailboxes`, `shared_files`, `site_access`, `teams`, `tenant_profile`, `users` |
 | `people-first` | People to look at first | Whose account would worry you most if it were stolen, with the reasons in words. | `admin_roles`, `conditional_access`, `device_health`, `devices`, `email_threats`, `inbox_rules`, `mailboxes`, `mfa_registration`, `per_user_mfa`, `phishing_training`, `risky_users`, `tenant_profile`, `user_details`, `users` |
 | `phishing-training` | Phishing simulations and training | What each phishing simulation caught, who keeps falling for them, and who still has training to finish. | `phishing_training`, `users` |
 | `phone-calls` | Teams phone calls | What calls to and from outside numbers cost each month, who made them and which numbers nobody rings. | `phone_calls`, `phone_numbers`, `users` |
