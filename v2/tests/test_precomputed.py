@@ -611,6 +611,7 @@ def test_what_changed_leaves_the_rows_it_has_no_time_for_to_the_worker(client, d
     monkeypatch.setattr(across, "CHANGES_WAIT", 0)
     page = client.get("/changes").get_data(as_text=True)
     assert "2 clients still being worked out." in page and page.count("Not compared: still being worked out") == 2
+    assert "Nothing to compare yet." in page
     csv = client.get("/changes.csv").get_data(as_text=True)
     assert csv.count(month_changes.PENDING) == 2
     assert "changes:30" not in {r["kind"] for r in db.execute("SELECT kind FROM summary_cache")}
@@ -631,6 +632,8 @@ def test_what_changed_leaves_the_rows_it_has_no_time_for_to_the_worker(client, d
         precomputed.refresh(db, tenant)
     page = client.get("/changes").get_data(as_text=True)
     assert "still being worked out" not in page and "Not ready yet" not in page
+    # Bravo is too new to compare, so only Alpha counts as changed: never "2 of 1 compared clients".
+    assert "1 compared client changed. Across every client, " in " ".join(page.split())
     assert _summaries(month_changes.across(db, _tenants(db), 30, wait=0)) == _summaries(live)
 
 

@@ -623,7 +623,7 @@ def _across_changes(days: int):
         if "secure_score.pct" in s.figures and s.figures["secure_score.pct"].delta is not None
     ]
     totals = {
-        "changed": sum(1 for s in summaries if s.changes or s.new_findings or s.fixed),
+        "changed": sum(1 for s in summaries if not s.gap and (s.changes or s.new_findings or s.fixed)),
         "new_severe": sum(s.new_severe for s in summaries),
         "new": sum(s.new_findings for s in summaries),
         "fixed": sum(s.fixed for s in summaries),
