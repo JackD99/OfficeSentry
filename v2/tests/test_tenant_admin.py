@@ -566,6 +566,37 @@ def test_without_room_to_rebuild_the_file_deleted_data_is_still_erased(app, db, 
     assert lifecycle.erase_state(db) is None
 
 
+@pytest.mark.parametrize("vacuum", ["no room", "fails"])
+def test_what_the_daily_clean_up_left_is_erased_without_a_rebuild(db, cfg, two_tenants, monkeypatch, vacuum):
+    # A row the daily clean-up deleted long before the client went: its pages are free, but not overwritten.
+    from officesentry import packing
+
+    person = b"long-gone@alpha-client.example"
+    run = store.enqueue_run(db, two_tenants[0], "users")
+    db.execute("INSERT INTO objects (run_id, kind, object_id, data) VALUES (?, 'user', 'u1', ?)", (run, person * 2000))
+    db.execute("DELETE FROM objects WHERE run_id = ?", (run,))
+    db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    assert person in _on_disk(cfg)
+
+    def fails(*_args):
+        raise sqlite3.OperationalError("database or disk is full")
+
+    if vacuum == "fails":
+        monkeypatch.setattr(packing, "vacuum", fails)
+    else:
+        monkeypatch.setattr(packing, "vacuum_room", lambda *_args: (10**9, 1000))
+    lifecycle.delete_tenant(db, store.get_tenant(db, two_tenants[0]), "admin")
+    assert "wasn't shrunk" in lifecycle.erase(db)
+    assert person not in _on_disk(cfg)
+    assert not db.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (packing.FILLER,)).fetchone()
+    assert db.execute("PRAGMA secure_delete").fetchone()[0] == 2  # FAST again
+    assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+
+    monkeypatch.setattr(packing, "clear_free_pages", fails)  # then it's said, and tried again, not called erased
+    with pytest.raises(lifecycle.EraseError, match="couldn't be overwritten"):
+        lifecycle.erase(db)
+
+
 def test_an_erase_that_fails_is_shown_alerted_and_tried_again(app, db, cfg, two_tenants, monkeypatch):
     from officesentry import schedule, system_alerts
 
