@@ -19,13 +19,16 @@ def _antivirus_only(report: dict) -> dict:
     return {k: v for k, v in report.items() if k != "deviceState"}
 
 
-def computers(snap: TenantSnapshot, now: datetime) -> list[tuple[dict, str, list[str]]]:
-    """Each Windows computer in Intune, how its antivirus is (``laptops.STATES``) and what's wrong."""
+def computers(snap: TenantSnapshot, now: datetime, scans: bool = True) -> list[tuple[dict, str, list[str]]]:
+    """Each Windows computer in Intune, how its antivirus is (``laptops.STATES``) and what's wrong. ``scans`` False
+    doesn't count a late scan, so one that's late says nothing for a computer whose antivirus isn't known to be on."""
     reports = {
         str(r.get("_id")).lower(): r
         for r in snap.objects(laptops.COLLECTOR, "antivirus_state") or []
         if isinstance(r, dict)
     }
+    if not scans:
+        reports = {k: {**r, "quickScanOverdue": False} if r.get("quickScanOverdue") else r for k, r in reports.items()}
     read = snap.read_at(laptops.COLLECTOR, now)
     return [
         (d, *laptops.protection(d, _antivirus_only(reports.get(str(d["_id"]).lower(), {})), False, read))

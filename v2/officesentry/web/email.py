@@ -26,7 +26,7 @@ from .. import (
 from ..certs import cert_der, generate_certificate
 from ..db import audit, transaction, utcnow
 from ..mailer import Email, MailError
-from ..reports import data_reports, designs, findings_report
+from ..reports import data_reports, designs, findings_report, schemes
 from ..reports.data_reports import grouped as report_groups
 from ..text import plural
 from ..times import ISO
@@ -102,10 +102,14 @@ def _opens(key: str, tenant_id: int) -> bool:
 
 def opens_file(kind: str, tenant_id: int) -> bool:
     """Whether the signed-in person sees an issued file in the report history. A pack shared with an auditor went to
-    them, not to the client, so the client's people only see it when their portal shows that scheme."""
+    them, not to the client, so the client's people only see it when their portal shows that scheme, and not while
+    their own copy of a pack leaves out something it has."""
     if not is_staff() and kind.startswith(share_links.ISSUED_KIND):
         scheme = kind.removeprefix(share_links.ISSUED_KIND)
-        return _opens(kind, tenant_id) and portal_of(tenant_id).shows_scheme(scheme)
+        if not (_opens(kind, tenant_id) and portal_of(tenant_id).shows_scheme(scheme)):
+            return False
+        found = schemes.SCHEMES.get(scheme)
+        return found is not None and not schemes.left_out_for(found, client_portal.checks_held_back(g.db, tenant_id))
     return _opens(kind, tenant_id)
 
 

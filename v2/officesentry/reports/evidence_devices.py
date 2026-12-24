@@ -12,6 +12,7 @@ who wasn't given the report behind it), the answer says only which report to loo
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import UTC, datetime
 
 from .. import devices, laptops, weaknesses
@@ -20,7 +21,7 @@ from ..checks.antivirus import computers
 from ..checks.software import ended, looked_at, software_name, systems, updates_waiting
 from ..snapshot import TenantSnapshot
 from ..text import counted, listed, plural, verb
-from .evidence_base import NO, NOT_KNOWN, PARTLY, YES, Question, Seen, Source, _sentence, lead
+from .evidence_base import NO, NOT_KNOWN, PARTLY, YES, Answer, Question, Seen, Source, _sentence, lead
 
 IN_PART = "Microsoft 365 can't show all of this."
 # Where to look for the part Office Sentry does read. A client may not have the licence or the permission, so each
@@ -39,6 +40,25 @@ APP_UPDATES = (
 NAMED = 5  # pieces of software named before "and N more"
 
 
+# The check each answer starts from: a copy without the check leaves out what the data shows.
+CHECKS = {
+    "anti_malware": "antivirus_on",
+    "patching_14_days": "software_attacks",
+    "software_supported": "software_supported",
+    "app_updates": "software_attacks",
+}
+LEFT_OUT = "This copy leaves out what the Microsoft 365 data shows here. Ask your IT provider for it."
+
+
+def leave_out(answers: list[Answer], held_back: Collection[str]) -> list[Answer]:
+    """Say on each answer that it's left out of this copy, whatever the data shows and whether or not there is any: a
+    copy that said nothing would look complete, and one that said it only for a problem would give that away."""
+    for a in answers:
+        if CHECKS.get(a.key) in held_back:
+            a.left_out, a.why, a.as_of = True, LEFT_OUT, None
+    return answers
+
+
 def _unanswered(r: RuleResult | None, where: str) -> str:
     """Why there's no answer from the data: the check's own reason, when it has one."""
     return f"{IN_PART} {where}" + (f" {_sentence(r.summary)}" if r is not None and r.status == "unavailable" else "")
@@ -49,7 +69,7 @@ def _antivirus(snap: TenantSnapshot, results: dict[str, RuleResult]):
     if r is None or r.status == "unavailable":
         return NOT_KNOWN, _unanswered(r, ANTIVIRUS)
     now = datetime.now(UTC)
-    pcs = computers(snap, now)
+    pcs = computers(snap, now, scans=False)
     open_ = {f.object_id for f in r.findings}  # without the risks somebody has accepted
     states = {state: [d["_id"] for d, s, _ in pcs if s == state] for state in (laptops.OFF, laptops.OUTDATED)}
     off, old = (len(open_ & set(states[s])) for s in (laptops.OFF, laptops.OUTDATED))
@@ -74,32 +94,37 @@ def _antivirus(snap: TenantSnapshot, results: dict[str, RuleResult]):
     said = "Microsoft Defender Antivirus is on and up to date on " + (
         f"{'all ' if len(pcs) > 1 else ''}{whole} in Intune" if good == len(pcs) else f"{good} of {whole} in Intune"
     )
-    rest = _not_seen(snap, pcs, len(pcs) - good, now)
-    if not rest:
+    rest, servers = _not_seen(snap, pcs, len(pcs) - good, now)
+    if not rest and not servers:
         return YES, f"{said}."
-    ask = f"[Say how {listed([*rest, 'any servers'], 9)} are protected]"
+    ask = f"[Say how {listed([*rest, servers or 'any servers'], 9)} are protected]"
     return (
         NOT_KNOWN,
-        f"{IN_PART} {said}. It doesn't say about {listed([*rest, 'servers'], 9)}.",
+        f"{IN_PART} {said}. It doesn't say about {listed([*rest, servers or 'servers'], 9)}.",
         Seen(f"{said}.", f"{said}. {ask}."),
     )
 
 
-def _not_seen(snap: TenantSnapshot, pcs: list, others: int, now: datetime) -> list[str]:
-    """The devices in use whose antivirus isn't known, counted by kind."""
+def _not_seen(snap: TenantSnapshot, pcs: list, others: int, now: datetime) -> tuple[list[str], str]:
+    """The devices in use whose antivirus isn't known, counted by kind, and the servers among them."""
     known = {d["_id"] for d, *_ in pcs}
-    rest = [d for d in devices.in_use(snap, now) or [] if d["_id"] not in known and not devices.is_server(d)]
+    rest = [d for d in devices.in_use(snap, now) or [] if d["_id"] not in known]
+    servers = sum(devices.is_server(d) for d in rest)
+    rest = [d for d in rest if not devices.is_server(d)]
+    cut = any(snap.runs[c]["truncated"] for c in ("devices", laptops.COLLECTOR) if c in snap.runs)
     pc = sum(devices.is_computer(d) for d in rest)
     phones = len(rest) - pc
-    return [
+    found = [
         words
         for n, words in (
             (others, f"the other {plural(others, 'Windows computer')}"),
             (pc, f"{plural(pc, 'computer')} not covered by this"),
             (phones, plural(phones, "phone, tablet or other device", "phones, tablets and other devices")),
+            (cut, "devices beyond those Office Sentry reads at once"),
         )
         if n
     ]
+    return found, plural(servers, "server") if servers else ""
 
 
 def _supported(snap: TenantSnapshot, results: dict[str, RuleResult]):

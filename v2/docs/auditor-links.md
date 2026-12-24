@@ -21,6 +21,10 @@ The page carries your branding and says who it was shared with and until when. I
 
 It's a copy, not a live page. Collections, answers and branding you change later don't reach it, and it never has the suggestions an answer replaced, "data changed" hints or notes for your team. The same files go in the client's **Report history**, marked *Shared with a link*, so you keep exactly what you gave out. A client's own people see them there only when their portal shows that scheme.
 
+<!-- since 2.14.0 -->
+An auditor gets the full pack, even when the client's own copy leaves out answers because nobody has [chosen the reports behind them](client-portal.md) for its portal. The Share page tells you when that's so. Until those reports are chosen, the client's people don't see the auditor's files.
+<!-- /since -->
+
 ## Keep track
 
 The Share page lists the client's links: who each is for, when it ends, and how often, when and from which address it was last opened. The activity log has who made and revoked each one, and its opens, counted by address and hour. Opening it from a mail filter that checks links counts too.

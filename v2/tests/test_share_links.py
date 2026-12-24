@@ -349,3 +349,25 @@ def test_the_access_log_never_has_the_secret(monkeypatch):
     monkeypatch.setattr("gunicorn.glogging.Logger.atoms", lambda *_: {"U": path, "r": f"GET {path}", "D": 5})
     atoms = object.__new__(Logger).atoms(None, None, None, None)
     assert atoms == {"U": "/shared/[os_link removed]/", "r": "GET /shared/[os_link removed]/", "D": 5}
+
+
+def test_a_client_cant_open_the_auditors_copy_while_its_own_leaves_something_out(app, client, db, shared):
+    alpha, _ = shared
+    make_user(db, "jo", role="client", tenants=[alpha])
+    jo = app.test_client()
+    login(jo, "jo")
+    share, history = f"/tenants/{alpha}/evidence/{SCHEME}/share", f"/tenants/{alpha}/report-history"
+
+    def reports(shown):
+        client_portal.save(db, client_portal.Choice(client_portal.PAGE_KEYS, shown, None), "admin", alpha)
+
+    reports(None)
+    assert "This is the full pack" not in client.get(share).text
+    make(client, alpha)
+    file = f"{history}/" + str(db.execute("SELECT id FROM issued_reports WHERE filename LIKE '%.csv'").fetchone()[0])
+    assert jo.get(file).status_code == 200
+    reports(frozenset())
+    assert "This is the full pack" in client.get(share).text
+    assert jo.get(file).status_code == 404 and "Shared with a link" not in jo.get(history).text
+    assert "Shared with a link" not in jo.get(f"/tenants/{alpha}").text
+    assert client.get(file).status_code == 200

@@ -8,7 +8,7 @@ import pytest
 
 from officesentry import client_portal as portal
 from officesentry import delivery, findings, store
-from officesentry.reports import data_reports, evidence, schemes
+from officesentry.reports import data_reports, evidence, evidence_answers, schemes
 from officesentry.reports.evidence_base import NO, NOT_KNOWN, PARTLY, YES
 from officesentry.reports.schemes import FAIL, MANUAL, PASS
 from tests.conftest import login, make_user
@@ -297,3 +297,72 @@ def test_every_control_about_them_leads_to_its_report():
                 assert c.report in SOURCES and c.report in data_reports.REPORTS and c.fix, f"{s.key}:{c.key}"
             elif c.topic in ("app_updates", "patching_14_days"):
                 assert c.report == "software-weaknesses" and "When an update was installed" in c.scope
+
+
+def test_a_copy_that_leaves_something_out_says_so_and_never_that_all_is_well(app, db, alpha):
+    tenant, held = store.get_tenant(db, alpha), portal.checks_held_back
+    portal.save(db, portal.Choice(portal.EVERYTHING.pages, frozenset(), None), "admin", alpha)
+
+    def copy(scheme="cyber-essentials"):
+        return schemes.assess(db, tenant, scheme, held_back=held(db, alpha))
+
+    before = copy()  # nothing collected yet: it reads the same as when there's a problem, so it hints at neither
+    found_out(db, alpha)
+    r, full = copy(), schemes.assess(db, tenant, "cyber-essentials")
+    assert r.left_out == before.left_out == schemes.left_out_for(r.scheme, held(db, alpha)) > 0
+    assert full.left_out == 0 and "leaves out" not in full.headline.headline
+    said = [c for c in r.controls if any("This copy leaves out" in e for e in c.evidence)]
+    assert len(said) == r.left_out and all(c.verdict == MANUAL for c in said)
+    assert f"leaves out what the data shows for {r.left_out} controls: ask your IT provider." in r.headline.headline
+    assert [c.text for c in before.controls if c.answer and c.answer.left_out] == [
+        c.text for c in r.controls if c.answer and c.answer.left_out
+    ]
+    for theme in r.themes:  # as if nothing else were wrong
+        theme.controls = [c for c in theme.controls if c.verdict == MANUAL]
+    r.themes[0].controls.append(schemes.ControlResult(said[0].control, PASS))
+    assert r.headline.label == "Not a full copy" and r.headline.tone != "ok"
+    pack = evidence.build(db, tenant, held_back=held(db, alpha))
+    assert sum("This copy leaves out" in a.why for a in pack.answers) >= 2
+    make_user(db, "jo", role="client", tenants=[alpha])
+    jo = app.test_client()
+    login(jo, "jo")
+    for ext in ("", ".txt", ".csv"):
+        assert "This copy leaves out" in jo.get(f"/tenants/{alpha}/evidence/cyber-essentials{ext}").text, ext
+
+
+def test_what_the_engineer_saved_is_in_every_copy(db, alpha):
+    found_out(db, alpha)
+    portal.save(db, portal.Choice(portal.EVERYTHING.pages, frozenset(), None), "admin", alpha)
+    evidence_answers.set_override(db, alpha, "anti_malware", YES, "Another product covers it.", PARTLY, "admin")
+    c = control(db, alpha, "anti_malware", held_back=portal.checks_held_back(db, alpha))
+    assert c.verdict == PASS and "Another product covers it." in c.text
+
+
+def entra(db, tenant_id, *more, truncated=False) -> None:
+    """The computers Intune manages, with these devices beside them in Entra ID."""
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    run = db.execute(
+        "SELECT id FROM runs WHERE tenant_id = ? AND collector = 'devices' ORDER BY id DESC", (tenant_id,)
+    ).fetchone()["id"]
+    device = {"accountEnabled": True, "approximateLastSignInDateTime": now}
+    store.add_objects(db, run, "entra_device", [(f"x{i}", {**device, **d}) for i, d in enumerate(more)])
+    db.execute("UPDATE runs SET truncated = ? WHERE id = ?", (truncated, run))
+    db.commit()
+
+
+def test_servers_and_a_list_cut_short_stop_it_being_a_yes(db, alpha):
+    computers(db, alpha, {}, {})
+    assert control(db, alpha, "anti_malware").verdict == PASS
+    entra(db, alpha, {"operatingSystem": "Windows Server"})
+    a = answer(db, alpha, "anti_malware")
+    assert control(db, alpha, "anti_malware").verdict == MANUAL and "1 server" in a.why
+    computers(db, alpha, {}, {})
+    entra(db, alpha, truncated=True)
+    a = answer(db, alpha, "anti_malware")
+    assert a.suggested == NOT_KNOWN and "devices beyond those Office Sentry reads at once" in a.why
+
+
+def test_a_late_scan_does_not_make_an_unclear_report_a_good_one(db, alpha):
+    computers(db, alpha, {}, LATE, {**LATE, "realTime": None})
+    a = answer(db, alpha, "anti_malware")
+    assert a.suggested == NOT_KNOWN and "2 of 3 Windows computers" in a.why

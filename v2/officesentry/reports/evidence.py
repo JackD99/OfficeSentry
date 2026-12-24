@@ -17,7 +17,7 @@ from ..checks import RuleResult
 from ..checks.auth_methods import admin_phishing_resistant
 from ..snapshot import TenantSnapshot
 from ..text import WHOLE_ORGANISATION
-from . import evidence_answers
+from . import evidence_answers, evidence_devices
 from .evidence_answers import Answer
 from .monthly_review import build as build_review
 
@@ -198,7 +198,9 @@ def build(conn, tenant, now: datetime | None = None, held_back: Collection[str] 
 
     finished = [r["finished_at"] for r in snap.runs.values() if r["finished_at"]]
     answers = evidence_answers.apply_overrides(
-        evidence_answers.suggest(snap, {k: r for k, r in by_key.items() if k not in held_back}),
+        evidence_devices.leave_out(
+            evidence_answers.suggest(snap, {k: r for k, r in by_key.items() if k not in held_back}), held_back
+        ),
         evidence_answers.overrides(conn, tenant["id"]),
     )
     return EvidencePack(
