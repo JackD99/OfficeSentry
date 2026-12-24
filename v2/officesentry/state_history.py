@@ -349,6 +349,31 @@ def run_objects(conn, run_id: int, kind: str | None = None, limit: int | None = 
     return out
 
 
+def made_of(conn, run_id: int, kind: str, make: Callable[[str, object], object], known: dict) -> dict | None:
+    """{object id: ``make(object id, data)``} of a recorded run's objects of one kind, or None when the run isn't
+    recorded. ``data`` leaves out the fast-changing fields (``VOLATILE``).
+
+    For comparing many runs of one tenant: an object that didn't change between two is one version, so what was made of
+    it is kept in ``known`` (one dict per kind and ``make``) and only versions not met before are read."""
+    run = recorded(conn, run_id)
+    if run is None:
+        return None
+    series_id = _series(conn, run["tenant_id"], run["collector"]).get(kind)
+    if series_id is None:
+        return {}
+    versions = conn.execute(_VALID, (series_id, run_id, run_id)).fetchall()
+    unread: dict[int, list[str]] = {}
+    for object_id, pack_id in versions:
+        if (object_id, pack_id) not in known:
+            unread.setdefault(pack_id, []).append(object_id)
+    reader = _Reader(conn)
+    for pack_id, ids in unread.items():
+        lines = reader._pack(pack_id)
+        for object_id, data in store.read_lines([lines[i] for i in ids]):
+            known[object_id, pack_id] = make(object_id, data)
+    return {object_id: known[object_id, pack_id] for object_id, pack_id in versions}
+
+
 def objects_of(conn, run_id: int, kind: str | None = None) -> list[dict]:
     """A run's objects: from its snapshot while it has one, as every page reads them, else rebuilt from the
     history. How a past date is read (``TenantSnapshot(as_of=...)``, change feeds)."""

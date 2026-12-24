@@ -651,7 +651,9 @@ def all_rows(
     without = []
     for t in tenants:
         snap = TenantSnapshot(conn, t)
-        report = data_reports.build(conn, t, key, now, snap=snap, opens=opens(t["id"]) if opens else None, links=False)
+        report = data_reports.build(
+            conn, t, key, now, snap=snap, opens=opens(t["id"]) if opens else None, links=False, only=table or ""
+        )
         for source, finished in report.sources:
             latest[source] = max(filter(None, (latest.get(source), finished)), default=None)
         if report.unavailable:
@@ -672,9 +674,9 @@ def all_rows(
                 )
                 combined.sections = list(sections.values())
                 slugs = dict(zip(sections, views.table_slugs(combined), strict=True))
-            totals[s.title] += len(s.rows)
+            totals[s.title] += len(s.rows) + s.unmade
             if table is not None and slugs[s.title] != table:
-                if s.rows:
+                if s.rows or s.unmade:
                     out.columns += [name for name in s.columns if name not in out.columns]
                 continue
             data_reports.link(snap, [s])

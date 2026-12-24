@@ -107,6 +107,7 @@ class Section:
     uncut: Section | None = None  # the whole table, when a PDF keeps only its first rows (printing.cap_rows)
     cut: str = ""  # and what the PDF says about it: how many rows there are, and where they all are
     matched: int = 0  # how many rows there were, when Every row kept only the first (rollups.cap_section)
+    unmade: int = 0  # how many rows it has, when they weren't made because only another table was wanted (``only``)
     # Collectors without which an empty table would read as good news. When one has never run, the table says
     # it wasn't checked instead (``say_what_is_missing``).
     needs: tuple[str, ...] = ()
@@ -447,6 +448,9 @@ class DataReport:
     parts: dict[str, str] = field(default_factory=dict)
     # The reports this one draws on that the person reading it can open (``build``); empty for most reports.
     usable: frozenset[str] = frozenset()
+    # The one table wanted (its slug), for a page that shows one from every client. A builder may use it to count the
+    # rows of its other tables (``Section.unmade``) rather than make them, and to leave out everything but the tables.
+    only: str = ""
     # The reports shown on this one's page after its own tables (``build_joined``), for their headings, figures and
     # notes. Their tables are at the end of ``sections`` too, so a view, a download or a link treats them as any other.
     joined: list[DataReport] = field(default_factory=list)
@@ -839,11 +843,17 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         return
     covered = adminactivity.window_text(window)
     end = devices.parse_ts(snap.as_of) or now
-    history = adminactivity.from_history(
-        snap.conn, snap.tenant["id"], end - timedelta(days=adminactivity.HISTORY_DAYS), end
-    )
+    year = snap.conn, snap.tenant["id"], end - timedelta(days=adminactivity.HISTORY_DAYS), end
+    # Of every client's year of changes, the page over all of them opens on the few to review: only those are read.
+    to_review = report.only == "changes-to-review"
+    history = adminactivity.from_history(*year, adminactivity.REVIEWED if to_review else None)
+    counted = None  # how many changes there are and who made them, when they weren't all read
     if history is not None:
         # The activity history goes back further than the snapshot's 30 days once it has been kept a while.
+        if to_review:
+            older = adminactivity.with_snapshot(([], history[1]), events)
+            made, people = adminactivity.count_history(*year)
+            counted = made + len(older), people | {e.get("actor") or "Unknown" for e in older}
         events, cov = adminactivity.with_snapshot(history, events), history[1]
         start = datetime.fromtimestamp(cov.detailed_from, UTC)
         span = (end - start).days
@@ -885,6 +895,8 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
                 [_when(e.get("time")), e.get("activity"), e.get("actor"), _targets(e), e.get("detail"), flag[1]],
                 flag[0],
             )
+        if counted:
+            continue
         result = (
             "Succeeded"
             if e.get("result") == "success"
@@ -918,6 +930,9 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
     for name, a in sorted(actors.items(), key=lambda kv: (-kv[1]["count"], kv[0].lower())):
         who.add([name, {"user": "User", "app": "App"}.get(a["type"], ""), a["count"], _when(a["last"])])
     report.sections = [review, every, who]
+    if counted:
+        every.unmade, who.unmade = counted[0], len(counted[1])
+        return
 
     # Headline figures cover the last 30 days, whatever the tables cover, so clients compare side by side.
     recent = [e for e in events if _in_last_30_days(e.get("time"), now)]
@@ -2346,14 +2361,16 @@ def build(
     snap: TenantSnapshot | None = None,
     opens: Opens | None = None,
     links: bool = True,
+    only: str = "",
 ) -> DataReport:
     """Build one detail report from the latest data, or from the data held at ``as_of``. ``opens`` says which other
     reports the person reading can open, for a report that draws on them (``registry``'s ``draws_on``). Without
-    ``links``, names don't open their pages until the caller links the tables it shows (``link``)."""
+    ``links``, names don't open their pages until the caller links the tables it shows (``link``). ``only`` names the
+    one table the caller shows (``DataReport.only``)."""
     title, description, collectors, builder = REPORTS[key]
     now = as_of or now or datetime.now(UTC)
     snap = snap or TenantSnapshot(conn, tenant, as_of=as_of)
-    report = DataReport(key, title, description, dict(tenant), now)
+    report = DataReport(key, title, description, dict(tenant), now, only=only)
     report.sources = [
         (REGISTRY[c].title, (snap.runs.get(c) or {"finished_at": None})["finished_at"]) for c in collectors
     ]

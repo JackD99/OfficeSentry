@@ -203,6 +203,22 @@ def test_as_of_reads_only_what_was_collected_by_then(db, two_tenants):
     assert {r[2] for r in _rows(s["Licences by month"])} == {"10", "5", "3", "0"}
 
 
+def test_the_changes_are_the_same_read_from_the_history_or_the_snapshots(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    _a_month_of_changes(db, alpha)
+    _collect(db, alpha, "users", users=LATER_USERS)  # so the run before it is a past one, and changes nothing
+    now = datetime.now(UTC)
+    whole = _report(db, alpha, now=now)[0]
+    assert whole.sections[0].rows
+    read = []
+    real = licence_changes._objects
+    monkeypatch.setattr(licence_changes, "_objects", lambda *a: read.append(a[2]) or real(*a))
+    assert _report(db, alpha, now=now)[0] == whole and read.count("user") == 1  # only the latest run's
+    db.execute("DELETE FROM state_runs")  # as before the worker has recorded them
+    read.clear()
+    assert _report(db, alpha, now=now)[0] == whole and read.count("user") > 1
+
+
 def test_without_the_audit_log_says_why_nobody_is_named(db, two_tenants):
     alpha, _ = two_tenants
     seed_tenant(db, alpha, users=ld.USERS, skus=ld.SKUS, subscriptions=ld.TENANT_SUBSCRIPTIONS, groups=GROUPS)

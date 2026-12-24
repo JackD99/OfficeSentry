@@ -332,6 +332,33 @@ def test_a_failure_while_recording_never_fails_the_collection(db, two_tenants, m
     _same_reads(db, [r["id"] for r in db.execute("SELECT id FROM runs")])
 
 
+def test_runs_side_by_side_read_each_version_once(db, two_tenants):
+    """For comparing a year of runs: what didn't change between two isn't read again."""
+    seen = lambda n: {"lastSignInDateTime": iso(n)}  # noqa: E731 - moves every night, so it's no new version
+    ann, ben, ann2 = person("Ann"), person("Ben"), person("Ann Lee")
+    first = _collect(db, two_tenants[0], {"user": [("a", ann | seen(9)), ("b", ben | seen(9))]})
+    moved = _collect(db, two_tenants[0], {"user": [("a", ann | seen(8)), ("b", ben | seen(8))]})
+    later = _collect(db, two_tenants[0], {"user": [("a", ann2 | seen(7)), ("c", person("Cat"))]})
+    read, known = [], {}
+
+    def make(object_id, data):
+        read.append(object_id)
+        assert "lastSignInDateTime" not in data
+        return data["displayName"]
+
+    def names(run_id, kind="user"):
+        read.clear()
+        return state_history.made_of(db, run_id, kind, make, known), sorted(read)
+
+    assert names(first) == ({"a": "Ann", "b": "Ben"}, ["a", "b"])
+    assert names(moved) == ({"a": "Ann", "b": "Ben"}, [])
+    assert names(later) == ({"a": "Ann Lee", "c": "Cat"}, ["a", "c"])
+    assert names(first) == ({"a": "Ann", "b": "Ben"}, [])
+    assert names(first, "group") == ({}, [])
+    db.execute("DELETE FROM state_runs WHERE run_id = ?", (first,))
+    assert names(first) == (None, [])  # not recorded: the caller reads the snapshot
+
+
 def test_a_run_that_reads_back_differently_is_logged_and_counted(db, two_tenants, monkeypatch, caplog):
     real = state_history._version
 
