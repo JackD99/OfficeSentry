@@ -236,7 +236,8 @@ def rollup(key: str):
 # -- Every row of a detail report, across tenants ---------------------------------------
 
 
-def _all_rows(key: str) -> rollups.AllRows:
+def _all_rows(key: str, table: str) -> rollups.AllRows:
+    """Every client's rows of one table ("" for none), and how many the report's other tables have."""
     if not exists(key):
         abort(404)
     need_also(*by_report(key))
@@ -247,6 +248,7 @@ def _all_rows(key: str) -> rollups.AllRows:
         href=lambda t: url_for("reports.data_report", tenant_id=t["id"], key=key),
         label=scope().label,
         opens=opens_on,
+        table=table,
     )
 
 
@@ -262,17 +264,14 @@ def _table_or_404(data: rollups.AllRows, table: str) -> int:
 @group_aware
 def rows_index(key: str):
     """Every row: ``?table=`` (a table slug) or the first table with rows. Keeps the table view."""
-    data = _all_rows(key)
-    slugs = views.table_slugs(data.report)
-    table = request.args.get("table", "")
-    if table not in slugs:
-        table = next(
-            (s for s, sec in zip(slugs, data.report.sections, strict=True) if sec.rows), slugs[0] if slugs else ""
-        )
+    if not exists(key):
+        abort(404)
+    need_also(*by_report(key))
+    table = rollups.opening_table(g.db, _tenants_for(key), key, request.args.get("table", ""), opens_on)
     if not table:
         return render_template(
             "rollup_rows.html",
-            data=data,
+            data=_all_rows(key, table),
             key=key,
             tv=None,
             table="",
@@ -296,7 +295,7 @@ def _rows_read(data: rollups.AllRows, key: str) -> list[str]:
 @needs("clients.compare", also=by_report)
 @group_aware
 def rows(key: str, table: str):
-    data = _all_rows(key)
+    data = _all_rows(key, table)
     index = _table_or_404(data, table)
     chosen = defaults.chosen(g.db, key, request.args)
     view = defaults.across_rows(chosen.view)  # the report's team default, without its first-rows limit
@@ -326,7 +325,7 @@ def rows(key: str, table: str):
 
 
 def _rows_report(key: str, table: str):
-    data = _all_rows(key)
+    data = _all_rows(key, table)
     title = data.report.sections[_table_or_404(data, table)].title
     return rollups.one_table(data, title, defaults.across_rows(defaults.chosen(g.db, key, request.args).view))
 

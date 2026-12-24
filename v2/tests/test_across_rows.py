@@ -141,6 +141,61 @@ def test_rows_page_shows_every_tenant_and_applies_filters(client, db, two_tenant
     assert "/across/widgets/rows" in client.get("/across/widgets").get_data(as_text=True)
 
 
+def test_rows_of_one_table_leave_the_others_out_but_count_them(client, db, two_tenants, widgets):
+    data = rollups.all_rows(db, _tenants(db), "widgets", table="settings")
+    whole = rollups.all_rows(db, _tenants(db), "widgets")
+    assert data.report.sections[0].rows == [] and data.report.sections[0].columns == whole.report.sections[0].columns
+    assert data.report.sections[1] == whole.report.sections[1]
+    assert data.totals == whole.totals == {"Widgets": 4, "Settings": 2}
+    make_user(db, "admin")
+    login(client, "admin")
+    page = client.get("/across/widgets/rows/settings").get_data(as_text=True)
+    tabs = page.split('aria-label="Tables in this report"', 1)[1].split("</nav>", 1)[0]
+    assert re.findall(r'(\w+) <span class="faint">(\d+)</span>', tabs) == [("Widgets", "4"), ("Settings", "2")]
+
+
+def test_every_row_opens_on_the_first_table_with_rows(client, db, two_tenants, widgets, monkeypatch):
+    """Clients are only read until the table is known, so the menu's link doesn't build the whole report twice."""
+    alpha, bravo = (t["id"] for t in _tenants(db))
+    full, read = data_reports.REPORTS["widgets"][3], []
+
+    def builder(snap, now, report):
+        read.append(snap.tenant["id"])
+        full(snap, now, report)
+        if snap.tenant["id"] == bravo:
+            report.sections.append(Section("Only Bravo", ["Thing"], rows=[["x"]], flags=[None]))
+
+    def opens_on(query=""):
+        read.clear()
+        return client.get("/across/widgets/rows" + query).headers["Location"].rsplit("/", 1)[1], list(read)
+
+    monkeypatch.setitem(data_reports.REPORTS, "widgets", ("Widgets", "Test widgets", (), builder))
+    make_user(db, "admin")
+    login(client, "admin")
+    assert opens_on() == ("widgets", [alpha])
+    assert opens_on("?table=settings") == ("settings", [alpha])
+    assert opens_on("?table=only-bravo") == ("only-bravo", [alpha, bravo])
+    assert opens_on("?table=nope") == ("widgets", [alpha, bravo])
+
+    def nothing_first(snap, now, report):
+        builder(snap, now, report)
+        report.sections[0].rows, report.sections[0].flags = [], []
+
+    monkeypatch.setitem(data_reports.REPORTS, "widgets", ("Widgets", "Test widgets", (), nothing_first))
+    assert opens_on() == ("settings", [alpha, bravo])  # any client could still have a row in the first
+
+
+def test_every_row_says_when_no_client_has_data(client, db, two_tenants, widgets, monkeypatch):
+    def missing(snap, now, report):
+        report.unavailable = "Not collected yet."
+
+    monkeypatch.setitem(data_reports.REPORTS, "widgets", ("Widgets", "Test widgets", (), missing))
+    make_user(db, "admin")
+    login(client, "admin")
+    page = client.get("/across/widgets/rows").get_data(as_text=True)
+    assert "No client has data for this report yet." in page
+
+
 def test_rows_downloads_keep_the_view(client, db, two_tenants, widgets):
     make_user(db, "admin")
     login(client, "admin")

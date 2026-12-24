@@ -37,7 +37,7 @@
 {% else %}
 {% if tables|length > 1 %}
 <nav class="jump" aria-label="Tables in this report">
-  {% for slug, section in tables %}<a href="{{ url_for('across.rows', key=key, table=slug) }}{{ ('?' ~ view_query) if view_query }}"{% if slug == table %} class="active" aria-current="page"{% endif %}>{{ section.title }} <span class="faint">{{ section.rows|length }}</span></a>{% endfor %}
+  {% for slug, section in tables %}<a href="{{ url_for('across.rows', key=key, table=slug) }}{{ ('?' ~ view_query) if view_query }}"{% if slug == table %} class="active" aria-current="page"{% endif %}>{{ section.title }} <span class="faint">{{ data.totals[section.title] }}</span></a>{% endfor %}
 </nav>
 {% endif %}
 {% if truncated %}
