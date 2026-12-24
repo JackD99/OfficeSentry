@@ -2202,7 +2202,7 @@ a.stamp:hover, a.stamp:focus-visible { border-color: var(--border-strong); }
 .overrides tr:target > td { background: var(--accent-soft); }
 
 /* Settings > Backups */
-.backup-copies + .footnote.pad, .more-copies + .footnote.pad { max-width: none; }
+.backup-copies + .footnote.pad, .more-copies + .footnote.pad, .registries + .footnote.pad { max-width: none; }
 @media (min-width: 641px) {
   .backup-copies td:first-child { min-width: 11em; }
   .backup-copies td[data-label=Where] .small { white-space: nowrap; }

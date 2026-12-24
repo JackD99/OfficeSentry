@@ -48,7 +48,7 @@ from officesentry.db import utcnow  # noqa: E402
 from officesentry.devices import parse_ts  # noqa: E402
 from officesentry.entra import DEFENDER_PERMISSIONS  # noqa: E402
 from officesentry.reports import designs  # noqa: E402
-from scripts import demo_azure, demo_phones  # noqa: E402
+from scripts import demo_azure, demo_domains, demo_phones  # noqa: E402
 from scripts.demo_laptops import laptops  # noqa: E402
 from scripts.demo_weaknesses import weaknesses  # noqa: E402
 from tests import (  # noqa: E402
@@ -2971,6 +2971,7 @@ def populate(
     audit_log(db, vault, ids, now)
     defender_approvals(db, vault, ids)
     demo_azure.fill(db, {ids[0]: demo_azure.busy, ids[2]: demo_azure.tidy})
+    demo_domains.fill(db, ids)
     showcase = next((i for i, t in zip(ids, TENANTS, strict=False) if t["name"] == SHOWCASE), ids[0])
     evidence_answers(db, showcase)
     for part, price in PRICES.items():

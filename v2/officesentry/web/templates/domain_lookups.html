@@ -23,7 +23,7 @@
   <div class="card-head"><h2>Clients to look up</h2><span class="pill accent" id="member-count">{{ clients|length - left_out|length }} of {{ clients|length }} ticked</span></div>
   <p class="muted">Untick a client to leave it out. Nothing is asked until you {{ 'save' if enabled else 'turn lookups on' }}, and a name can't be taken back once it's sent. Clients you add later are looked up too.</p>
   {% if clients %}
-  <div class="toolbar">
+  <div class="member-tools">
     <input class="search" type="search" id="member-filter" placeholder="Filter clients" aria-label="Filter clients" autocomplete="off">
     <button type="button" class="sm ghost" data-tick="1">Tick shown</button>
     <button type="button" class="sm ghost" data-tick="0">Untick shown</button>
@@ -41,7 +41,7 @@
 <section class="card{{ ' flush' if registries }}">
   <div class="card-head"><h2>Registries {{ 'asked' if enabled else 'that would be asked' }}</h2></div>
   {% if registries %}
-  <table class="stack-sm">
+  <table class="registries stack-sm">
     <thead><tr><th>Address</th><th>For names ending in</th><th class="num">Names</th><th>Their terms</th></tr></thead>
     <tbody>
     {% for r in registries %}
@@ -52,7 +52,7 @@
   </table>
   <p class="footnote pad">The registries' terms apply to you, since your server asks. If a firewall limits what this server can reach, allow HTTPS to these addresses. A proxy is asked for their IP address, not the name, so one that only allows named sites will refuse.{% if without %} {{ without|plural('more name') }} {{ 'has' if without == 1 else 'have' }} no lookup that gives a date, so nobody is asked about {{ 'it' if without == 1 else 'them' }}.{% endif %}</p>
   {% else %}
-  <p class="muted">{% if without %}None of these clients' domain names has a public lookup that gives a date.{% else %}No client's domain names have been collected yet.{% endif %}</p>
+  <p class="muted">{% if g.public_demo %}The demo's clients are made up, so no registry is asked about their domain names.{% elif without %}None of these clients' domain names has a public lookup that gives a date.{% else %}No client's domain names have been collected yet.{% endif %}</p>
   {% endif %}
 </section>
 {% endblock %}

@@ -15,6 +15,7 @@ or because the world outside moved on: ``carry`` changes the copy, before it goe
 * A client left out of AI assistants stays out. A connection for assistants that a team shares is ended: the copy
   may have it reading more than it was later left with (``_team_connections``).
 * Phone numbers are shown in full only if the copy and today both say so.
+* Registries are asked about domain names only if the copy and today both say so, and a client left out today stays out.
 * What's kept is kept for the longer of the copy's time and today's (``keep_longer``): the activity log is today's, and
   a shorter time that came back would cut it, and the activity history no copy holds, the next night. Phone call
   totals per person are kept for the shorter, and what has run out goes from the copy at once.
@@ -44,6 +45,7 @@ from . import (
     backup_copies,
     client_settings,
     cloud_log,
+    domain_lookups,
     download_limits,
     own_app,
     phone_numbers,
@@ -259,6 +261,7 @@ def _carry(conn, asked: Asked) -> Carried:
     _ways_in(conn, asked)
     _settings(conn, asked)
     _assistants(conn, asked)
+    _domain_lookups(conn)
     _watch(conn, asked)
     _replace(conn, "audit_log", "1")
     _team_connections(conn, asked)
@@ -628,6 +631,21 @@ def _assistants(conn, asked: Asked) -> None:
         conn.execute("DELETE FROM main.settings WHERE key = ?", (assistants.SETTING,))
     else:
         _store(conn, assistants.SETTING, new)
+
+
+def _domain_lookups(conn) -> None:
+    """A name a registry was asked about can't be taken back, so a restore never starts lookups that are off today."""
+    on = "SELECT 1 FROM {}.settings WHERE key = ? AND value = '1'"
+    if not all(conn.execute(on.format(db), (domain_lookups.SETTING,)).fetchone() for db in ("main", "today")):
+        conn.execute("DELETE FROM main.settings WHERE key = ?", (domain_lookups.SETTING,))
+    if _columns(conn, "client_settings"):  # not in a copy from before 2.10 that isn't upgraded yet
+        conn.execute(
+            "INSERT INTO main.client_settings (tenant_id, key, value, updated_by, updated_at)"
+            " SELECT tenant_id, key, value, updated_by, updated_at FROM today.client_settings"
+            " WHERE key = ? AND value = ? AND tenant_id IN (SELECT id FROM main.tenants)"
+            " ON CONFLICT (tenant_id, key) DO NOTHING",
+            (client_settings.LOOKUP_KEY, domain_lookups.OUT),
+        )
 
 
 def _team_connections(conn, asked: Asked) -> None:
