@@ -1646,6 +1646,11 @@ mailboxes, groups and sites and the page for each one, and their downloads, for 
 list it. The same facts can still show in a page's *Needs attention* list, in detail reports and in evidence packs, which
 follow the data.
 
+<!-- since 2.16.0 -->
+Under a check that found an administrator MFA doesn't cover, an account that looks like the client's emergency account can be
+confirmed as that, and the client is no longer asked to decide about it ([Client portal](docs/client-portal.md)).
+<!-- /since -->
+
 Leaving a check out doesn't change *Questionnaire answers* in a custom report: those rest on every check, or they wouldn't be true.
 
 ### Exchange data

@@ -14,8 +14,9 @@ from datetime import UTC, datetime, timedelta
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import delivery, findings
+from .. import client_portal, delivery, findings
 from ..db import audit
+from ..formatting import day
 from ..reports import finding_sheet, findings_report
 from .access import access_of, can, can_open, can_see_tenant, is_staff, needs, opens_on, tenant_or_404, visible_tenants
 from .reporting import left_out_checks
@@ -71,6 +72,7 @@ def sheet_for(tenant, row) -> dict:
         and can("emails.manage", tenant["id"])
         and can_open("email.tenant_emails", tenant_id=tenant["id"]),
         "first_review_day": first_review_day(),
+        "accept_reason": row["accepted_note"] or (_kept_by_client(tenant["id"], row["rule_key"]) if manages else ""),
     }
 
 
@@ -93,6 +95,16 @@ def together_for(tenant, row):
         link=url_for("reports.findings_together", tenant_id=tenant["id"], finding_id=row["id"], _external=True),
         opens=opens_on(tenant["id"]),
     )
+
+
+def _kept_by_client(tenant_id: int, rule_key: str) -> str:
+    """The reason to accept a risk with, when the client's latest answer about its check was no: a start for whoever
+    accepts it, who may change it."""
+    said = client_portal.decided(client_portal.replies_for(g.db, tenant_id).get(f"check:{rule_key}", []))
+    if not said or said[0]["kind"] != client_portal.NO:
+        return ""
+    why = " ".join(said[0]["message"].split())
+    return f"The client chose to leave this as it is on {day(said[0]['created_at'])}{f': {why}' if why else ''}"[:500]
 
 
 def first_review_day() -> str:

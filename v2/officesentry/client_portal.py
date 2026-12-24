@@ -485,8 +485,14 @@ def item_for(endpoint: str | None, values: dict | None) -> tuple[str, str] | Non
 
 # -- What a client's people say back -------------------------------------------------------------------------
 
-DONE, QUESTION = "done", "question"
-REPLY_KINDS = {DONE: "Done on their side", QUESTION: "Question"}
+DONE, QUESTION, YES, NO = "done", "question", "yes", "no"
+DECISIONS = (YES, NO)  # the answer to a request that can be answered so (``summary.Decision.yes_no``)
+REPLY_KINDS = {
+    DONE: "Done on their side",
+    QUESTION: "Question",
+    YES: "Yes, go ahead",
+    NO: "No, leave it as it is",
+}
 
 
 # Characters nobody sees that can make text read as something else: direction marks and overrides, zero-width
@@ -516,34 +522,42 @@ def over_limit(conn, user_id: int, kind: str) -> bool:
 
 
 def replies_today(conn, user_id: int, kind: str, now: str | None = None) -> int:
-    """How many replies of this kind this account sent in the last day."""
+    """How many replies of this kind this account sent in the last day. A yes and a no count as one kind."""
     since = (now or utcnow())[:19]
     return conn.execute(
-        "SELECT COUNT(*) FROM client_replies WHERE user_id = ? AND kind = ?"
+        "SELECT COUNT(*) FROM client_replies WHERE user_id = ? AND kind IN (?, ?)"
         " AND created_at > strftime('%Y-%m-%dT%H:%M:%SZ', ?, '-1 day')",
-        (user_id, kind, since),
+        (user_id, *_same(kind), since),
     ).fetchone()[0]
 
 
-def reply(conn, tenant_id: int, item: str, title: str, kind: str, message: str, user) -> int:
+def _same(kind: str) -> tuple[str, str]:
+    """The kinds that replace each other: a no takes back an earlier yes."""
+    return DECISIONS if kind in DECISIONS else (kind, kind)
+
+
+def reply(conn, tenant_id: int, item: str, title: str, kind: str, message: str, user, asked: str = "") -> int:
     """Store a client's reply to one recommendation (``check:<rule key>`` or ``action:<id>``). Marking an item
-    done again, or asking again, replaces their earlier open reply of that kind."""
+    done again, asking again, or answering again replaces their earlier open reply of that kind. ``asked`` is what a
+    yes or a no answers, in the words they saw. Neither changes anything at Microsoft, closes a finding or accepts a
+    risk: what happens next is the team's to do."""
     if kind not in REPLY_KINDS:
         raise ValueError(kind)
     conn.execute(
-        "UPDATE client_replies SET withdrawn_at = ? WHERE tenant_id = ? AND item = ? AND kind = ? AND user_id = ?"
+        "UPDATE client_replies SET withdrawn_at = ? WHERE tenant_id = ? AND item = ? AND kind IN (?, ?) AND user_id = ?"
         " AND withdrawn_at IS NULL AND answered_at IS NULL",
-        (utcnow(), tenant_id, item, kind, user["id"]),
+        (utcnow(), tenant_id, item, *_same(kind), user["id"]),
     )
     return conn.execute(
-        "INSERT INTO client_replies (tenant_id, item, title, kind, message, user_id, username, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO client_replies (tenant_id, item, title, kind, message, asked, user_id, username, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             tenant_id,
             item,
             plain(title, TITLE_MAX),
             kind,
             plain(message),
+            plain(asked),
             user["id"],
             user["username"],
             utcnow(),
@@ -584,6 +598,15 @@ def replies_for(conn, tenant_id: int) -> dict[str, list]:
     ):
         out.setdefault(r["item"], []).append(r)
     return out
+
+
+def decided(said: list) -> list:
+    """Each person's yes or no among one item's replies (``replies_for``), newest first."""
+    out: dict = {}
+    for r in said:
+        if r["kind"] in DECISIONS:
+            out.setdefault(r["user_id"] or r["username"], r)
+    return list(out.values())
 
 
 def waiting(conn, tenant_ids) -> list:

@@ -55,6 +55,7 @@
   {% endfor %}
 </table>
 {% endif %}
+{% for note in asked.notes %}<div style="font-size:14px;color:#5a5f64;margin-top:6px;">{{ note }}</div>{% endfor %}
 {%- set after = asked.rest[:3] if asked.heading == summary.ASKED else [] %}
 {%- set more = asked.rest|length - after|length %}
 {% if after %}

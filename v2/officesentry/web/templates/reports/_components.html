@@ -66,6 +66,11 @@
 </ol>
 {%- endmacro %}
 
+{# What the client would have been asked, and why it needn't be (summary.Decisions.notes). #}
+{% macro no_need(notes) -%}
+{% for note in notes %}<p class="muted small">{{ note }}</p>{% endfor %}
+{%- endmacro %}
+
 {# A change tag: New (added), Gone (removed, neutral: disappearing isn't good news by itself),
    Changed, or Fixed (a finding that went away). Same words as the web pages. #}
 {% set CHANGE_TAGS = {'added': ('added', 'New'), 'removed': ('removed', 'Gone'), 'changed': ('changed', 'Changed'),

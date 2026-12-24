@@ -419,6 +419,10 @@ organisation, and only the pages, reports and evidence you choose. They can mark
 and nothing they do changes Microsoft 365 ([Client portal](v2/docs/client-portal.md),
 [Client sign-in](v2/docs/client-sign-in.md)).
 
+<!-- since 2.16.0 -->
+They're only asked what Office Sentry can't tell. When all you need is a go-ahead, they answer yes or no.
+<!-- /since -->
+
 ![What a client sees when they sign in](docs/screenshots/client-view.png)
 
 ### Your team, each with the access they need

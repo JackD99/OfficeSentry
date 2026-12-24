@@ -663,24 +663,23 @@ def _due(tenant: dict, items: list, when: datetime) -> list[Entry]:
 
 def _reply_entries(conn, by_id: dict) -> list[Entry]:
     """What clients' people said about a recommendation in their portal and nobody has answered yet: a question,
-    or that they've done it on their side. Each is a line until the team answers it on the client's Client
-    portal page."""
+    a yes or a no, or that they've done it on their side. Each is a line until the team answers it on the client's
+    Client portal page."""
     out = []
     for r in client_portal.waiting(conn, list(by_id)):
-        question = r["kind"] == client_portal.QUESTION
-        text = (
-            f"{r['username']} asked about “{r['title']}”"
-            if question
-            else f"{r['username']} marked “{r['title']}” done on their side"
-        )
+        label, text = {
+            client_portal.QUESTION: ("Question", "{} asked about “{}”"),
+            client_portal.YES: ("Yes", "{} said yes to “{}”"),
+            client_portal.NO: ("No", "{} said no to “{}”"),
+        }.get(r["kind"], ("Done", "{} marked “{}” done on their side"))
         out.append(
             Entry(
                 "reply",
                 "warn",
-                "Question" if question else "Done",
+                label,
                 parse(r["created_at"]) or datetime.now(UTC),
                 by_id[r["tenant_id"]],
-                text,
+                text.format(r["username"], r["title"]),
                 r["message"] or "",
                 target="client_portal",
                 key=f"reply:{r['id']}",

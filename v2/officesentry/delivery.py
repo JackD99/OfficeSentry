@@ -865,6 +865,7 @@ def _asked_lines(asked: summary.Decisions) -> list[str]:
             lines.append(f"     What we need from you: {d.request}")
         if d.status_label:
             lines.append(f"     {d.status_label}{f' (target: {d.target})' if d.target else ''}")
+    lines += [f"  {note}" for note in asked.notes]
     after = asked.rest[:3] if asked.heading == summary.ASKED else []
     if after:
         lines += ["", f"{summary.RECOMMENDED}:"]
