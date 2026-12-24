@@ -21,6 +21,9 @@ def test_a_last_check_in_is_as_old_as_when_it_was_read():
     late, quiet = (_seen(at, read, read + timedelta(days=4)) for at in ("2026-08-27T09:00:00Z", "2026-09-01T09:00:00Z"))
     assert (late, quiet) == ("2026-08-27 (35d)", "2026-09-01 (30d)")
     assert [views._age_matches(c, "gt30", TODAY) for c in (late, quiet, copy.deepcopy(late))] == [True, False, True]
+    # The filter's own menu counts them the same way as it picks them.
+    menu = views._options([late, quiet], ("t", "Last check-in"), views.View(), "/r", "t", "date", TODAY)
+    assert {o.count for o in menu if o.label == views.AGES["gt30"]} == {1}
     assert views._age_matches("2026-08-27 (35d)", "gt30", TODAY)  # one stored as plain text goes by its date
 
 

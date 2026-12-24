@@ -235,12 +235,13 @@ def _results(db, tenant):
 
 def test_every_check_runs_on_real_data(db, live):
     results = _results(db, live)
-    # The test tenant has no Intune devices and no MTA-STS, so those checks have nothing to read, and no
-    # Entra ID P2, so sign-in risk and risky users are hidden. Its one Windows record is a Windows Server 2025
-    # that Entra ID calls "Windows", only registered, so there's no PC to judge the release of, and nobody has a manager set. It hasn't approved the SharePoint permission, so site permissions and the
-    # owners of its sites (none has a Microsoft 365 group, so they're in SharePoint groups) wait for it, nor
-    # the BitLocker permission, so that check waits too. It was recorded before the 2.4 batch, so Windows LAPS
-    # and Defender alerts wait for those permissions, as enrolment restrictions and Cloud PCs do for the 2.8 batch.
+    # The test tenant has no Intune devices and no MTA-STS, so those checks have nothing to read, and no Entra
+    # ID P2, so sign-in risk and risky users are hidden. Its one Windows record is a Windows Server 2025 that
+    # Entra ID calls "Windows", only registered, so there's no PC to judge the release of, and nobody has a
+    # manager set. It hasn't approved the SharePoint permission, so site permissions and the owners of its
+    # sites (none has a Microsoft 365 group, so they're in SharePoint groups) wait for it, nor the BitLocker
+    # permission, so that check waits too. It was recorded before the 2.4 batch, so Windows LAPS and Defender
+    # alerts wait for those permissions, as enrolment restrictions and Cloud PCs do for the 2.8 batch.
     nothing_to_check = {
         "personal_enrolment",
         "cloud_pcs_unused",
