@@ -170,8 +170,16 @@ class Seen(str):
 
 
 class Lapsed(str):
-    """What a cell says when it was read too long ago to go by ("Not known"). That's about when data was collected, not
-    about the client, so What changed passes over it."""
+    """What a cell says when it was read too long ago to go by ("Not known"), with what it said then (``was``). What
+    changed compares that, since collection stopping or starting again says nothing about the client."""
+
+    def __new__(cls, text: str, was: str):
+        obj = super().__new__(cls, text)
+        obj.was = was
+        return obj
+
+    def __getnewargs__(self):
+        return (str(self), self.was)
 
 
 def user_path(tenant_id: int, user_id: str) -> str:
@@ -2077,9 +2085,8 @@ def _sync_word(problem: tuple[str, str] | None, last: str | None, lately: bool) 
     was running when it was read, but not ``lately``, may have stopped since."""
     if not last:
         return "No record"
-    if not problem and not lately:
-        return Lapsed("Not known")
-    return {None: "Running", "critical": "Stopped", "high": "Late", "medium": "Stopped"}[problem and problem[0]]
+    word = {None: "Running", "critical": "Stopped", "high": "Late", "medium": "Stopped"}[problem and problem[0]]
+    return word if problem or lately else Lapsed("Not known", word)
 
 
 @report(
