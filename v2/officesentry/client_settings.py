@@ -8,7 +8,8 @@ works out the value in force from what's here, and everything else asks that mod
 
 * ``retention.load(conn, cfg, tenant_id)``: how long the client's history is kept;
 * ``alerts.settings(conn, tenant_id)`` and ``autotask.settings(conn, tenant_id)``: which alerts about it go out;
-* ``reports.branding.load(conn, tenant_id)``: who its people contact for support.
+* ``reports.branding.load(conn, tenant_id)``: who its people contact for support;
+* ``seats.rules(conn, tenant_id)``: which of its people and computers count towards its bill.
 
 ``tests/test_client_settings.py`` fails when code that has a client in hand loads one without naming it.
 
@@ -36,12 +37,27 @@ RETENTION_KEYS = (
     "retention.findings_days",
     "retention.issued_days",
     "retention.call_months",
+    "retention.seat_months",
 )
 ALERT_KEYS = ("alerts.min_severity", "alerts.activity", "alerts.audit")
 AUTOTASK_KEYS = ("autotask.min_severity",)
 # One value, not three: a client's own contact name must never sit beside the default contact's phone number.
 SUPPORT_KEY = "support_contact"
-KEYS = frozenset((*RETENTION_KEYS, *ALERT_KEYS, *AUTOTASK_KEYS, SUPPORT_KEY))
+# What counts as a person or a computer to bill for. Set on the client's Seats to bill page.
+SEAT_KEYS = (
+    "seats.lines",
+    "seats.people",
+    "seats.blocked",
+    "seats.guests",
+    "seats.shared",
+    "seats.services",
+    "seats.names",
+    "seats.computers",
+    "seats.personal",
+    "seats.servers",
+    "seats.stale_days",
+)
+KEYS = frozenset((*RETENTION_KEYS, *ALERT_KEYS, *AUTOTASK_KEYS, SUPPORT_KEY, *SEAT_KEYS))
 
 
 def own(conn, tenant_id: int, keys) -> dict[str, str]:

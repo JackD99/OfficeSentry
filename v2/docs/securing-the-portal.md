@@ -73,6 +73,12 @@ from the other reports. Administrator, Team leader and Account manager have it t
 Auditor don't, and neither does a role you made. *Settings → Data retention* sets how long totals per person are kept and
 whether phone numbers show in full; the activity log notes when either changes.
 
+<!-- since 2.13.0 -->
+**Keep what you charge to those who bill.** *Seats to bill* shows what each client agreed to pay for, so seeing it and
+changing it are two capabilities of their own. Administrator, Team leader and Account manager have both to start with. No
+client role can be given either ([Seats to bill](seats-to-bill.md)).
+<!-- /since -->
+
 ## Behind a reverse proxy
 
 The portal expects a proxy in front of it that ends TLS and passes two headers:

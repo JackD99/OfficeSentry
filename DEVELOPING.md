@@ -196,6 +196,8 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `rules.py` | old imports only: the checks moved to `checks/` |
 | `schedule.py` | cron schedules in a timezone, collection freshness and periodic jobs |
 | `search_index.py` | the index the sidebar search reads, kept by the worker |
+| `seat_records.py` | Seats to bill: what was agreed, months kept as they were billed, and the row for each client | <!-- since 2.13.0 -->
+| `seats.py` | Seats to bill: who and what counts, by the MSP's rules, and when that isn't known | <!-- since 2.13.0 -->
 | `secret_tokens.py` | random secrets that stand for a person: shown once, stored as a digest |
 | `serve.py` | the portal on a production web server, for running without Docker |
 | `sharepoint_api.py` | SharePoint's own REST API: app-only and read-only |

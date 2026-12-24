@@ -1,0 +1,30 @@
+{#- How one account, computer or mailbox counts, and deciding it by hand (web/seats.item). Staff only. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, tenant_header with context %}
+{% set name = item.name if item else choice.name %}
+{% block title %}{{ name }} · Seats to bill · {{ tenant.name }}{% endblock %}
+{% block content %}
+{{ tenant_header(tenant, 'seats', title=name, back=('Seats to bill', url_for('seats.client', tenant_id=tenant.id))) }}
+<section class="card">
+  <h2>{% if not item %}Not in {{ tenant.name }}'s data now{% elif item.counted %}Counted as a {{ ones[line] }}{% else %}Not counted as a {{ ones[line] }}{% endif %}</h2>
+  <dl class="kv">
+    {% if item %}{% if item.detail %}<dt>{{ 'Sign-in name' if line == 'people' else 'Address' if line == 'mailboxes' else 'System' }}</dt><dd>{{ item.detail }}</dd>{% endif %}
+    <dt>Why</dt><dd>{{ item.why }}</dd>
+    {% if item.seen %}<dt>{{ 'Last seen' if line == 'computers' else 'Made' }}</dt><dd>{{ item.seen|day }}</dd>{% endif %}
+    {% elif choice %}<dt>Why it's here</dt><dd>{{ 'Always' if choice.counts else 'Never' }} counted, set by {{ choice.by }} on {{ choice.at|day }}. Microsoft no longer lists it, so it isn't counted either way.</dd>{% endif %}
+    <dt>Your rules</dt><dd>{{ rules_now or 'You don\'t charge for these at this client.' }}</dd>
+  </dl>
+</section>
+<form method="post" class="card">
+  {{ csrf() }}<input type="hidden" name="line" value="{{ line }}"><input type="hidden" name="key" value="{{ key }}">
+  <h2>How it counts</h2>
+  {% set now = 'rules' if not choice else ('always' if choice.counts else 'never') %}
+  {% for value, label in [('rules', 'By the rules'), ('always', 'Always counted'), ('never', 'Never counted')] %}
+  <label class="check"><input type="radio" name="counts" value="{{ value }}"{% if value == now %} checked{% endif %}> {{ label }}</label>
+  {% endfor %}
+  <label>Note <input name="note" maxlength="{{ note_max }}" value="{{ choice.note if choice else '' }}" placeholder="e.g. Agreed with the client in March">
+    <span class="hint">For your team. It's never in a file you download for the client.</span></label>
+  <div class="form-actions"><button class="primary">Save</button> <a class="btn ghost" href="{{ url_for('seats.client', tenant_id=tenant.id) }}">Cancel</a></div>
+  <p class="footnote">It applies to {{ tenant.name }} from now on. Months already recorded stay as they are.</p>
+</form>
+{% endblock %}

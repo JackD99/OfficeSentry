@@ -168,6 +168,15 @@ SETTINGS: tuple[Setting, ...] = (
         also=("reports.import_prices",),
     ),
     Setting(
+        CLIENTS,
+        "seats.settings",
+        "What counts as a seat",
+        "Who do we charge for?",
+        "default",
+        "A client with rules of its own keeps them.",
+        keywords="seats to bill count people computers guests shared mailboxes service accounts stale billing",
+    ),
+    Setting(
         EMAIL,
         "views.defaults_page",
         "Report defaults",

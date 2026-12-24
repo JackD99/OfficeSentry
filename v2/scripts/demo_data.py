@@ -48,7 +48,7 @@ from officesentry.db import utcnow  # noqa: E402
 from officesentry.devices import parse_ts  # noqa: E402
 from officesentry.entra import DEFENDER_PERMISSIONS  # noqa: E402
 from officesentry.reports import designs  # noqa: E402
-from scripts import demo_azure, demo_phones  # noqa: E402
+from scripts import demo_azure, demo_phones, demo_seats  # noqa: E402
 from scripts.demo_laptops import laptops  # noqa: E402
 from scripts.demo_weaknesses import weaknesses  # noqa: E402
 from tests import (  # noqa: E402
@@ -2990,6 +2990,7 @@ def populate(
     for rec, status in zip(recommended, ("agreed", "proposed"), strict=False):
         projects.set_status(db, ids[0], rec.project.key, status, "Discussed on the quarterly call", "demo")
     prospect(db, now)
+    demo_seats.fill(db, ids, now=now)
     return ids
 
 
@@ -3304,16 +3305,16 @@ def main() -> None:
             from officesentry.web import public_demo
 
             # Nobody signs in with a password: visitors are this account without one (public_demo.py). It's Second
-            # line's, and Phone calls too, which that role leaves out.
+            # line's, with Phone calls and Seats to bill too, which that role leaves out.
             visitor = db.execute(
                 "INSERT INTO users (username, password_hash, role, role_id, all_tenants, created_at)"
                 " VALUES (?, ?, 'analyst', (SELECT id FROM roles WHERE key = 'second_line'), 1, ?)",
                 (public_demo.USERNAME, generate_password_hash(secrets.token_urlsafe(32)), utcnow()),
             ).lastrowid
-            db.execute(
+            db.executemany(
                 "INSERT INTO user_access (user_id, capability, allow, created_at, created_by)"
-                " VALUES (?, 'reports.calls', 1, ?, 'demo')",
-                (visitor, utcnow()),
+                " VALUES (?, ?, 1, ?, 'demo')",
+                [(visitor, name, utcnow()) for name in ("reports.calls", "billing.view")],
             )
             db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')", (public_demo.MARKER,))
             # Visitors only see the activity log up to here, never what other visitors did.

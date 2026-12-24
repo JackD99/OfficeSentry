@@ -17,7 +17,14 @@ from .current import app_config
 bp = Blueprint("retention", __name__, url_prefix="/admin")
 
 # The number offered for something Office Sentry keeps forever unless told otherwise.
-SUGGEST = {"signin_days": 90, "findings_days": 365, "audit_days": 365 * 2, "issued_days": 365 * 3, "keep_monthly": 12}
+SUGGEST = {
+    "signin_days": 90,
+    "findings_days": 365,
+    "audit_days": 365 * 2,
+    "issued_days": 365 * 3,
+    "keep_monthly": 12,
+    "seat_months": 25,
+}
 
 # As the page has them.
 ORDER = (
@@ -26,6 +33,7 @@ ORDER = (
     "state_months",
     "signin_days",
     "call_months",
+    "seat_months",
     "history_signin_days",
     "history_daily_months",
     "history_audit_years",

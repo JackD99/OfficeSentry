@@ -21,6 +21,7 @@ from officesentry import (
     retention,
     roles,
     search_index,
+    seats,
     store,
     tasks,
     tenant_groups,
@@ -560,7 +561,8 @@ def test_refresh_builds_every_kind_and_the_search_index(db, history):
     kinds = {r["kind"] for r in db.execute("SELECT kind FROM summary_cache WHERE tenant_id = ?", (alpha,))}
     expected = {"changes:7", "changes:30", "changes:90", "checks", "evidence", "review", "projects", "grade", "search"}
     expected |= {f"rollup:{key}" for key in data_reports.REPORTS}
-    expected |= {"upcoming"}
+    this = seats.month_of(datetime.now(UTC))
+    expected |= {"upcoming", f"seats:{this}", f"seats:{seats.shift(this, -1)}"}
     expected |= {f"changes-detail:{days}" for days in month_changes.PERIODS}
     assert kinds == expected
     assert db.execute("SELECT COUNT(*) FROM search_index WHERE tenant_id = ?", (alpha,)).fetchone()[0] > 0

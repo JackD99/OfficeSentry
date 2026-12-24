@@ -66,6 +66,7 @@ SETTINGS_PAGES = frozenset(
         "retention.settings",
         "roles.edit",
         "roles.index",
+        "seats.settings",
         "settings.index",
         "sso.settings_page",
         "support.index",

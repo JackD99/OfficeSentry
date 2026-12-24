@@ -450,6 +450,14 @@ emailed reports leave out the tables about people. Phone numbers show only
 their country code and last three digits unless your MSP chooses to show them
 in full.
 
+<!-- since 2.13.0 -->
+If your MSP charges by the person or computer, it can count yours from the same
+data. The count reads nothing more from Microsoft. Months it has recorded keep
+the names of the people and computers counted for 25 months unless it chooses
+otherwise. To start with, only Administrators, Team leaders and Account managers
+see it.
+<!-- /since -->
+
 If your MSP turns on Office Sentry's read-only API, its staff can also read these
 reports from their own tools, each with a personal key that opens only what that
 person can already see. It reads what Office Sentry has already collected, never

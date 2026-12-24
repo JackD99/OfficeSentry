@@ -403,6 +403,7 @@ delete. The worker applies it once a day, and every change goes in the activity 
 | Activity history: directory audit events | **7 years** | 1 year or more, or forever |
 | Activity history: files and mailbox events (the audit log add-on) | **2 years** | 6 months to 7 years, or forever |
 | Phone call totals per person and per number, by month | **3 months**, counting this one | 2 to 13 months |
+| Names in the months recorded in Seats to bill | **25 months** | 2 months to 10 years, or forever | <!-- since 2.13.0 -->
 | Resolved findings | forever | 30 days or more after they were resolved |
 | Run log info lines (warnings and errors always stay) | 90 days | 7 days or more, or forever |
 | Activity log | forever | 365 days or more |

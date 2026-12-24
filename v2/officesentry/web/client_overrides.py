@@ -16,7 +16,7 @@ from dataclasses import dataclass, field, replace
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import alerts, autotask, client_portal, client_settings, licences, retention
+from .. import alerts, autotask, client_portal, client_settings, licences, retention, seats
 from ..api import assistants, tokens
 from ..auditlog import addon
 from ..db import audit, transaction
@@ -116,6 +116,8 @@ def title_of(key: str) -> str:
         return MARGIN_TITLE
     if key == client_settings.SUPPORT_KEY:
         return SUPPORT_TITLE
+    if key in client_settings.SEAT_KEYS:
+        return seats.LABELS[key.removeprefix(seats.PREFIX)]
     return TEXT_TITLES.get(key) or retention.LABELS[key.removeprefix(client_settings.RETENTION)]
 
 
@@ -268,6 +270,28 @@ def _margin_row(tenant) -> Row:
     )
 
 
+def _seats_row(tenant_id: int, changed) -> Row:
+    """What counts as a seat: a row for all its rules, which are set on a page of their own."""
+    own = [k for k in client_settings.SEAT_KEYS if k in changed]
+    here, all_clients = seats.rules(g.db, tenant_id), seats.rules(g.db)
+
+    def said(r: seats.Rules) -> str:
+        names = [k.removeprefix(seats.PREFIX) for k in own]
+        return "; ".join(f"{seats.LABELS[n]}: {seats.words(n, getattr(r, n))}" for n in names) or "The same rules"
+
+    by, at = max((changed[k] for k in own), key=lambda c: c[1], default=("", ""))
+    return Row(
+        client_settings.SEAT_KEYS[0],
+        "What counts as a seat",
+        said(here),
+        said(all_clients),
+        bool(own),
+        by,
+        at,
+        link=("the rules", url_for("seats.client_rules", tenant_id=tenant_id)),
+    )
+
+
 def _areas(tenant) -> list[Area]:
     tid = tenant["id"]
     changed = client_settings.changed(g.db, tid)
@@ -300,6 +324,8 @@ def _areas(tenant) -> list[Area]:
             ],
         ),
     ]
+    about = "Who and what counts when you charge for people or computers."
+    out.append(Area("Seats to bill", about, [_seats_row(tid, changed)]))
     if row := _assistants_row(tid):
         out.append(Area("AI assistants", "Whether your team may read this client with an AI assistant.", [row]))
     if can("settings.manage"):  # what the MSP adds to prices is only on Licence prices, which needs this too
@@ -337,7 +363,7 @@ def _asks_for_all_clients() -> bool:
 def save(tenant_id: int):
     tenant = tenant_or_404(tenant_id)
     key, action = request.form.get("key", ""), request.form.get("action", "")
-    if action not in ("save", "clear") or key not in (client_settings.KEYS | {MARGIN}):
+    if action not in ("save", "clear") or key not in (client_settings.KEYS - set(client_settings.SEAT_KEYS) | {MARGIN}):
         abort(400)
     clear = action == "clear"
     if key in client_settings.RETENTION_KEYS:
@@ -510,7 +536,10 @@ def _clients():
 
 
 def _differs(tenant, key: str, items) -> Differs:
-    href = url_for("client_overrides.page", tenant_id=tenant["id"], _anchor=anchor(key))
+    if key in client_settings.SEAT_KEYS:
+        href = url_for("seats.client_rules", tenant_id=tenant["id"])
+    else:
+        href = url_for("client_overrides.page", tenant_id=tenant["id"], _anchor=anchor(key))
     return Differs(tenant["id"], tenant["name"], items, href)
 
 
@@ -521,4 +550,8 @@ def _value_words(key: str, raw: str, tenant_id: int, plan) -> str:
     if key == client_settings.SUPPORT_KEY:
         found = branding.parse_support(raw)
         return support_words(**found) if found else "Can't be read, so the default is shown"
+    if key in client_settings.SEAT_KEYS:
+        name = key.removeprefix(seats.PREFIX)
+        value = seats.parse(name, raw)
+        return "Can't be read, so the default is used" if value is None else seats.words(name, value)
     return _words(key)(raw)

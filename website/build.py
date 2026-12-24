@@ -127,6 +127,11 @@ SECTIONS = [
                 blurb="Choose what your clients see, check it as they see it, and answer their replies.",
             ),
             Doc(
+                "v2/docs/seats-to-bill.md",
+                "seats-to-bill",
+                blurb="Count the people and computers at each client, beside the number you agreed.",
+            ),
+            Doc(
                 "v2/docs/client-overrides.md",
                 "client-overrides",
                 blurb="Give one client its own value for a setting that applies to all clients, and see who differs.",
