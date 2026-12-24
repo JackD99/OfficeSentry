@@ -225,7 +225,7 @@ def test_the_clients_differ_and_have_a_past(demo):
 def test_the_container_swaps_in_new_data_each_night(tmp_path):
     """demo.sh with the clock, the portal and the data generator replaced: a new day is made beside the old one
     and then served, midnight only refreshes, and a night that fails keeps yesterday's."""
-    tools, data, log = tmp_path / "bin", tmp_path / "data", tmp_path / "log"
+    tools, data, log, renewed = tmp_path / "bin", tmp_path / "data", tmp_path / "log", tmp_path / "renewed"
     tools.mkdir()
     data.mkdir()
     (data / "left over").write_text("", encoding="utf-8")
@@ -236,7 +236,8 @@ def test_the_container_swaps_in_new_data_each_night(tmp_path):
         "python": "import os, sys\nfolder = sys.argv[sys.argv.index('--data-dir') + 1]\n"
         f"what = 'refresh' if '--refresh' in sys.argv else 'make'\nfail = os.path.exists({str(tmp_path / 'fail')!r})\n"
         f"open({str(log)!r}, 'a').write(f'{{what}} {{os.path.basename(folder)}}\\n')\nsys.exit(1 if fail else 0)",
-        "gunicorn": "import os, time\n"
+        "gunicorn": "import os, signal, time\nfolder = os.path.basename(os.environ['OFFICESENTRY_DATA_DIR'])\n"
+        f"signal.signal(signal.SIGHUP, lambda *_: open({str(renewed)!r}, 'a').write(folder + '\\n'))\n"
         f"open({str(log)!r}, 'a').write('serve ' + os.path.basename(os.environ['OFFICESENTRY_DATA_DIR']) + '\\n')\n"
         f"while not os.path.exists({str(tmp_path / 'crash')!r}): time.sleep(0.05)",
     }
@@ -270,6 +271,9 @@ def test_the_container_swaps_in_new_data_each_night(tmp_path):
         (tmp_path / "fail").unlink()
         hour.write_text("76", encoding="utf-8")
         until(*first, "make a", "make a", "serve a")
+        # Each night, before the new data is made, the portal's processes gave way to new ones, and with them the
+        # memory a day of PDFs left them holding. Both together were more than the container has.
+        assert renewed.read_text(encoding="utf-8").split() == ["a", "b", "b"]
         (tmp_path / "crash").write_text("", encoding="utf-8")
         assert script.wait(10) == 1  # Docker starts it again
     finally:
