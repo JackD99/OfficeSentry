@@ -11,6 +11,7 @@ import pytest
 
 from officesentry import access_reviews, changes, outsiders, store
 from officesentry.checks import evaluate
+from officesentry.documentation import content
 from officesentry.reports import data_reports, evidence_base, group_page
 from officesentry.reports.profile import page as profile_page
 from officesentry.reports.profile.directory import directory
@@ -158,6 +159,12 @@ def test_an_admin_role_is_the_one_problem(db, alpha):
     profile = profile_page.build(db, store.get_tenant(db, alpha), "gx5")
     assert (OUTSIDE, None) in profile.badges
     assert any("An account from another organisation holds" in a.text for a in profile.attention)
+
+
+def test_the_record_in_hudu_or_it_glue_says_so_too(db, alpha):
+    record = content.build(db, store.get_tenant(db, alpha), parts=("admins",), link="", install="x")
+    row = next(r for r in record.values["admins"].split("<tr>") if IVY["userPrincipalName"] in r)
+    assert f"<td>{OUTSIDE}</td>" in row
 
 
 def test_a_role_that_does_not_say_is_looked_up_on_the_account(db, two_tenants, microsoft, monkeypatch):

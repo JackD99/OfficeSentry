@@ -19,7 +19,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from html import escape
 
-from .. import authmethods, clouds, coverage, dnscheck, mailprotection
+from .. import authmethods, clouds, coverage, dnscheck, mailprotection, outsiders
 from ..devices import parse_ts
 from ..formatting import CAPABILITY_LABELS
 from ..licences import sku_name
@@ -216,7 +216,9 @@ def _admins(src: Source) -> list[Table]:
         for_now = p["activated"] and not p["for_good"]
         eligible = {*p["eligible"], *(p["active"] if for_now else ())}
         roles = [*([] if for_now else p["active"]), *(f"{name} (eligible)" for name in eligible)]
-        kind = "Guest" if p["type"] == "user" and p["userType"] == "Guest" else ADMIN_KINDS.get(p["type"], "Other")
+        kind = ADMIN_KINDS.get(p["type"], "Other")
+        if p["type"] == "user" and p["outside"]:
+            kind = outsiders.GUEST if p["userType"] == "Guest" else outsiders.OUTSIDE_MEMBER
         rows.append((p["label"], kind, ", ".join(sorted(roles))))
     # By name: the reports here put the ones that need attention first.
     rows.sort(key=lambda r: str(r[0]).lower())
