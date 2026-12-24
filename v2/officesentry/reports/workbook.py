@@ -6,15 +6,19 @@ and prints landscape on one page width with the header repeated. The first sheet
 says what the workbook is, who it's for, who prepared it and when, and lists the
 other sheets. Values are never stored as formulas (``safe_xlsx``).
 
-Rows go to a temporary file as they're made, so a sheet of hundreds of thousands takes little memory. That fixes the
-order things are done in: a sheet's column widths, frozen panes and row heights are set before its first row.
+Rows go into the workbook compressed as they're made, so a sheet of hundreds of thousands takes little memory. That
+fixes the order things are done in: a sheet's column widths, frozen panes and row heights are set before its first row,
+and one sheet is finished before the next is started. Nothing goes to /tmp, where openpyxl would keep each sheet: that's
+memory too (docker-compose.yml), an export that filled it left its files behind, and then no other could be made.
 """
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from io import BytesIO
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from .cells import printable, xlsx_value
 from .safe_xlsx import cell as safe_cell
@@ -113,6 +117,22 @@ def _links_that_fit(links: dict[tuple[int, int], str]) -> dict[tuple[int, int], 
     return {where: href for (_column, href), where in list(first.items())[:MAX_LINKS]}
 
 
+def _finisher(wb, archive: ZipFile):
+    """openpyxl's writer for everything in a workbook but its sheets, which are in ``archive`` already."""
+    from openpyxl.packaging.relationship import get_rels_path
+    from openpyxl.writer.excel import ExcelWriter
+    from openpyxl.xml.functions import tostring
+
+    class Finisher(ExcelWriter):
+        def _write_worksheets(self) -> None:
+            for ws in self.workbook.worksheets:
+                self.manifest.append(ws)
+                if links := ws._writer._rels:
+                    self._archive.writestr(get_rels_path(ws.path)[1:], tostring(links.to_tree()))
+
+    return Finisher(wb, archive)
+
+
 class Book:
     """Build a workbook: ``table()`` for each sheet, then ``save(cover)``."""
 
@@ -120,6 +140,8 @@ class Book:
         from openpyxl import Workbook
 
         self.wb = Workbook(write_only=True)
+        self._file = BytesIO()
+        self._archive = ZipFile(self._file, "w", ZIP_DEFLATED)
         self.accent = _hex(accent)
         self.used: set[str] = set()
         self.sheets: list[tuple[str, int, str]] = []  # (name, rows, description)
@@ -129,6 +151,18 @@ class Book:
         from .tables import sheet_name
 
         return sheet_name(title, self.used)
+
+    @contextmanager
+    def _rows_of(self, ws):
+        """Take ``ws``'s rows, once its widths and the rest are set, straight into the workbook."""
+        from openpyxl.worksheet._writer import WorksheetWriter
+
+        ws._id = len(self.wb.worksheets)  # names its file, whatever order the sheets end up in
+        with self._archive.open(ws.path[1:], "w") as out:
+            ws._writer = WorksheetWriter(ws, out)
+            ws._writer.write_top()
+            yield
+            ws.close()
 
     def header(self, ws, names: list) -> list:
         """A row of column names, on the accent colour."""
@@ -211,21 +245,21 @@ class Book:
         ws.freeze_panes = "A2"
         ws.row_dimensions[1].height = 20
         self._print_setup(ws, title)
-        ws.append(self.header(ws, header))
-        for i, (row, values) in enumerate(zip(rows, cells, strict=True)):
-            hrefs = by_row.get(i, {})
-            out = [
-                self._cell(ws, v, _number_format(v, source), col in long_cols, href=hrefs.get(col - first, ""))
-                for col, (v, source) in enumerate(zip(values, row, strict=True), first)
-            ]
-            if flagged:
-                flag = flag_names[i]
-                out.insert(0, self._cell(ws, flag.capitalize() or None, flag=flag if flag in FLAG_FILLS else ""))
-            ws.append(out)
-            cells[i] = ()  # written: let it go
-        if rows:
-            ws.auto_filter.ref = f"A1:{get_column_letter(len(header))}{len(rows) + 1}"
-        ws.close()
+        with self._rows_of(ws):
+            ws.append(self.header(ws, header))
+            for i, (row, values) in enumerate(zip(rows, cells, strict=True)):
+                hrefs = by_row.get(i, {})
+                out = [
+                    self._cell(ws, v, _number_format(v, source), col in long_cols, href=hrefs.get(col - first, ""))
+                    for col, (v, source) in enumerate(zip(values, row, strict=True), first)
+                ]
+                if flagged:
+                    flag = flag_names[i]
+                    out.insert(0, self._cell(ws, flag.capitalize() or None, flag=flag if flag in FLAG_FILLS else ""))
+                ws.append(out)
+                cells[i] = ()  # written: let it go
+            if rows:
+                ws.auto_filter.ref = f"A1:{get_column_letter(len(header))}{len(rows) + 1}"
         self.sheets.append((ws.title, len(rows), description))
 
     def _print_setup(self, ws, title: str) -> None:
@@ -242,9 +276,9 @@ class Book:
             self._cover(cover)
         if not self.wb.worksheets:
             self.table("No data", ["Note"], [["Nothing to export."]])
-        out = BytesIO()
-        self.wb.save(out)
-        return out.getvalue()
+        self.wb.properties.modified = datetime.now(UTC).replace(tzinfo=None)
+        _finisher(self.wb, self._archive).save()
+        return self._file.getvalue()
 
     def _cover(self, cover: Cover) -> None:
         from openpyxl.styles import Alignment, Font
@@ -262,14 +296,12 @@ class Book:
         self._print_setup(ws, cover.title)
         ws.page_setup.orientation = "portrait"
         left, wrapped = Alignment(horizontal="left"), Alignment(wrap_text=True, vertical="top")
-        count = 0
+        lines: list[tuple] = []
 
         def add(*cells, height: int | None = None) -> None:
-            nonlocal count
-            count += 1
+            lines.append(cells)
             if height:
-                ws.row_dimensions[count].height = height
-            ws.append(cells)
+                ws.row_dimensions[len(lines)].height = height
 
         def cell(value, **look):
             made = safe_cell(ws, printable(value) if isinstance(value, str) else value)
@@ -281,15 +313,15 @@ class Book:
         add(cell(cover.title, font=title), height=24)
         if cover.client:
             add(cell(cover.client, font=Font(bold=True, size=13, color=INK)))
-        line = []
+        made_by = []
         if cover.prepared_by:
-            line.append(f"Prepared by {cover.prepared_by}")
+            made_by.append(f"Prepared by {cover.prepared_by}")
         if cover.generated_at:
-            line.append(f"{cover.generated_at.day} {cover.generated_at:%b %Y, %H:%M} UTC")
+            made_by.append(f"{cover.generated_at.day} {cover.generated_at:%b %Y, %H:%M} UTC")
         if cover.tenant_ref:
-            line.append(f"Microsoft 365 tenant {cover.tenant_ref}")
-        if line:
-            add(cell(" · ".join(line), font=Font(color=MUTED)))
+            made_by.append(f"Microsoft 365 tenant {cover.tenant_ref}")
+        if made_by:
+            add(cell(" · ".join(made_by), font=Font(color=MUTED)))
         if cover.intro:
             add(cell(cover.intro, font=Font(color=INK)))
         if cover.facts:
@@ -303,7 +335,7 @@ class Book:
                 add(cell(label), shown, cell(note or None, alignment=wrapped))
         for label, text in cover.notes:
             add(cell(label, font=Font(bold=True)), cell(text, alignment=wrapped))
-            ws.merged_cells.add(f"B{count}:C{count}")
+            ws.merged_cells.add(f"B{len(lines)}:C{len(lines)}")
         if self.sheets:
             add()
             add(*self.header(ws, ["Sheet", "Rows", "What it lists"]), height=20)
@@ -314,4 +346,6 @@ class Book:
                     cell(rows, alignment=left),
                     cell(description or None, alignment=wrapped),
                 )
-        ws.close()
+        with self._rows_of(ws):
+            for line in lines:
+                ws.append(line)

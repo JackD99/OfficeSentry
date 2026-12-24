@@ -2,10 +2,12 @@
 
 import base64
 import io
+import tempfile
 import zipfile
 from datetime import UTC, date, datetime
 from xml.etree import ElementTree
 
+import pytest
 from openpyxl import load_workbook
 
 from officesentry import delivery, mailer
@@ -280,9 +282,16 @@ def test_a_sheet_never_has_more_links_than_excel_allows(monkeypatch):
     assert linked(2) == ["A2", "A4"]
 
 
-def test_a_long_sheet_is_written_out_as_it_is_made():
-    """A client with hundreds of thousands of rows took over 1 GB while every cell was held until the end."""
+def test_a_workbook_takes_no_room_in_tmp(monkeypatch, tmp_path):
+    """What goes in /tmp takes memory on a server, and an export that filled it stopped every other until a restart."""
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "nowhere"))
+    with pytest.raises(FileNotFoundError):
+        tempfile.NamedTemporaryFile()
+
     book = workbook.Book()
-    book.table("Access", ["Name"], [["Ann"]] * 1000)
-    assert book.wb.write_only and book.wb["Access"].closed
-    assert load_workbook(io.BytesIO(book.save(workbook.Cover("Access"))))["Access"].max_row == 1001
+    book.table("Access", ["Name"], [["Ann"]] * 1000, links={(0, 0): "https://office.example/ann"})
+    assert book.wb["Access"].closed  # written, not held until the end
+    book.table("Folders", ["Name"], [["Inbox"]], links={(0, 0): "https://office.example/inbox"})
+    wb = load_workbook(io.BytesIO(book.save(workbook.Cover("Access"))))
+    assert wb.sheetnames == ["Summary", "Access", "Folders"] and wb["Access"].max_row == 1001
+    assert [wb[s]["A2"].hyperlink.target.rsplit("/")[-1] for s in ("Access", "Folders")] == ["ann", "inbox"]
