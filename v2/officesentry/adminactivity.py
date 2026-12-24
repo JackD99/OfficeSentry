@@ -378,10 +378,11 @@ def window_text(window: dict | None) -> str:
 HISTORY_DAYS = 365  # how far back the Admin activity report and account pages read the activity history
 
 
-def from_history(conn, tenant_id: int, start, end, kinds=None) -> tuple[list[dict], object] | None:
+def from_history(conn, tenant_id: int, start, end, kinds=None, people=None) -> tuple[list[dict], object] | None:
     """The changes worth knowing about between ``start`` and ``end`` from the activity history, newest first,
     and the history's coverage; None when the tenant's audit log has never been read into it. With ``kinds``, only
-    those: a large client has tens of thousands of changes a year, and only the ones asked for are unpacked."""
+    those: a large client has tens of thousands of changes a year, and only the ones asked for are unpacked. With
+    ``people`` (sign-in names or addresses), only changes that name one of them (``events.audits_between``)."""
     from . import events
     from .snapshot import own_app_ids
 
@@ -393,7 +394,7 @@ def from_history(conn, tenant_id: int, start, end, kinds=None) -> tuple[list[dic
         kind = kind_of({"category": category, "activityDisplayName": activity})
         return kind is not None and (kinds is None or kind in kinds)
 
-    found = [normalise(e) for e in events.audits_between(conn, tenant_id, start, end, keep=keep)]
+    found = [normalise(e) for e in events.audits_between(conn, tenant_id, start, end, keep=keep, people=people)]
     mark_own(found, own_app_ids(conn))
     return found, cov
 
