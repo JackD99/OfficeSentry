@@ -1329,6 +1329,7 @@ tfoot .total-row th { text-align: left; }
 .chk.unavailable { background: transparent; border-style: dashed; }
 a.chk:hover, a.chk:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .chk-row { display: inline-flex; flex-wrap: wrap; gap: 3px; max-width: 170px; }
+.chk-row.many { min-width: 65px; }  /* four abreast, so the biggest area doesn't make every row tall */
 .chk-legend .chk { width: 14px; height: 14px; }
 .check-matrix th.chk-col { min-width: 110px; white-space: normal; }
 .check-matrix th a { color: inherit; }
