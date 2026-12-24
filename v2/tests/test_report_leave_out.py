@@ -5,6 +5,7 @@ them. Setup notes written for the MSP stay out of the client's copy unless the d
 from __future__ import annotations
 
 import json
+from html import unescape
 
 import pytest
 
@@ -157,7 +158,7 @@ def test_left_out_items_stay_out_of_everything_the_client_gets(client, db, two_t
     assert "4 things are left out of Alpha Ltd" in page and f'id="check-{rule.key}"' not in page
     assert 'id="licences"' not in page
     editor = _text(client.get(f"/reporting/designs/{board}/preview?tenant={alpha}"))
-    assert "is left out of Alpha Ltd's copy this month" in editor
+    assert "is left out of Alpha Ltd's copy this month" in unescape(editor)
 
     # Approving freezes and sends files and an email without them.
     client.post(f"/reporting/{PERIOD}/{alpha}/approve", data={})

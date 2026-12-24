@@ -184,7 +184,7 @@ def test_a_report_the_licences_block_says_so_and_links_to_what_they_cover(client
     assert "licence-gap" not in client.get(f"/tenants/{alpha}/data/risky-users").get_data(as_text=True)
     store.set_capabilities(db, alpha, {**store.tenant_capabilities(store.get_tenant(db, alpha)), "intune": False})
     devices = client.get(f"/tenants/{alpha}/data/devices").get_data(as_text=True)
-    assert "Alpha Ltd's licences don't include Intune</strong>, which this report's data needs" in devices
+    assert "Alpha Ltd&#39;s licences don't include Intune</strong>, which this report's data needs" in devices
     assert f"/tenants/{alpha}/data/licence-features" in devices
 
 

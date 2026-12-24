@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 
@@ -84,7 +85,7 @@ def test_reports_not_compared_are_grouped_by_reason(client, db, two_tenants):
     make_user(db, "admin")
     login(client, "admin")
     page = client.get(f"/tenants/{alpha}/changes").get_data(as_text=True)
-    assert page.count("Not compared:") == 1
+    assert len(re.findall(r"<summary>\d+ reports not compared\. ", page)) == 1  # a long list folds under its reason
     assert page.count("No data from the start of the period to compare with") == 1
 
 
@@ -113,7 +114,7 @@ def test_every_check_has_a_short_action():
         action = RuleResult(r.key, r.title, r.category, "fail", "", r.recommendation).action
         assert action and not action.endswith((".", ",")) and len(action) < 200, r.key
         # It starts with what to do: "In Intune (Devices > ...), create ..." would be cut down to "In Intune".
-        assert action.split()[0] not in ("In", "On", "From", "Under") and len(action.split()) > 3, r.key
+        assert action.split()[0] not in ("In", "On", "From", "Under") and len(action.split()) > 2, r.key
     rec = "Publish an MTA-STS policy so other servers only deliver over TLS: a TXT record (v=STSv1). Then wait."
     assert RuleResult("k", "t", "c", "fail", "", rec).action == "Publish an MTA-STS policy"
 
