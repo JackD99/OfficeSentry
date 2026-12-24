@@ -7,10 +7,15 @@ Ideas and questions are welcome in
 
 What has already shipped is in the [changelog](CHANGELOG.md).
 
-## Now: 2.10
+## Now: 2.11
 
-2.10 is the current release, and the first since 2.8: what was planned for 2.9 is in it. It brings
-deeper reports, and makes Office Sentry easier to run and protect:
+2.11 is the current release. It adds [reports on a client's Azure](v2/docs/azure.md), for the clients
+you switch it on for: what's there and what it costs, whether servers are backed up and up to date,
+and who can get in. They haven't been tried on a real Azure account yet. If you try them, please
+[say how it went](https://github.com/JackD99/OfficeSentry/issues/new/choose).
+
+2.10 came out just before it, and was the first release since 2.8: what was planned for 2.9 is in it.
+It brought deeper reports, and made Office Sentry easier to run and protect:
 
 - **Backups in the app.** See that backups work, make one and restore one from a page, without a
   command line. Copies can also go to cloud storage you choose, encrypted before they leave your

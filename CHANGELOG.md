@@ -13,9 +13,77 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 
 In progress. What changed is listed here when 2.12.0 is released.
 
-## [2.11.0] - Unreleased
+## [2.11.0] - 2026-12-24
 
-In progress. What changed is listed here when 2.11.0 is released.
+Reports on a client's Azure, for the clients you switch it on for: what's there and what it costs, whether servers are backed
+up and up to date, and who can get in. It also stops a false "Not syncing" finding that 2.10.0 opened for clients that sync from
+Active Directory.
+
+### Action required
+
+None. Coming from 2.8? Do the steps under [2.10.0](#2100---2026-12-24) too.
+
+Azure is off for every client. To use it, open a client's *Settings → Azure* and send them the steps
+([v2/docs/azure.md](v2/docs/azure.md)). If you filter what the server can reach, allow `management.azure.com` first.
+
+### New Microsoft permissions
+
+None. No client has to approve anything again. A client you switch Azure on for gives Office Sentry's app **Reader**, one of
+Azure's own roles, in their Azure.
+
+### Database upgrade
+
+Yes, applied on start as usual, after a copy of the database is made. 2.10.0 refuses the upgraded database, so going back
+means restoring that copy. Migration 78 adds one table, for which clients have Azure switched on. It's quick on any size of
+database, and nothing you've collected changes.
+
+### Not tried on a real account yet
+
+**The Azure reports.** They're built from Microsoft's documentation and were tested against a stand-in for Azure, never a
+real one. Compare a client's first reports with their own Azure portal before you rely on them, and please
+[say how it went](https://github.com/JackD99/OfficeSentry/issues/new/choose).
+[Azure](v2/docs/azure.md#what-hasnt-been-tried-on-a-real-azure) lists what's still to confirm.
+
+### Added
+
+- **Azure, for the clients you switch it on for.** A client's *Settings → Azure* page has the steps to send them: they
+  give Office Sentry's app Azure's own Reader role, for every subscription or just one, and Office Sentry checks it
+  worked. It's off until you do, and a client without it sees nothing new. No new Microsoft Graph permission, and nobody
+  has to approve the app again. New, and not yet tried on a real Azure account: [Azure](v2/docs/azure.md) lists what we
+  still need to confirm.
+- **Azure on a page.** Each subscription and what's in it, its budgets and how much of each is spent, what Azure Advisor
+  says could be saved, and services Microsoft is retiring that the client still uses.
+- **Azure backup and updates.** Which servers have no backup, when each last backed up, whether an attacker could delete
+  the backups, and which updates are waiting or were never checked for.
+- **Azure security and access.** What's open to the internet, who can change things there (guests, apps and people who
+  have left included), and Defender for Cloud's score and advice.
+- *Leavers* names the Azure roles a disabled account still has, and *Microsoft deadlines* counts Azure services being
+  retired, for clients with Azure switched on.
+
+### Fixed
+
+- **No more false "Directory sync has stopped".** Office Sentry compared the last sync with the time now, not with when
+  it was read, so installing an update, which runs the checks again on last night's data, opened a high finding for
+  clients whose sync was fine. The *Hybrid identity* report said Late every afternoon for the same reason. Both now go
+  by the last collection, and a sync that really had stopped is still found. If nothing has been collected for two days,
+  a sync that was running then is shown as not known. A false finding from 2.10.0 closes at the client's first good
+  collection.
+- Unused accounts, devices that haven't checked in, old device records, unused Cloud PCs, unaccepted guest invitations
+  and access reviews are judged by when they were read too, so a client that can't be collected for a while doesn't gain
+  findings only because time went by.
+- *Not checking in* and *Not seen for 90 days* open exactly the devices they count, even when the data is a few days
+  old, and the *Guests* report counts inactive guests from when they were read.
+- The search box no longer offers *Files and mailbox access* for all clients while the audit log add-on is off, which opened a
+  *not found* page.
+- *Licence features* no longer counts reports that are switched off for the client, such as the audit log add-on's.
+
+### Security
+
+- Azure is only ever read. Every request is a GET to a path on a fixed list, sent to Microsoft's own Azure address for
+  the client's cloud and nowhere else, and the page says so if the client gave Office Sentry's app itself a role that
+  can do more than read (one that comes through a group isn't noticed). Switching Azure off stops the reading at once,
+  and can delete what was kept, its figures over time included. Anyone with the *People* permission sees a person's
+  Azure roles on their leaver checklist.
 
 ## [2.10.0] - 2026-12-24
 
