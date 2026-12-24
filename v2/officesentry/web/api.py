@@ -513,7 +513,7 @@ def _figure(column: rollups.Column, value, currency: str):
 
 
 def _review_figures(review: rollups.Rollup, row: rollups.RollupRow, tenant_id: int) -> tuple[dict, dict]:
-    """A Clients table row's figures and their change over 4 weeks, each only where the person opens the
+    """A Clients table row's figures and their change over 30 days, each only where the person opens the
     report it comes from on this client (``across.column_capability``), as the table shows them."""
     figures, changes = {}, {}
     for column in review.columns:
@@ -928,7 +928,6 @@ def _report(report, view: views.View, extra: dict | None = None, notes: tuple[st
                 "key": report.key,
                 "title": report.title,
                 "description": report.description,
-                "answer": _answer(report),
                 "generated_at": _iso(report.generated_at),
                 "unavailable": report.unavailable,
                 "notice": report.notice or None,
@@ -965,6 +964,7 @@ def report(tenant_id: int, key: str):
         built,
         chosen.view,
         {
+            "answer": _answer(built),
             "parts": [_part(p) for p in built.joined]
             or [p | {"url": url_for("api.report", tenant_id=t["id"], key=p["key"])} for p in _parts(key, t["id"])],
             "client": _client(t),

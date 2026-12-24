@@ -118,7 +118,7 @@ TOOLS = (
         "List clients",
         "Every client this person looks after, by name: its id, whether its data is up to date, its security grade "
         "(A to E) and key figures such as open findings, Secure Score, MFA coverage, admins and licence waste, with "
-        "their change over 4 weeks.",
+        "their change over 30 days.",
         {"group": GROUP, "limit": _limit("clients"), "cursor": CURSOR},
         untrusted=("data[].name", "data[].tenant", "data[].status.detail", "data[].note"),
     ),

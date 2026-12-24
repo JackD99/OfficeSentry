@@ -963,7 +963,7 @@ def build_report_email(
     lines += _asked_lines(asked)
     for k in kpis:
         value = money(k.value, review.currency, 2) if k.unit == "currency" else f"{k.value:g}{k.unit}"
-        change = f" ({k.delta:+g}{' pts' if k.unit == '%' else ''} in 4 weeks)" if k.delta else ""
+        change = f" ({k.delta:+g}{' pts' if k.unit == '%' else ''} in 30 days)" if k.delta else ""
         lines.append(numerals.text(f"  {k.label}: {value}{change}"))
     breakdown = ", ".join(f"{n} {s}" for s, n in by_check.items() if n)
     lines += ["", f"Needs attention: {plural(len(failing), 'check')}" + (f" ({breakdown})" if breakdown else "")]

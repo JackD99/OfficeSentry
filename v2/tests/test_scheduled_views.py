@@ -378,7 +378,7 @@ def test_figures_in_each_format():
     expected = [
         ("Grade", "B (up from C in October)"),
         ("Open findings", "1,200 high"),
-        ("Last four weeks", "3 new, 7 fixed"),
+        ("Last 30 days", "3 new, 7 fixed"),
         ("Secure Score", "62.5% (-4)"),
     ]
     assert message.facts == expected

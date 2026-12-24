@@ -51,7 +51,7 @@ SUMMARY_KEY = "review-summary"
 SUMMARY_TITLE = "Monthly review: summary only"
 SUMMARY_STEM = "security-review-summary"
 STALE_AFTER = timedelta(hours=36)  # data older than this is flagged in the report
-PERIOD = timedelta(days=28)
+PERIOD = timedelta(days=30)  # the same as What changed and what a report says (``month_changes.DEFAULT_DAYS``)
 SPARK_DAYS = 90  # how far back a figure's sparkline goes
 # Findings first seen this soon after a tenant's first collection are its baseline, not "new".
 BASELINE = timedelta(days=1)
@@ -354,7 +354,7 @@ def fixed_groups(resolved, results: list[RuleResult]) -> list[FixedGroup]:
 
 
 def build(conn, tenant, now: datetime | None = None, since: datetime | None = None) -> Report:
-    """The month's review. ``since`` starts the period somewhere else than four weeks ago (a quarterly review
+    """The month's review. ``since`` starts the period somewhere else than 30 days ago (a quarterly review
     compares with the start of its quarter): what is new, fixed and changed, and each figure's change."""
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)

@@ -1639,6 +1639,37 @@
                         "description": {
                           "type": "string"
                         },
+                        "answer": {
+                          "type": "object",
+                          "nullable": true,
+                          "properties": {
+                            "text": {
+                              "type": "string"
+                            },
+                            "counts": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "text": {
+                                    "type": "string"
+                                  },
+                                  "query": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "text",
+                                  "query"
+                                ]
+                              }
+                            }
+                          },
+                          "required": [
+                            "text",
+                            "counts"
+                          ]
+                        },
                         "generated_at": {
                           "type": "string",
                           "format": "date-time"
@@ -1871,6 +1902,7 @@
                         "key",
                         "title",
                         "description",
+                        "answer",
                         "generated_at",
                         "unavailable",
                         "notice",

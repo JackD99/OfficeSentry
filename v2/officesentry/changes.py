@@ -1,4 +1,4 @@
-"""What changed between two snapshots of a tenant (e.g. now vs 4 weeks ago, or between any two dates).
+"""What changed between two snapshots of a tenant (e.g. now vs 30 days ago, or between any two dates).
 
 Each feed compares the data held at ``before`` with the latest data, or with the data held at ``until``
 when that's given. Runs whose snapshot retention removed are read from the daily history

@@ -178,7 +178,7 @@ def _describe(data: rollups.Rollup, columns: list[rollups.Column]) -> str:
     if not words:
         return "Every client you look after."
     named = f"{', '.join(words[:-1])} and {words[-1]}" if len(words) > 1 else words[0]
-    return f"{named[0].upper()}{named[1:]} for every client, with the change over 4 weeks."
+    return f"{named[0].upper()}{named[1:]} for every client, with the change over 30 days."
 
 
 def narrow(data: rollups.Rollup) -> rollups.Rollup:

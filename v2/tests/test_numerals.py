@@ -33,7 +33,7 @@ N = "\u00a0"
         ("105.4 GB", "105,4 GB"),
         ("\u22121.5 GB", "\u22121,5 GB"),
         ("45.3%", "45,3%"),
-        ("+2.5 pts in 4 weeks", "+2,5 pts in 4 weeks"),
+        ("+2.5 pts in 30 days", "+2,5 pts in 30 days"),
         ("Showing the first 5,000 of 12,345 rows.", "Showing the first 5.000 of 12.345 rows."),
         ("1,234 sign-ins, 1,200 failed", "1.234 sign-ins, 1.200 failed"),
         ("1,204 \u2192 1,310 members", "1.204 \u2192 1.310 members"),

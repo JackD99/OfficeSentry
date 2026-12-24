@@ -156,7 +156,7 @@
 </div>
 {#- Only what's on the page is explained: a limited person's columns, or a client with no figures yet, may leave none of it. -#}
 {% set shown = columns|map(attribute='key')|list %}{% set figured = rollup.rows|length > rollup.without_data %}
-<p class="footnote">{% if review %}{% if figured and ('secure_score.pct' in shown or 'mfa.registered_pct' in shown) %}+2 pts is the change in 4 weeks, in percentage points (green is better, red is worse); the line is the last 90 days. {% endif %}{% if figured and 'waste' in shown %}Licence waste: licences unassigned or held by disabled or inactive users, at your <em>Licence prices</em>.{% endif %}{% else %}{{ rollup.footnote }}{% endif %}{% if rollup.tenant_link == 'data' and picker %} Every client's rows, to filter or download: <a href="{{ url_for('across.rows_index', key=rollup.key) }}">Every row</a>.{% endif %}</p>
+<p class="footnote">{% if review %}{% if figured and ('secure_score.pct' in shown or 'mfa.registered_pct' in shown) %}+2 pts is the change in 30 days, in percentage points (green is better, red is worse); the line is the last 90 days. {% endif %}{% if figured and 'waste' in shown %}Licence waste: licences unassigned or held by disabled or inactive users, at your <em>Licence prices</em>.{% endif %}{% else %}{{ rollup.footnote }}{% endif %}{% if rollup.tenant_link == 'data' and picker %} Every client's rows, to filter or download: <a href="{{ url_for('across.rows_index', key=rollup.key) }}">Every row</a>.{% endif %}</p>
 {% endif %}
 {% endblock %}
 {% block scripts %}

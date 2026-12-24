@@ -28,7 +28,7 @@
   <div style="font-size:13px;color:#34383b;margin-top:4px;">{{ total|plural('check') }} need{{ 's' if total == 1 }} attention{% if parts %} ({{ parts|join(', ') }}){% endif %}.</div>
   {% endif %}
   {%- set changes = [] %}{% if review.new_count %}{% set _ = changes.append(review.new_count ~ ' new') %}{% endif %}{% if review.resolved %}{% set _ = changes.append(review.resolved|length ~ ' fixed') %}{% endif %}
-  {% if changes %}<div style="font-size:13px;color:#34383b;margin-top:2px;">{{ changes|join(' and ')|capitalize }} in the last 4 weeks.</div>{% endif %}
+  {% if changes %}<div style="font-size:13px;color:#34383b;margin-top:2px;">{{ changes|join(' and ')|capitalize }} in the last 30 days.</div>{% endif %}
 </td></tr></table>
 
 {% if commentary %}
@@ -70,7 +70,7 @@
 {% set items = [] %}
 {% for k in kpis %}
   {% set value = k.value|money(review.currency, 2) if k.unit == 'currency' else ('{:g}'.format(k.value) ~ k.unit) %}
-  {% if k.delta %}{% set change = ('{:+g}'.format(k.delta) ~ (' pts' if k.unit == '%' else '') ~ ' in 4 weeks') if k.unit != 'currency' else ((k.delta|abs)|money(review.currency, 2) ~ (' more' if k.delta > 0 else ' less') ~ ' than 4 weeks ago') %}{% else %}{% set change = k.note %}{% endif %}
+  {% if k.delta %}{% set change = ('{:+g}'.format(k.delta) ~ (' pts' if k.unit == '%' else '') ~ ' in 30 days') if k.unit != 'currency' else ((k.delta|abs)|money(review.currency, 2) ~ (' more' if k.delta > 0 else ' less') ~ ' than 30 days ago') %}{% else %}{% set change = k.note %}{% endif %}
   {% set colour = '#15803d' if k.trend == 'better' and k.better != 'none' else ('#b91c1c' if k.trend == 'worse' and k.better != 'none' else '#5a5f64') %}
   {% set _ = items.append((k.label, value, change, colour)) %}
 {% endfor %}

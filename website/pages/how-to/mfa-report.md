@@ -86,7 +86,7 @@ apart from **not set up**.
 
 - The **Clients** page puts every client's MFA figures side by side when you pick this report from its menu. Every
   figure opens the accounts behind it.
-- Each figure shows its change over four weeks, so the monthly review can say "MFA up from 81% to 94%".
+- Each figure shows its change over 30 days, so the monthly review can say "MFA up from 81% to 94%".
 - **Conditional Access coverage** shows each policy in plain words and, for each person, which policy requires
   MFA and which ones exclude them, with groups expanded.
 - **Conditional Access in practice** shows what a report-only MFA policy would have done over the last 30 days:

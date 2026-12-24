@@ -129,7 +129,7 @@
 {% endif %}
 {% if not solo and can('reports.security', t.id) and (row.values.get('new') is not none or row.values.get('resolved') is not none) %}
 <div class="inspect-group">
-  <h3>Last 4 weeks</h3>
+  <h3>Last 30 days</h3>
   <div class="inspect-facts">
     {% if row.values.get('new') is not none %}<div><span>New findings</span><strong>{{ row.values.get('new') }}</strong></div>{% endif %}
     {% if row.values.get('resolved') is not none %}<div><span>Fixed</span><strong>{{ row.values.get('resolved') }}</strong></div>{% endif %}
@@ -377,7 +377,7 @@
 {% endif %}
 {#- Only what's on the page is explained: a limited person's columns, or a client with no figures yet, may leave none of it. -#}
 {% set shown = columns|map(attribute='key')|list %}{% set figured = rollup.rows|length > rollup.without_data %}
-<p class="footnote">{% if review %}{% if figured and ('secure_score.pct' in shown or 'mfa.registered_pct' in shown) %}+2 pts is the change in 4 weeks, in percentage points (green is better, red is worse); the line is the last 90 days. {% endif %}{% if figured and 'waste' in shown %}Licence waste: licences unassigned or held by disabled or inactive users, at your <em>Licence prices</em>.{% endif %}{% if figured and rollup.rows|length > 1 %} Download applies to every client you look after, not the filter.{% if reviews %} Review PDF is for the named client only.{% endif %}{% endif %}{% else %}{{ rollup.footnote }}{% endif %}{% if rollup.tenant_link == 'data' and picker %} Every client's rows, to filter or download: <a href="{{ url_for('across.rows_index', key=rollup.key) }}">Every row</a>.{% endif %}</p>
+<p class="footnote">{% if review %}{% if figured and ('secure_score.pct' in shown or 'mfa.registered_pct' in shown) %}+2 pts is the change in 30 days, in percentage points (green is better, red is worse); the line is the last 90 days. {% endif %}{% if figured and 'waste' in shown %}Licence waste: licences unassigned or held by disabled or inactive users, at your <em>Licence prices</em>.{% endif %}{% if figured and rollup.rows|length > 1 %} Download applies to every client you look after, not the filter.{% if reviews %} Review PDF is for the named client only.{% endif %}{% endif %}{% else %}{{ rollup.footnote }}{% endif %}{% if rollup.tenant_link == 'data' and picker %} Every client's rows, to filter or download: <a href="{{ url_for('across.rows_index', key=rollup.key) }}">Every row</a>.{% endif %}</p>
 {% endif %}
 {% endblock %}
 {% block scripts %}
