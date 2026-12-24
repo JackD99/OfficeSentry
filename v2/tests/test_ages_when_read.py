@@ -2,12 +2,14 @@
 With nothing collected for months, no phone, app, site or account turns "unused" by itself, and a figure still opens
 exactly what it counts."""
 
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from officesentry import store
-from officesentry.reports import data_reports, site_page, views
+from officesentry.reports import data_reports, group_page, site_page, user_profile, views
+from tests import stored, test_group_page
 from tests.seed import seed_tenant
 
 LATER = timedelta(days=200)
@@ -71,3 +73,34 @@ def test_a_site_is_inactive_as_of_when_it_was_read(db, seeded):
         return {r.name: r.inactive for r in rows}
 
     assert inactive(LATER) == inactive(timedelta()) and not all(inactive(LATER).values())
+
+
+def test_a_persons_and_a_lists_own_page_say_the_same(db, two_tenants):
+    """The pages the reports open, so neither says "unused" while the report doesn't."""
+    test_group_page._seed(db, two_tenants[0], exchange=test_group_page._list())
+    seeded = store.get_tenant(db, two_tenants[0])
+    now = datetime.now(UTC)
+    day = (now - timedelta(days=3)).date().isoformat()
+    for kind in ("user", "dl_activity"):
+        stored.unpack(db, kind)
+    db.execute(
+        "UPDATE objects SET data = json_set(data, '$.successfulSignInKnown', 1, '$.lastSuccessfulSignInDateTime', ?) "
+        "WHERE kind = 'user'",
+        ((now - timedelta(days=120, hours=1)).isoformat(),),
+    )
+    db.execute(
+        "UPDATE objects SET data = json_set(data, '$.watchedFrom', ?, '$.last', ?, '$.days', json(?)) "
+        "WHERE kind = 'dl_activity'",
+        ((now - timedelta(days=60)).isoformat(), f"{day}T09:00:00Z", json.dumps({day: 4})),
+    )
+
+    def said(build, id_, later):
+        return [a.text for a in build(db, seeded, id_, now + later).attention]
+
+    people = {u.id: said(user_profile.build, u.id, LATER) for u in user_profile.directory(db, seeded)[0]}
+    assert "No sign-in for 120 days" in str(people)
+    assert people == {id_: said(user_profile.build, id_, timedelta()) for id_ in people}
+    lists = {g.id: said(group_page.build, g.id, LATER) for g in group_page.directory(db, seeded)[0]}
+    assert lists == {id_: said(group_page.build, id_, timedelta()) for id_ in lists}
+    page = group_page.build(db, seeded, "d1", now + LATER)
+    assert ("Mail in the last 30 days", "4") in next(p for p in page.parts if p.key == "mail").facts

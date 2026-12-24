@@ -226,8 +226,9 @@ def _volatile(column: str) -> bool:
 
 
 def _same(value) -> str:
-    """A cell as compared: text, with day counts that only move with the clock taken out."""
-    text = str(value)
+    """A cell as compared: text, with day counts that only move with the clock taken out, and for one that says it
+    was read too long ago, what it said then."""
+    text = value.was if isinstance(value, data_reports.Lapsed) else str(value)
     return DAY_COUNT_TEXT.sub(r"\1N\2", text) if "No" in text else text  # every pattern has it; few cells do
 
 
@@ -275,7 +276,6 @@ def compare_sections(old: data_reports.Section | None, new: data_reports.Section
     width, shared = _key_width(old_rows, new_rows)
     before = {k: r for r in old_rows if (k := _key(r, width)) not in shared}
     after = {k: r for r in new_rows if (k := _key(r, width)) not in shared}
-    flagged = {_key(r, width) for r, flag in zip(new_rows, new.flags if new else [], strict=False) if flag}
     for key, row in after.items():
         if key not in before:
             out.changes.append(RowChange("added", row))
@@ -286,8 +286,6 @@ def compare_sections(old: data_reports.Section | None, new: data_reports.Section
             for i in keep
             if _same(cell(was, i)) != _same(cell(row, i))
             and (i not in dated or str(cell(was, dated[i])) != str(cell(row, dated[i])))
-            and not isinstance(cell(row, i), data_reports.Lapsed)
-            and (key in flagged or not isinstance(cell(was, i), data_reports.Lapsed))
         ]
         if diffs:
             out.changes.append(RowChange("changed", row, diffs))
