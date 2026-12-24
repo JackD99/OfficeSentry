@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-77 checks, 59 data sources (collectors) and 80 detail reports.
+77 checks, 60 data sources (collectors) and 81 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -169,6 +169,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 |---|---|---|---|
 | `access_reviews` | Access reviews | The access reviews set up in Entra ID, when each ran and what reviewers decided (needs Entra ID P2 or ID Governance). | `AccessReview.Read.All` |
 | `admin_activity` | Admin activity | Admin role, Conditional Access, app credential, consent, domain and account changes from the directory audit log, kept in the activity history (Microsoft keeps 30 days with Entra ID P1, otherwise 7). | `AuditLog.Read.All` |
+| `admin_apps` | Apps with admin power | The apps that could give themselves or anyone else admin rights, and who owns each. | `Application.Read.All` |
 | `admin_roles` | Admin roles | Who holds each directory role, active and PIM-eligible, including through groups and people who can activate membership of such a group (PIM for groups), when a time-limited membership ends, and what activating each privileged role asks for. | `RoleManagement.Read.Directory`, `PrivilegedEligibilitySchedule.Read.AzureADGroup`, `PrivilegedAssignmentSchedule.Read.AzureADGroup` |
 | `admin_units` | Administrative units | Every administrative unit, whether it is assigned or dynamic and restricted, and the users, groups and devices in each. The admins scoped to each unit come from Admin roles. | `Directory.Read.All` |
 | `agents` | AI agents | The AI agents with their own identity in Entra ID (Microsoft Entra Agent ID), and the application permissions each was given. | `AgentIdentity.Read.All`, `Application.Read.All` |
@@ -296,6 +297,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `quarantine` | Quarantine and threats | Mail Microsoft quarantined by kind, the people most targeted with phishing and malware, messages waiting for someone to release them, and threats that were released. | `quarantine` |
 | `risk-detections` | Risk detections | Why Entra ID Protection flagged each risky sign-in or account, such as a leaked password, password spraying or an unfamiliar place (needs Entra ID P2). | `risk_detections` |
 | `risky-users` | Risky users | Accounts Entra ID Protection rates at risk or confirmed compromised, and the risk resolved recently (needs Entra ID P2). | `risky_users`, `tenant_profile` |
+| `routes-to-admin` | Routes to admin | Who could end up with admin rights they don't hold all the time, by which route, and how to close it. | `admin_apps`, `admin_roles`, `app_consents`, `group_nesting`, `groups`, `users` |
 | `secure-score` | Secure Score trend | Secure Score over time, which controls changed, and where the points are. | `secure_score` |
 | `security-alerts` | Security alerts | What Microsoft Defender has flagged: open incidents and alerts, how severe, who is dealing with each, the accounts and devices they name, and what was resolved recently. | `security_alerts` |
 | `service-health` | Service health | Whether Microsoft 365 is working for this client: Microsoft's open outages and advisories, those resolved recently, and the message centre's upcoming changes, those needing action by a date first. | `service_health` |
@@ -322,7 +324,7 @@ Every application permission the app requests (all read-only) and the collectors
 |---|---|---|---|
 | `AccessReview.Read.All` | Microsoft Graph | Access reviews: which run, who reviews and what they decided | `access_reviews` |
 | `AgentIdentity.Read.All` | Microsoft Graph | AI agents with their own identity in Entra ID (Entra Agent ID) | `agents` |
-| `Application.Read.All` | Microsoft Graph | App registrations, consents, secret expiry | `agents`, `app_consents`, `connection`, `own_app` |
+| `Application.Read.All` | Microsoft Graph | App registrations, consents, secret expiry | `admin_apps`, `agents`, `app_consents`, `connection`, `own_app` |
 | `AttackSimulation.Read.All` | Microsoft Graph | Phishing simulations and training (Attack simulation training) | `phishing_training` |
 | `AuditLog.Read.All` | Microsoft Graph | Sign-in activity and audit logs | `admin_activity`, `app_sign_ins`, `legacy_signins`, `mfa_registration`, `own_app`, `sign_ins`, `users` |
 | `BitlockerKey.ReadBasic.All` | Microsoft Graph | Whether a device's BitLocker recovery key is saved (never the key) | `devices` |

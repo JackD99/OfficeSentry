@@ -675,6 +675,20 @@ Each report is listed under its area in the report menu, in menu order.
   activates it (approval, MFA, a reason) and how long it then lasts. If someone
   is eligible for a role that doesn't ask for MFA it's flagged, and so is
   Global Administrator without approval.
+<!-- since 2.13.0 -->
+- *Routes to admin*: who could end up with admin rights they don't hold all
+  the time, and by which route: owning a group that holds an admin role,
+  owning an app that can hand out admin rights, holding a role that can do
+  more than its name says, or being able to switch a role on. One row for each
+  person or app, the most serious first, with how it works and how to close it.
+  Then the apps that could hand out admin rights with nobody signed in, and
+  who owns each. It ends with everything it looked at: what couldn't be read,
+  isn't licensed or hasn't been collected says so, and a figure of nought then
+  reads *Not known*. It draws on *Admins and roles*, *Apps and consents* and
+  *Empty, nested and dynamic groups*, and leaves out what comes from one you
+  can't open. Roles inside Exchange, Intune and Azure aren't covered, nor is
+  who could reset somebody's password. It needs no new permission.
+<!-- /since -->
 - *Intune admins*: who can manage devices through Intune's own admin roles,
   which Admins and roles doesn't show, or through an Entra ID role that covers
   Intune: through which group, over which devices and people, and whether they

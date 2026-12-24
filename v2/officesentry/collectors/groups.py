@@ -61,6 +61,7 @@ def _summary(group: dict) -> dict:
 def _owner(o: dict) -> dict:
     kind = (o.get("@odata.type") or "").rsplit(".", 1)[-1] or "unknown"
     return {
+        "id": o.get("id"),
         "name": o.get("displayName") or o.get("userPrincipalName") or o.get("id"),
         "upn": o.get("userPrincipalName"),
         "type": kind,

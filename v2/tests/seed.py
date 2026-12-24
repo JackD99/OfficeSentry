@@ -15,6 +15,7 @@ from officesentry.graph import GRAPH_ROOT, GraphClient
 from officesentry.purview import PURVIEW_ROOT
 from officesentry.worker import execute_run
 from tests import adminactivitydata as ad
+from tests import adminroutesdata
 from tests import agentdata as agd
 from tests import autopilotdata as apd
 from tests import cloudpcdata as cpd
@@ -240,6 +241,7 @@ def mock_tenant(
     agents_kw=None,
     autopilot_kw=None,
     cloud_pcs_kw=None,
+    admin_apps_kw=None,
     laptops_kw=None,
     deadlines_kw=None,
     phishing_kw=None,
@@ -379,6 +381,7 @@ def mock_tenant(
     mock_agents(rsps, **(agents_kw or {}))
     mock_autopilot(rsps, **(autopilot_kw or {}))
     mock_cloud_pcs(rsps, **(cloud_pcs_kw or {}))
+    adminroutesdata.mock_admin_apps(rsps, **(admin_apps_kw or {}))
     mock_phone_numbers(rsps, **(phones_kw or {}))
     mock_phone_calls(rsps, **(calls_kw or {}))
     lap.mock_laptops(rsps, **(laptops_kw or {}))

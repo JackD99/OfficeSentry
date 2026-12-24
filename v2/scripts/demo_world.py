@@ -26,6 +26,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from functools import cached_property
 
+import demo_admin_routes
 import demo_data as dd
 import demo_phones
 import demo_weaknesses
@@ -125,6 +126,8 @@ DIFFICULTY = {
     "old_mfa_prompt": 48,
     "mta_sts": 93,
     "stale_device": 80,
+    "role_group_owner": 44,
+    "left_over_app": 40,
     "unmanaged_pc": 82,
 }
 # For things people or computers have one by one: (level at which nobody is left, how many levels it takes for
@@ -2984,6 +2987,11 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
     }
     if client.staff > 110:
         swaps[graphdata] |= _admin_units(w)
+    heads = [w.user(p) for p in w.staff if p.head and p.uid not in w.admins]
+    if heads and w.has("role_group_owner"):
+        demo_admin_routes.role_group(swaps, w.user(w.ann), heads[-1])
+    if heads and w.has("left_over_app"):
+        demo_admin_routes.left_over_app(swaps, heads[0])
     partners = [trustdata.PARTNERS[0]] + ([trustdata.PARTNERS[1]] if client.chance("partner") < 0.3 else [])
     office, wide, uk, lab = trustdata.NAMED_LOCATIONS
     phones = {**w.t, "phones": w.phones}

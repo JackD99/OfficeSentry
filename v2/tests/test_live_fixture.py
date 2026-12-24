@@ -30,7 +30,7 @@ from officesentry.reports.monthly_review import build
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
 from officesentry.worker import execute_run
-from tests import emailthreatsdata, laptopdata, replay, weaknessdata
+from tests import adminroutesdata, emailthreatsdata, laptopdata, replay, weaknessdata
 from tests.conftest import login, make_user
 
 FIXTURE = replay.load()
@@ -155,6 +155,7 @@ STAND_INS: dict[str, dict] = {
         if e.get("url", "").split("?")[0].endswith("/drive/root/permissions")
         and "Communication site Members" in json.dumps(e["body"])
     ),
+    **adminroutesdata.LIVE_STAND_INS,
     **laptopdata.LIVE_STAND_INS,
     **emailthreatsdata.LIVE_STAND_INS,
 }
