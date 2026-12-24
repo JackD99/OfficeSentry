@@ -57,6 +57,10 @@ NO_ATTACK = "None known"
 FIRST, SOME, NONE = "Fix first", "Has weaknesses", "None found"
 STATES = (FIRST, SOME, NOT_KNOWN, NONE)
 OVER, SOON = "No longer supported", "Support ends soon"
+REPLACE = "Replace it or remove it: no version is supported"
+MOVE = "Move to a supported version"
+COMPONENT = "It's part of other programs: update or remove the ones that use it"
+INSTRUCTIONS = ("update", "upgrade", "uninstall", "remove", "replace", "install", "move", "migrate", "apply")
 SEVERITIES = {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low"}
 CVE = re.compile(r"CVE-\d{4}-\d{4,}")
 MOST = 5  # updates the summary names at most, or fewer once they close ENOUGH of what can be closed
@@ -129,8 +133,8 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     software.sort(key=lambda s: (-_fixes(s), -positive(s.get("weaknesses")), _name(s).lower()))
     seen = _devices(snap)
 
-    updates = _updates(software)
-    ended = _ended(snap, seen, now.date())
+    ended = _ended(snap, seen, software, now.date())
+    updates = _updates(software, _unsupported(ended))
     if not known:
         updates.empty = attacks_empty = "Weaknesses couldn't be read, so which updates to install isn't known."
     else:
@@ -198,19 +202,34 @@ def _device_name(d: dict) -> str:
 # -- What to update ---------------------------------------------------------------------------------
 
 
-def _what_to_do(s: dict) -> str:
+def _component(s: dict) -> bool:
+    """Whether it's part of other programs, such as OpenSSL. Microsoft calls these "Attention Required": there is
+    nothing to install for the part itself."""
+    return as_text(s.get("advice")).lower().startswith("attention required")
+
+
+def _instruction(s: dict) -> str:
+    """Microsoft's own advice, when it says what to do."""
+    advice = as_text(s.get("advice"))
+    return w.proper(advice) if advice.partition(" ")[0].lower() in INSTRUCTIONS else ""
+
+
+def _what_to_do(s: dict, unsupported: set[str]) -> str:
     if s.get("excepted") is True:
         return "Nothing: an exception is set in Defender"
+    if _name(s) in unsupported:
+        return REPLACE
+    if _component(s):
+        return COMPONENT
     if not _fixes(s):
         return "No update yet: watch for one, or remove it"
-    advice, update = as_text(s.get("advice")), as_text(s.get("update"))
-    if advice:
+    if advice := _instruction(s):
         return advice
-    version = as_text(s.get("version"))
+    update, version = as_text(s.get("update")), as_text(s.get("version"))
     return f"Install {update}" if update else f"Update to version {version}" if version else "Update it"
 
 
-def _updates(software: list[dict]) -> Section:
+def _updates(software: list[dict], unsupported: set[str]) -> Section:
     table = Section(
         UPDATES,
         [
@@ -264,7 +283,7 @@ def _updates(software: list[dict]) -> Section:
         table.add(
             [
                 _name(s),
-                _what_to_do(s),
+                _what_to_do(s, unsupported),
                 attack,
                 positive(s.get("weaknesses")),
                 _percent(positive(s.get("weaknesses")), total),
@@ -319,7 +338,18 @@ def _attacks(snap: TenantSnapshot | None, software: list[dict], empty: str) -> S
 # -- What is no longer supported --------------------------------------------------------------------
 
 
-def _ended(snap: TenantSnapshot, seen: dict[str, dict], today: date) -> Section:
+def _unsupported(ended: Section) -> set[str]:
+    """The software with no supported version left."""
+    rows = zip(_column(ended, "Software"), _column(ended, "What to do"), strict=True)
+    return {name for name, to_do in rows if to_do == REPLACE}
+
+
+def _version_order(version: str) -> list[tuple[int, str]]:
+    """Version 8 comes before version 10."""
+    return [(int(part), "") if part.isdecimal() else (0, part) for part in re.split(r"[.\s-]", version)]
+
+
+def _ended(snap: TenantSnapshot, seen: dict[str, dict], software: list[dict], today: date) -> Section:
     """One row for each piece of software and state, however many of its versions are in it."""
     table = Section(
         ENDED,
@@ -329,8 +359,9 @@ def _ended(snap: TenantSnapshot, seen: dict[str, dict], today: date) -> Section:
         empty="Microsoft lists none of the software on these devices as out of support, or about to be.",
         optional=("Versions", "Which devices"),
         filter_columns=("Support",),
-        drifts=("Devices", "Versions", "Which devices"),
+        drifts=("What to do", "Devices", "Versions", "Which devices"),  # the version to update to moves every week
     )
+    weak = {_name(s): s for s in software if s.get("excepted") is not True}
     found: dict[tuple[str, bool], dict] = {}
     for e in _objects(snap, "software_ending"):
         day, status = devices.parse_day(e.get("date")), as_text(e.get("status"))
@@ -342,13 +373,13 @@ def _ended(snap: TenantSnapshot, seen: dict[str, dict], today: date) -> Section:
         one["on"].update(_names(e.get("devices")))
         one["all"] |= "software" in status.lower()
     for (name, over), one in sorted(found.items(), key=lambda f: (not f[0][1], -len(f[1]["on"]), f[0][0].lower())):
-        to_do = (
-            "Replace it or remove it: no version is supported"
-            if one["all"] and over
-            else "Plan to replace it: every version is ending"
-            if one["all"]
-            else "Move to a supported version"
-        )
+        known = weak.get(name, {})
+        if one["all"]:
+            to_do = REPLACE if over else "Plan to replace it: every version is ending"
+        elif _component(known):
+            to_do = COMPONENT
+        else:  # the same words as in Updates that close the most
+            to_do = (_instruction(known) if _fixes(known) else "") or (MOVE if over else "Move to a newer version")
         table.add(
             [
                 name,
@@ -356,7 +387,7 @@ def _ended(snap: TenantSnapshot, seen: dict[str, dict], today: date) -> Section:
                 to_do,
                 min(one["days"]).isoformat() if one["days"] else NOT_KNOWN,
                 len(one["on"]),
-                Many(sorted(one["versions"])),
+                Many(sorted(one["versions"], key=_version_order)),
                 _on(sorted(one["on"]), seen),
             ],
             "high" if over else "low",
@@ -501,6 +532,7 @@ def _tiles(
 
 def _best(software: list[dict]) -> tuple[list[str], int]:
     """The fewest updates that close most of what can be closed, and how many weaknesses that is."""
+    software = [s for s in software if not _component(s)]  # there's no update for the part itself
     closable = sum(map(_fixes, software))
     names, closed = [], 0
     for s in software[:MOST]:  # the ones that close the most come first
@@ -557,10 +589,18 @@ def _summary(software: list[dict], updates: Section, ended: Section, table: Sect
     if parts.get(w.SOFTWARE) == w.READ:
         rows = list(zip(_column(ended, "Software"), _column(ended, "Support"), strict=True))
         over, soon = ([n for n, s in rows if s == state] for state in (OVER, SOON))
-        answer = f"Yes: {_some(over)}." if over else "No."
+        gone = _unsupported(ended)
+        whole, some = [n for n in over if n in gone], [n for n in over if n not in gone]
+        said = [_some(whole)] if whole else []
+        if some:
+            said.append(f"old versions of {_some(some)}")
+        answer = f"Yes: {', and '.join(said)}." if over else "No."
         if soon:
             answer += f" Support ends soon for {_some(soon)}."
-        to_do = "Replace or remove it: it never gets another fix." if over else "Plan the change." if soon else ""
+        if whole:
+            to_do = "Replace or remove it: it never gets another fix." if not some else "Replace or update each one."
+        else:
+            to_do = "Update them: old versions never get another fix." if some else "Plan the change." if soon else ""
         section.add(["Is any software no longer supported?", answer, to_do])
     else:
         section.add(["Is any software no longer supported?", "Not known: Office Sentry couldn't read it.", ""])

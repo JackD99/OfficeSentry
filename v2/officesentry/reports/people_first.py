@@ -413,15 +413,16 @@ class _Reader:
         return (LOOKED_AT, False) if enf.known else ("Only who has set one up, not who has to use it", True)
 
     def methods(self) -> tuple[str, bool]:
+        read = self.snap.read_at("users", self.now)
         for uid, u in self.users.items():
             strength = authmethods.strength(self.registration.get(uid))
             if strength and strength.phone_only and self.registration.registered(uid):
                 self.add(uid, "phone", "Text message or phone call codes only.")
             changed = parse_ts(u.get("lastPasswordChangeDateTime"))
-            years = (self.now - changed).days // 365 if changed else 0
+            years = (read - changed).days // 365 if changed else 0
             if years >= OLD_PASSWORD_YEARS:
                 last = last_sign_in(u)
-                used = " and still in use" if last and (self.now - last).days <= IN_USE_DAYS else ""
+                used = " and still in use" if last and (read - last).days <= IN_USE_DAYS else ""
                 self.add(uid, "password", f"Password is {years} years old{used}.")
         if self.registration.note:
             return "Only the age of passwords, not the methods", True

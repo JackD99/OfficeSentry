@@ -49,12 +49,13 @@ NO_PERMISSION = (
 )
 
 
-def _activity(last: datetime | None, created: datetime | None, now: datetime) -> str:
+def _activity(last: datetime | None, created: datetime | None, read: datetime) -> str:
+    """How long an app had gone unused when its sign-ins were read."""
     if last is None:
-        return NEW if created and created >= now - timedelta(days=UNUSED_DAYS) else NONE
-    if last >= now - timedelta(days=30):
+        return NEW if created and created >= read - timedelta(days=UNUSED_DAYS) else NONE
+    if last >= read - timedelta(days=30):
         return RECENT
-    return QUIET if last >= now - timedelta(days=UNUSED_DAYS) else OVER
+    return QUIET if last >= read - timedelta(days=UNUSED_DAYS) else OVER
 
 
 def _made_by(sp: dict) -> str:
@@ -108,6 +109,7 @@ def _working(app: dict, now: datetime) -> tuple[str, datetime | None]:
     "inactive apps oauth secrets certificates clean up cleanup",
 )
 def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
+    read = snap.read_at("app_sign_ins", now)
     # Collections before the status had its own kind stored it as "sign_in_status".
     status = (
         snap.objects("app_sign_ins", "app_sign_in_status") or snap.objects("app_sign_ins", "sign_in_status") or [None]
@@ -172,7 +174,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         seen = activity.get(app_id.lower()) or {}
         last = _last(seen)
         made = registrations.get(app_id.lower()) or {}
-        state = _activity(last, parse_ts(made.get("createdDateTime")), now)
+        state = _activity(last, parse_ts(made.get("createdDateTime")), read)
         uses = list(dict.fromkeys(label for key, label in USES if parse_ts(seen.get(key))))
         held = sorted(set(permissions.get(sp.get("_id"), [])))
         granted = grants.get(sp.get("_id"), [])
@@ -202,7 +204,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         )
     for _, row, flag in sorted(rows, key=lambda r: r[0]):
         section.add(row, flag)
-    registered = _registrations(registrations, activity, by_app, snap.own_app_ids, now)
+    registered = _registrations(registrations, activity, by_app, snap.own_app_ids, read, now)
     report.sections = [section, registered]
 
     live = [r for _, r, _ in rows if r[-1] is True]
@@ -255,7 +257,9 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     )
 
 
-def _registrations(registrations: dict, activity: dict, by_app: dict, ours: set[str], now: datetime) -> Section:
+def _registrations(
+    registrations: dict, activity: dict, by_app: dict, ours: set[str], read: datetime, now: datetime
+) -> Section:
     """The apps registered in this tenant. One nobody has used whose secret or certificate still works is flagged:
     whoever has the secret can still sign in as it."""
     section = Section(
@@ -271,7 +275,7 @@ def _registrations(registrations: dict, activity: dict, by_app: dict, ours: set[
         if app_id in ours:
             continue
         created, last = parse_ts(app.get("createdDateTime")), _last(activity.get(app_id) or {})
-        state = _activity(last, created, now)
+        state = _activity(last, created, read)
         working, until = _working(app, now)
         held, scopes, enabled = by_app.get(app_id, ([], [], True))
         flag = ("medium" if held or scopes else "low") if working and enabled and state in UNUSED else None

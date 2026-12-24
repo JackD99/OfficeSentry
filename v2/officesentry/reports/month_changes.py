@@ -275,6 +275,7 @@ def compare_sections(old: data_reports.Section | None, new: data_reports.Section
     width, shared = _key_width(old_rows, new_rows)
     before = {k: r for r in old_rows if (k := _key(r, width)) not in shared}
     after = {k: r for r in new_rows if (k := _key(r, width)) not in shared}
+    flagged = {_key(r, width) for r, flag in zip(new_rows, new.flags if new else [], strict=False) if flag}
     for key, row in after.items():
         if key not in before:
             out.changes.append(RowChange("added", row))
@@ -285,7 +286,8 @@ def compare_sections(old: data_reports.Section | None, new: data_reports.Section
             for i in keep
             if _same(cell(was, i)) != _same(cell(row, i))
             and (i not in dated or str(cell(was, dated[i])) != str(cell(row, dated[i])))
-            and not any(isinstance(cell(r, i), data_reports.Lapsed) for r in (was, row))
+            and not isinstance(cell(row, i), data_reports.Lapsed)
+            and (key in flagged or not isinstance(cell(was, i), data_reports.Lapsed))
         ]
         if diffs:
             out.changes.append(RowChange("changed", row, diffs))

@@ -160,8 +160,9 @@ class UserLink(PageLink):
 
 
 class Seen(str):
-    """When a device was last seen, with how many days ago that was when it was read (``days``). Filters by age go by
-    those, as the figures do, so "Not checking in: 2" still opens those 2 when the data is days old."""
+    """When something last happened, such as a device's last check-in, with how many days ago that was when it was read
+    (``days``). Filters by age go by those, as the figures do, so "Not checking in: 2" still opens those 2 when the
+    data is days old."""
 
     def __new__(cls, text: str, days: int):
         obj = super().__new__(cls, text)
@@ -172,9 +173,14 @@ class Seen(str):
         return (str(self), self.days)
 
 
+def seen_on(when: datetime, read: datetime) -> Seen:
+    """The date something last happened, with how many calendar days before ``read`` that was."""
+    return Seen(when.date().isoformat(), (read.date() - when.date()).days)
+
+
 class Lapsed(str):
     """What a cell says when it was read too long ago to go by ("Not known"). That's about when data was collected, not
-    about the client, so What changed passes over it."""
+    about the client, so What changed passes over it, unless what it became needs attention."""
 
 
 def user_path(tenant_id: int, user_id: str) -> str:
