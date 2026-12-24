@@ -21,9 +21,9 @@ from datetime import UTC, datetime
 from urllib.parse import quote
 
 from .. import projects
-from ..checks import RULES, SEVERITY_RANK, evaluate
+from ..checks import RULES, SEVERITY_RANK
 from ..collectors import REGISTRY
-from ..findings import CLOSED, OPENED, judged_at, not_rechecked
+from ..findings import CLOSED, OPENED, judge, judged_at, not_rechecked
 from ..formatting import day, when
 from ..snapshot import TenantSnapshot, Watching
 from ..text import plural
@@ -283,7 +283,7 @@ def build(
     snap = TenantSnapshot(conn, tenant)
     watched = Watching(snap)
     if rule and snap.runs:
-        result = evaluate(watched, judged_at(conn, tenant["id"], now), only={rule.key})
+        result = judge(watched, now, only={rule.key})
         if result:
             sheet.summary = result[0].summary if result[0].status != "unavailable" else ""
             sheet.fix = steps(result[0].recommendation)

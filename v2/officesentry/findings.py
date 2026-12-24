@@ -216,6 +216,16 @@ def with_note(detail: str | None, note: str) -> str:
     return ". ".join(t for t in ((detail or "").rstrip("."), note) if t) if note else detail or ""
 
 
+def judge(snap: TenantSnapshot, now: datetime | None = None, only: set[str] | None = None) -> list[RuleResult]:
+    """Every check (or just those in ``only``) as pages show it: as of ``judged_at``, or as of now for one whose pass
+    lapses. With collection stopped, ``judged_at`` stands still, and such a check would pass for ever."""
+    now = now or datetime.now(UTC)
+    lapses = {r.key for r in RULES if r.lapses and (only is None or r.key in only)}
+    today = {r.key: r for r in evaluate(snap, now, only=lapses)}
+    results = evaluate(snap, judged_at(snap.conn, snap.tenant["id"], now), only=only)
+    return [today.get(r.key, r) for r in results]
+
+
 def standing(snap: TenantSnapshot, now: datetime | None = None) -> list[RuleResult]:
     """Every check's result with the findings the Findings page lists under it, so a total means the same on
     every page: judged when the findings were last synced, one finding per account or item (``by_key``), and
@@ -223,7 +233,7 @@ def standing(snap: TenantSnapshot, now: datetime | None = None) -> list[RuleResu
     object in ``keep``). Accepted risks are still in them; ``lifecycle_map`` says which they are."""
     conn, tenant_id = snap.conn, snap.tenant["id"]
     judged = judged_at(conn, tenant_id, now)
-    results = evaluate(snap, judged)
+    results = judge(snap, now)
     stored: dict[str, list] = {}
     for row in conn.execute("SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL", (tenant_id,)):
         stored.setdefault(row["rule_key"], []).append(row)

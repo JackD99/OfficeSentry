@@ -11,7 +11,7 @@ from officesentry import devices, store
 from officesentry.changes import all_changes
 from officesentry.devices import WINDOWS_RELEASES, WindowsRelease, windows_support
 from officesentry.graph import GraphClient
-from officesentry.reports import data_reports, evidence
+from officesentry.reports import data_reports, evidence, rollups, views
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
 from tests import devicedata as dd
@@ -310,6 +310,30 @@ def test_devices_report(db, two_tenants):
     records = sections["Entra ID device records"]
     assert records.rows[0][0] == "OLD-PC" and records.flags[0] == "low"  # least recently seen first
     assert dict(zip(records.columns, records.rows[-1], strict=True))["Join type"] == "Entra registered"
+
+
+def test_figures_about_lost_devices_open_as_many_rows_once_the_data_is_days_old(db, two_tenants, monkeypatch):
+    """A figure counts from when the devices were read, and so does the age filter it opens: one that had checked in
+    28 days before then isn't one of them five days later."""
+    seen = {"LAPTOP-ANN": 28, "LAPTOP-BOB": 45}
+    managed = [
+        d | {"lastSyncDateTime": dd.days_ago(5 + seen[d["deviceName"]])}
+        for d in dd.MANAGED_DEVICES
+        if d["deviceName"] in seen
+    ]
+    monkeypatch.setattr(dd, "MANAGED_DEVICES", managed)
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    db.execute("UPDATE runs SET finished_at = ?", (dd.days_ago(5),))
+    tenant = store.get_tenant(db, alpha)
+    report = data_reports.build(db, tenant, "devices")
+    tile = next(t for t in report.tiles if t.label == "Not checking in")
+    shown = views.apply(report, views.rows_view(report, tile.rows)[0])
+    rows = next(s for s in shown.sections if s.title == "Managed devices").rows
+    assert tile.value == len(rows) == len(_results(db, alpha)["device_checkin"].findings) == 1
+    assert rows[0][0] == "LAPTOP-BOB" and rows[0][6].endswith("(50d)")  # and how long ago it was is still true
+    every = rollups.all_rows(db, [tenant], "devices").report  # across clients too
+    assert [r[1] for r in views.apply(every, views.rows_view(every, tile.rows)[0]).sections[2].rows] == ["LAPTOP-BOB"]
 
 
 def test_devices_report_without_data(db, two_tenants):

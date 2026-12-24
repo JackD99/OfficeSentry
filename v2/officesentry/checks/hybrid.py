@@ -27,6 +27,7 @@ def _sync_on(snap: TenantSnapshot):
     "Check the Entra Connect server: that it is up, the Microsoft Azure AD Sync service is running and "
     "Synchronization Service Manager shows no errors. Until sync runs, accounts disabled or removed in Active "
     "Directory keep working in Microsoft 365. If the organisation has moved to cloud-only, turn directory sync off.",
+    lapses=True,
 )
 def directory_sync_running(snap: TenantSnapshot, now: datetime):
     status, reason = _sync_on(snap)
@@ -54,6 +55,7 @@ def directory_sync_running(snap: TenantSnapshot, now: datetime):
     "Turn on password hash synchronization in Entra Connect (Optional features), even when users sign in "
     "through federation or pass-through authentication. Entra ID can then detect leaked passwords, and "
     "sign-in can be switched to the cloud if the on-premises servers are down.",
+    lapses=True,
 )
 def password_hash_sync(snap: TenantSnapshot, now: datetime):
     status, reason = _sync_on(snap)
