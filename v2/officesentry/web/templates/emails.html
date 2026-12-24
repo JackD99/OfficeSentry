@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, csrf %}
-{% from "_email.html" import people, schedule_item, deliveries_table, contact_checks, next_tile with context %}
+{% from "_email.html" import people, schedule_item, left_out_card, deliveries_table, contact_checks, next_tile with context %}
 {% from "_coverage.html" import coverage_card with context %}
 {% block title %}Email reports · Office Sentry{% endblock %}
 {% block content %}
@@ -33,6 +33,8 @@
   {% if d and can_open('email.retry', delivery_id=d.id, tenant=d.tenant_id) %}<form method="post" action="{{ url_for('email.retry', delivery_id=d.id) }}" data-busy="Sending…">{{ csrf() }}<input type="hidden" name="from" value="overview"><button class="sm">{{ icon('refresh') }} Retry</button></form>{% endif %}
 </div>
 {% endfor %}
+
+{% if left_out %}{{ left_out_card(left_out, keeps) }}{% endif %}
 
 <div class="grid-main">
 <div>

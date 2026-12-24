@@ -52,6 +52,7 @@ from werkzeug.routing import RequestRedirect
 from .. import client_portal, permissions, roles, secret_tokens, sso, store
 from ..api import assistants, connections
 from ..db import audit_counted
+from ..report_access import report_capability, whole_report_capabilities  # noqa: F401  (pages use the second)
 from ..reports import registry
 from ..reports.registry import DECLARED
 from . import bearer, public_demo, sessions
@@ -115,22 +116,6 @@ def need_also(*capabilities: str, tenant_id: int | None = None) -> None:
     g.needed = (*g.get("needed", ()), *capabilities)
     g.pop("group_scope", None)
     g.pop("scope_tenants", None)
-
-
-def report_capability(key: str) -> str:
-    """The capability a detail report needs: its own when it declares one, else its menu group's. One this version
-    doesn't know (made by a newer one, say) could hold anything, so it takes managing settings."""
-    declared = DECLARED.get(key)
-    if declared is None:
-        return "settings.manage"
-    return declared.capability or permissions.area_capability(declared.group)
-
-
-def whole_report_capabilities(key: str) -> set[str]:
-    """What seeing all of a detail report needs: its area, and the area of each report it draws on. For a copy
-    that isn't narrowed to one person's access: an email, or a file issued earlier."""
-    draws_on = DECLARED[key].draws_on if key in DECLARED else ()
-    return {report_capability(k) for k in (key, *draws_on)}
 
 
 def opens_on(tenant_id: int) -> Callable[[str], bool]:

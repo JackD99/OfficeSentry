@@ -194,7 +194,13 @@ def shared(conn, group_ids) -> bool:
 
 
 def remove(conn, group_id: int) -> None:
-    """Remove a group. Its tenants stay; analysts granted it lose those tenants; digests on it cover everyone."""
+    """Remove a group. Its tenants stay; analysts granted it lose those tenants; and every email that covered it is
+    paused until somebody chooses who it covers (``email_schedules.group_deleted``), rather than cover every client."""
+    conn.execute(
+        "UPDATE email_schedules SET enabled = 0, group_deleted = (SELECT name FROM tenant_groups WHERE id = ?1)"
+        " WHERE group_id = ?1",
+        (group_id,),
+    )
     conn.execute("DELETE FROM tenant_groups WHERE id = ?", (group_id,))
 
 

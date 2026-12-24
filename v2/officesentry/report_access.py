@@ -1,0 +1,40 @@
+"""What somebody needs to see all of a report: for the pages (``web/access.py``) and for who gets an email
+(``mail_access.py``)."""
+
+from __future__ import annotations
+
+from . import permissions
+from .reports import data_reports, designs, findings_report
+from .reports.registry import DECLARED
+
+
+def report_capability(key: str) -> str:
+    """The capability a detail report needs: its own when it declares one, else its menu group's. One this version
+    doesn't know (made by a newer one, say) could hold anything, so it takes managing settings."""
+    declared = DECLARED.get(key)
+    if declared is None:
+        return "settings.manage"
+    return declared.capability or permissions.area_capability(declared.group)
+
+
+def whole_report_capabilities(key: str) -> set[str]:
+    """What seeing all of a detail report needs: its area, and the area of each report it draws on. For a copy
+    that isn't narrowed to one person's access: an email, or a file issued earlier."""
+    draws_on = DECLARED[key].draws_on if key in DECLARED else ()
+    return {report_capability(k) for k in (key, *draws_on)}
+
+
+def sent_report_capabilities(conn, key: str) -> set[str]:
+    """What sending, getting or downloading a report needs on its client. ``key`` is a report a schedule sends
+    (``delivery.catalog``), an issued file's kind, or ``view:<report key>`` for a saved view: a detail
+    report needs its area's capability, and those of the reports it draws on; the reviews, evidence and Findings
+    need security findings, and a design those and what each detail report it shows needs."""
+    report = key.removeprefix("view:").removeprefix("data:")
+    if report != key and report not in findings_report.TITLES:
+        # A report this version doesn't have (a newer one's file, after going back) could hold anything, so its files
+        # wait for someone who sees everything.
+        return whole_report_capabilities(report) if report in data_reports.REPORTS else set(permissions.KEYS)
+    needs = {"reports.security"}
+    if (design_id := designs.id_of(key)) is not None and (row := designs.get(conn, design_id)) is not None:
+        needs |= {cap for k in designs.detail_reports(row) for cap in whole_report_capabilities(k)}
+    return needs

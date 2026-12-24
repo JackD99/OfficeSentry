@@ -80,7 +80,7 @@ def test_the_page_for_an_account_that_was_broken_into_lists_its_address(db, two_
     delivery.add_contact(db, two_tenants[0], "", "someone@alpha.com")
     left = account_review.left_behind(db, "sam@msp.com", account_review.since())
     assert [(x.kind, x.name, x.endpoint) for x in left] == [
-        ("Address that still gets emails", "sam@msp.com", "email.overview")
+        ("Address still on emails", "sam@msp.com", "email.overview")
     ]
 
 

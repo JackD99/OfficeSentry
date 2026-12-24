@@ -18,6 +18,7 @@ or because the world outside moved on: ``carry`` changes the copy, before it goe
   may have it reading more than it was later left with (``_team_connections``).
 * Phone numbers are shown in full only if the copy and today both say so.
 * Registries are asked about domain names only if the copy and today both say so, and a client left out today stays out.
+* An address kept on emails that its account can't open stays on them only if the copy and today both say so.
 * What's kept is kept for the longer of the copy's time and today's (``keep_longer``): the activity log is today's, and
   a shorter time that came back would cut it, and the activity history no copy holds, the next night. Phone call
   totals per person are kept for the shorter, and what has run out goes from the copy at once.
@@ -392,12 +393,29 @@ def _people(conn, asked: Asked, done: Carried) -> None:
             f"UPDATE main.users SET disabled = 1 WHERE EXISTS (SELECT 1 FROM today.users t WHERE {SAME_USER}"
             " AND t.disabled = 1)"
         )
+    _addresses(conn)
     done.asked_by = _whoever_asked(conn, asked.by)
     conn.execute(
         "UPDATE main.users SET session_version = 1 + MAX(session_version, COALESCE((SELECT t.session_version"
         f" FROM today.users t WHERE {SAME_USER}), 0))"
     )
     _signed_out(conn)
+
+
+def _addresses(conn) -> None:
+    """An address whose account was deleted since stays marked as such, and one kept on although its account can't open
+    the emails is kept on only if today says so too: the copy may have it from before somebody changed their mind."""
+    same = "t.id = main.contacts.id AND t.created_at = main.contacts.created_at"
+    conn.execute(
+        "UPDATE main.contacts SET account_gone_at = (SELECT t.account_gone_at FROM today.contacts t"
+        f" WHERE {same}) WHERE account_gone_at IS NULL AND EXISTS (SELECT 1 FROM today.contacts t WHERE {same})"
+    )
+    conn.execute(
+        "DELETE FROM main.contact_choices WHERE NOT EXISTS (SELECT 1 FROM today.contact_choices t WHERE"
+        " t.contact_id = main.contact_choices.contact_id AND t.reason = main.contact_choices.reason"
+        " AND t.schedule_id IS main.contact_choices.schedule_id AND t.alert_id IS main.contact_choices.alert_id"
+        " AND t.choice = main.contact_choices.choice)"
+    )
 
 
 def _signed_out(conn) -> None:

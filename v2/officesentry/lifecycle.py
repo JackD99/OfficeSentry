@@ -24,7 +24,7 @@ import sqlite3
 import time
 from datetime import UTC, datetime, timedelta
 
-from . import backup_copies, backup_signing, events, packing, schedule, share_links, tasks
+from . import backup_copies, backup_signing, events, mail_access, packing, schedule, share_links, tasks
 from .api import assistants
 from .auditlog import addon
 from .backups import database_file
@@ -274,6 +274,7 @@ def _delete(conn, tenant, user: str, delete_users, allowed: dict[int, str], empt
         removed = stored(conn, tenant["id"])
         run_ids = [r["id"] for r in conn.execute("SELECT id FROM runs WHERE tenant_id = ?", (tenant["id"],))]
         for uid in delete_users:
+            mail_access.account_gone(conn, conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone())
             conn.execute("DELETE FROM users WHERE id = ?", (uid,))
         addon.on_delete(conn, tenant, user)  # stops its audit log feed at Microsoft afterwards, if any of it is on
         documentation.on_delete(conn, tenant, user, empty_record)  # its record there gets its last write afterwards

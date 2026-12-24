@@ -10,6 +10,45 @@
 {% endif %}
 {%- endmacro %}
 
+{# Who on the list doesn't get it any more, and why (mail_access). #}
+{% macro not_to(left) -%}
+{% for x in left %}<div class="small{{ ' muted' if x.noted else ' warn-text' }}">Left out: {{ x.contact.name or x.email }}{% if x.contact.name %} <span class="muted">{{ x.email }}</span>{% endif %}, {{ x.why }}.</div>{% endfor %}
+{%- endmacro %}
+
+{# The addresses that no longer get some emails, with what can be done about each (left_out.py). #}
+{% macro left_out_card(addresses, keeps) -%}
+<section class="card" id="left-out">
+  <div class="card-head"><h2>{{ icon('alert') }} {{ addresses|length|plural('address', 'addresses') }} no longer {{ 'gets' if addresses|length == 1 else 'get' }} some emails</h2></div>
+  <p class="muted small">Each email checks, as it goes, that the account with that address can still open everything in it.</p>
+  <ul class="list left-out">
+    {% for a in addresses %}
+    {% set first = a.missed[0].left %}
+    <li>
+      <div class="grow">
+        <div class="title">{{ a.name or a.email }}</div>
+        {% if a.name %}<div class="desc">{{ a.email }}</div>{% endif %}
+        {% set whys = a.missed|map(attribute='left.why')|unique|list %}
+        {% if whys|length == 1 %}<p class="small m0">{{ whys[0][:1]|upper }}{{ whys[0][1:] }}.</p>{% endif %}
+        {% macro line(m) %}{{ m.title }}{% if m.client %} <span class="muted">{{ m.client }}</span>{% endif %}{% if whys|length > 1 %} <span class="muted">· {{ m.left.why }}</span>{% endif %}{% if m.some %} <span class="muted">· still sent for the clients they see</span>{% endif %}{% endmacro %}
+        <ul class="small plain-list">
+          {% for m in a.missed[:5] %}<li>{{ line(m) }}</li>{% endfor %}
+        </ul>
+        {% if a.missed|length > 5 %}<details class="small"><summary>{{ a.missed|length - 5 }} more</summary><ul class="small plain-list">{% for m in a.missed[5:] %}<li>{{ line(m) }}</li>{% endfor %}</ul></details>{% endif %}
+        {% macro button(endpoint, label, confirm='', danger=False) %}<form method="post" action="{{ url_for(endpoint) }}"{% if confirm %} data-confirm="{{ confirm }}"{% endif %}{% if danger %} data-danger{% endif %}>{{ csrf() }}<input type="hidden" name="reason" value="{{ a.reason }}"><input type="hidden" name="email" value="{{ a.email }}"><button class="sm">{{ label }}</button></form>{% endmacro %}
+        <div class="row-actions">
+          {% if a.user_id and can_open('admin.edit_user', user_id=a.user_id) %}<a class="btn sm" href="{{ url_for('admin.edit_user', user_id=a.user_id) }}">{{ 'Give them access' if a.reason == 'access' else 'Open the account' }}</a>{% endif %}
+          {% if can('emails.manage') %}{{ button('email.remove_left_out', 'Remove the address', 'Remove ' ~ (a.name or a.email) ~ ' from every email?', True) }}{% endif %}
+          {% if keeps %}{{ button('email.keep_sending', 'Keep sending') }}{% endif %}
+          {% if can('emails.manage') %}{{ button('email.leave_out', 'Leave them out') }}{% endif %}
+        </div>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="footnote m0"><strong>Keep sending</strong> is for an address somebody else reads now, or a person who should get it all the same. <strong>Leave them out</strong> only takes them off this list.</p>
+</section>
+{%- endmacro %}
+
 {% macro when_local(dt) -%}
 {{ dt|datefmt('%a %-d %b, %H:%M') }}
 {%- endmacro %}
@@ -25,10 +64,11 @@
 
 {# The one status that matters for a schedule, as a pill. #}
 {% macro schedule_status(s) -%}
-{% if not s.enabled %}<span class="pill">Paused</span>
+{% if s.group_deleted %}<span class="pill warn" title="It covered the client group “{{ s.group_deleted }}”, which has been deleted">Choose who it covers</span>
+{% elif not s.enabled %}<span class="pill">Paused</span>
 {% elif s.client_off %}<span class="pill" title="Nothing is sent while the client is {{ s.client_off }}">Client {{ s.client_off }}</span>
 {% elif s.on_approval %}<span class="pill info" title="Sent from Reviews once approved">Sends on approval</span>
-{% elif not s.recipients %}<span class="pill warn">No recipients</span>
+{% elif not s.recipients %}<span class="pill warn">{{ 'Nobody left to send to' if s.left_out else 'No recipients' }}</span>
 {% elif s.last_status == 'failed' %}<span class="pill bad">Last send failed</span>
 {% elif s.due_now %}<span class="pill accent">Due now</span>
 {% else %}<span class="pill info" title="{{ s.tz }}">{{ icon('clock') }} {{ when_local(s.next) }}</span>{% endif %}
@@ -47,11 +87,12 @@
     </div>
     <div class="desc">{{ s.describe }} <span class="faint">({{ s.tz }})</span></div>
     <div class="people-line">{{ people(s.recipients, staff) }}</div>
+    {% if staff %}{{ not_to(s.left_out) }}{% endif %}
     {% if staff %}
     <div class="row-actions sched-actions">
       {% if can_open('email.preview_schedule', schedule_id=s.id, tenant=s.tenant_id) %}<a class="btn sm ghost" href="{{ url_for('email.preview_schedule', schedule_id=s.id) }}">{{ icon('eye') }} Preview</a>{% endif %}
       {% if s.on_approval %}{% if can_open('reporting.index') %}<a class="btn sm ghost" href="{{ url_for('reporting.index') }}">{{ icon('check') }} Review</a>{% endif %}
-      {% elif not s.client_off and can_open('email.send_now', schedule_id=s.id, tenant=s.tenant_id) %}<form method="post" action="{{ url_for('email.send_now', schedule_id=s.id) }}" data-busy="Sending…">{{ csrf() }}<button class="sm ghost">{{ icon('send') }} Send now</button></form>{% endif %}
+      {% elif not s.client_off and not s.group_deleted and can_open('email.send_now', schedule_id=s.id, tenant=s.tenant_id) %}<form method="post" action="{{ url_for('email.send_now', schedule_id=s.id) }}" data-busy="Sending…">{{ csrf() }}<button class="sm ghost">{{ icon('send') }} Send now</button></form>{% endif %}
       {% if s.plan_id %}{% if can_open('reporting.edit_plan', plan_id=s.plan_id) %}<a class="btn sm ghost" href="{{ url_for('reporting.edit_plan', plan_id=s.plan_id) }}">{{ icon('edit') }} Edit plan</a>{% endif %}
       {% elif can_open('email.edit_schedule', schedule_id=s.id, tenant=s.tenant_id) %}<a class="btn sm ghost" href="{{ url_for('email.edit_schedule', schedule_id=s.id) }}">{{ icon('edit') }} Edit</a>{% endif %}
     </div>
@@ -70,7 +111,7 @@
     <td class="wrap"><span class="strong">{{ d.subject }}</span>
       {% set files = d.attachments|fromjson %}
       <span class="sub">{{ KINDS.get(d.kind, d.kind) }}{% if files %} · {{ files|length }} attachment{{ 's' if files|length != 1 }}{% endif %}{% if not d.sent_by %}{% elif d.trigger == 'manual' %} · sent by {{ d.sent_by }}{% elif d.trigger == 'retry' %} · retried by {{ d.sent_by }}{% endif %}</span></td>
-    <td data-label="To" class="wrap small">{{ d.recipients }}{% if staff and d.bcc %}<span class="sub">Hidden copy: {{ d.bcc }}</span>{% endif %}</td>
+    <td data-label="To" class="wrap small">{{ d.recipients }}{% if staff and d.bcc %}<span class="sub">Hidden copy: {{ d.bcc }}</span>{% endif %}{% if staff and d.left_out %}<span class="sub">Left out: {{ d.left_out }}</span>{% endif %}</td>
     <td data-label="Result" class="wrap">{% if d.status == 'sent' %}<span class="pill ok">Sent</span>{% else %}<span class="pill {{ 'warn' if not_confirmed(d.error) else 'bad' }}">{{ 'Not confirmed' if not_confirmed(d.error) else 'Failed' }}</span>{% if staff and d.error %}<span class="sub{{ '' if not_confirmed(d.error) else ' bad-text' }}">{{ d.error }}</span>{% endif %}{% endif %}</td>
     <td data-label="When" class="nowrap">{{ ts(d.created_at) }}</td>
     {% if staff %}<td class="num">{% if d.status == 'failed' and d.kind != 'test' and d.id not in stale and can_open('email.retry', delivery_id=d.id, tenant=d.tenant_id) %}

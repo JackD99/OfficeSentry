@@ -154,9 +154,7 @@ def _addressed(conn, username: str) -> list[Left]:
     """Its own address among the contacts, whoever added it and whenever: emails go on being sent there."""
     user = conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
     return [
-        Left(
-            "Address that still gets emails", c["email"], c["created_at"], *_emails_page(c["tenant_id"]), c["tenant_id"]
-        )
+        Left("Address still on emails", c["email"], c["created_at"], *_emails_page(c["tenant_id"]), c["tenant_id"])
         for c in (delivery.contacts_of(conn, user) if user else ())
     ]
 

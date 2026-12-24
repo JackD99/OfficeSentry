@@ -263,7 +263,7 @@ def _has_digest() -> bool:
 
 @bp.post("/admin/groups/<int:group_id>/delete")
 @needs("clients.manage")
-@confirm_first("delete a group, so its emails cover every client", when=_has_digest)
+@confirm_first("delete a group, which pauses its emails", when=_has_digest)
 def delete(group_id: int):
     group = _group_or_404(group_id)
     usage = tenant_groups.usage(g.db, group_id)
@@ -283,7 +283,9 @@ def delete(group_id: int):
         return asked
     note = ""
     if usage["digests"]:
-        note += f" {plural(usage['digests'], 'digest')} now cover{'s' if usage['digests'] == 1 else ''} every client."
+        one = usage["digests"] == 1
+        note += f" {plural(usage['digests'], 'email')} that covered it {'is' if one else 'are'} paused: edit"
+        note += f" {'it' if one else 'them'} under Email reports to choose who {'it covers' if one else 'they cover'}."
     if usage["analysts"]:
         note += f" {plural(usage['analysts'], 'analyst')} lost the clients it gave them."
     flash(f"Deleted “{group['name']}”. Its clients are still here.{note}", "success")

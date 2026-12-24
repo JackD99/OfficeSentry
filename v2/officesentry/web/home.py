@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import findings, first_run, formatting, home, month_end, today_seen, upcoming
+from .. import findings, first_run, formatting, home, left_out, month_end, today_seen, upcoming
 from ..db import audit, transaction, try_write
 from ..formatting import parse
 from ..issued import period_label
@@ -32,6 +32,7 @@ from . import finding, public_demo
 from .access import (
     access_of,
     can,
+    can_open,
     can_see_tenant,
     current,
     is_staff,
@@ -40,6 +41,7 @@ from .access import (
     require,
     safe_next,
     tenant_or_404,
+    visible_tenants,
 )
 from .filters import money
 from .groups import group_aware, scoped_tenants
@@ -263,6 +265,12 @@ def today():
         get_started_alone=bool(steps) and first_run.alone(g.db),
         ledger_groups=_ledger_groups,
         holders={} if demo else _holders(lines),
+        # The addresses that no longer get some emails, for whoever can do something about it.
+        left_out=(
+            left_out.everything(g.db, visible_tenants(g.db, g.user), across=can("settings.manage")).to_look_at
+            if not demo and can("emails.manage") and can_open("email.overview")
+            else []
+        ),
         snoozes=SNOOZES,
     )
 
