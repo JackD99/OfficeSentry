@@ -690,6 +690,25 @@ REPORT_DATA = {
 }
 
 
+def test_how_many_checks_ran_goes_with_the_findings(client, db, two_tenants, unhurried):
+    """``list_clients`` says how many checks ran only for a client whose findings its owner opens."""
+    alpha, bravo = two_tenants
+    for t in (alpha, bravo):
+        seed_tenant(db, t)
+        db.execute("DELETE FROM runs WHERE tenant_id = ? AND collector != 'tenant_profile'", (t,))
+    uid = role_user(db, "engineer", "second_line", tenants=[alpha, bravo])
+    _, header = issue(db, uid)
+
+    def told():
+        return {c["id"] for c in data(client, header, "list_clients") if "checks could run" in (c["note"] or "")}
+
+    assert told() == {alpha, bravo}
+    roles.set_overrides(db, "owner", store_user(db, uid), [roles.Override("reports.security", alpha, False)])
+    assert told() == {bravo}
+    assert "checks could run" not in json.dumps(run(client, header, "get_client", client_id=alpha))
+    assert "Alpha Ltd" not in json.dumps(run(client, header, "compare_clients", report="review"))
+
+
 def test_report_data_needs_download_files(client, db, two_tenants, unhurried):
     """Taken away everywhere, or on one client, Download files closes the same data to a tool as to the API, and
     the answer says that's why."""
