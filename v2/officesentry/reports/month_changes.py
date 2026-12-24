@@ -370,7 +370,8 @@ def compare_report(
     if not any(old_runs):
         result.note = NO_START
         return result
-    if [r["id"] if r else None for r in old_runs] == [r["id"] if r else None for r in new_runs]:
+    read_since = any(c in new_snap.pictures for c in collectors)  # by day
+    if not read_since and [r["id"] if r else None for r in old_runs] == [r["id"] if r else None for r in new_runs]:
         return result  # nothing collected since: nothing can have changed
     missing = [
         REGISTRY[c].title for c, then, latest in zip(collectors, old_runs, new_runs, strict=True) if latest and not then
@@ -583,7 +584,7 @@ def build(
         baseline,
         notes,
         until is not None,
-        collected=max((r["finished_at"] for r in new_snap.runs.values() if r["finished_at"]), default=None),
+        collected=max(new_snap.last_reads(), default=None),
     )
 
 

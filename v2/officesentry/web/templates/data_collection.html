@@ -1,0 +1,43 @@
+{#- Whether security data is read through the day as well (web/data_collection.py). -#}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon with context %}
+{% from "_scope.html" import scope_here with context %}
+{% from "_overrides.html" import differing as differing_list with context %}
+{% block title %}Data collection · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div><h2 class="page-title">Data collection</h2>
+  <p class="sub">Everything is read every night. What can't wait until tomorrow can be read through the day too.</p></div></div>
+{{ scope_here() }}
+{% if stopped %}<div class="callout warn" role="status">{{ icon('alert') }}<span><strong>Collection is stopped.</strong> Nothing is read, by day or by night, until the lockdown is lifted.</span></div>{% endif %}
+<div class="grid-main">
+<form method="post" action="{{ url_for('data_collection.save') }}">{{ csrf() }}
+<section class="card">
+  <h2>How often clients are read</h2>
+  <fieldset class="choices">
+    <legend class="sr-only">How often clients are read</legend>
+    {% for value, label in choices.items() %}
+    <label class="choice"><input type="radio" name="value" value="{{ value }}"{% if value == chosen %} checked{% endif %}>
+      <span><span class="choice-title">{{ label }}</span>
+      <span class="hint">{% if value == standard %}Admin changes, risky users, risk detections and Defender alerts about every {{ every }} minutes. A new problem shows and alerts within the half hour, not tomorrow.{% else %}What happens by day shows, and alerts, after the next night's collection. Fewer requests to Microsoft.{% endif %}</span></span></label>
+    {% endfor %}
+  </fieldset>
+  <div class="form-actions"><button class="primary">Save</button></div>
+</section>
+</form>
+<aside class="card">
+  <h2>By day</h2>
+  {% if status.clients %}
+  <dl class="kv stacked">
+    <dt>Clients read</dt><dd>{{ '{:,}'.format(status.clients) }}</dd>
+    <dt>Each one read</dt><dd>About every {{ every if status.every is none else (status.every.total_seconds() / 60)|round|int }} minutes</dd>
+    {% if status.failing %}<dt>Trying again</dt><dd>{{ status.failing|plural('client') }} couldn't all be read last time</dd>{% endif %}
+    {% if status.requests %}<dt>Requests to Microsoft</dt><dd>{{ '{:,}'.format(status.requests) }} each time round</dd>{% endif %}
+  </dl>
+  {% else %}
+  <p class="muted">{% if g.public_demo %}The demo's clients are made up, so nothing is read by day.{% else %}No client is read by day at the moment. One starts after its first nightly collection.{% endif %}</p>
+  {% endif %}
+  <p class="muted small">The night's collection goes first, and what's read by day keeps to a quarter of the limits Microsoft sets for all your clients together. History, trends and reports for a past date use the nightly collections.</p>
+</aside>
+</div>
+{{ differing_list(differing, 'choice') }}
+{% endblock %}

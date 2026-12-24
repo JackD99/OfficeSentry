@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from datetime import UTC, datetime
 
@@ -37,6 +38,17 @@ def ago(value, now: datetime | None = None) -> str:
     if days < 45:
         return f"{days} days ago"
     return day(dt)
+
+
+def until(value, now: datetime | None = None) -> str:
+    """'in 4 minutes' or 'in 2 hours', for a time to come."""
+    minutes = max(1, math.ceil((parse(value) - (now or datetime.now(UTC))).total_seconds() / 60))
+    return "in " + (plural(minutes, "minute") if minutes < 90 else plural(round(minutes / 60), "hour"))
+
+
+def hours_before(value, later) -> float:
+    """How many hours ``value`` was before ``later``."""
+    return (parse(later) - parse(value)).total_seconds() / 3600
 
 
 def fromjson(value, default=None):
@@ -140,6 +152,8 @@ def register(app) -> None:
         run_error=run_error,
         retrying=retrying,
         plural=plural,
+        until=until,
+        hours_before=hours_before,
         counted=counted,
         possessive=possessive,  # "Northwind Traders'", not "Northwind Traders's"
         figure_columns=figure_columns,

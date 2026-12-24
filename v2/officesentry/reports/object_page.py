@@ -225,11 +225,7 @@ def findings_for(snap: TenantSnapshot, ids: set[str], names: set[str], without: 
 
 
 def sources_for(snap: TenantSnapshot, collectors: tuple[str, ...]) -> list[tuple[str, str | None]]:
-    return [
-        (REGISTRY[c].title, (snap.runs.get(c) or {"finished_at": None})["finished_at"])
-        for c in collectors
-        if c in REGISTRY
-    ]
+    return [(REGISTRY[c].title, snap.last_read(c)) for c in collectors if c in REGISTRY]
 
 
 def sort_attention(items: list[Attention]) -> list[Attention]:

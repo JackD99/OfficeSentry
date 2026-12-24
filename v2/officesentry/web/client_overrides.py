@@ -16,7 +16,7 @@ from dataclasses import dataclass, field, replace
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import alerts, client_portal, client_settings, domain_lookups, licences, retention, seats
+from .. import alerts, client_portal, client_settings, daytime, domain_lookups, licences, retention, seats
 from ..api import assistants, tokens
 from ..auditlog import addon
 from ..db import audit, transaction
@@ -52,7 +52,7 @@ class Row:
     by: str = ""
     at: str = ""
     help: str = ""
-    kind: str = ""  # which fields the form draws: number | severity | ticks | support | margin; "" has none
+    kind: str = ""  # which fields the form draws: number | severity | ticks | choice | support | margin; "" has none
     value: object = None  # what the fields start from
     options: dict = field(default_factory=dict)
     suggest: object = None  # number: what to offer when the value is "forever"
@@ -97,6 +97,8 @@ def _words(key: str) -> Callable[[str], str]:
     """How a stored value of one of the text settings reads."""
     if key == client_settings.LOOKUP_KEY:
         return lambda value: LEFT_OUT if value == domain_lookups.OUT else LOOKED_UP
+    if key == client_settings.DAYTIME_KEY:
+        return lambda value: daytime.CHOICES.get(value, daytime.CHOICES[daytime.STANDARD])
     if key == "alerts.min_severity" or key in client_settings.TICKET_KEYS:
         return severity_words
     return lambda value: ticked_words(
@@ -113,6 +115,7 @@ TEXT_TITLES = {
     "halopsa.min_severity": "New findings that make a ticket in HaloPSA",
 }
 SUPPORT_TITLE = "Who its people contact"
+DAYTIME_TITLE = "How often it's read"
 LOOKUP_TITLE, LOOKED_UP, LEFT_OUT = "Its domain names", "Looked up", "Left out"
 MARGIN_TITLE = "Licence margin"
 
@@ -124,6 +127,8 @@ def title_of(key: str) -> str:
         return SUPPORT_TITLE
     if key == client_settings.LOOKUP_KEY:
         return LOOKUP_TITLE
+    if key == client_settings.DAYTIME_KEY:
+        return DAYTIME_TITLE
     if key in client_settings.SEAT_KEYS:
         return seats.LABELS[key.removeprefix(seats.PREFIX)]
     return TEXT_TITLES.get(key) or retention.LABELS[key.removeprefix(client_settings.RETENTION)]
@@ -283,6 +288,24 @@ def _lookup_row(tenant_id: int, changed) -> Row:
     )
 
 
+def _daytime_row(tenant_id: int, changed) -> Row:
+    now, default = daytime.choice(g.db, tenant_id), daytime.setting(g.db)
+    by, at = changed.get(client_settings.DAYTIME_KEY, ("", ""))
+    return Row(
+        client_settings.DAYTIME_KEY,
+        DAYTIME_TITLE,
+        daytime.CHOICES[now],
+        daytime.CHOICES[default],
+        client_settings.DAYTIME_KEY in changed,
+        by,
+        at,
+        help="Everything is read every night either way.",
+        kind="choice",
+        value=now,
+        options=daytime.CHOICES,
+    )
+
+
 def _margin_row(tenant) -> Row:
     own, default = licences.own_margin(tenant), licences.msp_margin(g.db)
     return Row(
@@ -351,6 +374,8 @@ def _areas(tenant) -> list[Area]:
             ],
         ),
     ]
+    about = "Whether this client's security data is read through the day as well as every night."
+    out.insert(1, Area("Data collection", about, [_daytime_row(tid, changed)]))
     about = "Who and what counts when you charge for people or computers."
     out.append(Area("Seats to bill", about, [_seats_row(tid, changed)]))
     if row := _assistants_row(tid):
@@ -388,12 +413,15 @@ def _asks_for_all_clients() -> bool:
     key = request.form.get("key")
     if key == client_settings.LOOKUP_KEY:
         return request.form.get("action") == "clear"
-    return key in {*client_settings.RETENTION_KEYS, *client_settings.ALERT_KEYS}
+    return key in {*client_settings.RETENTION_KEYS, *client_settings.ALERT_KEYS, client_settings.DAYTIME_KEY}
 
 
 @bp.post("/tenants/<int:tenant_id>/overrides")
 @needs("clients.manage", "settings.manage", kind="staff")
-@confirm_first("change a client's alerts, domain lookups or how long its data is kept", when=_asks_for_all_clients)
+@confirm_first(
+    "change a client's alerts, domain lookups, how often it's read or how long its data is kept",
+    when=_asks_for_all_clients,
+)
 def save(tenant_id: int):
     tenant = tenant_or_404(tenant_id)
     key, action = request.form.get("key", ""), request.form.get("action", "")
@@ -433,6 +461,11 @@ def _done(tenant, key: str, clear: bool, note: str = ""):
 def _text_value(key: str) -> str:
     if key == client_settings.LOOKUP_KEY:
         return domain_lookups.OUT
+    if key == client_settings.DAYTIME_KEY:
+        value = request.form.get("value", "")
+        if value not in daytime.CHOICES:
+            abort(400)
+        return value
     if key.endswith("min_severity"):
         value = request.form.get("value", "")
         if value not in alerts.ALERT_SEVERITIES:

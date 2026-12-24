@@ -10,6 +10,8 @@
 {% if r.forever %}<label class="check"><input type="checkbox" name="{{ r.key.split('.')[1] }}_forever" value="1"{% if r.value is none %} checked{% endif %}> {{ r.forever }}</label>{% endif %}
 {% elif r.kind == 'severity' %}
 <label>New findings rated <select name="value">{% for v, label in r.options.items() %}<option value="{{ v }}"{% if v == r.value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+{% elif r.kind == 'choice' %}
+<label>{{ r.title }} <select name="value">{% for v, label in r.options.items() %}<option value="{{ v }}"{% if v == r.value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
 {% elif r.kind == 'ticks' %}
 {% for v, label in r.options.items() %}<label class="check"><input type="checkbox" name="value" value="{{ v }}"{% if v in r.value %} checked{% endif %}> {{ label }}</label>
 {% endfor %}

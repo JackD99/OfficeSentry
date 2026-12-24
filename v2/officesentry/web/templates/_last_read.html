@@ -1,0 +1,18 @@
+{% from "_macros.html" import ts, csrf with context %}
+{#- When a report's data was last read, from each source's time, oldest first. Sources read more than an hour apart
+    (some through the day, the rest at night) say both ends; the foot of the report has every one. -#}
+{% macro last_read(times) -%}
+{% if times %}Last read {{ ts(times[-1]) }}{% if times[0]|hours_before(times[-1]) >= 1 and times[0]|ago != times[-1]|ago %}, the oldest part {{ ts(times[0]) }}{% endif %}{% else %}Not read yet{% endif %}
+{%- endmacro %}
+{#- Refresh now, or what it's doing (``refreshing.Offer``). Nothing for someone who can't collect data. -#}
+{% macro refresh_now(offer, tenant_id, key, query) -%}
+{% if offer %}
+{% set here = url_for('reports.refresh_report', tenant_id=tenant_id, key=key) %}
+{% if offer.reading %}<span role="status" data-until-done="{{ here }}">Reading it again now. This page updates by itself.</span>
+{% else %}
+{% if offer.failed %}<span class="stale">Couldn't be read again: <a href="{{ url_for('tenants.collection', tenant_id=tenant_id) }}">{{ offer.failed|length|plural('data source') if offer.failed|length > 3 else offer.failed|join(', ') }}</a></span>{% endif %}
+{% if offer.due %}<span><form method="post" action="{{ here }}{{ ('?' ~ query) if query }}" class="inline">{{ csrf() }}<button class="link">Refresh now</button></form></span>
+{% else %}<span title="So that Microsoft isn't asked too often">Can be read again {{ offer.again|until }}</span>{% endif %}
+{% endif %}
+{% endif %}
+{%- endmacro %}

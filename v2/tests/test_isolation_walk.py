@@ -274,6 +274,7 @@ BUTTONS = {
     "tenant_admin.restore",
     "tenant_admin.resume",
     "tenants.collect",
+    "reports.refresh_report",
     "tenants.test_connection",
 }
 # What an authorised admin gets back from a valid form, where it isn't the usual redirect or page:

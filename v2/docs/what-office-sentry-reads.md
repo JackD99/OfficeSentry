@@ -33,6 +33,12 @@ reports: a monthly security and licensing review, lists of things to fix, and
 detail reports on mailboxes, apps, sign-in policies, email domains, guests and
 devices.
 
+<!-- since 2.15.0 -->
+Through the day, about every 15 minutes, it also reads what your MSP should hear about soon: changes your admins make,
+risky users and risk detections, and Microsoft Defender alerts. It's the same read-only access, and your MSP can choose to
+read at night only.
+<!-- /since -->
+
 It connects as a program (an "app"), not as a person. It signs in with a
 certificate that your MSP holds, not with anybody's password.
 
@@ -423,6 +429,11 @@ your contract.
   kind is always kept, however old. **Daily history**, a compact record of
   how each of those items changed so any earlier day can be shown again, is
   kept for **25 months**.
+<!-- since 2.15.0 -->
+- **What's read through the day** (changes your admins make, risky users, risk detections and Defender alerts) replaces
+  itself each time and goes with the next night's collection. A risky change your MSP was alerted to is remembered for
+  **45 days**, so nobody is told twice.
+<!-- /since -->
 - **Phone calls** are never stored one by one, only as monthly totals: how many
   calls each person made and took, for how long, how many went abroad and what
   they cost, and how many calls each of your numbers had. Never the number at

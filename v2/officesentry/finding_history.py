@@ -135,7 +135,7 @@ class Reads:
             known = self._by(source, answered)
             if known is None:
                 return None
-            if known[0] != run["id"]:
+            if known[0] != run["id"] or source in self.before:  # read again by day, it has the same run
                 times.append(self.before.get(source) or known[1])
         if None in times:
             return None

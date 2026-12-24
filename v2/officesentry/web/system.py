@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 from flask import Blueprint, current_app, flash, g, redirect, render_template, url_for
 
-from .. import alerts, delivery, mailer, system_alerts, system_health
+from .. import alerts, daytime, delivery, mailer, system_alerts, system_health
 from ..db import audit, transaction
 from . import public_demo
 from .access import needs
@@ -46,6 +46,8 @@ def _page(new_token: str | None = None, status: int = 200):
         "system_status.html",
         health=health,
         clients_failing=failing,
+        by_day=daytime.status(g.db),
+        day_every=int(daytime.EVERY.total_seconds() // 60),
         checks={c.key: c for c in health.checks},
         fix_links=FIX_LINKS,
         system_on=s["alerts.system"] == "1",

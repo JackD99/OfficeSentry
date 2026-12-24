@@ -28,7 +28,7 @@
     <div class="foot">{% if w.data.last_seen %}Checked in {{ ts(w.data.last_seen) }}{% else %}Has never checked in{% endif %}</div></div>{% endif %}
   {% if col %}<div class="tile tone-{{ TONE[col.status] }}"><div class="label"><span class="dot {{ TONE[col.status] }}"></span>Last collection</div>
     <div class="value small-value">{% if col.data.last_success %}{{ col.data.last_success|ago }}{% else %}Not yet{% endif %}</div>
-    <div class="foot">{{ col.data.tenants|plural('client') }} on the schedule</div></div>{% endif %}
+    <div class="foot">{{ col.data.tenants|plural('client') }} on the schedule{% if by_day.clients %}. Security data {% if by_day.clients < col.data.tenants %}for {{ by_day.clients }} of them {% endif %}about every {{ day_every if by_day.every is none else (by_day.every.total_seconds() / 60)|round|int }} minutes{% endif %}</div></div>{% endif %}
   {% if bak %}<div class="tile tone-{{ TONE[bak.status] }}"><div class="label"><span class="dot {{ TONE[bak.status] }}"></span>Last backup</div>
     {% set newest = bak.data.jobs.values()|map(attribute='last_success')|select|sort|last if bak.data.jobs else none %}
     <div class="value small-value">{% if newest %}{{ newest|ago }}{% else %}None yet{% endif %}</div>
