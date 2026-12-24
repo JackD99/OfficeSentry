@@ -388,7 +388,7 @@ def test_the_reports_are_named_only_for_staff_who_open_a_client_with_azure(clien
     make_user(db, "admin")
     names = [d.title for d in registry.DECLARED.values() if d.shown is azure.shown]
     assert len(names) == 3
-    pages = ("/", "/reports", f"/reporting/designs/{design}")
+    pages = ("/", "/reports", f"/reporting/designs/{design}", "/jump?q=azure")
     named = {}
     for name in ("ann", "bob", "admin"):
         login(client, name)
@@ -398,3 +398,10 @@ def test_the_reports_are_named_only_for_staff_who_open_a_client_with_azure(clien
     assert not any(named["ann"].values())
     for page in pages[1:]:
         assert named["bob"][page] == named["admin"][page] == names, page
+
+
+def test_the_jump_box_offers_no_report_that_no_client_has(client, db, two_tenants):
+    make_user(db, "admin")
+    login(client, "admin")
+    found = client.get("/jump?q=azure").get_json()["rows"]
+    assert not [r["href"] for r in found if r["href"].startswith("/across/azure")]
