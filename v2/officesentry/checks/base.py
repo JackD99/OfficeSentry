@@ -75,6 +75,8 @@ class RuleResult:
     looked: bool = False
     # Object ids that were checked after all and aren't a problem, though ``keep`` would leave them: closed.
     closed: list[str] = field(default_factory=list)
+    # The data sources the check read, or asked about (``findings.sync``).
+    read: frozenset[str] = frozenset()
     # Set by ``findings.standing``: none of the findings could be checked again lately, so pages rank it below
     # checks of the same severity that were.
     unconfirmed: bool = False
@@ -234,6 +236,8 @@ def evaluate(snap: TenantSnapshot, now: datetime | None = None, only: set[str] |
     for r in RULES:
         if only is not None and r.key not in only:
             continue
+        asked_before = set(snap.asked)
+        snap.asked.clear()
         # A check returns (status, summary, findings) and may add advice that replaces the default.
         try:
             status, summary, findings, *extra = r.check(snap, now)
@@ -241,6 +245,8 @@ def evaluate(snap: TenantSnapshot, now: datetime | None = None, only: set[str] |
         except Exception as exc:  # one broken check mustn't blank the whole report
             logging.getLogger(__name__).exception("Check %s failed", r.key)
             status, summary, findings, extra = "unavailable", f"This check couldn't run: {type(exc).__name__}", [], []
+        read = frozenset(snap.asked)
+        snap.asked.update(asked_before)
         advice = extra[0] if extra and extra[0] is not None else r.recommendation
         results.append(
             RuleResult(
@@ -255,6 +261,7 @@ def evaluate(snap: TenantSnapshot, now: datetime | None = None, only: set[str] |
                 extra[2] if len(extra) > 2 and status == "unavailable" else "",
                 bool(len(extra) > 3 and extra[3] and status == "unavailable"),
                 list(extra[4]) if len(extra) > 4 else [],
+                read=read,
             )
         )
     return results

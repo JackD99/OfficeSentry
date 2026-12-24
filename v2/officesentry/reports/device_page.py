@@ -20,6 +20,7 @@ from collections.abc import Collection, Iterator
 from datetime import UTC, datetime
 
 from .. import devices, laptops, store
+from ..happenings import Happening, noticed
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from . import autopilot, data_reports, laptop_protection, laptop_replacement, software_weaknesses
@@ -47,7 +48,7 @@ from .object_page import (
     part,
     sort_attention,
 )
-from .profile.base import HISTORY_LIMIT, Event, Part
+from .profile.base import HISTORY_LIMIT, Part
 
 KIND = "device"
 MANAGED = "Managed devices"
@@ -321,9 +322,9 @@ def _yes(value) -> str:
     return "yes" if value else "no"
 
 
-def _history(s: Device) -> tuple[list[Event], str | None]:
+def _history(s: Device) -> tuple[list[Happening], str | None]:
     """What changed about it between collections, from both services' records."""
-    events: list[Event] = []
+    events: list[Happening] = []
     since = None
     watched = {
         "managed_device": (
@@ -355,12 +356,12 @@ def _history(s: Device) -> tuple[list[Event], str | None]:
                     continue
                 said = words or str
                 tone = "warn" if (name, b) in bad else None
-                events.append(Event(when[:10], label, f"Changed from {said(a)} to {said(b)}", tone))
+                events.append(noticed("devices", when, label, f"Changed from {said(a)} to {said(b)}", tone))
             if kind == "managed_device" or s.managed is None:
                 a, b = (devices.windows_support(devices.version(d), s.now.date()).release for d in (old, new))
                 if devices.is_windows(new) and a != b:
-                    events.append(Event(when[:10], "Windows", f"Changed from {a} to {b}"))
-    events.sort(key=lambda e: e.day, reverse=True)
+                    events.append(noticed("devices", when, "Windows", f"Changed from {a} to {b}"))
+    events.sort(key=lambda e: e.at, reverse=True)
     return events[:HISTORY_LIMIT], since
 
 

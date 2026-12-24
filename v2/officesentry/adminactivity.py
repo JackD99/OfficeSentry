@@ -172,6 +172,21 @@ def _actor(event: dict) -> tuple[str, str, str]:
     return "Unknown", "", user.get("ipAddress") or ""
 
 
+def _text(value) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def _actor_id(event: dict, actor_type: str) -> str | None:
+    """Microsoft's id for whoever ``_actor`` names: a name can change or be given to somebody else, an id can't."""
+    by = event.get("initiatedBy") or {}
+    user, app = by.get("user") or {}, by.get("app") or {}
+    return (
+        _text(app.get("servicePrincipalId")) or _text(app.get("appId"))
+        if actor_type == "app"
+        else _text(user.get("id"))
+    )
+
+
 def _keys(value) -> dict[str, str]:
     """KeyIdentifier -> KeyType from an app's KeyDescription property."""
     text = json.dumps(value) if not isinstance(value, str) else value
@@ -190,7 +205,9 @@ def normalise(event: dict) -> dict:
         or old_role
         or next((t.get("displayName") for t in targets if t.get("type") == "Role" and t.get("displayName")), None)
     )
-    labels = [t.get("userPrincipalName") or t.get("displayName") for t in targets if t.get("type") != "Role"]
+    changed = [t for t in targets if t.get("type") != "Role"]
+    labels = [t.get("userPrincipalName") or t.get("displayName") for t in changed]
+    ids = [_text(t.get("id")) for t in changed]  # for each of the labels
     detail, credential_added, ca_disabled, defaults_off = "", False, False, None
     broad, app_ids = [], []  # powerful permissions given for the whole tenant, and to which app
 
@@ -200,7 +217,10 @@ def normalise(event: dict) -> dict:
         grantee = (props.get("ServicePrincipal.DisplayName") or (None, None))[1]
         permission = (props.get("AppRole.Value") or (None, None))[1]
         resource = targets[0].get("displayName") if targets else None
-        labels = [grantee] if grantee else labels[:1]
+        if grantee:
+            labels, ids = [grantee], [_text((props.get("ServicePrincipal.ObjectID") or (None, None))[1])]
+        else:
+            labels, ids = labels[:1], ids[:1]
         detail = " on ".join(p for p in (permission, resource) if p)
         broad = [permission] if isinstance(permission, str) and permission in BROAD else []
         app_ids = _guids(props.get("ServicePrincipal.AppId"))
@@ -218,10 +238,11 @@ def normalise(event: dict) -> dict:
         elif after or before:
             detail = CA_STATES.get(after or before, after or before)
         if not any(labels):
-            labels = [new.get("displayName") or old.get("displayName")]
+            labels, ids = [new.get("displayName") or old.get("displayName")], ids[:1] or [None]
     elif kind == "auth_policy" and _norm(event.get("activityDisplayName")) == SECURITY_DEFAULTS:
         detail, defaults_off = _defaults_detail(props)
 
+    ids = [i for t, i in zip(labels, ids, strict=True) if t]
     labels = [str(t) for t in labels if t]
     return {
         "time": event.get("activityDateTime"),
@@ -233,8 +254,10 @@ def normalise(event: dict) -> dict:
         "reason": (event.get("resultReason") or "")[:200],
         "actor": actor,
         "actor_type": actor_type,
+        "actor_id": _actor_id(event, actor_type),
         "ip": ip,
         "targets": labels[:MAX_TARGETS],
+        "target_ids": ids[:MAX_TARGETS],  # Microsoft's id for each of ``targets``, None where it gave none
         "more_targets": max(len(labels) - MAX_TARGETS, 0),
         "detail": str(detail)[:300],
         "credential_added": credential_added,
@@ -243,6 +266,32 @@ def normalise(event: dict) -> dict:
         "broad": broad,
         "app_ids": app_ids,
     }
+
+
+def switched(event: dict) -> tuple[str | None, str, str | None, bool, bool] | None:
+    """For an audit event that turned a Conditional Access policy or security defaults on or off: (the policy's ID, or
+    None for security defaults; its name; its new state, None when it was deleted; whether it's on now; whether the
+    event says it was the other way before, which a deleted policy's may not). None for any other event, and for a
+    change that left it as it was."""
+    props, name = _props(event), _norm(event.get("activityDisplayName"))
+    if name == SECURITY_DEFAULTS:
+        before, after = next(
+            ((_flag(o), _flag(n)) for p, (o, n) in props.items() if "enabled" in p.lower()), (None, None)
+        )
+        if after is None or before == after:
+            return None
+        return None, "", "enabled" if after else "disabled", after, before is not None
+    if not name.endswith("conditional access policy"):
+        return None
+    target = next((t for t in event.get("targetResources") or [] if isinstance(t, dict)), {})
+    old, new = (v if isinstance(v, dict) else {} for v in props.get("ConditionalAccessPolicy") or (None, None))
+    label = target.get("displayName") or new.get("displayName") or old.get("displayName") or ""
+    was, now = old.get("state"), new.get("state")
+    if name.startswith("delete"):
+        return (target.get("id") or label, label, None, False, was == "enabled") if was in ("enabled", None) else None
+    if not was or not now or (was == "enabled") == (now == "enabled"):
+        return None
+    return target.get("id") or label, label, now, now == "enabled", True
 
 
 def _guids(prop: tuple | None) -> list[str]:
@@ -378,10 +427,11 @@ def window_text(window: dict | None) -> str:
 HISTORY_DAYS = 365  # how far back the Admin activity report and account pages read the activity history
 
 
-def from_history(conn, tenant_id: int, start, end, kinds=None) -> tuple[list[dict], object] | None:
+def from_history(conn, tenant_id: int, start, end, kinds=None, people=None) -> tuple[list[dict], object] | None:
     """The changes worth knowing about between ``start`` and ``end`` from the activity history, newest first,
     and the history's coverage; None when the tenant's audit log has never been read into it. With ``kinds``, only
-    those: a large client has tens of thousands of changes a year, and only the ones asked for are unpacked."""
+    those: a large client has tens of thousands of changes a year, and only the ones asked for are unpacked. With
+    ``people`` (sign-in names or addresses), only changes that name one of them (``events.audits_between``)."""
     from . import events
     from .snapshot import own_app_ids
 
@@ -393,7 +443,7 @@ def from_history(conn, tenant_id: int, start, end, kinds=None) -> tuple[list[dic
         kind = kind_of({"category": category, "activityDisplayName": activity})
         return kind is not None and (kinds is None or kind in kinds)
 
-    found = [normalise(e) for e in events.audits_between(conn, tenant_id, start, end, keep=keep)]
+    found = [normalise(e) for e in events.audits_between(conn, tenant_id, start, end, keep=keep, people=people)]
     mark_own(found, own_app_ids(conn))
     return found, cov
 

@@ -332,6 +332,15 @@ def log_event(conn, run_id: int, level: str, message: str) -> None:
     )
 
 
+def says(conn, run_id: int, start: str) -> bool:
+    """Whether a run has a warning that starts like this."""
+    row = conn.execute(
+        "SELECT 1 FROM run_events WHERE run_id = ? AND level = 'warning' AND substr(message, 1, ?) = ? LIMIT 1",
+        (run_id, len(start), start),
+    ).fetchone()
+    return row is not None
+
+
 def latest_run(conn, tenant_id: int, collector: str, successful: bool = True):
     statuses = ("succeeded", "partial") if successful else ("succeeded", "partial", "failed")
     return conn.execute(

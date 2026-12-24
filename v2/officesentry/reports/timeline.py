@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 
 from .. import adminactivity, issued, store
@@ -27,6 +27,7 @@ from ..checks import RULES
 from ..collectors import REGISTRY
 from ..findings import CLOSED, OPENED, acceptances, past_acceptances
 from ..formatting import parse
+from ..happenings import Happening, admin_change
 from ..permission_batch import BATCHES
 from ..text import plural, subject_label
 from . import charts, data_reports, designs, findings_report
@@ -52,22 +53,6 @@ GROUPS = (
     ("collection", "Collection"),
 )
 GROUP_TITLES = dict(GROUPS)
-
-# What each kind of entry is called on the page, before its title.
-KIND_LABELS = {
-    "first": "Findings",
-    "finding": "Finding",
-    "fixed": "Finding",
-    "reopened": "Came back",
-    "accepted": "Accepted risk",
-    "admin": "Admin change",
-    "report": "Report",
-    "approved": "Report",
-    "note": "Note",
-    "action": "Next step",
-    "collection": "Collection",
-    "client": "Client",
-}
 
 # Admin changes worth telling a client about over a year (``adminactivity.AREAS`` kinds): admin roles,
 # Conditional Access and authentication policies, app consent and credentials, domains and federation,
@@ -96,50 +81,9 @@ SOURCES = (
 
 
 @dataclass
-class Entry:
-    """One dated line: a finding found or fixed, an admin change, a report sent, a note, a failed night."""
-
-    at: datetime
-    group: str  # a GROUPS key
-    kind: str  # a KIND_LABELS key
-    title: str
-    detail: str = ""
-    level: str = ""  # a severity (critical, high, medium, low) or a tone (ok, warn, bad); "" for none
-    word: str = ""  # the word beside the level's square ("high", "fixed", "worth a look", "failed")
-    target: str = ""  # where the title opens, for the web layer to turn into a link (``href``)
-    href: str = ""
-    until: datetime | None = None  # the last day of a run of days (collection failed three nights running)
-    count: int = 1  # things this line stands for (findings in a group), for the month's summary
-
-    @property
-    def day(self) -> date:
-        return self.at.date()
-
-    @property
-    def label(self) -> str:
-        return KIND_LABELS.get(self.kind, self.kind.capitalize())
-
-    @property
-    def when(self) -> str:
-        """The day as the page shows it beside the line, inside its month: "3 Oct", or "3 to 5 Oct" for a run."""
-        if self.until is None or self.until.date() == self.day:
-            return f"{self.at.day} {self.at:%b}"
-        if self.until.month == self.at.month:
-            return f"{self.at.day} to {self.until.day} {self.at:%b}"
-        return f"{self.at.day} {self.at:%b} to {self.until.day} {self.until:%b}"
-
-    @property
-    def dates(self) -> str:
-        """The day in full for downloads: "2026-10-03", or "2026-10-03 to 2026-10-05"."""
-        if self.until is None or self.until.date() == self.day:
-            return self.day.isoformat()
-        return f"{self.day.isoformat()} to {self.until.date().isoformat()}"
-
-
-@dataclass
 class Month:
     start: date
-    entries: list[Entry] = field(default_factory=list)
+    entries: list[Happening] = field(default_factory=list)
     summary: list[str] = field(default_factory=list)  # "7 new findings", "Secure Score 38% → 47.5%"
     current: bool = False  # the month in progress
 
@@ -264,6 +208,13 @@ def _at(value) -> datetime | None:
     return parse(value)
 
 
+def _line(
+    at: datetime, group: str, kind: str, title: str, detail: str = "", level: str = "", word: str = "", **more
+) -> Happening:
+    """A line from what Office Sentry keeps itself. What it needs open is what its group does (``build``)."""
+    return Happening(at, group, title, detail, level=level, group=group, kind=kind, word=word, **more)
+
+
 def _short(text: str | None, limit: int = 160) -> str:
     text = " ".join((text or "").split())
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
@@ -280,9 +231,9 @@ def _names(items: list[str], keep: int = 2) -> str:
 # -- Sources ---------------------------------------------------------------------------------------
 
 
-def _finding_entries(rows: list, past: list) -> list[Entry]:
+def _finding_entries(rows: list, past: list) -> list[Happening]:
     """Found (grouped per day and check, the first collection's as one line), fixed, came back and accepted."""
-    out: list[Entry] = []
+    out: list[Happening] = []
     if not rows:
         return out
     first_day = min(r["first_seen"][:10] for r in rows)
@@ -291,7 +242,7 @@ def _finding_entries(rows: list, past: list) -> list[Entry]:
         by_sev = Counter(r["severity"] for r in first_look)
         checks = len({r["rule_key"] for r in first_look})
         out.append(
-            Entry(
+            _line(
                 _at(min(r["first_seen"] for r in first_look)),
                 "findings",
                 "first",
@@ -323,7 +274,7 @@ def _finding_entries(rows: list, past: list) -> list[Entry]:
         else:
             level, word = worst, worst
         out.append(
-            Entry(
+            _line(
                 at,
                 "findings",
                 kind,
@@ -347,7 +298,7 @@ def _finding_entries(rows: list, past: list) -> list[Entry]:
         if a["accepted_note"]:
             parts.append(_short(a["accepted_note"], 120))
         out.append(
-            Entry(
+            _line(
                 _at(a["accepted_at"]),
                 "findings",
                 "accepted",
@@ -364,7 +315,7 @@ def _day_text(iso: str) -> str:
     return f"{at.day} {at:%b %Y}" if at else iso
 
 
-def _admin_entries(conn, tenant_id: int, since: datetime, now: datetime) -> list[Entry]:
+def _admin_entries(conn, tenant_id: int, since: datetime, now: datetime) -> list[Happening]:
     found = adminactivity.from_history(conn, tenant_id, since, now, TOLD_KINDS)
     if found is None:
         return []
@@ -372,28 +323,10 @@ def _admin_entries(conn, tenant_id: int, since: datetime, now: datetime) -> list
     for e in found[0]:
         if e.get("kind") not in TOLD_KINDS or e.get("result") != "success":
             continue
-        at = _at(e.get("time"))
-        if not at:
+        h = admin_change(e)
+        if h is None:
             continue
-        targets = ", ".join(e.get("targets") or [])
-        if e.get("more_targets"):
-            targets += f" and {e['more_targets']} more"
-        review = adminactivity.review(e)
-        parts = [e.get("detail") or "", f"by {e['actor']}" if e.get("actor") else ""]
-        if review:
-            parts.append(review[1])
-        out.append(
-            Entry(
-                at,
-                "admin",
-                "admin",
-                e["activity"] + (f": {targets}" if targets else ""),
-                " · ".join(p for p in parts if p),
-                review[0] if review else "",
-                "worth a look" if review else "",
-                target=ADMIN_REPORT,
-            )
-        )
+        out.append(replace(h, group="admin", kind="admin", word="worth a look" if h.level else "", target=ADMIN_REPORT))
     return out
 
 
@@ -416,7 +349,7 @@ def _file_opens(conn, kind: str, opens: Callable[[str], bool]) -> bool:
     return True
 
 
-def _report_entries(conn, tenant_id: int, opens: Callable[[str], bool]) -> list[Entry]:
+def _report_entries(conn, tenant_id: int, opens: Callable[[str], bool]) -> list[Happening]:
     out = []
     for send in issued.history(conn, tenant_id):
         at = _at(send["issued_at"])
@@ -434,7 +367,7 @@ def _report_entries(conn, tenant_id: int, opens: Callable[[str], bool]) -> list[
         if send["reason"]:
             parts.append(_short(send["reason"], 120))
         out.append(
-            Entry(
+            _line(
                 at,
                 "reports",
                 "report",
@@ -455,7 +388,7 @@ def _report_entries(conn, tenant_id: int, opens: Callable[[str], bool]) -> list[
                 continue
             parts = [f"by {r['approved_by']}" if r["approved_by"] else "", _short(r["commentary"], 140)]
             out.append(
-                Entry(
+                _line(
                     at,
                     "reports",
                     "approved",
@@ -467,7 +400,7 @@ def _report_entries(conn, tenant_id: int, opens: Callable[[str], bool]) -> list[
     return out
 
 
-def _note_entries(conn, tenant_id: int, findings: bool, reviews: bool) -> list[Entry]:
+def _note_entries(conn, tenant_id: int, findings: bool, reviews: bool) -> list[Happening]:
     out = []
     if findings or reviews:
         for n in conn.execute("SELECT * FROM finding_notes WHERE tenant_id = ?", (tenant_id,)):
@@ -485,7 +418,7 @@ def _note_entries(conn, tenant_id: int, findings: bool, reviews: bool) -> list[E
                 f"by {n['created_by']}" if n["created_by"] else "",
                 "staff only" if staff else "",
             ]
-            out.append(Entry(at, "notes", "note", title, " · ".join(p for p in parts if p), target="findings"))
+            out.append(_line(at, "notes", "note", title, " · ".join(p for p in parts if p), target="findings"))
     if findings:
         for a in conn.execute("SELECT * FROM report_actions WHERE tenant_id = ?", (tenant_id,)):
             at = _at(a["created_at"])
@@ -494,7 +427,7 @@ def _note_entries(conn, tenant_id: int, findings: bool, reviews: bool) -> list[E
             parts = [_short(a["detail"]), f"by {a['created_by']}" if a["created_by"] else ""]
             period = (a["target_month"] or a["created_at"])[:7]
             out.append(
-                Entry(
+                _line(
                     at,
                     "notes",
                     "action",
@@ -506,7 +439,7 @@ def _note_entries(conn, tenant_id: int, findings: bool, reviews: bool) -> list[E
             done = _at(a["done_at"]) if a["status"] == "done" else None
             if done:
                 out.append(
-                    Entry(
+                    _line(
                         done,
                         "notes",
                         "action",
@@ -519,7 +452,7 @@ def _note_entries(conn, tenant_id: int, findings: bool, reviews: bool) -> list[E
     return out
 
 
-def _collection_entries(conn, tenant_id: int, since_iso: str) -> list[Entry]:
+def _collection_entries(conn, tenant_id: int, since_iso: str) -> list[Happening]:
     """Failed collections, one line per run of nights with the same data sources failing."""
     days: dict[str, dict] = {}
     for r in conn.execute(
@@ -551,7 +484,7 @@ def _collection_entries(conn, tenant_id: int, since_iso: str) -> list[Entry]:
         names = _names(sorted(REGISTRY[k].title if k in REGISTRY else k for k in run["collectors"]), 3)
         parts = [f"{run['nights']} nights running" if run["nights"] > 1 else "", _short(run["error"], 140)]
         out.append(
-            Entry(
+            _line(
                 at,
                 "collection",
                 "collection",
@@ -567,14 +500,14 @@ def _collection_entries(conn, tenant_id: int, since_iso: str) -> list[Entry]:
     return out
 
 
-def _client_entries(conn, tenant: dict) -> list[Entry]:
+def _client_entries(conn, tenant: dict) -> list[Happening]:
     """The client's milestones in Office Sentry: added, access granted, paused, archived, new permissions."""
     out = []
 
     def add(when, title, detail="", level="", word="", target="manage"):
         at = _at(when)
         if at:
-            out.append(Entry(at, "collection", "client", title, detail, level, word, target))
+            out.append(_line(at, "collection", "client", title, detail, level, word, target=target))
 
     add(tenant.get("created_at"), "Added to Office Sentry")
     add(
@@ -653,7 +586,7 @@ def _measures(conn, tenant_id: int, months: list[date], now: datetime, opens, fi
 # -- Months and summaries --------------------------------------------------------------------------
 
 
-def _summary(entries: list[Entry], metrics: dict[str, list[float]], opens) -> list[str]:
+def _summary(entries: list[Happening], metrics: dict[str, list[float]], opens) -> list[str]:
     """The month in one line of parts: findings found and fixed, Secure Score then and now, admin changes,
     reports sent, failed nights. From every entry of the month, whatever the page is filtered to."""
     parts = []
@@ -741,8 +674,8 @@ def build(
     since_iso = since_dt.strftime(ISO)
     findings = conn.execute("SELECT * FROM findings WHERE tenant_id = ?", (tid,)).fetchall() if opens(FINDINGS) else []
 
-    entries: list[Entry] = []
-    sources: list[tuple[str, Callable[[], list[Entry]]]] = [
+    entries: list[Happening] = []
+    sources: list[tuple[str, Callable[[], list[Happening]]]] = [
         ("findings", lambda: _finding_entries(findings, past_acceptances(conn, [tid]))),
         ("reports", lambda: _report_entries(conn, tid, opens)),
         ("notes", lambda: _note_entries(conn, tid, opens(FINDINGS), reviews)),
@@ -770,7 +703,7 @@ def build(
         m = _add_months(m, 1)
     listed = [m for m in month_starts if m >= kept]  # the months the story lists: nothing before the client
     metrics = _month_metrics(conn, tid, since_iso)
-    by_month: dict[str, list[Entry]] = {}
+    by_month: dict[str, list[Happening]] = {}
     for e in entries:
         by_month.setdefault(e.at.strftime("%Y-%m"), []).append(e)
 
@@ -778,7 +711,7 @@ def build(
     shown.sort(key=lambda e: e.at, reverse=True)
     truncated = max(len(shown) - MAX_ENTRIES, 0)
     shown = shown[:MAX_ENTRIES]
-    shown_by_month: dict[str, list[Entry]] = {}
+    shown_by_month: dict[str, list[Happening]] = {}
     for e in shown:
         shown_by_month.setdefault(e.at.strftime("%Y-%m"), []).append(e)
 

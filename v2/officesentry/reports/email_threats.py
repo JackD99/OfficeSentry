@@ -14,13 +14,16 @@ from datetime import date, datetime, timedelta
 
 from .. import mailprotection as mp
 from ..collectors.email_threats import (
+    APPS,
     BLOCKED,
+    CLICK_FLAGS,
     DKIM,
     DURING_SCAN,
     FAILED,
     KEEP_DAYS,
     MALWARE,
     OTHER,
+    OUTCOMES,
     PASSED,
     PHISH,
     READ,
@@ -90,11 +93,6 @@ DIRECTIONS = {
     "out": "Going out",
     "unknown": "Not given",
 }
-OUTCOMES = {
-    WENT_PAST: "Blocked, but may have gone on",
-    DURING_SCAN: "Went on before the check finished",
-    BLOCKED: "Blocked",
-}
 CLICK_MEANS = {  # said in a click's details (rows.py)
     OUTCOMES[WENT_PAST]: "Safe Links showed its warning page, and the person may have chosen to go on to the site. Ask "
     "them whether they did and what they typed. If they gave a password, reset it, sign them out everywhere and check "
@@ -104,8 +102,6 @@ CLICK_MEANS = {  # said in a click's details (rows.py)
     OUTCOMES[BLOCKED]: "Safe Links stopped them before the site opened, so there's nothing to put right. Someone who "
     "clicks several of these may be glad of a reminder of what to look for.",
 }
-CLICK_FLAGS = {WENT_PAST: "high", DURING_SCAN: "low"}
-APPS = {"email client": "Email", "officedocs": "Office document", "teams": "Teams"}
 LINK_ACTIONS = {
     "Allowed": "Opened, judged safe",
     "TenantAllowed": "Opened, because an admin allowed the link",

@@ -69,6 +69,11 @@ it repeats from a log or from the files people share is there only with the repo
 sign-ins*, *Risky users*, *Admin activity*, *Files and mailbox access* or *Shared files*. On a person's Timeline, that goes for
 every event. The page says when it left something out.
 
+<!-- since 2.15.0 -->
+The Timeline also has events from *Risk detections*, *What email protection stopped* (dangerous
+links clicked), *Quarantine and threats*, *Security alerts* and *Phishing simulations and training*, each only with that report.
+<!-- /since -->
+
 An install that already had client accounts when it was upgraded keeps every page those accounts could open.
 
 **How they compare** puts a client's grade and key figures beside the usual range of your other clients, on their home

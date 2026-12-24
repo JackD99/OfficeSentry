@@ -20,13 +20,13 @@ raises into the worker.
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from . import adminactivity, alerts, store
 from .collectors.identity import PRIVILEGED_ROLE_NAMES
 from .devices import parse_ts
 from .formatting import when
+from .happenings import Happening
 from .state_history import READABLE, objects_of
 from .text import plural
 from .times import ISO
@@ -47,19 +47,18 @@ LABELS = {
 _METHOD_REMOVED = ("admin deleted security info", "user deleted security info")
 
 
-@dataclass
-class Change:
-    kind: str  # a key of alerts.ACTIVITY_ALERTS
-    severity: str
-    text: str  # "bob@contoso.com made Global Administrator"
-    event: dict  # the change as adminactivity.normalise stored it
+def _alert(kind: str, severity: str, text: str, event: dict) -> Happening:
+    """One change to alert on: ``kind`` is a key of ``alerts.ACTIVITY_ALERTS``, ``text`` says it in a line ("bob@x.com
+    made Global Administrator"), and ``event`` is the change as ``adminactivity.normalise`` stored it."""
+    at = parse_ts(event.get("time")) or datetime.now(UTC)
+    return Happening(at, "admin-activity", text, level=severity, kind=kind, ip=event.get("ip") or "", record=event)
 
 
 def _who(event: dict) -> str:
     return ", ".join(str(t) for t in event.get("targets") or [] if t) or "Someone"
 
 
-def match(event: dict, admins: dict[str, list[str]]) -> Change | None:
+def match(event: dict, admins: dict[str, list[str]]) -> Happening | None:
     """The alert one stored change calls for, or None. ``admins`` is each admin's sign-in name (lower case) and
     the admin roles they hold, for a sign-in method removed."""
     if not isinstance(event, dict) or event.get("result") != "success":
@@ -68,7 +67,7 @@ def match(event: dict, admins: dict[str, list[str]]) -> Change | None:
     detail = str(event.get("detail") or "")
     if kind == "role_grant" and detail in PRIVILEGED_ROLE_NAMES:
         made = f"made eligible for {detail}" if "eligible" in activity else f"made {detail}"
-        return Change("admin_role", "high" if detail == GLOBAL_ADMIN else "medium", f"{_who(event)} {made}", event)
+        return _alert("admin_role", "high" if detail == GLOBAL_ADMIN else "medium", f"{_who(event)} {made}", event)
     if kind == "ca" and (activity.startswith("delete conditional access policy") or event.get("ca_disabled")):
         if activity.startswith("delete"):
             what = "deleted"
@@ -77,16 +76,16 @@ def match(event: dict, admins: dict[str, list[str]]) -> Change | None:
         else:
             what = "turned off"
         name = _who(event) if event.get("targets") else "an unnamed policy"
-        return Change("ca_off", "high", f"Conditional Access policy {what}: {name}", event)
+        return _alert("ca_off", "high", f"Conditional Access policy {what}: {name}", event)
     if kind == "auth_policy" and activity == adminactivity.SECURITY_DEFAULTS and event.get("defaults_off") is not False:
         text = "Security defaults turned off" if event.get("defaults_off") else "Security defaults changed"
-        return Change("security_defaults_off", "high", text, event)
+        return _alert("security_defaults_off", "high", text, event)
     if kind == "security_info" and activity in _METHOD_REMOVED:
         roles = {role for t in event.get("targets") or [] for role in admins.get(str(t).lower(), [])}
         held = sorted(roles, key=lambda r: (r != GLOBAL_ADMIN, r))
         if held:
             what = held[0] if len(held) == 1 else f"{held[0]} and {plural(len(held) - 1, 'other role')}"
-            return Change("admin_mfa_removed", "medium", f"Sign-in method removed from {_who(event)} ({what})", event)
+            return _alert("admin_mfa_removed", "medium", f"Sign-in method removed from {_who(event)} ({what})", event)
     return None
 
 
@@ -128,21 +127,21 @@ def admins(conn, tenant_id: int) -> dict[str, list[str]]:
     return {upn: sorted(r for r in roles if r) for upn, roles in out.items()}
 
 
-def changes(conn, run, kinds, now: datetime | None = None) -> list[Change]:
+def changes(conn, run, kinds, now: datetime | None = None) -> list[Happening]:
     """The new changes in ``run`` of the alert ``kinds`` chosen, oldest first."""
     found = new_events(conn, run, now)
     if not found:
         return []
     held = admins(conn, run["tenant_id"]) if "admin_mfa_removed" in kinds else {}
     picked = [c for e in found if (c := match(e, held)) is not None and c.kind in kinds]
-    return sorted(picked, key=lambda c: str(c.event.get("time") or ""))
+    return sorted(picked, key=lambda c: str(c.record.get("time") or ""))
 
 
-def item(change: Change) -> alerts.Item:
-    e = change.event
+def item(change: Happening) -> alerts.Item:
+    e = change.record
     by = f"by {e.get('actor') or 'someone'}, {when(e.get('time'))}"
     return alerts.Item(
-        change.severity,
+        change.level,
         LABELS[change.kind],
         change.text,
         by,
@@ -160,7 +159,7 @@ def item(change: Change) -> alerts.Item:
     )
 
 
-def message(base_url: str, tenant, found: list[Change]) -> alerts.Message:
+def message(base_url: str, tenant, found: list[Happening]) -> alerts.Message:
     n = len(found)
     title = f"{tenant['name']}: " + (found[0].text if n == 1 else f"{n} changes to check")
     return alerts.Message(
@@ -214,7 +213,7 @@ def sample_message(base_url: str) -> alerts.Message:
         "targets": ["new.starter@contoso.example"],
         "detail": GLOBAL_ADMIN,
     }
-    found = [Change("admin_role", "high", f"new.starter@contoso.example made {GLOBAL_ADMIN}", event)]
+    found = [_alert("admin_role", "high", f"new.starter@contoso.example made {GLOBAL_ADMIN}", event)]
     sample = message(base_url, {"id": 0, "name": "Contoso (example)", "tenant_ref": None}, found)
     sample.event, sample.link = "test", base_url.rstrip("/")
     return sample

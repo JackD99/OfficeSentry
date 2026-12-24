@@ -22,11 +22,13 @@ import hashlib
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from functools import partial
 
 from .. import store
 from ..collectors.sharepoint import anyone_can_edit, org_can_edit, outside_can_edit
 from ..devices import parse_day, parse_ts
 from ..findings import open_findings
+from ..happenings import Happening, noticed
 from ..outsiders import marked_guests
 from ..snapshot import TenantSnapshot
 from ..text import fold, plural
@@ -46,7 +48,7 @@ from .object_page import (
     sort_attention,
     sources_for,
 )
-from .profile.base import HISTORY_LIMIT, Event, Part
+from .profile.base import HISTORY_LIMIT, Part
 from .sharepoint import (
     CONCEALED_NOTICE,
     INACTIVE_DAYS,
@@ -504,9 +506,10 @@ def activity_part(s: Site) -> Part:
 # -- History, about, reports --------------------------------------------------------------
 
 
-def _history(s: Site) -> tuple[list[Event], str | None]:
+def _history(s: Site) -> tuple[list[Happening], str | None]:
     conn, tid = s.snap.conn, s.tenant_id
-    events: list[Event] = []
+    events: list[Happening] = []
+    seen = partial(noticed, "sharepoint")
     copies = store.object_copies(conn, tid, "sharepoint_usage", "site", s.id)
     since = copies[0][0] if copies else None
     for (_, old), (when, new) in zip(copies, copies[1:], strict=False):
@@ -514,23 +517,23 @@ def _history(s: Site) -> tuple[list[Event], str | None]:
         if {old.get("externalSharing"), new.get("externalSharing")} == {True, False}:
             on = bool(new.get("externalSharing"))
             events.append(
-                Event(day, "Sharing", f"External sharing turned {'on' if on else 'off'}", "warn" if on else None)
+                seen(day, "Sharing", f"External sharing turned {'on' if on else 'off'}", "warn" if on else None)
             )
         for key, label in (("anyoneLinks", "Anyone links"), ("guestLinks", "Links for people outside")):
             a, b = as_count(old.get(key)), as_count(new.get(key))
             if a != b:
-                events.append(Event(day, "Sharing", f"{label} went from {a:,} to {b:,}", "warn" if b > a else None))
+                events.append(seen(day, "Sharing", f"{label} went from {a:,} to {b:,}", "warn" if b > a else None))
         a, b = as_text(old.get("ownerPrincipalName")), as_text(new.get("ownerPrincipalName"))
         if a and b and a.lower() != b.lower():
-            events.append(Event(day, "Owner", f"Primary owner changed from {a} to {b}"))
+            events.append(seen(day, "Owner", f"Primary owner changed from {a} to {b}"))
         a, b = as_text(old.get("sensitivityLabel")), as_text(new.get("sensitivityLabel"))
         if a != b:
             events.append(
-                Event(day, "Settings", "Sensitivity label " + ("removed" if not b else "set" if not a else "changed"))
+                seen(day, "Settings", "Sensitivity label " + ("removed" if not b else "set" if not a else "changed"))
             )
         a, b = as_count(old.get("storageUsed")), as_count(new.get("storageUsed"))
         if a and b and abs(b - a) >= max(a // 4, 1024**3):  # big jumps only; the chart has the rest
-            events.append(Event(day, "Storage", f"{_signed(b - a)} to {size(b)}", "warn" if b > a else None))
+            events.append(seen(day, "Storage", f"{_signed(b - a)} to {size(b)}", "warn" if b > a else None))
 
     runs = conn.execute(
         "SELECT id, finished_at FROM runs WHERE tenant_id = ? AND collector = 'shared_files' AND status IN"
@@ -548,8 +551,8 @@ def _history(s: Site) -> tuple[list[Event], str | None]:
                 )
         pairs = [(r["finished_at"], held[r["id"]]) for r in runs]
         for (_, old), (when, new) in zip(pairs, pairs[1:], strict=False):
-            events.extend(Event(when[:10], "Shared files", x, "warn") for x in sorted(new - old))
-            events.extend(Event(when[:10], "Shared files", f"{x}: no longer") for x in sorted(old - new))
+            events.extend(noticed("shared-files", when, "Shared files", x, "warn") for x in sorted(new - old))
+            events.extend(noticed("shared-files", when, "Shared files", f"{x}: no longer") for x in sorted(old - new))
     events.sort(key=lambda e: e.day, reverse=True)
     return events[:HISTORY_LIMIT], since
 

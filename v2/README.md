@@ -489,6 +489,15 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   told which reports are left out. Data that's missing or more than a week old
   reads *Not known*.
   <!-- /since -->
+  <!-- since 2.15.0 -->
+  An account's *Timeline* is what happened to it in the last 90 days, oldest
+  first: admin changes, failed, risky and unusual sign-ins, risk detections,
+  dangerous links clicked, quarantined phishing, security alerts, phishing
+  tests, and new inbox rules, forwarding, app consents, MFA methods and admin
+  roles. A change that only a nightly read noticed is dated "Between 22 and
+  23 Dec 2026". It says what it looked at and what hasn't been read, and
+  leaves out what comes from a report you can't open.
+  <!-- /since -->
   <!-- since 2.14.0 -->
 - **A page for each device** (`/tenants/<id>/devices/<id>`, by its Intune or Entra
   ID; also as PDF and XLSX): who uses it, whether it's compliant and encrypted,
@@ -952,6 +961,12 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   Entra ID P2, risky sign-ins too. Each run reads on from where the last
   one stopped, into the activity history, and says which part is still to
   read if it stops. Each account's page shows its own summary.
+<!-- since 2.15.0 -->
+  Beside each unusual country, *Seen before* says whether it's the first time
+  for anyone at the client, the first time for that person, or when they were
+  last there. It looks back as far as the daily summaries go, says how far that
+  is, and stays blank in a client's first month.
+<!-- /since -->
 - *Admin activity*: security-relevant changes from the Entra ID directory
   audit log over the last 12 months of the activity history (Microsoft keeps
   30 days, or 7 without Entra ID P1, so the history starts when Office Sentry

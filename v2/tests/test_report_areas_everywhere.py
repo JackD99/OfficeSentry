@@ -494,13 +494,19 @@ LOGGED = {
     "shared-files": ("holiday.jpg", "with anyone who has the link"),
     "sign-ins": ("Where this account signed in", "198.51.100.40", "failed sign-in"),
     "legacy-auth": ("Legacy sign-ins in the last 30 days", "with legacy authentication"),
+    "risk-detections": ("Risk detected: Leaked password",),
+    "email-threats": ("Clicked a dangerous link to login.evil.example",),
+    "quarantine": ("quarantined as phishing", "from invoices@supplier.example quarantined"),
+    "security-alerts": ("Alert: Email messages containing malicious URL",),
+    "phishing-training": ("Parcel test",),
 }
 OWN_FACTS = ("Global Administrator", "Copy to home", "Microsoft 365 Business Premium")  # what the account is and has
 
 
 @pytest.fixture
 def joined(db, vault, alpha, monkeypatch):
-    """Alpha with the audit log add-on on, Ann in its records, and PDFs drawn as their HTML."""
+    """Alpha with the audit log add-on on, Ann in its records and in every report about what happened to people, and
+    PDFs drawn as their HTML."""
     from datetime import timedelta
 
     from tests.auditdata import _sp, addon_on, collect, iso
@@ -513,8 +519,29 @@ def joined(db, vault, alpha, monkeypatch):
     records = [_sp(1, at, "FileDeleted", "ann@x.com", **item), _sp(2, at, "SharingSet", "ann@x.com", **item, **guest)]
     batches = {"Audit.SharePoint": [(at + timedelta(minutes=20), records)]}
     assert collect(db, alpha, batches, now)[0] == "succeeded"
+    _happened_to_ann(db, alpha, iso(now - timedelta(days=2)))
     monkeypatch.setattr("officesentry.web.printing.export.to_pdf", lambda html, *a, **kw: html.encode())
     return alpha
+
+
+def _happened_to_ann(db, tenant_id: int, at: str) -> None:
+    """What the seeded client has nothing of: a risk detection, a click on a dangerous link and a phishing test."""
+    from officesentry import store
+
+    ann = {"userId": "u1", "user": "ann@x.com", "email": "ann@x.com"}
+    risk = {**ann, "kind": "leakedCredentials", "level": "high", "state": "atRisk", "happened": at}
+    click = {"person": "ann@x.com", "at": at, "outcome": "went_past", "app": "Teams", "domain": "login.evil.example"}
+    test = {"name": "Parcel test", "status": "succeeded", "launched": at, "completed": None, "people": 1}
+    fell = {**ann, "simulation": "s1", "clicked": True, "compromised": True, "compromisedAt": at, "reported": False}
+    for collector, objects in (
+        ("risk_detections", {"risk_detection": ("r1", risk)}),
+        ("email_threats", {"link_click": ("c1", click)}),
+        ("phishing_training", {"phishing_simulation": ("s1", test), "phishing_result": ("s1:u1", fell)}),
+    ):
+        run = store.latest_run(db, tenant_id, collector)["id"]
+        for kind, item in objects.items():
+            store.add_objects(db, run, kind, [item])
+    db.commit()
 
 
 def _whole(client, url: str) -> str:
@@ -545,7 +572,7 @@ def test_a_persons_page_repeats_only_the_reports_the_reader_opens(client, db, jo
     role_user(db, "fl", "first_line", tenants=[joined])
     _switch(client, "fl")
     closed = {k for k in LOGGED if client.get(f"/tenants/{joined}/data/{k}").status_code == 403}
-    assert closed == {"admin-activity", "files-and-mailboxes", "shared-files"}
+    assert closed == {"admin-activity", "files-and-mailboxes", "shared-files", "security-alerts"}
     text = _whole(client, ann)
     assert _said(text) == set(LOGGED) - closed
     assert all(fact in text for fact in OWN_FACTS)
@@ -554,7 +581,8 @@ def test_a_persons_page_repeats_only_the_reports_the_reader_opens(client, db, jo
     uid = role_user(db, "sl", "second_line", tenants=[joined])
     _deny(db, uid, "reports.identity", joined)
     _switch(client, "sl")
-    assert _said(_whole(client, ann)) == {"admin-activity", "files-and-mailboxes", "shared-files"}
+    identity = {"sign-ins", "legacy-auth", "risk-detections"}
+    assert _said(_whole(client, ann)) == set(LOGGED) - identity
 
 
 @pytest.mark.parametrize("how", HOW)

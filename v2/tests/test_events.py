@@ -331,6 +331,68 @@ def test_tenants_never_see_each_others_events_and_deletion_is_clean(db, two_tena
     assert events.tenant_key(db, gamma, create=True) > max(alpha_key, events.tenant_key(db, bravo))
 
 
+def _put(db, tenant_id, signins=(), audits=()):
+    base, key = events.root(db), events.tenant_key(db, tenant_id, create=True)
+    db.commit()
+    events.rebuild_daily(base, key, events.add_signins(base, key, list(signins)).days)
+    events.add_audits(base, key, list(audits))
+
+
+def test_one_persons_sign_ins_and_audit_events_are_picked_by_the_database(db, two_tenants):
+    alpha, bravo = two_tenants
+    rows = _signins(30)
+    _put(db, alpha, rows, [ad.GLOBAL_ADMIN_GRANT, ad.PASSWORD_RESET])
+    _put(db, bravo, _signins(6, prefix="other"))
+    start = NOW - timedelta(days=30)
+    whole = list(events.signins_between(db, alpha, start, NOW))
+    for people in (["ANN@x.com"], ["u0"], ["ann@x.com", "u0"]):
+        mine = list(events.signins_between(db, alpha, start, NOW, people=people))
+        assert mine == [s for s in whole if s["userPrincipalName"] == "ann@x.com"] and mine
+    assert not list(events.signins_between(db, alpha, start, NOW, people=["nobody@x.com"]))
+    assert not list(events.signins_between(db, alpha, start, NOW, people=[]))
+
+    span = (datetime(2020, 1, 1, tzinfo=UTC), datetime(2100, 1, 1, tzinfo=UTC))
+    every = list(events.audits_between(db, alpha, *span))
+    who = every[0]["initiatedBy"]["user"]["userPrincipalName"]
+    named = list(events.audits_between(db, alpha, *span, people=[who.upper()]))
+    assert named == [e for e in every if who in json.dumps(e)] and named
+    assert not list(events.audits_between(db, alpha, *span, people=["nobody@x.com"]))
+    assert list(events.audits_between(db, alpha, *span, people=["zoë@x.com"])) == every  # stored escaped: all may
+
+
+def test_visits_say_who_was_in_a_country_before_and_since(db, two_tenants):
+    alpha, bravo = two_tenants
+
+    def signin(n, days, upn, country, code=0, **extra):
+        return gd._signin(n, _iso(NOW - timedelta(days=days)), upn, f"id-{upn}", code, country=country) | extra
+
+    _put(
+        db,
+        alpha,
+        [
+            signin(1, 40, "ann@x.com", "FR"),
+            signin(2, 20, "ann@x.com", "FR"),
+            signin(3, 7.1, "bob@x.com", "FR"),  # the day the week starts, before it does
+            signin(4, 6, "bob@x.com", "FR"),
+            signin(5, 2, "bob@x.com", "FR"),
+            signin(6, 9, "cat@x.com", "ES", 50126),  # never got in
+            signin(7, 1, "cat@x.com", "ES"),
+            signin(8, 1, "cat@x.com", "GB"),
+        ],
+    )
+    _put(db, bravo, [signin(9, 30, "eve@y.com", "ES")])
+    since = NOW - timedelta(days=7)
+    found = {(v.user, v.country): (v.before, v.first) for v in events.visits(db, alpha, ["FR", "ES"], since, NOW)}
+    ts = lambda days: int((NOW - timedelta(days=days)).timestamp())  # noqa: E731
+    assert found == {
+        ("ann@x.com", "FR"): ((NOW - timedelta(days=20)).date(), None),
+        ("bob@x.com", "FR"): ((NOW - timedelta(days=7.1)).date(), ts(6)),
+        ("cat@x.com", "ES"): (None, ts(1)),
+    }
+    assert events.daily_from(db, alpha) == (NOW - timedelta(days=40)).date()
+    assert events.visits(db, alpha, [], since, NOW) == [] == events.visits(db, alpha, ["ZZ"], since, NOW)
+
+
 @responses.activate
 def test_the_daily_sweep_removes_rows_a_failed_delete_left_behind(db, two_tenants):
     alpha, bravo = two_tenants

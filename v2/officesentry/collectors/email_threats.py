@@ -58,6 +58,14 @@ CLICKS = {
     "TenantBlockedAndClickedThrough": WENT_PAST,
     "ClickedDuringScan": DURING_SCAN,
 }
+# How the report and people's timelines say it.
+OUTCOMES = {
+    WENT_PAST: "Blocked, but may have gone on",
+    DURING_SCAN: "Went on before the check finished",
+    BLOCKED: "Blocked",
+}
+CLICK_FLAGS = {WENT_PAST: "high", DURING_SCAN: "low"}
+APPS = {"email client": "Email", "officedocs": "Office document", "teams": "Teams"}
 CLICK_RANK = {WENT_PAST: 0, DURING_SCAN: 1, BLOCKED: 2}
 
 LEVELS = ("Standard", "Strict")

@@ -238,7 +238,7 @@ def test_report_leads_with_what_to_act_on(db, two_tenants):
     assert addresses["203.0.113.66"][0][3] == 5 and addresses["203.0.113.66"][1] == "high"
     assert addresses["198.51.100.7"][1] == "medium"
     unusual = s["Successful sign-ins from unusual countries"]
-    assert [(r[0], r[1], r[2]) for r in unusual.rows] == [("ann@x.com", "FR", 1)]
+    assert [(r[0], r[1], r[3]) for r in unusual.rows] == [("ann@x.com", "FR", 1)]
     single = {
         r[0]: f
         for r, f in zip(

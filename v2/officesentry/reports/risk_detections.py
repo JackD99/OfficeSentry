@@ -25,52 +25,7 @@ NO_P2 = (
 BY_KIND = "What was detected"
 EVERY = "Every detection"
 
-# Microsoft's riskEventType: (what it's called, what to do about it).
-RESET = "Reset the password and sign the account out everywhere"
-ASK = "Ask the person whether it was them"
-RULES = "Check the mailbox's inbox rules and forwarding, then reset the password"
-KINDS = {
-    "leakedCredentials": ("Leaked password", RESET),
-    "passwordSpray": ("Password spraying", RESET),
-    "adminConfirmedUserCompromised": ("Confirmed compromised by an admin", RESET),
-    "investigationsThreatIntelligence": ("Matches a known attack", RESET),
-    "anomalousToken": ("Unusual sign-in token", RESET),
-    "tokenIssuerAnomaly": ("Unusual token issuer", RESET),
-    "attackerinTheMiddle": ("Sign-in through an attacker's page", RESET),
-    "attemptedPrtAccess": ("Attempt to steal a device's sign-in token", "Check the device for malware"),
-    "malwareInfectedIPAddress": ("Address linked to malware", "Check the device for malware"),
-    "maliciousIPAddress": ("Malicious address", ASK),
-    "maliciousIPAddressValidCredentialsBlockedIP": ("Right password from a blocked address", RESET),
-    "nationStateIP": ("Address used by a state-backed attacker", RESET),
-    "suspiciousIPAddress": ("Suspicious address", ASK),
-    "riskyIPAddress": ("Risky address", ASK),
-    "anonymizedIPAddress": ("Hidden address (Tor or a VPN)", ASK),
-    "unfamiliarFeatures": ("Unfamiliar place or device", ASK),
-    "unlikelyTravel": ("Sign-ins too far apart to travel between", ASK),
-    "impossibleTravel": ("Sign-ins too far apart to travel between", ASK),
-    "newCountry": ("New country", ASK),
-    "suspiciousBrowser": ("Suspicious browser", ASK),
-    "anomalousUserActivity": ("Unusual activity", ASK),
-    "userReportedSuspiciousActivity": ("The person reported an MFA request", RESET),
-    "suspiciousAPITraffic": ("Unusual reading of the directory", ASK),
-    "suspiciousSendingPatterns": ("Unusual sending of email", RULES),
-    "suspiciousInboxForwarding": ("Suspicious inbox forwarding", RULES),
-    "mcasSuspiciousInboxManipulationRules": ("Suspicious inbox rules", RULES),
-    "mcasFinSuspiciousFileAccess": ("Unusual access to many files", ASK),
-    "generic": ("Not named by Microsoft", ASK),
-}
 TIMING = {"realtime": "During the sign-in", "nearRealtime": "Within minutes", "offline": "Afterwards"}
-
-
-def _spaced(value: str) -> str:
-    """A kind Microsoft added since, in words: "newKindOfRisk" is "New kind of risk"."""
-    out = "".join(f" {c.lower()}" if c.isupper() else c for c in value).strip()
-    return out[:1].upper() + out[1:]
-
-
-def kind(row: dict) -> tuple[str, str]:
-    value = row.get("kind") if isinstance(row.get("kind"), str) else "generic"
-    return KINDS.get(value) or (_spaced(value), ASK)
 
 
 def _utc(value) -> str:
@@ -114,7 +69,7 @@ def risk_detections_report(snap: TenantSnapshot, now: datetime, report: DataRepo
 
     kinds: dict[str, dict] = {}
     for r in rows:
-        name, action = kind(r)
+        name, action = ip.kind(r)
         k = kinds.setdefault(name, {"count": 0, "open": 0, "high": 0, "who": set(), "last": "", "do": action})
         k["count"] += 1
         k["open"] += is_open(r)
@@ -158,7 +113,7 @@ def risk_detections_report(snap: TenantSnapshot, now: datetime, report: DataRepo
             [
                 _utc(r.get("detected")),
                 r.get("user") or "Unknown account",
-                kind(r)[0],
+                ip.kind(r)[0],
                 ip.level(r),
                 ip.state(r),
                 ip.detail(r),

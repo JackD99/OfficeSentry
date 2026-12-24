@@ -27,16 +27,22 @@ as the worker does after the upgrade, and records ``--history-nights`` more nigh
 mailbox sizes, usage) move for ``--active`` of them. The snapshots here are identical copies, so the backfill is
 as small as it can be; the nights after it show what real change costs, per night and over 25 months.
 
+``--sign-ins 2000`` does only this: it stores a month of sign-ins of one client with that many people in the event
+files (``events.py``), with and without what's kept beside each, and prints what one takes.
+
 Development only: it imports the test fixtures, which aren't in the Docker image.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import random
 import sys
 import time
+import uuid
+from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -306,6 +312,88 @@ def measure_history(db, nights: int, churn: float, active: float) -> None:
             print(f"  {table:24} {size / 1e9:6.3f} GB")
 
 
+def _sign_ins(people: int, days: int, a_day: int, rng: random.Random):
+    """A month's sign-ins of one client, in Microsoft's own shape: everyone's own device or two and browser, a session
+    that lasts some days, a request and a token of its own for each."""
+
+    def guid() -> str:
+        return str(uuid.UUID(int=rng.getrandbits(128)))
+
+    start = datetime(2026, 9, 1, tzinfo=UTC)
+    apps = [f"App {n}" for n in range(40)]
+    agents = [
+        f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{n}.0.0.0 "
+        f"Safari/537.36 Edg/{n}.0.{rng.randrange(9999)}.{rng.randrange(99)}"
+        for n in range(90, 150)
+    ]
+    for person in range(people):
+        device = [(guid(), rng.choice(agents)) for _ in range(rng.choice((1, 1, 2)))]
+        home, uid, session = f"203.0.{rng.randrange(256)}.{rng.randrange(256)}", guid(), guid()
+        for day in range(days):
+            if rng.random() < 0.3:
+                session = guid()
+            for _ in range(a_day):
+                (device_id, agent), office = rng.choice(device), rng.random() < 0.6
+                yield {
+                    "id": guid(),
+                    "createdDateTime": _iso(start + timedelta(days=day, seconds=rng.randrange(86400))),
+                    "userId": uid,
+                    "userPrincipalName": f"person{person}@example.com",
+                    "userDisplayName": f"Person {person}",
+                    "appDisplayName": rng.choice(apps),
+                    "clientAppUsed": "Browser",
+                    "ipAddress": "198.51.100.7" if office else home,
+                    "location": {"city": "London", "countryOrRegion": "GB"},
+                    "deviceDetail": {
+                        "operatingSystem": "Windows11",
+                        "browser": "Edge",
+                        "deviceId": device_id,
+                        "isManaged": True,
+                        "isCompliant": True,
+                    },
+                    "status": {"errorCode": 0},
+                    "authenticationRequirement": "multiFactorAuthentication",
+                    "conditionalAccessStatus": "success",
+                    "isInteractive": True,
+                    "sessionId": session,
+                    "correlationId": guid(),
+                    "uniqueTokenIdentifier": base64.urlsafe_b64encode(rng.randbytes(16)).decode().rstrip("="),
+                    "autonomousSystemNumber": 64500 if office else 64501 + person % 20,
+                    "userAgent": agent,
+                    "authenticationProtocol": "oAuth2",
+                    "originalTransferMethod": "none",
+                }
+
+
+def measure_sign_ins(base: Path, people: int, days: int, a_day: int) -> None:
+    """What one client's stored sign-ins take, with what's kept beside each (``events.SIGNIN_DETAILS``) and without."""
+    from officesentry import events
+
+    sizes = {}
+    for name in ("without", "with"):
+        batch: list[dict] = []
+        for s in _sign_ins(people, days, a_day, random.Random(1)):  # noqa: S311 (test data)
+            if name == "without":
+                s = {k: v for k, v in s.items() if k not in events.SIGNIN_DETAILS}
+                s["deviceDetail"] = {k: s["deviceDetail"][k] for k in ("operatingSystem", "browser")}
+            batch.append(s)
+            if len(batch) == 1000:
+                events.add_signins(base / name, 1, batch)
+                batch = []
+        events.add_signins(base / name, 1, batch)
+        size = 0
+        for path in (base / name / "signins").glob("*.db"):
+            with closing(connect(path)) as db:
+                db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            size += path.stat().st_size
+        sizes[name] = size
+    n = people * days * a_day
+    print(f"{n:,} sign-ins: {people:,} people, {a_day} a day each, {days} days")
+    for name, size in sizes.items():
+        print(f"  {name:8} their details: {size / 1e6:7.1f} MB, {size / n:.0f} bytes each")
+    print(f"  At 180 days: {(sizes['with'] - sizes['without']) / n * people * a_day * 180 / 1e6:,.0f} MB more")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--data-dir", required=True, type=Path, help="a new, empty data directory")
@@ -320,6 +408,11 @@ def main() -> None:
     parser.add_argument(
         "--active", type=float, default=0.7, help="with --history: share whose sign-in times and sizes move a night"
     )
+    parser.add_argument(
+        "--sign-ins", type=int, metavar="PEOPLE", help="only measure what a client this size's stored sign-ins take"
+    )
+    parser.add_argument("--sign-in-days", type=int, default=30, help="with --sign-ins: days of them")
+    parser.add_argument("--a-day", type=int, default=5, help="with --sign-ins: how many a person makes a day")
     args = parser.parse_args()
 
     from officesentry.config import load_config
@@ -327,6 +420,9 @@ def main() -> None:
 
     if args.data_dir.exists() and any(args.data_dir.iterdir()):
         sys.exit(f"{args.data_dir} isn't empty; use a new data directory.")
+    if args.sign_ins:
+        measure_sign_ins(args.data_dir, args.sign_ins, args.sign_in_days, args.a_day)
+        return
     cfg = load_config(data_dir=args.data_dir)
     vault = Vault(cfg.encryption_keys)
     started = time.monotonic()

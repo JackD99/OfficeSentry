@@ -10,10 +10,12 @@ isn't set means today's behaviour, so nothing changes on upgrade:
   ``state_months``, 25 by default, the same as daily sign-in summaries below.
   It's backfilled from the snapshots above, so it holds no more than they did
   on the day of the upgrade and reaches 25 months as it grows. Each data
-  source's latest state is always kept;
+  source's latest state is always kept. Which Secure Score controls changed each
+  day (``score_history.py``) goes with it;
 * sign-in detail (accounts, addresses, countries and cities from the sign-in
   logs): as long as the snapshot it's in, unless a shorter period is set;
-* resolved findings: forever;
+* resolved findings: forever. The earlier times a finding was open (``past_findings``)
+  go by the same setting, each from the day it closed;
 * run log info lines: 90 days (warnings and errors always stay);
 * activity log: forever, and never less than ``AUDIT_FLOOR_DAYS``;
 * phone call totals about people (``phone_calls.py``): this month and the two before
@@ -405,11 +407,31 @@ def _findings(conn, days: int | None, now: datetime | None, whose: Whose) -> lis
     return [r["id"] for r in conn.execute(_FINDINGS.format(whose=whose.sql), (_cutoff(days, now), *whose.args))]
 
 
+def _past_findings(conn, days: int | None, now: datetime | None, whose: Whose, going: Iterable[int]) -> list[int]:
+    """Earlier times a finding was open, closed more than ``days`` ago, but for the findings that are ``going`` too."""
+    if days is None:
+        return []
+    going = set(going)
+    rows = conn.execute(
+        f"SELECT id, finding_id FROM past_findings WHERE resolved_at < ? AND {whose.sql} ORDER BY id",
+        (_cutoff(days, now), *whose.args),
+    )
+    return [r["id"] for r in rows if r["finding_id"] not in going]
+
+
+def _count_findings(conn, days: int | None, now: datetime | None, whose: Whose) -> int:
+    going = _findings(conn, days, now, whose)
+    return len(going) + len(_past_findings(conn, days, now, whose, going))
+
+
 def prune_findings(
     conn, days: int | None, batch: int = 500, now: datetime | None = None, whose: Whose = EVERYONE
 ) -> int:
-    """Delete findings resolved more than ``days`` ago. Open and accepted findings always stay."""
-    return _delete_ids(conn, "findings", _findings(conn, days, now, whose), batch)
+    """Delete findings resolved more than ``days`` ago. Open and accepted findings always stay, but not the earlier
+    times they were open, once those closed that long ago."""
+    going = _findings(conn, days, now, whose)
+    past = _past_findings(conn, days, now, whose, going)
+    return _delete_ids(conn, "findings", going, batch) + _delete_ids(conn, "past_findings", past, batch)
 
 
 def prune_audit_log(conn, days: int | None, batch: int = 1000, now: datetime | None = None) -> int:
@@ -493,11 +515,13 @@ def prune_state(
     conn, months: int | None, now: datetime | None = None, dry_run: bool = False, whose: Whose = EVERYONE
 ) -> int:
     """Forget (or count) the daily history from more than ``months`` ago. Returns recorded runs removed."""
-    from . import state_history
+    from . import score_history, state_history
 
     if months is None:
         return 0
     before = _months_ago(now or datetime.now(UTC), months).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if not dry_run:  # not counted: a day of these is a few numbers about the client, with nobody in them
+        score_history.prune(conn, before[:10], whose)
     return state_history.prune(conn, before, dry_run=dry_run, whose=whose)
 
 
@@ -596,7 +620,7 @@ def dry_run(
     count = {
         "snapshots": len(_snapshots(conn, groups("keep_daily", "keep_monthly"), tz)),
         "signin_days": sum(_signin_count(conn, g.signin_days, now, w) for g, w in groups("signin_days")),
-        "findings_days": sum(len(_findings(conn, g.findings_days, now, w)) for g, w in groups("findings_days")),
+        "findings_days": sum(_count_findings(conn, g.findings_days, now, w) for g, w in groups("findings_days")),
         "audit_days": 0,
         "issued_days": sum(len(_issued(conn, g.issued_days, now, w)) for g, w in groups("issued_days")),
         "state_months": sum(
