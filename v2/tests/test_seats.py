@@ -3,10 +3,12 @@ agreed. The data is collected the way the worker does it, from Microsoft simulat
 
 import csv
 import io
+import json
 import re
 import zipfile
 from datetime import UTC, datetime, timedelta
 from html import unescape
+from pathlib import Path
 
 import pytest
 
@@ -691,6 +693,38 @@ def test_a_change_needs_the_client_too(db, app, alpha, two_tenants):
     resp = c.post("/seats/record", data={"month": this_month(), "tenants": [alpha["id"]], f"digest-{alpha['id']}": "x"})
     assert resp.status_code in (302, 403, 404) and not seat_records.history(db, alpha["id"])
     assert "Alpha Ltd" not in c.get("/seats", follow_redirects=True).get_data(as_text=True)
+
+
+def test_taking_it_away_on_one_client_hides_that_client(db, app, alpha, two_tenants):
+    uid = role_user(db, "sam", "account_manager", tenants=two_tenants)
+    db.execute(
+        "INSERT INTO user_access (user_id, tenant_id, capability, allow, created_at, created_by)"
+        " VALUES (?, ?, 'billing.view', 0, ?, 'x')",
+        (uid, alpha["id"], ago(0)),
+    )
+    c = app.test_client()
+    login(c, "sam")
+    for url in STAFF_URLS[:2]:
+        said = c.get(url).get_data(as_text=True)
+        assert "Bravo Inc" in said and "Alpha Ltd" not in said.split("client-switch")[0].replace("Switch client", ""), (
+            url
+        )
+    assert [c.get(u.format(t=alpha["id"])).status_code for u in CLIENT_URLS] == [403] * 4
+    data = {"month": this_month(), "tenants": [alpha["id"]], f"digest-{alpha['id']}": "x"}
+    c.post("/seats/record", data=data)
+    assert not seat_records.history(db, alpha["id"])
+
+
+def test_an_update_gives_it_only_to_roles_still_as_they_came(db):
+    sql = (Path(seats.__file__).parent / "migrations" / "0080_seats_to_bill.sql").read_text()
+    grants = "UPDATE roles" + sql.split("UPDATE roles", 1)[1]
+    db.execute("UPDATE roles SET capabilities = '[\"export\"]', updated_at = NULL")
+    db.execute("UPDATE roles SET updated_at = ? WHERE key = 'team_leader'", (ago(1),))
+    db.executescript(grants)
+    db.executescript(grants)  # nothing twice
+    has = {r["key"]: json.loads(r["capabilities"]) for r in db.execute("SELECT key, capabilities FROM roles")}
+    assert has.pop("account_manager") == ["export", "billing.view", "billing.manage"]
+    assert all(caps == ["export"] for caps in has.values())
 
 
 def test_what_was_agreed_is_on_these_pages_only(db, app, alpha, boss, cfg):
