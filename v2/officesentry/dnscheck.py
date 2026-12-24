@@ -8,7 +8,6 @@ tests replace them.
 from __future__ import annotations
 
 import re
-import time
 from dataclasses import asdict, dataclass, field
 
 from .severity import SEVERITY_RANK
@@ -62,8 +61,9 @@ def lookup(name: str, rdtype: str) -> list[str]:
 def fetch_mta_sts(domain: str) -> str:
     """The domain's MTA-STS policy file, fetched the way sending servers do (RFC 8461).
 
-    HTTPS with a valid certificate, no redirects, a short timeout and a size
-    cap. Raises FetchError with a plain reason; never anything else.
+    HTTPS with a valid certificate, no redirects, and a cap on its size and on
+    the time all of it takes. Raises FetchError with a plain reason; never
+    anything else.
     """
     import requests
 
@@ -73,39 +73,25 @@ def fetch_mta_sts(domain: str) -> str:
     url = f"https://{host}/.well-known/mta-sts.txt"
     # Domains are typed by analysts: same address filter as webhooks, and connect to the vetted address.
     try:
-        address = outbound.public_address(host)
+        answer = outbound.get(url, seconds=MTA_STS_TIMEOUT, max_bytes=MTA_STS_MAX_BYTES)
     except outbound.LookupFailed:
         raise FetchError(f"couldn't connect to {host}") from None
     except outbound.NotPublic as exc:
         raise FetchError(f"{host} resolves to an internal address ({exc.address}), so it wasn't fetched") from None
-    deadline = time.monotonic() + MTA_STS_TIMEOUT
-    http, host_header = outbound.pinned_session(url, address)
-    try:
-        with (
-            http,
-            http.get(url, timeout=MTA_STS_TIMEOUT, allow_redirects=False, stream=True, headers=host_header) as resp,
-        ):
-            if resp.is_redirect:
-                raise FetchError(
-                    f"{url} redirects to {resp.headers.get('Location')}, and sending servers don't follow redirects"
-                )
-            if resp.status_code != 200:
-                raise FetchError(f"{url} returned HTTP {resp.status_code}")
-            body = b""
-            for chunk in resp.iter_content(8192):
-                body += chunk
-                if len(body) > MTA_STS_MAX_BYTES:
-                    raise FetchError(f"{url} is larger than {MTA_STS_MAX_BYTES // 1024} KB")
-                if time.monotonic() > deadline:
-                    raise FetchError(f"{url} took longer than {MTA_STS_TIMEOUT} seconds")
+    except outbound.TooLarge:
+        raise FetchError(f"{url} is larger than {MTA_STS_MAX_BYTES // 1024} KB") from None
+    except (outbound.TooSlow, requests.exceptions.Timeout):
+        raise FetchError(f"{url} took longer than {MTA_STS_TIMEOUT} seconds") from None
     except requests.exceptions.SSLError:
         raise FetchError(f"mta-sts.{domain} has no valid HTTPS certificate") from None
-    except requests.exceptions.Timeout:
-        raise FetchError(f"{url} took longer than {MTA_STS_TIMEOUT} seconds") from None
-    except requests.exceptions.RequestException:
+    except (requests.exceptions.RequestException, OSError, ValueError):
         raise FetchError(f"couldn't connect to mta-sts.{domain}") from None
+    if answer.status in (301, 302, 303, 307, 308) and "location" in answer.headers:
+        raise FetchError(f"{url} redirects to {answer.headers['location']}, and sending servers don't follow redirects")
+    if answer.status != 200:
+        raise FetchError(f"{url} returned HTTP {answer.status}")
     try:
-        return body.decode("utf-8")
+        return answer.body.decode("utf-8")
     except UnicodeDecodeError:
         raise FetchError(f"{url} isn't a text file") from None
 
