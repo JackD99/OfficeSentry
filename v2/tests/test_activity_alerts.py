@@ -377,3 +377,20 @@ def test_send_a_sample_change(client, db):
     assert db.execute("SELECT detail FROM audit_log WHERE action = 'alert_test_sent'").fetchone()["detail"] == (
         "generic activity"
     )
+
+
+@responses.activate
+def test_an_update_that_lists_more_kinds_of_change_alerts_on_nothing_old(
+    db, vault, alerting, two_tenants, factory, monkeypatch
+):
+    alpha, _ = two_tenants
+    configure(db, vault, kinds=list(alerts.ACTIVITY_ALERTS))
+    log = [*ad.DIRECTORY_AUDITS, ad.delegated_grant("Directory.ReadWrite.All"), ad.APP_CREATED_WITH_SECRET]
+    kept = ("applicationmanagement", "create application - certificates and secrets management")
+    with monkeypatch.context() as before:
+        before.delitem(adminactivity.ACTIVITIES, kept)
+        collect(db, alpha, factory, log)
+    run_id, status = collect(db, alpha, factory, log)
+    run = db.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
+    assert [e["kind"] for e in activity_alerts.new_events(db, run)] == ["app_credential"]  # listed from now on
+    assert activity_alerts.after_run(db, alerting, run_id, status) is None and not hook_calls()

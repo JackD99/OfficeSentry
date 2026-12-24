@@ -9,7 +9,7 @@ import pytest
 import responses
 from openpyxl import load_workbook
 
-from officesentry import adminactivity, events, store
+from officesentry import adminactivity, changes, events, store
 from officesentry.collectors import admin_activity as collector
 from officesentry.devices import parse_ts
 from officesentry.graph import GraphClient
@@ -413,3 +413,58 @@ def test_ids_go_with_the_names_beside_them():
     odd = [{**ad.target("User", None, "cat@x.com"), "id": {"a": 1}}]
     e = adminactivity.normalise(ad.event("z", "UserManagement", "Delete user", ad.ago(1), ad.by_app("X"), odd))
     assert (e["actor_id"], e["target_ids"]) == (None, [None])
+
+
+@pytest.mark.parametrize(
+    ("scopes", "everyone", "severity"),
+    [
+        ("openid profile User.Read", True, None),
+        ("Mail.ReadWrite User.Read", True, "medium"),
+        ("User.Read Directory.ReadWrite.All", True, "high"),
+        ("Mail.ReadWrite", False, None),  # one person's own mail
+    ],
+)
+def test_a_permission_given_without_the_consent_page_is_reviewed_like_one_given_on_it(scopes, everyone, severity):
+    e = adminactivity.normalise(ad.delegated_grant(scopes, everyone, name="Night Script"))
+    assert (e["targets"], e["target_ids"]) == (["Night Script"], ["sp-script"])  # not Microsoft Graph
+    flag = adminactivity.review(e)
+    assert (flag and flag[0]) == severity
+    assert e["detail"].startswith("Admin consent for everyone: " if everyone else "For one person: ")
+
+
+def test_a_secret_added_as_an_app_is_made_is_reviewed():
+    e = adminactivity.normalise(ad.APP_CREATED_WITH_SECRET)
+    assert (e["kind"], e["targets"], e["detail"]) == ("app_credential", ["Night Script"], "Added secret")
+    assert adminactivity.review(e)[0] == "medium"
+
+
+@responses.activate
+def test_history_kept_before_an_update_is_flagged_and_names_the_app(db, two_tenants, factory, monkeypatch):
+    alpha, _ = two_tenants
+    given = [
+        ad.delegated_grant("Mail.ReadWrite", when=ad.ago(20)),
+        ad.delegated_grant("Files.Read.All", to="sp-gone", when=ad.ago(21)),
+        ad.APP_CREATED_WITH_SECRET,
+    ]
+    responses.get(AUDITS, json={"value": given})
+    new = ("applicationmanagement", "create application - certificates and secrets management")
+    with monkeypatch.context() as before:  # as an older version read it
+        before.delitem(adminactivity.ACTIVITIES, new)
+        run_id, status = _run(db, alpha, "admin_activity", factory)
+    assert status == "succeeded" and len(_events(db, run_id)) == 2
+    run = db.execute(
+        "INSERT INTO runs (tenant_id, collector, status, trigger, created_at, finished_at)"
+        " VALUES (?, 'app_consents', 'succeeded', 'manual', ?, ?)",
+        (alpha, ad.ago(0), ad.ago(0)),
+    ).lastrowid
+    store.add_objects(db, run, "service_principal", [("sp-script", {"displayName": "Night Script"})])
+
+    review = _report(db, alpha)[1]["Changes to review"]
+    target, detail = review.columns.index("Target"), review.columns.index("Detail")
+    assert [(r[target], str(r[detail])) for r in review.rows] == [
+        ("Night Script", "Added secret"),
+        ("Night Script", "Admin consent for everyone: Mail.ReadWrite"),
+        ("Unnamed app", "Admin consent for everyone: Files.Read.All"),
+    ]
+    found = changes.audit_changes(db, alpha, ad.ago(7))
+    assert [c.subject for c in found] == ["Night Script"]  # only what was done in the time asked for

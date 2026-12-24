@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from functools import lru_cache
 
 from .app_access import BROAD, TAKEOVER
@@ -89,6 +90,7 @@ _ACTIVITIES = {
             "Add service principal credentials",
             "Remove service principal credentials",
             "Update application - Certificates and secrets management",
+            "Create application - Certificates and secrets management",
         ),
         "app_owner": ("Add owner to application", "Add owner to service principal"),
     },
@@ -224,8 +226,17 @@ def normalise(event: dict) -> dict:
         detail = " on ".join(p for p in (permission, resource) if p)
         broad = [permission] if isinstance(permission, str) and permission in BROAD else []
         app_ids = _guids(props.get("ServicePrincipal.AppId"))
+    elif kind == "consent" and _norm(event.get("activityDisplayName")) == GRANT:
+        # Its first target is what the permissions open (Microsoft Graph), not the app that was given them.
+        name, given = (_new(props, f"ServicePrincipal.{part}") for part in ("DisplayName", "ObjectID"))
+        app = next((t for t in targets[1:] if given and t.get("id") == given), {})
+        labels, ids = [name or _text(app.get("displayName")) or UNNAMED_APP], [given]
+        everyone = _new(props, "DelegatedPermissionGrant.ConsentType") == "AllPrincipals"
+        scopes = _powerful_first((_new(props, "DelegatedPermissionGrant.Scope") or "").split())
+        detail, broad = _approved("Admin consent for everyone" if everyone else "For one person", scopes, everyone)
+        app_ids = _guids(props.get("ServicePrincipal.AppId"))
     elif kind == "consent":
-        detail, broad = _consent_detail(props)
+        detail, broad = _approved(*_consent(props))
         app_ids = _guids(props.get("TargetId.ServicePrincipalNames"))
     elif kind == "app_credential":
         detail, credential_added = _credential_detail(event, props)
@@ -335,18 +346,33 @@ def _defaults_detail(props: dict) -> tuple[str, bool | None]:
 SCOPES_SHOWN = 6  # as many as fit in the detail kept, so a name is never cut short
 
 
-def _consent_detail(props: dict) -> tuple[str, list[str]]:
-    """(what was approved, the powerful permissions approved for everyone), naming the powerful ones first."""
+GRANT = "add delegated permission grant"  # the activity, as _norm writes it
+UNNAMED_APP = "Unnamed app"  # the log gives only its ID
+
+
+def _new(props: dict, name: str) -> str | None:
+    return _text((props.get(name) or (None, None))[1])
+
+
+def _powerful_first(scopes: Iterable[str]) -> list[str]:
+    return sorted(set(scopes), key=lambda s: (s not in BROAD, s))
+
+
+def _consent(props: dict) -> tuple[str, list[str], bool]:
+    """(whose approval it was, what was approved, whether that's for everyone)."""
     perms = str((props.get("ConsentAction.Permissions") or (None, ""))[1] or "")
-    scopes = sorted({s for part in re.findall(r"Scope: ([^,\]]+)", perms.split("=>")[-1]) for s in part.split()})
+    scopes = (s for part in re.findall(r"Scope: ([^,\]]+)", perms.split("=>")[-1]) for s in part.split())
     everyone = str((props.get("ConsentContext.OnBehalfOfAll") or (None, ""))[1]).lower() == "true"
     admin = str((props.get("ConsentContext.IsAdminConsent") or (None, ""))[1]).lower() == "true"
     who = "Admin consent for everyone" if admin and everyone else ("Admin consent" if admin else "User consent")
-    powerful = [s for s in scopes if s in BROAD]
-    named = powerful + [s for s in scopes if s not in BROAD]
-    more = len(named) - SCOPES_SHOWN
-    listed = " ".join(named[:SCOPES_SHOWN]) + (f" and {more} more" if more > 0 else "")
-    return f"{who}: {listed}" if scopes else who, powerful if everyone else []
+    return who, _powerful_first(scopes), everyone
+
+
+def _approved(who: str, scopes: list[str], everyone: bool) -> tuple[str, list[str]]:
+    """(what was approved, the powerful permissions approved for everyone)."""
+    more = len(scopes) - SCOPES_SHOWN
+    listed = " ".join(scopes[:SCOPES_SHOWN]) + (f" and {more} more" if more > 0 else "")
+    return f"{who}: {listed}" if scopes else who, [s for s in scopes if s in BROAD] if everyone else []
 
 
 def _credential_detail(event: dict, props: dict) -> tuple[str, bool]:
@@ -444,8 +470,31 @@ def from_history(conn, tenant_id: int, start, end, kinds=None, people=None) -> t
         return kind is not None and (kinds is None or kind in kinds)
 
     found = [normalise(e) for e in events.audits_between(conn, tenant_id, start, end, keep=keep, people=people)]
+    _name_apps(conn, tenant_id, found)
     mark_own(found, own_app_ids(conn))
     return found, cov
+
+
+def _name_apps(conn, tenant_id: int, found: list[dict]) -> None:
+    """Name the apps the log gives only an ID for, from the other changes to them and the client's apps as last
+    read."""
+    from . import store
+
+    unnamed = [e for e in found if e["targets"] == [UNNAMED_APP] and e["target_ids"][0]]
+    if not unnamed:
+        return
+    names = {
+        i: n
+        for e in found
+        if e["kind"] in ("consent", "app_role")
+        for i, n in zip(e["target_ids"], e["targets"], strict=True)
+        if n != UNNAMED_APP
+    }
+    if run := store.latest_run(conn, tenant_id, "app_consents"):
+        apps = store.run_objects(conn, run["id"], "service_principal")
+        names |= {a["_id"]: a["displayName"] for a in apps if _text(a.get("displayName"))}
+    for e in unnamed:
+        e["targets"] = [names.get(e["target_ids"][0], UNNAMED_APP)]
 
 
 def count_history(conn, tenant_id: int, start, end) -> tuple[int, set[str]]:
