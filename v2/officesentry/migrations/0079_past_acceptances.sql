@@ -34,4 +34,6 @@ FROM said JOIN one ON one.tenant_id = said.tenant_id AND one.detail = said.detai
 WHERE said.action = 'finding_accepted' AND said.next_ts IS NOT NULL;
 
 -- From when they're all kept, so a page that looks further back can say one may be missing (findings.may_miss).
-INSERT INTO settings (key, value) VALUES ('acceptances_since', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'));
+-- A new install has had them all from the start.
+INSERT INTO settings (key, value)
+SELECT 'acceptances_since', strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE EXISTS (SELECT 1 FROM findings);

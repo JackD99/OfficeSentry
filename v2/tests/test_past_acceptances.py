@@ -26,7 +26,6 @@ def alpha(db, two_tenants) -> int:
     seed_tenant(db, alpha)
     db.execute("UPDATE runs SET started_at = ?, finished_at = ?, created_at = ?", (iso(200),) * 3)
     db.execute("UPDATE findings SET first_seen = ?", (iso(200),))
-    db.execute("UPDATE settings SET value = ? WHERE key = 'acceptances_since'", (iso(300),))
     return alpha
 
 
@@ -190,6 +189,6 @@ def test_pages_that_look_further_back_than_the_upgrade_say_so(client, db, alpha)
         r = client.get(url)
         assert r.status_code == 200, url
         assert said not in r.text.replace("'", "&#39;"), url
-    db.execute("UPDATE settings SET value = ? WHERE key = 'acceptances_since'", (iso(0),))
+    db.execute("INSERT INTO settings (key, value) VALUES ('acceptances_since', ?)", (iso(0),))
     for url in pages:
         assert said in client.get(url).text.replace("'", "&#39;"), url
