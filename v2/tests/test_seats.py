@@ -679,6 +679,12 @@ def test_only_a_staff_role_that_bills_sees_it(db, app, alpha):
 
 def test_no_client_role_can_be_given_it():
     assert not {"billing.view", "billing.manage"} & permissions.CLIENT_KEYS
+    for cap in ("billing.view", "billing.manage"):  # and of the staff ones, only those that look after an account
+        assert {t.key for t in permissions.TEMPLATES if cap in t.capabilities} == {
+            "administrator",
+            "team_leader",
+            "account_manager",
+        }
 
 
 def test_a_change_needs_the_client_too(db, app, alpha, two_tenants):
