@@ -68,7 +68,7 @@
 {% else %}
 <section class="card flush">
   <div class="card-head toolbar"><h2>Data sources</h2>
-    <span class="meta">{% if not others %}All {{ fine|length }} collected fine{% else %}{{ fine|length }} of {{ sources|length }} collected fine · {{ others|length }} to look at{% endif %} · collected automatically every night</span></div>
+    <span class="meta">{% if not others %}All {{ fine|length }} collected fine{% else %}{{ fine|length }} of {{ sources|length }} collected fine · {{ others|length }} to look at{% endif %} · collected automatically every night{% if by_day %}, security data through the day too{% endif %}</span></div>
   {% if others %}{{ source_rows(others) }}{% endif %}
   {% if fine %}
   <details class="sources-fine">

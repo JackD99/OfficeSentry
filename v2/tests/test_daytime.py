@@ -153,6 +153,7 @@ class Portal:
             self.graph,
             partial(worker._sync_by_day, self.alerting),
             lambda conn, tenant_id: self.rebuilt.append(tenant_id),
+            partial(worker._send_findings, self.alerting),
         )
         return self.reader
 
@@ -258,10 +259,17 @@ def test_one_or_two_requests_a_source_and_only_reads(portal):
 
 def test_an_event_microsoft_publishes_hours_late_is_found_by_the_night(portal):
     portal.night()
-    portal.ms.publish(grant("slow", "eve@x.com", portal.at(1 * HOUR)), late=3 * HOUR)
+    portal.ms.publish(grant("slow", "eve@x.com", portal.at(1 * HOUR)), late=8 * HOUR)
     for quarter in range(1, 40):
         assert portal.day(quarter * 16 * MINUTE) == []
     assert texts(portal.night(12 * HOUR)) == ["eve@x.com made Global Administrator"]
+
+
+def test_an_event_published_an_hour_or_two_late_is_found_by_day(portal):
+    portal.night()
+    portal.ms.publish(grant("slow", "eve@x.com", portal.at(1 * HOUR)), late=2 * HOUR)
+    assert portal.day(2 * HOUR + 50 * MINUTE) == []
+    assert texts(portal.day(3 * HOUR + 6 * MINUTE)) == ["eve@x.com made Global Administrator"]
 
 
 def test_an_alert_that_was_resolved_closes_its_finding_and_the_rest_of_the_list_stays(portal):
@@ -382,6 +390,29 @@ def test_an_alert_no_destination_took_is_tried_again_and_not_doubled_by_the_nigh
     portal.hook = 202
     assert texts(portal.day(2 * HOUR)) == ["eve@x.com made Global Administrator"]
     assert portal.night(12 * HOUR) == []
+
+
+def test_a_new_findings_alert_no_destination_took_is_tried_again(portal, db):
+    portal.night()
+    portal.ms.risky = [risky("bob", portal.at(5 * MINUTE))]
+    portal.hook = 500
+    assert len(portal.day(16 * MINUTE)) == 1  # tried
+    portal.hook = 202
+    assert portal.day(17 * MINUTE) == []  # not yet
+    assert texts(portal.day(50 * MINUTE)) == ["bob@x.com"]
+    assert portal.day(2 * HOUR) == [] and not findings.unsent_alerts(db, portal.a, portal.at(9 * HOUR))
+
+
+def test_a_new_findings_alert_is_given_up_on_after_days(portal, db):
+    portal.night()
+    portal.ms.risky = [risky("bob", portal.at(5 * MINUTE))]
+    portal.hook = 500
+    portal.day(16 * MINUTE)
+    db.execute("UPDATE finding_alerts SET failing_since = '2026-01-01T00:00:00Z'")
+    portal.day(50 * MINUTE)
+    assert not db.execute("SELECT 1 FROM finding_alerts").fetchone()
+    said = db.execute("SELECT detail FROM audit_log WHERE action = 'alert_dropped'").fetchone()["detail"]
+    assert said.startswith("findings.new: 1 finding given up on after 3 days")
 
 
 # -- History and the night are as they'd be without it --------------------------------------------------------------

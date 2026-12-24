@@ -13,6 +13,7 @@ from .. import (
     alerts,
     audit_alerts,
     client_settings,
+    daytime,
     delivery,
     download_limits,
     mailer,
@@ -143,6 +144,7 @@ def settings():
     administrators = [(u["username"], portal_alerts.address_of(u)) for u in portal_alerts.administrators(g.db)]
     return render_template(
         "alerts.html",
+        by_day=daytime.setting(g.db) == daytime.STANDARD,
         destinations=_places(s, team, mail_ready, administrators),
         previews=_previews(),
         s=s,

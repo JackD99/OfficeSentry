@@ -12,6 +12,7 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from .. import (
     clouds,
+    daytime,
     endpoints,
     grades,
     issued,
@@ -428,6 +429,7 @@ def collection(tenant_id: int):
         health=data_health(t, latest),
         not_connected=not_connected(t),
         setup=tenant_health.assess(g.db, t),
+        by_day=daytime.choice(g.db, t["id"]) == daytime.STANDARD,
     )
 
 

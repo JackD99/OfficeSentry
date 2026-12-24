@@ -33,8 +33,9 @@ from collections.abc import Collection
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
+from .change_ledger import GIVE_UP_AFTER, next_try
 from .checks import RULES, SEVERITY_RANK, Finding, RuleResult, evaluate
-from .db import transaction
+from .db import audit, transaction
 from .devices import parse_ts
 from .snapshot import TenantSnapshot
 from .text import day, plural, verb
@@ -237,10 +238,41 @@ def _judged_with(conn, tenant_id: int, rule_key: str, revised: str) -> None:
     )
 
 
-def unsent_alerts(conn, tenant_id: int) -> list[tuple[int, list[int]]]:
-    """(id, finding ids) of each sync whose alerts haven't all been sent, oldest first."""
-    rows = conn.execute("SELECT id, finding_ids FROM finding_alerts WHERE tenant_id = ? ORDER BY id", (tenant_id,))
+def unsent_alerts(conn, tenant_id: int, now: datetime | None = None) -> list[tuple[int, list[int]]]:
+    """(id, finding ids) of each sync whose alerts are still to be sent, oldest first. One that no destination took is
+    left out until it's time to try it again."""
+    rows = conn.execute(
+        "SELECT id, finding_ids FROM finding_alerts WHERE tenant_id = ? AND IFNULL(try_at, '') <= ? ORDER BY id",
+        (tenant_id, (now or datetime.now(UTC)).strftime(ISO)),
+    )
     return [(r["id"], json.loads(r["finding_ids"])) for r in rows.fetchall()]
+
+
+def alerts_to_retry(conn, now: datetime) -> list[int]:
+    """The clients with an alert that no destination took and it's time to try again."""
+    rows = conn.execute(
+        "SELECT DISTINCT tenant_id FROM finding_alerts WHERE try_at <= ? ORDER BY try_at", (now.strftime(ISO),)
+    )
+    return [r["tenant_id"] for r in rows]
+
+
+def alerts_failed(conn, tenant_id: int, alert_id: int, now: datetime | None = None) -> None:
+    """No destination took a sync's alerts: try again later, or give up after some days (``change_ledger.next_try``)."""
+    row = conn.execute("SELECT * FROM finding_alerts WHERE id = ?", (alert_id,)).fetchone()
+    if row is None:
+        return
+    if again := next_try(row["failing_since"], now or datetime.now(UTC)):
+        conn.execute("UPDATE finding_alerts SET failing_since = ?, try_at = ? WHERE id = ?", (*again, alert_id))
+        return
+    alerts_sent(conn, alert_id)
+    audit(
+        conn,
+        None,
+        "alert_dropped",
+        tenant_id,
+        f"findings.new: {plural(len(json.loads(row['finding_ids'])), 'finding')} given up on after"
+        f" {plural(GIVE_UP_AFTER.days, 'day')}. They're still on the client's Findings page.",
+    )
 
 
 def alerts_sent(conn, alert_id: int) -> None:

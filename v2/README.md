@@ -721,6 +721,15 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   is in [DEPLOY.md](DEPLOY.md#how-long-data-is-kept).
   Phone call totals per person have a period of their own, and the same page
   says whether phone numbers show in full.
+<!-- since 2.15.0 -->
+- **Security data through the day** (*Settings → Data collection*, `/admin/data-collection`;
+  [docs/how-often-clients-are-read.md](docs/how-often-clients-are-read.md)): admin changes, risky users, risk
+  detections and Defender alerts are read about every 15 minutes as well as every night (`daytime.py`), so they show and
+  alert within the half hour. A read by day isn't a run: what it finds is laid over the night's (`day_pictures.py`) until
+  the next one, and history, trends and What changed only compare nights. One that fails or is cut short changes nothing.
+  Each alert goes once, whichever finds it first (`change_ledger.py`, and the findings table). It can be nightly only,
+  for all clients or for one.
+<!-- /since -->
 - **Defaults and overrides** (a client's *Settings → Defaults and overrides*;
   [docs/client-overrides.md](docs/client-overrides.md)): the settings that
   apply to all clients, as this client has them. Any of them can be given a
@@ -1573,6 +1582,7 @@ work without it.
 - [The Defender app](docs/defender-app.md): a second app that reads the software on devices and its known weaknesses, for the clients that have Defender for Endpoint.
 - [Azure](docs/azure.md): three reports on a client's subscriptions, for the clients you switch it on for. New, and not yet tried on a real Azure.
 - [Domain names and renewals](docs/domain-names.md): when each client's domain names run out, from the public registries. Off until you turn it on. <!-- since 2.13.0 -->
+- [How often clients are read](docs/how-often-clients-are-read.md): what's read through the day and what waits for the night, and how to change it. <!-- since 2.15.0 -->
 - [Autotask PSA](docs/autotask.md): a ticket in your Autotask, in the client's company, for the alerts you choose.
 - [ConnectWise PSA](docs/connectwise.md) and [HaloPSA](docs/halopsa.md): the same in those. <!-- since 2.13.0 -->
 - [Hudu and IT Glue](docs/hudu-and-it-glue.md): a record of each client's Microsoft 365 in your documentation tool. New, and not yet tried on a real account. <!-- since 2.13.0 -->

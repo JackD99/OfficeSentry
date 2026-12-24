@@ -278,6 +278,20 @@ def _sync_by_day(alerting: alerts.Alerting | None, conn, tenant) -> None:
     _sync(conn, tenant, None, alerting, by_day=True)
 
 
+def _send_findings(
+    alerting: alerts.Alerting, conn, tenant, run_id: int | None = None, now: datetime | None = None
+) -> None:
+    """Send the client's alerts for new findings that nobody has been told about. One that no destination took stays, to
+    be tried again."""
+    with _alerting_on[tenant["id"]]:
+        for alert_id, opened in findings.unsent_alerts(conn, tenant["id"], now):
+            took = alerts.after_sync(conn, alerting, tenant, {"opened": opened}, run_id, f"findings:{alert_id}")
+            if took is False:
+                findings.alerts_failed(conn, tenant["id"], alert_id, now)
+            else:
+                findings.alerts_sent(conn, alert_id)
+
+
 def _refigure(conn, tenant_id: int) -> None:
     """Work out a client's stored figures again, as after its collection."""
     warm_rollup(conn, store.get_tenant(conn, tenant_id))
@@ -305,10 +319,7 @@ def _sync(conn, tenant, run_id: int | None, alerting: alerts.Alerting | None, by
                 said += f", {stats['updated']} opened or closed because Office Sentry's checks changed"
             note("info", said)
         if alerting is not None:
-            with _alerting_on[tenant["id"]]:
-                for alert_id, opened in findings.unsent_alerts(conn, tenant["id"]):
-                    alerts.after_sync(conn, alerting, tenant, {"opened": opened}, run_id, f"findings:{alert_id}")
-                    findings.alerts_sent(conn, alert_id)
+            _send_findings(alerting, conn, tenant, run_id)
     except Exception:  # a rule bug must not mark a good collection as failed
         _rollback(conn)
         note("error", "Updating findings failed:\n" + traceback.format_exc())
@@ -1072,7 +1083,9 @@ def _run_worker(
     collectors += [_task_thread(app, vault, cfg, n + 1, stop, liveness) for n in range(TASK_THREADS)]
     collectors += day.start(cfg, stop, alerting, day_feeds, liveness)
     _step(conn, "work out what's read through the day", lambda: daytime.plan_all(conn))
-    reader = daytime.Reader(cfg, alerting, day_graph, partial(_sync_by_day, alerting), _refigure)
+    reader = daytime.Reader(
+        cfg, alerting, day_graph, partial(_sync_by_day, alerting), _refigure, partial(_send_findings, alerting)
+    )
     collectors += daytime.start(cfg, stop, reader, liveness)
 
     last_day = daily = None

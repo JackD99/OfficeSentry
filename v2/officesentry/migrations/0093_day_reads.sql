@@ -53,3 +53,7 @@ CREATE TABLE change_alerts (
     UNIQUE (tenant_id, event_id)
 );
 CREATE INDEX idx_change_alerts_waiting ON change_alerts (try_at) WHERE state = 'waiting';
+
+-- A sync's alerts that no destination took are tried again at try_at, as the changes above are. NULL: not tried yet.
+ALTER TABLE finding_alerts ADD COLUMN try_at TEXT;
+ALTER TABLE finding_alerts ADD COLUMN failing_since TEXT;

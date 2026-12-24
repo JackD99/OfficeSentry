@@ -82,18 +82,25 @@ def drop(conn, rows, now: datetime) -> None:
     _mark(conn, rows, "state = 'dropped', state_at = ?", now.strftime(ISO))
 
 
+def next_try(failing_since: str | None, now: datetime) -> tuple[str, str] | None:
+    """(failing since, when to try again) for an alert no destination took: later the longer it lasts, or None once that
+    has gone on for ``GIVE_UP_AFTER``."""
+    since = parse_ts(failing_since) or now
+    if now - since >= GIVE_UP_AFTER:
+        return None
+    wait = min(max(RETRY, (now - since) / 2), RETRY_MAX)
+    return since.strftime(ISO), (now + wait).strftime(ISO)
+
+
 def failed(conn, rows, now: datetime) -> int:
-    """No destination took these: try again later, less often the longer it lasts, or drop them once that has gone
-    on for ``GIVE_UP_AFTER``. Returns how many were dropped."""
+    """No destination took these: try again later (``next_try``), or drop them. Returns how many were dropped."""
     given_up = []
     with atomic(conn):
         for r in rows:
-            since = parse_ts(r["failing_since"]) or now
-            if now - since >= GIVE_UP_AFTER:
+            if again := next_try(r["failing_since"], now):
+                _mark(conn, [r], "failing_since = ?, try_at = ?", *again)
+            else:
                 given_up.append(r)
-                continue
-            wait = min(max(RETRY, (now - since) / 2), RETRY_MAX)
-            _mark(conn, [r], "failing_since = ?, try_at = ?", since.strftime(ISO), (now + wait).strftime(ISO))
         drop(conn, given_up, now)
     return len(given_up)
 

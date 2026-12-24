@@ -48,6 +48,7 @@ from . import (
     client_settings,
     clouds,
     day_pictures,
+    findings,
     formatting,
     gate,
     logs,
@@ -270,13 +271,20 @@ class Reader:
     """What the threads that read by day share.
 
     ``graph_factory`` makes a client's Graph client (as the worker's). ``sync`` brings the client's findings up to date
-    after a change and alerts on them, and ``rebuild`` its stored figures."""
+    after a change and alerts on them, and ``rebuild`` its stored figures. ``tell`` sends its
+    alerts for new findings again, when no destination took them."""
 
     def __init__(
-        self, cfg, alerting: alerts.Alerting | None, graph_factory: Callable, sync: Callable, rebuild: Callable
+        self,
+        cfg,
+        alerting: alerts.Alerting | None,
+        graph_factory: Callable,
+        sync: Callable,
+        rebuild: Callable,
+        tell: Callable,
     ):
         self.cfg, self.alerting, self.graph_factory = cfg, alerting, graph_factory
-        self.sync, self.rebuild = sync, rebuild
+        self.sync, self.rebuild, self.tell = sync, rebuild, tell
         self._lock = threading.Lock()
         self._taken: set[int] = set()  # the clients a thread is on
         self._rebuilt: dict[int, datetime] = {}  # when each client's figures were last rebuilt for a read by day
@@ -294,6 +302,9 @@ class Reader:
             for tenant_id in change_ledger.due(conn, now):
                 if activity_alerts.send(conn, self.alerting, tenant_id, now) is not None:
                     return True
+            for tenant_id in findings.alerts_to_retry(conn, now):
+                self.tell(conn, store.get_tenant(conn, tenant_id), now=now)
+                return True
         if not gate.collecting(self.cfg.data_dir) or (not first and _night_is_on(conn)):
             return False
         for tenant_id in _due(conn, now):

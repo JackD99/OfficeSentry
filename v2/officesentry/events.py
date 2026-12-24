@@ -424,7 +424,8 @@ def _merge(gaps: list[list[int]]) -> list[list[int]]:
     return out
 
 
-DAY_OVERLAP = 3600  # a read by day (``daytime.py``) looks back this far; the night after it covers the rest
+# A read by day (``daytime.py``) looks back this far, for what Microsoft listed late. The night after covers the rest.
+DAY_OVERLAP = 6 * 3600
 
 
 def _by_day(source: str) -> str:

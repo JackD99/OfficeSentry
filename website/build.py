@@ -219,6 +219,11 @@ SECTIONS = [
                 blurb="Know when each client's domain names run out, before their email and website stop.",
             ),
             Doc(
+                "v2/docs/how-often-clients-are-read.md",
+                "how-often-clients-are-read",
+                blurb="What's read through the day and what waits for the night, and how to change it.",
+            ),
+            Doc(
                 "v2/docs/autotask.md",
                 "autotask",
                 blurb="A ticket in your Autotask, in the client's company, for the alerts you choose.",
