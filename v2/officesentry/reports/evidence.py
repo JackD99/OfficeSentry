@@ -196,7 +196,7 @@ def build(conn, tenant, now: datetime | None = None, held_back: Collection[str] 
                 evidence.append(f"{r.title}: some exceptions accepted as documented risks.")
         controls.append(ControlResult(c, status, evidence + _extra_evidence(c.key, snap, review.generated_at), gaps))
 
-    finished = [r["finished_at"] for r in snap.runs.values() if r["finished_at"]]
+    finished = snap.last_reads()
     answers = evidence_answers.apply_overrides(
         evidence_devices.leave_out(
             evidence_answers.suggest(snap, {k: r for k, r in by_key.items() if k not in held_back}), held_back

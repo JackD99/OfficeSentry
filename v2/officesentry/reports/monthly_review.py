@@ -428,7 +428,7 @@ def build(conn, tenant, now: datetime | None = None, since: datetime | None = No
     freshness = []
     for key, cls in ((k, REGISTRY[k]) for k in core()):
         run = snap.runs.get(key)
-        finished = run["finished_at"] if run else None
+        finished = snap.last_read(key)
         is_stale = finished is None or datetime.fromisoformat(finished.replace("Z", "+00:00")) < now - STALE_AFTER
         freshness.append(Freshness(cls.title, finished, run["status"] if run else None, is_stale))
 
@@ -469,8 +469,7 @@ def _read_at(snap: TenantSnapshot, key: str, now: datetime) -> str | None:
     checks a review leads with are asked about, so the rest cost nothing."""
     watched = Watching(snap)
     evaluate(watched, now, only={key})
-    ends = [snap.runs[c]["finished_at"] for c in watched.read if c in snap.runs]
-    return min((at for at in ends if at), default=None)
+    return min((at for c in watched.read if (at := snap.last_read(c))), default=None)
 
 
 def leave_out(report: Report, hidden) -> Report:

@@ -288,7 +288,7 @@ def suggest(snap: TenantSnapshot, results: dict[str, RuleResult]) -> list[Answer
 
 def _as_of(snap: TenantSnapshot, q: Question) -> str | None:
     """When the oldest data this answer uses was collected; None when none of it has been."""
-    finished = [snap.runs[c]["finished_at"] for c in q.collectors if c in snap.runs and snap.runs[c]["finished_at"]]
+    finished = [at for c in q.collectors if (at := snap.last_read(c))]
     return min(finished) if finished else None
 
 

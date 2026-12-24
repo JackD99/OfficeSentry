@@ -143,7 +143,15 @@ def last_read(tenants, key: str = "") -> dict[int, str]:
         " WHERE t.id IN (SELECT value FROM json_each(?)) GROUP BY t.id",
         (json.dumps(list(collectors)), json.dumps(["succeeded", "partial"]), json.dumps([t["id"] for t in tenants])),
     )
-    return {tenant_id: finished for tenant_id, finished in rows if finished}
+    read = {tenant_id: finished for tenant_id, finished in rows if finished}
+    for tenant_id, at in g.db.execute(
+        "SELECT tenant_id, MAX(read_at) FROM day_reads WHERE read_at IS NOT NULL"
+        " AND collector IN (SELECT value FROM json_each(?)) GROUP BY tenant_id",
+        (json.dumps(list(collectors)),),
+    ):
+        if tenant_id in read:
+            read[tenant_id] = max(read[tenant_id], at)
+    return read
 
 
 def column_capability(rollup: rollups.Rollup, column: rollups.Column) -> str:

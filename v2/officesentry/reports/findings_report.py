@@ -72,7 +72,7 @@ class _Builder:
         self.sources = [
             (
                 "Microsoft 365",
-                max((r["finished_at"] for r in snap.runs.values() if r and r["finished_at"]), default=None),
+                max(snap.last_reads(), default=None),
             )
         ]
         self.anchors: set[str] = set()

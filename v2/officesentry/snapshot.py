@@ -113,6 +113,10 @@ class TenantSnapshot:
         run = self.runs.get(collector)
         return (self.day_reads.get(collector) or run["finished_at"]) if run is not None else None
 
+    def last_reads(self) -> list[str]:
+        """``last_read`` of every data source that's held."""
+        return [at for c in self.runs if (at := self.last_read(c))]
+
     @cached_property
     def capabilities(self) -> dict:
         """What the client's licences cover. For a past day, from the licences it held then, when they're still

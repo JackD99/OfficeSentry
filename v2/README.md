@@ -746,6 +746,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   the next one, and history, trends and What changed only compare nights. One that fails or is cut short changes nothing.
   Each alert goes once, whichever finds it first (`change_ledger.py`, and the findings table). It can be nightly only,
   for all clients or for one.
+- **Last read and Refresh now** on each report: when its data was last read, by night or by day
+  (`TenantSnapshot.last_read`), and a way to read that report's own sources again (`refreshing.py`) for people with
+  *Refresh data*. Each source waits 5 minutes for each client, or an hour when it takes many requests.
 <!-- /since -->
 - **Defaults and overrides** (a client's *Settings → Defaults and overrides*;
   [docs/client-overrides.md](docs/client-overrides.md)): the settings that

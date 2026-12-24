@@ -5,6 +5,7 @@
 {% from "_views.html" import saved_views, view_line with context %}
 {% from "_favourite.html" import star with context %}
 {% from "_row.html" import row_sheet %}
+{% from "_last_read.html" import last_read, refresh_now with context %}
 {#- What the rows a figure opens are, when it isn't a count of them (data_reports.Rows.by). -#}
 {% macro listed_by(item, href) %}{% if href and item.rows and item.rows.by %}<span class="by">Listed by {{ item.rows.by }}</span>{% endif %}{% endmacro %}
 {#- The macros draw the report itself, and again each report shown on its page (DataReport.joined). -#}
@@ -77,7 +78,7 @@
   <div class="report-name">
     <h1>{{ report.title }}</h1>
     {% set read = report.sources|map(attribute=1)|select|sort %}
-    {% if day.on or read %}<p class="report-scope"><span>{% if day.on %}As it was on {{ day.label }}{% else %}Data from {{ read[-1]|day }}{% endif %}</span>{% if report.logs_events %}<span>Times are when it happened, in UTC</span>{% endif %}</p>{% endif %}
+    {% if day.on or read or refresh %}<div class="report-scope"><span>{% if day.on %}As it was on {{ day.label }}{% else %}{{ last_read(read) }}{% endif %}</span>{{ refresh_now(refresh, tenant.id, report.key, view_query) }}{% if report.logs_events %}<span>Times are when it happened, in UTC</span>{% endif %}</div>{% endif %}
     <p class="muted small m0">{{ report.description }}</p>
   </div>
   <div class="report-side">

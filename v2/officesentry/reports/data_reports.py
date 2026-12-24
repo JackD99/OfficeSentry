@@ -462,7 +462,7 @@ class DataReport:
     generated_at: datetime
     sections: list[Section] = field(default_factory=list)
     unavailable: str | None = None
-    sources: list[tuple[str, str | None]] = field(default_factory=list)  # (collector title, finished_at)
+    sources: list[tuple[str, str | None]] = field(default_factory=list)  # (collector title, last read)
     tiles: list[Tile] = field(default_factory=list)
     notice: str = ""  # something to fix before the data is complete, shown above everything
     gaps: str = ""  # why its figures may be short, for a list of clients that shows them without its notes
@@ -2421,9 +2421,7 @@ def build(
     now = as_of or now or datetime.now(UTC)
     snap = snap or TenantSnapshot(conn, tenant, as_of=as_of)
     report = DataReport(key, title, description, dict(tenant), now, only=only)
-    report.sources = [
-        (REGISTRY[c].title, (snap.runs.get(c) or {"finished_at": None})["finished_at"]) for c in collectors
-    ]
+    report.sources = [(REGISTRY[c].title, snap.last_read(c)) for c in collectors]
     draws_on = _draws_on(key)
     report.usable = usable(key, opens)
     try:

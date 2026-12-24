@@ -10,7 +10,8 @@ from urllib.parse import urlencode
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import delivery, findings, laptops, licences, list_prices, month_end, price_list, store, usage
+from .. import delivery, findings, gate, laptops, licences, list_prices, month_end, price_list, refreshing, store, usage
+from ..collectors import REGISTRY
 from ..db import audit, transaction, utcnow
 from ..licences import sku_name
 from ..onboarding import decode
@@ -53,10 +54,12 @@ from .access import (
     visible_tenants,
 )
 from .client_overrides import set_margin
+from .current import app_config
 from .groups import group_aware
 from .printing import file_response, pdf_response
 from .reporting import left_out_checks, report_extras
 from .saved_views import page_url
+from .tenants import not_connected
 
 bp = Blueprint("reports", __name__)
 
@@ -484,7 +487,60 @@ def data_report(tenant_id: int, key: str):
         base=base,
         day_query=f"on={day.on.isoformat()}" if day.on else "",
         price_note=_price_note(t, key),
+        refresh=None if day.on else _refresh(t, key),
     )
+
+
+def _collectors(key: str, tenant_id: int) -> list[str]:
+    """The data sources a report's page reads: its own, and those of the parts on it this person opens."""
+    shown = opens_on(tenant_id)
+    return [c for k in (key, *(p for p in registry.parts_of(key) if shown(p))) for c in data_reports.REPORTS[k][2]]
+
+
+def _refresh(t, key: str) -> refreshing.Offer | None:
+    """What Refresh now can do on this report; None where this person, or this client, can't collect data."""
+    if not can("collect", t["id"]) or not_connected(t) or not gate.collecting(app_config().data_dir):
+        return None
+    return refreshing.offer(g.db, t, _collectors(key, t["id"]), datetime.now(UTC))
+
+
+@bp.post("/tenants/<int:tenant_id>/data/<key>/refresh")
+@needs("collect", also=by_report)
+def refresh_report(tenant_id: int, key: str):
+    """Refresh now: read the report's own data sources again, those that weren't just read."""
+    t = tenant_or_404(tenant_id)
+    if not exists(key, t["id"]):
+        abort(404)
+    require(*by_report(key), tenant_id=t["id"])
+    query = f"?{request.query_string.decode()}" if request.query_string else ""
+    back = redirect(url_for("reports.data_report", tenant_id=t["id"], key=key) + query)
+    if reason := not_connected(t):
+        flash(reason, "error")
+        return back
+    if not gate.collecting(app_config().data_dir):
+        flash("Collection is stopped on this server, so nothing was read again.", "error")
+        return back
+    asked = refreshing.ask(g.db, t, _collectors(key, t["id"]), g.user["username"], datetime.now(UTC))
+    if asked.due:
+        audit(g.db, g.user["username"], "collect_requested", t["id"], ",".join(asked.due))
+    if asked.due and asked.waiting:
+        titles = ", ".join(REGISTRY[c].title for c, _ in asked.waiting)
+        flash(f"Reading what can be read again now. Read too recently to be read again yet: {titles}.", "success")
+    elif not asked.due and not asked.reading:
+        flash("This report was read a moment ago, so it wasn't read again.", "info")
+    return back
+
+
+@bp.get("/tenants/<int:tenant_id>/data/<key>/refresh")
+@needs("collect", also=by_report)
+def refresh_progress(tenant_id: int, key: str):
+    """Whether what Refresh now asked for has been read, for the page that waits for it (``data-until-done``)."""
+    t = tenant_or_404(tenant_id)
+    if not exists(key, t["id"]):
+        abort(404)
+    require(*by_report(key), tenant_id=t["id"])
+    found = _refresh(t, key)
+    return {"done": found is None or not found.reading}
 
 
 @dataclass(frozen=True)

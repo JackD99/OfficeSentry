@@ -584,7 +584,7 @@ def build(
         baseline,
         notes,
         until is not None,
-        collected=max((r["finished_at"] for r in new_snap.runs.values() if r["finished_at"]), default=None),
+        collected=max(new_snap.last_reads(), default=None),
     )
 
 

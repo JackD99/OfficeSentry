@@ -10,13 +10,31 @@ well, about every 15 minutes.
 | Risky users and risk detections (Entra ID P2) | About every 15 minutes | Usually within half an hour |
 | Microsoft Defender alerts and incidents | About every 15 minutes | Usually within half an hour |
 | Files and mailbox access, with the [audit log add-on](audit-log-addon.md#alerts-through-the-day) | Every 30 minutes | Usually within about two hours |
-| Everything else: people, licences, mailboxes, devices, settings, sites | Every night, and when you press **Refresh data** | After the next collection |
+| Everything else: people, licences, mailboxes, devices, settings, sites | Every night, and when you press **Refresh now** on a report | After the next collection |
 
 Most of that time is Microsoft's. It takes a few minutes to list a change, and now and then an hour or more. One it lists
 late is still found, by the next night at the latest.
 
 Reading by day needs no new permission and nothing from your clients. It starts for each client after its first nightly
 collection, for what its licences and permissions let Office Sentry read.
+
+## See when a report was last read, and read it again
+
+Each report says when its data was **last read**, under its name. When some of it is more than an hour older than the rest, it
+says that too, and the foot of the report has the time for each part. Point at a time to see the exact one.
+
+**Refresh now**, beside it, reads that report's data again and shows the new report when it's done. You see it if you have
+*Refresh data*, on the clients and reports you can open. To keep within Microsoft's limits, each kind of data waits before it
+can be read again, whoever asks:
+
+| Data | Wait |
+|---|---|
+| Most of it | 5 minutes |
+| What took more than 50 requests last time, such as mailboxes for a client with many people | An hour |
+| People, because Microsoft gives their last sign-ins for all clients together only ten times a minute | An hour |
+
+When only part of a report can be read again, that part is, and a message names the rest. If a refresh fails, the report stays
+as it was and says so. A refresh is a full collection of that data, so it counts in history as one.
 
 ## Read clients at night only
 
