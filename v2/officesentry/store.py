@@ -336,7 +336,7 @@ def latest_run(conn, tenant_id: int, collector: str, successful: bool = True):
     statuses = ("succeeded", "partial") if successful else ("succeeded", "partial", "failed")
     return conn.execute(
         f"SELECT * FROM runs WHERE tenant_id = ? AND collector = ? AND status IN ({','.join('?' * len(statuses))})"
-        " ORDER BY finished_at DESC, id DESC LIMIT 1",
+        " ORDER BY id DESC LIMIT 1",  # by number, never by date, as in latest_runs_sql
         (tenant_id, collector, *statuses),
     ).fetchone()
 

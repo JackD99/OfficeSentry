@@ -9,7 +9,8 @@ docker build --pull -q -t officesentry-demo-base:local . > /dev/null
 ctx=$(mktemp -d)
 trap 'rm -rf "$ctx"' EXIT
 # v2/.dockerignore keeps tests out of the portal's image, so the demo's additions build from a folder of their own.
-cp -r tests scripts requirements-dev.txt deploy/public/demo.sh deploy/public/Dockerfile "$ctx/"
+cp -r tests scripts requirements-dev.txt deploy/public/demo.sh deploy/public/demo_visitors.py \
+    deploy/public/Dockerfile "$ctx/"
 find "$ctx" -name __pycache__ -prune -exec rm -rf {} +
 docker build -q --build-arg BASE=officesentry-demo-base:local -t officesentry-demo:local "$ctx" > /dev/null
 echo "Built the public demo's image."

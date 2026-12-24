@@ -48,6 +48,7 @@ def test_a_clock_put_right_doesnt_leave_an_old_run_the_newest(db, two_tenants):
     _run(db, alpha, "users", 20)  # the clock was more than two weeks ahead
     after = _run(db, alpha, "users", 3)
     assert _runs(db, alpha) == {"users": after}
+    assert store.latest_run(db, alpha, "users")["id"] == after
     assert {k: r["id"] for k, r in tenant_health.latest_runs(db, alpha).items()} == {"users": after}
     failed = _run(db, alpha, "users", 2, "failed")  # and one made while it was behind
     assert _runs(db, alpha) == {"users": after}

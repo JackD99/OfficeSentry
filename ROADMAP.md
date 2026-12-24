@@ -7,14 +7,23 @@ Ideas and questions are welcome in
 
 What has already shipped is in the [changelog](CHANGELOG.md).
 
-## Now: 2.11
+## Now: 2.12
 
-2.11 is the current release. It adds [reports on a client's Azure](v2/docs/azure.md), for the clients
+2.12 is the current release. It adds no reports: it makes Office Sentry dependable before 3.0.
+
+- **A simple way to 3.0, and to stay on it.** The Update button can install 3.0 when it's out, and you
+  choose whether to follow the long-term version or every release.
+- **Quicker with many clients**, and tested again with every report: 250 made-up clients with 83,000
+  accounts fit on a server with 4 GB of memory. [What size server?](v2/docs/server-size.md) has the results.
+- **Reporting fixes.** An earlier day keeps the risks accepted then, and a figure that may be short says so.
+- **An API to build on**, with every field described and a test that none disappears.
+
+2.11, just before it, added [reports on a client's Azure](v2/docs/azure.md), for the clients
 you switch it on for: what's there and what it costs, whether servers are backed up and up to date,
 and who can get in. They haven't been tried on a real Azure account yet. If you try them, please
 [say how it went](https://github.com/JackD99/OfficeSentry/issues/new/choose).
 
-2.10 came out just before it, and was the first release since 2.8: what was planned for 2.9 is in it.
+2.10 was the first release since 2.8: what was planned for 2.9 is in it.
 It brought deeper reports, and made Office Sentry easier to run and protect:
 
 - **Backups in the app.** See that backups work, make one and restore one from a page, without a
@@ -53,22 +62,12 @@ and 3.0 won't ask for any.
 If there's a report you miss, now is the time to
 [ask for it](https://github.com/JackD99/OfficeSentry/issues/new/choose).
 
-## Before 3.0: a stability release
+## Before 3.0
 
-No new features. It makes Office Sentry dependable enough to stay on.
+What's left to make Office Sentry dependable enough to stay on:
 
-- **Tested at size, again.** The first load test is done: 250 made-up clients with 84,000 accounts
-  and a year of history, with some collections failing and a dozen people using it at once. Nothing
-  crashed, and most pages opened in about two seconds. The slowest ones, mostly for very large
-  clients, were made faster in 2.10. This release repeats the test with every report added
-  since. The results, and the server each size needs, will be in the
-  [install guide](v2/docs/server-size.md#how-fast).
-- **Reporting fixes.** Partly collected data says so on every review, PDF and spreadsheet, and
-  comparing evidence with an earlier day uses that day's accepted risks and licences.
-- **Better recovery** of findings and emails after a crash, and restore checks that notice missing
-  history.
+- **Better recovery** of findings and emails after a crash.
 - **A smoother first setup.**
-- **A simple way to update to 3.0, and to stay on it.**
 
 ## 3.0: the long-term support version
 

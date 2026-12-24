@@ -10,7 +10,7 @@ Use the API from staff reporting tools to read the collections Office Sentry alr
 curl --fail --silent --show-error -H "Authorization: Bearer $OFFICESENTRY_TOKEN" "$OFFICESENTRY_URL/api/v1/me"
 ```
 
-Use the same header with `GET /api/v1/clients` and `GET /api/v1/clients/{tenant_id}/reports`. Use the report key to open `GET /api/v1/clients/{tenant_id}/reports/{key}`. The authenticated OpenAPI document at `/api/v1/openapi.json` lists the routes and parameters. A [static copy](openapi.json) uses a relative server address.
+Use the same header with `GET /api/v1/clients` and `GET /api/v1/clients/{client_id}/reports`. Use the report key to open `GET /api/v1/clients/{client_id}/reports/{key}`. The authenticated OpenAPI document at `/api/v1/openapi.json` lists the routes and parameters. A [static copy](openapi.json) uses a relative server address.
 
 ## What you can read
 
@@ -21,13 +21,13 @@ Every address starts with `/api/v1` and only answers `GET`.
 | `/me` | The token's owner and the token's own details |
 | `/groups` | Client groups you can see |
 | `/clients` | Clients you can see, with their review figures; `group` narrows it to one group |
-| `/clients/{tenant_id}` | One client's summary and collection health |
-| `/clients/{tenant_id}/findings` | Its security findings, by `status` and `severity` |
-| `/clients/{tenant_id}/reports` | The detail reports available for it |
-| `/clients/{tenant_id}/reports/{key}` | One detail report, now or `on` an earlier day |
-| `/clients/{tenant_id}/changes` | What changed, over 7, 30 or 90 `days`, or between `from` and `to` |
-| `/clients/{tenant_id}/evidence` | Its evidence schemes |
-| `/clients/{tenant_id}/evidence/{scheme}` | One scheme, control by control; `since` compares it with an earlier day |
+| `/clients/{client_id}` | One client's summary and collection health |
+| `/clients/{client_id}/findings` | Its security findings, by `status` and `severity` |
+| `/clients/{client_id}/reports` | The detail reports available for it |
+| `/clients/{client_id}/reports/{key}` | One detail report, now or `on` an earlier day |
+| `/clients/{client_id}/changes` | What changed, over 7, 30 or 90 `days`, or between `from` and `to` |
+| `/clients/{client_id}/evidence` | Its evidence schemes |
+| `/clients/{client_id}/evidence/{scheme}` | One scheme, control by control; `since` compares it with an earlier day |
 | `/reports` | The report catalogue |
 | `/across` | The reports that compare clients |
 | `/across/{key}` | One of them, a row for each client |
@@ -40,7 +40,7 @@ A detail report opens on your team's default view, if it has one; `default=off` 
 
 List responses include `data`, `total` and a relative `next` URL. Follow it on the same origin until it is null. Reports page each table separately. The default limit is 100 rows, up to 500. Use `on=YYYY-MM-DD` for a historical report. Check availability and source dates before interpreting empty results.
 
-Report data needs the **Download files** capability, as downloading the same data from the portal does: findings, detail reports, What changed, evidence, comparisons across clients and Coming up. Without it, on every client or on that one, they return 403 with the code `no_download_access`. The client list, headline figures, collection health and report catalogue stay available. A finding's `note` is the team's own, so it's null unless the owner may accept risks and annotate on that client.
+Report data needs the **Download files** capability, as downloading the same data from the portal does: findings, detail reports, What changed, evidence, comparisons across clients and Coming up. Without it, on every client or on that one, they return 403 with the code `no_download_access`. The client list, headline figures, collection health and report catalogue stay available. A finding's `team_note` is the team's own, so it's null unless the owner may accept risks and annotate on that client.
 
 A figure that couldn't be worked out is `null`, never 0, with the reason in a `note` beside it: a client's open, new and fixed findings before any check could run, and licence waste before its users have been collected. A client's findings list has the same `note` when no check could run, so an empty list isn't read as a clean client.
 
@@ -61,7 +61,6 @@ Five reports are now part of another one's page. A report's answer is the same a
 The old names still answer on their own, with the same tables and figures as before, in `/clients/{client_id}/reports/{key}`, `/across/{key}` and `report=` in `/clients/{client_id}/changes`. The lists of reports still have an entry for each, and its `part_of` names the report it's part of. For anything new, use that report with `parts=all`, because 3.0 doesn't promise the old names.
 <!-- /since -->
 
-<!-- since 2.12.0 -->
 ### Asking for a day, a filter or a table
 
 A request the API can't do gets a 400 that names the problem, so a typing mistake never comes back as an ordinary answer:
@@ -156,7 +155,6 @@ A theme's own `verdict` and `controls` haven't changed, and the parameter is sti
 The OpenAPI document describes every field of every answer, with its type and whether it can be `null`, so a tool that writes code from it gets something to work with.
 
 The OpenAPI document calls the client's id in an address `client_id`. It was `tenant_id`; the addresses themselves are the same.
-<!-- /since -->
 
 Requests use the owner's current permissions and client grants. A missing or invalid token returns 401. Missing permissions return 403. A hidden client, the disabled API and the public demo return 404. For 429 or 503 wait for the number of seconds in Retry-After. Quote the request ID when reporting an error.
 

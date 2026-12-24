@@ -1659,7 +1659,7 @@ def group_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
             "With guests",
             len(with_guests),
             plural(sum(g["guestCount"] for g in with_guests), "guest membership"),
-            rows=Rows(outside.title),
+            rows=Rows(outside.title, by="guest and team"),
             trend=metric_trend(
                 snap,
                 "groups.with_outside" if any(g.get("outsideMemberCount") for g in checked) else "groups.with_guests",

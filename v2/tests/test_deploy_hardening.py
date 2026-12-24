@@ -131,15 +131,42 @@ def test_compose_keeps_the_containers_fenced_in():
     assert "header -Server" in (V2 / "Caddyfile").read_text(encoding="utf-8")
 
 
-def test_the_public_demo_makes_pdfs_two_at_a_time():
-    """A PDF takes the demo seconds of its one CPU, and stock Caddy has no per-address rate limit, so PDFs
-    share two connections to it and its pages stay quick whoever asks for many."""
+def test_the_public_demo_works_on_a_few_requests_at_a_time():
+    """The demo has one CPU and eight threads. Caddy passes on six pages and two PDFs at a time and keeps the
+    rest, so a request whose sender has left never reaches the demo, and nobody waits without an answer."""
     text = (V2 / "deploy" / "public" / "Caddyfile").read_text(encoding="utf-8")
     demo = text[text.index("{$DEMO_SITE_ADDRESS} {") :]
     assert "@pdf path *.pdf" in demo
     pdfs = demo[demo.index("handle @pdf {") : demo.index("\thandle {")]
-    assert "reverse_proxy demo:8000" in pdfs and "max_conns_per_host 2" in pdfs
-    assert "max_conns_per_host" not in demo[demo.index("\thandle {") :]  # pages aren't held up
+    pages = demo[demo.index("\thandle {") :]
+    assert "reverse_proxy demo-pdf:8000" in pdfs and "unhealthy_request_count 2" in pdfs
+    assert "reverse_proxy demo:8000" in pages and "unhealthy_request_count 6" in pages
+    assert "lb_try_duration" in pdfs and "lb_try_duration" in pages
+    # Caddy counts what's in progress by name, so waiting PDFs would hold up pages under one name.
+    compose = yaml.safe_load((V2 / "deploy" / "public" / "compose.yml").read_text(encoding="utf-8"))
+    assert compose["services"]["demo"]["networks"] == {"public": {"aliases": ["demo-pdf"]}}
+    assert "The demo is busy" in demo and "Retry-After" in demo
+    # Caddy counts a request until its answer has been taken, so the places are behind a hop that takes it at once:
+    # a visitor who stops reading, or sending, doesn't keep one.
+    front, places = demo.split("http://:8001 {")
+    assert "reverse_proxy 127.0.0.1:8001" in front and "request_buffers" in front and "max_size" in front
+    assert "demo:8000" not in front and "bind 127.0.0.1" in places
+    assert places.count("header_up X-Forwarded-For {header.X-Forwarded-For}") == 2  # the visitor's, not this hop's
+
+
+def test_only_the_demo_turns_crawlers_away():
+    text = (V2 / "deploy" / "public" / "Caddyfile").read_text(encoding="utf-8")
+    before, demo = text.split("{$DEMO_SITE_ADDRESS} {")
+    assert "handle /robots.txt" in demo and "handle @crawler" in demo and "not path /health" in demo
+    assert "crawler" not in before and "robots" not in before  # the website and the portal
+    crawler = re.compile(re.search(r"header_regexp User-Agent (\S+)", demo).group(1))
+    assert crawler.search("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")
+    for browser in (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0",
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)",
+        "Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0",
+    ):
+        assert not crawler.search(browser)
 
 
 def test_the_image_ships_without_pip():

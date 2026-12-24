@@ -458,6 +458,69 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
+        "version": "2.12.0",
+        "title": "Ready for 3.0, and quicker with many clients",  # the band's heading
+        # a sentence under it
+        "summary": "A release to depend on: figures that agree in more places, pages that open quicker, and an Update "
+        "button that can take you to 3.0. No new permissions, and nothing for your clients to approve.",
+        "chip": "Ready for 3.0, and quicker pages",  # a few words for the link at the top of the page
+        "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
+            {
+                "icon": "update",
+                "title": "Ready for the long-term version",
+                "text": "The Update button can install 3.0 when it's out, after showing what changes. Choose whether "
+                "to stay on the long-term version or follow every release.",
+                "href": "/docs/updating/",
+                "link": "Updating",
+            },
+            {
+                "icon": "table",
+                "title": "Quicker with many clients",
+                "text": "Today and Coming up open in under half a second with 100 clients, and the Dashboard no "
+                "longer keeps you waiting after an update.",
+                "href": "/docs/server-size/",
+                "link": "What size server?",
+            },
+            {
+                "icon": "history",
+                "title": "Earlier days stay as they were",
+                "text": "Renewing or withdrawing an accepted risk no longer changes the evidence, grades and findings "
+                "shown for the days before.",
+                "href": "/docs/client-grades/",
+                "link": "Client grades",
+            },
+            {
+                "icon": "review",
+                "title": "Figures that say when they're short",
+                "text": "When data was never collected for a client, the comparison across all clients says so beside "
+                "that client.",
+                "href": "/docs/checks/",
+                "link": "Check catalogue",
+            },
+            {
+                "icon": "device",
+                "title": "An API to build on",
+                "text": "Read long lists in full, get a clear error for a mistyped filter, and write code from a full "
+                "description of every answer.",
+                "href": "/docs/api/",
+                "link": "Read-only API",
+            },
+            {
+                "icon": "shield",
+                "title": "Clearer advice on software",
+                "text": "Software weaknesses says what to do in plain words, also for parts that come inside other "
+                "programs.",
+                "href": "/docs/defender-app/",
+                "link": "The Defender app",
+            },
+        ],
+        "also": [  # smaller changes, a few words each
+            "Windows Server 2025 told apart from Windows 11",
+            "email checks that follow Microsoft's presets",
+            "nothing turns unused only because a night was missed",
+        ],
+    },
+    {
         "version": "2.11.0",
         "title": "Reports on a client's Azure",
         "summary": "Switch it on for the clients who have Azure. They give Office Sentry one read-only role there, "
@@ -501,79 +564,6 @@ WHATS_NEW = [
         "also": [
             'no more false "Not syncing" findings after an update',
             "the search box only offers reports you've switched on",
-        ],
-    },
-    {
-        "version": "2.10.0",
-        "title": "Backups from the app, help after a break-in and eleven new reports",  # the band's heading
-        # a sentence under it
-        "summary": "Make, check and restore backups from a page, and send copies to cloud storage of your own. One "
-        "page has the buttons for a break-in. Clients approve three new read-only permissions, once.",
-        "chip": "Backups, break-in help and eleven reports",  # a few words for the link at the top of the page
-        "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
-            {
-                "icon": "history",
-                "title": "Backups you can see and restore",
-                "text": "See that backups work, make one now, and restore one without a command line. Copies in your "
-                "own cloud storage are encrypted before they leave your server, and come back on a new one.",
-                "href": "/docs/backups/",
-                "link": "Backups",
-            },
-            {
-                "icon": "alert",
-                "title": "If someone gets in",
-                "text": "Office Sentry emails you about signs of a break-in. One page shuts out an account, cuts off a "
-                "client or locks everything down.",
-                "href": "/docs/if-someone-gets-in/",
-                "link": "If someone gets in",
-            },
-            {
-                "icon": "review",
-                "title": "A review that asks for a decision",
-                "text": "The monthly review opens with up to three things your client needs to decide, in their words, "
-                "with why each one matters.",
-                "href": "/docs/client-portal/",
-                "link": "Client portal",
-            },
-            {
-                "icon": "device",
-                "title": "Which laptops to replace, and when",
-                "text": "A replacement plan with a budget for each year, and a report on whether Microsoft Defender is "
-                "on and up to date on every computer.",
-                "href": "/docs/checks/",
-                "link": "Check catalogue",
-            },
-            {
-                "icon": "shield",
-                "title": "Ready for Copilot, and data protection",
-                "text": "What people could suddenly find if Copilot were switched on, and whether anything stops "
-                "sensitive data from leaving.",
-                "href": "/docs/checks/",
-                "link": "Check catalogue",
-            },
-            {
-                "icon": "device",
-                "title": "Software weaknesses",
-                "text": "Which updates would close the most known weaknesses on a client's devices, and which already "
-                "have a published attack.",
-                "href": "/docs/defender-app/",
-                "link": "The Defender app",
-            },
-            {
-                "icon": "table",
-                "title": "Settings for one client",
-                "text": "Keep one default for everyone, and give a client its own value for how long history is kept, "
-                "its alerts, its contact and more.",
-                "href": "/docs/client-overrides/",
-                "link": "Defaults and overrides",
-            },
-        ],
-        "also": [  # smaller changes, a few words each
-            "one menu in both layouts, with refreshed colours",
-            "people to look at first, leavers, Microsoft's deadlines and what email protection stopped",
-            "Teams phone numbers, and what calls cost each month",
-            "audit log alerts through the day",
-            "What changed opens in seconds with hundreds of clients",
         ],
     },
 ]

@@ -45,10 +45,15 @@ Office Sentry yourself; it's how the project shows itself.
   package, certificates, consent links, the recovery key and sheet, restoring a backup and the steps for a
   break-in can't be opened. The activity log shows only what the demo was made with, never what visitors did.
 - **Limits.** The demo gets at most one CPU and 1 GB of memory, so a busy demo can't starve the portal or
-  its worker. PDFs, which take it seconds each, go through two at a time (the `@pdf` block in the
-  Caddyfile) and the rest wait their turn, so its pages stay quick however many anyone asks for. It can't
-  collect (its tenants aren't real) and sends no email.
-- **Kept out of search engines.** Every page says `noindex`.
+  its worker. It works on six pages and two PDFs at a time. The rest wait in Caddy, which forgets a request
+  whose sender has left and, after 15 seconds (60 for a PDF), answers with a short "The demo is busy" page.
+  Somebody who stops reading an answer half-way doesn't keep a place.
+  Each address may open about 120 pages at once and two more every second (`demo_visitors.py`), so one
+  visitor going through everything doesn't keep the others out. It can't collect (its tenants aren't real)
+  and sends no email.
+- **Kept out of search engines.** Every page says `noindex`, `robots.txt` asks crawlers to stay away, and
+  those that say what they are get a refusal: its filters and dates make more addresses than a crawler can
+  finish. The website stays open to them.
 
 It is the same machine, though, so a flaw that let someone break out of the demo's container would reach
 the server. Moving the demo to a server of its own later is a matter of running this compose file there.
@@ -131,6 +136,7 @@ To turn the demo off, set `DEMO_ENABLED` to `false` and deploy. To take the webs
 |---|---|
 | `compose.yml` | added to the portal's compose files on this server: the demo service, and Caddy's site list and website folder |
 | `Caddyfile` | Caddy's sites: the portal (allow-listed), the website and the demo |
+| `demo_visitors.py` | the portal as the demo runs it: with a limit on how much one visitor can use |
 | `Dockerfile`, `demo.sh` | the demo image: the portal's image (built from the same code) plus the fictional data maker, and its start script |
 | `build-demo.sh` | builds that image on the server from its own copy of the code; `deploy/start.sh demo` then restarts the demo alone |
 

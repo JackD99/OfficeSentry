@@ -62,7 +62,7 @@ they agree with their home page and review. Your team's own pages still list it.
 Leaving a check out hides the finding, not the facts behind it. They can still show under **Needs attention** on a
 person's, mailbox's, group's or site's page, in detail reports and in evidence packs.
 
-Leaving a check out doesn't change *Questionnaire answers* in a custom report: those rest on every check, or they wouldn't be true. <!-- since 2.12.0 -->
+Leaving a check out doesn't change *Questionnaire answers* in a custom report: those rest on every check, or they wouldn't be true.
 
 For an auditor or insurer who has no account, use an [auditor link](auditor-links.md) to one evidence pack instead.
 
@@ -81,7 +81,7 @@ again.
 
 A client's **Settings → Client portal** opens with what each of its people is really shown, not just what's ticked. That
 depends on their role, their own access and how they sign in too. It says when a role keeps back something you've ticked, and
-when a report needs an add-on that's off. Only people who manage users see the names; everyone else sees how many.
+when a report needs the audit log add-on or Azure, and it's off. Only people who manage users see the names; everyone else sees how many.
 
 ## Before anyone sees more, or less
 
