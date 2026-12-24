@@ -11,7 +11,7 @@ from html import unescape
 from openpyxl import load_workbook
 
 from officesentry import roles, tenant_groups, text
-from officesentry.reports import data_reports, designs, library, rollups, views
+from officesentry.reports import data_reports, designs, library, registry, rollups, views
 from officesentry.reports.data_reports import DataReport, Many, Rows, Section
 from tests import auditdata, azuredata, domaindata
 from tests.conftest import login, make_user
@@ -239,7 +239,7 @@ def test_every_seeded_headline_link_opens_a_table(client, db, two_tenants):
                 continue
             linked += 1
             assert href.split("#")[1] in anchors, (key, href)
-            page = client.get(href.split("#")[0])
+            page = client.get(href.split("#")[0], follow_redirects=True)  # to the page that shows it
             assert page.status_code == 200, href
             assert f'id="{href.split("#")[1]}"' in page.get_data(as_text=True), href
     assert linked >= 40
@@ -434,10 +434,12 @@ def test_library_lists_every_report_by_area_and_use(client, db, vault, two_tenan
     login(client, "admin")
     page = client.get("/reports").get_data(as_text=True)
     for key, (title, *_rest) in data_reports.REPORTS.items():
-        assert f'href="/across/{key}"' in page, key
-        assert unescape(title) in unescape(page)
+        d = registry.DECLARED[key]  # one on another's page is named there, and found by its old name
+        assert (f'href="/across/{key}"' in page) == (not d.part_of), key
+        assert (d.heading or unescape(title)).lower() in unescape(page).lower()
     assert "Alpha Ltd" in page and "Bravo Inc" in page and "App connection" in page  # search finds these too
-    assert library.count() == len(data_reports.REPORTS) + len(library.SUMMARIES)
+    listed = [key for key in data_reports.REPORTS if registry.main_of(key) == key]
+    assert library.count() == len(listed) + len(library.SUMMARIES)
     page = client.get(f"/reports?tenant={alpha}&use=offboarding").get_data(as_text=True)
     assert f'href="/tenants/{alpha}/data/inactive"' in page and f'href="/tenants/{alpha}/data/domains"' not in page
     assert 'href="/across/inactive"' in page  # the same report across every tenant

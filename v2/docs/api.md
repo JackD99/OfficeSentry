@@ -46,6 +46,21 @@ A figure that couldn't be worked out is `null`, never 0, with the reason in a `n
 
 When fewer than half of a client's checks could run, the `note` says how many did ("Only 2 of 77 checks could run"), and a severity nothing was found at is `null` in its open findings.
 
+<!-- since 2.14.0 -->
+### Reports that joined another one
+
+Five reports are now part of another one's page. A report's answer is the same as before, and `parts` lists the reports its page shows with it and where to ask for each. Ask for each by its own name, or add `parts=all` to have them in the same answer: then each of `parts` has its own figures and notes, and their tables come after the report's own, each naming its part in `part`.
+
+| Report | Its parts |
+|---|---|
+| `conditional-access` | `ca-sessions`, `ca-history` |
+| `risky-users` | `risk-detections` |
+| `mailbox-size` | `mailbox-trend` |
+| `service-health` | `message-revisions` |
+
+The old names still answer on their own, with the same tables and figures as before, in `/clients/{client_id}/reports/{key}`, `/across/{key}` and `report=` in `/clients/{client_id}/changes`. The lists of reports still have an entry for each, and its `part_of` names the report it's part of. For anything new, use that report with `parts=all`, because 3.0 doesn't promise the old names.
+<!-- /since -->
+
 <!-- since 2.12.0 -->
 ### Asking for a day, a filter or a table
 
@@ -56,6 +71,7 @@ A request the API can't do gets a 400 that names the problem, so a typing mistak
 | `unknown_parameter` | The address doesn't take that parameter. The message lists the ones it does. |
 | `bad_date` | A day isn't written `YYYY-MM-DD`, is in the future, or `to` came without `from`. Days are UTC days. |
 | `bad_days` | `days` isn't 7, 30 or 90, or came together with `from`. |
+| `bad_parts` | `parts` isn't `all`. <!-- since 2.14.0 --> |
 | `bad_view` | A filter or sort can't be read, or names a table or column the report doesn't have. |
 
 A report from `on` a day before Office Sentry's data starts is the first day there is: `on` in the answer says which, and `notes` says why.

@@ -301,10 +301,11 @@ class Report:
 
 def reports() -> list[Report]:
     """Every report in the library, with the words people type for it (its title and keywords; its
-    description counts for less)."""
+    description counts for less). One shown on another report's page is found by its own, and opens at its place on
+    that page."""
     extra = {key: words for key, _title, _desc, _kind, words in library.SUMMARIES}
     out = []
-    for area in library.catalogue():
+    for area in library.catalogue(parts=True):
         for e in area.entries:
             keywords = KEYWORDS.get(e.key, "") if e.kind == "data" else extra.get(e.key, "")
             kind = "report" if e.kind == "data" else e.kind

@@ -59,14 +59,16 @@ def alpha(client, db, two_tenants):
 
 def test_rows_come_before_a_chart_that_isnt_the_question(client, alpha):
     leads = {}
-    for key in ("quarantine", "sharepoint", "onedrive", "email-threats", "secure-score", "mailbox-trend"):
+    for key in ("quarantine", "sharepoint", "onedrive", "email-threats", "secure-score", "mailbox-size"):
         page = _page(client, alpha, key)
+        if key == "mailbox-size":  # the growth further down it, which is about change over time
+            page = page.partition('id="part-mailbox-trend"')[2]
         if 'class="card chart-card"' in page and "<tbody" in page:
             chart = page.index('class="card chart-card"')
             leads[key] = chart < page.index("<tbody")
-            assert page.index('class="jump"') < chart  # the way to the rows is above it
+            assert key == "mailbox-size" or page.index('class="jump"') < chart  # the way to the rows is above it
     assert True in leads.values() and False in leads.values(), leads
-    assert all(first == (key in ("secure-score", "mailbox-trend")) for key, first in leads.items()), leads
+    assert all(first == (key in ("secure-score", "mailbox-size")) for key, first in leads.items()), leads
 
 
 def test_whats_over_is_folded_until_someone_asks_for_it(client, alpha):

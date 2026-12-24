@@ -3,7 +3,8 @@
 {% set heading = 'Edit report plan' if p.id else 'New report plan' %}
 {% block title %}{{ heading }} · Office Sentry{% endblock %}
 {% macro choice(o) -%}
-<label class="choice"><input type="checkbox" name="reports" value="{{ o.key }}" {% if o.key in p.reports %}checked{% endif %}>
+{% set key = o.key[5:] if o.key.startswith('data:') else '' %}{% set page = main_report(key) %}
+<label class="choice{{ ' of-page' if page != key }}"><input type="checkbox" name="reports" value="{{ o.key }}" {% if o.key in p.reports %}checked{% endif %}>
   <span class="grow"><span class="choice-title">{{ o.title }}
     {% if o.pdf and pdf_available %}<span class="fmt">PDF</span>{% endif %}{% if o.xlsx and (not o.pdf or not pdf_available) %}<span class="fmt">XLSX</span>{% endif %}</span>
     <span class="hint">{{ o.description }}</span></span></label>

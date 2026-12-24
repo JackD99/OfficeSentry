@@ -28,7 +28,7 @@ from officesentry.checks import RULES
 from officesentry.collectors import REGISTRY, core
 from officesentry.entra import DEFENDER_PERMISSIONS, PERMISSIONS
 from officesentry.reports.data_reports import REPORTS
-from officesentry.reports.registry import DECLARED
+from officesentry.reports.registry import DECLARED, family, parts_of, with_parts
 
 PACKAGE = "officesentry"
 SNAPSHOT_READS = {"objects", "has"}
@@ -143,9 +143,14 @@ def _codes(items) -> str:
 
 def main_reports() -> dict:
     """The detail reports built from the main app's data (an add-on's report is documented with the add-on,
-    even one that puts names to accounts with the main app's list of people)."""
+    even one that puts names to accounts with the main app's list of people). One shown on another's page is named
+    with it."""
     sources = set(core())
-    return {k: v for k, v in REPORTS.items() if sources & set(v[2]) and DECLARED[k].shown is None}
+    return {
+        k: (title, with_parts(description, parts_of(k)), {s for f in family(k) for s in REPORTS[f][2]}, builder)
+        for k, (title, description, reads, builder) in REPORTS.items()
+        if sources & set(reads) and DECLARED[k].shown is None and not DECLARED[k].part_of
+    }
 
 
 def permission_users() -> dict[str, list[str]]:

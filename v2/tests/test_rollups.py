@@ -12,7 +12,7 @@ from openpyxl import load_workbook
 
 from officesentry import store
 from officesentry.collectors import site_permissions, teams
-from officesentry.reports import data_reports, month_changes, rollups, tables
+from officesentry.reports import data_reports, month_changes, registry, rollups, tables
 from officesentry.reports.data_reports import Section
 from officesentry.reports.identity_reports import Money
 from officesentry.snapshot import TenantSnapshot
@@ -194,8 +194,9 @@ def test_all_clients_picks_reports_from_the_all_reports_menu(client, db, vault, 
     picker = _picker(page)
     hrefs = re.findall(r'href="(/|/across/[^"]+)"', picker)  # the summaries, Checks, Over time, Our work, reports
     assert hrefs[:5] == ["/", "/across/evidence", "/across/checks", "/across/over-time", "/across/our-work"]
-    assert set(hrefs[5:]) == {f"/across/{key}" for key in data_reports.REPORTS}
-    assert len(hrefs) == len(data_reports.REPORTS) + 5
+    listed = {key for key in data_reports.REPORTS if registry.main_of(key) == key}
+    assert set(hrefs[5:]) == {f"/across/{key}" for key in listed}
+    assert len(hrefs) == len(listed) + 5
     assert re.findall(r'aria-current="page">([^<]+)<', picker) == ["Monthly review"]
     assert "Change report" in picker and 'data-report-search="report-list"' in picker
     assert '<option value="checks"' in page and '<optgroup label="Identity and access">' in page

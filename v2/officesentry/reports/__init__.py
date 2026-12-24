@@ -74,3 +74,6 @@ from . import (  # noqa: F401
     unused_apps,
     usage_reports,
 )
+from .registry import check_parts
+
+check_parts()

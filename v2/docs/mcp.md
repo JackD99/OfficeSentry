@@ -157,6 +157,10 @@ Answers are kept short enough for an assistant to read: up to 200 rows a page an
 
 A team's default filters on a report aren't applied, so an assistant sees every row.
 
+<!-- since 2.14.0 -->
+Some reports have a part that their page shows with them, such as *Risk detections* on *Risky users*. An assistant asks for each by its own name.
+<!-- /since -->
+
 `get_report` answers with the report's figures, notes and footnote and the first 10 rows of each table, with how many rows each has, and the assistant asks for a table by number to read more of it. Each table comes with the sentence that explains it on the page. A filter that matches nothing is answered with the values that column does have, a report key that doesn't exist says so, and `compare_clients` names each figure by the label the page uses.
 
 ## Text written by strangers

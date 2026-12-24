@@ -93,6 +93,9 @@ def _value(value):
     order=81,
     keywords="message center service health posts updated",
     compared=False,
+    part_of="service-health",
+    heading="Message centre revisions",
+    tables=("Revisions", "Listing changes", "Not compared"),
 )
 def revisions(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     revised = Section(
@@ -117,6 +120,7 @@ def revisions(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         "made in that time shows at the next one that was read.",
         compare=False,
         empty="Every collection was compared.",
+        folded=True,
     )
     gap: dict | None = None
     missed: list[dict] = []

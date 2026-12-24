@@ -41,7 +41,7 @@ from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from . import data_reports
 from .precomputed import Rows, queue_missing
-from .registry import DECLARED
+from .registry import DECLARED, main_of
 from .tables import Table
 
 PERIODS = (7, 30, 90)  # days the report can look back
@@ -606,7 +606,7 @@ def _left_out(opens: Callable[[str], bool]) -> list[str]:
     out = [] if opens(FINDINGS) else ["Findings"]
     return out + [
         g.title
-        for g in data_reports.grouped()
+        for g in data_reports.grouped(parts=True)
         if not all(opens(key) for key, *_ in g.reports if not DECLARED[key].capability)
     ]
 
@@ -643,6 +643,22 @@ def only(tc: TenantChanges, opens: Callable[[str], bool]) -> TenantChanges:
         findings_shown=findings,
         score_shown=opens(FIGURE_REPORTS["secure_score.pct"]),
     )
+
+
+def by_page(reports: list[ReportChanges]) -> list[ReportChanges]:
+    """The reports' changes as people find those reports: what changed in one shown on another's page
+    (``registry.part_of``) under that report, when it's in ``reports`` too. After ``only``, which asks about each."""
+    listed = {r.key: replace(r, sections=[*r.sections]) for r in reports}
+    out = []
+    for r in reports:
+        main = listed.get(main_of(r.key), listed[r.key])
+        if main.key == r.key:
+            out.append(main)
+        elif r.note and r.note != main.note:  # why this part couldn't be compared, though the rest could
+            out.append(r)
+        else:
+            main.sections += r.sections
+    return out
 
 
 NOT_COMPARED = "Not compared"  # what the downloads say of a report with nothing to compare, with the reason

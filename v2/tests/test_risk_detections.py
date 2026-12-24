@@ -114,5 +114,5 @@ def test_page_opens(client, db, two_tenants):
     seed_tenant(db, alpha, skus=P2_SKUS)
     make_user(db, "admin")
     login(client, "admin")
-    page = client.get(f"/tenants/{alpha}/data/risk-detections")
+    page = client.get(f"/tenants/{alpha}/data/risk-detections", follow_redirects=True)  # on the Risky users page
     assert page.status_code == 200 and "Leaked password" in page.get_data(as_text=True)

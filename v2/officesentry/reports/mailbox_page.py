@@ -583,7 +583,7 @@ def _reports(m: Mailbox) -> list[tuple[str, str]]:
         ("Inbox rules", m.report("inbox-rules", "All inbox rules", "Mailbox", m.address)),
         ("Mailbox permissions", m.report("mailbox-permissions", "Every permission", "Mailbox", m.address)),
         ("Mailbox size", m.report("mailbox-size", "Mailboxes by size", "Mailbox", m.address)),
-        ("Mailbox size trend", m.report("mailbox-trend")),
+        ("Mailbox growth and forecast", m.report("mailbox-trend")),
         ("Mailbox holds and archiving", m.report("mailbox-holds", "Every mailbox", "Mailbox", m.address)),
     ]
     if m.shared:

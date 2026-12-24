@@ -12,6 +12,9 @@ opens the report there.
 * The report's page follows it, and so do its PDF, XLSX and CSV, Every row (without its first-rows limit, which
   means nothing across clients) and the workbooks scheduled emails attach. Headline figures count every row
   whatever the view.
+* A report and each one shown on its page (``registry.part_of``) have a default of their own, for their own tables:
+  setting one from the page keeps each part of it under the report whose table it shapes, and the page puts together
+  those of the reports its reader opens.
 * Setting and removing one is audited (``report_default_set``, ``report_default_removed``).
 """
 
@@ -20,7 +23,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ..db import audit
-from . import views
+from . import registry, views
 
 PREFIX = "report_view:"
 OFF = "default"  # ?default=off: the report without its team default
@@ -43,18 +46,30 @@ def every(conn) -> dict[str, str]:
     return {r["key"][len(PREFIX) :]: r["value"] for r in rows if r["value"]}
 
 
-def store(conn, report_key: str, raw: str, actor: str) -> str:
-    """Make the view in ``raw`` (a query string) the team default for ``report_key``; returns the cleaned query,
-    or "" when ``raw`` names no view (nothing is stored then)."""
-    clean = views.View.parse(raw[:MAX_QUERY]).query()
-    if not clean:
+def _together(conn, report_key: str, parts) -> str:
+    """The defaults of a report and of those of its parts that are on the page (``parts``, their keys), as one."""
+    found = [q for q in (query(conn, key) for key in (report_key, *parts)) if q]
+    return found[0] if len(found) == 1 else views.View.parse("&".join(found)).query()
+
+
+def store(conn, report_key: str, raw: str, actor: str, parts=()) -> str:
+    """Make the view in ``raw`` (a query string) the team default for ``report_key``, and for ``parts``: the keys of
+    those on the page it was set from. Returns the cleaned query, or "" when ``raw`` names no view (nothing is stored
+    then)."""
+    view = views.View.parse(raw[:MAX_QUERY])
+    whose = view.split(lambda table: registry.owner_of(report_key, table))
+    if not whose.keys() & {report_key, *parts}:
         return ""
-    conn.execute(
-        "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-        (_key(report_key), clean),
-    )
-    audit(conn, actor, "report_default_set", detail=report_key)
-    return clean
+    for key in (report_key, *parts):
+        if key not in whose:
+            remove(conn, key, actor)
+            continue
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (_key(key), whose[key].query()),
+        )
+        audit(conn, actor, "report_default_set", detail=key)
+    return view.query()
 
 
 def remove(conn, report_key: str, actor: str) -> bool:
@@ -80,10 +95,10 @@ class Chosen:
         return bool(self.default) and self.view.query() == self.default
 
 
-def chosen(conn, report_key: str, args) -> Chosen:
+def chosen(conn, report_key: str, args, parts=()) -> Chosen:
     """The view a report shows for request ``args``: the one they name, else (unless ``default=off``) the team
-    default, else none."""
-    default = query(conn, report_key)
+    default, else none. ``parts`` are the keys of its parts shown with it, whose defaults count too."""
+    default = _together(conn, report_key, parts)
     if names_a_view(args):
         return Chosen(views.View.parse(args if hasattr(args, "getlist") else list(args.items())), default)
     if args.get(OFF) == "off" or not default:

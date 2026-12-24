@@ -158,11 +158,12 @@ def gap(caps: dict | None, report: str) -> tuple[list[str], list[str]]:
 
 
 def reports_needing(flag: str) -> list[str]:
-    """The report keys this capability unlocks, hard needs first."""
+    """The report keys this capability unlocks, hard needs first. One shown on another's page counts with it."""
     from .reports.registry import DECLARED
 
-    hard = [k for k in DECLARED if flag in report_needs(k)[0]]
-    return hard + [k for k in DECLARED if flag in report_needs(k)[1]]
+    keys = [k for k, d in DECLARED.items() if not d.part_of]
+    hard = [k for k in keys if flag in report_needs(k)[0]]
+    return hard + [k for k in keys if flag in report_needs(k)[1]]
 
 
 def checks_needing(flag: str) -> list[str]:

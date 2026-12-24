@@ -147,7 +147,7 @@ def _render_plan(values: dict, chosen: set[int]):
         on_plan=on_plan,
         contacts=contacts,
         catalog=_plan_catalog(),
-        report_groups=report_groups(hidden(g.db)),
+        report_groups=report_groups(hidden(g.db), parts=True),
         zones=zones,
         default_tz=cfg.timezone,
         ordinal=delivery.ordinal,

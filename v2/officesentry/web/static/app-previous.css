@@ -893,7 +893,7 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 .toolbar.report-title > div:first-child { flex: 1 1 auto; min-width: 0; max-width: 760px; }
 .toolbar.report-title .toolbar-actions { flex: none; justify-content: flex-end; padding-top: var(--space-0-5); }
 .toolbar.report-title > div:first-child > p { max-width: 70ch; }
-.report-main > .callout:not(.verdict-callout) > div, .report-main > .card.empty > p { max-width: 70ch; }
+:is(.report-main, .report-part) > .callout:not(.verdict-callout) > div, .report-main > .card.empty > p { max-width: 70ch; }
 .report-main > .card.empty > p { margin-left: auto; margin-right: auto; }
 /* Headline figures sit in one row beside the picker, so the table starts higher. */
 .report-main .tiles { grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); margin-bottom: var(--space-4); }
@@ -1181,7 +1181,7 @@ th[aria-sort="ascending"], th[aria-sort="descending"] { color: var(--text); }
 @media (max-width: 640px) { .uses a, .uses-more { min-height: 44px; } }
 /* The search and the chosen client stay in view down the catalogue on a laptop. */
 @media (min-width: 961px) { .library-bar { position: sticky; top: var(--bar-h, 0px); z-index: 4; padding-block: var(--space-2); background: var(--bg); } }
-.use-intro { color: var(--muted); margin: var(--space-1) 0 0; max-width: 720px; }
+.use-intro { color: var(--muted); margin: var(--space-1) 0 var(--space-3); max-width: 720px; }
 .library { margin-top: var(--space-4); }
 .lib-area { margin-bottom: var(--space-5); }
 .lib-area h2 { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: var(--fs-md); font-weight: 600; color: var(--text); }
@@ -1360,7 +1360,7 @@ tbody tr.row-cursor > td:first-child { box-shadow: inset 3px 0 0 var(--accent), 
 /* All clients: the report picker (_across.html) with one row per client or every row beside it, totals,
    and the checks matrix. */
 .across-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-3); flex-wrap: wrap; margin-bottom: 18px; }
-.across-bar > :is(.report-menu, .report-menu-sm, .across-mode) { margin: 0; }
+.across-bar > :is(.report-menu, .report-menu-sm, .across-parts, .across-mode) { margin: 0; }
 @media (max-width: 960px) { .across-bar .report-menu-sm { flex: 1 1 100%; } }
 .jump a.active { color: var(--text); font-weight: 600; }
 tfoot .total-row th, tfoot .total-row td { border-top: 2px solid var(--border-strong); background: var(--surface-2); font-weight: 600; }

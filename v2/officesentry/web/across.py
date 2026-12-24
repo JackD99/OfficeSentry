@@ -7,6 +7,7 @@ that same data through ``templates/reports/`` (see ``printing.pdf_response``).
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from datetime import UTC, datetime
 
@@ -24,6 +25,7 @@ from ..reports import (
     our_work,
     over_time,
     precomputed,
+    registry,
     rollups,
     tables,
     views,
@@ -295,6 +297,9 @@ def _rows_read(data: rollups.AllRows, key: str) -> list[str]:
 @needs("clients.compare", also=by_report)
 @group_aware
 def rows(key: str, table: str):
+    if (part := registry.owner_of(key, table)) != key and exists(part):  # in a report that this one's page shows
+        query = request.query_string.decode()
+        return redirect(url_for("across.rows", key=part, table=table) + (f"?{query}" if query else ""))
     data = _all_rows(key, table)
     index = _table_or_404(data, table)
     chosen = defaults.chosen(g.db, key, request.args)
@@ -701,6 +706,7 @@ def _tenant_changes(t) -> dict:
         title = f"What changed from {period.start.day} {period.start:%b %Y} to {end.day} {end:%b %Y}"
     report = month_changes.only(report, opens_on(t["id"]))
     report = month_changes.without_checks(report, left_out_checks(t["id"]))
+    report = dataclasses.replace(report, reports=month_changes.by_page(report.reports))
     unchanged = [r for r in report.reports if not r.count and not r.note]
     return {
         "report": report,
@@ -721,7 +727,8 @@ def _tenant_changes(t) -> dict:
 
 def _change_areas(report) -> list[tuple[str, list]]:
     """The reports with changes, under their menu group (Identity and access, Email, ...), in menu order."""
-    order = {key: (i, group.title) for i, group in enumerate(data_reports.grouped()) for key, _, _ in group.reports}
+    groups = enumerate(data_reports.grouped(parts=True))
+    order = {key: (i, group.title) for i, group in groups for key, _, _ in group.reports}
     areas: dict[str, list] = {}
     for r in sorted((r for r in report.reports if r.count), key=lambda r: order.get(r.key, (len(order), ""))[0]):
         areas.setdefault(order.get(r.key, (0, "More reports"))[1], []).append(r)

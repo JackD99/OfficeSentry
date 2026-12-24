@@ -753,4 +753,4 @@ def test_monthly_review_and_evidence_survive_a_wrecked_tenant(db, vault, connect
     people = [r["object_id"] for r in db.execute("SELECT DISTINCT object_id FROM objects WHERE kind = 'user'")]
     pages += [f"/tenants/{tenant['id']}/users/{u}{ext}" for u in people for ext in ("", "?leaver=1", ".xlsx", ".pdf")]
     pages += [f"/tenants/{tenant['id']}/data/{key}{ext}" for key in data_reports.REPORTS for ext in ("", ".xlsx")]
-    assert {p: client.get(p).status_code for p in pages} == {p: 200 for p in pages}
+    assert {p: client.get(p, follow_redirects=True).status_code for p in pages} == {p: 200 for p in pages}

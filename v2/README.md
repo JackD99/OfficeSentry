@@ -772,10 +772,13 @@ Each report is listed under its area in the report menu, in menu order.
 - *Conditional Access coverage*: every policy in plain words, and for each
   account which enforced policy requires MFA, whether legacy sign-in is
   blocked, which policies exclude it (group membership expanded), and whether
-  an enforced policy requires a compliant or hybrid-joined device.
-- *Conditional Access change history*: policy additions, edits and removals
-  between consecutive collections over the last 90 days, with before and after
-  values. Same-day reversals stay separate.
+  an enforced policy requires a compliant or hybrid-joined device. Further down
+  the page, *Session controls*: how often people must sign in, persistent
+  browser, app-enforced restrictions, Defender for Cloud Apps and resilience
+  defaults, per policy, with the policy state shown separately. Then *Change
+  history*: policy additions, edits and removals between consecutive collections
+  over the last 90 days, with before and after values. Same-day reversals stay
+  separate.
 <!-- since 2.13.0 -->
 - *Conditional Access in practice*: what each policy did over the last 30 days,
   counted from the sign-in log (Entra ID P1), and what a report-only policy
@@ -792,9 +795,6 @@ Each report is listed under its area in the report menu, in menu order.
   you show a client this report but not *MFA coverage*, it leaves out who has
   set up MFA.
 <!-- /since -->
-- *Conditional Access session controls*: how often people must sign in, persistent
-  browser, app-enforced restrictions, Defender for Cloud Apps and resilience defaults,
-  per policy, with the policy state shown separately.
 - *PIM role activations*: who activated an admin role through Privileged Identity
   Management, which role and when. Only successful, completed activations count.
 - *Trusted organisations and locations*: the cross-tenant access settings (what other organisations' people can do here, as guests and in Teams shared channels, and whether their MFA and devices are trusted), each organisation with settings of its own, and every named location with the Conditional Access policies that include or leave it out. Trusting every organisation's MFA and wide IP ranges marked trusted are flagged.
@@ -852,8 +852,8 @@ Each report is listed under its area in the report menu, in menu order.
   or confirmed compromised, with the risk level and why, then the risk
   remediated, dismissed or confirmed safe in the last 90 days and how. A
   check fails while any account is at risk, and the account's page flags it.
-- *Risk detections* (Entra ID P2): why each of those accounts was flagged, for
-  the last 90 days. Each kind of risk (a leaked password, password spraying,
+  Further down the page, *Risk detections*: why each of those accounts was
+  flagged, for the last 90 days. Each kind of risk (a leaked password, password spraying,
   an unfamiliar place) with how many are still open, how many accounts it
   touched and what to do about it, then every detection with its place, IP
   address and how it ended. Needs `IdentityRiskEvent.Read.All`, added in 2.8.
@@ -924,8 +924,8 @@ Each report is listed under its area in the report menu, in menu order.
 - *Shared mailboxes*: shared, room and equipment mailboxes whose account can
   be signed in to, their last sign-in, who has access, and their size.
 - *Mailbox size*: each mailbox's size against its send quota
-  (`Get-MailboxStatistics`), with mailboxes over 90% flagged.
-- *Mailbox size trend*: each mailbox's growth over one and three months
+  (`Get-MailboxStatistics`), with mailboxes over 90% flagged. Further down the
+  page, *Growth and forecast*: each mailbox's growth over one and three months
   from Office Sentry's own kept snapshots, the date each will fill at that
   rate, and the client's total month by month.
   *Months until full* gives the same forecast as a number to sort on.
@@ -1330,8 +1330,7 @@ Each report is listed under its area in the report menu, in menu order.
   across the whole organisation (Office Sentry's own aside), role grants,
   Conditional Access policies deleted or switched off and security defaults
   turned off are listed first, then every change and who made them.
-- *Service health*: whether each Microsoft 365 service is working for the client, Microsoft's open outages and advisories and those resolved in the last 30 days, and the message centre's upcoming changes, those with a date to act by first (flagged when due within 30 days), then major changes.
-- *Message centre revision history*: changes to Microsoft 365 post titles, deadlines and other metadata over the last 90 days. Post bodies are not read.
+- *Service health*: whether each Microsoft 365 service is working for the client, Microsoft's open outages and advisories and those resolved in the last 30 days, and the message centre's upcoming changes, those with a date to act by first (flagged when due within 30 days), then major changes. Further down the page, *Message centre revisions*: changes to Microsoft 365 post titles, deadlines and other metadata over the last 90 days. Post bodies are not read.
   It also lists the collections that couldn't be compared, and why.
 
 ### Checks
@@ -1788,8 +1787,8 @@ and Copilot usage reports in GCC High, DoD and China), the collection is
 marked *partial* with the reason, and the report or check shows it as
 unavailable instead of failing. The list is `missing` in `officesentry/clouds.py`.
 
-In China the *Risk detections* report has nothing to read either, for the same
-reason as risky users.
+In China the *Risk detections* on the *Risky users* report have nothing to read
+either, for the same reason.
 
 Report emails are sent from your own mailbox through the commercial cloud,
 whatever cloud the clients are in.
