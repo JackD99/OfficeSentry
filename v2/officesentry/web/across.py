@@ -18,6 +18,7 @@ from ..checks import RULES
 from ..collectors import REGISTRY
 from ..db import audit
 from ..reports import (
+    answers,
     branding,
     data_reports,
     defaults,
@@ -35,7 +36,7 @@ from ..reports.monthly_review import build as build_review
 from ..reports.monthly_review import leave_out
 from ..reports.registry import DECLARED
 from . import as_of, row_details
-from .access import by_report, can, need_also, needs, opens_on, require, tenant_or_404
+from .access import by_report, can, is_staff, need_also, needs, opens_on, require, tenant_or_404
 from .groups import group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
 from .reporting import left_out_checks, report_extras
@@ -185,7 +186,7 @@ def _describe(data: rollups.Rollup, columns: list[rollups.Column]) -> str:
     if not words:
         return "Every client you look after."
     named = f"{', '.join(words[:-1])} and {words[-1]}" if len(words) > 1 else words[0]
-    return f"{named[0].upper()}{named[1:]} for every client, with the change over 4 weeks."
+    return f"{named[0].upper()}{named[1:]} for every client, with the change over 30 days."
 
 
 def narrow(data: rollups.Rollup) -> rollups.Rollup:
@@ -388,7 +389,7 @@ def save_rows_view(key: str, table: str):
         flash(f"You can keep up to {MAX_VIEWS} views. Delete one you don't use first.", "error")
         return redirect(f"{page}?{query}")
     view_id = store_view(g.db, g.user["id"], key, name, query)
-    text = saved_text(name, existing, "It's under Views on this report, here and for every client.", view_id)
+    text = saved_text(name, existing, "It's under Views on this report, here and for every client.", view_id, query)
     flash(saved_note(text, "email.new_views", "Email it to your team", view=view_id), "success")
     return redirect(f"{page}?{query}&{OPENED}={view_id}")
 
@@ -826,7 +827,9 @@ def data_report_csv(tenant_id: int, key: str):
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     # A table is named by its place, so none is left out here: the place names the same table either way.
     view = defaults.chosen(g.db, key, request.args).view.with_every_table()
-    report = views.apply(data_reports.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"])), view)
+    # The page's own rows, so a filter on who matters or what changed keeps the same ones.
+    build = answers.build if is_staff() else data_reports.build
+    report = views.apply(build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"])), view)
     report_tables = data_reports.to_tables(report)
     index = request.args.get("section", 1, type=int)
     if not 1 <= index <= len(report_tables):

@@ -130,6 +130,15 @@ class Section:
     # In a table that counts the rows of another ("Operating systems"): what each row counts, by its first value. Only
     # where the other table shows exactly as many.
     behind: dict[str, Rows] = field(default_factory=dict)
+    # The id of the account each row is about, or None, for a table of people or of their devices.
+    people: list = field(default_factory=list)
+    # What isn't in a row's cells but can be filtered on, each row's as a tuple (``answers.add``): who it's about when
+    # another report says they matter ("Has left"), and what happened to it since ``since`` ("New"). Empty where that
+    # can't be shown to whoever is reading.
+    who: list[tuple[str, ...]] = field(default_factory=list)
+    moved: list[tuple[str, ...]] = field(default_factory=list)
+    was: list[dict[int, object]] = field(default_factory=list)  # what the row's changed cells said then, by column
+    since: str = ""  # "24 Nov"
 
     @property
     def named_by(self) -> tuple[str, ...]:
@@ -138,11 +147,20 @@ class Section:
             return self.about
         return tuple(self.columns[:1]) if self.compare else ()
 
-    def add(self, row: list, flag: str | None = None, key=None) -> None:
+    def add(self, row: list, flag: str | None = None, key=None, person: str | None = None) -> None:
         self.rows.append([_cell(v) for v in row])
         self.flags.append(flag)
+        self.people.append(person)
         if key is not None:
             self.keys.append(key)
+
+    def worst_first(self) -> None:
+        """Put the rows in order of their flag, each with its id and whoever it's about."""
+        order = {"critical": 0, "high": 1, "medium": 2, "low": 3, None: 4}
+        places = sorted(range(len(self.rows)), key=lambda i: order[self.flags[i]])
+        for name in ("rows", "flags", "keys", "people"):
+            if len(found := getattr(self, name)) == len(places):
+                setattr(self, name, [found[i] for i in places])
 
     @property
     def flagged(self) -> int:
@@ -374,6 +392,7 @@ class Rows:
     ``flagged`` keeps the rows flagged for review;
     ``some`` names columns that mustn't be 0 or blank, for a figure that adds up one column of a table
     ("Anyone links").
+    ``who`` and ``moved`` keep the rows about someone who matters, or that changed (``Section.who`` and ``moved``).
     ``by`` says what each row is, for a figure that isn't a count of rows (devices listed by Windows version), so
     the page says so beside the figure rather than opening a different number without a word.
     """
@@ -384,6 +403,8 @@ class Rows:
     flagged: bool = False
     some: tuple[str, ...] = ()
     by: str = ""
+    who: tuple[str, ...] = ()
+    moved: tuple[str, ...] = ()
 
 
 @dataclass
@@ -453,6 +474,29 @@ class Highlight:
     ids: frozenset[str] | None = None  # on a list of people, mailboxes, groups or sites: the ones the figure counts
 
 
+@dataclass(frozen=True)
+class Part:
+    """Some of an answer's words, and the rows they're about: in one table, or shared between several."""
+
+    text: str
+    rows: tuple[Rows, ...] = ()
+
+
+@dataclass(frozen=True)
+class Answer:
+    """What a report says in a sentence or two, in place of its description (``answers.py``)."""
+
+    first: tuple[Part, ...] = ()  # what matters now
+    then: tuple[Part, ...] = ()  # and what changed since the start of the period
+
+    @property
+    def text(self) -> str:
+        return " ".join("".join(p.text for p in said) for said in (self.first, self.then) if said)
+
+    def __bool__(self) -> bool:
+        return bool(self.first or self.then)
+
+
 @dataclass
 class DataReport:
     key: str
@@ -487,6 +531,14 @@ class DataReport:
     # The reports shown on this one's page after its own tables (``build_joined``), for their headings, figures and
     # notes. Their tables are at the end of ``sections`` too, so a view, a download or a link treats them as any other.
     joined: list[DataReport] = field(default_factory=list)
+    # What the report's sentence is made from, as it was read rather than as the tables say it.
+    facts: dict = field(default_factory=dict)
+    answer: Answer | None = None  # shown in place of the description (``answers.add``)
+
+    @property
+    def summary(self) -> str:
+        """The line under the title, as plain text."""
+        return self.answer.text if self.answer else self.description
 
     @property
     def heading(self) -> str:
@@ -953,7 +1005,7 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         a = actors.setdefault(e.get("actor") or "Unknown", {"type": e.get("actor_type"), "count": 0, "last": ""})
         a["count"] += 1
         a["last"] = max(a["last"], e.get("time") or "")
-    review.rows, review.flags = _by_flag(review)
+    review.worst_first()
 
     who = Section(
         "Who made changes",
@@ -1896,6 +1948,8 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
             intro="Managed devices that aren't compliant, aren't encrypted, run an unsupported "
             "Windows release or have stopped checking in.",
             empty="Every managed device is compliant, encrypted, supported and checking in.",
+            # A client that approves the permission for recovery keys hasn't got new problems.
+            unread=() if key_state == "read" else ("Problems",),
         )
         every = Section(
             "Managed devices",
@@ -1914,11 +1968,18 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
             optional=("Enrolled", "Model"),
         )
         every.chart = Chart("Compliance")
+        people = people_index(snap)
         joins = {(e.get("deviceId") or "").lower(): e.get("trustType") for e in entra if e.get("deviceId")}
         for d in sorted(managed, key=lambda d: (d.get("deviceName") or "").lower()):
             issues, flag = _device_issues(d, now, keys, joins, read)
+            person = d.get("userId") or people.get((d.get("userPrincipalName") or "").lower())
             if issues:  # a list cell: the page shows each problem on its own, and a filter offers each
-                attention.add([device_link(snap, d), d.get("userPrincipalName"), devices.os_label(d), issues], flag)
+                attention.add(
+                    [device_link(snap, d), d.get("userPrincipalName"), devices.os_label(d), issues],
+                    flag,
+                    key=d["_id"],
+                    person=person,
+                )
             every.add(
                 [
                     device_link(snap, d),
@@ -1932,9 +1993,20 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
                     " ".join(p for p in (d.get("manufacturer"), d.get("model")) if p),
                 ],
                 flag,
+                key=d["_id"],
+                person=person,
             )
-        attention.rows, attention.flags = _by_flag(attention)
+        attention.worst_first()
         sections += [attention, every]
+        report.facts = {
+            d["_id"]: {
+                "compliance": d.get("complianceState"),
+                "encrypted": d.get("isEncrypted") if devices.is_computer(d) else None,
+                "computer": devices.is_computer(d),
+                "days": devices.days_since(d.get("lastSyncDateTime"), read),
+            }
+            for d in managed
+        }
         labels: dict[str, list[str]] = {}
         for d in managed:
             release = devices.windows_support(devices.version(d), now.date()).release if devices.is_windows(d) else None
@@ -1986,6 +2058,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
                 d.get("accountEnabled"),
             ],
             "low" if stale else None,
+            key=d["_id"],
         )
     sections.append(records)
     report.sections = sections
@@ -2131,8 +2204,9 @@ def _laps_section(
                 _seen(d.get("approximateLastSignInDateTime"), read, now),
             ],
             "low" if not found and d.get("trustType") == "AzureAd" else None,
+            key=d["_id"],
         )
-    section.rows, section.flags = _by_flag(section)
+    section.worst_first()
     return section
 
 
@@ -2172,15 +2246,10 @@ def _recovery_key_section(
             ],
             # Hybrid joined computers often save theirs in on-premises Active Directory instead.
             ("low" if d.get("trustType") == devices.HYBRID else "medium") if is_encrypted and not has_key else None,
+            key=d["_id"],
         )
-    section.rows, section.flags = _by_flag(section)
+    section.worst_first()
     return section
-
-
-def _by_flag(section: Section) -> tuple[list, list]:
-    order = {"critical": 0, "high": 1, "medium": 2, "low": 3, None: 4}
-    pairs = sorted(zip(section.rows, section.flags, strict=True), key=lambda p: order[p[1]])
-    return [p[0] for p in pairs], [p[1] for p in pairs]
 
 
 # -- Hybrid identity ---------------------------------------------------------------------
@@ -2680,7 +2749,7 @@ def xlsx_cover(report: DataReport, brand=None) -> workbook.Cover:
         brand.display_name if brand else "",
         "" if clients else report.tenant.get("tenant_ref", ""),
         brand.accent if brand else "",
-        report.description,
+        report.summary,
         facts,
         notes,
     )

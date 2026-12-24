@@ -183,8 +183,8 @@ def review_rollup(conn, tenants, now: datetime, cached: bool = False, built: dic
     time for."""
     columns = [
         Column("open", "Open findings", "sev", hint="Critical, high, medium and low"),
-        Column("new", "New in 4 weeks"),
-        Column("resolved", "Fixed in 4 weeks"),
+        Column("new", "New in 30 days"),
+        Column("resolved", "Fixed in 30 days"),
         Column("secure_score.pct", "Secure Score", "pct", "up"),
         Column("mfa.registered_pct", "Users with MFA", "pct", "up"),
         Column("admins.privileged_principals", "Privileged accounts", "num", "down"),
@@ -230,12 +230,12 @@ def review_rollup(conn, tenants, now: datetime, cached: bool = False, built: dic
     return Rollup(
         "review",
         "Monthly review",
-        "Findings, Secure Score, MFA, admins and licence waste for every client, with the change over 4 weeks.",
+        "Findings, Secure Score, MFA, admins and licence waste for every client, with the change over 30 days.",
         columns,
         rows,
         now,
         currency=setting(conn, "currency", "GBP"),
-        footnote="Changes are over the last 4 weeks. Licence waste counts licences that are unassigned "
+        footnote="Changes are over the last 30 days. Licence waste counts licences that are unassigned "
         "or held by disabled or inactive users, priced under Licence prices.",
     )
 

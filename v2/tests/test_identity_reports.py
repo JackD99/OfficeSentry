@@ -454,8 +454,8 @@ def test_secure_score_trend_and_control_changes(db, p1_tenant):
     changes = s["Changes in the last 30 days"]
     assert changes.intro == "Compared with 31 Aug 2026. Drops first."
     assert changes.rows[0][0] == "Enable Conditional Access policies to block legacy authentication"
-    assert changes.rows[0][4] == "-4" and changes.flags[0] == "medium"
-    assert changes.rows[1][4] == "+5"
+    assert changes.rows[0][2:6] == ["Lost points", 8, 4, "-4"] and changes.flags[0] == "medium"
+    assert changes.rows[1][5] == "+5"
     assert not changes.compare  # What changed would report every line of it, month after month
     assert s["Where the points are"].rows == [
         [

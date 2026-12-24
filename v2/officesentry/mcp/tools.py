@@ -118,7 +118,7 @@ TOOLS = (
         "List clients",
         "Every client this person looks after, by name: its id, whether its data is up to date, its security grade "
         "(A to E) and key figures such as open findings, Secure Score, MFA coverage, admins and licence waste, with "
-        "their change over 4 weeks.",
+        "their change over 30 days.",
         {"group": GROUP, "limit": _limit("clients"), "cursor": CURSOR},
         untrusted=("data[].name", "data[].tenant", "data[].status.detail", "data[].note"),
     ),
@@ -171,7 +171,8 @@ TOOLS = (
     Tool(
         "get_report",
         "Get a report",
-        "One detail report for one client: its headline figures, notes and footnote, and the first rows of each "
+        "One detail report for one client: what it says in a sentence or two (answer, when it has one), its headline "
+        "figures, notes and footnote, and the first rows of each "
         "table with how many it has (rows_total), with when the data was collected. Give table for more of one "
         "table. Filter or sort its tables, or see it as it was on an earlier day.",
         {
@@ -197,6 +198,8 @@ TOOLS = (
         ("client_id", "report"),
         untrusted=(
             "data.client.name",
+            "data.answer.text",
+            "data.answer.counts[]",
             "data.figures[].value",
             "data.figures[].note",
             "data.footnote",

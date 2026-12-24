@@ -720,7 +720,7 @@ class Figures:
     grade: str | None = None
     grade_trend: str = ""  # "Up from C in October"
     open_findings: dict[str, int] | None = None  # by severity, accepted risks left out; None before any check ran
-    new: int | None = None  # findings opened and fixed in the last four weeks; None in a client's first month
+    new: int | None = None  # findings opened and fixed in the last 30 days; None in a client's first month
     fixed: int | None = None
     secure_score: float | None = None
     secure_score_change: float | None = None
@@ -734,7 +734,7 @@ class Figures:
             counts = [f"{n:,} {s}" for s in ALERT_SEVERITIES if (n := self.open_findings.get(s, 0))]
             out.append(("Open findings", ", ".join(counts) or "None"))
         if self.new is not None and self.fixed is not None:
-            out.append(("Last four weeks", f"{self.new:,} new, {self.fixed:,} fixed"))
+            out.append(("Last 30 days", f"{self.new:,} new, {self.fixed:,} fixed"))
         if self.secure_score is not None:
             change = f" ({self.secure_score_change:+g})" if self.secure_score_change else ""
             out.append(("Secure Score", f"{self.secure_score:g}%{change}"))

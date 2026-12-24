@@ -64,6 +64,7 @@ from .mail_text import mail_detail, mail_name
 from .mailer import Email, MailError
 from .report_access import sent_report_capabilities, whole_report_capabilities
 from .reports import (
+    answers,
     branding,
     data_reports,
     defaults,
@@ -292,6 +293,15 @@ def can_schedule_view(key: str, across: bool = False) -> bool:
     return key in data_reports.REPORTS or (not across and key in findings_report.TITLES)
 
 
+NOT_EMAILED = "a view of who or what changed isn't emailed"
+
+
+def can_email_view(query: str) -> bool:
+    """Whether a saved view can be emailed. One that asks who matters or what changed can't: that depends on who is
+    reading, and on the day (``reports.answers``)."""
+    return not views.View.parse(query).asks_about_rows
+
+
 def schedule_views(conn, schedule_id: int | None) -> list[ScheduledView]:
     if not schedule_id:
         return []
@@ -387,8 +397,7 @@ def view_report(conn, tenant, v: ScheduledView, now: datetime, left_out=()) -> d
             without=checks_left_out(left_out),
         )
     else:
-        report = data_reports.build(conn, tenant, v.report_key, now, opens=data_reports.emailed)
-        report = data_reports.to_send(report)
+        report = data_reports.to_send(answers.build(conn, tenant, v.report_key, now))
     return views.apply(report, v.view())
 
 
@@ -816,8 +825,8 @@ def _attachments(
             )
         else:
             # The team's default view for the report, when it has one (reports/defaults.py).
-            report = data_reports.build(conn, tenant, key[5:], now, opens=data_reports.emailed)
-            report = views.apply(data_reports.to_send(report), defaults.view(conn, key[5:]))
+            report = data_reports.to_send(answers.build(conn, tenant, key[5:], now))
+            report = views.apply(report, defaults.view(conn, key[5:]))
             data = data_reports.to_xlsx(report, brand=brand)
         files.append((filename, "application/pdf" if filename.endswith(".pdf") else XLSX, data))
     for v in chosen_views:
@@ -955,7 +964,7 @@ def build_report_email(
     lines += _asked_lines(asked)
     for k in kpis:
         value = money(k.value, review.currency, 2) if k.unit == "currency" else f"{k.value:g}{k.unit}"
-        change = f" ({k.delta:+g}{' pts' if k.unit == '%' else ''} in 4 weeks)" if k.delta else ""
+        change = f" ({k.delta:+g}{' pts' if k.unit == '%' else ''} in 30 days)" if k.delta else ""
         lines.append(numerals.text(f"  {k.label}: {value}{change}"))
     breakdown = ", ".join(f"{n} {s}" for s, n in by_check.items() if n)
     lines += ["", f"Needs attention: {plural(len(failing), 'check')}" + (f" ({breakdown})" if breakdown else "")]

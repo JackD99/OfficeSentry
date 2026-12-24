@@ -64,7 +64,7 @@ from ..api import spec, tokens
 from ..checks import RULES, SEVERITY_RANK
 from ..collectors import REGISTRY
 from ..collectors.base import core
-from ..reports import data_reports, defaults, findings_report, month_changes, registry, rollups, schemes, views
+from ..reports import answers, data_reports, defaults, findings_report, month_changes, registry, rollups, schemes, views
 from ..reports.identity_reports import Money
 from ..reports.monthly_review import checks_note, mostly_unchecked, open_counts, rollup_row
 from ..reports.registry import DECLARED
@@ -513,7 +513,7 @@ def _figure(column: rollups.Column, value, currency: str):
 
 
 def _review_figures(review: rollups.Rollup, row: rollups.RollupRow, tenant_id: int) -> tuple[dict, dict]:
-    """A Clients table row's figures and their change over 4 weeks, each only where the person opens the
+    """A Clients table row's figures and their change over 30 days, each only where the person opens the
     report it comes from on this client (``across.column_capability``), as the table shows them."""
     figures, changes = {}, {}
     for column in review.columns:
@@ -848,7 +848,7 @@ def _check_view(report) -> None:
     report doesn't have. The page passes over one, and a tool would take every row for the rows it asked for. Which
     columns show, and in what order, only changes the look, so a view may name one that isn't there."""
     columns = {
-        table: {views.FLAG, *views.column_slugs(section)}
+        table: {views.FLAG, *views.column_slugs(section), views.WHO, views.MOVED}
         for table, section in zip(views.table_slugs(report), report.sections, strict=True)
     }
     for name, raw in _args().items(multi=True):
@@ -880,6 +880,26 @@ def _part(report) -> dict:
         "notes": report.notes,
         "footnote": report.footnote or None,
         "figures": _figures(report),
+    }
+
+
+def _answer(report) -> dict | None:
+    """What the report says, for the few that say something (``reports.answers``): its sentences as text, and each
+    number in them with the tables it counts and the view that keeps to those rows ("" for every row of them)."""
+    if report.answer is None:
+        return None
+    keys = dict(zip([s.title for s in report.sections], views.table_slugs(report), strict=True))
+    counts = [p for p in (*report.answer.first, *report.answer.then) if p.rows]
+    return {
+        "text": report.answer.text,
+        "counts": [
+            {
+                "text": p.text,
+                "tables": list(dict.fromkeys(keys[r.table] for r in p.rows)),
+                "query": views.part_view(report, p)[0].query(),
+            }
+            for p in counts
+        ],
     }
 
 
@@ -945,14 +965,14 @@ def report(tenant_id: int, key: str):
     asked = _args().get("parts")
     if asked not in (None, "all"):
         fail(400, "bad_parts", "parts is all, to have a report's parts in its answer.")
-    build = data_reports.build_joined if asked else data_reports.build
-    built = build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
+    built = answers.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]), parts=bool(asked))
     _check_view(built)
     chosen = defaults.chosen(g.db, key, _args(), [p.key for p in built.joined])
     return _report(
         built,
         chosen.view,
         {
+            "answer": _answer(built),
             "parts": [_part(p) for p in built.joined]
             or [p | {"url": url_for("api.report", tenant_id=t["id"], key=p["key"])} for p in _parts(key, t["id"])],
             "client": _client(t),

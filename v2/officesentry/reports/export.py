@@ -330,7 +330,7 @@ def to_xlsx(report: Report, brand=None) -> bytes:
         description="When each part of the data was read from Microsoft 365",
     )
 
-    since = f"{report.period_start.day} {report.period_start:%b %Y}" if report.period_start else "4 weeks ago"
+    since = f"{report.period_start.day} {report.period_start:%b %Y}" if report.period_start else "30 days ago"
     facts = []
     for k in report.kpis:
         before = (
