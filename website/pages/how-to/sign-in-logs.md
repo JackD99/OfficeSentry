@@ -67,6 +67,9 @@ is still there after Microsoft deletes its copy.
   changed or switched off, app credentials added, powerful permissions approved for an app, federation changes.
 - **Sign-in activity** summarises the last week: password guessing, sign-ins from unusual countries, and
   sign-ins that needed only a password.
+<!-- since 2.15.0 -->
+  Beside each unusual country it says whether anyone at the client had signed in from there before.
+<!-- /since -->
 <!-- since 2.13.0 -->
 - **Conditional Access in practice** says what each policy did at the last 30 days of sign-ins, and who a
   report-only policy would have stopped, so you know who to sort out before you switch it on.

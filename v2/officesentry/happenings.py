@@ -383,10 +383,15 @@ def _first_countries(ask: Ask, countries: set[str]) -> Iterator[Happening]:
             if r.country and r.succeeded:
                 first.setdefault(r.country, (r.user, r.first))
         firsts = [(user, country, parse_ts(at)) for country, (user, at) in first.items()]
+    home = {o.get("countryLetterCode") for o in ask.rows("tenant_profile", "organization")}
+    # The country most sign-ins come from is home too: a client doesn't always give Microsoft its own.
+    by_sign_ins = sorted(ask.rows("sign_ins", "sign_in_country"), key=lambda r: as_count(r.get("succeeded")))
+    home |= {r.get("country") for r in by_sign_ins[-1:]}
     for user, country, at in firsts:
         if at is not None and at.date() > start.date():
             title = f"First sign-in from {signins.country(country)} on record"
-            yield Happening(at, "sign-ins", title, "", "Sign-in", "medium", who=user, country=country)
+            level = "" if country in home else "medium"
+            yield Happening(at, "sign-ins", title, "", "Sign-in", level, who=user, country=country)
 
 
 def _legacy(ask: Ask) -> Iterator[Happening]:
@@ -762,7 +767,7 @@ def _audit_log(ask: Ask) -> Iterator[Happening]:
             text = (text if who in text else f"{text} by {who}") + (f": {_item(a.object, cloud)}" if a.object else "")
         text += f" ({a.summary})" if a.summary else ""
         area, level = GROUP_AREAS.get(group, "Mailbox"), "medium" if a.attention else ""
-        yield Happening(at, AUDIT_LOG, text, "", area, level, who=a.owner or a.actor, ip=a.ip)
+        yield Happening(at, AUDIT_LOG, text, "", area, level, who=a.actor if own else a.owner, ip=a.ip)
     for (actor, on, what), n in files.items():
         text = f"{what}: {last[actor, on, what]}" if n == 1 else f"{what} {n} times"
         midnight = datetime.combine(on, time(), UTC)

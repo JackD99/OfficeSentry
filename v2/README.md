@@ -495,6 +495,15 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   told which reports are left out. Data that's missing or more than a week old
   reads *Not known*.
   <!-- /since -->
+  <!-- since 2.15.0 -->
+  An account's *Timeline* is what happened to it in the last 90 days, oldest
+  first: admin changes, failed, risky and unusual sign-ins, risk detections,
+  dangerous links clicked, quarantined phishing, security alerts, phishing
+  tests, and new inbox rules, forwarding, app consents, MFA methods and admin
+  roles. A change that only a nightly read noticed is dated "Between 22 and
+  23 Dec 2026". It says what it looked at and what hasn't been read, and
+  leaves out what comes from a report you can't open.
+  <!-- /since -->
 - **Detail reports** (`/tenants/<id>/data/<report>`, each also as PDF, XLSX and CSV),
   grouped by area as in the report menu ([Detail reports by
   area](#detail-reports-by-area), below). A client's Reports tab (`/tenants/<id>/data`)
@@ -900,6 +909,12 @@ Each report is listed under its area in the report menu, in menu order.
   Entra ID P2, risky sign-ins too. Each run reads on from where the last
   one stopped, into the activity history, and says which part is still to
   read if it stops. Each account's page shows its own summary.
+<!-- since 2.15.0 -->
+  Beside each unusual country, *Seen before* says whether it's the first time
+  for anyone at the client, the first time for that person, or when they were
+  last there. It looks back as far as the daily summaries go, says how far that
+  is, and stays blank in a client's first month.
+<!-- /since -->
 - *Risky users* (Entra ID P2): accounts Entra ID Protection rates at risk
   or confirmed compromised, with the risk level and why, then the risk
   remediated, dismissed or confirmed safe in the last 90 days and how. A
