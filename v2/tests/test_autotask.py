@@ -411,10 +411,7 @@ def test_a_ticket_autotask_refused_isnt_tried_again(db, vault, alerting, two_ten
     fid = add_finding(db, alpha, severity="high")
     assert alerts.after_sync(db, alerting, store.get_tenant(db, alpha), {"opened": [fid]}) is False
     (failed,) = audit_rows(db, "alert_failed")
-    assert (
-        failed["detail"]
-        == "findings.new via autotask: Autotask answered HTTP 500: Missing Required Field: dueDateTime."
-    )
+    assert failed["detail"] == "findings.new via autotask: Autotask answered HTTP 500. Settings, Autotask PSA says why."
     (row,) = tickets(db)
     assert row["retry_at"] is None and row["error"].endswith("dueDateTime.")
 

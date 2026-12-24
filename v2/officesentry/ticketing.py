@@ -69,6 +69,11 @@ class TicketError(outside_services.ServiceError, alerts.AlertError):
     """Why a PSA couldn't be reached or refused, in words for people. Never holds a key. ``retry`` is whether
     trying again later can help (no answer, a limit on requests, a fault on its side)."""
 
+    def within(self, before: str = "", after: str = "", **how) -> TicketError:
+        """The same error with words around it, in ``brief`` too."""
+        brief = f"{before}{self.brief}{after}" if self.brief else ""
+        return type(self)(f"{before}{self}{after}", brief=brief, **how)
+
 
 @dataclass(frozen=True)
 class Field:
@@ -601,12 +606,14 @@ class Desk:
         if name is None:
             raise self.error(
                 f"{HELD}{was} (#{company}) isn't an active {self.company} in {self.name} any more. Choose another"
-                f" {settings}."
+                f" {settings}.",
+                brief=f"{HELD}{self.company} #{company} isn't active in {self.name} any more.",
             )
         if match and clean(name, NAME_MAX) != clean(was, NAME_MAX):
             raise self.error(
                 f"{HELD}{self.company} #{company} was called {was} when it was matched, and is now {name}. Check the"
-                f" connection and confirm the match {settings}."
+                f" connection and confirm the match {settings}.",
+                brief=f"{HELD}{self.company} #{company} has another name than when it was matched.",
             )
         return company
 
@@ -615,8 +622,8 @@ class Desk:
         try:
             return self.find_ticket(client, ticket)
         except TicketError as exc:
-            unknown = "Couldn't look for a ticket an earlier try made, so it wasn't sent again"
-            raise self.error(f"{unknown}: {exc}", retry=exc.retry) from exc
+            unknown = "Couldn't look for a ticket an earlier try made, so it wasn't sent again: "
+            raise exc.within(unknown, retry=exc.retry) from exc
 
     def _attempt(self, conn, client, s: dict, row, now: datetime, again: bool = True) -> str:
         """Send one recorded ticket, or what's still missing of it (``again``: it may have been sent before). Returns
@@ -659,8 +666,8 @@ class Desk:
             )
             if later:
                 again_in = duration(RETRY_AFTER[attempts - 1].total_seconds())
-                raise self.error(f"{missing}{exc} Trying again in {again_in}.", retry=True) from exc
-            raise self.error(f"{missing}{exc}") from exc
+                raise exc.within(missing, f" Trying again in {again_in}.", retry=True) from exc
+            raise exc.within(missing) from exc
         conn.execute(
             f"UPDATE {self.key}_tickets SET attempts = ?, details = NULL, error = NULL, retry_at = NULL WHERE id = ?",
             (attempts, row["id"]),
@@ -725,6 +732,11 @@ class Desk:
         self.add_note(self.client_for(conn, vault, s), s, row["ticket_id"], note_title(message), text)
         return True
 
+    def for_log(self, conn, exc: TicketError) -> str:
+        """Why, for the activity log: without the PSA's own words, a company's name or the address."""
+        why = outside_services.for_log(exc, self.name, self.address(self.settings(conn)))
+        return f"{why} Settings, {self.title} says why." if exc.brief and why.startswith(exc.brief) else why
+
     def _ready(self, conn, alert_settings: dict) -> bool:
         """alerts.Destination.ready: connected, turned on and every choice made."""
         return self.ready(self.settings(conn))
@@ -734,8 +746,15 @@ class Desk:
         return self.settings(conn, tenant_id)[f"{self.key}.min_severity"]
 
     def _send(self, conn, alerting: alerts.Alerting, message: alerts.Message, alert_settings: dict):
-        """alerts.Destination.send: a ticket for the alert, a note for the alert that clears one, or False when the
-        settings want neither. Raises AlertError."""
+        """alerts.Destination.send, which puts why it failed in the activity log. The page has it in full."""
+        try:
+            return self._deliver(conn, alerting, message)
+        except TicketError as exc:
+            raise self.error(self.for_log(conn, exc), retry=exc.retry) from exc
+
+    def _deliver(self, conn, alerting: alerts.Alerting, message: alerts.Message):
+        """A ticket for the alert, a note for the alert that clears one, or False when the settings want neither. Raises
+        TicketError."""
         s = self.settings(conn, message.tenant["id"] if message.tenant else None)
         chosen = kind(message.event)
         if chosen is None or chosen not in self.chosen_events(s):
@@ -822,7 +841,7 @@ class Desk:
             try:
                 number = self._attempt(conn, client, s, row, now)
             except TicketError as exc:
-                audit(conn, None, "alert_failed", row["tenant_id"], f"{what}: {exc}"[:500])
+                audit(conn, None, "alert_failed", row["tenant_id"], f"{what}: {self.for_log(conn, exc)}"[:500])
             else:
                 audit(conn, None, "alert_sent", row["tenant_id"], f"{what}: {number}"[:500])
         return tried
@@ -873,8 +892,8 @@ def press_check(desk: Desk, conn, vault: Vault, user: str, **_) -> str:
     try:
         checked = desk.check(conn, vault)
     except TicketError as exc:
-        audit(conn, user, f"{desk.key}_check_failed", detail=str(exc)[:500])
-        raise desk.error(f"Couldn't connect to {desk.name}: {exc}") from exc
+        audit(conn, user, f"{desk.key}_check_failed", detail=desk.for_log(conn, exc))
+        raise exc.within(f"Couldn't connect to {desk.name}: ") from exc
     queues = nouns(2, desk.queue_word)
     audit(
         conn,
@@ -892,8 +911,8 @@ def press_test(desk: Desk, conn, vault: Vault, user: str, *, base_url: str, **_)
     try:
         number = desk.test_ticket(conn, vault, base_url, user)
     except TicketError as exc:
-        audit(conn, user, f"{desk.key}_test_failed", detail=str(exc)[:500])
-        raise desk.error(f"No ticket was created: {exc}") from exc
+        audit(conn, user, f"{desk.key}_test_failed", detail=desk.for_log(conn, exc))
+        raise exc.within("No ticket was created: ") from exc
     audit(conn, user, f"{desk.key}_test_created", detail=number)
     return f"Test ticket {number} created in your own company."
 
@@ -904,8 +923,9 @@ def press_retry(desk: Desk, conn, vault: Vault, user: str, *, ticket: int, **_) 
     try:
         number = desk.retry_one(conn, vault, ticket)
     except TicketError as exc:
-        audit(conn, user, "alert_failed", row["tenant_id"] if row else None, f"{what}: {exc}"[:500])
-        raise desk.error(f"Still not created: {exc}") from exc
+        why = desk.for_log(conn, exc)
+        audit(conn, user, "alert_failed", row["tenant_id"] if row else None, f"{what}: {why}"[:500])
+        raise exc.within("Still not created: ") from exc
     audit(conn, user, "alert_sent", row["tenant_id"] if row else None, f"{what}: {number}")
     return f"Ticket {number} created."
 

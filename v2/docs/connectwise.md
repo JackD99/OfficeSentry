@@ -50,6 +50,8 @@ A ticket in the wrong company shows one client's problems to another, so Office 
 - Before each ticket, the company is looked up again. If it was deleted or renamed since you matched it, the ticket waits. The page
   shows *Waiting for you*, and the ticket goes once you've confirmed the match or picked another company.
 - If you correct a match, the tickets already made in the old company are listed with links. Office Sentry doesn't touch them.
+  Nothing more about what was found goes there: a note that's still to come only says that the problem has cleared.
+- A client that you rename later is pointed out with *Not the same name*, once. Tick it if the ConnectWise company is still right.
 
 ## What a ticket says
 

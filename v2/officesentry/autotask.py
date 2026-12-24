@@ -161,6 +161,7 @@ class Client:
             raise AutotaskError(
                 f"Autotask answered HTTP {code}" + (f": {reasons}" if reasons else "."),
                 retry=code >= 500 and not reasons,
+                brief=f"Autotask answered HTTP {code}." if reasons else "",
             )
         try:
             return resp.json()

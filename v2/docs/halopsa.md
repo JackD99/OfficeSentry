@@ -40,6 +40,9 @@ A ticket for the wrong client shows one client's problems to another, so Office 
 - Before each ticket, the client is looked up again in HaloPSA. If it was deleted, made inactive or renamed since you matched it, the
   ticket waits. The page shows *Waiting for you*, and the ticket goes once you've confirmed the match or picked another.
 - If you correct a match, the tickets already made for the wrong client are listed with links. Office Sentry doesn't touch them.
+  Nothing more about what was found goes there: a private note that wasn't added yet is dropped, and a later one only says that the
+  problem has cleared.
+- A client that you rename later is pointed out with *Not the same name*, once. Tick it if the HaloPSA client is still right.
 
 ## What a ticket says
 

@@ -6,7 +6,7 @@ import re
 
 import pytest
 
-from officesentry import backup_copies, carry_over, gate, restoring, store, tasks, worker
+from officesentry import autotask, backup_copies, carry_over, gate, restoring, store, tasks, worker
 from officesentry.db import utcnow
 from tests.conftest import PASSWORD, login, make_user
 from tests.test_confirm_first import asking  # noqa: F401 (a fixture)
@@ -170,6 +170,18 @@ def test_after_a_break_in_the_list_says_to_replace_the_keys(portal, install):  #
         page = _text(portal.get("/admin/backups/restored"))
         assert page.count('<a class="btn sm" href="/admin/trouble/keys">Replace every key</a>') == times
         assert ("The keys from the copy" in page) is (times == 1 and not said)
+
+
+def test_the_list_says_to_check_autotasks_companies(portal, install, db):  # noqa: F811
+    broke_in, moved = (carry_over.BROKE_IN, {}), (carry_over.LOST, {"new_server": 1})
+    for connected in (False, True):
+        if connected:
+            values = dict.fromkeys(("username", "secret_enc", "code_enc", "zone_api"), "x")
+            autotask.save_settings(db, {f"autotask.{k}": v for k, v in values.items()})
+        for (why, said), words in ((broke_in, "has none now"), (moved, "it's wrong again"), (("lost", {}), "")):
+            restoring._write(install.cfg.data_dir, id="x", state="done", why=why, finished_at=utcnow(), said=said)
+            page = _text(portal.get("/admin/backups/restored"))
+            assert ("Autotask companies" in page) is (connected and bool(words)) and (not connected or words in page)
 
 
 @pytest.mark.parametrize("outcome", ["none", "failed"])

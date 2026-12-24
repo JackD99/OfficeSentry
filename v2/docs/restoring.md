@@ -68,6 +68,8 @@ outside has moved on:
 - clients you've left out of AI assistants;
 - your apps in Entra, with their certificates;
 - where backups go, except after a break-in, when it's the copy's;
+- your ticketing settings, and which company each client's tickets go to. After a break-in they're the copy's, but a match
+  that isn't the same today is taken out, for you to choose again; <!-- since 2.13.0 -->
 - a [lockdown](if-someone-gets-in.md#lockdown), which stays on.
 
 Two-step sign-in is never required of fewer people than today. Data and backups are kept for the longer of the copy's time

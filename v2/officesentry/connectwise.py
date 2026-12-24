@@ -104,10 +104,9 @@ class Client:
                 "ConnectWise refused the API member (HTTP 401): check the company, both keys and the client ID."
             )
         if answer.status == 403:
-            raise ConnectWiseError(
-                "ConnectWise didn't let the API member do this (HTTP 403): check its security role"
-                + (f". It said: {r}" if (r := _reasons(answer.data)) else ".")
-            )
+            said = "ConnectWise didn't let the API member do this (HTTP 403): check its security role."
+            reasons = _reasons(answer.data)
+            raise ConnectWiseError(f"{said} It said: {reasons}" if reasons else said, brief=said if reasons else "")
         if answer.status == 404:
             raise ConnectWiseError("ConnectWise's API wasn't found at that address (HTTP 404): check the address.")
         if not 200 <= answer.status < 300:

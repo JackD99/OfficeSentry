@@ -18,7 +18,9 @@ def refused(name: str, status: int, reasons: str) -> TicketError:
     if status == 429:
         return TicketError(f"{name}'s limit on requests was reached (HTTP 429).", retry=True)
     said = f": {reasons}" if reasons else "."
-    return TicketError(f"{name} answered HTTP {status}{said}", retry=status >= 500, unsure=status >= 500)
+    fault = status >= 500
+    brief = f"{name} answered HTTP {status}." if reasons else ""
+    return TicketError(f"{name} answered HTTP {status}{said}", retry=fault, unsure=fault, brief=brief)
 
 
 def rows(data, name: str) -> list[dict]:

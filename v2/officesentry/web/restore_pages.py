@@ -13,6 +13,7 @@ from datetime import UTC, datetime, timedelta
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
 from .. import backup_copies, carry_over, delivery, gate, restoring, sso, system_health, tasks
+from ..autotask import DESK as AUTOTASK
 from ..db import audit, latest_version, transaction, utcnow
 from ..text import plural
 from .access import needs
@@ -214,6 +215,7 @@ def restored():
         sign_ins=_sign_ins(),
         due=delivery.came_due(g.db, cfg),
         safety=safety,
+        autotask=AUTOTASK.connected(AUTOTASK.settings(g.db)),
     )
 
 

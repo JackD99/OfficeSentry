@@ -41,7 +41,7 @@
 <form method="post" action="{{ url_for(desk.key ~ '.account') }}" class="card" id="account">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <h2>Is it the same {{ desk.name }} as before?</h2>
-  <p class="muted small">You entered another user name, and {{ desk.name }} doesn't say whose {{ desk.name }} it's in. Each client's match and the tickets already made belong to the one before. In another {{ desk.name }}, the same numbers are other companies and tickets. No tickets are created until you answer.</p>
+  <p class="muted small">You entered another user name, and {{ desk.name }} doesn't say whether it's in the same {{ desk.name }}. Each client's match and the tickets already made belong to the one before. In another {{ desk.name }}, the same numbers are other companies and tickets. No tickets are created until you answer.</p>
   <div class="form-actions"><button class="primary" name="same" value="1">Yes, keep the matches</button><button name="same" value="0">No, forget them</button></div>
 </form>
 {% endif %}

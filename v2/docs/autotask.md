@@ -43,6 +43,13 @@ that's set up.
 - **Tried again if Autotask doesn't answer**: after 5 minutes, 30 minutes, 2 hours and 8 hours. A ticket Autotask refused,
   because your category needs another field say, isn't. The error shows on the settings page, with *Try again* for once
   you've fixed it.
+<!-- since 2.13.0 -->
+- **A lost answer doesn't make two tickets.** Each ticket carries a reference of its own (its external ID), which is looked for
+  before the ticket is sent again. When that can't be checked, it isn't sent again, and the page says so.
+- **Another user name is asked about.** If you change the API user's name, Autotask doesn't say whether it's still the same
+  Autotask. No tickets are created until you answer, because in another one the same numbers are other companies. If the new user
+  is in another Autotask zone, the matches are forgotten without asking.
+<!-- /since -->
 
 **Which alerts make a ticket.** *Settings › Alerts* decides which alerts exist at all. The Autotask page picks which of them
 make a ticket, and the least severe new finding that does. With the audit log add-on on, its alerts can too: tick *Files and
@@ -57,6 +64,8 @@ mailbox alerts from the audit log add-on*.
 | *Autotask didn't let the API user do this (HTTP 403)* | Give the API user the API User (system) security level |
 | *Missing Required Field: dueDateTime* (or another field) | Your ticket category needs it: set *Due in*, or the queue, then *Try again* |
 | *Autotask's limit on requests was reached (HTTP 429)* | Another integration is using your database's hourly limit; the ticket is tried again later |
+| *Not the same name* | The client's Autotask company is called something else, and nobody has said that it's right. Tick it and save, or choose another | <!-- since 2.13.0 -->
+| *Couldn't look for a ticket an earlier try made* | Look in Autotask whether the ticket is there. If it isn't, *Try again* | <!-- since 2.13.0 -->
 | No ticket for a client | Check *Which alerts make a ticket* and the severity, that the alert is on under *Settings › Alerts*, and whether clients without a company get tickets |
 
 ## What it sends to Autotask
@@ -73,6 +82,7 @@ identifier in the request headers:
 | `GET /v1.0/Tickets/entityInformation/fields` | The choices for a ticket's status, priority, queue, type and source |
 | `GET /v1.0/TicketNotes/entityInformation/fields` | The choices for a note's type and who sees it |
 | `GET /v1.0/Companies/query` | Your active companies: their IDs, names and types, nothing else |
+| `GET /v1.0/Tickets/query` | Looks for a ticket by its reference, before sending it again | <!-- since 2.13.0 -->
 | `POST /v1.0/Tickets` | Creates a ticket for an alert, or the test ticket |
 | `GET /v1.0/Tickets/{id}` | Reads the new ticket's number (T20261024.0001) to show beside it |
 | `POST /v1.0/TicketNotes` | Adds a note to a ticket when its problem clears |

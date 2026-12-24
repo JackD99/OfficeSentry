@@ -11,9 +11,21 @@ import pytest
 import requests
 import responses
 
-from officesentry import alerts, connectwise, gate, halopsa, outside_services, store, tasks, tenant_keys, ticketing
+from officesentry import (
+    alerts,
+    connectwise,
+    gate,
+    halopsa,
+    outbound,
+    outside_services,
+    store,
+    support,
+    tasks,
+    tenant_keys,
+    ticketing,
+)
 from officesentry.crypto import Vault
-from officesentry.db import utcnow
+from officesentry.db import audit, utcnow
 from tests import psadata
 from tests.conftest import login, make_user
 from tests.test_alerts import add_finding, add_run, audit_rows, public_dns  # noqa: F401
@@ -507,6 +519,36 @@ def test_a_worker_that_restarts_makes_one_test_ticket(db, cfg, app, worker, desk
     assert "restarted" in outside_services.view(db, task, desk.key, "admin")["text"] and len(rows(db, desk)) == 1
     desk.retry_due(db, worker, later(minutes=6))
     assert len(on.tickets) == 1 and rows(db, desk)[0]["ticket_id"] == 7001
+
+
+def test_the_log_and_the_support_package_have_no_names_from_the_psa(db, cfg, worker, desk, on, alerting, two_tenants):
+    """Why a ticket failed is on the page in full. The activity log says it without the PSA's own words, the names of
+    companies or the address, and the package leaves out the companies a client was matched to before."""
+    alpha = two_tenants[0]
+    theirs = {"message": "Jane Chiefexec isn't allowed"}
+    on.fail("POST", on.ticket_path, (400, theirs))
+    new_finding(db, alerting, alpha)
+    on.companies[174] = ("Zebrafish Holdings", True)
+    new_finding(db, alerting, alpha, object_id="u2")
+    refused, held = rows(db, desk)
+    assert "Jane Chiefexec" in refused["error"] and "Zebrafish Holdings" in held["error"]
+    on.companies[174] = ("Alpha Ltd", True)
+    for press, given in ((ticketing.press_test, {"base_url": "x"}), (ticketing.press_retry, {"ticket": held["id"]})):
+        on.fail("POST", on.ticket_path, (400, theirs))
+        with pytest.raises(ticketing.TicketError, match="Jane Chiefexec"):  # said to whoever pressed it
+            press(desk, db, worker, "admin", **given)
+    on.fail("GET", "/.*", outbound.NotPublic(on.host, "10.0.0.5"))
+    with pytest.raises(ticketing.TicketError, match=re.escape(on.host)):
+        ticketing.press_check(desk, db, worker, "admin")
+    for company in ({"company_id": 175, "name": "Quillfeather Partners"}, None):
+        audit(db, "admin", f"{desk.key}_company_matched", alpha, desk.set_company(db, alpha, company, "admin"))
+    log = "\n".join(r["detail"] for r in db.execute("SELECT detail FROM audit_log WHERE action LIKE '%failed'"))
+    assert log.count("HTTP 400.") == 3 and "another name than when it was matched" in log
+    assert f"Couldn't connect to {desk.name}. Its settings page says why." in log
+    package = b"".join(support.build(db, cfg).files.values()).decode()
+    for word in ("Jane", "Zebrafish", on.host):
+        assert word not in log and word not in package
+    assert "Quillfeather" not in package
 
 
 def test_trying_again_and_a_test_ticket_from_the_page(client, app, db, cfg, worker, desk, on, alerting, two_tenants):

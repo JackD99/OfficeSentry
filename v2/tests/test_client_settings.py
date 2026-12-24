@@ -677,6 +677,7 @@ FOR_ALL_CLIENTS = {
     ("recovery.py", "also_replace"),
     ("system_alerts.py", "_send"),
     ("ticketing.py", "_ready"),
+    ("ticketing.py", "for_log"),  # only where it's connected to
     ("ticketing.py", "test_ticket"),
     ("ticketing.py", "retry_due"),  # tickets already decided on: only the connection is read
     ("ticketing.py", "retry_one"),
