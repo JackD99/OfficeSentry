@@ -187,6 +187,7 @@ def usage_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
                 [_product(p) for p in r.get("products") or [] if "FREE" not in p.upper()],
             ],
             None if usage.any_activity(r) else "low",
+            key=r["_id"],
         )
 
     apps = Section(
@@ -247,6 +248,10 @@ def usage_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
             ]
         )
     report.sections = [by_service, last, apps, installs, counts]
+    report.facts = {
+        "active": {r["_id"]: usage.any_activity(r) for r in licensed},
+        "hidden": bool(status.get("concealed")),
+    }
 
     points = active_points(snap)
     if len(points) >= 2:
@@ -382,6 +387,7 @@ def rightsizing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
     for _, _, row, flag in sorted(found, key=lambda x: (x[0], x[1].lower())):
         moves.add(row, flag)
     report.sections = [moves, unused]
+    report.facts = {"withheld": withheld}
 
     if withheld:
         report.notes.append(

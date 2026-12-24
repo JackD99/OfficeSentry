@@ -159,6 +159,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                 ],
                 flag,
                 created,
+                aid,
             )
         )
         for p in held.get(aid, []):
@@ -186,11 +187,12 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                         "medium" if s in SENSITIVE_DELEGATED else None,
                     )
                 )
-    for _, row, flag, _ in sorted(rows, key=lambda r: r[0]):
-        table.add(row, flag)
+    for _, row, flag, _, key in sorted(rows, key=lambda r: r[0]):
+        table.add(row, flag, key=key)
     for _, row, flag in sorted(reach, key=lambda r: r[0]):
         access.add(row, flag)
     out.sections = [table, access]
+    out.facts = {"unread": status.get("unread") or 0}
 
     on = sum(r[1][4] == ON for r in rows)
     flagged = sum(r[2] == "high" for r in rows)

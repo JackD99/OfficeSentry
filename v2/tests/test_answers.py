@@ -30,10 +30,10 @@ def rows_of(report, query: str) -> int:
 
 def count_in(words: str) -> int:
     first = words.split()[0].lower()
-    if first in ("one", "both"):
-        return {"one": 1, "both": 2}[first]
-    found = re.search(r"\d[\d,]*", words)
-    return int(found[0].replace(",", "")) if found else 1  # it names the one thing
+    if first in ("one", "both", "neither"):
+        return {"one": 1, "both": 2, "neither": 2}[first]
+    found = re.match(r"(?:(?:all|the|none of the) )?(\d[\d,]*)", words, re.IGNORECASE)
+    return int(found[1].replace(",", "")) if found else 1  # it names the one thing
 
 
 def assert_numbers_open_their_rows(report):

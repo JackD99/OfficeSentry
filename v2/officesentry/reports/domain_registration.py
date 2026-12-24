@@ -92,8 +92,10 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                 (row["checkedAt"] or "")[:10],
             ],
             r.flag,
+            key=row["_id"],
         )
     out.sections = [table]
+    out.facts = {row["_id"]: {"state": r.state, "due": r.due, "changed": row["nameServersChanged"]} for row, r in found}
     _tiles(out, [r for _, r in found])
     out.footnote = (
         "From each registry's public lookup, about once a week, and every day once a name has 30 days left. Dates are "

@@ -322,6 +322,7 @@ def intune_policies(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
                 _day(p.get("lastModifiedDateTime")),
             ],
             flag,
+            key=p["_id"],
         )
 
     # Configuration profiles, with update rings in their own table too.
@@ -352,6 +353,7 @@ def intune_policies(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
         else missing("configuration", RINGS),
     )
     paused_rings = 0
+    running: dict[str, bool] = {}  # whether each update ring is given to somebody and not paused
     for p in sorted(intune.policies(snap, "configuration_profile"), key=lambda p: as_text(p.get("name")).lower()):
         platform = intune.type_platform(p.get("type"))
         is_on = intune.assigned(p)
@@ -385,7 +387,9 @@ def intune_policies(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
                     assigned_to(p, groups),
                 ],
                 ring_flag,
+                key=p["_id"],
             )
+            running[p["_id"]] = bool(is_on and not paused)
             flag = flag or ring_flag
         profiles.add(
             [
@@ -397,6 +401,7 @@ def intune_policies(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
                 _day(p.get("lastModifiedDateTime")),
             ],
             flag,
+            key=p["_id"],
         )
 
     # Settings catalog and endpoint security policies.
@@ -429,6 +434,7 @@ def intune_policies(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
                 _day(p.get("lastModifiedDateTime")),
             ],
             None if is_on else "low",
+            key=p["_id"],
         )
 
     # App protection.
@@ -475,6 +481,7 @@ def intune_policies(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
                 assigned_to(p, groups),
             ],
             flag,
+            key=p["_id"],
         )
 
     # Coverage by platform, from the enrolled devices.
@@ -534,6 +541,7 @@ def intune_policies(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
     for row, flag in sorted(needs, key=lambda n: (FLAG_ORDER[n[1]], as_text(n[0][1]), as_text(n[0][0]).lower())):
         attention.add(row, flag)
     out.sections = [coverage, attention, compliance, rings, profiles, catalog, protection]
+    out.facts = {"parts": parts, "running": running}
 
     unassigned = sum(1 for row, _ in needs if row[3] == UNASSIGNED)
     n_compliance = len(compliance.rows)

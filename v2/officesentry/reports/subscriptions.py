@@ -140,6 +140,9 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     who, problems, errors, by_group = _people(users or [], held, names, groups, stopped)
     report.sections = [subscriptions, renewals, who, problems, _groups(groups, by_group, names)]
 
+    report.facts = {"known": known, "currency": currency, "bill": _bill(skus, subs, names, prices)}
+    report.facts["subs"] = _facts(subs, by_sku, prices, now)
+
     via_group = sum(1 for row in who.rows if row[2] in ("By group", TWICE))
     report.highlights = [
         Highlight(
@@ -187,6 +190,44 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         "subscription renews automatically: check Billing > Your products in the Microsoft 365 admin "
         "center, or Partner Center for subscriptions you sell."
     )
+
+
+def _bill(skus, subs, names, prices) -> dict[str, dict]:
+    """What the monthly cost is the sum of: each paid licence's name, how many are paid for, and its price now."""
+    return {
+        s["skuId"]: {
+            "name": names[s["skuId"]],
+            "paid": paid_units(s, subs) if _status(s.get("capabilityStatus")) != "Ended" else 0,
+            "price": prices.get(s.get("skuPartNumber")),
+        }
+        for s in skus
+        if not is_free(s)
+    }
+
+
+def _facts(subs, by_sku, prices, now) -> list[dict]:
+    """Each subscription as its sentence needs it: how it stands, and whether anybody uses what it gives."""
+    out = []
+    for s in subs:
+        sku = by_sku.get(s.get("skuId")) or {}
+        when, total = parse_ts(s.get("nextLifecycleDateTime")), s.get("totalLicenses")
+        part = s.get("skuPartNumber") or sku.get("skuPartNumber")
+        price = prices.get(part)
+        out.append(
+            {
+                "id": s.get("_id"),
+                "row": s.get("commerceSubscriptionId") or s.get("_id") or "",
+                "name": sku_name(part),
+                "status": _status(s.get("status"), s.get("isTrial") is True),
+                "when": when.date() if when else None,
+                "days": (when - now).days if when else None,
+                "free": is_free(sku),
+                "used": _consumed(sku),
+                "working": _units(sku, "enabled") + _units(sku, "warning"),
+                "cost": total * price if isinstance(total, int) and price is not None else None,
+            }
+        )
+    return out
 
 
 # -- Products and subscriptions -----------------------------------------------------------------
@@ -289,10 +330,11 @@ def _subscriptions(skus, subs, names, prices, currency, now):
                     trial,
                 ],
                 flag,
+                sid,
             )
         )
-    for _, row, flag in sorted(rows, key=lambda r: r[0]):
-        section.add(row, flag)
+    for _, row, flag, key in sorted(rows, key=lambda r: r[0]):
+        section.add(row, flag, key=key)
     return section, round(cost, 2), priced, unpriced, assigned, bought
 
 

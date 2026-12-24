@@ -78,12 +78,16 @@ def installed_apps_report(snap: TenantSnapshot, now: datetime, out: DataReport) 
         about=("App", "Publisher", "Platform"),
     )
     ordered = sorted(by_app.items(), key=lambda kv: (-installs(kv[1]), kv[0]))
-    for (_, shown_platform), group in ordered:
+    for (app, shown_platform), group in ordered:
         name = group[0]["name"]
         found = versions(group)
         publisher = next((r["publisher"] for r in group if r.get("publisher")), "")
         if tool := ia.remote_tool(name):
-            remote.add([name, tool, publisher, shown_platform, ", ".join(found), installs(group)], "low")
+            remote.add(
+                [name, tool, publisher, shown_platform, ", ".join(found), installs(group)],
+                "low",
+                key=(app, shown_platform),
+            )
         apps.add([name, publisher, shown_platform, len(found), found[0] if found else "", installs(group)])
 
     every = Section(
@@ -98,6 +102,7 @@ def installed_apps_report(snap: TenantSnapshot, now: datetime, out: DataReport) 
         for r in sorted(group, key=lambda r: ia.version_key(r.get("version")), reverse=True):
             every.add([r["name"], r.get("version") or "", r.get("publisher") or "", shown_platform, r.get("devices")])
     out.sections = [remote, apps, every]
+    out.facts = {"cut": bool(status.get("truncated"))}
 
     tools = len({row[1] for row in remote.rows})
     out.tiles = [

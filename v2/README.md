@@ -563,9 +563,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     emailed. Clients see the description.
 <!-- /since -->
 <!-- since 2.16.0 -->
-  - The identity and access reports open the same way: who signed in from a country that's new for them, which admins
-    have no MFA, a Conditional Access policy that's still off, what a leaver still has. A report with nothing worth
-    saying keeps its description.
+  - Nearly every report opens this way: sign-ins and identity, devices and apps, email, files and Teams, the tenant's
+    settings and licences. *Sign-in activity* names who signed in from a country that's new for them, *Inbox rules* a rule that
+    hides mail about invoices, *Software weaknesses* the update that closes the most, and *Licences and subscriptions* why the
+    bill moved in 90 days, counted at today's prices so correcting a price never looks like growth. A report with nothing
+    worth saying keeps its description.
   - When a sentence uses something from another report, such as who is a Global Administrator, only someone who can open
     that report for the client sees it.
 <!-- /since -->
