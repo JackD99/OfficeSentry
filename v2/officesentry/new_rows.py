@@ -255,6 +255,9 @@ def sources_of(conn, tenant, key: str, snap: TenantSnapshot, report: DataReport)
         out.read[source] = {"at": run["finished_at"], "gaps": gaps}
     for part, how in report.parts.items():
         out.read[f"part {part}"] = {"at": None, "gaps": {} if how == "read" else {how: how == "waiting"}}
+    for section in report.sections:
+        if section.unread:  # its rows are known by other names, or are others, once it can be read
+            out.read[f"part {section.title}"] = {"at": None, "gaps": {"names": False}}
     if problems:
         titles = listed([_title(source) for source, _ in problems])
         when = max((at for _, at in problems if at), default=None)
