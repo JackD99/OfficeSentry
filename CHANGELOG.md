@@ -272,6 +272,8 @@ client.
 - Collecting sign-ins or audit events for two clients at the same moment at the start of a month could fail one of them with
   "database is locked".
 - `/` opens the search box again straight after Escape closed it.
+- The worker no longer works out the same client's figures twice at once. With a client of 6,000 accounts that could take
+  over 3 GB of memory, and a server with 4 GB could run out.
 - One background step that fails no longer keeps the ones after it from running.
 - Two backups started at the same moment no longer make each other fail, and what an interrupted one left behind is removed.
 - **File and folder permissions** listed files that only inherit their site's permissions, and left out a file with a link
@@ -309,6 +311,13 @@ client.
 - **The worker signs each backup** with a key only it has. `restore` refuses a copy that was changed or isn't signed unless
   you add `--unsigned`, which is how to restore a copy from before 2.10.0. If that key may have been stolen,
   `rotate-keys --distrust-old-backups` stops older copies being trusted.
+- **Figures from reports someone can't open now stay hidden everywhere.** This matters if you've limited which reports a
+  member of staff can open on a client. That client's Secure Score, MFA, admin, licence and findings figures could still
+  reach them through the monthly review for all clients (CSV, Excel and PDF), the Clients page, the comparison on another
+  client's *Grade* page, or the API's list of clients. They never saw a client they can't open, or a client's own data
+  beyond those figures. Earlier releases have the same problem, so update if you limit reports this way.
+- The logs no longer keep the web address of a request whose answer couldn't be read. For cloud storage or a webhook, that
+  address can hold a secret.
 - **Download limits.** After downloading about 25 different clients in an hour, the next download asks for your password and
   code again, or for Microsoft sign-in. After 300 files in an hour, downloads stop for that person until the oldest are an
   hour old, and every Administrator is told. Emailed reports and the month-end run aren't affected. Change or turn off either
