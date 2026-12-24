@@ -453,6 +453,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         client_grade=lambda tenant_id: grades.stored_letter(g.db, tenant_id) if g.get("db") is not None else None,
         # Which of Today and Renewals and costs is this person's home page, for the menu's cue.
         home_key=lambda: home.home_key(g.user) if g.get("user") else None,
+        home_pages=lambda: home.open_to(g.user) if g.get("user") else [],
         # What a client's licences leave out of a report (capabilities.gap), for "Needs Intune" tags.
         licence_gap=_licence_gap,
         # Whether an email's error says it may have arrived all the same (mailer.Unconfirmed).

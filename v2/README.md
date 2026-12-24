@@ -176,7 +176,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   (when a client has a report plan) and projects to propose. Pick yours on the
   *My account* page or with *Make this my home page*: the menu lists it
   first, marked *Home*, the logo opens it, and signing in lands there. The other
-  one is under *More*. Until the first collection has
+  one is under *More*.
+  <!-- since 2.13.0 -->
+  Someone whose role opens nothing that Today lists, such as First line, doesn't
+  get Today at all: they start on Clients.
+  <!-- /since -->
+  Until the first collection has
   run, admins see the **Get started** checklist there instead. *Renewals in 30
   days* opens Coming up on those renewals.
 - **New to you**: a line on Today is marked *New* until you open it, press *Mark
