@@ -958,7 +958,7 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         ["When (UTC)", "Change", "By", "Target", "Detail", "Why it matters"],
         compare=False,
         intro="Domain sign-in (federation) changes, new app secrets and certificates, powerful permissions approved "
-        "for an app across the whole organisation, admin roles granted, and "
+        "for an app, apps given access as an administrator, admin roles granted, and "
         f"Conditional Access policies deleted or switched off, in {covered}. Each is worth confirming with the "
         "client. Failed attempts are left out.",
         empty="No change in the window needs a second look.",

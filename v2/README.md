@@ -1019,6 +1019,8 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   A row is as serious as the worst event in it, and failed attempts and other
   IP addresses stay apart.
   An app that renewed its own certificate says so, and is still listed.
+  An approval that covers one person says who. It's worth a second look when
+  that person is an administrator, or when it reaches mail, files or accounts.
   *We expected this*, beside each change to review, records that somebody
   checked it and why, such as "Yearly renewal, ticket 4417". Anyone who can
   accept risks can use it. The change moves to *Expected changes*, with who

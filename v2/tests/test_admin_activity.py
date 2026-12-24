@@ -369,7 +369,8 @@ def _consent(scopes, everyone="True", app="0f0f0f0f-0000-4000-8000-00000000abcd"
         ("User.Read openid profile", "True", None),
         ("Mail.ReadWrite User.Read", "True", "medium"),
         ("Directory.ReadWrite.All Mail.Read", "True", "high"),
-        ("Mail.ReadWrite", "False", None),  # one person's own mail
+        ("Mail.ReadWrite", "False", "medium"),  # one person's own mail
+        ("Calendars.Read", "False", None),
     ],
 )
 def test_powerful_permissions_for_the_whole_organisation_are_reviewed(scopes, everyone, severity):
@@ -423,7 +424,8 @@ def test_ids_go_with_the_names_beside_them():
         ("openid profile User.Read", True, None),
         ("Mail.ReadWrite User.Read", True, "medium"),
         ("User.Read Directory.ReadWrite.All", True, "high"),
-        ("Mail.ReadWrite", False, None),  # one person's own mail
+        ("Mail.ReadWrite", False, "medium"),  # one person's own mail
+        ("Calendars.Read", False, None),
     ],
 )
 def test_a_permission_given_without_the_consent_page_is_reviewed_like_one_given_on_it(scopes, everyone, severity):
@@ -432,6 +434,79 @@ def test_a_permission_given_without_the_consent_page_is_reviewed_like_one_given_
     flag = adminactivity.review(e)
     assert (flag and flag[0]) == severity
     assert e["detail"].startswith("Admin consent for everyone: " if everyone else "For one person: ")
+
+
+def _for_one(scopes, principal="", app="0f0f0f0f-0000-4000-8000-00000000abcd", **given):
+    """An approval on the consent page that covers one person."""
+    e = _consent(scopes, "False", app)
+    for p in e["targetResources"][0]["modifiedProperties"]:
+        if p["displayName"] == "ConsentAction.Permissions" and principal:
+            p["newValue"] = p["newValue"].replace("Scope:", f"PrincipalId: {principal}, Scope:")
+    return {**e, **given}
+
+
+BOSS, ANN = "b0b0b0b0-0000-4000-8000-000000000001", "a0a0a0a0-0000-4000-8000-000000000002"
+
+
+def _held_roles(db, tenant_id, *rows):
+    for source, kind, objects in (
+        ("admin_roles", "role_assignment", rows),
+        ("users", "user", [(ANN, {"userPrincipalName": "ann@contoso.example"})]),
+    ):
+        run = db.execute(
+            "INSERT INTO runs (tenant_id, collector, status, trigger, created_at, finished_at)"
+            " VALUES (?, ?, 'succeeded', 'manual', ?, ?)",
+            (tenant_id, source, ad.ago(0), ad.ago(0)),
+        ).lastrowid
+        store.add_objects(db, run, kind, list(objects))
+
+
+@responses.activate
+def test_an_approval_for_one_person_says_who_and_is_judged_by_what_they_can_do(db, two_tenants, factory):
+    alpha, _ = two_tenants
+    boss = {"principalId": BOSS, "userPrincipalName": "boss@contoso.example", "roleName": "Global Administrator"}
+    _held_roles(db, alpha, ("r1", {**boss, "privileged": True, "assignment": "eligible"}))
+    given = [
+        _for_one("Calendars.Read", BOSS, id="a", activityDateTime=ad.ago(1)),
+        _for_one("openid profile User.Read", BOSS, id="b", activityDateTime=ad.ago(2)),
+        _for_one("Group.ReadWrite.All", BOSS, id="c", activityDateTime=ad.ago(3)),
+        _for_one("Calendars.Read", ANN, id="d", activityDateTime=ad.ago(4)),
+        _for_one("Mail.Read", ANN, id="e", activityDateTime=ad.ago(5)),
+        ad.delegated_grant("Mail.Read", False, when=ad.ago(6)),
+    ]
+    responses.get(AUDITS, json={"value": given})
+    _run(db, alpha, "admin_activity", factory)
+    now = datetime.now(UTC)
+    found, _ = adminactivity.from_history(db, alpha, now - timedelta(days=30), now)
+    told = [(e["detail"], (adminactivity.review(e) or [None])[0]) for e in found]
+    assert told == [
+        ("Admin consent for boss@contoso.example: Calendars.Read", "medium"),
+        ("Admin consent for boss@contoso.example: User.Read openid profile", None),
+        ("Admin consent for boss@contoso.example: Group.ReadWrite.All", "high"),
+        ("Admin consent for ann@contoso.example: Calendars.Read", None),
+        ("Admin consent for ann@contoso.example: Mail.Read", "medium"),
+        ("For one person: Mail.Read", "medium"),  # the log doesn't say who, so neither do we
+    ]
+
+
+def test_an_approval_for_whoever_gave_it_names_them():
+    e = adminactivity.normalise(_for_one("Mail.Read"))
+    assert e["detail"] == f"Admin consent for {ad.ADMIN}: Mail.Read" and e["for_id"]
+
+
+def test_approvals_for_two_people_stay_apart():
+    when = ad.ago(1)
+    ones = [_for_one("Mail.Read", who, id=who, activityDateTime=when) for who in (ANN, BOSS)]
+    unknown = [ad.delegated_grant(s, False, when=when) for s in ("Mail.Read", "Mail.Send")]
+    assert len(adminactivity.actions([adminactivity.normalise(e) for e in ones + unknown])) == 4
+    twice = [{**e, "id": e["id"] + n} for n in "xy" for e in ones[:1]]
+    assert len(adminactivity.actions([adminactivity.normalise(e) for e in twice])) == 1
+
+
+def test_office_sentrys_own_app_approved_for_one_person_is_judged_by_what_it_asks_for():
+    asked, more = (adminactivity.normalise(_for_one(s, app=OURS)) for s in ("Sites.Read.All", "Mail.ReadWrite"))
+    adminactivity.mark_own([asked, more], {OURS})
+    assert [bool(adminactivity.review(e)) for e in (asked, more)] == [False, True]
 
 
 def test_a_secret_added_as_an_app_is_made_is_reviewed():

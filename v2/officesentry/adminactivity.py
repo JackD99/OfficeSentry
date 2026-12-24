@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from functools import cached_property, lru_cache
 
-from .admin_routes import GLOBAL_ADMIN, PRIVILEGED
+from .admin_routes import GLOBAL_ADMIN, PRIVILEGED, matters
 from .app_access import BROAD, TAKEOVER, scopes_in
 from .devices import parse_ts
 from .entra import PERMISSIONS
@@ -219,6 +219,7 @@ def normalise(event: dict) -> dict:
     detail, credential_added, ca_disabled, defaults_off = "", False, False, None
     broad, app_ids = [], []  # powerful permissions given for the whole tenant, and to which app
     permissions, consent = [], ""  # every permission approved, and whose approval it was
+    personal, person = [], None  # powerful permissions given for one person, and who: (their id, their name)
 
     if kind.startswith("role_"):
         detail = role or ""
@@ -241,12 +242,18 @@ def normalise(event: dict) -> dict:
         labels, ids = [name or _text(app.get("displayName")) or UNNAMED_APP], [given]
         everyone = _new(props, "DelegatedPermissionGrant.ConsentType") == "AllPrincipals"
         permissions = _powerful_first(scopes_in(_new(props, "DelegatedPermissionGrant.Scope")))
-        consent = "Admin consent for everyone" if everyone else "For one person"
-        detail, broad = _approved(consent, permissions, everyone)
+        consent = "Admin consent for everyone"
+        if not everyone:
+            person = _named_person(event, props)
+            consent = f"For {person[1] or ONE_PERSON}"
+        detail, broad, personal = _approved(consent, permissions, everyone)
         app_ids = _guids(props.get("ServicePrincipal.AppId"))
     elif kind == "consent":
         consent, permissions, everyone = _consent(props)
-        detail, broad = _approved(consent, permissions, everyone)
+        if not everyone:
+            person = _consenting_person(event, props)
+            consent = f"{consent} for {person[1] or ONE_PERSON}"
+        detail, broad, personal = _approved(consent, permissions, everyone)
         app_ids = _consented_app(event, props)
     elif kind == "app_credential":
         detail, credential_added = _credential_detail(event, props)
@@ -285,6 +292,9 @@ def normalise(event: dict) -> dict:
         "ca_disabled": ca_disabled,
         "defaults_off": defaults_off,
         "broad": broad,
+        "personal": personal,
+        "for_one": person is not None,
+        "for_id": person[0] if person else "",
         "app_ids": app_ids,
         "permissions": permissions[:MAX_PERMISSIONS],
         "consent": consent,
@@ -333,7 +343,7 @@ def mark_own(events: list[dict], own_app_ids: set[str]) -> None:
     for e in events:
         app_ids = e.get("app_ids")
         own = own_app_ids.intersection(app_ids) if app_ids else ours.intersection(e.get("target_ids") or ())
-        e["own_app"] = bool(own) and ASKED.issuperset(e.get("broad") or ())
+        e["own_app"] = bool(own) and ASKED.issuperset([*(e.get("broad") or ()), *(e.get("personal") or ())])
 
 
 def _flag(value) -> bool | None:
@@ -368,6 +378,9 @@ SCOPES_SHOWN = 6  # as many as fit in the detail kept, so a name is never cut sh
 
 MAX_PERMISSIONS = 100  # kept of one approval, the powerful ones first
 GRANT = "add delegated permission grant"  # the activity, as _norm writes it
+ONE_PERSON = "one person"  # when the log doesn't say who
+# Signing in and reading your own profile: what nearly every app asks for.
+SIGNING_IN = frozenset(("openid", "profile", "email", "offline_access", "user.read"))
 UNNAMED_APP = "Unnamed app"  # the log gives only its ID
 ASKED = frozenset(name for _, name, _ in PERMISSIONS.values())  # what Office Sentry's own app asks for
 
@@ -396,11 +409,37 @@ def _consent(props: dict) -> tuple[str, list[str], bool]:
     return who, _powerful_first(scopes), everyone
 
 
-def _approved(who: str, scopes: list[str], everyone: bool) -> tuple[str, list[str]]:
-    """(what was approved, the powerful permissions approved for everyone)."""
+def _consenting_person(event: dict, props: dict) -> tuple[str, str]:
+    """(id, name) of the one person an approval on the consent page covers, "" for what the log doesn't say: the one
+    its permissions name, else whoever gave it."""
+    perms = str((props.get("ConsentAction.Permissions") or (None, ""))[1] or "")
+    named = set(_guids(" ".join(re.findall(r"PrincipalId: ([^,\]]+)", perms.partition("=>")[2] or perms))))
+    by = (event.get("initiatedBy") or {}).get("user") or {}
+    giver = (_text(by.get("id")) or "").lower()
+    if len(named) > 1:
+        return "", ""
+    if named and named != {giver}:
+        return named.pop(), ""
+    return giver, _text(by.get("userPrincipalName")) or _text(by.get("displayName")) or ""
+
+
+def _named_person(event: dict, props: dict) -> tuple[str, str]:
+    """The same for a permission given without the consent page, which only what the event says can tell: whoever gave
+    it may have given it for somebody else."""
+    target = next((t for t in event.get("targetResources") or [] if t and t.get("type") == "User"), {})
+    given = _new(props, "User.ObjectID")
+    if given and target.get("id") not in (None, given):
+        target = {}
+    name = _new(props, "User.UPN") or _text(target.get("userPrincipalName")) or _text(target.get("displayName"))
+    return (given or _text(target.get("id")) or "").lower(), name or ""
+
+
+def _approved(who: str, scopes: list[str], everyone: bool) -> tuple[str, list[str], list[str]]:
+    """(what was approved, the powerful permissions approved for everyone, those approved for one person)."""
     more = len(scopes) - SCOPES_SHOWN
     listed = " ".join(scopes[:SCOPES_SHOWN]) + (f" and {more} more" if more > 0 else "")
-    return f"{who}: {listed}" if scopes else who, [s for s in scopes if s in BROAD] if everyone else []
+    powerful = [s for s in scopes if s in BROAD]
+    return f"{who}: {listed}" if scopes else who, powerful if everyone else [], [] if everyone else powerful
 
 
 def _consented_app(event: dict, props: dict) -> list[str]:
@@ -463,8 +502,25 @@ def review(event: dict) -> tuple[str, str] | None:
         if TAKEOVER.intersection(event["broad"]):
             return "high", "The app was given permission to change accounts, roles or other apps"
         return "medium", "The app was given access to mail, files or other data across the organisation"
+    if kind == "consent" and event.get("for_one") and not event.get("own_app"):
+        return _review_one_person(event)
     if kind == "auth_policy" and event.get("defaults_off"):
         return "medium", "Security defaults turned off"
+    return None
+
+
+def _review_one_person(event: dict) -> tuple[str, str] | None:
+    """``review`` of an approval that covers one person. The app can do what they can and no more, which is most for an
+    administrator (``_know_people``)."""
+    personal = event.get("personal") or []
+    if event.get("for_admin"):
+        if TAKEOVER.intersection(personal):
+            return "high", "The app can change accounts, roles or other apps as an administrator"
+        permissions = event.get("permissions") or []
+        if not permissions or any(p.lower() not in SIGNING_IN for p in permissions):
+            return "medium", "The app was given access as an administrator"
+    if personal:
+        return "medium", "The app was given access to mail, files or other data as one person"
     return None
 
 
@@ -592,7 +648,10 @@ def _same_thing(event: dict) -> tuple | None:
         return None
     if family == "approval" and not all(ids):  # the name there is may be what the permission opens
         return None
-    return family, who, what, tuple(names) if family != "approval" else (), event.get("result")
+    if event.get("for_one") and not event.get("for_id"):  # two people's could look like one's
+        return None
+    covers = event.get("for_id") or ""
+    return family, who, what, tuple(names) if family != "approval" else (), covers, event.get("result")
 
 
 def actions(events: Iterable[dict]) -> list[Action]:
@@ -664,6 +723,7 @@ def from_history(conn, tenant_id: int, start, end, kinds=None, people=None) -> t
     read = events.audits_between(conn, tenant_id, start, end, keep=keep, people=people)
     found = [normalise(e) | {"_id": e.get("id")} for e in read]
     _know_apps(conn, tenant_id, found)
+    _know_people(conn, tenant_id, found)
     mark_own(found, own_app_ids(conn))
     return found, cov
 
@@ -695,6 +755,33 @@ def _know_apps(conn, tenant_id: int, found: list[dict]) -> None:
         e["own_credential"] = e["target_ids"] == [e["actor_id"]] or bool(
             app_id and app_id.lower() == e.get("changed_app")
         )
+
+
+def _know_people(conn, tenant_id: int, found: list[dict]) -> None:
+    """For approvals that cover one person, mark the administrators' (``for_admin``) and name whoever the log gives
+    only an ID for, from the client's admin roles and accounts as last read. An administrator is anyone who holds a
+    role that matters or can activate one, themselves or through a group."""
+    from . import store
+
+    ones = [e for e in found if e["for_id"]]
+    if not ones:
+        return
+    run = store.latest_run(conn, tenant_id, "admin_roles")
+    roles = store.run_objects(conn, run["id"], "role_assignment") if run else []
+    admins = {str(r.get("principalId")).lower() for r in roles if matters(r)}
+    names = {str(r.get("principalId")).lower(): r.get("userPrincipalName") or r.get("displayName") for r in roles}
+    users = store.latest_run(conn, tenant_id, "users")
+    for e in ones:
+        e["for_admin"] = e["for_id"] in admins
+        if not e["consent"].endswith(f"or {ONE_PERSON}"):
+            continue
+        if e["for_id"] not in names:
+            user = store.find_object(conn, users["id"], "user", e["for_id"]) if users else None
+            names[e["for_id"]] = (user or {}).get("userPrincipalName") or (user or {}).get("displayName")
+        if name := _text(names[e["for_id"]]):
+            named = e["consent"].removesuffix(ONE_PERSON) + name
+            e["detail"] = (named + e["detail"].removeprefix(e["consent"]))[:300]
+            e["consent"] = named
 
 
 def count_history(conn, tenant_id: int, start, end) -> tuple[int, set[str]]:
