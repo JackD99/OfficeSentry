@@ -6,6 +6,8 @@ from . import (  # noqa: F401
     agents,
     all_users,
     answers_devices,
+    answers_email,
+    answers_files,
     answers_identity,
     answers_tenant,
     auth_methods,

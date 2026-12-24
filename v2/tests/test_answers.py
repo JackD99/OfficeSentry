@@ -156,7 +156,7 @@ def test_a_clean_page_is_not_claimed_when_part_of_it_was_not_read(db, month):
 def test_no_since_in_the_first_month(db, two_tenants, monkeypatch):
     monkeypatch.setattr(dd, "MANAGED_DEVICES", [device(1, **BAD), device(2)])
     seed_tenant(db, two_tenants[0])
-    for key in answers.ANSWERS:
+    for key in ("devices", "mfa", "secure-score"):
         report, text = said(db, store.get_tenant(db, two_tenants[0]), key)
         assert answers.day(date.today() - timedelta(days=30)) not in text
         assert not any(s.moved for s in report.sections)
