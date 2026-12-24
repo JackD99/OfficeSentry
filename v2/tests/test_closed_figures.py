@@ -1,5 +1,6 @@
-"""A client's figures that someone can't open stay out of the Clients page's source and order, and out of the
-monthly review's files (``across.narrow``)."""
+"""A client's figures that someone can't open stay out of the Clients page's source and order, out of the
+monthly review's files (``across.narrow``), out of the API's list of clients and out of the medians on another
+client's Grade page."""
 
 import csv
 import io
@@ -8,11 +9,13 @@ import re
 import openpyxl
 import pytest
 
-from officesentry import roles
-from officesentry.reports import rollups
+from officesentry import grades, roles, store
+from officesentry.reports import monthly_review, rollups
 
 from .conftest import login
 from .seed import seed_tenant
+from .test_api import BASE, issue
+from .test_not_checked import _only_tenant_profile
 from .test_roles import role_user, store_user
 
 
@@ -91,3 +94,51 @@ def test_the_order_says_nothing_about_closed_findings(client, db, two_tenants, s
     assert order() == [bravo, alpha]
     signed_in("reports.security")
     assert order() == [alpha, bravo]
+
+
+def test_a_median_leaves_out_the_figures_closed_on_a_peer(client, db, two_tenants, connection_id):
+    """With two others, one of them known, the median would give the other's figure back."""
+    alpha, bravo = two_tenants
+    charlie = store.create_tenant(db, "Charlie Co", "charlie.onmicrosoft.com", connection_id)
+    db.execute("UPDATE tenants SET consented_at = '2026-01-01T00:00:00Z'")
+    for tid in (alpha, bravo, charlie):
+        seed_tenant(db, tid)
+    for key, figure in (("secure_score.pct", 91.7), ("mfa.registered_pct", 83.1)):
+        db.execute("UPDATE metrics SET value = ? WHERE tenant_id = ? AND key = ?", (figure, bravo, key))
+    db.execute("DELETE FROM rollup_cache")
+    tenants = db.execute("SELECT * FROM tenants ORDER BY id").fetchall()
+    grades.rows(db, tenants)
+    known = {t["id"]: monthly_review.rollup_row(db, t, cached=True)["kpis"] for t in tenants}[charlie]
+    uid = role_user(db, "ana", "second_line", tenants=[alpha, bravo, charlie])
+
+    def medians(*areas) -> dict[str, str]:
+        roles.set_overrides(db, "owner", store_user(db, uid), [roles.Override(a, bravo, False) for a in areas])
+        db.commit()
+        login(client, "ana")
+        card = client.get(f"/tenants/{alpha}/grade").text.split('id="comparison"')[1].split("</section>")[0]
+        return dict(re.findall(r"<td>([^<]+)</td>.*?data-label=\"Median\">(.*?)</td>", card, re.S))
+
+    score, mfa = (known[k].value for k in ("secure_score.pct", "mfa.registered_pct"))
+    everything = medians()
+    assert everything["Secure Score"] != f"{score:g}%" and everything["Users with MFA"] != f"{mfa:g}%"
+    closed = medians("reports.tenant")
+    assert closed["Secure Score"] == f"{score:g}%" and closed["Users with MFA"] == everything["Users with MFA"]
+    assert medians("reports.identity")["Users with MFA"] == f"{mfa:g}%"
+
+
+def test_the_api_says_how_many_checks_ran_only_with_findings(client, db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    _only_tenant_profile(db, alpha)
+    uid = role_user(db, "ana", "second_line", tenants=[alpha])
+    tokens = roles.Override("api.tokens", None, True)
+    roles.set_overrides(db, "owner", store_user(db, uid), [tokens])
+    _, header = issue(db, uid)
+
+    def note(*closed):
+        roles.set_overrides(db, "owner", store_user(db, uid), [tokens, *closed])
+        db.commit()
+        return client.get(f"{BASE}/clients", headers=header).json["data"][0]["note"]
+
+    assert "checks could run" in note()
+    assert note(roles.Override("reports.security", alpha, False)) is None
