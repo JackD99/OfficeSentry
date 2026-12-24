@@ -38,7 +38,7 @@ from ..checks.apps import app_risks
 from ..collectors import REGISTRY
 from ..findings import CLOSED, IS_NEWS, OPENED, resolved_since
 from ..snapshot import TenantSnapshot
-from ..text import plural, verb
+from ..text import listed, plural, verb
 from . import data_reports
 from .precomputed import Rows, queue_missing
 from .registry import DECLARED, main_of
@@ -413,8 +413,8 @@ def _figures(conn, tenant_id: int, since: str, until: str | None = None, apps: b
         return []
     until_at = datetime.fromisoformat(until.replace("Z", "+00:00")) if until else None
     since_at = datetime.fromisoformat(since.replace("Z", "+00:00"))
-    now_snap = TenantSnapshot(conn, tenant, as_of=until_at)
-    then_snap = TenantSnapshot(conn, tenant, as_of=since_at)
+    now_snap = TenantSnapshot(conn, tenant, as_of=until_at, whole=True)
+    then_snap = TenantSnapshot(conn, tenant, as_of=since_at, whole=True)
     out = []
     for key, label, unit, better in FIGURES:
         if key == APPS:
@@ -492,9 +492,22 @@ def build(
     tenant = dict(tenant)
     notes = []
 
-    old_snap = TenantSnapshot(conn, tenant, as_of=since)
+    old_snap = TenantSnapshot(conn, tenant, as_of=since, whole=True)
     shared = current if until is None else None
-    new_snap = shared.snap if shared else TenantSnapshot(conn, tenant, as_of=until)
+    new_snap = TenantSnapshot(conn, tenant, as_of=until, whole=True)
+    latest = shared.snap if shared else TenantSnapshot(conn, tenant, as_of=until)
+    ids = {collector: run["id"] for collector, run in latest.runs.items()}
+    if part := sorted(c for c, run in new_snap.runs.items() if run["id"] != ids[c]):
+        if shared:  # what it built is from what was read in part
+            shared.whole = shared.whole or Current(new_snap)
+            shared = shared.whole
+            new_snap = shared.snap
+        titles = [REGISTRY[c].title for c in part if c in REGISTRY]
+        notes.append(
+            f"{listed(titles)} couldn't be read in full at the last collection, so the one before is compared here."
+        )
+    elif shared:
+        new_snap = shared.snap
     old_snap.memo = new_snap.memo  # both read the same history
     finished = [r["finished_at"] for r in old_snap.runs.values() if r["finished_at"]]
     baseline = min(finished) if finished else None
@@ -835,6 +848,7 @@ class Current:
 
     snap: TenantSnapshot
     reports: dict = field(default_factory=dict)
+    whole: Current | None = None  # the same with the last data read in full, when some of it was only read in part
 
 
 BIG = 1_000  # accounts

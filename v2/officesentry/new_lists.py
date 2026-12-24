@@ -96,6 +96,7 @@ class ListLook:
     checks: list[Check]
     file: DataReport | None = None  # the whole list, new rows first and marked
     aside: dict[str, tuple[str, ...]] = field(default_factory=dict)  # columns the page leaves out too, by table title
+    without: list[int] = field(default_factory=list)  # clients whose licences don't include it, by id
 
     def count(self, kind: str) -> int:
         return sum(c.count(kind) for c in self.checks)
@@ -272,9 +273,14 @@ def _across(conn, key, v, tenants, who: str, now: datetime) -> ListLook:
             places[section.keys[row]].append(row)
         for tenant_id, found in places.items():
             rows[tenant_id].append((slug, section, found))
-    checks = []
+    checks, without = [], []
     for t in tenants:
         read = sources[t["id"]]
+        if new_rows.not_licensed(read.problem):
+            prior = new_rows.prior_of(conn, v.id, t["id"])
+            if prior is None or not prior["checked_at"]:  # one that had it before is worth telling about
+                without.append(t["id"])
+                continue
         read.problem = read.problem or unfit.problem
         checks.append(
             new_rows.compare(
@@ -289,7 +295,7 @@ def _across(conn, key, v, tenants, who: str, now: datetime) -> ListLook:
                 now=now,
             )
         )
-    return ListLook(v, checks, _file(report, view, checks), _aside(report))
+    return ListLook(v, checks, _file(report, view, checks), _aside(report), without)
 
 
 def _compared(report: DataReport, view: views.View, sources: new_rows.Sources) -> list[tuple[str, Section]]:
@@ -439,6 +445,11 @@ def _list_shown(look: Look, one: ListLook, link, schedule) -> ShownList:
         earlier = c.prior["to_say"] if c.prior and not c.problem else ""
         said = [c.to_say or earlier] if not look.starts else []
         notes += [before + words for words in [*c.notes, *said] if words]
+    if look.starts and one.without:
+        n = len(one.without)
+        notes.append(
+            f"{plural(n, 'client')} {verb(n, 'does', 'do')}n't have the licence it needs, so it isn't checked."
+        )
     bad = [c for c in one.checks if c.problem]
     if bad:
         who = f" for {listed(sorted((c.client for c in bad), key=str.casefold))}" if look.across else ""
@@ -612,6 +623,8 @@ def send(app, conn, vault, schedule, *, trigger: str, user: str | None, now: dat
         # Only the timer says a list couldn't be checked: somebody pressing Send now twice has nothing newer to compare.
         worth = [c for c in look.checks if not c.problem or trigger == "schedule"]
         new_rows.save(conn, worth, now, said=said)
+        for one in look.lists:
+            new_rows.drop(conn, one.view.id, one.without)
         new_rows.forget(conn, schedule["id"], covers(conn, schedule))
 
     if look is not None and out is None and built is None:

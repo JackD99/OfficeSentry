@@ -539,6 +539,44 @@ def test_a_client_added_later_starts_quietly_and_one_that_left_is_forgotten(db, 
     assert [r[0] for r in db.execute("SELECT tenant_id FROM view_checks")] == [alpha]
 
 
+def risky(db, tenant_id: int, n: int, *names, licensed: bool = True) -> datetime:
+    """One night's risky users, or that the licences don't include them. Returns the morning after."""
+    at = START + timedelta(days=n)
+    said = {"available": True} if licensed else {"available": False, "reason": "licence"}
+    risk = {"level": "high", "state": "atRisk", "deleted": False, "updated": "2026-11-30T00:00:00Z"}
+    for source in ("tenant_profile", "risky_users"):
+        run = store.enqueue_run(db, tenant_id, source)
+        db.execute("UPDATE runs SET status = 'running' WHERE id = ?", (run,))
+        if source == "risky_users":
+            store.add_objects(db, run, "risky_user_status", [("status", said)])
+            store.add_objects(db, run, "risky_user", [(x, {"user": f"{x}@x.com", "name": x, **risk}) for x in names])
+        store.finish_run(db, run, "succeeded")
+        db.execute("UPDATE runs SET finished_at = ? WHERE id = ?", (at.strftime(ISO), run))
+    return at + timedelta(hours=5)
+
+
+def test_a_client_without_the_licence_is_no_gap(db, two_tenants, send):
+    """It would be "couldn't be checked" in every email and on Emailed reports for as long as the client is there."""
+    _smtp_ready(db)
+    alpha, bravo = two_tenants
+    sid = email_of(db, None, ("risky-users", "Risky", ""), kind="digest")
+    risky(db, bravo, 0, licensed=False)
+    out, went = send(sid, risky(db, alpha, 0, "ann"))
+    assert out is None and "1 client doesn't have the licence it needs, so it isn't checked" in said(went[0])
+    assert "couldn't be checked" not in said(went[0])
+    risky(db, bravo, 5, licensed=False)
+    out, went = send(sid, risky(db, alpha, 5, "ann"))
+    assert isinstance(out, new_lists.NothingSent) and "couldn't" not in out and not went
+    assert new_rows.standing(db, row(db, sid)).tone == ""
+    # Once it has the licence it starts quietly, and losing the licence is worth telling about.
+    risky(db, bravo, 6, "bob")
+    out, went = send(sid, risky(db, alpha, 6, "ann", "cat"))
+    assert "1 new" in said(went[0]) and "Bravo Inc: Checked from today on. It has 1 row now." in said(went[0])
+    risky(db, bravo, 7, licensed=False)
+    send(sid, risky(db, alpha, 7, "ann", "cat"))
+    assert "Bravo Inc" in new_rows.standing(db, row(db, sid)).details[0]
+
+
 def test_no_name_is_stored_a_second_time(db, vault, alpha, send):
     sid = email_of(db, alpha)
     send(sid, night(db, alpha, 0, [guest(1, "Priya Shah")]))

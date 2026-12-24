@@ -54,6 +54,12 @@ def of(conn, tenant_id: int, runs: dict) -> dict[str, Picture]:
     return out
 
 
+def over(conn, tenant_id: int, runs: dict) -> set[str]:
+    """The data sources with a picture that counts, without reading what's in it."""
+    rows = conn.execute("SELECT collector, base_run_id FROM day_pictures WHERE tenant_id = ?", (tenant_id,))
+    return {r["collector"] for r in rows if (run := runs.get(r["collector"])) and run["id"] == r["base_run_id"]}
+
+
 def reads(conn, tenant_id: int, runs: dict) -> dict[str, str]:
     """When each source read by day was last read completely, for those read since their newest run."""
     rows = conn.execute(

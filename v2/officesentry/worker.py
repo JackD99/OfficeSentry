@@ -406,6 +406,7 @@ def _run_collector(
             if failure := ctx.sign_in_failure():
                 raise failure  # what it read isn't the tenant's data: keep the last good run
             ctx.note_exchange_cuts()
+            ctx.note_missed()
     except (
         NotConnected,
         NothingToRead,

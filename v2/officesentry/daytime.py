@@ -166,7 +166,11 @@ def plan(conn, run, now: datetime | None = None) -> None:
     if run["collector"] not in SOURCES or run["status"] not in ("succeeded", "partial"):
         return  # a failed one leaves the last good run in place, and the reads after it go on
     now = now or datetime.now(UTC)
-    if not SOURCES[run["collector"]].got(_held(conn, run["id"])):
+    known = conn.execute(
+        "SELECT 1 FROM day_reads WHERE tenant_id = ? AND collector = ?", (run["tenant_id"], run["collector"])
+    ).fetchone()
+    # One that was read by day until a night Microsoft didn't answer goes on: the next read may well get it.
+    if not (known and run["status"] == "partial") and not SOURCES[run["collector"]].got(_held(conn, run["id"])):
         conn.execute(
             "DELETE FROM day_reads WHERE tenant_id = ? AND collector = ?", (run["tenant_id"], run["collector"])
         )
@@ -373,6 +377,9 @@ class Reader:
                 plan(conn, base, now)
             return False
         nightly = _held(conn, base["id"])
+        pictured = _picture(conn, tenant["id"], collector.key, base["id"])
+        # After a night that got only part of it, the first read by day starts over and puts that right.
+        mending = base["status"] == "partial" and pictured is None
         last = parse_iso(row["read_at"] or base["started_at"] or base["finished_at"])
         graph.telemetry = ratelimit.Telemetry()
         ctx = DayContext(
@@ -382,17 +389,19 @@ class Reader:
             graph=graph,
             capabilities=store.tenant_capabilities(tenant),
             client_id=connection["client_id"] if connection else None,
-            before=_picture(conn, tenant["id"], collector.key, base["id"]) or nightly,
-            since=last - OVERLAP,
+            before=pictured or nightly,
+            since=None if mending else last - OVERLAP,
         )
         collector().collect(ctx)
         if failure := ctx.sign_in_failure():
             raise failure
+        ctx.note_missed()
         if ctx.warnings:
             raise Incomplete("; ".join(ctx.warnings))
-        if source.got(ctx.kinds) != source.got(nightly):
+        got, before = source.got(ctx.kinds), source.got(ctx.before)
+        if not (got and got >= before if mending else got == before):
             raise Incomplete("Microsoft didn't answer for all of it")
-        changed = source.changed(ctx.before, ctx.kinds)
+        changed = mending or source.changed(ctx.before, ctx.kinds)
         with transaction(conn, immediate=True):
             done = conn.execute(
                 "UPDATE day_reads SET previous_at = COALESCE(read_at, ?), read_at = ?, next_read_at = ?,"

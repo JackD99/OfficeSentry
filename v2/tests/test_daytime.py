@@ -346,6 +346,38 @@ def test_a_failed_read_closes_nothing_shows_nothing_and_says_nothing(portal, pat
     assert len(failed) == 1 and failed[0]["error"] and failed[0]["read_at"] is None
 
 
+@pytest.mark.parametrize("path", ["/security/alerts_v2", "/security/incidents"])
+def test_a_whole_read_by_day_puts_right_a_night_that_got_only_part(portal, path):
+    """A finding stays open for a few days when the night couldn't read it (``findings._keep_unread``), but not once
+    a read by day has read everything."""
+    portal.ms.alert("d1", portal.at(-3 * HOUR))
+    portal.ms.alert("d2", portal.at(-3 * HOUR))
+    portal.night()
+    portal.ms.answers[path] = ERRORS["server error"]
+    portal.ms.alert("d1", portal.at(10 * HOUR), status="resolved")
+    portal.night(12 * HOUR)
+    assert ("defender_alerts", "d2") in portal.open()
+    portal.day(12 * HOUR + 16 * MINUTE)
+    assert ("defender_alerts", "d2") in portal.open() and portal.row("security_alerts")["failures"] == 1
+    portal.ms.answers.clear()
+    assert portal.day(13 * HOUR) == []
+    assert portal.open() == [("defender_alerts", "d2")] and portal.ids("security_alerts", "security_alert") == [
+        "d1",
+        "d2",
+    ]
+    assert portal.snap.read_in_full() is None
+
+
+def test_a_night_microsoft_didnt_answer_doesnt_stop_the_reads_by_day(portal):
+    portal.night()
+    portal.ms.answers["/identityProtection/riskyUsers"] = ERRORS["throttled"]
+    portal.night(12 * HOUR)
+    portal.ms.answers.clear()
+    portal.ms.risky = [risky("bob", portal.at(12 * HOUR + 5 * MINUTE))]
+    portal.day(12 * HOUR + 16 * MINUTE)
+    assert portal.open() == [("risky_users", "bob")]
+
+
 def test_a_list_too_long_to_read_isnt_taken_for_all_of_it(portal, monkeypatch):
     from officesentry.collectors import risky_users
 
