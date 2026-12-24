@@ -10,8 +10,8 @@ from playwright.sync_api import expect
 
 # What was typed, and the report that has to come first.
 FIRST = {
-    "CA sessions": "Conditional Access session controls",
-    "CA changes": "Conditional Access change history",
+    "CA sessions": "Conditional Access coverage",  # by the name of a report that's on its page
+    "CA changes": "Conditional Access coverage",
     "ca": "Conditional Access coverage",
     "PIM": "PIM role activations",
     "  mFa ": "MFA coverage",
@@ -55,7 +55,7 @@ def test_shorthand_finds_the_report_on_the_reports_page(page):
     _check(page, box, "#library [data-name]")
     box.fill("ca sessions")
     box.press("Enter")
-    page.wait_for_url("**/across/ca-sessions")
+    page.wait_for_url("**/across/conditional-access")
 
 
 def test_shorthand_finds_the_report_in_the_picker(page):
@@ -78,7 +78,7 @@ def test_shorthand_finds_the_report_in_the_picker(page):
     expect(page.locator("#report-switch .no-match")).to_be_hidden()
     box.fill("CA changes")
     box.press("Enter")
-    page.wait_for_url(f"**/tenants/{tenant}/data/ca-history")
+    page.wait_for_url(f"**/tenants/{tenant}/data/conditional-access")
 
 
 def test_a_sections_count_follows_the_search(page):

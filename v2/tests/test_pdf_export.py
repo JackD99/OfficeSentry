@@ -12,7 +12,7 @@ import re
 
 import pytest
 
-from officesentry.reports import data_reports, export, rollups
+from officesentry.reports import data_reports, export, registry, rollups
 from officesentry.web import printing
 from tests import auditdata, azuredata, domaindata
 from tests.conftest import login, make_user
@@ -45,8 +45,9 @@ def _pdf_urls(alpha: int) -> list[str]:
 
 
 def test_every_detail_report_is_in_one_menu_group():
-    keys = [k for group in data_reports.grouped() for k, _, _ in group.reports]
-    assert sorted(keys) == sorted(data_reports.REPORTS)
+    for parts in (False, True):  # those shown on another's page are listed only where each is chosen by itself
+        keys = [k for group in data_reports.grouped(parts=parts) for k, _, _ in group.reports]
+        assert sorted(keys) == sorted(k for k, d in registry.DECLARED.items() if parts or not d.part_of)
     assert all(k in data_reports.REPORTS for _, _, group in data_reports.GROUPS for k in group), (
         "a key in GROUPS has no report: rename it there"
     )

@@ -421,7 +421,7 @@ def test_pages_and_downloads(client, db, live):
     if export.pdf_available():
         pages += [f"{t}/report.pdf", f"{t}/evidence/insurance.pdf", f"{t}/evidence/cyber-essentials.pdf"]
     for url in pages:
-        assert client.get(url).status_code == 200, url
+        assert client.get(url, follow_redirects=True).status_code == 200, url
     page = client.get(f"{t}/report").get_data(as_text=True)
     # The first report: nothing to compare with yet, but admin changes from the activity history are listed
     # (an app secret added on 6 Oct 2026) while the report's period still reaches back to the recording.

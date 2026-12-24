@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from jinja2 import nodes
 
-from officesentry.reports import data_reports, designs
+from officesentry.reports import data_reports, designs, registry
 from tests import auditdata, azuredata, domaindata
 from tests import sharepoint_data as sd
 from tests.conftest import login, make_user
@@ -122,8 +122,9 @@ def test_report_picker_links_every_report(client, db, vault, seeded):
         hrefs = re.findall(r'href="(/tenants/[^"]+)"', picker)
         assert f"/tenants/{alpha}/report" in hrefs and f"/tenants/{alpha}/evidence" in hrefs
         assert f"/tenants/{alpha}/designs" in hrefs  # Custom reports, for staff
-        assert {f"/tenants/{alpha}/data/{key}" for key in data_reports.REPORTS} <= set(hrefs)
-        assert len(hrefs) == len(data_reports.REPORTS) + 3 + viewed
+        listed = {f"/tenants/{alpha}/data/{key}" for key in data_reports.REPORTS if registry.main_of(key) == key}
+        assert listed <= set(hrefs)
+        assert len(hrefs) == len(listed) + 3 + viewed
         assert _active(picker) == [] and re.findall(r'aria-current="page">([^<]+)<', picker) == [current]
         assert 'data-report-search="report-list"' in picker and '<label for="report-find"' in picker
         # Narrower screens get the same list as a select, which the Reports tab URL turns into the page.
@@ -205,7 +206,7 @@ def test_reports_tab_opens_on_the_catalogue(client, db, vault, seeded):
         directory = _directory(page)
         hrefs = re.findall(r'href="(/tenants/[^"]+)"', directory)
         assert hrefs[:3] == [f"/tenants/{alpha}/report", f"/tenants/{alpha}/evidence", f"/tenants/{alpha}/projects"]
-        assert {f"/tenants/{alpha}/data/{key}" for key in data_reports.REPORTS} <= set(hrefs)
+        assert {f"/tenants/{alpha}/data/{k}" for k in data_reports.REPORTS if registry.main_of(k) == k} <= set(hrefs)
         assert f"/tenants/{alpha}/designs/{did}" in hrefs and f"/tenants/{alpha}/designs" in hrefs
         view = f"/tenants/{alpha}/data/mailboxes?f=forwarding%2Foutside-the-organisation%3AYes"
         assert any(h.startswith(view) for h in hrefs)
