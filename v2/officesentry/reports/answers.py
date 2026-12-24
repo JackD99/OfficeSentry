@@ -46,7 +46,7 @@ SET_UP = "Set up MFA"
 NOW_ASKED = "Now asked for MFA"
 NOT_ASKED = "No longer asked for MFA"
 
-LONG = 130  # an answer much longer than this is a paragraph
+LONG = 135  # an answer much longer than this is a paragraph
 LONG_NAME = 70  # a control's name longer than this would be the whole sentence
 
 
@@ -60,6 +60,7 @@ class Asked:
     matters: Matters | None  # None when the sentence leaves the client's people out: a copy that's sent
     decided: dict[str, str]  # what somebody accepted, put off or handed on, by id: ``ACCEPTED`` or ""
     whole: bool  # everything it's made from was read
+    opens: Opens | None  # which reports the reader can open, for a sentence that joins two; None for a copy that's sent
 
     def section(self, title: str) -> Section | None:
         return next((s for s in self.report.sections if s.title == title), None)
@@ -412,8 +413,9 @@ def secure_score(asked: Asked) -> Answer | None:
     # "Because" only when the controls account for the points: Microsoft may have counted something it doesn't list.
     first = _sentence(way, _s(", because " if moves.whole else ", and "), clauses.pop(main))
     if main == "added" and moves.possible and moves.earned >= 0 and not kinds["lost"] and not kinds["joined"]:
-        points = f"{moves.earned:g} more earned, {moves.possible:g} more possible"
-        return Answer(first, _sentence(_s(f"no control lost points: {points}")))
+        up = f"the total possible went up by {moves.possible:g}"
+        earned = f": the client earned {moves.earned:g} more, but {up}" if moves.earned else f", but {up}"
+        return Answer(first, _sentence(_s(f"no control lost points{earned}")))
     rest = [clauses[k] for k in ("lost", "joined", "gained", "added", "retired") if k in clauses][:2]
     more = _sentence(_joined(rest)) if rest else () if fell else _most_to_gain(asked)
     if not rest and len(Answer(first, more).text) > LONG:
@@ -429,7 +431,10 @@ def _score_clause(asked: Asked, kind: str, moves: list) -> list[Part]:
     if kind == "retired":
         return [_s("Microsoft stopped counting "), _s(_n(n, "control"), rows)]
     if kind == "joined":
-        return [_s(_n(n, "control"), rows), _s(f" now {verb(n, 'counts', 'count')} more computers, not all set up")]
+        return [
+            _s(_n(n, "control"), rows),
+            _s(f" now {verb(n, 'counts', 'count')} more computers, some not set up yet"),
+        ]
     title = asked.report.facts["titles"][moves[0].name] if n == 1 and asked.matters else ""
     what = f"“{title}”" if title and len(title) <= LONG_NAME else _n(n, "control")
     return [_s(what, rows), _s(f" {'gained' if kind == 'gained' else 'lost'} points")]
@@ -452,12 +457,15 @@ def _most_to_gain(asked: Asked) -> tuple[Part, ...]:
     title, points, ties = most
     table = "Where the points are"
     if ties > 1:
-        where = _s(f"any of {ties} controls", Rows(table, {"Points available": f"{points:g}"}))
+        where = _s(f"{ties} controls", Rows(table, {"Points available": f"{points:g}"}))
+        return _sentence(
+            _s(f"the biggest gains left are {points:g} {verb(points, 'point', 'points')} each, from "), where
+        )
     elif asked.matters and len(title) <= LONG_NAME:
         where = _s(f"“{title}”", Rows(table, {"Control": title}))
     else:
         where = _s("one control", Rows(table, {"Control": title}))
-    return _sentence(_s(f"the most to gain is {points:g} {verb(points, 'point', 'points')}, from "), where)
+    return _sentence(_s(f"the biggest gain left is {points:g} {verb(points, 'point', 'points')}, from "), where)
 
 
 ANSWERS: dict[str, Callable] = {
@@ -519,6 +527,7 @@ def add(report: DataReport, conn, tenant, snap: TenantSnapshot, *, opens: Opens 
             if opens and today and opens("findings")
             else {},
             whole,
+            opens,
         )
         report.answer = ANSWERS[report.key](asked, snap) or None
     except Exception:  # a sentence that can't be made mustn't take the report's page with it

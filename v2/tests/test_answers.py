@@ -236,7 +236,14 @@ NAMES = {"a": "Turn on A", "b": "Turn on B", "c": "Turn on C"}
         (
             score(35, 20, a=10, b=0),
             score(0, 40, a=10, b=0, c=0),
-            "Down from 50% to 25% since {since}, because Microsoft started counting one more control.",
+            "Down from 50% to 25% since {since}, because Microsoft started counting one more control. "
+            "No control lost points, but the total possible went up by 20.",
+        ),
+        (
+            score(35, 20, a=10, b=0),
+            score(0, 40, a=10, b=2, c=0),
+            "Down from 50% to 30% since {since}, because Microsoft started counting one more control. "
+            "No control lost points: the client earned 2 more, but the total possible went up by 20.",
         ),
         (
             score(35, 20, a=10, b=0),
