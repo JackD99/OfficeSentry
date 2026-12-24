@@ -578,6 +578,35 @@ def test_a_clients_people_read_only_the_reports_chosen_for_them_on_a_page(client
     assert client.get(f"/tenants/{two_tenants[1]}/users/u1").status_code == 404
 
 
+def test_a_newer_section_on_a_persons_page_brings_no_log_with_it_nor_a_log_the_section(client, db, two_tenants, joined):
+    """A person's page also has whole sections from newer reports. One of those chosen for a client shows its section
+    and nothing from a log, and the logs' reports show none of the sections."""
+    from officesentry import client_portal
+
+    sections = {  # each section's report -> its key on the page
+        "people-first": "look_first",
+        "new-starters": "starter",
+        "routes-to-admin": "routes",
+        "laptop-protection": "protection",
+        "software-weaknesses": "protection",
+        "ca-in-practice": "policies",
+    }
+    ann = f"/tenants/{joined}/users/u1"
+    make_user(db, "jo", role="client", tenants=[joined])
+    login(client, "jo")
+
+    def shown(*reports) -> tuple[set[str], set[str]]:
+        choice = client_portal.Choice(frozenset({"users"}), frozenset(reports), frozenset())
+        client_portal.save(db, choice, "admin", joined)
+        text = _whole(client, ann)
+        return {part for part in sections.values() if f'id="part-{part}"' in text}, _said(text)
+
+    seen = {report: shown(report) for report in sections}
+    assert all(parts <= {sections[report]} and not logs for report, (parts, logs) in seen.items()), seen
+    assert set.union(*(parts for parts, _ in seen.values())) >= {"look_first", "routes"}  # Ann has these
+    assert shown(*LOGGED) == (set(), set(LOGGED))
+
+
 def test_every_event_on_a_timeline_names_the_report_it_comes_from(db, joined):
     from officesentry import store
     from officesentry.reports import data_reports
