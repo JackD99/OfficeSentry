@@ -115,8 +115,8 @@ class _Usual:
 class _Reader:
     """The client's stored data as this report uses it: only what the person reading may see."""
 
-    def __init__(self, snap: TenantSnapshot, now: datetime, out: DataReport, users: list[dict], stored: Stored):
-        self.snap, self.now, self.stored = snap, now, stored
+    def __init__(self, snap: TenantSnapshot, read_at: datetime, out: DataReport, users: list[dict], stored: Stored):
+        self.snap, self.stored = snap, stored
         self.missing: list[str] = []
         people = snap.objects("user_details", "person") if out.may_use("all-users") else []
         if people is None:
@@ -129,7 +129,7 @@ class _Reader:
         }
         self.free = coverage.free_skus(snap)
 
-        starting = now - timedelta(days=DAYS)
+        starting = read_at - timedelta(days=DAYS)
         settled = [u for u in users if self._settled(u, starting)]
         self.usual_skus = _Usual(settled, self.details, {u["_id"]: self.paid(u) for u in settled})
         self.fields = [
@@ -370,12 +370,12 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if users is None:
         out.unavailable = NOT_COLLECTED
         return
-    stored = Stored(snap)
-    r = _Reader(snap, now, out, users, stored)
+    stored, read = Stored(snap), snap.read_at("users", now)  # they may well have signed in since
+    r = _Reader(snap, read, out, users, stored)
 
     starters: list[Starter] = []
     aside: Counter = Counter()
-    since = now - timedelta(days=DAYS)
+    since = read - timedelta(days=DAYS)
     for u in users:
         created = parse_ts(u.get("createdDateTime"))
         if (u.get("userType") or "Member") != "Member" or not created or created < since:
@@ -385,10 +385,10 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             continue
         if stored.shared_box(u):
             aside["shared"] += 1
-        elif not p.enabled and is_leaver(u, stored.mailbox(p), now):
+        elif not p.enabled and is_leaver(u, stored.mailbox(p), read):
             aside["left"] += 1
         else:
-            starters.append(_judge(p, r, (now - created).days))
+            starters.append(_judge(p, r, (read - created).days))
     added = _added_by(snap, now) if starters and out.may_use("admin-activity") else {}
 
     out.sections = _sections(starters, r, added)

@@ -21,6 +21,7 @@ REPORTS = (
     "leavers",
     "licence-rightsizing",
     "mobile-devices",
+    "new-starters",
     "teams",
     "unused-apps",
 )
