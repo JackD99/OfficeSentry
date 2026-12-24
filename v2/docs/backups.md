@@ -106,15 +106,22 @@ please [say so](https://github.com/JackD99/OfficeSentry/issues/new/choose).
 
 **The first copy goes a day later.** Otherwise someone signed in as an Administrator could have every client's data sent
 to storage of theirs within a minute. The page says when it goes, and backups on the server carry on meanwhile. To send
-it without waiting, run this on the server, in the folder Office Sentry is installed in. It shows where copies would go, and
-asks first. *Settings → Backups* shows the same command, with a *Copy* button, for as long as there's a wait:
+it without waiting, run this on the server. It shows where copies would go, and asks first:
 
 ```bash
 docker compose exec worker python -m officesentry cloud-send-now
 ```
 
+<!-- since 2.14.0 -->
+*Settings → Backups* shows the same command, with a *Copy* button, for as long as there's a wait.
+<!-- /since -->
+
 After that each backup goes up when it's made. Once a week the worker downloads the newest cloud copy, opens it and
 checks the database in it. The team gets a system alert when any of that fails.
+
+<!-- since 2.14.0 -->
+To try one without waiting for the week, press *Test the newest copy* under *Cloud storage*. It's the same test.
+<!-- /since -->
 
 ### Azure Blob Storage
 

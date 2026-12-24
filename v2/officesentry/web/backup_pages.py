@@ -404,6 +404,15 @@ def check_cloud():
     return redirect(url_for("backups.index"))
 
 
+@bp.post("/backups/cloud/test")
+@needs("system.manage")
+def test_cloud():
+    if g.public_demo or cloud_backups.destination(g.db) is None:
+        abort(404)
+    nightly_backup.test_cloud_now(g.db, g.user["username"])
+    return redirect(url_for("backups.index"))
+
+
 @bp.post("/backups/cloud/off")
 @needs("system.manage", kind="admin")
 @confirm_first("turn off cloud backups")

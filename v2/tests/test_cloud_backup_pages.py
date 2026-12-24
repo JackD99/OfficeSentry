@@ -16,6 +16,7 @@ PAGES = (
     ("get", "/cloud"),
     ("post", "/cloud"),
     ("post", "/cloud/check"),
+    ("post", "/cloud/test"),
     ("post", "/cloud/off"),
     ("post", "/cloud/log"),
     ("post", "/cloud/log/off"),
@@ -253,6 +254,7 @@ def test_only_an_administrator_changes_where_backups_go(form, client, db):
     assert [getattr(client, m)(f"/admin/backups{p}").status_code for m, p in PAGES] == [
         403,
         403,
+        302,
         302,
         403,
         403,

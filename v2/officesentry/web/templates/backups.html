@@ -135,6 +135,7 @@
   {% if cloud and cloud.stuck %}<p class="small"><span class="pill warn">Old copies stay</span> The storage wouldn't delete {{ cloud.stuck|plural('old copy', 'old copies') }}. Give the key permission to delete files and their versions.</p>{% endif %}
   {% if cloud and cloud.last and cloud.last.ok is false %}<p class="small"><span class="pill bad">Last try failed</span> {{ cloud.last.error }} It's tried again every hour.</p>{% endif %}
   {% if not public_demo %}<div class="form-actions"><form method="post" action="{{ url_for('backups.check_cloud') }}" class="inline">{{ csrf() }}<button class="sm"{% if cloud_busy %} disabled{% endif %}>Check it now</button></form>
+    {% if cloud and cloud.copies and cloud.testable is not false %}<form method="post" action="{{ url_for('backups.test_cloud') }}" class="inline">{{ csrf() }}<button class="sm" title="Downloads the newest cloud copy, opens it and checks the database in it, as the weekly test does"{% if cloud_busy %} disabled{% endif %}>Test the newest copy</button></form>{% endif %}
     {% if current_user.role == 'admin' %}<a class="btn sm" href="{{ url_for('backups.cloud') }}">Change</a>{% endif %}</div>
   {% if current_user.role == 'admin' %}<details class="backup-schedule"><summary>Turn off cloud backups</summary>
     <form method="post" action="{{ url_for('backups.cloud_off') }}">{{ csrf() }}<p class="small">No more copies go there. The ones already there stay, and their locks run out by themselves.</p>

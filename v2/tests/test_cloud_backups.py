@@ -249,6 +249,29 @@ def _opens(cloud, copy, private, tmp_path):
     return opened
 
 
+def test_the_weekly_test_can_be_run_now(cloud, monkeypatch):
+    cloud.night()
+    Clock.at += timedelta(hours=2)
+    was = cloud.state["test"]["at"]
+    assert cloud.minute() == [] and cloud.state["test"]["at"] == was  # not for a week
+    nightly_backup.test_cloud_now(cloud.db, "someone")
+    assert cloud._drain() == [] and cloud.state["test"]["at"] > was and cloud.state["test"]["ok"]
+    assert backup_copies.published(cloud.db)["cloud"]["testable"] is True
+    # Without a key of its own the worker can't open them, and saying so isn't a failed test.
+    monkeypatch.setattr(cloud_backups, "openers", lambda cfg: [])
+    was = cloud.state["test"]
+    nightly_backup.test_cloud_now(cloud.db, "someone")
+    assert cloud._drain() == [] and cloud.state["test"] == was
+
+
+def test_a_button_doesnt_get_round_the_first_day(new_cloud):
+    cloud = new_cloud
+    cloud.night()
+    for ask in (nightly_backup.check_cloud_now, nightly_backup.test_cloud_now):
+        ask(cloud.db, "someone")
+        assert cloud._drain() == [] and not cloud.state["copies"] and not cloud.storage.names("/copies/")
+
+
 def test_nothing_goes_to_new_storage_for_a_day(new_cloud, cfg):
     """Whoever got into the portal could point it at storage of their own."""
     cloud = new_cloud

@@ -54,7 +54,8 @@ def _backup(ctx) -> dict:
 def _cloud(ctx) -> dict:
     """What the cloud storage needs (``cloud_backups.due``), which may be more than one thing."""
     cloud_backups.clear_work(ctx.cfg)
-    done, kind = [], "check" if ctx.payload.get("check") else cloud_backups.due(ctx.conn, ctx.cfg, datetime.now(UTC))
+    asked = ctx.payload.get("asked") if ctx.payload.get("asked") in CLOUD_WORK else ""
+    done, kind = [], "check" if asked == "check" else cloud_backups.due(ctx.conn, ctx.cfg, datetime.now(UTC), asked)
     while kind and kind not in done:
         done.append(kind)
         try:
@@ -63,14 +64,23 @@ def _cloud(ctx) -> dict:
             raise tasks.TaskFailed(str(exc)) from exc
         if kind != "copy" and not result["ok"]:
             raise tasks.TaskFailed(result["error"])
-        kind = cloud_backups.due(ctx.conn, ctx.cfg, datetime.now(UTC))
+        kind = cloud_backups.due(ctx.conn, ctx.cfg, datetime.now(UTC), asked)
     return {"done": done}
 
 
 def check_cloud_now(conn, user: str) -> int:
     """Queue a try of the cloud storage, and the first copy to it if that works."""
+    return _cloud_now(conn, user, "check")
+
+
+def test_cloud_now(conn, user: str) -> int:
+    """Queue the weekly test of the newest cloud copy for now."""
+    return _cloud_now(conn, user, "test")
+
+
+def _cloud_now(conn, user: str, asked: str) -> int:
     priority = tasks.PRIORITY_WAITING
-    return tasks.enqueue(conn, "cloud_backup", key=CLOUD, payload={"check": True}, priority=priority, user=user)
+    return tasks.enqueue(conn, "cloud_backup", key=CLOUD, payload={"asked": asked}, priority=priority, user=user)
 
 
 def back_up_now(conn, user: str) -> int:

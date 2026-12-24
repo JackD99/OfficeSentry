@@ -286,6 +286,7 @@ def _shown_cloud(cloud: dict) -> dict:
         "last",
         "test",
         "stuck",
+        "testable",
         "strangers",
     )
     return {k: cloud.get(k) for k in shown} | {"copies": copies, "log": log}

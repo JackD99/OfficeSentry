@@ -612,8 +612,9 @@ def _who(conn, changes: str = CHANGES) -> str:
     return f"by {who}, from {readable(row['ip'], 64)}" if row["ip"] else f"by {who}, on the server's command line"
 
 
-def due(conn, cfg, now: datetime) -> str | None:
-    """What the worker should do about cloud storage now: "check", "copy", "test", or None."""
+def due(conn, cfg, now: datetime, asked: str = "") -> str | None:
+    """What the worker should do about cloud storage now: "check", "copy", "test", or None. ``asked`` is what somebody
+    pressed a button for: that's done without waiting for its time, and never during a lockdown or the first day."""
     cloud = notice(conn, cfg, destination(conn))
     if not cloud.get("for"):
         return None
@@ -631,7 +632,7 @@ def due(conn, cfg, now: datetime) -> str | None:
         return now - datetime.fromisoformat(at) if at else timedelta.max
 
     if not (cloud.get("check") or {}).get("ok"):
-        return "check" if ago("check") >= TRY_AGAIN else None
+        return "check" if asked or ago("check") >= TRY_AGAIN else None
     if not reader(cloud, now):
         return None
     sent = [c["name"] for c in backup_copies.in_cloud(cloud)]
@@ -639,7 +640,7 @@ def due(conn, cfg, now: datetime) -> str | None:
     if newest and newest["name"] not in sent and (cloud["last"].get("ok") is not False or ago("last") >= TRY_AGAIN):
         return "copy"
     wait = TEST_EVERY if (cloud.get("test") or {}).get("ok") else timedelta(days=1)
-    if sent and ago("test") >= wait and openers(cfg):
+    if sent and (asked == "test" or ago("test") >= wait) and openers(cfg):
         return "test"
     return None
 
@@ -675,7 +676,7 @@ def _send(conn, cfg, vault, d, public: str, now: datetime, progress) -> dict | N
             _record(conn, cfg, check={**cloud["check"], "protected": False, "why": why})
     progress("Tidying up old cloud copies")
     copies, stuck = _tidy(store, copies, now, protected)
-    _list(conn, cfg, keys, copies, stuck=stuck)
+    _list(conn, cfg, keys, copies, stuck=stuck, testable=bool(opening))
     _look_for_strangers(conn, cfg, store, d, copies, keys, now)
     return made
 
