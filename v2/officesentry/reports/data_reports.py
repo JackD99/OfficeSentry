@@ -1686,7 +1686,10 @@ def _seen(value: str | None, now: datetime) -> str:
     days = devices.days_since(value, now)
     if days is None:
         return "Never"
-    # Always a date first, so the last-30-days filter and date sorting read "today" too.
+    # Always a date first, so the last-30-days filter and date sorting read "today" too. "Today" is the date, not the
+    # last 24 hours: yesterday evening's sync was yesterday.
+    if days == 0 and (seen := devices.parse_ts(value)) and seen.astimezone(UTC).date() < now.astimezone(UTC).date():
+        days = 1
     return f"{_date(value)} (today)" if days == 0 else f"{_date(value)} ({days}d)"
 
 
