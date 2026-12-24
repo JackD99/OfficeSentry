@@ -1,6 +1,6 @@
-"""Search every tenant someone may see, for MSP staff.
+"""Find people and things in every tenant someone may see, for MSP staff.
 
-One box finds people, licences (each opening on who has it), mailboxes (each opening its
+People, licences (each opening on who has it), phone numbers, mailboxes (each opening its
 own page), where mail is forwarded to, sign-in IP addresses, apps, devices and domains in
 each tenant's latest snapshot, so a
 responder can answer "which clients forward to this address?" or "who signed in
@@ -8,6 +8,16 @@ from this IP?" without opening every tenant. Tenants whose index
 (``search_index.py``, kept by the worker) is current are searched through it;
 the rest are scanned in Python, so a search never misses what the latest
 snapshot holds. Tenants without data are skipped and the search stops at a cap.
+
+The search page (``web/search_page.py``), the jump box (``web/jump.py``) and AI assistants (``web/mcp.py``) all
+look here, so they find the same things. What's typed is taken as words (``typed.tokens_of``). Each has to be found
+in the thing itself or, when at least one other word is, in the name of its client: "alfie marrowfield" is Alfie at
+Marrowfield. When nothing matches, ``near`` offers names spelt almost like it, always apart from real matches.
+
+Who's asking comes first. ``_scopes`` works out which kinds of thing they may open at each of their clients, and
+nothing else is looked at, exactly or nearly, so neither an answer, a count nor the time taken hints at the rest.
+Phone numbers are only looked for while they show in full (``phone_numbers.show_full``): finding a part-hidden one
+by its digits would give the hidden ones away.
 
 To make something searchable, add a ``Kind`` to ``search_index.KINDS`` (the
 collector and object kind it reads, and the values to match in each object)
@@ -19,14 +29,15 @@ open the person's or the device's page, or the detail report filtered to the row
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+import time
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from functools import cached_property
 from urllib.parse import urlencode
 
-from flask import Blueprint, abort, g, render_template, request, url_for
+from flask import url_for
 
-from .. import devices, outsiders, search_index
+from .. import devices, outsiders, phone_numbers, search_index, typed
 from ..checks.apps import app_risks
 from ..licences import is_free, sku_name
 from ..reports import sign_in_reports, subscriptions
@@ -34,20 +45,18 @@ from ..reports.group_page import group_type
 from ..reports.sharepoint import site_type, size
 from ..reports.site_page import site_key
 from ..reports.views import anchor, slug
-from ..search_index import KINDS
+from ..search_index import Ask, Match, Scope, looks_like_ip
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from ..values import as_text
-from .access import can, needs, visible_tenants
 
-bp = Blueprint("search", __name__)
+__all__ = ["looks_like_ip", "near", "search", "search_tenant"]
 
 MIN_LENGTH = 2
 MAX_LENGTH = 200
-SHOWN = 8  # results per tenant before "N more"
 PER_TENANT = 200  # stop scanning a tenant after this many
 TOTAL = 1000  # stop scanning altogether after this many
-_IP = re.compile(r"^[0-9a-f:.]+$")
+NEAR = 6  # close names offered
 
 # What a search hit from each collector needs: nobody finds what they couldn't open.
 COLLECTOR_CAPABILITY = {
@@ -59,15 +68,12 @@ COLLECTOR_CAPABILITY = {
     "sign_ins": "reports.identity",
     "app_consents": "reports.devices",
     "devices": "reports.devices",
+    "phone_numbers": "reports.tenant",
     "tenant_profile": "reports.email",  # a domain opens the Domains report, in the Email area
 }
 # A kind that opens a report in another area than the rest its collector holds.
 KIND_CAPABILITY = {"licence": "reports.tenant"}  # Licences and subscriptions
-
-
-def looks_like_ip(q: str) -> bool:
-    """An IPv4 or IPv6 address, or the start of one: matched as a prefix against sign-in addresses."""
-    return bool(_IP.match(q)) and ("." in q or ":" in q)
+CAPABILITIES = tuple(sorted({*COLLECTOR_CAPABILITY.values(), *KIND_CAPABILITY.values()}))
 
 
 @dataclass
@@ -89,14 +95,16 @@ class Group:
     tenant: object
     hits: list[Hit] = field(default_factory=list)
     capped: bool = False  # stopped at PER_TENANT
+    tokens: tuple[str, ...] = ()  # the words found in the things themselves; the rest name the client
 
 
 class Tenant:
     """One tenant's latest snapshot, with lookups the link builders share."""
 
-    def __init__(self, conn, tenant):
+    def __init__(self, conn, tenant, allowed=None):
         self.snap = TenantSnapshot(conn, tenant)
         self.id = tenant["id"]
+        self.allowed = allowed  # as in _shown
 
     @cached_property
     def users(self) -> dict[str, str]:
@@ -107,6 +115,11 @@ class Tenant:
                 if key:
                     out.setdefault(str(key).lower(), u["_id"])
         return out
+
+    @cached_property
+    def accounts(self) -> dict[str, dict]:
+        """Object ID (lower case) -> account."""
+        return {u["_id"].lower(): u for u in self.snap.objects("users", "user") or []}
 
     def person(self, name) -> str | None:
         user_id = self.users.get(str(name or "").lower())
@@ -173,6 +186,23 @@ def _licence(t: Tenant, s: dict, _v: str) -> Hit:
         name,
         ", ".join([words, *(c for c in codes if c and c != name)]),
         f"{t.report('subscriptions', table, 'Licence', name)}#{anchor(slug(table))}",
+    )
+
+
+def _phone(t: Tenant, n: dict, _v: str) -> Hit:
+    """A phone number opens the page of the person who has it, or its row in Teams phone numbers. Only made while
+    numbers show in full (``_kinds``)."""
+    row = phone_numbers.Number(n["_id"], n, t.accounts.get(as_text(n.get("target")).lower()))
+    number = phone_numbers.shown(n.get("number"), True)
+    whose = as_text((row.user or {}).get("displayName"))
+    page = None
+    if row.row.get("use") == phone_numbers.PERSON and row.user and (t.allowed is None or t.allowed("reports.people")):
+        page = t.person(row.user["_id"])
+    return Hit(
+        "Phone number",
+        number,
+        ", ".join(dict.fromkeys(w for w in (whose, row.holder) if w)) or row.use,
+        page or t.report("phone-numbers", "Phone numbers", "Number", number),
     )
 
 
@@ -297,7 +327,7 @@ def _domain(t: Tenant, _org: dict, name: str) -> Hit:
     )
 
 
-def _group(t: Tenant, g: dict, _v: str) -> Hit:
+def _group_hit(t: Tenant, g: dict, _v: str) -> Hit:
     words = [group_type(g).lower()]
     if g.get("examined") and isinstance(g.get("memberCount"), int):
         words.append(plural(g["memberCount"], "member"))
@@ -322,7 +352,8 @@ def _site(t: Tenant, s: dict, _v: str) -> Hit:
 SHOW: dict[str, Callable[[Tenant, dict, str], Hit]] = {
     "person": _person,
     "licence": _licence,
-    "group": _group,
+    "phone": _phone,
+    "group": _group_hit,
     "mailbox": _mailbox,
     "forwarding": _forwarding,
     "site": _site,
@@ -338,131 +369,213 @@ SHOW: dict[str, Callable[[Tenant, dict, str], Hit]] = {
 }
 
 
-def _matches(value, q: str, ip: bool) -> bool:
-    text = value if isinstance(value, str) else ""
-    if not text:
-        return False
-    return text.lower().startswith(q) if ip else q in text.lower()
-
-
 def _shown(kind, allowed) -> bool:
     """Whether ``allowed(capability)`` lets this person see the kind's results (everything when None)."""
     return allowed is None or allowed(KIND_CAPABILITY.get(kind.key) or COLLECTOR_CAPABILITY[kind.collector])
 
 
-def search_tenant(conn, tenant, q: str, limit: int = PER_TENANT, allowed=None) -> Group:
-    """Matches for ``q`` (lower case) in one tenant's latest snapshot, scanned in Python, at most ``limit``, of
-    the kinds ``allowed(capability)`` lets this person see (everything when None)."""
-    t = Tenant(conn, tenant)
-    group = Group(tenant)
-    if not t.snap.runs:
-        return group
-    ip_query = looks_like_ip(q)
-    seen = set()
-    for kind in KINDS:
-        if (kind.ip and not ip_query) or not t.snap.has(kind.collector) or not _shown(kind, allowed):
-            continue
-        for obj in t.snap.objects(kind.collector, kind.kind) or []:
-            for value in kind.values(obj):
-                if not _matches(value, q, kind.ip):
-                    continue
-                if _add(group, SHOW[kind.key](t, obj, value), seen, limit):
-                    return group
-                if not kind.each:
-                    break  # one result per object and kind
-    return group
+# -- What to look for, and where --------------------------------------------------------------------------
 
 
-def _add(group: Group, hit: Hit, seen: set, limit: int) -> bool:
-    """Add a hit unless it's a repeat. Returns True when the tenant's cap is reached."""
-    if hit.key in seen:
-        return False
-    seen.add(hit.key)
-    group.hits.append(hit)
-    if len(group.hits) >= limit:
-        group.capped = True
-        return True
-    return False
+def client_words(tenant) -> list[str]:
+    """What people call a client: the words of its name, and its domain whole or up to the first dot."""
+    ref = typed.fold(tenant["tenant_ref"] or "")
+    return list(dict.fromkeys([*typed.words_of(tenant["name"]), *(w for w in (ref, ref.partition(".")[0]) if w)]))
 
 
-def indexed_tenant(conn, tenant, q: str, matches: list, limit: int = PER_TENANT, allowed=None) -> Group:
-    """The same results as ``search_tenant``, from the index rows ``search_index.find`` returned for the
-    tenant (kind key, run id, object id, value), loading only the objects that matched."""
-    t = Tenant(conn, tenant)
-    group = Group(tenant)
-    ip_query = looks_like_ip(q)
+def _names_client(token: str, words: list[str]) -> bool:
+    """Whether a word typed is one of the client's, or the start of one ("marrow"). A letter or two starts too many."""
+    return any(token == w or (len(token) >= 3 and typed.word_score(token, w) >= 2) for w in words)
+
+
+class Lookup:
+    """One search by one person: what was typed, and the kinds of thing they may find at each of ``tenants``."""
+
+    def __init__(self, conn, tenants, q: str, allowed=None):
+        self.conn, self.tenants = conn, list(tenants)
+        self.tokens = tuple(dict.fromkeys(typed.tokens_of(q)))
+        self.ask = Ask(" ".join(typed.fold(q).split()), typed.phone_digits(q))
+        self._numbers = bool(self.ask.phone) and phone_numbers.show_full(conn)
+        self._allowed = allowed
+        self._by_caps: dict[tuple, frozenset[str]] = {}
+        self._entries: dict[int, list[Match]] = {}
+        self._words = {t["id"]: client_words(t) for t in self.tenants}
+        self.current = search_index.current(conn, self.tenants)
+
+    def allowed(self, tenant_id: int):
+        """``allowed(capability)`` at this tenant, or None when everything is."""
+        return None if self._allowed is None else (lambda cap: self._allowed(cap, tenant_id))
+
+    def kinds(self, tenant_id: int) -> frozenset[str]:
+        allowed = self.allowed(tenant_id)
+        caps = tuple(c for c in CAPABILITIES if allowed is None or allowed(c))
+        if caps not in self._by_caps:
+            self._by_caps[caps] = frozenset(
+                k.key for k in search_index.KINDS if _shown(k, caps.__contains__) and (not k.phone or self._numbers)
+            )
+        return self._by_caps[caps]
+
+    def tokens_at(self, tenant_id: int) -> tuple[str, ...]:
+        """The words to find in the tenant's things: those that don't name the tenant, or all of them when every one
+        does ("marrowfield" alone still finds people by their address)."""
+        rest = tuple(t for t in self.tokens if not _names_client(t, self._words[tenant_id]))
+        return rest or self.tokens
+
+    def named(self, tenant_id: int) -> bool:
+        """Whether part of what was typed names this tenant, and the rest something in it."""
+        return len(self.tokens_at(tenant_id)) < len(self.tokens)
+
+    def scope(self, tenant_id: int) -> Scope:
+        return Scope((tenant_id,), self.kinds(tenant_id), self.tokens_at(tenant_id))
+
+    def entries(self, tenant) -> list[Match]:
+        """Everything searchable at a tenant whose index is behind, read from its latest snapshot once a search."""
+        if tenant["id"] not in self._entries:
+            self._entries[tenant["id"]] = search_index.rows(TenantSnapshot(self.conn, tenant))
+        return self._entries[tenant["id"]]
+
+    def near_scope(self, tenant_id: int) -> Scope | None:
+        """As ``scope``, for close names: a word may be almost one of the tenant's own as well. None when all of them
+        are, since the client is then what's suggested."""
+        rest, out = [], 0
+        for token in self.tokens:
+            slips = None if _names_client(token, self._words[tenant_id]) else _nearly(token, self._words[tenant_id])
+            if slips is None and not _names_client(token, self._words[tenant_id]):
+                rest.append(token)
+            out += slips or 0
+        return Scope((tenant_id,), self.kinds(tenant_id), tuple(rest), out) if rest else None
+
+
+def _nearly(token: str, words: list[str]) -> int | None:
+    most = typed.slips_allowed(token)
+    return min((s for w in words if most and (s := typed.slips(token, w, most)) is not None), default=None)
+
+
+def _together(scopes: Iterable[Scope]) -> list[Scope]:
+    """Tenants to look in for the same words and kinds, as one scope each, so the database is asked once."""
+    by: dict[tuple, list[int]] = {}
+    for s in scopes:
+        by.setdefault((s.kinds, s.tokens, s.slips), []).extend(s.tenant_ids)
+    return [Scope(tuple(ids), *key) for key, ids in by.items()]
+
+
+# -- What was found ---------------------------------------------------------------------------------------
+
+
+def _hit(t: Tenant, match: Match) -> Hit | None:
+    """How a match is shown, loading only the object behind it."""
+    key, run_id, object_id, value = match
+    kind = search_index.BY_KEY[key]
+    if not _shown(kind, t.allowed):  # its scope left it out already
+        return None
+    obj = search_index.load(t.snap.conn, run_id, kind, object_id)
+    if obj is None:
+        return None
+    matched = next((v for v in kind.values(obj) if typed.fold(as_text(v)) == value), None)
+    if matched is None:  # the object changed under the index: the fingerprint catches this, but be safe
+        return None
+    return SHOW[key](t, obj, matched)
+
+
+def _group(look: Lookup, tenant, matches: list[Match], limit: int) -> Group:
+    t = Tenant(look.conn, tenant, look.allowed(tenant["id"]))
+    group = Group(tenant, tokens=look.tokens_at(tenant["id"]))
     seen: set = set()
-    done: set[tuple] = set()  # one result per object and kind (per value, for a kind whose values are things)
-    order = {k.key: i for i, k in enumerate(KINDS)}
-    for key, run_id, object_id, value in sorted(matches, key=lambda m: order.get(m[0], len(order))):
-        kind = search_index.BY_KEY.get(key)
-        once = (key, object_id, value if kind and kind.each else None)
-        if kind is None or (kind.ip and not ip_query) or once in done or not _shown(kind, allowed):
+    for match in matches:
+        hit = _hit(t, match)
+        if hit is None or hit.key in seen:
             continue
-        obj = search_index.load(conn, run_id, kind, object_id)
-        if obj is None:
-            continue
-        matched = next((v for v in kind.values(obj) if as_text(v).lower() == value), None)
-        if matched is None:  # the object changed under the index: the fingerprint catches this, but be safe
-            continue
-        done.add(once)
-        if _add(group, SHOW[key](t, obj, matched), seen, limit):
-            return group
+        seen.add(hit.key)
+        group.hits.append(hit)
+        if len(group.hits) >= limit:
+            group.capped = True
+            break
     return group
+
+
+@dataclass
+class Found:
+    groups: list[Group] = field(default_factory=list)  # tenants with hits, those named in the search first
+    truncated: bool = False  # stopped before the last tenant: enough was found
+    partial: bool = False  # some tenants weren't looked in: their index is behind and time ran out
+
+
+def look_in(look: Lookup, limit=PER_TENANT, total=TOTAL, budget: float | None = None, first=None) -> Found:
+    """Every tenant's matches, at most ``limit`` each, stopping once there are ``total``. Tenants named in the search
+    come first, after ``first`` (the client whose page is open). With a ``budget`` (seconds), tenants that would
+    have to be scanned once it's spent are left out."""
+    if not look.tokens:
+        return Found()
+    order = sorted(look.tenants, key=lambda t: (first is None or t["id"] != first["id"], not look.named(t["id"])))
+    scopes = {t["id"]: look.scope(t["id"]) for t in order}
+    indexed = search_index.find(look.conn, _together(scopes[tid] for tid in look.current), look.ask)
+    deadline = None if budget is None else time.monotonic() + budget
+    found, count = Found(), 0
+    for i, tenant in enumerate(order):
+        tid = tenant["id"]
+        if tid in look.current:
+            matches = indexed.get(tid, [])
+        elif deadline is None or time.monotonic() < deadline:
+            matches = search_index.scan(look.entries(tenant), scopes[tid], look.ask)
+        else:
+            found.partial = True
+            continue
+        if not matches:
+            continue
+        group = _group(look, tenant, matches, limit)
+        if group.hits:
+            found.groups.append(group)
+            count += len(group.hits)
+        if count >= total:
+            found.truncated = i < len(order) - 1
+            break
+    return found
+
+
+def near(look: Lookup, limit: int = NEAR) -> list[tuple[object, Hit, int]]:
+    """(tenant, hit, letters out) for the names spelt most like what was typed, closest first. For a search that found
+    nothing: they're suggestions, never results."""
+    if not any(typed.slips_allowed(t) for t in look.tokens):
+        return []
+    scopes = [s for t in look.tenants if (s := look.near_scope(t["id"])) is not None]
+    by_id = {t["id"]: t for t in look.tenants}
+    behind = {tid: look.entries(t) for tid, t in by_id.items() if tid not in look.current}
+    out, seen, open_tenants = [], set(), {}
+    for n in search_index.near(look.conn, _together(scopes), behind):
+        t = open_tenants.get(n.tenant_id)
+        if t is None:
+            t = open_tenants[n.tenant_id] = Tenant(look.conn, by_id[n.tenant_id], look.allowed(n.tenant_id))
+        hit = _hit(t, n.match)
+        if hit is None or (n.tenant_id, hit.key) in seen:
+            continue
+        seen.add((n.tenant_id, hit.key))
+        out.append((by_id[n.tenant_id], hit, n.slips))
+        if len(out) >= limit:
+            break
+    return out
+
+
+def search_tenant(conn, tenant, q: str, limit: int = PER_TENANT, allowed=None) -> Group:
+    """Matches for ``q`` in one tenant's latest snapshot, scanned in Python, at most ``limit``, of the kinds
+    ``allowed(capability)`` lets this person see (everything when None)."""
+    look = Lookup(conn, [tenant], q, None if allowed is None else (lambda cap, _tid: allowed(cap)))
+    if not look.tokens:
+        return Group(tenant)
+    return _group(look, tenant, search_index.scan(look.entries(tenant), look.scope(tenant["id"]), look.ask), limit)
 
 
 def search(conn, tenants, q: str, allowed=None) -> tuple[list[Group], bool]:
-    """Every tenant's matches for ``q`` (lower case), through the index where it's current and by scanning
-    where it isn't, of the kinds ``allowed(capability, tenant_id)`` lets this person see there (everything when
-    None). Returns (groups with hits, whether the search stopped before the last tenant)."""
-    current = search_index.current(conn, tenants)
-    found = search_index.find(conn, sorted(current), q, looks_like_ip(q)) if current else {}
-    groups, total = [], 0
-    for tenant in tenants:
-        here = None if allowed is None else (lambda cap, tid=tenant["id"]: allowed(cap, tid))
-        if tenant["id"] in current:
-            group = indexed_tenant(conn, tenant, q, found.get(tenant["id"], []), allowed=here)
-        else:
-            group = search_tenant(conn, tenant, q, allowed=here)
-        if group.hits:
-            groups.append(group)
-            total += len(group.hits)
-        if total >= TOTAL:
-            return groups, tenant is not tenants[-1]
-    return groups, False
+    """Every tenant's matches for ``q``, through the index where it's current and by scanning where it isn't, of the
+    kinds ``allowed(capability, tenant_id)`` lets this person see there (everything when None). Returns (groups
+    with hits, whether the search stopped before the last tenant)."""
+    found = look_in(Lookup(conn, tenants, q, allowed))
+    return found.groups, found.truncated
 
 
 def matching_clients(tenants, q: str) -> list:
-    """The clients among ``tenants`` (the ones this person sees) whose name or domain holds ``q`` (lower
-    case), names starting with it first, then by name."""
-    found = [t for t in tenants if q in t["name"].lower() or q in (t["tenant_ref"] or "").lower()]
-    return sorted(found, key=lambda t: (not t["name"].lower().startswith(q), t["name"].lower()))
-
-
-@bp.get("/search")
-@needs("clients.compare")
-def index():
-    q = request.args.get("q", "").strip()[:MAX_LENGTH]
-    tenants = visible_tenants(g.db, g.user)
-    one = request.args.get("tenant", type=int)
-    if one is not None:
-        tenants = [t for t in tenants if t["id"] == one]
-        if not tenants:
-            abort(404)
-    groups, truncated, short, clients = [], False, bool(q) and len(q) < MIN_LENGTH, []
-    if q and not short:
-        if one is None:
-            clients = matching_clients(tenants, q.lower())
-        groups, truncated = search(g.db, tenants, q.lower(), allowed=can)
-    return render_template(
-        "search.html",
-        q=q,
-        short=short,
-        clients=clients,
-        groups=groups,
-        truncated=truncated,
-        one=tenants[0] if one is not None else None,
-        searched=len(tenants),
-        shown=PER_TENANT if one is not None else SHOWN,
-        min_length=MIN_LENGTH,
-    )
+    """The clients among ``tenants`` (the ones this person sees) whose name or domain holds every word of ``q``, names
+    starting with it first, then by name."""
+    tokens, whole = typed.tokens_of(q), " ".join(typed.fold(q).split())
+    named = [(t, typed.fold(t["name"]), typed.fold(t["tenant_ref"] or "")) for t in tenants]
+    found = [(t, name) for t, name, ref in named if tokens and all(w in name or w in ref for w in tokens)]
+    return [t for t, name in sorted(found, key=lambda f: (not f[1].startswith(whole), f[1]))]

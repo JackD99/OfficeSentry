@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from urllib.parse import urlencode
 
-from .. import search_index, state_history, store
+from .. import search_index, state_history, store, typed
 from ..app_access import NOT_READ_YET, keys_text
 from ..devices import parse_ts
 from ..snapshot import TenantSnapshot, own_app_ids
@@ -113,7 +113,7 @@ def _maker(sp: dict) -> str:
 
 def find(conn, tenants, q: str, now: datetime) -> Found:
     """The apps whose name or ID holds ``q``, with how many of ``tenants`` have each."""
-    q = q.strip().lower()
+    q = typed.fold(q).strip()
     current = search_index.current(conn, tenants)
     found: dict[str, Match] = {}
     for tenant_id, key, run_id, object_id, app_id in search_index.apps_named(conn, sorted(current), q):
@@ -131,7 +131,7 @@ def find(conn, tenants, q: str, now: datetime) -> Found:
                     app_id = obj.get("appId")
                     if not isinstance(app_id, str) or not app_id:
                         continue
-                    if q in app_id.lower() or q in str(obj.get("displayName") or "").lower():
+                    if q in app_id.lower() or q in typed.fold(str(obj.get("displayName") or "")):
                         match = found.setdefault(app_id.lower(), Match(app_id.lower()))
                         match.clients.add(t["id"])
                         if not match.name:
@@ -149,7 +149,7 @@ def find(conn, tenants, q: str, now: datetime) -> Found:
         if not match.name:
             run_id, kind, object_id = match.source
             _describe(match, store.find_object(conn, run_id, kind, object_id) or {}, kind)
-    listed.sort(key=lambda m: (m.name.lower() != q, -len(m.clients), m.name.lower()))
+    listed.sort(key=lambda m: (typed.fold(m.name) != q, -len(m.clients), m.name.lower()))
     return Found(listed, len(found) - len(listed), unchecked, len(tenants))
 
 

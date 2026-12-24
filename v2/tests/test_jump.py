@@ -96,7 +96,7 @@ def test_two_words_find_a_report_for_a_client(client, db, two_tenants):
     assert logo["detail"] == "Settings · Reports and email"
     assert _rows(client, "retention")[0][2] == "/admin/retention"
     # Nothing typed, nothing matched: the full search is always a row away.
-    assert _ask(client, "") == {"q": "", "rows": [], "more": None, "partial": False}
+    assert _ask(client, "") == {"q": "", "rows": [], "close": [], "more": None, "partial": False}
     gone = _ask(client, "xyzzy")
     assert gone["rows"] == [] and gone["more"] == "/search?q=xyzzy"
     assert len(_ask(client, "a")["rows"]) <= 10
