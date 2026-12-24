@@ -2,9 +2,9 @@
 rather than tomorrow.
 
 What's read (``SOURCES``) is what costs one or two requests whatever the client's size, and what Microsoft itself has
-within minutes: admin changes, risky users, risk detections, and Defender's alerts and incidents. Each client's come
-round every ``EVERY`` (15 minutes). The rest stays with the night (``worker.schedule_tick``), which still reads
-everything.
+within minutes: admin changes, risky users, risk detections, Defender's alerts and incidents, and Microsoft's own
+outages. Each client's come round every ``EVERY`` (15 minutes). The rest stays with the night
+(``worker.schedule_tick``), which still reads everything.
 
 A read by day isn't a run. It uses the source's own collector (``DayContext``), and:
 
@@ -135,6 +135,16 @@ SOURCES = {
         ("risk_detection",),
         lambda kinds: {"list"} if _first(kinds, "risk_detection_status").get("state") == "read" else set(),
         fades=True,
+    ),
+    # Whether something is Microsoft's fault. Microsoft edits its open issues all day, at every client at once.
+    "service_health": Source(
+        ("service_issue", "service_status"),
+        lambda kinds: {
+            part
+            for part, state in (_first(kinds, "service_health_status").get("parts") or {}).items()
+            if state == "read" and part != "messages"  # the message centre is the night's
+        },
+        ignores=("updated", "impact"),
     ),
 }
 
