@@ -38,6 +38,9 @@ From then on:
   account is disabled, deleted or can't open everything in it. *Email reports* and *Today* list them. *Keep sending* is for a
   leaver's mailbox that somebody else reads now: it needs *Settings*, asks for your password and goes in the activity log.
   It goes by the username and the Microsoft sign-in name, so nothing here can tell who reads a shared mailbox.
+- **Look at that list soon after updating to 2.14.0, and check the contacts for leavers yourself.** An email that has already
+  gone isn't sent later to somebody you give access or keep on. Accounts deleted before the update are found by username
+  only, so a leaver who signed in as `sam` still gets emails at `sam@example.com` until you remove the address.
 <!-- /since -->
 - **Look at the activity log** now and then. *Settings → Activity log*, filtered by action, shows failed sign-ins, refused
   pages (someone opening a client they haven't been granted) and stale form tokens. Office Sentry tells you about signs of a

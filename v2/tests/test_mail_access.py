@@ -114,7 +114,33 @@ def test_a_clients_own_account_is_asked_for_the_client_not_for_what_its_portal_s
     uid = make_user(db, "kim@alpha.com", role="client", tenants=[alpha])
     assert _sort(db, "kim@alpha.com", _needs(alpha, caps=("billing.view",)), tenant_id=alpha) == (True, "")
     db.execute("DELETE FROM user_tenants WHERE user_id = ?", (uid,))
+    mail_access.client_lost(db, _row(db, "users", uid), [alpha])
     assert not _sort(db, "kim@alpha.com", _needs(alpha), tenant_id=alpha)[0]
+
+
+def test_a_clients_contact_whose_sign_in_was_never_for_that_client_goes_on(boss, db, two_tenants):
+    alpha, bravo = two_tenants
+    who = "director@group.com"
+    uid = make_user(db, who, role="client", tenants=[bravo])
+    assert _sort(db, who, _needs(alpha), tenant_id=alpha) == (True, "")
+    assert not _sort(db, who, _needs(alpha, bravo))[0]  # but not an email across clients
+    for tenants, gets in ([alpha, bravo], True), ([bravo], False), ([alpha, bravo], True):
+        boss.post(f"/admin/users/{uid}", data={"role": "client", "tenants": tenants})
+        assert _sort(db, who, _needs(alpha), tenant_id=alpha)[0] is gets
+    boss.post(f"/admin/users/{uid}", data={"role": "client", "tenants": [bravo], "disabled": "1"})
+    assert _sort(db, who, _needs(alpha), tenant_id=alpha) == (False, "the account is disabled")
+
+
+def test_a_second_account_with_the_address_is_asked_about_again(boss, db, two_tenants):
+    uid = make_user(db, SAM)
+    _sort(db, SAM, _needs(*two_tenants))
+    cid = db.execute("SELECT id FROM contacts").fetchone()[0]
+    for how in ({"disabled": "1"}, None):
+        mail_access.decide(db, cid, mail_access.GONE, mail_access.About(), mail_access.KEEP, "boss")
+        url = f"/admin/users/{uid}" + ("" if how else "/delete")
+        boss.post(url, data={"role": "admin", **(how or {})})
+        assert not _sort(db, SAM, _needs(*two_tenants))[0]
+        db.execute("UPDATE users SET disabled = 0")
 
 
 def test_keeping_holds_for_that_email_and_reason_only(db, two_tenants):
