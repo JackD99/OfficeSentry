@@ -456,6 +456,24 @@ def test_a_recorded_month_stays_as_it_was_billed(db, alpha, boss):
     assert row.figures["people"].agreed == 2
 
 
+def test_what_is_agreed_after_recording_is_compared_without_changing_the_month(db, alpha, boss):
+    tid, month = alpha["id"], this_month()
+    path = f"/tenants/{tid}/seats?month={month}"
+    record(boss, tid)
+    assert "Nothing agreed" in page(boss, path) and "agreed-since" not in page(boss, path)
+    assert not seat_records.overview(db, [alpha], month)[0].agreed_since
+    save_agreed(boss, tid, agreed_people=2, price_people=10)
+    html = text_of(page(boss, path))
+    assert "was changed after it was recorded" in html and "People: 2 agreed at £10.00 each a month 1 more" in html
+    assert "Nothing agreed when recorded" in html
+    assert "What's agreed changed since" in text_of(page(boss, f"/seats?month={month}"))
+    row = seat_records.overview(db, [alpha], month)[0]
+    assert row.agreed_since and row.figures["people"].agreed is None and row.figures["people"].count == 3
+    assert "agreed-since" not in page(boss, f"{path}&count=now")
+    record(boss, tid, reason="Agreed late")
+    assert "agreed-since" not in page(boss, path) and "agreed-since" not in page(boss, f"{path}&version=1")
+
+
 def test_recording_again_needs_a_reason_and_keeps_the_first(db, alpha, boss):
     tid, month = alpha["id"], this_month()
     record(boss, tid)

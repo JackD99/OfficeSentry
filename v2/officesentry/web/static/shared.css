@@ -450,3 +450,12 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
 
 /* Confirming in another tab (confirm.html): the change waiting here, apart from the button that opens the tab. */
 [data-confirm-here] form + form { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border); }
+
+/* A table in a card that shares its row: headings wrap, a long address breaks, and one link needs no room for two. */
+:is(.grid-2, .grid-3, .grid-main) table :is(th, .nowrap) { white-space: normal; }
+:is(.grid-2, .grid-3, .grid-main) td .sub { overflow-wrap: anywhere; }
+:is(.grid-2, .grid-3, .grid-main) td.row-action { min-width: 0; }
+/* Compact's menu takes its width from the page, so cards go one under another sooner. */
+@media (min-width: 961px) and (max-width: 1200px) {
+  [data-design="previous"]:not(.menu-folded) :is(.grid-2, .grid-main) { grid-template-columns: minmax(0, 1fr); }
+}
