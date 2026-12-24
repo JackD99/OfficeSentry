@@ -18,7 +18,7 @@
 
 <dl class="versions">
   <div><dt>Installed</dt><dd>{{ version }}</dd></div>
-  <div><dt>Newest release</dt><dd>{% if target %}{{ target.version }}{% if target.published_at %} <span class="muted small">released {{ target.published_at|day }}</span>{% endif %}{% elif check.known and plan.reason == 'current' %}{{ version }} <span class="muted small">the one you have</span>{% else %}Not known yet{% endif %}</dd></div>
+  <div><dt>{% if follow == 'long_term' and long_term.on_it %}Newest {{ long_term.name }} release{% else %}Newest release{% if plan.left_out or plan.next_major %} for you{% endif %}{% endif %}</dt><dd>{% if target %}{{ target.version }}{% if target.published_at %} <span class="muted small">released {{ target.published_at|day }}</span>{% endif %}{% elif check.known and plan.reason == 'current' %}{{ version }} <span class="muted small">the one you have</span>{% else %}Not known yet{% endif %}</dd></div>
 </dl>
 {% if busy %}
 <section class="card wizard update-progress" data-update-progress="{{ url_for('updates.progress') }}" data-signature="{{ signature }}">
@@ -45,10 +45,13 @@
   <div class="card-head"><h2>{{ icon('download') }} Office Sentry {{ target.version }}</h2>{% if target.published_at %}<span class="meta">released {{ target.published_at|day }}</span>{% endif %}</div>
   {% if plan.brings|length > 1 %}<p class="muted small">{{ plan.brings|length }}{% if plan.cut %} or more{% endif %} releases since {{ version }}. Updating to {{ target.version }} brings them all, so read what each one asks of you.</p>{% endif %}
   {% if plan.cut %}<div class="callout warn">{{ icon('alert') }}<span><strong>{{ version }} is too far behind to list every release here.</strong> The oldest ones aren't below: read their Action required on <a href="{{ releases_page }}">GitHub</a> before updating.</span></div>{% endif %}
+  {% if plan.major %}<div class="callout">{{ icon('info') }}<span><strong>{{ target.version }} is a new major version{% if target.version.startswith(long_term.name ~ '.') %}, and the long-term one{% endif %}.</strong> Read what changes below before you install it. You stay on {{ version }} until you press Update.</span></div>{% endif %}
   {% for r in plan.brings %}
   <article class="release-notes">
     {% if plan.brings|length > 1 %}<h3>{{ r.version }}{% if r.published_at %} <span class="muted small">{{ r.published_at|day }}</span>{% endif %}</h3>{% endif %}
     {% if r.summary %}<div class="notes">{{ notes(r.summary, r) }}</div>{% endif %}
+    {% for key, title in (('changes', 'What changes'), ('changed', 'Changed'), ('removed', 'Removed')) %}{% if r.sections.get(key) %}
+    <h4>{{ title }}</h4><div class="notes">{{ notes(r.sections[key], r) }}</div>{% endif %}{% endfor %}
     {% if r.asks %}<div class="callout warn">{{ icon('alert') }}<div class="grow notes"><strong>Action required</strong>{{ notes(r.action, r) }}</div></div>
     {% elif r.action %}<h4>Action required</h4><div class="notes">{{ notes(r.action, r) }}</div>{% endif %}
     {% for key, title in (('permissions', 'New Microsoft permissions'), ('database', 'Database upgrade'), ('security', 'Security')) %}{% if r.sections.get(key) %}
@@ -68,7 +71,8 @@
       <li>stops, with nothing installed, if the release changes a file next to <span class="mono">docker-compose.yml</span> that you've edited, and says what to do by hand;</li>
       <li>goes back to {{ version }} by itself{% if plan.upgrades_database %}, database included,{% endif %} if the new version doesn't start healthy.</li>
     </ol>
-    {% if plan.asks %}<label class="check"><input type="checkbox" name="read" value="1" required><span>I've read <strong>Action required</strong> above{% if plan.cut %} and in the older releases on GitHub{% endif %}</span></label>{% endif %}
+    {% if plan.major %}<p class="small">For a step this big, check first that your newest backup is somewhere other than this server{% if can('system.manage') %} (<a href="{{ url_for('backups.index') }}">Backups</a>){% endif %}. Going back later means going back to the data from before the update.</p>{% endif %}
+    {% if plan.must_read %}<label class="check"><input type="checkbox" name="read" value="1" required><span>I've read {% if plan.major %}<strong>what changes</strong> in {{ target.version }}{% if plan.asks %} and <strong>Action required</strong>{% endif %}{% else %}<strong>Action required</strong>{% endif %} above{% if plan.cut %} and in the older releases on GitHub{% endif %}</span></label>{% endif %}
     <div class="form-actions wrap"><button class="primary">Update to {{ target.version }}</button>
       <span class="muted small">Recorded in the activity log.</span></div>
   </form>
@@ -77,9 +81,11 @@
   {% elif plan.reason == 'demo' %}
   <p class="muted m0">Updates aren't installed from the demo.</p>
   {% elif plan.reason == 'major' %}
-  <div class="callout">{{ icon('alert') }}<span><strong>{{ target.version }} is a new major version,</strong> so it's installed by hand: read its notes first, since a major version can need new files next to <span class="mono">docker-compose.yml</span>. <a href="{{ deploy_updating }}">Updating</a> has the steps.</span></div>
+  <div class="callout">{{ icon('alert') }}<span><strong>{{ target.version }} is more than one major version ahead,</strong> so it's installed by hand: read its notes first, since it can need new files next to <span class="mono">docker-compose.yml</span>. <a href="{{ deploy_updating }}">Updating</a> has the steps.</span></div>
   {% elif plan.reason == 'not_ready' %}
   <div class="callout warn">{{ icon('alert') }}<span><strong>The updater can't install releases here.</strong> {{ state.problem }}</span></div>
+  {% elif plan.reason == 'old_updater' %}
+  <div class="callout warn">{{ icon('alert') }}<span><strong>The updater is still on {{ state.version or 'an older version' }},</strong> which can't install a new major version. Run <span class="mono nowrap">docker compose up -d updater</span> on the server, then come back to this page.</span></div>
   {% elif plan.reason == 'updater_gone' %}
   <div class="callout warn">{{ icon('alert') }}<span><strong>The updater isn't running.</strong> It last checked in {{ ts(state.seen_at) }}. Start it again on the server with <span class="mono nowrap">docker compose up -d updater</span>, then come back to this page.</span></div>
   {% elif plan.reason == 'updater_off' %}
@@ -96,7 +102,7 @@
   {% endif %}
   </div>
 </section>
-{% if later %}<p class="footnote">Also out: {% for r in later %}<a href="{{ r.url }}">{{ r.version }}</a>{{ ', ' if not loop.last }}{% endfor %}, a new major version installed by hand.</p>{% endif %}
+{% if plan.next_major %}<p class="footnote">Also out: <a href="{{ plan.next_major.url }}">{{ plan.next_major.version }}</a>, a new major version. This page offers it once {{ target.version }} is installed.</p>{% endif %}
 {% else %}
 <section class="card">
   {% if plan.reason == 'development' %}
@@ -114,6 +120,8 @@
   {% endif %}
 </section>
 {% endif %}
+{% if plan.held %}<p class="footnote"><a href="{{ plan.held.url }}">{{ plan.held.version }}</a> isn't offered: it came out before {{ version }}, so it may not have all of its fixes. The next release after it will.</p>{% endif %}
+{% if plan.left_out %}<p class="footnote">Also out: <a href="{{ plan.left_out.url }}">{{ plan.left_out.version }}</a>. It isn't offered because you follow the long-term version.</p>{% endif %}
 </div>
 
 <div class="stack">
@@ -127,6 +135,23 @@
     <form method="post" action="{{ url_for('updates.settings') }}">{{ csrf() }}
       {% if check.on %}<button class="sm ghost">Turn the daily check off</button>{% else %}<input type="hidden" name="check" value="on"><button class="sm ghost">Check daily</button>{% endif %}</form>
   </div>
+</section>
+
+<section class="card" id="follow">
+  <div class="card-head"><h2>{{ icon('filter') }} Which releases to follow</h2></div>
+  {% if long_term.past %}
+  <p class="muted small m0">{{ version }} is past the long-term version, {{ long_term.name }}, and there's no going back to an older one. So every release shows here.</p>
+  {% else %}
+  <form method="post" action="{{ url_for('updates.follow') }}">{{ csrf() }}
+    <fieldset class="choices"><legend class="sr-only">Which releases to follow</legend>
+      <label class="choice"><input type="radio" name="follow" value="long_term"{% if follow == 'long_term' %} checked{% endif %}>
+        <span><span class="choice-title">The long-term version</span><span class="hint">{% if long_term.on_it %}Stay on {{ long_term.name }}. You get its fixes and security updates, and nothing else changes.{% else %}Every release up to {{ long_term.name }}, then only {{ long_term.name }}'s fixes and security updates.{% endif %}</span></span></label>
+      <label class="choice"><input type="radio" name="follow" value="every"{% if follow == 'every' %} checked{% endif %}>
+        <span><span class="choice-title">Every release</span><span class="hint">New features as they come out, in {{ long_term.next }} and later. You can't go back to {{ long_term.name }} after that.</span></span></label>
+    </fieldset>
+    <div class="form-actions"><button class="sm">Save</button></div>
+  </form>
+  {% endif %}
 </section>
 
 <section class="card">

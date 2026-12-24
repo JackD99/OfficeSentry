@@ -12,6 +12,9 @@ volume:
 The worker's ``updates`` periodic job looks at GitHub's list of releases once a day (``check``; an admin
 can turn that off or press *Check now*) so the page can say what's new, and records each finished update
 in the activity log. Nothing here ever starts an update by itself.
+
+Which release is offered (``pick``) depends on what an admin chose to follow: the long-term version
+(``release_lines.LONG_TERM``) or every release.
 """
 
 from __future__ import annotations
@@ -31,6 +34,7 @@ import requests
 from . import __version__
 from .db import audit, transaction
 from .formatting import parse as parse_time
+from .release_lines import LONG_TERM, Version
 from .schedule import periodic
 
 log = logging.getLogger(__name__)
@@ -66,10 +70,11 @@ KEEP_RELEASES = 15  # kept when the install isn't that far behind; every newer r
 PER_PAGE = 100  # GitHub's most
 PAGES = 5  # of the release list read at most: 500 releases
 CUT_KEY = "updates.cut"  # "1": GitHub had more newer releases than were read
+FOLLOW_KEY = "updates.follow"  # "every", or unset for the long-term version
+FOLLOWS = ("long_term", "every")
 SECTION_CHARS = 12_000
 TIMEOUT = 10
 
-VERSION = re.compile(r"(\d{1,4})\.(\d{1,4})\.(\d{1,4})")
 JOB_ID = re.compile(r"[0-9a-f]{16}")
 # The release notes' own sections, in the order the page shows them (CHANGELOG.md, "Action required" ...).
 SECTIONS = {
@@ -78,23 +83,9 @@ SECTIONS = {
     "database upgrade": "database",
     "security": "security",
 }
+# What a new major version's first release (3.0.0) also keeps of its notes, since the page shows what changes.
+MAJOR_SECTIONS = {**SECTIONS, "what changes": "changes", "changed": "changed", "removed": "removed"}
 FINISHED = ("done", "rolled_back", "failed", "refused")
-
-
-@dataclass(frozen=True, order=True)
-class Version:
-    major: int
-    minor: int
-    patch: int
-
-    @classmethod
-    def parse(cls, text: str | None) -> Version | None:
-        """``2.3.0`` (or ``v2.3.0``) as a Version; None for anything else, pre-releases included."""
-        match = VERSION.fullmatch((text or "").strip().removeprefix("v"))
-        return cls(*(int(p) for p in match.groups())) if match else None
-
-    def __str__(self) -> str:
-        return f"{self.major}.{self.minor}.{self.patch}"
 
 
 def running() -> Version | None:
@@ -117,6 +108,11 @@ class Release:
     @property
     def parsed(self) -> Version:
         return Version.parse(self.version) or Version(0, 0, 0)
+
+    @property
+    def starts_major(self) -> bool:
+        """The first release of a major version (3.0.0)."""
+        return self.parsed.minor == self.parsed.patch == 0
 
     @property
     def action(self) -> str:
@@ -158,7 +154,7 @@ def _cap(text: str) -> str:
     return text if len(text) <= SECTION_CHARS else text[:SECTION_CHARS].rsplit("\n", 1)[0] + "\n\n…"
 
 
-def parse_notes(body: str) -> tuple[str, dict[str, str]]:
+def parse_notes(body: str, wanted: dict[str, str] = SECTIONS) -> tuple[str, dict[str, str]]:
     """A release's notes (its CHANGELOG.md section) as the opening summary and the sections people must read
     before updating; the rest (Added, Changed, Fixed) stays on GitHub. A heading below a section's own level
     ("#### Docker" under "### Action required") is part of that section."""
@@ -169,7 +165,7 @@ def parse_notes(body: str) -> tuple[str, dict[str, str]]:
     for line in (body or "").replace("\r\n", "\n").split("\n"):
         heading = re.match(r"(#{2,6})\s+(.*?)\s*$", line)
         if heading and not (current is not None and current is not summary_lines and len(heading[1]) > level):
-            key = SECTIONS.get(heading[2].rstrip(":").strip().lower())  # "Action Required:" too
+            key = wanted.get(heading[2].rstrip(":").strip().lower())  # "Action Required:" too
             current = sections.setdefault(key, []) if key else None
             level = len(heading[1])
             continue
@@ -185,7 +181,8 @@ def from_github(item: dict) -> Release | None:
     version = Version.parse(str(item.get("tag_name") or ""))
     if version is None:
         return None
-    summary, sections = parse_notes(str(item.get("body") or ""))
+    starts_major = version.minor == version.patch == 0
+    summary, sections = parse_notes(str(item.get("body") or ""), MAJOR_SECTIONS if starts_major else SECTIONS)
     url = str(item.get("html_url") or "")
     return Release(
         version=str(version),
@@ -232,8 +229,11 @@ def fetch(session=None, timeout: float = TIMEOUT, current: Version | None = None
     """Office Sentry's published releases, newest first, from GitHub: every one newer than ``current`` (the
     running version), so none of their Action required is missed however far behind the install is, and at
     least KEEP_RELEASES. Also whether those are all the newer ones: False when GitHub had more pages of them
-    than ``PAGES``. Raises CheckFailed with words for people."""
+    than ``PAGES``. The running release is kept too, for its date. Raises CheckFailed with words for people."""
     current = current or running()
+    # GitHub's list goes by date, and a fix to the long-term version comes out among later versions. But every
+    # release after 3.0.5 by number came out after 3.0.0, so once that one is seen there are no more to find.
+    first = Version(current.major, current.minor, 0) if current else None
     found: list[Release] = []
     url, params, complete = RELEASES_URL, {"per_page": PER_PAGE}, True
     for _ in range(PAGES):
@@ -242,13 +242,13 @@ def fetch(session=None, timeout: float = TIMEOUT, current: Version | None = None
         url, params = (response.links.get("next") or {}).get("url", ""), None
         if not url.startswith(f"{RELEASES_URL}?"):  # the last page (or a link that isn't GitHub's list)
             break
-        if current is None or any(r.parsed <= current for r in page):  # the list goes newest first
+        if current is None or any(r.parsed == first for r in page):
             break
     else:
         complete = False
     found.sort(key=lambda r: r.parsed, reverse=True)
     behind = sum(1 for r in found if current and r.parsed > current)
-    return found[: max(KEEP_RELEASES, behind)], complete
+    return found[: max(KEEP_RELEASES, behind + 1)], complete
 
 
 def _setting(conn, key: str) -> str | None:
@@ -311,18 +311,52 @@ def releases(conn) -> list[Release]:
     return out
 
 
-def newer(conn, current: Version | None = None) -> list[Release]:
-    """Releases newer than the one running, newest first. None for a development build."""
-    current = current or running()
-    if current is None:
-        return []
-    return [r for r in releases(conn) if r.parsed > current]
+def following(conn) -> str:
+    """What this install follows, one of FOLLOWS: the long-term version unless an admin chose every release."""
+    return "every" if _setting(conn, FOLLOW_KEY) == "every" else "long_term"
+
+
+def follow(conn, choice: str) -> None:
+    _put(conn, FOLLOW_KEY, "every" if choice == "every" else None)
+
+
+def long_term_line(current: Version) -> tuple[int, int] | None:
+    """The long-term version ``current`` is on or leads to, or None when it's past the last one known."""
+    return next((line for line in sorted(LONG_TERM) if line >= current.line), None)
+
+
+def fits(release: Release, current: Version, choice: str) -> bool:
+    """Whether ``release`` is one this install follows. Following the long-term version leaves out what comes
+    after it (3.1.0); an install already past it follows every release, since there's no going back."""
+    line = long_term_line(current)
+    return choice == "every" or line is None or release.parsed.line <= line
+
+
+def before_ours(release: Release, current: Version, ours: Release | None) -> bool:
+    """A higher number that came out before the release running, on another line: 3.1.0, out before the fixes in
+    3.0.5, doesn't have them, so it isn't an update. The updater checks the same with GitHub (``not_older``)."""
+    if ours is None or release.parsed.line == current.line:
+        return False
+    theirs, mine = parse_time(release.published_at), parse_time(ours.published_at)
+    return bool(theirs and mine and theirs < mine)
+
+
+def pick(found: list[Release], current: Version, choice: str) -> Release | None:
+    """The release to offer, of ``found`` (which can include the running one): the newest that this install
+    follows with the running major version, and only once there's none, the newest of the next. So a new major
+    version is always installed by the last release before it."""
+    ours = next((r for r in found if r.parsed == current), None)
+    able = [r for r in found if r.parsed > current and fits(r, current, choice) and not before_ours(r, current, ours)]
+    if not able:
+        return None
+    major = min(r.parsed.major for r in able)
+    return max((r for r in able if r.parsed.major == major), key=lambda r: r.parsed)
 
 
 def available(conn, current: Version | None = None) -> Release | None:
-    """The newest release, when it's newer than the one running."""
-    found = newer(conn, current)
-    return found[0] if found else None
+    """The release to offer this install, when there's one."""
+    current = current or running()
+    return pick(releases(conn), current, following(conn)) if current else None
 
 
 @dataclass
@@ -477,6 +511,7 @@ class Status:
     seen_at: str | None = None
     version: str = ""
     ready: bool = False
+    next_major: bool = False  # it can install the next major version (from 2.12.0 on)
     problem: str = ""
     install: dict = field(default_factory=dict)
     job: Job | None = None
@@ -498,6 +533,7 @@ def status(data_dir: Path, now: datetime | None = None) -> Status:
         seen_at=data.get("seen_at") if seen else None,
         version=str(data.get("version") or ""),
         ready=data.get("ready") is True,
+        next_major=data.get("next_major") is True,
         problem=str(data.get("problem") or ""),
         install={str(k): str(v) for k, v in install.items()},
         job=Job.load(data.get("job")),

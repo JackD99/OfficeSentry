@@ -8,12 +8,13 @@ So the most a compromised portal can do is ask for a newer, genuine, signed rele
 
 Installing release X.Y.Z, each step shown on the Updates page:
 
-1. **check**: X.Y.Z is a published GitHub release of this repository, newer than the one running, with the
-   same major version, its tag is on a commit in main's history, and there's room to copy the database and to
-   go back (looked at again after the download).
+1. **check**: X.Y.Z is a published GitHub release of this repository, newer than the one running by number and
+   by date, of the same major version or the next, its tag is on a commit in main's history (or, for a fix to a
+   long-term version, in the history of its maintenance branch, while GitHub's rules protect that branch), and
+   there's room to copy the database and to go back (looked at again after the download).
 2. **verify**: the image digest GHCR gives for the tag has build provenance signed by this repository's own
-   release workflow, naming the commit the release tag points at (cosign, as a helper container pinned by
-   digest, so the image gains no tools).
+   release workflow, run from a branch or tag X.Y.Z may come from (``signer``), naming the commit the release
+   tag points at (cosign, as a helper container pinned by digest, so the image gains no tools).
 3. **download**: pull that digest. Docker checks every layer against it. The image carries the release's
    ``docker-compose.yml`` and ``Caddyfile``: ones that changed are installed too, but only over a copy that
    is exactly the one the running release came with (``server_files``). A file edited on the server, or kept
@@ -37,6 +38,10 @@ pre-upgrade copy with the old version's ``restore`` command when the database wa
 version (and Caddy as it was) and wait for it to be healthy. An update cut off part way (the server
 restarted) is finished or rolled back the same way when the updater starts again. Nothing here runs
 unless an admin asked, and a request older than ten minutes is refused rather than acted on late.
+
+The updater doing all this is the old version's, so a release answers to the ones before it, 3.0 to 2.12
+included. It has to keep the ``release-files`` and ``upgrade-database --token`` commands and what they print, the
+services' names and health checks, and the format of ``updater.json``, which the new updater reads to finish off.
 """
 
 from __future__ import annotations
@@ -65,7 +70,8 @@ import requests
 from . import __version__, backups, updates
 from .docker_api import Docker, DockerError
 from .formatting import parse as parse_time
-from .updates import IMAGE, REPOSITORY, Job, Step, Version
+from .release_lines import Version, maintenance_branch
+from .updates import IMAGE, REPOSITORY, Job, Step
 
 log = logging.getLogger(__name__)
 
@@ -77,14 +83,12 @@ COMPOSE_IMAGE = "docker:29.9.0-cli@sha256:1a4c7cb63513f349bdad01fcc6e0f3f2f67d37
 COSIGN_IMAGE = (
     "ghcr.io/sigstore/cosign/cosign:v3.0.2@sha256:b29487e48205d875c324c79583e2806d9d269c0fa299e0861bbec023d8430c8b"
 )
-# Who must have signed the image's build provenance: this repository's release workflow, run from main or
-# from a release tag, with GitHub's own sign-in for workflows.
+# Who must have signed the image's build provenance (with ``signer``): GitHub's own sign-in for workflows.
 OIDC_ISSUER = "https://token.actions.githubusercontent.com"
-SIGNER = (
-    r"^https://github\.com/"
-    + re.escape(REPOSITORY)
-    + r"/\.github/workflows/release\.yml@refs/(heads/main|tags/v[0-9]+\.[0-9]+\.[0-9]+)$"
-)
+# The rules GitHub must enforce on a maintenance branch before a release from it is installed. They're what keeps
+# main's history to reviewed, tested pull requests, and "creation" stops someone who can push but isn't an admin
+# from making the branch themselves.
+BRANCH_RULES = frozenset({"creation", "deletion", "non_fast_forward", "pull_request", "required_status_checks"})
 PROVENANCE = "https://slsa.dev/provenance/v1"
 GITHUB_API = f"https://api.github.com/repos/{REPOSITORY}"
 REGISTRY = "https://ghcr.io"
@@ -346,6 +350,16 @@ class Checked:
         return f"{self.version}@{self.digest}"
 
 
+def signer(version: Version) -> str:
+    """Who must have signed the build provenance of ``version``, as the pattern cosign matches: this repository's
+    release workflow, run from main, from this version's own tag, or from its maintenance branch if it has one."""
+    refs = ["heads/main", f"tags/v{version}"]
+    if branch := maintenance_branch(version):
+        refs.append(f"heads/{branch}")
+    workflow = f"https://github.com/{REPOSITORY}/.github/workflows/release.yml"
+    return f"^{re.escape(workflow)}@refs/({'|'.join(re.escape(ref) for ref in refs)})$"
+
+
 class GitHub:
     """The public, read-only calls the checks make: GitHub's release and tag, and GHCR's manifest."""
 
@@ -359,13 +373,13 @@ class GitHub:
         except requests.RequestException as exc:
             raise Refused(f"The updater couldn't reach {url.split('/')[2]} ({type(exc).__name__}).") from exc
 
-    def _github(self, path: str):
+    def _github(self, path: str, kind: type = dict):
         response = self._get(f"{GITHUB_API}{path}", {"Accept": "application/vnd.github+json"})
         try:
             data = response.json() if response.status_code == 200 else None
         except ValueError:
             data = None
-        return response.status_code, data if isinstance(data, dict) else None
+        return response.status_code, data if isinstance(data, kind) else None
 
     def release(self, version: Version) -> dict:
         code, data = self._github(f"/releases/tags/v{version}")
@@ -390,13 +404,36 @@ class GitHub:
             target = (data or {}).get("object") or {}
         raise Refused(f"GitHub didn't say which commit release {version} was built from.")
 
-    def on_main(self, commit: str) -> bool:
-        """Whether ``commit`` is in main's history. A tag can be pushed on any commit, and a tag's release runs
-        release.yml as that commit has it, so the signature alone doesn't say the code was ever merged."""
-        code, data = self._github(f"/compare/main...{commit}?per_page=1")
+    def released_from(self, version: Version, commit: str) -> str:
+        """The branch whose history ``commit`` is in, of those ``version`` may be released from, or "". A tag can be
+        pushed on any commit, and a tag's release runs release.yml as that commit has it, so the signature alone
+        doesn't say the code was ever merged. A maintenance branch counts only while GitHub protects it like main."""
+        if self._in_history("main", commit):
+            return "main"
+        branch = maintenance_branch(version)
+        return branch if branch and self._protected(branch) and self._in_history(branch, commit) else ""
+
+    def _in_history(self, branch: str, commit: str) -> bool:
+        code, data = self._github(f"/git/ref/heads/{branch}")
+        if code == 404:
+            return False
+        target = (data or {}).get("object") or {}
+        # The branch by its full name, then its commit: a tag called "main" can't stand in for the branch.
+        if (data or {}).get("ref") != f"refs/heads/{branch}" or not re.fullmatch(
+            r"[0-9a-f]{40}", str(target.get("sha"))
+        ):
+            raise Refused(f"GitHub answered {code} when asked about the {branch} branch; try again later.")
+        code, data = self._github(f"/compare/{target['sha']}...{commit}?per_page=1")
         if data is None:
-            raise Refused(f"GitHub answered {code} when asked whether {commit[:7]} is on main; try again later.")
-        return data.get("status") in ("behind", "identical")  # main is the base: the commit is behind it
+            raise Refused(f"GitHub answered {code} when asked whether {commit[:7]} is on {branch}; try again later.")
+        return data.get("status") in ("behind", "identical")  # the branch is the base: the commit is behind it
+
+    def _protected(self, branch: str) -> bool:
+        """GitHub lists only the rules it enforces, not ones being tried out or turned off."""
+        code, rules = self._github(f"/rules/branches/{branch}?per_page=100", kind=list)
+        if rules is None:
+            raise Refused(f"GitHub answered {code} when asked how the {branch} branch is protected; try again later.")
+        return BRANCH_RULES <= {rule.get("type") for rule in rules if isinstance(rule, dict)}
 
     def digest(self, version: Version) -> str:
         """The digest of the multi-platform image GHCR holds under the release's tag, worked out from the
@@ -698,6 +735,7 @@ class Updater:
             "seen_at": _stamp(self.last_seen),
             "version": __version__,
             "ready": self.ready,
+            "next_major": True,
             "problem": self.problem,
             "install": self.install.summary() if self.install else {},
             "job": asdict(self.job) if self.job else None,
@@ -842,14 +880,20 @@ class Updater:
         self.job.current = str(current)
         if target <= current:
             raise Refused(f"{target} isn't newer than {current}, the version running.")
-        if target.major != current.major:
-            raise Refused(f"{target} is a new major version. Read its release notes and update by hand (DEPLOY.md).")
-        release = self.github.release(target)
-        commit = self.github.tag_commit(target)
-        if not self.github.on_main(commit):
+        if target.major > current.major + 1:
             raise Refused(
-                f"The v{target} tag points at a commit that isn't on main, so it isn't a release made the usual way. "
-                "Nothing was installed."
+                f"{target} is more than one major version ahead of {current}. Install {current.major + 1}.0 first, or "
+                "read its release notes and update by hand (DEPLOY.md)."
+            )
+        release = self.github.release(target)
+        self.not_older(target, release, current)
+        commit = self.github.tag_commit(target)
+        if not self.github.released_from(target, commit):
+            branch = maintenance_branch(target)
+            where = f"main or on a protected {branch} branch" if branch else "main"
+            raise Refused(
+                f"The v{target} tag points at a commit that isn't on {where}, so it isn't a release made the usual "
+                "way. Nothing was installed."
             )
         self.room()
         self.end("check", f"Release {target}, published {str(release.get('published_at') or '')[:10]}")
@@ -884,6 +928,25 @@ class Updater:
         brings = f", with a new {' and '.join(self.files())}" if self.changes else ""
         self.end("download", f"Downloaded {target}{brings}")
         return checked, install
+
+    def not_older(self, target: Version, release: dict, current: Version) -> None:
+        """Refuse a higher number that came out before the release running. Fixes to the long-term version come out
+        beside later versions, so 3.1.0 can be older than 3.0.5 and lack what it fixed: a portal someone broke into
+        could ask for it to bring a hole back. On one line of releases the numbers go by date already."""
+        if target.line == current.line:
+            return
+        try:
+            ours = parse_time(self.github.release(current).get("published_at"))
+        except Refused as exc:
+            raise Refused(f"The updater couldn't tell whether {target} came out after {current}: {exc}") from exc
+        theirs = parse_time(release.get("published_at"))
+        if not ours or not theirs:
+            raise Refused(f"GitHub didn't say when {target} and {current} came out, so nothing was installed.")
+        if theirs < ours:
+            raise Refused(
+                f"{target} came out before {current}, the version running, so it may not have all of its fixes. Wait "
+                "for the next release after it."
+            )
 
     def image_files(self, image_id: str) -> dict[str, bytes]:
         """The release files inside an image, read by running its ``release-files`` command with no network,
@@ -990,7 +1053,7 @@ class Updater:
                     "--certificate-oidc-issuer",
                     OIDC_ISSUER,
                     "--certificate-identity-regexp",
-                    SIGNER,
+                    signer(checked.version),
                     checked.reference,
                 ],
                 env=[f"{k}={v}" for k, v in os.environ.items() if k.upper() in PROXY_VARIABLES] + ["HOME=/tmp"],
