@@ -345,6 +345,27 @@ def test_a_control_isnt_met_while_a_check_it_rests_on_couldnt_run():
     assert _judge("cyber-essentials", ran, none, strict=True).verdict == PASS
 
 
+def test_a_forms_control_never_says_partly_over_its_own_no():
+    """Every check behind a question failing on a few accounts reads as Partly, but the answer to paste is No."""
+    few = replace(
+        _ruled("smtp_auth", "fail", "2 mailboxes allow it"),
+        findings=[checks.Finding("low", "ann@x.com", "Allowed")],
+    )
+    control = schemes.Control("c", "1", "Title", "What it asks", rules=("smtp_auth",), topic="legacy_auth")
+
+    def verdict(scheme, suggested, override=None):
+        answer = evidence_answers.Answer("legacy_auth", "Is it off?", suggested, "Because", None, override)
+        ctx = schemes.Context({}, None, datetime.now(UTC), {"smtp_auth": few}, {"legacy_auth": answer}, None)
+        return schemes.judge(control, schemes.SCHEMES[scheme], ctx).verdict
+
+    assert verdict("insurance", "No") == verdict("supplier", "No") == FAIL
+    assert verdict("insurance", "Partly") == PARTLY
+    # What an engineer saved is still what counts, and in a standard the answer is only part of the control.
+    saved = evidence_answers.Override("Partly", "Two left", "lead", "2026-10-01T00:00:00Z", "No")
+    assert verdict("insurance", "No", saved) == PARTLY
+    assert verdict("iso-27001", "No") == PARTLY
+
+
 def test_a_pack_never_says_something_isnt_read_when_a_report_shows_it():
     """Antivirus, app versions, Defender for Endpoint, Intune profiles and retention policies each have a report. Where
     the pack has no answer from them, it says where to look, and that not every client has them."""

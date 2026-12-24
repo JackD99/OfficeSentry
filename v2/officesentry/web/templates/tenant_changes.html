@@ -6,7 +6,7 @@
 <div class="toolbar report-title">
   <div>
     <h2 class="section-title">{{ title }}</h2>
-    <p class="m0">{% if report.baseline and report.collected %}Data collected on <strong>{{ report.baseline|day }}</strong> compared with <strong>{{ report.collected|day }}</strong>.{% else %}Nothing to compare yet.{% endif %}
+    <p class="m0">{% if report.baseline and report.collected %}Compares <strong>{{ report.since|day }}</strong> with <strong>{{ (report.until if report.chosen_end else report.collected)|day }}</strong>.{% if report.baseline|day != report.since|day %} The oldest data used for {{ report.since|day }} was collected on {{ report.baseline|day }}.{% endif %}{% else %}Nothing to compare yet.{% endif %}
       {% if can_open('across.changes') %}<a class="small" href="{{ url_for('across.changes', days=days or 30) }}">Every client's changes</a>{% endif %}</p>
   </div>
   <div class="toolbar-actions">
@@ -75,7 +75,7 @@
     <ul class="change-list">
       {% for f in report.new_findings[:12] %}<li><span class="chg chg-added">New</span><div><span class="sevtext {{ f.severity }}">{{ f.severity|capitalize }}</span> {{ found(f.rule_key, f.subject, f.detail) }}<span class="desc">Check: {{ titles.get(f.rule_key, f.rule_key) }}</span></div></li>{% endfor %}
       {% if report.new_findings|length > 12 %}<li class="muted small">…and {{ report.new_findings|length - 12 }} more new. The download lists them all.</li>{% endif %}
-      {% for f in report.fixed_findings[:12] %}<li><span class="chg chg-resolved">Fixed</span><div>{{ titles.get(f.rule_key, f.rule_key) }}<span class="desc">{{ f.subject }}</span></div></li>{% endfor %}
+      {% for f in report.fixed_findings[:12] %}<li><span class="chg chg-resolved">Fixed</span><div>{{ found_fixed(f.rule_key, f.subject, f.detail) }}<span class="desc">Check: {{ titles.get(f.rule_key, f.rule_key) }}</span></div></li>{% endfor %}
       {% if report.fixed_findings|length > 12 %}<li class="muted small">…and {{ report.fixed_findings|length - 12 }} more fixed.</li>{% endif %}
     </ul>
     {% else %}<div class="empty compact"><p>No findings appeared or were fixed in this period.</p></div>{% endif %}

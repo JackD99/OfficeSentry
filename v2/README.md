@@ -178,10 +178,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
 - **Home pages** (staff): **Today** (`/today`, for technicians) opens with one
   sentence saying what needs someone, and which clients' data it knows about.
   Below it are up to six parts, each with its count: *Needs review* (critical
-  and high findings first seen or back), *Due this week* (Coming up items that
-  are due now or within a week), *Waiting for data* (collections that failed or
-  are out of date, and access not granted yet), and, folded, what was *Fixed*
-  and *Snoozed*.
+  and high findings first seen or back), *Needs attention now* (Coming up items
+  that have expired, are lapsing or are nearly full; *Due this week* when all it
+  holds falls due within a week, *Due or needs attention* with both),
+  *Waiting for data* (collections that failed or are out of date, and access not
+  granted yet), and, folded, what was *Fixed* and *Snoozed*.
   Anyone who can annotate a client's findings hands any line to a colleague who
   sees it on that client, or snoozes it until tomorrow morning or for a week:
   snoozed lines leave the list and the counts until the snooze ends, and a hand-off
@@ -221,8 +222,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   day, *Not read* (outlined) when its collection failed, *Out of date*, *No
   access yet* or what's due this week. Those come first, worst first. Above them
   are five figures for the day: new critical and high findings, clients read in
-  the last 36 hours, what's due this week, lines not handed to anyone yet, and
-  critical and high findings fixed this week. The clock ticks and the page
+  the last 36 hours, what needs attention or is due this week, lines not
+  handed to anyone yet, and critical and high findings fixed this week. The clock ticks and the page
   reloads itself every 5 minutes. When there are more clients than fit the
   screen, the ones that need someone stay and the rest take turns every 15
   seconds. It needs the same access as Today and shows each client only what the

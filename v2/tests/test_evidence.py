@@ -25,7 +25,8 @@ def test_controls_answered_from_checks(db, two_tenants):
     # Required of every admin by policy; the break-glass account hasn't set it up, which the evidence says.
     assert c["mfa_admins"].status == evidence.IN_PLACE
     assert any(e.startswith("But: ") and "without MFA" in e for e in c["mfa_admins"].evidence)
-    assert c["email_auth"].status == evidence.PARTLY
+    # Some gaps only, but every check behind the question fails, so the form's answer is No and so is this.
+    assert c["email_auth"].status == evidence.NOT_IN_PLACE
     assert c["logging"].status == evidence.IN_PLACE
     assert c["backups"].status == c["training"].status == evidence.NOT_ASSESSED
     assert any("enabled accounts are covered" in e for e in c["mfa_all"].evidence)

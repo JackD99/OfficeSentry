@@ -215,6 +215,28 @@ def test_queue_lists_planned_tenants_with_states_and_flags(client, db, two_tenan
     assert client.get("/reporting/2026-13").status_code == 404
 
 
+def test_the_queue_never_says_nothing_beside_a_new_high_finding(client, db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    delivery.add_contact(db, alpha, "IT", "it@alpha.com")
+    _admin(client, db)
+    _plan(client, [alpha])
+    db.execute("UPDATE findings SET first_seen = '2020-01-01T00:00:00Z'")
+    db.execute(  # a client for a while, so what's found now is new
+        "INSERT INTO runs (id, tenant_id, collector, status, trigger, created_at, finished_at)"
+        " VALUES (-1, ?, 'users', 'succeeded', 'schedule', '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z')",
+        (alpha,),
+    )
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    db.execute(
+        "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail, first_seen, last_seen)"
+        " VALUES (?, 'admin_mfa', 'new', 'high', 'zoe', 'No MFA', ?, ?)",
+        (alpha, now, now),
+    )
+    page = client.get(f"/reporting/{PERIOD}").get_data(as_text=True)
+    assert "Nothing else" in page and "Nothing flagged" not in page
+
+
 def test_month_end_calls_data_old_when_every_other_page_does(db, two_tenants):
     alpha, _ = two_tenants
     seed_tenant(db, alpha)

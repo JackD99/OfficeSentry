@@ -447,6 +447,12 @@ def judge(c: Control, scheme: Scheme, ctx: Context) -> ControlResult:
             if failing:
                 worst = max(failing, key=lambda r: (r.severity or "") == "critical", default=failing[0])
                 out.fix, out.fix_detail = worst.action, worst.recommendation
+            if scheme.group == "forms" and out.verdict == PARTLY and answer is not None and answer.suggested == NO:
+                # A form's control is its question, with the answer to paste under it, so the two can't disagree: the
+                # stricter one stands. (In a standard, the answer is only part of what the control asks.)
+                out.verdict = FAIL
+                if not failing:
+                    out.gaps.insert(0, _sentence(answer.why))
     elif answer is not None:
         if answer.needs_input:
             out.verdict = MANUAL

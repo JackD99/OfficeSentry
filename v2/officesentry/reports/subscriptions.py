@@ -300,15 +300,16 @@ def _renewals(subs, by_sku, now, known):
     section = Section(
         RENEWALS,
         # The subscription ID comes second so What changed tells two subscriptions of one licence apart (it
-        # matches rows on the first column, or the first two when the first repeats).
+        # matches rows on the first column, or the first two when the first repeats). A phone shows five columns
+        # and folds the rest, so the date What happens talks about is one of them.
         [
             "Licence",
             "Subscription ID",
             "Status",
-            "Licences",
-            "Started",
             "Next renewal or end",
             "Ends within",
+            "Licences",
+            "Started",
             "What happens",
         ],
         intro="Each subscription and the date it next renews, lapses or is deleted. Trials and "
@@ -347,10 +348,10 @@ def _renewals(subs, by_sku, now, known):
                     name,
                     s.get("commerceSubscriptionId") or s.get("_id") or "",
                     status,
-                    total if isinstance(total, int) else "",
-                    started.strftime("%Y-%m-%d") if started else "",
                     when.strftime("%Y-%m-%d") if when else "",
                     within,
+                    total if isinstance(total, int) else "",
+                    started.strftime("%Y-%m-%d") if started else "",
                     "Free: nothing to renew."
                     if is_free(sku)
                     else WHAT_HAPPENS.get(status, "")

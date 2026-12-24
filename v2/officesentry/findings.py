@@ -66,9 +66,19 @@ def said(rule_key: str, subject: str, detail: str | None) -> str:
     if rule_key == "anyone_links" and detail in ("Anyone can edit", "Anyone can edit, link never expires"):
         expires = " (link never expires)" if detail.endswith("never expires") else ""
         return f"Anyone with the link can edit {subject}{expires}"
+    if rule_key == "admin_routes" and detail:  # its subject is only a reference, so it goes where that's looked up
+        return detail.replace("under this reference", f"under {subject}")
     if detail and subject in WHOLE_ORGANISATION:
         return detail
     return f"{subject_label(subject)}: {detail}" if detail else subject_label(subject)
+
+
+def said_fixed(rule_key: str, subject: str, detail: str | None) -> str:
+    """What a finding that's no longer there had found (``said``). A route to admin leaves its report once it's
+    closed, so there's nothing left to look up: its reference only says which one it was."""
+    if rule_key == "admin_routes":
+        return f"A way for an account to give itself admin rights was closed ({subject})"
+    return said(rule_key, subject, detail)
 
 
 def finding_key(f) -> str:
