@@ -14,9 +14,10 @@ make_data() {
 }
 
 serve() {
-    # No access log: visitors are the public, and nothing here needs their addresses.
+    # No access log: visitors are the public, and nothing here needs their addresses. Each process hands over to a new
+    # one after some thousands of requests, so what a flood of PDFs leaves behind in it goes too.
     OFFICESENTRY_DATA_DIR=$1 gunicorn --preload --workers 2 --threads 4 --bind "${DEMO_BIND:-0.0.0.0:8000}" \
-        --timeout 120 "demo_visitors:app()" &
+        --max-requests 4000 --max-requests-jitter 2000 --timeout 120 "demo_visitors:app()" &
     portal=$!
 }
 
