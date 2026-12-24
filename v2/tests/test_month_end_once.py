@@ -23,6 +23,7 @@ def _automatic(client, db, tenant_id, **extra) -> dict:
     _collected(db, tenant_id)
     db.execute("UPDATE tenants SET connection_id = NULL")  # no refresh before sending: nothing to sign in to
     delivery.add_contact(db, tenant_id, "IT", "it@alpha.com")
+    extra.setdefault("hour", "0")  # so this month's send time has passed, also early on the first
     assert _plan(client, [tenant_id], mode="auto", **extra).status_code == 302
     return db.execute("SELECT * FROM email_schedules WHERE tenant_id = ?", (tenant_id,)).fetchone()
 
