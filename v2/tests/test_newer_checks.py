@@ -10,7 +10,7 @@ from officesentry import azure, delivery, findings, grades, store
 from officesentry import azure_facts as facts
 from officesentry import client_portal as portal
 from officesentry.checks import RULES, antivirus, evaluate
-from officesentry.reports import asks, behind, registry
+from officesentry.reports import asks, behind, month_changes, registry
 from officesentry.snapshot import TenantSnapshot
 from tests import azuredata as az
 from tests import purviewdata as pv
@@ -361,6 +361,8 @@ def test_a_subscription_azure_no_longer_lists_is_not_fixed(db, cloud, synced):
         db.execute("UPDATE azure_access SET off_at = ? WHERE tenant_id = ?", (off_at, cloud))
         sync(db, cloud)
     assert not any(opened(db, cloud, key) for key in azure.CHECKS) and sum(s["resolved"] for s in synced) == 1
+    note = month_changes._updated_checks(db, cloud, az.ago(1), None)
+    assert "an update, or switching one on or off" in note and "closed" in note
 
 
 @pytest.mark.parametrize(

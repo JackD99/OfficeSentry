@@ -78,7 +78,7 @@ def test_no_page_counts_them_as_new_or_fixed(client, db, two_tenants):
     login(client, "admin")
     page = client.get(f"/tenants/{alpha}/findings/{bob['id']}").get_data(as_text=True)
     assert "an update to Office Sentry changed this check" in page
-    assert "an update to Office Sentry changed this check" in client.get(
+    assert "when this check changed or was switched off" in client.get(
         f"/tenants/{alpha}/findings/{home['id']}"
     ).get_data(as_text=True)
     tiles = {t.label: t for t in findings_report.build(db, tenant).tiles}

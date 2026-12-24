@@ -547,7 +547,7 @@ def b_licence_spend(ctx: Context, s: dict) -> dict:
 def b_upcoming(ctx: Context, s: dict) -> dict:
     items = ctx.quarter.upcoming
     if not items:
-        return {"empty": "Nothing falls due in the next 90 days."}
+        return {"empty": "Nothing is known to fall due in the next 90 days."}
     limit = int(s.get("max") or 10)
     return {"rows": items[:limit], "more": max(0, len(items) - limit)}
 

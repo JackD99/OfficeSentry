@@ -465,8 +465,8 @@ def _updated_checks(conn, tenant_id: int, since: str, until: str | None) -> str:
     if not did:
         return ""
     return (
-        f"{UPDATED_CHECKS}an update {' and '.join(did)} here without anything changing at the client, so they "
-        "aren't counted as new or fixed."
+        f"{UPDATED_CHECKS}an update, or switching one on or off, {' and '.join(did)} here without anything "
+        "changing at the client, so they aren't counted as new or fixed."
     )
 
 

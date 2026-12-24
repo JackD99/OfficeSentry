@@ -321,7 +321,7 @@ def build(
     if f["reopened_at"]:
         sheet.history.append(("Came back", f"{day(f['reopened_at'])}, after being fixed once"))
     if f["resolved_at"]:
-        why = ", when an update to Office Sentry changed this check" if f["check_update"] == CLOSED else ""
+        why = ", when this check changed or was switched off" if f["check_update"] == CLOSED else ""
         sheet.history.append(("Resolved", day(f["resolved_at"]) + why))
     elif f["last_seen"]:
         late = not_rechecked(f["last_seen"], judged_at(conn, tenant["id"], now))

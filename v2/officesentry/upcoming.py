@@ -109,6 +109,7 @@ TYPES = (
 )
 
 SEVERITY_RANK = {"high": 0, "medium": 1, "low": 2}
+TO_CHECK = "Check this one: "  # how a deadline only a person can check starts
 RULE_TITLES = {r.key: r.title for r in RULES}
 LAPSING = {"Warning": "Grace period", "Suspended": "Suspended", "LockedOut": "Locked out"}
 _ISO = "%Y-%m-%dT%H:%M:%SZ"
@@ -126,6 +127,11 @@ class Item:
     now: bool = False  # needs attention now whatever the date (lapsing, nearly full)
     href: str = ""  # a path in the portal to see or fix it
     check: str = ""  # the check it's about, by key, so a client's copy can leave it out
+
+    @property
+    def for_staff(self) -> bool:
+        """Something for the MSP's staff to look at, which says nothing to the client yet."""
+        return self.type == MICROSOFT and self.detail.startswith(TO_CHECK)
 
     @property
     def window(self) -> str:
@@ -442,7 +448,7 @@ def _deadlines(snap: TenantSnapshot, tenant, now: datetime, today: date) -> list
         ends, days = r.deadline, _days(r.deadline.when, today)
         if r.state not in (deadlines.AFFECTED, deadlines.CHECK) or days > HORIZON or days < -EXPIRED_DAYS:
             continue
-        here = r.match.summary if r.state == deadlines.AFFECTED else f"Check this one: {r.match.summary}"
+        here = r.match.summary if r.state == deadlines.AFFECTED else f"{TO_CHECK}{r.match.summary}"
         said = f" Microsoft's date: {ends.said}." if ends.said else ""
         detail = f"{here}. {ends.stops}{said}"
         severity = deadlines.severity(r.state, days)
