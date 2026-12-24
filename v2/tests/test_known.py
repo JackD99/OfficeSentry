@@ -272,6 +272,9 @@ def test_apps_are_named_with_when_each_was_last_used():
         [("Mail Sync Pro", 200, "Mail.Read"), ("Zoom", None, "Mail.Send")],
         [("Call 0800 123: https://evil.example", 200, "Mail.Read")],  # the app's maker chose its name
         [("www.evil.example", 200, "Mail.Read")],
+        [("sign-in-help.example", 200, "Mail.Read")],
+        [("Mail Helper. Call us", 200, "Mail.Read")],
+        [("Support 0800 123 4567", 200, "Mail.Read")],
         [("x" * 61, 200, "Mail.Read")],
         [(f"App {n}", 200, "Mail.Read") for n in range(6)],
     ],

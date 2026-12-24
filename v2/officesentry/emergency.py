@@ -6,7 +6,8 @@ an engineer confirms each one, once (``confirm``), and only then do the client's
 (``settled``). A confirmation counts only while the account still looks like one: given a mailbox and a licence, or
 no longer left out of a rule, it's asked about again.
 
-Confirming changes nothing at Microsoft, closes no finding and accepts no risk. Staff alone see which account it is.
+Confirming changes nothing at Microsoft, closes no finding and accepts no risk. Staff alone see which account was
+confirmed. The reports a client gets still list its administrators without MFA, this one among them.
 """
 
 from __future__ import annotations

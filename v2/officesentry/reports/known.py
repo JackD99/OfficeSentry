@@ -130,6 +130,8 @@ _FILES = (
     ("read your files", {"Files.Read.All", "Sites.Read.All"}),
 )
 _PLAIN_NAME = re.compile(r"[^\W_][\w .,'’&()+-]*")
+# What a mail app can make a link or a phone number of ("example.com", "0800 123 4567"), and a second sentence.
+_NOT_A_NAME = re.compile(r"\.\s*[^\W\d_]|\d(?:[ ().+-]*\d){6}")
 
 
 def _reach(risky: list[str]) -> str:
@@ -144,7 +146,7 @@ def _app_name(name: object) -> str:
     """An app's name as a request can say it, or "" for one that isn't plainly a name: whoever made the app chose it,
     and a request goes out in an email from the client's IT provider."""
     text = " ".join(str(name).split())
-    return text if len(text) <= NAME_MAX and _PLAIN_NAME.fullmatch(text) and "www." not in text.lower() else ""
+    return text if len(text) <= NAME_MAX and _PLAIN_NAME.fullmatch(text) and not _NOT_A_NAME.search(text) else ""
 
 
 def _last_used(snap: TenantSnapshot) -> dict[str, datetime | None] | None:
