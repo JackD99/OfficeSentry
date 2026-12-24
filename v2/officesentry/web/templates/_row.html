@@ -29,7 +29,7 @@
     {% if row and row.pages %}
     <div class="sheet-actions">
       {% for p in row.pages %}{% if p.outside %}<a class="btn sm" href="{{ p.href }}" target="_blank" rel="noopener noreferrer">{{ icon('external') }} Open {{ p.name|truncate(40) if p.name else 'it' }}</a>
-      {% elif can_open(p.href) %}<a class="btn sm" href="{{ p.href }}">{{ icon(page_icon(p.href)) }} <span>{{ p.name }}<span class="sr-only">: open {{ ('the ' ~ p.kind ~ "'s page") if p.kind else 'its page' }}</span></span></a>{% endif %}{% endfor %}
+      {% elif can_open(p.href) %}<a class="btn sm" href="{{ p.href }}">{{ icon(page_icon(p.href)) }} {% if p.kind and row.pages|selectattr('kind', 'equalto', p.kind)|list|length == 1 %}Open this {{ p.kind }}<span class="sr-only">: {{ p.name }}</span>{% else %}<span class="sr-only">Open </span>{{ p.name }}{% endif %}</a>{% endif %}{% endfor %}
     </div>
     {% endif %}
   </div>
