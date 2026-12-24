@@ -76,7 +76,7 @@ def problem_with(conn, tenants: Iterable, chosen: Iterable[delivery.ScheduledVie
 def _report(conn, tenant, v: delivery.ScheduledView, now: datetime) -> DataReport:
     if new_rows.of_findings(v.report_key):
         return findings_report.build(conn, tenant, resolved=v.report_key == findings_report.RESOLVED_KEY, now=now)
-    report = data_reports.build(conn, tenant, v.report_key, now, opens=data_reports.everything, links=False)
+    report = data_reports.build(conn, tenant, v.report_key, now, opens=data_reports.emailed, links=False)
     return data_reports.to_send(report)
 
 
@@ -226,9 +226,7 @@ def _for_one(conn, key, tenant, v, now: datetime, left_out: frozenset[str]) -> L
 
     else:
         snap = TenantSnapshot(conn, tenant)
-        report = data_reports.build(
-            conn, tenant, v.report_key, now, snap=snap, opens=data_reports.everything, links=False
-        )
+        report = data_reports.build(conn, tenant, v.report_key, now, snap=snap, opens=data_reports.emailed, links=False)
         sources = new_rows.sources_of(conn, tenant, v.report_key, snap, report)
         report = data_reports.to_send(report)
         data_reports.link(snap, report.sections)
@@ -261,7 +259,7 @@ def _across(conn, key, v, tenants, who: str, now: datetime) -> ListLook:
         sources[tenant["id"]] = new_rows.sources_of(conn, tenant, v.report_key, snap, report)
 
     stacked = rollups.all_rows(
-        conn, tenants, v.report_key, now, label=who, opens=lambda _tenant_id: data_reports.everything, each=each
+        conn, tenants, v.report_key, now, label=who, opens=lambda _tenant_id: data_reports.emailed, each=each
     )
     report = data_reports.to_send(stacked.report)
     today = report.generated_at.date()

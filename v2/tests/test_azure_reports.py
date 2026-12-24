@@ -100,6 +100,50 @@ def test_how_a_budget_stands(db, alpha, spent, forecast, state):
     assert _rows(_report(db, alpha, "azure-overview", answers), "Budgets", "State") == {"b": (state,)}
 
 
+@pytest.mark.parametrize(
+    "spending", [None, {}, {"amount": 0}, {"amount": 0, "unit": ""}, {"amount": 0.0, "unit": None}]
+)
+def test_a_budget_azure_hasnt_worked_out_yet_is_still_a_budget(db, alpha, spending):
+    new = az.budget("New", 1250, 0)
+    new["properties"]["currentSpend"] = spending
+    if spending is None:
+        del new["properties"]["currentSpend"]
+    page = _report(db, alpha, "azure-overview", az.Azure(az.subscription(az.LIVE, "Live")).put(budgets=[new]))
+    amount = "1,250.00 (currency not known yet)"
+    assert _rows(page, "Budgets", "State", "Spent so far", "Budget amount", "Used") == {
+        "New": ("Not worked out yet", "Not known", amount, "Not known")
+    }
+    assert _rows(page, "Subscriptions", "Spent this month", "Budget") == {"Live": ("Not known", amount)}
+    assert _table(page, "Subscriptions").flags == [None]
+    tile = _tile(page, "Spent this month")
+    assert (str(tile.value), tile.foot, tile.tone) == ("Not known", "Azure hasn't worked it out yet", None)
+    row = next(r for r in _table(page, "In short").rows if r[0] == "What has it cost this month?")
+    assert "Live has a budget, but Azure hasn't worked out" in row[1]
+    assert not row[2]  # there is one, so nobody is told to set one
+
+
+def test_a_new_budget_beside_others(db, alpha):
+    new = az.budget("New", 10, 0, sub=az.TEST)
+    new["properties"]["currentSpend"] = {"amount": 0}
+    answers = az.Azure(az.subscription(az.LIVE, "Live"), az.subscription(az.TEST, "Test and dev"))
+    page = _report(
+        db, alpha, "azure-overview", answers.put(budgets=[az.budget("b", 1000, 0)]).put(az.TEST, budgets=[new])
+    )
+    assert _rows(page, "Budgets", "State")["b"] == ("Within",)  # nothing spent, and Azure says so
+    assert str(_tile(page, "Spent this month").value) == "£0.00"
+    assert _tile(page, "Spent this month").foot == "In 1 of 2 subscriptions"
+    assert "Test and dev has a budget, but Azure hasn't" in _answer(page, "What has it cost this month?")
+
+
+def test_a_yearly_budget_is_a_budget(db, alpha):
+    answers = az.Azure(az.subscription(az.LIVE, "Live")).put(budgets=[az.budget("Year", 9000, 100, grain="Annually")])
+    page = _report(db, alpha, "azure-overview", answers)
+    assert _rows(page, "Subscriptions", "Spent this month", "Budget") == {"Live": ("Not known", "£9,000.00 a year")}
+    assert _tile(page, "Spent this month").foot == "No monthly budget covers a whole subscription"
+    row = next(r for r in _table(page, "In short").rows if r[0] == "What has it cost this month?")
+    assert "not by calendar month" in row[1] and row[2] == "Set a monthly budget on Live."
+
+
 def test_nothing_unread_is_shown_as_nothing(db, alpha):
     lists = dict.fromkeys(("resources", "budgets", "advice", "servers", "vaults", "newer_vaults"), az.refused())
     answers = az.Azure(az.subscription(az.LIVE, "Live")).put(**lists)

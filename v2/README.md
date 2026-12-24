@@ -343,6 +343,10 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   - Deleting a client group pauses the emails that cover it, until someone chooses who they cover.
 <!-- /since -->
   - A cross-client **digest** for your team, worst clients first.
+<!-- since 2.15.0 -->
+    It opens with what's new, critical first, and names each one. What a client's first read finds isn't new: a client
+    you've just added has one line, such as *First read on 18 Dec 2026, 9 high findings*, there and on Today.
+<!-- /since -->
   - A weekly **Coming up** email for your team, with the same list as the
     Coming up page above.
   - **Today's ledger** for your team every weekday morning, at a time in its own timezone: what happened across every client (or one group) since the last email, worst first, with who each line is handed to, then what was seen before and is still open. Monday's covers the weekend, and snoozed lines are left out as on Today.
@@ -939,6 +943,14 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   looks wrong, or when their account could do a lot of damage and is easy to
   steal. Then what to do about each reason, and what was looked at: anything
   that isn't licensed or couldn't be read says so.
+  <!-- since 2.15.0 -->
+  It also names an inbox rule that hides mail about invoices or payments, other
+  ways somebody could get admin rights (such as owning a group that holds a
+  role), and signing in with only a password through an old mail app. The ways
+  to admin rights show only to somebody who can open *Routes to admin* and the
+  reports it draws on. They're never in an emailed copy. A client's own people
+  see them if you picked those reports for them.
+  <!-- /since -->
 - *Security alerts*: Microsoft Defender's open incidents and alerts, most severe first, with who is dealing with each and the accounts and devices each names, then the alerts resolved in the last 30 days and what they turned out to be. A check fails while a high or medium alert is open. Never the email, file or command behind an alert.
   Alerts from data loss prevention and insider risk management are counted
   apart, and the table filters by where an alert came from.
@@ -1438,9 +1450,17 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 
 ### Checks
 
-78 checks in 14 areas: Accounts, Admins, Apps, Devices, Email, Groups,
-Guests, Hybrid identity, Identity, Licences, Sharing, Storage, Tenant
-settings and Threats. Each check has a title that states its goal ("No inactive
+<!-- since 2.15.0 -->
+*Signing in with a device code is blocked* looks for a Conditional Access policy that stops it for everyone. Attackers
+send people a code and ask them to type it on Microsoft's real page, which gets past MFA. It isn't checked for clients
+without Entra ID P1, or on Security Defaults, because neither can block it. It doesn't count towards a grade.
+<!-- /since -->
+
+There are 85 checks. <!-- since 2.15.0 -->
+
+The checks come in 16 areas: Accounts, Admins, Apps, Azure, Data protection,
+Devices, Email, Groups, Guests, Hybrid identity, Identity, Licences, Sharing,
+Storage, Tenant settings and Threats. Each check has a title that states its goal ("No inactive
 accounts"), a summary of what was found ("4 accounts inactive for 90+ days"),
 a recommendation that says what to do and where, and, when it fails, a
 severity taken from its worst finding. A check whose data hasn't been

@@ -270,19 +270,28 @@ def _policy(snap: TenantSnapshot, report: DataReport) -> Section | None:
     if campaign:
         state = campaign.get("state")
         current = MANAGED.get(state, state or "Not reported")
+        # Microsoft sets how often it can be skipped itself when it manages the prompt, whatever the policy says.
+        endless = state == "enabled" and campaign.get("enforceRegistrationAfterAllowedSnoozes") is False
         if state in ("enabled", "default") and campaign.get("includeTargets"):
             current += f", for {who(campaign, groups)}"
             snooze = campaign.get("snoozeDurationInDays")
             if isinstance(snooze, int):
                 current += f", can be skipped for {plural(snooze, 'day')}"
+                if state == "enabled" and campaign.get("enforceRegistrationAfterAllowedSnoozes") is True:
+                    current += " at a time, three times at most"
+            if endless:
+                current += " at a time, for ever" if isinstance(snooze, int) else ", can be skipped for ever"
         section.add(
             [
                 "Registration campaign (asks people to set up Authenticator at sign-in)",
                 current,
-                "On, or Microsoft managed",
-                "Moves people off text messages and calls.",
+                'On, with "Limited number of snoozes" on, or Microsoft managed'
+                if endless
+                else "On, or Microsoft managed",
+                "Moves people off text messages and calls."
+                + (" Someone who keeps skipping it never has to set anything up." if endless else ""),
             ],
-            "low" if state == "disabled" else None,
+            "low" if state == "disabled" or endless else None,
         )
     system = settings.get("systemCredentialPreferences")
     if isinstance(system, dict):

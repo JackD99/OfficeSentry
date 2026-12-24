@@ -51,6 +51,7 @@ class Account:
     severity: str | None = None
     how: dict[str, list[str]] = field(default_factory=dict)
     todo: list[str] = field(default_factory=list)
+    live: list[str] = field(default_factory=list)  # the sentences without references, less what's switched off
 
 
 @dataclass
@@ -363,11 +364,14 @@ class Finder:
         over: str = "",  # the group or app it's through, for a route through something they control
         later: bool = False,
         roles: set[str] | None = None,  # what it leads to, for a route through something they control
+        off: bool = False,  # what it's through is switched off
     ) -> None:
         uid, account = self._who(given)
         account = self.accounts.setdefault(uid, account)
         if account.blocked:
             severity = "low"
+        if not off and how not in account.live:
+            account.live.append(how)
         if over and severity in FOUND:
             # The same account and thing reaching further than before is another route.
             furthest = self.reference(uid, over, FULL)
@@ -563,6 +567,7 @@ class Finder:
             over,
             later,
             roles,
+            off=app.off or app.idle,
         )
 
     # -- How it went ---------------------------------------------------------------------------------

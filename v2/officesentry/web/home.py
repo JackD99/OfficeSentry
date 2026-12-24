@@ -52,6 +52,7 @@ bp = Blueprint("home", __name__)
 NEEDS = {home.TODAY: ("clients.compare",), home.CLIENTS: ("clients.compare", "reports.tenant")}
 LINE_NEEDS = {
     "finding": "reports.security",
+    "first": "reports.security",
     "fixed": "reports.security",
     "collection": "collect",
     "access": "collect",
@@ -313,7 +314,7 @@ def _line(tenant_id: int) -> tuple[str, str, list[int]]:
     behind it (only this client's, of that check). The person must see that kind of line there."""
     key = request.form.get("key", "")[:KEY_LENGTH]
     kind, _, rest = key.partition(":")
-    if kind not in LINE_NEEDS or kind == "fixed":
+    if kind not in LINE_NEEDS or kind in ("first", "fixed"):
         abort(400)
     require(LINE_NEEDS[kind], tenant_id=tenant_id)
     if kind != "finding":

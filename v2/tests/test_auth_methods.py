@@ -1,5 +1,6 @@
 """Passwords and sign-in methods: the collector, the report, its two checks and the account page."""
 
+import copy
 from datetime import UTC, datetime
 from io import BytesIO
 
@@ -202,6 +203,32 @@ def test_registration_and_domains_keep_what_the_report_needs(db, tenant):
 
 
 # -- The report ----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("campaign", "says", "flag"),
+    [
+        ({"state": "enabled", "ever": False}, "can be skipped for 3 days at a time, for ever", "low"),
+        ({"state": "enabled", "ever": True}, "can be skipped for 3 days at a time, three times at most", None),
+        ({"state": "enabled", "ever": None}, "can be skipped for 3 days", None),
+        ({"state": "default", "ever": False}, "can be skipped for 3 days", None),  # Microsoft decides
+    ],
+)
+def test_says_when_the_mfa_prompt_can_be_skipped_for_ever(db, two_tenants, monkeypatch, campaign, says, flag):
+    policy = copy.deepcopy(gd.AUTH_METHODS_POLICY)
+    policy["registrationEnforcement"]["authenticationMethodsRegistrationCampaign"] |= {
+        "state": campaign["state"],
+        "snoozeDurationInDays": 3,
+        "enforceRegistrationAfterAllowedSnoozes": campaign["ever"],
+    }
+    monkeypatch.setattr(gd, "AUTH_METHODS_POLICY", policy)
+    seed_tenant(db, two_tenants[0])
+    report = data_reports.build(db, store.get_tenant(db, two_tenants[0]), "auth-methods", NOW)
+    found = [
+        (row, f) for s in report.sections for row, f in zip(s.rows, s.flags, strict=True) if "campaign" in str(row[0])
+    ]
+    [(row, got)] = found
+    assert row[1].endswith(says) and got == flag
 
 
 def test_report_ranks_methods_by_strength(db, tenant):

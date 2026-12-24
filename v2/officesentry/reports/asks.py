@@ -52,6 +52,11 @@ ASKS = {
         "Old mail apps can't ask for a second sign-in step, so attackers use them to get past it.",
         "Tell us about any old mail app, scanner or system that still signs in to send or read mail.",
     ),
+    "device_code_blocked": Ask(
+        "Stop people signing in with a code from somebody else",
+        "Attackers send a code and ask people to type it on Microsoft's own page, which lets the attacker in.",
+        "Tell us about any meeting room screen or tool that asks you to sign in with a code.",
+    ),
     "risky_sign_ins": Ask(
         "Check sign-ins that Microsoft thinks are risky",
         "Someone else may have signed in to these accounts.",

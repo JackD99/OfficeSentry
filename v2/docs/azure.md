@@ -47,7 +47,7 @@ It can't change anything. Every request to Azure is a GET, to an address on a fi
 
 ## What the reports can't see
 
-- **Spending without a budget.** What a client has spent comes from the budgets they set in Azure. Set a monthly one on each subscription: it's free, and without it the report says *Not known*. It can run a day behind the bill. A client who buys Azure through a partner may see list prices, or nothing.
+- **Spending without a budget.** What a client has spent comes from the budgets they set in Azure. Set a monthly one on each subscription: it's free, and without it the report says *Not known*. Azure takes a while to work out what's been spent against a new budget. Until then the report shows the budget as *Not worked out yet*. It can run a day behind the bill. A client who buys Azure through a partner may see list prices, or nothing.
 - **Cost by service.** Azure only gives that in answer to a kind of request Office Sentry doesn't send.
 - **Backups made with another product.** Such a server shows as having no Azure Backup.
 - **Updates on a server that never checks.** Turn on periodic assessment in Azure Update Manager. Until then the report says *Never checked*, not *Up to date*.

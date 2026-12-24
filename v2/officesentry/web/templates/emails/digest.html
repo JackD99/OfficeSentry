@@ -21,15 +21,22 @@
 {% if d.new_findings %}
 {{ heading('New critical and high findings') }}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-  {% for f in d.new_findings[:10] %}
+  {% for f in d.new_findings %}
   <tr><td valign="top" width="78" style="padding:9px 0;border-top:1px solid #e0e1df;">{{ sev(f.severity) }}</td>
     <td valign="top" style="padding:9px 0 9px 8px;border-top:1px solid #e0e1df;">
-      <div style="font-weight:600;color:#1c1e20;">{{ f.tenant_name }}: {{ titles.get(f.rule_key, f.rule_key) }}</div>
-      <div style="font-size:13px;color:#5a5f64;">{{ f.subject }}{% if f.detail %} · {{ f.detail }}{% endif %}</div>
+      <div style="font-weight:600;color:#1c1e20;">{{ f.tenant_name }}: {{ f.subject|subject_label|mail_name }}</div>
+      <div style="font-size:13px;color:#5a5f64;">{% if f.detail %}{{ f.detail|mail_detail }} · {% endif %}Check: {{ titles.get(f.rule_key, f.rule_key) }}</div>
     </td></tr>
   {% endfor %}
 </table>
-{% if d.new_severe > 10 %}<div style="font-size:13px;color:#5a5f64;margin-top:4px;">And {{ d.new_severe - 10 }} more. Each client's findings are in Office Sentry.</div>{% endif %}
+{% if d.new_severe > d.new_findings|length %}<div style="font-size:13px;color:#5a5f64;margin-top:4px;">And {{ d.new_severe - d.new_findings|length }} more. Each client's findings are in Office Sentry.</div>{% endif %}
+{% endif %}
+
+{% if d.first_reads %}
+{{ heading('New clients') }}
+{% for r in d.first_reads %}
+<div style="padding:9px 0;border-top:1px solid #e0e1df;"><a href="{{ link('reports.tenant_findings', tenant_id=r.tenant_id) }}" style="color:#1c1e20;font-weight:600;text-decoration:none;">{{ r.client }}</a><div style="font-size:13px;color:#5a5f64;">{{ r.text }}. They were there before you added the client, so they aren't counted as new.</div></div>
+{% endfor %}
 {% endif %}
 
 {{ heading('Clients, worst first') }}
