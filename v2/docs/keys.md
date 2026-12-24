@@ -58,10 +58,8 @@ portal can see it. If it ever could, put that right, then [change the keys](#rot
 **The staff sign-in and mail apps** have certificates of their own. Their keys stay under `secrets.json`, because the
 portal uses them to sign staff in and to send mail.
 
-<!-- since 2.13.0 -->
 **Services you connect** (a PSA or a documentation tool) have their keys encrypted to the worker as well, each tied to its
 service and address. If `tenant-keys.json` is lost, enter those keys again on the service's settings page.
-<!-- /since -->
 
 **Older backups.** Backups made before 2.8.0, and the `pre-upgrade-*` copy, still hold the certificate keys encrypted
 with `secrets.json`. To make sure those keys can't sign in to anything, replace the certificate once you're on 2.8.0

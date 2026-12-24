@@ -144,10 +144,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   at says so. The client's *Microsoft deadlines* report has who and what each
   one affects, and which couldn't be checked.
 <!-- /since -->
-<!-- since 2.13.0 -->
   Domain names that run out are listed as well, once you turn on
   [domain lookups](docs/domain-names.md).
-<!-- /since -->
 - **Search all clients** (*Search* in the menu, `/search`, for
   staff): one search through the latest data of every client you can see, for
   clients by name or domain (listed first),
@@ -157,11 +155,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   or "who signed in from this IP?" is one search. Each result opens the
   person's or object's page, or the detail report filtered to that row, and it
   only finds what you can open.
-  <!-- since 2.13.0 -->
   It finds licences too, by name ("Visio") or Microsoft's product code
   (`VISIOCLIENT`): each opens on the people who have it, for someone who can open
   *Licences and subscriptions* on that client.
-  <!-- /since -->
   Press `/` (or Ctrl+K, ⌘K on a Mac), or click *Search*, to open the **jump
   box** over any page: type a few letters to land on a client, a report for
   a client ("north mfa"), a report across every client, a custom report, one
@@ -193,10 +189,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   *My account* page or with *Make this my home page*: the menu lists it
   first, marked *Home*, the logo opens it, and signing in lands there. The other
   one is under *More*.
-  <!-- since 2.13.0 -->
   Someone whose role opens nothing that Today lists, such as First line, doesn't
   get Today at all: they start on Clients.
-  <!-- /since -->
   Until the first collection has
   run, admins see the **Get started** checklist there instead. *Renewals in 30
   days* opens Coming up on those renewals.
@@ -314,11 +308,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     The message after saving a view leads to its email, with the view chosen. The
     email follows the view: save it again under the same name and the next email
     sends it as it is then.
-  - Only the emails you can still change follow your view. Any other goes on sending the version it has. <!-- since 2.13.0 -->
+  - Only the emails you can still change follow your view. Any other goes on sending the version it has.
   - Recipients are contacts: the client's people get the email, your team gets a
     hidden copy. Optional note at the top of the email.
     New contacts also get the client's report plan emails, so only someone who can open every report the plan sends adds one.
-  - Contacts aren't tied to accounts. When you disable or delete an account, or take a client away from it, Office Sentry says which emails its address is still on the list for, and the account's page keeps saying so. Remove the contact to stop them. <!-- since 2.13.0 -->
+  - Contacts aren't tied to accounts. When you disable or delete an account, or take a client away from it, Office Sentry says which emails its address is still on the list for, and the account's page keeps saying so. Remove the contact to stop them.
 <!-- since 2.14.0 -->
   - **Only when there's something new**, for saved views: the email goes when a row is on the list that wasn't at the
     last check, such as a new guest or a file shared outside, and names it. Check weekly, monthly, quarterly or every
@@ -409,27 +403,23 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   a ticket in the MSP's own Autotask for the alerts chosen there (new findings
   at or above their own severity, risky changes, a collection that starts
   failing, problems with Office Sentry itself), with or without the webhook.
-  Each client is matched to an Autotask company (names that match one company
-  are suggested); a client without one files in the MSP's own company, or gets
+  Each client is matched to an Autotask company by a person (a name that
+  fits is only offered); a client without one files in the MSP's own company, or gets
   none. The priority follows the alert's severity, a problem that lasts makes
   one ticket and gets a note when it clears, and a ticket Autotask didn't take
   is tried again for up to 11 hours. An API user's secret and tracking
   identifier are stored encrypted; the only writes are new tickets and notes.
-<!-- since 2.13.0 -->
 - **ConnectWise PSA and HaloPSA** ([ConnectWise](docs/connectwise.md),
   [HaloPSA](docs/halopsa.md)): the same tickets in those, built from the
   vendors' documentation and not yet tried on a real account. What was found
   goes where clients can't see it, or not at all (*Only the title and the
   link*). The keys can only be opened by the worker, which makes every request.
-<!-- /since -->
-<!-- since 2.13.0 -->
 - **Hudu and IT Glue** (Settings → Hudu and IT Glue, [setting it up](docs/hudu-and-it-glue.md)): one record per client
   in the MSP's own documentation tool, saying how their Microsoft 365 is set up. Off until an admin connects it, matches
   a client to a company and switches that client on, after a preview of exactly what's sent. It's written when something
   changed and once a week, only ever to Office Sentry's own records, and stops for a person to decide when somebody
   edited one. Correcting a wrong match empties the record in the old company first. New, and not yet tried on a real
   account of either.
-<!-- /since -->
 - **System status and system alerts** (Settings → System status): whether the
   worker runs, data is being collected, backups are recent and there's room on
   the disk, with what to do about anything that isn't. The team is emailed and
@@ -650,7 +640,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   and download a client-facing proposal PDF without the notes or estimates.
   Accepted risks don't count, and a project drops off once its findings are
   fixed.
-<!-- since 2.13.0 -->
 - **Seats to bill** (`/seats`, and on each client's Overview), for people who
   charge by the person or computer: how many each client has, beside the
   number agreed with them, who was added and who has gone since last month, and
@@ -664,7 +653,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Clients never see any of it. The file for one client (PDF, XLSX, CSV) has
   names and counts but not what you agreed, so you can send it to them. See
   [Seats to bill](docs/seats-to-bill.md).
-<!-- /since -->
 - **Check a prospect** (`/prospects`, for roles with *Update projects*; from
   the Clients and Projects pages): a domain that isn't a client yet, judged
   from public information only, with nothing read from its tenant. Whether
@@ -793,7 +781,6 @@ Each report is listed under its area in the report menu, in menu order.
   activates it (approval, MFA, a reason) and how long it then lasts. If someone
   is eligible for a role that doesn't ask for MFA it's flagged, and so is
   Global Administrator without approval.
-<!-- since 2.13.0 -->
 - *Routes to admin*: who could end up with admin rights they don't hold all
   the time, and by which route: owning a group that holds an admin role,
   owning an app that can hand out admin rights, holding a role that can do
@@ -829,7 +816,6 @@ Each report is listed under its area in the report menu, in menu order.
   pages, their downloads and what you email them, and Reviews says so. An alert
   that goes to them and to your team is then sent as two emails: theirs without
   it, and your team's with everything.
-<!-- /since -->
 - *Intune admins*: who can manage devices through Intune's own admin roles,
   which Admins and roles doesn't show, or through an Entra ID role that covers
   Intune: through which group, over which devices and people, and whether they
@@ -851,7 +837,6 @@ Each report is listed under its area in the report menu, in menu order.
   history*: policy additions, edits and removals between consecutive collections
   over the last 90 days, with before and after values. Same-day reversals stay
   separate.
-<!-- since 2.13.0 -->
 - *Conditional Access in practice*: what each policy did over the last 30 days,
   counted from the sign-in log (Entra ID P1), and what a report-only policy
   would do if it were switched on: who got in and wouldn't have, on which apps
@@ -866,7 +851,6 @@ Each report is listed under its area in the report menu, in menu order.
   headline figures and the report-only policies, without anyone's name. Where
   you show a client this report but not *MFA coverage*, it leaves out who has
   set up MFA.
-<!-- /since -->
 - *PIM role activations*: who activated an admin role through Privileged Identity
   Management, which role and when. Only successful, completed activations count.
 - *Trusted organisations and locations*: the cross-tenant access settings (what other organisations' people can do here, as guests and in Teams shared channels, and whether their MFA and devices are trusted), each organisation with settings of its own, and every named location with the Conditional Access policies that include or leave it out. Trusting every organisation's MFA and wide IP ranges marked trusted are flagged.
@@ -895,7 +879,6 @@ Each report is listed under its area in the report menu, in menu order.
   Both draw on other reports, and follow each person's access to them: what
   comes from a report you can't open is left out, and the page says so.
   Emailing one, or opening a copy that was emailed, needs access to all of them.
-<!-- since 2.13.0 -->
 - *New starters, fully set up*: everyone whose account was added in the last 90
   days, and what's still missing: a licence, a second factor, a manager or
   department, the teams and groups most of their department is in, a device, or
@@ -909,7 +892,6 @@ Each report is listed under its area in the report menu, in menu order.
   again is under *Leavers*. An outside account set up as a member is listed as
   from outside, with nothing to set up, unless it holds an admin role. Like *Leavers*, it leaves out what comes from a
   report you can't open.
-<!-- /since -->
 - *Sign-in activity*: the last 7 days of interactive sign-ins from the
   Entra ID sign-in log (Entra ID P1), summarised rather than stored: accounts
   with repeated failures (wrong passwords, lockouts), addresses failing
@@ -939,7 +921,6 @@ Each report is listed under its area in the report menu, in menu order.
 - *Guests and sharing*: invitation, consent and SharePoint sharing settings,
   and every guest with invitation state and last sign-in.
   Each guest's *From* names the organisation it comes from, to filter on.
-<!-- since 2.13.0 -->
 
   Somebody who signs in with another organisation's account can be set up here
   as a member instead of a guest. Companies with several tenants often do that
@@ -965,7 +946,6 @@ Each report is listed under its area in the report menu, in menu order.
   there are and how many hold an admin role. Partners with delegated admin access and other
   companies' apps aren't counted here. Like *Leavers*, it leaves out what comes
   from a report you can't open.
-<!-- /since -->
 - *Deleted users and groups*: the Entra ID recycle bin. Every deleted user
   (member or guest, the licences it held) and deleted team or Microsoft 365
   group, when it was deleted and the days left before Microsoft removes it
@@ -1283,12 +1263,10 @@ Each report is listed under its area in the report menu, in menu order.
 - *Azure on a page*, for clients with [Azure](docs/azure.md) switched on: each subscription and what's in it, what it has
   spent this month against its budget, Azure Advisor's ways to spend less, and the services Microsoft is retiring that
   something there still uses.
-<!-- since 2.13.0 -->
 - *Domain names*, once you turn on [domain lookups](docs/domain-names.md): when each of the client's domain names runs out,
   who it's registered with, its name servers and the day those changed, from the public registries. A name the registry
   extended by itself is flagged, because its new date doesn't show that anybody paid. Where a registry gives no date, the
   report says so and never works one out.
-<!-- /since -->
 - *Licences and subscriptions*: for renewals and fixing licence problems.
   Every product with licences purchased, in a grace period, suspended,
   assigned and available, and its monthly cost at your prices; every
@@ -1407,7 +1385,7 @@ Each report is listed under its area in the report menu, in menu order.
 
 ### Checks
 
-77 checks in 14 areas: Accounts, Admins, Apps, Devices, Email, Groups,
+78 checks in 14 areas: Accounts, Admins, Apps, Devices, Email, Groups,
 Guests, Hybrid identity, Identity, Licences, Sharing, Storage, Tenant
 settings and Threats. Each check has a title that states its goal ("No inactive
 accounts"), a summary of what was found ("4 accounts inactive for 90+ days"),
@@ -1592,10 +1570,10 @@ work without it.
 - [The audit log add-on](docs/audit-log-addon.md): an optional second app that keeps who deleted, downloaded or shared files and who opened someone else's mailbox, for the clients who approve it.
 - [The Defender app](docs/defender-app.md): a second app that reads the software on devices and its known weaknesses, for the clients that have Defender for Endpoint.
 - [Azure](docs/azure.md): three reports on a client's subscriptions, for the clients you switch it on for. New, and not yet tried on a real Azure.
-- [Domain names and renewals](docs/domain-names.md): when each client's domain names run out, from the public registries. Off until you turn it on. <!-- since 2.13.0 -->
+- [Domain names and renewals](docs/domain-names.md): when each client's domain names run out, from the public registries. Off until you turn it on.
 - [Autotask PSA](docs/autotask.md): a ticket in your Autotask, in the client's company, for the alerts you choose.
-- [ConnectWise PSA](docs/connectwise.md) and [HaloPSA](docs/halopsa.md): the same in those. <!-- since 2.13.0 -->
-- [Hudu and IT Glue](docs/hudu-and-it-glue.md): a record of each client's Microsoft 365 in your documentation tool. New, and not yet tried on a real account. <!-- since 2.13.0 -->
+- [ConnectWise PSA](docs/connectwise.md) and [HaloPSA](docs/halopsa.md): the same in those.
+- [Hudu and IT Glue](docs/hudu-and-it-glue.md): a record of each client's Microsoft 365 in your documentation tool. New, and not yet tried on a real account.
 - [Read-only API](docs/api.md): staff tokens that read collected reports, with the owner's current role and client grants.
 - [AI assistants](docs/mcp.md): connect Claude, Copilot or another assistant to the read-only MCP server.
 - [Client portal](docs/client-portal.md): which pages, reports and evidence schemes a client's people see, and how they reply to recommendations.
@@ -1777,7 +1755,7 @@ and follows it through consent, Global Reader and its first collection.
   (only you, every client, your whole team or this server), with a box to find one by what it does. The areas are
   *Clients* (Client settings, Onboarding, Client groups, Client portal, Auditor links, App connection, Audit log
   add-on), *Reports and email*
-  (Branding, Licence prices, Report defaults, Email delivery, Alerts, Autotask PSA), *Team* (Users, Roles, API, AI
+  (Branding, Licence prices, Report defaults, Email delivery, Alerts, Autotask PSA, ConnectWise PSA, HaloPSA), *Team* (Users, Roles, API, AI
   assistants, Microsoft sign-in, Activity log) and *System* (System status, Backups, Data retention, Something's
   wrong, Updates, Support) and *You* (My account, Appearance, Home page). Each page says the same above its form, and a long one counts what you've changed and
   offers *Save* and *Undo changes* until you do. These docs name the page, as in *Settings → Email delivery*.

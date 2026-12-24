@@ -32,7 +32,7 @@ From then on:
   packages on every release ([Updating](updating.md)).
 - **Give out the least access** ([below](#giving-out-the-least-access)), and remove accounts the day someone leaves.
   Disabling one ends their sessions at once.
-- **Take a leaver's address off the emails too.** Disabling an account doesn't. Its page says which contacts to remove. <!-- since 2.13.0 -->
+- **Take a leaver's address off the emails too.** Disabling an account doesn't. Its page says which contacts to remove.
 <!-- since 2.14.0 -->
 - **Look at who is left out of emails.** Each time a scheduled email or alert goes, Office Sentry leaves out an address whose
   account is disabled, deleted or can't open everything in it. *Email reports* and *Today* list them. *Keep sending* is for a
@@ -81,11 +81,9 @@ from the other reports. Administrator, Team leader and Account manager have it t
 Auditor don't, and neither does a role you made. *Settings → Data retention* sets how long totals per person are kept and
 whether phone numbers show in full; the activity log notes when either changes.
 
-<!-- since 2.13.0 -->
 **Keep what you charge to those who bill.** *Seats to bill* shows what each client agreed to pay for, so seeing it and
 changing it are two capabilities of their own. Administrator, Team leader and Account manager have both to start with. No
 client role can be given either ([Seats to bill](seats-to-bill.md)).
-<!-- /since -->
 
 ## Behind a reverse proxy
 

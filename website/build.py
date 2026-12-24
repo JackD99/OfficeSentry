@@ -458,112 +458,66 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
-        "version": "2.12.0",
-        "title": "Ready for 3.0, and quicker with many clients",  # the band's heading
+        "version": "2.13.0",
+        "title": "Who can get in, and what to bill",  # the band's heading
         # a sentence under it
-        "summary": "A release to depend on: figures that agree in more places, pages that open quicker, and an Update "
-        "button that can take you to 3.0. No new permissions, and nothing for your clients to approve.",
-        "chip": "Ready for 3.0, and quicker pages",  # a few words for the link at the top of the page
+        "summary": "Five new reports, a page that counts the seats you bill, and tickets and client records in more of "
+        "the tools you already use. No new permissions for your clients to approve.",
+        "chip": "Who can get in, and what to bill",  # a few words for the link at the top of the page
         "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
             {
-                "icon": "update",
-                "title": "Ready for the long-term version",
-                "text": "The Update button can install 3.0 when it's out, after showing what changes. Choose whether "
-                "to stay on the long-term version or follow every release.",
-                "href": "/docs/updating/",
-                "link": "Updating",
-            },
-            {
-                "icon": "table",
-                "title": "Quicker with many clients",
-                "text": "Today and Coming up open in under half a second with 100 clients, and the Dashboard no "
-                "longer keeps you waiting after an update.",
-                "href": "/docs/server-size/",
-                "link": "What size server?",
-            },
-            {
-                "icon": "history",
-                "title": "Earlier days stay as they were",
-                "text": "Renewing or withdrawing an accepted risk no longer changes the evidence, grades and findings "
-                "shown for the days before.",
-                "href": "/docs/client-grades/",
-                "link": "Client grades",
-            },
-            {
-                "icon": "review",
-                "title": "Figures that say when they're short",
-                "text": "When data was never collected for a client, the comparison across all clients says so beside "
-                "that client.",
-                "href": "/docs/checks/",
-                "link": "Check catalogue",
-            },
-            {
-                "icon": "device",
-                "title": "An API to build on",
-                "text": "Read long lists in full, get a clear error for a mistyped filter, and write code from a full "
-                "description of every answer.",
-                "href": "/docs/api/",
-                "link": "Read-only API",
-            },
-            {
-                "icon": "shield",
-                "title": "Clearer advice on software",
-                "text": "Software weaknesses says what to do in plain words, also for parts that come inside other "
-                "programs.",
-                "href": "/docs/defender-app/",
-                "link": "The Defender app",
-            },
-        ],
-        "also": [  # smaller changes, a few words each
-            "Windows Server 2025 told apart from Windows 11",
-            "email checks that follow Microsoft's presets",
-            "nothing turns unused only because a night was missed",
-        ],
-    },
-    {
-        "version": "2.11.0",
-        "title": "Reports on a client's Azure",
-        "summary": "Switch it on for the clients who have Azure. They give Office Sentry one read-only role there, "
-        "with nothing new to approve in Microsoft 365. It's new and hasn't been tried on a real Azure account yet, so "
-        "check the first reports against the client's Azure portal.",
-        "chip": "Reports on a client's Azure",
-        "items": [
-            {
-                "icon": "table",
-                "title": "Azure on a page",
-                "text": "Each subscription and what's in it, what's spent against its budget, where money could be "
-                "saved and which services Microsoft is retiring.",
-                "href": "/docs/azure/",
-                "link": "Azure",
-            },
-            {
-                "icon": "history",
-                "title": "Azure backup and updates",
-                "text": "Which servers have no backup, when each last backed up, whether an attacker could delete the "
-                "backups, and which updates are waiting.",
-                "href": "/docs/azure/",
-                "link": "Azure",
-            },
-            {
-                "icon": "shield",
-                "title": "Azure security and access",
-                "text": "What's open to the internet, and who can change things there, including guests, apps and "
-                "people who have left.",
-                "href": "/docs/azure/",
-                "link": "Azure",
+                "icon": "project",
+                "title": "Which companies can still get in",
+                "text": "Every outside organisation that can reach something at a client: guests, shared files, "
+                "teams, sites, mail and admin roles.",
+                "href": "/docs/checks/#detail-reports",
+                "link": "All the reports",
             },
             {
                 "icon": "sign-in",
-                "title": "Leavers and deadlines",
-                "text": "Leavers names the Azure roles a disabled account still has, and Microsoft deadlines counts "
-                "the Azure services being retired.",
-                "href": "/docs/checks/",
-                "link": "Check catalogue",
+                "title": "Routes to admin",
+                "text": "Who could give themselves admin rights, by which route, and how to close it. You hear "
+                "when a new one appears.",
+                "href": "/docs/checks/#detail-reports",
+                "link": "All the reports",
+            },
+            {
+                "icon": "shield",
+                "title": "What Conditional Access really does",
+                "text": "What each policy did over 30 days, and who a report-only policy would stop if you "
+                "switched it on.",
+                "href": "/docs/checks/#detail-reports",
+                "link": "All the reports",
+            },
+            {
+                "icon": "table",
+                "title": "Seats to bill",
+                "text": "Count the people and computers at each client beside the number you agreed, with "
+                "everyone named and the reason they count.",
+                "href": "/docs/seats-to-bill/",
+                "link": "Seats to bill",
+            },
+            {
+                "icon": "update",
+                "title": "Tickets and records where you work",
+                "text": "Alerts as tickets in ConnectWise PSA and HaloPSA, and a record of each client in Hudu or "
+                "IT Glue. New, and off until you connect them.",
+                "href": "/docs/connectwise/",
+                "link": "ConnectWise PSA",
+            },
+            {
+                "icon": "alert",
+                "title": "Domain names about to run out",
+                "text": "Hear before a client's email and website stop, and see which names only look renewed. "
+                "Off until you turn it on.",
+                "href": "/docs/domain-names/",
+                "link": "Domain names",
             },
         ],
-        "also": [
-            'no more false "Not syncing" findings after an update',
-            "the search box only offers reports you've switched on",
+        "also": [  # smaller changes, a few words each
+            "new starters, with what's still missing",
+            "find a licence by name",
+            "quicker pages after an update",
         ],
     },
 ]

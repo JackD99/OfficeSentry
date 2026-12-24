@@ -374,11 +374,9 @@ Every client is collected at 02:00 every night. To change that, set these in `.e
 | `OFFICESENTRY_MAX_AGE_HOURS` | `12` | A collection is skipped if it already ran this recently (say, by hand that evening). Before a scheduled email goes out, anything older than this is collected again first, so the report is fresh. |
 | `OFFICESENTRY_WORKER_CONCURRENCY` | `4` | How many clients are collected at once. Each client still runs one data source at a time. With many clients, raise it (8 suits about 200) so the night's collection finishes before morning. |
 
-<!-- since 2.13.0 -->
 **A documentation tool or PSA on your own network.** Office Sentry only calls services at public addresses. If yours has an
 internal one, name its host in `.env`, with a comma between two: `OFFICESENTRY_PRIVATE_SERVICES=hudu.yourmsp.local`. It still
 needs https with a certificate the worker trusts.
-<!-- /since -->
 
 Some cron examples: `0 2 * * 1-5` is weeknights only, and `30 1,13 * * *` is twice a day, at 01:30 and 13:30.
 
@@ -408,7 +406,7 @@ delete. The worker applies it once a day, and every change goes in the activity 
 | Activity history: directory audit events | **7 years** | 1 year or more, or forever |
 | Activity history: files and mailbox events (the audit log add-on) | **2 years** | 6 months to 7 years, or forever |
 | Phone call totals per person and per number, by month | **3 months**, counting this one | 2 to 13 months |
-| Names in the months recorded in Seats to bill | **25 months** | 2 months to 10 years, or forever | <!-- since 2.13.0 -->
+| Names in the months recorded in Seats to bill | **25 months** | 2 months to 10 years, or forever |
 | Resolved findings | forever | 30 days or more after they were resolved |
 | Run log info lines (warnings and errors always stay) | 90 days | 7 days or more, or forever |
 | Activity log | forever | 365 days or more |

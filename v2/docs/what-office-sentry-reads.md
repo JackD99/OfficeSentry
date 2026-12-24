@@ -208,15 +208,11 @@ From Office Sentry 2.10, `DeviceManagementManagedDevices.Read.All` also reads, f
 
 From Office Sentry 2.10, four permissions you've already approved read a little more. `RoleManagement.Read.Directory` also reads what each admin role asks for when someone activates it (approval, MFA, a reason, and for how long), for *Admins and roles*. `DeviceManagementServiceConfig.Read.All` also reads when Intune's Apple push certificate, app purchase tokens and enrolment tokens run out, and the Apple account each was made with, for *Coming up* and *Autopilot and enrolment*. **Never** the certificate or the token itself. `Directory.Read.All` also reads whether a dynamic group that takes its members from other groups has moved to Microsoft's replacement for that rule, and `Exchange.ManageAsApp` whether Exchange Web Services is still on and which apps may use it, both for *Microsoft deadlines*. No new permission.
 
-<!-- since 2.13.0 -->
 From Office Sentry 2.13, `AuditLog.Read.All` and `Policy.Read.All` together also read which Conditional Access policies applied to each sign-in and how each came out (met, asked for more, or stopped), including policies you're only trying out. It's kept with the sign-in, for as long as the sign-in is, and counted into *Conditional Access in practice*: what each policy did, and who it stopped or would stop. No new permission.
-<!-- /since -->
 
 From Office Sentry 2.10, *Software weaknesses* reads four lists from Microsoft Defender for Endpoint, if you have it: your devices (name, system, when each last reported and whether it's set up with Defender), the software on each one and when support for it ends, the known weaknesses in that software, and what Microsoft recommends. Defender for Endpoint has its own Microsoft service address and its own read-only permissions, and Office Sentry can only make "GET" (read) requests to it. Defender's lists also say where each program is installed, which can include a person's name; Office Sentry **doesn't keep** that, nor your devices' network addresses.
 
-<!-- since 2.13.0 -->
 From Office Sentry 2.13, two permissions you've already approved read a little more, for *Routes to admin*, the report on who could end up with admin rights. `Application.Read.All` also reads who owns each app that holds an admin role or could give someone one, and who owns the apps among those owners (their name and sign-in name). `PrivilegedEligibilitySchedule.Read.AzureADGroup` also keeps who can make themselves an owner of a group that holds an admin role, not only a member.
-<!-- /since -->
 
 A few things Office Sentry checks come from the **public internet**, not from
 your tenant: the SPF, DKIM, DMARC, MTA-STS and TLS-RPT records of your email
@@ -225,12 +221,10 @@ policy file, fetched over HTTPS from `https://mta-sts.<your domain>/.well-known/
 the same way other mail servers fetch it. Anyone on the internet can look
 these up; no permission is involved.
 
-<!-- since 2.13.0 -->
 If your MSP turns on *domain lookups*, Office Sentry also asks the registry of each of your domain names, over HTTPS, when the
 name runs out and who it's registered with. The registry sees the name, the address of your MSP's server and the time, never
 your organisation's name or anything from Microsoft 365. Office Sentry keeps the dates, the company the name is registered with
 and its name servers, and throws away any contact details in the answer. Your MSP can leave your names out.
-<!-- /since -->
 
 Adding a new permission later means a Global Administrator must approve again,
 so the list is kept stable, and new permissions arrive together in one release.
@@ -470,13 +464,11 @@ emailed reports leave out the tables about people. Phone numbers show only
 their country code and last three digits unless your MSP chooses to show them
 in full.
 
-<!-- since 2.13.0 -->
 If your MSP charges by the person or computer, it can count yours from the same
 data. The count reads nothing more from Microsoft. Months it has recorded keep
 the names of the people and computers counted for 25 months unless it chooses
 otherwise. To start with, only Administrators, Team leaders and Account managers
 see it.
-<!-- /since -->
 
 If your MSP turns on Office Sentry's read-only API, its staff can also read these
 reports from their own tools, each with a personal key that opens only what that

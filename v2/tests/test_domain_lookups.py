@@ -192,7 +192,7 @@ def test_bad_answers_only_say_it_couldnt_be_checked(db, alpha, reply, reason):
         assert len(rsps.calls) == 1  # nothing followed, nothing tried again
     row = rows["contoso.com"]
     assert (status, row["outcome"], row["reason"]) == ("succeeded", names.FAILED, reason)
-    assert "contoso.com" not in logged(db) and "rdap.verisign.com" in logged(db)
+    assert "contoso.com" not in logged(db) and "rdap.verisign.com: 1 name not answered" in logged(db)
 
 
 @responses.activate
@@ -318,7 +318,11 @@ def test_the_page_says_who_would_be_asked_before_anything_is(db, client, two_ten
     login(client, "boss")
     give(db, two_tenants[0], "contoso.co.uk", "contoso.ie")
     page = client.get(URL).text
-    assert "Domain lookups are off" in page and "rdap.nominet.uk" in page and "rdap.verisign.com" not in page
+    assert (
+        "Domain lookups are off" in page
+        and "<strong>rdap.nominet.uk</strong>" in page
+        and "rdap.verisign.com" not in page
+    )
     # Left out in the same step that switches it on, so it's never asked about.
     client.post(URL, data={"enabled": "on", "clients": [two_tenants[1]]})
     assert domain_lookups.enabled(db) and domain_lookups.left_out(db, two_tenants[0])

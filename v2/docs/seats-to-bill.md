@@ -1,4 +1,3 @@
-<!-- since 2.13.0 -->
 # Seats to bill
 
 If you charge by the person or the computer, **Seats to bill** in the menu says how many each client has this month, beside the number you agreed with them. It names everyone who counts and everyone who doesn't, with the reason, so you can check a number before you bill it and explain it afterwards.
@@ -81,4 +80,3 @@ The names in recorded months are kept for 25 months, then only the figures. Chan
 A client role can't be given either. A role you had changed before the update keeps what you chose, so add them under **Settings → Roles** if you want them.
 
 The activity log notes who changed an agreed number, a rule or an account, and who recorded a month. It says what was changed, not the number or the price. Deleting a client clears the names from its lines. API tokens, AI assistants and the support package never include agreed numbers or prices.
-<!-- /since -->

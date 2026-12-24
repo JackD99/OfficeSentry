@@ -1,4 +1,3 @@
-<!-- since 2.13.0 -->
 # Hudu and IT Glue
 
 Office Sentry can keep **one record per client in Hudu or IT Glue** that says how their Microsoft 365 is set up: tenant ID,
@@ -174,4 +173,3 @@ Nobody has run this against a real Hudu or IT Glue yet. These are the points the
 - **Both:** how they tidy the HTML of a table, how long a text box may be, and how many requests a minute they allow. Office
   Sentry keeps well under the figures that are quoted.
 - **Both:** the menu names above, which can differ between versions.
-<!-- /since -->
