@@ -347,17 +347,19 @@ class Autotask(Desk):
             "description": text,
             "status": int(s["autotask.status"]),
             "priority": int(s[f"autotask.priority_{priority_severity(message)}"]),
-            "externalID": f"officesentry-{secrets.token_hex(12)}",  # what ``find_ticket`` looks for
         }
         for key, field in (("queue", "queueID"), ("ticket_type", "ticketType"), ("source", "source")):
             if s.get(f"autotask.{key}"):
                 ticket[field] = int(s[f"autotask.{key}"])
         if s.get("autotask.due_hours"):
             ticket["dueDateTime"] = iso(now + timedelta(hours=int(s["autotask.due_hours"])))
-        return ticket
+        return self.with_reference(ticket)
 
     def in_company(self, ticket: dict, company: int) -> dict:
         return ticket | {"companyID": company}
+
+    def with_reference(self, ticket: dict) -> dict:
+        return ticket if ticket.get("externalID") else ticket | {"externalID": f"officesentry-{secrets.token_hex(12)}"}
 
     def company_now(self, client: Client, company: int) -> str | None:
         return client.company(company)
@@ -370,7 +372,7 @@ class Autotask(Desk):
             return ticket_id, None  # created all the same: the page links it by its ID
 
     def find_ticket(self, client: Client, ticket: dict) -> tuple[int, str | None] | None:
-        # One recorded before tickets had a reference is sent again, as it was then.
+        # One recorded before 2.13 has no reference until it's sent again (``with_reference``).
         return client.find_ticket(ticket["externalID"]) if ticket.get("externalID") else None
 
     def add_note(self, client: Client, s: dict, ticket_id: int, title: str, text: str) -> None:

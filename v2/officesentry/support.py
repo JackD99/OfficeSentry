@@ -187,7 +187,7 @@ COMPANY_NAMED: tuple[str, ...] = (
 def companies_named(detail: str) -> list[str]:
     """The companies in the detail of one of ``COMPANY_NAMED``."""
     detail = re.sub(r"^(?:none to |none, was |record \S+ in )", "", detail)
-    return re.findall(r"(.+?) \(#\d+\)(?: to |, was |: |$)", detail)
+    return re.findall(r"(.+?) \(#\d+\)(?: to |, was |: |$)", detail, re.DOTALL)
 
 
 def _past_names(conn) -> dict[str, str]:
