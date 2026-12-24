@@ -78,7 +78,7 @@
   </table>
   </div>
 </div>
-<p class="footnote">From what Office Sentry keeps for each client: {% if m.key == 'open_severe' %}its findings as they stood at each month's end, leaving out accepted risks{% else %}the figure from its last collection each month{% endif %}. A client has slipped when its latest value is worse than its first here.{% if grid.months|length > 3 %} On a phone the last three months show; the downloads have all {{ grid.months|length }}.{% endif %}</p>
+<p class="footnote">From what Office Sentry keeps for each client: {% if m.key == 'open_severe' %}its findings as they stood at each month's end, leaving out accepted risks{% else %}the figure from its last collection each month{% endif %}. A client has slipped when its latest value is worse than its first here.{% if grid.months|length > 3 %} On a phone the last three months show; the downloads have all {{ grid.months|length }}.{% endif %}{% if grid.caveat %} {{ grid.caveat }}{% endif %}</p>
 {% endif %}
 {% endblock %}
 {% block scripts %}

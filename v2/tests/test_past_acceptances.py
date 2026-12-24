@@ -1,0 +1,195 @@
+"""Risks accepted in the past (migration 0079): renewing or withdrawing one doesn't change what an earlier day showed."""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from officesentry import db as db_module
+from officesentry import findings, grades, lifecycle, retention, store
+from officesentry.db import connect, migrate
+from officesentry.reports import monthly_review, our_work, over_time, schemes, timeline
+from tests.conftest import login, make_user
+from tests.seed import seed_tenant
+
+ISO = "%Y-%m-%dT%H:%M:%SZ"
+NOW = datetime.now(UTC).replace(microsecond=0)
+
+
+def iso(days_ago: int) -> str:
+    return (NOW - timedelta(days=days_ago)).strftime(ISO)
+
+
+@pytest.fixture
+def alpha(db, two_tenants) -> int:
+    """A client first collected 200 days ago, with everything found then."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    db.execute("UPDATE runs SET started_at = ?, finished_at = ?, created_at = ?", (iso(200),) * 3)
+    db.execute("UPDATE findings SET first_seen = ?", (iso(200),))
+    db.execute("UPDATE settings SET value = ? WHERE key = 'acceptances_since'", (iso(300),))
+    return alpha
+
+
+def severe(db, tid) -> list[int]:
+    return [
+        r[0]
+        for r in db.execute(
+            "SELECT id FROM findings WHERE tenant_id = ? AND severity IN ('critical', 'high') ORDER BY id", (tid,)
+        )
+    ]
+
+
+def accept(db, ids, days_ago: int, until: str | None = None) -> None:
+    for i in ids:
+        findings.accept(db, i, "sam", "Agreed with the client", until)
+        db.execute("UPDATE findings SET accepted_at = ? WHERE id = ?", (iso(days_ago), i))
+
+
+def withdraw(db, i) -> None:
+    findings.unaccept(db, i)
+
+
+def renew(db, i) -> None:
+    findings.accept(db, i, "jo", "Still agreed", None)
+
+
+@pytest.mark.parametrize("end", [withdraw, renew])
+def test_an_earlier_day_keeps_the_risks_accepted_then(db, alpha, end):
+    tenant = store.get_tenant(db, alpha)
+    ids = severe(db, alpha)
+    accept(db, ids, 100)
+    day = NOW - timedelta(days=40)
+
+    def then() -> dict:
+        today = grades.assess(db, tenant, NOW)
+        months = [m.letter for m in grades.history(db, alpha, today, NOW)[:-1]]
+        grid = over_time.build(db, [tenant], over_time.MEASURES[over_time.OPEN_SEVERE], NOW)
+        measure = next(
+            m for m in timeline.build(db, tenant, months=12, now=NOW).measures if m.key == timeline.OPEN_SEVERE
+        )
+        results = schemes.context(db, tenant, day, as_of=day).results
+        rows = [monthly_review.rollup_row(db, tenant)]
+        return {
+            "checks": {k: r.status for k, r in results.items()},
+            "grades": months,
+            "over_time": grid.rows[0].values[:-1],
+            "timeline": measure.values[:-1],
+            "spark": monthly_review.dashboard_trends(db, rows, NOW)["severe_trend"].values[:-1],
+        }
+
+    before = then()
+    assert "accepted" in before["checks"].values() and 0 in before["over_time"]
+    for i in ids:
+        end(db, i)
+    assert then() == before
+    # Today isn't the day before: a withdrawn risk is a gap again.
+    assert ("accepted" in {r.status for r in schemes.context(db, tenant).results.values()}) == (end is renew)
+
+
+def test_a_risk_past_its_review_date_wasnt_accepted_until_it_was_renewed(db, alpha):
+    first, *_ = severe(db, alpha)
+    accept(db, [first], 100, until=iso(60))
+    renew(db, first)
+    spans = findings.acceptances(db, [alpha])[first]
+    assert [findings.accepted_at(spans, iso(d)) for d in (110, 100, 80, 60, 30)] == [False, True, True, False, False]
+    assert findings.accepted_at(spans, (NOW + timedelta(hours=1)).strftime(ISO))
+
+
+def test_the_timeline_and_our_work_keep_them(db, alpha):
+    first, second, *_ = severe(db, alpha)
+    accept(db, [first, second], 100)
+    renew(db, first)
+    withdraw(db, second)
+    tenant = store.get_tenant(db, alpha)
+    lines = [e for m in timeline.build(db, tenant, months=12).months for e in m.entries if e.kind == "accepted"]
+    assert len(lines) == 3 and sum("withdrawn" in e.detail for e in lines) == 1
+    assert sum("by jo" in e.detail and "Still agreed" in e.detail for e in lines) == 1
+    # The renewed one counts in both quarters; the withdrawn one was no decision to live with it.
+    then = NOW - timedelta(days=99)
+    work = our_work.build(db, [tenant], then)
+    assert sum(m.accepted for m in work.months) == work.accepted == 1
+    assert our_work.build(db, [tenant], NOW + timedelta(hours=1)).accepted == 1
+
+
+def test_they_go_with_the_finding_and_the_client(db, alpha):
+    first, second, *_ = severe(db, alpha)
+    accept(db, [first, second], 150)
+    withdraw(db, first)
+    withdraw(db, second)
+    db.execute("UPDATE findings SET first_seen = ?, resolved_at = ? WHERE id = ?", (iso(199), iso(120), second))
+    assert retention.prune_findings(db, 90) == 1
+    assert [r[0] for r in db.execute("SELECT finding_id FROM finding_acceptances")] == [first]
+    lifecycle.delete_tenant(db, store.get_tenant(db, alpha), "admin")
+    assert db.execute("SELECT COUNT(*) FROM finding_acceptances").fetchone()[0] == 0
+
+
+def test_the_upgrade_reads_them_from_the_activity_log(cfg, monkeypatch):
+    every = db_module.migration_files()
+    monkeypatch.setattr(db_module, "migration_files", lambda: [m for m in every if m[0] < 79])
+    conn = connect(cfg.db_path)
+    migrate(conn)
+    for n in (1, 2):
+        conn.execute(
+            "INSERT INTO tenants (id, name, tenant_ref, created_at) VALUES (?, ?, ?, 'x')", (n, f"T{n}", f"t{n}")
+        )
+
+    def finding(i, tenant, subject, accepted=None):
+        conn.execute(
+            "INSERT INTO findings (id, tenant_id, rule_key, object_id, severity, subject, detail, first_seen, last_seen,"
+            " accepted_at) VALUES (?, ?, 'admin_mfa', ?, 'high', ?, 'd', 'x', 'x', ?)",
+            (i, tenant, f"o{i}", subject, accepted),
+        )
+
+    finding(1, 1, "ann", "2026-05-01T00:00:00Z")  # accepted, withdrawn, accepted, renewed
+    finding(2, 2, "ann")  # another client's person of the same name
+    finding(3, 1, "printer")  # two items by one name: nobody can say which it was
+    finding(4, 1, "printer")
+    log = [
+        (1, "finding_accepted", "ann", "01"),
+        (1, "finding_unaccepted", "ann", "02"),
+        (2, "finding_accepted", "ann", "02"),
+        (1, "finding_accepted", "ann", "03"),
+        (1, "finding_accepted", "ann", "05"),
+        (2, "finding_unaccepted", "ann", "06"),
+        (1, "finding_accepted", "printer", "03"),
+        (1, "finding_unaccepted", "printer", "04"),
+        (1, "finding_accepted", "gone", "03"),
+        (1, "finding_unaccepted", "gone", "04"),
+    ]
+    for tenant, action, subject, month in log:
+        conn.execute(
+            "INSERT INTO audit_log (ts, username, action, tenant_id, detail) VALUES (?, 'sam', ?, ?, ?)",
+            (f"2026-{month}-01T00:00:00Z", action, tenant, f"admin_mfa:{subject}"),
+        )
+    monkeypatch.setattr(db_module, "migration_files", lambda: every)
+    migrate(conn)
+    rows = conn.execute(
+        "SELECT finding_id, tenant_id, substr(accepted_at, 6, 2), substr(ended_at, 6, 2), renewed, accepted_by"
+        " FROM finding_acceptances ORDER BY finding_id, accepted_at"
+    ).fetchall()
+    assert [tuple(r) for r in rows] == [
+        (1, 1, "01", "02", 0, "sam"),
+        (1, 1, "03", "05", 1, "sam"),
+        (2, 2, "02", "06", 0, "sam"),
+    ]
+    assert findings.may_miss(conn, "2026-06-01T00:00:00Z") and not findings.may_miss(conn, "9999-01-01T00:00:00Z")
+    conn.close()
+
+
+def test_pages_that_look_further_back_than_the_upgrade_say_so(client, db, alpha):
+    make_user(db, "boss", role="admin")
+    login(client, "boss")
+    pages = (
+        f"/tenants/{alpha}/evidence/cyber-essentials?since=3m",
+        f"/tenants/{alpha}/evidence/cyber-essentials.txt?since=3m",
+        f"/tenants/{alpha}/grade",
+        "/across/over-time?measure=open_severe",
+    )
+    said = "only a risk&#39;s latest acceptance"
+    for url in pages:
+        r = client.get(url)
+        assert r.status_code == 200, url
+        assert said not in r.text.replace("'", "&#39;"), url
+    db.execute("UPDATE settings SET value = ? WHERE key = 'acceptances_since'", (iso(0),))
+    for url in pages:
+        assert said in client.get(url).text.replace("'", "&#39;"), url

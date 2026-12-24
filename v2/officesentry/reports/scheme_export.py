@@ -137,6 +137,8 @@ def _lines(r: SchemeResult, brand_name: str) -> list[tuple[str, str]]:
                 out.append(
                     ("bullet", f"{ch.control.ref} {ch.control.title}".strip() + f": {ch.before} then, {ch.after} now.")
                 )
+        if r.since.caveat:
+            out.append(("muted", r.since.caveat))
     if r.to_fix:
         out.append(("h1", r.scheme.fix_heading))
         for c in r.to_fix:

@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 
-from ..findings import IS_FIXED, OPEN_FROM
+from ..findings import IS_FIXED, OPEN_FROM, acceptances, may_miss
 from .month_changes import FIGURE_REPORTS, FINDINGS
 from .tables import Table
 from .timeline import ISO, OPEN_SEVERE, SEVERE, _add_months, _iso
@@ -126,6 +126,7 @@ class Grid:
     now: datetime
     slipped: list[Row] = field(default_factory=list)
     improved: list[Row] = field(default_factory=list)
+    caveat: str = ""  # accepted risks that may be missing from the earlier months
 
     @property
     def counted(self) -> list[Row]:
@@ -220,9 +221,10 @@ def _open_severe(conn, ids: list[int], ends: list[str]) -> dict[int, list]:
             ids,
         ).fetchall()
     )
+    accepted = acceptances(conn, ids)
     rows: dict[int, list] = {i: [] for i in ids}
     for r in conn.execute(
-        f"SELECT tenant_id, {OPEN_FROM}, resolved_at, accepted_at, accepted_until FROM findings"
+        f"SELECT id, tenant_id, {OPEN_FROM}, resolved_at FROM findings"
         f" WHERE tenant_id IN ({marks}) AND severity IN ({','.join('?' * len(SEVERE))}) AND {IS_FIXED}",
         (*ids, *SEVERE),
     ):
@@ -237,11 +239,7 @@ def _open_severe(conn, ids: list[int], ends: list[str]) -> dict[int, list]:
                 for r in rows[tid]
                 if r["first_seen"] < end
                 and (not r["resolved_at"] or r["resolved_at"] >= end)
-                and not (
-                    r["accepted_at"]
-                    and r["accepted_at"] < end
-                    and (not r["accepted_until"] or r["accepted_until"] >= end)
-                )
+                and not any(at < end and (not until or until >= end) for at, until in accepted.get(r["id"], ()))
             )
     return found
 
@@ -263,6 +261,9 @@ def build(conn, tenants: list, measure: Measure, now: datetime | None = None) ->
     # Months before any of these clients has a value aren't shown (a new install has a month or two), but the
     # last MIN_MONTHS always are.
     start = min((i for v in values.values() for i, x in enumerate(v) if x is not None), default=len(months))
+    caveat = ""
+    if measure.key == OPEN_SEVERE and start < len(months):
+        caveat = may_miss(conn, _ends(months, now)[start])
     start = min(start, len(months) - MIN_MONTHS)
     months = months[start:]
     values = {tid: v[start:] for tid, v in values.items()}
@@ -272,7 +273,7 @@ def build(conn, tenants: list, measure: Measure, now: datetime | None = None) ->
         if not row.known:
             row.note = "Nothing collected for this yet"
         rows.append(row)
-    grid = Grid(measure, months, rows, now)
+    grid = Grid(measure, months, rows, now, caveat=caveat)
     grid.slipped = [r for r in rows if measure.worse(r.change)]
     grid.improved = [r for r in rows if measure.better_by(r.change)]
 

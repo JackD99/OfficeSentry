@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 
 from ..checks import RULES, SEVERITY_RANK
-from ..findings import IS_FIXED
+from ..findings import IS_FIXED, past_acceptances
 from .month_changes import FIGURE_REPORTS
 from .tables import Table
 from .timeline import ISO, SEVERE, _add_months
@@ -247,11 +247,18 @@ def build(
                 p.fixed += 1
                 p.severe += severe
                 p.clients.add(r["tenant_id"])
-        for r in conn.execute(
-            f"SELECT tenant_id, accepted_at FROM findings WHERE tenant_id IN ({marks})"
-            " AND accepted_at >= ? AND accepted_at < ?",
-            (*ids, lo, hi),
-        ):
+        # Each risk once, the last time it was accepted in the quarter: also when it has been renewed since, but not
+        # when it was withdrawn.
+        now_accepted = conn.execute(
+            f"SELECT id AS finding_id, tenant_id, accepted_at FROM findings WHERE tenant_id IN ({marks})"
+            " AND accepted_at IS NOT NULL",
+            ids,
+        ).fetchall()
+        renewed = [a for a in past_acceptances(conn, ids) if a["renewed"]]
+        accepted = sorted(
+            (a for a in now_accepted + renewed if lo <= a["accepted_at"] < hi), key=lambda a: a["accepted_at"]
+        )
+        for r in {a["finding_id"]: a for a in accepted}.values():
             by_id[r["tenant_id"]].accepted += 1
             m = by_month.get(r["accepted_at"][:7])
             if m:

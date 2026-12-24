@@ -37,7 +37,7 @@ from datetime import UTC, date, datetime, timedelta
 from statistics import median
 
 from .checks import RULES, SEVERITY_RANK, RuleResult
-from .findings import IS_FIXED, OPEN_FROM, finding_key, lifecycle_map, standing
+from .findings import IS_FIXED, OPEN_FROM, acceptances, accepted_at, finding_key, lifecycle_map, standing
 from .reports.precomputed import Rows, stored_rows
 from .snapshot import TenantSnapshot
 from .text import plural
@@ -478,7 +478,7 @@ def _month_starts(now: datetime, count: int) -> list[date]:
     return out[::-1]
 
 
-def _month_end(month: date) -> str:
+def month_end(month: date) -> str:
     """The last instant of the month, as stored timestamps compare."""
     nxt = date(month.year + (month.month == 12), 1 if month.month == 12 else month.month + 1, 1)
     return (datetime(nxt.year, nxt.month, 1, tzinfo=UTC) - timedelta(seconds=1)).strftime(ISO)
@@ -501,31 +501,31 @@ def history(conn, tenant_id: int, graded: Grade, now: datetime | None = None, mo
         return out
     since = datetime(starts[0].year, starts[0].month, 1, tzinfo=UTC).strftime(ISO)
     rows = conn.execute(
-        f"SELECT rule_key, severity, {OPEN_FROM}, resolved_at, accepted_at, accepted_until FROM findings"
+        f"SELECT id, rule_key, severity, {OPEN_FROM}, resolved_at FROM findings"
         f" WHERE tenant_id = ? AND (resolved_at IS NULL OR resolved_at >= ?) AND {IS_FIXED}",
         (tenant_id, since),
     ).fetchall()
+    accepted = acceptances(conn, [tenant_id])
     found = [
         (
             PART_OF[r["rule_key"]],
             r["severity"],
             r["first_seen"],
             r["resolved_at"],
-            r["accepted_at"],
-            r["accepted_until"],
+            accepted.get(r["id"], ()),
         )
         for r in rows
         if r["rule_key"] in PART_OF and r["severity"] in SEVERITY_GRADE and PART_OF[r["rule_key"]] in keys
     ]
     for i, month in enumerate(starts[:-1]):
-        at = _month_end(month)
+        at = month_end(month)
         if at < first:
             continue
         worst: dict[str, str] = {}
-        for part, severity, seen, resolved, accepted_at, accepted_until in found:
+        for part, severity, seen, resolved, spans in found:
             if seen > at or (resolved and resolved <= at):
                 continue
-            if accepted_at and accepted_at <= at and (accepted_until is None or accepted_until > at):
+            if accepted_at(spans, at):
                 continue
             if part not in worst or SEVERITY_RANK[severity] < SEVERITY_RANK[worst[part]]:
                 worst[part] = severity
