@@ -214,6 +214,11 @@ SECTIONS = [
                 blurb="A ticket in your Autotask, in the client's company, for the alerts you choose.",
             ),
             Doc(
+                "v2/docs/hudu-and-it-glue.md",
+                "hudu-and-it-glue",
+                blurb="Keep a record of each client's Microsoft 365 up to date in your documentation tool.",
+            ),
+            Doc(
                 "v2/docs/auditor-links.md",
                 "auditor-links",
                 blurb="Give an auditor or insurer one client's evidence pack, without an account.",
