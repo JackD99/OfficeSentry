@@ -201,10 +201,11 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                         type_,
                     ],
                     flag,
+                    (f"{r.get('principalId')}|{r.get('roleName')}|{uid}|{r.get('assignment')}", r.get("principalId")),
                 )
             )
-    for _, row, flag in sorted(rows, key=lambda r: r[0]):
-        scoped_admins.add(row, flag)
+    for _, row, flag, (key, person) in sorted(rows, key=lambda r: r[0]):
+        scoped_admins.add(row, flag, key=key, person=person)
 
     members = Section(
         MEMBERS,

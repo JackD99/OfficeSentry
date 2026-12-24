@@ -562,6 +562,13 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     column hidden, keeps the description instead, and an emailed copy names nobody. A view filtered on *Who* or *Since* can be saved but not
     emailed. Clients see the description.
 <!-- /since -->
+<!-- since 2.16.0 -->
+  - The identity and access reports open the same way: who signed in from a country that's new for them, which admins
+    have no MFA, a Conditional Access policy that's still off, what a leaver still has. A report with nothing worth
+    saying keeps its description.
+  - When a sentence uses something from another report, such as who is a Global Administrator, only someone who can open
+    that report for the client sees it.
+<!-- /since -->
 - **Trimming a report**: the eye beside a value in a table's *Filter* leaves its
   rows out (`x=`), *Rows* keeps the first 10, 25, 50 or 100 in the table's order
   (`top=`), and *Columns → Leave this table out* drops a table (`omit=`; the last

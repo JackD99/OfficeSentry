@@ -123,9 +123,10 @@ def intune_admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
             "Unknown" if registered is None else registered,
             "; ".join(check) or "Nothing",
         ]
-        ranked.append((({"high": 0, "low": 1}.get(flag, 2), label.lower(), role), row, flag))
-    for _, row, flag in sorted(ranked, key=lambda r: r[0]):
-        table.add(row, flag)
+        ids = f"{m['id']}|{source}|{role}|{through}", m["id"]
+        ranked.append((({"high": 0, "low": 1}.get(flag, 2), label.lower(), role), row, flag, ids))
+    for _, row, flag, (key, person) in sorted(ranked, key=lambda r: r[0]):
+        table.add(row, flag, key=key, person=person)
 
     used = Section(
         ROLES,
