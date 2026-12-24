@@ -461,6 +461,7 @@ def add_client(db, connection_id: int, client: Client) -> int:
     tid = store.create_tenant(db, client.name, f"{client.tenant}.onmicrosoft.com", connection_id)
     joined = iso(client.since + 1)
     db.execute("UPDATE tenants SET created_at = ?, consented_at = ? WHERE id = ?", (joined, joined, tid))
+    dd.had_reports(db, tid)
     activity(db, tid, client)
     collected = ages(client)
     people = {k: p.name for k, p in client.roles.items()}

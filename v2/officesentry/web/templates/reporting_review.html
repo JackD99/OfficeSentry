@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, csrf, page_link with context %}
 {% from "_scope.html" import seen_by %}
+{% from "_first_report.html" import first_plan as plan_form, unnamed_note with context %}
 {% from "_progress.html" import progress_script with context %}
 {% set TONES = {'critical': 'bad', 'high': 'warn', 'medium': 'info', 'ok': 'ok'} %}
 {% from "_review.html" import review_steps, going_list, STATE_PILLS with context %}
@@ -83,6 +84,14 @@
 
 <div class="grid-main review-grid">
 <div>
+  {% if plan and editable and not named and not blocked %}{{ unnamed_note(tenant) }}{% endif %}
+  {% if first and editable %}
+  <section class="card" id="first-report">
+    <h2>This is {{ tenant.name|possessive }} first report</h2>
+    <p>It's set out as a starting point: where things stand today, and what to do first. Every finding and figure is still in it. Look at the client's copy on this page before you approve it.</p>
+    {{ plan_form(first_plan, tenant, months, ('period', period)) }}
+  </section>
+  {% endif %}
   <section class="card" id="commentary">
     <div class="card-head"><h2>Verdict and commentary</h2><span class="pill {{ TONES.get(verdict.tone, '') }}">{{ verdict.label }}</span></div>
     <p class="small">{{ verdict.headline }}</p>
@@ -97,7 +106,8 @@
 
   <section class="card flush" id="actions">
     <div class="card-head toolbar"><h2>What we recommend next</h2><span class="meta">{{ seen_by('client') }} · kept from month to month</span></div>
-    <p class="intro">{% if not actions %}None yet, so the review opens with the most serious findings, worded for the client. Add your own to replace them.
+    <p class="intro">{% if first %}The first report opens with the most serious findings, and shows what's planned for each. Anything else here comes after them.
+      {%- elif not actions %}None yet, so the review opens with the most serious findings, worded for the client. Add your own to replace them.
       {%- else %}The review, its PDF and email, and the client's home page open with the ones set to “{{ statuses.waiting }}”, under “What needs a decision”.{% endif %}</p>
     {% for a in actions %}
     {% set item = 'action:' ~ a.id %}

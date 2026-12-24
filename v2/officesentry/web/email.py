@@ -14,6 +14,7 @@ from .. import (
     client_portal,
     clouds,
     delivery,
+    first_reports,
     issued,
     left_out,
     mail_access,
@@ -192,6 +193,9 @@ def _decorate(s) -> dict:
         group = tenant_groups.get(g.db, s["group_id"])
         what = " + ".join(d["titles"]) if d["views"] or d["ledger"] else "Client digest"
         d["titles"] = [f"{what} · {group['name']}" if group else f"{what} · every client"]
+    d["held"] = None  # why the client's first report can't go yet
+    if s["kind"] == "report" and not s["only_new"] and not d["client_off"]:
+        d["held"] = first_reports.held(g.db, store.get_tenant(g.db, s["tenant_id"]))
     d["due_now"] = d["next"] is not None and d["next"] <= datetime.now(UTC)
     return d
 
@@ -241,7 +245,7 @@ def tenant_emails(tenant_id: int):
         deliveries = [c for c in (_client_copy(d, contacts) for d in deliveries) if c]
     alert = _decorate_alert(g.db.execute("SELECT * FROM email_alerts WHERE tenant_id = ?", (t["id"],)).fetchone())
     upcoming = sorted((s for s in schedules if s["next"] and s["recipients"]), key=lambda s: s["next"])
-    failing = [s for s in schedules if s["last_status"] == "failed"]
+    failing = [s for s in schedules if s["last_status"] == "failed" and not s["held"]]
     settings = _settings()
     return render_template(
         "schedules.html",
@@ -256,6 +260,7 @@ def tenant_emails(tenant_id: int):
         adds_contacts=staff and not _plan_sends_more(t["id"]),
         team=delivery.team_contacts(g.db),
         upcoming=upcoming[0] if upcoming else None,
+        first=_first_report(t) if staff else None,
         failing=failing,
         mail_ready=mailer.is_configured(settings),
         sent_30=g.db.execute(
@@ -263,6 +268,52 @@ def tenant_emails(tenant_id: int):
             (t["id"], _days_ago(30)),
         ).fetchone()[0],
     )
+
+
+MARKED = (first_reports.HAND, first_reports.SAID)  # by somebody here, so it can be undone
+
+
+def _first_report(tenant) -> dict | None:
+    """The Emails page's card about a client's first report: it hasn't had one, or somebody marked that it has. None
+    once Office Sentry has sent one, or for a client from before."""
+    row = g.db.execute("SELECT * FROM first_reports WHERE tenant_id = ?", (tenant["id"],)).fetchone()
+    if row is None:
+        return {"held": first_reports.held(g.db, tenant), "marked": None}
+    return {"held": None, "marked": row["source"], "at": row["first_at"]} if row["source"] in MARKED else None
+
+
+@bp.post("/tenants/<int:tenant_id>/first-report")
+@needs("emails.manage", "reports.security", kind="staff")
+def mark_first_report(tenant_id: int):
+    """What Office Sentry can't know about a client's first report: somebody sent it themselves (``sent``), or the
+    client had reports before Office Sentry (``before``). ``undo`` takes either back."""
+    t = tenant_or_404(tenant_id)
+    what = request.form.get("what", "")
+    if what not in ("sent", "before", "undo"):
+        abort(400)
+    now = datetime.now(UTC)
+    if what == "sent" and (waits := first_reports.held(g.db, t)):
+        flash(waits.text, "error")
+        return _back(t["id"])
+    period = month_end.current_period(app_config().timezone, now)
+    facts = month_end.first_facts(g.db, t, period, now) if what == "sent" else {}
+    with transaction(g.db, immediate=True):
+        if what == "undo":
+            done = first_reports.undo(g.db, t["id"])
+        elif done := first_reports.is_first(g.db, t["id"]):
+            if what == "sent":
+                first_reports.given(g.db, t["id"], period, facts, now, first_reports.HAND)
+            else:
+                first_reports.had_before(g.db, t["id"])
+        if done:
+            audit(g.db, g.user["username"], "first_report_marked", t["id"], what)
+    said = {
+        "sent": "Marked as sent. The next report shows what has improved since.",
+        "before": f"{t['name']} won't get a starting point.",
+        "undo": f"{t['name']}'s next report is its first again.",
+    }
+    flash(said[what] if done else "Its first report has already gone.", "success" if done else "error")
+    return _back(t["id"])
 
 
 def _superseded(deliveries) -> set[int]:
@@ -863,6 +914,12 @@ def send_now(schedule_id: int):
         flash(delivery.BEING_SENT, "error")
         return _back(s["tenant_id"])
     from_preview = request.form.get("from") == "preview"
+    if s["tenant_id"] and not from_preview:  # a client's email is looked at first, and sent from there
+        return redirect(url_for("email.preview_schedule", schedule_id=s["id"]))
+    if s["kind"] == "report" and not s["only_new"]:
+        if waits := first_reports.held(g.db, store.get_tenant(g.db, s["tenant_id"])):
+            flash(waits.text, "error")
+            return _back(s["tenant_id"])
     error = delivery.send_schedule(current_app, g.db, app_vault(), s, trigger="manual", user=g.user["username"])
     if isinstance(error, new_lists.NothingSent):
         audit(g.db, g.user["username"], "email_nothing_new", s["tenant_id"], s["kind"])
@@ -922,7 +979,42 @@ def preview_schedule(schedule_id: int):
         attachments=built.attachment_names,
         sender=mailer.sender_label(_settings()),
         body_url=url_for("email.preview_schedule_body", schedule_id=s["id"]),
+        **_before_sending(s, tenant),
     )
+
+
+def _before_sending(s, tenant) -> dict:
+    """What the preview says before a client's report goes: whether it has the MSP's name on it, that it's their first,
+    with what's planned, and whether this person can open its files."""
+    named = first_reports.named(g.db)
+    if s["kind"] != "report" or s["only_new"]:
+        return {"named": named}
+    first = first_reports.is_first(g.db, tenant["id"])
+    period = month_end.current_period(app_config().timezone)
+    return {
+        "named": named,
+        "first": first,
+        "first_plan": month_end.first_plan(g.db, tenant, period) if first else [],
+        "months": [month_end.shift_period(period, i) for i in range(7)],
+        "opens_files": can("export", tenant["id"]) and _sends_only_what_they_open(s),
+    }
+
+
+@bp.get("/schedules/<int:schedule_id>/preview/files/<int:n>")
+@needs("emails.view", "reports.security", "export", kind="staff")
+def preview_file(schedule_id: int, n: int):
+    """One of the files a client's report email attaches, made as it would go now."""
+    s = _schedule_or_404(schedule_id)
+    if s["kind"] != "report" or s["only_new"]:
+        abort(404)
+    if not _sends_only_what_they_open(s):
+        abort(403)
+    made = delivery.client_file(current_app, g.db, s, tenant_or_404(s["tenant_id"]), n)
+    if made is None:
+        abort(404)
+    name, kind, data = made
+    shown = "inline" if kind == "application/pdf" else "attachment"
+    return Response(data, mimetype=kind, headers={"Content-Disposition": f'{shown}; filename="{name}"'})
 
 
 def _email_body(html: str):
@@ -1158,6 +1250,8 @@ def retry(delivery_id: int):
     if d["tenant_id"] is not None and (refused := delivery.not_sending_to(store.get_tenant(g.db, d["tenant_id"]))):
         flash(refused, "error")
         return _back(d["tenant_id"]) if request.form.get("from") != "overview" else _back(None)
+    if d["schedule_id"] and d["kind"] == "report" and first_reports.is_first(g.db, d["tenant_id"]):
+        return redirect(url_for("email.preview_schedule", schedule_id=d["schedule_id"]))  # seen before it goes
     error = delivery.retry_delivery(current_app, g.db, app_vault(), d, g.user["username"])
     audit(g.db, g.user["username"], "email_retried", d["tenant_id"], d["subject"])
     if isinstance(error, new_lists.NothingSent):
@@ -1198,12 +1292,14 @@ def overview():
     deliveries = g.db.execute(f"SELECT * FROM email_deliveries WHERE {scope} ORDER BY id DESC LIMIT 30", ids).fetchall()
     since = _days_ago(30)
     stats = g.db.execute(
-        f"SELECT SUM(status = 'sent') AS sent, SUM(status = 'failed') AS failed"
+        f"SELECT SUM(status = 'sent') AS sent, "
+        f" SUM(status = 'failed' AND IFNULL(error, '') NOT LIKE '{first_reports.HELD}%') AS failed"
         f" FROM email_deliveries WHERE ({scope}) AND created_at >= ?",
         (*ids, since),
     ).fetchone()
     every = schedules + digests
-    failing = [s for s in every if s["last_status"] == "failed"]
+    failing = [s for s in every if s["last_status"] == "failed" and not s["held"]]
+    waiting = [s for s in schedules if s["held"] and s["enabled"] and s["due_now"]]
     upcoming = sorted((s for s in every if s["next"] and s["recipients"]), key=lambda s: s["next"])
     global_alert = (
         _decorate_alert(g.db.execute("SELECT * FROM email_alerts WHERE tenant_id IS NULL").fetchone())
@@ -1224,6 +1320,7 @@ def overview():
         stale=_superseded(deliveries),
         tenants=tenants,
         failing=failing,
+        waiting=waiting,
         last=_last_errors([s["id"] for s in failing]),
         upcoming=upcoming[0] if upcoming else None,
         sent=stats["sent"] or 0,
@@ -1519,7 +1616,8 @@ def settings():
 def _last_emails() -> dict:
     """The last email that went out, and the last that failed since, for the settings page."""
     newest = (
-        "SELECT id, kind, created_at, error FROM email_deliveries WHERE status = ? AND id > ? ORDER BY id DESC LIMIT 1"
+        "SELECT id, kind, created_at, error FROM email_deliveries WHERE status = ? AND id > ?"
+        f" AND IFNULL(error, '') NOT LIKE '{first_reports.HELD}%' ORDER BY id DESC LIMIT 1"
     )
     sent = g.db.execute(newest, ("sent", 0)).fetchone()
     failed = g.db.execute(newest, ("failed", sent["id"] if sent else 0)).fetchone()

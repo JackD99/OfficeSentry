@@ -465,7 +465,7 @@ def test_weekly_email_to_the_team(client, db, tenant, app, cfg, vault):
     assert client.get(f"/schedules/{s['id']}/preview").status_code == 200
     assert "Copilot trial ends" in client.get(f"/schedules/{s['id']}/preview/body").get_data(as_text=True)
 
-    client.post(f"/schedules/{s['id']}/send")
+    client.post(f"/schedules/{s['id']}/send", data={"from": "preview"})
     ((_, _, msg, to_addrs),) = sends()
     assert to_addrs == ["me@msp.com"]
     assert msg["Subject"].startswith("Coming up: ") and "need attention now" in msg["Subject"]

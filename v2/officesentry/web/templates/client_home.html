@@ -2,7 +2,7 @@
 {% from "_macros.html" import icon, ts, csrf with context %}
 {% from "_peers.html" import peers_table %}
 {% block title %}Your reports · Office Sentry{% endblock %}
-{% set VERDICT_TONE = {'ok': 'ok', 'medium': 'warn', 'high': 'bad', 'critical': 'bad'} %}
+{% set VERDICT_TONE = {'info': 'info', 'ok': 'ok', 'medium': 'warn', 'high': 'bad', 'critical': 'bad'} %}
 {% block content %}
 <div class="page-head"><div><h1>{{ row.tenant.name }}</h1>
   <div class="sub">Read-only reports on your Microsoft 365 security and licences{% if brand.name %} from {{ brand.name }}{% endif %}, updated every night.</div></div></div>
@@ -19,6 +19,7 @@
   {#- An admin can take a report area away from someone on a client: then its parts stay off this page. -#}
   {% set security = can('reports.security', t.id) %}
 
+  {% if row.collecting %}<div class="callout warn" role="status">{{ icon('clock') }}<div>We're still reading your Microsoft 365 for the first time, so what's here isn't the full picture yet.</div></div>{% endif %}
   {#- Where they stand, first: the verdict from the client's copy of this month's review, their MSP's note
       once the month is approved, and the review itself. -#}
   {% if security and row.review %}{% set v = row.verdict %}

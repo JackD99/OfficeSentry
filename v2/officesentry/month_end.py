@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
-from . import client_portal, delivery, first_read, issued, mail_access, mailer, projects, store, tasks
+from . import client_portal, delivery, first_read, first_reports, issued, mail_access, mailer, projects, store, tasks
 from .checks import RULES
 from .db import audit, transaction, utcnow
 from .findings import IS_NEWS
@@ -490,7 +490,7 @@ def facts_of(report) -> ReviewFacts:
     """The queue's facts from a monthly review already built (the review screen)."""
     finished = [f.finished_at for f in report.freshness if f.finished_at]
     return ReviewFacts(
-        summary.monthly(report).verdict,
+        summary.monthly(report, framed=False).verdict,
         min(finished) if finished else None,
         sum(1 for r in report.unavailable if r.summary.startswith("This check couldn't run")),
         # A source that has never come in (Exchange refusing the app, a permission never approved) has no age
@@ -1004,7 +1004,7 @@ def render_files(
     if reason := nothing_to_send(conn, tenant, plan):
         raise ApprovalError(reason)
     keys = json.loads(plan["reports"] or "[]")
-    report = monthly_review.build(conn, tenant, now)
+    report = monthly_review.build(conn, tenant, now, period=period)
     return delivery._attachments(
         app,
         conn,
@@ -1025,6 +1025,8 @@ def nothing_to_send(conn, tenant, plan) -> str | None:
             f"Nothing has been collected for {tenant['name']} yet, so there's no report to send."
             " Check its connection under Settings."
         )
+    if waits := first_reports.held(conn, tenant):
+        return waits.text
     if not delivery.attachment_plan(tenant, json.loads(plan["reports"] or "[]"), bool(plan["include_xlsx"]), conn):
         if delivery.report_titles(plan["reports"], conn):
             return f"The plan “{plan['name']}” only sends PDFs, and this server can't make them. Add a spreadsheet."
@@ -1181,7 +1183,10 @@ def deliver(
         else:
             delivery.report_ready(app, conn, vault, tenant, period, _titles(rows), once_key=once_key)
         return error
+    # What the report says, for the next one to compare with. Only a client's first needs it.
+    facts = first_facts(conn, tenant, period, now) if first_reports.is_first(conn, tenant["id"]) else {}
     with store.atomic(conn):
+        first_reports.given(conn, tenant["id"], period, facts, now)
         if schedule is not None:
             # Published only: the period is done, so an automatic schedule doesn't send it again.
             conn.execute(
@@ -1192,6 +1197,27 @@ def deliver(
         sent(conn)
     delivery.report_ready(app, conn, vault, tenant, period, _titles(rows), emailed=False, once_key=once_key)
     return None
+
+
+def first_facts(conn, tenant, period: str, now: datetime) -> dict:
+    """What the client's copy of the month's review says, as ``first_reports`` keeps it."""
+    me = report_context(conn, tenant["id"], period, staff=False)["month_end"]
+    report = monthly_review.leave_out(monthly_review.build(conn, tenant, now, period=period), me["hidden"])
+    asked = summary.Decisions("") if "part:next" in me["hidden"] else summary.decisions(report, me["actions"])
+    return first_reports.facts(report, asked)
+
+
+def first_plan(conn, tenant, period: str, now: datetime | None = None) -> list[dict]:
+    """What the client's first report says to do first: each step's title and check, and what's planned for it."""
+    known = {f"action:{a['id']}": a for a in actions(conn, tenant["id"])}
+    out = []
+    for s in first_facts(conn, tenant, period, now or datetime.now(UTC))["steps"]:
+        planned = ""
+        if a := known.get(s["item"]):
+            target = f", {issued.period_label(a['target_month'])}" if a["target_month"] else ""
+            planned = ACTION_STATUSES[a["status"]] + target
+        out.append({"title": s["title"], "check": s["check"], "planned": planned})
+    return out
 
 
 def arrived(conn, tenant, period: str, user: str) -> bool:

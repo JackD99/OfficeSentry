@@ -91,7 +91,7 @@ def test_set_up_from_email_reports_and_sent_to_the_team(client, db, two_tenants)
     assert client.get(f"/schedules/{s['id']}/preview").status_code == 200
     assert "Alpha Ltd" in client.get(f"/schedules/{s['id']}/preview/body").get_data(as_text=True)
 
-    client.post(f"/schedules/{s['id']}/send")
+    client.post(f"/schedules/{s['id']}/send", data={"from": "preview"})
     ((_, _, msg, to_addrs),) = sends()
     assert to_addrs == ["me@msp.com"]
     assert msg["Subject"].startswith("Today's ledger · ") and msg["Subject"].endswith(": 2 things need attention")

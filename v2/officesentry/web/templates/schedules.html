@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, csrf, tenant_header with context %}
 {% from "_email.html" import people, not_to, schedule_item, deliveries_table, contact_checks, next_tile with context %}
+{% from "_first_report.html" import held_note with context %}
 {% block title %}Emails · {{ tenant.name }}{% endblock %}
 {% block content %}
 {{ tenant_header(tenant, 'schedules') }}
@@ -29,6 +30,8 @@
 {% endfor %}
 {% endif %}
 
+{% if first and first.held %}{{ held_note(first.held, tenant, "The first report can't go out yet.") }}{% endif %}
+
 <div class="{{ 'grid-main' if staff }}">
 <div>
   <section class="card flush">
@@ -48,6 +51,21 @@
     <div class="empty compact"><p>No reports are emailed to your team yet.</p></div>
     {% endif %}
   </section>
+
+  {% if first and can_open('email.mark_first_report', tenant_id=tenant.id) %}
+  <section class="card" id="first-report">
+    <h2>First report</h2>
+    {% if first.marked %}
+    <p>{% if first.marked == 'hand' %}Marked as sent by hand on {{ first.at|day }}. The next report shows what has improved since.{% else %}Marked as having had reports before, so there's no starting point.{% endif %}</p>
+    <form method="post" action="{{ url_for('email.mark_first_report', tenant_id=tenant.id) }}">{{ csrf() }}<button class="sm" name="what" value="undo">Undo</button></form>
+    {% else %}
+    <p>{{ tenant.name }} hasn't had a report from here yet. The first one is set out as a starting point, and the next shows what has improved since. If it didn't go through Office Sentry, say so:</p>
+    <form method="post" action="{{ url_for('email.mark_first_report', tenant_id=tenant.id) }}" class="row-actions">{{ csrf() }}
+      {% if not first.held %}<button class="sm" name="what" value="sent">I sent the first one myself</button>{% endif %}
+      <button class="sm" name="what" value="before">They already get reports</button></form>
+    {% endif %}
+  </section>
+  {% endif %}
 
   <section class="card flush" id="history">
     <div class="card-head toolbar"><h2>Delivery history</h2>

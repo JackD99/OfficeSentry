@@ -19,6 +19,7 @@
 {%- set compact_cover = not with_appendix -%}
 {#- What the month opens with, the same in the PDF, the email and the client's home page. -#}
 {%- set asked = summary.decisions(report, tl_actions, anchors=with_appendix, waiting=(me.waiting|default(false)) if me else false) -%}
+{%- set improved = first_reports.progress(report, tl_actions) -%}
 {%- set planned = asked.lead + asked.rest if asked.from_msp else [] -%}
 {%- set done_actions = tl_actions|selectattr('status', 'equalto', 'done')|list -%}
 {%- set urgent = report.failing|selectattr('severity', 'in', ['critical', 'high'])|list -%}
@@ -31,9 +32,10 @@
 {%- set did_on = 'part:did' not in off -%}
 {%- set asked_on = 'part:next' not in off and (asked.lead or asked.intro) -%}
 {#- What the lower-risk checks are called, once something else has had the first word. -#}
-{%- set also = 'Also worth fixing' if urgent or (asked_on and asked.heading == summary.ATTENTION) else 'What needs attention' -%}
+{%- set also = 'Also worth fixing' if urgent or (asked_on and asked.heading in (summary.ATTENTION, summary.FIRST_STEPS)) else 'What needs attention' -%}
 {#- With nothing waiting on the client, the MSP's next steps are what the review opens with; the rest of them are
     in the appendix. With something waiting, the others come under "This month". -#}
+{%- set starting = asked.heading == summary.FIRST_STEPS -%}
 {%- set next_on = asked_on and asked.rest and asked.heading == summary.ASKED -%}
 {%- set all_on = asked_on and planned|length > 3 and with_appendix -%}
 {%- set chart_on = 'part:month_chart' not in off and report.months_chart -%}
@@ -43,7 +45,7 @@
 {%- set fold = not pdf and not print_view -%}
 {%- macro back_to(key) -%}
 {%- set n = asked.keys.get('check-' ~ key) if asked_on and fold else none -%}
-{%- if n %}<p class="back-ref"><a href="#decision-{{ n }}">Back to {{ 'the decision' if asked.heading == summary.ASKED else ('the summary' if asked.heading == summary.ATTENTION else 'the recommendation') }}</a></p>{% endif %}
+{%- if n %}<p class="back-ref"><a href="#decision-{{ n }}">Back to {{ 'the decision' if asked.heading == summary.ASKED else ('the summary' if asked.heading in (summary.ATTENTION, summary.FIRST_STEPS) else 'the recommendation') }}</a></p>{% endif %}
 {%- endmacro -%}
 {%- macro tl_notes(key) -%}
 {%- set ns = me.notes.get(key, []) if me else [] -%}
@@ -95,6 +97,7 @@
   {% if with_appendix %}
   <li class="toc-group">Summary</li>
   {% if asked_on %}<li><a href="#decide">{{ asked.heading }}</a></li>{% endif %}
+  {% if improved and did_on %}<li><a href="#since">Since your starting point</a></li>{% endif %}
   {% if glance %}<li><a href="#summary">At a glance</a></li>{% endif %}
   {% if this_month %}<li><a href="#month">{{ 'This month, and what we recommend next' if next_on else 'This month' }}</a></li>{% endif %}
   <li class="toc-group">Appendix: the detail</li>
@@ -110,6 +113,9 @@
 {% endblock %}
 
 {% block body %}
+{% if waits is defined and waits and (staff or waits.why == 'collecting') %}
+<div class="callout warn staff-note">{% if staff %}{{ waits.text }} {{ waits.so_far }} It can't be sent or downloaded until then.{% else %}We're still reading your Microsoft 365 for the first time, so this isn't the full picture yet.{% endif %}</div>
+{% endif %}
 {% set out = off|reject('in', me.held_back)|list if me and me.staff else [] %}
 {% if out %}
 <div class="callout warn staff-note">{{ out|length|plural('thing') }} {{ 'is' if out|length == 1 else 'are' }} left out of {{ report.tenant.name }}'s copy this month, so this page doesn't show {{ 'it' if out|length == 1 else 'them' }} either.
@@ -127,12 +133,32 @@
   <h2>{{ asked.heading }}</h2>
   {% if asked.intro %}<p class="section-intro">{{ asked.intro }}</p>{% endif %}
   {% if asked.lead %}{{ ui.decisions(asked.lead) }}{% endif %}
-  {% if asked.rest and not next_on and with_appendix %}<p class="muted small">{{ asked.rest|length|plural('more recommendation') }}{% if all_on %} in <a href="#all-recommendations">the appendix</a>{% endif %}.</p>{% endif %}
+  {% if starting and asked.rest %}<h3 class="sub-head">{{ summary.PLANNED }}</h3>
+  {{ ui.decisions(asked.rest, lead=false) }}{% endif %}
+  {% if asked.rest and not next_on and not starting and with_appendix %}<p class="muted small">{{ asked.rest|length|plural('more recommendation') }}{% if all_on %} in <a href="#all-recommendations">the appendix</a>{% endif %}.</p>{% endif %}
 </section>
 {% endif %}
 {#- The cover lists these with page numbers in a PDF; on the page they're links to go straight to a part. -#}
 {% if with_appendix and not pdf and not print_view %}
 <nav class="on-page" aria-label="In this review"><span class="who">In this review</span><ol>{{ self.contents() }}</ol></nav>
+{% endif %}
+{% if improved and did_on %}
+<section id="since" class="exec">
+  <h2>Since your starting point</h2>
+  <p class="section-intro">Compared with your first report, on {{ improved.since|day }}.</p>
+  <p><strong>{{ improved.headline }}</strong></p>
+  {% if improved.lines %}<ul>{% for line in improved.lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+  {% if improved.steps %}
+  <h3 class="sub-head">What we said to do first</h3>
+  <ul class="did">{% for s in improved.steps %}<li><span class="chg chg-{{ 'resolved' if s.tone == 'ok' else 'changed' }}">{{ s.state }}</span> <strong>{{ s.title }}</strong></li>{% endfor %}</ul>
+  {% endif %}
+  {% if improved.figures %}
+  <div class="table-wrap"><table class="licences since">
+    <thead><tr><th>Figure</th><th>Then</th><th>Now</th></tr></thead>
+    <tbody>{% for k in improved.figures %}<tr><td>{{ k.label }}</td>{% for v in (k.previous, k.value) %}<td>{{ money(v) if k.unit == 'currency' else '%g'|format(v) ~ k.unit }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+</section>
 {% endif %}
 {% if glance %}
 <section id="summary" class="exec">

@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 
 from flask import g, render_template
 
-from .. import client_portal, grades, issued
+from .. import client_portal, first_reports, grades, issued
 from ..reports import benchmark, branding, summary
 from ..reports.monthly_review import build, leave_out
 from ..severity import PROBLEMS
@@ -183,6 +183,9 @@ def row(tenant) -> dict:
         "partly": len(report.unavailable) > report.ran,  # and most couldn't be
         "checked": report.ran,  # 0: nothing could be checked, so the tiles say so instead of "0, none critical"
         "resolved": len(report.resolved),
+        "collecting": report.stage is not None
+        and report.stage.at is None
+        and first_reports.collecting(g.db, tid) is not None,
         "stale_data": any(f.stale for f in report.freshness),
         "data_as_of": max(collected) if collected else None,
         "lead": lead if security else [],

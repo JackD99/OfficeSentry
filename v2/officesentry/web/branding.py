@@ -21,7 +21,7 @@ from flask import Blueprint, Response, current_app, flash, g, redirect, render_t
 from markupsafe import escape
 from werkzeug.local import LocalProxy
 
-from .. import client_settings, formatting, numerals
+from .. import client_settings, first_reports, formatting, numerals
 from ..db import audit, connect, transaction
 from ..mailer import valid_email
 from ..reports import branding, charts, summary
@@ -79,7 +79,11 @@ def page_title(title: str) -> str:
 @bp.record_once
 def _globals(state):
     state.app.jinja_env.globals.update(
-        summary=summary, stacked_bar=charts.stacked_bar, meter=charts.meter, sparkline=charts.sparkline
+        summary=summary,
+        first_reports=first_reports,
+        stacked_bar=charts.stacked_bar,
+        meter=charts.meter,
+        sparkline=charts.sparkline,
     )
     state.app.jinja_env.filters["page_title"] = page_title
 

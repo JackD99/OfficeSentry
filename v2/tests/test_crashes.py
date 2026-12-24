@@ -33,7 +33,7 @@ from officesentry.config import load_config
 from officesentry.crypto import Vault
 from officesentry.db import connect, migrate
 from tests import crashing
-from tests.conftest import login, make_user
+from tests.conftest import had_reports, login, make_user
 from tests.seed import seed_tenant
 from tests.test_check_updates import _before_the_upgrade
 from tests.test_email import (  # noqa: F401 (autouse fixture)
@@ -68,6 +68,7 @@ def install(tmp_path_factory):
     alpha = store.create_tenant(db, "Alpha Ltd", "alpha.onmicrosoft.com", connection)
     db.execute("UPDATE tenants SET consented_at = ?", (LONG_AGO,))
     settings = {
+        "brand_name": "Harbour IT",  # a client's first report waits for it
         "smtp_host": "smtp.example.com",
         "smtp_from": "reports@msp.example",
         "smtp_security": "none",
@@ -194,6 +195,8 @@ def test_a_worker_killed_after_the_alert_email_went_says_it_isnt_confirmed(crash
     ],
 )
 def test_a_report_email_never_goes_twice(crash, kill, went):
+    with closing(connect(crash.cfg.db_path)) as db:
+        had_reports(db)  # a first one waits for the collection, so it would go a round later
     crash(kill, rounds=3)
     assert crash.mail(REPORT) == went and crash.mail(TEAM) == 1
     status, error, to = crash.rows("SELECT status, error, recipients FROM email_deliveries WHERE kind = 'report'")[-1]
@@ -236,6 +239,8 @@ def test_an_approved_month_never_goes_twice(crash, kill, went, posts):
     state, error = crash.rows("SELECT state, error FROM report_reviews")[0]
     assert state == ("sent" if posts else "approved") and mailer.not_confirmed(error) is not bool(posts)
     assert crash.rows("SELECT COUNT(DISTINCT version) FROM issued_reports") == [(1,)]
+    [(source, facts)] = crash.rows("SELECT source, facts FROM first_reports")  # it was the client's first
+    assert source == "sent" and json.loads(facts)["failing"]
     crash.nothing_left()
 
 
@@ -478,10 +483,10 @@ def test_a_portal_that_stops_while_sending_doesnt_send_it_from_the_timer(
     _collected(db, alpha)
     sid = _schedule(db, alpha, [delivery.add_contact(db, alpha, "", "a@x.com")], hour=0)
     with pytest.raises(Killed):
-        client.post(f"/schedules/{sid}/send")
+        client.post(f"/schedules/{sid}/send", data={"from": "preview"})
     dies_sending.undo()
     assert len(sends()) == 1
-    page = client.post(f"/schedules/{sid}/send", follow_redirects=True).get_data(as_text=True)
+    page = client.post(f"/schedules/{sid}/send", data={"from": "preview"}, follow_redirects=True).get_data(as_text=True)
     assert "being sent right now" in page and len(sends()) == 1  # for all it knows, someone else is at it
 
     db.execute("UPDATE once SET at = ?", (LONG_AGO,))

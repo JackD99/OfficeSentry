@@ -147,10 +147,10 @@ def test_preview_shows_what_would_go_and_changes_nothing(app, vault, boss, db, a
 def test_send_now_says_there_is_nothing_new(boss, db, alpha):
     sid = email_of(db, alpha)
     night(db, alpha, 0, [guest(1)])
-    boss.post(f"/schedules/{sid}/send")
+    boss.post(f"/schedules/{sid}/send", data={"from": "preview"})
     assert len(sends()) == 1
     night(db, alpha, 1, [guest(1)])
-    page = _html(boss.post(f"/schedules/{sid}/send", follow_redirects=True))
+    page = _html(boss.post(f"/schedules/{sid}/send", data={"from": "preview"}, follow_redirects=True))
     assert "nothing new since the last check" in page and len(sends()) == 1
     assert db.execute("SELECT action FROM audit_log ORDER BY id DESC").fetchone()[0] == "email_nothing_new"
     assert "Checked " in page and "nothing new" in page
