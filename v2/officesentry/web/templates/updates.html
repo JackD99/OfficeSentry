@@ -121,7 +121,7 @@
 </section>
 {% endif %}
 {% if plan.held %}<p class="footnote"><a href="{{ plan.held.url }}">{{ plan.held.version }}</a> isn't offered: it came out before {{ version }}, so it may not have all of its fixes. The next release after it will.</p>{% endif %}
-{% if plan.left_out %}<p class="footnote">Also out: <a href="{{ plan.left_out.url }}">{{ plan.left_out.version }}</a>. It isn't offered because you follow the long-term version.</p>{% endif %}
+{% if plan.left_out %}<p class="footnote">Also out: <a href="{{ plan.left_out.url }}">{{ plan.left_out.version }}</a>. It isn't offered because you follow the long-term version{% if long_term.on_it %}, which still gets fixes and security updates{% endif %}. To move to it, choose <a href="#follow">Every release</a>.</p>{% endif %}
 </div>
 
 <div class="stack">

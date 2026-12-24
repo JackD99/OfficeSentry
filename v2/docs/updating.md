@@ -91,7 +91,8 @@ can replace a version the button pinned (`<version>@sha256:...`) with a plain on
 - **Every release.** The page offers 3.1 and later too, as they come out. Once you've installed one there's no going back to
   3.0, except by [rolling back](#rolling-back-an-update) to the data from before.
 
-Either way nothing installs by itself, and a release you aren't being offered is still named on the page.
+Either way nothing installs by itself, and security fixes reach you. A later version you aren't being offered is still named
+on the page, with how to switch to it.
 
 ### Moving to 3.0
 

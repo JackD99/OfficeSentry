@@ -324,13 +324,14 @@ merging Dependabot's newer base image or dependency, and run it again.
 ### Fixes to the long-term version
 
 3.0 is kept going with fixes while `main` moves on to 3.1 and later. The first release of a long-term version, 3.0.0,
-comes from `main` like any other. Its fixes come from `main` too until 3.1 work has started there, and from then on from
-a branch called `maintenance-3.0`. The updater, the release workflow and the image clean-up all read which versions are
-long-term from `LONG_TERM` in `v2/officesentry/release_lines.py`.
+comes from `main` like any other. Its fixes come from a branch called `maintenance-3.0`. The updater, the release
+workflow and the image clean-up all read which versions are long-term from `LONG_TERM` in
+`v2/officesentry/release_lines.py`.
 
-**Setting the branch up, once.** Servers refuse a release from a maintenance branch that isn't protected.
+**Setting the branch up, on the day 3.0.0 comes out.** Don't leave it until the first fix: until the branch and its rule
+exist, anyone who can push here could make the branch first. Servers refuse a release from one that isn't protected.
 
-1. On GitHub, make the branch `maintenance-3.0` from the tag `v3.0.0` (or from the last 3.0 release).
+1. On GitHub, make the branch `maintenance-3.0` from the tag `v3.0.0`. Do the next steps straight away.
 2. **Settings** → **Rules** → **Rulesets** → **New ruleset** → **New branch ruleset**. Name it and set **Enforcement
    status** to **Active**.
 3. Under **Target branches**, include by pattern: `maintenance-*`.

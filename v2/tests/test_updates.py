@@ -666,7 +666,8 @@ def test_choosing_what_to_follow(admin, cfg, db, long_term_build, docker):
     updater_says(cfg.data_dir)
     page_ = admin.get("/admin/updates").get_data(as_text=True)
     assert "You're up to date" in page_ and "Stay on 3.0." in page_ and 'value="long_term" checked' in page_
-    assert "3.2.0</a>. It isn't offered because you follow the long-term version" in page_
+    assert "3.2.0</a>. It isn't offered because you follow the long-term version, which still gets fixes" in page_
+    assert 'To move to it, choose <a href="#follow">Every release</a>' in page_ and 'id="follow"' in page_
     assert "3.2.0 is available" not in page_  # the menu's foot
     admin.post("/admin/updates/start", data={"version": "3.2.0", "read": "1"})
     assert updates.read_request(cfg.data_dir) is None
@@ -679,6 +680,16 @@ def test_choosing_what_to_follow(admin, cfg, db, long_term_build, docker):
     assert admin.post("/admin/updates/follow", data={"follow": "nightly"}).status_code == 400
     rows = db.execute("SELECT detail FROM audit_log WHERE action = 'update_follow_changed' ORDER BY id").fetchall()
     assert [r[0] for r in rows] == ["every release", "the long-term version"]
+
+
+def test_the_long_term_version_still_gets_its_fixes(admin, cfg, db, long_term_build, docker):
+    fix = gh("3.0.3", "### Security\n\n- A hole closed.", **on(8))
+    known(db, fix, *[gh(version, **on(day)) for version, day in reversed(MORE)])
+    updater_says(cfg.data_dir)
+    page_ = admin.get("/admin/updates").get_data(as_text=True)
+    assert 'value="long_term" checked' in page_ and "Update to 3.0.3" in page_ and "A hole closed." in page_
+    assert "3.0.3 is available" in admin.get("/admin/backups").get_data(as_text=True)  # the menu's foot
+    assert "Also out:" in page_ and "3.2.0</a>" in page_
 
 
 def test_a_later_version_that_came_out_before_isnt_offered(admin, cfg, db, long_term_build, docker):
