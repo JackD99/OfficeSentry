@@ -124,7 +124,7 @@
 {% set TAB_OF = {
   'data': 'reports', 'evidence': 'reports', 'review': 'reports', 'history': 'reports', 'designs': 'reports',
   'schedules': 'emails', 'projects': 'findings', 'grade': 'overview', 'collection': 'settings', 'manage': 'settings',
-  'client_sign_in': 'settings', 'audit_addon': 'settings', 'defender_app': 'settings', 'azure': 'settings', 'client_portal': 'settings', 'overrides': 'settings', 'client_home': 'overview',
+  'client_sign_in': 'settings', 'audit_addon': 'settings', 'defender_app': 'settings', 'azure': 'settings', 'documentation': 'settings', 'client_portal': 'settings', 'overrides': 'settings', 'client_home': 'overview',
   'activity': 'changes', 'timeline': 'changes', 'mailboxes': 'users', 'group_pages': 'users', 'site_pages': 'users',
 } %}
 
@@ -225,6 +225,8 @@
   {% if defender_app_on() and can('clients.manage', tid) %}{% set _ = pages.append(('defender_app', 'Defender for Endpoint', url_for('defender_app.client', tenant_id=tenant.id), defender_app_state(tenant.id))) %}{% endif %}
   {#- Azure's page too, once it's been switched on; until then it's only a link. -#}
   {% if can('clients.manage', tid) %}{% set azure = azure_state(tenant.id) %}{% set azure_page = ('azure', 'Azure', url_for('azure.client', tenant_id=tenant.id)) %}{% set _ = pages.append(azure_page if tenant.archived_at or azure.key == 'off' else azure_page + (azure,)) %}{% endif %}
+  {#- Its record in Hudu or IT Glue, once one is connected. -#}
+  {% if can('settings.manage', tid) %}{% set doc = documentation_state(tenant.id) %}{% if doc %}{% set _ = pages.append(('documentation', 'Documentation', url_for('documentation.client', tenant_id=tenant.id), doc)) %}{% endif %}{% endif %}
 {% endif %}
 {% if not staff %}{% set opened = [] %}{% for page in pages if can_open(page[2]) %}{% set _ = opened.append(page) %}{% endfor %}{% set pages = opened %}{% endif %}
 {% if pages|length < 2 %}{% set pages = [] %}{% endif %}

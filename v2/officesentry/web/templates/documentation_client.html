@@ -1,0 +1,110 @@
+{#- One client's record in Hudu or IT Glue (web/documentation.client): how it stands, what it says, and the switch. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, ts, tenant_header with context %}
+{% from "_scope.html" import scope with context %}
+{% block title %}Documentation · {{ tenant.name }}{% endblock %}
+{% block content %}
+{% set label = tool.label if tool else 'Hudu or IT Glue' %}
+{% set on = row and row.on_at %}
+{{ tenant_header(tenant, 'documentation', title=label) }}
+{{ scope(tenant.name ~ ' only.', 'Switching it on or off changes nothing for your other clients.') }}
+
+{% if on %}
+<div class="tiles">
+  <div class="tile"><div class="label">Record</div>
+    <div class="value small-value"><span class="pill {{ state.tone }}">{{ state.label }}</span></div>
+    <div class="foot">{% if writing %}Being looked at now.{% elif row.record_url %}<a href="{{ row.record_url }}" target="_blank" rel="noopener noreferrer">Open it in {{ label }}{{ icon('external', 'out') }}</a>{% elif row.sent_at %}Made in {{ label }}.{% else %}Not made yet.{% endif %}</div></div>
+  <div class="tile"><div class="label">{{ tool.company|capitalize if tool else 'Company' }}</div>
+    <div class="value small-value">{{ row.company_name }}</div>
+    <div class="foot">#{{ row.company_id }}</div></div>
+  <div class="tile"><div class="label">Last written</div>
+    <div class="value small-value">{% if row.sent_at %}{{ ts(row.sent_at) }}{% else %}Not yet{% endif %}</div>
+    <div class="foot">Written when something changes, and once a week.</div></div>
+</div>
+{% endif %}
+{% if row and row.problem and not on and not row.stopped %}
+<div class="callout warn" role="status">{{ icon('alert') }}<div><strong>Look at this match before you switch it on.</strong> {{ row.problem }}</div></div>
+{% elif row and row.problem %}
+<div class="callout {{ 'bad' if row.stopped else 'warn' }}" role="status">{{ icon('alert') }}<div><strong>{{ 'Office Sentry has stopped updating this record.' if row.stopped else 'The last try failed.' }}</strong> {{ row.problem }}{% if row.retry_at and not row.stopped %} Trying again by itself.{% endif %}</div></div>
+{% endif %}
+{% if choices %}
+<section class="card" id="decide">
+  <h2>What should happen to it?</h2>
+  <p>Nothing is written until you choose. {% if 'replace' in choices %}Replacing it writes over what it says now{% if tool.key == 'itglue' %}, and empties any field that isn't Office Sentry's{% endif %}.{% endif %}{% if 'new' in choices %} With a new record, the old one is left to you as it is{% if row.stopped == 'moved' %}: it still holds {{ tenant.name }}'s details, so look at where it is now{% endif %}.{% endif %}</p>
+  <form method="post" action="{{ url_for('documentation.decide', tenant_id=tenant.id) }}">{{ csrf() }}
+    <div class="form-actions">
+      {% if 'replace' in choices %}<button name="do" value="replace">Replace it with Office Sentry's copy</button>{% endif %}
+      {% if 'new' in choices %}<button name="do" value="new">Make a new one</button>{% endif %}
+      {% if 'again' in choices %}<button name="do" value="again">I've put it right: look again</button>{% endif %}
+    </div></form>
+</section>
+{% endif %}
+{% if row and row.name_now and row.name_now != row.company_name %}
+<section class="card" id="renamed">
+  <h2>Is it still the right {{ tool.company }}?</h2>
+  <p>{{ row.company_name }} (#{{ row.company_id }}) is called <strong>{{ row.name_now }}</strong> in {{ label }} now. Nothing is written there until you say it's still {{ tenant.name }}.</p>
+  <form method="post" action="{{ url_for('documentation.same_company', tenant_id=tenant.id) }}">{{ csrf() }}<input type="hidden" name="name" value="{{ row.name_now }}">
+    <div class="form-actions"><button class="primary">Yes, it's the same {{ tool.company }}</button> <a class="btn" href="{{ url_for('documentation.settings', _anchor='clients') }}">Match it to another</a></div></form>
+</section>
+{% endif %}
+{% if left %}<div class="callout {{ 'bad' if left.problem else 'warn' }}" role="status">{{ icon('alert') }}<div><strong>{% if left.what == 'empty' %}Its old record in {{ left.company_name }} {{ 'may still hold' if left.problem else 'still holds' }} this client's details.{% else %}Its record in {{ left.company_name }} is waiting to be marked as no longer updated.{% endif %}</strong> {{ left.problem or 'That happens in the next few minutes.' }} {% if on %}A new one is made once that's done, or taken off the list of <a href="{{ url_for('documentation.settings', _anchor='leftovers') }}">old records</a>.{% endif %}</div></div>{% endif %}
+{% if tenant.archived_at or not tenant.enabled %}<div class="callout" role="note">{{ icon('info') }}<div>This client is {{ 'archived' if tenant.archived_at else 'paused' }}, so nothing is sent. Its record keeps the date it was last confirmed.</div></div>{% endif %}
+
+{% if not on %}
+<section class="card" id="on">
+  <h2>Switch it on</h2>
+  {% if not ready %}
+  <p class="m0">{% if not connected %}Connect {{ label }}{% elif s['documentation.problem'] %}Put the connection right{% else %}Make the record type{% endif %} first, under <a href="{{ url_for('documentation.settings') }}">Settings, Hudu and IT Glue</a>.</p>
+  {% elif not row %}
+  <p class="m0">Match {{ tenant.name }} to {{ 'an' if tool.key == 'itglue' else 'a' }} {{ tool.company }} first, under <a href="{{ url_for('documentation.settings', _anchor='clients') }}">Settings, Hudu and IT Glue</a>.</p>
+  {% else %}
+  <p>Office Sentry will make one record in <strong>{{ row.company_name }}</strong> (#{{ row.company_id }}) in {{ label }}, saying what's shown below, and keep it up to date. Anyone who can see that {{ tool.company }} in {{ label }} will see it{% if tool.key == 'itglue' %}, including the client if you share it with them{% endif %}.</p>
+  {% if row.sharing > 1 %}<div class="callout warn" role="note">{{ icon('alert') }}<div>{{ row.sharing }} clients are matched to {{ row.company_name }}. That's fine if one business has several tenants. If not, correct it first.</div></div>{% endif %}
+  {% if closed %}<p>Your account can't open every part of this record, so ask someone who can to switch it on.</p>
+  {% else %}<form method="post" action="{{ url_for('documentation.switch_on', tenant_id=tenant.id) }}" class="step-action">{{ csrf() }}<button class="primary">Switch on</button></form>{% endif %}
+  {% endif %}
+</section>
+{% endif %}
+
+<section class="card record-parts" id="record">
+  <div class="card-head"><h2>{{ record.name }}</h2><span class="pill">{{ 'Preview' if not on else 'What it should say' if row.stopped else 'What it says now' if row.sent_at and row.digest == record.digest else 'What it says after the next update' }}</span></div>
+  {% if not something %}<p class="muted">Nothing has been collected for this client yet, so there's no record to make.</p>{% endif %}
+  {% if record.parts|selectattr('key', 'in', closed)|list %}<p class="muted small">Some parts are hidden because your account can't open those reports for this client.</p>{% endif %}
+  {% if something and not on %}<div class="callout" role="note">{{ icon('info') }}<div><strong>Read the names before you send them.</strong> Names of accounts, policies and connectors are sent as they are, so one can say more than it should: a policy called “Skip MFA for the CEO”, or an account called “breakglass”.</div></div>{% endif %}
+  {% for part in record.parts %}
+  <h3>{{ part.title }}</h3>
+  {% if part.key in closed %}<p class="muted">Hidden: your account can't open this for {{ tenant.name }}.</p>
+  {% elif part.missing %}<p class="muted">{{ part.missing }}</p>
+  {% else %}{% for table in part.tables %}
+  {% if table.title %}<p class="strong">{{ table.title }}</p>{% endif %}
+  {% if table.rows %}
+  <div class="table-scroll"><table{% if table.columns|length > 2 %} class="stack-sm"{% endif %}>
+    <thead><tr>{% for c in table.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for r in table.rows %}<tr>{% for cell in r %}<td class="wrap"{% if not loop.first %} data-label="{{ table.columns[loop.index0] }}"{% endif %}>{{ cell }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table></div>
+  {% if table.more %}<p class="footnote">{{ rows_left_out.format(table.more) }}</p>{% endif %}
+  {% else %}<p class="muted">{{ table.empty }}</p>{% endif %}
+  {% if table.note %}<p class="footnote">{{ table.note }}</p>{% endif %}
+  {% endfor %}{% endif %}
+  {% endfor %}
+  <h3>On every record</h3>
+  <dl class="kv">{% for f in fields if not f.rich %}<dt>{{ f.name }}</dt><dd>{{ record.values[f.key] }}</dd>{% endfor %}</dl>
+  {% if left_out %}<p class="footnote">Left out for every client: {{ left_out|join(', ') }}. Change that under <a href="{{ url_for('documentation.settings', _anchor='sends') }}">Settings, Hudu and IT Glue</a>.</p>{% endif %}
+</section>
+
+{% if on or (row and row.record_id) %}
+<section class="card" id="off">
+  <h2>{{ 'Switch it off' if on else 'Its record in ' ~ label }}</h2>
+  <form method="post" action="{{ url_for('documentation.switch_off', tenant_id=tenant.id) }}">{{ csrf() }}
+    {% if on %}
+    <fieldset class="choices"><legend>What should happen to the record?</legend><div class="check-list">
+      <label class="check"><input type="radio" name="empty" value="0" checked> Leave the last copy, marked as no longer updated</label>
+      <label class="check"><input type="radio" name="empty" value="1"> Empty it</label>
+    </div></fieldset>
+    {% else %}<input type="hidden" name="empty" value="1"><p class="muted small">It's off. The last copy is still in {{ label }}, marked as no longer updated.</p>{% endif %}
+    <p class="footnote">Office Sentry never deletes a record. {{ label }} keeps earlier versions of it, which anyone who can open the {{ tool.company if tool else 'company' }} may read, so to remove it completely, delete it there.</p>
+    <div class="form-actions"><button>{{ 'Switch off' if on else 'Empty the record' }}</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

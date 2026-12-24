@@ -157,6 +157,10 @@ def names_to_hide(conn, cfg: Config | None = None) -> dict[str, str]:
         names[row["company_name"]] = f"[client {row['tenant_id']}]"
     for (address,) in conn.execute("SELECT DISTINCT address FROM service_keys").fetchall():
         names[urlsplit(address).hostname or address] = "[service]"
+    for row in conn.execute("SELECT tenant_id, company_name FROM documentation_clients").fetchall():
+        names[row["company_name"]] = f"[client {row['tenant_id']}]"
+    for row in conn.execute("SELECT record_name, company_name FROM documentation_leftovers").fetchall():
+        names[row["record_name"]] = names[row["company_name"]] = "[a client that left]"
     for key in ("brand_name", "brand_contact", "brand_support_name", "brand_support_email", "brand_support_phone"):
         row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
         if row and row[0]:
@@ -176,7 +180,12 @@ USER_NAMED = (
 )
 # Entries that name companies a client was matched to in a connected service, each with its ID: "A (#1) to B (#2)",
 # "B (#2), was A (#1)", "none to A (#1)", "record 5 in A (#1)". A service adds its own here.
-COMPANY_NAMED: tuple[str, ...] = ()
+COMPANY_NAMED: tuple[str, ...] = (
+    "documentation_matched",
+    "documentation_on",
+    "documentation_record_made",
+    "documentation_leftover_dismissed",
+)
 
 
 def companies_named(detail: str) -> list[str]:

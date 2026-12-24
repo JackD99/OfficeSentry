@@ -30,8 +30,8 @@ REASONS = (LOCKDOWN, RESTORE)
 # Not closed, but nothing goes out: after a restore, until an Administrator has looked things over (restoring.py).
 # {"at", "by", "restore": its id}. People get in, and clients are collected.
 HOLD = "hold"
-HELD_TASKS = ("approve", "send_schedule", "service_task")
-HELD_JOBS = ("email_delivery", "autotask_retries")
+HELD_TASKS = ("approve", "send_schedule", "service_task", "documentation")
+HELD_JOBS = ("email_delivery", "autotask_retries", "documentation")
 # Background work that goes on during a lockdown: it sends nothing to anyone outside, and a copy of the database
 # from now is evidence. With any other reason, none does. The copy of the activity log goes only where it went before.
 # Checking a sign-in is how an Administrator puts a replacement certificate to work. It reads only the organisation's

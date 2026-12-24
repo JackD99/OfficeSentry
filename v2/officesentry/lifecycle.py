@@ -30,6 +30,7 @@ from .auditlog import addon
 from .backups import database_file
 from .db import audit, transaction, utcnow
 from .devices import parse_ts
+from .documentation import sync as documentation
 from .text import plural
 
 log = logging.getLogger(__name__)
@@ -207,10 +208,11 @@ class DeleteError(Exception):
     pass
 
 
-def delete_tenant(conn, tenant, user: str, delete_users: list[int] = ()) -> dict:
+def delete_tenant(conn, tenant, user: str, delete_users: list[int] = (), empty_record: bool = False) -> dict:
     """Delete the tenant and everything stored for it. Returns what was removed.
 
-    ``delete_users`` may only name client accounts whose sole tenant is this one.
+    ``delete_users`` may only name client accounts whose sole tenant is this one. ``empty_record``: take its details
+    out of its record in Hudu or IT Glue, rather than mark that as no longer updated.
     Runs in one transaction: if anything tenant-scoped would be left behind,
     nothing is deleted.
     """
@@ -225,7 +227,7 @@ def delete_tenant(conn, tenant, user: str, delete_users: list[int] = ()) -> dict
     previous = conn.execute("PRAGMA secure_delete").fetchone()[0]
     conn.execute("PRAGMA secure_delete = ON")
     try:
-        return _delete(conn, tenant, user, delete_users, allowed)
+        return _delete(conn, tenant, user, delete_users, allowed, empty_record)
     finally:
         conn.execute(f"PRAGMA secure_delete = {('OFF', 'ON', 'FAST')[int(previous)]}")
 
@@ -265,13 +267,14 @@ def _scrub_audit(conn, tenant_id: int, deleted_users: dict[int, str]) -> None:
         )
 
 
-def _delete(conn, tenant, user: str, delete_users, allowed: dict[int, str]) -> dict:
+def _delete(conn, tenant, user: str, delete_users, allowed: dict[int, str], empty_record: bool = False) -> dict:
     with transaction(conn, immediate=True):
         removed = stored(conn, tenant["id"])
         run_ids = [r["id"] for r in conn.execute("SELECT id FROM runs WHERE tenant_id = ?", (tenant["id"],))]
         for uid in delete_users:
             conn.execute("DELETE FROM users WHERE id = ?", (uid,))
         addon.on_delete(conn, tenant, user)  # stops its audit log feed at Microsoft afterwards, if any of it is on
+        documentation.on_delete(conn, tenant, user, empty_record)  # its record there gets its last write afterwards
         assistants.forget(conn, tenant["id"])
         conn.execute("DELETE FROM tenants WHERE id = ?", (tenant["id"],))
         left = leftovers(conn, tenant["id"], run_ids)

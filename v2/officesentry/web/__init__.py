@@ -63,6 +63,7 @@ from . import (
     client_portal,
     data_retention,
     designs,
+    documentation,
     download_limits,
     email,
     evidence,
@@ -446,6 +447,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         defender_app_state=lambda tenant_id: defender.state(defender.row_for(g.db, tenant_id)),
         # Whether Azure is switched on for one client, and how that stands (``azure.py``), for the same place.
         azure_state=lambda tenant_id: azure.state_for(g.db, tenant_id),
+        # The same for its record in Hudu or IT Glue: None until one is connected (``web/documentation.py``).
+        documentation_state=documentation.client_page,
         # A client's grade as last stored (grades.py), for the badge in the client header: never built there.
         # How a client's data collection stands and when it last finished, for the same header.
         client_data=lambda tenant: tenants.data_state(tenant) if g.get("db") is not None else None,
@@ -639,6 +642,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(email.bp)
     app.register_blueprint(alerts.bp)
     app.register_blueprint(autotask.bp)
+    app.register_blueprint(documentation.bp)
     app.register_blueprint(branding.bp)
     app.register_blueprint(data_retention.bp)
     app.register_blueprint(across.bp)

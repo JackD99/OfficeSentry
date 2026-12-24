@@ -104,6 +104,7 @@ OTHER_ARGS = {
     "user_id",
     "mailbox_id",
     "gid",
+    "leftover_id",  # a record in Hudu or IT Glue nobody keeps now: only for whoever manages every client's settings
     "site_id",
     "conn_id",
     "plan_id",
@@ -240,6 +241,10 @@ BUTTONS = {
     "defender_app.check",
     "azure.check",
     "azure.switch_on",
+    "documentation.decide",
+    "documentation.same_company",
+    "documentation.switch_off",
+    "documentation.switch_on",
     "email.delete_alert",
     "email.delete_contact",
     "email.delete_schedule",

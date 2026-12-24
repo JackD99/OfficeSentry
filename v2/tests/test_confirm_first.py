@@ -66,6 +66,9 @@ NOT_CONFIRMED = {
     "autotask.companies": STAFF_WORK,
     "autotask.retry": SENT_TO_KNOWN,
     "autotask.test": SENT_TO_KNOWN,
+    "documentation.check": NOTHING_SAVED,
+    "documentation.leftover": STAFF_WORK,
+    "documentation.switch_off": STAFF_WORK,
     # The copies stay where an Administrator already sends them; changing where, or how often, is confirmed.
     "backups.check_cloud": STAFF_WORK,
     "backups.now": STAFF_WORK,

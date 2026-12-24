@@ -40,6 +40,9 @@
   {% if said.microsoft %}<li class="current"><div class="step-title">Microsoft sign-in</div><div class="step-body">
     <p>It's off, because whoever {{ 'broke in' if outcome.why == 'broke_in' else 'made the copy' }} could have pointed it at a Microsoft 365 of their own. Check that the tenant and the app are yours, then turn it on again. Until then everyone needs a password.</p>
     <div class="form-actions"><a class="btn sm" href="{{ url_for('sso.settings_page') }}">Microsoft sign-in</a></div></div></li>{% endif %}
+  {% if services and (said.new_server or outcome.why == 'broke_in') %}<li class="current"><div class="step-title">Clients' companies in {{ services|map(attribute='name')|join(', ') }}</div><div class="step-body">
+    <p>Check which company each client goes to. The matches are the copy's{% if said.new_server %}, so one that was corrected since then is wrong again.{% else %}. Where a client's was different or switched off just before the restore, nothing is sent for that client until you've chosen again.{% endif %}</p>
+    <div class="form-actions">{% for s in services %}<a class="btn sm" href="{{ url_for(s.page) }}">{{ s.name }}</a>{% endfor %}</div></div></li>{% endif %}
   {% if worked and outcome.why == 'broke_in' and not said.new_server %}<li class="current"><div class="step-title">The keys from the copy</div><div class="step-body">
     <p>They're in use again: mail, webhooks, ticketing, documentation tools and the rest. Whoever broke in may have them, so replace every one, in order, with the checklist.</p>
     <div class="form-actions"><a class="btn sm" href="{{ url_for('key_checklist.index') }}">Replace every key</a></div></div></li>{% endif %}
