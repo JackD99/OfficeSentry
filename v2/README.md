@@ -1011,6 +1011,14 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   across the whole organisation (Office Sentry's own aside), role grants,
   Conditional Access policies deleted or switched off and security defaults
   turned off are listed first, then every change and who made them.
+<!-- since 2.17.0 -->
+  Each row is one thing somebody did, though Microsoft logs one event for each
+  permission or role. Those made by the same person, to the same thing, within a
+  minute are one row, such as "Admin consent for everyone: 14 permissions,
+  including Mail.ReadWrite", which opens to list them. The counts are of rows. A row is as serious as
+  the worst event in it, and failed attempts and other IP addresses stay apart.
+  An app that renewed its own certificate says so, and is still listed.
+<!-- /since -->
 - *Files and mailbox access*, for clients with the [audit log add-on](docs/audit-log-addon.md): who deleted, downloaded and shared files, who opened someone else's mailbox, and the inbox rules, forwarding and mailbox permissions set up, from the client's Microsoft 365 audit log.
 
 #### Sharing and outside access

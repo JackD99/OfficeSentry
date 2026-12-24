@@ -11,11 +11,16 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterable
-from functools import lru_cache
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from functools import cached_property, lru_cache
 
+from .admin_routes import GLOBAL_ADMIN, PRIVILEGED
 from .app_access import BROAD, TAKEOVER, scopes_in
 from .devices import parse_ts
 from .entra import PERMISSIONS
+from .severity import SEVERITY_RANK
+from .text import plural
 
 WINDOW_DAYS = 30  # how far back we ask for
 FREE_RETENTION_DAYS = 7  # what Entra ID keeps without P1
@@ -213,6 +218,7 @@ def normalise(event: dict) -> dict:
     ids = [_text(t.get("id")) for t in changed]  # for each of the labels
     detail, credential_added, ca_disabled, defaults_off = "", False, False, None
     broad, app_ids = [], []  # powerful permissions given for the whole tenant, and to which app
+    permissions, consent = [], ""  # every permission approved, and whose approval it was
 
     if kind.startswith("role_"):
         detail = role or ""
@@ -225,6 +231,7 @@ def normalise(event: dict) -> dict:
         labels, ids = [grantee] if grantee else [UNNAMED_APP] if given else labels[:1], [given]
         ids = ids[: len(labels)]
         detail = " on ".join(p for p in (permission, resource) if p)
+        permissions = [detail] if permission else []
         broad = [permission] if isinstance(permission, str) and permission in BROAD else []
         app_ids = _guids(props.get("ServicePrincipal.AppId"))
     elif kind == "consent" and _norm(event.get("activityDisplayName")) == GRANT:
@@ -233,11 +240,13 @@ def normalise(event: dict) -> dict:
         app = next((t for t in targets[1:] if given and t.get("id") == given), {})
         labels, ids = [name or _text(app.get("displayName")) or UNNAMED_APP], [given]
         everyone = _new(props, "DelegatedPermissionGrant.ConsentType") == "AllPrincipals"
-        scopes = _powerful_first(scopes_in(_new(props, "DelegatedPermissionGrant.Scope")))
-        detail, broad = _approved("Admin consent for everyone" if everyone else "For one person", scopes, everyone)
+        permissions = _powerful_first(scopes_in(_new(props, "DelegatedPermissionGrant.Scope")))
+        consent = "Admin consent for everyone" if everyone else "For one person"
+        detail, broad = _approved(consent, permissions, everyone)
         app_ids = _guids(props.get("ServicePrincipal.AppId"))
     elif kind == "consent":
-        detail, broad = _approved(*_consent(props))
+        consent, permissions, everyone = _consent(props)
+        detail, broad = _approved(consent, permissions, everyone)
         app_ids = _consented_app(event, props)
     elif kind == "app_credential":
         detail, credential_added = _credential_detail(event, props)
@@ -277,6 +286,9 @@ def normalise(event: dict) -> dict:
         "defaults_off": defaults_off,
         "broad": broad,
         "app_ids": app_ids,
+        "permissions": permissions[:MAX_PERMISSIONS],
+        "consent": consent,
+        "changed_app": next(iter(_consented_app(event, {})), "") if kind == "app_credential" else "",
     }
 
 
@@ -354,6 +366,7 @@ def _defaults_detail(props: dict) -> tuple[str, bool | None]:
 SCOPES_SHOWN = 6  # as many as fit in the detail kept, so a name is never cut short
 
 
+MAX_PERMISSIONS = 100  # kept of one approval, the powerful ones first
 GRANT = "add delegated permission grant"  # the activity, as _norm writes it
 UNNAMED_APP = "Unnamed app"  # the log gives only its ID
 ASKED = frozenset(name for _, name, _ in PERMISSIONS.values())  # what Office Sentry's own app asks for
@@ -364,7 +377,11 @@ def _new(props: dict, name: str) -> str | None:
 
 
 def _powerful_first(scopes: Iterable[str]) -> list[str]:
-    return sorted(set(scopes), key=lambda s: (s not in BROAD, s))
+    def key(scope: str) -> tuple[bool, bool, str]:
+        name = scope.partition(" on ")[0]
+        return name not in TAKEOVER, name not in BROAD, scope
+
+    return sorted(set(scopes), key=key)
 
 
 def _consent(props: dict) -> tuple[str, list[str], bool]:
@@ -388,16 +405,21 @@ def _approved(who: str, scopes: list[str], everyone: bool) -> tuple[str, list[st
 
 def _consented_app(event: dict, props: dict) -> list[str]:
     """The app ID of the app that was approved: the one Microsoft states, else the app's only name that is one."""
+    for names in (_stated(event), (_new(props, "TargetId.ServicePrincipalNames") or "").split(";")):
+        if found := {n.lower() for n in names if isinstance(n, str) and _guids(n) == [n.lower()]}:
+            return sorted(found) if len(found) == 1 else []  # two different ones don't say which app it is
+    return []
+
+
+def _stated(event: dict) -> list:
+    """The app ID Microsoft gives for the app an event is about. Its target may be the app's registration, whose own
+    ID isn't the one an app signs in by."""
     more = event.get("additionalDetails")
-    said = (
+    return (
         [d.get("value") for d in more if isinstance(d, dict) and d.get("key") == "AppId"]
         if isinstance(more, list)
         else []
     )
-    for names in (said, (_new(props, "TargetId.ServicePrincipalNames") or "").split(";")):
-        if found := {n.lower() for n in names if isinstance(n, str) and _guids(n) == [n.lower()]}:
-            return sorted(found) if len(found) == 1 else []  # two different ones don't say which app it is
-    return []
 
 
 def _credential_detail(event: dict, props: dict) -> tuple[str, bool]:
@@ -444,6 +466,151 @@ def review(event: dict) -> tuple[str, str] | None:
     if kind == "auth_policy" and event.get("defaults_off"):
         return "medium", "Security defaults turned off"
     return None
+
+
+# -- One row for each action -------------------------------------------------------------------------------------------
+
+TOGETHER = timedelta(minutes=1)
+# What Microsoft writes several events for when somebody does one thing: approving an app writes one for each
+# permission. Only kinds in ``REVIEWED``, so whoever counts the rest needn't read them (``count_history``).
+_ONE_ACTION = {
+    "consent": "approval",
+    "app_role": "approval",
+    "app_credential": "credential",
+    "role_grant": "role",
+    "federation": "federation",
+}
+# Which of its events an action is called after, first one first.
+_LEAD = {"consent to application": 0, "add app role assignment to service principal": 1, GRANT: 2}
+
+
+@dataclass
+class Action:
+    """What one person or app did to one thing within a minute, and the events the log has for it, oldest first."""
+
+    events: list[dict] = field(default_factory=list)
+
+    @cached_property
+    def lead(self) -> dict:
+        """The event it's called after: the approval itself, or the one most worth a look."""
+        flagged = {id(e): SEVERITY_RANK[f[0]] for e in self.events if (f := review(e))}
+        return min(
+            self.events, key=lambda e: (_LEAD.get(_norm(e.get("activity")), 0), flagged.get(id(e), len(SEVERITY_RANK)))
+        )
+
+    @property
+    def time(self) -> str | None:
+        return self.events[0].get("time")
+
+    @property
+    def latest(self) -> str:
+        return max(e.get("time") or "" for e in self.events)
+
+    @property
+    def activity(self) -> str:
+        return self.lead.get("activity") or ""
+
+    @property
+    def actor(self) -> str:
+        return self.lead.get("actor") or ""
+
+    @property
+    def targets(self) -> str:
+        return named_targets(self.lead)
+
+    @property
+    def ip(self) -> str:
+        return next((e["ip"] for e in self.events if e.get("ip")), "")
+
+    @cached_property
+    def flagged(self) -> list[dict]:
+        """Its events worth a second look."""
+        return [e for e in self.events if review(e)]
+
+    @cached_property
+    def review(self) -> tuple[str, str] | None:
+        """``review`` of the whole: the worst of its events."""
+        return min((review(e) for e in self.flagged), key=lambda f: SEVERITY_RANK[f[0]], default=None)
+
+    @cached_property
+    def renewal(self) -> str:
+        """An app replacing its own certificate and doing nothing else, in words."""
+        if all(e.get("own_credential") for e in self.events):
+            done = sorted(d for e in self.events for d in (e.get("detail") or "").split("; "))
+            if done == ["Added certificate"]:
+                return "Renewed its own certificate"
+            if done == ["Added certificate", "Removed certificate"]:
+                return "Renewed its own certificate, and removed the old one"
+        return ""
+
+    @cached_property
+    def parts(self) -> list[str]:
+        """What it did, a line each, the ones that matter most first: the permissions approved or the roles given."""
+        if len(self.events) == 1 or self.renewal:
+            return []
+        kind = self.lead.get("kind")
+        if kind in ("consent", "app_role"):
+            said = (p for e in self.events for p in e.get("permissions") or [e.get("detail")] if p)
+            return _powerful_first(said)
+        found = [e["detail"] for e in self.events if e.get("detail")]
+        if kind != "role_grant":
+            return found  # two secrets added are two
+        return sorted(dict.fromkeys(found), key=lambda r: (r != GLOBAL_ADMIN, r not in PRIVILEGED))
+
+    @cached_property
+    def detail(self) -> str:
+        """What it did in a few words."""
+        parts, kind = self.parts, self.lead.get("kind")
+        if self.renewal:
+            return self.renewal
+        if len(parts) < 2:
+            return parts[0] if parts else self.lead.get("detail") or ""
+        if kind in ("consent", "app_role"):
+            who = next((e["consent"] for e in self.events if e.get("consent")), "")
+            strong = [p for p in parts if p.split(" on ")[0] in BROAD]
+            text = plural(len(parts), "permission") + (f", including {strong[0].split(' on ')[0]}" if strong else "")
+            return f"{who}: {text}" if who else text
+        if kind == "role_grant":
+            return f"{plural(len(parts), 'role')}, including {parts[0]}"
+        return "; ".join(parts)
+
+
+def named_targets(event: dict) -> str:
+    """What an event was done to, in words."""
+    names = ", ".join(event.get("targets") or [])
+    return names + (f" and {event['more_targets']} more" if event.get("more_targets") else "")
+
+
+def _same_thing(event: dict) -> tuple | None:
+    """What the events of one action share, or None for one that's an action of its own. One whose doer or target the
+    log doesn't name could be anybody's or anything's."""
+    family = _ONE_ACTION.get(event.get("kind") or "")
+    who = event.get("actor_id") or (event.get("actor") if event.get("actor_type") else None)
+    ids, names = event.get("target_ids") or [], event.get("targets") or []
+    what = tuple(i or n for i, n in zip(ids, names, strict=True)) if len(ids) == len(names) else tuple(names)
+    if family is None or not who or not what or event.get("more_targets"):
+        return None
+    if family == "approval" and not all(ids):  # the name there is may be what the permission opens
+        return None
+    return family, who, what, tuple(names) if family != "approval" else (), event.get("result")
+
+
+def actions(events: Iterable[dict]) -> list[Action]:
+    """``normalise``'s events as what was done, newest first: those by the same person or app, to the same thing, with
+    the same result, within a minute of the first are one. A success is never put with a failure, nor what came from
+    one address with what came from another."""
+    out: list[Action] = []
+    open_: dict[tuple, tuple[datetime, Action]] = {}
+    for e in sorted(events, key=lambda e: e.get("time") or ""):
+        key, at = _same_thing(e), parse_ts(e.get("time"))
+        began, action = open_.get(key, (None, None)) if key and at else (None, None)
+        if action and at - began <= TOGETHER and (not e.get("ip") or action.ip in ("", e["ip"])):
+            action.events.append(e)
+            continue
+        out.append(action := Action([e]))
+        if key and at:
+            open_[key] = (at, action)
+    return sorted(out, key=lambda a: a.time or "", reverse=True)
 
 
 def covered_days(window: dict | None) -> int:
@@ -494,20 +661,25 @@ def from_history(conn, tenant_id: int, start, end, kinds=None, people=None) -> t
         kind = kind_of({"category": category, "activityDisplayName": activity})
         return kind is not None and (kinds is None or kind in kinds)
 
-    found = [normalise(e) for e in events.audits_between(conn, tenant_id, start, end, keep=keep, people=people)]
-    _name_apps(conn, tenant_id, found)
+    read = events.audits_between(conn, tenant_id, start, end, keep=keep, people=people)
+    found = [normalise(e) | {"_id": e.get("id")} for e in read]
+    _know_apps(conn, tenant_id, found)
     mark_own(found, own_app_ids(conn))
     return found, cov
 
 
-def _name_apps(conn, tenant_id: int, found: list[dict]) -> None:
-    """Name the apps the log gives only an ID for, from the other changes to them and the client's apps as last
-    read."""
+def _know_apps(conn, tenant_id: int, found: list[dict]) -> None:
+    """Name the apps the log gives only an ID for, and mark the changes an app made to its own secrets and
+    certificates (``own_credential``), from the client's apps as last read. Both go by ID: anyone can give an app the
+    name another has."""
     from . import store
 
     unnamed = [e for e in found if e["targets"] == [UNNAMED_APP] and e["target_ids"][0]]
-    if not unnamed:
+    by_apps = [e for e in found if e["kind"] == "app_credential" and e["actor_type"] == "app" and e["actor_id"]]
+    if not unnamed and not by_apps:
         return
+    run = store.latest_run(conn, tenant_id, "app_consents")
+    apps = {a["_id"]: a for a in store.run_objects(conn, run["id"], "service_principal")} if run else {}
     names = {
         i: n
         for e in found
@@ -515,21 +687,25 @@ def _name_apps(conn, tenant_id: int, found: list[dict]) -> None:
         for i, n in zip(e["target_ids"], e["targets"], strict=True)
         if n != UNNAMED_APP
     }
-    if run := store.latest_run(conn, tenant_id, "app_consents"):
-        apps = store.run_objects(conn, run["id"], "service_principal")
-        names |= {a["_id"]: a["displayName"] for a in apps if _text(a.get("displayName"))}
+    names |= {i: a["displayName"] for i, a in apps.items() if _text(a.get("displayName"))}
     for e in unnamed:
         e["targets"] = [names.get(e["target_ids"][0], UNNAMED_APP)]
+    for e in by_apps:
+        app_id = _text((apps.get(e["actor_id"]) or {}).get("appId"))
+        e["own_credential"] = e["target_ids"] == [e["actor_id"]] or bool(
+            app_id and app_id.lower() == e.get("changed_app")
+        )
 
 
 def count_history(conn, tenant_id: int, start, end) -> tuple[int, set[str]]:
-    """How many changes ``from_history`` would give, and who made them, without unpacking any."""
+    """How many changes ``from_history`` would give besides those in ``REVIEWED``, and who made them all, without
+    unpacking any. Each is an action of its own (``actions``)."""
     from . import events
 
     made, people = 0, set()
     for category, activity, by, n in events.audits_counted(conn, tenant_id, start, end):
-        if kind_of({"category": category, "activityDisplayName": activity}):
-            made += n
+        if kind := kind_of({"category": category, "activityDisplayName": activity}):
+            made += n if kind not in REVIEWED else 0
             people.add(by or "Unknown")
     return made, people
 

@@ -333,15 +333,15 @@ def audit_changes(conn, tenant_id: int, before: str, until: str | None = None) -
     if history is None:
         return []
     out = []
-    for e in sorted(history[0], key=lambda e: e.get("time") or ""):
-        flag = adminactivity.review(e)
-        if not flag:
+    for a in reversed(adminactivity.actions(history[0])):
+        if not a.review:
             continue
-        targets = ", ".join(e.get("targets") or []) or "the tenant"
-        on = day(e.get("time"))  # "6 Oct 2026", as dates read everywhere else
-        detail = f"{e.get('activity')} by {e.get('actor') or 'someone'}" + (f" on {on}" if on else "")
+        on = day(a.time)  # "6 Oct 2026", as dates read everywhere else
+        detail = f"{a.activity} by {a.actor or 'someone'}" + (f" on {on}" if on else "")
         out.append(
-            Change("Admin activity", "changed", targets, detail + (f": {e['detail']}" if e.get("detail") else ""))
+            Change(
+                "Admin activity", "changed", a.targets or "the tenant", detail + (f": {a.detail}" if a.detail else "")
+            )
         )
     return out
 

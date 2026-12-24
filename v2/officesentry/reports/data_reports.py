@@ -903,11 +903,6 @@ def _when(iso: str | None) -> str:
     return f"{iso[:10]} {iso[11:16]}" if iso and len(iso) >= 16 else (iso or "")
 
 
-def _targets(e: dict) -> str:
-    names = ", ".join(e.get("targets") or [])
-    return names + (f" and {e['more_targets']} more" if e.get("more_targets") else "")
-
-
 @report(
     "admin-activity",
     "Admin activity",
@@ -940,7 +935,8 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         if to_review:
             older = adminactivity.with_snapshot(([], history[1]), events)
             made, people = adminactivity.count_history(*year)
-            counted = made + len(older), people | {e.get("actor") or "Unknown" for e in older}
+            routine = sum(e.get("kind") not in adminactivity.REVIEWED for e in older)
+            counted = made + routine, people | {e.get("actor") or "Unknown" for e in older}
         events, cov = adminactivity.with_snapshot(history, events), history[1]
         start = datetime.fromtimestamp(cov.detailed_from, UTC)
         span = (end - start).days
@@ -951,8 +947,8 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
                 else f"the {span} days since {start.day} {start:%b %Y}, when Office Sentry started keeping this "
                 "tenant's audit log"
             )
-    events = sorted(events, key=lambda e: e.get("time") or "", reverse=True)
     adminactivity.mark_own(events, snap.own_app_ids)
+    actions = adminactivity.actions(events)
 
     review = Section(
         "Changes to review",
@@ -975,36 +971,21 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         ask="By",
     )
     actors: dict[str, dict] = {}
-    for e in events:
-        flag = adminactivity.review(e)
+    for a in actions:
+        flag, detail = a.review, Many(a.parts, a.detail) if len(a.parts) > 1 else a.detail
         if flag:
-            review.add(
-                [_when(e.get("time")), e.get("activity"), e.get("actor"), _targets(e), e.get("detail"), flag[1]],
-                flag[0],
-            )
+            review.add([_when(a.time), a.activity, a.actor, a.targets, detail, flag[1]], flag[0])
         if counted:
             continue
-        result = (
-            "Succeeded"
-            if e.get("result") == "success"
-            else ("Failed" + (f": {e['reason']}" if e.get("reason") else ""))
-        )
+        failed = "Failed" + (f": {a.lead['reason']}" if a.lead.get("reason") else "")
+        result = "Succeeded" if a.lead.get("result") == "success" else failed
         every.add(
-            [
-                _when(e.get("time")),
-                e.get("area"),
-                e.get("activity"),
-                e.get("actor"),
-                _targets(e),
-                e.get("detail"),
-                result,
-                e.get("ip"),
-            ],
+            [_when(a.time), a.lead.get("area"), a.activity, a.actor, a.targets, detail, result, a.ip],
             flag[0] if flag else None,
         )
-        a = actors.setdefault(e.get("actor") or "Unknown", {"type": e.get("actor_type"), "count": 0, "last": ""})
-        a["count"] += 1
-        a["last"] = max(a["last"], e.get("time") or "")
+        by = actors.setdefault(a.actor or "Unknown", {"type": a.lead.get("actor_type"), "count": 0, "last": ""})
+        by["count"] += 1
+        by["last"] = max(by["last"], a.latest)
     review.worst_first()
 
     who = Section(
@@ -1018,13 +999,13 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         who.add([name, {"user": "User", "app": "App"}.get(a["type"], ""), a["count"], _when(a["last"])])
     report.sections = [review, every, who]
     if counted:
-        every.unmade, who.unmade = counted[0], len(counted[1])
+        reviewed = sum(a.lead.get("kind") in adminactivity.REVIEWED for a in actions)
+        every.unmade, who.unmade = counted[0] + reviewed, len(counted[1])
         return
 
     # Headline figures cover the last 30 days, whatever the tables cover, so clients compare side by side.
-    recent = [e for e in events if _in_last_30_days(e.get("time"), now)]
-    worth = [adminactivity.review(e) for e in recent]
-    worth = [f[0] for f in worth if f]
+    recent = [a for a in actions if _in_last_30_days(a.time, now)]
+    worth = [a.review[0] for a in recent if a.review]
     kept = adminactivity.covered_days(window)
     month = f"Last {kept} days, all the audit log keeps" if kept < 30 and history is None else "Last 30 days"
     report.tiles = [
@@ -1038,7 +1019,7 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         Tile("Admin changes", len(recent), month, rows=Rows(every.title, age=("When (UTC)", "lt30"))),
         Tile(
             "People and apps making changes",
-            len({e.get("actor") or "Unknown" for e in recent}),
+            len({a.actor or "Unknown" for a in recent}),
             month,
             rows=Rows(who.title, age=("Last change (UTC)", "lt30")),
         ),
