@@ -41,6 +41,27 @@ def test_a_snapshot_reads_the_newest_run_of_each_source_that_could_be_read(db, t
     assert _runs(db, bravo) == {"users": theirs}
 
 
+def test_a_clock_put_right_doesnt_leave_an_old_run_the_newest(db, two_tenants):
+    """The number decides, not the date: a run made while the server's clock was ahead isn't the newest until then, nor
+    again on the day it said."""
+    alpha, _ = two_tenants
+    _run(db, alpha, "users", 20)  # the clock was more than two weeks ahead
+    after = _run(db, alpha, "users", 3)
+    assert _runs(db, alpha) == {"users": after}
+    assert {k: r["id"] for k, r in tenant_health.latest_runs(db, alpha).items()} == {"users": after}
+    failed = _run(db, alpha, "users", 2, "failed")  # and one made while it was behind
+    assert _runs(db, alpha) == {"users": after}
+    assert {k: r["id"] for k, r in tenant_health.latest_runs(db, alpha).items()} == {"users": failed}
+
+
+def test_the_newest_runs_are_looked_up_not_sorted(db, two_tenants):
+    plan = [
+        r["detail"] for r in db.execute(f"EXPLAIN QUERY PLAN {store.latest_runs_sql()}", {"tenant": two_tenants[0]})
+    ]
+    assert any("idx_runs_number (tenant_id=? AND collector=?" in step for step in plan)
+    assert not any("B-TREE" in step for step in plan), plan
+
+
 def test_a_past_day_has_the_runs_finished_by_then(db, two_tenants):
     alpha, _ = two_tenants
     first = _run(db, alpha, "users", 1)
