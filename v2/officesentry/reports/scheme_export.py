@@ -120,7 +120,11 @@ def _lines(r: SchemeResult, brand_name: str) -> list[tuple[str, str]]:
             "muted",
             f"Prepared {r.generated_at.day} {r.generated_at:%B %Y}"
             + (f" by {brand_name}" if brand_name else "")
-            + f". Microsoft 365 data from {_day(r.oldest_data) if r.oldest_data else 'no collection yet'}.",
+            + (
+                f". The oldest Microsoft 365 data it uses is from {_day(r.oldest_data)}."
+                if r.oldest_data
+                else ". No Microsoft 365 data has been collected yet."
+            ),
         ),
         ("p", f"{r.headline.label}. {r.headline.headline}"),
     ]
