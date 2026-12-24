@@ -222,6 +222,15 @@ SETTINGS: tuple[Setting, ...] = (
         keywords="tickets ticketing psa datto kaseya companies",
     ),
     Setting(
+        EMAIL,
+        "documentation.settings",
+        "Hudu and IT Glue",
+        "Which clients do we keep documentation for?",
+        "clients",
+        "Nothing is sent until a client is matched and switched on.",
+        keywords="documentation hudu it glue itglue kaseya assets companies organisations records",
+    ),
+    Setting(
         TEAM,
         "admin.users",
         "Users",

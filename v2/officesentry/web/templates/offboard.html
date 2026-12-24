@@ -76,6 +76,13 @@ This stops all access straight away. We are deleting everything Office Sentry co
       </div>
     </fieldset>
     {% endif %}
+    {% if documentation %}
+    <fieldset>
+      <legend>Its record in {{ documentation.tool }}</legend>
+      <p class="small muted">Office Sentry marks its record in {{ documentation.company }} as no longer updated, and the last copy stays there. It never deletes one, so do that in {{ documentation.tool }} if you want it gone.</p>
+      <div class="check-list"><label class="check"><input type="checkbox" name="empty_record" value="1"> Empty the record instead</label></div>
+    </fieldset>
+    {% endif %}
     <label>Type <strong>{{ tenant.name }}</strong> to confirm
       <input name="confirm_name" id="confirm-name" autocomplete="off" required data-expected="{{ tenant.name }}"></label>
     <div class="form-actions"><button class="danger" id="delete-button">Delete {{ tenant.name }} permanently</button>

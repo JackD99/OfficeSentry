@@ -184,12 +184,14 @@ def test_the_settings_pages_are_filled_in(demo):
         for r in demo.execute("SELECT value FROM settings WHERE key LIKE '%\\_enc' ESCAPE '\\'")
     ]
     assert len(secrets) == 4  # the mail app's key, the webhook, and Autotask's two
+    secrets.append(vault.decrypt(demo.execute("SELECT value_enc FROM service_keys").fetchone()[0]))  # Hudu's
     shows = {
         "/admin/users": "sam.lead",
         "/admin/roles": "Apprentice",
         "/admin/email": "reports@harbourit.example",
         "/admin/alerts": "findings.new via teams",
         "/admin/autotask": "Service desk",
+        "/admin/documentation": "Contoso Legal LLP (#",
         "/admin/report-defaults": "Licence waste",
         "/admin/activity": "Break-glass account, reviewed",
         "/admin/branding": "Harbour IT service desk",

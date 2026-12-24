@@ -59,6 +59,7 @@ SETTINGS_PAGES = frozenset(
         "client_portal.settings",
         "defender_app.settings",
         "domain_lookups.settings",
+        "documentation.settings",
         "email.settings",
         "groups.edit",
         "groups.index",

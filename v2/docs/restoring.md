@@ -40,6 +40,9 @@ need to be an Administrator.
    browser you asked from is taken to choose a new password.
 4. Go down the list it shows afterwards. It tries signing in to Microsoft 365 for each client. You look over who has
    access and who gets emails they didn't get just before, and choose which of the emails that came due meanwhile still go.
+   After a break-in it also links to *Replace every key*, because the keys in the copy (mail, webhooks, ticketing and the
+   rest) are in use again.
+   After one, or on a new server, check which company each client goes to in Hudu or IT Glue too, if you connected one. <!-- since 2.13.0 -->
 5. Press **Turn them back on**. Until you do, no email, alert or ticket goes out and nothing is deleted for being old.
    Clients are collected as usual.
 
@@ -66,7 +69,8 @@ outside has moved on:
 - clients you've left out of AI assistants;
 - your apps in Entra, with their certificates;
 - where backups go, except after a break-in, when it's the copy's;
-- a [lockdown](if-someone-gets-in.md#lockdown), which stays on.
+- a [lockdown](if-someone-gets-in.md#lockdown), which stays on;
+- [your connection to Hudu or IT Glue](hudu-and-it-glue.md#after-a-restore), except after a break-in, when it's the copy's. <!-- since 2.13.0 -->
 
 Two-step sign-in is never required of fewer people than today. Data and backups are kept for the longer of the copy's time
 and today's, client by client where one has its own.

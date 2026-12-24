@@ -1,0 +1,24 @@
+{#- Matches that look odd, asked about once more before they're saved (web/documentation.match). -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf with context %}
+{% block title %}Check these matches · Office Sentry{% endblock %}
+{% block content %}
+{% set company = tool.company if tool else 'company' %}
+<div class="page-head"><div><h2 class="page-title">Check {{ 'this match' if ask|length == 1 else 'these matches' }}</h2><div class="sub">A wrong one puts a client's details where another client's people can read them. Tick the ones that are right. The rest stay as they were.</div></div></div>
+<form method="post" action="{{ url_for('documentation.match') }}" class="card">
+  {{ csrf() }}
+  <table class="stack-sm">
+    <thead><tr><th>Client</th><th>{{ company|capitalize }} in {{ tool.label if tool else 'the tool' }}</th><th>Look at this first</th><th>Is it right?</th></tr></thead>
+    <tbody>
+    {% for a in ask %}{% set t = a.tenant %}
+    <tr><td class="wrap">{{ t.name }}<input type="hidden" name="company-{{ t.id }}" value="{{ listed_name(a.company.name, a.company.company_id) if a.company else '' }}"></td>
+      <td class="wrap" data-label="{{ company|capitalize }}">{% if a.company %}{{ listed_name(a.company.name, a.company.company_id) }}{% else %}None: stop matching it{% endif %}</td>
+      <td class="wrap" data-label="Look at this first">{% for why in a.why %}<div>{{ why }}</div>{% endfor %}</td>
+      <td class="wrap" data-label="Is it right?"><label class="check"><input type="checkbox" name="sure-{{ t.id }}" value="{{ a.company.company_id if a.company else 'none' }}" aria-label="Yes, save this for {{ t.name }}"> {{ 'Yes, this is ' ~ t.name if a.company else 'Yes, stop matching it' }}</label>
+        {% if not a.company %}<label class="check"><input type="checkbox" name="empty-{{ t.id }}" value="1"> Empty its record too: {{ a.current.company_name }} was the wrong {{ company }}</label>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div class="form-actions"><button class="primary">Save the ones ticked</button> <a class="btn" href="{{ url_for('documentation.settings', _anchor='clients') }}">Go back</a></div>
+</form>
+{% endblock %}

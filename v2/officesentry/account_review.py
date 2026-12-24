@@ -64,6 +64,10 @@ SETTINGS = {
     "report_plan_created": ("Report plans", "reporting.plans"),
     "report_plan_saved": ("Report plans", "reporting.plans"),
     "autotask_settings_updated": ("Autotask", "autotask.settings"),
+    "hudu_settings_saved": ("Hudu", "documentation.settings"),
+    "itglue_settings_saved": ("IT Glue", "documentation.settings"),
+    "documentation_parts_updated": ("Hudu and IT Glue", "documentation.settings"),
+    "documentation_leftover_dismissed": ("Hudu and IT Glue", "documentation.settings"),
 }
 _PEOPLE = {
     "user_created": "Account it made",
@@ -79,6 +83,10 @@ _CLIENTS = {
     "email_schedule_updated": ("Scheduled emails", "email.tenant_emails", "email.overview"),
     "retention_shortened": ("Data retention", "client_overrides.page", "retention.settings"),
     "client_setting_changed": ("A client's own settings", "client_overrides.page", None),
+    "documentation_on": ("Its record in Hudu or IT Glue", "documentation.client", None),
+    "documentation_off": ("Its record in Hudu or IT Glue", "documentation.client", None),
+    "documentation_decided": ("Its record in Hudu or IT Glue", "documentation.client", None),
+    "documentation_matched": ("Its record in Hudu or IT Glue", "documentation.client", None),
     "client_setting_cleared": ("A client's own settings", "client_overrides.page", None),
 }
 

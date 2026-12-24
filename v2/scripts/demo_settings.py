@@ -12,8 +12,20 @@ import secrets
 
 from demo_world import iso
 
-from officesentry import alerts, autotask, client_settings, delivery, mailer, permissions, roles, updates
+from officesentry import (
+    alerts,
+    autotask,
+    client_settings,
+    delivery,
+    mailer,
+    outside_services,
+    permissions,
+    roles,
+    updates,
+)
 from officesentry.certs import generate_certificate
+from officesentry.documentation import settings as documentation
+from officesentry.documentation import sync
 from officesentry.reports import defaults
 
 DOMAIN = "harbourit.example"
@@ -148,6 +160,36 @@ def tickets(db, vault, ids: dict[str, int]) -> None:
     )
 
 
+def records(db, vault, ids: dict[str, int]) -> None:
+    """Hudu, connected, with a record kept for most clients. Somebody there has edited one of them."""
+    address = f"https://docs.{DOMAIN}"
+    outside_services.save_key(db, vault, "hudu", documentation.API_KEY, address, secrets.token_urlsafe(24))
+    c = outside_services.connected(db)[0]
+    _save(db, {outside_services.TOLD: json.dumps({"hudu": [c["address"], c["change"]]})})
+    documentation.save(
+        db,
+        {
+            "documentation.tool": "hudu",
+            "documentation.address": address,
+            "documentation.checked_at": iso(3.1),
+            "documentation.type_id": "41",
+            "documentation.install": secrets.token_hex(8),
+        },
+    )
+    companies = {name: str(210 + 3 * n) for n, name in enumerate(ids)}
+    documentation.keep_companies(db, [("201", "Harbour IT"), *((number, name) for name, number in companies.items())])
+    # The last two are matched to nothing yet, and the two before them aren't switched on.
+    for n, name in enumerate(list(ids)[:-2]):
+        documentation.match(db, ids[name], {"company_id": companies[name], "name": name}, "sam.lead")
+        if n >= len(ids) - 4:
+            continue
+        kept = {"record_id": str(900 + n), "record_url": f"{address}/a/record-{900 + n}", "seen": "demo"}
+        sync.update(db, ids[name], on_at=iso(40), on_by="sam.lead", sent_at=iso(0.3), checked_at=iso(0), **kept)
+        if n == 2:
+            why = "Somebody edited its record in Hudu."
+            sync.update(db, ids[name], stopped=sync.EDITED, problem=why, sent_at=iso(6.3))
+
+
 VIEWS = {
     "devices": "hide=managed-devices/enrolled&sort=managed-devices/last-check-in:asc",
     "licences": "sort=accounts-to-review/cost-month:desc",
@@ -240,6 +282,7 @@ def fill(db, vault, ids: dict[str, int]) -> None:
     support(db)
     alerting(db, vault)
     tickets(db, vault, ids)
+    records(db, vault, ids)
     roles_and_views(db)
     overrides(db, ids)
     db.execute("DELETE FROM audit_log")  # what making the demo did, all in the last minute

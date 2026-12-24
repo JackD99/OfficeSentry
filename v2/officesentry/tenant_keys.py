@@ -329,18 +329,20 @@ def reseal(conn, vault) -> int:
     keys = vault.tenant_keys
     if keys is None:
         return 0
-    from . import cloud_backups  # it needs this module
+    from . import cloud_backups, outside_services  # they need this module
 
     keys.reread()
     if (
         published(conn) == keys.public
         and all(is_sealed(c[column]) and sealed_to(c[column]) == keys.ids[0] for c, column, _ in _stored(conn))
         and not cloud_backups.reseal(conn, vault, look=True)
+        and not outside_services.reseal(conn, vault, look=True)
     ):
         return 0  # nearly always, so without taking the write lock
     with nullcontext() if conn.in_transaction else transaction(conn):
         changed = _reseal(conn, vault, keys)
-        if cloud_backups.reseal(conn, vault):  # the cloud storage key, which isn't one the worker can't start without
+        # The cloud storage key and those of connected services, which aren't ones the worker can't start without.
+        if [r for r in (cloud_backups.reseal(conn, vault), outside_services.reseal(conn, vault)) if r]:
             _set(conn, WIPE_SETTING, "1")
         return changed
 

@@ -31,6 +31,7 @@ from officesentry import (
     cloud_backups,
     cloud_log,
     logs,
+    outside_services,
     secret_tokens,
     share_links,
     sso,
@@ -59,6 +60,7 @@ AUTOTASK_SECRET = "AutotaskApiSecret*9q2Wv7"
 AUTOTASK_CODE = "AUTOTASKTRACKINGID7Q3MZ5Y2"
 DEVICE_CODE = "DAQABAAEAAADeviceCodeSecretZZ0123456789"
 STORAGE_SECRET = "StorageApplicationKeyK004q7Zt"
+SERVICE_KEY = "DocsToolKey7hJq2mWv"
 OTHER_TOTP = "JBSWY3DPEHPK3PXPVICTIMTOTPAAAAAA"
 OTHER_PENDING_TOTP = "KRSXG5DTNFTW4ZDBMVSXI5DVMVZGKZZA"
 
@@ -155,6 +157,10 @@ def planted(app, db, vault, cfg, world):  # noqa: F811
     )
     secrets |= {"Autotask secret": AUTOTASK_SECRET, "Autotask tracking identifier": AUTOTASK_CODE}
 
+    # A connected service's key, before the worker seals it.
+    outside_services.save_key(db, vault, "docs", "api_key", "https://docs.storage.example", SERVICE_KEY)
+    secrets["service key"] = SERVICE_KEY
+
     # Cloud storage for backups, with the key that opens it as the portal keeps it when no worker has published one.
     recovery_private, recovery_public = cloud_backups.new_identity()
     storage = {
@@ -232,6 +238,7 @@ def planted(app, db, vault, cfg, world):  # noqa: F811
         ("users", "totp_pending_enc"),
         ("setup_sign_ins", "device_code_enc"),
         ("backup_destinations", "secret_enc"),
+        ("service_keys", "value_enc"),
     ):
         for (value,) in db.execute(f"SELECT {column} FROM {table} WHERE {column} IS NOT NULL AND {column} != ''"):
             secrets[f"{table}.{column} as stored ({value[-8:]})"] = value[-40:]
@@ -376,7 +383,16 @@ def test_no_secret_in_what_the_activity_logs_copy_sends(client, db, planted):
         assert action in logged, action
     # Bare words somebody made up, and codes a phone or Microsoft takes, look like nothing in particular. Keys, tokens
     # and what's stored encrypted do.
-    bare = {"mail secret", "SMTP password", "webhook key", "signing secret", "storage key", "a password", "device code"}
+    bare = {
+        "mail secret",
+        "SMTP password",
+        "webhook key",
+        "signing secret",
+        "storage key",
+        "service key",
+        "a password",
+        "device code",
+    }
     bare |= {
         k for k in everything if k.startswith(("their ", "Autotask", "autotask", "typed for", "the session", "backup"))
     }

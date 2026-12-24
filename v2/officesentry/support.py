@@ -155,6 +155,12 @@ def names_to_hide(conn, cfg: Config | None = None) -> dict[str, str]:
     # A client's Autotask company is usually named after the client ("Contoso Limited").
     for row in conn.execute("SELECT tenant_id, company_name FROM autotask_companies").fetchall():
         names[row["company_name"]] = f"[client {row['tenant_id']}]"
+    for (address,) in conn.execute("SELECT DISTINCT address FROM service_keys").fetchall():
+        names[urlsplit(address).hostname or address] = "[service]"
+    for row in conn.execute("SELECT tenant_id, company_name FROM documentation_clients").fetchall():
+        names[row["company_name"]] = f"[client {row['tenant_id']}]"
+    for row in conn.execute("SELECT record_name, company_name FROM documentation_leftovers").fetchall():
+        names[row["record_name"]] = names[row["company_name"]] = "[a client that left]"
     for key in ("brand_name", "brand_contact", "brand_support_name", "brand_support_email", "brand_support_phone"):
         row = conn.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
         if row and row[0]:
@@ -172,17 +178,34 @@ USER_NAMED = (
     "user_deleted",
     "user_access_changed",
 )
+# Entries that name companies a client was matched to in a connected service, each with its ID: "A (#1) to B (#2)",
+# "B (#2), was A (#1)", "none to A (#1)", "record 5 in A (#1)". A service adds its own here.
+COMPANY_NAMED: tuple[str, ...] = (
+    "documentation_matched",
+    "documentation_on",
+    "documentation_record_made",
+    "documentation_leftover_dismissed",
+)
+
+
+def companies_named(detail: str) -> list[str]:
+    """The companies in the detail of one of ``COMPANY_NAMED``."""
+    detail = re.sub(r"^(?:none to |none, was |record \S+ in )", "", detail)
+    return re.findall(r"(.+?) \(#\d+\)(?: to |, was |: |$)", detail)
 
 
 def _past_names(conn) -> dict[str, str]:
-    """The names the activity log keeps for clients renamed or deleted since, and for accounts deleted since,
-    read from its entries as ``web/tenant_admin.py``, ``lifecycle.py`` and ``web/admin.py`` write them.
-    Without these the Redactor only knows today's names."""
+    """The names the activity log keeps for clients renamed or deleted since, for the companies they were matched to
+    in a connected service, and for accounts deleted since, read from its entries as ``web/tenant_admin.py``,
+    ``lifecycle.py``, ``web/admin.py`` and each service (``COMPANY_NAMED``) write them. Without these the Redactor
+    only knows today's names."""
     names: dict[str, str] = {}
     for row in _tolerant(
         conn,
         "SELECT action, tenant_id, detail FROM audit_log"
-        " WHERE detail != '' AND (action LIKE 'tenant%' OR action LIKE 'user%') ORDER BY id",
+        " WHERE detail != '' AND (action LIKE 'tenant%' OR action LIKE 'user%'"
+        f" OR action IN ({','.join('?' * len(COMPANY_NAMED))})) ORDER BY id",
+        COMPANY_NAMED,
     ):
         action, detail, client = row["action"], row["detail"], f"[client {row['tenant_id']}]"
         if action in TENANT_NAMED:
@@ -200,6 +223,8 @@ def _past_names(conn) -> dict[str, str]:
                 names[m[1]] = names[m[2]] = client
             _, _, accounts = detail.partition("; client accounts deleted: ")
             names.update(dict.fromkeys(filter(None, accounts.split(", ")), "[user]"))
+        elif action in COMPANY_NAMED:
+            names.update(dict.fromkeys(companies_named(detail), client if row["tenant_id"] else "[a client that left]"))
         elif action in USER_NAMED and not detail.startswith("deleted client account #"):
             names[re.split(r" \(|: ", detail, maxsplit=1)[0]] = "[user]"
     return names

@@ -16,6 +16,7 @@ from ..api import assistants, tokens
 from ..auditlog import addon
 from ..db import audit
 from ..discovery import tenant_id_for_domain
+from ..documentation import settings as documentation
 from ..reports.summary import possessive
 from ..text import one_line, plural
 from . import portal_changes
@@ -361,6 +362,14 @@ def cut_off_steps(tenant_id: int):
 # -- Offboarding --------------------------------------------------------------------------------
 
 
+def _its_record(tenant_id: int) -> dict | None:
+    """Where the client's record in Hudu or IT Glue is, if it has one."""
+    row = documentation.client(g.db, tenant_id)
+    if row is None or not row["record_id"]:
+        return None
+    return {"tool": documentation.label(documentation.load(g.db)), "company": row["company_name"]}
+
+
 @bp.get("/tenants/<int:tenant_id>/offboard")
 @needs("clients.manage")
 def offboard(tenant_id: int):
@@ -394,6 +403,7 @@ def offboard(tenant_id: int):
         other_apps.append((defender_app.NAME, why, bool(defender["consented_at"])))
     return render_template(
         "offboard.html",
+        documentation=_its_record(t["id"]),
         tenant=t,
         health=health,
         other_apps=other_apps,
@@ -414,7 +424,9 @@ def delete(tenant_id: int):
         return redirect(url_for("tenant_admin.offboard", tenant_id=t["id"]))
     users = [int(x) for x in request.form.getlist("delete_users") if x.isdigit()]
     try:
-        removed = lifecycle.delete_tenant(g.db, t, g.user["username"], users)
+        removed = lifecycle.delete_tenant(
+            g.db, t, g.user["username"], users, empty_record=request.form.get("empty_record") == "1"
+        )
     except lifecycle.DeleteError as exc:
         flash(f"Nothing was deleted: {exc}.", "error")
         return redirect(url_for("tenant_admin.offboard", tenant_id=t["id"]))

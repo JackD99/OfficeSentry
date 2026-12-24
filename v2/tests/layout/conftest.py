@@ -204,6 +204,7 @@ def sites(tmp_path_factory):
         stress.audit_addon(db, Vault(cfg.encryption_keys), added["tenant"])
         stress.azure(db, added["tenant"])
         stress.domain_names(db, added["tenant"])
+        stress.documentation(db, Vault(cfg.encryption_keys), added["tenant"])
         stress.assistants(db)
         staff_id = db.execute("SELECT id FROM users WHERE username = ?", (stress.STAFF_USER,)).fetchone()[0]
         stress.backups(db, cfg)

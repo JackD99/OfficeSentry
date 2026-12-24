@@ -19,6 +19,7 @@ from officesentry import (
     events,
     gate,
     key_checklist,
+    outside_services,
     phone_numbers,
     restoring,
     store,
@@ -185,6 +186,34 @@ def test_what_was_closed_since_stays_closed(install, db, two_tenants):
     row = store.get_tenant(db, second)
     assert row["enabled"] == 0 and row["connection_id"] is None
     assert install.value("SELECT COUNT(*) FROM sessions") == 0
+
+
+@pytest.mark.parametrize("why", [carry_over.LOST, carry_over.BROKE_IN, carry_over.UNDO])
+def test_a_service_disconnected_since_stays_disconnected(install, db, monkeypatch, why):
+    docs = outside_services.Service("docs", "Docs", (), "system.status", "The Docs API key")
+    monkeypatch.setitem(outside_services.SERVICES, "docs", docs)
+    outside_services.save_key(db, install.vault, "docs", "api_key", "https://old.example", "k")
+    outside_services.notice(db, install.own)
+    name = install.backup()
+    outside_services.forget(db, "docs")
+    outside_services.notice(db, install.own)
+    assert install.restore(name, why)["state"] == "done"
+    assert outside_services.connected(db) == []
+
+
+@pytest.mark.parametrize("why", [carry_over.LOST, carry_over.BROKE_IN, carry_over.UNDO])
+def test_an_address_a_restore_brings_back_is_told(install, db, monkeypatch, why):
+    docs = outside_services.Service("docs", "Docs", (), "system.status", "The Docs API key")
+    monkeypatch.setitem(outside_services.SERVICES, "docs", docs)
+    outside_services.save_key(db, install.vault, "docs", "api_key", "https://old.example", "k")
+    outside_services.notice(db, install.own)
+    name = install.backup()
+    outside_services.save_key(db, install.vault, "docs", "api_key", "https://new.example", "k")
+    outside_services.notice(db, install.own)
+    assert install.restore(name, why)["state"] == "done"
+    todays = why != carry_over.BROKE_IN  # undoing a copy that isn't the last restore's counts as after a break-in
+    assert outside_services.connected(db)[0]["address"] == f"https://{'new' if todays else 'old'}.example"
+    assert outside_services.notice(db, install.own) == (0 if todays else 1)
 
 
 def test_after_a_break_in_nothing_an_intruder_set_is_kept(install, db, two_tenants):

@@ -2,7 +2,9 @@
 or because the world outside moved on: ``carry`` changes the copy, before it goes in place.
 
 * The activity log is today's, always. So is what's true of Microsoft and other services today: each app's
-  certificate, which app a client uses, where its activity log was read to, tickets already made.
+  certificate, which app a client uses, where its activity log was read to, tickets already made, and which record
+  in Hudu or IT Glue is each client's. (After a break-in that one is the copy's, and a client whose match isn't
+  today's comes back switched off.)
 * Someone deleted since the copy comes back disabled, and someone disabled since stays disabled. A client deleted
   since stays deleted unless it's asked for; one paused, archived or cut off since stays that way.
 * After something was lost (``LOST``), how each person signs in, what they may see and which ways in are switched on
@@ -73,6 +75,7 @@ ACCESS = ("role", "role_id", "all_tenants")
 # Settings that say how this server is doing, not what somebody chose.
 SERVERS_OWN = (
     "tenant_keys.",
+    "outside_services.",  # what administrators were told: a connection that a copy brings back is told again
     "updates.",
     "worker_seen_at",
     "erase.state",
@@ -266,6 +269,10 @@ def _carry(conn, asked: Asked) -> Carried:
     _replace(conn, "audit_log", "1")
     _team_connections(conn, asked)
     _replace(conn, "autotask_tickets", "tenant_id IS NULL OR tenant_id IN (SELECT id FROM main.tenants)")
+    if asked.why != BROKE_IN:
+        _documentation(conn)
+    else:  # today's may say where an intruder had them sent
+        _documentation_looked_at(conn)
     _nothing_twice(conn)
     _no_id_twice(conn)
     return done
@@ -562,12 +569,46 @@ def _settings(conn, asked: Asked) -> None:
     _take_settings(conn, SERVERS_OWN + (WAYS_IN if asked.access_is_todays else ()))
     if asked.access_is_todays:  # after a break-in, the storage from before it: today's may be the intruder's
         _replace(conn, "backup_destinations", "1")
+        _replace(conn, "service_keys", "1")
     else:
+        # The keys from before the break-in, but nothing that was disconnected since is connected again.
+        conn.execute("DELETE FROM main.service_keys WHERE service NOT IN (SELECT service FROM today.service_keys)")
         _no_looser(conn, asked.why)
         _log_copy_stays_on(conn)
     shown = "SELECT 1 FROM {}.settings WHERE key = ? AND value = '1'"
     if not all(conn.execute(shown.format(db), (phone_numbers.FULL_KEY,)).fetchone() for db in ("main", "today")):
         conn.execute("DELETE FROM main.settings WHERE key = ?", (phone_numbers.FULL_KEY,))
+
+
+def _documentation(conn) -> None:
+    """Today's connection to Hudu or IT Glue, and which record there is each client's: made since the copy, one would
+    be made a second time."""
+    _take_settings(conn, ("documentation.",))
+    _replace(conn, "documentation_companies", "1")
+    _replace(conn, "documentation_clients", "tenant_id IN (SELECT id FROM main.tenants)")
+    _replace(conn, "documentation_leftovers", "1")
+
+
+def _documentation_looked_at(conn) -> None:
+    """After a break-in it's the copy's connection and matches, but a client stays on only where today says the same:
+    its match may have been corrected since."""
+    was = {r["tenant_id"]: r for r in conn.execute("SELECT * FROM main.documentation_clients WHERE on_at IS NOT NULL")}
+    now = {r["tenant_id"]: r for r in conn.execute("SELECT * FROM today.documentation_clients")}
+    for tenant_id, row in was.items():
+        t = now.get(tenant_id)
+        if t is not None and t["on_at"] and t["company_id"] == row["company_id"]:
+            continue
+        if t is None:
+            since = "It was matched to no company just before the restore."
+        elif t["company_id"] == row["company_id"]:
+            since = "It was switched off just before the restore."
+        else:
+            since = f"It was matched to {t['company_name']} just before the restore."
+        conn.execute(
+            "UPDATE main.documentation_clients SET on_at = NULL, on_by = NULL, stopped = NULL, problem = ?"
+            " WHERE tenant_id = ?",
+            (f"{since} The backup says {row['company_name']}.", tenant_id),
+        )
 
 
 def _take_settings(conn, keys: tuple[str, ...]) -> None:
