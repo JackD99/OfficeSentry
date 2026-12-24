@@ -537,7 +537,7 @@ def _history(m: Mailbox) -> tuple[list[Happening], str | None]:
             events.extend(noticed(report, when, area, f"{x} removed") for x in sorted(old - new))
 
     seen_by_run(
-        "mailbox-access",
+        "mailbox-permissions",
         "mailboxes",
         "mailbox_permission",
         "mailboxId",
