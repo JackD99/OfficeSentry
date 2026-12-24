@@ -26,6 +26,8 @@ from ..checks.antivirus import OFF_ON_MOST
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from . import matters
+from .data_reports import user_path
+from .group_page import group_path
 
 Opens = Callable[[str], bool]
 
@@ -67,6 +69,7 @@ class Together:
     label: str  # what it's called
     value: str  # what a download calls it, where addresses tell people apart
     side: str = ""  # who somebody is, or whose a device is
+    owner: str = ""  # whose a device is
     noun: str = "item"  # "account", "computer", "team", for "Also on this computer"
     rows: list = field(default_factory=list)  # rows of the findings table
 
@@ -180,6 +183,17 @@ class Things:
         """Whether the row has to say what it's on, since the heading it's under names something else."""
         return row["rule_key"] in NAMES_ANOTHER or self.of(row) != self.itself(row)
 
+    def href(self, thing: Thing) -> str | None:
+        """The page of what it's about, when it has one."""
+        tid = self.snap.tenant["id"]
+        if thing.kind == PERSON:
+            return user_path(tid, thing.id)
+        if thing.kind == DEVICE:
+            return devices.page_path(tid, thing.id)
+        if thing.kind == GROUP:
+            return group_path(tid, thing.id)
+        return None
+
     # -- What it's called ---------------------------------------------------------------------------------
 
     def together(self, thing: Thing, rows: list) -> Together:
@@ -191,22 +205,22 @@ class Things:
             address = user.get("userPrincipalName") or user.get("displayName") or first
             name = user.get("displayName") or address
             side = [address if address != name else "", self.marks.get(thing.id, "")]
-            return Together(thing, name, address, " · ".join(s for s in side if s), "account", rows)
+            return Together(thing, name, address, " · ".join(s for s in side if s), noun="account", rows=rows)
         if thing.kind == DEVICE:
             d = self.devices.get(thing.id) or {}
             name = d.get("deviceName") or d.get("displayName") or first
             owner = (d.get("userDisplayName") or d.get("userPrincipalName") or "") if self.opens("devices") else ""
             noun = "computer" if devices.is_computer(d) else "device"
-            return Together(thing, name, name, owner, noun, rows)
+            return Together(thing, name, name, owner, owner, noun, rows)
         if thing.kind == GROUP:
             g = self.groups[thing.id]
             name = g.get("displayName") or first
             noun, side = ("team", "Team") if g.get("isTeam") else ("group", "Group")
-            return Together(thing, name, name, side, noun, rows)
+            return Together(thing, name, name, side, noun=noun, rows=rows)
         if thing.kind == SITE:
             s = self.sites[thing.id]
             name = s.get("name") or s.get("displayName") or s.get("url") or first
-            return Together(thing, name, name, "SharePoint site", "site", rows)
+            return Together(thing, name, name, "SharePoint site", noun="site", rows=rows)
         if thing.kind == DOMAIN:
             return Together(thing, first, first, noun="domain", rows=rows)
         return Together(thing, first, first, rows=rows)

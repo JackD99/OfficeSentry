@@ -23,12 +23,12 @@ from urllib.parse import quote
 from .. import projects
 from ..checks import RULES, SEVERITY_RANK
 from ..collectors import REGISTRY
-from ..findings import CLOSED, OPENED, judge, judged_at, not_rechecked
+from ..findings import CLOSED, OPENED, judge, judged_at, not_rechecked, with_note
 from ..formatting import day, when
 from ..snapshot import TenantSnapshot, Watching
 from ..text import plural
 from ..times import ISO
-from . import rollups
+from . import finding_groups, rollups
 from .data_reports import Many, Opens, Section, everything, link_pages, page_index, people_index, user_path
 from .profile import page as profile
 from .profile.base import Attention
@@ -151,6 +151,72 @@ class Sheet:
         return f"mailto:{quote(contact['email'], safe='@')}?subject={quote(subject)}&body={quote(body)}"
 
 
+@dataclass
+class Part:
+    """One finding on a ``GroupSheet``."""
+
+    id: int
+    title: str  # the check's title: its goal
+    severity: str
+    detail: str
+    since: str  # the day it was first seen
+
+
+@dataclass
+class GroupSheet:
+    """Everything open about one person, device or item, as one job (``finding_groups``)."""
+
+    tenant: dict
+    about: finding_groups.Together
+    href: str | None = None  # its page, when it has one
+    parts: list[Part] = field(default_factory=list)  # worst first
+    evidence: list[tuple[str, object]] = field(default_factory=list)
+    fix: list[tuple[str, list[str]]] = field(default_factory=list)  # (check, its steps), each step once
+    sources: list[tuple[str, str | None]] = field(default_factory=list)
+    link: str = ""
+
+    @property
+    def severity(self) -> str:
+        return self.about.severity
+
+    @property
+    def collected_at(self) -> str | None:
+        return min((at for _, at in self.sources if at), default=None)
+
+    @property
+    def ticket(self) -> str:
+        """Plain text for one PSA ticket or email about all of it."""
+        about = self.about
+        many = plural(len(self.parts), "finding")
+        lines = [
+            f"{self.tenant['name']}: {many} on {about.label}",
+            f"{about.noun.capitalize()}: {about.value}" + (f" ({about.owner})" if about.owner else ""),
+            f"Severity: {self.severity.capitalize()}, the worst of the {len(self.parts)}",
+        ]
+        lines.append("What was found:")
+        lines += [
+            f"{n}. {p.severity.capitalize()}: {p.detail.rstrip('.') or p.title} (check: {p.title}; first seen {p.since})"
+            for n, p in enumerate(self.parts, 1)
+        ]
+        if self.evidence:
+            lines.append("Evidence:")
+            lines += [f"- {label}: {_plain(value)}" for label, value in self.evidence]
+        if self.fix:
+            lines.append("Fix:")
+            for title, told in self.fix:
+                lines.append(f"{title}:")
+                lines += [f"- {step}" for step in told]
+        source = "Office Sentry"
+        if self.sources:
+            source += ", " + ", ".join(name for name, _ in self.sources)
+        if self.collected_at:
+            source += f", the oldest collected {when(self.collected_at)}"
+        lines.append(f"Source: {source}")
+        if self.link:
+            lines.append(f"Link: {self.link}")
+        return "\n".join(lines)
+
+
 def _plain(value) -> str:
     """A fact's value as plain text (a long list whole, a link its text)."""
     if isinstance(value, Many):
@@ -256,6 +322,62 @@ def _elsewhere(conn, others: list, key: str, now: datetime) -> list[Elsewhere]:
     return found
 
 
+def _sources(snap: TenantSnapshot, read: list[str]) -> list[tuple[str, str | None]]:
+    """The data sources a check read, by name, with when each was collected."""
+    return [(REGISTRY[c].title, snap.last_read(c)) for c in read if c in REGISTRY]
+
+
+def together(
+    conn,
+    tenant,
+    finding,
+    rows: list,
+    now: datetime | None = None,
+    link: str = "",
+    opens: Opens = finding_groups.nobody,
+) -> GroupSheet | None:
+    """The sheet for everything open about what ``finding`` is about, or None when that isn't one job: it's the only
+    one, a setting for the whole client, or no longer open. ``rows`` are the open findings its reader may see, accepted
+    risks left out."""
+    now = now or datetime.now(UTC)
+    snap = TenantSnapshot(conn, tenant)
+    things = finding_groups.Things(snap, now, opens)
+    thing = things.of(finding)
+    mine = [r for r in rows if things.of(r) == thing]
+    if finding["id"] not in {r["id"] for r in mine}:
+        return None
+    about = things.together(thing, sorted(mine, key=lambda r: SEVERITY_RANK.get(r["severity"], 9)))
+    if not about.one_job:
+        return None
+    rules = {r.key: r for r in RULES}
+    judged = judged_at(conn, tenant["id"], now)
+    sheet = GroupSheet(dict(tenant), about, things.href(thing), link=link)
+    for r in about.rows:
+        detail = with_note(r["detail"], not_rechecked(r["last_seen"], judged))
+        if things.names_another(r):
+            detail = f"{r['subject']}: {detail}" if detail else r["subject"]
+        rule = rules.get(r["rule_key"])
+        sheet.parts.append(
+            Part(r["id"], rule.title if rule else r["rule_key"], r["severity"], detail, day(r["first_seen"]))
+        )
+
+    watched = Watching(snap)
+    keys = {r["rule_key"] for r in about.rows} & rules.keys()
+    told = {r.key: r.recommendation for r in judge(watched, now, only=keys)} if snap.runs else {}
+    said: set[str] = set()
+    for key in dict.fromkeys(r["rule_key"] for r in about.rows):
+        if key not in rules:
+            continue
+        new = [s for s in steps(told.get(key) or rules[key].recommendation) if s not in said]
+        said.update(new)
+        if new:
+            sheet.fix.append((rules[key].title, new))
+    sheet.sources = _sources(snap, watched.read)
+    if thing.kind == finding_groups.PERSON:
+        sheet.evidence = _account_evidence(conn, tenant, thing.id, "", now, opens)[0]
+    return sheet
+
+
 def build(
     conn,
     tenant,
@@ -305,7 +427,7 @@ def build(
             sheet.fix = steps(result[0].recommendation)
     if not sheet.fix and rule:
         sheet.fix = steps(rule.recommendation)
-    sheet.sources = [(REGISTRY[c].title, snap.last_read(c)) for c in watched.read if c in REGISTRY]
+    sheet.sources = _sources(snap, watched.read)
 
     # The account or item: a person's page and its facts, or an object's page.
     people = people_index(snap)

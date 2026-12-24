@@ -16,7 +16,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 
 from .. import delivery, findings
 from ..db import audit
-from ..reports import finding_sheet
+from ..reports import finding_sheet, findings_report
 from .access import access_of, can, can_open, can_see_tenant, is_staff, needs, opens_on, tenant_or_404, visible_tenants
 from .reporting import left_out_checks
 
@@ -73,6 +73,22 @@ def sheet_for(tenant, row) -> dict:
     }
 
 
+def together_for(tenant, row):
+    """The sheet for everything open about what this finding is about, as far as the signed-in person sees it, or None
+    when it's the only one (``finding_sheet.together``)."""
+    now = datetime.now(UTC)
+    rows = findings.open_findings(g.db, tenant["id"], left_out_checks(tenant["id"]))
+    return finding_sheet.together(
+        g.db,
+        tenant,
+        row,
+        [r for r in rows if not findings_report.is_accepted(r, now)],
+        now,
+        link=url_for("reports.findings_together", tenant_id=tenant["id"], finding_id=row["id"], _external=True),
+        opens=opens_on(tenant["id"]),
+    )
+
+
 def first_review_day() -> str:
     """The earliest review date an accepted risk can have: tomorrow. The acceptance runs until midnight UTC at
     the start of its review date, so one of today or earlier would be over before it began."""
@@ -85,6 +101,17 @@ def sheet(finding_id: int):
     """The sheet alone, for opening in place beside the table (``findings.js``)."""
     tenant, row = finding_or_404(finding_id)
     return render_template("_finding_sheet.html", tenant=tenant, **sheet_for(tenant, row), fragment=True)
+
+
+@bp.get("/findings/<int:finding_id>/together")
+@needs("reports.security")
+def together(finding_id: int):
+    """The sheet for all of one person's, device's or item's findings, alone, for opening in place."""
+    tenant, row = finding_or_404(finding_id)
+    group = together_for(tenant, row)
+    if group is None:
+        return _back(row)
+    return render_template("_group_sheet.html", tenant=tenant, group=group, fragment=True)
 
 
 def _back(row):

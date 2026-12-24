@@ -1,13 +1,15 @@
 """Findings put together by who or what they're about: the same findings, under other headings."""
 
 import csv
+import html
 import io
+import re
 from datetime import UTC, datetime
 
 import pytest
 
 from officesentry import findings, store
-from officesentry.reports import finding_groups, findings_report, views
+from officesentry.reports import finding_groups, finding_sheet, findings_report, views
 from officesentry.reports.data_reports import everything
 from officesentry.snapshot import TenantSnapshot
 from tests.changed import Changed, each
@@ -194,3 +196,74 @@ def test_a_client_account_can_group_its_own_findings_and_no_others(client, db, w
     page = client.get(f"/tenants/{alpha}/findings?{BY}")
     assert page.status_code == 200 and 'id="about-' in page.get_data(as_text=True)
     assert client.get(f"/tenants/{bravo}/findings?{BY}").status_code == 404
+
+
+# -- One ticket ---------------------------------------------------------------------------------------
+
+
+def _one_job(db, tenant_id):
+    """The biggest group that is one job, as the page has it."""
+    groups = [g for g in _table(db, tenant_id).groups if g.heading.href]
+    assert groups, "the seed has something with several findings"
+    return max(groups, key=lambda g: g.count)
+
+
+def test_one_ticket_has_every_finding_and_each_step_once(client, db, world):
+    alpha, _ = world
+    make_user(db, "admin")
+    login(client, "admin")
+    group = _one_job(db, alpha)
+    page = client.get(f"{group.heading.href}?{BY}").get_data(as_text=True)
+    ticket = page.split('id="ticket-text">')[1].split("</pre>")[0]
+    assert f"{group.count} findings on {group.label}" in html.unescape(ticket)
+    numbered = [line for line in ticket.splitlines() if re.match(r"\d+\. ", line)]
+    assert len(numbered) == group.count
+    steps = ticket.split("Fix:\n")[1].split("\nSource:")[0].splitlines()
+    said = [s for s in steps if s.startswith("- ")]
+    assert said and len(said) == len(set(said))
+    assert f"{group.heading.href}" in ticket  # a link back to all of it
+    # In place, the sheet is the same one.
+    first = group.heading.href.split("/")[-2]
+    alone = client.get(f"/findings/{first}/together").get_data(as_text=True)
+    assert alone.split('id="ticket-text">')[1].split("</pre>")[0] == ticket
+    assert "<html" not in alone
+
+
+def test_any_finding_of_the_group_opens_it_and_one_alone_opens_itself(client, db, world):
+    alpha, _ = world
+    make_user(db, "admin")
+    login(client, "admin")
+    group = _one_job(db, alpha)
+    for *_, key in group.rows:
+        page = client.get(f"/tenants/{alpha}/findings/{key}/together")
+        assert page.status_code == 200 and f"{group.count} findings on" in page.get_data(as_text=True)
+    alone = next(g for g in _table(db, alpha).groups if g.count == 1 and g.label != finding_groups.WHOLE_CLIENT)
+    key = alone.rows[0][2]
+    for path in (f"/tenants/{alpha}/findings/{key}/together", f"/findings/{key}/together"):
+        assert client.get(path).headers["Location"].endswith(f"/tenants/{alpha}/findings/{key}")
+
+
+def test_an_accepted_risk_and_a_check_left_out_are_not_in_the_ticket(client, db, world):
+    alpha, _ = world
+    make_user(db, "admin")
+    login(client, "admin")
+    group = _one_job(db, alpha)
+    keys = [k for *_, k in group.rows]
+    findings.accept(db, keys[-1], "admin", "On purpose", None)
+    tenant = store.get_tenant(db, alpha)
+    page = client.get(f"/tenants/{alpha}/findings/{keys[0]}/together").get_data(as_text=True)
+    if group.count > 2:
+        assert f"{group.count - 1} findings on" in page
+    # What the reader can't see isn't counted either: the rows are given, never read again.
+    row = db.execute("SELECT * FROM findings WHERE id = ?", (keys[0],)).fetchone()
+    assert finding_sheet.together(db, tenant, row, [row]) is None
+
+
+def test_another_client_s_group_is_refused(client, db, world):
+    alpha, bravo = world
+    make_user(db, "analyst", role="analyst", tenants=[alpha])
+    login(client, "analyst")
+    key = _open(db, bravo)[0]["id"]
+    assert client.get(f"/findings/{key}/together").status_code == 404
+    assert client.get(f"/tenants/{alpha}/findings/{key}/together").status_code == 404
+    assert client.get(f"/tenants/{bravo}/findings/{key}/together").status_code == 404

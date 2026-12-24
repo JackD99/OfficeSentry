@@ -131,12 +131,15 @@ def _by_thing(b: _Builder, section: Section, rows: list, opens: Opens) -> Groupi
     things = Things(b.snap, b.now, opens)
     groups = things.group(rows)
     at = {f["id"]: n for n, g in enumerate(groups) for f in g.rows}
+    base = f"/tenants/{b.tenant['id']}/findings"
     headings = [
         Heading(
             g.label,
             g.value,
             g.side,
             anchor=g.anchor,
+            href=f"{base}/{g.rows[0]['id']}/together" if g.one_job else "",
+            action="One ticket" if g.one_job else "",
         )
         for g in groups
     ]

@@ -812,12 +812,18 @@ def import_prices():
 # -- Findings ------------------------------------------------------------------
 
 
-def _findings_page(t, resolved: bool, open_finding=None):
+def _findings_page(t, resolved: bool, open_finding=None, group=None):
     """The Findings tab; with ``open_finding`` (a findings row), its sheet is open beside the table (the
-    sheet page, ``finding``), and the table starts on the columns that leave it room."""
+    sheet page, ``finding``), and the table starts on the columns that leave it room. With ``group``, the sheet is
+    everything open about one person, device or item (``findings_together``)."""
     without = left_out_checks(t["id"])
     report = findings_report.build(
-        g.db, t, resolved=resolved, compact=open_finding is not None, without=without, opens=opens_on(t["id"])
+        g.db,
+        t,
+        resolved=resolved,
+        compact=open_finding is not None or group is not None,
+        without=without,
+        opens=opens_on(t["id"]),
     )
     view = views.View.parse(request.args)
     saved = saved_views.mine(g.db, g.user["id"], report.key)
@@ -862,6 +868,8 @@ def _findings_page(t, resolved: bool, open_finding=None):
         links=views.headline_links(report, path),
         counts=counts,
         open_id=open_finding["id"] if open_finding is not None else None,
+        group=group,
+        group_query=f"?{query}" if query else "",
         **extra,
     )
 
@@ -913,6 +921,17 @@ def finding(tenant_id: int, finding_id: int):
     history, where else the check fails, the fix, and the text to act on it (web/finding.py)."""
     t, row = finding_pages.finding_or_404(finding_id, tenant_id)
     return _findings_page(t, resolved=row["resolved_at"] is not None, open_finding=row)
+
+
+@bp.get("/tenants/<int:tenant_id>/findings/<int:finding_id>/together")
+@needs("reports.security")
+def findings_together(tenant_id: int, finding_id: int):
+    """The Findings tab with everything open about what one finding is about beside the table, as one ticket."""
+    t, row = finding_pages.finding_or_404(finding_id, tenant_id)
+    group = finding_pages.together_for(t, row)
+    if group is None:  # closed since, or the only one: its own sheet says so
+        return redirect(url_for("reports.finding", tenant_id=t["id"], finding_id=row["id"]))
+    return _findings_page(t, resolved=False, group=group)
 
 
 @bp.get("/tenants/<int:tenant_id>/findings.<ext>", defaults={"resolved": False})
