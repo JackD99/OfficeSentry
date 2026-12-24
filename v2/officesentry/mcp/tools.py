@@ -286,9 +286,9 @@ TOOLS = (
     Tool(
         "search",
         "Search clients",
-        "Find a person, mailbox, group, site, app, device, domain, forwarding address or sign-in IP address in every "
-        "client's latest data, or in one client's. An IP address is looked for in sign-ins only, so one seen only in "
-        "admin activity or the audit log isn't found here.",
+        "Find a person, licence, mailbox, group, site, app, device, domain, forwarding address or sign-in IP address "
+        "in every client's latest data, or in one client's. An IP address is looked for in sign-ins only, so one seen "
+        "only in admin activity or the audit log isn't found here.",
         {
             "query": _text("What to look for: part of a name or address, or an IP address.", 200, minLength=2),
             "client_id": _number("Search only this client: an id from list_clients."),

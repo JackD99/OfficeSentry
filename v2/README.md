@@ -146,6 +146,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   or "who signed in from this IP?" is one search. Each result opens the
   person's or object's page, or the detail report filtered to that row, and it
   only finds what you can open.
+  <!-- since 2.13.0 -->
+  It finds licences too, by name ("Visio") or Microsoft's product code
+  (`VISIOCLIENT`): each opens on the people who have it, for someone who can open
+  *Licences and subscriptions* on that client.
+  <!-- /since -->
   Press `/` (or Ctrl+K, ⌘K on a Mac), or click *Search*, to open the **jump
   box** over any page: type a few letters to land on a client, a report for
   a client ("north mfa"), a report across every client, a custom report, one
