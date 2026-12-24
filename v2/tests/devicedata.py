@@ -81,6 +81,8 @@ MANAGED_DEVICES = [
         "complianceState": "compliant",
         "isEncrypted": True,
         "lastSyncDateTime": days_ago(1),
+        "managementCertificateExpirationDate": days_ago(-240),
+        "complianceGracePeriodExpirationDateTime": "9999-12-31T23:59:59Z",
         "enrolledDateTime": days_ago(300),
         "userPrincipalName": "ann@x.com",
         "managedDeviceOwnerType": "company",
@@ -100,6 +102,8 @@ MANAGED_DEVICES = [
         "complianceState": "noncompliant",
         "isEncrypted": False,
         "lastSyncDateTime": days_ago(45),
+        "managementCertificateExpirationDate": days_ago(-40),
+        "complianceGracePeriodExpirationDateTime": "9999-12-31T23:59:59Z",
         "enrolledDateTime": days_ago(900),
         "userPrincipalName": "bob@x.com",
         "managedDeviceOwnerType": "company",
@@ -119,6 +123,8 @@ MANAGED_DEVICES = [
         "complianceState": "compliant",
         "isEncrypted": True,
         "lastSyncDateTime": days_ago(0),
+        "managementCertificateExpirationDate": days_ago(-265),
+        "complianceGracePeriodExpirationDateTime": "9999-12-31T23:59:59Z",
         "enrolledDateTime": days_ago(100),
         "userPrincipalName": "ann@x.com",
         "managedDeviceOwnerType": "personal",
@@ -128,6 +134,60 @@ MANAGED_DEVICES = [
         "azureADDeviceId": "d-phone",
     },
 ]
+
+# The compliance settings each device fails, by its Intune ID, as (setting, state). ``compliance_settings`` and
+# ``compliance_states`` turn them into Microsoft's answers.
+COMPLIANCE_FAILS = {
+    "md2": [
+        ("Windows10CompliancePolicy.BitLockerEnabled", "nonCompliant"),
+        ("Windows10CompliancePolicy.OsMinimumVersion", "nonCompliant"),
+    ],
+}
+COMPLIANCE_SETTINGS = (
+    "Windows10CompliancePolicy.BitLockerEnabled",
+    "Windows10CompliancePolicy.SecureBootEnabled",
+    "Windows10CompliancePolicy.OsMinimumVersion",
+    "IosCompliancePolicy.PasscodeRequired",
+    "DefaultDeviceCompliancePolicy.RequireRemainContact",
+    "DefaultDeviceCompliancePolicy.RequireDeviceCompliancePolicyAssigned",
+)
+
+
+def compliance_settings(fails: dict[str, list[tuple[str, str]]]) -> list[dict]:
+    """Every compliance setting with how many devices fail it (deviceCompliancePolicySettingStateSummary)."""
+    states = [f for found in fails.values() for f in found]
+    return [
+        {
+            "id": setting,
+            "setting": setting,
+            "settingName": setting,
+            "platformType": "windows10AndLater",
+            "compliantDeviceCount": 2,
+            "nonCompliantDeviceCount": states.count((setting, "nonCompliant")),
+            "errorDeviceCount": states.count((setting, "error")),
+            "conflictDeviceCount": states.count((setting, "conflict")),
+        }
+        for setting in dict.fromkeys([*COMPLIANCE_SETTINGS, *(s for s, _ in states)])
+    ]
+
+
+def compliance_states(setting: str, fails: dict[str, list[tuple[str, str]]], managed: list[dict]) -> list[dict]:
+    """One setting's state on each device (deviceComplianceSettingState)."""
+    return [
+        {
+            "id": f"{setting}_{d['id']}",
+            "setting": setting,
+            "settingName": setting,
+            "deviceId": d["id"],
+            "deviceName": d.get("deviceName"),
+            "userId": d.get("userId"),
+            "userName": "Somebody",
+            "userPrincipalName": d.get("userPrincipalName"),
+            "state": dict(fails.get(d["id"], ())).get(setting, "compliant"),
+        }
+        for d in managed
+    ]
+
 
 # Saved BitLocker recovery keys (the list never carries the key). LAPTOP-ANN has two for its system drive;
 # DESK-RECEPTION, hybrid joined and outside Intune, has none; OLD-PC's is left from long ago.

@@ -195,6 +195,13 @@ GRAPH: tuple[Endpoint, ...] = (
         beta="Only for dynamicMembershipPriority (whether a memberOf group moved to its replacement), which v1.0 lacks",
     ),
     Endpoint("/groups", V1, "Directory.Read.All", ("directory",)),
+    Endpoint(
+        "/contacts",
+        V1,
+        "Directory.Read.All",
+        ("directory",),
+        fallback="Only asked for sync clashes, at a client that syncs; the report says they haven't been read",
+    ),
     Endpoint("/groups/{id}", V1, "Directory.Read.All", ("directory",)),
     Endpoint("/groups/{id}/members", V1, "Directory.Read.All", ("directory",), cost=3),
     Endpoint("/groups/{id}/owners", V1, "Directory.Read.All", ("directory",)),
@@ -517,6 +524,20 @@ GRAPH: tuple[Endpoint, ...] = (
                     "/deviceManagement/userExperienceAnalyticsWorkFromAnywhereMetrics/{id}/metricDevices",
                 )
             ),
+        )
+    ),
+    # Why devices aren't compliant: the settings, then who fails each one (collectors/compliance_reasons.py).
+    *(
+        Endpoint(
+            path,
+            V1,
+            "DeviceManagementConfiguration.Read.All",
+            ("intune",),
+            fallback="The reports say a device isn't compliant without saying why",
+        )
+        for path in (
+            "/deviceManagement/deviceCompliancePolicySettingStateSummaries",
+            "/deviceManagement/deviceCompliancePolicySettingStateSummaries/{id}/deviceComplianceSettingStates",
         )
     ),
     # Intune policies (permissions added in 2.2; skipped while the client hasn't approved them).

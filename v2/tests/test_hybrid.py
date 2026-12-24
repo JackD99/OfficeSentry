@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
+from urllib.parse import urlsplit
 
 import pytest
 import responses
@@ -46,10 +47,12 @@ def _org(last_sync=0.3, password_sync=0.3):
     }
 
 
-def _collect(db, tenant_id, factory, org, beta=None, domains=None):
+def _collect(db, tenant_id, factory, org, beta=None, domains=None, clashes=None):
     with responses.RequestsMock(assert_all_requests_are_fired=False) as rsps:
         rsps.get(f"{V1}/organization", json={"value": [org]})
         rsps.get(f"{BETA}/organization", **(beta or {"json": {"value": [org]}}))
+        for kind in ("users", "groups", "contacts"):
+            rsps.get(f"{V1}/{kind}", **((clashes or {}).get(kind) or {"json": {"value": []}}))
         rsps.get(f"{V1}/domains", json={"value": hd.HYBRID_DOMAINS if domains is None else domains})
         run_id, status = _run(db, tenant_id, "directory_sync", factory)
         return run_id, status, [c.request.url for c in rsps.calls]
@@ -71,10 +74,11 @@ def test_collects_sync_status_and_domains(db, two_tenants, factory):
     m = _metrics(db, run_id)
     assert (m["sync.enabled"], m["sync.federated_domains"]) == (1, 1)
     assert m["sync.hours_since_last_sync"] < 1 and m["sync.hours_since_password_sync"] < 1
-    # Timestamps from v1.0; only the password sync time comes from beta. Nothing else is read.
+    # Timestamps from v1.0; only the password sync time comes from beta. Then the clashes, one request a list.
     assert urls[0].startswith(f"{V1}/organization") and "onPremisesLastSyncDateTime" in urls[0]
     assert urls[1].startswith(f"{BETA}/organization") and "onPremisesLastPasswordSyncDateTime" in urls[1]
     assert urls[2].startswith(f"{V1}/domains") and "authenticationType" in urls[2]
+    assert [urlsplit(u).path.rsplit("/", 1)[-1] for u in urls[3:]] == ["users", "groups", "contacts"]
     assert not any("onPremisesSynchronization" in u for u in urls)
 
 
@@ -332,7 +336,7 @@ def test_hybrid_report(db, two_tenants, hybrid):
     report = data_reports.build(db, store.get_tenant(db, alpha), "hybrid", datetime.now(UTC))
     assert report.unavailable is None
     sections = {s.title: s for s in report.sections}
-    assert list(sections) == ["Sync status", "Domains", "Synced admin accounts", "Accounts by source"]
+    assert list(sections) == ["Sync status", "Domains", "Synced admin accounts", "Sync clashes", "Accounts by source"]
     status = {r[0]: r[1:] for r in sections["Sync status"].rows}
     assert status["Directory sync"][0] == "On" and status["Federated domains"][0] == "x.co.uk"
     # The time has its own "Last ..." column, which What changed ignores, so a running sync isn't a change.
@@ -344,6 +348,7 @@ def test_hybrid_report(db, two_tenants, hybrid):
         "Directory sync": ("Running", "ok"),
         "Synced accounts": (4, None),
         "Synced admins": (2, "bad"),
+        "Sync clashes": (0, "ok"),
         "Federated domains": (1, None),
     }
     domains = sections["Domains"]
@@ -411,4 +416,11 @@ def test_hybrid_page_and_xlsx(client, db, two_tenants, hybrid):
     resp = client.get(f"/tenants/{alpha}/data/hybrid.xlsx")
     assert resp.status_code == 200
     wb = load_workbook(BytesIO(resp.data))
-    assert wb.sheetnames == ["Summary", "Sync status", "Domains", "Synced admin accounts", "Accounts by source"]
+    assert wb.sheetnames == [
+        "Summary",
+        "Sync status",
+        "Domains",
+        "Synced admin accounts",
+        "Sync clashes",
+        "Accounts by source",
+    ]

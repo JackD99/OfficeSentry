@@ -1510,6 +1510,37 @@ def laps_backups(entra: list[dict]) -> list[dict]:
     return backups
 
 
+def compliance_fails(system: str, version: str, encrypted: bool, seen: float, n: int) -> list[tuple[str, str]]:
+    """Which compliance settings a device that isn't compliant fails: what's plainly wrong, else one of a few."""
+    policy = {"Windows": "Windows10CompliancePolicy", "macOS": "macOSCompliancePolicy"}.get(
+        system, "IosCompliancePolicy"
+    )
+    found = []
+    if not encrypted:
+        found.append(f"{policy}.{'BitLockerEnabled' if system == 'Windows' else 'StorageRequireEncryption'}")
+    if version.startswith("10.0.19045"):
+        found.append(f"{policy}.OsMinimumVersion")
+    if seen > 30:
+        found.append("DefaultDeviceCompliancePolicy.RequireRemainContact")
+    others = ("SecureBootEnabled", "ActiveFirewallRequired", "PasswordMinimumLength")
+    return [(s, "nonCompliant") for s in found or [f"{policy}.{others[n % 3]}"]]
+
+
+def failing(managed: list[dict], now: datetime) -> dict[str, list[tuple[str, str]]]:
+    """``compliance_fails`` of the devices ``devices`` made that aren't compliant."""
+    out = {}
+    for d in managed:
+        if d["id"].startswith("md-d") and d["complianceState"] == "noncompliant":
+            seen = (now - datetime.fromisoformat(d["lastSyncDateTime"].replace("Z", "+00:00"))).days
+            out[d["id"]] = compliance_fails(d["operatingSystem"], d["osVersion"], d["isEncrypted"], seen, 0)
+    return out
+
+
+def certificate_age(seen: float, n: int) -> float:
+    """How long ago a device's management certificate ran out: ahead, unless it stopped checking in as it was due."""
+    return seen - 21 if seen > 30 and n % 2 else -(45 + n)
+
+
 def devices(users: list[dict], rng: random.Random) -> tuple[list[dict], list[dict]]:
     """A Windows PC per person: mostly current builds, a few on Windows 10, some not checking in or unencrypted."""
     entra, managed = list(devicedata.ENTRA_DEVICES), list(devicedata.MANAGED_DEVICES)
@@ -1551,6 +1582,7 @@ def devices(users: list[dict], rng: random.Random) -> tuple[list[dict], list[dic
                 "complianceState": "compliant" if healthy and not sync else "noncompliant",
                 "isEncrypted": healthy,
                 "lastSyncDateTime": devicedata.days_ago(sync),
+                "managementCertificateExpirationDate": devicedata.days_ago(round(certificate_age(sync, 7 * i))),
                 "enrolledDateTime": devicedata.days_ago(200 + 30 * i),
                 "userPrincipalName": u["userPrincipalName"],
                 "managedDeviceOwnerType": "company",
@@ -2707,6 +2739,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
             devicedata: {
                 "ENTRA_DEVICES": entra,
                 "MANAGED_DEVICES": managed,
+                "COMPLIANCE_FAILS": devicedata.COMPLIANCE_FAILS | failing(managed, now),
                 "RECOVERY_KEYS": keys,
                 "LAPS_BACKUPS": laps_backups(entra),
             },

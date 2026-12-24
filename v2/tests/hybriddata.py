@@ -70,3 +70,18 @@ USERS = [
     _user("u5", "Eve", "eve@x.com", synced=True),
     _user("u6", "Carl", "carl@x.com", synced=True),
 ]
+
+
+def clash(oid, name, value, cause="ProxyAddress", since=None, **more):
+    """A synced object Microsoft left an address out of, because something else has it."""
+    error = {
+        "category": "PropertyConflict",
+        "occurredDateTime": since or hours_ago(50),
+        "propertyCausingError": cause,
+        "value": value,
+    }
+    return {"id": oid, "displayName": name, "mail": None, "onPremisesProvisioningErrors": [error], **more}
+
+
+# What each list answers when it's asked for its sync clashes. Only a tenant that syncs is asked.
+CLASHES: dict[str, list[dict]] = {"users": [], "groups": [], "contacts": []}

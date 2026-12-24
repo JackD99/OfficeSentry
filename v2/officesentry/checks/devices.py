@@ -5,9 +5,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from .. import coverage, devices, enrolment, intune
+from .. import compliance, coverage, devices, enrolment, intune
 from ..snapshot import TenantSnapshot
-from ..text import every, plural, verb
+from ..text import day, every, plural, verb
 from .base import Finding, _all_are, _nothing, _unavailable, rule
 
 # Intune compliance states that aren't a verdict either way: Intune couldn't evaluate the device.
@@ -73,13 +73,19 @@ def _no_policy(snap: TenantSnapshot, device: dict) -> bool:
     return bool(platform) and not intune.compliance_platforms(snap).get(platform)
 
 
+def _why_not(snap: TenantSnapshot, device: dict) -> str:
+    """ ": BitLocker isn't on, Firewall is off", or "" where Microsoft gave no reason."""
+    found = compliance.why(snap, device)
+    return f": {compliance.in_a_sentence(found)}" if found else ""
+
+
 @rule(
     "device_compliance",
     "Managed devices meet compliance policies",
     "Devices",
-    "Open each non-compliant device in Intune (Devices > Monitor > Noncompliant devices) to see which "
-    "setting fails, fix it or retire the device, and block non-compliant devices with a Conditional "
-    "Access policy that requires a compliant device.",
+    "Fix the settings each device fails, or retire the device. The Devices report says what puts each one right. "
+    "Where Microsoft gave no reason, open the device in Intune (Devices > Monitor > Noncompliant devices). Then "
+    "block non-compliant devices with a Conditional Access policy that requires a compliant device.",
     needs=("intune",),
     revised="2.10",
 )
@@ -92,9 +98,11 @@ def device_compliance(snap: TenantSnapshot, now: datetime):
         if str(d.get("jailBroken")).lower() == "true":
             findings.append(Finding("high", _device_label(d), "Jailbroken or rooted", d["_id"]))
         elif d.get("complianceState") == "noncompliant":
-            findings.append(Finding("medium", _device_label(d), "Not compliant", d["_id"]))
+            findings.append(Finding("medium", _device_label(d), f"Not compliant{_why_not(snap, d)}", d["_id"]))
         elif d.get("complianceState") == "inGracePeriod":
-            findings.append(Finding("low", _device_label(d), "Not compliant, in grace period", d["_id"]))
+            ends = compliance.grace_ends(d)
+            detail = "Not compliant, in grace period" + (f" until {day(ends.isoformat())}" if ends else "")
+            findings.append(Finding("low", _device_label(d), detail + _why_not(snap, d), d["_id"]))
         elif d.get("complianceState") in UNCONFIRMED_STATES:
             # Conditional Access only accepts "compliant", so these devices are blocked like non-compliant ones.
             findings.append(Finding("low", _device_label(d), f"Compliance state: {d['complianceState']}", d["_id"]))
@@ -259,7 +267,8 @@ def intune_enrolled(snap: TenantSnapshot, now: datetime):
     "Managed devices check in with Intune",
     "Devices",
     "Find out whether each device is lost, replaced or broken. Retire devices that are gone; for "
-    "devices still in use, restart the Intune Management Extension or re-enrol.",
+    "devices still in use, restart the Intune Management Extension or re-enrol. One whose management certificate "
+    "has run out has to be enrolled again.",
     needs=("intune",),
 )
 def device_checkin(snap: TenantSnapshot, now: datetime):
@@ -270,7 +279,13 @@ def device_checkin(snap: TenantSnapshot, now: datetime):
     for d in managed:
         days = devices.days_since(d.get("lastSyncDateTime"), read)
         if days is not None and days > devices.NO_SYNC_DAYS:
-            findings.append(Finding("low", _device_label(d), f"Last check-in {days} days ago", d["_id"]))
+            detail = f"Last check-in {days} days ago"
+            if out := compliance.certificate_out(d, read):
+                detail += (
+                    f". Its management certificate ran out on {day(out.isoformat())}, so it can't check in until "
+                    "it's enrolled again"
+                )
+            findings.append(Finding("low", _device_label(d), detail, d["_id"]))
     return (
         (
             "fail",
