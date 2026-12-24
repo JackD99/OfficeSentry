@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from .. import account_review, gate, key_checklist, own_app, own_schema, portal_alerts, recovery, reset_access, worker
 from ..db import DatabaseTooNew, audit
@@ -14,13 +14,10 @@ from . import public_demo, sessions
 from .access import needs, tenant_or_404, visible_tenants
 from .auth import start_again
 from .confirm import confirm_first
+from .current import app_config
 from .printing import pdf_response
 
 bp = Blueprint("trouble", __name__, url_prefix="/admin/trouble")
-
-
-def _cfg():
-    return current_app.extensions["officesentry.config"]
 
 
 @bp.get("")
@@ -43,9 +40,9 @@ def index():
 
 def _standing() -> dict:
     """What the page says about this server and who runs it. The public demo makes its own up."""
-    state, saved = recovery.state(g.db, _cfg())
+    state, saved = recovery.state(g.db, app_config())
     return {
-        "lock": gate.closed(_cfg().data_dir).get(gate.LOCKDOWN),
+        "lock": gate.closed(app_config().data_dir).get(gate.LOCKDOWN),
         "administrators": [u["username"] for u in portal_alerts.administrators(g.db)],
         "told": portal_alerts.email_ready(g.db),
         "worker_running": worker.is_alive(g.db),
@@ -60,7 +57,9 @@ def _standing() -> dict:
 def lock():
     only = request.form.get("only") == "1"
     collect = request.form.get("stop_collecting") != "1"
-    gate.close(_cfg().data_dir, gate.LOCKDOWN, g.user["username"], only=g.user["id"] if only else None, collect=collect)
+    gate.close(
+        app_config().data_dir, gate.LOCKDOWN, g.user["username"], only=g.user["id"] if only else None, collect=collect
+    )
     found = own_schema.clear_out(g.db)  # before anything is written, which something left there could answer to
     # This browser stays: whoever pressed it has just given their password and code. A copy of its cookie doesn't,
     # even when they gave them a few minutes ago.
@@ -83,11 +82,11 @@ def _described(only: bool, collect: bool) -> str:
 @needs("settings.manage", kind="admin")
 @confirm_first("lift the lockdown")
 def lift():
-    if gate.lift(_cfg().data_dir, gate.LOCKDOWN):
+    if gate.lift(app_config().data_dir, gate.LOCKDOWN):
         audit(g.db, g.user["username"], "lockdown_lifted")
         emails = (
             "Emails stay paused until the restore has been looked over."
-            if gate.holding(_cfg().data_dir)
+            if gate.holding(app_config().data_dir)
             else "Emails that came due go out now."
         )
         flash(f"The lockdown is lifted. People can sign in again. {emails}", "success")
@@ -180,7 +179,7 @@ def client():
 @bp.post("/recovery-sheet.pdf")
 @needs("settings.manage", kind="admin")
 def sheet():
-    cfg = _cfg()
+    cfg = app_config()
     resp = pdf_response(
         "reports/recovery_sheet.html",
         "office-sentry-recovery-sheet",

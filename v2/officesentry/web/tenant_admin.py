@@ -21,8 +21,9 @@ from ..text import one_line, plural
 from . import portal_changes
 from .access import can, manages_groups, needs, refused, tenant_or_404, visible_tenants
 from .confirm import confirm_first
+from .current import app_config
 from .groups import group_aware, scope
-from .tenants import DOMAIN_RE, GUID_RE, _cfg, _consent_link, cloud_mismatch, not_connected
+from .tenants import DOMAIN_RE, GUID_RE, _consent_link, cloud_mismatch, not_connected
 
 bp = Blueprint("tenant_admin", __name__)
 
@@ -91,7 +92,7 @@ def manage(tenant_id: int):
         connection=connection,
         connections=store.list_connections(g.db),
         consent_link=_consent_link(t, connection),
-        redirect_uri=_cfg().base_url + url_for("tenants.consent_callback"),
+        redirect_uri=app_config().base_url + url_for("tenants.consent_callback"),
         check=signin_checks.view(g.db, request.args.get("check", type=int), signin_checks.client_scope(t["id"])),
         can_check=_check_problem(t) is None and can("collect", t["id"]),
         check_problem=_check_problem(t),
@@ -283,7 +284,7 @@ def resume(tenant_id: int):
     if t["archived_at"]:
         flash("Restore the client before resuming it.", "error")
     elif not t["enabled"]:
-        lifecycle.resume(g.db, t, g.user["username"], _cfg().timezone)
+        lifecycle.resume(g.db, t, g.user["username"], app_config().timezone)
         flash(
             f"Resumed {t['name']}. It's collected at the next nightly run; use Refresh all data to collect now.",
             "success",

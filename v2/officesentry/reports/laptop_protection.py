@@ -10,7 +10,8 @@ from __future__ import annotations
 from collections import Counter
 from datetime import datetime
 
-from .. import devices, laptops
+from .. import laptops
+from ..devices import iso_day
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from .data_reports import Chart, DataReport, Rows, Section, Tile
@@ -26,15 +27,10 @@ ATTENTION = [s for s in laptops.STATES if s not in (laptops.PROTECTED, laptops.S
 SEVERITIES = {"severe": "Severe", "high": "High", "moderate": "Moderate", "low": "Low"}
 
 
-def _day(value) -> str:
-    when = devices.parse_ts(value)
-    return when.date().isoformat() if when else ""
-
-
 def _scan(antivirus: dict, field: str) -> str:
     """The day of a scan. Microsoft gives the year 1 when there has been none, which isn't the same as no answer."""
     value = antivirus.get(field)
-    return _day(value) or ("None recorded" if isinstance(value, str) and value.startswith("0001-") else "Not known")
+    return iso_day(value) or ("None recorded" if isinstance(value, str) and value.startswith("0001-") else "Not known")
 
 
 def _answer(value, yes: str = "Yes", no: str = "No") -> str:
@@ -64,7 +60,7 @@ def _threats(rows: list[dict], names: dict[str, dict]) -> Section:
     )
 
     def key(r: dict):
-        return not laptops.happened(r)[1], _reversed(_day(r.get("changed")))
+        return not laptops.happened(r)[1], _reversed(iso_day(r.get("changed")))
 
     for r in sorted(rows, key=key):
         words, needed = laptops.happened(r)
@@ -79,8 +75,8 @@ def _threats(rows: list[dict], names: dict[str, dict]) -> Section:
                 laptops.category(r.get("category")),
                 SEVERITIES.get(severity if isinstance(severity, str) else "", "Not known"),
                 words,
-                _day(r.get("first")),
-                _day(r.get("changed")),
+                iso_day(r.get("first")),
+                iso_day(r.get("changed")),
                 "Not known" if times is None else times,
             ],
             "critical" if needed else None,
@@ -174,7 +170,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                     _answer(not overdue if isinstance(overdue, bool) else None),
                     _scan(a, "lastQuickScan"),
                     _scan(a, "lastFullScan"),
-                    _day(a.get("lastReported")) or "Not known",
+                    iso_day(a.get("lastReported")) or "Not known",
                     _answer(a.get("realTime"), "On", "Off"),
                     _answer(a.get("tamper"), "On", "Off"),
                     (d.get("managedDeviceOwnerType") or "").capitalize(),

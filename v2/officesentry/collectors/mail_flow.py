@@ -15,12 +15,13 @@ Reader can read: the top 20 addresses and how many such messages each got in the
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from .. import events, store
+from ..db import iso
 from ..devices import parse_ts
 from ..exchange import ExchangeError
-from ..times import ISO
+from ..values import to_int
 from .base import Collector, RunContext, register
 
 TRACE_DAYS = 10  # the most Microsoft answers in one message trace query
@@ -42,17 +43,6 @@ STATUSES = {
     "GettingStatus": "pending",
 }
 DIRECTIONS = ("in", "out", "internal")
-
-
-def _iso(dt: datetime) -> str:
-    return dt.astimezone(UTC).strftime(ISO)
-
-
-def _int(value) -> int:
-    try:
-        return int(value or 0)
-    except (TypeError, ValueError):
-        return 0
 
 
 def _domain(address) -> str:
@@ -123,7 +113,7 @@ class MailFlow(Collector):
         read_to, watched = parse_ts(old.get("readTo")), old.get("watchedFrom")
         if read_to is None or read_to < earliest:
             # First run, or the last one was longer ago than a query reaches: watching starts again here.
-            read_to, watched = earliest, _iso(earliest)
+            read_to, watched = earliest, iso(earliest)
         queries, reason = 0, None
         try:
             for start, stop in _day_slices(read_to, end):
@@ -145,7 +135,7 @@ class MailFlow(Collector):
             ctx.warn(f"The message trace isn't available, so mail flow per domain wasn't read: {exc.message}")
         if read_to < end and reason is None:
             ctx.warn(
-                f"Read the message trace up to {_iso(read_to)} only (Microsoft allows {TRACE_QUERIES} queries a "
+                f"Read the message trace up to {iso(read_to)} only (Microsoft allows {TRACE_QUERIES} queries a "
                 "run here); the rest is read next run"
             )
         cutoff = (now - timedelta(days=KEEP_DAYS)).date().isoformat()
@@ -160,8 +150,8 @@ class MailFlow(Collector):
                     {
                         "available": reason is None,
                         "reason": reason,
-                        "checkedAt": _iso(now),
-                        "readTo": _iso(read_to),
+                        "checkedAt": iso(now),
+                        "readTo": iso(read_to),
                         "watchedFrom": watched,
                         "domains": sorted(accepted),
                     },
@@ -178,7 +168,7 @@ class MailFlow(Collector):
         while True:
             if queries >= TRACE_QUERIES:
                 return None, queries
-            params = {"StartDate": _iso(start), "EndDate": _iso(upper), "ResultSize": TRACE_PAGE}
+            params = {"StartDate": iso(start), "EndDate": iso(upper), "ResultSize": TRACE_PAGE}
             if starting:
                 params["StartingRecipientAddress"] = starting
             found = ctx.exchange.invoke("Get-MessageTraceV2", params)
@@ -199,7 +189,7 @@ class MailFlow(Collector):
             try:
                 found = ctx.exchange.invoke(
                     "Get-MailTrafficSummaryReport",
-                    {"Category": category, "StartDate": _iso(start), "EndDate": _iso(now)},
+                    {"Category": category, "StartDate": iso(start), "EndDate": iso(now)},
                 )
             except ExchangeError as exc:
                 read[kind] = False
@@ -212,8 +202,8 @@ class MailFlow(Collector):
                     rows.append(
                         (
                             f"{kind}:{address.lower()}",
-                            {"kind": kind, "address": address, "count": _int(r.get("C2")), "rank": rank},
+                            {"kind": kind, "address": address, "count": to_int(r.get("C2")), "rank": rank},
                         )
                     )
         ctx.objects("top_recipient", rows)
-        ctx.objects("top_recipient_status", [("status", {"read": read, "days": TOP_DAYS, "from": _iso(start)})])
+        ctx.objects("top_recipient_status", [("status", {"read": read, "days": TOP_DAYS, "from": iso(start)})])

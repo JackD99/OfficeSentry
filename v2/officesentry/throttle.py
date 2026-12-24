@@ -28,8 +28,8 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from .db import transaction
-from .times import ISO
+from .db import iso, transaction
+from .times import parse_iso
 
 WINDOW = timedelta(minutes=15)
 PER_ADDRESS_AND_NAME = 5
@@ -47,14 +47,6 @@ class Refused:
     reason: str  # "address" (this address, this name or any name) or "name" (spread-out attack on the name)
 
 
-def _iso(dt: datetime) -> str:
-    return dt.strftime(ISO)
-
-
-def _parse(value: str) -> datetime:
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
-
-
 def name_key(username: str) -> str:
     return (username or "").strip().lower()[:64]
 
@@ -68,13 +60,13 @@ def _wait_for(conn, where: str, args: tuple, since: str, limit: int, now: dateti
     if len(rows) < limit:
         return None
     # The limit-th newest failure has to leave the window first.
-    return max(1, int((_parse(rows[-1]["ts"]) + WINDOW - now).total_seconds()) + 1)
+    return max(1, int((parse_iso(rows[-1]["ts"]) + WINDOW - now).total_seconds()) + 1)
 
 
 def known_address(conn, user_id: int | None, ip: str, now: datetime | None = None) -> bool:
     if user_id is None:
         return False
-    since = _iso((now or datetime.now(UTC)) - KNOWN_FOR)
+    since = iso((now or datetime.now(UTC)) - KNOWN_FOR)
     return (
         conn.execute(
             "SELECT 1 FROM login_attempts WHERE user_id = ? AND ip = ? AND outcome = 'ok' AND ts >= ? LIMIT 1",
@@ -90,7 +82,7 @@ def reserve(
     """Record a password attempt before it is checked. Returns the attempt's id, or why it is refused."""
     now = now or datetime.now(UTC)
     name = name_key(username)
-    since = _iso(now - WINDOW)
+    since = iso(now - WINDOW)
     with transaction(conn, immediate=True):  # one writer at a time: the checks and the insert are one step
         for where, args, limit in (
             ("ip = ? AND username = ?", (ip, name), PER_ADDRESS_AND_NAME),
@@ -107,12 +99,12 @@ def reserve(
             last = conn.execute(
                 "SELECT MAX(ts) FROM login_attempts WHERE username = ? AND slowed = 1 AND ts >= ?", (name, since)
             ).fetchone()[0]
-            if last and now - _parse(last) < spacing:
-                return Refused(max(1, int((_parse(last) + spacing - now).total_seconds()) + 1), "name")
+            if last and now - parse_iso(last) < spacing:
+                return Refused(max(1, int((parse_iso(last) + spacing - now).total_seconds()) + 1), "name")
             slowed = 1
         return conn.execute(
             "INSERT INTO login_attempts (ts, ip, username, user_id, slowed) VALUES (?, ?, ?, ?, ?)",
-            (_iso(now), ip, name, user_id, slowed),
+            (iso(now), ip, name, user_id, slowed),
         ).lastrowid
 
 
@@ -122,7 +114,7 @@ def finish(conn: sqlite3.Connection, attempt_id: int, ok: bool) -> None:
 
 def recent_failures(conn: sqlite3.Connection, username: str, now: datetime | None = None) -> tuple[int, int]:
     """(failed passwords, addresses they came from) for a name in the current window."""
-    since = _iso((now or datetime.now(UTC)) - WINDOW)
+    since = iso((now or datetime.now(UTC)) - WINDOW)
     row = conn.execute(
         "SELECT COUNT(*), COUNT(DISTINCT ip) FROM login_attempts WHERE outcome != 'ok' AND ts >= ? AND username = ?",
         (since, name_key(username)),
@@ -142,5 +134,5 @@ def prune(conn: sqlite3.Connection, now: datetime | None = None) -> int:
     now = now or datetime.now(UTC)
     return conn.execute(
         "DELETE FROM login_attempts WHERE (outcome != 'ok' AND ts < ?) OR ts < ?",
-        (_iso(now - KEEP_FAILED), _iso(now - KNOWN_FOR)),
+        (iso(now - KEEP_FAILED), iso(now - KNOWN_FOR)),
     ).rowcount

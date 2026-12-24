@@ -12,6 +12,7 @@ from collections import Counter
 from datetime import datetime
 
 from .. import devices, enrolment
+from ..devices import iso_day
 from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
@@ -38,11 +39,6 @@ FLAGS = {
     enrolment.RESET: None,
     enrolment.SET_UP: None,
 }
-
-
-def _day(value) -> str:
-    when = devices.parse_ts(value)
-    return when.date().isoformat() if when else ""
 
 
 def _computers(snap: TenantSnapshot, now: datetime) -> tuple[Section, list[Tile]]:
@@ -83,7 +79,7 @@ def _computers(snap: TenantSnapshot, now: datetime) -> tuple[Section, list[Tile]
                     d.get("groupTag") or "",
                     progress,
                     d.get("user") or "",
-                    _day(d.get("lastContact")),
+                    iso_day(d.get("lastContact")),
                     names.get(enrolment.managed_id(d) or "") or "",
                     d.get("purchaseOrder") or "",
                 ],
@@ -199,7 +195,7 @@ def _personal(snap: TenantSnapshot) -> Section | None:
                 d.get("deviceName") or "Unnamed device",
                 d.get("userPrincipalName") or "",
                 devices.os_label(d),
-                _day(d.get("enrolledDateTime")),
+                iso_day(d.get("enrolledDateTime")),
             ]
         )
     return table
@@ -235,7 +231,7 @@ def _apple(snap: TenantSnapshot, now: datetime, out: DataReport) -> Section | No
                 enrolment.APPLE[link["kind"]],
                 link.get("name") or "",
                 link.get("account") or "",
-                _day(link.get("expires")) or "Not known",
+                iso_day(link.get("expires")) or "Not known",
                 "" if days is None else days if days >= 0 else "Expired",
                 ("Apple says it's no longer valid. " if invalid else "") + enrolment.APPLE_ENDS[link["kind"]] + ".",
                 enrolment.renew(link),

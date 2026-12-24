@@ -17,6 +17,7 @@ from ..licences import last_sign_in, load_prices, never_signed_in, sku_name, tri
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from ..usage import ACTIVE_DAYS, APPS, COPILOT_APPS, COPILOT_WEEK
+from ..values import as_count
 from .charts import line_chart
 from .data_reports import Chart, DataReport, Rows, Section, Tile, metric_trend
 from .identity_reports import Money, _day
@@ -376,9 +377,9 @@ def _next(snap: TenantSnapshot, rows: dict[str, dict], holders: list[Holder]) ->
         teams = r.get("teamsCounts") if isinstance(r.get("teamsCounts"), dict) else {}
         email = r.get("email") if isinstance(r.get("email"), dict) else {}
         meetings, messages, sent = (
-            _count(teams.get("meetings")),
-            _count(teams.get("messages")),
-            _count(email.get("sent")),
+            as_count(teams.get("meetings")),
+            as_count(teams.get("messages")),
+            as_count(email.get("sent")),
         )
         apps = r.get("apps") if isinstance(r.get("apps"), dict) else {}
         office = [name for key, name in APPS if apps.get(key) and key != "teams"]
@@ -392,10 +393,6 @@ def _next(snap: TenantSnapshot, rows: dict[str, dict], holders: list[Holder]) ->
     for _, row in sorted(found, key=lambda x: x[0])[:NEXT_PEOPLE]:
         section.add(row)
     return section
-
-
-def _count(value) -> int:
-    return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
 def _week_figures(listed: list[Holder], known: bool, week: dict | None, status: dict) -> tuple[object, str]:

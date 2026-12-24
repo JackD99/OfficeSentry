@@ -14,6 +14,7 @@ from ..devices import parse_ts
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from ..times import ISO
+from ..values import as_text
 from .data_reports import DataReport, Rows, Section, Tile, _type
 from .mail_reports import _no_exchange
 from .registry import report
@@ -24,10 +25,6 @@ FORGOTTEN_DAYS = 30
 EVERY = "Mailboxes with an automatic reply"
 OUTSIDE = {"all": "Everyone", "contactsOnly": "Contacts only", "none": "No"}
 ON, SCHEDULED_ON, UPCOMING, ENDED = "On", "On (scheduled)", "Scheduled", "Schedule ended"
-
-
-def _text(value) -> str:
-    return value if isinstance(value, str) else ""
 
 
 def _at(value) -> datetime | None:
@@ -41,7 +38,7 @@ def _at(value) -> datetime | None:
 
 def state(row: dict, now: datetime) -> str:
     """On, On (scheduled), Scheduled (not started), Schedule ended, or the status itself if it's unknown."""
-    status = _text(row.get("status"))
+    status = as_text(row.get("status"))
     if status == "alwaysEnabled":
         return ON
     if status != "scheduled":
@@ -75,12 +72,12 @@ def first_seen(snap: TenantSnapshot, now: datetime) -> dict[str, str]:
         rows = state_history.objects_of(snap.conn, run["id"], "auto_reply")
         if not rows:
             break  # no longer held, or nothing on: the run stops here either way
-        sending = {_text(r.get("mailboxId")) for r in rows if _sending(state(r, parse_ts(run["finished_at"]) or now))}
+        sending = {as_text(r.get("mailboxId")) for r in rows if _sending(state(r, parse_ts(run["finished_at"]) or now))}
         open_ = sending if open_ is None else open_ & sending
         if not open_:
             break
         for mailbox in open_:
-            seen[mailbox] = _text(run["finished_at"])[:10]
+            seen[mailbox] = as_text(run["finished_at"])[:10]
     return seen
 
 
@@ -127,9 +124,9 @@ def auto_replies_report(snap: TenantSnapshot, now: datetime, out: DataReport) ->
     entries = []
     for r in rows:
         current = state(r, now)
-        mailbox_id = _text(r.get("mailboxId"))
+        mailbox_id = as_text(r.get("mailboxId"))
         user = users.get(mailbox_id)
-        audience = OUTSIDE.get(_text(r.get("externalAudience")), _text(r.get("externalAudience")) or "Unknown")
+        audience = OUTSIDE.get(as_text(r.get("externalAudience")), as_text(r.get("externalAudience")) or "Unknown")
         since = seen.get(mailbox_id, "") if _sending(current) else ""
         since_at = parse_ts(since)
         long_on = bool(since_at and (now - since_at).days >= FORGOTTEN_DAYS)
@@ -143,10 +140,10 @@ def auto_replies_report(snap: TenantSnapshot, now: datetime, out: DataReport) ->
             forgotten += 1
             flag = "medium"
         start, end = (_at(r.get(k)) for k in ("start", "end"))
-        status = _text(r.get("status"))
+        status = as_text(r.get("status"))
         entries.append(
             (
-                (flag is None, not is_on, _text(r.get("mailbox")).lower()),
+                (flag is None, not is_on, as_text(r.get("mailbox")).lower()),
                 [
                     r.get("mailbox"),
                     _type(r.get("mailboxType")),
@@ -158,8 +155,8 @@ def auto_replies_report(snap: TenantSnapshot, now: datetime, out: DataReport) ->
                     "Not found in the directory"
                     if user is None
                     else ("Active" if user.get("accountEnabled") is not False else "Sign-in blocked"),
-                    _text(r.get("internalText")),
-                    _text(r.get("externalText")) if audience != "No" else "",
+                    as_text(r.get("internalText")),
+                    as_text(r.get("externalText")) if audience != "No" else "",
                 ],
                 flag,
             )

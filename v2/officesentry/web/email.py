@@ -40,6 +40,7 @@ from .access import (
     whole_report_capabilities,
 )
 from .confirm import confirm_first
+from .current import app_config, app_vault
 from .filters import _strftime as datefmt
 from .reports import hidden_reports
 from .warn import warn_first
@@ -52,14 +53,6 @@ EMAIL_CSP = (
     "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'; base-uri 'none'; "
     "form-action 'none'"
 )
-
-
-def _cfg():
-    return current_app.extensions["officesentry.config"]
-
-
-def _vault():
-    return current_app.extensions["officesentry.vault"]
 
 
 def _is_staff() -> bool:
@@ -171,11 +164,11 @@ def _decorate(s) -> dict:
     d = dict(s)
     d["recipients"] = delivery.recipients(g.db, "schedule", s["id"])
     d["describe"] = delivery.describe(s)
-    d["tz"] = delivery.schedule_tz(s, _cfg().timezone)
+    d["tz"] = delivery.schedule_tz(s, app_config().timezone)
     # The client is "paused" or "archived": the timer skips it and nothing can be sent by hand.
     d["client_off"] = delivery.client_off(store.get_tenant(g.db, s["tenant_id"])) if s["kind"] == "report" else None
     # A plan schedule that waits for approval never sends on its timer (month_end.approve sends it).
-    d["next"] = None if s["on_approval"] or d["client_off"] else delivery.next_send(s, _cfg().timezone)
+    d["next"] = None if s["on_approval"] or d["client_off"] else delivery.next_send(s, app_config().timezone)
     d["titles"] = delivery.schedule_titles(s, g.db)
     d["upcoming"] = delivery.is_upcoming(s)
     d["views"] = delivery.is_views(s)
@@ -465,7 +458,7 @@ def _chosen_views(schedule_id: int | None, across: bool, tenant_id: int | None) 
 def _render_form(tenant, values: dict, chosen: set[int], errors=()):
     for e in errors:
         flash(e, "error")
-    cfg = _cfg()
+    cfg = app_config()
     across = values["kind"] == "digest"
     sends_views = not across or delivery.VIEWS_KEY in values["reports"]
     tenant_id = tenant["id"] if tenant else None
@@ -535,7 +528,7 @@ def _save_schedule(tenant, existing=None, coming_up: bool = False, saved_views: 
             values["id"] = existing["id"] if existing else None
             return _render_form(tenant, values, set(ids), errors)
 
-        tz = values["timezone"] or _cfg().timezone
+        tz = values["timezone"] or app_config().timezone
         timing = ("frequency", "day_of_week", "day_of_month", "hour", "timezone")
         now = datetime.now(UTC)
         frequency = delivery.WEEKDAYS if delivery.LEDGER_KEY in values["reports"] else values["frequency"]
@@ -592,7 +585,7 @@ def _save_schedule(tenant, existing=None, coming_up: bool = False, saved_views: 
             f"{what} {values['frequency']}{views_note} to {plural(len(ids), 'recipient')}",
         )
     s = g.db.execute("SELECT * FROM email_schedules WHERE id = ?", (schedule_id,)).fetchone()
-    nxt = delivery.next_send(s, _cfg().timezone)
+    nxt = delivery.next_send(s, app_config().timezone)
     flash(
         "Saved. "
         + (
@@ -737,7 +730,7 @@ def toggle_schedule(schedule_id: int):
     # One transaction: the worker must never see the schedule resumed with the paused period still unsent.
     with transaction(g.db):
         if enabled:  # resuming never sends a period that was missed while paused
-            tz = delivery.schedule_tz(s, _cfg().timezone)
+            tz = delivery.schedule_tz(s, app_config().timezone)
             period = delivery.initial_period(
                 delivery.cadence(s), s["day_of_week"], s["day_of_month"], s["hour"], tz, datetime.now(UTC)
             )
@@ -765,7 +758,9 @@ def send_now(schedule_id: int):
     if s["on_approval"]:
         flash("This report goes out when its month-end review is approved.", "error")
         return redirect(
-            url_for("reporting.review", period=month_end.current_period(_cfg().timezone), tenant_id=s["tenant_id"])
+            url_for(
+                "reporting.review", period=month_end.current_period(app_config().timezone), tenant_id=s["tenant_id"]
+            )
         )
     if not delivery.recipients(g.db, "schedule", s["id"]):
         flash("Add someone to send it to first.", "error")
@@ -773,10 +768,10 @@ def send_now(schedule_id: int):
     if s["kind"] == "report" and (refused := delivery.not_sending_to(store.get_tenant(g.db, s["tenant_id"]))):
         flash(refused, "error")
         return _back(s["tenant_id"])
-    if delivery.being_sent(g.db, s, _cfg().timezone):
+    if delivery.being_sent(g.db, s, app_config().timezone):
         flash(delivery.BEING_SENT, "error")
         return _back(s["tenant_id"])
-    error = delivery.send_schedule(current_app, g.db, _vault(), s, trigger="manual", user=g.user["username"])
+    error = delivery.send_schedule(current_app, g.db, app_vault(), s, trigger="manual", user=g.user["username"])
     # The delivery history has the error; the activity log only says it failed.
     audit(g.db, g.user["username"], "email_send_failed" if error else "email_sent", s["tenant_id"], s["kind"])
     flash(_failed("Sending failed", error) if error else "Sent.", "error" if error else "success")
@@ -1020,7 +1015,7 @@ def retry(delivery_id: int):
     if d["tenant_id"] is not None and (refused := delivery.not_sending_to(store.get_tenant(g.db, d["tenant_id"]))):
         flash(refused, "error")
         return _back(d["tenant_id"]) if request.form.get("from") != "overview" else _back(None)
-    error = delivery.retry_delivery(current_app, g.db, _vault(), d, g.user["username"])
+    error = delivery.retry_delivery(current_app, g.db, app_vault(), d, g.user["username"])
     audit(g.db, g.user["username"], "email_retried", d["tenant_id"], d["subject"])
     flash(_failed("Sending failed again", error) if error else "Sent.", "error" if error else "success")
     return _back(d["tenant_id"]) if request.form.get("from") != "overview" else _back(None)
@@ -1119,7 +1114,7 @@ def _sending_changes() -> bool:
 @needs("settings.manage")
 @confirm_first("change how email is sent", when=_sending_changes)
 def settings():
-    vault = _vault()
+    vault = app_vault()
     current = _settings()
     if request.method == "POST":
         if request.form.get("action") == "test":
@@ -1292,7 +1287,7 @@ def settings():
         **_last_emails(),
         has_password=bool(current.get("smtp_password_enc")),
         has_secret=bool(current.get("graph_secret_enc")),
-        base_url=_cfg().base_url,
+        base_url=app_config().base_url,
         auth=mailer.graph_auth(current) if current.get("graph_client_id") else "certificate",
         cloud=mailer.graph_cloud(current),
         scoped=mailer.scoped(current),

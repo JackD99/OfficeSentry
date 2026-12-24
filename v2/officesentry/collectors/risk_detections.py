@@ -12,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 from ..signins import OPEN_RISK
 from ..text import plural
 from ..times import ISO
+from ..values import text_or_none
 from .base import Collector, RunContext, register
 from .batch_reads import UNLICENSED, read_all
 
@@ -26,26 +27,24 @@ FIELDS = (
 )
 
 
-def _text(value) -> str | None:
-    return value if isinstance(value, str) and value else None
-
-
 def detection(d: dict) -> dict:
     where = d.get("location") if isinstance(d.get("location"), dict) else {}
     return {
-        "userId": _text(d.get("userId")),
-        "user": _text(d.get("userPrincipalName")) or _text(d.get("userDisplayName")) or _text(d.get("userId")),
-        "kind": _text(d.get("riskEventType")),
-        "level": _text(d.get("riskLevel")),
-        "state": _text(d.get("riskState")),
-        "detail": _text(d.get("riskDetail")),
-        "timing": _text(d.get("detectionTimingType")),
-        "activity": _text(d.get("activity")),
-        "happened": _text(d.get("activityDateTime")),
-        "detected": _text(d.get("detectedDateTime")),
-        "ip": _text(d.get("ipAddress")),
-        "city": _text(where.get("city")),
-        "country": _text(where.get("countryOrRegion")),
+        "userId": text_or_none(d.get("userId")),
+        "user": text_or_none(d.get("userPrincipalName"))
+        or text_or_none(d.get("userDisplayName"))
+        or text_or_none(d.get("userId")),
+        "kind": text_or_none(d.get("riskEventType")),
+        "level": text_or_none(d.get("riskLevel")),
+        "state": text_or_none(d.get("riskState")),
+        "detail": text_or_none(d.get("riskDetail")),
+        "timing": text_or_none(d.get("detectionTimingType")),
+        "activity": text_or_none(d.get("activity")),
+        "happened": text_or_none(d.get("activityDateTime")),
+        "detected": text_or_none(d.get("detectedDateTime")),
+        "ip": text_or_none(d.get("ipAddress")),
+        "city": text_or_none(where.get("city")),
+        "country": text_or_none(where.get("countryOrRegion")),
     }
 
 
@@ -77,7 +76,7 @@ class RiskDetections(Collector):
         ctx.objects("risk_detection_status", [("status", {"state": state, "since": since, "truncated": truncated})])
         if state != "read":
             return
-        rows = [(d["id"], detection(d)) for d in items if _text(d.get("id"))]
+        rows = [(d["id"], detection(d)) for d in items if text_or_none(d.get("id"))]
         ctx.objects("risk_detection", rows)
         ctx.metric("risk_detections.count", len(rows))
         ctx.metric("risk_detections.open", sum(r["state"] in OPEN_RISK for _, r in rows))

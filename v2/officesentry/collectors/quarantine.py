@@ -14,12 +14,12 @@ run's and the larger one stays: a day doesn't shrink as its messages expire.
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 from .. import events, store
+from ..db import iso
 from ..devices import parse_ts
 from ..exchange import ExchangeError
-from ..times import ISO
 from .base import Collector, RunContext, register
 
 KEEP_DAYS = 30  # as far back as Microsoft lists the quarantine
@@ -47,10 +47,6 @@ OTHER = "other"
 THREATS = ("high_phish", "phish", "malware")
 REQUESTED, RELEASED, DENIED = "requested", "released", "denied"
 STATES = {"requested": REQUESTED, "released": RELEASED, "approved": RELEASED, "denied": DENIED}
-
-
-def _iso(dt: datetime) -> str:
-    return dt.astimezone(UTC).strftime(ISO)
 
 
 def _letters(value) -> str:
@@ -104,7 +100,7 @@ class Quarantine(Collector):
         previous = store.latest_run(ctx.conn, ctx.tenant["id"], self.key)
         before = store.run_objects(ctx.conn, previous["id"], "quarantine_person") if previous else []
         people = {r["_id"]: {"days": r.get("days") or {}} for r in before}
-        status = {"available": True, "checkedAt": _iso(now), "from": _iso(start), "cut": False}
+        status = {"available": True, "checkedAt": iso(now), "from": iso(start), "cut": False}
         try:
             rows, status["cut"] = self._read(ctx, start, now)
         except ExchangeError as exc:
@@ -139,8 +135,8 @@ class Quarantine(Collector):
                         "kind": kind,
                         "sender": sender if isinstance(sender, str) else "",
                         "recipients": [],
-                        "received": _iso(received),
-                        "expires": _iso(expires) if expires else None,
+                        "received": iso(received),
+                        "expires": iso(expires) if expires else None,
                         "policy": row.get("PolicyName") if isinstance(row.get("PolicyName"), str) else None,
                         # Microsoft released it itself after a wrong verdict, rather than an admin or the recipient.
                         "byMicrosoft": row.get("SystemReleased") is True,
@@ -178,8 +174,8 @@ class Quarantine(Collector):
             found = ctx.exchange.invoke(
                 "Get-QuarantineMessage",
                 {
-                    "StartReceivedDate": _iso(start),
-                    "EndReceivedDate": _iso(end),
+                    "StartReceivedDate": iso(start),
+                    "EndReceivedDate": iso(end),
                     "PageSize": PAGE,
                     "Page": page,
                 },

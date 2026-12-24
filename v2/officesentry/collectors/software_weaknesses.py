@@ -22,6 +22,7 @@ from ..defender_api import DefenderAccessDenied, DefenderError, DefenderUnlicens
 from ..entra import DEFENDER_APP_ID, label
 from ..snapshot import TenantSnapshot
 from ..text import counted
+from ..values import trimmed
 from .base import Collector, RunContext, register
 from .connection import awaiting
 
@@ -57,18 +58,14 @@ class _Stopped(Exception):
         self.state = state
 
 
-def _text(value) -> str:
-    return value.strip() if isinstance(value, str) else ""
-
-
 def _number(value) -> int:
     return int(value) if isinstance(value, int | float) and not isinstance(value, bool) and value > 0 else 0
 
 
 def _key(row: dict) -> str:
     """What Defender calls the software in its recommendations: ``va-_-google-_-chrome``."""
-    reference = _text(row.get("recommendationReference"))
-    return reference or f"va-_-{_text(row.get('softwareVendor'))}-_-{_text(row.get('softwareName'))}"
+    reference = trimmed(row.get("recommendationReference"))
+    return reference or f"va-_-{trimmed(row.get('softwareVendor'))}-_-{trimmed(row.get('softwareName'))}"
 
 
 class _Software:
@@ -77,7 +74,7 @@ class _Software:
     __slots__ = ("vendor", "name", "counts", "cves", "devices", "attack", "updates", "first")
 
     def __init__(self, row: dict):
-        self.vendor, self.name = _text(row.get("softwareVendor")), _text(row.get("softwareName"))
+        self.vendor, self.name = trimmed(row.get("softwareVendor")), trimmed(row.get("softwareName"))
         self.counts: Counter = Counter()
         self.cves: set[str] = set()
         self.devices: set[str] = set()
@@ -172,15 +169,15 @@ class SoftwareWeaknesses(Collector):
         try:
             for rows in self._pages(ctx, w.DEVICES):
                 for d in rows:
-                    if _text(d.get("id")):
+                    if trimmed(d.get("id")):
                         devices[d["id"]] = {
-                            "name": _text(d.get("computerDnsName")),
-                            "os": _text(d.get("osPlatform")),
-                            "version": _text(d.get("version")),
-                            "lastSeen": _text(d.get("lastSeen")),
-                            "health": _text(d.get("healthStatus")),
-                            "onboarding": _text(d.get("onboardingStatus")),
-                            "entraId": _text(d.get("aadDeviceId")),
+                            "name": trimmed(d.get("computerDnsName")),
+                            "os": trimmed(d.get("osPlatform")),
+                            "version": trimmed(d.get("version")),
+                            "lastSeen": trimmed(d.get("lastSeen")),
+                            "health": trimmed(d.get("healthStatus")),
+                            "onboarding": trimmed(d.get("onboardingStatus")),
+                            "entraId": trimmed(d.get("aadDeviceId")),
                         }
         except _Stopped:
             pass  # the exports name their devices too
@@ -189,10 +186,10 @@ class SoftwareWeaknesses(Collector):
     @staticmethod
     def _device(devices: dict[str, dict], row: dict) -> dict | None:
         """The device an export's row is about, added when the list of devices didn't have it."""
-        id_ = _text(row.get("deviceId"))
+        id_ = trimmed(row.get("deviceId"))
         if not id_:
             return None
-        return devices.setdefault(id_, {"name": _text(row.get("deviceName")), "os": _text(row.get("osPlatform"))})
+        return devices.setdefault(id_, {"name": trimmed(row.get("deviceName")), "os": trimmed(row.get("osPlatform"))})
 
     def _software(self, ctx: RunContext, devices: dict[str, dict]) -> int | None:
         """Which software is out of support, or will be. Returns how many weaknesses Microsoft counted in all the
@@ -208,16 +205,16 @@ class SoftwareWeaknesses(Collector):
                     rows_read += 1
                     weaknesses += _number(r.get("numberOfWeaknesses"))
                     device["software"] = device.get("software", 0) + 1
-                    status, day = _text(r.get("endOfSupportStatus")), _text(r.get("endOfSupportDate"))[:10]
+                    status, day = trimmed(r.get("endOfSupportStatus")), trimmed(r.get("endOfSupportDate"))[:10]
                     if status in ("", "None"):
                         continue
-                    vendor, name = _text(r.get("softwareVendor")), _text(r.get("softwareName"))
+                    vendor, name = trimmed(r.get("softwareVendor")), trimmed(r.get("softwareName"))
                     one = ending.setdefault(
                         "|".join((vendor, name, status, day)),
                         {"vendor": vendor, "name": name, "status": status, "date": day, "on": {}, "versions": set()},
                     )
                     one["on"][r["deviceId"]] = True
-                    one["versions"].add(_text(r.get("softwareVersion")))
+                    one["versions"].add(trimmed(r.get("softwareVersion")))
         except _Stopped:
             self._forget(devices, "software")
             return None
@@ -274,13 +271,13 @@ class SoftwareWeaknesses(Collector):
     def _add(self, r: dict, devices: dict, found: dict, attacks: dict, total: Counter) -> None:
         """One weakness, in one copy of a piece of software, on one device. Software with none has a row too, with
         no CVE."""
-        cve, device = _text(r.get("cveId")), self._device(devices, r)
+        cve, device = trimmed(r.get("cveId")), self._device(devices, r)
         if not cve or device is None:
             return
         key = _key(r)
         software = found.get(key) or found.setdefault(key, _Software(r))
-        severity = _text(r.get("vulnerabilitySeverityLevel")).lower()
-        attack = _text(r.get("exploitabilityLevel"))
+        severity = trimmed(r.get("vulnerabilitySeverityLevel")).lower()
+        attack = trimmed(r.get("exploitabilityLevel"))
         attack = attack if attack in w.ATTACKS else ""
         unfixed = r.get("securityUpdateAvailable") is False
         counts = {"all"} | {severity} & {"critical", "high"}
@@ -297,9 +294,9 @@ class SoftwareWeaknesses(Collector):
         software.cves.add(cve)
         software.devices.add(r["deviceId"])
         software.attack = w.worse(software.attack, attack)
-        if update := _text(r.get("recommendedSecurityUpdate")):
+        if update := trimmed(r.get("recommendedSecurityUpdate")):
             software.updates[update] += 1
-        first = _text(r.get("firstSeenTimestamp"))[:10]
+        first = trimmed(r.get("firstSeenTimestamp"))[:10]
         if first and (not software.first or first < software.first):
             software.first = first
         if attack:
@@ -348,13 +345,13 @@ class SoftwareWeaknesses(Collector):
         try:
             for rows in self._pages(ctx, w.ADVICE):
                 for r in rows:
-                    if _text(r.get("id")) in found:
+                    if trimmed(r.get("id")) in found:
                         advice[r["id"]] = {
-                            "advice": _text(r.get("recommendationName")),
-                            "version": _text(r.get("recommendedVersion")),
-                            "fix": _text(r.get("remediationType")),
-                            "title": _text(r.get("relatedComponent")),
-                            "excepted": _text(r.get("status")).lower() == "exception",
+                            "advice": trimmed(r.get("recommendationName")),
+                            "version": trimmed(r.get("recommendedVersion")),
+                            "fix": trimmed(r.get("remediationType")),
+                            "title": trimmed(r.get("relatedComponent")),
+                            "excepted": trimmed(r.get("status")).lower() == "exception",
                         }
         except _Stopped:
             pass

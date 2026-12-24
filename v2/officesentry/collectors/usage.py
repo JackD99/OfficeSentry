@@ -31,6 +31,7 @@ from ..usage import (
     part_for_product,
 )
 from ..usage import licensed as is_licensed
+from ..values import to_int
 from .base import Collector, RunContext, register
 from .connection import awaiting
 
@@ -67,13 +68,6 @@ MAIL_FIELDS = {
     "imap": "imap4App",
     "smtp": "smtpApp",
 }
-
-
-def _int(value) -> int:
-    try:
-        return int(value or 0)
-    except (TypeError, ValueError):
-        return 0
 
 
 def _day(value) -> str | None:
@@ -150,7 +144,7 @@ def merge_apps(rows: dict[str, dict], items: list[dict]) -> None:
         if row is None:
             continue
         details = next(
-            (d for d in r.get("details") or [] if _int(d.get("reportPeriod")) == ACTIVE_DAYS),
+            (d for d in r.get("details") or [] if to_int(d.get("reportPeriod")) == ACTIVE_DAYS),
             (r.get("details") or [{}])[0],
         )
         row["platforms"] = {k: bool(details.get(k)) for k, _ in PLATFORMS}
@@ -170,9 +164,9 @@ def merge_activations(rows: dict[str, dict], items: list[dict]) -> None:
         row["activations"] = [
             {
                 "product": a.get("productType"),
-                "windows": _int(a.get("windows")),
-                "mac": _int(a.get("mac")),
-                "mobile": _int(a.get("ios")) + _int(a.get("android")) + _int(a.get("windows10Mobile")),
+                "windows": to_int(a.get("windows")),
+                "mac": to_int(a.get("mac")),
+                "mobile": to_int(a.get("ios")) + to_int(a.get("android")) + to_int(a.get("windows10Mobile")),
                 "shared": bool(a.get("activatedOnSharedComputer")),
                 "lastActivated": _day(a.get("lastActivatedDate")),
             }
@@ -185,9 +179,9 @@ def merge_email(rows: dict[str, dict], items: list[dict]) -> None:
         row = _row(rows, r)
         if row is not None:
             row["email"] = {
-                "sent": _int(r.get("sendCount")),
-                "received": _int(r.get("receiveCount")),
-                "read": _int(r.get("readCount")),
+                "sent": to_int(r.get("sendCount")),
+                "received": to_int(r.get("receiveCount")),
+                "read": to_int(r.get("readCount")),
             }
             if not row["name"] and not row["concealed"]:
                 row["name"] = r.get("displayName")
@@ -217,9 +211,9 @@ def merge_teams(rows: dict[str, dict], items: list[dict]) -> None:
         row = _row(rows, r)
         if row is not None:
             row["teamsCounts"] = {
-                "messages": _int(r.get("teamChatMessageCount")) + _int(r.get("privateChatMessageCount")),
-                "calls": _int(r.get("callCount")),
-                "meetings": _int(r.get("meetingCount")),
+                "messages": to_int(r.get("teamChatMessageCount")) + to_int(r.get("privateChatMessageCount")),
+                "calls": to_int(r.get("callCount")),
+                "meetings": to_int(r.get("meetingCount")),
             }
 
 
@@ -246,9 +240,9 @@ def copilot_days(items: list[dict]) -> list[tuple[str, dict]]:
             if day:
                 days[day] = {
                     "date": day,
-                    "enabled": _int(d.get("anyAppEnabledUsers")),
-                    "active": _int(d.get("anyAppActiveUsers")),
-                    "apps": {key: _int(d.get(f"{prefix}ActiveUsers")) for key, _, _, prefix in COPILOT_APPS},
+                    "enabled": to_int(d.get("anyAppEnabledUsers")),
+                    "active": to_int(d.get("anyAppActiveUsers")),
+                    "apps": {key: to_int(d.get(f"{prefix}ActiveUsers")) for key, _, _, prefix in COPILOT_APPS},
                 }
     return sorted(days.items())
 
@@ -260,7 +254,7 @@ def merge_copilot_day(rows: dict[str, dict], items: list[dict]) -> None:
         if row is None or not row["copilotLicensed"]:
             continue
         week = row["copilotWeek"] or {"actions": 0, "days": 0}
-        week["actions"] += _int(r.get("allAppsCopilotActionCount"))
+        week["actions"] += to_int(r.get("allAppsCopilotActionCount"))
         week["days"] += r.get("isActive") is True
         row["copilotWeek"] = week
 

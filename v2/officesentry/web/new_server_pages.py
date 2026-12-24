@@ -17,12 +17,13 @@ import hmac
 import secrets
 from datetime import UTC, datetime, timedelta
 
-from flask import Blueprint, current_app, flash, g, jsonify, redirect, render_template, request, session, url_for
+from flask import Blueprint, flash, g, jsonify, redirect, render_template, request, session, url_for
 
 from .. import address_check, backup_signing, cloud_backups, new_server, restoring, sso, system_health, tasks
 from ..config import setup_token
 from ..db import audit, latest_version, transaction
 from .auth import start_again
+from .current import app_config, app_vault
 from .restore_pages import _older, steps
 
 bp = Blueprint("new_server", __name__, url_prefix="/setup/restore")
@@ -30,14 +31,6 @@ bp = Blueprint("new_server", __name__, url_prefix="/setup/restore")
 WAY_IN = "new_server_way_in"
 WAY_IN_FOR = timedelta(hours=1)  # after it's done
 FIELDS = ("endpoint", "bucket", "region", "key_id", "check")
-
-
-def _cfg():
-    return current_app.extensions["officesentry.config"]
-
-
-def _vault():
-    return current_app.extensions["officesentry.vault"]
 
 
 @bp.before_request
@@ -56,13 +49,13 @@ def _only_for_setup():
 
 
 def _has_code() -> bool:
-    return hmac.compare_digest(session.get("setup_token", "").encode(), setup_token(_cfg().data_dir).encode())
+    return hmac.compare_digest(session.get("setup_token", "").encode(), setup_token(app_config().data_dir).encode())
 
 
 def _nobody_listens() -> bool:
     """Whether what's typed here is safe on its way: over https (the session's cookie only comes back over that, unless
     somebody turned it off), or on this very computer."""
-    return _cfg().secure_cookies or request.is_secure or request.host.rsplit(":", 1)[0] in address_check.LOCAL
+    return app_config().secure_cookies or request.is_secure or request.host.rsplit(":", 1)[0] in address_check.LOCAL
 
 
 # -- The storage, and what's in it ---------------------------------------------------------------------------------
@@ -93,19 +86,19 @@ def look():
         flash(problem, "error")
         return _storage_page(typed), 400
     with transaction(g.db):
-        new_server.enter(g.db, _cfg(), _vault(), fields, secret, check)
+        new_server.enter(g.db, app_config(), app_vault(), fields, secret, check)
     return redirect(url_for("new_server.copies"))
 
 
 @bp.get("/copies")
 def copies():
-    found = new_server.read(_cfg())
+    found = new_server.read(app_config())
     if not found:
         return redirect(url_for("new_server.storage"))
-    if restoring.busy(_cfg().data_dir):
+    if restoring.busy(app_config().data_dir):
         return redirect(url_for("new_server.now"))
     task, result = new_server.looked(g.db, found)
-    last = restoring.read(_cfg().data_dir)
+    last = restoring.read(app_config().data_dir)
     return render_template(
         "new_server_copies.html",
         storage=found,
@@ -114,7 +107,7 @@ def copies():
         problem=task["error"] if task else None,
         result=result,
         failed=last.get("error") if last.get("state") == restoring.FAILED else None,
-        worker=system_health.check_worker(g.db, _cfg(), datetime.now(UTC)),
+        worker=system_health.check_worker(g.db, app_config(), datetime.now(UTC)),
         size=system_health.size_text,
         db_version=latest_version(),
     )
@@ -122,13 +115,13 @@ def copies():
 
 @bp.get("/progress")
 def progress():
-    task, _ = new_server.looked(g.db, new_server.read(_cfg()) or {"id": ""})
+    task, _ = new_server.looked(g.db, new_server.read(app_config()) or {"id": ""})
     return jsonify(done=task is None or task["status"] not in tasks.PENDING)
 
 
 @bp.post("/copies")
 def start():
-    cfg = _cfg()
+    cfg = app_config()
     back = redirect(url_for("new_server.copies"))
     found = new_server.read(cfg)
     _, result = new_server.looked(g.db, found) if found else (None, None)
@@ -152,7 +145,7 @@ def start():
         return back
     way_in = secrets.token_urlsafe(32)
     try:
-        new_server.ask(g.db, cfg, _vault(), copy, identity, why, _digest(way_in))
+        new_server.ask(g.db, cfg, app_vault(), copy, identity, why, _digest(way_in))
     except restoring.Problem as exc:
         flash(str(exc), "error")
         return back
@@ -181,10 +174,10 @@ def _digest(way_in: str) -> str:
 def now():
     """Where the browser that asked waits. It's open to anyone, since the setup code is gone afterwards, and tells
     only that browser anything."""
-    outcome = restoring.read(_cfg().data_dir)
+    outcome = restoring.read(app_config().data_dir)
     if not _asked_here(outcome):
         return redirect(url_for("auth.login"))  # or on to setup, while there's no account
-    if restoring.busy(_cfg().data_dir):
+    if restoring.busy(app_config().data_dir):
         return render_template("new_server_now.html", steps=steps(outcome))
     if outcome.get("state") != restoring.DONE:
         return redirect(url_for("new_server.copies"))  # which says why

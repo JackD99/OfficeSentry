@@ -17,6 +17,7 @@ from ..devices import parse_ts
 from ..graph import GraphError, LicenseRequired, PermissionMissing
 from ..phishing import DAYS, NEWEST, PERMISSION, REPEAT, RESULTS, TRAINING, share
 from ..text import plural
+from ..values import as_count, trimmed_or_none
 from .base import Collector, RunContext, register
 from .connection import awaiting, granted
 
@@ -29,17 +30,11 @@ MAX_PAGES = 100
 GONE = (400, 404)  # Microsoft answers these where Attack simulation training was never opened
 
 
-def _text(value) -> str | None:
-    return value.strip() or None if isinstance(value, str) else None
-
-
-def _count(value) -> int:
-    return value if isinstance(value, int) and not isinstance(value, bool) else 0
-
-
 def _who(user) -> dict:
     user = user if isinstance(user, dict) else {}
-    return {k: _text(user.get(f)) for k, f in (("userId", "userId"), ("name", "displayName"), ("email", "email"))}
+    return {
+        k: trimmed_or_none(user.get(f)) for k, f in (("userId", "userId"), ("name", "displayName"), ("email", "email"))
+    }
 
 
 def _person_id(who: dict) -> str | None:
@@ -55,19 +50,19 @@ def result(r: dict) -> dict:
         **_who(r.get("simulationUser")),
         "clicked": clicked or compromised,
         "compromised": compromised,
-        "compromisedAt": _text(r.get("compromisedDateTime")) if compromised else None,
+        "compromisedAt": trimmed_or_none(r.get("compromisedDateTime")) if compromised else None,
         "reported": parse_ts(r.get("reportedPhishDateTime")) is not None,
-        "assigned": _count(r.get("assignedTrainingsCount")),
-        "completed": _count(r.get("completedTrainingsCount")),
+        "assigned": as_count(r.get("assignedTrainingsCount")),
+        "completed": as_count(r.get("completedTrainingsCount")),
     }
 
 
 def _training(t: dict) -> dict:
     return {
-        "name": _text(t.get("displayName")),
-        "status": _text(t.get("trainingStatus")),
-        "assigned": _text(t.get("assignedDateTime")),
-        "completed": _text(t.get("completionDateTime")),
+        "name": trimmed_or_none(t.get("displayName")),
+        "status": trimmed_or_none(t.get("trainingStatus")),
+        "assigned": trimmed_or_none(t.get("assignedDateTime")),
+        "completed": trimmed_or_none(t.get("completionDateTime")),
     }
 
 
@@ -148,13 +143,13 @@ class PhishingTraining(Collector):
         simulations, results, unread = [], {}, 0
         for s in chosen:
             row = {
-                "name": _text(s.get("displayName")),
-                "technique": _text(s.get("attackTechnique")),
-                "status": _text(s.get("status")),
-                "launched": _text(s.get("launchDateTime")),
-                "completed": _text(s.get("completionDateTime")),
+                "name": trimmed_or_none(s.get("displayName")),
+                "technique": trimmed_or_none(s.get("attackTechnique")),
+                "status": trimmed_or_none(s.get("status")),
+                "launched": trimmed_or_none(s.get("launchDateTime")),
+                "completed": trimmed_or_none(s.get("completionDateTime")),
                 "automated": s.get("isAutomated") is True,
-                "platform": _text(s.get("payloadDeliveryPlatform")),
+                "platform": trimmed_or_none(s.get("payloadDeliveryPlatform")),
             }
             try:
                 path = f"{SIMULATIONS}/{s['id']}/report/simulationUsers"
@@ -188,7 +183,7 @@ class PhishingTraining(Collector):
         for r in ctx.paged(ctx.graph.get_all(REPEAT_PATH, max_pages=MAX_PAGES)):
             who = _who(r.get("attackSimulationUser") if isinstance(r, dict) else None)
             if key := _person_id(who):
-                rows[key] = {**who, "times": _count(r.get("repeatOffenceCount"))}
+                rows[key] = {**who, "times": as_count(r.get("repeatOffenceCount"))}
         ctx.objects("phishing_repeat", list(rows.items()))
 
     @staticmethod

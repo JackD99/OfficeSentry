@@ -11,6 +11,7 @@ import pytest
 from officesentry import client_portal, lifecycle, retention, roles, secret_tokens, share_links, store
 from officesentry.reports import export
 from officesentry.reports.evidence_answers import QUESTIONS
+from officesentry.times import ISO
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 
@@ -211,7 +212,7 @@ def test_thirty_days_is_the_most(client, db, shared):
     for name in ("", "   ", "x" * 81, "\u202e\x00"):
         assert client.post(url, data={"name": name, "days": 7}).status_code == 302, name
     user = db.execute("SELECT * FROM users WHERE username = 'admin'").fetchone()
-    late = (datetime.now(UTC) + timedelta(days=31)).strftime(share_links.ISO)
+    late = (datetime.now(UTC) + timedelta(days=31)).strftime(ISO)
     with pytest.raises(share_links.ShareError):
         share_links.create(db, user, alpha, SCHEME, "Cyber Essentials", "Auditor", late, "<p>", {})
     assert not share_links.for_tenant(db, alpha)

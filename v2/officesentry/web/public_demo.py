@@ -32,6 +32,7 @@ from flask import current_app, flash, g, jsonify, redirect, request
 
 from .. import __version__, backup_copies, cloud_backups, permissions, schedule, system_health
 from ..text import duration
+from .current import app_config
 
 MARKER = "public_demo"
 USERNAME = "demo"
@@ -83,13 +84,9 @@ NOTICE = (
 SHUT = "That page isn't part of the demo. Install Office Sentry to see it with your own clients."
 
 
-def _cfg():
-    return current_app.extensions["officesentry.config"]
-
-
 def active(conn) -> bool:
     """Both switches are on: the environment setting and the demo database's own marker."""
-    if not _cfg().public_demo:
+    if not app_config().public_demo:
         return False
     row = conn.execute("SELECT value FROM settings WHERE key = ?", (MARKER,)).fetchone()
     return bool(row and row[0] == "1")
@@ -105,7 +102,7 @@ def visitor(conn):
 
 def link() -> str:
     """Where the demo links back to the website: OFFICESENTRY_PUBLIC_DEMO_LINK if it's a web address."""
-    value = _cfg().public_demo_link
+    value = app_config().public_demo_link
     return value if urlsplit(value).scheme in ("http", "https") and urlsplit(value).netloc else ""
 
 

@@ -205,6 +205,12 @@ def parse_day(value) -> date | None:
         return None
 
 
+def iso_day(value) -> str:
+    """The day of a timestamp as "2026-10-01"; "" for one that's missing or unreadable."""
+    when = parse_ts(value)
+    return when.date().isoformat() if when else ""
+
+
 def days_since(value: str | None, now: datetime) -> int | None:
     dt = parse_ts(value)
     return None if dt is None else max((now - dt).days, 0)

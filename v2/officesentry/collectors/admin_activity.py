@@ -9,20 +9,16 @@ activity report reads further back from the history itself.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from .. import events
 from ..adminactivity import FREE_RETENTION_DAYS, WINDOW_DAYS, kind_of, normalise
 from ..graph import LicenseRequired, PermissionMissing
 from ..text import plural
-from ..times import ISO
+from ..times import ISO, from_unix
 from .base import Collector, RunContext, register
 
 PAGE_BUDGET = 50  # pages read per run (about 50,000 events), newest first; the next run carries on from there
-
-
-def _at(ts: int) -> str:
-    return datetime.fromtimestamp(ts, UTC).strftime(ISO)
 
 
 @register
@@ -65,7 +61,7 @@ class AdminActivity(Collector):
         floor = now - timedelta(days=FREE_RETENTION_DAYS) if p1 is False else start
         missing = got.coverage.missing(int(floor.timestamp()), int(now.timestamp()))
         if missing:
-            ranges = ", ".join(f"{_at(lo)} to {_at(hi)}" for lo, hi in missing[:3])
+            ranges = ", ".join(f"{from_unix(lo)} to {from_unix(hi)}" for lo, hi in missing[:3])
             ctx.truncated = got.budget_hit
             ctx.warn(
                 f"Directory audit events from {ranges} haven't been read yet"
@@ -95,7 +91,7 @@ class AdminActivity(Collector):
                         "kept": len(kept),
                         "oldest": times[0] if times else None,
                         "newest": times[-1] if times else None,
-                        "historyFrom": _at(history) if history is not None else None,
+                        "historyFrom": from_unix(history) if history is not None else None,
                     },
                 )
             ],

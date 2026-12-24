@@ -13,6 +13,7 @@ from ..collectors.mail_flow import DIRECTIONS, KEEP_DAYS, TOP_DAYS
 from ..devices import parse_ts
 from ..snapshot import TenantSnapshot
 from ..text import day, plural
+from ..values import as_count
 from .data_reports import DataReport, Rows, Section, Tile
 from .mail_reports import _no_exchange
 from .registry import report
@@ -32,10 +33,6 @@ PHISH = "Top phishing recipients"
 def _status(snap: TenantSnapshot, kind: str) -> dict:
     rows = snap.objects("mail_flow", kind) or []
     return rows[0] if rows and isinstance(rows[0], dict) else {}
-
-
-def _int(value) -> int:
-    return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
 def _share(part: int, whole: int) -> str:
@@ -97,9 +94,9 @@ def mail_flow_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> No
                 counts = _counts(_counts(entry).get(direction))
                 if not counts:
                     continue
-                by_direction[direction] += sum(_int(n) for n in counts.values())
+                by_direction[direction] += sum(as_count(n) for n in counts.values())
                 for key, _ in OUTCOMES:
-                    by_outcome[key] += _int(counts.get(key))
+                    by_outcome[key] += as_count(counts.get(key))
                 per_day.append((date, name, direction, counts))
         for key in totals:
             totals[key] += by_outcome[key]
@@ -125,8 +122,8 @@ def mail_flow_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> No
         per_day, key=lambda r: (r[0], r[1], DIRECTIONS.index(r[2])), reverse=True
     ):
         daily.add(
-            [date, name, DIRECTION_WORDS[direction], *(_int(counts.get(k)) for k, _ in OUTCOMES)],
-            "low" if _int(counts.get("failed")) else None,
+            [date, name, DIRECTION_WORDS[direction], *(as_count(counts.get(k)) for k, _ in OUTCOMES)],
+            "low" if as_count(counts.get("failed")) else None,
         )
 
     top_status = _status(snap, "top_recipient_status")
@@ -145,8 +142,8 @@ def mail_flow_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> No
             else "Microsoft's top recipients summary wasn't available; see the Mail flow collection's log.",
             compare=False,
         )
-        for r in sorted((r for r in top if r.get("kind") == kind), key=lambda r: _int(r.get("rank"))):
-            section.add([_int(r.get("rank")), str(r.get("address") or ""), _int(r.get("count"))])
+        for r in sorted((r for r in top if r.get("kind") == kind), key=lambda r: as_count(r.get("rank"))):
+            section.add([as_count(r.get("rank")), str(r.get("address") or ""), as_count(r.get("count"))])
         tops[kind] = section
 
     domains.intro = (

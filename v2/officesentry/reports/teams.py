@@ -17,6 +17,7 @@ from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from ..usage import CONCEALED_NOTICE
+from ..values import as_text
 from .data_reports import DataReport, Rows, Section, Tile
 from .registry import report
 
@@ -33,10 +34,6 @@ INACTIVE = "Inactive teams"
 CHANNELS = "Private and shared channels"
 PEOPLE = "Guests and people from other organisations"
 APPS = "Apps in teams"
-
-
-def _text(value) -> str:
-    return value if isinstance(value, str) else ""
 
 
 def _count(value) -> int | str:
@@ -154,14 +151,14 @@ def teams_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     )
     n_private = n_shared = n_guests = n_external = n_custom = 0
     stale = 0
-    for team in sorted(teams, key=lambda t: _text(t.get("displayName")).lower()):
-        name = _text(team.get("displayName")) or "Unnamed team"
-        privacy = PRIVACY.get(_text(team.get("visibility")), _text(team.get("visibility")))
+    for team in sorted(teams, key=lambda t: as_text(t.get("displayName")).lower()):
+        name = as_text(team.get("displayName")) or "Unnamed team"
+        privacy = PRIVACY.get(as_text(team.get("visibility")), as_text(team.get("visibility")))
         listed = [c for c in team.get("channels") or [] if isinstance(c, dict)] if have_channels else []
         read = isinstance(team.get("channels"), list)
         guests = external = 0
         for c in listed:
-            kind = _text(c.get("type")) or "standard"
+            kind = as_text(c.get("type")) or "standard"
             if kind not in ("private", "shared"):
                 continue
             n_private += kind == "private"
@@ -174,13 +171,13 @@ def teams_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             channels.add(
                 [
                     name,
-                    _text(c.get("name")),
+                    as_text(c.get("name")),
                     CHANNEL_TYPES.get(kind, kind),
                     _count(c.get("memberCount")) if members_read else "Not read",
                     _count(c.get("ownerCount")) if members_read else "",
                     g if members_read else "",
                     x if members_read else "",
-                    _text(c.get("createdDateTime"))[:10],
+                    as_text(c.get("createdDateTime"))[:10],
                 ],
                 "medium" if no_owner else "low" if (g or x) else None,
             )
@@ -190,10 +187,10 @@ def teams_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                 people.add(
                     [
                         name,
-                        _text(c.get("name")),
+                        as_text(c.get("name")),
                         CHANNEL_TYPES.get(kind, kind),
-                        _text(p.get("name")),
-                        _text(p.get("email")),
+                        as_text(p.get("name")),
+                        as_text(p.get("email")),
                         EXTERNAL if p.get("external") else GUEST,
                     ],
                     "low",
@@ -205,14 +202,14 @@ def teams_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             custom = a.get("distribution") == "sideloaded"
             n_custom += custom
             apps.add(
-                [name, _text(a.get("name")), _text(a.get("source")) or "Unknown", _text(a.get("version"))],
+                [name, as_text(a.get("name")), as_text(a.get("source")) or "Unknown", as_text(a.get("version"))],
                 "medium" if custom else None,
             )
         why = _inactive(team, now, activity_read)
         stale += why is not None
         if why is not None:
             inactive.add(
-                [name, why, privacy, len(listed) if read else "", _text(team.get("createdDateTime"))[:10]],
+                [name, why, privacy, len(listed) if read else "", as_text(team.get("createdDateTime"))[:10]],
                 "low",
             )
         every.add(
@@ -225,9 +222,9 @@ def teams_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                 guests if have_members and read else "",
                 external if have_members and read else "",
                 len(team_apps) if have_apps and isinstance(team.get("apps"), list) else "",
-                _text(team.get("lastActivity")) or ("None recorded" if activity_read else ""),
+                as_text(team.get("lastActivity")) or ("None recorded" if activity_read else ""),
                 _count(team.get("activeUsers")),
-                _text(team.get("createdDateTime"))[:10],
+                as_text(team.get("createdDateTime"))[:10],
             ],
             "low" if why is not None else None,
         )

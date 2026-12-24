@@ -28,7 +28,7 @@ from urllib.parse import quote, urlsplit
 import requests
 
 from . import outbound, plainfile
-from .times import ISO
+from .db import iso
 
 PART = 64 * 2**20  # bigger files go up in parts this size, so a dropped connection repeats one part
 TRIES = 3
@@ -255,7 +255,7 @@ class Bucket:
         headers = {"content-type": "application/octet-stream"}
         if locked_until:
             headers["x-amz-object-lock-mode"] = "COMPLIANCE"
-            headers["x-amz-object-lock-retain-until-date"] = _iso(locked_until)
+            headers["x-amz-object-lock-retain-until-date"] = iso(locked_until)
         if isinstance(source, bytes):
             return self._send("PUT", key, headers=headers, body=source).headers.get("x-amz-version-id", "")
         with open(source, "rb", opener=plainfile.plain) as f:
@@ -342,7 +342,7 @@ class Bucket:
 
     def extend(self, key: str, version: str, locked_until: datetime) -> None:
         """Move the date a locked version can be deleted later. (Storage refuses to move it earlier.)"""
-        body = f"<Retention><Mode>COMPLIANCE</Mode><RetainUntilDate>{_iso(locked_until)}</RetainUntilDate></Retention>"
+        body = f"<Retention><Mode>COMPLIANCE</Mode><RetainUntilDate>{iso(locked_until)}</RetainUntilDate></Retention>"
         self._send("PUT", key, {"retention": "", "versionId": version}, body=body.encode())
 
     def delete(self, key: str, version: str) -> None:
@@ -360,10 +360,6 @@ def _limited(reply: requests.Response, limit: int, what: str = "An answer") -> b
     except requests.RequestException as exc:
         raise StorageError(f"The storage stopped answering part way ({type(exc).__name__}).") from exc
     return bytes(body)
-
-
-def _iso(when: datetime) -> str:
-    return when.astimezone(UTC).strftime(ISO)
 
 
 def _escape(text: str) -> str:

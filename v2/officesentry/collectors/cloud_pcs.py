@@ -12,6 +12,7 @@ from __future__ import annotations
 from ..cloud_pcs import PERMISSION
 from ..graph import GraphError, LicenseRequired, PermissionMissing
 from ..text import plural
+from ..values import trimmed_or_none
 from .base import Collector, RunContext, register
 from .connection import awaiting, granted
 
@@ -32,26 +33,22 @@ USE_FIELDS = ("status", "productType", "provisionedDateTime", "lastLoginResult",
 GONE = (400, 404)  # Microsoft answers these where Windows 365 was never set up
 
 
-def _text(value) -> str | None:
-    return value.strip() or None if isinstance(value, str) else None
-
-
 def cloud_pc(p: dict) -> dict:
     login = p.get("lastLoginResult")
     return {
-        "name": _text(p.get("displayName")),
-        "user": _text(p.get("userPrincipalName")),
-        "plan": _text(p.get("servicePlanName")),
-        "policy": _text(p.get("provisioningPolicyName")),
-        "type": _text(p.get("provisioningType")),
-        "image": _text(p.get("imageDisplayName")),
-        "deviceName": _text(p.get("managedDeviceName")),
-        "graceEnds": _text(p.get("gracePeriodEndDateTime")),
-        "status": _text(p.get("status")),
-        "product": _text(p.get("productType")),
-        "provisioned": _text(p.get("provisionedDateTime")),
-        "lastLogin": _text(login.get("time")) if isinstance(login, dict) else None,
-        "lastLogoff": _text(p.get("lastLogoffDateTime")),
+        "name": trimmed_or_none(p.get("displayName")),
+        "user": trimmed_or_none(p.get("userPrincipalName")),
+        "plan": trimmed_or_none(p.get("servicePlanName")),
+        "policy": trimmed_or_none(p.get("provisioningPolicyName")),
+        "type": trimmed_or_none(p.get("provisioningType")),
+        "image": trimmed_or_none(p.get("imageDisplayName")),
+        "deviceName": trimmed_or_none(p.get("managedDeviceName")),
+        "graceEnds": trimmed_or_none(p.get("gracePeriodEndDateTime")),
+        "status": trimmed_or_none(p.get("status")),
+        "product": trimmed_or_none(p.get("productType")),
+        "provisioned": trimmed_or_none(p.get("provisionedDateTime")),
+        "lastLogin": trimmed_or_none(login.get("time")) if isinstance(login, dict) else None,
+        "lastLogoff": trimmed_or_none(p.get("lastLogoffDateTime")),
     }
 
 

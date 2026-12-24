@@ -17,10 +17,10 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from .. import store
+from ..db import iso
 from ..devices import parse_ts
 from ..exchange import ExchangeAccessDenied, ExchangeError
 from ..text import plural
-from ..times import ISO
 from .base import Collector, RunContext, register
 
 GROUP_FIELDS = (
@@ -69,10 +69,6 @@ NESTED_TYPES = {
     "DynamicDistributionGroup",
     "GroupMailbox",
 }
-
-
-def _iso(dt: datetime) -> str:
-    return dt.astimezone(UTC).strftime(ISO)
 
 
 def _list_id(g: dict) -> str:
@@ -174,7 +170,7 @@ class DistributionLists(Collector):
             if read_to is None or read_to < earliest:
                 # A new list, or one last read longer ago than a query reaches: watching starts again here,
                 # and the date of an earlier last message is still kept.
-                entry["readTo"] = entry["watchedFrom"] = _iso(earliest)
+                entry["readTo"] = entry["watchedFrom"] = iso(earliest)
             counts[address.lower()] = entry
 
         # Lists read up to the same moment are asked about together.
@@ -201,15 +197,15 @@ class DistributionLists(Collector):
                         entry = counts[address]
                         day = when.date().isoformat()
                         entry["days"][day] = entry["days"].get(day, 0) + 1
-                        if not entry["last"] or _iso(when) > entry["last"]:
-                            entry["last"] = _iso(when)
+                        if not entry["last"] or iso(when) > entry["last"]:
+                            entry["last"] = iso(when)
                     for address in chunk:
-                        counts[address]["readTo"] = _iso(end)
+                        counts[address]["readTo"] = iso(end)
         except ExchangeError as exc:  # access denied included: lists are still worth showing without activity
             ctx.log(f"The message trace isn't available, so list activity wasn't read: {exc.message}", "warning")
             ctx.objects(
                 "dl_activity_status",
-                [("status", {"available": False, "reason": exc.message[:300], "checkedAt": _iso(now)})],
+                [("status", {"available": False, "reason": exc.message[:300], "checkedAt": iso(now)})],
             )
             ctx.objects(
                 "dl_activity", [(a, {k: v for k, v in kept[a].items() if not k.startswith("_")}) for a in sorted(kept)]
@@ -224,9 +220,7 @@ class DistributionLists(Collector):
         for entry in counts.values():
             entry["days"] = {d: n for d, n in sorted(entry["days"].items()) if d >= cutoff}
         ctx.objects("dl_activity", sorted(counts.items()))
-        ctx.objects(
-            "dl_activity_status", [("status", {"available": True, "checkedAt": _iso(now), "readTo": _iso(end)})]
-        )
+        ctx.objects("dl_activity_status", [("status", {"available": True, "checkedAt": iso(now), "readTo": iso(end)})])
 
     @staticmethod
     def _trace(
@@ -243,7 +237,7 @@ class DistributionLists(Collector):
                 "RecipientAddress": chunk,
                 "Status": ["Expanded"],
                 "StartDate": start,
-                "EndDate": _iso(upper),
+                "EndDate": iso(upper),
                 "ResultSize": TRACE_PAGE,
             }
             if starting:

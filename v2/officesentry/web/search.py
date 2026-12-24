@@ -35,6 +35,7 @@ from ..reports.views import slug
 from ..search_index import KINDS
 from ..snapshot import TenantSnapshot
 from ..text import plural
+from ..values import as_text
 from .access import can, needs, visible_tenants
 
 bp = Blueprint("search", __name__)
@@ -126,19 +127,15 @@ class Tenant:
         return {d["_id"].lower() for d in self.snap.objects("domain_health", "domain") or []}
 
 
-def _text(value) -> str:
-    return value if isinstance(value, str) else ""
-
-
 def _person(t: Tenant, u: dict, _v: str) -> Hit:
-    words = [_text(u.get("userPrincipalName"))]
+    words = [as_text(u.get("userPrincipalName"))]
     if u.get("userType") == "Guest":
         words.append("guest")
     if u.get("accountEnabled") is False:
         words.append("sign-in blocked")
     return Hit(
         "Person",
-        _text(u.get("displayName")) or _text(u.get("userPrincipalName")) or u["_id"],
+        as_text(u.get("displayName")) or as_text(u.get("userPrincipalName")) or u["_id"],
         ", ".join(w for w in words if w),
         t.person(u["_id"]) or t.overview,
         account=True,
@@ -148,12 +145,12 @@ def _person(t: Tenant, u: dict, _v: str) -> Hit:
 def _mailbox(t: Tenant, m: dict, _v: str) -> Hit:
     href = t.person(m.get("ExternalDirectoryObjectId"))
     page = href or url_for("mailboxes.mailbox", tenant_id=t.id, mailbox_id=m["_id"])
-    kind = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", _text(m.get("RecipientTypeDetails"))).lower() or "mailbox"
-    alias = _text(m.get("Alias"))
+    kind = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", as_text(m.get("RecipientTypeDetails"))).lower() or "mailbox"
+    alias = as_text(m.get("Alias"))
     return Hit(
         "Mailbox",
-        _text(m.get("DisplayName")) or _text(m.get("PrimarySmtpAddress")),
-        ", ".join(w for w in (_text(m.get("PrimarySmtpAddress")), kind, f"alias {alias}" if alias else "") if w),
+        as_text(m.get("DisplayName")) or as_text(m.get("PrimarySmtpAddress")),
+        ", ".join(w for w in (as_text(m.get("PrimarySmtpAddress")), kind, f"alias {alias}" if alias else "") if w),
         page,
         account=bool(href),
     )
@@ -162,7 +159,7 @@ def _mailbox(t: Tenant, m: dict, _v: str) -> Hit:
 def _forwarding(t: Tenant, m: dict, target: str) -> Hit:
     return Hit(
         "Forwarding",
-        f"{_text(m.get('PrimarySmtpAddress'))} forwards to {target}",
+        f"{as_text(m.get('PrimarySmtpAddress'))} forwards to {target}",
         "Set by an admin on the mailbox",
         t.report("mailboxes", "Forwarding", "Forwards to", target),
     )
@@ -172,19 +169,19 @@ def _rule(t: Tenant, r: dict, target: str) -> Hit:
     state = "" if r.get("isEnabled", True) else " (turned off)"
     return Hit(
         "Inbox rule",
-        f"{_text(r.get('mailbox'))} sends mail to {target}",
-        f'Inbox rule "{_text(r.get("displayName"))}"{state}',
+        f"{as_text(r.get('mailbox'))} sends mail to {target}",
+        f'Inbox rule "{as_text(r.get("displayName"))}"{state}',
         t.report("mailboxes", "Forwarding", "Forwards to", target),
     )
 
 
 def _location(t: Tenant, loc: dict, ip: str) -> Hit:
-    user = _text(loc.get("user"))
+    user = as_text(loc.get("user"))
     href = t.person(user)
     return Hit(
         "Sign-in address",
         f"{user} signed in from {ip}",
-        ", ".join(w for w in (_text(loc.get("country")), ", ".join(loc.get("cities") or [])) if w) + " (last 7 days)",
+        ", ".join(w for w in (as_text(loc.get("country")), ", ".join(loc.get("cities") or [])) if w) + " (last 7 days)",
         href or t.report("sign-ins"),
     )
 
@@ -203,47 +200,50 @@ def _failure_ip(t: Tenant, i: dict, ip: str) -> Hit:
 def _risky(t: Tenant, r: dict, ip: str) -> Hit:
     return Hit(
         "Risky sign-in",
-        f"{_text(r.get('user'))} from {ip}",
-        ", ".join(w for w in (_text(r.get("level")).capitalize(), _text(r.get("time"))[:10]) if w),
+        f"{as_text(r.get('user'))} from {ip}",
+        ", ".join(w for w in (as_text(r.get("level")).capitalize(), as_text(r.get("time"))[:10]) if w),
         t.report("sign-ins", sign_in_reports.RISKY, "IP address", ip),
     )
 
 
 def _app(t: Tenant, sp: dict, _v: str) -> Hit:
-    name = _text(sp.get("displayName")) or sp["_id"]
+    name = as_text(sp.get("displayName")) or sp["_id"]
     publisher = (
         "Microsoft"
         if sp.get("microsoft")
-        else (_text(sp.get("verifiedPublisher")) or _text(sp.get("publisherName")) or "Unverified publisher")
+        else (as_text(sp.get("verifiedPublisher")) or as_text(sp.get("publisherName")) or "Unverified publisher")
     )
     href = t.report("apps", "Third-party apps with access", "App", name) if name in t.risky_apps else t.report("apps")
-    return Hit("App", name, f"{publisher}, app ID {_text(sp.get('appId'))}", href)
+    return Hit("App", name, f"{publisher}, app ID {as_text(sp.get('appId'))}", href)
 
 
 def _registration(t: Tenant, a: dict, _v: str) -> Hit:
-    name = _text(a.get("displayName")) or a["_id"]
+    name = as_text(a.get("displayName")) or a["_id"]
     return Hit(
         "App registration",
         name,
-        f"Registered in this tenant, app ID {_text(a.get('appId'))}",
+        f"Registered in this tenant, app ID {as_text(a.get('appId'))}",
         t.report("apps", "App registrations and their credentials", "App", name),
     )
 
 
 def _managed_device(t: Tenant, d: dict, _v: str) -> Hit:
-    name = _text(d.get("deviceName"))
+    name = as_text(d.get("deviceName"))
     return Hit(
         "Device",
         name,
-        ", ".join(w for w in (_text(d.get("operatingSystem")), _text(d.get("userPrincipalName"))) if w),
+        ", ".join(w for w in (as_text(d.get("operatingSystem")), as_text(d.get("userPrincipalName"))) if w),
         t.report("devices", "Managed devices", "Device", name),
     )
 
 
 def _entra_device(t: Tenant, d: dict, _v: str) -> Hit:
-    name = _text(d.get("displayName"))
+    name = as_text(d.get("displayName"))
     return Hit(
-        "Device", name, _text(d.get("operatingSystem")), t.report("devices", "Entra ID device records", "Device", name)
+        "Device",
+        name,
+        as_text(d.get("operatingSystem")),
+        t.report("devices", "Entra ID device records", "Device", name),
     )
 
 
@@ -265,8 +265,8 @@ def _group(t: Tenant, g: dict, _v: str) -> Hit:
         words.append(plural(g["guestCount"], "guest"))
     return Hit(
         "Group",
-        _text(g.get("displayName")) or g["_id"],
-        ", ".join(w for w in (_text(g.get("mail")), *words) if w),
+        as_text(g.get("displayName")) or g["_id"],
+        ", ".join(w for w in (as_text(g.get("mail")), *words) if w),
         url_for("group_pages.group", tenant_id=t.id, gid=g["_id"]),
     )
 
@@ -361,7 +361,7 @@ def indexed_tenant(conn, tenant, q: str, matches: list, limit: int = PER_TENANT,
         obj = search_index.load(conn, run_id, kind, object_id)
         if obj is None:
             continue
-        matched = next((v for v in kind.values(obj) if _text(v).lower() == value), None)
+        matched = next((v for v in kind.values(obj) if as_text(v).lower() == value), None)
         if matched is None:  # the object changed under the index: the fingerprint catches this, but be safe
             continue
         done.add(once)

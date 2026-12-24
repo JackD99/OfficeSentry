@@ -15,11 +15,11 @@ from ...formatting import day
 from ...formatting import when as at_time
 from ...mailflow import inbox_rule_risk, is_external, mailbox_forwarding, tenant_domains
 from ...text import plural as _plural
+from ...values import as_count
 from ..data_reports import Section
 from ..identity_reports import _methods
 from .base import Part, Person, part
 from .history import _object_history, _role_history
-from .sign_ins import _int
 
 TIMELINE_DAYS = 90
 TIMELINE_LIMIT = 50
@@ -100,9 +100,9 @@ def timeline(p: Person) -> list[_Happened]:
         timed(
             row["lastFailure"],
             "Sign-in",
-            f"Last of {_plural(_int(row.get('failed')), 'failed sign-in')}: "
+            f"Last of {_plural(as_count(row.get('failed')), 'failed sign-in')}: "
             f"{signins.meaning(row.get('lastFailureCode'), row.get('lastFailureReason'))}",
-            "warn" if _int(row.get("failed")) >= signins.REPEATED_FAILURES else None,
+            "warn" if as_count(row.get("failed")) >= signins.REPEATED_FAILURES else None,
         )
     for r in p.snap.objects("sign_ins", "risky_sign_in") or []:
         if mine(r):

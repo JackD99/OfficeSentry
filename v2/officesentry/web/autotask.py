@@ -11,15 +11,12 @@ from ..db import audit, transaction
 from . import client_overrides
 from .access import needs, visible_tenants
 from .confirm import confirm_first
+from .current import app_vault
 
 bp = Blueprint("autotask", __name__, url_prefix="/admin")
 
 MAX_DUE_HOURS = 24 * 30
 _LISTED_ID = re.compile(r"\(#(\d+)\)\s*$")
-
-
-def _vault():
-    return current_app.extensions["officesentry.vault"]
 
 
 def listed_name(name: str, company_id: int) -> str:
@@ -88,7 +85,7 @@ CONNECTION = (
 @needs("settings.manage")
 @confirm_first("change where tickets are created")
 def save():
-    vault = _vault()
+    vault = app_vault()
     current = autotask.settings(g.db)
     found = autotask.choices(current)
     severity = request.form.get("min_severity", "")
@@ -157,7 +154,7 @@ def save():
 
 def _check() -> bool:
     try:
-        checked = autotask.check(g.db, _vault())
+        checked = autotask.check(g.db, app_vault())
     except alerts.AlertError as exc:
         audit(g.db, g.user["username"], "autotask_check_failed", detail=str(exc)[:500])
         flash(f"Couldn't connect to Autotask: {exc}", "error")
@@ -237,7 +234,7 @@ def companies():
 def test():
     base_url = current_app.extensions["officesentry.config"].base_url
     try:
-        number = autotask.test_ticket(g.db, _vault(), base_url, g.user["username"])
+        number = autotask.test_ticket(g.db, app_vault(), base_url, g.user["username"])
     except alerts.AlertError as exc:
         audit(g.db, g.user["username"], "autotask_test_failed", detail=str(exc)[:500])
         flash(f"No ticket was created: {exc}", "error")
@@ -254,7 +251,7 @@ def retry(ticket_id: int):
     if row is None:
         abort(404)
     try:
-        number = autotask.retry_one(g.db, _vault(), ticket_id)
+        number = autotask.retry_one(g.db, app_vault(), ticket_id)
     except alerts.AlertError as exc:
         audit(
             g.db, g.user["username"], "alert_failed", row["tenant_id"], f"ticket via autotask, sent again: {exc}"[:500]

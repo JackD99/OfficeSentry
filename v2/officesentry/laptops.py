@@ -14,6 +14,7 @@ from datetime import date, datetime
 
 from . import devices
 from .snapshot import TenantSnapshot
+from .values import as_text
 
 COLLECTOR = "device_health"
 READ, EMPTY, UNLICENSED, FAILED = "read", "empty", "unlicensed", "failed"
@@ -85,10 +86,6 @@ def managed(snap: TenantSnapshot) -> list[dict]:
     return devices.objects(snap, "managed_device") or []
 
 
-def _text(value) -> str:
-    return value if isinstance(value, str) else ""
-
-
 def number(value) -> int | None:
     """A count Microsoft gave, or None. It gives -1 for one it doesn't have."""
     if isinstance(value, bool) or not isinstance(value, int | float) or value < 0:
@@ -114,12 +111,12 @@ LAPTOP, DESKTOP, UNKNOWN_KIND = "Laptop", "Desktop", "Not known"
 
 
 def virtual(device: dict) -> bool:
-    return bool(_VIRTUAL.search(f"{_text(device.get('manufacturer'))} {_text(device.get('model'))}"))
+    return bool(_VIRTUAL.search(f"{as_text(device.get('manufacturer'))} {as_text(device.get('model'))}"))
 
 
 def kind(device: dict) -> str:
     """Laptop or desktop, by its model's name: Microsoft says which only in beta."""
-    model = _text(device.get("model"))
+    model = as_text(device.get("model"))
     if _LAPTOP.search(model):
         return LAPTOP
     return DESKTOP if _DESKTOP.search(model) else UNKNOWN_KIND
@@ -206,17 +203,17 @@ def storage(device: dict) -> tuple[int, int] | None:
 def by_device(rows: list[dict] | None, computers: list[dict]) -> dict[str, dict]:
     """Endpoint analytics rows by Intune device ID: by the ID they carry, else by a name only one computer (and
     one row) has, since Microsoft doesn't promise that the ID is the device's."""
-    ids = {_text(d.get("_id")).lower() for d in computers} - {""}
-    names = Counter(_text(d.get("deviceName")).lower() for d in computers)
+    ids = {as_text(d.get("_id")).lower() for d in computers} - {""}
+    names = Counter(as_text(d.get("deviceName")).lower() for d in computers)
     rows = [r for r in rows or [] if isinstance(r, dict)]
-    row_names = Counter(_text(r.get("name")).lower() for r in rows)
-    named = {_text(d.get("deviceName")).lower(): _text(d.get("_id")).lower() for d in computers}
+    row_names = Counter(as_text(r.get("name")).lower() for r in rows)
+    named = {as_text(d.get("deviceName")).lower(): as_text(d.get("_id")).lower() for d in computers}
     out: dict[str, dict] = {}
     for r in rows:
-        name = _text(r.get("name")).lower()
+        name = as_text(r.get("name")).lower()
         for given in (r.get("deviceId"), r.get("_id")):
-            if _text(given).lower() in ids:
-                out[_text(given).lower()] = r
+            if as_text(given).lower() in ids:
+                out[as_text(given).lower()] = r
                 break
         else:
             if name and names.get(name) == 1 and row_names[name] == 1 and named[name]:
@@ -383,7 +380,7 @@ def protection(device: dict, antivirus: dict | None, open_threat: bool, now: dat
             else f"No antivirus report for more than {REPORT_DAYS} days"
         )
         return (THREAT if open_threat else SILENT), problems
-    flags = {f.strip() for f in _text(antivirus.get("productStatus")).split(",")}
+    flags = {f.strip() for f in as_text(antivirus.get("productStatus")).split(",")}
     enabled, live = antivirus.get("enabled"), antivirus.get("realTime")
     stale, scan = antivirus.get("signaturesOverdue"), antivirus.get("quickScanOverdue")
     off = enabled is False or live is False or bool(flags & _OFF)
@@ -396,7 +393,7 @@ def protection(device: dict, antivirus: dict | None, open_threat: bool, now: dat
         problems.append("Virus definitions or Defender itself out of date")
     if scan is True:
         problems.append("Quick scan overdue")
-    cleaning = CLEANING.get(_text(antivirus.get("deviceState")))
+    cleaning = CLEANING.get(as_text(antivirus.get("deviceState")))
     if cleaning:
         problems.append(cleaning)
     if open_threat or cleaning:
@@ -431,7 +428,7 @@ _CATEGORIES = {
 
 def category(value) -> str:
     """Microsoft's kind of threat in words: "trojanDownloader" is "Trojan downloader"."""
-    text = _text(value)
+    text = as_text(value)
     if text in _CATEGORIES:
         return _CATEGORIES[text]
     return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", text).replace("_", " ").capitalize()

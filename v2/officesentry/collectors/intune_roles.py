@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from ..graph import GraphError
 from ..text import plural
+from ..values import text_or_none
 from .base import Collector, RunContext, register
 from .batch_reads import FAILED, UNLICENSED, read_all
 
@@ -25,10 +26,6 @@ EVERYONE = {
     "acacacac-9df4-4c7d-9d50-4ef0226f57a9": "All users",
     "adadadad-808e-44e2-905a-0b7873a8a531": "All devices",
 }
-
-
-def _text(value) -> str | None:
-    return value if isinstance(value, str) and value else None
 
 
 def _ids(value) -> list[str]:
@@ -54,8 +51,8 @@ class IntuneRoles(Collector):
         if state != "read":
             self._status(ctx, state)
             return
-        roles = [r for r in roles if _text(r.get("id"))]
-        assignments = [a for a in assignments if _text(a.get("id"))]
+        roles = [r for r in roles if text_or_none(r.get("id"))]
+        assignments = [a for a in assignments if text_or_none(a.get("id"))]
         role_of, unread = self._roles_of(ctx, roles, {a["id"] for a in assignments})
         if unread and not role_of:
             self._status(ctx, FAILED)
@@ -66,8 +63,8 @@ class IntuneRoles(Collector):
                 (
                     r["id"],
                     {
-                        "name": _text(r.get("displayName")),
-                        "description": _text(r.get("description")),
+                        "name": text_or_none(r.get("displayName")),
+                        "description": text_or_none(r.get("description")),
                         "builtIn": r.get("isBuiltIn") is True,
                     },
                 )
@@ -80,7 +77,7 @@ class IntuneRoles(Collector):
                 (
                     a["id"],
                     {
-                        "name": _text(a.get("displayName")),
+                        "name": text_or_none(a.get("displayName")),
                         "roleId": role_of.get(a["id"]),
                         "groups": _ids(a.get("members")),
                         "scopes": _ids(a.get("resourceScopes")),
@@ -108,7 +105,7 @@ class IntuneRoles(Collector):
                 break
             try:
                 for a in ctx.paged(ctx.graph.get_all(f"{ROLES}/{r['id']}/roleAssignments")):
-                    if isinstance(a, dict) and _text(a.get("id")):
+                    if isinstance(a, dict) and text_or_none(a.get("id")):
                         found[a["id"]] = r["id"]
             except GraphError as exc:
                 unread += 1
@@ -126,7 +123,7 @@ class IntuneRoles(Collector):
         for gid in every[:GROUP_LIMIT]:
             row = {"name": None, "members": None}
             try:
-                row["name"] = _text(
+                row["name"] = text_or_none(
                     ctx.graph.get(f"/groups/{gid}", params={"$select": "displayName"}).get("displayName")
                 )
                 if gid in holding:
@@ -138,13 +135,13 @@ class IntuneRoles(Collector):
                     row["members"] = [
                         {
                             "id": m["id"],
-                            "displayName": _text(m.get("displayName")),
-                            "userPrincipalName": _text(m.get("userPrincipalName")),
+                            "displayName": text_or_none(m.get("displayName")),
+                            "userPrincipalName": text_or_none(m.get("userPrincipalName")),
                             "accountEnabled": m.get("accountEnabled"),
-                            "userType": _text(m.get("userType")),
+                            "userType": text_or_none(m.get("userType")),
                         }
                         for m in members
-                        if isinstance(m, dict) and _text(m.get("id")) and (m.get("@odata.type") or USER) == USER
+                        if isinstance(m, dict) and text_or_none(m.get("id")) and (m.get("@odata.type") or USER) == USER
                     ]
                     people |= {m["id"] for m in row["members"]}
             except GraphError as exc:

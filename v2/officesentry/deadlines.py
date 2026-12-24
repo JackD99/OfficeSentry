@@ -26,6 +26,7 @@ from .coverage import policy_name
 from .licences import sku_name
 from .snapshot import TenantSnapshot
 from .text import counted, day, verb
+from .values import as_text
 
 AFFECTED, CHECK, CLEAR, UNKNOWN = "affected", "check", "clear", "unknown"
 CHECKED = date(2026, 12, 23)  # the day every page below was last read
@@ -69,10 +70,6 @@ def _unknown(why: str) -> Match:
     return Match(UNKNOWN, why)
 
 
-def _text(value) -> str:
-    return value if isinstance(value, str) else ""
-
-
 def _people(rows: list[Affected]) -> str:
     return counted(len(rows), "person", "people")
 
@@ -85,7 +82,7 @@ MOVED = "standard"  # dynamicMembershipPriority of a group moved to MemberOf Nex
 
 
 def uses_member_of(rule) -> bool:
-    return bool(MEMBER_OF.search(_text(rule)))
+    return bool(MEMBER_OF.search(as_text(rule)))
 
 
 def old_member_of(group: dict) -> bool | None:
@@ -104,7 +101,7 @@ def _member_of(snap: TenantSnapshot, now: datetime) -> Match:
     old, unsure = [], []
     for g in groups:
         verdict = old_member_of(g)
-        name = _text(g.get("displayName")) or g["_id"]
+        name = as_text(g.get("displayName")) or g["_id"]
         if verdict:
             old.append(Affected(name, "Dynamic group", "Its rule uses memberOf, and it wasn't moved to MemberOf Next"))
         elif verdict is None:
@@ -114,7 +111,7 @@ def _member_of(snap: TenantSnapshot, now: datetime) -> Match:
     for u in snap.objects("admin_units", "admin_unit") or []:  # Microsoft doesn't say whether one was moved
         if uses_member_of(u.get("rule")):
             why = "Its rule uses memberOf. Check it was moved to MemberOf Next"
-            unsure.append(Affected(_text(u.get("displayName")) or u["_id"], "Administrative unit", why))
+            unsure.append(Affected(as_text(u.get("displayName")) or u["_id"], "Administrative unit", why))
     if old:
         return Match(AFFECTED, counted(len(old), "group"), tuple(old + unsure))
     if unsure:
@@ -148,7 +145,7 @@ def _smtp_allowed(snap: TenantSnapshot) -> list[Affected] | None:
     if boxes is None or org is None or (not boxes and snap.objects("mailboxes", "mailbox")):
         return None  # each mailbox's own setting is read on its own, and may have failed
     own = sorted(
-        _text(b.get("PrimarySmtpAddress")) or b["_id"]
+        as_text(b.get("PrimarySmtpAddress")) or b["_id"]
         for b in boxes
         if b.get("SmtpClientAuthenticationDisabled") is False
     )
@@ -167,9 +164,9 @@ def _smtp_auth(snap: TenantSnapshot, now: datetime) -> Match:
     read = status.get("available") is True
     used = [
         Affected(
-            _text(s.get("user")) or "Unknown account",
+            as_text(s.get("user")) or "Unknown account",
             "Account",
-            f"Sent with SMTP AUTH in the last 30 days, last on {day(_text(s.get('lastSuccess')))}",
+            f"Sent with SMTP AUTH in the last 30 days, last on {day(as_text(s.get('lastSuccess')))}",
         )
         for s in snap.objects("legacy_signins", "legacy_signin") or []
         if read and s.get("client") == SMTP and s.get("succeeded")
@@ -207,7 +204,7 @@ def _ews(snap: TenantSnapshot, now: datetime) -> Match:
         allowed = org.get("EwsAllowedAppIDs")
         if not isinstance(allowed, list):
             return _unknown("Exchange didn't say which apps may use Exchange Web Services")
-        named = {_text(a.get("appId")).lower(): _text(a.get("displayName")) for a in apps or []}
+        named = {as_text(a.get("appId")).lower(): as_text(a.get("displayName")) for a in apps or []}
         rows = [Affected(named.get(i) or i, "App", "On Exchange's list of apps allowed to use it") for i in allowed]
         nothing = "Exchange already blocks it for every app"
     elif apps is None:
@@ -229,9 +226,9 @@ def _ews_permitted(snap: TenantSnapshot, apps: dict[str, dict]) -> list[Affected
         for grant in snap.objects("app_consents", kind) or []:
             held = [grant.get("permission"), *(grant.get("scopes") or [])]
             app = apps.get(grant.get("clientId")) or {}
-            if app.get("accountEnabled") is False or not any(_text(p).lower() in EWS_PERMISSIONS for p in held):
+            if app.get("accountEnabled") is False or not any(as_text(p).lower() in EWS_PERMISSIONS for p in held):
                 continue
-            reasons = found.setdefault(_text(app.get("displayName")) or str(grant.get("clientId")), [])
+            reasons = found.setdefault(as_text(app.get("displayName")) or str(grant.get("clientId")), [])
             if why not in reasons:
                 reasons.append(why)
     return [Affected(name, "App", ". ".join(why)) for name, why in found.items()]
@@ -247,7 +244,7 @@ def _codes(ends: date):
             return _unknown("Users and MFA registration haven't both been read")
         rows = [
             Affected(
-                _text(p.user.get("userPrincipalName")) or p.user["_id"],
+                as_text(p.user.get("userPrincipalName")) or p.user["_id"],
                 "Person",
                 f"{p.group}. Only has {', '.join(p.methods)}",
             )
@@ -275,7 +272,7 @@ def _security_questions(snap: TenantSnapshot, now: datetime) -> Match:
         methods = reg.get("methodsRegistered") if reg else None
         if not u.get("accountEnabled") or not isinstance(methods, list):
             continue
-        if not any(_text(m).lower() == "securityquestion" for m in methods):
+        if not any(as_text(m).lower() == "securityquestion" for m in methods):
             continue
         others = [
             label
@@ -283,7 +280,7 @@ def _security_questions(snap: TenantSnapshot, now: datetime) -> Match:
             if label != "Security questions" and (tier != RESET_ONLY or label == "Email")
         ]
         why = f"Also has {', '.join(others)}" if others else "Nothing else set up to reset a password with"
-        rows.append((bool(others), Affected(_text(u.get("userPrincipalName")) or u["_id"], "Person", why)))
+        rows.append((bool(others), Affected(as_text(u.get("userPrincipalName")) or u["_id"], "Person", why)))
     if rows:
         ordered = [r for _, r in sorted(rows, key=lambda r: (r[0], r[1].name.lower()))]
         return Match(AFFECTED, _people(ordered), tuple(ordered))
@@ -323,7 +320,7 @@ def _connect_sync(snap: TenantSnapshot, now: datetime) -> Match:
     if not status.get("enabled"):
         return Match(CLEAR, "Accounts aren't synced from Active Directory")
     apps = snap.objects("app_consents", "application")
-    ours = sorted(n for a in apps or [] if (n := _text(a.get("displayName"))).startswith(SYNC_APP))
+    ours = sorted(n for a in apps or [] if (n := as_text(a.get("displayName"))).startswith(SYNC_APP))
     if ours:
         rows = [
             Affected(name, "Sync server's app", f"Signs in as an app already. Check it runs {SYNC_VERSION} or later")
@@ -344,7 +341,7 @@ def _computers(snap: TenantSnapshot, now: datetime) -> list[tuple[dict, str]] | 
     """The Windows computers the Devices report counts (``devices.in_use``), each with its version. None before
     devices are read."""
     found = devices.in_use(snap, now)
-    return None if found is None else [(d, _text(devices.version(d))) for d in found if devices.is_windows(d)]
+    return None if found is None else [(d, as_text(devices.version(d))) for d in found if devices.is_windows(d)]
 
 
 def _windows(ends: date):
@@ -365,7 +362,7 @@ def _windows(ends: date):
         for d, version in found:
             release = devices.windows_support(version, now.date()).release
             if release in editions:
-                name = _text(d.get("deviceName")) or _text(d.get("displayName")) or d["_id"]
+                name = as_text(d.get("deviceName")) or as_text(d.get("displayName")) or d["_id"]
                 rows.append(Affected(name, "Computer", f"{release}, whose updates end for {editions[release]}"))
         if rows:
             rows.sort(key=lambda r: (r.why, r.name.lower()))
@@ -395,7 +392,7 @@ def _standalone_plans(snap: TenantSnapshot, now: datetime) -> Match:
         for s in bought or [{}]:
             total = s.get("totalLicenses") or (sku.get("prepaidUnits") or {}).get("enabled")
             size = counted(total, "licence") if isinstance(total, int) else "Licences"
-            ends = _text(s.get("nextLifecycleDateTime"))
+            ends = as_text(s.get("nextLifecycleDateTime"))
             term = f"The current term ends on {day(ends)}" if ends else "When its term ends isn't known"
             rows.append(Affected(sku_name(part), "Subscription", f"{size}. {term}"))
     if rows:

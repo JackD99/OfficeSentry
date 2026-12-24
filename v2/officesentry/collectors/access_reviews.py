@@ -13,6 +13,7 @@ from .. import access_reviews as ar
 from ..devices import parse_ts
 from ..graph import GraphError
 from ..text import plural
+from ..values import text_or_none
 from .base import Collector, RunContext, register
 from .batch_reads import UNAVAILABLE, UNLICENSED, read_all
 
@@ -25,10 +26,6 @@ MAX_PAGES = 10
 HISTORY_DAYS = 400  # a yearly review's last round, and the one before it when it ran early
 ROUND_LIMIT = 300  # rounds whose decisions are read in a night, newest first
 NOBODY = "00000000-0000-0000-0000-000000000000"  # Microsoft's reviewer when nobody decided
-
-
-def _text(value) -> str | None:
-    return value if isinstance(value, str) and value else None
 
 
 def often(settings) -> str:
@@ -91,16 +88,16 @@ class AccessReviews(Collector):
         ctx.objects("access_review_status", [("status", {"state": state})])
         if state != "read":
             return
-        found = [d for d in found if _text(d.get("id"))]
+        found = [d for d in found if text_or_none(d.get("id"))]
         ctx.objects(
             "access_review",
             [
                 (
                     d["id"],
                     {
-                        "name": _text(d.get("displayName")),
-                        "status": _text(d.get("status")),
-                        "created": _text(d.get("createdDateTime")),
+                        "name": text_or_none(d.get("displayName")),
+                        "status": text_or_none(d.get("status")),
+                        "created": text_or_none(d.get("createdDateTime")),
                         "covers": ar.covers(d.get("scope"), d.get("instanceEnumerationScope")),
                         "groups": ar.group_ids(d.get("scope"), d.get("instanceEnumerationScope")),
                         "reviewers": reviewers(d.get("reviewers")),
@@ -136,7 +133,7 @@ class AccessReviews(Collector):
                 continue
             for i in ran:
                 start, end = parse_ts(i.get("startDateTime")), parse_ts(i.get("endDateTime"))
-                if _text(i.get("id")) and start and start <= now and (end or start) >= since:
+                if text_or_none(i.get("id")) and start and start <= now and (end or start) >= since:
                     rounds.append((start, d["id"], i))
         rounds.sort(key=lambda r: r[0], reverse=True)
         if len(rounds) > ROUND_LIMIT:
@@ -151,7 +148,7 @@ class AccessReviews(Collector):
                         "reviewId": review,
                         "start": i.get("startDateTime"),
                         "end": i.get("endDateTime"),
-                        "status": _text(i.get("status")),
+                        "status": text_or_none(i.get("status")),
                         "counts": counts,
                         "reviewedBy": by,
                     },
@@ -178,10 +175,10 @@ class AccessReviews(Collector):
         by: list[str] = []
         for item in decisions:
             who = item.get("reviewedBy") if isinstance(item.get("reviewedBy"), dict) else {}
-            person = _text(who.get("id")) not in (None, NOBODY)
+            person = text_or_none(who.get("id")) not in (None, NOBODY)
             decision = item.get("decision") if person and item.get("decision") in ar.DECIDED else "NotReviewed"
             counts[decision] = counts.get(decision, 0) + 1
-            name = _text(who.get("displayName")) or _text(who.get("userPrincipalName"))
+            name = text_or_none(who.get("displayName")) or text_or_none(who.get("userPrincipalName"))
             if decision != "NotReviewed" and name and name not in by:
                 by.append(name)
         return counts, sorted(by)
