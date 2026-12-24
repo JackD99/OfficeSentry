@@ -94,6 +94,35 @@ def test_retry_on_a_failed_approval_email_sends_the_approved_files_from_month_en
     assert [r["trigger"] for r in db.execute("SELECT trigger FROM issued_reports")] == ["approval", "approval"]
 
 
+def test_retry_on_a_month_approved_before_its_send_time_points_to_reviews(client, app, db, two_tenants, vault):
+    """It used to say the schedule "has moved on" to the month before."""
+    alpha, _ = two_tenants
+    s = _automatic(client, db, alpha)
+    this = month_end.current_period("UTC")
+    nxt = month_end.shift_period(this, 1)
+    FakeSMTP.fail_with = OSError("down")
+    client.post(f"/reporting/{nxt}/{alpha}/approve")
+    work(client)
+    FakeSMTP.fail_with = None
+    failed = db.execute("SELECT * FROM email_deliveries WHERE status = 'failed'").fetchone()
+    assert failed["period"] == nxt
+    label = delivery.period_label(nxt)
+    error = delivery.retry_delivery(app, db, vault, failed, "admin")
+    assert error == f"{label} was approved in Reviews; send it again from there, with its approved files"
+    client.post(f"/reporting/{nxt}/{alpha}/send")
+    work(client)
+    assert delivery.retry_delivery(app, db, vault, failed, "admin").startswith("It went out on ") and len(sends()) == 1
+
+    # Not approved, but the send time was moved later since: the schedule isn't there yet.
+    db.execute("DELETE FROM issued_reports")
+    db.execute("DELETE FROM email_deliveries WHERE status = 'sent'")
+    error = delivery.retry_refused(db, s, failed, "UTC")
+    assert "send time for it hasn't come yet" in error and error.endswith(f"the one for {delivery.period_label(this)}.")
+    after = datetime(int(nxt[:4]), int(nxt[5:]), 2, tzinfo=UTC)
+    assert delivery.retry_refused(db, s, failed, "UTC", after) is None
+    assert "moved on to" in delivery.retry_refused(db, s, failed, "UTC", after + timedelta(days=31))
+
+
 def test_a_plan_made_again_remembers_the_months_it_sent(client, app, db, two_tenants, vault):
     alpha, _ = two_tenants
     s = _automatic(client, db, alpha)
