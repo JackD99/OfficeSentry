@@ -18,6 +18,18 @@ doesn't say, this page says so. Products change, so check the details that matte
 | **AdminDroid** | Reporting and auditing | Free edition; paid editions priced by licensed users | Yes | Audit records for as long as you choose |
 | **Office Sentry** | Reporting for MSPs | Free, on a small server of your own | Never | Each day for 30 days, then each month for a year, by default |
 
+## Which ones are free?
+
+- **Microsoft's own reports** come with every tenant. [Where to find each one](../how-to/reports.md).
+- **PowerShell** is free, and so are the scripts in our [how-to guides](../how-to/reports.md).
+- **CIPP** is free and open source if you host it yourself. You pay Microsoft for the Azure it runs on.
+- **AdminDroid** has a free edition with over 140 Microsoft 365 reports. The rest are in its paid editions.
+- **Office Sentry** is free and open source, with every feature included. You provide the server.
+
+Of the tools here, CIPP and Office Sentry are open source, both under the AGPL-3.0.
+
+## Each one in more detail
+
 ### Microsoft admin centres
 
 Included with every tenant and the place to change anything. Most pages show one tenant at a time.
