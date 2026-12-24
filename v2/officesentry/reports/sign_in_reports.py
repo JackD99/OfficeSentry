@@ -9,13 +9,15 @@ rarely uses, sign-ins that needed only a password, and risky sign-ins.
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from .. import signins
+from ..devices import parse_ts
 from ..formatting import day
+from ..happenings import BeenBefore, Before, been_before
 from ..signins import REPEATED_FAILURES, SPRAY_ACCOUNTS
 from ..snapshot import TenantSnapshot
-from ..text import plural
+from ..text import nouns, plural, verb
 from .data_reports import Chart, DataReport, Rows, Section, Tile, metric_trend
 from .registry import report
 
@@ -37,6 +39,8 @@ NO_P2 = (
 
 REPEATED = "Accounts with repeated failures"
 ADDRESSES = "Addresses with many failures"
+SEEN = '"Seen before"'  # the column of the table below, where its intro talks about it
+RECORD_DAYS = 30  # of sign-ins kept, for "first time" to mean something
 UNUSUAL = "Successful sign-ins from unusual countries"
 NO_MFA = "Successful sign-ins without MFA"
 RISKY = "Risky sign-ins"
@@ -75,6 +79,33 @@ def _share(part: int, whole: int) -> str:
         return ""
     share = part / whole
     return "Under 1%" if 0 < share < 0.005 else f"{share:.0%}"
+
+
+def _record(snap: TenantSnapshot, status: dict, unusual: set[str], now: datetime) -> tuple[BeenBefore | None, str]:
+    """Who had been in the unusual countries before the week, and how far back that looks, in words. None in a
+    client's first month (``RECORD_DAYS``), when nearly everything would read as a first time."""
+    start, end = parse_ts(status.get("since")), snap.read_at("sign_ins", now)
+    been = been_before(snap.conn, snap.tenant["id"], unusual, start, end) if start else None
+    if been is None or been.since is None:
+        return None, f"{SEEN} isn't known: no earlier sign-ins are kept for this client."
+    since = day(been.since)
+    if been.since > (end - timedelta(days=RECORD_DAYS)).date():
+        return (
+            None,
+            f"{SEEN} is blank until there's a month of sign-ins to look back over. The record starts on {since}.",
+        )
+    gaps = " Part of that time was never read, so a first time may not be one." if been.missing else ""
+    return been, f"{SEEN} looks back to {since}, when the record starts.{gaps}"
+
+
+def _seen(been: Before | None) -> str:
+    if been is None:
+        return ""
+    if been.last is not None:
+        return f"Yes, on {day(been.last)}"
+    if been.first_for_anyone:
+        return "First time for anyone here"
+    return f"First time for them. {been.others} {nouns(been.others, 'other')} here {verb(been.others, 'has', 'have')}"
 
 
 def _rows(snap: TenantSnapshot, kind: str) -> list[dict]:
@@ -242,26 +273,47 @@ def sign_in_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         }
     )
     where = f"other than {', '.join(home)} (the organisation's country)" if home else "other than the main one"
+    been, looked = _record(snap, status, unusual, now)
     rare = Section(
         UNUSUAL,
-        ["Account", "Country", "Successful sign-ins", "Failed", "Cities", "IP addresses", "Apps", "Last success (UTC)"],
+        [
+            "Account",
+            "Country",
+            "Seen before",
+            "Successful sign-ins",
+            "Failed",
+            "Cities",
+            "IP addresses",
+            "Apps",
+            "Last success (UTC)",
+        ],
         compare=False,
         intro=f"Countries with less than {signins.RARE_SHARE:.0%} of the tenant's successful sign-ins, "
         f"{where}. Travel explains most. If the person doesn't recognise one, someone else has "
-        "their password (and got past any MFA): reset it and sign them out everywhere.",
+        f"their password (and got past any MFA): reset it and sign them out everywhere. {looked}",
         empty="No successful sign-ins from countries the tenant rarely uses.",
     )
     rare_accounts = set()
-    for loc in sorted(
-        _rows(snap, "sign_in_location"), key=lambda r: (_text(r.get("country")), _text(r.get("user")).lower())
-    ):
-        if _text(loc.get("country")) not in unusual or not _n(loc.get("succeeded")):
-            continue
+    abroad = [
+        (loc, been.of(loc) if been else None)
+        for loc in _rows(snap, "sign_in_location")
+        if _text(loc.get("country")) in unusual and _n(loc.get("succeeded"))
+    ]
+    # First times lead: somewhere nobody here has been, then somewhere this person hasn't.
+    abroad.sort(
+        key=lambda a: (
+            3 if a[1] is None else 0 if a[1].first_for_anyone else 1 if a[1].last is None else 2,
+            _text(a[0].get("country")),
+            _text(a[0].get("user")).lower(),
+        )
+    )
+    for loc, before in abroad:
         rare_accounts.add(_text(loc.get("user")).lower())
         rare.add(
             [
                 loc.get("user"),
                 loc.get("country"),
+                _seen(before),
                 _n(loc.get("succeeded")),
                 _n(loc.get("failed")),
                 _list(loc.get("cities")),
