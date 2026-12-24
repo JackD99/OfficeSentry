@@ -23,12 +23,12 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from urllib.parse import urlencode
 
 from ..text import fold
 from . import charts
-from .data_reports import FLAG_ORDER, DataReport, Many, Rows, Section
+from .data_reports import FLAG_ORDER, DataReport, Many, Part, Rows, Section
 
 PARAMS = ("f", "x", "age", "hide", "show", "sort", "top", "omit", "order")
 # The rows of a table a page draws before "Show all" (?rows=all): thousands more make a page of tens of megabytes
@@ -36,6 +36,10 @@ PARAMS = ("f", "x", "age", "hide", "show", "sort", "top", "omit", "order")
 PAGE_ROWS = 1_000
 TOPS = (10, 25, 50, 100)  # "Show the first N rows" after sorting (``top=<table>:<n>``)
 FLAG = "flag"
+# What a row's cells don't say, filtered like a column: who it's about (``Section.who``) and what happened to it since
+# the start of the period (``Section.moved``).
+WHO, MOVED = "row-who", "row-change"
+CHANGED = "Changed"  # what a row whose cells differ is marked with
 FLAGS = {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low", "info": "Info", "none": "No flag"}
 REVIEW = ("critical", "high", "medium")  # what "to review" counts
 AGES = {
@@ -213,6 +217,25 @@ class View:
         return {t for t, _ in keys} | set(self.sorts) | set(self.tops) | set(self.omitted) | set(self.orders)
 
     # Each edit returns a new view, so the page can build a link for every option.
+
+    def lasting(self) -> View:
+        """The view without what's only true of one client in one period (``WHO`` and ``MOVED``): what can be kept as
+        a team default, or applied to every client."""
+        v = self._copy()
+        for found in (v.filters, v.excluded):
+            for key in [k for k in found if k[1] in (WHO, MOVED)]:
+                del found[key]
+        return v
+
+    @property
+    def asks_about_rows(self) -> bool:
+        """Whether it filters on who matters or what changed."""
+        return any(c in (WHO, MOVED) for _, c in (*self.filters, *self.excluded))
+
+    @property
+    def fewer_rows(self) -> bool:
+        """Whether it leaves out rows or tables, rather than only arranging them."""
+        return bool(self.filters or self.excluded or self.ages or self.tops or self.omitted)
 
     def _copy(self) -> View:
         return View(
@@ -453,16 +476,30 @@ def _kind(cells: list) -> str:
 # -- Applying a view to one table -----------------------------------------------------
 
 
+def _about_rows(section: Section) -> dict[str, tuple[str, list[tuple[str, ...]]]]:
+    """What the rows say beside their cells: {``WHO`` or ``MOVED``: (its name, each row's values)}. Without one, the
+    client's data can't say it, or the reader can't open the report it's from."""
+    out = {}
+    if section.rows and len(section.who) == len(section.rows):
+        out[WHO] = ("Who", section.who)
+    if section.rows and len(section.moved) == len(section.rows):
+        out[MOVED] = (f"Since {section.since}", section.moved)
+    return out
+
+
 def _matching_rows(section: Section, table: str, view: View, today: date) -> list[int]:
     cols = column_slugs(section)
     index = {s: i for i, s in enumerate(cols)}
     rows = list(range(len(section.rows)))
     flags = section.flags or [None] * len(section.rows)
+    said = _about_rows(section)
     for (t, c), wanted in view.filters.items():
         if t != table:
             continue
         if c == FLAG:
             rows = [r for r in rows if (flags[r] or "none") in wanted]
+        elif c in (WHO, MOVED):  # when that can't be told, no row is one: every row would be a wrong answer
+            rows = [r for r in rows if c in said and set(said[c][1][r]) & set(wanted)]
         elif c in index:
             i = index[c]
             rows = [r for r in rows if set(values_of(section.rows[r][i])) & set(wanted)]
@@ -471,6 +508,8 @@ def _matching_rows(section: Section, table: str, view: View, today: date) -> lis
             continue
         if c == FLAG:
             rows = [r for r in rows if (flags[r] or "none") not in out]
+        elif c in said:
+            rows = [r for r in rows if not set(said[c][1][r]) & set(out)]
         elif c in index:
             i = index[c]
             rows = [r for r in rows if not set(values_of(section.rows[r][i])) & set(out)]
@@ -548,6 +587,17 @@ def describe(report: DataReport, view: View) -> list[str]:
         names = dict(zip(column_slugs(section), section.columns, strict=True))
         names[FLAG] = section.flag_name
         parts = []
+        for name, found, word in (
+            ("who", WHO, ""),
+            ("moved", MOVED, f" since {section.since}" if section.since else ""),
+        ):
+            for values, only in (
+                (view.filters.get((table, found)), "only"),
+                (view.excluded.get((table, found)), "not"),
+            ):
+                if values:
+                    shown = f"{only} {' or '.join(values)}{word}"
+                    parts.append(shown if getattr(section, name) or not section.rows else f"{shown} (not known)")
         for (t, c), values in view.filters.items():
             if t == table and c in names:
                 shown = [FLAGS.get(v, v) for v in values] if c == FLAG else [v or "blank" for v in values]
@@ -577,6 +627,8 @@ def describe(report: DataReport, view: View) -> list[str]:
 
 
 _WORDS = {
+    WHO: "Who",
+    MOVED: "What changed",
     "mfa": "MFA",
     "ip": "IP",
     "id": "ID",
@@ -590,6 +642,8 @@ _WORDS = {
 
 def column_words(column: str) -> str:
     """A column by its slug, in words, where the report itself isn't at hand ("last-sign-in": "Last sign-in")."""
+    if column in (WHO, MOVED):
+        return _WORDS[column]
     words = [_WORDS.get(w, w) for w in column.split("-")]
     text = " ".join(words)
     return text[:1].upper() + text[1:]
@@ -647,6 +701,9 @@ def carry(view: View, report: DataReport) -> tuple[View, View]:
             for table, section, at in tables:
                 if column == FLAG:
                     fits = name != "ages" and bool(set(section.flags) & set(wanted))
+                elif column in (WHO, MOVED):
+                    said = _about_rows(section).get(column)
+                    fits = said is not None and any(set(values) & set(wanted) for values in said[1])
                 elif column not in at:
                     fits = False
                 elif name == "ages":
@@ -675,11 +732,12 @@ def apply(report: DataReport, view: View) -> DataReport:
         rows = _matching_rows(section, table, view, today)
         cols = _visible(section, table, view)
         flags = section.flags or [None] * len(section.rows)
+        beside = _said_beside(section, table, view)
         out.sections.append(
             Section(
                 section.title,
-                [section.columns[i] for i in cols],
-                rows=[[section.rows[r][i] for i in cols] for r in rows],
+                [section.columns[i] for i in cols] + [name for name, _ in beside],
+                rows=[[section.rows[r][i] for i in cols] + [said[r] for _, said in beside] for r in rows],
                 flags=[flags[r] for r in rows],
                 intro=section.intro,
                 empty="No rows match the filters." if section.rows else section.empty,
@@ -698,6 +756,28 @@ def apply(report: DataReport, view: View) -> DataReport:
             )
         )
     out.filtered = describe(report, view)
+    if view.fewer_rows:  # the answer is about every row, and a file of some of them would seem to disagree with it
+        out.answer = None
+    return out
+
+
+def _said_beside(section: Section, table: str, view: View) -> list[tuple[str, list[str]]]:
+    """The columns a download adds for a filter on what the rows' cells don't say: who each is about, or what happened
+    to it, with what its cells said before."""
+    said = _about_rows(section)
+    out = []
+    if (table, WHO) in view.filters and WHO in said:
+        name, values = said[WHO]
+        out.append((name, [", ".join(v) for v in values]))
+    if (table, MOVED) in view.filters and MOVED in said:
+        name, values = said[MOVED]
+        was = section.was or [{}] * len(section.rows)
+        told = []
+        for r, row in enumerate(section.rows):
+            words = [v for v in values[r] if v != CHANGED or not was[r]]
+            words += [f"{section.columns[i]} was {str(old) or 'blank'}" for i, old in was[r].items() if i < len(row)]
+            told.append("; ".join(words))
+        out.append((name, told))
     return out
 
 
@@ -975,6 +1055,7 @@ class TableView:
     groups: list[Group] = field(default_factory=list)
     group_column: Column | None = None
     chart: str = ""  # the section's chart of the rows shown, each bar opening its rows
+    marks: list[Column] = field(default_factory=list)  # filters on what the rows' cells don't say (WHO, MOVED)
     opener: object = None  # what selecting a row opens (rows.Opener); None on a page whose rows open nothing
 
     def first(self) -> tuple[list[tuple[list, str | None]], list[Group]]:
@@ -1034,7 +1115,26 @@ class TableView:
 
     @property
     def filters(self) -> list[Column]:
-        return [c for c in ([self.flag] if self.flag else []) + self.columns if c.options]
+        return [c for c in ([self.flag] if self.flag else []) + self.marks + self.columns if c.options]
+
+    @cached_property
+    def _telling(self) -> set[str]:
+        """What the page shows beside the rows: only what they're filtered on, so a table stays quiet until asked."""
+        return {c.slug for c in self.marks if c.filtered}
+
+    def pills(self, cells: Cells) -> list[str]:
+        """What to say beside a row's name: that it's new or fixed, or whose it is."""
+        at = cells.at
+        who = [*self.section.who[at]] if WHO in self._telling else []
+        moved = [v for v in self.section.moved[at] if v != CHANGED] if MOVED in self._telling else []
+        return moved + who
+
+    def before(self, cells: Cells, column: Column) -> str | None:
+        """What a cell said at the start of the period, when that's what the rows are filtered on and it differs."""
+        if MOVED not in self._telling or not self.section.was:
+            return None
+        was = self.section.was[cells.at]
+        return (str(was[column.index]) or "blank") if column.index in was else None
 
     @property
     def ask(self) -> Column | None:
@@ -1176,7 +1276,27 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
             for f, label in FLAGS.items()
             if (counts[f] and len(counts) > 1) or f in wanted or f in out
         ]
-    names = {c.slug: c.name for c in columns} | {FLAG: section.flag_name}
+    marks = []
+    for c, (name, said) in _about_rows(section).items():
+        key = (table, c)
+        wanted, out = view.filters.get(key, []), view.excluded.get(key, [])
+        counts = Counter(v for values in said for v in values)
+        col = Column(name, c, -1, "text", filtered=bool(wanted))
+        col.options = [
+            Option(
+                v,
+                counts[v],
+                v in wanted,
+                link(path, view.toggle_value(key, v), anchor(table)),
+                out=v in out,
+                out_href=link(path, view.toggle_out(key, v), anchor(table)),
+            )
+            for v in dict.fromkeys([*sorted(counts), *wanted, *out])
+            if v in wanted or v in out or counts[v] < len(section.rows) or c == WHO
+        ]
+        marks.append(col)
+    names = {c.slug: c.name for c in columns} | {FLAG: section.flag_name, WHO: "Who", MOVED: "What changed"}
+    names |= {c.slug: c.name for c in marks}
     chips = []
     for (t, c), values in view.filters.items():
         if t == table and c in names:
@@ -1217,6 +1337,7 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
         else "",
         keys=keys,
         chart=chart(section, table, rows, view, path),
+        marks=marks,
     )
     if len(section.rows) > TOPS[0] or table in view.tops:
         at = view.tops.get(table)
@@ -1306,6 +1427,10 @@ def rows_view(report: DataReport, rows: Rows) -> tuple[View, str]:
             nothing = sorted({v for r in section.rows for v in values_of(r[at])} & {"", "0"})
             if nothing:  # with no such row, the table already shows only the ones that count
                 view.excluded[(table, names[column])] = nothing
+    if rows.who:
+        view.filters[(table, WHO)] = list(rows.who)
+    if rows.moved:
+        view.filters[(table, MOVED)] = list(rows.moved)
     return view, anchor(table)
 
 
@@ -1315,6 +1440,27 @@ def rows_link(report: DataReport, rows: Rows | None, path: str = "") -> str:
         return ""
     view, where = rows_view(report, rows)
     return link(path, view, where) if where else ""
+
+
+def part_view(report: DataReport, part: Part) -> tuple[View, str]:
+    """The view that opens the rows a few words of an answer are about, in every table they're in."""
+    view, first = View(), ""
+    for rows in part.rows:
+        more, where = rows_view(report, rows)
+        if where:
+            view, first = View.parse([*view.params(), *more.params()]), first or where
+    return view, first
+
+
+def answer_links(report: DataReport, path: str = "") -> list[list[tuple[str, str]]]:
+    """The answer's sentences, each as (words, where they lead or "")."""
+
+    def leads(part: Part) -> str:
+        view, where = part_view(report, part)
+        return link(path, view, where) if where else ""
+
+    said = (report.answer.first, report.answer.then) if report.answer else ()
+    return [[(p.text, leads(p)) for p in sentence] for sentence in said]
 
 
 def headline_links(report: DataReport, path: str = "") -> dict[str, list[str] | dict]:

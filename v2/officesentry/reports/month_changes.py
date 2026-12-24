@@ -350,6 +350,73 @@ def _parts_note(then: dict[str, str], now: dict[str, str]) -> str:
     return "Parts of it couldn't be read at the start of the period, so there's nothing to compare them with."
 
 
+def _no_start(conn, key: str, old_snap: TenantSnapshot, new_snap: TenantSnapshot) -> str:
+    """Why there's nothing from the start of the period to compare a report with, from what was collected, or ""."""
+    collectors = data_reports.REPORTS[key][2]
+    then = [old_snap.runs.get(c) for c in collectors]
+    if not any(then):
+        return NO_START
+    missing = [REGISTRY[c].title for c, run in zip(collectors, then, strict=True) if new_snap.runs.get(c) and not run]
+    if missing:  # compared with nothing, everything it adds to the report would look new
+        return (
+            f"{' and '.join(missing)} hadn't been collected by the start of the period, so there's nothing to "
+            "compare with."
+        )
+    gone = [
+        REGISTRY[c].title
+        for c, r in zip(collectors, then, strict=True)
+        if r and data_reports.detail_removed(conn, c, r)
+    ]
+    if gone:  # an empty sign-in log then would show every sign-in now as new
+        return (
+            f"{' and '.join(gone)} from the start of the period {verb(len(gone), 'is', 'are')} no longer held: "
+            f"the retention policy keeps {'it' if len(gone) == 1 else 'them'} for less time than the daily history."
+        )
+    return ""
+
+
+def _same_runs(key: str, old_snap: TenantSnapshot, new_snap: TenantSnapshot) -> bool:
+    """Whether nothing a report is made from was collected since, so nothing in it can have changed."""
+    ids = [
+        [r["id"] if (r := snap.runs.get(c)) else None for c in data_reports.REPORTS[key][2]]
+        for snap in (old_snap, new_snap)
+    ]
+    return ids[0] == ids[1]
+
+
+def _not_alike(old: data_reports.DataReport, new: data_reports.DataReport) -> str:
+    """Why a report as it was built for two days can't be compared, or ""."""
+    if old.unavailable or new.unavailable:
+        # Why it can't be built now still holds; why it couldn't be then (waiting for a permission the client
+        # has since approved, say) doesn't.
+        return new.unavailable or NO_START
+    if old.parts != new.parts:  # a part read on one day only would show all it holds as added or removed
+        return _parts_note(old.parts, new.parts)
+    return ""
+
+
+def then(
+    conn, tenant, new: data_reports.DataReport, since: datetime, new_snap: TenantSnapshot
+) -> tuple[data_reports.DataReport | None, str]:
+    """A report as it stood at ``since``, to compare ``new`` with, or None and why it can't be. What Microsoft didn't
+    answer for at the last collection would look gone, so then it isn't compared at all."""
+    sources = data_reports.REPORTS[new.key][2]
+    full = new_snap.read_in_full()
+    if full is not None and any(
+        (new_snap.runs.get(c) or {"id": None})["id"] != (full.runs.get(c) or {"id": None})["id"] for c in sources
+    ):
+        return None, "Some of it couldn't be read at the last collection."
+    old_snap = TenantSnapshot(conn, tenant, as_of=since, whole=True)
+    old_snap.memo = new_snap.memo  # both read the same history
+    if note := _no_start(conn, new.key, old_snap, new_snap):
+        return None, note
+    if _same_runs(new.key, old_snap, new_snap):
+        return new, ""
+    old = data_reports.build(conn, tenant, new.key, as_of=since, snap=old_snap, opens=data_reports.everything)
+    note = _not_alike(old, new)
+    return (None, note) if note else (old, "")
+
+
 def compare_report(
     conn,
     tenant,
@@ -363,34 +430,11 @@ def compare_report(
     """``built`` holds reports already built from ``new_snap`` by key, and gets the ones built here. Both sides are
     the whole report, whoever reads the comparison: a report that draws on others leaves its tables out of it
     (``Section.compare``), since What changed shows each of those reports to whoever can open it."""
-    title, _description, collectors, _builder = data_reports.REPORTS[key]
-    result = ReportChanges(key, title)
-    old_runs = [old_snap.runs.get(c) for c in collectors]
-    new_runs = [new_snap.runs.get(c) for c in collectors]
-    if not any(old_runs):
-        result.note = NO_START
+    result = ReportChanges(key, data_reports.REPORTS[key][0])
+    if any(old_snap.runs.get(c) for c in data_reports.REPORTS[key][2]) and _same_runs(key, old_snap, new_snap):
         return result
-    if [r["id"] if r else None for r in old_runs] == [r["id"] if r else None for r in new_runs]:
-        return result  # nothing collected since: nothing can have changed
-    missing = [
-        REGISTRY[c].title for c, then, latest in zip(collectors, old_runs, new_runs, strict=True) if latest and not then
-    ]
-    if missing:  # compared with nothing, everything it adds to the report would look new
-        result.note = (
-            f"{' and '.join(missing)} hadn't been collected by the start of the period, so there's nothing to "
-            "compare with."
-        )
-        return result
-    gone = [
-        REGISTRY[c].title
-        for c, r in zip(collectors, old_runs, strict=True)
-        if r and data_reports.detail_removed(conn, c, r)
-    ]
-    if gone:  # an empty sign-in log then would show every sign-in now as new
-        result.note = (
-            f"{' and '.join(gone)} from the start of the period {verb(len(gone), 'is', 'are')} no longer held: "
-            f"the retention policy keeps {'it' if len(gone) == 1 else 'them'} for less time than the daily history."
-        )
+    if note := _no_start(conn, key, old_snap, new_snap):
+        result.note = note
         return result
     new = built.get(key) if built is not None else None
     if new is None:
@@ -401,18 +445,13 @@ def compare_report(
         result.note = new.unavailable or ""
         return result
     old = data_reports.build(conn, tenant, key, as_of=since, snap=old_snap, opens=data_reports.everything)
-    if old.unavailable or new.unavailable:
-        # Why it can't be built now still holds; why it couldn't be then (waiting for a permission the client
-        # has since approved, say) doesn't.
-        result.note = new.unavailable or NO_START
-        return result
-    if old.parts != new.parts:  # a part read on one day only would show all it holds as added or removed
-        result.note = _parts_note(old.parts, new.parts)
+    if note := _not_alike(old, new):
+        result.note = note
         return result
     old_by_title = {s.title: s for s in old.sections}
     new_by_title = {s.title: s for s in new.sections}
-    for title_ in list(dict.fromkeys([*new_by_title, *old_by_title])):
-        diff = compare_sections(old_by_title.get(title_), new_by_title.get(title_))
+    for title in list(dict.fromkeys([*new_by_title, *old_by_title])):
+        diff = compare_sections(old_by_title.get(title), new_by_title.get(title))
         if diff and diff.changes:
             result.sections.append(diff)
     return result

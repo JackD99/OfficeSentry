@@ -9,11 +9,12 @@ can't provide is listed in ``report.notes`` rather than shown as a pass.
 
 from __future__ import annotations
 
+import re
 from collections import Counter
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 
-from .. import clouds, coverage, outsiders
+from .. import clouds, coverage, outsiders, score_history
 from ..authmethods import mfa_set_up, strength_is_phishing_resistant
 from ..devices import parse_day, parse_ts
 from ..formatting import money
@@ -380,6 +381,22 @@ GAP_TEXT = {
 }
 
 
+@dataclass(frozen=True)
+class Coverage:
+    """How MFA covers one enabled member, as it was read: None is not known."""
+
+    kind: str  # a key of GAP_TEXT, or "protected"
+    registered: bool | None
+    required: bool | None
+    admin: bool
+    name: str
+
+
+def _named(user: dict) -> str:
+    """What a sentence calls someone: their own name, or their address when they have none."""
+    return user.get("displayName") or _label(user)
+
+
 @report(
     "mfa",
     "MFA coverage",
@@ -437,6 +454,7 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     admin_gaps = 0
     gap_rows = []
     members = 0
+    report.facts = {"known": {u["_id"] for u in users}, "guests": {}, "members": {}}
     for u in sorted(users, key=lambda u: _label(u).lower()):
         if not u.get("accountEnabled"):
             continue
@@ -447,7 +465,8 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         if required is False and enf.unread(uid):
             required, required_text = None, "Not read"
         if user_type == "Guest":
-            guests.add([label, required_text, _some(excluded)], "low" if required is False else None)
+            guests.add([label, required_text, _some(excluded)], "low" if required is False else None, key=uid)
+            report.facts["guests"][uid] = required
             continue
         members += 1
         registered = reg.registered(uid)
@@ -461,7 +480,8 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         )
         if registered and required and not cant_sign_in:
             counts["protected"] += 1
-            protected.add([label, roles.get(uid), _methods(reg.get(uid)), required_text])
+            protected.add([label, roles.get(uid), _methods(reg.get(uid)), required_text], key=uid)
+            report.facts["members"][uid] = Coverage("protected", registered, required, admin, _named(u))
             continue
         if cant_sign_in:
             kind = "wrong_method"
@@ -472,6 +492,7 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         else:
             kind = "unknown"
         counts[kind] += 1
+        report.facts["members"][uid] = Coverage(kind, registered, required, admin, _named(u))
         admin_gaps += admin and kind != "unknown"
         severity = {
             "none": "critical" if admin else "high",
@@ -496,10 +517,11 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                     meaning,
                 ],
                 severity,
+                uid,
             )
         )
-    for _, row, severity in sorted(gap_rows, key=lambda r: r[0]):
-        gaps.add(row, severity)
+    for _, row, severity, uid in sorted(gap_rows, key=lambda r: r[0]):
+        gaps.add(row, severity, key=uid)
     report.sections = [how, gaps, protected] + ([guests] if guests.rows else [])
 
     both = enf.known and not reg.note
@@ -1325,6 +1347,109 @@ def _num(value: float) -> int | float:
 
 # -- Secure Score trend --------------------------------------------------------------------------
 
+SCORE_CHANGES = "Changes in the last 30 days"
+SCORE_MOVES = {
+    "lost": "Lost points",
+    "joined": "More computers counted",
+    "gained": "Gained points",
+    "added": "Microsoft started counting it",
+    "retired": "Microsoft stopped counting it",
+}
+# Microsoft's words for a control it scores by computer: "3/52 exposed devices". Anything else is a sentence of its own.
+_EXPOSED = re.compile(r"^\s*(\d+)\s*/\s*(\d+) exposed devices?\b", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class InPlace:
+    """How many of the computers Microsoft counts have what a control asks for."""
+
+    right: int
+    computers: int
+
+    @property
+    def text(self) -> str:
+        return f"{self.right} of {plural(self.computers, 'computer')}"
+
+
+def in_place(status) -> InPlace | None:
+    found = _EXPOSED.match(status) if isinstance(status, str) else None
+    if not found:
+        return None
+    exposed, computers = int(found[1]), int(found[2])
+    return InPlace(computers - exposed, computers) if 0 < computers and exposed <= computers else None
+
+
+@dataclass(frozen=True)
+class ControlMove:
+    """What happened to one control's points between two days."""
+
+    name: str
+    kind: str  # a key of SCORE_MOVES
+    category: str | None
+    before: float | None  # None: Microsoft didn't count it
+    after: float | None
+    in_place: InPlace | None = None
+    joined: int = 0  # how many more computers it counts now
+
+    @property
+    def change(self) -> float:
+        return round((self.after or 0) - (self.before or 0), 2)
+
+
+@dataclass(frozen=True)
+class ScoreMoves:
+    controls: list[ControlMove]
+    since: date | None = None  # the earlier of the two days
+    earned: float | None = None  # how many more points the client has than then, and how many more there are to get
+    possible: float | None = None
+    whole: bool = False  # the controls' own points add up to ``earned``
+
+
+def _score_moves(
+    snap: TenantSnapshot, daily: list[dict], controls: list[dict], past: list[dict], today: date, since: date | None
+) -> ScoreMoves:
+    """Why the score moved between ``since`` and its latest day: what each control's points did. The days read are
+    compared as Microsoft gave them (``score_history``), or, before that was kept, with the one earlier day stored."""
+    day = since.isoformat() if since else ""
+    kept = {
+        r["day"]
+        for r in snap.conn.execute(
+            "SELECT day FROM secure_score_days WHERE tenant_id = ? AND day = ?", (snap.tenant["id"], day)
+        )
+    }
+    if day and day in kept:
+        then = {
+            name: (c.score or 0, in_place(c.status))
+            for name, c in score_history.controls_on(snap.conn, snap.tenant["id"], day).items()
+        }
+    elif past:
+        then, day = {p["controlName"]: (p.get("score") or 0, None) for p in past}, str(past[0].get("date"))[:10]
+    else:
+        return ScoreMoves([])
+    now = {c["controlName"]: (c.get("score") or 0, in_place(c.get("implementationStatus")), c) for c in controls}
+    moves = []
+    for name in then.keys() | now.keys():
+        before, was = then.get(name, (None, None))
+        after, stands, control = now.get(name, (None, None, {}))
+        joined = max(stands.computers - was.computers, 0) if stands and was else 0
+        if before is None or after is None:
+            kind = "added" if before is None else "retired"
+        elif round(after - before, 2) == 0:
+            continue
+        elif after > before:
+            kind = "gained"
+        else:  # as many computers right as before, of more: nobody turned anything off
+            kind = "joined" if joined and stands.right >= was.right else "lost"
+        moves.append(ControlMove(name, kind, control.get("controlCategory"), before, after, stands, joined))
+    by_day = {str(d["date"])[:10]: d for d in daily}
+    first, last = by_day.get(day), by_day.get(today.isoformat())
+    if not first or not last:
+        return ScoreMoves(moves, parse_day(day))
+    earned = round((last.get("currentScore") or 0) - (first.get("currentScore") or 0), 2)
+    possible = round(last["maxScore"] - first["maxScore"], 2)
+    adds_up = abs(sum(m.change for m in moves) - earned) <= max(0.5, 0.01 * last["maxScore"])
+    return ScoreMoves(moves, parse_day(day), earned, possible, adds_up)
+
 
 @report(
     "secure-score",
@@ -1373,38 +1498,46 @@ def secure_score(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
             "internal names and the points still available aren't known."
         )
 
+    past = [p for p in past if p.get("controlName")]
+    controls = [c for c in controls if c.get("controlName")]
+    moves = _score_moves(snap, daily, controls, past, latest_day, since30)
     changes = Section(
-        "Changes in the last 30 days",
-        ["Control", "Category", "Points then", "Points now", "Change"],
-        intro=f"Compared with {_day(past[0]['date'])}. Drops first." if past else "",
+        SCORE_CHANGES,
+        ["Control", "Category", "What happened", "Points then", "Points now", "Change", "In place on"],
+        intro=f"Compared with {_day(moves.since.isoformat())}. Drops first." if moves.since else "",
         empty="No control changed."
-        if past
+        if moves.since
         else "Microsoft has only one day of Secure Score history for this tenant, so there's nothing to "
         "compare with yet.",
         compare=False,  # already a list of changes: What changed would list each one's coming and going
     )
-    past = [p for p in past if p.get("controlName")]
-    controls = [c for c in controls if c.get("controlName")]
-    then = {p["controlName"]: p.get("score") or 0 for p in past}
-    now_scores = {c["controlName"]: c.get("score") or 0 for c in controls}
-    category = {c["controlName"]: c.get("controlCategory") for c in controls}
-    rows = []
-    if past:
-        for name in set(then) | set(now_scores):
-            before, after = then.get(name), now_scores.get(name)
-            if before is None or after is None:
-                continue  # control added or retired by Microsoft, not a change in the tenant
-            delta = round(after - before, 2)
-            if delta:
-                rows.append(
-                    (
-                        delta,
-                        [title(name), category.get(name), _num(before), _num(after), f"{delta:+g}"],
-                        "medium" if delta < 0 else None,
-                    )
-                )
-    for _, row, flag in sorted(rows, key=lambda r: (r[0], r[1][0].lower())):
-        changes.add(row, flag)
+    for m in sorted(moves.controls, key=lambda m: (m.change, title(m.name).lower())):
+        changes.add(
+            [
+                title(m.name),
+                m.category or (profiles.get(m.name) or {}).get("controlCategory"),
+                SCORE_MOVES[m.kind],
+                "" if m.before is None else _num(m.before),
+                "" if m.after is None else _num(m.after),
+                f"{m.change:+g}" if m.change else "No change",
+                m.in_place.text if m.in_place else "",
+            ],
+            "medium" if m.kind in ("lost", "joined") else None,
+            key=m.name,
+        )
+    if not any(m.in_place for m in moves.controls):
+        at = changes.columns.index("In place on")
+        changes.columns.pop(at)
+        for row in changes.rows:
+            row.pop(at)
+        changes.absent = ("In place on",)
+    report.facts = {
+        "moves": moves,
+        "pct": pct,
+        "pct_then": None if d30 is None else round(pct - d30, 1),
+        "since": since30,
+        "titles": {m.name: title(m.name) for m in moves.controls},
+    }
 
     available = Section(
         "Where the points are",
@@ -1447,6 +1580,10 @@ def secure_score(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         )
     for _, name, row in sorted(open_rows, key=lambda r: r[0]):
         available.add(row, key=name)
+    if profiles and open_rows:
+        gap, name, _ = min(open_rows, key=lambda r: r[0])
+        ties = sum(r[0] == gap for r in open_rows)
+        report.facts["most"] = (title(name), -gap, ties)
 
     months = Section(
         "Month by month",
