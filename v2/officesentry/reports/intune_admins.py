@@ -150,14 +150,17 @@ def intune_admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
             needs=("admin_roles",),
         ),
         Highlight(
-            "Through Intune's own roles", len(own), "Not on Admins and roles", rows=Rows(PEOPLE, {"From": "Intune"})
+            "Through Intune's own roles",
+            len(own),
+            "Not on Admins and roles",
+            rows=Rows(PEOPLE, {"From": "Intune"}, by="person and role"),
         ),
         Highlight(
             "Without MFA",
             len(no_mfa) if not reg.note else "Not checked",
             "Can manage devices with only a password",
             "bad" if no_mfa else None,
-            Rows(PEOPLE, {"MFA set up": "No"}, flagged=True),
+            Rows(PEOPLE, {"MFA set up": "No"}, flagged=True, by="person and role"),
             needs=("admin_roles",),
         ),
     ]

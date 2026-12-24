@@ -276,6 +276,34 @@ def test_a_locked_site_is_unreadable_not_waiting_when_the_permission_is_granted(
     assert result.status == "pass" and result.summary == "1 site checked; no guest is in an owners group"
 
 
+def test_a_site_whose_group_was_not_read_is_not_said_to_have_no_guests(db, two_tenants):
+    """A team's site has the team's owners in its owners group: with nobody read there, a guest wouldn't show."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    sites = [{"_id": "a", "name": "A"}, {"_id": "b", "name": "B"}]
+    nested = [{"role": "owners", "name": "A Owners", "members": [{"kind": "group_owners", "id": "G9"}]}]
+    sites[0]["groups"], sites[1]["groups"] = nested, [{"role": "owners", "name": "B Owners", "members": []}]
+
+    def judged(group: dict | None, only=sites):
+        class Stored:
+            def objects(self, collector, kind):
+                return {"site": only, "group": [group] if group else [], "permissions_status": [{"available": True}]}[
+                    kind
+                ]
+
+        return site_guest_full_control(Stored(), datetime.now(UTC))
+
+    read = {"_id": "g9", "examined": True, "owners": []}
+    assert judged(read)[1] == "2 sites checked; no guest is in an owners group"
+    for unread in (None, {"_id": "g9", "examined": False}):
+        status, summary, *_, open_still = judged(unread)
+        assert status == "pass" and open_still == ["a"]
+        assert summary.startswith("1 site checked") and "1 site couldn't be checked" in summary
+        assert judged(unread, sites[:1])[0] == "unavailable"
+    guest = {"_id": "g9", "examined": True, "owners": [{"upn": "pat_supplier.com#EXT#@x.onmicrosoft.com"}]}
+    assert judged(guest)[0] == "fail"
+
+
 def test_refusals_after_another_failure_still_mean_waiting(db, two_tenants):
     """Not approved yet: the first site fails some other way and the rest refuse the app."""
     alpha, _ = two_tenants

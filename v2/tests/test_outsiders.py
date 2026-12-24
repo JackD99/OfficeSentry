@@ -222,6 +222,38 @@ def test_a_group_counts_somebody_only_their_account_gives_away(db, two_tenants, 
     assert (group["guestCount"], group["outsideMemberCount"]) == (1, 1)
 
 
+def test_data_from_before_the_update_reads_as_the_same_people(db, alpha):
+    """Earlier releases left members from outside out of a group's guests, so What changed said they were all added."""
+    keys = ("groups", "group-membership", "site-access", "site-permissions")
+    tenant = store.get_tenant(db, alpha)
+
+    def shown() -> dict:
+        reports = {key: build(db, alpha, key) for key in keys}
+        return {key: [(s.title, s.rows) for s in r.sections] for key, r in reports.items()}
+
+    groups, sites = (snapshot(db, alpha).objects(*k) for k in (("groups", "group"), ("site_access", "site")))
+    now, here = shown(), {u["userPrincipalName"].lower() for u in HERE} | {u["mail"].lower() for u in HERE}
+    of_group = {g["_id"]: {a.lower() for a in g.get("guests") or []} & here for g in groups}
+    assert of_group["g1"]  # Pat is there, and on the group's site
+    for collector, kind, rows_ in (("groups", "group", groups), ("site_access", "site", sites)):
+        before = []
+        for row in rows_:
+            old = {k: v for k, v in row.items() if k not in ("_id", "_kind", "outsideMemberCount")}
+            gone = of_group.get(row["_id"] if kind == "group" else (row.get("group") or {}).get("id"), set())
+            old["guests"] = [a for a in row.get("guests") or [] if a.lower() not in gone]
+            old["guestCount"] = len(old["guests"])
+            before.append((row["_id"], old))
+        store.add_objects(db, store.latest_run(db, alpha, collector)["id"], kind, before)
+    assert not any(
+        "outsideMemberCount" in g for g in store.run_objects(db, store.latest_run(db, alpha, "groups")["id"], "group")
+    )
+    assert shown() == now
+    long = [g | {"memberIdsComplete": False} for g in TenantSnapshot(db, tenant).objects("groups", "group")]
+    for g in long:
+        g.pop("outsideMemberCount", None)
+    assert outsiders.counted_in_groups(long, []) == long  # not every member is known, so it isn't counted again
+
+
 def test_the_trend_does_not_show_members_from_outside_arriving_on_the_day_of_the_update(db, two_tenants, microsoft):
     """Earlier releases only counted those Microsoft marks as guests, so the two aren't drawn as one line."""
 
