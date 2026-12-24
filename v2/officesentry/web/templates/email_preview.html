@@ -48,7 +48,7 @@
   <div class="toolbar">
     <div class="grow"><h2>Send this to {{ tenant.name }} now?</h2>
       <p class="m0">{% if email.to %}It goes to {{ email.to|join(', ') }}{% if email.bcc %}, with a hidden copy to {{ email.bcc|join(', ') }}{% endif %}. Nothing has been sent yet.{% else %}Add someone to send it to first.{% endif %}</p></div>
-    {% if email.to %}<form method="post" action="{{ url_for('email.send_now', schedule_id=s.id) }}" data-busy="Sending…">{{ csrf() }}<input type="hidden" name="from" value="preview"><button class="primary">{{ icon('send') }} Send now</button></form>{% endif %}
+    {% if email.to %}<form method="post" action="{{ url_for('email.send_now', schedule_id=s.id) }}" data-busy="Sending…">{{ csrf() }}<input type="hidden" name="from" value="preview"><input type="hidden" name="to" value="{{ goes_to }}"><button class="primary">{{ icon('send') }} Send now</button></form>{% endif %}
   </div>
 </section>
 {% endif %}

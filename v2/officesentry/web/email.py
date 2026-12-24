@@ -916,6 +916,9 @@ def send_now(schedule_id: int):
     from_preview = request.form.get("from") == "preview"
     if s["tenant_id"] and not from_preview:  # a client's email is looked at first, and sent from there
         return redirect(url_for("email.preview_schedule", schedule_id=s["id"]))
+    if s["tenant_id"] and request.form.get("to", _goes_to(s)) != _goes_to(s):
+        flash("Who it goes to has changed since you opened this. Check it again before you send it.", "error")
+        return redirect(url_for("email.preview_schedule", schedule_id=s["id"]))
     if s["kind"] == "report" and not s["only_new"]:
         if waits := first_reports.held(g.db, store.get_tenant(g.db, s["tenant_id"])):
             flash(waits.text, "error")
@@ -943,6 +946,12 @@ def _may_preview(s) -> bool:
     covers. The others show figures the page's own capabilities allow."""
     needs = delivery.schedule_needs(g.db, s).clients
     return not s["only_new"] or all(can(cap, tenant_id) for tenant_id, caps in needs.items() for cap in caps)
+
+
+def _goes_to(s) -> str:
+    """Who the schedule's email goes to now, for Send now to go only to the people its page showed."""
+    to, bcc = delivery.split_recipients(delivery.who_gets(g.db, s)[0])
+    return f"{', '.join(to)}; {', '.join(bcc)}"
 
 
 def _build_preview(s):
@@ -979,6 +988,7 @@ def preview_schedule(schedule_id: int):
         attachments=built.attachment_names,
         sender=mailer.sender_label(_settings()),
         body_url=url_for("email.preview_schedule_body", schedule_id=s["id"]),
+        goes_to=_goes_to(s),
         **_before_sending(s, tenant),
     )
 
@@ -1013,6 +1023,7 @@ def preview_file(schedule_id: int, n: int):
     if made is None:
         abort(404)
     name, kind, data = made
+    audit(g.db, g.user["username"], "report_downloaded", s["tenant_id"], name)
     shown = "inline" if kind == "application/pdf" else "attachment"
     return Response(data, mimetype=kind, headers={"Content-Disposition": f'{shown}; filename="{name}"'})
 
