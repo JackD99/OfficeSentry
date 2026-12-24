@@ -99,7 +99,7 @@ goes: current files, older versions, recycle bins and Preservation Hold librarie
 and files, the large files nobody has touched for two years, and what to do about each. OneDrives that are nearly full get
 the same treatment.
 
-![SharePoint storage: 88% used, full in about 3 months, and where the space goes](docs/screenshots/sharepoint-storage.png)
+![SharePoint storage: 89% used, full in about 7 months, and where the space goes](docs/screenshots/sharepoint-storage.png)
 
 <table>
   <tr>
@@ -520,8 +520,8 @@ Details are in [SECURITY.md](SECURITY.md) and [Securing the portal](v2/docs/secu
 ## What it reads
 
 [What Office Sentry reads](v2/docs/what-office-sentry-reads.md) is written for a client's owner or IT contact who
-has been asked to approve access: every permission, what is and isn't read (no email contents), where the data is
-kept and how to remove access. Send it with the consent link.
+has been asked to approve access: every permission, what Office Sentry never opens (email, files and chats) and where
+Microsoft's permissions would allow it, where the data is kept and how to remove access. Send it with the consent link.
 
 ## Quick start
 

@@ -34,10 +34,10 @@
 .report-name > p { max-width: 70ch; }
 .report-name > h1 + p { margin-top: var(--space-1); }
 /* What the report says, in place of its description (reports/answers.py). Its numbers are links, told by a line. */
-.answer { margin: var(--space-1) 0 0; color: var(--text); font-size: var(--fs-md); line-height: 1.5; text-wrap: pretty; }
-.answer strong { font-weight: 600; }
-.answer a { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted); }
-.answer a:hover { text-decoration-color: currentColor; }
+.report-answer { margin: var(--space-1) 0 0; color: var(--text); font-size: var(--fs-md); line-height: 1.5; text-wrap: pretty; }
+.report-answer strong { font-weight: 600; }
+.report-answer a { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted); }
+.report-answer a:hover { text-decoration-color: currentColor; }
 /* What a cell said at the start of the period, before what it says now. */
 td del { margin-right: var(--space-0-5); color: var(--muted); }
 td .pill.accent { vertical-align: 1px; }
@@ -471,3 +471,12 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
 .sheet .steps + h4, .sheet h3 + h4 { margin: var(--space-3) 0 var(--space-1); font-size: var(--fs-sm); font-weight: 500; }
 .sheet h3 + h4 { margin-top: 0; }
 .sheet-list .block { display: block; }
+
+/* A table in a card that shares its row: headings wrap, a long address breaks, and one link needs no room for two. */
+:is(.grid-2, .grid-3, .grid-main) table :is(th, .nowrap) { white-space: normal; }
+:is(.grid-2, .grid-3, .grid-main) td .sub { overflow-wrap: anywhere; }
+:is(.grid-2, .grid-3, .grid-main) td.row-action { min-width: 0; }
+/* Compact's menu takes its width from the page, so cards go one under another sooner. */
+@media (min-width: 961px) and (max-width: 1200px) {
+  [data-design="previous"]:not(.menu-folded) :is(.grid-2, .grid-main) { grid-template-columns: minmax(0, 1fr); }
+}

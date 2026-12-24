@@ -29,8 +29,13 @@
       {%- else %}{{ month_words(month) }}, {{ 'as things are now' if month == this else 'as things stood at the end of it' }}. {% if versions %}This is a fresh count. <a href="{{ url_for('seats.client', tenant_id=tenant.id, month=month) }}">See it as recorded</a>.{% else %}Not recorded yet.{% endif %}{% endif %}</div></div>
 </div>
 
+{% if agreed_since %}<div class="callout" id="agreed-since">{{ icon('info') }}<div><strong>What's agreed for {{ month_words(month) }} was changed after it was recorded.</strong> The figures below are as recorded. Against what's agreed now:
+  {% for line, f in agreed_since.items() %}<div>{{ titles[line] }}: {{ '{:,} agreed'.format(f.agreed) if f.agreed is not none else 'no number agreed' }}{% if f.price is not none %} at {{ f.price|money(currency, 2) }} each a month{% endif %} {{ difference(f) }}</div>{% endfor %}
+  {% if manage %}To bill by it, <a href="{{ url_for('seats.client', tenant_id=tenant.id, month=month, count='now') }}">count {{ month_words(month) }} again</a>, then record it again.{% endif %}</div></div>{% endif %}
+
 <section class="card flush" id="figures">
   <div class="card-head"><h2>{{ month_words(month) }}</h2></div>
+  <div class="table-scroll">
   <table class="stack-sm">
     <thead><tr><th>Counted</th><th class="num">How many</th><th class="num">Agreed</th><th>Difference</th><th>Since {{ month_words(shift(month, -1)) }}</th><th class="num">Price a month</th><th class="num">Comes to a month</th></tr></thead>
     <tbody>
@@ -43,7 +48,7 @@
       {% else %}
       <td class="num" data-label="How many"><span class="strong">{{ '{:,}'.format(f.count) }}</span><span class="sub">as of {{ f.as_of|day }}</span></td>
       <td class="num" data-label="Agreed">{{ '{:,}'.format(f.agreed) if f.agreed is not none else '–' }}</td>
-      <td data-label="Difference">{{ difference(f) if f.difference is not none else 'Nothing agreed' }}</td>
+      <td data-label="Difference">{{ difference(f) if f.difference is not none else 'Nothing agreed when recorded' if line in agreed_since else 'Nothing agreed' }}</td>
       <td data-label="Since {{ month_words(shift(month, -1)) }}">{% if f.before is none %}<span class="muted">Not known</span>{% else %}{{ moved(f) }}<span class="sub">from {{ '{:,}'.format(f.before) }}</span>{% endif %}</td>
       {% endif %}
       <td class="num" data-label="Price a month">{{ f.price|money(shown.currency, 2) if f.price is not none else '–' }}</td>
@@ -52,6 +57,7 @@
     </tbody>
     {% if comes_to is not none and shown.figures|length > 1 %}<tfoot><tr><td colspan="6">Together</td><td class="num" data-label="Together">{{ comes_to|money(shown.currency, 2) }}</td></tr></tfoot>{% endif %}
   </table>
+  </div>
   {% if manage and not record and shown.known %}
   <form method="post" action="{{ url_for('seats.record', tenant_id=tenant.id) }}" class="action-row" data-busy="Recording…">
     {{ csrf() }}<input type="hidden" name="month" value="{{ month }}"><input type="hidden" name="digest" value="{{ shown.digest }}">

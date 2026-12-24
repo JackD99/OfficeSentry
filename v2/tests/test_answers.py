@@ -285,7 +285,7 @@ def test_the_page_the_files_the_api_and_an_email(client, db, month):
     uid = role_user(db, "engineer", "second_line", tenants=[tid])
     login(client, "engineer")
     page = client.get(f"/tenants/{tid}/data/devices").get_data(as_text=True)
-    assert '<p class="answer">' in page and "one belongs to Ann</a>, a Global Administrator" in page
+    assert '<p class="report-answer">' in page and "one belongs to Ann</a>, a Global Administrator" in page
     query = "f=needs-attention%2Frow-who%3AGlobal+Administrator"
     assert query in page and 'class="pill accent"' not in page  # nothing marked until it's asked for
     marked = client.get(f"/tenants/{tid}/data/devices?{query}").get_data(as_text=True)
@@ -319,7 +319,7 @@ def test_someone_without_the_second_report_is_told_nothing_of_it(client, db, mon
     login(client, "engineer")
     for query in ("", "?f=needs-attention/row-who:Global+Administrator"):
         page = client.get(f"/tenants/{tid}/data/devices{query}").get_data(as_text=True)
-        assert '<p class="answer">' in page
+        assert '<p class="report-answer">' in page
         assert "Global Administrator</a>" not in page and "belongs to Ann" not in page
         assert "PC-1" not in page.partition('id="t-needs-attention"')[2].partition("</section>")[0] or not query
 
@@ -331,7 +331,7 @@ def test_a_client_reads_the_description(client, db, month):
     login(client, "reader")
     for path in ("data/devices", "data/devices?f=needs-attention/row-who:Global+Administrator"):
         page = client.get(f"/tenants/{tid}/{path}").get_data(as_text=True)
-        assert 'class="answer"' not in page and "Ann, a Global" not in page and 'class="pill accent"' not in page
+        assert 'class="report-answer"' not in page and "Ann, a Global" not in page and 'class="pill accent"' not in page
 
 
 def test_a_view_of_who_or_what_changed_is_saved_but_not_emailed(client, db, month):
@@ -379,7 +379,7 @@ def test_a_preview_of_the_portal_and_an_email_have_no_marks(client, db, month):
     assert client.post(f"/tenants/{tenant['id']}/client-portal/preview").status_code == 302
     for address in (path, f"{path}?{query}"):
         page = client.get(address).get_data(as_text=True)
-        assert 'id="t-needs-attention"' in page and 'class="answer"' not in page and "belongs to Ann" not in page
+        assert 'id="t-needs-attention"' in page and 'class="report-answer"' not in page and "belongs to Ann" not in page
     sent = delivery.view_report(db, tenant, delivery.ScheduledView("devices", "x", query, "pdf", 1), datetime.now(UTC))
     assert sent.answer is None and not next(s for s in sent.sections if s.title == "Needs attention").rows
 

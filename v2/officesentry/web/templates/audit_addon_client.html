@@ -135,7 +135,7 @@
 <details class="card part">
   <summary class="card-head"><h2>What the client approves</h2></summary>
   <p>One permission, <code>ActivityFeed.Read</code> on the Office 365 Management APIs, for the app <strong>{{ app }}</strong>. It adds what's listed above to the reports.</p>
-  <p>It never reads:</p>
+  <p>It never reads or keeps:</p>
   <ul>{% for line in never %}<li>{{ line }}</li>{% endfor %}</ul>
 </details>
 {% endblock %}

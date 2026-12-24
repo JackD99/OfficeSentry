@@ -64,6 +64,7 @@ Press **Record** on the client's page, or tick clients in the list and press **R
 
 - If the count or the agreed number changed since you opened the page, nothing is recorded and you're asked to look again.
 - If a number isn't known, the client's page can still record the month, with that line as *not known*. The list can't.
+- If you change what's agreed for a month after recording it, the page says so and compares the recorded count with what's agreed now. The recorded month itself stays as it was.
 - To correct a recorded month, press **Count it again**, then record it again and say why. Both versions stay.
 
 The names in recorded months are kept for 25 months, then only the figures. Change that under **Settings → Data retention**, for all clients or one.
