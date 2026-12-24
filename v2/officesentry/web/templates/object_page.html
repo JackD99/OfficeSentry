@@ -2,7 +2,7 @@
     page is an ObjectPage; tab is the tenant header key of the list the page belongs to. -#}
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, tenant_header, downloads, page_link with context %}
-{% from "_summary.html" import summary_tiles, attention_list, finding_list with context %}
+{% from "_summary.html" import summary_tiles, attention_list, in_reports, nothing_found, finding_list with context %}
 {% block title %}{{ page.name }} · {{ tenant.name }}{% endblock %}
 {% set PILL = {'ok': 'ok', 'warn': 'warn', 'bad': 'bad'} %}
 {#- Cells as report tables draw them: links, long lists folded to a summary that opens in place, long addresses
@@ -34,8 +34,9 @@
       {% if page.attention %}
       {{ attention_list(page.attention) }}
       {% else %}
-      <div class="empty compact">{{ icon('check', 'big ok') }}<h3>Nothing needs attention</h3><p>{{ page.nothing }}</p></div>
+      {{ nothing_found(page.followed, page.nothing) }}
       {% endif %}
+      {{ in_reports(page.followed, page.name) }}
     </section>
 
     <section class="card">

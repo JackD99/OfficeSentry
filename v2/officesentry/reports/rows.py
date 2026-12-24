@@ -73,6 +73,9 @@ class Details:
     pages: list[Page] = field(default_factory=list)
     related: list[Related] = field(default_factory=list)
     key: object = None  # its section's key for it (``Section.keys``), for a page that lets something be done to it
+    section: Section | None = None  # and the row as its table has it
+    cells: list = field(default_factory=list)
+    elsewhere: object = None  # which other clients have the same (``about.Elsewhere``), for whoever may compare them
 
 
 def page_kind(href: str) -> str:
@@ -309,6 +312,7 @@ def find(report: DataReport, tables: list[views.TableView], asked: str) -> Detai
     details = Details(
         section.title, slug, getattr(first, "short", "") or first, (section.flags or [None] * (at + 1))[at]
     )
+    details.section, details.cells = section, row
     for name, v in names:
         (details.notes if name in views.NOTE_COLUMNS else details.facts).append((name, v))
         for value in views.values_of(v):

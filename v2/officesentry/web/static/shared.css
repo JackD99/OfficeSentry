@@ -331,6 +331,28 @@ details.ledger-card:not([open]) > summary.card-head { border-bottom: 0; }
 .view-acts .save-view { margin: 0; padding: 0; border: 0; }
 .view-words { display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
 .carried { margin: 0 0 var(--space-4); }
+
+/* -- Following one person, device, group or site (_follow.html, reports/about.py): the bar above a report's tables, and
+   under "Needs attention" on their own page which reports name them and which couldn't be checked. ----------------- */
+.follow-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-5); margin: 0 0 var(--space-4); padding: var(--space-2-5) var(--space-4); border-radius: var(--radius); background: var(--accent-soft); }
+.follow-strip p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.follow-strip nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); font-size: var(--fs-sm); }
+.follow-strip .next { display: inline-flex; align-items: center; gap: var(--space-1); font-weight: 600; }
+.follow-strip .next .icon { width: 14px; height: 14px; }
+.list.attention .grow { min-width: 0; overflow-wrap: anywhere; }
+.from-report { flex: none; max-width: 13em; text-align: right; }
+.more-attention > summary, .in-reports summary { padding: var(--space-2) 0; color: var(--accent); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
+.in-reports { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); font-size: var(--fs-sm); }
+.in-reports p { max-width: 80ch; margin: 0 0 var(--space-2); }
+.named-in { columns: 2 18em; column-gap: var(--space-6); margin: 0; padding: 0; list-style: none; }
+.named-in li { padding: var(--space-1) 0; break-inside: avoid; }
+@media (max-width: 640px) {
+  .follow-strip nav a { display: inline-flex; align-items: center; min-height: 40px; }
+  .list.attention > li { flex-wrap: wrap; }
+  .list.attention .grow { flex: 1 1 calc(100% - 72px - var(--space-3)); }
+  .from-report { max-width: none; margin-left: calc(72px + var(--space-3)); text-align: left; }
+  .more-attention > summary, .in-reports summary, .named-in li { min-height: 44px; padding: var(--space-2-5) 0; }
+}
 @media (max-width: 640px) { .view-acts :is(.btn, button) { min-height: 44px; } }
 
 /* -- Long reports (data_report.html): the first rows soon, and what's over folded to its heading ------------------- */

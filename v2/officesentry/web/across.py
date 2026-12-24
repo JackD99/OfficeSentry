@@ -36,7 +36,7 @@ from ..reports import (
 from ..reports.monthly_review import build as build_review
 from ..reports.monthly_review import leave_out
 from ..reports.registry import DECLARED
-from . import as_of, row_details
+from . import as_of, follow, row_details
 from .access import by_report, can, is_staff, need_also, needs, opens_on, require, tenant_or_404
 from .groups import group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
@@ -829,10 +829,11 @@ def data_report_csv(tenant_id: int, key: str):
     require(*by_report(key), tenant_id=t["id"])
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     # A table is named by its place, so none is left out here: the place names the same table either way.
-    view = defaults.chosen(g.db, key, request.args).view.with_every_table()
+    view = defaults.chosen(g.db, key, follow.view_args(t)).view.with_every_table()
     # The page's own rows, so a filter on who matters or what changed keeps the same ones.
     build = answers.build if is_staff() else data_reports.build
-    report = views.apply(build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"])), view)
+    whole = build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
+    report = views.apply(follow.download(t, whole, day), view)
     report_tables = data_reports.to_tables(report)
     index = request.args.get("section", 1, type=int)
     if not 1 <= index <= len(report_tables):

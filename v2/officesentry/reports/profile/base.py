@@ -48,6 +48,8 @@ class Attention:
     severity: str  # critical | high | medium | low
     text: str
     part: str = ""  # key of the part with the detail, for the page's anchor link
+    report: str = ""  # the report that says it, by title, and its page with only what's about this (``about.py``)
+    href: str = ""
 
 
 @dataclass
@@ -91,6 +93,7 @@ class Profile:
     sources: list[tuple[str, str | None]] = field(default_factory=list)
     closed: list[str] = field(default_factory=list)  # reports left out because the reader can't open them, by title
     name_closed: bool = True  # False for a client's own people, who aren't told which reports there are
+    followed: object = None  # which reports name them (``about.Followed``), for the team
 
     @property
     def left_out(self) -> str:
@@ -121,7 +124,9 @@ class Profile:
         )
         titles = {p.key: p.title for p in self.parts}
         for a in self.attention:
-            todo.add([a.text, titles.get(a.part, "Account")], a.severity)
+            todo.add([a.text, a.report or titles.get(a.part, "Account")], a.severity)
+        if self.followed:
+            todo.intro = " ".join(self.followed.lines)
         account = Section("Account", ["Detail", "Value"])
         for label, value in self.account:
             account.add([label, value])

@@ -8,11 +8,12 @@ import responses
 
 from officesentry import activity_alerts, adminactivity, changes, client_portal, expected_changes, retention, store
 from officesentry.graph import GraphClient
-from officesentry.reports import activity_history, data_reports, rollups, rows
+from officesentry.reports import about, activity_history, data_reports, rollups, rows
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
 from tests import adminactivitydata as ad
 from tests.conftest import login, make_user
+from tests.seed import seed_tenant
 from tests.test_collectors import V1, _run
 
 AUDITS = f"{V1}/auditLogs/directoryAudits"
@@ -252,6 +253,31 @@ def test_a_stored_row_is_made_again_once_something_is_said(client, db, alpha):
     assert to_review() == 2
     confirm(client, alpha, key_of(db, alpha))
     assert to_review() == 1
+
+
+def test_the_persons_page_and_the_report_that_follows_them_go_by_it_too(client, db, two_tenants):
+    make_user(db, "boss")
+    tid = two_tenants[0]
+    seed_tenant(db, tid)
+    collect(db, tid, [role(1, 3, who="ann@alpha.example")])
+    tenant = store.get_tenant(db, tid)
+    login(client, "boss")
+
+    def flagged():
+        data = about.read(db, tenant)
+        seen = about.followed(data, tid, "users/u1", opens=data_reports.everything, hide=frozenset())
+        return next(m.flagged for m in seen.named if m.key == "admin-activity")
+
+    assert flagged() == 2  # to review, and among all the changes
+    path = f"/tenants/{tid}/data/admin-activity?about=users/u1"
+    page = client.get(path).get_data(as_text=True)
+    assert "We expected this" in page and "follow-strip" in page
+    back = client.post(
+        f"/tenants/{tid}/expected-changes",
+        data={"change": key_of(db, tid), "note": WHY, "say": "expected", "view": path.partition("?")[2]},
+    )
+    assert "about=users" in back.location  # still following them
+    assert flagged() == 0
 
 
 def test_what_is_kept_is_what_was_shown(client, db, alpha):

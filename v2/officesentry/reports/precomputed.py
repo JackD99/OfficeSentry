@@ -16,6 +16,9 @@ tenant's rows are kept in ``summary_cache``, one per kind:
   every client header;
 * ``upcoming``: what its collections say is coming up (``upcoming.COLLECTED``), on Today, Accounts and Coming up;
 * ``seats:<month>``: how many people and computers it has to bill for (``seat_records.overview``);
+* ``about``: which reports name each person, device, group and site (``about.Index``), for their pages; and
+  ``about:marks``, what other clients could have too. They say what every report holds, so a page narrows them to
+  what its reader opens before it counts anything;
 * ``search``: the fingerprint of the tenant's rows in ``search_index`` (``search_index.py``).
 
 ``peers`` rows share the table but not these rules: the range of a client's others for the month (``benchmark.py``).
@@ -35,7 +38,9 @@ A stored row is used only while its fingerprint matches what the row would be bu
 * ``checks``, ``evidence``, ``review``, ``projects`` and ``grade``: the tenant's open findings and which
   of them are accepted risks now; ``projects`` also what the account manager set on each project,
   and ``evidence`` the answers an engineer saved on the client's forms;
-* ``rollup:files-and-mailboxes``: the last read by day that found something new;
+* ``rollup:files-and-mailboxes``, ``about`` and ``about:marks``: the last read by day that found something new;
+* ``rollup:admin-activity``, ``changes``, ``about`` and ``about:marks``: which admin changes somebody has said were
+  expected;
 * ``seats:<month>``: the rules for what counts, what was decided by hand, the month before as recorded, and the
   time zone and style its dates are in. Never what was agreed: that's read as it is.
 
@@ -108,9 +113,9 @@ def _open_findings(conn, tenant_id: int, now: datetime) -> list:
 
 
 # Rows built from the audit log add-on's events, which are read between runs too (auditlog/day.py).
-DAY_KINDS = ("rollup:files-and-mailboxes",)
-# And with What changed's, those that say which admin changes somebody confirmed.
-CONFIRMED_KINDS = ("rollup:admin-activity",)
+DAY_KINDS = ("rollup:files-and-mailboxes", "about", "about:marks")
+# And with What changed's, those that say which admin changes are still to review, which confirming one alters.
+CONFIRMED_KINDS = ("rollup:admin-activity", "about", "about:marks")
 
 
 def _saved_answers(conn, tenant_id: int) -> list:
@@ -336,12 +341,25 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     several times as long as all the others together."""
     from .. import grades, month_end, projects, search_index, seat_records, upcoming
     from ..snapshot import TenantSnapshot
-    from . import data_reports, month_changes, monthly_review, rollups  # they import this module
+    from . import about, data_reports, month_changes, monthly_review, rollups  # they import this module
     from .registry import DECLARED
 
     # One read of each collector's data as it stands, and each report built from it once: the three periods of
     # What changed compare with the same present, and every report's rollup reads the same reports.
     current = month_changes.Current(TenantSnapshot(conn, tenant))
+
+    # Who and what every report names, read from the same reports.
+    names = None
+    if not quick and about.wanted(conn, tenant, datetime.now(UTC), rebuild):
+        names = about.Index(current.snap, datetime.now(UTC))
+
+    def read_names(key: str) -> None:
+        if names is not None:
+            if key not in current.reports:
+                current.reports[key] = data_reports.build(
+                    conn, tenant, key, names.now, snap=current.snap, opens=data_reports.everything
+                )
+            names.add(current.reports[key])
 
     def rollup(key: str) -> str:
         """Build and store one report's row. Returns why the report can't be built, or ""."""
@@ -361,6 +379,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     logs = () if quick else [key for key in data_reports.REPORTS if not DECLARED[key].compared]
     for key in logs:
         title, description, *_ = data_reports.REPORTS[key]
+        read_names(key)
         current.reports[key] = data_reports.DataReport(
             key, title, description, dict(tenant), datetime.now(UTC), unavailable=rollup(key)
         )
@@ -377,7 +396,10 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     seat_records.refresh(conn, tenant, rebuild=rebuild)
     for key in () if quick else data_reports.REPORTS:
         if key not in logs:
+            read_names(key)
             rollup(key)
+    if names is not None:
+        about.keep(conn, tenant, names)
     search_index.refresh(conn, tenant, snap=current.snap, rebuild=rebuild)
 
 
