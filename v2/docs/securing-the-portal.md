@@ -25,6 +25,7 @@ When you set it up:
 - **Keep an encrypted copy of the backups off the server**, and check that it restores ([Backups](backups.md)).
 - **[Hear about problems](../DEPLOY.md#hear-about-problems-without-signing-in)** by email or in Teams or Slack, and add an
   uptime monitor.
+- **Work through *Settings → System status → Ready for real clients***, which checks what it can of this list. <!-- since 2.19.0 -->
 
 From then on:
 

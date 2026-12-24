@@ -321,6 +321,15 @@ SETTINGS: tuple[Setting, ...] = (
     ),
     Setting(
         SYSTEM,
+        "real_clients.index",
+        "Ready for real clients",
+        "Would we lose anything if this server went?",
+        "server",
+        keywords="checklist safe setup ready keys saved encryption second admin monitor go live production",
+        under="system.status",
+    ),
+    Setting(
+        SYSTEM,
         "backups.index",
         "Backups",
         "Could we get everything back?",

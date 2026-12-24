@@ -16,6 +16,7 @@
   <div class="actions">{{ group_picker() }}{{ home_switch('clients') }}</div>
 </div>
 
+{% include "_real_clients_left.html" %}
 {% if get_started_alone or not (data.rows or data.pending) %}
 {% if get_started %}{{ get_started_card(get_started) }}{% else %}
 <div class="card empty">

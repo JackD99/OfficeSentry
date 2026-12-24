@@ -375,6 +375,13 @@ def backup_setup(conn, cfg) -> str:
     return f"The worker makes one {backup_copies.when(expr)} ({cfg.timezone}) while it's running. " + OFF_VOLUME
 
 
+def stale_after(conn, cfg, name: str, now: datetime) -> timedelta:
+    """How old a backup job's last success may get before it's overdue."""
+    if name in ("local", "cloud"):
+        return backup_copies.overdue_after(conn, cfg, now)
+    return BACKUP_JOBS[name][1] if name in BACKUP_JOBS else timedelta(hours=26)
+
+
 def _worker_copies(found: dict, now) -> tuple[dict, tuple[int, str, str] | None]:
     """The worker's own copies as a backup job, and what's wrong with the newest. Never from the status file:
     the portal can write that, so on its own it proves nothing."""
@@ -558,11 +565,8 @@ def check_backup(conn, cfg, now) -> Check:
         worst = (1, "No backup has been made on this server yet", backup_setup(conn, cfg))
     newest = None
     for name, j in sorted(jobs.items()):
-        label, stale, rerun = BACKUP_JOBS.get(
-            name, (f"{name} backup", timedelta(hours=26), "Run it by hand to see the whole message.")
-        )
-        if name in ("local", "cloud"):
-            stale = backup_copies.overdue_after(conn, cfg, now)
+        label, _, rerun = BACKUP_JOBS.get(name, (f"{name} backup", None, "Run it by hand to see the whole message."))
+        stale = stale_after(conn, cfg, name, now)
         done = parse_ts(j.get("last_success"))
         if done and name not in ("restore_check", "cloud_test") and (newest is None or done > newest):
             newest = done

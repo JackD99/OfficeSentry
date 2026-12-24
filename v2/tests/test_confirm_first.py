@@ -129,6 +129,7 @@ NOT_CONFIRMED = {
     "key_checklist.finish": STAFF_WORK,
     "key_checklist.mark": STAFF_WORK,
     "key_checklist.start": STAFF_WORK,
+    "real_clients.answer": STAFF_WORK,
     "onboarding.approve_check": NOTHING_SAVED,
     "onboarding.bulk": STAFF_WORK,
     "onboarding.check": NOTHING_SAVED,

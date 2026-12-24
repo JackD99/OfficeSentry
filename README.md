@@ -592,6 +592,11 @@ the service isn't running, run `docker compose up -d` and try again: printing th
 Next, set up [a copy of your backups somewhere else](v2/docs/backups.md#keep-a-copy-somewhere-else). The nightly ones stay
 on the same server.
 
+<!-- since 2.19.0 -->
+**Settings → System status → Ready for real clients** then lists what else keeps your clients' data safe, and ticks what it can
+see for itself.
+<!-- /since -->
+
 **Stuck?** [Troubleshooting](v2/docs/troubleshooting.md) covers the usual causes, and
 [Getting help](v2/docs/getting-help.md) says where to ask. The [install guide](v2/DEPLOY.md) covers everything else,
 including [updating](v2/docs/updating.md) and [checking a release's signature](SECURITY.md#checking-a-release).

@@ -436,6 +436,13 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   over 85% full or most clients fail to collect; once when it starts, daily
   while it lasts and when it's fixed. `/health/ready` answers 503 for uptime
   monitors when the portal can't do its job (DEPLOY.md, "Is it working?").
+  <!-- since 2.19.0 -->
+- **Ready for real clients** (Settings → System status → Ready for real clients): the seven things that keep an MSP safe
+  once its clients' data is here. The keys and a backup are kept somewhere else, a backup has been tried, the disk is
+  encrypted, a second Administrator can sign in, someone gets the warnings and something watches the server. It ticks
+  what it can see, asks about the rest and never shows a key. One line on an Administrator's home page says how many
+  are left (DEPLOY.md, "Is it working?").
+  <!-- /since -->
 - **Backups** (Settings → Backups): whether they're working, every copy on the
   server, **Back up now**, and when and how many to keep. The worker signs each
   copy with a key the portal never has, so a file someone else left there, or a
