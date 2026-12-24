@@ -301,7 +301,7 @@ report says it couldn't read them.
 
 ### What it has no permission to read
 
-- **Email in anyone's mailbox**: messages, attachments, calendars or contacts.
+- **Email in anyone's mailbox**: messages, attachments or contacts.
   It doesn't have `Mail.Read` or any similar permission.
 - **Teams chats and channel messages.**
 - **Passwords or MFA secrets**: Microsoft never gives these to any program.
@@ -316,14 +316,19 @@ Microsoft.
 
 - **What's inside your files.** `Sites.Read.All` lets an app read every
   document in SharePoint, OneDrive and Teams, including meeting recordings
-  saved there. Office Sentry needs it to list files' names, sizes, dates and
-  sharing: that's how it shows what's shared outside your organisation and
-  what fills your storage. It never opens or downloads a file. Microsoft has no
+  saved there, and the pages and lists on every site. Office Sentry needs it
+  to list files' names, sizes, dates and sharing: that's how it shows what's shared outside your organisation and
+  what fills your storage. It never opens or downloads a file, and never
+  reads a page or what's in a list. Microsoft has no
   permission that covers every site and leaves the contents out.
 - **Email held in quarantine.** The Global Reader role can preview and download
   the messages Microsoft held back as spam, phishing or malware. Office Sentry
   only lists them, as described [above](#read-only-by-design), and never opens
   one.
+- **Meetings in someone's calendar.** It has no calendar permission, but Exchange
+  has a troubleshooting command (`Get-CalendarDiagnosticObjects`) that shows a
+  mailbox's meetings, and Microsoft doesn't say whether the Global Reader role
+  may run it. It isn't on Office Sentry's list, so Office Sentry refuses it.
 - **Details in Microsoft's answers.** Some answers hold more than Office Sentry
   needs, such as the phone number someone signs in with, a message's subject, or
   what's behind a Defender alert. It keeps what the table above describes and
@@ -335,8 +340,8 @@ replaced it or you [removed the app](#how-to-remove-access). Your MSP can tell
 you how it's protected, and
 [SECURITY.md](../../SECURITY.md#if-a-certificate-or-key-leaks) says what they'd
 do. Office Sentry is open source, so anyone can check what it asks Microsoft
-for. An automatic test stops a change that would open a file or a quarantined
-message.
+for. An automatic test stops a change that would open a file, a quarantined
+message or a calendar.
 
 ### What it reads about mailboxes
 

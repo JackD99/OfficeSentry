@@ -117,10 +117,11 @@ keys.
   write methods, and the Exchange client only runs an allow-list of `Get-`
   cmdlets.
 - **What the permissions would allow.** Some cover more than Office Sentry uses. `Sites.Read.All` would let the app
-  open every file in SharePoint and OneDrive, and the Global Reader role would let it open mail held in quarantine.
-  Office Sentry needs them for files' names, sizes and sharing, and for mailbox settings, and never opens either:
-  `tests/test_never_opened.py` fails if a call that would is added. It has no permission for mailboxes' email,
-  calendars or contacts, or for Teams chats and channel messages.
+  open every file, page and list in SharePoint and OneDrive, and the Global Reader role would let it open mail held in
+  quarantine. Office Sentry needs them for files' names, sizes and sharing, and for mailbox settings, and never opens either:
+  `tests/test_never_opened.py` fails if a call that would is added. Microsoft doesn't say whether Global Reader may
+  also run Exchange's calendar troubleshooting command, so count meetings as within reach too: Office Sentry refuses to
+  run it. It has no permission for mailboxes' email or contacts, or for Teams chats and channel messages.
 - **Certificate sign-in, no stored user passwords.** The app signs in with a
   certificate. Its private key is encrypted in the database and is never
   written to disk as a file or sent to the browser. Only the public `.cer`

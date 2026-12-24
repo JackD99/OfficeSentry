@@ -759,13 +759,16 @@ CLIENT_WORDS: dict[str, str] = {
 # What the client is told isn't read, in two lists that must never be mixed: what Microsoft's permissions keep the app
 # from, and what they would allow but Office Sentry never does (its own word, kept by ``tests/test_never_opened.py``).
 NO_PERMISSION = (
-    "Email in anyone's mailbox, attachments, calendars or contacts.",
+    "Email and attachments in anyone's mailbox, or their contacts.",
     "Teams chats or channel messages.",
     "Passwords or MFA codes: Microsoft never gives these to any program.",
 )
 NEVER_OPENED = (
-    "What's inside files in SharePoint, OneDrive or Teams. Office Sentry lists them to show which are shared outside "
+    "What's inside files in SharePoint, OneDrive or Teams, or the pages and lists on your SharePoint sites. Office "
+    "Sentry lists files by name to show which are shared outside "
     "and what fills your storage, and Microsoft has no permission for every site that leaves the contents out.",
     "Email that Microsoft has held in quarantine. The Global Reader role, which is needed for mailbox settings, would "
     "allow opening it. Office Sentry counts it, and lists who sent and was sent the messages that need a look.",
+    "Meetings in anyone's calendar. Exchange has a troubleshooting command that shows them, and Microsoft doesn't say "
+    "whether the Global Reader role may run it. Office Sentry refuses to.",
 )

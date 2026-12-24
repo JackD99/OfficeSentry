@@ -48,10 +48,11 @@ def test_no_collector_names_one():
     assert found == []
 
 
-def test_no_command_opens_quarantined_mail():
+def test_no_command_opens_quarantined_mail_or_a_calendar():
     allowed = READ_ONLY_CMDLETS | PURVIEW_CMDLETS
     assert "Get-QuarantineMessage" in allowed
     assert {c for c in allowed if c.startswith(("Preview-", "Export-")) or c == "Get-QuarantineMessageHeader"} == set()
+    assert not [c for c in allowed if "Calendar" in c]
 
 
 ALLOWS = "would allow opening"
@@ -105,4 +106,5 @@ def test_the_documents_agree():
     )
     assert "Mail.Read" in denied and "`Sites.Read.All`" not in denied
     assert "`Sites.Read.All` lets an app read every document" in allowed and "Global Reader" in allowed
+    assert "calendar" not in denied and "Get-CalendarDiagnosticObjects" in allowed
     assert "tests/test_never_opened.py" in (ROOT / "SECURITY.md").read_text(encoding="utf-8")
