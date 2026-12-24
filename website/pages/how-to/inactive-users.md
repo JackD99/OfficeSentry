@@ -19,6 +19,9 @@ passwords on looks busy, even though its owner left last year.
 This lists enabled accounts with no successful sign-in for 90 days. It leaves out accounts made in the last 30 days, which may
 belong to people who haven't started yet.
 
+It uses the Microsoft Graph PowerShell module (`Install-Module Microsoft.Graph -Scope CurrentUser`) and only reads. The first
+time, an administrator has to approve the two permissions it asks for, and both of those are read-only too.
+
 ```powershell
 Connect-MgGraph -Scopes "User.Read.All", "AuditLog.Read.All"
 $cutoff = (Get-Date).AddDays(-90)
@@ -36,8 +39,11 @@ Get-MgUser -All -Property UserPrincipalName, UserType, AccountEnabled, CreatedDa
     Export-Csv inactive-users.csv -NoTypeInformation
 ```
 
-**If `LastSignIn` is empty,** the account has never signed in, or last did so before December 2023, when Microsoft started
-recording successful sign-ins. The date can also be up to a day behind.
+**If `LastSignIn` is empty for everyone,** don't use the list. Update the module (`Update-Module Microsoft.Graph`), open a new
+PowerShell window and run it again: some versions have left the sign-in dates out, which makes every account look unused.
+
+**If it's empty for one account,** the account has never signed in, or last did so before December 2023, when Microsoft
+started recording successful sign-ins. The date can also be up to a day behind.
 
 ## Before you block anything
 
@@ -68,5 +74,6 @@ these accounts hold, and **Leavers, fully closed** shows what is still open on e
 [Install Office Sentry](../../../README.md#quick-start)
 
 Checked on 24 December 2026 against Microsoft's pages on
-[inactive accounts](https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts) and
+[inactive accounts](https://learn.microsoft.com/en-us/entra/identity/monitoring-health/howto-manage-inactive-user-accounts),
+[Get-MgUser](https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.users/get-mguser) and
 [the sign-in dates it records](https://learn.microsoft.com/en-us/graph/api/resources/signinactivity).
