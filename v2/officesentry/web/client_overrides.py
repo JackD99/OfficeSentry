@@ -16,7 +16,7 @@ from dataclasses import dataclass, field, replace
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import alerts, autotask, client_portal, client_settings, licences, retention
+from .. import alerts, autotask, client_portal, client_settings, domain_lookups, licences, retention
 from ..api import assistants, tokens
 from ..auditlog import addon
 from ..db import audit, transaction
@@ -94,6 +94,8 @@ def margin_words(value: float) -> str:
 
 def _words(key: str) -> Callable[[str], str]:
     """How a stored value of one of the text settings reads."""
+    if key == client_settings.LOOKUP_KEY:
+        return lambda value: LEFT_OUT if value == domain_lookups.OUT else LOOKED_UP
     if key in ("alerts.min_severity", "autotask.min_severity"):
         return severity_words
     return lambda value: ticked_words(
@@ -108,6 +110,7 @@ TEXT_TITLES = {
     "autotask.min_severity": "New findings that make a ticket",
 }
 SUPPORT_TITLE = "Who its people contact"
+LOOKUP_TITLE, LOOKED_UP, LEFT_OUT = "Its domain names", "Looked up", "Left out"
 MARGIN_TITLE = "Licence margin"
 
 
@@ -116,6 +119,8 @@ def title_of(key: str) -> str:
         return MARGIN_TITLE
     if key == client_settings.SUPPORT_KEY:
         return SUPPORT_TITLE
+    if key == client_settings.LOOKUP_KEY:
+        return LOOKUP_TITLE
     return TEXT_TITLES.get(key) or retention.LABELS[key.removeprefix(client_settings.RETENTION)]
 
 
@@ -130,6 +135,8 @@ def _offered(tenant_id: int) -> frozenset[str]:
         off |= {"alerts.audit", "retention.history_activity_months"}
     if not autotask.ready(autotask.settings(g.db)):
         off |= set(client_settings.AUTOTASK_KEYS)
+    if not domain_lookups.enabled(g.db):
+        off.add(client_settings.LOOKUP_KEY)
     return client_settings.KEYS - (off - client_settings.own(g.db, tenant_id, client_settings.KEYS).keys())
 
 
@@ -254,6 +261,22 @@ def _assistants_row(tenant_id: int) -> Row | None:
     )
 
 
+def _lookup_row(tenant_id: int, changed) -> Row:
+    out = domain_lookups.left_out(g.db, tenant_id)
+    by, at = changed.get(client_settings.LOOKUP_KEY, ("", ""))
+    return Row(
+        client_settings.LOOKUP_KEY,
+        LOOKUP_TITLE,
+        LEFT_OUT if out else LOOKED_UP,
+        LOOKED_UP if domain_lookups.enabled(g.db) else "Off for every client",
+        client_settings.LOOKUP_KEY in changed,
+        by,
+        at,
+        help="Left out, no registry is asked about this client's names, and nobody is told when they run out.",
+        kind="leave_out",
+    )
+
+
 def _margin_row(tenant) -> Row:
     own, default = licences.own_margin(tenant), licences.msp_margin(g.db)
     return Row(
@@ -302,6 +325,9 @@ def _areas(tenant) -> list[Area]:
     ]
     if row := _assistants_row(tid):
         out.append(Area("AI assistants", "Whether your team may read this client with an AI assistant.", [row]))
+    if client_settings.LOOKUP_KEY in offered:
+        about = "Whether registries are asked when this client's domain names run out."
+        out.append(Area("Domain lookups", about, [_lookup_row(tid, changed)]))
     if can("settings.manage"):  # what the MSP adds to prices is only on Licence prices, which needs this too
         out.append(Area("Licence prices", "What this client pays for its licences.", [_margin_row(tenant)]))
     return out
@@ -327,13 +353,17 @@ def page(tenant_id: int):
 
 
 def _asks_for_all_clients() -> bool:
-    """Whether the same change for all clients asks people to confirm it's them."""
-    return request.form.get("key") in {*client_settings.RETENTION_KEYS, *client_settings.ALERT_KEYS}
+    """Whether the same change for all clients asks people to confirm it's them. Leaving a client out of domain lookups
+    doesn't; putting it back in sends its names out, as turning them on does."""
+    key = request.form.get("key")
+    if key == client_settings.LOOKUP_KEY:
+        return request.form.get("action") == "clear"
+    return key in {*client_settings.RETENTION_KEYS, *client_settings.ALERT_KEYS}
 
 
 @bp.post("/tenants/<int:tenant_id>/overrides")
 @needs("clients.manage", "settings.manage", kind="staff")
-@confirm_first("change a client's alerts or how long its data is kept", when=_asks_for_all_clients)
+@confirm_first("change a client's alerts, domain lookups or how long its data is kept", when=_asks_for_all_clients)
 def save(tenant_id: int):
     tenant = tenant_or_404(tenant_id)
     key, action = request.form.get("key", ""), request.form.get("action", "")
@@ -352,6 +382,8 @@ def save(tenant_id: int):
             return _back(tenant, key)
     with transaction(g.db):
         _store(tenant["id"], key, raw)
+        if key == client_settings.LOOKUP_KEY:
+            domain_lookups.stop(g.db, tenant["id"])
     return _done(tenant, key, clear)
 
 
@@ -369,6 +401,8 @@ def _done(tenant, key: str, clear: bool, note: str = ""):
 
 
 def _text_value(key: str) -> str:
+    if key == client_settings.LOOKUP_KEY:
+        return domain_lookups.OUT
     if key.endswith("min_severity"):
         value = request.form.get("value", "")
         if value not in alerts.ALERT_SEVERITIES:

@@ -137,6 +137,10 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   can be managed until it's renewed.
   People who can only use a text or voice code are listed too, with the day
   Microsoft stops sending them.
+<!-- since 2.13.0 -->
+  Domain names that run out are listed as well, once you turn on
+  [domain lookups](docs/domain-names.md).
+<!-- /since -->
 - **Search all clients** (*Search* in the menu, `/search`, for
   staff): one search through the latest data of every client you can see, for
   clients by name or domain (listed first),
@@ -1095,6 +1099,12 @@ Each report is listed under its area in the report menu, in menu order.
   spent this month against its budget, Azure Advisor's ways to spend less, and the services Microsoft is retiring that
   something there still uses.
 <!-- /since -->
+<!-- since 2.13.0 -->
+- *Domain names*, once you turn on [domain lookups](docs/domain-names.md): when each of the client's domain names runs out,
+  who it's registered with, its name servers and the day those changed, from the public registries. A name the registry
+  extended by itself is flagged, because its new date doesn't show that anybody paid. Where a registry gives no date, the
+  report says so and never works one out.
+<!-- /since -->
 - *Licences and subscriptions*: for renewals and fixing licence problems.
   Every product with licences purchased, in a grace period, suspended,
   assigned and available, and its monthly cost at your prices; every
@@ -1373,6 +1383,7 @@ work without it.
 - [The audit log add-on](docs/audit-log-addon.md): an optional second app that keeps who deleted, downloaded or shared files and who opened someone else's mailbox, for the clients who approve it.
 - [The Defender app](docs/defender-app.md): a second app that reads the software on devices and its known weaknesses, for the clients that have Defender for Endpoint.
 - [Azure](docs/azure.md): three reports on a client's subscriptions, for the clients you switch it on for. New, and not yet tried on a real Azure. <!-- since 2.11.0 -->
+- [Domain names and renewals](docs/domain-names.md): when each client's domain names run out, from the public registries. Off until you turn it on. <!-- since 2.13.0 -->
 - [Autotask PSA](docs/autotask.md): a ticket in your Autotask, in the client's company, for the alerts you choose.
 - [Read-only API](docs/api.md): staff tokens that read collected reports, with the owner's current role and client grants.
 - [AI assistants](docs/mcp.md): connect Claude, Copilot or another assistant to the read-only MCP server.

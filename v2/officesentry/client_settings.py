@@ -41,7 +41,8 @@ ALERT_KEYS = ("alerts.min_severity", "alerts.activity", "alerts.audit")
 AUTOTASK_KEYS = ("autotask.min_severity",)
 # One value, not three: a client's own contact name must never sit beside the default contact's phone number.
 SUPPORT_KEY = "support_contact"
-KEYS = frozenset((*RETENTION_KEYS, *ALERT_KEYS, *AUTOTASK_KEYS, SUPPORT_KEY))
+LOOKUP_KEY = "domain_lookups"  # "off" leaves the client out of domain lookups (domain_lookups.py)
+KEYS = frozenset((*RETENTION_KEYS, *ALERT_KEYS, *AUTOTASK_KEYS, SUPPORT_KEY, LOOKUP_KEY))
 
 
 def own(conn, tenant_id: int, keys) -> dict[str, str]:

@@ -150,6 +150,8 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `discovery.py` | which tenant a domain belongs to, from Microsoft's public sign-in metadata |
 | `dnscheck.py` | email domain health from public DNS: MX, SPF, DMARC, DKIM, MTA-STS and TLS-RPT |
 | `docker_api.py` | the updater's small client for the Docker Engine API on its Unix socket |
+| `domain_lookups.py` | whether registries are asked about clients' domain names, and for which clients | <!-- since 2.13.0 -->
+| `domain_names.py` | which registry a domain name belongs to, and what its answer means | <!-- since 2.13.0 -->
 | `endpoints.py` | every call to Microsoft: path, version, permission, throttling limits and fallback |
 | `entra.py` | the read-only permission list, creating the app registration, and consent links |
 | `events.py` | the activity history: sign-ins and directory audit events kept for months or years |
@@ -189,6 +191,7 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `prospects.py` | the prospect check: a domain judged from public information only |
 | `purview.py` | the Microsoft Purview client: data protection rules, `Get-` cmdlets only |
 | `ratelimit.py` | Microsoft's limits shared by every collector thread, and each run's request counts |
+| `rdap.py` | asking a registry about one domain name, slowly enough for its limits | <!-- since 2.13.0 -->
 | `recording.py` | recording a live run's Microsoft responses as a scrubbed test fixture |
 | `release_lines.py` | which versions are long-term, and the branch their fixes come from; the release workflow reads it too | <!-- since 2.12.0 -->
 | `retention.py` | how long personal data is kept, and the worker's daily prune |
@@ -377,6 +380,11 @@ only an empty one, and are tested with simulated data only:
 - **A report**: a builder declared with `@report(...)` in `reports/`. That one
   declaration gives it a page, its menu entry, search, downloads, a
   cross-tenant view and month-over-month changes.
+<!-- since 2.13.0 -->
+- **The registries domain lookups ask**: `python scripts/refresh_registries.py` (in `v2/`, with `PYTHONPATH=.`) takes the
+  latest lists from IANA and the Public Suffix List, for a pull request to be looked over. Addresses only change with a
+  release, never on a running server.
+<!-- /since -->
 - **A database change**: a new `migrations/NNNN_description.sql` with the next
   free number. Never edit one that has been released.
 

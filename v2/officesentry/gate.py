@@ -6,7 +6,8 @@ the other. While any is there:
 
 * the portal lets in only who ``may_enter`` (``web/gate.py``), and answers the API with 503;
 * the worker sends nothing but its own security and system alerts (``quiet``: ``mailer.send``, ``alerts.deliver``),
-  runs only ``OPEN_TASKS`` and ``OPEN_JOBS``, and collects only if a lockdown says so (``collecting``).
+  runs only ``OPEN_TASKS`` and ``OPEN_JOBS``, and collects only if a lockdown says so (``collecting``). No domain
+  registry is asked anything (``domain_lookups.asks``).
 
 A lockdown can't shut everyone out for good. Any Administrator who can sign in may lift it; narrowed to one person,
 it opens to every Administrator again if that account can no longer sign in (``may_enter``). From the server,

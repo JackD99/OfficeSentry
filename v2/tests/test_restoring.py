@@ -14,6 +14,7 @@ from officesentry import (
     carry_over,
     cloud_backups,
     cloud_log,
+    domain_lookups,
     download_limits,
     events,
     gate,
@@ -231,6 +232,33 @@ def test_phone_numbers_are_shown_in_full_only_if_the_copy_and_today_say_so(insta
     choose(today)
     assert install.restore(name, why)["state"] == "done"
     assert phone_numbers.show_full(install.db) is (copy == today == "1")
+
+
+@pytest.mark.parametrize("why", carry_over.REASONS)
+@pytest.mark.parametrize(("copy", "today"), [("1", "0"), ("1", None), (None, "1"), ("1", "1")])
+def test_registries_are_asked_only_if_the_copy_and_today_say_so(install, db, why, copy, today):
+    def choose(value):
+        db.execute("DELETE FROM settings WHERE key = ?", (domain_lookups.SETTING,))
+        if value is not None:
+            db.execute("INSERT INTO settings (key, value) VALUES (?, ?)", (domain_lookups.SETTING, value))
+
+    choose(copy)
+    name = install.backup()
+    choose(today)
+    assert install.restore(name, why)["state"] == "done"
+    assert domain_lookups.enabled(install.db) is (copy == today == "1")
+
+
+@pytest.mark.parametrize("why", carry_over.REASONS)
+def test_a_client_left_out_of_domain_lookups_stays_out(install, db, two_tenants, why):
+    alpha, beta = two_tenants
+    domain_lookups.switch(db, True, "boss")
+    domain_lookups.leave_out(db, beta, True, "boss")
+    name = install.backup()
+    domain_lookups.leave_out(db, alpha, True, "boss")
+    assert install.restore(name, why)["state"] == "done"
+    assert domain_lookups.enabled(install.db)
+    assert domain_lookups.left_out(install.db, alpha) and domain_lookups.left_out(install.db, beta)
 
 
 def test_nothing_that_was_waiting_or_sent_goes_out_again(install, db, two_tenants):

@@ -209,6 +209,11 @@ SECTIONS = [
                 blurb="Report on a client's Azure: what's there, whether servers are backed up, and who has access.",
             ),
             Doc(
+                "v2/docs/domain-names.md",
+                "domain-names",
+                blurb="Know when each client's domain names run out, before their email and website stop.",
+            ),
+            Doc(
                 "v2/docs/autotask.md",
                 "autotask",
                 blurb="A ticket in your Autotask, in the client's company, for the alerts you choose.",

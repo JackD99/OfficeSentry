@@ -16,6 +16,7 @@ A setting you haven't changed for a client keeps following the default, so a lat
 | Which new findings and changes send an alert | Alerts | Where alerts go is the same for all clients |
 | Which new findings make a ticket | Autotask PSA | Shown once Autotask tickets are on |
 | Licence margin | Licence prices | The same margin that page shows |
+| Whether its domain names are looked up | Domain lookups | A client can only be left out ([Domain names](domain-names.md)) | <!-- since 2.13.0 -->
 | Whether AI assistants may read it | API | Every client has its own answer, so there's no default to go back to. Set on the client's **Manage** page ([AI assistants](mcp.md)) |
 
 The activity log stays the same for all clients because it's the record of who opened each client's data. Your name, logo and colours, email delivery, sign-in rules and the collection schedule belong to you rather than to a client, so they have no override. Report schedules, email alerts and contacts are already set per client.

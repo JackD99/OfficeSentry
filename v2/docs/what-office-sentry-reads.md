@@ -217,6 +217,13 @@ policy file, fetched over HTTPS from `https://mta-sts.<your domain>/.well-known/
 the same way other mail servers fetch it. Anyone on the internet can look
 these up; no permission is involved.
 
+<!-- since 2.13.0 -->
+If your MSP turns on *domain lookups*, Office Sentry also asks the registry of each of your domain names, over HTTPS, when the
+name runs out and who it's registered with. The registry sees the name, the address of your MSP's server and the time, never
+your organisation's name or anything from Microsoft 365. Office Sentry keeps the dates, the company the name is registered with
+and its name servers, and throws away any contact details in the answer. Your MSP can leave your names out.
+<!-- /since -->
+
 Adding a new permission later means a Global Administrator must approve again,
 so the list is kept stable, and new permissions arrive together in one release.
 Office Sentry 2.2 added the ones marked *new in 2.2*.
