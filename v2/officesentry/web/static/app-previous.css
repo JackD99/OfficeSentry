@@ -104,6 +104,7 @@ tbody tr:hover td { background: var(--surface-2); }
 .card:not(.flush) table th { background: none; }
 td .sub { display: block; color: var(--muted); font-size: var(--fs-sm); }
 td.wrap { overflow-wrap: break-word; }
+.run-error { overflow-wrap: anywhere; }  /* a web address in what went wrong breaks rather than widening the page */
 tr.row-link { cursor: pointer; }
 
 /* -- Pills, badges, status ------------------------------------------------- */
