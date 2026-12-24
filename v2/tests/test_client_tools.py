@@ -222,7 +222,7 @@ def _pages(client, tenant_id: int) -> str:
 
 
 def test_names_and_numbers_only_for_those_who_can_open_them(client, db, vault, two_tenants):
-    alpha, _ = two_tenants
+    alpha, bravo = two_tenants
     _everything_on(db, vault, alpha)
     lead = role_user(db, "lead", "team_leader", tenants=[alpha])  # manages clients, not settings
     roles.set_overrides(db, "admin", store_user(db, lead), [roles.Override("billing.view", None, False)])
@@ -238,6 +238,13 @@ def test_names_and_numbers_only_for_those_who_can_open_them(client, db, vault, t
     assert client.post(url, data={"item": "autotask", "needed": "0"}).status_code == 302
     assert items(db, alpha)["autotask"].state == SKIPPED
     assert client.post(url, data={"item": "seats", "needed": "0"}).status_code == 400  # not theirs to see
+
+    db.execute("DELETE FROM seat_agreements")
+    agree(db, bravo)
+    client_tools.set_needed(db, store.get_tenant(db, alpha), items(db, alpha)["seats"], False, "admin")
+    assert items(db, alpha)["seats"].state == SKIPPED
+    assert "Agreed seats" not in _pages(client, alpha)  # nor once somebody else has set them aside
+    assert client.post(url, data={"item": "seats", "needed": "1"}).status_code == 400
 
 
 def test_staff_who_only_read_are_not_told_what_they_cannot_do(client, db, vault, two_tenants):

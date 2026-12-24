@@ -172,7 +172,8 @@ def _set_aside(item: Item, skipped: dict[str, str]) -> Item:
     if item.state != TODO or client_settings.not_needed_key(item.key) not in skipped:
         return item
     says = "Not needed for this client."
-    return Item(item.key, item.title, SKIPPED, says, item.page, says, item.of_client, item.anchor)
+    in_short = says if item.in_short else ""  # still nothing for somebody it's kept from
+    return Item(item.key, item.title, SKIPPED, says, item.page, in_short, item.of_client, item.anchor)
 
 
 def set_needed(conn, tenant, item: Item, needed: bool, by: str) -> bool:
