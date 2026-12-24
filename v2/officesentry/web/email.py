@@ -118,6 +118,13 @@ def _sends_only_what_they_open(s) -> bool:
     return all(_opens(k, s["tenant_id"]) for k in keys)
 
 
+def may_change(s) -> bool:
+    """Whether the signed-in person may still change this scheduled email, as ``edit_schedule`` decides."""
+    if s["kind"] == "digest":
+        return can("settings.manage") and can_open("email.edit_schedule", schedule_id=s["id"])
+    return can_open("email.edit_schedule", tenant=s["tenant_id"], schedule_id=s["id"]) and _sends_only_what_they_open(s)
+
+
 PLAN_CONTACTS = (
     "New contacts get this client's report plan emails, which have reports you can't open, so only someone who can"
     " open all of them can add a contact."

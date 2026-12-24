@@ -6,7 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from . import share_links, sso
+from . import delivery, share_links, sso
 from .api import tokens
 from .db import audit, transaction
 from .sso import NO_PASSWORD
@@ -121,12 +121,13 @@ def _people(conn, username: str, after: str) -> list[Left]:
     return list(found.values())
 
 
+def _emails_page(tenant_id: int | None) -> tuple[str, dict]:
+    return ("email.tenant_emails", {"tenant_id": tenant_id}) if tenant_id else ("email.overview", {})
+
+
 def _emails(conn, username: str, after: str) -> list[Left]:
     """People added to emails, scheduled emails and alert emails: each sends data out until it is removed."""
-
-    def page(tenant_id):
-        return ("email.tenant_emails", {"tenant_id": tenant_id}) if tenant_id else ("email.overview", {})
-
+    page = _emails_page
     found = []
     seen = set()
     for r in _rows(conn, username, after, ("contact_added",)):
@@ -147,6 +148,17 @@ def _emails(conn, username: str, after: str) -> list[Left]:
             )
             found.append(Left(kind, what, r["created_at"], *page(r["tenant_id"]), r["tenant_id"]))
     return found
+
+
+def _addressed(conn, username: str) -> list[Left]:
+    """Its own address among the contacts, whoever added it and whenever: emails go on being sent there."""
+    user = conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+    return [
+        Left(
+            "Address that still gets emails", c["email"], c["created_at"], *_emails_page(c["tenant_id"]), c["tenant_id"]
+        )
+        for c in (delivery.contacts_of(conn, user) if user else ())
+    ]
 
 
 def _settings(conn, username: str, after: str) -> list[Left]:
@@ -192,6 +204,7 @@ def left_behind(conn, username: str, after: str) -> list[Left]:
         + _links(conn, username, after)
         + _people(conn, username, after)
         + _emails(conn, username, after)
+        + _addressed(conn, username)
         + _settings(conn, username, after)
     )
 

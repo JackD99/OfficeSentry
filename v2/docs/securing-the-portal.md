@@ -32,6 +32,7 @@ From then on:
   packages on every release ([Updating](updating.md)).
 - **Give out the least access** ([below](#giving-out-the-least-access)), and remove accounts the day someone leaves.
   Disabling one ends their sessions at once.
+- **Take a leaver's address off the emails too.** Disabling an account doesn't. Its page says which contacts to remove. <!-- since 2.13.0 -->
 - **Look at the activity log** now and then. *Settings → Activity log*, filtered by action, shows failed sign-ins, refused
   pages (someone opening a client they haven't been granted) and stale form tokens. Office Sentry tells you about signs of a
   break-in and its own problems, but not about failed sign-ins ([If someone gets in](if-someone-gets-in.md)).

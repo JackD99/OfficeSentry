@@ -3,7 +3,7 @@
 A view is the report page's query string (see ``reports.views``), so it isn't
 tied to a tenant: the same view opens on every tenant the person can see. A
 scheduled email can send one (``delivery.ScheduledView``); it keeps a copy, which
-saving the view again updates.
+saving the view again updates, as long as they could still change that email.
 
 A detail report can also have a team default view (``reports.defaults``), set
 here by someone with ``settings.manage`` and listed on Settings → Report defaults.
@@ -18,6 +18,7 @@ from markupsafe import Markup
 
 from ..db import transaction, utcnow
 from ..reports import data_reports, defaults, findings_report, views
+from ..text import plural
 from .access import can_open, login_required, needs, safe_next, tenant_or_404
 
 bp = Blueprint("views", __name__)
@@ -78,8 +79,23 @@ def page_url(key: str, tenant_id: int) -> str:
     return url_for("reports.data_report", tenant_id=tenant_id, key=key)
 
 
+def _emails(conn, view_id: int) -> tuple[list[int], int]:
+    """The scheduled emails that follow a view of the signed-in person's, and how many others send it: those keep the
+    copy they have, since this person could no longer change them."""
+    from .email import may_change  # it imports the report pages, which import this
+
+    rows = conn.execute(
+        "SELECT * FROM email_schedules WHERE id IN"
+        " (SELECT schedule_id FROM email_schedule_views WHERE saved_view_id = ?)",
+        (view_id,),
+    ).fetchall()
+    follow = [s["id"] for s in rows if may_change(s)]
+    return follow, len(rows) - len(follow)
+
+
 def store(conn, user_id: int, key: str, name: str, query: str) -> int:
-    """Save (or replace) a person's view, and the copies scheduled emails keep of it. Returns its id."""
+    """Save (or replace) a person's view, and the copies that scheduled emails they may change keep of it. Returns
+    its id."""
     with transaction(conn):
         conn.execute(
             "INSERT INTO saved_views (user_id, report_key, name, query, created_at) VALUES (?, ?, ?, ?, ?)"
@@ -89,7 +105,10 @@ def store(conn, user_id: int, key: str, name: str, query: str) -> int:
         view_id = conn.execute(
             "SELECT id FROM saved_views WHERE user_id = ? AND report_key = ? AND name = ?", (user_id, key, name)
         ).fetchone()[0]
-        conn.execute("UPDATE email_schedule_views SET query = ? WHERE saved_view_id = ?", (query, view_id))
+        conn.executemany(
+            "UPDATE email_schedule_views SET query = ? WHERE saved_view_id = ? AND schedule_id = ?",
+            [(query, view_id, s) for s in _emails(conn, view_id)[0]],
+        )
     return view_id
 
 
@@ -101,12 +120,15 @@ def saved_text(name: str, existing, where: str, view_id: int) -> str:
     """The message after saving a view: a new one says where it is, one saved again which emails follow it."""
     if existing is None:
         return f"Saved “{name}”. {where}"
-    sent = g.db.execute(
-        "SELECT COUNT(DISTINCT schedule_id) FROM email_schedule_views WHERE saved_view_id = ?", (view_id,)
-    ).fetchone()[0]
+    follow, others = _emails(g.db, view_id)
+    sent = len(follow)
     note = (
         f" The {'email that sends' if sent == 1 else 'emails that send'} it will use the new version." if sent else ""
     )
+    if others:
+        note += (
+            f" {plural(others, 'email')} you can't change {'keeps' if others == 1 else 'keep'} the version from before."
+        )
     return f"Updated “{name}”.{note}"
 
 
@@ -161,7 +183,10 @@ def rename(view_id: int):
     elif name != row["name"]:
         with transaction(g.db):
             g.db.execute("UPDATE saved_views SET name = ? WHERE id = ?", (name, view_id))
-            g.db.execute("UPDATE email_schedule_views SET name = ? WHERE saved_view_id = ?", (name, view_id))
+            g.db.executemany(
+                "UPDATE email_schedule_views SET name = ? WHERE saved_view_id = ? AND schedule_id = ?",
+                [(name, view_id, s) for s in _emails(g.db, view_id)[0]],
+            )
         flash(f"“{row['name']}” is now called “{name}”.", "success")
     return redirect(back)
 
