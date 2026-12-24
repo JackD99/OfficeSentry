@@ -427,7 +427,7 @@ class Rows:
     """The rows behind a headline figure: a table, optionally filtered, that the figure links to.
 
     ``where`` maps column names to a value (or a list of values, any of which match);
-    ``age`` is (date column, preset), a key of ``views.AGES`` such as "gt90";
+    ``age`` is (date column, preset), a key of ``views.AGES`` such as "gt90", or a day;
     ``flagged`` keeps the rows flagged for review;
     ``some`` names columns that mustn't be 0 or blank, for a figure that adds up one column of a table
     ("Anyone links").

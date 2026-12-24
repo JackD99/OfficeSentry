@@ -14,12 +14,17 @@ from urllib.parse import urlencode
 
 from flask import g, request
 
-from ..reports import graphs, views
+from ..reports import days, graphs, views
 from ..reports.data_reports import DataReport
 from ..snapshot import TenantSnapshot
-from .access import is_staff, opens_on
+from .access import can, is_staff, opens_on
 
-GRAPH, STEP, PLACE = "graph", "step", "graph"  # the address's parameters, and the graph's place on the page
+GRAPH, STEP, PLACE, DAYS = (
+    "graph",
+    "step",
+    "graph",
+    "days",
+)  # the address's parameters, and the graph's place on the page
 
 
 @dataclass
@@ -28,6 +33,7 @@ class Shown:
 
     path: str  # the page's address, with the open graph kept in it, for the links its tables and figures make
     opened: graphs.Opened | None = None
+    days: days.Opened | None = None  # a report of events opens with its days, unless another graph is open
     offer: graphs.Offer | None = None  # the graph of what's left
     offer_href: str = ""
     hrefs: Callable[[object], str] = lambda item: ""  # where a figure's small line leads, "" when it stays closed
@@ -51,11 +57,13 @@ def shown(tenant, report: DataReport, view: views.View, path: str, day, off: str
         return Shown(path)
     snap = TenantSnapshot(g.db, tenant, as_of=day.as_of)
     names = graphs.names(report)
+    if marked := graphs.score_marks(report, snap):
+        report.chart = marked
     asked = request.args.get(GRAPH, "")[:200]
 
-    def link(step: date | None) -> str:
+    def link(step: date | None, name: str = asked) -> str:
         chosen = {STEP: step.isoformat()} if step else {}
-        return views.link(_with(path, **{GRAPH: asked}, **chosen), view, PLACE)
+        return views.link(_with(path, **{GRAPH: name}, **chosen), view, PLACE)
 
     def on(past: date | None) -> str:
         past = past or day.on
@@ -68,11 +76,24 @@ def shown(tenant, report: DataReport, view: views.View, path: str, day, off: str
         if asked
         else None
     )
-    out = Shown(path, opened, graphs.offer(report, snap))
+    out = Shown(path, opened, offer=graphs.offer(report, snap))
     if opened:
         opened.close = views.link(path, view)
         kept = {STEP: opened.step.day.isoformat()} if opened.step else {}
         out.path = _with(path, **{GRAPH: asked}, **kept)
+
+    if not opened:
+        day_on = step if asked == DAYS else None
+        if day_on:
+            out.path = _with(path, **{GRAPH: DAYS, STEP: day_on.isoformat()})
+        out.days = days.open_days(
+            report,
+            snap,
+            link=lambda d: link(d, DAYS),
+            rows_link=lambda rows: views.rows_link(report, rows, out.path),
+            each=can("reports.activity", tenant["id"]),
+            day=day_on,
+        )
 
     def href(name: str) -> str:
         if not name:

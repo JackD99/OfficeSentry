@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -778,3 +779,101 @@ def history(
         )
     parts.append("</svg>")
     return "".join(parts)
+
+
+WIDE_DAYS, NARROW_DAYS = (1100, 210), (340, 210)
+
+
+def event_days(
+    days: list[tuple[date, int, int, bool, bool, str]],
+    *,
+    label: str,
+    tone: str = "bad",
+    selected: date | None = None,
+    size: tuple[int, int] = WIDE_DAYS,
+) -> str:
+    """A column a day, in one or two kinds, oldest first: ``(day, first kind, second, whether it was read, whether to
+    mark it, hover text)``. A day that wasn't read has a faint track and can't be opened (``data-step``); a marked one
+    has a triangle over it. ``tone`` is the second kind's: "bad" for failures, "2" for another kind of thing. The page
+    prints the legend."""
+    if not days:
+        return ""
+    width, height = size
+    pad_l, pad_r, pad_t, pad_b = 40, 4, 18, 24
+    w, h = width - pad_l - pad_r, height - pad_t - pad_b
+    biggest = max((a + b for _, a, b, *_ in days), default=0)
+    ticks = _ticks(biggest or 1, True)
+    top = max(biggest, ticks[-1], 1)
+    slot = w / len(days)
+    bar = max(min(slot * 0.62, 26), 2)
+
+    def py(v: float) -> float:
+        return pad_t + h - h * v / top
+
+    parts = [
+        f'<svg class="chart history days" viewBox="0 0 {width} {height}" role="img" aria-label="{escape(label)}" '
+        'xmlns="http://www.w3.org/2000/svg">'
+    ]
+    for v in ticks:
+        parts.append(f'<line class="grid" x1="{pad_l}" x2="{pad_l + w}" y1="{py(v):.1f}" y2="{py(v):.1f}" {GRID}/>')
+        parts.append(f'<text class="axis" x="{pad_l - 8}" y="{py(v) + 4:.1f}" text-anchor="end" {AXIS}>{v:,.0f}</text>')
+    every = max(1, -(-52 * len(days) // w))  # room for each date
+    second = ("tone-2", "#eb6834") if tone == "2" else ("bad", STATUS_FILL["critical"])
+    for i, (d, first, other, read, mark, text) in enumerate(days):
+        left, x = pad_l + slot * i, pad_l + slot * i + (slot - bar) / 2
+        if (len(days) - 1 - i) % every == 0:
+            parts.append(
+                f'<text class="axis" x="{left + slot / 2:.1f}" y="{height - 6}" text-anchor="middle" {AXIS}>'
+                f"{d.day} {d:%b}</text>"
+            )
+        if d == selected:
+            parts.append(
+                f'<rect class="chosen-day" x="{left:.1f}" y="{pad_t - 16}" width="{slot:.1f}" height="{h + 16}" '
+                'rx="3" fill="#e8ebf0"/>'
+            )
+        y = py(0)
+        if not read:
+            parts.append(
+                f'<rect class="nodata" x="{x:.1f}" y="{y - 3:.1f}" width="{bar:.1f}" height="3" fill="{TRACK}"/>'
+            )
+        for value, (cls, fill) in ((first, ("good", "#2a78d6")), (other, second)):
+            if read and value:
+                tall = max(h * value / top - (2 if cls != "good" and first else 0), 2)
+                y -= tall + (2 if cls != "good" and first else 0)
+                parts.append(
+                    f'<rect class="{cls}" x="{x:.1f}" y="{y:.1f}" width="{bar:.1f}" height="{tall:.1f}" '
+                    f'rx="{min(1.5, bar / 4):.1f}" fill="{fill}"/>'
+                )
+        if mark and read:
+            mid, tip = left + slot / 2, y - 4
+            parts.append(f'<path class="flag" d="M{mid - 5:.1f},{tip - 8:.1f} h10 l-5,8 Z" fill="#1d2330"/>')
+        opens = f' data-step="{d.isoformat()}"' if read else ""
+        parts.append(
+            f'<rect class="hit" x="{left:.1f}" y="{pad_t - 16}" width="{slot:.1f}" height="{h + 16}" fill="#000" '
+            f'fill-opacity="0"{opens}><title>{escape(text)}</title></rect>'
+        )
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+_DAY = re.compile(
+    r'<rect class="hit[^"]*"[^>]*data-day="(\d{4}-\d\d-\d\d)"[^>]*data-at="([\d.]+),([\d.]+)"[^>]*><title>[^<]*'
+)
+
+
+def mark_days(svg: str, said: dict[str, str]) -> tuple[str, list[str]]:
+    """A ``line_chart`` with a triangle over each day in ``said`` that's on it, whose words are added to what the day
+    says; and the days that were marked."""
+    marks, found = [], []
+
+    def one(m: re.Match) -> str:
+        if m[1] not in said:
+            return m[0]
+        x, y = float(m[2]), max(float(m[3]) - 7, 9)
+        marks.append(f'<path class="flag" d="M{x - 5:.1f},{y - 8:.1f} h10 l-5,8 Z" fill="#1d2330"/>')
+        found.append(m[1])
+        return f"{m[0]}; {escape(said[m[1]])}"
+
+    svg = _DAY.sub(one, svg)
+    head, _, rest = svg.partition('<rect class="hit')  # under the strips, so each day can still be picked
+    return (f'{head}{"".join(marks)}<rect class="hit{rest}' if marks else svg), found

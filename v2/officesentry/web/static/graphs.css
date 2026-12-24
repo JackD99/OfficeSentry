@@ -47,6 +47,24 @@ svg.chart.history [data-step] { cursor: pointer; }
 
 @media (max-width: 1100px) { .graph-wide svg.chart.history :is(.axis, .name) { font-size: 15px; } }
 
+svg.chart.days .good { fill: var(--chart-series); }
+svg.chart.days .bad { fill: var(--sev-critical-fill); }
+svg.chart.days .tone-2 { fill: var(--chart-2); }
+svg.chart.days .nodata { fill: var(--border-strong); }
+svg.chart .flag { fill: var(--text); }
+svg.chart.days .chosen-day { fill: var(--accent-soft); }
+svg.chart.days rect.hit[data-step]:hover { fill: var(--text); fill-opacity: .06; }
+.graph-key { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-2); color: var(--text-2); font-size: var(--fs-sm); }
+.graph-key span { display: inline-flex; align-items: center; gap: var(--space-1-5); }
+.graph-key i { width: 11px; height: 11px; border-radius: 2px; }
+.graph-key .good { background: var(--chart-series); }
+.graph-key .bad { background: var(--sev-critical-fill); }
+.graph-key .tone-2 { background: var(--chart-2); }
+.graph-key .nodata { height: 3px; background: var(--border-strong); }
+.graph-key .flag { width: 0; height: 0; border: 5px solid transparent; border-top: 8px solid var(--text); border-bottom: 0; border-radius: 0; }
+
+.chart-note { margin: var(--space-3) 0 0; color: var(--muted); font-size: var(--fs-sm); }
+
 /* What happened on the day that's selected. */
 .graph-step { display: grid; gap: var(--space-3); margin-top: var(--space-3); padding-top: var(--space-3-5); border-top: 1px solid var(--border); }
 .graph-step-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
@@ -57,10 +75,14 @@ svg.chart.history [data-step] { cursor: pointer; }
 .moved h4 { margin: 0 0 var(--space-1); color: var(--muted); font-size: var(--fs-sm); font-weight: 600; }
 .moved ul { margin: 0; padding: 0; list-style: none; }
 .moved li { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); padding: var(--space-1) 0; font-size: var(--fs-table); }
-.moved .who { font-weight: 500; overflow-wrap: anywhere; }
+.graph-signins ul { margin: var(--space-2) 0 0; padding: 0; max-height: 22rem; overflow-y: auto; list-style: none; }
+.graph-signins li { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); padding: var(--space-1) 0; border-top: 1px solid var(--border); font-size: var(--fs-sm); }
+.graph-signins .at { color: var(--muted); font-variant-numeric: tabular-nums; }
+.graph-signins .why { color: var(--muted); }
+:is(.moved, .graph-signins) .who { font-weight: 500; overflow-wrap: anywhere; }
 .moved .why { color: var(--muted); }
-.moved summary, .graph-steps summary { width: fit-content; color: var(--accent); font-size: var(--fs-sm); cursor: pointer; }
-.graph-steps { margin-top: var(--space-3); }
+:is(.moved, .graph-steps, .graph-signins) summary { width: fit-content; color: var(--accent); font-size: var(--fs-sm); cursor: pointer; }
+.graph-steps, .graph-hint { margin-top: var(--space-3); }
 .graph-steps ol { margin: var(--space-2) 0 0; padding: 0; max-height: 17rem; overflow-y: auto; list-style: none; }
 .graph-steps li a { display: block; padding: var(--space-1) var(--space-2); border-radius: var(--radius-sm); font-size: var(--fs-sm); text-decoration: none; }
 .graph-steps li a:hover { background: var(--surface-2); }
@@ -79,6 +101,6 @@ svg.chart.history [data-step] { cursor: pointer; }
   .graph-go { width: 100%; }
   .graph-go .btn { flex: 1; min-height: 44px; justify-content: center; }
   .graph-steps li a { min-height: 44px; padding-block: var(--space-2-5); }
-  .moved summary, .graph-steps summary { padding-block: var(--space-2-5); }
+  :is(.moved, .graph-steps, .graph-signins) summary { padding-block: var(--space-2-5); }
   .moved li { flex-direction: column; }
 }

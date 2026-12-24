@@ -67,3 +67,52 @@
   {% endif %}
 </section>
 {%- endmacro %}
+
+{#- What stood out: a name, and what about it. -#}
+{% macro noted(rows, heading) -%}
+{% if rows %}
+<div class="moved"><h4>{{ heading }} <span class="count-badge">{{ rows|length }}</span></h4>
+  {% macro each(some) %}<ul>{% for m in some %}<li><span class="who">{{ cell(m.name) }}</span>{% if m.why %} <span class="why">{{ m.why }}</span>{% endif %}</li>{% endfor %}</ul>{% endmacro %}
+  {{ each(rows[:6]) }}
+  {% if rows|length > 6 %}<details><summary>Show {{ rows|length - 6 }} more</summary>{{ each(rows[6:]) }}</details>{% endif %}
+</div>
+{% endif %}
+{%- endmacro %}
+
+{#- A report of events, day by day (reports/days.py). -#}
+{% macro day_panel(g) -%}
+{% set d = g.days %}{% set picked = g.picked %}
+<section class="card graph-card" id="graph" aria-labelledby="graph-name">
+  <div class="graph-head"><h2 id="graph-name">{{ d.title }}</h2></div>
+  <p class="graph-key">
+    {% if d.extra %}<span><i class="good"></i>{{ d.base }}</span><span><i class="{{ 'tone-2' if d.tone == '2' else 'bad' }}"></i>{{ d.extra }}</span>{% endif %}
+    {% if g.stops|selectattr('marked')|list %}<span><i class="flag"></i>{{ d.mark }}</span>{% endif %}
+    {% if d.days|rejectattr('read')|list %}<span><i class="nodata"></i>No data</span>{% endif %}
+  </p>
+  <div class="graph-wide">{{ g.wide|safe }}</div>
+  <div class="graph-narrow">{{ g.narrow|safe }}</div>
+  {% if picked %}
+  <div class="graph-step">
+    <div class="graph-step-head">
+      <h3 id="graph-step">{{ picked.day|day }} <span>{{ picked.words }}</span></h3>
+      <div class="graph-go">
+        {% if g.earlier %}<a class="btn sm" href="{{ g.earlier.href }}" data-view data-focus="graph-earlier" data-done="{{ g.earlier.said }}">Day before</a>{% endif %}
+        {% if g.later %}<a class="btn sm" href="{{ g.later.href }}" data-view data-focus="graph-later" data-done="{{ g.later.said }}">Day after</a>{% endif %}
+      </div>
+    </div>
+    {% if picked.marked or picked.failed %}<div class="moves">{{ noted(picked.marked, d.marked) }}{{ noted(picked.failed, 'Failed to sign in') }}</div>{% endif %}
+    {% if picked.rows %}<p class="m0"><a class="graph-rows" href="{{ picked.rows }}" data-view>{{ picked.rows_words }}</a></p>
+    {% elif picked.listed %}
+    <details class="graph-signins"><summary>{{ 'The sign-in' if picked.total == 1 else 'All ' ~ '{:,}'.format(picked.total) ~ ' sign-ins' }}</summary>
+      <ul>{% for s in picked.listed %}<li><span class="at">{{ s.at }}</span><span class="who">{{ s.who }}</span><span class="why">{{ s.app }}, {{ s.country }}: {{ s.result }}</span></li>{% endfor %}</ul>
+      {% if picked.total > picked.listed|length %}<p class="muted small m0">The newest {{ picked.listed|length }} are listed here. Activity history has every one to download.</p>{% endif %}
+    </details>
+    {% elif not picked.total %}<p class="muted m0">Nothing was recorded that day.</p>{% endif %}
+  </div>
+  {% else %}<p class="muted m0 graph-hint">Select a day to see what happened on it.</p>{% endif %}
+  <details class="graph-steps">
+    <summary>Every day <span class="count-badge">{{ g.stops|length }}</span></summary>
+    <ol reversed>{% for s in g.stops %}<li><a href="{{ s.href }}" data-view data-step="{{ s.day.isoformat() }}" data-focus="step:{{ s.day.isoformat() }}" data-done="{{ s.said }}"{% if s.selected %} aria-current="true"{% endif %}>{{ s.said }}{% if s.marked %} <span class="muted">({{ d.mark|lower }})</span>{% endif %}</a></li>{% endfor %}</ol>
+  </details>
+</section>
+{%- endmacro %}

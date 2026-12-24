@@ -23,6 +23,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+from itertools import pairwise
 
 from .. import state_history
 from ..authmethods import mfa_set_up
@@ -39,7 +40,6 @@ LEFT_DAYS = 365
 
 UNEVEN = "The rows kept for those days don't add up to this figure, so what moved it can't be named."
 GONE = "The rows behind this figure aren't kept for those days, so what moved it can't be named."
-NOT_ROWS = "This figure isn't a count of rows, so there's nothing to name."
 PART_READ = "Microsoft didn't answer for everything on one of those days, so some of this may be about what was read."
 
 
@@ -413,18 +413,24 @@ def open_graph(
     title = f"{item.label}, last {data_reports.TREND_DAYS} days"
     first, last = trend.days[0], trend.days[-1]
     since = f"Since {day_words(first, first.year != last.year)}"
-    if not trend.counts:
-        # A share or a size has no rows that come and go: any day of it opens the report as it was then.
+    if not trend.counts or _rows_of(owner, item.label) is None:
+        # A share, a size or a month's mail has no rows that come and go: any day of it opens the report as it was then.
         shown = dict(zip(trend.values, trend.said, strict=True))
-        big = max(trend.values) >= 1 << 20
-        show = lambda v: shown.get(v) or (_bytes(v) if big else f"{v:g}{'%' if '%' in trend.last else ''}")  # noqa: E731
+        big = not trend.counts and max(trend.values) >= 1 << 20
+        share = "%" if "%" in trend.last else ""
+
+        def show(v: float) -> str:
+            if v in shown:
+                return shown[v]
+            return _count(v) if trend.counts else _bytes(v) if big else f"{v:g}{share}"
+
         wide, narrow = _pair(
             trend.days,
             [charts.Line(trend.values, trend.last)],
             label=f"{item.label}. {trend.label}.",
             show=show,
             unit=_unit(max(trend.values)) if big else 1,
-            whole=False,
+            whole=trend.counts,
         )
         return Opened(name, title, wide, narrow, since, f"From {trend.first} to {trend.last}.", days=True)
     at, steps = _steps(trend.days, trend.values, _count, link, step)
@@ -571,7 +577,7 @@ def _name_rows(out: Opened, conn, tenant, page, key, rows_of, days, values, chos
     new = own if last else data_reports.build(conn, tenant, key, as_of=end_of(days[chosen]), snap=snap, opens=opens)
     after = rows_of(new)
     if after is None:
-        out.note = NOT_ROWS if last and not new.unavailable else GONE
+        out.note = GONE
         return
     if len(after) != values[chosen]:
         out.note = UNEVEN
@@ -696,3 +702,35 @@ def _why(mine: Section, i: int, other: Section, j: int | None, columns: list[str
             then, now = (there, here) if came else (here, there)
             said.append(f"{c}: {then or 'blank'}, now {now or 'blank'}")
     return "; ".join(said) or (f"Already in {mine.title}" if came else f"Still in {mine.title}")
+
+
+# -- Secure Score --------------------------------------------------------------------------------------
+
+LISTED_DAYS = 4  # how many of the marked days are named under the chart; each says its own on the chart
+
+
+def score_marks(report: DataReport, snap: TenantSnapshot) -> str:
+    """Secure Score's own chart with the days marked when the number of points to be had changed, and what changed
+    under it: the score can fall on such a day with nothing turned off. "" when there's nothing to mark."""
+    if report.key != "secure-score" or not report.chart:
+        return ""
+    last = report.generated_at.date().isoformat()
+    kept = snap.conn.execute(
+        "SELECT day, max_score FROM secure_score_days WHERE tenant_id = ? AND day <= ? AND max_score > 0 ORDER BY day",
+        (snap.tenant["id"], last),
+    ).fetchall()
+    moved = {
+        b["day"]: f"{round(a['max_score']):,} to {round(b['max_score']):,}"
+        for a, b in pairwise(kept)
+        if round(a["max_score"]) != round(b["max_score"])
+    }
+    drawn, marked = charts.mark_days(report.chart, {d: f"points to be had went from {w}" for d, w in moved.items()})
+    if not marked:
+        return ""
+    newest = sorted(marked, reverse=True)
+    said = [f"{day_words(date.fromisoformat(d), d[:4] != last[:4])} ({moved[d]})" for d in newest[:LISTED_DAYS]]
+    more = f" and {len(newest) - LISTED_DAYS} earlier" if len(newest) > LISTED_DAYS else ""
+    return (
+        f'{drawn}<p class="chart-note"><span aria-hidden="true">\u25bc</span> Microsoft changed how many points there '
+        f"are to be had: {', '.join(said)}{more}. The score can move on these days with nothing changed here.</p>"
+    )

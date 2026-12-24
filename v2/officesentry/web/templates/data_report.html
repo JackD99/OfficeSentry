@@ -5,7 +5,7 @@
 {% from "_views.html" import saved_views, view_line with context %}
 {% from "_favourite.html" import star with context %}
 {% from "_last_read.html" import last_read, refresh_now with context %}
-{% from "_graph.html" import small_line, offer, panel with context %}
+{% from "_graph.html" import small_line, offer, panel, day_panel with context %}
 {#- What the rows a figure opens are, when it isn't a count of them (data_reports.Rows.by). -#}
 {% macro listed_by(item, href) %}{% if href and item.rows and item.rows.by %}<span class="by">Listed by {{ item.rows.by }}</span>{% endif %}{% endmacro %}
 {#- What the report says (reports/answers.py): what matters now, then what changed. A number opens the rows it counts. -#}
@@ -147,7 +147,7 @@
 {% endif %}
 {{ headline(report, links) }}
 {{ offer(graph) }}
-{% if graph.opened and '.' not in graph.opened.name %}{{ panel(graph.opened) }}{% endif %}
+{% if graph.opened and '.' not in graph.opened.name %}{{ panel(graph.opened) }}{% elif graph.days %}{{ day_panel(graph.days) }}{% endif %}
 {% if price_note %}<p class="price-note muted small">{{ price_note }}{% if can('settings.manage') %} <a href="{{ url_for('reports.prices') }}">Licence prices</a>{% endif %}</p>{% endif %}
 {{ not_checked(report) }}
 {% set own = tables|selectattr('section.part', 'equalto', '')|list %}
