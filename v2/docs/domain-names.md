@@ -1,4 +1,3 @@
-<!-- since 2.13.0 -->
 # Domain names and renewals
 
 When a client's domain name runs out, their email and website stop. Microsoft doesn't know when that is, but the registry the
@@ -80,4 +79,3 @@ its lines in Coming up go away.
 They also stop during a [lockdown](if-someone-gets-in.md#lockdown), and after a restore until you've finished the list it
 gives you. Restoring a backup never turns on lookups that are off now, and a client you've left out since stays out. On a new,
 empty server there's no "now" to go by: lookups are as they were in the backup, so check them before you finish the list.
-<!-- /since -->

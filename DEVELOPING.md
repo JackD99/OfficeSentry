@@ -138,7 +138,7 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `codeversion.py` | a hash of Office Sentry's own code, so stored rows from another version are rebuilt |
 | `config.py` | configuration from the environment, with separate session and encryption keys |
 | `connection_check.py` | checking a tenant's app connection, and sign-in failures in plain words |
-| `connectwise.py` | tickets in the MSP's own ConnectWise PSA | <!-- since 2.13.0 -->
+| `connectwise.py` | tickets in the MSP's own ConnectWise PSA |
 | `coverage.py` | Conditional Access coverage: which enabled policies apply to which users |
 | `crypto.py` | encryption of stored credentials (Fernet, rotatable) |
 | `db.py` | SQLite access and schema migrations |
@@ -147,13 +147,13 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `defender_app.py` | the Defender app: which clients are asked, what they approved and how that's checked |
 | `defender_jobs.py` | the hourly check on who has approved the Defender app |
 | `delivery.py` | scheduled emails: what gets sent, to whom and when |
-| `desks.py` | every PSA tickets can be made in | <!-- since 2.13.0 -->
+| `desks.py` | every PSA tickets can be made in |
 | `devices.py` | device helpers for the device checks and the Devices report, and the shared timestamp parsers |
 | `discovery.py` | which tenant a domain belongs to, from Microsoft's public sign-in metadata |
 | `dnscheck.py` | email domain health from public DNS: MX, SPF, DMARC, DKIM, MTA-STS and TLS-RPT |
 | `docker_api.py` | the updater's small client for the Docker Engine API on its Unix socket |
-| `domain_lookups.py` | whether registries are asked about clients' domain names, and for which clients | <!-- since 2.13.0 -->
-| `domain_names.py` | which registry a domain name belongs to, and what its answer means | <!-- since 2.13.0 -->
+| `domain_lookups.py` | whether registries are asked about clients' domain names, and for which clients |
+| `domain_names.py` | which registry a domain name belongs to, and what its answer means |
 | `endpoints.py` | every call to Microsoft: path, version, permission, throttling limits and fallback |
 | `entra.py` | the read-only permission list, creating the app registration, and consent links |
 | `events.py` | the activity history: sign-ins and directory audit events kept for months or years |
@@ -163,7 +163,7 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `formatting.py` | numbers, money, dates and labels as people read them, for pages, reports and emails |
 | `grades.py` | a grade from A to E for every client, the worst of five parts |
 | `graph.py` | the Microsoft Graph client: app-only, read-only, paging and throttling-aware |
-| `halopsa.py` | tickets in the MSP's own HaloPSA | <!-- since 2.13.0 -->
+| `halopsa.py` | tickets in the MSP's own HaloPSA |
 | `home.py` | the Today and Accounts home pages, each one sentence and then the detail |
 | `hybrid.py` | hybrid identity helpers for the directory sync checks and the Hybrid identity report |
 | `identity_protection.py` | Entra ID Protection's risky users: what the states and details mean |
@@ -189,14 +189,14 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `permission_batch.py` | new read-only permissions released together, so each client approves once |
 | `permission_probe.py` | `live-test --permissions`: tries each new permission once and says whether Microsoft answered |
 | `permissions.py` | the capabilities, and the built-in roles made of them |
-| `policy_results.py` | what each Conditional Access policy did at each sign-in, and counting it for the report | <!-- since 2.13.0 -->
+| `policy_results.py` | what each Conditional Access policy did at each sign-in, and counting it for the report |
 | `price_list.py` | reading a reseller's price list from a CSV |
 | `projects.py` | recommended projects: the work a client's tenant shows it needs |
 | `prospects.py` | the prospect check: a domain judged from public information only |
-| `psa_answers.py` | reading what ConnectWise and HaloPSA answer | <!-- since 2.13.0 -->
+| `psa_answers.py` | reading what ConnectWise and HaloPSA answer |
 | `purview.py` | the Microsoft Purview client: data protection rules, `Get-` cmdlets only |
 | `ratelimit.py` | Microsoft's limits shared by every collector thread, and each run's request counts |
-| `rdap.py` | asking a registry about one domain name, slowly enough for its limits | <!-- since 2.13.0 -->
+| `rdap.py` | asking a registry about one domain name, slowly enough for its limits |
 | `recording.py` | recording a live run's Microsoft responses as a scrubbed test fixture |
 | `release_lines.py` | which versions are long-term, and the branch their fixes come from; the release workflow reads it too |
 | `retention.py` | how long personal data is kept, and the worker's daily prune |
@@ -204,8 +204,8 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `rules.py` | old imports only: the checks moved to `checks/` |
 | `schedule.py` | cron schedules in a timezone, collection freshness and periodic jobs |
 | `search_index.py` | the index the sidebar search reads, kept by the worker |
-| `seat_records.py` | Seats to bill: what was agreed, months kept as they were billed, and the row for each client | <!-- since 2.13.0 -->
-| `seats.py` | Seats to bill: who and what counts, by the MSP's rules, and when that isn't known | <!-- since 2.13.0 -->
+| `seat_records.py` | Seats to bill: what was agreed, months kept as they were billed, and the row for each client |
+| `seats.py` | Seats to bill: who and what counts, by the MSP's rules, and when that isn't known |
 | `secret_tokens.py` | random secrets that stand for a person: shown once, stored as a digest |
 | `serve.py` | the portal on a production web server, for running without Docker |
 | `sharepoint_api.py` | SharePoint's own REST API: app-only and read-only |
@@ -223,7 +223,7 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `tenant_health.py` | whether a client is set up and collecting properly, in plain words with fixes |
 | `text.py` | counted nouns for summaries: "1 admin", "3 admins" |
 | `throttle.py` | sign-in throttling by address that can't be turned against the person signing in |
-| `ticketing.py` | what every PSA's tickets have in common: which alerts, whose company, trying again | <!-- since 2.13.0 -->
+| `ticketing.py` | what every PSA's tickets have in common: which alerts, whose company, trying again |
 | `totp.py` | one-time codes for two-step sign-in, and recovery codes |
 | `upcoming.py` | Coming up: what becomes a problem in the next 30, 60 or 90 days, across clients |
 | `updater.py` | the updater container: checks a release's signature, installs it, goes back if it fails |
@@ -388,11 +388,9 @@ only an empty one, and are tested with simulated data only:
 - **A report**: a builder declared with `@report(...)` in `reports/`. That one
   declaration gives it a page, its menu entry, search, downloads, a
   cross-tenant view and month-over-month changes.
-<!-- since 2.13.0 -->
 - **The registries domain lookups ask**: `python scripts/refresh_registries.py` (in `v2/`, with `PYTHONPATH=.`) takes the
   latest lists from IANA and the Public Suffix List, for a pull request to be looked over. Addresses only change with a
   release, never on a running server.
-<!-- /since -->
 - **A database change**: a new `migrations/NNNN_description.sql` with the next
   free number. Never edit one that has been released.
 

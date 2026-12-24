@@ -1,4 +1,3 @@
-<!-- since 2.13.0 -->
 # HaloPSA
 
 Get **a ticket in your HaloPSA for the Office Sentry alerts you choose**, for the right client. It works as
@@ -103,4 +102,3 @@ Halo's documentation doesn't say, and we had no account to look:
 - Whether clients can see a ticket's text in every setup. That's why what was found isn't in it.
 - That the link beside a ticket opens it on every installation.
 - HaloPSA on your own server with a separate address for signing in isn't supported.
-<!-- /since -->

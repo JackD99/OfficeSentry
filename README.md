@@ -2,7 +2,7 @@
 
 **Branded Microsoft 365 security and licensing reports for every client, without gathering anything by hand.**
 Office Sentry reads each client's Microsoft 365 every night, keeps the history, and turns it into the reports an MSP
-actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 80 detail reports, a page for
+actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 84 detail reports, a page for
 every person, mailbox, group and site, a view across all clients, and what changed since last month. It never changes
 anything in a client's tenant.
 
@@ -38,13 +38,13 @@ in plain English, with what changed and what to fix first. Review it and send it
 ### Instead of a paid tool?
 
 For reporting, it does the job paid tools are bought for: monthly client reviews, evidence for Cyber Essentials,
-ISO 27001, CIS and insurers, 80 detail reports and 77 checks across every client, with history. What it doesn't do,
+ISO 27001, CIS and insurers, 84 detail reports and 78 checks across every client, with history. What it doesn't do,
 plainly:
 
 - **It reports; it doesn't manage.** It never creates users, changes settings or fixes findings, so it sits beside
   CIPP or your RMM rather than replacing them.
 - **Nightly, not real time.** It collects every night, or when you ask, and alerts by email, Teams, Slack, a
-  webhook or a ticket in Autotask PSA (other PSAs through the webhook).
+  webhook or a ticket in Autotask, ConnectWise PSA or HaloPSA (other PSAs through the webhook).
 - **You run it.** There's no hosted version, and support is the docs and GitHub Discussions.
 
 [How it compares](website/pages/compare/reporting-tools.md) with Microsoft's admin centres, PowerShell, CIPP and
@@ -145,11 +145,11 @@ days, and never what's in a file or an email ([Setting up the add-on](v2/docs/au
 Every client, with the add-on or not, is also checked for an audit log that's switched off.
 
 What can't wait, such as mail being forwarded outside or a mass delete, is looked for every 30 minutes, and you
-usually hear within about two hours in Teams, Slack, email or Autotask.
+usually hear within about two hours in Teams, Slack, email or your PSA.
 
 ### Detail reports you can filter, save and export
 
-There are 80 detail reports. Filter, sort and hide columns in any table, and the PDF, XLSX and CSV downloads contain exactly
+There are 84 detail reports. Filter, sort and hide columns in any table, and the PDF, XLSX and CSV downloads contain exactly
 the rows you see. Every headline figure opens the rows behind it. Save a view to use it on any client, or make it the team's
 default.
 
@@ -164,14 +164,16 @@ default.
 | **Apps and AI** | apps and consents, unused apps, AI agents |
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
 
-<!-- since 2.13.0 -->
 New in 2.13:
 
 - **New starters, fully set up** lists everyone who joined in the last 90 days, with what's still missing before they can
   work and before their account is safe.
 - **Outside organisations** shows which other companies can still reach something here, company by company: guest accounts,
   files, teams, sites, mail and admin roles.
-<!-- /since -->
+- **Routes to admin** shows who could give themselves admin rights, how, and how to close each route.
+- **Conditional Access in practice** shows what each policy did over 30 days, and who a report-only policy would stop if you
+  switched it on.
+- **Domain names** shows when each client's names run out. It's off until you turn it on, as below.
 
 New in 2.11, for the clients you switch [Azure](v2/docs/azure.md) on for. These three are built from Microsoft's
 documentation and haven't been tried on a real Azure account yet:
@@ -207,10 +209,8 @@ New in 2.10:
 everything but the clients' certificates comes back from your cloud storage. Backups can also go to **Azure Blob Storage**,
 which is new and hasn't been tried on a real Azure account yet.
 
-<!-- since 2.13.0 -->
 **Domain names** shows when each client's domain names run out, before their email and website stop, and which ones only look
 renewed. It asks the public registries, so it's [off until you turn it on](v2/docs/domain-names.md).
-<!-- /since -->
 
 The **Reports** page finds any report by name or by the question you have, such as "Who can access client data?" or
 "What will the insurer ask for?". The [catalogue](v2/docs/checks.md#detail-reports) lists every one with the data it reads, and the
@@ -307,15 +307,11 @@ written to the client's tenant.
 - **A morning email** for your team every weekday with what happened across your clients, worst first.
 - **Tickets in Autotask PSA** for the alerts you choose, one per problem, with a note added when it clears
   ([Connecting Autotask](v2/docs/autotask.md)).
-<!-- since 2.13.0 -->
 - **Tickets in ConnectWise PSA and HaloPSA** too, new in 2.13.0 and not yet tried on a real account
   ([ConnectWise PSA](v2/docs/connectwise.md), [HaloPSA](v2/docs/halopsa.md)).
-<!-- /since -->
-<!-- since 2.13.0 -->
 - **Each client's Microsoft 365 documentation in Hudu or IT Glue**, kept up to date: domains, licences, mail routing and, if
   you choose, admins and sign-in protection. New, and not yet tried on a real account
   ([Connecting them](v2/docs/hudu-and-it-glue.md)).
-<!-- /since -->
 
 <table>
   <tr>
@@ -362,11 +358,9 @@ An answer you write once fills every pack that asks for it. Download a pack as P
 Access* project; unencrypted laptops become a *Device management* one. Each has what was found, how big the job is, a rough
 estimate and where it stands, agreed work first, and a branded proposal PDF to send. It drops off the list once its findings are fixed.
 
-<!-- since 2.13.0 -->
 **Seats to bill** counts the people and computers at each client for MSPs that charge for them, beside the number agreed. It
 names everyone counted and everyone left out, with the reason, keeps each month as you billed it, and says when a number isn't
 known instead of showing a lower one. Only your team sees it.
-<!-- /since -->
 
 **Check a prospect** does the groundwork for a company that isn't a client yet. Type its domain, and Office Sentry reads only
 what anyone on the internet can see, such as its mail records and how its people sign in. You get what to raise in the
@@ -623,8 +617,8 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 - [Defaults and overrides](v2/docs/client-overrides.md): settings for one client
 - [Audit log add-on](v2/docs/audit-log-addon.md): who deleted, shared or opened what
 - [Autotask PSA](v2/docs/autotask.md): tickets in your Autotask for the alerts you choose
-- [ConnectWise PSA](v2/docs/connectwise.md) and [HaloPSA](v2/docs/halopsa.md): the same in those <!-- since 2.13.0 -->
-- [Hudu and IT Glue](v2/docs/hudu-and-it-glue.md): a record of each client's Microsoft 365 in your documentation tool <!-- since 2.13.0 -->
+- [ConnectWise PSA](v2/docs/connectwise.md) and [HaloPSA](v2/docs/halopsa.md): the same in those
+- [Hudu and IT Glue](v2/docs/hudu-and-it-glue.md): a record of each client's Microsoft 365 in your documentation tool
 - [Auditor links](v2/docs/auditor-links.md), the [read-only API](v2/docs/api.md) and
   [AI assistants](v2/docs/mcp.md)
 
@@ -678,7 +672,5 @@ Office Sentry is free software under the [GNU Affero General Public License v3.0
 You can use, change and share it; if you run a modified version for others over a network, you must offer them
 its source code under the same licence.
 
-<!-- since 2.13.0 -->
 Part of the [Public Suffix List](https://publicsuffix.org) comes with it, in `v2/officesentry/public_suffixes.txt`, under its
 own licence, the [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/).
-<!-- /since -->

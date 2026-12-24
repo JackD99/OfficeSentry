@@ -40,10 +40,8 @@ Press **Offboard…** and work down the page:
 4. **Delete permanently.** Tick any of the client's own accounts that should go too, type the client's name and press
    *Delete … permanently*.
 
-<!-- since 2.13.0 -->
 If the client has a record in [Hudu or IT Glue](hudu-and-it-glue.md), the page also asks what happens to it: it's marked as no
 longer updated, or emptied if you tick that. Office Sentry never deletes it there.
-<!-- /since -->
 
 It's all or nothing: if anything of the client's would be left behind, nothing is deleted.
 
@@ -59,10 +57,8 @@ If the client has asked for their data to be erased, these are the places to kno
   lists those accounts' usernames, as the record of what was erased.
 - **The activity log's copy**, if you turned that on. It keeps the names for up to a year ([A copy of the activity log](../DEPLOY.md#a-copy-of-the-activity-log)).
 - **The database.** Deleted data is overwritten, not just hidden.
-<!-- since 2.13.0 -->
 - **Hudu or IT Glue**, if the client had a record there. It stays, and so do its earlier versions if you had it emptied. Delete
   it there.
-<!-- /since -->
 
 ### From the command line
 

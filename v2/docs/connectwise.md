@@ -1,4 +1,3 @@
-<!-- since 2.13.0 -->
 # ConnectWise PSA
 
 Get **a ticket in your ConnectWise PSA (ConnectWise Manage) for the Office Sentry alerts you choose**, in the client's own
@@ -109,4 +108,3 @@ ConnectWise's documentation doesn't say, and we had no account to look:
   for you to look at, and never makes two.
 - How many requests ConnectWise allows. A refusal for that reason is tried again later.
 - That the link beside a ticket opens it on servers you run yourself.
-<!-- /since -->

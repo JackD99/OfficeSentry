@@ -9,9 +9,205 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
-## [2.13.0] - Unreleased
+## [2.13.0] - 2026-12-24
 
-In progress. What changed is listed here when 2.13.0 is released.
+Five new reports, a page that counts the seats you bill, tickets in ConnectWise PSA and HaloPSA, and a record of each client in
+Hudu or IT Glue. Everything that talks to a service outside Microsoft is off until you turn it on.
+
+### Action required
+
+1. **If you use Autotask tickets**, open *Settings → Autotask* after updating and look at each client's match. The page used to
+   fill in companies with a similar name, and saving it for one client saved them all. Matches where the names differ are now
+   marked *Not the same name*: tick the ones that are right, and change the others. A client whose company was renamed or made
+   inactive in Autotask gets no tickets until you confirm its match, so do this soon after updating.
+2. **Expect guest counts to go up at some clients.** People who sign in with another organisation's account but are set up as
+   members now count with the guests. Nothing about the accounts has changed. A client can fail a check about guests for the
+   first time, without an alert or a ticket.
+
+If you don't use Autotask, there's nothing you have to do.
+
+### New Microsoft permissions
+
+None. No client has to approve anything again.
+
+### Database upgrade
+
+Yes, applied on start as usual, after a copy of the database is made. 2.12.0 refuses the upgraded database, so going back means
+restoring that copy. Migrations 80 and 84 to 88 add tables for Seats to bill, tickets and documentation records, and a quicker way
+to find each client's latest collection. Nothing you've collected changes.
+
+### Added
+
+**Reports**
+
+- **Outside organisations.** Which other companies can still reach something here, and through what: guest accounts, shared files
+  and folders, teams and groups, private and shared channels, sites, email lists, mail forwarding, inbox rules and admin roles,
+  put together by the domain of their address. Organisations that get mail automatically or hold a privileged role come first,
+  then those with accounts nobody has used for 90 days. Personal addresses, such as Gmail, are listed apart, and so are people
+  Microsoft gives no address for.
+- **Routes to admin.** Who could end up with admin rights they don't hold all the time, by which route, and how to close it:
+  owning a group that holds an admin role, owning an app that can hand out admin rights, holding a role that can do more than its
+  name says, or being able to switch a role on. It also lists the apps that could do so with nobody signed in, and who owns each.
+  Anything that couldn't be looked at says so, and the page names what it doesn't cover. It fills in after each client's next
+  collection. Clients' own people see it only when you select it by name for their portal, even where they're shown every report.
+- **An alert when a new route to admin appears**, from the new check *Nobody can give themselves admin rights*. Each client's first
+  complete collection is its starting point: what's there is listed as findings, and nobody is alerted. If something can never be
+  read, the starting point is what could be read after two weeks, and the check says what's missing. The finding, alert and ticket
+  carry only a reference, and the report shows who it is and how, for people who can open it. A client's own people don't see the
+  check unless you selected the report for them. An alert for them and for your team then goes as two emails, and your team's has
+  everything.
+- **Conditional Access in practice.** What each policy did over the last 30 days, and who a report-only policy would stop if you
+  switched it on: who got in and wouldn't have, on which apps and devices, and who would be asked for MFA without having set it
+  up. It also shows which policies stopped somebody, and which applied to nobody. It needs Entra ID P1. Clients you already have
+  fill in over the first nights, as the last 30 days of sign-ins are read again.
+- **New starters, fully set up.** Everyone whose account was added in the last 90 days, with what's still missing: a licence, a
+  second factor, the teams and groups most of their department is in, a manager or department, a device, or a first sign-in.
+  Accounts made ready for somebody who hasn't started are listed apart. A new account that already holds an admin role comes
+  first. *Is a new starter ready to work?* is a job on the Reports page.
+- **Domain names.** When each of a client's domain names runs out, who it's registered with and whether its name servers changed.
+  Names that run out in the next 90 days are in *Coming up* too. Some registries extend a name by themselves on the day it runs
+  out, whether or not anybody paid: those are flagged, because the new date only looks fine. A date is never worked out, so where
+  a registry gives none, the report says so. It's **off until you turn it on** in *Settings → Domain lookups*, because it tells
+  each registry which names your server asks about. The page says what they learn, lists the names that would be asked about, and
+  lets you leave clients out first. If your server's outgoing traffic is limited, allow HTTPS to the addresses that page lists.
+  [Domain names](v2/docs/domain-names.md)
+
+**Seats to bill**
+
+- **Seats to bill**, in the menu and on each client's Overview, is for MSPs that charge by the person or the computer. It counts
+  both at each client beside the number agreed with them, with who was added and who has gone since last month, and names everyone
+  counted and everyone left out, with the reason. You choose the rules, for all clients or one, and can decide about one account by
+  hand. [Seats to bill](v2/docs/seats-to-bill.md)
+- A count that rests on a failed, partial or old collection says *Not known* and what it last was, never a lower number.
+- Recording a month keeps its figures and names as you billed them. Recording it again keeps the first version and asks why.
+  *Settings → Data retention* says how long the names stay, 25 months to start with.
+- Two new permissions for your team: *Seats to bill* to see it, and *Agree seats and record months* to change it. Administrator,
+  Team leader and Account manager have both. A role you had changed doesn't get them by itself, and client users can't be given
+  either. What you agreed and its price are never in the client portal, a client's file, the API or a support package.
+
+**Tickets and documentation**
+
+- **Tickets in ConnectWise PSA and HaloPSA**, for the alerts you choose, as in Autotask: one for each problem, in the right
+  client's company, with a note when it clears. What was found goes in ConnectWise's internal analysis, or in a private note in
+  HaloPSA. Both are off until you connect them in *Settings*. **They're new, and nobody has tried them on a real account yet**:
+  they're built from the vendors' documentation, so start with a test ticket and tell us how it goes.
+  [ConnectWise PSA](v2/docs/connectwise.md), [HaloPSA](v2/docs/halopsa.md)
+- **Only the title and the link.** Choose this if you'd rather that nothing about what was found leaves Office Sentry. Autotask
+  has it too.
+- *Settings → Alerts* counts the tickets that wait for you to look at a client's match.
+- **Hudu and IT Glue.** Office Sentry can keep one record per client in your documentation tool, saying how their Microsoft 365 is
+  set up: tenant details, domains, licences and mail routing, and their admins and sign-in protection if you choose. It's off
+  until you connect it and switch a client on, after a preview of exactly what's sent, and it's updated when something changes.
+  **New, and not yet tried on a real account of either**: start with one client and look at its record there.
+  [Hudu and IT Glue](v2/docs/hudu-and-it-glue.md)
+- It only ever writes its own records, and deletes nothing. If somebody edits one, it stops and asks you what to do. If a client
+  was matched to the wrong company, correcting it empties the record there before a new one is made in the right one.
+- **Offboarding a client** asks what happens to its record: marked as no longer updated, or emptied.
+
+**Everything else**
+
+- **Find a licence by name.** Type "Visio", or Microsoft's product code, in the jump box or on the Search page. Each client that has
+  the licence is listed with how many are assigned, and opens on the people who hold it. Only people who can open *Licences and
+  subscriptions* for a client find its licences.
+- When an account is disabled, deleted, or loses a client or part of its access, Office Sentry says which emails its address still
+  gets, with a link to the page to remove it on. The account's page and *Something's wrong* say so too. No email stops by itself.
+
+### Changed
+
+**People from outside**
+
+- **Guest counts may go up after this update.** Somebody who signs in with another organisation's account can be set up as a member
+  instead of a guest, and most reports used to miss them. They now count with the guests on the client's People page, Guests and
+  sharing, All users, Inactive accounts, Group membership, Groups and Teams, Hybrid identity and the evidence packs, so the totals
+  agree, and member counts go down by the same number. Where a client has members from outside, the small trend line beside its
+  guest figures starts again, so it doesn't show them all arriving on the day of the update.
+- Lists of accounts, including Conditional Access coverage and Administrative units, call them *Member from outside*. Companies with
+  several tenants often set their people up like this on purpose, so it's shown as a fact, not a problem. Which Conditional Access
+  policies apply to each person is worked out as before.
+- **The check for guests with admin roles now covers members from outside too**, and is called *No guests or members from outside
+  hold admin roles*. A client can fail it for the first time after this update, and the same goes for the checks for old guest
+  invitations and for guests with full control of a site. What they find on their first look is marked as found by the update, so
+  it raises no alert or ticket and isn't counted as new. If an account belongs to another tenant of the same company and is meant
+  to have the role, accept the risk.
+- Inactive accounts shows the licences and admin roles of inactive guests, and an inactive guest with an admin role is now High.
+
+**Autotask**
+
+- **Check your Autotask matches after updating**, as *Action required* says.
+- **A client whose company was renamed in Autotask since you matched it gets no tickets until somebody confirms the match.** The
+  same goes for a company that was made inactive. The tickets wait, and none goes to another company instead.
+- **Matching a client to an Autotask company is safer.** A company whose name looks right is offered beside an empty box, and counts
+  once you tick it. You're asked again when the names differ, or when two clients would share a company, and saving asks you to
+  confirm it's you.
+- The title of a ticket only says whose it is and how many: "Contoso: 1 change to check". Before, a ticket about a single change
+  had the change itself in its title.
+- If you change the user name for Autotask, you're asked whether it's still the same Autotask. If it isn't, the matches are
+  forgotten, because the same numbers are other companies there.
+- The activity log has an entry for each client whose match changed, with the old and the new company. Why a ticket failed is there
+  without Autotask's own words, which can repeat names. The Autotask page still has them.
+
+**Speed**
+
+- **After an update, Renewals and costs, Reviews, Projects and *Clients: checks* open in seconds**, however many clients you have.
+  They show the clients that are ready and say which are still being worked out, as the Dashboard does. At 250 clients, Renewals
+  and costs took nearly a minute. Downloads still wait for every client, and a review that isn't worked out yet can't be approved.
+- **Every row of a report, for every client, opens in less than half the time** from the menu. It used to build the whole report
+  twice.
+- Pages over many clients take about a quarter less time to make, and long PDFs a little less.
+
+**Finding your way**
+
+- A client's *Users* tab is now called *People*, which is what it lists. *Users* in Settings is still your own team. Addresses and
+  bookmarks are the same, and typing "users" in the jump box still finds the tab.
+- **A client that hasn't approved yet leads to its setup.** The Clients page and Data collection open the steps that are left, with
+  one *Finish setting up* button, rather than a list of data sources that never ran. *What changed* folds away the reports it
+  can't compare yet, and Email reports leaves its figures out until there's an email to count.
+- Someone whose role opens nothing that Today lists, such as First line, starts on Clients. Before, their home page was an empty
+  Today.
+- *Review* on Today opens the finding itself when a line is about one finding, in the morning email too.
+- A month's *Reviewer* list offers only people who can review that client, and *Take it* now reads *Assign to me*.
+- Reviews shows *Approve and send selected* only when there's something to select.
+- A client's *Emails* tab has that name everywhere, and three access settings that shared a name now have their own: *Email and
+  mailboxes*, *See emailed reports* and *Set up emailed reports*.
+- A new colleague's page says they see nothing until you tick a client.
+- The client's home page says what the grade means: A is best, E is worst.
+- After a restore because someone broke in, the list of what to do links to *Replace every key* on the same server too.
+
+### Fixed
+
+- **An Autotask ticket isn't made twice when its answer was lost.** Each ticket now carries a reference in Autotask's external ID,
+  which is looked for before the ticket is sent again. A ticket that was already waiting when you update gets its reference with
+  its next try, so that one try can still make a second ticket, and no later one can.
+- Pressing *Try again* twice on a failed ticket makes one ticket, not two. A ticket whose problem has cleared meanwhile isn't sent,
+  also when it cleared while tickets were off.
+- **Restoring a backup no longer brings back a wrong match that you've corrected since.** After a break-in, a client whose match
+  isn't the same in the backup and today has none until you match it again.
+- **Evidence packs no longer say Office Sentry can't read what it can.** They said it doesn't read antivirus, Defender for Endpoint,
+  app versions, Intune profiles or retention policies. For each, they now name the report to look in, and say that it depends on
+  the client's licences and permissions. The answers are still yours to complete. Packs you've already sent don't change.
+- The check for guests with full control of a site no longer passes a site when it couldn't read who is in the group behind it. It
+  says how many sites it couldn't check.
+- Three figures that open a longer list than their number now say what each row is: teams with guests, and two on *Intune admins*.
+- A link to a check (from Today, a client's Overview, Checks or a project) opens Findings with the check's name in view. It was
+  hidden behind the table's headings.
+- Five recommendations were cut short in lists, to "In Intune" for example. Each now starts with what to do.
+- "Today" beside a last sign-in or check-in means today's date. Yesterday evening used to count as today until 24 hours had passed.
+- The Reports page counts the reports you can open, so its total matches the list for people with limited access.
+- Names that end in s are written properly: Northwind Traders' reports.
+- The client's address on a report's cover no longer breaks in the middle of a word.
+- Links in the staff notes on a monthly review are underlined, and readable in dark mode.
+
+### Security
+
+- **Only people who may change a scheduled email can change what it sends.** This closes a gap in earlier versions.
+- The Autotask page lists tickets that were made in another company than the client's match, so you can find and remove them after a
+  wrong match. Nothing more about what was found is sent to them.
+- The support package leaves out the companies a client was matched to before, and what Autotask said when it refused a ticket.
+- Only the background worker can open the keys for ConnectWise PSA, HaloPSA, Hudu and IT Glue. For the two PSAs, it can only send
+  the requests on a fixed list. Every Administrator is told when one is connected. A lockdown stops all of it at once.
+- Records in Hudu and IT Glue never hold passwords, keys, findings, who has no MFA, or what a Conditional Access policy leaves out.
+  Admins and sign-in protection are left out until an admin ticks them. Only somebody who can open every part of a client's record
+  can switch it on.
 
 ## [2.12.0] - 2026-12-24
 
@@ -3128,7 +3324,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
-[2.13.0]: https://github.com/JackD99/OfficeSentry/compare/v2.12.0...HEAD
+[2.13.0]: https://github.com/JackD99/OfficeSentry/compare/v2.12.0...v2.13.0
 [2.12.0]: https://github.com/JackD99/OfficeSentry/compare/v2.11.0...v2.12.0
 [2.11.0]: https://github.com/JackD99/OfficeSentry/compare/v2.10.0...v2.11.0
 [2.10.0]: https://github.com/JackD99/OfficeSentry/compare/v2.8.0...v2.10.0
