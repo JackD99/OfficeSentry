@@ -3,14 +3,17 @@ clock, and that none of it changes a figure."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+import dataclasses
+import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import store
+from officesentry import events, store
 from officesentry.reports import data_reports, month_changes
 from officesentry.reports.registry import DECLARED
 from officesentry.snapshot import TenantSnapshot
+from tests.auditdata import addon_on, collect, iso, sample
 from tests.seed import seed_tenant
 from tests.test_rollups import _backdate
 
@@ -78,3 +81,41 @@ def test_thousands_of_rows_that_share_a_name_dont_take_minutes():
     began = datetime.now(UTC)
     assert month_changes.compare_sections(old, new).changes == []
     assert (datetime.now(UTC) - began).total_seconds() < 20
+
+
+def test_a_list_of_audit_records_leaves_the_full_records_unread(db, vault, two_tenants, monkeypatch):
+    """They're most of what the add-on stores: only an account's page, which shows them, unpacks them."""
+    alpha, _ = two_tenants
+    now = datetime.now(UTC)
+    addon_on(db, vault, [alpha], started_at=iso(now - timedelta(hours=3)))
+    collect(db, alpha, sample(now), now)
+    span = (now - timedelta(days=8), now + timedelta(days=1))
+    full = list(events.activity_between(db, alpha, *span, records=True))
+    assert full and all(a.record and a.id == a.record["Id"] for a in full)
+
+    guid = "0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9"
+    assert [events._unpack_id(events._pack_id(i)) for i in (guid, "Directory_1")] == [guid, "Directory_1"]
+
+    monkeypatch.setattr(json, "loads", lambda *a, **k: pytest.fail("a full record was read"))
+    assert list(events.activity_between(db, alpha, *span)) == [dataclasses.replace(a, record=None) for a in full]
+
+
+def test_every_row_that_names_someone_links_to_them():
+    """However many rows do, in each table, and however the name is spelt."""
+    names = ["jo@contoso.com", "Jo@Contoso.com", "jo@contoso.com", "al@contoso.com", "nobody@contoso.com"]
+    tables = [data_reports.Section(t, ["Who", "Group"], [[n, "Sales"] for n in names]) for t in ("One", "Two")]
+    data_reports.link_people(tables, 7, {"jo@contoso.com": "a/1", "al@contoso.com": "a2"})
+    data_reports.link_pages(
+        tables,
+        [({"sales": "/groups/1"}, lambda title, column: title == "One"), ({"sales": "/sites/1"}, None)],
+    )
+    for table, group in zip(tables, ("/groups/1", "/sites/1"), strict=True):
+        assert [str(r[0]) for r in table.rows] == names
+        assert [getattr(r[0], "page_href", "") for r in table.rows] == [
+            "/tenants/7/users/a%2F1",
+            "/tenants/7/users/a%2F1",
+            "/tenants/7/users/a%2F1",
+            "/tenants/7/users/a2",
+            "",
+        ]
+        assert {r[1].page_href for r in table.rows} == {group}

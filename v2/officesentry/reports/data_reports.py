@@ -192,11 +192,14 @@ def link_pages(sections: list[Section], indexes: list[tuple[dict[str, str], Call
     name is only linked where its index says it may be."""
     if not indexes:
         return
+    merged: dict[tuple[int, ...], dict[str, str]] = {}  # the names of the kinds of page a column may link to
     for section in sections:
         lookups: list[dict[str, str]] = []
-        for column in section.columns:
-            allowed = [names for names, where in indexes if where is None or where(section.title, column)]
-            lookups.append({k: v for names in reversed(allowed) for k, v in names.items()})
+        for column in section.columns if section.rows else ():
+            allowed = tuple(n for n, (_, where) in enumerate(indexes) if where is None or where(section.title, column))
+            if allowed not in merged:
+                merged[allowed] = {k: v for n in reversed(allowed) for k, v in indexes[n][0].items()}
+            lookups.append(merged[allowed])
         for row in section.rows:
             for i, v in enumerate(row):
                 if i >= len(lookups):
@@ -223,11 +226,15 @@ def link_people(sections: list[Section], tenant_id: int, index: dict[str, str]) 
     """Turn every cell that is exactly an account's sign-in name or address into a link to its page."""
     if not index:
         return
+    links: dict[str, UserLink] = {}  # one for each spelling, however many rows name the account
     for section in sections:
         for row in section.rows:
             for i, v in enumerate(row):
-                if type(v) is str and (uid := index.get(v.lower())):
-                    row[i] = UserLink(v, user_path(tenant_id, uid))
+                if type(v) is str:
+                    if link := links.get(v):
+                        row[i] = link
+                    elif uid := index.get(v.lower()):
+                        row[i] = links[v] = UserLink(v, user_path(tenant_id, uid))
                 elif isinstance(v, Many):
                     v.hrefs |= {p: user_path(tenant_id, uid) for p in v.parts if (uid := index.get(p.lower()))}
 
@@ -394,6 +401,8 @@ class DataReport:
 
 
 def _cell(value):
+    if type(value) is str:  # most cells, and a large client's report has a million
+        return value
     if value is None:
         return ""
     if isinstance(value, bool):
