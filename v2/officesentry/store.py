@@ -341,6 +341,26 @@ def latest_run(conn, tenant_id: int, collector: str, successful: bool = True):
     ).fetchone()
 
 
+def latest_runs_sql(where: str = "") -> str:
+    """SQL for the newest run of each of ``:tenant``'s data sources, among those that meet ``where``.
+
+    It looks up each source's newest run rather than reading the numbers of them all: a client has some 20,000 after a
+    year, and every report and every line of the pages over every client asks. Runs are numbered as they're created, so
+    the newest by ``created_at`` is the highest number, and idx_runs_tenant is in that order."""
+    meets = f" AND {where}" if where else ""
+    return f"""
+        WITH RECURSIVE source(collector) AS (
+            SELECT MIN(collector) FROM runs WHERE tenant_id = :tenant
+            UNION ALL
+            SELECT (SELECT MIN(collector) FROM runs WHERE tenant_id = :tenant AND collector > source.collector)
+            FROM source WHERE source.collector IS NOT NULL
+        )
+        SELECT runs.* FROM source JOIN runs ON runs.id = (
+            SELECT id FROM runs WHERE tenant_id = :tenant AND collector = source.collector{meets}
+            ORDER BY created_at DESC, id DESC LIMIT 1
+        )"""
+
+
 # -- Snapshot data -----------------------------------------------------------
 #
 # A run's objects are stored compressed. Each ``objects`` row whose ``data`` is a

@@ -44,14 +44,9 @@ class TenantSnapshot:
 
     @cached_property
     def runs(self) -> dict:
-        latest = """
-            SELECT runs.*{readable} FROM runs JOIN (
-                SELECT collector, MAX(id) AS id FROM runs
-                WHERE tenant_id = ? AND status IN ('succeeded', 'partial'){where} GROUP BY collector
-            ) latest ON latest.id = runs.id
-            """
         if not self.as_of:
-            rows = self.conn.execute(latest.format(readable="", where=""), (self.tenant["id"],)).fetchall()
+            latest = store.latest_runs_sql("status IN ('succeeded', 'partial')")
+            rows = self.conn.execute(latest, {"tenant": self.tenant["id"]}).fetchall()
             return {r["collector"]: r for r in rows}
         # An older snapshot skips runs that can't be read: retention removed their objects, and they aren't
         # in the daily history (state_history.py). Nearly every latest run can be, so only a collector whose
@@ -59,6 +54,12 @@ class TenantSnapshot:
         # What changed did.
         from . import state_history  # here: it imports the worker's schedule, which imports this
 
+        latest = """
+            SELECT runs.*{readable} FROM runs JOIN (
+                SELECT collector, MAX(id) AS id FROM runs
+                WHERE tenant_id = ? AND status IN ('succeeded', 'partial'){where} GROUP BY collector
+            ) latest ON latest.id = runs.id
+            """
         cutoff = " AND finished_at <= ?"
         args = (self.tenant["id"], self.as_of)
         rows = self.conn.execute(
