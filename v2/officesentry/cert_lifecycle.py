@@ -391,7 +391,8 @@ def _email(app, conn, vault, e: Expiry) -> str | None:
     it to or no way to send it."""
     from . import delivery
 
-    team = [c["email"] for c in delivery.team_contacts(conn)]
+    contacts, left = delivery.system_contacts(conn)
+    team = [c["email"] for c in contacts]
     if app is None or not team or not mailer.is_configured(mailer.mail_settings(conn)):
         return None
     if e.kind == "mail" and e.level == "expired":
@@ -407,7 +408,7 @@ def _email(app, conn, vault, e: Expiry) -> str | None:
         inline=inline,
         text=f"{e.headline}\n\n{e.consequence}\n\n{fix_steps(e)}\n\n{href}",
     )
-    return delivery.send_team(conn, vault, email, _step(e)) or ""
+    return delivery.send_team(conn, vault, email, _step(e), left=left) or ""
 
 
 def _step(e: Expiry) -> str:
