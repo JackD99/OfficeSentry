@@ -362,12 +362,12 @@ def test_a_client_cant_open_the_auditors_copy_while_its_own_leaves_something_out
         client_portal.save(db, client_portal.Choice(client_portal.PAGE_KEYS, shown, None), "admin", alpha)
 
     reports(None)
-    assert "This is the full pack" not in client.get(share).text
+    assert "An auditor gets the full pack" not in client.get(share).text
     make(client, alpha)
     file = f"{history}/" + str(db.execute("SELECT id FROM issued_reports WHERE filename LIKE '%.csv'").fetchone()[0])
     assert jo.get(file).status_code == 200
     reports(frozenset())
-    assert "This is the full pack" in client.get(share).text
+    assert "An auditor gets the full pack" in client.get(share).text
     assert jo.get(file).status_code == 404 and "Shared with a link" not in jo.get(history).text
     assert "Shared with a link" not in jo.get(f"/tenants/{alpha}").text
     assert client.get(file).status_code == 200

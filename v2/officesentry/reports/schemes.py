@@ -596,11 +596,14 @@ class SchemeResult:
         v = self._verdict
         if not self.left_out:
             return v
-        said = f"This copy leaves out what the data shows for {plural(self.left_out, 'control')}: ask your IT provider."
+        controls = plural(self.left_out, "control")
+        said = f"This copy leaves out what the data shows for {controls}. Your IT provider has the full pack."
         if self.counts[FAIL] or self.counts[PARTLY] or not self.judged:
-            return Verdict(v.tone, v.label, f"{v.headline} {said}")
-        passes = f"Every control judged in this copy passes for {self.tenant['name']}."
-        return Verdict("medium", "Not a full copy", f"{passes} {said}")
+            return Verdict(v.tone, v.label, v.headline, said)
+        passes = f"Every control judged in this copy passes for {self.tenant['name']}"
+        if n := self.counts[UNKNOWN]:
+            passes += f"; {plural(n, 'control')} couldn't be checked yet"
+        return Verdict("info", "Not a full copy", f"{passes}.", said)
 
     @property
     def _verdict(self) -> Verdict:

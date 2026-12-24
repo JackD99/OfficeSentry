@@ -310,24 +310,27 @@ def test_a_copy_that_leaves_something_out_says_so_and_never_that_all_is_well(app
     found_out(db, alpha)
     r, full = copy(), schemes.assess(db, tenant, "cyber-essentials")
     assert r.left_out == before.left_out == schemes.left_out_for(r.scheme, held(db, alpha)) > 0
-    assert full.left_out == 0 and "leaves out" not in full.headline.headline
+    assert full.left_out == 0 and full.headline.detail == ""
     said = [c for c in r.controls if any("This copy leaves out" in e for e in c.evidence)]
     assert len(said) == r.left_out and all(c.verdict == MANUAL for c in said)
-    assert f"leaves out what the data shows for {r.left_out} controls: ask your IT provider." in r.headline.headline
+    assert f"leaves out what the data shows for {r.left_out} controls. " in r.headline.detail
     assert [c.text for c in before.controls if c.answer and c.answer.left_out] == [
         c.text for c in r.controls if c.answer and c.answer.left_out
     ]
     for theme in r.themes:  # as if nothing else were wrong
         theme.controls = [c for c in theme.controls if c.verdict == MANUAL]
     r.themes[0].controls.append(schemes.ControlResult(said[0].control, PASS))
-    assert r.headline.label == "Not a full copy" and r.headline.tone != "ok"
+    assert (r.headline.label, r.headline.tone) == ("Not a full copy", "info") and "leaves out" in r.headline.detail
     pack = evidence.build(db, tenant, held_back=held(db, alpha))
     assert sum("This copy leaves out" in a.why for a in pack.answers) >= 2
     make_user(db, "jo", role="client", tenants=[alpha])
     jo = app.test_client()
     login(jo, "jo")
     for ext in ("", ".txt", ".csv"):
-        assert "This copy leaves out" in jo.get(f"/tenants/{alpha}/evidence/cyber-essentials{ext}").text, ext
+        page = jo.get(f"/tenants/{alpha}/evidence/cyber-essentials{ext}").text
+        assert "This copy leaves out what the Microsoft 365 data shows here" in page, ext
+        assert ext == ".csv" or r.headline.detail in page, ext
+    assert r.headline.detail in jo.get(f"/tenants/{alpha}/evidence").text
 
 
 def test_what_the_engineer_saved_is_in_every_copy(db, alpha):
