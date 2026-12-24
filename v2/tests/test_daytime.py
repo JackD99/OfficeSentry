@@ -36,6 +36,7 @@ from officesentry import (
 from officesentry.checks import RULES, evaluate
 from officesentry.devices import parse_ts
 from officesentry.graph import GraphClient
+from officesentry.reports import data_reports, month_changes
 from officesentry.snapshot import TenantSnapshot
 from tests import adminactivitydata as ad
 from tests import securitydata as sec
@@ -848,6 +849,22 @@ def test_the_report_shows_what_was_read_by_day(portal, client):
     portal.ms.risky = [risky("bob", portal.at(5 * MINUTE))]
     portal.day(16 * MINUTE)
     assert "bob@x.com" in client.get(address).text
+
+
+def test_what_changed_and_an_answer_compare_with_what_was_read_by_day(portal):
+    portal.night()
+    portal.ms.risky = [risky("bob", portal.at(5 * MINUTE))]
+    portal.day(16 * MINUTE)
+    now, since = portal.at(17 * MINUTE), portal.at(MINUTE)
+    tenant = store.get_tenant(portal.db, portal.a)
+    old = TenantSnapshot(portal.db, tenant, as_of=since, whole=True)
+    assert old.runs["risky_users"]["id"] == portal.snap.runs["risky_users"]["id"], "no run since"
+    found = month_changes.compare_report(portal.db, tenant, "risky-users", since, now, old, portal.snap)
+    assert [c.kind for s in found.sections for c in s.changes] == ["added"]
+
+    new = data_reports.build(portal.db, tenant, "risky-users", now, snap=portal.snap, opens=data_reports.everything)
+    then, why = month_changes.then(portal.db, tenant, new, since, portal.snap)
+    assert why == "" and then is not new, "the report as it was, not today's compared with itself"
 
 
 def test_a_deleted_client_leaves_nothing_behind(portal):
