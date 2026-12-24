@@ -32,7 +32,7 @@ On the client's page, under **What's agreed**, enter the number of people and co
 
 | | Counted | Left out |
 |---|---|---|
-| People | Anyone who can sign in and has a paid licence | Guests, people blocked from signing in, the accounts behind shared mailboxes, rooms and equipment, service accounts, anyone with no licence or only free ones |
+| People | Anyone who can sign in and has a paid licence | Guests and members from another organisation, people blocked from signing in, the accounts behind shared mailboxes, rooms and equipment, service accounts, anyone with no licence or only free ones |
 | Computers | Windows, Mac and Linux computers in Entra ID or Intune | Servers, personal computers, disabled ones, and ones not seen for 90 days. Phones and tablets never count |
 | Shared mailboxes | Not charged for, unless you turn it on | Rooms and equipment |
 

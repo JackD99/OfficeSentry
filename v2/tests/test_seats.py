@@ -127,6 +127,22 @@ def test_every_account_is_counted_or_left_out_with_a_reason(db, alpha):
     assert all(i.reason in seats.REASONS and i.why for line in counted(db, alpha).values() for i in line.items)
 
 
+def test_a_member_from_another_organisation_isnt_counted_as_staff(db, two_tenants):
+    """An outside account can be set up as a member, and its sign-in name changed to one of the client's own."""
+    world = World()
+    world.users += [
+        person("Hal Holm", "sku-bp", upn="hal_other.example#EXT#@seats.example"),
+        person("Ivy Iles", "sku-bp", externalUserState="Accepted"),
+    ]
+    collect(db, two_tenants[0], world, at=datetime.now(UTC) - timedelta(hours=2))
+    tenant = store.get_tenant(db, two_tenants[0])
+    people = counted(db, tenant)[seats.PEOPLE]
+    assert people.count == 3 and [left_out(people)[n] for n in ("Guy Gale", "Hal Holm", "Ivy Iles")] == ["guest"] * 3
+    why = {i.name: i.why for i in people.items}
+    assert why["Hal Holm"] == why["Ivy Iles"] == "Set up as a member, but signs in with another organisation's account"
+    assert counted(db, tenant, guests=True)[seats.PEOPLE].count == 6
+
+
 def test_every_computer_is_counted_once_or_left_out_with_a_reason(db, alpha):
     computers = counted(db, alpha)[seats.COMPUTERS]
     assert names(computers) == ["MacBook Pro", "MacBook Pro", "PC-ANN", "PC-BOB"] and computers.phones == 1

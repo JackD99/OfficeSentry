@@ -470,7 +470,7 @@ HINTS = {
     "lines": "Each is counted, agreed and priced on its own.",
     "people": "Free licences, such as Power Automate Free, don't make anyone count.",
     "blocked": "Usually people who have left. Some MSPs charge for them until their licence goes.",
-    "guests": "People from another organisation who were given access.",
+    "guests": "People from another organisation, whether they're set up as guests or as members.",
     "shared": "Accounts made for a mailbox, not a person. Count them only if you charge for one like a person.",
     "services": "Accounts for software, directory sync and emergencies, found by their names, such as svc-backup.",
     "names": "What a name or username starts with, separated by commas: scanner, reception, test."

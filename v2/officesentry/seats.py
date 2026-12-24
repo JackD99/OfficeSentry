@@ -26,7 +26,7 @@ from collections import Counter
 from dataclasses import dataclass, field, fields, replace
 from datetime import UTC, datetime, timedelta
 
-from . import client_settings, coverage, devices, formatting, licences, store
+from . import client_settings, coverage, devices, formatting, licences, outsiders, store
 from .snapshot import TenantSnapshot
 from .store import EVERYONE, Whose
 from .text import nouns, plural
@@ -211,7 +211,7 @@ REASONS = {
     "mailbox": ("Shared mailbox", ""),
     "always": ("Counted by hand", "Someone on your team said to always count these, whatever the rules say."),
     "never": ("Left out by hand", "Someone on your team said never to count these, whatever the rules say."),
-    "guest": ("Guests", "People from another organisation who were given access."),
+    "guest": ("Guests and members from outside", "People from another organisation who were given access."),
     "shared": ("Shared mailboxes, rooms and equipment", "Accounts that exist for a mailbox, not a person."),
     "service": (
         "Service accounts",
@@ -530,9 +530,9 @@ def _people(snap, r: Rules) -> list[Item]:
 def _person(u: dict, name: str, address: str, r: Rules, mailbox, skus: dict) -> tuple[str, str]:
     """Why an account counts as a person or doesn't. What kind of account it is comes first, so a shared mailbox reads
     as one rather than as blocked, which it usually also is."""
-    guest = _text(u.get("userType")).lower() == "guest" or "#ext#" in address.lower()
-    if guest and not r.guests:
-        return "guest", "A guest from another organisation"
+    if outsiders.from_outside(u) and not r.guests:
+        member = "Set up as a member, but signs in with another organisation's account"
+        return "guest", "A guest from another organisation" if outsiders.is_guest(u) else member
     if mailbox in MAILBOX_KINDS and not r.shared:
         return "shared", MAILBOX_KINDS[mailbox]
     said = (name.casefold(), address.casefold())
