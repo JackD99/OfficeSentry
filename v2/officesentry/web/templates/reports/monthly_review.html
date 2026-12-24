@@ -157,11 +157,11 @@
   <p class="section-intro">Compared with your first report, on {{ improved.since|day }}.</p>
   <p><strong>{{ improved.headline }}</strong></p>
   {% if improved.lines %}<ul>{% for line in improved.lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
-  {% if improved.steps %}
+  {% if improved.steps and 'part:next' not in off %}
   <h3 class="sub-head">What we said to do first</h3>
   <ul class="did">{% for s in improved.steps %}<li><span class="chg chg-{{ 'resolved' if s.tone == 'ok' else 'changed' }}">{{ s.state }}</span> <strong>{{ s.title }}</strong></li>{% endfor %}</ul>
   {% endif %}
-  {% if improved.figures %}
+  {% if improved.figures and 'part:kpis' not in off %}
   <div class="table-wrap"><table class="licences since">
     <thead><tr><th>Figure</th><th>Then</th><th>Now</th></tr></thead>
     <tbody>{% for k in improved.figures %}<tr><td>{{ k.label }}</td>{% for v in (k.previous, k.value) %}<td>{{ money(v) if k.unit == 'currency' else '%g'|format(v) ~ k.unit }}</td>{% endfor %}</tr>{% endfor %}</tbody>

@@ -279,7 +279,9 @@ def today():
         ),
         # First reports that should have gone and are held: nobody would know to look for them.
         held=(
-            delivery.first_reports_waiting(g.db, app_config(), {t["id"] for t in visible_tenants(g.db, g.user)})
+            delivery.first_reports_waiting(
+                g.db, app_config(), {t["id"] for t in visible_tenants(g.db, g.user) if can("emails.view", t["id"])}
+            )
             if not demo and can("emails.view") and can_open("email.overview")
             else []
         ),

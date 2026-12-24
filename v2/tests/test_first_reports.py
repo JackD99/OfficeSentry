@@ -1,6 +1,7 @@
 """A client's first report is a starting point: when it may go, what it says, and what the second one compares with."""
 
 import json
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -9,6 +10,7 @@ from officesentry import db as db_module
 from officesentry import delivery, first_reports, month_end, store
 from officesentry.db import connect, migrate, utcnow
 from officesentry.reports import monthly_review, summary
+from officesentry.web import home as home_page
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_email import SENT, _schedule, _smtp_ready, fake_smtp  # noqa: F401
@@ -75,7 +77,9 @@ def test_a_first_report_waits_for_the_msps_name_and_then_goes_once(app, db, vaul
     assert len(_emails()) == 1
 
 
-def test_today_says_a_first_report_is_waiting_to_whoever_sees_the_client(client, db, two_tenants, new_client):
+def test_today_says_a_first_report_is_waiting_to_whoever_sees_the_client(
+    client, db, two_tenants, new_client, monkeypatch
+):
     _to_client(db, new_client, last_period="2020-01")
     make_user(db, "boss")
     make_user(db, "other", role="analyst", tenants=[two_tenants[1]])
@@ -86,6 +90,12 @@ def test_today_says_a_first_report_is_waiting_to_whoever_sees_the_client(client,
     assert "first report is waiting to go" in page and "Your company name is missing" in page
     client.post("/logout")
     login(client, "other")
+    assert 'id="held"' not in client.get("/today").get_data(as_text=True)
+    # Somebody whose role sees the emails, but not this client's.
+    client.post("/logout")
+    make_user(db, "partly")
+    monkeypatch.setattr(home_page, "can", lambda cap, tid=None: not (cap == "emails.view" and tid == new_client))
+    login(client, "partly")
     assert 'id="held"' not in client.get("/today").get_data(as_text=True)
 
 
@@ -203,7 +213,20 @@ def test_the_files_can_be_opened_before_they_go(client, db, new_client):
         resp = client.get(f"/schedules/{sid}/preview/files/{n}")
         assert resp.status_code == 200 and name in resp.headers["Content-Disposition"]
     assert client.get(f"/schedules/{sid}/preview/files/{len(names)}").status_code == 404
+    kept = db.execute("SELECT detail FROM audit_log WHERE action = 'report_downloaded' ORDER BY id").fetchall()
+    assert [r["detail"] for r in kept] == names
     assert not _emails()
+
+
+def test_it_only_goes_to_the_people_its_page_showed(client, db, new_client):
+    sid = _to_client(db, new_client)
+    make_user(db, "boss")
+    login(client, "boss")
+    page = client.get(f"/schedules/{sid}/preview").get_data(as_text=True)
+    shown = re.search(r'name="to" value="([^"]*)"', page).group(1)
+    db.execute("UPDATE contacts SET email = 'new@alpha.example' WHERE tenant_id = ?", (new_client,))
+    page = client.post(f"/schedules/{sid}/send", data={"from": "preview", "to": shown}, follow_redirects=True)
+    assert "Who it goes to has changed" in page.get_data(as_text=True) and not _emails()
 
 
 # -- What it says -------------------------------------------------------------------------------------------
@@ -299,6 +322,30 @@ def test_whats_left_out_of_a_report_isnt_named_in_what_improved(db, new_client):
     later = monthly_review.leave_out(monthly_review.build(db, _tenant(db, new_client), JAN), {f"check:{hidden}"})
     done = first_reports.progress(later)
     assert asked.lead[0].title not in [s.title for s in done.steps] and done.unknown >= 1
+
+
+def test_the_email_leaves_out_the_parts_its_report_does(app, db, new_client, monkeypatch):
+    report = monthly_review.build(db, _tenant(db, new_client), DEC)
+    first_reports.given(db, new_client, "2026-12", first_reports.facts(report, summary.decisions(report)), DEC)
+    sid = _to_client(db, new_client)
+    s = db.execute("SELECT * FROM email_schedules WHERE id = ?", (sid,)).fetchone()
+    context = month_end.report_context
+
+    def email(*parts):
+        def without(*args, **kwargs):
+            out = context(*args, **kwargs)
+            out["month_end"]["hidden"] = {*out["month_end"]["hidden"], *parts}
+            return out
+
+        monkeypatch.setattr(month_end, "report_context", without)
+        with app.test_request_context():
+            built = delivery.build_report_email(app, db, s, _tenant(db, new_client), [], now=JAN, attach=False)
+        return built.email.text + built.email.html
+
+    step = f"{summary.decisions(report).lead[0].title}: <strong>Still to do"
+    assert "Since your starting point" in email() and step in email()
+    assert "Since your starting point" in email("part:next") and step not in email("part:next")
+    assert "Since your starting point" not in email("part:did")
 
 
 def test_a_copy_for_the_team_isnt_the_clients_first(app, db, vault, cfg, new_client, fresh_enough):
