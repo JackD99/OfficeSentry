@@ -209,7 +209,7 @@ def test_shared_files_collector(db, two_tenants):
     assert cursors["drv-fin"]["deltaLink"].endswith("/drives/drv-fin/root/delta?token=t-drv-fin")
     assert cursors["drv-fin"]["fullScanAt"] == status["at"]
     assert snap.metric("sharing.anyone_items") == 2 and snap.metric("sharing.unique_items") == 5
-    assert snap.metric("sharing.external_people") == 1
+    assert snap.metric("sharing.outside_people") == 1
 
 
 def test_shared_files_scan_asks_for_changes_only_the_next_night(db, two_tenants, monkeypatch):

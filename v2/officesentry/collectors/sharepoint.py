@@ -20,6 +20,7 @@ from datetime import UTC, datetime, timedelta
 
 from ..devices import parse_ts
 from ..graph import GraphError, PermissionMissing
+from ..item_access import OUTSIDE_PEOPLE, outside_people
 from ..mailflow import is_external, tenant_domains
 from ..snapshot import TenantSnapshot
 from ..text import plural
@@ -644,7 +645,7 @@ class SharedFiles(Collector):
         ctx.metric("sharing.external_items", sum(bool(r["externalPeople"]) for r in rows))
         ctx.metric("sharing.org_items", sum(r["orgLinks"] > 0 for r in rows))
         ctx.metric("sharing.unique_items", len(rows))
-        ctx.metric("sharing.external_people", len({p for r in rows for p in r["externalPeople"]}))
+        ctx.metric(OUTSIDE_PEOPLE, len(outside_people(rows, self.now_dt)))
 
     def _scan_drive(
         self,
