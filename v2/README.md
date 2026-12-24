@@ -324,11 +324,16 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
       email says so.
     - It isn't offered for tables of settings, totals or events, views of the first few rows, or lists of over 10,000
       rows for one client. A list of findings goes to the client's contacts or to your team, not both.
+      Your team's isn't kept in Report history, which the client can open.
   - **Who may get an email is checked each time it goes.** An address that belongs to a disabled or deleted account, or
     to one that can't open everything the email sends, is left out, and the delivery history says who and why. An email
     across clients needs them all. An address with no account, such as a shared mailbox, still gets it, and so does a
     client's contact whose own sign-in was never for that client. *Email reports* and *Today* list who is left out: give
     them access, remove the address, or keep sending.
+    - **Look at that list soon after updating.** An email that has already gone isn't sent again to somebody you give
+      access or keep on later: they get the next one.
+    - **Check for leavers by hand too.** An account deleted before 2.14.0 is only found when its username was the email
+      address. If somebody signed in with another name, remove their address from the contacts yourself.
   - Deleting a client group pauses the emails that cover it, until someone chooses who they cover.
 <!-- /since -->
   - A cross-client **digest** for your team, worst clients first.
