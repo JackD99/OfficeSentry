@@ -371,6 +371,7 @@ td .sub { display: block; color: var(--muted); font-size: .86em; }
   .staff-bar .who { color: var(--muted); font-weight: 600; }
   .staff-bar .what { color: var(--muted); }
   .staff-bar a { font-weight: 600; text-decoration: underline; }
+  .staff-note a { color: inherit; font-weight: 600; text-decoration: underline; }
   /* Links to each part of a long review, after what it opens with. */
   .on-page { margin: var(--space-6) 0 0; padding: var(--space-3) 0; border-block: 1px solid var(--border); font-size: var(--fs-sm); }
   .on-page .who { font-weight: 600; color: var(--muted); }
