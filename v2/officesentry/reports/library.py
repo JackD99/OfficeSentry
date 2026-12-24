@@ -170,6 +170,7 @@ USES: tuple[Use, ...] = (
 # The reports each release adds, newest release first: the running one's are a job of their own on the Reports page
 # (``whats_new``), so they're found without reading the release notes. A key that isn't there yet is skipped.
 ADDED: dict[str, tuple[str, ...]] = {
+    "2.13": ("ca-in-practice",),
     "2.11": ("azure-overview", "azure-backup", "azure-security"),
     "2.10": (
         "software-weaknesses",
