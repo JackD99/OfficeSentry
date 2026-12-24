@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from html import escape
+from itertools import pairwise
 
 # Presentation attributes for renderers without CSS (WeasyPrint's SVG, image
 # viewers). In the browser, report.css overrides them for dark mode.
@@ -464,11 +465,12 @@ def bars(items: list[Bar], *, label: str, series: list[tuple[str, str]] | None =
     return "".join(out)
 
 
-def sparkline(values: list[float], *, label: str, width: int = 72, height: int = 22) -> str:
+def sparkline(values: list[float], *, label: str, width: int = 72, height: int = 22, steps: bool = False) -> str:
     """A small trend line for a headline figure: a muted line with the latest point in the accent colour.
 
     It isn't coloured good or bad: the shape is the message and the figure beside it says the value. Fewer
-    than three points draw nothing. ``label`` (the <title> and accessible name) should say the range.
+    than three points draw nothing. ``label`` (the <title> and accessible name) should say the range. With ``steps`` it
+    keeps each value until the next, as a count does, and as the graph it opens is drawn.
     """
     if len(values) < 3:
         return ""
@@ -485,7 +487,11 @@ def sparkline(values: list[float], *, label: str, width: int = 72, height: int =
         return pad + (height - 2 * pad) * (1 - (v - lo) / span) if hi != lo else height / 2
 
     step = (width - 2 * pad) / (len(values) - 1)
-    path = " ".join(f"{'M' if i == 0 else 'L'}{pad + step * i:.1f},{py(v):.1f}" for i, v in enumerate(values))
+    spots = [(pad + step * i, py(v)) for i, v in enumerate(values)]
+    if steps:
+        corners = [(x, before[1]) for before, (x, _) in pairwise(spots)]
+        spots = [spots[0], *(spot for pair in zip(corners, spots[1:], strict=True) for spot in pair)]
+    path = " ".join(f"{'L' if i else 'M'}{x:.1f},{y:.1f}" for i, (x, y) in enumerate(spots))
     first, last = values[0], values[-1]
     direction = "flat" if first == last else ("up" if last > first else "down")
     return (
@@ -566,4 +572,209 @@ def month_line(
     parts.append(
         f'<circle class="spark-end" cx="{px(last):.1f}" cy="{py(values[last]):.1f}" r="2.5" fill="#2a78d6"/></svg>'
     )
+    return "".join(parts)
+
+
+# -- A figure's history, opened (graphs.py) -----------------------------------------------------------
+
+LABEL = 'fill="#1d2330" font-size="12" font-weight="600" font-family="Source Sans 3, sans-serif"'
+OUTER = 'fill="none" stroke="#7b8794" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"'
+QUIET = 'fill="none" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round"'
+# Drawn once for a laptop and once for a phone, where a shrunk chart can't be read, and in a PDF once for paper.
+WIDE, NARROW, PAPER = (1100, 230), (340, 230), (680, 200)
+
+
+@dataclass(frozen=True)
+class Line:
+    """One line of ``history()``: a value for each day, and what the last one is called at its end."""
+
+    values: list[float]
+    name: str
+    outer: bool = False  # the whole the other line is part of, drawn in grey
+
+
+def _ticks(top: float, whole: bool, unit: float = 1) -> list[float]:
+    """Three to six round values from zero up to ``top``."""
+    rough = top / unit / 5
+    if rough <= 0:
+        return [0]
+    power = 10.0
+    while power > rough:
+        power /= 10
+    while power * 10 <= rough:
+        power *= 10
+    step = next(m * power for m in (1, 2, 5, 10) if m * power >= rough)
+    step = (max(step, 1) if whole else step) * unit
+    return [step * i for i in range(int(top / step + 1e-9) + 1)]
+
+
+def _months(first: date, last: date) -> list[date]:
+    """The first of each month between two days."""
+    out, day = [], first.replace(day=1)
+    while day <= last:
+        if day >= first:
+            out.append(day)
+        day = (day.replace(day=28) + timedelta(days=4)).replace(day=1)
+    return out
+
+
+def history(
+    days: list[date],
+    lines: list[Line],
+    *,
+    label: str,
+    show: Callable[[float], str],
+    unit: float = 1,
+    whole: bool = True,
+    marks: list[int] | None = None,
+    selected: int | None = None,
+    band: str = "",
+    size: tuple[int, int] = WIDE,
+) -> str:
+    """One figure over time, or two where one is part of the other (the outer first), from zero.
+
+    With ``marks``, the days it moved, the line keeps its value until the next reading, each of those days has a dot,
+    and the plot is cut into a strip for each (``data-step``) that a page opens. Without, it's drawn from point to
+    point and every day has a strip (``data-day``), as ``line_chart``'s do. A stretch nothing was read in is dotted.
+    ``band`` is what the space between two lines says, written in it where it fits.
+    """
+    if len(days) < 2 or not lines:
+        return ""
+    width, height = size
+    named = len(lines) > 1
+    pad_l, pad_t, pad_b = 48 if max(map(len, map(show, lines[0].values))) > 5 else 34, 14, 24
+    pad_r = 14 + 7 * max(len(line.name) for line in lines) if named else 46 if whole else 14
+    w, h = width - pad_l - pad_r, height - pad_t - pad_b
+    x0, span = days[0].toordinal(), max(days[-1].toordinal() - days[0].toordinal(), 1)
+    biggest = max(max(line.values) for line in lines)
+    ticks = _ticks(biggest * 1.05 or 1, whole, unit)
+    top = max(biggest * 1.05, ticks[-1], 1 if whole else 0) or 1
+
+    def px(d: date) -> float:
+        return pad_l + w * (d.toordinal() - x0) / span
+
+    def py(v: float) -> float:
+        return pad_t + h - h * v / top
+
+    kind = "line steps" if marks is not None else "line"
+    parts = [
+        f'<svg class="chart history {kind}" viewBox="0 0 {width} {height}" role="img" aria-label="{escape(label)}" '
+        'xmlns="http://www.w3.org/2000/svg">'
+    ]
+    for v in ticks:
+        parts.append(f'<line class="grid" x1="{pad_l}" x2="{pad_l + w}" y1="{py(v):.1f}" y2="{py(v):.1f}" {GRID}/>')
+        parts.append(
+            f'<text class="axis" x="{pad_l - 8}" y="{py(v) + 4:.1f}" text-anchor="end" {AXIS}>{escape(show(v))}</text>'
+        )
+    shown = [d for d in _months(days[0], days[-1]) if px(d) <= pad_l + w - 12]
+    every = max(1, -(-len(shown) * 44 // w))  # room for each month's name
+    for d in shown[::every]:
+        name = f"{d:%b %Y}" if d.month == 1 else f"{d:%b}"
+        parts.append(f'<text class="axis" x="{px(d):.1f}" y="{height - 6}" text-anchor="middle" {AXIS}>{name}</text>')
+    if not shown:  # under a month: its first and last day
+        for d, anchor in ((days[0], "start"), (days[-1], "end")):
+            parts.append(
+                f'<text class="axis" x="{px(d):.1f}" y="{height - 6}" text-anchor="{anchor}" {AXIS}>'
+                f"{d.day} {d:%b}</text>"
+            )
+    gaps = [(b - a).days for a, b in pairwise(days)]
+    long = max(2, 2 * sorted(gaps)[len(gaps) // 2])
+
+    def path(values: list[float], runs: bool | None = None) -> str:
+        """The line through ``values``; with ``runs``, only its stretches that were read (True) or weren't (False)."""
+        out = [f"M{px(days[0]):.1f},{py(values[0]):.1f}"]
+        for i, gap in enumerate(gaps, 1):
+            x, y, back = px(days[i]), py(values[i]), py(values[i - 1])
+            if runs is None or runs == (gap <= long):
+                out.append(f"L{x:.1f},{back:.1f} L{x:.1f},{y:.1f}" if marks is not None else f"L{x:.1f},{y:.1f}")
+            else:
+                out.append(f"M{x:.1f},{y:.1f}")
+        return " ".join(out)
+
+    inner = lines[-1]
+    if named and all(a >= b for a, b in zip(lines[0].values, inner.values, strict=True)):
+        # Round the space: out along the outer line, back along the inner one.
+        there, back = path(lines[0].values), []
+        for i in range(len(days) - 1, -1, -1):
+            x, y = px(days[i]), py(inner.values[i])
+            back.append(f"L{x:.1f},{y:.1f}")
+            if i and marks is not None:
+                back.append(f"L{x:.1f},{py(inner.values[i - 1]):.1f}")
+        parts.append(f'<path class="between" d="{there} {" ".join(back)} Z" fill="#2a78d6" fill-opacity="0.1"/>')
+    elif not named:
+        base = py(0)
+        parts.append(
+            f'<path class="area" d="{path(inner.values)} L{px(days[-1]):.1f},{base:.1f} L{pad_l},{base:.1f} Z" '
+            f'fill="#2a78d6" fill-opacity="0.08" stroke="none"/>'
+        )
+    for line in lines:
+        cls, style = ("outer", OUTER) if line.outer else ("series", SERIES)
+        parts.append(f'<path class="{cls}" d="{path(line.values, True)}" {style}/>')
+        if any(g > long for g in gaps):
+            colour = "#7b8794" if line.outer else "#2a78d6"
+            parts.append(f'<path class="{cls} unread" d="{path(line.values, False)}" stroke="{colour}" {QUIET}/>')
+    if band and named:
+        # In the middle of the space, if there's room there for the words.
+        room = [py(b) - py(a) for a, b in zip(lines[0].values, inner.values, strict=True)]
+        half = 3.2 * len(band)
+        if 2 * half < w:
+            mid = pad_l + w / 2
+            begins = max(i for i in range(len(days)) if px(days[i]) <= mid - half)
+            under = [begins, *(i for i in range(begins + 1, len(days)) if px(days[i]) <= mid + half)]
+            if min(room[i] for i in under) >= 22:
+                high = max(py(lines[0].values[i]) for i in under)
+                low = min(py(inner.values[i]) for i in under)
+                if low - high >= 20:
+                    parts.append(
+                        f'<text class="name" x="{mid:.1f}" y="{(low + high) / 2 + 4:.1f}" text-anchor="middle" '
+                        f"{LABEL}>{escape(band)}</text>"
+                    )
+    if marks is not None and selected is not None:
+        x = px(days[selected])
+        parts.append(
+            f'<line class="chosen-line" x1="{x:.1f}" x2="{x:.1f}" y1="{pad_t}" y2="{pad_t + h}" stroke="#5d6676" '
+            f'stroke-width="1" stroke-dasharray="3 3"/>'
+        )
+    end = px(days[-1])
+    if named:  # each line named at its end, kept apart when they meet
+        ys = [py(line.values[-1]) for line in lines]
+        if abs(ys[0] - ys[1]) < 15:
+            centre = min(max(sum(ys) / 2, pad_t + 8), pad_t + h - 8)
+            ys = [centre - 8, centre + 8] if ys[0] <= ys[1] else [centre + 8, centre - 8]
+        for line, y in zip(lines, ys, strict=True):
+            fill = "#7b8794" if line.outer else "#2a78d6"
+            parts.append(
+                f'<circle class="{"outer-end" if line.outer else "end"}" cx="{end:.1f}" '
+                f'cy="{py(line.values[-1]):.1f}" r="4" fill="{fill}" stroke="#ffffff" stroke-width="2"/>'
+                f'<text class="name" x="{end + 9:.1f}" y="{y + 4:.1f}" {LABEL}>{escape(line.name)}</text>'
+            )
+    else:
+        parts.append(f'<circle class="end" cx="{end:.1f}" cy="{py(inner.values[-1]):.1f}" r="4" {END}/>')
+        if whole:
+            parts.append(
+                f'<text class="name" x="{end + 10:.1f}" y="{py(inner.values[-1]) + 4:.1f}" {LABEL}>'
+                f"{escape(inner.name)}</text>"
+            )
+    small = marks is not None and len(marks) > w / 24  # more than there's room to pick apart
+    for i in marks or ():
+        on = i == selected
+        r = 6 if on else 2.5 if small else 4.5
+        parts.append(
+            f'<circle class="mark{" chosen" if on else ""}" cx="{px(days[i]):.1f}" cy="{py(inner.values[i]):.1f}" '
+            f'r="{r}" fill="{"#2a78d6" if on else "#ffffff"}" stroke="#2a78d6" stroke-width="2"/>'
+        )
+    # A strip for each day that can be opened, each as wide as the ground nearest to it.
+    spots = marks if marks is not None else list(range(len(days)))
+    at = [px(days[i]) for i in spots]
+    mids = [(a + b) / 2 for a, b in pairwise(at)]
+    for i, x, left, right in zip(spots, at, [pad_l, *mids], [*mids, pad_l + w + 6], strict=False):
+        said = ", ".join(show(line.values[i]) for line in lines)
+        what = "step" if marks is not None else "day"
+        text = f"{days[i].day} {days[i]:%b %Y}: {said}"
+        parts.append(
+            f'<rect class="hit" x="{left:.2f}" y="{pad_t}" width="{right - left:.2f}" height="{h}" fill="#000" '
+            f'fill-opacity="0" data-{what}="{days[i].isoformat()}" data-at="{x:.2f},{py(inner.values[i]):.1f}" '
+            f'data-value="{escape(said)}"><title>{escape(text)}</title></rect>'
+        )
+    parts.append("</svg>")
     return "".join(parts)

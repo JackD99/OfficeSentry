@@ -1,0 +1,69 @@
+{#- A report's figures over time (reports/graphs.py, web/graphs.py): the link round a figure's small line, the graph it
+    opens under the figures, and the line that offers the graph of what's left. Every state is an address, so it all
+    works without a script. -#}
+{% from "_macros.html" import icon %}
+{% from "_report_table.html" import cell with context %}
+
+{#- A figure's small line. Where it can be opened, a link of its own beside the one to the figure's rows. -#}
+{% macro small_line(item, graph) -%}
+{% set href = graph.hrefs(item) if graph else '' %}{% set name = graph.name_of(item) if graph else '' %}
+{% set drawn = sparkline(item.trend.values, label=item.trend.label, steps=item.trend.counts)|safe %}
+{% set on = graph and graph.opened and graph.opened.name == name %}
+{%- if href %}<a class="spark-open" href="{{ href }}" data-view data-focus="graph:{{ name }}" {% if on %}aria-expanded="true" aria-controls="graph" data-done="Graph closed"{% else %}aria-expanded="false" data-place="graph" data-done="Graph of {{ item.label }} open"{% endif %} title="{{ item.trend.label }}. {{ 'Close the graph' if on else 'Open the graph' }}"><span class="sr-only">{{ item.label }}, graph</span>{{ drawn }}</a>
+{%- else %}{{ drawn }}{% endif %}
+{%- endmacro %}
+
+{#- The graph of what's left while it's closed: what it says, and a way to open it. -#}
+{% macro offer(graph) -%}
+{% if graph.offer and not graph.opened %}
+<p class="graph-offer"><a class="offer" href="{{ graph.offer_href }}" data-view data-focus="graph:left" aria-expanded="false" data-place="graph" data-done="Graph open">{{ graph.offer.words }} <span class="more">Show the graph{{ icon('chevron', 'chev') }}</span></a></p>
+{% endif %}
+{%- endmacro %}
+
+{% macro moved(rows, total, heading) -%}
+{% if total %}
+<div class="moved">
+  <h4>{{ heading }} <span class="count-badge">{{ '{:,}'.format(total) }}</span></h4>
+  {% macro each(some) %}<ul>{% for m in some %}<li><span class="who">{{ cell(m.name) }}</span>{% if m.why %} <span class="why">{{ m.why }}</span>{% endif %}</li>{% endfor %}</ul>{% endmacro %}
+  {{ each(rows[:8]) }}
+  {% if rows|length > 8 %}<details><summary>Show {{ '{:,}'.format(rows|length - 8) }} more</summary>{{ each(rows[8:]) }}</details>{% endif %}
+  {% if total > rows|length %}<p class="muted small m0">The first {{ rows|length }} are named here. The report on that day has the rest.</p>{% endif %}
+</div>
+{% endif %}
+{%- endmacro %}
+
+{#- The open graph. -#}
+{% macro panel(g) -%}
+<section class="card graph-card" id="graph" aria-labelledby="graph-name">
+  <div class="graph-head">
+    <h2 id="graph-name">{{ g.title }}</h2>
+    <span class="since">{{ g.since }}</span>
+    <a class="graph-close" href="{{ g.close }}" data-view data-focus="graph:{{ g.name }}" data-done="Graph closed" title="Close the graph">{{ icon('close') }}<span class="sr-only">Close the graph</span></a>
+  </div>
+  <div class="chart-views graph-wide">{{ g.wide|safe }}</div>
+  <div class="chart-views graph-narrow">{{ g.narrow|safe }}</div>
+  {% if g.step %}
+  <div class="graph-step">
+    <div class="graph-step-head">
+      <h3 id="graph-step" aria-live="polite">{{ g.step.words }} <span>{{ g.step.between }}</span></h3>
+      <div class="graph-go">
+        {% if g.earlier %}<a class="btn sm" href="{{ g.earlier.href }}" data-view data-focus="graph-earlier" data-done="{{ g.earlier.words }} {{ g.earlier.between }}">Earlier change</a>{% endif %}
+        {% if g.later %}<a class="btn sm" href="{{ g.later.href }}" data-view data-focus="graph-later" data-done="{{ g.later.words }} {{ g.later.between }}">Later change</a>{% endif %}
+      </div>
+    </div>
+    {% if g.joined or g.left %}<div class="moves">{{ moved(g.came, g.joined, 'Newly counted') }}{{ moved(g.went, g.left, 'No longer counted') }}</div>{% endif %}
+    {% if g.note %}<p class="muted m0">{{ g.note }}</p>{% endif %}
+    {% if g.caution %}<p class="muted small m0">{{ g.caution }}</p>{% endif %}
+    {% if g.rows %}<p class="m0"><a class="graph-rows" href="{{ g.rows }}">{{ g.rows_words }}</a></p>{% endif %}
+  </div>
+  {% if g.steps|length > 1 %}
+  <details class="graph-steps">
+    <summary>Every change <span class="count-badge">{{ g.steps|length }}</span></summary>
+    <ol reversed>{% for s in g.steps %}<li><a href="{{ s.href }}" data-view data-step="{{ s.day.isoformat() }}" data-focus="step:{{ s.day.isoformat() }}" data-done="{{ s.words }} {{ s.between }}"{% if s.selected %} aria-current="true"{% endif %}>{{ s.words }} {{ s.between }}</a></li>{% endfor %}</ol>
+  </details>
+  {% endif %}
+  {% else %}
+  <p class="muted m0">{{ g.words }}{% if g.days %} Pick a day to see the report as it was then.{% endif %}</p>
+  {% endif %}
+</section>
+{%- endmacro %}

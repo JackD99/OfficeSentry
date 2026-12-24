@@ -692,8 +692,11 @@
     // A headline figure jumps to its table and a group's "more" to that group; everything else stays where it is.
     // Back comes to this link again, where the page was.
     history.replaceState(Object.assign({ view: true }, history.state, { used: place(a), scroll: window.scrollY }), '');
-    var jump = (a.classList.contains('tile') || a.closest('tr.row-note, .answer')) && url.hash;
+    var jump = (a.matches('.tile, .tile-rows') || a.closest('tr.row-note, .answer')) && url.hash;
     load(url.href, true, !jump, a.closest('.table-card[id]'), words(a), a.getAttribute('data-done')).then(function (loaded) {
+      // What a control opened somewhere else on the page (data-place) comes into sight; the control keeps the focus.
+      var opened = loaded && a.dataset.place && document.getElementById(a.dataset.place);
+      if (opened) opened.scrollIntoView({ block: opened.offsetHeight > window.innerHeight ? 'start' : 'nearest' });
       var target = loaded && jump && document.getElementById(url.hash.slice(1));
       if (!target) return;
       unfold(target);

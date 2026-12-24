@@ -3010,10 +3010,19 @@ def activity_history(db, tenant_id: int, t: dict, now: datetime, days: int = 120
     confirm_a_change(db, tenant_id)
 
 
+# Figures that go up and down between collections: sizes, and what a log says about its last days or weeks. The rest
+# count what a collection found, so they say the same until the next one, as each day's report does.
+DRIFTING = ("signins.", "quarantine.", "email_threats.", "audit_activity.", "admin_activity.", "secure_score.")
+
+
+def drifts(key: str) -> bool:
+    return key.startswith(DRIFTING) or key.endswith("_bytes")
+
+
 def metric_history(db, tenant_id: int, now: datetime, first_days: int = 35) -> None:
     """Weekly figures for the twelve weeks behind the two collections, so sparklines and trend lines have a
-    shape: between the two collections the figures move from one to the other, and before the first they
-    drift back a little. Whole numbers stay whole and percentages stay under 100."""
+    shape. A count stays what the first collection found until the second; sizes and logs move from one to the other
+    (``drifts``). Before the first they drift back a little. Whole numbers stay whole and percentages stay under 100."""
     rng = random.Random(f"metrics-{tenant_id}")  # noqa: S311 (demo data, not security)
     first_run = db.execute("SELECT MIN(run_id) FROM metrics WHERE tenant_id = ?", (tenant_id,)).fetchone()[0]
     keys = [r[0] for r in db.execute("SELECT DISTINCT key FROM metrics WHERE tenant_id = ?", (tenant_id,))]
@@ -3029,7 +3038,11 @@ def metric_history(db, tenant_id: int, now: datetime, first_days: int = 35) -> N
         slope = (end - start) / first_days
         for back in (84, 77, 70, 63, 56, 49, 42, 28, 21, 14, 7):
             value = start - slope * (back - first_days) * 0.5 if back > first_days else end - slope * back
-            value += (abs(start) + abs(end)) / 2 * rng.uniform(-0.04, 0.04)
+            noise = (abs(start) + abs(end)) / 2 * rng.uniform(-0.04, 0.04)
+            if drifts(key):
+                value += noise
+            elif back < first_days:
+                value = start
             value = max(value, 0)
             if key.endswith("_pct"):
                 value = min(value, 100)

@@ -11,7 +11,7 @@ import re
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from operator import attrgetter
 from urllib.parse import quote
 
@@ -454,6 +454,11 @@ class Trend:
     first: str  # the oldest value as people read it, for the sparkline's title
     last: str
     since: str  # "12 Jul 2026"
+    # What the opened line needs (``graphs``): each value's day, each as people read it, and whether they count things,
+    # so that a step is somebody or something joining or leaving.
+    days: list[date] = field(default_factory=list)
+    said: list[str] = field(default_factory=list)
+    counts: bool = False
 
     @property
     def label(self) -> str:
@@ -485,11 +490,12 @@ def metric_trend(
         return None
     if latest is not None:
         daily[now.strftime("%Y-%m-%d")] = latest
+    counts = fmt is None and all(float(v).is_integer() for v in daily.values())
     fmt = fmt or (lambda v: f"{v:,.0f}" if float(v).is_integer() else f"{v:,.1f}")
-    first = min(daily)
+    days = [date.fromisoformat(d) for d in sorted(daily)]
     values = [daily[d] for d in sorted(daily)]
-    day = datetime.fromisoformat(first)
-    return Trend(values, fmt(values[0]), fmt(values[-1]), f"{day.day} {day:%b %Y}")
+    said = [fmt(v) for v in values]
+    return Trend(values, said[0], said[-1], f"{days[0].day} {days[0]:%b %Y}", days, said, counts)
 
 
 @dataclass

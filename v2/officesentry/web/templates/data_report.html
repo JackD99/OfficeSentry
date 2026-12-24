@@ -5,6 +5,7 @@
 {% from "_views.html" import saved_views, view_line with context %}
 {% from "_favourite.html" import star with context %}
 {% from "_last_read.html" import last_read, refresh_now with context %}
+{% from "_graph.html" import small_line, offer, panel with context %}
 {#- What the rows a figure opens are, when it isn't a count of them (data_reports.Rows.by). -#}
 {% macro listed_by(item, href) %}{% if href and item.rows and item.rows.by %}<span class="by">Listed by {{ item.rows.by }}</span>{% endif %}{% endmacro %}
 {#- What the report says (reports/answers.py): what matters now, then what changed. A number opens the rows it counts. -#}
@@ -12,23 +13,22 @@
 <p class="answer">{% for sentence in answer if sentence %}{% if not loop.first %} {% endif %}<{{ 'strong' if loop.first else 'span' }}>{% for words, href in sentence %}{% if href %}<a href="{{ href }}" data-view title="Show {{ 'this row' if words.lower().startswith('one') else 'these rows' }}">{{ words }}</a>{% else %}{{ words }}{% endif %}{% endfor %}</{{ 'strong' if loop.first else 'span' }}>{% endfor %}</p>
 {%- endmacro %}
 {#- The macros draw the report itself, and again each report shown on its page (DataReport.joined). -#}
+{#- A figure in its tile. The whole tile opens the rows it counts; the small line in it opens as a graph (_graph.html),
+    so where there is one the two links lie side by side in the tile rather than one inside the other. -#}
+{% macro figure_tile(item, href, tone, dot) %}
+{% set opens = item.trend and graph.hrefs(item) %}{% set whole = href and not opens %}
+{% set on = opens and graph.opened and graph.opened.name == graph.name_of(item) %}
+<{{ 'a' if whole else 'div' }} class="tile{% if tone %} tone-{{ tone }}{% endif %}{{ ' link' if href }}{{ ' graphed' if on }}"{% if whole %} href="{{ href }}" data-view title="Show the rows behind this figure"{% endif %}>
+  <div class="label">{% if opens and href %}<a class="tile-rows" href="{{ href }}" data-view title="Show the rows behind this figure">{% endif %}{% if dot %}<span><span class="dot {{ dot }}"></span>{{ item.label }}</span>{% else %}{{ item.label }}{% endif %}{% if opens and href %}<span class="sr-only">: {{ item.value }}</span></a>{% endif %}{% if href %}{{ icon('arrow', 'go') }}{% endif %}</div>
+  <div class="{{ figure_class(item.value) }}{{ ' has-spark' if item.trend }}">{{ figure(item.value) }}{% if item.trend %}{{ small_line(item, graph) }}{% endif %}</div>
+  {% if item.foot or not dot or listed_by(item, href) %}<div class="foot">{% if item.foot %}{{ item.foot }}{% elif not listed_by(item, href) %}&nbsp;{% endif %}{{ listed_by(item, href) }}</div>{% endif %}
+</{{ 'a' if whole else 'div' }}>
+{% endmacro %}
 {% macro headline(report, links) %}
 {% if report.tiles or report.highlights %}
 <div class="tiles">
-  {% for t in report.tiles %}{% set href = links.tiles[loop.index0] %}
-  <{{ 'a' if href else 'div' }} class="tile{% if t.tone %} tone-{{ t.tone }}{% endif %}{{ ' link' if href }}"{% if href %} href="{{ href }}" data-view title="Show the rows behind this figure"{% endif %}>
-    <div class="label">{{ t.label }}{% if href %}{{ icon('arrow', 'go') }}{% endif %}</div>
-    <div class="{{ figure_class(t.value) }}{{ ' has-spark' if t.trend }}">{{ figure(t.value) }}{% if t.trend %}{{ sparkline(t.trend.values, label=t.trend.label)|safe }}{% endif %}</div>
-    <div class="foot">{% if t.foot %}{{ t.foot }}{% elif not listed_by(t, href) %}&nbsp;{% endif %}{{ listed_by(t, href) }}</div>
-  </{{ 'a' if href else 'div' }}>
-  {% endfor %}
-  {% for h in report.highlights %}{% set href = links.highlights[loop.index0] %}
-  <{{ 'a' if href else 'div' }} class="tile{{ ' link' if href }}"{% if href %} href="{{ href }}" data-view title="Show the rows behind this figure"{% endif %}>
-    <div class="label"><span>{% if h.tone %}<span class="dot {{ 'bad' if h.tone == 'bad' else ('ok' if h.tone == 'ok' else 'warn') }}"></span>{% endif %}{{ h.label }}</span>{% if href %}{{ icon('arrow', 'go') }}{% endif %}</div>
-    <div class="{{ figure_class(h.value) }}{{ ' has-spark' if h.trend }}">{{ figure(h.value) }}{% if h.trend %}{{ sparkline(h.trend.values, label=h.trend.label)|safe }}{% endif %}</div>
-    {% if h.foot or listed_by(h, href) %}<div class="foot">{{ h.foot }}{{ listed_by(h, href) }}</div>{% endif %}
-  </{{ 'a' if href else 'div' }}>
-  {% endfor %}
+  {% for t in report.tiles %}{{ figure_tile(t, links.tiles[loop.index0], t.tone, '') }}{% endfor %}
+  {% for h in report.highlights %}{{ figure_tile(h, links.highlights[loop.index0], '', {'bad': 'bad', 'ok': 'ok'}.get(h.tone, 'warn') if h.tone else '') }}{% endfor %}
 </div>
 {% endif %}
 {% endmacro %}
@@ -146,6 +146,8 @@
 <div class="card empty"><h2>Nothing here names {{ strip.who }}</h2><p>That's what this report held when it was last read, not an all-clear.</p></div>
 {% endif %}
 {{ headline(report, links) }}
+{{ offer(graph) }}
+{% if graph.opened and '.' not in graph.opened.name %}{{ panel(graph.opened) }}{% endif %}
 {% if price_note %}<p class="price-note muted small">{{ price_note }}{% if can('settings.manage') %} <a href="{{ url_for('reports.prices') }}">Licence prices</a>{% endif %}</p>{% endif %}
 {{ not_checked(report) }}
 {% set own = tables|selectattr('section.part', 'equalto', '')|list %}
@@ -169,6 +171,7 @@
   {% else %}
   {% if part.notice %}<div class="callout warn">{{ icon('alert') }}<div>{{ part.notice }}</div></div>{% endif %}
   {{ headline(part, links[part.key]) }}
+  {% if graph.opened and graph.opened.name.startswith(part.key ~ '.') %}{{ panel(graph.opened) }}{% endif %}
   {{ not_checked(part) }}
   {{ its_tables(part, part.key) }}
   {% if part.footnote %}<p class="footnote">{{ part.footnote }}</p>{% endif %}
@@ -186,4 +189,5 @@
 {% block scripts %}
 <script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='wide.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='graphs.js') }}" nonce="{{ csp_nonce }}"></script>
 {% endblock %}
