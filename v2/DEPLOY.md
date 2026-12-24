@@ -19,9 +19,9 @@ sends scheduled emails and tidies old data. Everything they store is in Docker v
 
 ## What you need
 
-- A Linux server or VM with at least 2 CPUs and 4 GB of RAM. Disk use grows with the
-  number of clients and users (see [How much disk](#how-much-disk)); page
-  times grow mostly with the size of your biggest clients ([How fast](#how-fast)).
+- A Linux server or VM with at least 2 CPUs and 4 GB of RAM. That was enough for 250 clients with eight people using it
+  while the night's collection ran. Disk use grows with the number of clients and users (see
+  [How much disk](#how-much-disk)); page times grow mostly with the size of your biggest clients ([How fast](#how-fast)).
 - A domain name for the portal, such as `sentry.yourmsp.com`. Add an A record
   for it now, pointing at the server's public address: it can take a while to
   appear.
@@ -34,9 +34,10 @@ No server or domain yet? [Try it on your own computer](#try-it-on-your-own-compu
 
 ### How much disk
 
-Plan for **20 GB** for 25 clients (2,800 accounts), **60 GB** for 100 clients (19,000 accounts) and **150 GB** for 250
-clients (84,000 accounts), with 7 nightly backups. The number of accounts matters more than the number of clients.
-[What size server?](docs/server-size.md) has the full figures.
+Plan for **20 GB** for 25 clients (2,500 accounts), **60 GB** for 100 clients (19,000 accounts) and **150 GB** for 250
+clients (83,000 accounts), with 7 nightly backups. With the audit log add-on, add 1 GB for every 1,000 accounts it covers.
+The number of accounts matters more than the number of clients. [What size server?](docs/server-size.md) has the full
+figures.
 
 ### How fast
 
@@ -204,7 +205,6 @@ It pings only while Office Sentry is ready, so you hear when the server, the por
 
 </details>
 
-<!-- since 2.12.0 -->
 ### What a Generic JSON alert holds
 
 With *Generic JSON* chosen under *Settings → Alerts*, each alert is a `POST` with a body like this one:
@@ -260,7 +260,6 @@ With *Generic JSON* chosen under *Settings → Alerts*, each alert is a `POST` w
 - New events and fields can be added, so let your receiver ignore what it doesn't know. Answer with a 2xx
   within 10 seconds.
 
-<!-- /since -->
 ### Signed webhooks
 
 With a signing secret saved under *Settings → Alerts*, every webhook request
