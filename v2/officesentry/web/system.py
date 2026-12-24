@@ -27,7 +27,7 @@ def _page(new_token: str | None = None, status: int = 200):
     s = alerts.settings(g.db)
     recent = g.db.execute("SELECT * FROM audit_log WHERE action = 'system_alert' ORDER BY id DESC LIMIT 8").fetchall()
     channels = {
-        "email": len(delivery.team_contacts(g.db)) if mailer.is_configured(mailer.mail_settings(g.db)) else 0,
+        "email": len(delivery.system_contacts(g.db)[0]) if mailer.is_configured(mailer.mail_settings(g.db)) else 0,
         "webhook": alerts.FORMATS.get(s["alerts.format"])
         if s["alerts.enabled"] == "1" and s["alerts.url_enc"]
         else None,

@@ -338,6 +338,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
       access or keep on later: they get the next one.
     - **Check for leavers by hand too.** An account deleted before 2.14.0 is only found when its username was the email
       address. If somebody signed in with another name, remove their address from the contacts yourself.
+    - Alerts about Office Sentry itself, such as a failed backup, go to every team contact whose account isn't disabled
+      or deleted.
   - Deleting a client group pauses the emails that cover it, until someone chooses who they cover.
 <!-- /since -->
   - A cross-client **digest** for your team, worst clients first.
