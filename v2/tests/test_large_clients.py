@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from officesentry import adminactivity, events, store
-from officesentry.reports import data_reports, month_changes
+from officesentry.reports import data_reports, month_changes, precomputed
 from officesentry.reports.registry import DECLARED
 from officesentry.snapshot import TenantSnapshot
 from tests.adminactivitydata import DIRECTORY_AUDITS
@@ -52,6 +52,33 @@ def test_what_changed_only_looks_back_for_reports_it_compares(db, two_nights, mo
     assert {"mfa", "devices", "shared-files"} <= then
     assert not then & {key for key, d in DECLARED.items() if not d.compared}
     assert not next(r for r in changes.reports if r.key == "admin-activity").note
+
+
+def test_the_worker_builds_each_log_once_and_lets_it_go(db, two_nights, monkeypatch):
+    """A year of admin changes and a month of file activity aren't kept in memory while the other reports are
+    compared, and the rows stored are what they'd be anyway."""
+    logs = {key for key, d in DECLARED.items() if not d.compared}
+    built, held = [], []
+    build, compare = data_reports.build, month_changes.compare_report
+
+    def noted(conn, tenant, key, *args, **kwargs):
+        built.append(key)
+        return build(conn, tenant, key, *args, **kwargs)
+
+    def comparing(*args):
+        held.append({key: report for key, report in args[-1].items() if key in logs})
+        return compare(*args)
+
+    monkeypatch.setattr(data_reports, "build", noted)
+    monkeypatch.setattr(month_changes, "compare_report", comparing)
+    precomputed.refresh(db, two_nights, rebuild=True)
+    assert {key: built.count(key) for key in logs} == dict.fromkeys(logs, 1)
+    assert held and all(set(h) == logs and not any(r.sections for r in h.values()) for h in held)
+    monkeypatch.undo()
+    for days in month_changes.PERIODS:
+        stored = month_changes.across(db, [two_nights], days)[0]
+        live = month_changes.across(db, [two_nights], days, now=datetime.now(UTC))[0]
+        assert (stored.changes, stored.areas) == (live.changes, live.areas)
 
 
 def test_a_report_that_isnt_compared_still_says_why_it_cant_be_built(db, two_nights, monkeypatch):

@@ -189,10 +189,34 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     from .. import grades, month_end, projects, search_index, upcoming
     from ..snapshot import TenantSnapshot
     from . import data_reports, month_changes, rollups  # they import this module
+    from .registry import DECLARED
 
     # One read of each collector's data as it stands, and each report built from it once: the three periods of
     # What changed compare with the same present, and every report's rollup reads the same reports.
     current = month_changes.Current(TenantSnapshot(conn, tenant))
+
+    def rollup(key: str) -> str:
+        """Build and store one report's row. Returns why the report can't be built, or ""."""
+        built = rollups.data_rollup(
+            conn,
+            [tenant],
+            key,
+            rebuild=rebuild,
+            snap=current.snap,
+            reports=current.reports,
+            opens=lambda _tenant_id: data_reports.everything,
+        )
+        return built.rows[0].note
+
+    # What changed compares nothing in these (a year of admin changes, a month of file activity), and they're the
+    # largest reports there are: each is built once and let go, and only whether it could be built is kept.
+    logs = () if quick else [key for key in data_reports.REPORTS if not DECLARED[key].compared]
+    for key in logs:
+        title, description, *_ = data_reports.REPORTS[key]
+        current.reports[key] = data_reports.DataReport(
+            key, title, description, dict(tenant), datetime.now(UTC), unavailable=rollup(key)
+        )
+    current.snap.memo.clear()
     for days in () if quick else month_changes.PERIODS:
         month_changes.across(conn, [tenant], days, rebuild=rebuild, current=current)
     rollups.check_matrix(conn, [tenant], rebuild=rebuild)
@@ -202,15 +226,8 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     grades.rows(conn, [tenant], rebuild=rebuild)
     upcoming.collect(conn, [tenant], rebuild=rebuild, snap=current.snap)
     for key in () if quick else data_reports.REPORTS:
-        rollups.data_rollup(
-            conn,
-            [tenant],
-            key,
-            rebuild=rebuild,
-            snap=current.snap,
-            reports=current.reports,
-            opens=lambda _tenant_id: data_reports.everything,
-        )
+        if key not in logs:
+            rollup(key)
     search_index.refresh(conn, tenant, snap=current.snap, rebuild=rebuild)
 
 
