@@ -17,6 +17,11 @@ Where it lives
   each came out (``policy_results.py``): sign-ins share a few hundred combinations, so it costs next to nothing, and
   the files are laid out as before for an older version put back by a rollback.
 
+  What Microsoft says about a sign-in's session, device, browser and network (``SIGNIN_DETAILS``) is in a table beside,
+  ``signin_more``, one row for each sign-in it was asked about: an older version goes on writing to ``signin``, and a
+  month from before 2.15 opens as it is. It's kept as long as its sign-in and deleted with it. Ask for it with
+  ``signins_between(..., details=True)``; nothing else reads it.
+
   Rows are keyed ``(tenant, time, id)`` in ``WITHOUT ROWID`` tables and written with ``INSERT OR IGNORE``,
   so reading the same event twice stores it once. Repeated text (names, apps, places) goes in a small
   per-tenant ``label`` table. ``tenant`` is the tenant's key in ``event_tenants`` (never reused, unlike
@@ -39,6 +44,7 @@ helpers they use are at the bottom of this file.
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 import os
@@ -58,7 +64,7 @@ from . import plainfile, policy_results, signins
 from .backups import database_file
 from .db import is_locked, transaction
 from .devices import parse_ts
-from .graph import GraphError, is_transient
+from .graph import GraphError, LicenseRequired, PermissionMissing, is_transient
 
 log = logging.getLogger(__name__)
 
@@ -66,6 +72,8 @@ STORES = ("signins", "daily", "audits", "activity")
 TABLE = {"signins": "signin", "daily": "daily", "audits": "audit", "activity": "activity"}
 # A table beside a store's own that also holds tenants' rows, by ``tenant`` and ``day``.
 COUNTS = {"activity": "activity_count"}
+# A table beside a store's own with more about some of its rows, by the same key. Older files don't have it.
+MORE = {"signins": "signin_more"}
 DAY = 86400
 OVERLAP = 6 * 3600  # each run re-reads the last six hours: Microsoft can add an event an hour or two late
 SLICE = DAY  # a range that times out is read again a day at a time
@@ -130,6 +138,14 @@ SCHEMA = {
         code INTEGER NOT NULL, reason INTEGER NOT NULL, mfa INTEGER, ca INTEGER NOT NULL,
         risk INTEGER NOT NULL, risk_state INTEGER NOT NULL, risk_detail INTEGER NOT NULL, risk_types TEXT,
         interactive INTEGER NOT NULL,
+        PRIMARY KEY (tenant, ts, id)) WITHOUT ROWID""",
+        # told: 1 when Microsoft answered for every one of SIGNIN_DETAILS, 0 when it refused them and only the
+        # device is known.
+        """CREATE TABLE IF NOT EXISTS signin_more (
+        tenant INTEGER NOT NULL, ts INTEGER NOT NULL, id NOT NULL,
+        told INTEGER NOT NULL, session, correlation, token, network INTEGER, agent INTEGER NOT NULL,
+        protocol INTEGER NOT NULL, transfer INTEGER NOT NULL,
+        device INTEGER NOT NULL, managed INTEGER, compliant INTEGER,
         PRIMARY KEY (tenant, ts, id)) WITHOUT ROWID""",
     ),
     "daily": (
@@ -206,6 +222,15 @@ def _open(path: Path, store: str, create: bool = False) -> Iterator[sqlite3.Conn
         yield db
     finally:
         db.close()
+
+
+def _has(db: sqlite3.Connection, table: str) -> bool:
+    return db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", (table,)).fetchone() is not None
+
+
+def _beside(db: sqlite3.Connection, store: str) -> tuple[str, ...]:
+    """The table with more about a store's rows, if this file has it."""
+    return tuple(t for t in (MORE.get(store),) if t and _has(db, t))
 
 
 def _write_ahead(db: sqlite3.Connection) -> None:
@@ -558,6 +583,66 @@ def _signin_row(label: _Labels, s: dict) -> tuple:
     )
 
 
+MORE_COLUMNS = (
+    "session",
+    "correlation",
+    "token",
+    "network",
+    "agent",
+    "protocol",
+    "transfer",
+    "device",
+    "managed",
+    "compliant",
+)
+AGENT_LENGTH = 512  # whoever signs in chooses this text, and a browser's own is under 300 characters
+ID_LENGTH = 128
+
+
+def _pack_text_id(value):
+    return _pack_id(value[:ID_LENGTH]) if _text(value) else None
+
+
+def _pack_token(value):
+    """Microsoft's token identifier: 16 bytes written as 22 characters of base64. Anything else stays text."""
+    if not _text(value):
+        return None
+    try:
+        raw = base64.urlsafe_b64decode(f"{value}==")
+    except ValueError:
+        raw = b""
+    return raw if len(raw) == 16 and _unpack_token(raw) == value else value[:ID_LENGTH]
+
+
+def _unpack_token(value) -> str | None:
+    return base64.urlsafe_b64encode(value).decode().rstrip("=") if isinstance(value, bytes) else value
+
+
+def _yes_or_no(value) -> int | None:
+    return int(value) if isinstance(value, bool) else None
+
+
+def _more_row(label: _Labels, s: dict) -> tuple | None:
+    """``told`` and ``MORE_COLUMNS`` for one sign-in, or None when Microsoft said nothing of them."""
+    device, network = _dict(s.get("deviceDetail")), s.get("autonomousSystemNumber")
+    told = any(name in s for name in SIGNIN_DETAILS)
+    if not told and not (_text(device.get("deviceId")) or isinstance(device.get("isManaged"), bool)):
+        return None
+    return (
+        int(told),
+        _pack_text_id(s.get("sessionId")),
+        _pack_text_id(s.get("correlationId")),
+        _pack_token(s.get("uniqueTokenIdentifier")),
+        network if type(network) is int and 0 < network < 2**32 else None,
+        label(_text(s.get("userAgent"))[:AGENT_LENGTH]),
+        label(_text(s.get("authenticationProtocol"))[:ID_LENGTH]),
+        label(_text(s.get("originalTransferMethod"))[:ID_LENGTH]),
+        label(_text(device.get("deviceId"))[:ID_LENGTH]),
+        _yes_or_no(device.get("isManaged")),
+        _yes_or_no(device.get("isCompliant")),
+    )
+
+
 def add_signins(base: Path, key: int, items) -> Added:
     return _write(base, "signins", key, items, "createdDateTime", _put_signin)
 
@@ -566,6 +651,7 @@ def _put_signin(db: sqlite3.Connection, label: _Labels, at: tuple, s: dict) -> i
     new = _insert(db, "signin", (*at, *_signin_row(label, s)))
     if not new:  # stored already, maybe before its policies were asked for
         _put_policies(db, label, at, s)
+    _put_details(db, label, at, s)
     return new
 
 
@@ -577,6 +663,26 @@ def _put_policies(db: sqlite3.Connection, label: _Labels, at: tuple, s: dict) ->
     return db.execute(
         "UPDATE signin SET ca = ? WHERE tenant = ? AND ts = ? AND id = ? AND ca <> ?", (ca, *at, ca)
     ).rowcount
+
+
+def _put_details(db: sqlite3.Connection, label: _Labels, at: tuple, s: dict) -> int:
+    """Note what else Microsoft says of a sign-in that's stored: once, or again after a night when it refused to.
+    Returns 1 when that changed something."""
+    row = _more_row(label, s)
+    if row is None:
+        return 0
+    marks = ", ".join("?" * (len(at) + len(row)))
+    fresh = ", ".join(f"{c} = excluded.{c}" for c in ("told", *MORE_COLUMNS))
+    return db.execute(
+        f"INSERT INTO signin_more SELECT {marks}"
+        " WHERE EXISTS (SELECT 1 FROM signin WHERE tenant = ? AND ts = ? AND id = ?)"
+        f" ON CONFLICT (tenant, ts, id) DO UPDATE SET {fresh} WHERE excluded.told > told",
+        (*at, *row, *at),
+    ).rowcount
+
+
+def add_details(base: Path, key: int, items) -> Added:
+    return _write(base, "signins", key, items, "createdDateTime", _put_details)
 
 
 def add_policies(base: Path, key: int, items) -> Added:
@@ -761,6 +867,31 @@ def _signin_dict(row, names: dict[int, str]) -> dict:
     }
 
 
+def _with_details(sign_in: dict, more: tuple, names: dict[int, str]) -> dict:
+    """The sign-in with ``SIGNIN_DETAILS`` and its device, None for each one that isn't known."""
+    session, correlation, token, network, agent, protocol, transfer, device, managed, compliant = more
+
+    def said(value: int | None) -> bool | None:
+        return None if value is None else bool(value)
+
+    return {
+        **sign_in,
+        "sessionId": None if session is None else _unpack_id(session),
+        "correlationId": None if correlation is None else _unpack_id(correlation),
+        "uniqueTokenIdentifier": _unpack_token(token),
+        "autonomousSystemNumber": network,
+        "userAgent": names.get(agent) or None,
+        "authenticationProtocol": names.get(protocol) or None,
+        "originalTransferMethod": names.get(transfer) or None,
+        "deviceDetail": {
+            **sign_in["deviceDetail"],
+            "deviceId": names.get(device) or None,
+            "isManaged": said(managed),
+            "isCompliant": said(compliant),
+        },
+    }
+
+
 def _ids_of(names: dict[int, str], people: Iterable[str]) -> list[int]:
     """The labels that hold one of ``people`` (sign-in names, addresses or object IDs, in any case)."""
     wanted = {p.lower() for p in people if isinstance(p, str) and p}
@@ -773,11 +904,13 @@ def signins_between(
     start: datetime,
     end: datetime,
     oldest_first: bool = False,
+    details: bool = False,
     people: Iterable[str] | None = None,
 ) -> Iterator[dict]:
     """Stored sign-ins from ``start`` to ``end`` (inclusive), newest first (or oldest first), in the sign-in
     log's own shape. Rows are read as they're used, so a month's download never holds the month in memory. With
-    ``people`` (sign-in names or object IDs, any case), only theirs, picked by the database."""
+    ``people`` (sign-in names or object IDs, any case), only theirs, picked by the database. With
+    ``details``, each also has its session, device, browser and network: they're kept from 2.15 on, so None before."""
     where = _where(conn, tenant_id)
     if where is None:
         return
@@ -796,6 +929,9 @@ def signins_between(
                     continue
                 marks = ", ".join("?" * len(ids))
                 sql = f" AND (user IN ({marks}) OR user_id IN ({marks}))"
+            if details:
+                yield from _detailed(db, names, (key, lo, hi, *ids, *ids), sql, order)
+                continue
             yield from (
                 _signin_dict(r, names)
                 for r in db.execute(
@@ -804,6 +940,21 @@ def signins_between(
                     (key, lo, hi, *ids, *ids),
                 )
             )
+
+
+def _detailed(db: sqlite3.Connection, names: dict[int, str], args: tuple, only: str, order: str) -> Iterator[dict]:
+    """One file's sign-ins for ``signins_between``, with their details. ``only`` is SQL that picks whose."""
+    n = len(SIGNIN_COLUMNS)
+    if _beside(db, "signins"):
+        more, joined = ", ".join(MORE_COLUMNS), " LEFT JOIN signin_more USING (tenant, ts, id)"
+    else:
+        more, joined = ", ".join(["NULL"] * len(MORE_COLUMNS)), ""
+    for r in db.execute(
+        f"SELECT {', '.join(SIGNIN_COLUMNS)}, {more} FROM signin{joined} WHERE tenant = ? AND ts BETWEEN ? AND ?{only}"
+        f" ORDER BY {order}",
+        args,
+    ):
+        yield _with_details(_signin_dict(r[:n], names), r[n:], names)
 
 
 def policy_months(conn, tenant_id: int, start: datetime, end: datetime) -> Iterator[policy_results.Month]:
@@ -835,18 +986,33 @@ def policy_months(conn, tenant_id: int, start: datetime, end: datetime) -> Itera
 _KNOWN = "SELECT l.id FROM label l WHERE l.tenant = ? AND instr(l.value, char(10)) > 0"
 
 
-def _newest_untold(base: Path, key: int, start: int, end: int) -> int | None:
-    """The time of the newest stored sign-in without its policies, once any since ``start`` has them; 0 when they
-    all do, and None when none does (this app may not read policies here, or there's been no sign-in since)."""
+def _policies_told(db: sqlite3.Connection, key: int) -> tuple[str, tuple]:
+    return f"ca IN ({_KNOWN})", (key,)
+
+
+def _details_told(db: sqlite3.Connection, key: int) -> tuple[str, tuple]:
+    if not _beside(db, "signins"):
+        return "0", ()
+    return (
+        "EXISTS (SELECT 1 FROM signin_more m WHERE m.tenant = signin.tenant AND m.ts = signin.ts AND m.id = signin.id"
+        " AND m.told = 1)",
+        (),
+    )
+
+
+def _newest_untold(base: Path, key: int, start: int, end: int, told_by: Callable) -> int | None:
+    """The time of the newest stored sign-in without its policies (or its details: ``told_by`` is the SQL that says
+    whether it has them, for one file), once any since ``start`` has them; 0 when they all do, and None when none does
+    (this app may not read them here, or there's been no sign-in since)."""
     newest, told = 0, False
     for month in _months(start, end):
         with _open(_path(base, "signins", month), "signins") as db:
             if db is None:
                 continue
+            sql, args = told_by(db, key)
             for known, ts in db.execute(
-                f"SELECT ca IN ({_KNOWN}) AS known, MAX(ts) FROM signin WHERE tenant = ? AND ts BETWEEN ? AND ?"
-                " GROUP BY known",
-                (key, key, start, end),
+                f"SELECT {sql} AS known, MAX(ts) FROM signin WHERE tenant = ? AND ts BETWEEN ? AND ? GROUP BY known",
+                (*args, key, start, end),
             ):
                 told = told or bool(known)
                 newest = newest if known else max(newest, ts)
@@ -1365,6 +1531,7 @@ class Log:
     daily: bool = False  # keeps daily summaries
     select: str = ""  # the fields asked for; empty asks for all of them
     headers: dict[str, str] | None = None
+    fallback: str = ""  # the fields to ask for instead when Microsoft refuses ``select``
 
 
 # Beta, for authenticationRequirement (whether a sign-in needed MFA or only a password), which v1.0 doesn't
@@ -1394,7 +1561,19 @@ SIGNIN_FIELDS = ",".join(
         "isInteractive",
     )
 )
-# Without this Microsoft answers "unknownFutureValue" for how a report-only policy came out.
+# More about each sign-in (``signin_more``), from 2.15 on: Microsoft drops it after 30 days with the rest. All are only
+# in beta, where a field can go without notice, so they're asked for on top of the others and left out when refused.
+# None is among the fields Microsoft lists as deprecated. The last two show a sign-in made with a device code.
+SIGNIN_DETAILS = (
+    "sessionId",
+    "correlationId",
+    "uniqueTokenIdentifier",
+    "autonomousSystemNumber",
+    "userAgent",
+    "authenticationProtocol",
+    "originalTransferMethod",
+)
+# Without this Microsoft answers "unknownFutureValue" for how a report-only policy came out, and for many protocols.
 ALL_VALUES = {"Prefer": "include-unknown-enum-members"}
 SIGNIN_LOG = Log(
     "signins",
@@ -1404,8 +1583,9 @@ SIGNIN_LOG = Log(
     1000,
     add_signins,
     daily=True,
-    select=SIGNIN_FIELDS,
+    select=",".join((SIGNIN_FIELDS, *SIGNIN_DETAILS)),
     headers=ALL_VALUES,
+    fallback=SIGNIN_FIELDS,
 )
 # The policies of sign-ins stored before 2.13, which didn't ask for them (``read_policies``).
 POLICY_LOG = Log(
@@ -1416,6 +1596,17 @@ POLICY_LOG = Log(
     1000,
     add_policies,
     select="id,createdDateTime,conditionalAccessStatus,appliedConditionalAccessPolicies",
+    headers=ALL_VALUES,
+)
+# The details of sign-ins stored before 2.15, which didn't ask for them (``read_details``).
+DETAIL_LOG = Log(
+    "signin_details",
+    "/auditLogs/signIns",
+    "beta",
+    "createdDateTime",
+    1000,
+    add_details,
+    select=",".join(("id", "createdDateTime", "deviceDetail", *SIGNIN_DETAILS)),
     headers=ALL_VALUES,
 )
 AUDIT_LOG = Log("audits", "/auditLogs/directoryAudits", "v1.0", "activityDateTime", 999, add_audits)
@@ -1435,6 +1626,7 @@ class Ingest:
     new: int = 0  # events not stored before
     budget_hit: bool = False
     gave_up: bool = False  # the deadline passed before every gap was read
+    refused: bool = False  # Microsoft refused some of the fields, so the log was read without them
     failed_windows: int = 0  # one-day windows that still timed out
     failures: list[GraphError] = field(default_factory=list)
 
@@ -1455,6 +1647,7 @@ class _Reader:
         self.ctx, self.src, self.base, self.key, self.cov, self.now = ctx, source, base, key, cov, now
         self.budget, self.retries, self.deadline = budget, retries, deadline
         self.result = Ingest(cov)
+        self.select = source.select
         self.expired: Callable[[], bool] | None = None
         self.stopped = False
 
@@ -1493,14 +1686,20 @@ class _Reader:
         flt = f"{f} ge {_iso(lo)}" + ("" if open_top else f" and {f} le {_iso(hi)}")
         url: str | None = self.src.path
         params: dict | None = {"$filter": flt, "$top": str(self.src.page_size)}
-        if self.src.select:
-            params["$select"] = self.src.select
+        if self.select:
+            params["$select"] = self.select
         while url:
             if self.result.pages >= self.budget:
                 raise _Budget
-            data = self.ctx.graph.get(
-                url, params, version=self.src.version, headers=self.src.headers, transient_retries=self.retries
-            )
+            try:
+                data = self.ctx.graph.get(
+                    url, params, version=self.src.version, headers=self.src.headers, transient_retries=self.retries
+                )
+            except GraphError as exc:
+                if params is None or not self.fewer_fields(exc):
+                    raise
+                params["$select"] = self.select
+                continue
             params = None
             self.result.pages += 1
             added = self.src.write(self.base, self.key, data.get("value") or [])
@@ -1513,6 +1712,16 @@ class _Reader:
                 gap[1] = max(added.oldest, gap[0])  # everything newer than the oldest event read is in
             self.save()
             url = data.get("@odata.nextLink")
+
+    def fewer_fields(self, exc: GraphError) -> bool:
+        """After Microsoft refused a request: whether to ask again, without the fields it can do without."""
+        if exc.status != 400 or isinstance(exc, LicenseRequired | PermissionMissing):
+            return False
+        if not self.src.fallback or self.select == self.src.fallback:
+            return False
+        self.select, self.result.refused = self.src.fallback, True
+        self.ctx.log(f"Microsoft refused some fields of {self.src.path} ({exc.message}); reading it without them")
+        return True
 
     def by_day(self, i: int) -> int:
         lo, end = self.cov.gaps[i]
@@ -1591,18 +1800,19 @@ def ingest(
     return result
 
 
-def read_policies(
+def _read_again(
     ctx,
+    source: Log,
+    told_by: Callable,
     keep_days: int,
     budget: int,
-    *,
     retries: int | None = None,
     deadline: Callable[[], Callable[[], bool]] = _no_deadline,
     now: datetime | None = None,
 ) -> Ingest | None:
-    """Ask once more for the sign-ins stored before 2.13, for which policies applied to each. Newest first, at most
-    ``budget`` pages a run, and each run carries on from the last until Microsoft no longer keeps the rest. None when
-    there's nothing to read. A client added since has them from its first read."""
+    """Ask once more for the sign-ins stored before ``source``'s fields were asked for. Newest first, at most ``budget``
+    pages a run, and each run carries on from the last until Microsoft no longer keeps the rest. None when there's
+    nothing to read. A client added since has them from its first read."""
     conn, tenant_id = ctx.conn, ctx.tenant["id"]
     where = _where(conn, tenant_id)
     if where is None:
@@ -1610,9 +1820,9 @@ def read_policies(
     base, key = where
     now = int((now or clock()).timestamp())
     floor = now - keep_days * DAY
-    cov = coverage(conn, tenant_id, POLICY_LOG.source)
+    cov = coverage(conn, tenant_id, source.source)
     if cov.read_to is None:
-        newest = _newest_untold(base, key, floor, now)
+        newest = _newest_untold(base, key, floor, now, told_by)
         if newest is None:
             return None
         cov.since, cov.read_to = floor, newest or now
@@ -1621,12 +1831,22 @@ def read_policies(
     cov.gaps = [[max(lo, floor), hi] for lo, hi in cov.gaps if hi > floor]
     if not cov.gaps:
         return None
-    reader = _Reader(ctx, POLICY_LOG, base, key, cov, now, budget, retries, deadline)
+    reader = _Reader(ctx, source, base, key, cov, now, budget, retries, deadline)
     try:
         reader.run()
     finally:
         reader.save()
     return reader.result
+
+
+def read_policies(ctx, keep_days: int, budget: int, **how) -> Ingest | None:
+    """Which policies applied to each sign-in stored before 2.13 (``_read_again``)."""
+    return _read_again(ctx, POLICY_LOG, _policies_told, keep_days, budget, **how)
+
+
+def read_details(ctx, keep_days: int, budget: int, **how) -> Ingest | None:
+    """``SIGNIN_DETAILS`` and the device of each sign-in stored before 2.15 (``_read_again``)."""
+    return _read_again(ctx, DETAIL_LOG, _details_told, keep_days, budget, **how)
 
 
 # -- Housekeeping: retention, deleting a tenant, counts -------------------------------------------
@@ -1648,17 +1868,19 @@ def _older(
     if store in COUNTS:
         with transaction(db, immediate=True):
             db.execute(f"DELETE FROM {COUNTS[store]} WHERE day < ?{whose}", (_day(cutoff), *keys))
-    done = 0
-    while True:
-        with transaction(db, immediate=True):
-            cols = ", ".join(_key(store))
-            n = db.execute(
-                f"DELETE FROM {table} WHERE ({cols}) IN (SELECT {cols} FROM {table} WHERE {where} LIMIT ?)",
-                (*args, batch),
-            ).rowcount
-        done += n
-        if n < batch:
-            return done
+    cols, done = ", ".join(_key(store)), 0
+    for name in (*_beside(db, store), table):  # the store's own last, so what's counted and deleted is its rows
+        done = 0
+        while True:
+            with transaction(db, immediate=True):
+                n = db.execute(
+                    f"DELETE FROM {name} WHERE ({cols}) IN (SELECT {cols} FROM {name} WHERE {where} LIMIT ?)",
+                    (*args, batch),
+                ).rowcount
+            done += n
+            if n < batch:
+                break
+    return done
 
 
 # Whose rows a delete is about, by tenant key: ("IN", keys), ("NOT IN", keys), or None for everyone's.
@@ -1744,6 +1966,8 @@ def _clear(db: sqlite3.Connection, store: str, only: Only) -> int:
     whose, keys = _whose(only)
     db.execute("PRAGMA secure_delete = ON")
     with transaction(db, immediate=True):
+        for name in _beside(db, store):
+            db.execute(f"DELETE FROM {name} WHERE 1 = 1{whose}", keys)
         deleted = db.execute(f"DELETE FROM {TABLE[store]} WHERE 1 = 1{whose}", keys).rowcount
         if store in COUNTS:
             db.execute(f"DELETE FROM {COUNTS[store]} WHERE 1 = 1{whose}", keys)
@@ -1755,7 +1979,7 @@ def _clear(db: sqlite3.Connection, store: str, only: Only) -> int:
 
 
 def _holds_nothing(db: sqlite3.Connection, store: str) -> bool:
-    tables = (TABLE[store], *((COUNTS[store],) if store in COUNTS else ()))
+    tables = (TABLE[store], *((COUNTS[store],) if store in COUNTS else ()), *_beside(db, store))
     return not any(db.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in tables)
 
 
@@ -1831,7 +2055,9 @@ def keys_on_disk(base: Path | None) -> set[int]:
         for month in months(base, store):
             with _open(_path(base, store, month), store) as db:
                 if db is not None:
-                    found |= {r[0] for r in db.execute("SELECT DISTINCT tenant FROM label")}
+                    # An older version, put back for a while, deletes a tenant's labels but not what's beside.
+                    for table in ("label", *_beside(db, store)):
+                        found |= {r[0] for r in db.execute(f"SELECT DISTINCT tenant FROM {table}")}
     return found
 
 

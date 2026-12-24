@@ -57,6 +57,7 @@
     {% call about('Daily history', 'daily-history') %}
     <p>The same data as the snapshots, but stored again only when it changes, so a client can be shown as it was on any day in far less room.</p>
     <p>It starts with the snapshots already kept, so on the day it's turned on it reaches back as far as they do. The latest state of each client is always kept.</p>
+    <p>It has which Secure Score controls changed each day too, since Microsoft only gives the last 90 days.</p>
     {% endcall %}
     <div>
       {{ number('state_months', 'Keep forever') }}
@@ -103,6 +104,7 @@
   <section class="keeps">
     {% call about('Activity history', 'history') %}
     <p>Every sign-in and admin change Office Sentry has read from each client's logs, kept beyond the 30 days Microsoft keeps them. Each client's Activity history, each person's page and the Admin activity report read it.</p>
+    <p><strong>Every sign-in</strong> has who, when, the app, the address and place, and how it went. It also has the session, the device, the browser and the network it came from, so one sign-in can be told from another later. They go with the sign-in.</p>
     <p><strong>Daily summaries</strong> are one row per person, day, app and country, so they can be kept for longer than every sign-in. <strong>Audit events</strong> are admin role, Conditional Access, app, domain and account changes: the record investigators and auditors ask for years later.</p>
     {% if audit_addon_on() %}<p><strong>Files and mailbox events</strong> come from the audit log add-on, for the clients that approved it: files deleted, downloaded and shared, mailboxes opened by someone else, inbox rules and forwarding.</p>{% endif %}
     <p>It's stored a month at a time, and a month goes once all of it is older than its period.</p>
@@ -126,7 +128,7 @@
 
   <section class="keeps">
     {% call about('Resolved findings') %}
-    <p>Findings that were fixed: the check, the account or object it named and when it was first seen, last seen and resolved. If one comes back after it's been deleted, it shows as new.</p>
+    <p>Findings that were fixed: the check, the account or object it named and when it was first seen, last seen and resolved. If a problem was fixed and came back, each time is kept, with how it closed: put right, removed, or no longer checked. Each time goes by this period, from the day it closed. If one comes back after it's been deleted, it shows as new.</p>
     <p>Open findings, accepted risks and each client's findings from its first scan are never deleted.</p>
     {% endcall %}
     <div>

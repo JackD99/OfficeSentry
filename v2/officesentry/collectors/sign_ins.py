@@ -19,7 +19,8 @@ Whatever wasn't read stays in the cursor's gaps, and the next run reads it
 first, so a timeout, a crash or the per-run page budget loses nothing.
 
 Then it counts what each Conditional Access policy did over the 30 days Microsoft keeps (``policy_results.py``).
-Sign-ins stored before the policies were asked for are read once more, ``POLICY_PAGES`` pages a night at most.
+Sign-ins stored before the policies were asked for are read once more, ``POLICY_PAGES`` pages a night at most, and so
+are those from before each one's session, device, browser and network were (``DETAIL_PAGES``).
 
 The legacy sign-in collector (``mail_usage.py``) reads the same stored log for
 its 30 days once the history covers them.
@@ -44,6 +45,7 @@ from .base import Collector, RunContext, register
 PAGE_SIZE = 1000
 SIGNIN_PAGES = 200  # pages read per run (200,000 sign-ins), newest first; the next run carries on from there
 POLICY_PAGES = 50  # and pages of older sign-ins read again each night for the policies that applied to them
+DETAIL_PAGES = 200  # and for their details: Microsoft drops a day of them every night, so more at once
 LOG_DAYS = 30  # how long Microsoft keeps the sign-in log; the first run reads back this far
 FAILURE_IP_LIMIT = 200
 RISKY_LIMIT = 500
@@ -373,6 +375,23 @@ def older_policies(ctx: RunContext, now: datetime) -> None:
         )
 
 
+def older_details(ctx: RunContext, now: datetime) -> None:
+    """Read what else Microsoft says of sign-ins stored before it was asked for. Nothing counts on it, so a night when
+    this can't be read is no reason to call the run incomplete."""
+    try:
+        got = events.read_details(
+            ctx, LOG_DAYS, DETAIL_PAGES, retries=QUERY_RETRIES, deadline=lambda: deadline(), now=now
+        )
+    except GraphError as exc:
+        ctx.log(f"Couldn't read the details of older sign-ins: {exc}; the next run tries again")
+        return
+    if got:
+        ctx.log(
+            f"Read the details of {plural(got.new, 'older sign-in')}"
+            + ("; the next run carries on" if got.coverage.gaps else "")
+        )
+
+
 def count_policies(ctx: RunContext, now: datetime, missing: bool) -> None:
     """Store what each Conditional Access policy did in the last ``policy_results.DAYS`` days, and to whom."""
     start = now - timedelta(days=policy_results.DAYS)
@@ -483,5 +502,7 @@ class SignIns(Collector):
         ctx.log(f"Summarised {plural(summary.total, 'sign-in')} by {plural(len(data), 'account')}")
         if not got.gave_up:
             older_policies(ctx, now)
+            if not got.refused:
+                older_details(ctx, now)
         month = now - timedelta(days=policy_results.DAYS)
         count_policies(ctx, now, bool(got.coverage.missing(int(month.timestamp()), int(now.timestamp()))))

@@ -210,6 +210,16 @@ From Office Sentry 2.10, four permissions you've already approved read a little 
 
 From Office Sentry 2.13, `AuditLog.Read.All` and `Policy.Read.All` together also read which Conditional Access policies applied to each sign-in and how each came out (met, asked for more, or stopped), including policies you're only trying out. It's kept with the sign-in, for as long as the sign-in is, and counted into *Conditional Access in practice*: what each policy did, and who it stopped or would stop. No new permission.
 
+<!-- since 2.15.0 -->
+From Office Sentry 2.15, three permissions you've already approved keep a little more, mostly because Microsoft deletes it after 30 to 90 days. No new permission.
+
+- `AuditLog.Read.All`: with each sign-in, the session it belongs to, Microsoft's number for the request and for the token it gave (**not** the token itself, which can't be worked out from it), the device's ID and whether your organisation manages it and it meets your rules, the browser and system it said it was (its user agent), the network provider's number, and how the person proved who they are (such as a code typed on another device). It's kept for as long as the sign-in is. Admin changes also show Microsoft's ID for the person who made the change and for what was changed, so a renamed account can still be recognised.
+- `SecurityEvents.Read.All`: which Secure Score recommendations changed on each day, and what Microsoft said about each. It names no one.
+- `Directory.Read.All`: with each device, the ID and sign-in name of the person who set it up (who registered or joined it). That's **not** always who uses it now.
+
+Office Sentry also keeps each time a problem it found was fixed and came back, not only the last time, and whether it was put right, went away with the account or device, or is no longer checked.
+<!-- /since -->
+
 From Office Sentry 2.10, *Software weaknesses* reads four lists from Microsoft Defender for Endpoint, if you have it: your devices (name, system, when each last reported and whether it's set up with Defender), the software on each one and when support for it ends, the known weaknesses in that software, and what Microsoft recommends. Defender for Endpoint has its own Microsoft service address and its own read-only permissions, and Office Sentry can only make "GET" (read) requests to it. Defender's lists also say where each program is installed, which can include a person's name; Office Sentry **doesn't keep** that, nor your devices' network addresses.
 
 From Office Sentry 2.13, two permissions you've already approved read a little more, for *Routes to admin*, the report on who could end up with admin rights. `Application.Read.All` also reads who owns each app that holds an admin role or could give someone one, and who owns the apps among those owners (their name and sign-in name). `PrivilegedEligibilitySchedule.Read.AzureADGroup` also keeps who can make themselves an owner of a group that holds an admin role, not only a member.
@@ -430,6 +440,10 @@ your contract.
   and the **activity log** (who in the MSP did what, including report
   downloads, with the address it came from) are kept until your MSP removes
   them; failed sign-ins in the activity log are removed after 90 days.
+<!-- since 2.15.0 -->
+- **What's kept with each sign-in** (its session, device, browser and network) goes when the sign-in does, after
+  **180 days**. **Secure Score changes** are kept as long as the daily history, **25 months**.
+<!-- /since -->
 - **When your MSP stops working with you** and deletes your organisation in Office
   Sentry, everything collected from it is deleted and overwritten, including
   the activity history; activity log entries keep who did what and when,

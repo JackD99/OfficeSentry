@@ -140,6 +140,11 @@ def test_events_are_normalised(db, two_tenants, factory):
     failed = e[ad.ROLE_GRANT_FAILED["id"]]
     assert (failed["result"], failed["reason"]) == ("failure", "Insufficient privileges")
 
+    # The ids behind the names, which a rename or a new account with an old name leaves clear.
+    assert (grant["actor_id"], grant["target_ids"]) == ("id-admin@x.com", ["t"])  # the role itself isn't a target
+    assert len(deleted["target_ids"]) == len(deleted["targets"])
+    assert sp["actor_id"] is None  # Microsoft gave none
+
 
 @responses.activate
 def test_follows_pages(db, two_tenants, factory):
@@ -391,3 +396,20 @@ def test_a_long_list_of_permissions_names_the_powerful_ones_and_is_never_cut_mid
     detail = adminactivity.normalise(_consent(" ".join([*plain, "Sites.ReadWrite.All", "Mail.ReadWrite"])))["detail"]
     assert detail.startswith("Admin consent for everyone: Mail.ReadWrite Sites.ReadWrite.All DeviceManagement")
     assert detail.endswith("Everything and 5 more") and len(detail) <= 300
+
+
+def test_ids_go_with_the_names_beside_them():
+    app = {"user": None, "app": {"displayName": "Sync", "appId": "app-1", "servicePrincipalId": "sp-1"}}
+    targets = [ad.target("User", None, None, tid="no-name"), ad.target("User", None, "bob@x.com", tid="u2")]
+    e = adminactivity.normalise(ad.event("x", "UserManagement", "Delete user", ad.ago(1), app, targets))
+    assert (e["actor_id"], e["targets"], e["target_ids"]) == ("sp-1", ["bob@x.com"], ["u2"])
+
+    props = [ad.prop("ServicePrincipal.DisplayName", "Mail Sync"), ad.prop("ServicePrincipal.ObjectID", "sp-9")]
+    given = [ad.target("ServicePrincipal", "Microsoft Graph", props=props, tid="graph")]
+    activity = "Add app role assignment to service principal"
+    e = adminactivity.normalise(ad.event("y", "ApplicationManagement", activity, ad.ago(1), app, given))
+    assert (e["targets"], e["target_ids"]) == (["Mail Sync"], ["sp-9"])  # who was given it, not what it opens
+
+    odd = [{**ad.target("User", None, "cat@x.com"), "id": {"a": 1}}]
+    e = adminactivity.normalise(ad.event("z", "UserManagement", "Delete user", ad.ago(1), ad.by_app("X"), odd))
+    assert (e["actor_id"], e["target_ids"]) == (None, [None])

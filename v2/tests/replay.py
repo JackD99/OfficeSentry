@@ -51,13 +51,20 @@ def _select(query) -> tuple[set[str], list[tuple[str, str]]]:
 
 
 def _recorded_subset(graph: dict[str, list], url: str) -> list | None:
-    """Recorded entries for the same path and parameters whose $select is a subset of the one asked for."""
+    """Recorded entries for the same path and parameters whose $select is a subset of the one asked for, and
+    which may not have asked for the $expand."""
     path, query = request_key(url)
     fields, rest = _select(query)
+    without_expand = [(k, v) for k, v in rest if k != "$expand"]
     for key, entries in graph.items():
         recorded_path, recorded_query = json.loads(key)
         recorded_fields, recorded_rest = _select([tuple(q) for q in recorded_query])
-        if recorded_path == path and recorded_rest == rest and recorded_fields and recorded_fields <= fields:
+        if (
+            recorded_path == path
+            and recorded_rest in (rest, without_expand)
+            and recorded_fields
+            and recorded_fields <= fields
+        ):
             return entries
     return None
 
@@ -68,7 +75,7 @@ def mock(
     """Register the recording on ``rsps``. Returns a list that collects unmatched requests.
 
     ``stand_ins`` maps Graph paths (``/v1.0/...``) to bodies for requests the recording doesn't have;
-    ``new_fields`` names Graph paths whose ``$select`` may ask for fields the recording didn't.
+    ``new_fields`` names Graph paths whose ``$select`` or ``$expand`` may ask for what the recording didn't.
     """
     stand_ins = stand_ins or {}
     graph: dict[str, list] = {}

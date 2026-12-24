@@ -24,16 +24,19 @@ With what it looks at switched off for the client (``absent`` is "none") it hasn
 looked: its findings close without counting as fixed, and it starts over from
 whatever is there when it's switched on again.
 One that found nothing in the part it could read (``looked``) has had its look too.
+
+Each time a finding opens and closes is kept, with how it closed (``finding_history.py``, ``closing.py``).
 """
 
 from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
+from . import closing, finding_history
 from .checks import RULES, SEVERITY_RANK, Finding, RuleResult, evaluate
 from .db import transaction
 from .devices import parse_ts
@@ -112,15 +115,25 @@ def _keep_unread(snap: TenantSnapshot, results: list[RuleResult], again) -> None
             r.keep = [*r.keep, *sorted(gone.get(r.key, set()) & still.get(r.key, set()))]
 
 
-def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict:
+def sync(
+    conn,
+    tenant,
+    now: datetime | None = None,
+    alert: bool = False,
+    read_before: Mapping[str, str | None] | None = None,
+) -> dict:
     """Bring the tenant's findings up to date (see the module's notes). With ``alert``, what it opened is also kept,
     in the same transaction, until someone has been told (``unsent_alerts``): a worker that stops in between
-    would otherwise never alert on it, since it isn't new the next time."""
+    would otherwise never alert on it, since it isn't new the next time.
+
+    ``read_before`` says when each data source was last read in full before the read that's being judged, for a caller
+    that knows better than the runs do. A source left out is looked up in them."""
     now = now or datetime.now(UTC)
     ts = now.strftime(ISO)
     snap = TenantSnapshot(conn, tenant)
     results = evaluate(snap, now)
     _keep_unread(snap, results, lambda whole, keys: evaluate(whole, now, only=keys))
+    whole = snap.read_in_full() or snap  # how a finding closed isn't told from data with something missing
     stats = {"new": 0, "reopened": 0, "resolved": 0, "updated": 0}
     opened: list[int] = []
     revised = {r.key: r.revised for r in RULES if r.revised}
@@ -134,6 +147,7 @@ def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict
             for key in revised.keys() - starts_quiet:
                 _judged_with(conn, tenant["id"], key, revised[key])
         rows = conn.execute("SELECT rule_key, revised FROM check_revisions WHERE tenant_id = ?", (tenant["id"],))
+        reads = finding_history.Reads(conn, tenant["id"], snap.runs, read_before)
         judged = {row["rule_key"]: row["revised"] for row in rows}
         for r in results:
             if r.status == "unavailable" and r.absent != "none" and not r.looked:
@@ -166,10 +180,13 @@ def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict
                     conn.execute("UPDATE findings SET object_id = ? WHERE id = ?", (key, existing[f.former]["id"]))
                     existing[key] = existing.pop(f.former)
                 row = existing.get(key)
+                # When something a changed check opens happened isn't known: it was there before.
+                after = None if quiet or (row and row["resolved_at"] is None) else reads.opened(r, key)
                 if row is None:
                     new_id = conn.execute(
                         "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail,"
-                        " first_seen, last_seen, check_update) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        " first_seen, last_seen, check_update, opened_at, opened_after)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (
                             tenant["id"],
                             r.key,
@@ -180,6 +197,8 @@ def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict
                             ts,
                             ts,
                             OPENED if by_update else None,
+                            ts,
+                            after,
                         ),
                     ).lastrowid
                     stats["updated" if by_update else "new"] += 1
@@ -187,6 +206,8 @@ def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict
                         opened.append(new_id)
                 else:
                     reopened = row["resolved_at"] is not None
+                    if reopened:
+                        finding_history.reopening(conn, row["id"])
                     conn.execute(
                         "UPDATE findings SET severity = ?, subject = ?, detail = ?, last_seen = ?,"
                         " resolved_at = NULL, reopened_at = CASE WHEN ? THEN ? ELSE reopened_at END WHERE id = ?",
@@ -196,8 +217,9 @@ def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict
                         # A problem that came back is a fresh one: nobody holds it and it isn't snoozed. The
                         # note stays, since why it wasn't fixed is still worth knowing.
                         conn.execute(
-                            f"UPDATE findings SET {UNHAND}, {UNSNOOZE}, check_update = ? WHERE id = ?",
-                            (OPENED if quiet else None, row["id"]),
+                            f"UPDATE findings SET {UNHAND}, {UNSNOOZE}, check_update = ?, opened_at = ?,"
+                            " opened_after = ?, resolved_after = NULL, resolved_how = NULL WHERE id = ?",
+                            (OPENED if quiet else None, ts, after, row["id"]),
                         )
                         if quiet:
                             stats["updated"] += 1
@@ -207,13 +229,19 @@ def sync(conn, tenant, now: datetime | None = None, alert: bool = False) -> dict
             for key, row in existing.items():
                 if key not in current and not r.keeps(key) and row["resolved_at"] is None:
                     # It keeps its holder and snooze (cleared only if it comes back), so what each person
-                    # closed can be counted.
+                    # closed can be counted. A changed check closing it says nothing about the client.
+                    how, after = None, None
+                    if not by_update:
+                        how, after = closing.how(whole, r, key, now), reads.closed(r, row["last_seen"])
                     conn.execute(
-                        "UPDATE findings SET resolved_at = ?, check_update = CASE WHEN ? THEN ? ELSE check_update END"
-                        " WHERE id = ?",
-                        (ts, int(quiet), CLOSED, row["id"]),
+                        "UPDATE findings SET resolved_at = ?, resolved_after = ?, resolved_how = ?,"
+                        " check_update = CASE WHEN ? THEN ? ELSE check_update END WHERE id = ?",
+                        (ts, after, how, int(quiet), CLOSED, row["id"]),
                     )
                     stats["updated" if quiet else "resolved"] += 1
+            if r.status != "unavailable" or r.looked:
+                reads.answer(r, ts)
+        reads.store()
         if alert and opened:
             conn.execute(
                 "INSERT INTO finding_alerts (tenant_id, finding_ids, created_at) VALUES (?, ?, ?)",
