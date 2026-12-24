@@ -9,6 +9,7 @@ from .. import client_settings, daytime, gate
 from ..db import audit, transaction
 from . import client_overrides
 from .access import needs
+from .confirm import confirm_first
 from .current import app_config
 
 bp = Blueprint("data_collection", __name__)
@@ -31,6 +32,7 @@ def settings():
 
 @bp.post("/admin/data-collection")
 @needs("settings.manage", kind="admin")
+@confirm_first("change how often clients are read")
 def save():
     if g.public_demo:
         abort(404)

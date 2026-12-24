@@ -302,11 +302,19 @@ def unsent_alerts(conn, tenant_id: int, now: datetime | None = None) -> list[tup
 
 
 def alerts_to_retry(conn, now: datetime) -> list[int]:
-    """The clients with an alert that no destination took and it's time to try again."""
+    """The clients with an alert to send now: one that no destination took, or that waited until alerts could go out."""
     rows = conn.execute(
-        "SELECT DISTINCT tenant_id FROM finding_alerts WHERE try_at <= ? ORDER BY try_at", (now.strftime(ISO),)
+        "SELECT tenant_id, MIN(IFNULL(try_at, '')) FROM finding_alerts WHERE IFNULL(try_at, '') <= ?"
+        " GROUP BY tenant_id ORDER BY 2, 1",
+        (now.strftime(ISO),),
     )
     return [r["tenant_id"] for r in rows]
+
+
+def hold_alerts(conn) -> None:
+    """Nothing may be sent for now: none of that time counts towards giving up on an alert (``change_ledger.hold``)."""
+    if conn.execute("SELECT 1 FROM finding_alerts WHERE failing_since IS NOT NULL LIMIT 1").fetchone():
+        conn.execute("UPDATE finding_alerts SET failing_since = NULL WHERE failing_since IS NOT NULL")
 
 
 def alerts_failed(conn, tenant_id: int, alert_id: int, now: datetime | None = None) -> None:

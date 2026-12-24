@@ -282,10 +282,14 @@ def _send_findings(
     alerting: alerts.Alerting, conn, tenant, run_id: int | None = None, now: datetime | None = None
 ) -> None:
     """Send the client's alerts for new findings that nobody has been told about. One that no destination took stays, to
-    be tried again."""
+    be tried again, and while nothing may be sent (``gate.quiet``) they all wait."""
     with _alerting_on[tenant["id"]]:
         for alert_id, opened in findings.unsent_alerts(conn, tenant["id"], now):
+            if gate.quiet(conn):
+                return
             took = alerts.after_sync(conn, alerting, tenant, {"opened": opened}, run_id, f"findings:{alert_id}")
+            if took is None and gate.quiet(conn):  # it closed meanwhile
+                return
             if took is False:
                 findings.alerts_failed(conn, tenant["id"], alert_id, now)
             else:
@@ -577,7 +581,8 @@ LOOP_STALE = timedelta(minutes=10)
 RUN_STALE = timedelta(hours=4)
 TASK_STALE = timedelta(hours=1)
 DAILY_STALE = timedelta(hours=4)  # the daily pass (retention, every dashboard row), in its own thread
-STALE = {"run": RUN_STALE, "task": TASK_STALE, "daily": DAILY_STALE}
+# A client read by day can be made to wait by Microsoft as long as a collection can.
+STALE = {"run": RUN_STALE, "read by day": RUN_STALE, "task": TASK_STALE, "daily": DAILY_STALE}
 
 
 class Liveness:

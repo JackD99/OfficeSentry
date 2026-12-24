@@ -226,6 +226,16 @@ def _due(conn, now: datetime) -> list[int]:
     return [r["tenant_id"] for r in rows]
 
 
+def _wanted(conn, tenant_id: int) -> bool:
+    """Whether a client whose turn it is may still be read: what ``_due`` asks of the client itself, as it is now."""
+    row = conn.execute(
+        "SELECT 1 FROM tenants WHERE id = ? AND enabled = 1 AND archived_at IS NULL AND connection_id IS NOT NULL"
+        " AND consented_at IS NOT NULL",
+        (tenant_id,),
+    ).fetchone()
+    return row is not None and choice(conn, tenant_id) != NIGHT
+
+
 def _night_is_on(conn) -> bool:
     """Whether any of a night's runs are still to be done."""
     return (
@@ -317,6 +327,7 @@ class Reader:
             return False  # the database is being replaced
         if gate.quiet(conn):
             change_ledger.hold(conn)
+            findings.hold_alerts(conn)
         elif self.alerting is not None:
             for tenant_id in change_ledger.due(conn, now):
                 if activity_alerts.send(conn, self.alerting, tenant_id, now) is not None:
@@ -356,6 +367,8 @@ class Reader:
             except Exception as exc:  # no usable app connection, say
                 problem = exc
             for row in rows:
+                if not (gate.collecting(self.cfg.data_dir) and _wanted(conn, tenant_id)):
+                    break  # locked down, paused, archived or deleted since the last one
                 if problem is None:
                     try:
                         changed |= self._read(conn, tenant, connection, row, graph, now)

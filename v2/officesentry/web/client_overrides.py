@@ -413,12 +413,15 @@ def _asks_for_all_clients() -> bool:
     key = request.form.get("key")
     if key == client_settings.LOOKUP_KEY:
         return request.form.get("action") == "clear"
-    return key in {*client_settings.RETENTION_KEYS, *client_settings.ALERT_KEYS}
+    return key in {*client_settings.RETENTION_KEYS, *client_settings.ALERT_KEYS, client_settings.DAYTIME_KEY}
 
 
 @bp.post("/tenants/<int:tenant_id>/overrides")
 @needs("clients.manage", "settings.manage", kind="staff")
-@confirm_first("change a client's alerts, domain lookups or how long its data is kept", when=_asks_for_all_clients)
+@confirm_first(
+    "change a client's alerts, domain lookups, how often it's read or how long its data is kept",
+    when=_asks_for_all_clients,
+)
 def save(tenant_id: int):
     tenant = tenant_or_404(tenant_id)
     key, action = request.form.get("key", ""), request.form.get("action", "")

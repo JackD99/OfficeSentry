@@ -630,6 +630,56 @@ def test_a_lockdown_holds_the_alerts_and_they_go_afterwards(portal):
     assert texts(portal.day(17 * MINUTE)) == ["eve@x.com made Global Administrator"]
 
 
+@pytest.mark.parametrize("after", [17 * MINUTE, 5 * 24 * HOUR])
+def test_a_lockdown_holds_a_new_findings_alert_too(portal, after):
+    portal.night()
+    portal.ms.risky = [risky("bob", portal.at(5 * MINUTE))]
+    gate.close(portal.cfg.data_dir, gate.LOCKDOWN, "admin", collect=True)
+    assert portal.day(16 * MINUTE) == [] and portal.open() == [("risky_users", "bob")]
+    gate.lift(portal.cfg.data_dir, gate.LOCKDOWN)
+    assert texts(portal.day(after)) == ["bob@x.com"]
+    assert portal.day(after + HOUR) == []
+
+
+def test_a_lockdown_doesnt_count_towards_giving_up(portal, db):
+    portal.night()
+    portal.ms.risky = [risky("bob", portal.at(5 * MINUTE))]
+    portal.hook = 500
+    portal.day(16 * MINUTE)
+    gate.close(portal.cfg.data_dir, gate.LOCKDOWN, "admin", collect=True)
+    portal.day(HOUR)
+    gate.lift(portal.cfg.data_dir, gate.LOCKDOWN)
+    portal.day(4 * 24 * HOUR)
+    assert db.execute("SELECT 1 FROM finding_alerts").fetchone()
+    portal.hook = 202
+    assert texts(portal.day(5 * 24 * HOUR)) == ["bob@x.com"]
+
+
+@pytest.mark.parametrize("why", ["paused", "archived", "deleted", "own setting", "lockdown"])
+def test_a_client_that_stops_half_way_isnt_asked_for_the_rest(portal, monkeypatch, why):
+    db = portal.db
+    portal.night()
+    read = daytime.Reader._read
+
+    def once_more(self, conn, tenant, *args):
+        out = read(self, conn, tenant, *args)
+        if why == "paused":
+            db.execute("UPDATE tenants SET enabled = 0 WHERE id = ?", (portal.a,))
+        elif why == "archived":
+            lifecycle.archive(db, store.get_tenant(db, portal.a), "admin")
+        elif why == "deleted":
+            lifecycle.delete_tenant(db, store.get_tenant(db, portal.a), "admin")
+        elif why == "own setting":
+            client_settings.save(db, portal.a, daytime.SETTING, daytime.NIGHT, "admin")
+        else:
+            gate.close(portal.cfg.data_dir, gate.LOCKDOWN, "admin", collect=False)
+        return out
+
+    monkeypatch.setattr(daytime.Reader, "_read", once_more)
+    portal.day(16 * MINUTE)
+    assert {path for path, _ in portal.ms.asked} == {"/auditLogs/directoryAudits"}
+
+
 # -- Its share of Microsoft's limits --------------------------------------------------------------------------------
 
 
