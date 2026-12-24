@@ -407,6 +407,25 @@ def test_an_earlier_day_needs_every_report_that_shows_it(db, alpha, entry):
         assert c.always == since(db, alpha, 5, IWAN).always  # the small print is the same for everyone
 
 
+def test_what_was_wrong_with_a_licence_needs_subscriptions(db, alpha):
+    """All users says who held a licence on a day, and Subscriptions whether it worked."""
+    then = world()
+    then["tenant_profile"]["subscribed_sku"][0][1]["capabilityStatus"] = "Suspended"
+    sku = then["tenant_profile"]["subscribed_sku"][0][0]
+    then["users"]["user"][0][1]["skuIds"] = [sku]
+    broken = {"skuId": "sku-other", "state": "Error", "error": "CountViolation"}
+    then["users"]["user"][0][1]["licenceStates"] = [{"skuId": sku, "state": "Active"}, broken]
+    now = world()
+    now["users"]["user"][0][1]["skuIds"] = [sku]
+    collect(db, alpha, then, 10)
+    collect(db, alpha, now)
+    assert "suspended" in everything_said(since(db, alpha, 5)) and "Not assigned" in everything_said(
+        since(db, alpha, 5)
+    )
+    closed = since(db, alpha, 5, opens=lambda key: key != "subscriptions")
+    assert not rows(closed, "licences") and "licence" not in "".join(closed.unread)
+
+
 def test_nothing_open_for_an_earlier_day_says_nothing(db, alpha):
     collect(db, alpha, world(), 10)
     collect(db, alpha, world())

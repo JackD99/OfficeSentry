@@ -314,21 +314,24 @@ def _includes(sku: dict, capability: str, plan: re.Pattern | None) -> bool | Non
 def _licences(s: Side) -> Reading:
     items: dict[str, Item] = {}
     held = [sid for sid in dict.fromkeys(s.user.get("skuIds") or []) if isinstance(sid, str)]
-    for sid, a in (assignments(s.user) or {}).items():
+    # All users has who held what. What was wrong with a licence, or with what it's from, is in Subscriptions.
+    wrong = s.reader.day("subscriptions")
+    skus = s.skus if wrong else {sid: {**sku, "capabilityStatus": "Enabled"} for sid, sku in s.skus.items()}
+    for sid, a in (assignments(s.user) or {}).items() if wrong else ():
         if a.errors and not a.active:
             items[sid] = Item("", f"Not assigned: {_small(assignment_error(a.errors[0].code)[0])}")
         elif a.errors:
             items[sid] = Item("", f"Partly working: {_small(assignment_error(a.errors[0].code)[0])}")
     for sid in held:
         if sid not in items:
-            off = (s.skus.get(sid) or {}).get("capabilityStatus") in ("Suspended", "LockedOut")
+            off = (skus.get(sid) or {}).get("capabilityStatus") in ("Suspended", "LockedOut")
             items[sid] = Item("", "Yes, but its subscription is suspended" if off else "Yes")
     for sid, item in items.items():
         part = (s.skus.get(sid) or {}).get("skuPartNumber")
         item.label = sku_name(part) if part else "Unknown licence"
     items = dict(sorted(items.items(), key=lambda kv: fold(kv[1].label)))
     for words, capability, plan in INCLUDED:
-        found = [_includes(s.skus[sid], capability, plan) if sid in s.skus else None for sid in held]
+        found = [_includes(skus[sid], capability, plan) if sid in skus else None for sid in held]
         value = "Included" if True in found else None if None in found else "Not included"
         items[f"includes:{words}"] = Item(words, value, quiet=True)
     return Reading(items)
