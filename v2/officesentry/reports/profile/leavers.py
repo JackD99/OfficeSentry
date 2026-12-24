@@ -127,6 +127,12 @@ class Stored:
         found = (self.directory.mailbox(k) for k in (p.id, *sorted(p.keys)))
         return next((box for box in found if box), None)
 
+    def shared_box(self, user: dict) -> bool:
+        """Whether an account belongs to a shared mailbox, a room or a piece of equipment rather than to a person."""
+        names = (user.get("_id"), user.get("userPrincipalName"), user.get("mail"))
+        box = next(filter(None, (self.directory.mailbox(n.lower()) for n in names if isinstance(n, str) and n)), None)
+        return (box or {}).get("RecipientTypeDetails") not in (None, "", "UserMailbox")
+
     @cached_property
     def sizes(self) -> dict[str, dict]:
         return {s.get("mailboxId"): s for s in self.snap.objects("mailbox_usage", "mailbox_size") or []}

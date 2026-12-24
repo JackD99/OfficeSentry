@@ -729,6 +729,20 @@ Each report is listed under its area in the report menu, in menu order.
   Both draw on other reports, and follow each person's access to them: what
   comes from a report you can't open is left out, and the page says so.
   Emailing one, or opening a copy that was emailed, needs access to all of them.
+<!-- since 2.13.0 -->
+- *New starters, fully set up*: everyone whose account was added in the last 90
+  days, and what's still missing: a licence, a second factor, a manager or
+  department, the teams and groups most of their department is in, a device, or
+  a first sign-in. What somebody should have is judged by the people they work
+  with: at least three quarters of a department of three or more, or nine in ten
+  of the whole company. Accounts made ready for somebody who hasn't started are
+  listed apart, with what to finish before their first day. A new account with
+  an admin role is always flagged, since that's also how somebody who broke in
+  stays in. It says who added each account where the directory audit log has it.
+  Shared mailboxes, rooms and guests aren't counted, and somebody who has left
+  again is under *Leavers*. Like *Leavers*, it leaves out what comes from a
+  report you can't open.
+<!-- /since -->
 - *Sign-in activity*: the last 7 days of interactive sign-ins from the
   Entra ID sign-in log (Entra ID P1), summarised rather than stored: accounts
   with repeated failures (wrong passwords, lockouts), addresses failing

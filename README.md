@@ -164,6 +164,13 @@ default.
 | **Apps and AI** | apps and consents, unused apps, AI agents |
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
 
+<!-- since 2.13.0 -->
+New in 2.13:
+
+- **New starters, fully set up** lists everyone who joined in the last 90 days, with what's still missing before they can
+  work and before their account is safe.
+<!-- /since -->
+
 New in 2.10:
 
 - **People to look at first** shows whose account would worry you most if it were stolen, and why.

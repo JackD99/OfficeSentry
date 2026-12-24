@@ -116,6 +116,7 @@ def test_the_newest_reports_differ_from_client_to_client(demo):
         for t in _tenants(demo)
         for key in (
             "people-first",
+            "new-starters",
             "leavers",
             "email-threats",
             "microsoft-deadlines",
@@ -134,6 +135,7 @@ def test_the_newest_reports_differ_from_client_to_client(demo):
     poor, good = "Fabrikam Dental Group", "Wexmoor Wealth"
     for key, label in (
         ("people-first", "People to look at first"),
+        ("new-starters", "With something left to do"),
         ("leavers", "Leavers with something open"),
         ("email-threats", "Blocked links possibly opened"),
         ("microsoft-deadlines", "Affect this client"),
