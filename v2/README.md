@@ -92,6 +92,19 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   handed to, with an XLSX of every table, a branded PDF for the management
   meeting and a *PDF without names* (clients as Client 1, Client 2, and no team
   names) to show a prospect. Built from what Office Sentry already keeps.
+  <!-- since 2.18.0 -->
+  **One app, every client** (`/across/one-app`, for people who see app
+  reports) looks an app up by part of its name or by its Microsoft app ID, for
+  the day a supplier says its app was broken into. It lists every client that
+  has it: whether it's switched on, its application and delegated permissions
+  and who approved them, the secrets and certificates added to it there, when
+  it last signed in (Entra ID P1) and when Office Sentry first saw it. Clients
+  whose apps couldn't be read, or not in the last 36 hours, are listed
+  separately and never counted as not having it. A client's name opens the
+  app's row there. PDF, XLSX and CSV downloads. It's as recent as each client's
+  last collection, and only covers the clients you can see. To link to an app,
+  use `/across/one-app?app=<app ID>`.
+  <!-- /since -->
 - **What changed** (`/changes`, and each client's *Changes* tab): a standalone
   month-over-month report for the last 7, 30 or 90 days, or, on a client's
   *Changes* tab, between any two days the kept data reaches back to. It covers
@@ -1316,6 +1329,11 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 - *Apps and consents*: third-party apps with what they were granted
   (application permissions, tenant-wide and per-user consent), and app
   registration secrets or certificates expiring.
+  <!-- since 2.18.0 -->
+  It also has the secrets and certificates added to each app inside the client
+  (their dates and IDs, never the secrets), each app's ID, which opens every
+  client that has it, and a table of the apps that hold no permissions.
+  <!-- /since -->
 - *Unused apps*: every app from outside Microsoft with when it last signed
   in (signing people in, on its own, or called as an API), from Entra ID's
   app sign-in activity (needs Entra ID P1). Apps unused for 90 days that

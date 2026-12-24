@@ -211,6 +211,46 @@ def find(conn, tenant_ids: list[int], q: str, ip: bool) -> dict[int, list[tuple[
     return out
 
 
+APPS = ("app", "registration")  # the kinds an app is found under, by its name or Microsoft's ID for it
+
+
+def apps_with_id(conn, tenant_ids: list[int], app_id: str) -> set[int]:
+    """The tenants whose rows hold ``app_id`` (lower case). An app can be named like another's ID, so check the app."""
+    found: set[int] = set()
+    for start in range(0, len(tenant_ids), CHUNK):
+        chunk = tenant_ids[start : start + CHUNK]
+        found.update(
+            r["tenant_id"]
+            for r in conn.execute(
+                "SELECT DISTINCT tenant_id FROM search_index WHERE value = ? AND kind IN (?, ?)"
+                f" AND tenant_id IN ({','.join('?' * len(chunk))})",
+                (app_id, *APPS, *chunk),
+            )
+        )
+    return found
+
+
+def apps_named(conn, tenant_ids: list[int], q: str) -> list[tuple[int, str, int, str, str]]:
+    """(tenant id, kind key, run id, object id, app ID in lower case) of each app whose name or ID holds ``q`` (lower
+    case). An app's rows are its name then its ID, or the ID alone, so the ID is the last of them."""
+    out = []
+    for start in range(0, len(tenant_ids), CHUNK):
+        chunk = tenant_ids[start : start + CHUNK]
+        args = (*APPS, *chunk)
+        where = f"kind IN (?, ?) AND tenant_id IN ({','.join('?' * len(chunk))})"
+        found: dict[tuple, str] = {}
+        for r in conn.execute(
+            f"SELECT tenant_id, kind, run_id, object_id, value FROM search_index WHERE {where}"
+            " AND (tenant_id, kind, object_id) IN"
+            f" (SELECT tenant_id, kind, object_id FROM search_index WHERE instr(value, ?) > 0 AND {where})"
+            " ORDER BY rowid",
+            (*args, q, *args),
+        ):
+            found[r["tenant_id"], r["kind"], r["run_id"], r["object_id"]] = r["value"]
+        out += [(*key, app_id) for key, app_id in found.items()]
+    return out
+
+
 def load(conn, run_id: int, kind: Kind, object_id: str) -> dict | None:
     """The indexed object itself, as ``TenantSnapshot.objects`` would give it."""
     data = store.find_object(conn, run_id, kind.kind, object_id)
