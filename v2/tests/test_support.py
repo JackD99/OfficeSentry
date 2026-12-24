@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from officesentry import logs, store, support, tasks, worker
+from officesentry import logs, prospects, store, support, tasks, worker
 from officesentry.__main__ import main
 from officesentry.db import audit, utcnow
 from officesentry.web import create_app
@@ -629,3 +629,16 @@ def test_worker_lines_name_the_run_and_task(cfg, db, two_tenants):
         in text
     )
     tasks.HANDLERS.pop("support_test", None)
+
+
+def test_a_prospect_is_hidden_as_a_client_is_deleted_or_not(cfg, db):
+    prospects.start(db, "fabrikam.co.uk", "Fabrikam Limited", "admin")
+    gone = prospects.start(db, "northwind.com", "", "admin")
+    prospects.remove(db, gone, "admin")
+    for domain in ("fabrikam.co.uk", "northwind.com"):
+        audit(db, "admin", "report_downloaded", None, f"prospect-check.pdf, {domain}")
+    pkg = support.build(db, cfg, now=NOW)
+    held = b"".join(pkg.files.values()).decode().lower()
+    assert "fabrikam" not in held and "northwind" not in held and "prospect-check.pdf, [prospect]" in held
+    kept = support.build(db, cfg, include_identifiers=True, now=NOW).files["activity.json"].decode()
+    assert "prospect-check.pdf, northwind.com" in kept

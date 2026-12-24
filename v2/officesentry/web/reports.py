@@ -270,12 +270,13 @@ def tenant_report_pdf(tenant_id: int):
     """The monthly review PDF; ``?appendix=0`` is the two summary pages only."""
     t = tenant_or_404(tenant_id)
     appendix = request.args.get("appendix") != "0"
-    audit(g.db, g.user["username"], "report_downloaded", t["id"], "pdf" if appendix else "pdf summary")
     name = _filename(t, "pdf")[:-4] if appendix else _filename(t, "pdf")[:-4].replace("security-review", SUMMARY_STEM)
     extras = report_extras(t, page=False)
-    return pdf_response(
+    resp = pdf_response(
         "reports/monthly_review.html", name, report=_client_copy(t, extras), appendix=appendix, **extras
     )
+    audit(g.db, g.user["username"], "report_downloaded", t["id"], "pdf" if appendix else "pdf summary")
+    return resp
 
 
 @bp.get("/tenants/<int:tenant_id>/report.xlsx")
@@ -593,16 +594,13 @@ def _viewed(report):
 PARTS = "parts"  # ?parts=all: with the reports shown on this one's page, as the page's own download buttons ask
 
 
-def _to_download(t, key: str, day, ext: str) -> data_reports.DataReport:
-    """The report as a file has it. An address that doesn't ask for its parts gives the file it always gave, and the
-    activity log names those that are in it."""
+def _to_download(t, key: str, day, ext: str) -> tuple[data_reports.DataReport, str]:
+    """The report as a file has it, and what the activity log says of it once the file is made. An address that doesn't
+    ask for its parts gives the file it always gave, and the activity log names those that are in it."""
     build = data_reports.build_joined if request.args.get(PARTS) == "all" else data_reports.build
     report = build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
     inside = ", ".join(p.key for p in report.joined)
-    audit(
-        g.db, g.user["username"], "report_downloaded", t["id"], f"{key}.{ext}" + (f" with {inside}" if inside else "")
-    )
-    return _viewed(report)
+    return _viewed(report), f"{key}.{ext}" + (f" with {inside}" if inside else "")
 
 
 @bp.get("/tenants/<int:tenant_id>/data/<key>.pdf")
@@ -614,12 +612,10 @@ def data_report_pdf(tenant_id: int, key: str):
     require(*by_report(key), tenant_id=t["id"])
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     name = tables.filename(key, t["name"], on=day.on)
-    return pdf_response(
-        "reports/detail.html",
-        name,
-        report=_to_download(t, key, day, "pdf"),
-        day=day,
-    )
+    report, detail = _to_download(t, key, day, "pdf")
+    resp = pdf_response("reports/detail.html", name, report=report, day=day)
+    audit(g.db, g.user["username"], "report_downloaded", t["id"], detail)
+    return resp
 
 
 @bp.get("/tenants/<int:tenant_id>/data/<key>.xlsx")
@@ -631,14 +627,10 @@ def data_report_xlsx(tenant_id: int, key: str):
     require(*by_report(key), tenant_id=t["id"])
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     name = tables.filename(key, t["name"], on=day.on)
-    return file_response(
-        data_reports.to_xlsx(
-            _to_download(t, key, day, "xlsx"),
-            brand=branding.load(g.db),
-        ),
-        name,
-        "xlsx",
-    )
+    report, detail = _to_download(t, key, day, "xlsx")
+    resp = file_response(data_reports.to_xlsx(report, brand=branding.load(g.db)), name, "xlsx")
+    audit(g.db, g.user["username"], "report_downloaded", t["id"], detail)
+    return resp
 
 
 def _known_skus() -> list[tuple[str, str]]:
@@ -936,12 +928,14 @@ def findings_download(tenant_id: int, ext: str, resolved: bool):
         section = report.sections[index - 1]
         # The table is named only when the page has several (Resolved findings has one).
         name = tables.filename(report.key, section.title if len(report.sections) > 1 else "", t["name"])
-    audit(g.db, g.user["username"], "report_downloaded", t["id"], f"{report.key}.{ext}")
     if ext == "pdf":
-        return pdf_response("reports/detail.html", name, report=report)
-    if ext == "xlsx":
-        return file_response(data_reports.to_xlsx(report, brand=branding.load(g.db)), name, ext)
-    return file_response(tables.to_csv(data_reports.section_table(section)), name, ext)
+        resp = pdf_response("reports/detail.html", name, report=report)
+    elif ext == "xlsx":
+        resp = file_response(data_reports.to_xlsx(report, brand=branding.load(g.db)), name, ext)
+    else:
+        resp = file_response(tables.to_csv(data_reports.section_table(section)), name, ext)
+    audit(g.db, g.user["username"], "report_downloaded", t["id"], f"{report.key}.{ext}")
+    return resp
 
 
 def _real_date(text: str) -> bool:

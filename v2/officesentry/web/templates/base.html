@@ -18,6 +18,7 @@
   {% if public_demo %}<link rel="stylesheet" href="{{ url_for('static', filename='public-demo.css') }}">{% endif %}
   {#- Compact's menu folded to its icons stays folded (menu.js), set before the page draws so it doesn't jump. -#}
   {% if look.design == 'previous' %}<script nonce="{{ csp_nonce }}">try { if (localStorage.getItem('menu') === 'folded') document.documentElement.classList.add('menu-folded'); } catch (e) {}</script>{% endif %}
+  {% block head %}{% endblock %}
 </head>
 <body{% if not brand.is_default %} class="branded"{% endif %}>
 {#- SETTINGS, the list of settings pages, is in web/settings_pages.py: add a new page there. It gives this template

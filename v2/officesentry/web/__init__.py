@@ -135,6 +135,7 @@ log = logging.getLogger(__name__)
 # worker waits its usual 30 seconds; a person at a browser shouldn't, and a lock held longer than this is a
 # restore, a backup or an erase's VACUUM, which no wait of a few seconds outlasts.
 WEB_BUSY_TIMEOUT_MS = 5_000
+PDF_AGAIN = 15  # seconds before the browser asks again for a long PDF that's waiting for others
 
 # The largest integer SQLite stores. Python's are unbounded, and a bigger one stops the query with OverflowError.
 SQLITE_MAX_INT = 2**63 - 1
@@ -557,14 +558,9 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
 
     @app.errorhandler(export.Busy)
     def _pdf_waiting(_exc):
-        page = render_template(
-            "error.html",
-            code=503,
-            message="Your PDF is waiting its turn.",
-            detail="Other long PDFs are being made. Leave this page open: it tries again every 15 seconds, and the "
-            "download starts by itself.",
-        )
-        return page, 503, {"Retry-After": "15", "Refresh": "15"}  # the browser asks again by itself
+        # app.js, on this page or on the one with the link, sees X-PDF-Waiting and asks again by itself.
+        page = render_template("pdf_waiting.html", again=PDF_AGAIN)
+        return page, 503, {"Retry-After": str(PDF_AGAIN), "X-PDF-Waiting": "1"}
 
     @app.errorhandler(OverflowError)
     def _too_big(exc):

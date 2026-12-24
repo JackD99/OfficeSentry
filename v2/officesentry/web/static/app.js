@@ -1,12 +1,13 @@
 /* Every portal page. No dependencies.
  * Wide tables: a box that scrolls sideways can be focused, so keyboard users can scroll it too (WCAG 2.1.1).
  * PDF links (any link to a .pdf): a PDF can take a few seconds to build, so the link shows
- *   "Preparing your PDF…" until the file arrives, then saves it. When other long ones are ahead of it, it says so and
- *   asks again. A page instead of a PDF (no WeasyPrint: the print-ready page) or any error falls back to opening the
- *   link normally. */
+ *   "Preparing your PDF…" until the file arrives, then saves it. With several asked for, it shows until the last has
+ *   arrived. When other long ones are ahead of it, it says so and asks again. A page instead of a PDF (no WeasyPrint:
+ *   the print-ready page) or any error falls back to opening the link normally. */
 (function () {
   if (!window.fetch || !window.URL || !URL.createObjectURL) return;
-  var status = null;
+  var status = null, fades = null;
+  var asked = [];  // the PDFs asked for on this page that haven't started downloading, each with what to say of it
   function say(text, done) {
     if (!status) {
       status = document.createElement('div');
@@ -17,10 +18,47 @@
     status.textContent = text;
     status.classList.toggle('done', !!done);
     status.hidden = !text;
+    clearTimeout(fades);
+    if (done) fades = setTimeout(function () { say(''); }, 4000);
+  }
+  function sayOf(pdf, text) {
+    pdf.text = text;
+    say(asked[asked.length - 1].text);
+  }
+  // One is done with: what's said is about the ones still on their way, and "ready" only once there are none.
+  function finished(pdf, ready) {
+    asked.splice(asked.indexOf(pdf), 1);
+    if (asked.length) say(asked[asked.length - 1].text);
+    else say(ready || '', !!ready);
   }
   function filename(response, href) {
     var m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(response.headers.get('Content-Disposition') || '');
     return m ? decodeURIComponent(m[1]) : href.split('/').pop().split('?')[0];
+  }
+  // While other long PDFs are being made, the portal answers with a page that says so (X-PDF-Waiting): ask again.
+  function later(href, waiting) {
+    return new Promise(function (again) { setTimeout(again, 15000); }).then(function () { return ask(href, waiting); });
+  }
+  function ask(href, waiting) {
+    return fetch(href, { credentials: 'same-origin' }).then(function (r) {
+      if (r.status !== 503 || !r.headers.get('X-PDF-Waiting')) return r;
+      waiting();
+      return later(href, waiting);
+    });
+  }
+  function save(r) {
+    if (!r.ok || r.redirected || (r.headers.get('Content-Type') || '').indexOf('application/pdf') !== 0) throw new Error('open');
+    var name = filename(r, new URL(r.url).pathname);
+    return r.blob().then(function (blob) {
+      var link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(function () { URL.revokeObjectURL(link.href); }, 60000);
+      return name;
+    });
   }
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[href]');
@@ -31,34 +69,26 @@
     if (a.getAttribute('aria-busy') === 'true') return;
     a.setAttribute('aria-busy', 'true');
     a.classList.add('preparing');
-    say('Preparing your PDF…');
-    function ask() {
-      return fetch(url.href, { credentials: 'same-origin' }).then(function (r) {
-        // Other long PDFs are being made (the portal's own page for it asks again the same way).
-        if (r.status !== 503 || !r.headers.get('Refresh')) return r;
-        say('Waiting for other long PDFs…');
-        return new Promise(function (again) { setTimeout(again, 15000); }).then(ask);
-      });
-    }
-    ask()
-      .then(function (r) {
-        if (!r.ok || r.redirected || (r.headers.get('Content-Type') || '').indexOf('application/pdf') !== 0) throw new Error('open');
-        var name = filename(r, url.pathname);
-        return r.blob().then(function (blob) {
-          var link = document.createElement('a');
-          link.href = URL.createObjectURL(blob);
-          link.download = name;
-          document.body.appendChild(link);
-          link.click();
-          link.remove();
-          setTimeout(function () { URL.revokeObjectURL(link.href); }, 60000);
-          say('Your PDF is ready: ' + name, true);
-          setTimeout(function () { if (status && status.classList.contains('done')) say(''); }, 4000);
-        });
-      })
-      .catch(function () { say(''); window.location.href = url.href; })
+    var pdf = {};
+    asked.push(pdf);
+    sayOf(pdf, 'Preparing your PDF…');
+    ask(url.href, function () { sayOf(pdf, 'Waiting for other long PDFs…'); })
+      .then(save)
+      .then(function (name) { finished(pdf, 'Your PDF is ready: ' + name); })
+      .catch(function () { finished(pdf); window.location.href = url.href; })
       .then(function () { a.removeAttribute('aria-busy'); a.classList.remove('preparing'); });
   });
+  // The page that says so, opened at the PDF's own address (pdf_waiting.html): it asks again, then says it's ready.
+  var page = document.querySelector('[data-pdf-waiting]');
+  if (page) {
+    later(window.location.href, function () {})
+      .then(save)
+      .then(function () {
+        page.querySelector('[data-waiting]').hidden = true;
+        page.querySelector('[data-ready]').hidden = false;
+      })
+      .catch(function () { window.location.reload(); });
+  }
 })();
 
 /* Forms. A form or submit button with data-confirm="What happens?" asks first, in the portal's own dialog:

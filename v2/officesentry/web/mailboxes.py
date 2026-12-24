@@ -47,8 +47,9 @@ def mailbox(tenant_id: int, mailbox_id: str):
 @needs("reports.email", "export")
 def mailbox_pdf(tenant_id: int, mailbox_id: str):
     t, page = _page(tenant_id, mailbox_id)
+    resp = pdf_response("reports/detail.html", f"mailbox-{_slug(page.subtitle or page.name)}", report=page.as_report())
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "mailbox.pdf")
-    return pdf_response("reports/detail.html", f"mailbox-{_slug(page.subtitle or page.name)}", report=page.as_report())
+    return resp
 
 
 @bp.get("/tenants/<int:tenant_id>/mailboxes/<mailbox_id>.xlsx")

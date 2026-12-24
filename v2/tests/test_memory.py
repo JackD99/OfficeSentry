@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import contextlib
 import os
 import subprocess
@@ -248,12 +249,66 @@ def test_someone_waiting_gets_a_page_that_asks_again_and_other_pages_still_open(
     url = f"/tenants/{alpha}/data/mfa.pdf"
     r = client.get(url)
     page = r.get_data(as_text=True)
-    assert r.status_code == 503 and r.headers["Refresh"] == "15" and r.headers["Retry-After"] == "15"
-    assert "Your PDF is waiting its turn" in page and "tries again every 15 seconds" in page
+    assert r.status_code == 503 and r.headers["X-PDF-Waiting"] == "1" and r.headers["Retry-After"] == "15"
+    assert "Your PDF is waiting its turn" in page and "data-pdf-waiting" in page and "503" not in page
+    # The page asks again by itself (app.js), so the browser only does where there's no JavaScript.
+    assert '<noscript><meta http-equiv="refresh" content="15"></noscript>' in page and "Refresh" not in r.headers
     assert client.get(f"/tenants/{alpha}/data/mfa").status_code == 200
     assert db.execute("SELECT COUNT(*) FROM download_claims").fetchone()[0] == 0  # it isn't counted as a download
     being_made()
     assert client.get(url).data == b"%PDF"
+
+
+@needs_pdf
+def test_the_activity_log_has_a_pdf_once_its_made_and_not_while_it_waits(
+    app, client, db, two_tenants, being_made, monkeypatch
+):
+    make_user(db, "admin")
+    login(client, "admin")
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    monkeypatch.setattr(export, "LARGE_PDF", 100)
+    monkeypatch.setattr(printing, "PDF_WAIT", 0.01)
+    urls = {
+        f"/tenants/{alpha}/data/mfa.pdf": (alpha, "mfa.pdf"),
+        f"/tenants/{alpha}/report.pdf?appendix=0": (alpha, "pdf summary"),
+        f"/tenants/{alpha}/findings.pdf": (alpha, "findings.pdf"),
+        f"/tenants/{alpha}/changes.pdf?days=30": (alpha, "changes-30-days.pdf"),
+        "/across/inbox-rules.pdf": (None, "inbox-rules.pdf"),
+        "/changes.pdf?days=7": (None, "changes-7d.pdf"),
+        "/upcoming.pdf": (None, "upcoming.pdf"),
+    }
+
+    def recorded():
+        rows = db.execute("SELECT tenant_id, detail FROM audit_log WHERE action LIKE '%_downloaded' ORDER BY id")
+        return [tuple(r) for r in rows]
+
+    for url in urls:
+        assert client.get(url).status_code == 503, url
+    assert recorded() == []
+    being_made()
+    for url in urls:
+        assert client.get(url).data == b"%PDF", url
+    assert recorded() == list(urls.values())
+
+
+def test_every_page_records_a_pdf_after_making_it():
+    """A long PDF may have to wait and be asked for again, so a page that records it first records it each time."""
+    # The files behind an auditor link are recorded with the link, and the style guide holds no data.
+    not_downloads = {("share.py", "_files"), ("styleguide.py", "report_components_pdf")}
+    made = 0
+    for path in sorted(Path(printing.__file__).parent.glob("*.py")):
+        for view in ast.walk(ast.parse(path.read_text())):
+            if not isinstance(view, ast.FunctionDef):
+                continue
+            calls = [c for c in ast.walk(view) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)]
+            pdfs = [c.lineno for c in calls if c.func.id == "pdf_response"]
+            records = [c.lineno for c in calls if c.func.id == "audit"]
+            if pdfs and (path.name, view.name) not in not_downloads:
+                made += 1
+                assert records, f"{path.name}: {view.name} doesn't record the PDF"
+                assert min(records) > max(pdfs), f"{path.name}: {view.name} records the PDF before it's made"
+    assert made > 20
 
 
 @needs_pdf
