@@ -12,7 +12,7 @@
     {% for c in rows %}
     <tr><td><strong>{{ c.made_at|when }}</strong>{% if c.tested %}<div class="muted small">Tested {{ c.tested|ago }}</div>{% elif why.get(c.why) %}<div class="muted small">{{ why[c.why] }}</div>{% endif %}</td>
       <td data-label="Status">{% if not c.here %}<span class="pill ok">Stored</span>{% elif c.here.state == 'ok' and c.here.small %}<span class="pill warn">Unusually small</span>{% else %}{% set state = states.get(c.here.state, states.changed) %}<span class="pill {{ state[0] }}">{{ state[1] }}</span>{% endif %}</td>
-      {% if storage %}<td data-label="Where">{{ 'Server and cloud' if c.here and c.there else 'Cloud' if c.there else 'Server' }}<div class="muted small">{% if c.there and c.there.until %}Locked until {{ c.there.until|when('%d %b %Y') }}{% else %}Not locked{% endif %}</div></td>{% endif %}
+      {% if storage %}<td data-label="Where">{{ 'Server and cloud' if c.here and c.there else 'Cloud' if c.there else 'Server only' if c.here.server_only else 'Server' }}<div class="muted small">{% if c.there and c.there.until %}Locked until {{ c.there.until|when('%d %b %Y') }}{% elif c.here and c.here.server_only and not c.there %}Isn't sent to the cloud{% else %}Not locked{% endif %}</div></td>{% endif %}
       <td data-label="Size">{{ size(c.bytes) }}<div class="muted small">{% if c.clients is not none %}{{ c.clients|plural('client') }}, {% endif %}version {{ c.release }}</div></td>
       {% if may_restore %}<td class="row-action">{% if c.there or c.here and c.here.state == 'ok' %}<a class="btn sm" href="{{ url_for('restore.choose', name=c.name) }}" aria-label="Restore the copy from {{ c.made_at|when }}">Restore</a>{% endif %}</td>{% endif %}</tr>
     {% endfor %}
@@ -22,7 +22,26 @@
 {% block content %}
 <div class="page-head"><div><h2 class="page-title">Backups</h2>
   <div class="sub">Copies of everything Office Sentry holds: your clients' data, reports, settings and history{% if storage %}, on this server and in {{ provider }}{% endif %}.</div></div>
-  <form method="post" action="{{ url_for('backups.now') }}" class="form-actions">{{ csrf() }}<button class="primary"{% if waiting %} disabled{% endif %}>{{ 'Backing up…' if waiting else 'Back up now' }}</button></form></div>
+  {% if not storage or waiting %}
+  <form method="post" action="{{ url_for('backups.now') }}" class="form-actions">{{ csrf() }}<button class="primary"{% if waiting %} disabled{% endif %}>{{ 'Backing up…' if waiting else 'Back up now' }}</button></form>
+  {% else %}
+  {% set held = not cloud or waits and not cloud.reader %}{#- nothing goes there yet: it's the first day -#}
+  <details class="menu backup-now" id="backup-now">
+    <summary class="btn primary">Back up now {{ icon('chevron', 'chev') }}</summary>
+    <div class="menu-panel wide" role="group" aria-label="Where to back up to">
+      <form method="post" action="{{ url_for('backups.now') }}">{{ csrf() }}
+        <button class="menu-choice"><strong>Server and cloud</strong>
+          <span>{% if held %}Saved on this server now. {% if waits %}Nothing goes to {{ provider }} until {{ waits|when }}, and then only the newest backup does.{% else %}Nothing goes to {{ provider }} in the first day.{% endif %}{% else %}Saved on this server, then sent to {{ provider }}.{% endif %}</span></button>
+        <button class="menu-choice" name="where" value="server"><strong>Server only</strong>
+          <span>This one isn't sent to {{ provider }}, now or later, unless you choose to send it.{% if expr %} Scheduled backups still are.{% endif %}</span></button>
+      </form>
+      {% if newest and not held and not newest_sent %}<form method="post" action="{{ url_for('backups.send_newest') }}">{{ csrf() }}
+        <button class="menu-choice"{% if cloud_busy %} disabled{% endif %}><strong>Send the newest to the cloud</strong>
+          <span>Makes no new backup. Sends the one from {{ newest.made_at|when }} to {{ provider }}.</span></button>
+      </form>{% endif %}
+    </div>
+  </details>
+  {% endif %}</div>
 
 {{ scope_here() }}
 {% if waiting and worker_ok %}
@@ -192,5 +211,6 @@
 </section>
 </div>
 </div>
-{% if storage %}<script src="{{ url_for('static', filename='recovery.js') }}" nonce="{{ csp_nonce }}"></script>{% endif %}
+{% if storage %}<script src="{{ url_for('static', filename='recovery.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>{% endif %}
 {% endblock %}

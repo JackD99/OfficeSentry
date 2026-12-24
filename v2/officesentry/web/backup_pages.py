@@ -131,6 +131,7 @@ def index():
     told, jobs, storage, expr, keep = (found[k] for k in ("told", "jobs", "storage", "expr", "keep"))
     times, first = _chosen(expr)
     cloud = _cloud(told, storage)
+    newest = next(iter(backup_copies.good(told)), None)
     return render_template(
         "backups.html",
         check=found["check"],
@@ -153,7 +154,8 @@ def index():
         safety=sorted(told.get("safety") or [], key=lambda c: c["made_at"], reverse=True),
         restore_failed=found["failed"],
         signed=told.get("signed"),
-        newest=next(iter(backup_copies.good(told)), None),
+        newest=newest,
+        newest_sent=newest is not None and newest["name"] in [c["name"] for c in (cloud or {}).get("copies") or []],
         offsite=jobs.get("offsite"),
         tested=jobs.get("restore_check"),
         next_at=schedule.iso(schedule.next_fire(expr, found["timezone"], now)) if expr else None,
@@ -180,10 +182,11 @@ def _day(when: datetime | None) -> str | None:
 @bp.post("/backups/now")
 @needs("system.manage")
 def now():
+    server_only = request.form.get("where") == "server" and cloud_backups.destination(g.db) is not None
     with transaction(g.db):
         if not _waiting():
-            nightly_backup.back_up_now(g.db, g.user["username"])
-            audit(g.db, g.user["username"], "backup_requested")
+            nightly_backup.back_up_now(g.db, g.user["username"], server_only)
+            audit(g.db, g.user["username"], "backup_requested", detail="on this server only" if server_only else None)
     return redirect(url_for("backups.index"))
 
 
@@ -401,6 +404,18 @@ def check_cloud():
     if g.public_demo or cloud_backups.destination(g.db) is None:
         abort(404)
     nightly_backup.check_cloud_now(g.db, g.user["username"])
+    return redirect(url_for("backups.index"))
+
+
+@bp.post("/backups/cloud/send")
+@needs("system.manage")
+def send_newest():
+    """The newest backup, when it isn't in the cloud yet. In the first day it waits like any other."""
+    if g.public_demo or cloud_backups.destination(g.db) is None:
+        abort(404)
+    with transaction(g.db):
+        nightly_backup.send_newest_now(g.db, g.user["username"])
+        audit(g.db, g.user["username"], "backup_send_requested")
     return redirect(url_for("backups.index"))
 
 

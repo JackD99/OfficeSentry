@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from officesentry import backup_copies, cloud_backups, cloud_log, permissions, roles, tenant_keys
+from officesentry import backup_copies, backups, cloud_backups, cloud_log, permissions, roles, tasks, tenant_keys
 from officesentry.crypto import Vault
 from tests.conftest import PASSWORD, login, make_user
 from tests.test_backup_page import worker  # noqa: F401 (a fixture)
@@ -17,6 +17,7 @@ PAGES = (
     ("post", "/cloud"),
     ("post", "/cloud/check"),
     ("post", "/cloud/test"),
+    ("post", "/cloud/send"),
     ("post", "/cloud/off"),
     ("post", "/cloud/log"),
     ("post", "/cloud/log/off"),
@@ -155,6 +156,40 @@ def test_the_button_in_the_alert_stops_it_without_signing_in(form, client, db, w
     assert cloud_backups.destination(db) is not None
 
 
+def test_back_up_now_says_where_to(form, client, db, worker, monkeypatch):  # noqa: F811
+    stamps = iter(("20261223-033100", "20261223-101500", "20261223-111500"))
+    monkeypatch.setattr(backups, "_stamp", lambda: next(stamps))
+
+    def page():
+        return " ".join(client.get("/admin/backups").get_data(as_text=True).split())
+
+    backup_copies.make(db, worker, "asked")  # the night's, which was due
+    assert "Server only" not in page() and "Back up now</button>" in page()  # one plain button without cloud storage
+    client.post("/admin/backups/now", data={"where": "server"})
+    assert db.execute("SELECT payload FROM tasks WHERE kind = 'backup'").fetchone()[0] == "{}"
+    db.execute("DELETE FROM tasks")
+
+    _connect(client, form)
+    db.execute("DELETE FROM tasks")
+    cloud_backups.notice(db, worker, cloud_backups.destination(db))
+    text = page()
+    assert "Server and cloud</strong>" in text and "Nothing goes to Backblaze B2 until" in text
+    assert "Send the newest to the cloud" not in text  # it can't go yet
+    cloud_backups.skip_wait(db, worker, cloud_backups.destination(db))
+    text = page()
+    assert "Saved on this server, then sent to Backblaze B2." in text and "Send the newest to the cloud" in text
+
+    client.post("/admin/backups/now", data={"where": "server"})
+    detail = db.execute("SELECT detail FROM audit_log WHERE action = 'backup_requested' ORDER BY id DESC").fetchone()[0]
+    assert detail == "on this server only"
+    monkeypatch.setattr(cloud_backups, "due", lambda *a: None)
+    tasks.drain(None, db, None, worker)
+    text = page()
+    assert "Server only<div" in text and "Isn't sent to the cloud" in text
+    assert client.post("/admin/backups/cloud/send").status_code == 302
+    assert json.loads(db.execute("SELECT payload FROM tasks ORDER BY id DESC").fetchone()[0]) == {"asked": "copy"}
+
+
 def test_the_page_and_the_note_name_the_key_in_use(form, client, db):
     _connect(client, form)
     end = form["recovery_public"][-12:]
@@ -254,6 +289,7 @@ def test_only_an_administrator_changes_where_backups_go(form, client, db):
     assert [getattr(client, m)(f"/admin/backups{p}").status_code for m, p in PAGES] == [
         403,
         403,
+        302,
         302,
         302,
         403,

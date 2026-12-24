@@ -121,6 +121,15 @@ checks the database in it. The team gets a system alert when any of that fails.
 
 <!-- since 2.14.0 -->
 To try one without waiting for the week, press *Test the newest copy* under *Cloud storage*. It's the same test.
+
+**Back up now** asks where to once cloud storage is connected:
+
+- **Server and cloud** makes a backup on the server and sends it to the cloud when it's done. In the first day it stays on
+  the server, and the newest backup is sent when the day is over.
+- **Server only** makes one that isn't sent, now or later. The list of copies marks it *Server only*. The scheduled
+  backups still go to the cloud. If a scheduled one was due at that moment, this one takes its place and is sent.
+- **Send the newest to the cloud** makes no new backup. It's there when the newest isn't in the cloud yet, and also sends
+  one that was made for the server only.
 <!-- /since -->
 
 ### Azure Blob Storage

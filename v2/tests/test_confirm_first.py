@@ -76,6 +76,8 @@ NOT_CONFIRMED = {
     "documentation.switch_off": STAFF_WORK,
     # The copies stay where an Administrator already sends them; changing where, or how often, is confirmed.
     "backups.check_cloud": STAFF_WORK,
+    # The newest backup, to storage an Administrator confirmed.
+    "backups.send_newest": STAFF_WORK,
     "backups.test_cloud": STAFF_WORK,
     "backups.now": STAFF_WORK,
     # They only keep data from leaving, in the first day after somebody changed where it goes.

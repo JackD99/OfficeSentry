@@ -636,13 +636,28 @@ def due(conn, cfg, now: datetime, asked: str = "") -> str | None:
     if not reader(cloud, now):
         return None
     sent = [c["name"] for c in backup_copies.in_cloud(cloud)]
-    newest = next(iter(backup_copies.good(backup_copies.record(cfg))), None)
-    if newest and newest["name"] not in sent and (cloud["last"].get("ok") is not False or ago("last") >= TRY_AGAIN):
+    newest = backup_copies.to_send(backup_copies.record(cfg))
+    tried = asked != "copy" and cloud["last"].get("ok") is False and ago("last") < TRY_AGAIN
+    if newest and newest["name"] not in sent and not tried:
         return "copy"
     wait = TEST_EVERY if (cloud.get("test") or {}).get("ok") else timedelta(days=1)
     if sent and (asked == "test" or ago("test") >= wait) and openers(cfg):
         return "test"
     return None
+
+
+def include_newest(conn, cfg) -> None:
+    """Somebody asked for the newest copy to go, so it's no longer for this server alone. It goes when it may."""
+    newest = next(iter(backup_copies.good(backup_copies.record(cfg))), None)
+    if newest is None or not newest.get("server_only"):
+        return
+
+    def change(found: dict) -> None:
+        for c in found["copies"]:
+            if c["name"] == newest["name"]:
+                c.pop("server_only", None)
+
+    backup_copies.update(conn, cfg, change)
 
 
 def _send(conn, cfg, vault, d, public: str, now: datetime, progress) -> dict | None:
@@ -652,7 +667,7 @@ def _send(conn, cfg, vault, d, public: str, now: datetime, progress) -> dict | N
     with transaction(conn):
         opening = ensure_opener(cfg)
     found = backup_copies.record(cfg, keys)
-    newest = next(iter(backup_copies.good(found)), None)
+    newest = backup_copies.to_send(found)
     if newest is None:
         raise CloudError("There's no good backup on this server to send.")
     store, cloud = bucket(d, vault), state(found)

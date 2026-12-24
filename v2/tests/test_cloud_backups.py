@@ -264,10 +264,59 @@ def test_the_weekly_test_can_be_run_now(cloud, monkeypatch):
     assert cloud._drain() == [] and cloud.state["test"] == was
 
 
+def _press(cloud, server_only=False):
+    """Back up now, an hour after whatever was last. Returns the copy it made and the errors."""
+    Clock.at += timedelta(hours=1)
+    before = {c["name"] for c in backup_copies.record(cloud.own)["copies"]}
+    nightly_backup.back_up_now(cloud.db, "someone", server_only)
+    errors = cloud._drain()
+    (made,) = [c for c in backup_copies.record(cloud.own)["copies"] if c["name"] not in before]
+    return made, errors
+
+
+def _sent(cloud):
+    return [c["name"] for c in cloud.state["copies"]]
+
+
+def test_a_backup_for_the_server_only_stays_until_somebody_sends_it(cloud):
+    cloud.night()
+    made, errors = _press(cloud)
+    assert errors == [] and _sent(cloud)[-1] == made["name"]  # sent straight after it's made, not a minute later
+    made, errors = _press(cloud, server_only=True)
+    assert errors == [] and made["server_only"] and cloud.minute() == [] and made["name"] not in _sent(cloud)
+    assert backup_copies.published(cloud.db)["copies"][-1]["server_only"] is True
+    assert cloud.health().status == "ok"
+    nightly_backup.send_newest_now(cloud.db, "someone")
+    assert cloud._drain() == [] and _sent(cloud)[-1] == made["name"]
+    assert not backup_copies.published(cloud.db)["copies"][-1]["server_only"]
+    # The next night's goes, whatever was pressed before it.
+    _press(cloud, server_only=True)
+    cloud.night(1)
+    assert len(_sent(cloud)) == 4
+
+
+def test_the_portal_cant_keep_a_scheduled_backup_from_the_cloud(cloud, cfg, db):
+    night(cloud.own, db, 0, run=False)
+    db.execute("DELETE FROM tasks")
+    nightly_backup.back_up_now(db, "someone", server_only=True)  # as the night's is due
+    assert cloud._drain() == [] and _sent(cloud) == names(cfg)
+    assert backup_copies.record(cloud.own)["copies"][0]["why"] == "scheduled"
+
+
+def test_a_copy_that_failed_to_go_is_sent_again_when_asked(cloud, monkeypatch):
+    with monkeypatch.context() as broken:
+        broken.setattr(cloud_backups, "_upload", lambda *a: (_ for _ in ()).throw(cloud_backups.CloudError("No.")))
+        assert cloud.night() == ["No."]
+    assert cloud.minute() == [] and not cloud.state["copies"]  # not for an hour
+    nightly_backup.send_newest_now(cloud.db, "someone")
+    assert cloud._drain() == [] and len(cloud.state["copies"]) == 1
+
+
 def test_a_button_doesnt_get_round_the_first_day(new_cloud):
     cloud = new_cloud
     cloud.night()
-    for ask in (nightly_backup.check_cloud_now, nightly_backup.test_cloud_now):
+    _press(cloud, server_only=True)
+    for ask in (nightly_backup.check_cloud_now, nightly_backup.test_cloud_now, nightly_backup.send_newest_now):
         ask(cloud.db, "someone")
         assert cloud._drain() == [] and not cloud.state["copies"] and not cloud.storage.names("/copies/")
 

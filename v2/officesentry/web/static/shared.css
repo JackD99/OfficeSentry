@@ -335,3 +335,11 @@ li.layout-just { padding: var(--space-1) var(--space-3) var(--space-3); list-sty
 /* -- What a client's record in Hudu or IT Glue says, part by part -------------------------------------------- */
 .record-parts h3 { margin: var(--space-6) 0 var(--space-1); }
 .footnote.pad.wide { max-width: none; }
+
+/* A menu whose choices each say what they do: Back up now (backups.html). */
+details.menu > summary.primary, details.menu[open] > summary.primary { background: var(--accent); color: var(--accent-text); }
+details.menu > summary.primary:hover { background: var(--accent-hover); }
+.menu-choice, .menu-choice:hover { display: block; width: 100%; height: auto; padding: var(--space-2-5) var(--space-2); border: 0; background: none; color: var(--text); font-weight: 400; text-align: left; white-space: normal; }
+.menu-choice:hover { background: var(--sunken); }
+.menu-choice strong { display: block; font-weight: 600; }
+.menu-choice span { color: var(--muted); font-size: var(--fs-sm); }
