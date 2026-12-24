@@ -6,6 +6,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from ... import outsiders
 from ...findings import open_findings
 from ...licences import is_stale, last_sign_in, never_signed_in
 from ...snapshot import TenantSnapshot
@@ -21,7 +22,7 @@ class DirectoryRow:
     id: str
     name: str
     upn: str
-    guest: bool
+    kind: str  # Guest, Member from outside or Member
     enabled: bool
     last_sign_in: str  # "3 Sep 2026", "Never" or "Not checked"
     last_sign_in_sort: str
@@ -96,7 +97,7 @@ def directory(
                 uid,
                 u.get("displayName") or label,
                 u.get("userPrincipalName") or "",
-                guest,
+                outsiders.kind(u),
                 enabled,
                 seen,
                 seen_sort,
@@ -108,9 +109,9 @@ def directory(
             )
         )
     rows.sort(key=lambda r: (-(r.findings or 0), not r.roles, fold(r.name)))
-    members = sum(not r.guest for r in rows)
+    members = sum(r.kind == outsiders.MEMBER for r in rows)
     tiles = [
-        Highlight("Accounts", len(rows), f"{_plural(members, 'member')}, {_plural(len(rows) - members, 'guest')}"),
+        Highlight("Accounts", len(rows), f"{_plural(members, 'member')}, {outsiders.counted(users)}"),
         Highlight("Sign-in blocked", sum(not r.enabled for r in rows), "Can't sign in"),
         Highlight(
             "No MFA at all",

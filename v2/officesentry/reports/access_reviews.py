@@ -135,13 +135,13 @@ def access_reviews_report(snap: TenantSnapshot, now: datetime, report: DataRepor
         ar.OLD: ("Not this year", "warn"),
         ar.NEVER: ("No", "warn"),
     }
-    guests = any(u.get("userType") == "Guest" for u in snap.objects("users", "user") or [])
+    none = ar.no_guests(snap)
     figures = []
     for label, what in (("Admins reviewed", ar.ADMINS), ("Guests reviewed", ar.GUESTS)):
         how, text = ar.standing(snap, what, now)
         value, tone = words[how]
-        if what == ar.GUESTS and not guests and how == ar.NEVER:
-            value, tone, text = "No guests", "ok", "There are no guest accounts to review"
+        if what == ar.GUESTS and none and how == ar.NEVER:
+            value, tone, text = "No guests", "ok", none
         figures.append(Highlight(label, value, text, tone))
     report.highlights = [
         *figures,

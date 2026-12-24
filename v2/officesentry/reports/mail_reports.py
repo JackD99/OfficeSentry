@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 
 from ..licences import last_sign_in, never_signed_in
 from ..mailflow import inbox_rule_risk, is_external, tenant_domains
+from ..outsiders import OUTSIDE_MEMBER, signs_in_elsewhere
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from ..values import as_text
@@ -234,7 +235,7 @@ def _account(user: dict | None, label: str, domains: set[str]) -> tuple[str, str
         return "Guest", "high"
     if not user.get("accountEnabled"):
         return "Sign-in blocked", "medium"
-    return "Active", None
+    return OUTSIDE_MEMBER if signs_in_elsewhere(user) else "Active", None
 
 
 @report(

@@ -13,6 +13,7 @@ from datetime import datetime
 from .. import azure
 from .. import azure_facts as facts
 from ..devices import parse_ts
+from ..outsiders import OUTSIDE_MEMBER
 from ..snapshot import TenantSnapshot
 from ..text import counted, verb
 from .azure_common import (
@@ -23,9 +24,10 @@ from .azure_common import (
     GUEST,
     MAY,
     NOT_KNOWN,
+    OUTSIDE,
     PARTNER,
-    PERSON,
     SECURITY,
+    SOMEBODY,
     SWITCHED,
     Directory,
     Estate,
@@ -163,7 +165,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
 
 
 def _account(who: Who) -> str:
-    return ("Blocked guest" if who.kind == GUEST else "Blocked") if who.blocked else who.kind
+    return (f"Blocked {who.kind.lower()}" if who.kind in OUTSIDE else "Blocked") if who.blocked else who.kind
 
 
 def _people(estate: Estate, held: dict[str, Held]) -> Section:
@@ -181,7 +183,7 @@ def _people(estate: Estate, held: dict[str, Held]) -> Section:
     found = [h for h in held.values() if h.level not in (facts.READS, facts.DATA)]
     for h in sorted(found, key=lambda h: (facts.LEVELS.index(h.level), h.who.name.lower())):
         strong = h.level in facts.STRONG
-        flag = "high" if strong and h.who.kind == GUEST else "medium" if h.who.blocked else None
+        flag = "high" if strong and h.who.kind in OUTSIDE else "medium" if h.who.blocked else None
         if flag is None and h.level in (facts.FULL, facts.ACCESS) and h.always:
             flag = "low"
         table.add(
@@ -205,7 +207,7 @@ def _strange(role: dict, who: Who) -> str:
         return BAD
     if who.kind == PARTNER:
         return PARTNERS
-    if role.get("at") == "everything" and role.get("roleId") == ACCESS_ADMIN and who.kind in (PERSON, GUEST):
+    if role.get("at") == "everything" and role.get("roleId") == ACCESS_ADMIN and who.kind in SOMEBODY:
         return LEFTOVER
     return GOOD
 
@@ -239,7 +241,7 @@ def _roles(estate: Estate, given: list[tuple[dict, Who]], ours: str) -> Section:
         table.add(
             [
                 who.name,
-                _account(who) if who.kind in (PERSON, GUEST) else who.kind,
+                _account(who) if who.kind in SOMEBODY else who.kind,
                 (text(role.get("role")) or NOT_KNOWN) + (" (their own)" if role.get("custom") else ""),
                 MAY.get(level, NOT_KNOWN),
                 where(role, estate, ours),
@@ -522,7 +524,8 @@ def _shouldnt(estate: Estate, held: dict[str, Held], given, leftovers) -> tuple[
     gone = len({who.id for _, who, why in leftovers if why == BAD})
     changers = [h for h in held.values() if h.level not in (facts.READS, facts.DATA)]
     guests = sorted((h.who.name for h in changers if h.who.kind == GUEST), key=str.lower)
-    blocked = sorted((h.who.name for h in changers if h.who.blocked and h.who.kind != GUEST), key=str.lower)
+    members = sorted((h.who.name for h in changers if h.who.kind == OUTSIDE_MEMBER), key=str.lower)
+    blocked = sorted((h.who.name for h in changers if h.who.blocked and h.who.kind not in OUTSIDE), key=str.lower)
     partners = {who.id for _, who in given if who.kind == PARTNER}
     if left_on:
         said.append(
@@ -533,6 +536,11 @@ def _shouldnt(estate: Estate, held: dict[str, Held], given, leftovers) -> tuple[
     if guests:
         said.append(f"{listed(guests)} can change things as {verb(len(guests), 'a guest', 'guests')}.")
         to_do.append("Check each guest still needs it.")
+    if members:
+        said.append(
+            f"{listed(members)} can change things with {verb(len(members), 'an account', 'accounts')} from outside."
+        )
+        to_do.append("Check each account from outside still needs it.")
     if blocked:
         said.append(
             f"{listed(blocked)} {verb(len(blocked), 'is', 'are')} blocked but still "

@@ -4,6 +4,7 @@ them and whether unused ones expire."""
 from __future__ import annotations
 
 from ..graph import GraphError, PermissionMissing
+from ..outsiders import from_outside, is_outside_member
 from .base import Collector, RunContext, register
 
 GROUP_FIELDS = (
@@ -130,9 +131,8 @@ class Groups(Collector):
                 f"/groups/{gid}/members", params={"$select": MEMBER_FIELDS, "$top": "999"}, max_pages=MEMBER_PAGES
             )
         )
-        guests = sorted(
-            m.get("mail") or m.get("userPrincipalName") or m["id"] for m in members if m.get("userType") == "Guest"
-        )
+        outside = [m for m in members if from_outside(m)]
+        guests = sorted(m.get("mail") or m.get("userPrincipalName") or m["id"] for m in outside)
         return {
             "examined": True,
             "ownerCount": len(owners),
@@ -140,6 +140,7 @@ class Groups(Collector):
             "owners": owners[:OWNERS_KEPT],
             "memberCount": len(members),
             "guestCount": len(guests),
+            "outsideMemberCount": sum(is_outside_member(m) for m in outside),  # of those, the ones set up as members
             "guests": guests[:GUESTS_KEPT],
             "memberIds": [m["id"] for m in members[:MEMBER_IDS_KEPT] if m.get("id")],
             "memberIdsComplete": len(members) <= MEMBER_IDS_KEPT,

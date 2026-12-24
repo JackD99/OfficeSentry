@@ -273,3 +273,28 @@ def test_across_clients(admin, db, two_tenants, microsoft):
 def test_it_is_a_job_on_the_reports_page(admin, two_tenants):
     assert "new-starters" in next(u for u in library.USES if u.key == "onboarding").reports
     assert "Is a new starter ready to work?" in admin.get("/reports").get_data(as_text=True)
+
+
+def test_somebody_from_outside_is_named_and_not_given_a_licence(db, two_tenants, microsoft, monkeypatch):
+    """Companies share people between their tenants as members: their own organisation gives them what they need."""
+
+    def outside(id_: str, name: str, days: int) -> dict:
+        account = person(id_, name, days, **NEVER, **NO_LICENCE)
+        address = f"{name.split()[0].lower()}@sister.example"
+        return {**account, "mail": address, "userPrincipalName": f"{address.replace('@', '_')}#EXT#@x.onmicrosoft.com"}
+
+    ola, ike = outside("s1", "Ola Sister", 30), outside("s2", "Ike Sister", 4)
+    role = {**gd.ROLE_ASSIGNMENTS[0], "id": "ra-ike", "principalId": "s2"}
+    monkeypatch.setattr(gd, "ROLE_ASSIGNMENTS", [role])
+    seed(db, two_tenants[0], users=[*EVERYONE, ola, ike])
+    report = build(db, two_tenants[0])
+    found = people(report)
+    assert found["Ola Sister"]["Status"] == "From outside, nothing to set up"
+    assert not missing(report, ola["userPrincipalName"])
+    # An admin role matters wherever they come from, and nothing else about them does.
+    assert found["Ike Sister"]["Status"] == TO_DO
+    assert list(missing(report, ike["userPrincipalName"])) == ["Admin role"]
+    assert "another organisation's account" in missing(report, ike["userPrincipalName"])["Admin role"]
+    figure = next(t for t in report.tiles if t.label == "New starters")
+    assert figure.value == len(STARTERS) + 1 and figure.foot.endswith("and 1 from outside")
+    assert sum(r["Status"] in figure.rows.where["Status"] for r in rows(report, PEOPLE)) == figure.value

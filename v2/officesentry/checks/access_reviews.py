@@ -55,7 +55,6 @@ def admin_access_reviews(snap: TenantSnapshot, now: datetime):
     needs=("entra_p2",),
 )
 def guest_access_reviews(snap: TenantSnapshot, now: datetime):
-    users = snap.objects("users", "user")
-    if users is not None and not any(u.get("userType") == "Guest" for u in users):
-        return ("pass", "There are no guest accounts to review", [])
+    if snap.objects("users", "user") is not None and (none := ar.no_guests(snap)):
+        return ("pass", none, [])
     return _judge(snap, now, ar.GUESTS)

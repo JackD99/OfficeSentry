@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from ..collectors.group_nesting import GROUP_LIMIT
 from ..deadlines import old_member_of
 from ..devices import parse_ts
+from ..outsiders import from_outside
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from .data_reports import DataReport, Rows, Section, Tile, _date
@@ -84,7 +85,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         for m in snap.objects("mailboxes", "mailbox") or []
         if m.get("RecipientTypeDetails") in BLOCKED_BY_DESIGN
     } & blocked_ids
-    guest_ids = {uid for uid, u in accounts.items() if u.get("userType") == "Guest"}
+    guest_ids = {uid for uid, u in accounts.items() if from_outside(u)}
 
     def person(uid: str) -> str:
         u = accounts.get(uid) or {}

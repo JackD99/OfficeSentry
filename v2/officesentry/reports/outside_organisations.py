@@ -22,7 +22,7 @@ from ..collectors.sharepoint_lookup import is_system_site
 from ..devices import parse_ts
 from ..licences import last_sign_in
 from ..mailflow import forwarding_allowed, inbox_rule_risk, is_external, is_personal_address, mailbox_forwarding
-from ..phone_codes import is_external as signs_in_elsewhere
+from ..outsiders import from_outside, is_guest
 from ..severity import SEVERITY_RANK
 from ..snapshot import TenantSnapshot
 from ..text import counted, plural, verb
@@ -120,7 +120,7 @@ class _Reader:
 
         users = snap.objects("users", "user")
         # Usually a guest, but an admin can make an outside account a member, and cross-tenant sync does so itself.
-        outside = [u for u in users or [] if u.get("userType") == "Guest" or signs_in_elsewhere(u)]
+        outside = [u for u in users or [] if from_outside(u)]
         self.dated = any(u.get("signInActivityAvailable") for u in users or [])
         self.by_id: dict[str, str] = {}
         for u in outside:
@@ -131,7 +131,7 @@ class _Reader:
         members = self._got("all-users", users, "guest accounts")
         self.listed = guests and members
         for u in outside:
-            if not (guests if u.get("userType") == "Guest" else members):
+            if not (guests if is_guest(u) else members):
                 continue
             if u["_id"] not in self.by_id:
                 self.unnamed.add(u.get("displayName") or u["_id"])
@@ -453,7 +453,7 @@ def _way(r: _Reader, p: Outsider, way: str) -> tuple[object, str, str | None]:
 def _account(r: _Reader, p: Outsider) -> tuple[str, str, str | None]:
     u, last = p.account or {}, r.seen(p)
     invited = _day(u.get("createdDateTime"))
-    said = ["set up as a member"] if u.get("userType") != "Guest" else []
+    said = [] if is_guest(u) else ["set up as a member"]
     if invited:
         said.append(f"added {invited}")
     if u.get("accountEnabled") is False:

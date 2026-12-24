@@ -13,8 +13,9 @@ from datetime import datetime, timedelta
 from urllib.parse import unquote_plus
 
 from .devices import parse_ts
+from .outsiders import is_guest, is_outside_member
 from .snapshot import TenantSnapshot
-from .text import plural
+from .text import plural, verb
 
 ADMINS, GUESTS, GROUPS, APPS, PACKAGES = "Admin roles", "Guests", "Groups and teams", "Apps", "Access packages"
 OTHER = "Something else"
@@ -209,6 +210,17 @@ def _one(review: Review, now: datetime) -> tuple[str, str]:
         return DONE, f'"{review.name}" finished {when} with nobody to review'
     removed = f", {last.denied} to be removed" if last.denied else ""
     return DONE, f'"{review.name}" finished {when}: {last.decided} of {plural(last.total, "decision")} made{removed}'
+
+
+def no_guests(snap) -> str:
+    """ "There are no guest accounts to review" when nobody is marked as a guest, and "" when somebody is. A review of
+    guests goes by the mark, so it says when others from outside are set up as members, which one wouldn't cover."""
+    users = snap.objects("users", "user") or []
+    if any(is_guest(u) for u in users):
+        return ""
+    n = sum(is_outside_member(u) for u in users)
+    said = f". {plural(n, 'account')} from outside {verb(n, 'is', 'are')} set up as {verb(n, 'a member', 'members')}, "
+    return "There are no guest accounts to review" + (f"{said}which a review of guests doesn't cover" if n else "")
 
 
 def standing(snap: TenantSnapshot, what: str, now: datetime) -> tuple[str, str]:
