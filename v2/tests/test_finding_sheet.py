@@ -241,7 +241,7 @@ def test_what_changed_names_what_was_found_before_the_check(client, db, world):
     page = client.get(f"/tenants/{alpha}/changes").get_data(as_text=True)
     line = page.split("zoe@alpha.example")[1].split("</li>")[0]
     assert line.startswith(": High risk since Monday") and f"Check: {title}" in line
-    assert title not in page.split("zoe@alpha.example")[0].rsplit("<li>", 1)[1]
+    assert title not in page.split("zoe@alpha.example")[0].rsplit("<li", 1)[1]
 
 
 def test_note_is_kept_and_never_logged(client, db, world):
