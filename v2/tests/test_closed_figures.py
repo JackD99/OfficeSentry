@@ -135,10 +135,17 @@ def test_the_api_says_how_many_checks_ran_only_with_findings(client, db, two_ten
     roles.set_overrides(db, "owner", store_user(db, uid), [tokens])
     _, header = issue(db, uid)
 
-    def note(*closed):
+    def notes(*closed):
+        """What the list of clients, one client and the monthly review for all clients say beside its figures."""
         roles.set_overrides(db, "owner", store_user(db, uid), [tokens, *closed])
         db.commit()
-        return client.get(f"{BASE}/clients", headers=header).json["data"][0]["note"]
+        listed, one, review = (
+            client.get(f"{BASE}/{path}", headers=header).json["data"]
+            for path in ("clients", f"clients/{alpha}", "across/review")
+        )
+        return [listed[0]["note"], one["note"], *(row["note"] for row in review)]
 
-    assert "checks could run" in note()
-    assert note(roles.Override("reports.security", alpha, False)) is None
+    opened = notes()
+    assert len(opened) == 3 and all("checks could run" in n for n in opened)
+    # The review of all clients leaves the client out altogether.
+    assert notes(roles.Override("reports.security", alpha, False)) == [None, None]
