@@ -8,11 +8,11 @@ from datetime import UTC, datetime
 from ... import devices
 from ...checks import RULES
 from ...findings import open_findings
-from ...licences import is_stale, last_sign_in
+from ...licences import last_sign_in
 from ...snapshot import TenantSnapshot
 from ..data_reports import Highlight
 from ..identity_reports import P1
-from .base import INACTIVE_DAYS, PARTS, SEVERITY_RANK, Person, Profile, _day, _when
+from .base import PARTS, SEVERITY_RANK, Person, Profile, _day, _when
 from .history import history
 from .licences import _licences
 
@@ -62,7 +62,7 @@ def _account_attention(p: Person) -> None:
     u = p.user
     if not p.enabled:
         return
-    stale = is_stale(u, p.now, INACTIVE_DAYS)
+    stale = p.inactive
     last = last_sign_in(u)
     if stale and last:
         p.flag(
@@ -122,7 +122,7 @@ def build(
         if user.get("signInActivityAvailable")
         else f"Sign-in dates need {P1}"
     )
-    stale = p.enabled and is_stale(user, now, INACTIVE_DAYS)
+    stale = p.enabled and p.inactive
     worst = profile.attention[0].severity if profile.attention else None
     profile.tiles = [
         Highlight(

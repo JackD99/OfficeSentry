@@ -33,6 +33,8 @@ Press **Offboard…** and work down the page:
    under *Enterprise applications*. The page has the steps as text to send them. If they also approved client sign-in or
    the audit log add-on, those apps are deleted the same way.
    So is the [Defender app](defender-app.md).
+   If they gave it a role in [Azure](azure.md), deleting the app ends that too. They can remove what's left of it under
+   *Access control (IAM)*.
 3. **Check what will be deleted**: everything collected, findings and accepted risks, emailed reports, contacts, report
    history, and which of your team lose access to this client.
 4. **Delete permanently.** Tick any of the client's own accounts that should go too, type the client's name and press

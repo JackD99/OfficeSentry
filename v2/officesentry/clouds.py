@@ -41,6 +41,10 @@ Connect-IPPSSession documentation. Each client is in a region, whose host is one
 (``purview_regions``: ``gbr01b.admin.protection.outlook.com``), which refuses an app, so ``purview_region`` turns that
 into the first kind. The other clouds may have one too, but Microsoft doesn't say.
 
+Azure Resource Manager (``arm.py``), read only for the clients Azure is switched on for, answers at ``azure`` (also
+the token resource): ``management.azure.com``, ``management.usgovcloudapi.net`` (GCC High and DoD) and
+``management.chinacloudapi.cn``. ``azure_portal`` is where the client gives Office Sentry its Reader role.
+
 SharePoint hostnames differ too (``*.sharepoint.com``, ``*.sharepoint.us``,
 ``*.sharepoint-mil.us``, ``*.sharepoint.cn``). Office Sentry never builds SharePoint
 URLs itself: it reads sites through Graph and uses the ``webUrl`` Microsoft returns.
@@ -82,6 +86,8 @@ class Cloud:
     # Permissions Microsoft doesn't offer in this cloud: an app registered here doesn't ask for them, and the
     # connection check doesn't count them as missing.
     no_permissions: tuple[str, ...] = ()
+    azure: str = ""  # Azure Resource Manager root (also the token resource)
+    azure_portal: str = ""  # where a client opens its subscriptions, without a trailing slash
 
     def scope(self, resource: str) -> str:
         """The app-only token scope for one of this cloud's resources (``<resource>/.default``)."""
@@ -130,6 +136,8 @@ CLOUDS: dict[str, Cloud] = {
         "commercial",
         "Commercial (includes GCC)",
         login="https://login.microsoftonline.com",
+        azure="https://management.azure.com",
+        azure_portal="https://portal.azure.com",
         graph="https://graph.microsoft.com",
         exchange="https://outlook.office365.com",
         sharepoint_suffix="sharepoint.com",
@@ -144,6 +152,8 @@ CLOUDS: dict[str, Cloud] = {
         "gcc_high",
         "US Government GCC High",
         login="https://login.microsoftonline.us",
+        azure="https://management.usgovcloudapi.net",
+        azure_portal="https://portal.azure.us",
         graph="https://graph.microsoft.us",
         exchange="https://outlook.office365.us",
         sharepoint_suffix="sharepoint.us",
@@ -164,6 +174,8 @@ CLOUDS: dict[str, Cloud] = {
         "dod",
         "US Government DoD",
         login="https://login.microsoftonline.us",
+        azure="https://management.usgovcloudapi.net",
+        azure_portal="https://portal.azure.us",
         graph="https://dod-graph.microsoft.us",
         exchange="https://webmail.apps.mil",
         sharepoint_suffix="sharepoint-mil.us",
@@ -185,6 +197,8 @@ CLOUDS: dict[str, Cloud] = {
         "china",
         "China (operated by 21Vianet)",
         login="https://login.chinacloudapi.cn",
+        azure="https://management.chinacloudapi.cn",
+        azure_portal="https://portal.azure.cn",
         graph="https://microsoftgraph.chinacloudapi.cn",
         exchange="https://partner.outlook.cn",
         sharepoint_suffix="sharepoint.cn",

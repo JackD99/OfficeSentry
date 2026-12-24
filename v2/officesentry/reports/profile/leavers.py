@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import cached_property
 
-from ... import devices, usage
+from ... import azure, azure_facts, devices, usage
 from ...licences import SHARED_FREE_BYTES, assignments, load_prices, shared_needing_licence
 from ...mailflow import inbox_rule_risk, is_external, mailbox_forwarding, tenant_domains
 from ...snapshot import TenantSnapshot
@@ -243,6 +243,25 @@ class Stored:
         return out
 
     @cached_property
+    def azure_roles(self) -> dict[str, list[tuple[str, str, str]]] | None:
+        """Roles in Azure by the account that holds them in its own name: the role, where, and how much it allows.
+        None when they weren't all read; empty for a client Azure isn't switched on for."""
+        if not azure.shown(self.snap.conn, self.snap.tenant):
+            return {}
+        status = next(iter(self.snap.objects("azure_security", "azure_status") or []), None)
+        if not azure_facts.known(status, azure_facts.ROLES):
+            return None
+        names = {s["_id"]: s.get("name") for s in self.snap.objects("azure_security", "azure_subscription") or []}
+        out: dict[str, list[tuple[str, str, str]]] = defaultdict(list)
+        for r in self.snap.objects("azure_security", "azure_role") or []:
+            name = r.get("role") or "A role"
+            place = r.get("place") or names.get(r.get("subscription")) or "every subscription"
+            out[(r.get("who") or "").lower()].append(
+                (f"{name} (eligible)" if r.get("eligible") else name, place, r.get("level") or azure_facts.UNKNOWN)
+            )
+        return out
+
+    @cached_property
     def roles(self) -> dict[str, dict]:
         return _roles(self.snap) or {}
 
@@ -261,6 +280,7 @@ class Stored:
             "devices": self.computers is None and ("devices",),
             "groups": self.owned is None and ("groups",),
             "admin roles": self.assignments is None and ("admins",),
+            "Azure roles": self.azure_roles is None and ("azure-security",),
         }
         return [
             name
@@ -275,9 +295,9 @@ def _some(names: list[str]) -> str:
 
 
 def reclaim(p: Person, stored: Stored | None = None, may: Callable[[str], bool] = everything) -> Reclaim:
-    """Licences, mailbox, forwarding, phones, OneDrive, shared files, devices, groups, mailbox access and admin roles
-    still tied to the account. ``may`` says whether what a report shows can be used, for a reader who can't open
-    every report this repeats."""
+    """Licences, mailbox, forwarding, phones, OneDrive, shared files, devices, groups, mailbox access, admin roles
+    and Azure roles still tied to the account. ``may`` says whether what a report shows can be used, for a reader who
+    can't open every report this repeats."""
     stored = stored or Stored(p.snap)
     out = Reclaim(currency=stored.currency, missing=stored.missing(may))
     add = out.items.append
@@ -393,6 +413,16 @@ def reclaim(p: Person, stored: Stored | None = None, may: Callable[[str], bool] 
                     name,
                     "Remove the role. Admin roles left on an unused account are a common way in for attackers.",
                     "high",
+                )
+            )
+    if may("azure-security"):
+        for name, place, level in sorted((stored.azure_roles or {}).get(p.id.lower(), ())):
+            add(
+                ReclaimItem(
+                    "Azure role",
+                    f"{name} on {place}",
+                    "Remove the role in Azure. Blocking the account doesn't take it away.",
+                    "high" if level in azure_facts.STRONG else "medium" if level != azure_facts.READS else "low",
                 )
             )
     return out

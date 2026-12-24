@@ -12,7 +12,7 @@ import requests
 import responses
 
 from officesentry import alerts, lifecycle, store
-from officesentry.collectors import REGISTRY
+from officesentry.collectors import REGISTRY, for_tenant
 from officesentry.db import utcnow
 from officesentry.graph import GraphClient
 from officesentry.worker import NotConnected, execute_run, run_worker
@@ -261,7 +261,7 @@ def _seed_with_alerts(db, tenant_id, alerting, hook_status=202, hook_body=None, 
     ):
         mock_tenant(rsps)
         rsps.post(HOOK, status=hook_status, body=hook_body)
-        for key in REGISTRY:
+        for key in for_tenant(db, store.get_tenant(db, tenant_id)):
             store.enqueue_run(db, tenant_id, key)
         statuses = []
         while (run := store.claim_next_run(db)) is not None:

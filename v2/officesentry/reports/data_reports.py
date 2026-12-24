@@ -156,6 +156,32 @@ class UserLink(PageLink):
     """An account's name that opens its page."""
 
 
+class Seen(str):
+    """When a device was last seen, with how many days ago that was when it was read (``days``). Filters by age go by
+    those, as the figures do, so "Not checking in: 2" still opens those 2 when the data is days old."""
+
+    def __new__(cls, text: str, days: int):
+        obj = super().__new__(cls, text)
+        obj.days = days
+        return obj
+
+    def __getnewargs__(self):
+        return (str(self), self.days)
+
+
+class Lapsed(str):
+    """What a cell says when it was read too long ago to go by ("Not known"), with what it said then (``was``). What
+    changed compares that, since collection stopping or starting again says nothing about the client."""
+
+    def __new__(cls, text: str, was: str):
+        obj = super().__new__(cls, text)
+        obj.was = was
+        return obj
+
+    def __getnewargs__(self):
+        return (str(self), self.was)
+
+
 def user_path(tenant_id: int, user_id: str) -> str:
     return f"/tenants/{tenant_id}/users/{quote(str(user_id), safe='')}"
 
@@ -1131,7 +1157,7 @@ def guests(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         )
         rows = [u for u in users if u.get("userType") == "Guest"]
         rows.sort(key=lambda u: (last_sign_in(u) or datetime.min.replace(tzinfo=UTC), u.get("createdDateTime") or ""))
-        cutoff = now.timestamp() - 90 * 86400
+        cutoff = snap.read_at("users", now).timestamp() - 90 * 86400
         for u in rows:
             last = last_sign_in(u)
             pending = u.get("externalUserState") == "PendingAcceptance"
@@ -1619,19 +1645,28 @@ HYBRID_NO_RECOVERY_KEY = "Encrypted, no BitLocker recovery key in Entra ID (chec
 
 
 def _device_issues(
-    d: dict, now: datetime, keys: dict[str, dict] | None = None, joins: dict[str, str] | None = None
+    d: dict,
+    now: datetime,
+    keys: dict[str, dict] | None = None,
+    joins: dict[str, str] | None = None,
+    read: datetime | None = None,
 ) -> tuple[list[str], str | None]:
     """A managed device's problems and the worst one's flag (``_device_problems``)."""
-    found = _device_problems(d, now, keys, joins)
+    found = _device_problems(d, now, keys, joins, read)
     return [text for text, _ in found], min((s for _, s in found), key=("high", "medium", "low").index, default=None)
 
 
 def _device_problems(
-    d: dict, now: datetime, keys: dict[str, dict] | None = None, joins: dict[str, str] | None = None
+    d: dict,
+    now: datetime,
+    keys: dict[str, dict] | None = None,
+    joins: dict[str, str] | None = None,
+    read: datetime | None = None,
 ) -> list[tuple[str, str]]:
     """What's wrong with a managed device, each with its flag. ``keys`` (``devices.recovery_keys``) is given when the
     recovery key list was read, with ``joins``: each Entra device's join type by lower-cased ``deviceId``, since
-    only joined computers can save a recovery key there."""
+    only joined computers can save a recovery key there. ``read`` is when the devices were read, which a late
+    check-in is measured from."""
     found: list[tuple[str, str]] = []
 
     def add(text: str, severity: str) -> None:
@@ -1661,7 +1696,7 @@ def _device_problems(
             add(f"{support.release} past support (Home and Pro)", "medium")
         elif support.status == "ending":
             add(f"{support.release} support ends {support.end:%b %Y}", "low")
-    days = devices.days_since(d.get("lastSyncDateTime"), now)
+    days = devices.days_since(d.get("lastSyncDateTime"), read or now)
     if days is not None and days > devices.NO_SYNC_DAYS:
         add(f"No check-in for {days} days", "low")
     return found
@@ -1675,12 +1710,13 @@ def _support_advice(support: devices.OsSupport) -> str:
     return text[:1].upper() + text[1:]
 
 
-def _seen(value: str | None, now: datetime) -> str:
+def _seen(value: str | None, read: datetime, now: datetime) -> str:
     days = devices.days_since(value, now)
     if days is None:
         return "Never"
     # Always a date first, so the last-30-days filter and date sorting read "today" too.
-    return f"{_date(value)} (today)" if days == 0 else f"{_date(value)} ({days}d)"
+    text = f"{_date(value)} (today)" if days == 0 else f"{_date(value)} ({days}d)"
+    return Seen(text, devices.days_since(value, read))
 
 
 @report(
@@ -1705,6 +1741,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
     keys = devices.recovery_keys(snap) if key_state == "read" else None
 
     population = devices.in_use(snap, now) or []
+    read = snap.read_at("devices", now)
     counts: dict[tuple[str, str], int] = {}
     advice: dict[tuple[str, str], str] = {}
     for d in population:
@@ -1761,7 +1798,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         every.chart = Chart("Compliance")
         joins = {(e.get("deviceId") or "").lower(): e.get("trustType") for e in entra if e.get("deviceId")}
         for d in sorted(managed, key=lambda d: (d.get("deviceName") or "").lower()):
-            issues, flag = _device_issues(d, now, keys, joins)
+            issues, flag = _device_issues(d, now, keys, joins, read)
             if issues:  # a list cell: the page shows each problem on its own, and a filter offers each
                 attention.add([d.get("deviceName"), d.get("userPrincipalName"), devices.os_label(d), issues], flag)
             every.add(
@@ -1772,7 +1809,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
                     devices.os_label(d),
                     COMPLIANCE.get(d.get("complianceState"), d.get("complianceState")),
                     d.get("isEncrypted") if devices.is_computer(d) else "",
-                    _seen(d.get("lastSyncDateTime"), now),
+                    _seen(d.get("lastSyncDateTime"), read, now),
                     _date(d.get("enrolledDateTime")),
                     " ".join(p for p in (d.get("manufacturer"), d.get("model")) if p),
                 ],
@@ -1782,7 +1819,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         sections += [attention, every]
 
     if key_state == "read":
-        sections.append(_recovery_key_section(entra, managed, keys or {}, now))
+        sections.append(_recovery_key_section(entra, managed, keys or {}, read, now))
     elif key_state == "waiting":
         report.notes.append(
             "Whether each computer's BitLocker recovery key is saved isn't shown yet. "
@@ -1792,7 +1829,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         report.notes.append("BitLocker recovery keys couldn't be read; see the Devices collection's log.")
     laps_state = devices.laps_state(snap)
     if laps_state == "read":
-        sections.append(_laps_section(entra, devices.laps_backups(snap), now))
+        sections.append(_laps_section(entra, devices.laps_backups(snap), read, now))
     elif laps_state == "waiting":
         report.notes.append(
             "Whether each computer backs up its local admin password with Windows LAPS isn't shown yet. "
@@ -1810,7 +1847,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
     )
     unseen = 0
     for d in sorted(entra, key=lambda d: d.get("approximateLastSignInDateTime") or ""):
-        days = devices.days_since(d.get("approximateLastSignInDateTime"), now)
+        days = devices.days_since(d.get("approximateLastSignInDateTime"), read)
         stale = d.get("accountEnabled") and days is not None and days > devices.STALE_DAYS
         unseen += bool(stale)
         records.add(
@@ -1819,7 +1856,7 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
                 devices.os_label(d),
                 JOIN_TYPES.get(d.get("trustType"), d.get("trustType") or "Unknown"),
                 d.get("isManaged"),
-                _seen(d.get("approximateLastSignInDateTime"), now),
+                _seen(d.get("approximateLastSignInDateTime"), read, now),
                 _date(d.get("registrationDateTime")),
                 d.get("accountEnabled"),
             ],
@@ -1896,7 +1933,8 @@ def _device_tiles(
     computers = [d for d in managed if devices.is_computer(d)]
     noncompliant = sum(d.get("complianceState") == "noncompliant" for d in managed)
     unencrypted = sum(d.get("isEncrypted") is False for d in computers)
-    silent = sum((devices.days_since(d.get("lastSyncDateTime"), now) or 0) > devices.NO_SYNC_DAYS for d in managed)
+    read = snap.read_at("devices", now)
+    silent = sum((devices.days_since(d.get("lastSyncDateTime"), read) or 0) > devices.NO_SYNC_DAYS for d in managed)
     compliant = sum(d.get("complianceState") == "compliant" for d in managed)
     return [
         Tile(
@@ -1937,7 +1975,7 @@ RECOVERY_KEYS = "BitLocker recovery keys"
 LAPS_SECTION = "Local admin passwords"
 
 
-def _laps_section(entra: list[dict], backups: dict[str, dict], now: datetime) -> Section:
+def _laps_section(entra: list[dict], backups: dict[str, dict], read: datetime, now: datetime) -> Section:
     """Joined Windows computers seen recently and whether Windows LAPS backs up their local admin password in
     Entra ID. Without LAPS, a computer's local admin password is usually shared with every other computer, or
     never changed, so one leak opens them all."""
@@ -1952,7 +1990,7 @@ def _laps_section(entra: list[dict], backups: dict[str, dict], now: datetime) ->
         empty="No Windows computers are joined to Entra ID.",
     )
     for d in sorted(entra, key=lambda d: (d.get("displayName") or "").lower()):
-        if not devices.escrows_keys(d, now):
+        if not devices.escrows_keys(d, read):
             continue
         found = devices.laps_backup(d, backups) or {}
         last, refresh = found.get("lastBackupDateTime"), found.get("refreshDateTime")
@@ -1963,7 +2001,7 @@ def _laps_section(entra: list[dict], backups: dict[str, dict], now: datetime) ->
                 bool(found),
                 _date(last if isinstance(last, str) else None),
                 _date(refresh if isinstance(refresh, str) else None),
-                _seen(d.get("approximateLastSignInDateTime"), now),
+                _seen(d.get("approximateLastSignInDateTime"), read, now),
             ],
             "low" if not found and d.get("trustType") == "AzureAd" else None,
         )
@@ -1971,7 +2009,9 @@ def _laps_section(entra: list[dict], backups: dict[str, dict], now: datetime) ->
     return section
 
 
-def _recovery_key_section(entra: list[dict], managed: list[dict], keys: dict[str, dict], now: datetime) -> Section:
+def _recovery_key_section(
+    entra: list[dict], managed: list[dict], keys: dict[str, dict], read: datetime, now: datetime
+) -> Section:
     """Joined Windows computers seen recently and whether each has its recovery key saved in Entra ID. Without
     it, a computer that asks for its recovery key (after a firmware update, say) can't be unlocked."""
     encrypted = {
@@ -1987,7 +2027,7 @@ def _recovery_key_section(entra: list[dict], managed: list[dict], keys: dict[str
         empty="No Windows computers are joined to Entra ID.",
     )
     for d in sorted(entra, key=lambda d: (d.get("displayName") or "").lower()):
-        if not devices.escrows_keys(d, now):
+        if not devices.escrows_keys(d, read):
             continue
         device_id = (d.get("deviceId") or "").lower()
         saved = keys.get(device_id) or {}
@@ -2001,7 +2041,7 @@ def _recovery_key_section(entra: list[dict], managed: list[dict], keys: dict[str
                 has_key,
                 saved.get("keys") if isinstance(saved.get("keys"), int) else 0,
                 _date(saved.get("latest") if isinstance(saved.get("latest"), str) else None),
-                _seen(d.get("approximateLastSignInDateTime"), now),
+                _seen(d.get("approximateLastSignInDateTime"), read, now),
             ],
             # Hybrid joined computers often save theirs in on-premises Active Directory instead.
             ("low" if d.get("trustType") == devices.HYBRID else "medium") if is_encrypted and not has_key else None,
@@ -2019,9 +2059,9 @@ def _by_flag(section: Section) -> tuple[list, list]:
 # -- Hybrid identity ---------------------------------------------------------------------
 
 
-def _synced_at(value: str | None, now: datetime) -> str:
-    hours = hybrid.hours_since(value, now)
-    return "Never" if hours is None else f"{value[:16].replace('T', ' ')} ({hybrid.age(hours)})"
+def _synced_at(value: str | None, read: datetime, now: datetime) -> str:
+    hours = hybrid.hours_since(value, read)
+    return "Never" if hours is None else f"{value[:16].replace('T', ' ')} ({hybrid.age(hours, read, now)})"
 
 
 # What Microsoft says a domain is used for (a domain's supportedServices), in words. Values it hasn't
@@ -2040,11 +2080,13 @@ DOMAIN_SERVICES = {
 }
 
 
-def _sync_word(problem: tuple[str, str] | None, last: str | None) -> str:
-    """A sync in a word, for the Value column, so a sync that keeps running isn't a change every month."""
+def _sync_word(problem: tuple[str, str] | None, last: str | None, lately: bool) -> str:
+    """A sync in a word, for the Value column, so a sync that keeps running isn't a change every month. One that
+    was running when it was read, but not ``lately``, may have stopped since."""
     if not last:
         return "No record"
-    return {None: "Running", "critical": "Stopped", "high": "Late", "medium": "Stopped"}[problem and problem[0]]
+    word = {None: "Running", "critical": "Stopped", "high": "Late", "medium": "Stopped"}[problem and problem[0]]
+    return word if problem or lately else Lapsed("Not known", word)
 
 
 @report(
@@ -2083,11 +2125,20 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
             "Accounts are synced from on-premises Active Directory, normally every 30 minutes by Entra Connect."
         )
         sync.add(["Directory sync", "On", ""])
-        problem, last = hybrid.sync_problem(status, now), status.get("lastSyncDateTime")
-        sync.add(["Directory sync runs", _sync_word(problem, last), _synced_at(last, now)], problem and problem[0])
+        read = hybrid.read_at(snap, now)
+        lately = hybrid.read_lately(read, now)
+        problem, last = hybrid.sync_problem(status, read, now), status.get("lastSyncDateTime")
+        sync.add(
+            ["Directory sync runs", _sync_word(problem, last, lately), _synced_at(last, read, now)],
+            problem and problem[0],
+        )
         if status.get("passwordSyncChecked"):
-            problem, last = hybrid.password_sync_problem(status, now), status.get("lastPasswordSyncDateTime")
-            sync.add(["Password hash sync", _sync_word(problem, last), _synced_at(last, now)], problem and problem[0])
+            problem = hybrid.password_sync_problem(status, read, now)
+            last = status.get("lastPasswordSyncDateTime")
+            sync.add(
+                ["Password hash sync", _sync_word(problem, last, lately), _synced_at(last, read, now)],
+                problem and problem[0],
+            )
         else:
             sync.add(["Password hash sync", "Couldn't be read", ""])
     federated = hybrid.federated_domains(snap)
@@ -2143,7 +2194,7 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
             source.add([label, synced, len(group) - synced, len(group)])
     sections.append(source)
     report.sections = sections
-    report.tiles = [_sync_tile(status, now, enabled)]
+    report.tiles = [_sync_tile(status, hybrid.read_at(snap, now), now, enabled)]
     if users is not None:
         synced = sum(bool(u.get("onPremisesSyncEnabled")) for u in users)
         report.tiles.append(
@@ -2176,17 +2227,22 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
     )
 
 
-def _sync_tile(status: dict, now: datetime, enabled: bool) -> Tile:
+def _sync_tile(status: dict, read: datetime, now: datetime, enabled: bool) -> Tile:
     """Directory sync in a word: Off, Running, Late, Stopped or No record, with when it last ran."""
     if not enabled:
         return Tile("Directory sync", "Off", "Cloud-only accounts", rows=Rows("Sync status"))
     last = status.get("lastSyncDateTime")
-    problem, hours = hybrid.sync_problem(status, now), hybrid.hours_since(last, now)
+    problem, hours = hybrid.sync_problem(status, read, now), hybrid.hours_since(last, read)
+    lately = hybrid.read_lately(read, now)
+    if last and not problem and not lately:
+        said = f"Running when it was last read, {hybrid.last_read(read, now)}"
+    else:
+        said = f"Last sync {hybrid.age(hours, read, now)}" if last else "Entra ID has no record of a sync"
     return Tile(
         "Directory sync",
-        _sync_word(problem, last),
-        f"Last sync {hybrid.age(hours)}" if hours is not None else "Entra ID has no record of a sync",
-        "bad" if problem else "ok",
+        _sync_word(problem, last, lately),
+        said,
+        "bad" if problem else ("ok" if lately else "warn"),
         Rows("Sync status"),
     )
 

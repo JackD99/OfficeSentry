@@ -119,9 +119,13 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `alert_email.py` | the changes and audit log alerts by email, to the team contacts |
 | `alerts.py` | alerts to Microsoft Teams, Slack or any webhook |
 | `app_setup.py` | the setup wizard: creating Office Sentry's app from the portal, with a device-code sign-in |
+| `arm.py` | Azure's own API: app-only, GET only, and only the paths in `endpoints.py` |
 | `audit_alerts.py` | alerts on what the audit log add-on read, posted once each |
 | `authmethods.py` | how strong each person's sign-in methods are, and what the methods policy says |
 | `autotask.py` | tickets in the MSP's own Autotask PSA for the alerts they choose |
+| `azure.py` | Azure for the clients it's switched on for: waiting for the role, on, off |
+| `azure_facts.py` | what Azure's answers mean: open ports, how much a role allows, what couldn't be read |
+| `azure_jobs.py` | the hourly look for a role a client was asked for |
 | `backups.py` | the `backup` and `restore` commands, and the copy taken before a database upgrade |
 | `board.py` | the office board: every client on one screen for the office TV |
 | `canary.py` | the live canary: has Microsoft changed what it sends since the fixture was recorded? |

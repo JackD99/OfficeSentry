@@ -9,6 +9,7 @@
 * A client user who sees only the stress client, so the client's own pages get the same data.
 * The audit log add-on switched on for the stress client, with three days of its file and mailbox records
   (``audit_addon()``), so the add-on's pages and report are checked too.
+* Azure switched on for the stress client (``azure()``), so its three reports are checked with long names too.
 
 Empty states come from the demo's client still being onboarded (no data yet) and from ``empty_site()``: a new
 install with an admin and nothing else.
@@ -270,6 +271,13 @@ def audit_addon(db, vault, tenant: int) -> None:
             batches[kind].append((at + timedelta(minutes=20), rows))
     status, _ = auditdata.collect(db, tenant, batches, now)
     assert status == "succeeded", f"the stress client's audit records weren't collected ({status})"
+
+
+def azure(db, tenant: int) -> None:
+    """Switch Azure on for ``tenant``, with the demo's busier Azure and the stress client's own people in it."""
+    from scripts import demo_azure
+
+    demo_azure.fill(db, {tenant: demo_azure.busy})
 
 
 def backups(db, cfg) -> None:

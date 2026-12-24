@@ -204,6 +204,11 @@ SECTIONS = [
                 "Defender for Endpoint.",
             ),
             Doc(
+                "v2/docs/azure.md",
+                "azure",
+                blurb="Report on a client's Azure: what's there, whether servers are backed up, and who has access.",
+            ),
+            Doc(
                 "v2/docs/autotask.md",
                 "autotask",
                 blurb="A ticket in your Autotask, in the client's company, for the alerts you choose.",
@@ -427,6 +432,52 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # without showing before the release is out. A preview build (SITE_PREVIEW) shows it as "Coming in 2.4".
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
+    {
+        "version": "2.11.0",
+        "title": "Reports on a client's Azure",
+        "summary": "Switch it on for the clients who have Azure. They give Office Sentry one read-only role there, "
+        "with nothing new to approve in Microsoft 365. It's new and hasn't been tried on a real Azure account yet, so "
+        "check the first reports against the client's Azure portal.",
+        "chip": "Reports on a client's Azure",
+        "items": [
+            {
+                "icon": "table",
+                "title": "Azure on a page",
+                "text": "Each subscription and what's in it, what's spent against its budget, where money could be "
+                "saved and which services Microsoft is retiring.",
+                "href": "/docs/azure/",
+                "link": "Azure",
+            },
+            {
+                "icon": "history",
+                "title": "Azure backup and updates",
+                "text": "Which servers have no backup, when each last backed up, whether an attacker could delete the "
+                "backups, and which updates are waiting.",
+                "href": "/docs/azure/",
+                "link": "Azure",
+            },
+            {
+                "icon": "shield",
+                "title": "Azure security and access",
+                "text": "What's open to the internet, and who can change things there, including guests, apps and "
+                "people who have left.",
+                "href": "/docs/azure/",
+                "link": "Azure",
+            },
+            {
+                "icon": "sign-in",
+                "title": "Leavers and deadlines",
+                "text": "Leavers names the Azure roles a disabled account still has, and Microsoft deadlines counts "
+                "the Azure services being retired.",
+                "href": "/docs/checks/",
+                "link": "Check catalogue",
+            },
+        ],
+        "also": [
+            'no more false "Not syncing" findings after an update',
+            "the search box only offers reports you've switched on",
+        ],
+    },
     {
         "version": "2.10.0",
         "title": "Backups from the app, help after a break-in and eleven new reports",  # the band's heading

@@ -322,11 +322,12 @@ def rightsizing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         empty="Everyone uses every service they're licensed for.",
     )
     found, unpriced, people_moving = [], set(), set()
+    read = snap.read_at("users", now)
     withheld = 0  # people with hidden names whose licence would have been removed
     for upn, r in sorted(rows.items(), key=lambda x: usage.label(x[1]).lower()):
         user = by_upn.get(upn) if users is not None else None
         if user is not None and (
-            not user.get("accountEnabled") or user.get("userType") == "Guest" or is_stale(user, now)
+            not user.get("accountEnabled") or user.get("userType") == "Guest" or is_stale(user, read)
         ):
             continue
         created = _parse((user or {}).get("createdDateTime"))

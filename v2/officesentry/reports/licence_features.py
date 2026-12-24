@@ -22,7 +22,7 @@ from ..snapshot import TenantSnapshot
 from ..text import plural
 from . import batch_states
 from .data_reports import DataReport, Highlight, Rows, Section
-from .registry import DECLARED, report
+from .registry import DECLARED, hidden, report
 
 FEATURES = "What your licences cover"
 INSIDE = "What each licence includes"
@@ -89,14 +89,18 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         for flag in capabilities.held_by(user.get("skuIds"), by_sku):
             people[flag] += 1
 
-    report_titles = {k: d.title for k, d in DECLARED.items()}
+    # A report that's off for this client (an add-on's, say) isn't one its licences allow or stop.
+    off = hidden(snap.conn, snap.tenant)
+    report_titles = {k: d.title for k, d in DECLARED.items() if k not in off}
     check_titles = {r.key: r.title for r in RULES}
     features = _features(caps, provided, people, users is not None, report_titles, check_titles)
     asked = _asked_and_missing(snap)
     report.sections = [features, _inside(skus, users, by_sku), _blocked(caps, asked, report_titles, check_titles)]
 
     covered = sum(1 for flag in capabilities.FLAGS if caps.get(flag))
-    reports_off = {k for k in DECLARED if capabilities.missing(caps, capabilities.report_needs(k)[0])} | set(asked)
+    reports_off = {
+        k for k in report_titles if k in asked or capabilities.missing(caps, capabilities.report_needs(k)[0])
+    }
     checks_off = {r.key for r in RULES if capabilities.missing(caps, r.needs)}
     report.highlights = [
         Highlight(
@@ -107,7 +111,7 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         ),
         Highlight(
             "Reports they allow",
-            f"{len(DECLARED) - len(reports_off)} of {len(DECLARED)}",
+            f"{len(report_titles) - len(reports_off)} of {len(report_titles)}",
             f"{plural(len(reports_off), 'report')} {'has' if len(reports_off) == 1 else 'have'} nothing to show",
             rows=Rows(BLOCKED, {"Kind": "Report"}),
         ),

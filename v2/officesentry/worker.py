@@ -59,8 +59,10 @@ from . import (
     throttle,
     token_ids,
 )
+from .arm import ArmError
 from .auditlog import addon, day
 from .auditlog.feed import FeedClient, FeedError
+from .azure import AzureProblem
 from .collectors import REGISTRY, RunContext
 from .collectors.base import NothingToRead
 from .config import Config
@@ -89,7 +91,7 @@ PASSING_STATUSES = {0, 429, 500, 502, 503, 504}
 def passing(exc: BaseException) -> bool:
     """Whether a run that failed with ``exc`` may work if tried again later, with nobody changing anything
     (``store.plan_retry``). A permission, a licence, a sign-in Microsoft refused or a bug needs someone first."""
-    if isinstance(exc, GraphError | ExchangeError | FeedError | SharePointError | DefenderError):
+    if isinstance(exc, GraphError | ExchangeError | FeedError | SharePointError | DefenderError | ArmError):
         return exc.status in PASSING_STATUSES
     if isinstance(exc, sqlite3.OperationalError):  # the database stayed locked past the busy timeout
         return any(word in str(exc) for word in ("locked", "busy"))
@@ -378,6 +380,8 @@ def _run_collector(
         FeedError,
         SharePointError,
         DefenderError,
+        ArmError,
+        AzureProblem,
         addon.AddonError,
     ) as exc:
         _rollback(conn)  # whatever the collector left half-written isn't wanted, and mustn't hold the next write
@@ -656,6 +660,7 @@ JOB_MODULES = (
     "officesentry.updates",
     "officesentry.auditlog.jobs",
     "officesentry.defender_jobs",
+    "officesentry.azure_jobs",
     "officesentry.nightly_backup",
     "officesentry.cloud_log",
     "officesentry.new_server",
@@ -668,6 +673,7 @@ TASK_MODULES = (
     "officesentry.lifecycle",
     "officesentry.auditlog.addon",
     "officesentry.defender_app",
+    "officesentry.azure",
     "officesentry.nightly_backup",
     "officesentry.cloud_log",
     "officesentry.prospects",

@@ -950,6 +950,9 @@ Each report is listed under its area in the report menu, in menu order.
   Dynamic groups on the old memberOf rule, which Microsoft stopped updating on
   3 November 2026, are flagged until they're moved to its replacement.
 - *Files and mailbox access*, for clients with the [audit log add-on](docs/audit-log-addon.md): who deleted, downloaded and shared files, who opened someone else's mailbox, and the inbox rules, forwarding and mailbox permissions set up, from the client's Microsoft 365 audit log.
+- *Azure security and access*, for clients with [Azure](docs/azure.md) switched on: who can change things in Azure and
+  how they got that, access left behind by deleted accounts, what the network rules let anyone on the internet reach on
+  each server's public address, and Defender for Cloud's score and recommendations.
 
 #### Devices and apps
 
@@ -1030,6 +1033,9 @@ Each report is listed under its area in the report menu, in menu order.
   directory or hold a powerful role, and agents Microsoft has switched off,
   are flagged. Needs `AgentIdentity.Read.All`, added in 2.6; until a client
   approves it the report says it's waiting.
+- *Azure backup and updates*, for clients with [Azure](docs/azure.md) switched on: every server in Azure with whether
+  Azure Backup is really backing it up, when it last worked, the security and other updates waiting on it and whether it
+  needs a restart; everything else that's backed up; and each backup vault with whether deleted backups are kept.
 
 #### Tenant and licences
 
@@ -1057,6 +1063,9 @@ Each report is listed under its area in the report menu, in menu order.
   with a link to Microsoft's page. A change that couldn't be checked is listed
   as that, with the reason, never as fine. The dates come with each version of
   Office Sentry; the report says when they were last checked.
+- *Azure on a page*, for clients with [Azure](docs/azure.md) switched on: each subscription and what's in it, what it has
+  spent this month against its budget, Azure Advisor's ways to spend less, and the services Microsoft is retiring that
+  something there still uses.
 - *Licences and subscriptions*: for renewals and fixing licence problems.
   Every product with licences purchased, in a grace period, suspended,
   assigned and available, and its monthly cost at your prices; every
@@ -1334,6 +1343,7 @@ work without it.
 - [If someone gets in](docs/if-someone-gets-in.md): security alerts about Office Sentry itself, lockdown and the way back in, and the steps for a compromised account, client or server.
 - [The audit log add-on](docs/audit-log-addon.md): an optional second app that keeps who deleted, downloaded or shared files and who opened someone else's mailbox, for the clients who approve it.
 - [The Defender app](docs/defender-app.md): a second app that reads the software on devices and its known weaknesses, for the clients that have Defender for Endpoint.
+- [Azure](docs/azure.md): three reports on a client's subscriptions, for the clients you switch it on for. New, and not yet tried on a real Azure.
 - [Autotask PSA](docs/autotask.md): a ticket in your Autotask, in the client's company, for the alerts you choose.
 - [Read-only API](docs/api.md): staff tokens that read collected reports, with the owner's current role and client grants.
 - [AI assistants](docs/mcp.md): connect Claude, Copilot or another assistant to the read-only MCP server.
