@@ -95,8 +95,9 @@ def words_of(text: str) -> list[str]:
 # Words that say nothing about what's looked for, so a question typed whole ("who hasn't used their licence") finds
 # what its other words do. The report lists' search has the same ones (LINKING in static/tables.js).
 LINKING = frozenset(
-    "a an and are at do does find for has hasn't have haven't in is isn't"
-    " of on our show the their they to what which who".split()
+    "a an and any are at been being can do does find for has hasn't have haven't how in is isn't many "
+    "much need needs no not of on our show still that the their there they this to what what's when where "
+    "which who who's whose with without".split()
 )
 
 
@@ -112,7 +113,8 @@ def word_score(token: str, word: str) -> int:
         return 3
     if word.startswith(token):
         return 2
-    if len(token) >= 3 and token.endswith("s") and word == token[:-1]:  # "pcs", "retirements"
+    one = token[:-2] if token.endswith(("xes", "ches", "shes", "sses")) else token[:-1]
+    if len(token) >= 3 and token.endswith("s") and word == one:  # "pcs", "mailboxes"
         return 2
     if len(token) >= 3 and token in word:
         return 1

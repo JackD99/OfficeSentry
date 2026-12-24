@@ -128,7 +128,7 @@ def test_where_they_list(admin, db, two_tenants):
     assert _rows(admin, at=f"/tenants/{alpha}/data/mfa") == [mfa, domains, licences]
     assert _rows(admin, at="/across/domains/rows/domains") == [mfa, licences]
     kinds = {r["title"]: (r["kind"], r["detail"]) for r in _box(admin)["rows"]}
-    assert kinds["MFA coverage"] == ("report", "Report · Identity and access")
+    assert kinds["MFA coverage"] == ("report", "Report · Sign-in and MFA")
     assert kinds["Email domains"][0] == "across"
 
     shown = _section(_html(admin, "/reports"))

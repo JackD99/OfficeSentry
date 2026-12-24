@@ -13,9 +13,9 @@ Nothing else needs to change::
 ``group`` is the report's area (a key of ``GROUP_TITLES``), which decides who can open it
 (``permissions.AREA_CAPABILITY``), and ``order`` its place in that area's list, spaced by 10. Where it's *shown* is
 ``SECTIONS`` below: the short groups of every menu and list, which take reports from more than one area. Add a new
-report's key there; one that's missing shows under "More reports", and ``tests/test_report_groups.py`` says so. ``keywords`` are words people search the library for that
-aren't in the title or description, and ``uses`` adds it to jobs in
-``library.USES``. ``capability`` is for a report fewer people should open than the
+report's key there; one that's missing shows under "More reports", and ``tests/test_report_groups.py`` says so.
+``keywords`` are words people search the library for that aren't in the title or description, and ``uses`` adds it to
+jobs in ``library.USES``. ``capability`` is for a report fewer people should open than the
 rest of its group. A builder's module must be imported in ``reports/__init__.py``.
 
 ``draws_on`` is for a report put together from what other reports show (People to look at first): their keys.

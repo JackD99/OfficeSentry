@@ -85,6 +85,7 @@
 {% set seats = can('billing.view', tenant.id) %}
 {% set featured = [] %}{% for e in areas[0].entries if e.kind in ('review', 'evidence') and can(entry_capability(e), tenant.id) %}{% set _ = featured.append(e) %}{% endfor %}
 <p class="muted small m0 no-match" hidden>No report matches that. Try a word like mailbox, admin or licence.</p>
+<p class="muted small m0" data-near hidden>No report matches every word. These are the closest.</p>
 <div id="report-directory">
   {% if featured or projects or seats %}
   <div class="report-group report-links featured">

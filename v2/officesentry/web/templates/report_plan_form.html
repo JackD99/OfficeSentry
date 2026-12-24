@@ -36,12 +36,15 @@
     {% set options = {} %}{% for o in catalog %}{% set _ = options.update({o.key: o}) %}{% endfor %}
     <div class="label-sm">Detail reports <span class="muted">· one spreadsheet each</span></div>
     {% for gr in report_groups %}
-    <details class="report-choices"{% for key, title, desc in gr.reports if ('data:' ~ key) in p.reports %}{% if loop.first %} open{% endif %}{% endfor %}>
-      <summary><span class="strong">{{ gr.title }}</span> <span class="muted small">{{ gr.reports|length }} reports</span></summary>
+    {% set offered = [] %}{% for key, title, desc in gr.reports if ('data:' ~ key) in options %}{% set _ = offered.append(options['data:' ~ key]) %}{% endfor %}
+    {% if offered %}
+    <details class="report-choices"{% for o in offered if o.key in p.reports %}{% if loop.first %} open{% endif %}{% endfor %}>
+      <summary><span class="strong">{{ gr.title }}</span> <span class="muted small">{{ offered|length|plural('report') }}</span></summary>
       <fieldset class="choices"><legend class="sr-only">{{ gr.title }}</legend>
-        {% for key, title, desc in gr.reports if ('data:' ~ key) in options %}{{ choice(options['data:' ~ key]) }}{% endfor %}
+        {% for o in offered %}{{ choice(o) }}{% endfor %}
       </fieldset>
     </details>
+    {% endif %}
     {% endfor %}
     {% if pdf_available %}<label class="check"><input type="checkbox" name="include_xlsx" value="1" {% if p.include_xlsx %}checked{% endif %}> Also attach spreadsheet (XLSX) versions of the review and evidence pack</label>{% endif %}
   </section>

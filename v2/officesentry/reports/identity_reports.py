@@ -387,7 +387,7 @@ GAP_TEXT = {
     ("users", "mfa_registration", "conditional_access", "per_user_mfa", "admin_roles"),
     group="identity",
     order=10,
-    keywords="multi-factor two-factor 2fa authenticator authentication methods registration",
+    keywords="multi-factor two-factor 2fa users authenticator authentication methods registration",
 )
 def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     users = snap.objects("users", "user")

@@ -517,7 +517,7 @@ def _date(value: str | None) -> str:
     ("mailboxes", "inbox_rules"),
     group="email",
     order=10,
-    keywords="exo exchange online forwarding redirect external smtp",
+    keywords="exo exchange online email forwarding forwarded redirect external outside smtp",
 )
 def mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     boxes = snap.objects("mailboxes", "mailbox")
@@ -1819,7 +1819,7 @@ def _seen(value: str | None, read: datetime, now: datetime) -> str:
     ("devices",),
     group="devices",
     order=10,
-    keywords="intune compliance bitlocker recovery key escrow encryption windows",
+    keywords="intune compliance bitlocker recovery key escrow encryption windows 10 11 version",
 )
 def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     entra = devices.objects(snap, "entra_device")
