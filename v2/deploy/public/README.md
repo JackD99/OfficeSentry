@@ -47,6 +47,7 @@ Office Sentry yourself; it's how the project shows itself.
 - **Limits.** The demo gets at most one CPU and 1 GB of memory, so a busy demo can't starve the portal or
   its worker. It works on six pages and two PDFs at a time. The rest wait in Caddy, which forgets a request
   whose sender has left and, after 15 seconds (60 for a PDF), answers with a short "The demo is busy" page.
+  Somebody who stops reading an answer half-way doesn't keep a place.
   Each address may open about 120 pages at once and two more every second (`demo_visitors.py`), so one
   visitor going through everything doesn't keep the others out. It can't collect (its tenants aren't real)
   and sends no email.

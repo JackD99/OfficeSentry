@@ -83,22 +83,18 @@ Disallow: /
 	handle @crawler {
 		respond "The demo isn't open to crawlers. Please read https://officesentry.co.uk/ instead." 403
 	}
-	# The demo works on a few requests at a time (it has eight threads), PDFs, which take it seconds, two at a time.
-	# The rest wait here, not in the demo's own queue: one whose sender has left is forgotten, and one that has
-	# waited too long gets the page below. Caddy counts by name, hence two names for the demo (compose.yml).
-	@pdf path *.pdf
-	handle @pdf {
-		reverse_proxy demo-pdf:8000 {
-			unhealthy_request_count 2
-			lb_try_duration 60s
-			lb_try_interval 250ms
-		}
+	# To the places below, by a connection of this Caddy to itself. Caddy counts a request until its answer has been
+	# taken: here that's by this block, at once, however slowly the visitor reads. What a visitor sends has to be
+	# here before it takes a place, and the demo has no use for much.
+	request_body {
+		max_size 64KB
 	}
-	handle {
-		reverse_proxy demo:8000 {
-			unhealthy_request_count 6
-			lb_try_duration 15s
-			lb_try_interval 100ms
+	reverse_proxy 127.0.0.1:8001 {
+		request_buffers 64KB
+		header_down -Via
+		@busy header X-Demo-Busy *
+		handle_response @busy {
+			error 503
 		}
 	}
 	# Nothing came back: the demo is busy, or starting (after a deploy).
@@ -112,5 +108,38 @@ Disallow: /
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>The demo is busy</title></head>
 <body><h1>The demo is busy</h1><p>It may also be starting again. Please try again in a minute.</p>
 <p><a href="https://officesentry.co.uk/">Back to officesentry.co.uk</a></p></body></html>` 503
+	}
+}
+
+# The demo's places. Only this Caddy can reach them, so the visitor's address is the one the block above gives.
+http://:8001 {
+	bind 127.0.0.1
+	# The demo works on a few requests at a time (it has eight threads), PDFs, which take it seconds, two at a time.
+	# The rest wait here, not in the demo's own queue: one whose sender has left is forgotten, and one that has
+	# waited too long gets the page below. Caddy counts by name, hence two names for the demo (compose.yml).
+	@pdf path *.pdf
+	handle @pdf {
+		reverse_proxy demo-pdf:8000 {
+			unhealthy_request_count 2
+			lb_try_duration 60s
+			lb_try_interval 250ms
+			header_up X-Forwarded-For {header.X-Forwarded-For}
+			header_up X-Forwarded-Proto {header.X-Forwarded-Proto}
+			header_up X-Forwarded-Host {header.X-Forwarded-Host}
+		}
+	}
+	handle {
+		reverse_proxy demo:8000 {
+			unhealthy_request_count 6
+			lb_try_duration 15s
+			lb_try_interval 100ms
+			header_up X-Forwarded-For {header.X-Forwarded-For}
+			header_up X-Forwarded-Proto {header.X-Forwarded-Proto}
+			header_up X-Forwarded-Host {header.X-Forwarded-Host}
+		}
+	}
+	handle_errors {
+		header X-Demo-Busy 1
+		respond 503
 	}
 }
