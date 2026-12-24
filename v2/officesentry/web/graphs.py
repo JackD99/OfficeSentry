@@ -19,12 +19,9 @@ from ..reports.data_reports import DataReport
 from ..snapshot import TenantSnapshot
 from .access import can, is_staff, opens_on
 
-GRAPH, STEP, PLACE, DAYS = (
-    "graph",
-    "step",
-    "graph",
-    "days",
-)  # the address's parameters, and the graph's place on the page
+GRAPH, STEP = "graph", "step"  # the address's parameters
+DAYS = "days"  # the graph of a report's days, by name
+PLACE = "graph"  # the open graph's id on the page
 
 
 @dataclass
