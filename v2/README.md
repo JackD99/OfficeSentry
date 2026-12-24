@@ -140,13 +140,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   can be managed until it's renewed.
   People who can only use a text or voice code are listed too, with the day
   Microsoft stops sending them.
-<!-- since 2.14.0 -->
   So is everything else Microsoft is switching off that something at the
   client still uses, such as printers that send email with a password or a
   version of Windows about to lose its updates. One that somebody has to look
   at says so. The client's *Microsoft deadlines* report has who and what each
   one affects, and which couldn't be checked.
-<!-- /since -->
   Domain names that run out are listed as well, once you turn on
   [domain lookups](docs/domain-names.md).
 - **Search all clients** (*Search* in the menu, `/search`, for
@@ -315,8 +313,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   - Recipients are contacts: the client's people get the email, your team gets a
     hidden copy. Optional note at the top of the email.
     New contacts also get the client's report plan emails, so only someone who can open every report the plan sends adds one.
-  - Contacts aren't tied to accounts. When you disable or delete an account, or take a client away from it, Office Sentry says which emails its address is still on the list for, and the account's page keeps saying so. Remove the contact to stop them.
-<!-- since 2.14.0 -->
   - **Only when there's something new**, for saved views: the email goes when a row is on the list that wasn't at the
     last check, such as a new guest or a file shared outside, and names it. Check weekly, monthly, quarterly or every
     weekday. What's compared is who or what each row is about, so a changed date, size or name isn't news, and neither
@@ -341,7 +337,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     - Alerts about Office Sentry itself, such as a failed backup, and reminders about certificates that expire go to
       every team contact whose account isn't disabled or deleted. System status says so when that leaves nobody.
   - Deleting a client group pauses the emails that cover it, until someone chooses who they cover.
-<!-- /since -->
   - A cross-client **digest** for your team, worst clients first.
   - A weekly **Coming up** email for your team, with the same list as the
     Coming up page above.
@@ -479,7 +474,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   the OneDrive and shared files, devices, distribution lists, teams and
   groups the person alone owns, admin roles), each with what to do, and a
   PDF of it with a line for the client to sign.
-  <!-- since 2.14.0 -->
   An account's page also has what the newer reports say about that person: why
   they're one of the *People to look at first*, what a new starter still needs
   (with a one-page PDF to work through), a route to admin rights, the
@@ -488,8 +482,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   the page and in its downloads. Someone on your team who can't open one is
   told which reports are left out. Data that's missing or more than a week old
   reads *Not known*.
-  <!-- /since -->
-  <!-- since 2.14.0 -->
 - **A page for each device** (`/tenants/<id>/devices/<id>`, by its Intune or Entra
   ID; also as PDF and XLSX): who uses it, whether it's compliant and encrypted,
   whether its recovery key and local admin password are saved, its updates,
@@ -513,7 +505,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   its page goes there. On *What changed*, a change opens its row in the report it
   came from (as it was at the start, when it has gone since) and a finding opens
   that finding. A counted computer on *Seats to bill* opens its page.
-  <!-- /since -->
 - **Detail reports** (`/tenants/<id>/data/<report>`, each also as PDF, XLSX and CSV),
   grouped as in the report menu ([Detail reports by
   group](#detail-reports-by-group), below). A client's Reports tab (`/tenants/<id>/data`)
@@ -605,14 +596,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   couldn't, a certification shows Not collected and every other scheme shows
   Partly, with what wasn't checked and why. Something the client doesn't have
   (no SharePoint licence, no teams) doesn't count against it.
-<!-- since 2.14.0 -->
   Antivirus, supported software and updates come from the data where it's
   there. Defender off or out of date on a Windows computer, or an application
   past its support date, is a gap. When all is well on what can be seen, the
   text says so with the numbers and leaves the rest for you to complete, such
   as phones, Macs, servers and licences. Updates still waiting are listed, but
   14 days is never judged: Office Sentry can't see when one was installed.
-<!-- /since -->
   An earlier day is judged with the risks accepted on that day, also when one was renewed or withdrawn since.
   For days before the update to 2.12.0 those come from the activity log, so one may be missing, and the page says so.
   **IASME Cyber Assurance**, **ISO/IEC 27001 Annex
@@ -1423,9 +1412,9 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 
 ### Checks
 
-78 checks in 14 areas: Accounts, Admins, Apps, Devices, Email, Groups,
-Guests, Hybrid identity, Identity, Licences, Sharing, Storage, Tenant
-settings and Threats. Each check has a title that states its goal ("No inactive
+84 checks in 16 areas: Accounts, Admins, Apps, Azure, Data protection,
+Devices, Email, Groups, Guests, Hybrid identity, Identity, Licences, Sharing,
+Storage, Tenant settings and Threats. Each check has a title that states its goal ("No inactive
 accounts"), a summary of what was found ("4 accounts inactive for 90+ days"),
 a recommendation that says what to do and where, and, when it fails, a
 severity taken from its worst finding. A check whose data hasn't been
@@ -1435,7 +1424,6 @@ checked with the reason, rather than passing or failing. [The check
 catalogue](docs/checks.md) lists every check with the data it reads, what it
 needs and its recommendation.
 
-<!-- since 2.14.0 -->
 Six checks look at what the newer reports read: antivirus on Windows computers
 (*Laptop protection*), software with a known attack and an update waiting,
 software past its support date (*Software weaknesses*), data loss policies left
@@ -1459,7 +1447,6 @@ to the internet (*Azure security and access*).
   finding until Defender is off on fewer than a tenth of them.
 - A client's own people see each check only when they were given its report
   (see [what clients see](docs/client-portal.md)).
-<!-- /since -->
 
 ### Reviews: checking monthly reports before they go
 
@@ -1808,7 +1795,6 @@ and follows it through consent, Global Reader and its first collection.
   *Healthy*, *Needs attention*, *Paused*, *Archived*), consent, missing
   permissions, Global Reader, last good collection and failing data sources,
   worst first.
-  <!-- since 2.14.0 -->
   *Something left to set up* shows only the clients that were missed: a step
   left in Microsoft 365, or in the tools you've switched on (ticket company,
   documentation record, agreed seats).
@@ -1819,7 +1805,6 @@ and follows it through consent, Global Reader and its first collection.
   show to people who can open them. Offboarding lists the same tools, so
   nothing carries on after a client leaves
   ([Your own tools](docs/onboarding-a-client.md#your-own-tools)).
-  <!-- /since -->
 - **Onboarding many clients** (*Settings → Onboarding*, for
   people who can manage clients): **Import from CSV** adds clients from a
   spreadsheet (name, tenant ID or domain, and optionally groups, a contact and

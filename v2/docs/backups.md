@@ -113,14 +113,11 @@ it without waiting, run this on the server. It shows where copies would go, and 
 docker compose exec worker python -m officesentry cloud-send-now
 ```
 
-<!-- since 2.14.0 -->
 *Settings → Backups* shows the same command, with a *Copy* button, for as long as there's a wait.
-<!-- /since -->
 
 After that each backup goes up when it's made. Once a week the worker downloads the newest cloud copy, opens it and
 checks the database in it. The team gets a system alert when any of that fails.
 
-<!-- since 2.14.0 -->
 To try one without waiting for the week, press *Test the newest copy* under *Cloud storage*. It's the same test.
 It downloads the whole copy, so one that passed isn't tested again within the hour.
 
@@ -132,7 +129,6 @@ It downloads the whole copy, so one that passed isn't tested again within the ho
   backups still go to the cloud. If a scheduled one was due at that moment, this one takes its place and is sent.
 - **Send the newest to the cloud** makes no new backup. It's there when the newest isn't in the cloud yet, and also sends
   one that was made for the server only.
-<!-- /since -->
 
 ### Azure Blob Storage
 
@@ -182,11 +178,9 @@ client stays in the copies made before until they go, and a locked copy can't be
 
 ### Changing the recovery key
 
-<!-- since 2.14.0 -->
 Every recovery key has a short *key code*, such as `x7q2-9mfa-t4ke`. It's in the note you saved and under *Recovery key* on
 *Settings → Backups*. If the two are the same, your note is for the key in use. A note saved before 2.14 has no code: use
 *Check I still have it* on the page, which checks the key itself in your browser. The code is no secret.
-<!-- /since -->
 
 Press *Make a new one* on the page. The new key opens the copies made from a day after you save it.
 
