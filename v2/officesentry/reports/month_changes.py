@@ -226,8 +226,9 @@ def _volatile(column: str) -> bool:
 
 
 def _same(value) -> str:
-    """A cell as compared: text, with day counts that only move with the clock taken out."""
-    text = str(value)
+    """A cell as compared: text, with day counts that only move with the clock taken out, and for one that says it
+    was read too long ago, what it said then."""
+    text = value.was if isinstance(value, data_reports.Lapsed) else str(value)
     return DAY_COUNT_TEXT.sub(r"\1N\2", text) if "No" in text else text  # every pattern has it; few cells do
 
 
@@ -285,7 +286,6 @@ def compare_sections(old: data_reports.Section | None, new: data_reports.Section
             for i in keep
             if _same(cell(was, i)) != _same(cell(row, i))
             and (i not in dated or str(cell(was, dated[i])) != str(cell(row, dated[i])))
-            and not any(isinstance(cell(r, i), data_reports.Lapsed) for r in (was, row))
         ]
         if diffs:
             out.changes.append(RowChange("changed", row, diffs))
