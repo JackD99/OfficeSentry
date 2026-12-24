@@ -377,6 +377,11 @@ def prune_signin_detail(
                 f"SELECT COALESCE(SUM(items), 0) FROM objects WHERE {where}", (*chunk, *SIGNIN_KINDS)
             ).fetchone()[0]
             conn.execute(f"DELETE FROM objects WHERE {where}", (*chunk, *SIGNIN_KINDS))
+    # What a read by day held (``day_pictures.py``) goes with the next run, but a paused client has none.
+    conn.execute(
+        f"DELETE FROM day_pictures WHERE collector IN {SIGNIN_COLLECTORS} AND read_at < ? AND {whose.sql}",
+        (_cutoff(days, now), *whose.args),
+    )
     return deleted
 
 

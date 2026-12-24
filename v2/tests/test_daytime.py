@@ -44,6 +44,7 @@ from tests.conftest import login, make_user
 
 V1 = "https://graph.microsoft.com/v1.0"
 HOOK = "https://hooks.example.com/workflows/abc/triggers/manual/run?sig=TOPSECRETSIG"
+SECURITY = tuple(s for s in daytime.SOURCES if s != daytime.FOLLOWED)  # sign-ins are in test_sign_ins_by_day.py
 MINUTE, HOUR = timedelta(minutes=1), timedelta(hours=1)
 
 
@@ -167,7 +168,7 @@ class Portal:
             do()
             return [json.loads(c.request.body) for c in mock.calls if c.request.url == HOOK]
 
-    def night(self, after: timedelta = timedelta(), sources=tuple(daytime.SOURCES)) -> list[dict]:
+    def night(self, after: timedelta = timedelta(), sources=SECURITY) -> list[dict]:
         """The night's collection of the first client, ``after`` the start. Returns what was posted."""
         self.ms.now = self.began + after
 

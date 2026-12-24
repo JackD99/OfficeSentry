@@ -18,6 +18,36 @@ late is still found, by the next night at the latest.
 Reading by day needs no new permission and nothing from your clients. It starts for each client after its first nightly
 collection, for what its licences and permissions let Office Sentry read.
 
+<!-- /since -->
+
+<!-- since 2.17.0 -->
+## Sign-ins through the day
+
+For clients with Entra ID P1, new sign-ins are read about every 15 minutes too. They reach you in two steps:
+
+| Where | When |
+|---|---|
+| **Activity history**, and *Sign-in history* on a person's page | Usually within half an hour |
+| **Sign-in activity**, **Conditional Access in practice**, *Recent sign-ins* on a person's page, and the check on risky sign-ins with its alert | Every 4 hours |
+
+Reading sign-ins is quick, but working out a week of them for every report isn't, so that's done a few times a day. To have a
+report up to date sooner, press **Refresh now** on it. **Last read** on these reports is when they were last worked out.
+
+- **Sign-ins Microsoft lists late** are still found: most of them by day, the rest by the next night. Each is counted once.
+- **What Microsoft adds afterwards**, such as how risky a sign-in was, is filled in when it's read again.
+- **What alerts comes first.** When there's a queue, sign-ins wait for admin changes, risky users and Defender alerts. During the
+  night's collection they aren't read by day at all, because the night reads them.
+- **When Microsoft asks for fewer requests**, sign-ins are read every 30 minutes instead, then every hour, two and four, and more
+  often again once it stops. That's for the one client, or for everyone if Microsoft holds back the whole app. *Settings →
+  Data collection* shows it.
+
+By a simulation with 1-second answers from Microsoft, 250 clients are each read every 15 minutes, 500 about every 20 and
+1,000 about every 40. It hasn't been measured on real clients yet.
+
+**Nightly only** covers sign-ins as well.
+<!-- /since -->
+
+<!-- since 2.15.0 -->
 ## See when a report was last read, and read it again
 
 Each report says when its data was **last read**, under its name. When some of it is more than an hour older than the rest, it

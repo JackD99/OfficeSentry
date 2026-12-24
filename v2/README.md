@@ -819,6 +819,14 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   the next one, and history, trends and What changed only compare nights. One that fails or is cut short changes nothing.
   Each alert goes once, whichever finds it first (`change_ledger.py`, and the findings table). It can be nightly only,
   for all clients or for one.
+<!-- /since -->
+<!-- since 2.17.0 -->
+- **Sign-ins through the day**: for clients with Entra ID P1 the sign-in log is read about every 15 minutes into the
+  activity history, and the week is summarised again every 4 hours for the reports and the risky sign-in check
+  (`daytime.py`, `FOLLOWED`). It waits for what alerts and for the night, and slows down by itself when Microsoft answers
+  that there were too many requests.
+<!-- /since -->
+<!-- since 2.15.0 -->
 - **Last read and Refresh now** on each report: when its data was last read, by night or by day
   (`TenantSnapshot.last_read`), and a way to read that report's own sources again (`refreshing.py`) for people with
   *Refresh data*. Each source waits 5 minutes for each client, or an hour when it takes many requests.

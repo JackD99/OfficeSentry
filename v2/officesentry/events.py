@@ -22,10 +22,12 @@ Where it lives
   month from before 2.15 opens as it is. It's kept as long as its sign-in and deleted with it. Ask for it with
   ``signins_between(..., details=True)``; nothing else reads it.
 
-  Rows are keyed ``(tenant, time, id)`` in ``WITHOUT ROWID`` tables and written with ``INSERT OR IGNORE``,
-  so reading the same event twice stores it once. Repeated text (names, apps, places) goes in a small
-  per-tenant ``label`` table. ``tenant`` is the tenant's key in ``event_tenants`` (never reused, unlike
-  ``tenants.id``) and every read filters on it, so one tenant's events never show under another.
+  Rows are keyed ``(tenant, time, id)`` in ``WITHOUT ROWID`` tables and written with ``INSERT OR IGNORE``, so
+  reading the same event twice stores it once. What Microsoft settles on after a sign-in is first listed
+  (whether MFA was used, its risk) is brought up to date when it's read again (``_settle``). Repeated text
+  (names, apps, places) goes in a small per-tenant ``label`` table. ``tenant`` is the tenant's key in
+  ``event_tenants`` (never reused, unlike ``tenants.id``) and every read filters on it, so one tenant's events
+  never show under another.
 
 How collection works (``ingest``)
   ``event_cursors`` says how far each tenant's log has been read: everything from ``since`` to
@@ -459,14 +461,16 @@ def _by_day(source: str) -> str:
     return f"{source}:day"
 
 
-def _day_coverage(conn, tenant_id: int, source: str, now: int) -> Coverage | None:
-    """What a read by day has to read: what came since the last one, or since the night. None before a first night."""
+def _day_coverage(conn, tenant_id: int, source: str, now: int, back_to: int | None = None) -> Coverage | None:
+    """What a read by day has to read: what came since the last one, or since the night, and what's listed late, from
+    ``back_to`` (``DAY_OVERLAP`` before it when not given). None before a first night."""
     night, cov = coverage(conn, tenant_id, source), coverage(conn, tenant_id, _by_day(source))
     if night.read_to is None:
         return None
     if cov.read_to is None or cov.read_to < night.read_to:  # a night has been since
         cov = Coverage(cov.source, since=night.read_to, read_to=night.read_to)
-    cov.gaps = _merge([[cov.read_to - DAY_OVERLAP, now], *cov.gaps])
+    start = cov.read_to - DAY_OVERLAP if back_to is None else min(back_to, cov.read_to)
+    cov.gaps = _merge([[start, now], *cov.gaps])
     cov.read_to = max(now, cov.read_to)
     return cov
 
@@ -511,11 +515,15 @@ class Added:
     new: int = 0  # of those, not stored before
     oldest: int | None = None
     days: set[str] = field(default_factory=set)
+    changed: set[str] = field(default_factory=set)  # of those, the days with a new or an updated event
+
+
+SAME, NEW, UPDATED = 0, 1, 2  # what storing one event did
 
 
 def _write(base: Path, store: str, key: int, items, time_key: str, put: Callable) -> Added:
-    """Store ``items`` by month with ``put(db, label, (tenant key, time, id), item)``, which returns how many rows
-    it added."""
+    """Store ``items`` by month with ``put(db, label, (tenant key, time, id), item)``, which returns ``NEW`` when it
+    added a row, ``UPDATED`` when it changed one, and ``SAME`` otherwise."""
     added = Added()
     by_month: dict[str, list[tuple[int, object, dict]]] = {}
     for item in items:
@@ -532,7 +540,10 @@ def _write(base: Path, store: str, key: int, items, time_key: str, put: Callable
         with _open(_path(base, store, month), store, create=True) as db, transaction(db, immediate=True):
             label = _Labels(db, key)
             for ts, eid, item in rows:
-                added.new += put(db, label, (key, ts, eid), item)
+                did = put(db, label, (key, ts, eid), item)
+                added.new += did == NEW
+                if did != SAME:
+                    added.changed.add(_day(ts))
     return added
 
 
@@ -680,11 +691,40 @@ def add_signins(base: Path, key: int, items) -> Added:
 
 
 def _put_signin(db: sqlite3.Connection, label: _Labels, at: tuple, s: dict) -> int:
-    new = _insert(db, "signin", (*at, *_signin_row(label, s)))
-    if not new:  # stored already, maybe before its policies were asked for
-        _put_policies(db, label, at, s)
+    row = _signin_row(label, s)
+    did = NEW if _insert(db, "signin", (*at, *row)) else _settle(db, label, at, row, s)
+    if did != NEW:  # stored already, maybe before its policies were asked for
+        did = UPDATED if _put_policies(db, label, at, s) else did
     _put_details(db, label, at, s)
-    return new
+    return did
+
+
+# What can still change after Microsoft first lists a sign-in: it adds how MFA went, and what it thinks of the risk,
+# minutes to hours later. Who signed in, to what and from where doesn't.
+SETTLES = ("code", "reason", "mfa", "risk", "risk_state", "risk_detail", "risk_types")
+_SETTLED = tuple(SIGNIN_COLUMNS.index(c) - 2 for c in SETTLES)  # where they are in ``_signin_row``
+_SETTLES_SQL = f"SELECT {', '.join(SETTLES)} FROM signin WHERE tenant = ? AND ts = ? AND id = ?"
+
+
+def _settle(db: sqlite3.Connection, label: _Labels, at: tuple, row: tuple, s: dict) -> int:
+    """Bring a sign-in that's stored up to what Microsoft says of it now. Something it doesn't say, or hides for want of
+    a licence, never replaces what's known."""
+    old = db.execute(_SETTLES_SQL, at).fetchone()
+    if old is None:
+        return SAME
+    unsaid = {None, label(""), label("hidden")}
+    new = {c: row[i] for c, i in zip(SETTLES, _SETTLED, strict=True)}
+    said = {c for c in SETTLES[2:] if new[c] not in unsaid}
+    if type(_dict(s.get("status")).get("errorCode")) is int:  # how it ended: the code and its reason go together
+        said |= {"code"} | ({"reason"} if new["reason"] not in unsaid or new["code"] != old[0] else set())
+    fresh = [(c, new[c]) for c, was in zip(SETTLES, old, strict=True) if c in said and new[c] != was]
+    if not fresh:
+        return SAME
+    db.execute(
+        f"UPDATE signin SET {', '.join(f'{c} = ?' for c, _ in fresh)} WHERE tenant = ? AND ts = ? AND id = ?",
+        (*(value for _, value in fresh), *at),
+    )
+    return UPDATED
 
 
 def _put_policies(db: sqlite3.Connection, label: _Labels, at: tuple, s: dict) -> int:
@@ -1675,9 +1715,13 @@ class _Reader:
         budget: int,
         retries: int | None,
         deadline: Callable[[], Callable[[], bool]],
+        only_changed: bool = False,
     ):
         self.ctx, self.src, self.base, self.key, self.cov, self.now = ctx, source, base, key, cov, now
         self.budget, self.retries, self.deadline = budget, retries, deadline
+        # By day most of what's read is stored already. A day whose rows went in just before a crash waits for the
+        # night, which rebuilds the summary of every day it reads.
+        self.only_changed = only_changed
         self.result = Ingest(cov)
         self.select = source.select
         self.expired: Callable[[], bool] | None = None
@@ -1737,8 +1781,9 @@ class _Reader:
             added = self.src.write(self.base, self.key, data.get("value") or [])
             self.result.read += added.rows
             self.result.new += added.new
-            if self.src.daily and added.days:
-                self.cov.pending = sorted(set(self.cov.pending) | added.days)
+            days = added.changed if self.only_changed else added.days
+            if self.src.daily and days:
+                self.cov.pending = sorted(set(self.cov.pending) | days)
             gap = self.cov.gaps[i]
             if added.oldest is not None and added.oldest < gap[1]:
                 gap[1] = max(added.oldest, gap[0])  # everything newer than the oldest event read is in
@@ -1799,6 +1844,7 @@ def ingest(
     deadline: Callable[[], Callable[[], bool]] = _no_deadline,
     now: datetime | None = None,
     by_day: bool = False,
+    back_to: datetime | None = None,
 ) -> Ingest:
     """Read the log from where the last run got to, into the event files. See the module docstring.
 
@@ -1807,7 +1853,8 @@ def ingest(
     ``now`` is the caller's own clock reading, so the window it then checks with ``coverage.missing`` starts
     exactly where this run's coverage does (reading the clock again can land a second later and leave a
     one-second "unread" gap at the start).
-    ``by_day`` reads only what came since the last read, and leaves the night's cursor where it is.
+    ``by_day`` reads only what came since the last read, and leaves the night's cursor where it is. It looks back to
+    ``back_to``, when given, for what was listed late.
     Raises the first failure when every request failed, and anything that isn't a timeout or server
     error (no licence or permission); the cursor is saved first, so the next run carries on.
     """
@@ -1818,13 +1865,13 @@ def ingest(
     key = tenant_key(conn, tenant_id, create=True)
     now = int((now or clock()).timestamp())
     if by_day:
-        cov = _day_coverage(conn, tenant_id, source.source, now)
+        cov = _day_coverage(conn, tenant_id, source.source, now, int(back_to.timestamp()) if back_to else None)
         if cov is None:
             raise RuntimeError("Nothing has been read by night yet")
     else:
         cov = coverage(conn, tenant_id, source.source)
         extend(cov, now, now - keep_days * DAY)
-    reader = _Reader(ctx, source, base, key, cov, now, budget, retries, deadline)
+    reader = _Reader(ctx, source, base, key, cov, now, budget, retries, deadline, only_changed=by_day)
     reader.save()
     try:
         reader.run()
