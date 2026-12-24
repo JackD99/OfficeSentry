@@ -1,9 +1,10 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, tenant_header, report_directory with context %}
+{% from "_macros.html" import icon, tenant_header with context %}
+{% from "_report_list.html" import report_directory with context %}
 {% block title %}Reports · {{ tenant.name }}{% endblock %}
 {% block content %}
 {{ tenant_header(tenant, 'data') }}
-{#- The Reports tab: the client's report catalogue (_macros.report_directory, the overview's Reports card at
+{#- The Reports tab: the client's report catalogue (_report_list.report_directory, the overview's Reports card at
     full width), so the first click on Reports shows every report rather than one of them. -#}
 {% if worst %}
 <section class="card" id="worst">

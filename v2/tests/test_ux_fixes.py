@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from officesentry.reports import export
+from officesentry.reports import export, registry
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 
@@ -270,14 +270,7 @@ def test_changes_tab_groups_detail_reports_by_area(client, db, two_tenants):
     page = client.get(f"/tenants/{alpha}/changes").get_data(as_text=True)
     areas = re.findall(r'<details class="card flush change-area"[^>]*>\s*<summary><h2>([^<]+?) <', page)
     assert areas and len(areas) == len(set(areas))
-    assert set(areas) <= {
-        "Identity and access",
-        "Email",
-        "Files and Teams",
-        "Devices and apps",
-        "Tenant and licences",
-        "More reports",
-    }
+    assert set(areas) <= {title for _key, title, _reports in registry.SECTIONS}
     assert page.count('class="change-report"') >= len(areas)
 
 

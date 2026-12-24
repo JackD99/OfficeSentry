@@ -6,11 +6,12 @@
     <p>If this server is ever lost, this key is the only way to open your cloud copies. Your browser makes it, and the server never sees it, so nobody can recover it for you.</p>
     <div data-recovery-shown hidden>
       <p class="secret recovery-key" data-recovery-key id="recovery-key"></p>
+      <p class="small">Key code: <strong class="mono" data-recovery-code></strong></p>
       <textarea class="sr-only" id="recovery-sheet" data-recovery-sheet tabindex="-1" aria-hidden="true" readonly>{{ sheet }}</textarea>
       <div class="form-actions"><button type="button" data-copy="#recovery-sheet" data-copied="Copied">Copy</button></div>
-      <p class="small muted">Copy also takes where your copies are, so everything you'd need is in one note. Save it in your password manager, not on this server.</p>
+      <p class="small muted">Copy also takes where your copies are, so everything you'd need is in one note. Save it in your password manager, not on this server. The key code is in the note and on the Backups page, so you can always see whether a note is for the key in use.</p>
     </div>
-    <p data-recovery-again hidden>Your browser already made a key a moment ago. Paste the one you saved, or <button type="button" class="link" data-recovery-another>make another</button>.</p>
+    <p data-recovery-again hidden>Your browser already made a key a moment ago, with the code <strong class="mono" data-recovery-code></strong>. Paste the one you saved, or <button type="button" class="link" data-recovery-another>make another</button>.</p>
     <label>Paste it back to show you have it<input type="text" data-recovery-pasted autocomplete="off" spellcheck="false" required>
       <span class="hint">Checked in your browser. It isn't sent. <output data-recovery-said></output></span></label>
   </div>

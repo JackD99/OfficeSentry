@@ -53,14 +53,41 @@ CAPABILITIES: tuple[Capability, ...] = (
         "see",
         client_ok=True,
     ),
-    Capability("reports.identity", "Identity and access reports", "Users, MFA, admins, sign-ins, guests.", "see", True),
-    Capability("reports.email", "Email and mailboxes", "Mailboxes, forwarding, inbox rules, domains.", "see", True),
-    Capability("reports.files", "Files and Teams reports", "SharePoint, OneDrive, sharing, groups.", "see", True),
-    Capability("reports.devices", "Devices and apps reports", "Intune devices, apps and consents.", "see", True),
+    # Reports are listed in smaller groups than these (registry.SECTIONS), so each help says where its reports are.
+    Capability(
+        "reports.identity",
+        "Identity and access reports",
+        "Users, sign-in and MFA, admin rights, risky users, sign-in activity, guests and Azure access.",
+        "see",
+        True,
+    ),
+    Capability(
+        "reports.email",
+        "Email and mailboxes",
+        "Mailboxes, forwarding and inbox rules, email security and delivery, and phones that read mail.",
+        "see",
+        True,
+    ),
+    Capability(
+        "reports.files",
+        "Files and Teams reports",
+        "SharePoint and OneDrive, shared files, Teams and groups, what people did in files and mailboxes, and who's "
+        "ready for Copilot.",
+        "see",
+        True,
+    ),
+    Capability(
+        "reports.devices",
+        "Devices and apps reports",
+        "Computers, installed apps, Intune policies, app consents, AI agents and Azure backup.",
+        "see",
+        True,
+    ),
     Capability(
         "reports.tenant",
         "Tenant and licence reports",
-        "Licences, subscriptions, usage, tenant settings, Secure Score and admin activity.",
+        "Licences and usage, tenant settings, Secure Score, security alerts, admin activity, phone numbers and Azure "
+        "spending.",
         "see",
         True,
     ),
@@ -175,7 +202,7 @@ BY_KEY: dict[str, Capability] = {c.key: c for c in CAPABILITIES}
 EVERY_CLIENT: frozenset[str] = frozenset({"settings.manage", "system.manage", "system.update"})
 KEYS: tuple[str, ...] = tuple(BY_KEY)
 CLIENT_KEYS: frozenset[str] = frozenset(c.key for c in CAPABILITIES if c.client_ok)
-# What a report area's reports need: the menu group (registry.GROUP_TITLES) -> capability.
+# What a report area's reports need: the area (registry.GROUP_TITLES) -> capability.
 AREA_CAPABILITY = {
     "identity": "reports.identity",
     "email": "reports.email",
@@ -193,7 +220,7 @@ SUMMARY_CAPABILITY = {
 
 
 def area_capability(group: str | None) -> str:
-    """The capability a report in this menu group needs (an unlisted group counts as tenant reports)."""
+    """The capability a report in this area needs (an unlisted area counts as tenant reports)."""
     return AREA_CAPABILITY.get(group or "", "reports.tenant")
 
 

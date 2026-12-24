@@ -387,7 +387,7 @@ GAP_TEXT = {
     ("users", "mfa_registration", "conditional_access", "per_user_mfa", "admin_roles"),
     group="identity",
     order=10,
-    keywords="multi-factor two-factor 2fa authenticator authentication methods registration",
+    keywords="multi-factor two-factor 2fa users authenticator authentication methods registration",
 )
 def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     users = snap.objects("users", "user")
@@ -1411,6 +1411,8 @@ def secure_score(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         ["Control", "Category", "Points now", "Most possible", "Points available", "User impact", "Effort"],
         intro="Controls that aren't fully in place, biggest gain first.",
         empty="Every control is fully in place.",
+        drifts=("Control",),  # Microsoft's own name for it: a new one isn't a change here
+        unread=() if profiles else ("Control", "Most possible", "Points available", "User impact", "Effort"),
     )
     open_rows, remaining = [], 0.0
     for c in controls:
@@ -1431,6 +1433,7 @@ def secure_score(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         open_rows.append(
             (
                 -(gap or 0),
+                c["controlName"],
                 [
                     title(c["controlName"]),
                     c.get("controlCategory"),
@@ -1442,8 +1445,8 @@ def secure_score(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
                 ],
             )
         )
-    for _, row in sorted(open_rows, key=lambda r: r[0]):
-        available.add(row)
+    for _, name, row in sorted(open_rows, key=lambda r: r[0]):
+        available.add(row, key=name)
 
     months = Section(
         "Month by month",

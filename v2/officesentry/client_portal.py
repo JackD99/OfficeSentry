@@ -442,6 +442,8 @@ PAGE_ENDPOINTS: dict[str, str] = {
 REPORT_ENDPOINTS = frozenset(
     {"reports.data_report", "reports.data_report_pdf", "reports.data_report_xlsx", "across.data_report_csv"}
 )
+# A device's page is read out of the device reports, so it goes with the one that lists every device.
+DEVICE_ENDPOINTS = frozenset({"device_pages.device", "device_pages.device_pdf", "device_pages.device_xlsx"})
 SCHEME_ENDPOINTS = frozenset(
     {
         "evidence.scheme_page",
@@ -465,6 +467,8 @@ def item_for(endpoint: str | None, values: dict | None) -> tuple[str, str] | Non
         return ("page", PAGE_ENDPOINTS[endpoint])
     if endpoint in REPORT_ENDPOINTS:
         return ("report", str(values.get("key", "")))
+    if endpoint in DEVICE_ENDPOINTS:
+        return ("report", "devices")
     if endpoint in SCHEME_ENDPOINTS:
         return ("scheme", str(values.get("scheme", "")))
     if endpoint == "reports.data_index":

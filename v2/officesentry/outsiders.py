@@ -10,7 +10,7 @@ What Microsoft itself decides by the mark (which Conditional Access policies cov
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
 from .text import plural
 
@@ -58,32 +58,47 @@ def marked_guests(group: dict) -> int:
 GUESTS_KEPT = 50  # guest addresses kept per group and per site, as the collectors do
 
 
-def _with(row: dict, addresses: set[str]) -> dict:
-    """A collected group or site with these people counted among its guests, if they aren't already."""
+def _with(row: dict, addresses: set[str], unnamed: int = 0) -> dict:
+    """A collected group or site with these people counted among its guests, if they aren't already. ``unnamed`` more
+    are there too, whose addresses weren't kept."""
     listed = [g for g in row.get("guests") or [] if isinstance(g, str)]
     known = {g.lower() for g in listed}
     added = [a for a in addresses if a.lower() not in known]
     return row | {
         "guests": sorted([*listed, *added])[:GUESTS_KEPT],
-        "guestCount": (row.get("guestCount") or 0) + len(added),
+        "guestCount": (row.get("guestCount") or 0) + len(added) + unnamed,
     }
 
 
-def counted_in_groups(groups: list[dict], users: list[dict]) -> list[dict]:
+def counted_in_groups(
+    groups: list[dict], users: list[dict], next_read: Callable[[str], dict | None] = lambda group_id: None
+) -> list[dict]:
     """Collected groups with their members from outside among their guests, as they're stored since 2.13. Groups read
     before that counted only guests, so next to newer ones everybody else from outside would look newly added. Their
-    members were stored, so who was from outside then is worked out from the accounts read with them. A group whose
-    member list was too long to store whole stays as it was."""
+    members were stored, so who was from outside then is worked out from the accounts read with them. For a
+    group whose member list was too long to store whole, it's who ``next_read`` found there: the group as it was first
+    read since. Until it has been, it stays as it was."""
     outside = {
         u.get("_id"): str(u.get("mail") or u.get("userPrincipalName") or "") for u in users if is_outside_member(u)
     }
     out = []
     for g in groups:
-        if not g.get("examined") or "outsideMemberCount" in g or not g.get("memberIdsComplete"):
+        if not g.get("examined") or "outsideMemberCount" in g:
             out.append(g)
             continue
-        found = [outside[i] for i in g.get("memberIds") or [] if outside.get(i)]
-        out.append(_with(g, set(found)) | {"outsideMemberCount": len(found), "outsideMembers": sorted(found)})
+        found = {outside[i] for i in g.get("memberIds") or [] if outside.get(i)}
+        unnamed = 0
+        if not g.get("memberIdsComplete"):
+            since = next_read(g["_id"])
+            if since is None:
+                out.append(g)
+                continue
+            listed = {str(a).lower() for a in since.get("guests") or []}
+            found |= {a for a in outside.values() if a and a.lower() in listed}
+            if (since.get("guestCount") or 0) > len(listed):  # only the first were kept
+                unnamed = max((since.get("outsideMemberCount") or 0) - len(found), 0)
+        count = {"outsideMemberCount": len(found) + unnamed, "outsideMembers": sorted(found)}
+        out.append(_with(g, found, unnamed) | count)
     return out
 
 

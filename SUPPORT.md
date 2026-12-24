@@ -21,7 +21,7 @@ first answer can be the useful one.
 | Add a client and get consent | [Onboarding a client](v2/docs/onboarding-a-client.md) |
 | See who deleted, downloaded or shared a client's files, or opened someone else's mailbox | [The audit log add-on](v2/docs/audit-log-addon.md) |
 | Turn alerts into tickets in Autotask PSA | [Autotask PSA](v2/docs/autotask.md) |
-| Turn alerts into tickets in ConnectWise PSA or HaloPSA | [ConnectWise PSA](v2/docs/connectwise.md), [HaloPSA](v2/docs/halopsa.md) | <!-- since 2.13.0 -->
+| Turn alerts into tickets in ConnectWise PSA or HaloPSA | [ConnectWise PSA](v2/docs/connectwise.md), [HaloPSA](v2/docs/halopsa.md) |
 | Know what a report or check does, or what it reads | [Reports and features](v2/README.md), the [check catalogue](v2/docs/checks.md) and [What Office Sentry reads](v2/docs/what-office-sentry-reads.md) |
 | Ask "how do I...?" or "is it possible to...?" | [Discussions, Q&A](https://github.com/JackD99/OfficeSentry/discussions/categories/q-a) |
 | Report something that doesn't work | [Open a bug report](https://github.com/JackD99/OfficeSentry/issues/new?template=bug.yml) |

@@ -943,6 +943,18 @@ class Group:
         return " ".join([self.label] + [" ".join(map(str, cells)) + f" {flag or ''}" for cells, flag, _ in self.rows])
 
 
+class Cells(list):
+    """The cells a row of the page draws, which know the row of the section they're from (``at``)."""
+
+    at: int = 0
+
+    @classmethod
+    def of(cls, row: list, columns: list[int], at: int) -> Cells:
+        cells = cls(row[i] for i in columns)
+        cells.at = at
+        return cells
+
+
 @dataclass
 class TableView:
     section: Section
@@ -963,6 +975,7 @@ class TableView:
     groups: list[Group] = field(default_factory=list)
     group_column: Column | None = None
     chart: str = ""  # the section's chart of the rows shown, each bar opening its rows
+    opener: object = None  # what selecting a row opens (rows.Opener); None on a page whose rows open nothing
 
     def first(self) -> tuple[list[tuple[list, str | None]], list[Group]]:
         """What the page draws before "Show all": the first ``PAGE_ROWS`` rows, or, under group headings, that many
@@ -1193,7 +1206,7 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
         table,
         [columns[i] for i in arrangement],
         flag,
-        rows=[([section.rows[r][i] for i in visible], flags[r]) for r in rows],
+        rows=[(Cells.of(section.rows[r], visible, r), flags[r]) for r in rows],
         chips=chips,
         clear_href=link(path, view.without_filters(table), anchor(table)),
         show_all_href=link(
@@ -1228,7 +1241,7 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
             label = str(section.rows[r][at])
             if label not in groups:
                 groups[label] = Group(label, section.group_ids.get(label) or f"{table}-g-{slug(label)}", [])
-            groups[label].rows.append(([section.rows[r][i] for i in cells_of], flags[r], keys[n] if keys else None))
+            groups[label].rows.append((Cells.of(section.rows[r], cells_of, r), flags[r], keys[n] if keys else None))
         tv.groups = list(groups.values())
     _moves(tv, arrangement, view, path)
     return tv

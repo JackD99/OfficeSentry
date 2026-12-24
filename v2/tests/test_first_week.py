@@ -40,13 +40,24 @@ def test_the_reports_page_counts_what_the_person_can_open(client, db, two_tenant
     alpha = two_tenants[0]
     _as(db, "kit", "first_line", [alpha])
     login(client, "kit")
+
+    def listed(page: str) -> int:
+        """The reports in the groups on show (the questions, clients and settings a search finds are hidden)."""
+        groups = re.findall(
+            r'<section class="report-group lib-area[^>]*>\s*<h2>[^<]+<span class="n">(\d+)</span>', page
+        )
+        hidden = re.findall(r'<section[^>]* hidden>\s*<h2>[^<]+<span class="n">(\d+)</span>', page)
+        return sum(map(int, groups)) - sum(map(int, hidden))
+
     page = client.get("/reports").get_data(as_text=True)
     total = int(re.search(r"(\d+) reports", page)[1])
-    areas = [int(n) for n in re.findall(r'<h2>[^<]+<span class="n">(\d+)</span></h2>', page)]
-    assert areas and total == sum(areas)
-    for query, n in re.findall(r'<a href="(\?[^"]*use=[^"]+)"[^>]*>[^<]+<span class="n">(\d+)</span>', page):
-        shown = client.get("/reports" + unescape(query)).get_data(as_text=True)
-        assert int(n) == sum(map(int, re.findall(r'<h2>[^<]+<span class="n">(\d+)</span></h2>', shown))), query
+    assert total and total == listed(page)
+    questions = re.findall(
+        r'<a href="([^"]*[?&;]use=[^"]+)"[^>]*><span class="title">.*?(\d+) reports?\.</span>', page, re.S
+    )
+    assert len(questions) > 5
+    for href, n in questions:
+        assert int(n) == listed(client.get(unescape(href)).get_data(as_text=True)), href
 
 
 def test_a_client_that_has_not_approved_leads_to_its_setup(client, db, connection_id, two_tenants):

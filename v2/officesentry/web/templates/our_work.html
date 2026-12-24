@@ -29,21 +29,21 @@
 {%- else %} nothing fixed or accepted {{ 'yet ' if work.so_far }}across {{ work.clients|length|plural('client') }}.{% endif %}</p>
 
 <div class="tiles">
-  <div class="tile{% if work.fixed %} tone-ok{% endif %}"><div class="label">Findings fixed</div><div class="value">{{ work.fixed }}</div>
-    <div class="foot">{{ work.severe }} critical or high</div></div>
-  <div class="tile"><div class="label">Risks accepted</div><div class="value">{{ work.accepted }}</div>
-    <div class="foot">decided with the client, with a reason</div></div>
+  <a href="#fixed" class="tile link{% if work.fixed %} tone-ok{% endif %}"><div class="label"><span>Findings fixed</span>{{ icon('arrow', 'go') }}</div><div class="value">{{ work.fixed }}</div>
+    <div class="foot">{{ work.severe }} critical or high</div></a>
+  <a href="#by-client" class="tile link"><div class="label"><span>Risks accepted</span>{{ icon('arrow', 'go') }}</div><div class="value">{{ work.accepted }}</div>
+    <div class="foot">decided with the client, with a reason</div></a>
   {% for f in work.figures if f.key == 'secure_score.pct' %}{% set up = work.improved(f.key) %}
-  <div class="tile{% if up %} tone-ok{% endif %}"><div class="label">Secure Score up</div><div class="value">{{ up|length }}</div>
-    <div class="foot">{{ 'client' if up|length == 1 else 'clients' }} higher than as the quarter began</div></div>
+  <a href="#by-client" class="tile link{% if up %} tone-ok{% endif %}"><div class="label"><span>Secure Score up</span>{{ icon('arrow', 'go') }}</div><div class="value">{{ up|length }}</div>
+    <div class="foot">{{ 'client' if up|length == 1 else 'clients' }} higher than as the quarter began</div></a>
   {% endfor %}
   {% for f in work.figures if f.key == 'licences.unassigned_paid' %}
-  <div class="tile{% if work.unused_removed %} tone-ok{% endif %}"><div class="label">Unused licences cut</div><div class="value">{{ work.unused_removed }}</div>
-    <div class="foot">paid licences nobody had, fewer than as the quarter began</div></div>
+  <a href="#by-client" class="tile link{% if work.unused_removed %} tone-ok{% endif %}"><div class="label"><span>Unused licences cut</span>{{ icon('arrow', 'go') }}</div><div class="value">{{ work.unused_removed }}</div>
+    <div class="foot">paid licences nobody had, fewer than as the quarter began</div></a>
   {% endfor %}
 </div>
 
-<div class="card flush">
+<div class="card flush" id="by-client">
   <div class="card-head toolbar">
     <div>
       <h2>By client</h2>
@@ -111,7 +111,7 @@
 </section>
 </div>
 
-<section class="card">
+<section class="card" id="fixed">
   <h2>What was fixed</h2>
   {% if work.checks %}
   <table class="stack-sm">

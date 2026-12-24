@@ -34,7 +34,7 @@ Office Sentry yourself; it's how the project shows itself.
   the My account page, as in a real portal) are kept in their own browser's cookie. Both switches are needed,
   so the setting alone does nothing to a real portal, and an admin account called `demo` signs nobody in.
 - **Settings to look at, not to use.** Visitors can open the settings pages an Administrator sees
-  (clients, users and roles, branding, email, alerts, Autotask, the API, AI assistants, backups, system
+  (clients, users and roles, branding, email, alerts, ticketing, the API, AI assistants, backups, system
   status, Something's wrong, updates and the rest) and a client's own defaults and overrides, filled with
   the fictional MSP's settings. The `demo` account still holds none of that: the pages
   are a fixed list (`SETTINGS_PAGES`), each only reads, and the extra access lasts for one request that

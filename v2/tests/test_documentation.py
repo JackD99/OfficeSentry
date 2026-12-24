@@ -452,4 +452,4 @@ def test_it_is_off_until_somebody_connects_one(admin, db, two_tenants):
 
 def test_itglue_regions_are_the_documented_ones():
     assert ITGLUE in {address for _, address in tools.ITGLUE_REGIONS.values()}
-    assert all(a.startswith("https://api.") and a.endswith("itglue.com") for _, a in tools.ITGLUE_REGIONS.values())
+    assert all(re.fullmatch(r"https://api\.((eu|au)\.)?itglue\.com", a) for _, a in tools.ITGLUE_REGIONS.values())

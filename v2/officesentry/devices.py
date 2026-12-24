@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from urllib.parse import quote
 
 STALE_DAYS = 90  # an Entra device not seen for this long is probably gone
 NO_SYNC_DAYS = 30  # an Intune device that hasn't checked in for this long isn't getting policy
@@ -140,6 +141,54 @@ def objects(snap, kind: str) -> list[dict] | None:
     if key not in snap.memo:
         snap.memo[key] = [clean(r) for r in rows if isinstance(r, dict)]
     return list(snap.memo[key])
+
+
+@dataclass(frozen=True)
+class Pages:
+    """Which page each device has (``reports/device_page.py``). A device both services know has one page, under its
+    Intune ID; one only Entra ID knows has its record's."""
+
+    by_id: dict[str, str]  # any of a device's IDs, lower case: Intune's, its Entra ID record's or its ``deviceId``
+    by_name: dict[str, str]  # its name, lower case, unless another device in the same service has it too
+
+
+def pages(snap) -> Pages:
+    """The page of every device, worked out once for a snapshot."""
+    key = ("device_pages", snap.as_of)
+    if key in snap.memo:
+        return snap.memo[key]
+    status = objects(snap, "intune_status") or []
+    managed = (objects(snap, "managed_device") or []) if status and status[0].get("available") else []
+    ids: dict[str, str] = {}
+    names: dict[str, set[str]] = {}
+    for d in (d for d in managed if d.get("_id")):
+        ids[d["_id"].lower()] = d["_id"]
+        if d.get("azureADDeviceId"):
+            ids.setdefault(d["azureADDeviceId"].lower(), d["_id"])
+        names.setdefault((d.get("deviceName") or "").lower(), set()).add(d["_id"])
+    enrolled = set(names)
+    for d in (d for d in objects(snap, "entra_device") or [] if d.get("_id")):
+        joined = (d.get("deviceId") or "").lower()
+        page = ids.get(joined) if joined else None
+        ids[d["_id"].lower()] = page = page or d["_id"]
+        if joined:
+            ids.setdefault(joined, page)
+        # A computer set up again leaves its old Entra ID record behind: the name means the one in Intune.
+        if (name := (d.get("displayName") or "").lower()) not in enrolled:
+            names.setdefault(name, set()).add(page)
+    found = Pages(ids, {name: next(iter(of)) for name, of in names.items() if name and len(of) == 1})
+    snap.memo[key] = found
+    return found
+
+
+def page_path(tenant_id: int, page: str) -> str:
+    return f"/tenants/{tenant_id}/devices/{quote(page, safe='')}"
+
+
+def page_of(snap, device: dict) -> str:
+    """The path of a stored device's own page, or "" for a record that has none."""
+    page = pages(snap).by_id.get(str(device.get("_id") or "").lower())
+    return page_path(snap.tenant["id"], page) if page else ""
 
 
 def in_use(snap, now: datetime) -> list[dict] | None:

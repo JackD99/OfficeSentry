@@ -17,7 +17,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from . import permission_batch, store
+from . import clouds, defender_app, permission_batch, store
 from .collectors import REGISTRY
 from .entra import PERMISSIONS
 from .exchange import REFUSED
@@ -283,7 +283,7 @@ def assess(conn, tenant, now: datetime | None = None) -> Health:
         )
 
     # -- Permissions and Global Reader ----------------------------------------------------
-    checks.extend(_app_checks(result, name))
+    checks.extend(_app_checks(result, name, defender_app.ready_connection(conn, clouds.of(tenant).key)))
 
     # -- Licences ---------------------------------------------------------------------------
     caps = store.tenant_capabilities(tenant)
@@ -416,7 +416,8 @@ def assess(conn, tenant, now: datetime | None = None) -> Health:
     )
 
 
-def _app_checks(result: dict | None, name: str) -> list[Check]:
+def _app_checks(result: dict | None, name: str, defender=None) -> list[Check]:
+    """``defender``: the Defender app's connection for the client's cloud, once it has its client ID."""
     if result is None:
         return [
             Check(
@@ -503,7 +504,9 @@ def _app_checks(result: dict | None, name: str) -> list[Check]:
     else:
         checks.append(Check("permissions", "Permissions", "ok", f"All {asked} granted."))
     extra = extra_permissions(result)
-    if extra:
+    if misplaced := [p for p in extra if p in defender_app.PERMISSIONS]:
+        checks.append(_defenders(misplaced, result, app, name, defender))
+    if extra := [p for p in extra if p not in misplaced]:
         checks.append(
             Check(
                 "extra_permissions",
@@ -568,6 +571,36 @@ def _app_checks(result: dict | None, name: str) -> list[Check]:
             )
         )
     return checks
+
+
+def _defenders(found: list[str], result: dict, app: str, name: str, defender) -> Check:
+    """Defender for Endpoint's permissions on the main app, which is where somebody adding them by hand looks first."""
+    named = ", ".join(defender_app.PERMISSIONS[p] for p in found)
+    own = f"“{defender_app.NAME}”"
+    if defender is not None and defender["client_id"] == result.get("client_id"):
+        first = (
+            "Here the main app is set up as the Defender app too, so give Defender an app of its own first: in your "
+            f"own tenant, make a new app registration called {own} with these permissions and the certificate from "
+            "the Defender app's card on App connection, and save its client ID on that card. Then"
+        )
+    elif defender is not None:
+        first = f"“{defender['name']}” is set up here, so the main app can lose them."
+    else:
+        first = (
+            "That app isn't set up here yet. If you want the Software weaknesses report, set it up first under "
+            "Settings → Defender for Endpoint. Then"
+        )
+    remove = "remove them" if first.endswith("Then") else "Remove them"
+    return Check(
+        "defender_permissions",
+        "Defender's permissions are on the wrong app",
+        "warn",
+        f"The main app has {plural(len(found), 'permission')} for Defender for Endpoint ({named}). It never uses them: "
+        f"they belong only on the separate app {own}.",
+        f"{first} {remove} from the main app's API permissions in your own tenant, and in {name}: Microsoft Entra "
+        f"admin centre → Enterprise applications → {app} → Permissions, revoke them. Then press Check connection now.",
+        "check",
+    )
 
 
 # Granted alongside what Office Sentry asks for but no more access: Exchange's newer name for

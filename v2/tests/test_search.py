@@ -72,11 +72,11 @@ def test_finds_people_forwarding_addresses_and_ips(app, client, db, two_tenants)
     assert any(h.label == "Sign-in address" and h.href == f"/tenants/{alpha}/users/u1" for h in office)
     assert not _hits(app, db, alpha, "0.2.10")  # not the start of an address
 
-    # Apps by name or ID, devices and domains, each filtered to its row.
+    # Apps by name or ID and domains, each filtered to its row, and devices, each on its own page.
     app_hit = next(h for h in _hits(app, db, alpha, "app-evil") if h.label == "App")
     assert app_hit.title == "Mail Sync Pro" and _rows_behind(db, app_hit.href)[0][0] == "Mail Sync Pro"
     device = next(h for h in _hits(app, db, alpha, "laptop-ann") if h.label == "Device")
-    assert _rows_behind(db, device.href)[0][0] == "LAPTOP-ANN"
+    assert device.title == "LAPTOP-ANN" and device.href == f"/tenants/{alpha}/devices/md1"
     domain = [h for h in _hits(app, db, alpha, "parked") if h.label == "Domain"]
     assert [h.title for h in domain] == ["parked.com"] and _rows_behind(db, domain[0].href)[0][0] == "parked.com"
 

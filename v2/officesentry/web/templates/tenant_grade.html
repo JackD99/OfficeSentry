@@ -13,18 +13,19 @@
 {%- endmacro %}
 {% block content %}
 {{ tenant_header(tenant, 'grade', title='Grade') }}
+{% set findings = url_for('reports.tenant_findings', tenant_id=tenant.id) %}{% set sees = can_open(findings) %}
 {% set worst_names = graded.worst_parts|map(attribute='title')|list %}
 
 <p class="intro-line">{{ graded.sentence(tenant.name) }}{% if graded.next_step(tenant.name) %} {{ graded.next_step(tenant.name) }}{% endif %}</p>
 
 <div class="tiles">
-  <div class="tile">
-    <div class="label">Grade</div>
+  <a class="tile link" href="#history">
+    <div class="label"><span>Grade</span>{{ icon('arrow', 'go') }}</div>
     <div class="value">{{ badge(graded.letter) }}</div>
     <div class="foot">{% if trend %}{{ trend.text }}{% elif graded.letter is none %}{{ graded.reason|capitalize }}{% else %}&nbsp;{% endif %}</div>
-  </div>
-  <div class="tile">
-    <div class="label">Next step</div>
+  </a>
+  <a class="tile link" href="#parts">
+    <div class="label"><span>Next step</span>{{ icon('arrow', 'go') }}</div>
     {% if graded.next_letter %}
     <div class="value">{{ badge(graded.next_letter) }}</div>
     <div class="foot">once {{ graded.to_fix|length|plural('check') }} in {{ worst_names|join(' and ') }} {{ 'is' if graded.to_fix|length == 1 else 'are' }} fixed</div>
@@ -35,14 +36,14 @@
     <div class="value"><span class="faint">–</span></div>
     <div class="foot">Graded once data has been collected</div>
     {% endif %}
-  </div>
-  <div class="tile">
-    <div class="label">Checks counted</div>
+  </a>
+  <a class="tile link" href="#rules">
+    <div class="label"><span>Checks counted</span>{{ icon('arrow', 'go') }}</div>
     <div class="value">{{ graded.ran }}<span class="unit"> of {{ graded.total }}</span></div>
     <div class="foot">{% if graded.ungraded %}{{ graded.ungraded|length|plural('part') }} not graded: {{ graded.ungraded|map(attribute='title')|join(', ') }}{% elif graded.partial %}Fewer than half could run{% elif graded.ran < graded.total %}{{ graded.total - graded.ran }} couldn't run, so what they'd find isn't in the grade{% else %}Every check could run{% endif %}</div>
-  </div>
-  <div class="tile">
-    <div class="label">Against similar clients</div>
+  </a>
+  <a class="tile link" href="#comparison">
+    <div class="label"><span>Against similar clients</span>{{ icon('arrow', 'go') }}</div>
     {% if comparison and comparison.graded and graded.letter %}
     <div class="value">{{ comparison.better_than }}<span class="unit"> of {{ comparison.graded }} better</span></div>
     <div class="foot">{{ 'client' if comparison.graded == 1 else 'clients' }} with a grade{% if comparison.band %}, {{ comparison.band }}{% endif %}</div>
@@ -50,7 +51,7 @@
     <div class="value"><span class="faint">–</span></div>
     <div class="foot">{% if graded.letter %}Needs {{ min_peers }} other clients with a grade{% else %}Needs a grade first{% endif %}</div>
     {% endif %}
-  </div>
+  </a>
 </div>
 
 <section class="card flush" id="parts">
@@ -66,7 +67,7 @@
       <td data-label="Today" class="wrap">
         {% if p.grade is none %}<span class="muted">{{ p.reason }}.</span>{% for w in p.why %}<div class="muted small">{{ w|trim('.') }}.</div>{% endfor %}
         {% elif not p.pulls %}Every check passed.
-        {% else %}{% for pull in p.pulls[:3] %}<div><span class="sevtext {{ pull.severity }}">{{ pull.severity|capitalize }}</span> {{ pull.summary|trim('.') }}.</div>{% endfor %}{% if p.pulls|length > 3 %}<div class="muted small">and {{ p.pulls|length - 3 }} more {{ 'check' if p.pulls|length == 4 else 'checks' }}</div>{% endif %}
+        {% else %}{% for pull in p.pulls[:3] %}<div><span class="sevtext {{ pull.severity }}">{{ pull.severity|capitalize }}</span> {% if sees %}<a href="{{ findings ~ '#check-' ~ pull.key }}">{{ pull.summary|trim('.') }}</a>{% else %}{{ pull.summary|trim('.') }}{% endif %}.</div>{% endfor %}{% if p.pulls|length > 3 %}<div class="muted small">and {{ p.pulls|length - 3 }} more {{ 'check' if p.pulls|length == 4 else 'checks' }}</div>{% endif %}
         {% endif %}
       </td>
       <td data-label="What moves it" class="wrap small">

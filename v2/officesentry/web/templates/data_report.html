@@ -4,6 +4,7 @@
 {% from "_report_table.html" import report_table with context %}
 {% from "_views.html" import saved_views, view_line with context %}
 {% from "_favourite.html" import star with context %}
+{% from "_row.html" import row_sheet %}
 {#- What the rows a figure opens are, when it isn't a count of them (data_reports.Rows.by). -#}
 {% macro listed_by(item, href) %}{% if href and item.rows and item.rows.by %}<span class="by">Listed by {{ item.rows.by }}</span>{% endif %}{% endmacro %}
 {#- The macros draw the report itself, and again each report shown on its page (DataReport.joined). -#}
@@ -70,6 +71,7 @@
 <div class="report-layout">
 {{ report_picker(tenant, report.key, day.on.isoformat() if day.on else None, carry=(report.key ~ '?' ~ view_query) if view_query else none) }}
 <div class="report-main" id="report" tabindex="-1">
+{% if row_asked and not report.unavailable %}{{ row_sheet(row, row_back, row_day) }}{% endif %}
 {#- The report's name, the date of its data and its description, then what can be done with it. -#}
 <div class="report-top">
   <div class="report-name">
@@ -82,7 +84,7 @@
   {% if day.earliest %}
   {#- Any day the data reaches back to: the report as the tenant was at the end of it. Filters stay. -#}
   <form class="date-pick" method="get" action="{{ request.path }}">
-    {% for k, v in request.args.items(multi=True) if k != 'on' %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    {% for k, v in request.args.items(multi=True) if k not in ('on', 'row') %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
     <label><span><span class="long">Show as it was on</span><span class="short">Date</span></span> <input type="date" name="on" value="{{ (day.on or day.today).isoformat() }}" min="{{ day.earliest.isoformat() }}" max="{{ day.today.isoformat() }}" required></label>
     <button class="sm">Show</button>
   </form>

@@ -28,7 +28,6 @@ These settings only decide what's shown. They never give anyone a role or access
 <!-- since 2.14.0 -->
 Some reports have a part you choose by itself: *Risk detections* is part of *Risky users*, for example, and says so under its name. Tick both and the client sees them on one page. Tick one and that's all they see, on the page and in its downloads. A choice you made before the reports were joined shows them exactly what it did.
 <!-- /since -->
-<!-- since 2.13.0 -->
 **All** leaves out *Routes to admin*, which lists ways to become an admin: a client sees that only when you choose **Only
 those selected** and tick it. Until you do, the check behind it, *Nobody can give themselves admin rights*, is left out of
 their pages, their downloads and what you email them. When an alert goes to the client's own contacts and to your team, and
@@ -36,7 +35,6 @@ it has something from this check, the client's email leaves it out and your team
 The alert's preview shows both. If only the client's contacts are on the alert, nobody is emailed about it: put somebody
 from your team on it too, or use *Alerts for every client* on Email reports, which goes to your team only. Reviews, and
 the Monthly review as your team sees it, say when this check has found something.
-<!-- /since -->
 <!-- since 2.14.0 -->
 Six more checks work the same way, each with the report it goes with: antivirus with *Laptop protection*, known attacks and
 software past its support date with *Software weaknesses*, data loss policies in test mode with *Data protection*, and Azure
@@ -57,6 +55,10 @@ you can send one.
 **A person's page follows the same choice.** If you show *People, mailboxes, groups and sites*, an account's page has what a
 report says about that person only when you show that report too. So a route to admin rights is there only if you ticked
 *Routes to admin*.
+
+**A device's page comes with the *Devices* report.** It follows the same choice: its antivirus is there only if you show
+*Laptop protection*, for example. Selecting a row of any report shows the columns that table shows them, and nothing it
+leaves out.
 <!-- /since -->
 **Only those selected** keeps to your list. A new install starts with every evidence scheme and ten detail reports: MFA
 coverage, Admins and roles, Inactive accounts, Guests and sharing, Mail forwarding, Email domains, Devices, Secure Score

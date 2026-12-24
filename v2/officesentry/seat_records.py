@@ -121,7 +121,7 @@ def parse_price(raw: str) -> tuple[int | None, str | None]:
     wrong = "Enter a price like 12.50, or leave it blank."
     if not re.fullmatch(r"[0-9,]{0,20}(\.[0-9]{0,20})?", raw):
         return None, wrong
-    if re.fullmatch(r"\d+,\d{1,2}", raw):  # 12,50
+    if re.fullmatch(r"[0-9]{1,20},[0-9]{1,2}", raw):  # 12,50
         raw = raw.replace(",", ".")
     try:
         minor = Decimal(raw.replace(",", "")) * 100

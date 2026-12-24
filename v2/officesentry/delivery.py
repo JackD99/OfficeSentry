@@ -189,12 +189,15 @@ def catalog(conn=None) -> list[ReportOption]:
         ),
     ]
     if conn is not None:
-        for row in designs.list_designs(conn):
+        rows = designs.list_designs(conn)
+        apart = designs.apart(rows)
+        for row in rows:
+            made = f"M{apart[row['id']][1:]}. " if row["id"] in apart else ""
             options.append(
                 ReportOption(
                     designs.key_of(row["id"]),
                     row["name"],
-                    row["description"] or "Your custom report, built from blocks, as a PDF.",
+                    made + (row["description"] or "Your custom report, built from blocks, as a PDF."),
                     True,
                     False,
                 )
@@ -595,6 +598,12 @@ def tenant_contacts(conn, tenant_id: int) -> list:
 
 def team_contacts(conn) -> list:
     return conn.execute("SELECT * FROM contacts WHERE tenant_id IS NULL ORDER BY name COLLATE NOCASE, email").fetchall()
+
+
+def system_contacts(conn) -> tuple[list, list[LeftOut]]:
+    """The team contacts who get the alerts about Office Sentry itself and the reminders about certificates, and
+    those whose account is disabled or deleted. These hold no client's data, so nothing else is asked."""
+    return mail_access.sort_out(conn, team_contacts(conn), mail_access.Needs(), About())
 
 
 def contacts_of(conn, user) -> list:

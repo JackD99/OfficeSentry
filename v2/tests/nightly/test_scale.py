@@ -4,8 +4,8 @@
 history, as default retention leaves it. The build itself is timed, then each page below is opened twice as
 an admin who sees every tenant: the first visit ("cold") works out what the worker would normally have
 precomputed, the second ("warm") is what people get on a normal day. Either going over its budget fails.
-What changed, the Dashboard and Insurance evidence stop working things out after a few seconds and leave the rest to
-the worker, so the worker's part runs between their two visits, with a budget of its own.
+The pages in ``LEFT_TO_WORKER`` stop working things out after a few seconds and leave the rest to the worker, so the
+worker's part runs between their two visits, with a budget of its own.
 
 The budgets are several times what a development machine takes today (Oct 2026: building 40 s; What
 changed 27 s cold and 0.1 s warm; Clients 5 s cold and 0.3 s warm; Projects 2 s cold and 0.1 s warm), so a
@@ -48,7 +48,7 @@ PAGES = {
     "/tenants/{t}/data/mfa": (5, 2),
 }
 WORKER_BUDGET = 120  # seconds, for what one of LEFT_TO_WORKER needs at every tenant
-LEFT_TO_WORKER = ("/", "/across/evidence", "/changes")
+LEFT_TO_WORKER = ("/", "/clients", "/across/checks", "/across/evidence", "/changes", "/projects", "/reporting/{period}")
 USERNAME, PASSWORD = "timer", "nightly scale check"  # noqa: S105 (a throwaway database)
 # The build runs in the first test's setup, so the suite's usual two minutes a test would stop it before its own
 # budget does: give every test here room for the build and its slowest page.
@@ -105,7 +105,7 @@ def scale(tmp_path_factory, summary):
 def _worker_catches_up(db_path, page) -> float:
     """What the worker works out for ``page`` when a visit leaves it (its part of ``precomputed.refresh``). Returns the
     seconds it took."""
-    from officesentry import grades
+    from officesentry import grades, month_end, projects, upcoming
     from officesentry.db import connect
     from officesentry.reports import month_changes, monthly_review, rollups
 
@@ -117,6 +117,16 @@ def _worker_catches_up(db_path, page) -> float:
             month_changes.across(db, tenants, month_changes.DEFAULT_DAYS)
         elif page == "/across/evidence":
             rollups.evidence_rollup(db, tenants)
+        elif page == "/across/checks":
+            rollups.check_matrix(db, tenants)
+        elif page == "/projects":
+            projects.pipeline(db, tenants)
+        elif page == "/reporting/{period}":
+            month_end.review_facts(db, tenants)
+        elif page == "/clients":
+            month_end.review_facts(db, tenants)
+            projects.pipeline(db, tenants)
+            upcoming.collect(db, tenants)
         else:
             for tenant in tenants:
                 monthly_review.rollup_row(db, tenant, cached=True)

@@ -244,4 +244,5 @@ def attention_tile(items: list[Attention], left_out: Collection[str] = ()) -> Hi
         len(items),
         f"Worst: {worst}" if worst else (ATTENTION_CLOSED if left_out else "Nothing to do"),
         "bad" if worst in ("critical", "high") else ("warn" if worst else (None if left_out else "ok")),
+        part="attention",
     )

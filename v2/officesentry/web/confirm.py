@@ -56,7 +56,12 @@ def use_code(user, value: str) -> str | None:
     return "recovery"
 
 
-def confirm_first(what: str, when: Callable[[], bool] | None = None, again: dict[str, str] | None = None):
+def confirm_first(
+    what: str,
+    when: Callable[[], bool] | None = None,
+    again: dict[str, str] | None = None,
+    secrets: dict[str, str] | None = None,
+):
     """The view makes a change an intruder would want, so a signed-in browser isn't enough for a POST to it: the
     person confirms it's them first, with their password and two-step code, or by signing in to Microsoft again if
     they have no password. That counts on this browser for ``sso.CONFIRM_MINUTES``.
@@ -64,7 +69,9 @@ def confirm_first(what: str, when: Callable[[], bool] | None = None, again: dict
     ``what`` finishes "Confirm it's you to ..." on the page that asks. That page carries the form they sent and
     sends it again with the answer, so nothing typed is lost. That includes a new password or secret somebody has
     just typed: the page goes only to the browser that sent it and is never stored (``no-store``). ``again`` names
-    fields it asks for once more instead, and what to call them. ``when`` limits it to some of the view's posts.
+    fields it asks for once more instead, and what to call them. So does ``secrets``, only for somebody with no
+    password: they confirm in another tab, and the page mustn't hold a key meanwhile. ``when`` limits it to some of
+    the view's posts.
     Goes under ``needs`` or ``login_required``. ``tests/test_confirm_first.py`` lists every POST route without it,
     and why."""
 
@@ -77,16 +84,18 @@ def confirm_first(what: str, when: Callable[[], bool] | None = None, again: dict
             if asks and not confirmed():
                 if g.user is None:  # signed out after too many wrong answers
                     return redirect(url_for("auth.login"))
-                return ask_to_confirm(what, again=again)
+                return ask_to_confirm(what, again=again, secrets=secrets)
             return view(*args, **kwargs)
 
         wrapper.confirms = what
+        wrapper.typed_again = frozenset({**(again or {}), **(secrets or {})})
         return wrapper
 
     return decorator
 
 
-CONFIRM_FIELDS = ("confirm_password", "confirm_code")
+# The last is sent by the page that waits while somebody confirms with Microsoft in another tab.
+CONFIRM_FIELDS = ("confirm_password", "confirm_code", "confirm_microsoft")
 
 
 def confirmed_lately() -> bool:
@@ -95,6 +104,12 @@ def confirmed_lately() -> bool:
     return bool(app_config().extra.get("disable_confirm")) or sessions.recently_confirmed(
         g.session_row, sso.CONFIRM_MINUTES
     )
+
+
+def microsoft_first() -> bool:
+    """Whether to ask somebody who has no password to confirm with Microsoft before they're shown a form they would
+    lose something by leaving, such as a key their browser has just made."""
+    return not sso.has_password(g.user) and not confirmed_lately()
 
 
 def confirmed(minutes: int = sso.CONFIRM_MINUTES) -> bool:
@@ -106,7 +121,7 @@ def confirmed(minutes: int = sso.CONFIRM_MINUTES) -> bool:
     two_step = bool(g.user["totp_enabled_at"])
 
     def right() -> bool:
-        password, code = (request.form.get(f, "") for f in CONFIRM_FIELDS)
+        password, code = (request.form.get(f, "") for f in CONFIRM_FIELDS[:2])
         if not check_password_hash(g.user["password_hash"], password):
             return False
         return not two_step or use_code(g.user, code) is not None
@@ -129,11 +144,16 @@ def ask_to_confirm(
     microsoft_back: str = "",
     minutes: int = sso.CONFIRM_MINUTES,
     again: dict[str, str] | None = None,
+    secrets: dict[str, str] | None = None,
 ):
     """The page that asks, which posts back to this address with ``fields`` (by default, the form just sent).
-    ``microsoft_back`` is where to go on to after confirming with Microsoft, when it isn't the page before.
-    ``again`` names the fields the form's page has to be filled in with again, and what each one is."""
-    again = again or {}
+    ``microsoft_back`` is where to go on to after confirming with Microsoft, for a page with nothing to keep. Without
+    it Microsoft opens in another tab, since this page has the form in it (``sso.confirmed_page``).
+    ``again`` and ``secrets`` name the fields to be typed again, and what each one is (``confirm_first``)."""
+    has_password = sso.has_password(g.user)
+    again = (again or {}) | ({} if has_password else secrets or {})
+    if request.form.get(CONFIRM_FIELDS[2]):
+        flash("Microsoft hasn't confirmed it's you yet. Confirm there first, then continue here.", "error")
     ref = urlparse(request.referrer or "")
     back = ref.path + (f"?{ref.query}" if ref.query else "") if ref.netloc == request.host else None
     if fields is None:
@@ -148,7 +168,7 @@ def ask_to_confirm(
         back=safe_next(back),
         microsoft_back=microsoft_back,
         two_step=bool(g.user["totp_enabled_at"]),
-        has_password=sso.has_password(g.user),
+        has_password=has_password,
         minutes=minutes,
     )
 

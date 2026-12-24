@@ -14,8 +14,8 @@
 {# The answer first: when's the next email, is anything broken, are alerts on. #}
 <div class="tiles">
   {{ next_tile(upcoming, (upcoming.titles|join(' + ') ~ ' · ' ~ upcoming.recipients|length ~ ' recipient' ~ ('s' if upcoming.recipients|length != 1 else '')) if upcoming else '') }}
-  <div class="tile"><div class="label">Sent in the last 30 days</div><div class="value">{{ sent_30 }}</div>
-    <div class="foot">{% if failing %}<span class="bad-text">{{ failing|length }} failing</span>{% else %}No failures{% endif %}</div></div>
+  <a href="#history" class="tile link"><div class="label"><span>Sent in the last 30 days</span>{{ icon('arrow', 'go') }}</div><div class="value">{{ sent_30 }}</div>
+    <div class="foot">{% if failing %}<span class="bad-text">{{ failing|length }} failing</span>{% else %}No failures{% endif %}</div></a>
   <div class="tile"><div class="label">New-finding alerts</div>
     <div class="value small-value">{% if alert and alert.enabled %}<span class="ok-text">On</span>{% else %}<span class="faint">Off</span>{% endif %}</div>
     <div class="foot">{% if alert %}{{ 'Critical only' if alert.min_severity == 'critical' else 'Critical and high' }}{% elif can_open('email.save_tenant_alert', tenant_id=tenant.id) %}<a href="#alerts">Turn on</a>{% else %}&nbsp;{% endif %}</div></div>
@@ -49,7 +49,7 @@
     {% endif %}
   </section>
 
-  <section class="card flush">
+  <section class="card flush" id="history">
     <div class="card-head toolbar"><h2>Delivery history</h2>
       <span class="meta">{% if deliveries %}Last {{ deliveries|length }} · {% endif %}{% if can_open('email.report_history',tenant_id=tenant.id) %}<a href="{{ url_for('email.report_history', tenant_id=tenant.id) }}" title="Every report file, exactly as it was sent">{{ icon('doc') }} Report history</a>{% endif %}</span></div>
     {% if deliveries %}{{ deliveries_table(deliveries, staff, stale=stale) }}

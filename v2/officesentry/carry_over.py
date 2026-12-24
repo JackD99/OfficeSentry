@@ -626,6 +626,7 @@ def _documentation(conn) -> None:
     _replace(conn, "documentation_companies", "1")
     _replace(conn, "documentation_clients", "tenant_id IN (SELECT id FROM main.tenants)")
     _replace(conn, "documentation_leftovers", "1")
+    _replace(conn, "documentation_emptied", "tenant_id IN (SELECT id FROM main.tenants)")
 
 
 def _documentation_looked_at(conn) -> None:

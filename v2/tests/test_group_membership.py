@@ -27,8 +27,8 @@ def test_registered_in_files_and_teams_and_the_library():
     assert "group-membership" in data_reports.REPORTS
     keys = list(data_reports.REPORTS)
     assert keys.index("group-membership") == keys.index("groups") + 1
-    files = next(g for g in data_reports.grouped() if g.key == "files")
-    assert "group-membership" in [k for k, _, _ in files.reports]
+    teams = next(g for g in data_reports.grouped() if g.key == "teams")
+    assert "group-membership" in [k for k, _, _ in teams.reports]
     entry = next(e for a in library.catalogue() for e in a.entries if e.key == "group-membership")
     assert "who is in" in entry.search and "offboarding" in entry.uses
 

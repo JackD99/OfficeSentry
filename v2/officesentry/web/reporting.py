@@ -21,6 +21,7 @@ from ..db import audit, transaction, utcnow
 from ..reports import branding, designs, monthly_review, precomputed, summary
 from ..reports.data_reports import grouped as report_groups
 from ..reports.data_reports import hidden
+from ..reports.views import slug
 from ..text import plural
 from .access import can, is_staff, needs, opens_on, report_capability, sees_behind, tenant_or_404, visible_tenants
 from .current import app_config
@@ -74,6 +75,16 @@ def page_seen(tenant_id: int) -> dict:
     """What a person's, mailbox's, group's or site's own page may say to the signed-in person: findings, and what it
     repeats from the logs and shared files, each only with the report it's from."""
     return {**findings_seen(tenant_id), "opens": opens_on(tenant_id)}
+
+
+def counted(rows: list, tiles: list, key: str = "id") -> dict:
+    """A list of people, mailboxes, groups or sites, with only the ones a figure above it counts when ``?only=`` names
+    the figure. ``key`` is the rows' ID."""
+    names = [(h, slug(h.label) if h.ids else "") for h in tiles]  # a figure of 0 has nothing to show
+    only = request.args.get("only", "")
+    chosen = next((h for h, name in names if name and name == only), None)
+    kept = rows if chosen is None else [r for r in rows if getattr(r, key) in chosen.ids]
+    return {"rows": kept, "all_rows": len(rows), "tiles": names, "only": only if chosen else "", "chosen": chosen}
 
 
 # -- Plans --------------------------------------------------------------------------------------

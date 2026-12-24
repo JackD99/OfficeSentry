@@ -69,20 +69,23 @@ size is an install of its own.
 |---|---|---|---|---|---|---|
 | Dashboard | 0.2 s | 2 s | 0.7 s | about 4 s | 1.8 s | 6 s |
 | Today | 0.1 s | 0.6 s | 0.4 s | 2 s | 1.1 s | 6 s |
-| Renewals and costs | 0.1 s | 4 s | 0.2 s | 13 s | 1 s | 18 s |
-| Clients: checks | 0.1 s | 1 s | 0.2 s | 4 s | 0.5 s | 17 s |
+| Renewals and costs | 0.1 s | 4 s | 0.2 s | 13 s | 1 s | 6 s |
+| Clients: checks | 0.1 s | 1 s | 0.2 s | 4 s | 0.5 s | 4 s |
 | Clients: insurance evidence | 0.05 s | 2 s | 0.1 s | about 4 s | 0.4 s | 5 s |
 | Clients: another report | 0.05 s | 0.4 s | 0.1 s | 1.2 s | 0.3 s | 3 s |
 | Clients: every row of a report | 0.3 s | 0.4 s | 1.4 s | 1.5 s | 5 s | 5 s |
 | What changed, every client | 0.2 s | 4 s | 0.7 s | 5 s | 2 s | 6 s |
-| Projects | 0.05 s | 0.1 s | 0.1 s | 0.3 s | 0.4 s | 0.4 s |
+| Projects | 0.05 s | 0.1 s | 0.1 s | 0.3 s | 0.4 s | 4 s |
 | Coming up | 0.1 s | 0.4 s | 0.2 s | 0.3 s | 0.3 s | 0.4 s |
-| Reviews | 0.05 s | 0.1 s | 0.1 s | 0.2 s | 0.3 s | 0.3 s |
+| Reviews | 0.05 s | 0.1 s | 0.1 s | 0.2 s | 0.3 s | 6 s |
 | Search for a name or an IP address | 0.3 s | 0.3 s | 0.9 s | 1 s | 1.3 s | 3.5 s |
 
 After an upgrade at 250 clients, the Dashboard is complete within a minute of the worker starting, the reports picked on it in
 a few minutes, and What changed in 15 to 20 minutes. Until then those pages open in a few seconds, and say which clients are
-still being worked out. Renewals and costs, and Clients: checks, still build what's missing while you wait.
+still being worked out. Renewals and costs, Reviews, Projects and Clients: checks do the same.
+
+**Every row of a report, for every client,** takes 5 to 12 seconds for most reports at 250 clients. Admin activity and Licence
+changes go through a year of history for each client and take a minute or more. Pick a client group to make them quicker.
 
 ### One client's pages
 

@@ -10,7 +10,7 @@ from ..db import audit
 from ..reports import branding, data_reports, mailbox_page
 from .access import needs, tenant_or_404
 from .printing import pdf_response
-from .reporting import findings_seen, page_seen
+from .reporting import counted, findings_seen, page_seen
 
 bp = Blueprint("mailboxes", __name__)
 
@@ -33,7 +33,7 @@ def mailboxes(tenant_id: int):
     t = tenant_or_404(tenant_id)
     found = mailbox_page.directory(g.db, t, **findings_seen(t["id"]))
     rows, tiles = found if found else ([], [])
-    return render_template("mailboxes.html", tenant=t, rows=rows, tiles=tiles, collected=found is not None)
+    return render_template("mailboxes.html", tenant=t, collected=found is not None, **counted(rows, tiles))
 
 
 @bp.get("/tenants/<int:tenant_id>/mailboxes/<mailbox_id>")

@@ -18,6 +18,7 @@ from officesentry import client_portal, delivery, new_lists, new_rows, once, sto
 from officesentry.checks import evaluate
 from officesentry.db import transaction
 from officesentry.graph import GraphClient
+from officesentry.reports import data_reports
 from officesentry.snapshot import TenantSnapshot
 from officesentry.times import ISO
 from officesentry.worker import execute_run
@@ -126,6 +127,20 @@ def rows_in(message) -> list[list]:
     files = [p for p in message.iter_attachments() if p.get_filename().endswith(".xlsx")]
     book = openpyxl.load_workbook(io.BytesIO(files[0].get_content()))
     return [[c.value for c in r] for sheet in book for r in sheet.iter_rows()]
+
+
+def test_a_list_whose_names_were_not_read_says_so(db, alpha):
+    """Secure Score's controls show Microsoft's codes while their names can't be read."""
+    tenant = store.get_tenant(db, alpha)
+    night(db, alpha, 0, [], reads=("secure_score",))
+    report = data_reports.build(db, tenant, "secure-score")
+    whole = new_rows.sources_of(db, tenant, "secure-score", TenantSnapshot(db, tenant), report)
+    assert not whole.gaps()
+    where = next(s for s in report.sections if s.title == "Where the points are")
+    where.unread = ("Control",)
+    part = new_rows.sources_of(db, tenant, "secure-score", TenantSnapshot(db, tenant), report)
+    assert set(part.gaps()) == {("part Where the points are", "names")}
+    assert not any(part.gaps().values())  # not something the client simply doesn't have
 
 
 # -- The first run, and a week later -----------------------------------------------------------------------------------
@@ -303,7 +318,7 @@ def test_a_table_an_update_brought_starts_quietly(db, alpha, send):
     sid = email_of(db, alpha)
     send(sid, night(db, alpha, 0, [guest(1)]))
     db.execute("DELETE FROM view_check_rows WHERE tbl = 'guest-accounts'")
-    db.execute("UPDATE view_checks SET version = '2.13.0'")
+    db.execute("UPDATE view_checks SET version = '2.12.0'")
     out, went = send(sid, night(db, alpha, 1, [guest(1), guest(2)]))
     assert isinstance(out, new_lists.NothingSent) and not went
 

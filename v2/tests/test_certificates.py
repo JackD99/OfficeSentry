@@ -303,6 +303,23 @@ def _mail_and_hook(db, vault):
     alerts.save_settings(db, {"alerts.enabled": "1", "alerts.format": "generic", "alerts.url_enc": vault.encrypt(HOOK)})
 
 
+def test_a_reminder_leaves_out_whoever_is_gone(cfg, db, vault, connection_id, two_tenants, public_dns, monkeypatch):
+    app = create_app(cfg)
+    _mail_and_hook(db, vault)
+    monkeypatch.setattr(mailer, "_graph_token", lambda s, v: "mail-token")
+    delivery.add_contact(db, None, "", "left@msp.com")
+    make_user(db, "left@msp.com")
+    db.execute("UPDATE users SET disabled = 1 WHERE username = 'left@msp.com'")
+    now = datetime.now(UTC)
+    _expires_in(db, connection_id, 45, now)
+    with responses.RequestsMock() as rsps:
+        rsps.post("https://graph.microsoft.com/v1.0/users/reports@msp.com/sendMail", status=202)
+        rsps.post(HOOK, status=202)
+        assert cert_lifecycle.warn(app, db, vault, cfg.base_url, now) == 1
+    sent = db.execute("SELECT recipients, left_out FROM email_deliveries").fetchone()
+    assert tuple(sent) == ("ops@msp.com", "left@msp.com (the account is disabled)")
+
+
 def test_one_warning_per_threshold_by_email_and_webhook(
     cfg, db, vault, connection_id, two_tenants, public_dns, monkeypatch
 ):

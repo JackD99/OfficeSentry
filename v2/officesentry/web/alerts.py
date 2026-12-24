@@ -173,7 +173,7 @@ def settings():
 
 @bp.post("/alerts")
 @needs("settings.manage")
-@confirm_first("change where alerts go")
+@confirm_first("change where alerts go", secrets={"url": "Webhook URL, again", "secret": "Signing secret, again"})
 def save():
     vault = app_vault()
     current = alerts.settings(g.db)

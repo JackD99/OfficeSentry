@@ -31,9 +31,10 @@ from ..reports import (
     views,
 )
 from ..reports.monthly_review import SUMMARY_STEM, build, leave_out
+from ..reports.rows import ByKey
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from . import as_of, saved_views
+from . import as_of, row_details, saved_views
 from . import evidence as evidence_pages
 from . import finding as finding_pages
 from .access import (
@@ -110,12 +111,13 @@ def custom_reports(tenant_id: int | None = None) -> list[dict]:
     if tenant_id is None:
         first = next((t for t in visible_tenants(g.db, g.user) if can("reports.security", t["id"])), None)
         tenant_id = first["id"] if first else None
-    used = designs.usage(g.db)
+    used, apart = designs.usage(g.db), designs.apart(rows)
     return [
         {
             "id": r["id"],
             "key": designs.key_of(r["id"]),
             "name": r["name"],
+            "apart": apart.get(r["id"], ""),  # beside the name, when another one has the same
             "description": r["description"] or "",
             "href": url_for("designs.tenant_design", tenant_id=tenant_id, design_id=r["id"]) if tenant_id else "",
             "edit": url_for("designs.edit", design_id=r["id"], tenant=tenant_id)
@@ -201,6 +203,7 @@ def overview():
     if tenant is None and not compares:
         tenant = tenants[0] if tenants else None  # clients always look at one of their tenants
     use = next((u for u in library.jobs() if u.key == request.args.get("use")), None)
+    by_question = use is None and request.args.get("by") == "question"
     hidden = hidden_reports(tenant["id"] if tenant else None)
     areas = library.catalogue(hidden)
     for area in areas:
@@ -225,7 +228,10 @@ def overview():
         staff=staff,
         compares=compares,
         use=use,
-        uses=[(u, n) for u, n in uses if is_staff() or u.key != library.NEW],
+        questions=[(u, n) for u, n in uses if n and u.key != library.NEW],
+        new=next(((u, n) for u, n in uses if n and u.key == library.NEW and is_staff()), None),
+        by_question=by_question,
+        hrefs={e.key: e.href for e in opens},
         total=len(opens),
         settings=settings,
         custom=custom_reports(tenant["id"] if tenant else None) if tenants and not use else [],
@@ -417,16 +423,10 @@ def _worst(tenant) -> list[tuple]:
 
 
 def report_count(tenant_id: int) -> int:
-    """How many reports the person opens on this client, as the Reports tab lists them: the summaries and
-    detail reports, and the MSP's custom reports."""
+    """How many reports the person opens on this client: the number the Reports page gives for the client too, so
+    not the MSP's custom reports."""
     areas = library.catalogue(hidden_reports(tenant_id))
-    listed = sum(
-        1
-        for a in areas
-        for e in a.entries
-        if e.kind in ("data", "review", "evidence") and can(entry_capability(e), tenant_id)
-    )
-    return listed + len(custom_reports(tenant_id))
+    return sum(can(entry_capability(e), tenant_id) for a in areas for e in a.entries)
 
 
 @bp.get("/tenants/<int:tenant_id>/data/<key>")
@@ -461,13 +461,18 @@ def data_report(tenant_id: int, key: str):
     # every row; downloads name the view shown, or that it's every row.
     off = f"{defaults.OFF}=off" if chosen.default else ""
     path = saved_views.within(base + (("&" if "?" in base else "?") + off if off else ""), on_view)
+    shown = views.table_views(report, view, path)
+    row = row_details.opened(report, shown, view, path, day.label if day.on else "")
+    if alone := row_details.fragment(row):
+        return alone
     return render_template(
         "data_report.html",
+        **row,
         tenant=t,
         report=report,
         groups=groups,
         group=active,
-        tables=views.table_views(report, view, path),
+        tables=shown,
         view_query=view.query(),
         download_query=view.query() or off,
         team_default=chosen,
@@ -773,6 +778,14 @@ def _findings_page(t, resolved: bool, open_finding=None):
     extra = {"first_review_day": finding_pages.first_review_day()}
     if open_finding is not None:
         extra.update(finding_pages.sheet_for(t, open_finding))
+    shown = views.table_views(report, view, path)
+    # A row is a finding, so it opens the finding, on every screen; the person or thing it's about is a link in it.
+    query = "&".join(q for q in ("mine=1" if handed else "", view.query()) if q)
+    for tv in shown:
+        tv.opener = ByKey(
+            tv,
+            lambda key: url_for("reports.finding", tenant_id=t["id"], finding_id=key) + (f"?{query}" if query else ""),
+        )
     return render_template(
         "findings.html",
         tenant=t,
@@ -780,8 +793,8 @@ def _findings_page(t, resolved: bool, open_finding=None):
         resolved=resolved,
         handed=handed,
         view_query=view.query(),
-        page_query="&".join(q for q in ("mine=1" if handed else "", view.query()) if q),
-        tables=views.table_views(report, view, path),
+        page_query=query,
+        tables=shown,
         saved=saved,
         on_view=on_view,
         lapsed=lapsed,

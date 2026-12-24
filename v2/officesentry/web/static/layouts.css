@@ -136,7 +136,7 @@
 .report-switch[open] > summary.btn { border-color: var(--accent); color: var(--accent); }
 .report-panel .report-group { padding-bottom: var(--space-5); }
 .report-panel .picker-label { padding-bottom: 6px; border-bottom: 1px solid var(--border); font-size: 14px; color: var(--text); }
-.report-panel .report-group li a { padding-block: 6px; overflow-wrap: anywhere; }
+.report-panel .report-group li a { padding-block: 4px; overflow-wrap: anywhere; }
 .report-panel .report-group li a:focus-visible { outline-offset: -2px; }
 .clients-tools .group-picker { margin-left: auto; }
 [data-client-totals] + [data-compare] .inspect-panel .domain { margin: 3px 0 0; }

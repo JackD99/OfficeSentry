@@ -15,7 +15,7 @@ from .. import devices, laptops
 from ..licences import currency as currency_of
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from .data_reports import Chart, DataReport, Rows, Section, Tile
+from .data_reports import Chart, DataReport, Rows, Section, Tile, device_link
 from .identity_reports import Money
 from .registry import report
 
@@ -57,7 +57,7 @@ def _order(years: int) -> list[str]:
     ]
 
 
-def _table(found: list[laptops.Laptop], order: list[str]) -> Section:
+def _table(snap: TenantSnapshot, found: list[laptops.Laptop], order: list[str]) -> Section:
     table = Section(
         PLAN,
         [
@@ -91,7 +91,7 @@ def _table(found: list[laptops.Laptop], order: list[str]) -> Section:
         crashes = laptops.crashes(p.performance)
         table.add(
             [
-                d.get("deviceName") or "Unnamed laptop",
+                device_link(snap, d, "Unnamed laptop"),
                 d.get("userPrincipalName") or "",
                 _model(d),
                 p.when,
@@ -180,8 +180,8 @@ def _notes(snap: TenantSnapshot, left_out: Counter, unnamed: int) -> list[str]:
     ("devices", "device_health"),
     group="devices",
     order=16,
-    keywords="hardware refresh lifecycle age old budget cost new computers windows 11 upgrade readiness endpoint "
-    "analytics slow boot blue screen crash storage serial number warranty device pcs",
+    keywords="hardware refresh lifecycle age old budget cost new computers windows 10 11 upgrade upgrading "
+    "replacing readiness endpoint analytics slow boot blue screen crash storage serial number warranty device pcs",
     uses=("quarterly",),
 )
 def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
@@ -217,7 +217,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     order = _order(years)
     counts = Counter(p.when for p in found)
     price, currency = laptops.price(snap.conn), currency_of(snap.conn)
-    out.sections = [_budget(counts, order, price, currency), _table(found, order)]
+    out.sections = [_budget(counts, order, price, currency), _table(snap, found, order)]
 
     due, soon = counts[laptops.NOW], counts[laptops.SOON]
     unknown = counts[laptops.NO_AGE] + counts[laptops.UNSEEN]

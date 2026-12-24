@@ -12,7 +12,7 @@ snapshot holds. Tenants without data are skipped and the search stops at a cap.
 To make something searchable, add a ``Kind`` to ``search_index.KINDS`` (the
 collector and object kind it reads, and the values to match in each object)
 and how to show and link a match to ``SHOW`` here, under the kind's key. Links
-open the person's page, or the detail report filtered to the row
+open the person's or the device's page, or the detail report filtered to the row
 (``f=<table>/<column>:<value>``, see ``reports/views.py``).
 """
 
@@ -26,7 +26,7 @@ from urllib.parse import urlencode
 
 from flask import Blueprint, abort, g, render_template, request, url_for
 
-from .. import outsiders, search_index
+from .. import devices, outsiders, search_index
 from ..checks.apps import app_risks
 from ..licences import is_free, sku_name
 from ..reports import sign_in_reports, subscriptions
@@ -266,7 +266,7 @@ def _managed_device(t: Tenant, d: dict, _v: str) -> Hit:
         "Device",
         name,
         ", ".join(w for w in (as_text(d.get("operatingSystem")), as_text(d.get("userPrincipalName"))) if w),
-        t.report("devices", "Managed devices", "Device", name),
+        devices.page_path(t.id, d["_id"]),
     )
 
 
@@ -276,7 +276,7 @@ def _entra_device(t: Tenant, d: dict, _v: str) -> Hit:
         "Device",
         name,
         as_text(d.get("operatingSystem")),
-        t.report("devices", "Entra ID device records", "Device", name),
+        devices.page_path(t.id, d["_id"]),
     )
 
 
