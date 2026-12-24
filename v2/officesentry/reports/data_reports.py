@@ -1110,6 +1110,7 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
                 row.grant,
             ],
             "medium" if row.warning else None,
+            key=p["_id"],
         )
     report.sections.append(pol)
 
@@ -1140,6 +1141,8 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
                 c.excluded_from,
             ],
             flag,
+            key=c.id,
+            person=c.id,
         )
     report.sections.append(accounts)
     _, required, reason = coverage.device_requirements(snap, cov)
@@ -1318,6 +1321,8 @@ def guests(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                     u.get("accountEnabled"),
                 ],
                 "low" if stale or pending else None,
+                key=u["_id"],
+                person=u["_id"],
             )
         sections.append(guest)
         members = sum(outsiders.is_outside_member(u) for u in rows)
