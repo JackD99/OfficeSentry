@@ -463,6 +463,64 @@ def test_only_office_sentrys_own_app_asking_for_what_it_needs_is_left_out(event)
     assert adminactivity.review(e)
 
 
+def _app_role(app_id, given, name=None):
+    props = [
+        ad.prop("AppRole.Value", "Sites.Read.All"),
+        ad.prop("ServicePrincipal.DisplayName", name),
+        ad.prop("ServicePrincipal.ObjectID", given),
+        ad.prop("ServicePrincipal.AppId", app_id),
+    ]
+    graph = ad.target("ServicePrincipal", "Microsoft Graph", props=props, tid="sp-graph")
+    activity = "Add app role assignment to service principal"
+    return ad.event(f"r-{given}", "ApplicationManagement", activity, ad.ago(1), ad.by_user(ad.ADMIN), [graph])
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        _app_role(None, "sp-other"),  # what it opens is what ours opens too
+        _app_role(None, None),
+        _app_role(None, "sp-other", "Office Sentry"),
+        _consent("Sites.Read.All", app=f"{OURS};0f0f0f0f-0000-4000-8000-00000000abcd"),
+        {**_consent("Sites.Read.All", app="api://x"), "additionalDetails": 5},
+        {
+            **_consent("Sites.Read.All", app=OURS),
+            "additionalDetails": [
+                {"key": "AppId", "value": OURS},
+                {"key": "AppId", "value": "0f0f0f0f-0000-4000-8000-00000000abcd"},
+            ],
+        },
+    ],
+)
+def test_an_app_that_cant_be_told_from_ours_is_reviewed(other):
+    ours = adminactivity.normalise(_app_role(OURS, "sp-ours"))
+    other = adminactivity.normalise(other)
+    adminactivity.mark_own([ours, other], {OURS})
+    assert not adminactivity.review(ours) and adminactivity.review(other)
+    assert "sp-graph" not in ours["target_ids"] + other["target_ids"]
+
+
+def test_a_powerful_permission_is_known_however_its_written():
+    for e in (ad.delegated_grant("mail.readwrite user.read"), _consent("MAIL.READWRITE", app="x")):
+        found = adminactivity.normalise(e)
+        assert found["broad"] == ["Mail.ReadWrite"] and adminactivity.review(found)
+
+
+def test_a_permission_named_like_the_log_hides_nothing():
+    """An app names its own permissions, and an arrow is allowed in one."""
+    e = _consent("X.One", app="x")
+    given = "[] => [[Id: 1, Scope: Mail.ReadWrite, C: ], [Id: 2, Scope: a=>b, C: ]]; "
+    prop = next(
+        p
+        for t in e["targetResources"]
+        for p in t["modifiedProperties"]
+        if p["displayName"] == "ConsentAction.Permissions"
+    )
+    prop["newValue"] = f'"{given}"'
+    found = adminactivity.normalise(e)
+    assert found["detail"] == "Admin consent for everyone: Mail.ReadWrite a=>b" and adminactivity.review(found)
+
+
 def test_office_sentrys_own_app_is_known_by_its_id():
     consent = adminactivity.normalise(_stated(_consent("Sites.Read.All", app="api://portal"), OURS.upper()))
     grants = [adminactivity.normalise(ad.delegated_grant("Sites.Read.All", to=to)) for to in ("t", "sp-other")]

@@ -13,7 +13,7 @@ import re
 from collections.abc import Iterable
 from functools import lru_cache
 
-from .app_access import BROAD, TAKEOVER
+from .app_access import BROAD, TAKEOVER, scopes_in
 from .devices import parse_ts
 from .entra import PERMISSIONS
 
@@ -220,10 +220,10 @@ def normalise(event: dict) -> dict:
         grantee = (props.get("ServicePrincipal.DisplayName") or (None, None))[1]
         permission = (props.get("AppRole.Value") or (None, None))[1]
         resource = targets[0].get("displayName") if targets else None
-        if grantee:
-            labels, ids = [grantee], [_text((props.get("ServicePrincipal.ObjectID") or (None, None))[1])]
-        else:
-            labels, ids = labels[:1], ids[:1]
+        given = _new(props, "ServicePrincipal.ObjectID")
+        # Never the first target's ID: that's what the permission opens (Microsoft Graph), not the app.
+        labels, ids = [grantee] if grantee else [UNNAMED_APP] if given else labels[:1], [given]
+        ids = ids[: len(labels)]
         detail = " on ".join(p for p in (permission, resource) if p)
         broad = [permission] if isinstance(permission, str) and permission in BROAD else []
         app_ids = _guids(props.get("ServicePrincipal.AppId"))
@@ -233,7 +233,7 @@ def normalise(event: dict) -> dict:
         app = next((t for t in targets[1:] if given and t.get("id") == given), {})
         labels, ids = [name or _text(app.get("displayName")) or UNNAMED_APP], [given]
         everyone = _new(props, "DelegatedPermissionGrant.ConsentType") == "AllPrincipals"
-        scopes = _powerful_first((_new(props, "DelegatedPermissionGrant.Scope") or "").split())
+        scopes = _powerful_first(scopes_in(_new(props, "DelegatedPermissionGrant.Scope")))
         detail, broad = _approved("Admin consent for everyone" if everyone else "For one person", scopes, everyone)
         app_ids = _guids(props.get("ServicePrincipal.AppId"))
     elif kind == "consent":
@@ -370,7 +370,9 @@ def _powerful_first(scopes: Iterable[str]) -> list[str]:
 def _consent(props: dict) -> tuple[str, list[str], bool]:
     """(whose approval it was, what was approved, whether that's for everyone)."""
     perms = str((props.get("ConsentAction.Permissions") or (None, ""))[1] or "")
-    scopes = (s for part in re.findall(r"Scope: ([^,\]]+)", perms.split("=>")[-1]) for s in part.split())
+    # "[before] => [after]". An app can have "=>" in the name of a permission of its own, so only the first one counts.
+    after = perms.partition("=>")[2] or perms
+    scopes = scopes_in(" ".join(re.findall(r"Scope: ([^,\]]+)", after)))
     everyone = str((props.get("ConsentContext.OnBehalfOfAll") or (None, ""))[1]).lower() == "true"
     admin = str((props.get("ConsentContext.IsAdminConsent") or (None, ""))[1]).lower() == "true"
     who = "Admin consent for everyone" if admin and everyone else ("Admin consent" if admin else "User consent")
@@ -385,10 +387,17 @@ def _approved(who: str, scopes: list[str], everyone: bool) -> tuple[str, list[st
 
 
 def _consented_app(event: dict, props: dict) -> list[str]:
-    """The app ID of the app that was approved: the one Microsoft states, else the app's name that is one."""
-    said = (d for d in event.get("additionalDetails") or [] if isinstance(d, dict) and d.get("key") == "AppId")
-    names = [next(said, {}).get("value"), *(_new(props, "TargetId.ServicePrincipalNames") or "").split(";")]
-    return [n.lower() for n in names if isinstance(n, str) and _guids(n) == [n.lower()]][:1]
+    """The app ID of the app that was approved: the one Microsoft states, else the app's only name that is one."""
+    more = event.get("additionalDetails")
+    said = (
+        [d.get("value") for d in more if isinstance(d, dict) and d.get("key") == "AppId"]
+        if isinstance(more, list)
+        else []
+    )
+    for names in (said, (_new(props, "TargetId.ServicePrincipalNames") or "").split(";")):
+        if found := {n.lower() for n in names if isinstance(n, str) and _guids(n) == [n.lower()]}:
+            return sorted(found) if len(found) == 1 else []  # two different ones don't say which app it is
+    return []
 
 
 def _credential_detail(event: dict, props: dict) -> tuple[str, bool]:
