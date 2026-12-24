@@ -8,6 +8,7 @@ part is skipped and stored as waiting, so the run doesn't fail."""
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 
 from ..devices import (
@@ -26,10 +27,16 @@ from ..graph import GraphError, LicenseRequired, PermissionMissing
 from .base import Collector, RunContext, register
 from .connection import awaiting
 
+log = logging.getLogger(__name__)
+
 ENTRA_FIELDS = (
     "id,deviceId,displayName,operatingSystem,operatingSystemVersion,trustType,isCompliant,isManaged,"
     "accountEnabled,approximateLastSignInDateTime,registrationDateTime,profileType"
 )
+# Who registered or joined each device. Microsoft sends at most 20 a device (it allows one today) and doesn't take
+# $select inside this $expand, so each owner arrives with every default field and only OWNER_FIELDS are kept.
+OWNERS = "registeredOwners"
+OWNER_FIELDS = ("id", "userPrincipalName")
 MANAGED_FIELDS = (
     "id,deviceName,operatingSystem,osVersion,complianceState,lastSyncDateTime,enrolledDateTime,isEncrypted,"
     "userPrincipalName,userDisplayName,managedDeviceOwnerType,model,manufacturer,jailBroken,azureADDeviceId,"
@@ -63,6 +70,15 @@ def recovery_keys(keys: list[dict]) -> dict[str, dict]:
     return out
 
 
+def entra_record(d: dict) -> dict:
+    """What's kept of an Entra ID device. ``registeredOwners`` is only there when Microsoft answered with it, so an
+    empty list means nobody is recorded, and a missing one that it isn't known."""
+    kept = {k: d.get(k) for k in ENTRA_FIELDS.split(",")}
+    if isinstance(d.get(OWNERS), list):
+        kept[OWNERS] = [{k: o.get(k) for k in OWNER_FIELDS} for o in d[OWNERS] if o.get("id")]
+    return kept
+
+
 @register
 class Devices(Collector):
     key = "devices"
@@ -77,8 +93,8 @@ class Devices(Collector):
 
     def collect(self, ctx: RunContext) -> None:
         now = datetime.now(UTC)
-        entra = ctx.paged(ctx.graph.get_all("/devices", params={"$select": ENTRA_FIELDS, "$top": "999"}))
-        ctx.objects("entra_device", [(d["id"], {k: d.get(k) for k in ENTRA_FIELDS.split(",")}) for d in entra])
+        entra = self._entra(ctx)
+        ctx.objects("entra_device", [(d["id"], entra_record(d)) for d in entra])
         self._recovery_keys(ctx)
         self._laps(ctx)
         ctx.metric("devices.entra_total", len(entra))
@@ -112,6 +128,19 @@ class Devices(Collector):
         ctx.metric(
             "devices.not_synced", sum((days_since(d.get("lastSyncDateTime"), now) or 0) > NO_SYNC_DAYS for d in managed)
         )
+
+    @staticmethod
+    def _entra(ctx: RunContext) -> list[dict]:
+        """The Entra ID devices with who set each one up, or without if Microsoft won't take that question: the
+        devices matter more."""
+        params = {"$select": ENTRA_FIELDS, "$top": "999"}
+        try:
+            return ctx.paged(ctx.graph.get_all("/devices", params={**params, "$expand": OWNERS}))
+        except GraphError as exc:
+            if exc.status != 400:
+                raise
+            log.warning("Tenant %s: reading devices without their owners: %s", ctx.tenant["id"], exc)
+        return ctx.paged(ctx.graph.get_all("/devices", params=params))
 
     @staticmethod
     def _recovery_keys(ctx: RunContext) -> None:
