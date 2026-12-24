@@ -106,7 +106,8 @@ please [say so](https://github.com/JackD99/OfficeSentry/issues/new/choose).
 
 **The first copy goes a day later.** Otherwise someone signed in as an Administrator could have every client's data sent
 to storage of theirs within a minute. The page says when it goes, and backups on the server carry on meanwhile. To send
-it without waiting, run this on the server. It shows where copies would go, and asks first:
+it without waiting, run this on the server, in the folder Office Sentry is installed in. It shows where copies would go, and
+asks first. *Settings → Backups* shows the same command, with a *Copy* button, for as long as there's a wait:
 
 ```bash
 docker compose exec worker python -m officesentry cloud-send-now

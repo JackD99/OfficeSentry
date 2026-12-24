@@ -36,6 +36,8 @@ from .current import app_config
 bp = Blueprint("backups", __name__, url_prefix="/admin")
 
 EVERY = {1: "Every night", 2: "Twice a day", 4: "Four times a day"}
+# Skips the first day's wait. Only for somebody at the server: a button here would do it for an intruder too.
+SEND_NOW = "docker compose exec worker python -m officesentry cloud-send-now"
 WHY = {"scheduled": "", "asked": "Made by hand", "command": "Made by a command on the server"}
 STATES = {
     backup_copies.OK: ("ok", "Good"),
@@ -143,6 +145,7 @@ def index():
         key_ends=_day(azure_blob.ends(storage["key_id"])) if storage else None,
         kept_days=cloud_backups.LOCKED.days,
         waits=cloud_backups.waits_until(cloud, now) if cloud else None,
+        send_now=SEND_NOW,
         log_wanted=storage is not None and cloud_log.wanted(g.db),
         log_copied=(cloud or {}).get("log") or {},
         log_locked=cloud_log.LOCKED.days,

@@ -28,7 +28,7 @@
     {% endif %}
     <li class="current"><div class="step-title">{{ 'Check it' if stored else 'Connect it' }}</div>
       <div class="step-body"><p>Office Sentry saves a small file, locked for {{ locked_days }} days, and reads it back. Then it tries to replace it and to delete it, which the storage shouldn't allow. If the lock can't be confirmed, Backups says so.</p>
-      <p>{% if stored %}If you change the address or the bucket, nothing{% else %}Nothing{% endif %} else goes there for a day, in case somebody other than you did this: every Administrator is told, and can stop it. Backups go on being made on this server.</p>
+      <p>{% if stored %}If you change the address or the bucket, nothing{% else %}Nothing{% endif %} else goes there for a day, in case somebody other than you did this: every Administrator is told, and can stop it. Backups go on being made on this server. To start sooner, run one command on the server: the Backups page shows it once you've connected.</p>
       {% if ask_password %}{{ confirm_here(current_user) }}{% endif %}
       <div class="form-actions"><button class="primary">{{ 'Save and check' if stored else 'Connect' }}</button><a class="btn ghost" href="{{ url_for('backups.index') }}">Cancel</a></div></div></li>
   </ol>

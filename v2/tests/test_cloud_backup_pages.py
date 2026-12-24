@@ -119,6 +119,7 @@ def test_the_page_says_for_a_day_that_it_was_turned_on(form, client, db, worker)
     page = " ".join(client.get("/admin/backups").get_data(as_text=True).split())
     assert "Cloud backups were turned on" in page and "The first copy goes to Backblaze B2 on" in page
     assert "Until then nothing is sent, and backups go on being made on this server" in page
+    assert "docker compose exec worker python -m officesentry cloud-send-now" in page
     # One press, and no password: it only keeps data from leaving.
     assert client.post("/admin/backups/cloud/stop").status_code == 302
     assert cloud_backups.destination(db) is None and _actions(db)[-1] == "backup_cloud_stopped"
@@ -129,7 +130,8 @@ def test_the_page_says_for_a_day_that_it_was_turned_on(form, client, db, worker)
     cloud_backups.skip_wait(db, worker, cloud_backups.destination(db))
     client.post("/admin/backups/cloud/stop")
     assert cloud_backups.destination(db) is not None
-    assert "Stop cloud backups" not in client.get("/admin/backups").get_data(as_text=True)
+    page = client.get("/admin/backups").get_data(as_text=True)
+    assert "Stop cloud backups" not in page and "cloud-send-now" not in page
 
 
 def test_the_button_in_the_alert_stops_it_without_signing_in(form, client, db, worker):  # noqa: F811

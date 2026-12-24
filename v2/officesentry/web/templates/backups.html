@@ -38,7 +38,11 @@
 {% endif %}
 {% if check.data.cloud_moved %}
 <div class="callout" role="status">{{ icon('info') }}<span class="grow"><strong>{{ check.data.cloud_moved.summary }} {{ ts(check.data.cloud_moved.since) }}.{% if waits %}{% if cloud.reader %} Copies open with the new key from {{ waits|when }}.{% else %} The {{ 'next' if cloud.copies else 'first' }} copy goes to {{ provider }} on {{ waits|when }}.{% endif %}{% endif %}</strong>
-  {% if waits %}{% if cloud.reader %}Until then they open with the one before.{% else %}Until then nothing is sent, and backups go on being made on this server.{% endif %} The wait is there so that if this wasn't one of you, you can stop it before your clients' data is somebody else's.{% else %}{{ check.data.cloud_moved.fix }}{% endif %}</span>
+  {% if waits %}{% if cloud.reader %}Until then they open with the one before.{% else %}Until then nothing is sent, and backups go on being made on this server.{% endif %} The wait is there so that if this wasn't one of you, you can stop it before your clients' data is somebody else's.{% else %}{{ check.data.cloud_moved.fix }}{% endif %}
+  {% if waits and current_user.role == 'admin' and not public_demo %}<details class="small"><summary>{{ 'Use the new key now' if cloud.reader else 'Send it now instead' }}</summary>
+    <p>If it was you, run this on the server, in the folder Office Sentry is installed in. It shows where your copies go, and asks you to type yes.</p>
+    <pre class="secret recovery-key" id="send-now">{{ send_now }}</pre>
+    <div class="form-actions"><button type="button" class="sm" data-copy="#send-now" data-copied="Copied">Copy</button></div></details>{% endif %}</span>
   {% if waits and current_user.role == 'admin' and not public_demo %}<form method="post" action="{{ url_for('backups.cloud_stop') }}">{{ csrf() }}<button class="sm danger">Stop cloud backups</button></form>{% endif %}</div>
 {% endif %}
 {% if cloud and cloud.check and not cloud.check.ok and not cloud_busy %}
