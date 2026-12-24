@@ -15,6 +15,7 @@ to a client's tenant.
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -465,7 +466,10 @@ def build(
         sheet.fix = steps(rule.recommendation)
     sheet.sources = _sources(snap, watched.read)
     if not f["resolved_at"]:
-        sheet.notice = who_would_notice.of(snap, f["rule_key"], now, opens)
+        try:
+            sheet.notice = who_would_notice.of(snap, f["rule_key"], now, opens)
+        except Exception:  # odd stored data mustn't take the sheet down
+            logging.getLogger(__name__).exception("Couldn't tell who would notice %s", f["rule_key"])
 
     # The account or item: a person's page and its facts, or an object's page.
     people = people_index(snap)
@@ -478,9 +482,12 @@ def build(
     else:
         sheet.subject_href = _object_href(snap, f["subject"])
     if beside:
-        things = finding_groups.Things(snap, now, opens)
-        sheet.subject_href = sheet.subject_href or things.href(things.itself(f))
-        _beside(sheet, things, list(beside), judged_at(conn, tenant["id"], now))
+        try:
+            things = finding_groups.Things(snap, now, opens)
+            sheet.subject_href = sheet.subject_href or things.href(things.itself(f))
+            _beside(sheet, things, list(beside), judged_at(conn, tenant["id"], now))
+        except Exception:
+            logging.getLogger(__name__).exception("Couldn't tell what else is open beside finding %s", f["id"])
 
     # History: the finding's own dates, then what the team did with it.
     first_note = " (in the first collection)" if _in_first_collection(conn, tenant["id"], f["first_seen"]) else ""

@@ -9,6 +9,7 @@ headings (``Section.group``); row keys are finding ids, for the accept and undo 
 
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from collections.abc import Collection
 from dataclasses import replace
@@ -124,6 +125,15 @@ class _Builder:
                 section.group_ids[check] = anchor
                 self.anchors.add(anchor)
         return section
+
+
+def _groupings(b: _Builder, section: Section, rows: list, opens: Opens, judged: datetime) -> dict[str, Grouping]:
+    """The other ways the open findings can be grouped. Odd stored data costs the choice, never the findings."""
+    try:
+        return {THING: _by_thing(b, section, rows, opens, judged)} if rows else {}
+    except Exception:
+        logging.getLogger(__name__).exception("Couldn't group the findings of client %s", b.tenant["id"])
+        return {}
 
 
 def _by_thing(b: _Builder, section: Section, rows: list, opens: Opens, judged: datetime) -> Grouping:
@@ -259,7 +269,7 @@ def build(
         "No accepted risks. When something is intentional, accept the risk from its row above and "
         "it moves here with the reason.",
     )
-    findings.groupings = {THING: _by_thing(b, findings, open_rows, opens, judged)} if open_rows else {}
+    findings.groupings = _groupings(b, findings, open_rows, opens, judged)
     findings.optional = aside.get(OPEN, ())
     risks.optional = aside.get(ACCEPTED, ())
     report.sections = [findings, risks]

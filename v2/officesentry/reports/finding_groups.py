@@ -16,6 +16,7 @@ it all out unless the caller passes the reader's own.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -128,7 +129,11 @@ class Things:
     def marks(self) -> dict[str, str]:
         """Who somebody is ("Has left", "Global Administrator"), as far as the reader may know."""
         if self._marks is None:
-            self._marks = matters.of(self.snap, self.now, self.opens).marks
+            try:
+                self._marks = matters.of(self.snap, self.now, self.opens).marks
+            except Exception:  # odd stored data costs the names what's said beside them, not the page
+                logging.getLogger(__name__).exception("Couldn't tell who matters most at this client")
+                self._marks = {}
         return self._marks
 
     @cached_property

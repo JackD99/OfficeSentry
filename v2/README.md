@@ -274,6 +274,25 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   who sees that client (`findings.note`, `hand` and `snooze`; migration 0048).
   Notes and hand-offs stay with the team: never on a client's pages, in a
   report or in an email. Nothing is ever written to the client's tenant.
+<!-- since 2.16.0 -->
+- **One thing, many findings**: *Group by* on the open findings puts them under the check, as before, or under the
+  person, device or item they're about (`by=open-findings:thing`), so an account that six checks flag reads as one job.
+  The totals stay the same: how many people, devices and items the findings are about is a figure of its own.
+  - Findings go together on Microsoft's id, never on a name two people or laptops could share. A team whose only owner
+    is blocked, and a person whose manager is, go with the blocked account. A computer never goes under its owner: the
+    owner's name is beside it, for whoever opens *Devices*. The client's own settings stay together.
+  - *One ticket* opens everything about one of them, with one text to copy: each finding, and each step of the fix once.
+    A finding's sheet says *Also on this computer* (or group, site or domain) and links to all of it.
+  - A line says when one piece of work closes several: "A security key on this account answers 3 of the 6", or "4 loose
+    ends from one person leaving". There are only a few of these (`reports/one_fix.py`), each tested by making that one
+    change in stored data and running every check again. "Leaving" needs *Leavers* on that client.
+  - The choice is in the address, so saved views, the PDF, the workbook and the CSV follow it.
+- **Who would notice**: for a setting left open, the sheet and its ticket say who turning it off would reach, from the
+  client's own data: the accounts that signed in with SMTP AUTH or another old protocol in 30 days, the files with an
+  Anyone link, the apps people let in themselves, and the personal devices enrolled now. It names the date it was read
+  and what happens to what's already there. It never says a setting is safe to turn off, says nothing when the data
+  couldn't be read, and needs the report it comes from on that client.
+<!-- /since -->
 - **Client grades** (`/tenants/<id>/grade`, staff with *Security findings and
   reviews*): every client's grade from A to E, the worst of five parts (admin
   accounts, sign-in and accounts, mail, devices, sharing and apps), each part
