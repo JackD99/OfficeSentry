@@ -25,6 +25,7 @@ MONTHS = "Month by month"
 PEOPLE = "Who made the calls"
 COUNTRIES = "Where calls went"
 CARRIERS = "How calls were carried"
+COSTS = ("Cost last month", "Cost this month", "Cost in all")  # each person's, when Microsoft bills any call
 SILENT = "Numbers with no calls"
 RUNG = "Unassigned numbers people still ring"
 NOT_COLLECTED = 'Phone calls haven\'t been collected yet. Refresh "Teams phone calls" on the client page.'
@@ -181,6 +182,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         empty="No calls made in this time." if traced else "Microsoft doesn't say where Direct Routing calls went.",
         compare=False,
         chart=Chart("Country", ("Minutes",), title="Minutes by country"),
+        absent=() if priced else ("Cost",),
     )
     for name, rows in sorted(_grouped(covered, "countries").items(), key=lambda kv: (-_minutes(kv[1]), kv[0])):
         cost = [_money(_cost(rows), usual)] if priced else []
@@ -269,7 +271,7 @@ def _people(snap: TenantSnapshot, people: dict, this: str, since: str, usual: st
             "Calls received",
             "Minutes",
             *(["Calls abroad"] if traced else []),
-            *(["Cost last month", "Cost this month", "Cost in all"] if usual else []),
+            *(COSTS if usual else []),
         ],
         intro=f"Each person's calls with outside numbers since {since}, the "
         + ("most expensive first." if usual else "longest first."),
@@ -277,6 +279,7 @@ def _people(snap: TenantSnapshot, people: dict, this: str, since: str, usual: st
         compare=False,
         private=True,
         optional=("Calls received",),
+        absent=(*(() if traced else ("Calls abroad",)), *(() if usual else COSTS)),
     )
     accounts = {u["_id"].lower(): u for u in snap.objects("users", "user") or [] if isinstance(u.get("_id"), str)}
     theirs: dict[str, dict[str, dict]] = {}

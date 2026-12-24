@@ -40,7 +40,7 @@ CELL_OBJECTS = ({"amount", "currency"}, {"amount", "currency", "note"}, {"text",
 ANY_ALERT = set.intersection(*(set(fields) for fields in PROMISE["webhook"].values()))  # what every alert carries
 # Fields always null in one answer, because the code that builds it also builds others where they aren't.
 ALWAYS_NULL = {
-    "/clients/{tenant_id}/evidence": {"next"},
+    "/clients/{client_id}/evidence": {"next"},
     "/upcoming": {
         "data.unavailable",
         "data.notice",
@@ -186,7 +186,7 @@ def asked(client, db, two_tenants, connection_id, monkeypatch):
         assert resp.status_code == status, (path, resp.text[:300])
         return resp.json
 
-    ask.alpha, ask.bravo = alpha, bravo
+    ask.alpha, ask.bravo, ask.partial = alpha, bravo, partial
     return ask
 
 
@@ -200,23 +200,23 @@ def test_every_answer(asked):
         "/me": ["/me"],
         "/groups": ["/groups", "/groups?limit=1"],
         "/clients": ["/clients", "/clients?limit=1"],
-        "/clients/{tenant_id}": [a, b],
-        "/clients/{tenant_id}/findings": [f"{x}/findings{q}" for x in (a, b) for q in ("", "?limit=1")]
+        "/clients/{client_id}": [a, b, f"/clients/{asked.partial}"],
+        "/clients/{client_id}/findings": [f"{x}/findings{q}" for x in (a, b) for q in ("", "?limit=1")]
         + [f"{a}/findings?status={s}" for s in ("accepted", "resolved")],
         "/reports": ["/reports", "/reports?limit=1"],
-        "/clients/{tenant_id}/reports": [f"{a}/reports", f"{a}/reports?limit=1"],
-        "/clients/{tenant_id}/reports/{key}": [
+        "/clients/{client_id}/reports": [f"{a}/reports", f"{a}/reports?limit=1"],
+        "/clients/{client_id}/reports/{key}": [
             *(f"{a}/reports/{r['key']}?limit=500" for r in asked(f"{a}/reports?limit=500")["data"]),
             f"{a}/reports/mfa?limit=1",
             f"{a}/reports/mfa?on={day(30)}",
             f"{a}/reports/licence-changes?on={day(60)}",
             f"{b}/reports/mfa",
         ],
-        "/clients/{tenant_id}/changes": [
+        "/clients/{client_id}/changes": [
             f"{x}/changes{q}" for x in (a, b) for q in ("", "?days=90", f"?from={day(9)}&to={day(2)}")
         ],
-        "/clients/{tenant_id}/evidence": [f"{a}/evidence", f"{b}/evidence"],
-        "/clients/{tenant_id}/evidence/{scheme}": [
+        "/clients/{client_id}/evidence": [f"{a}/evidence", f"{b}/evidence"],
+        "/clients/{client_id}/evidence/{scheme}": [
             *(f"{a}/evidence/{key}?since=1m" for key in PROMISE["schemes"]),
             f"{a}/evidence/cyber-essentials?since=12m",
             f"{b}/evidence/cyber-essentials",
@@ -250,7 +250,7 @@ def test_every_answer(asked):
 )
 def test_a_change_to_an_answer_is_noticed(asked, change, said):
     answer = asked(f"/clients/{asked.alpha}/findings")
-    listed = Listed(ANSWERS["/clients/{tenant_id}/findings"])
+    listed = Listed(ANSWERS["/clients/{client_id}/findings"])
     assert not listed.problems(answer)
     change(answer)
     (problem,) = listed.problems(answer)
@@ -274,10 +274,13 @@ def test_errors(asked, client, db, monkeypatch):
         "bad_limit": "/clients?limit=0",
         "bad_cursor": "/clients?cursor=x",
         "bad_table": f"{a}/reports/mfa?table=99",
+        "bad_view": f"{a}/reports/mfa?sort=x/y:asc",
+        "bad_date": f"{a}/reports/mfa?on=yesterday",
         "bad_status": f"{a}/findings?status=x",
         "bad_severity": f"{a}/findings?severity=x",
         "bad_days": f"{a}/changes?days=5",
         "unknown_group": "/clients?group=99",
+        "unknown_parameter": "/clients?severty=high",
         "query_too_long": f"{a}/reports/mfa?{long}",
         "not_found": "/nothing",
     }
@@ -314,6 +317,11 @@ def test_words_with_a_meaning(asked):
     changed = asked(f"/clients/{asked.alpha}/changes?days=90")["data"]
     kinds = {c["kind"] for r in changed["reports"] for c in r["changes"]} | {c["kind"] for c in changed["key_changes"]}
     assert kinds and kinds <= set(words["change_kind"])
+    assert set(words["figure"]) <= set(api.FIGURES.values())
+    known = {c["key"] for c in asked("/across/review")["report"]["columns"]} | {f["key"] for f in changed["figures"]}
+    assert known <= set(words["figure"]) and not any("." in name for name in api.FIGURES.values())
+    held = {c["kind"] for k in ("review", "evidence", "mfa") for c in asked(f"/across/{k}")["report"]["columns"]}
+    assert {"number", "percent", "money", "severity", "status"} <= held <= set(words["column_kind"])
 
 
 def test_reports_and_schemes_keep_their_keys():

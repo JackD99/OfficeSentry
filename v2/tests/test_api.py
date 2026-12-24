@@ -56,13 +56,13 @@ def test_openapi_matches_routes_and_every_endpoint_opens(app, client, db, two_te
     _, header = issue(db, make_user(db, "manager"))
     spec = client.get(BASE + "/openapi.json", headers=header).json
     routes = {
-        re.sub(r"<(?:int:)?(\w+)>", r"{\1}", rule.rule[len(BASE) :])
+        re.sub(r"<(?:int:)?(\w+)>", r"{\1}", rule.rule[len(BASE) :]).replace("{tenant_id}", "{client_id}")
         for rule in app.url_map.iter_rules()
         if rule.endpoint.startswith("api.")
     }
     assert routes == set(spec["paths"])
     for path in sorted(routes):
-        url = BASE + path.format(tenant_id=alpha, key="mfa", scheme="cyber-essentials")
+        url = BASE + path.format(client_id=alpha, key="mfa", scheme="cyber-essentials")
         resp = client.get(url, headers=header)
         assert resp.status_code == 200, (path, resp.status_code)
         assert resp.is_json and "Set-Cookie" not in resp.headers
@@ -76,7 +76,7 @@ def test_openapi_matches_routes_and_every_endpoint_opens(app, client, db, two_te
 
 def test_openapi_lists_every_view_parameter_and_the_copy_in_docs_matches():
     now = spec.document("x", "")
-    for path in ("/clients/{tenant_id}/reports/{key}", "/upcoming"):
+    for path in ("/clients/{client_id}/reports/{key}", "/upcoming"):
         listed = {p["name"] for p in now["paths"][path]["get"]["parameters"]}
         assert set(views.PARAMS) <= listed
     copy = json.loads((Path(__file__).parents[1] / "docs" / "openapi.json").read_text(encoding="utf-8"))

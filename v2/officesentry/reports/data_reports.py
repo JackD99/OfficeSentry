@@ -100,6 +100,9 @@ class Section:
     # Collectors without which an empty table would read as good news. When one has never run, the table says
     # it wasn't checked instead (``say_what_is_missing``).
     needs: tuple[str, ...] = ()
+    # Columns left out because this client has nothing for them. The page and downloads do without; the API sends
+    # them empty, so a tool finds the same columns for every client.
+    absent: tuple[str, ...] = ()
 
     def add(self, row: list, flag: str | None = None, key=None) -> None:
         self.rows.append([_cell(v) for v in row])

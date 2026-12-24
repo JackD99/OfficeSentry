@@ -155,12 +155,12 @@
         }
       }
     },
-    "/clients/{tenant_id}": {
+    "/clients/{client_id}": {
       "get": {
         "summary": "Client summary and collection health",
         "parameters": [
           {
-            "name": "tenant_id",
+            "name": "client_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -185,12 +185,12 @@
         }
       }
     },
-    "/clients/{tenant_id}/findings": {
+    "/clients/{client_id}/findings": {
       "get": {
         "summary": "Security findings",
         "parameters": [
           {
-            "name": "tenant_id",
+            "name": "client_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -291,12 +291,12 @@
         }
       }
     },
-    "/clients/{tenant_id}/reports": {
+    "/clients/{client_id}/reports": {
       "get": {
         "summary": "Available client reports",
         "parameters": [
           {
-            "name": "tenant_id",
+            "name": "client_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -340,12 +340,12 @@
         }
       }
     },
-    "/clients/{tenant_id}/reports/{key}": {
+    "/clients/{client_id}/reports/{key}": {
       "get": {
         "summary": "Read a detail report",
         "parameters": [
           {
-            "name": "tenant_id",
+            "name": "client_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -384,7 +384,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "integer"
+              "type": "string"
             }
           },
           {
@@ -521,12 +521,12 @@
         }
       }
     },
-    "/clients/{tenant_id}/changes": {
+    "/clients/{client_id}/changes": {
       "get": {
         "summary": "Changes between collections",
         "parameters": [
           {
-            "name": "tenant_id",
+            "name": "client_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -588,12 +588,12 @@
         }
       }
     },
-    "/clients/{tenant_id}/evidence": {
+    "/clients/{client_id}/evidence": {
       "get": {
         "summary": "Evidence schemes",
         "parameters": [
           {
-            "name": "tenant_id",
+            "name": "client_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -618,12 +618,12 @@
         }
       }
     },
-    "/clients/{tenant_id}/evidence/{scheme}": {
+    "/clients/{client_id}/evidence/{scheme}": {
       "get": {
         "summary": "Evidence controls",
         "parameters": [
           {
-            "name": "tenant_id",
+            "name": "client_id",
             "in": "path",
             "required": true,
             "schema": {
@@ -644,7 +644,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "format": "date"
+              "pattern": "^(1m|3m|12m|\\d{4}-\\d{2}-\\d{2})$"
             }
           }
         ],
@@ -799,7 +799,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "type": "integer"
+              "type": "string"
             }
           },
           {
