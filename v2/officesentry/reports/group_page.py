@@ -1071,7 +1071,8 @@ def directory(
             counts[key] = counts.get(key, 0) + 1
 
     out = []
-    ownerless = with_guests = with_marked = empty = dynamic = teams = m365 = 0
+    with_marked = teams = m365 = 0
+    ownerless, with_guests, empty, dynamic = set(), set(), set(), set()
     for g in rows:
         m365_group = g.get("kind") == "microsoft365"
         n, dl = nesting.get(g["_id"]) or {}, lists.get(g["_id"])
@@ -1094,12 +1095,13 @@ def directory(
             owners, ok = (str(total) if total else "None"), bool(total)
         if members is None and n.get("examined") and isinstance(n.get("memberCount"), int):
             members = n["memberCount"]
-        ownerless += not ok
-        with_guests += bool(guests)
+        for counted, yes in ((ownerless, not ok), (with_guests, guests), (empty, members == 0)):
+            if yes:
+                counted.add(g["_id"])
         with_marked += bool(guests and marked_guests(g))
-        empty += members == 0
         is_dynamic = bool(g.get("dynamic") or n.get("dynamic"))
-        dynamic += is_dynamic
+        if is_dynamic:
+            dynamic.add(g["_id"])
         synced = g.get("synced") or n.get("synced") or (dl or {}).get("IsDirSynced")
         out.append(
             GroupRow(
@@ -1127,12 +1129,19 @@ def directory(
         ),
         Highlight(
             "Without an active owner",
-            ownerless,
+            len(ownerless),
             "Nobody approves members or renews them",
             "warn" if ownerless else "ok",
+            ids=frozenset(ownerless),
         ),
-        Highlight("With guests", with_guests, "People from outside are members", "warn" if with_marked else None),
-        Highlight("Empty", empty, "No members at all", "warn" if empty else None),
-        Highlight("Dynamic", dynamic, "Members set by a rule"),
+        Highlight(
+            "With guests",
+            len(with_guests),
+            "People from outside are members",
+            "warn" if with_marked else None,
+            ids=frozenset(with_guests),
+        ),
+        Highlight("Empty", len(empty), "No members at all", "warn" if empty else None, ids=frozenset(empty)),
+        Highlight("Dynamic", len(dynamic), "Members set by a rule", ids=frozenset(dynamic)),
     ]
     return out, tiles

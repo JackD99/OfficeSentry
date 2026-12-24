@@ -18,7 +18,7 @@
 
 {% if not show_archived %}
 <div class="tiles">
-  <div class="tile{{ ' tone-bad' if totals.attention }}"><div class="label">Need attention</div><div class="value">{{ totals.attention }}</div><div class="foot">something to fix</div></div>
+  <a class="tile link{{ ' tone-bad' if totals.attention }}" href="#tenant-table"><div class="label"><span>Need attention</span>{{ icon('arrow', 'go') }}</div><div class="value">{{ totals.attention }}</div><div class="foot">something to fix</div></a>
   <div class="tile"><div class="label">Onboarding</div><div class="value">{{ totals.onboarding }}</div><div class="foot">setup not finished</div></div>
   <div class="tile"><div class="label">Paused</div><div class="value">{{ totals.paused }}</div><div class="foot">not collected or emailed</div></div>
   <div class="tile{{ ' tone-ok' if totals.healthy }}"><div class="label">Healthy</div><div class="value">{{ totals.healthy }}</div><div class="foot">everything working</div></div>

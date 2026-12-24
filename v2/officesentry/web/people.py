@@ -11,7 +11,7 @@ from ..reports import branding, data_reports
 from ..reports import profile as profiles
 from .access import current, needs, opens_on, tenant_or_404
 from .printing import pdf_response
-from .reporting import findings_seen, page_seen
+from .reporting import counted, findings_seen, page_seen
 
 bp = Blueprint("people", __name__)
 
@@ -37,7 +37,7 @@ def people(tenant_id: int):
     t = tenant_or_404(tenant_id)
     found = profiles.directory(g.db, t, **findings_seen(t["id"]))
     rows, tiles = found if found else ([], [])
-    return render_template("people.html", tenant=t, rows=rows, tiles=tiles, collected=found is not None)
+    return render_template("people.html", tenant=t, collected=found is not None, **counted(rows, tiles))
 
 
 @bp.get("/tenants/<int:tenant_id>/users/<user_id>")
