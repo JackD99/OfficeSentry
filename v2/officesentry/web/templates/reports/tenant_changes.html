@@ -52,10 +52,10 @@
   {% if not report.findings_shown %}<p class="empty-note">Left out: you can't open findings for this client.</p>
   {% elif report.new_findings or report.fixed_findings %}
   <div class="table-wrap"><table class="data">
-    <thead><tr><th class="flag">Change</th><th class="flag">Severity</th><th>Check</th><th>Account or object</th></tr></thead>
+    <thead><tr><th class="flag">Change</th><th class="flag">Severity</th><th>Finding</th><th>Check</th></tr></thead>
     <tbody>
-    {% for f in report.new_findings %}<tr><td class="flag">{{ ui.change_tag("added") }}</td><td class="flag">{{ ui.sev(f.severity) }}</td><td>{{ titles.get(f.rule_key, f.rule_key) }}</td><td>{{ f.subject|subject_label|breakable }}</td></tr>{% endfor %}
-    {% for f in report.fixed_findings %}<tr><td class="flag">{{ ui.change_tag("fixed") }}</td><td class="flag">{{ ui.sev(f.severity) }}</td><td>{{ titles.get(f.rule_key, f.rule_key) }}</td><td>{{ f.subject|subject_label|breakable }}</td></tr>{% endfor %}
+    {% for f in report.new_findings %}<tr><td class="flag">{{ ui.change_tag("added") }}</td><td class="flag">{{ ui.sev(f.severity) }}</td><td>{{ found(f.rule_key, f.subject, f.detail)|breakable }}</td><td>{{ titles.get(f.rule_key, f.rule_key) }}</td></tr>{% endfor %}
+    {% for f in report.fixed_findings %}<tr><td class="flag">{{ ui.change_tag("fixed") }}</td><td class="flag">{{ ui.sev(f.severity) }}</td><td>{{ f.subject|subject_label|breakable }}</td><td>{{ titles.get(f.rule_key, f.rule_key) }}</td></tr>{% endfor %}
     </tbody>
   </table></div>
   {% else %}<p class="empty-note">No findings appeared or were fixed in this period.</p>{% endif %}

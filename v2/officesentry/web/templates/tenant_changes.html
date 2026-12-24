@@ -72,11 +72,11 @@
     <div class="card-head"><h2>Findings</h2></div>
     {% if not report.findings_shown %}<div class="empty compact"><p>Left out: you can't open findings for this client.</p></div>
     {% elif report.new_findings or report.fixed_findings %}
-    {% macro finding(f) %}{% set to = url_for('reports.finding', tenant_id=tenant.id, finding_id=f.id) %}{% if can_open(to) %}<a class="stretch" href="{{ to }}">{{ titles.get(f.rule_key, f.rule_key) }}</a>{% else %}{{ titles.get(f.rule_key, f.rule_key) }}{% endif %}{% endmacro %}
+    {% macro finding(f, words) %}{% set to = url_for('reports.finding', tenant_id=tenant.id, finding_id=f.id) %}{% if can_open(to) %}<a class="stretch" href="{{ to }}">{{ words }}</a>{% else %}{{ words }}{% endif %}{% endmacro %}
     <ul class="change-list">
-      {% for f in report.new_findings[:12] %}<li class="opens"><span class="chg chg-added">New</span><div><span class="sevtext {{ f.severity }}">{{ f.severity|capitalize }}</span> {{ finding(f) }}<span class="desc">{{ f.subject }}</span></div></li>{% endfor %}
+      {% for f in report.new_findings[:12] %}<li class="opens"><span class="chg chg-added">New</span><div><span class="sevtext {{ f.severity }}">{{ f.severity|capitalize }}</span> {{ finding(f, found(f.rule_key, f.subject, f.detail)) }}<span class="desc">Check: {{ titles.get(f.rule_key, f.rule_key) }}</span></div></li>{% endfor %}
       {% if report.new_findings|length > 12 %}<li class="muted small">…and {{ report.new_findings|length - 12 }} more new. The download lists them all.</li>{% endif %}
-      {% for f in report.fixed_findings[:12] %}<li class="opens"><span class="chg chg-resolved">Fixed</span><div>{{ finding(f) }}<span class="desc">{{ f.subject }}</span></div></li>{% endfor %}
+      {% for f in report.fixed_findings[:12] %}<li class="opens"><span class="chg chg-resolved">Fixed</span><div>{{ finding(f, titles.get(f.rule_key, f.rule_key)) }}<span class="desc">{{ f.subject }}</span></div></li>{% endfor %}
       {% if report.fixed_findings|length > 12 %}<li class="muted small">…and {{ report.fixed_findings|length - 12 }} more fixed.</li>{% endif %}
     </ul>
     {% else %}<div class="empty compact"><p>No findings appeared or were fixed in this period.</p></div>{% endif %}
