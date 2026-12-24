@@ -135,6 +135,11 @@ SECTIONS = [
                 blurb="Count the people and computers at each client, beside the number you agreed.",
             ),
             Doc(
+                "v2/docs/our-standard.md",
+                "our-standard",
+                blurb="Choose the checks you promise at each service level, and see which clients are below them.",
+            ),
+            Doc(
                 "v2/docs/client-overrides.md",
                 "client-overrides",
                 blurb="Give one client its own value for a setting that applies to all clients, and see who differs.",

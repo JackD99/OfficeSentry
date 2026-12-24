@@ -106,6 +106,7 @@ from . import (
     settings_pages,
     share,
     site_pages,
+    standards,
     styleguide,
     support,
     switcher,
@@ -702,6 +703,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(jump.bp)
     app.register_blueprint(reporting.bp)
     app.register_blueprint(groups.bp)
+    app.register_blueprint(standards.bp)
     app.register_blueprint(upcoming.bp)
     app.register_blueprint(system.bp)
     app.register_blueprint(backup_pages.bp)

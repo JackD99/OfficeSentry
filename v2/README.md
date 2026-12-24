@@ -104,6 +104,13 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   app's row there. PDF, XLSX and CSV downloads. It's as recent as each client's
   last collection, and only covers the clients you can see. To link to an app,
   use `/across/one-app?app=<app ID>`.
+  **Our standard** (`/across/standard`, for people who see findings) shows each
+  client against the checks you promise at its service level: met, missing,
+  slipped in the last 30 days, agreed as an exception (an accepted risk), or
+  not read, which never counts as met. Set the standards up under *Settings →
+  Our standards* and give each to client groups. If you choose to, the
+  client's monthly review says what you promised and how it stands
+  ([Our own standard](docs/our-standard.md)).
   <!-- /since -->
 - **What changed** (`/changes`, and each client's *Changes* tab): a standalone
   month-over-month report for the last 7, 30 or 90 days, or, on a client's
@@ -1808,6 +1815,7 @@ work without it.
 - [Azure](docs/azure.md): three reports on a client's subscriptions, for the clients you switch it on for. New, and not yet tried on a real Azure.
 - [Domain names and renewals](docs/domain-names.md): when each client's domain names run out, from the public registries. Off until you turn it on.
 - [How often clients are read](docs/how-often-clients-are-read.md): what's read through the day and what waits for the night, and how to change it. <!-- since 2.15.0 -->
+- [Our own standard](docs/our-standard.md): choose the checks you promise at each service level, and see which clients are below them. <!-- since 2.18.0 -->
 - [Autotask PSA](docs/autotask.md): a ticket in your Autotask, in the client's company, for the alerts you choose.
 - [ConnectWise PSA](docs/connectwise.md) and [HaloPSA](docs/halopsa.md): the same in those.
 - [Hudu and IT Glue](docs/hudu-and-it-glue.md): a record of each client's Microsoft 365 in your documentation tool. New, and not yet tried on a real account.

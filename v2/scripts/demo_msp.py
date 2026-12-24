@@ -43,6 +43,7 @@ from officesentry import (
     month_end,
     projects,
     roles,
+    standards,
     store,
     tenant_groups,
     upcoming,
@@ -527,7 +528,11 @@ def client_groups(db, ids: dict[str, int]) -> None:
     for category, groups in (("Tier", tiers), ("Sector", sectors)):
         for name, members in sorted(groups.items()):
             values = {"name": name, "category": category, "description": about.get(name, "")}
-            tenant_groups.set_members(db, tenant_groups.create(db, values, "sam.lead"), members)
+            gid = tenant_groups.create(db, values, "sam.lead")
+            tenant_groups.set_members(db, gid, members)
+            if category == "Tier":
+                promised = {*standards.STARTER, *(dd.MORE_PROMISED if name == "Managed+" else ())}
+                standards.save(db, None, name, promised, [gid], "sam.lead", in_reviews=name == "Managed+")
 
 
 GROUPED = {  # sectors small enough to share a group

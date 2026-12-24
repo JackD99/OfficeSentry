@@ -308,6 +308,7 @@ thing in Microsoft's admin centres, in the right client. It's only a link: you s
 - **Over time** shows one measure for every client, month by month over the last year, with the ones that slipped first.
 - **Our work this quarter** shows what your team got done: findings fixed, risks accepted, Secure Scores raised and unused
   licences cut. Download it as a branded PDF, with names left out if it's for a prospect.
+- **Our standard** shows each client against the checks you promise at its service level: met, missing, slipped or agreed. <!-- since 2.18.0 -->
 - **One app, every client** takes an app's name or Microsoft app ID and lists every client that has it: what it can reach, when it last signed in, and any secrets or certificates added to it. <!-- since 2.18.0 -->
 - **Office board** puts every client on one dark screen for the office TV.
 
@@ -648,6 +649,7 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 - [Client portal](v2/docs/client-portal.md): what clients see when they sign in
 - [Defaults and overrides](v2/docs/client-overrides.md): settings for one client
 - [How often clients are read](v2/docs/how-often-clients-are-read.md): what's read through the day, and how to change it <!-- since 2.15.0 -->
+- [Our own standard](v2/docs/our-standard.md): the checks you promise at each service level, and who is below them <!-- since 2.18.0 -->
 - [Audit log add-on](v2/docs/audit-log-addon.md): who deleted, shared or opened what
 - [Autotask PSA](v2/docs/autotask.md): tickets in your Autotask for the alerts you choose
 - [ConnectWise PSA](v2/docs/connectwise.md) and [HaloPSA](v2/docs/halopsa.md): the same in those

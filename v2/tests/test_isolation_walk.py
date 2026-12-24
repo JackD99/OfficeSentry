@@ -117,6 +117,7 @@ OTHER_ARGS = {
     "view_id",
     "resolved",
     "group_id",
+    "standard_id",  # a list of checks for client groups, for whoever manages those (test_standards.py)
     "scheme",
     "design_id",
     "role_id",
@@ -191,6 +192,7 @@ NOT_POSTED = NO_NETWORK | {
 # walk sends it a form the route would act on, not an empty one it may refuse before looking at the
 # tenant. ``ids`` is the world's: B's objects by URL argument, and its groups by name.
 FORMS = {
+    "standards.in_review": lambda ids: {"show": "1"},
     "client_tools.needed": lambda ids: {"item": "seats", "needed": "0"},
     "seats.agreed": lambda ids: {"from_month": f"{datetime.now(UTC):%Y-%m}", "agreed-people": "5", "price-people": "9"},
     "seats.client_rules": lambda ids: {"guests": "1", "stale_days": "60"},

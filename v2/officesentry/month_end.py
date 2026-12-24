@@ -805,6 +805,7 @@ PARTS = {
     "breakdown": "Checks by severity",
     "month_chart": "Findings found and fixed each month",
     "did": "What we did",
+    "standard": "What we promised: the client against its standard",
     "changes": "What changed",
     "secure_score": "Secure Score chart",
     "licences": "Licences",

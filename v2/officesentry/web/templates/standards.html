@@ -1,0 +1,34 @@
+{#- Our standards: what's promised, and to whom (web/standards.py). -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}Our standards · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div><h2 class="page-title">Our standards</h2>
+  <div class="sub">The checks you promise to keep passing, for each service level.</div></div>
+  {% if standards %}<div class="actions"><a class="btn" href="{{ url_for('across.standard_page') }}">{{ icon('eye') }} See every client</a>
+    <a class="btn primary" href="{{ url_for('standards.new') }}">{{ icon('plus') }} New standard</a></div>{% endif %}</div>
+{% if standards %}
+<section class="card flush">
+  <table class="stack-sm">
+    <thead><tr><th>Standard</th><th class="num">Checks</th><th>For</th><th class="num">Clients</th><th>Last changed</th></tr></thead>
+    <tbody>
+    {% for s in standards %}
+    <tr><td><a class="strong" href="{{ url_for('standards.edit', standard_id=s.id) }}">{{ s.name }}</a></td>
+      <td class="num" data-label="Checks">{{ s.checks|length }}</td>
+      <td class="wrap" data-label="For">{% if s.groups %}{{ s.groups|map(attribute=1)|join(', ') }}{% else %}<span class="pill warn">No client group yet</span>{% endif %}</td>
+      <td class="num" data-label="Clients">{{ clients[s.id] }}</td>
+      <td data-label="Last changed">{{ s.updated_at|day }}{% if s.updated_by %}<span class="sub muted">by {{ s.updated_by }}</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+<p class="footnote">{% if without %}{{ without|plural('client') }} {{ 'has' if without == 1 else 'have' }} no standard. {% endif %}A client in two groups is held to both standards. A standard changes no finding and no grade.</p>
+{% else %}
+<section class="card empty">
+  <h2>Say what you promise your clients</h2>
+  <p>A standard is a list of checks. Give it to a client group, such as your Gold tier, and Office Sentry shows which of those clients are below it.</p>
+  <a class="btn primary" href="{{ url_for('standards.new') }}">Start with our suggestion of {{ starter }} checks</a>
+  <p class="small"><a href="{{ url_for('standards.new', empty=1) }}">Or start with nothing ticked</a></p>
+</section>
+{% endif %}
+{% endblock %}

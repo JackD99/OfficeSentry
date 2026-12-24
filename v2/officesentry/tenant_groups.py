@@ -174,6 +174,12 @@ def decides(conn, group_id: int) -> list[str]:
         found.append(f"{plural(used['analysts'], 'person', 'people')} on your team {see} its clients")
     if conn.execute("SELECT 1 FROM client_portal WHERE group_id = ?", (group_id,)).fetchone():
         found.append("What its clients' people see in the portal")
+    held_to = conn.execute(
+        "SELECT s.name FROM standard_groups g JOIN standards s ON s.id = g.standard_id WHERE g.group_id = ?",
+        (group_id,),
+    ).fetchone()
+    if held_to:
+        found.append(f"Its clients are held to the standard “{held_to['name']}”")
     if used["digests"]:
         found.append(f"{plural(used['digests'], 'digest')} cover{'s' if used['digests'] == 1 else ''} it")
     return found
