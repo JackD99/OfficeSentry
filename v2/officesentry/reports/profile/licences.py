@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ...licences import FREE_SKUS, Assignment, assignment_error, assignments, is_stale, load_prices, sku_name
+from ...licences import FREE_SKUS, Assignment, assignment_error, assignments, load_prices, sku_name
 from ...snapshot import TenantSnapshot
 from ...text import plural as _plural
 from ..data_reports import Section
@@ -127,7 +127,7 @@ def licences_part(p: Person) -> Part:
             f"{cost}. Remove them or convert the mailbox to shared.",
             "licences",
         )
-    elif paid and is_stale(p.user, p.now, INACTIVE_DAYS):
+    elif paid and p.inactive:
         p.flag(
             "medium",
             f"No sign-in for {INACTIVE_DAYS} days or more but holds {_plural(len(paid), 'paid licence')}{cost}.",

@@ -6,6 +6,7 @@ from datetime import datetime
 from functools import cached_property
 
 from . import store
+from .devices import parse_ts
 
 
 def own_app_ids(conn) -> set[str]:
@@ -87,6 +88,15 @@ class TenantSnapshot:
 
     def has(self, collector: str) -> bool:
         return collector in self.runs
+
+    def read_at(self, collector: str, now: datetime) -> datetime:
+        """When what ``objects`` gives for a collector was read, or ``now`` when it hasn't been.
+
+        Use it, not the time now, to judge how long ago something last happened: a last sign-in, sync or
+        check-in may well have happened again since. Dates ahead, such as an expiry, are judged by now."""
+        run = self.runs.get(collector)
+        finished = parse_ts(run["finished_at"]) if run is not None else None
+        return min(finished, now) if finished else now
 
     def objects(self, collector: str, kind: str) -> list[dict] | None:
         run = self.runs.get(collector)

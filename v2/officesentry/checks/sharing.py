@@ -80,7 +80,7 @@ def pending_guests(snap: TenantSnapshot, now: datetime):
     users = snap.objects("users", "user")
     if users is None:
         return _unavailable("User data hasn't been collected yet")
-    cutoff = now.timestamp() - 30 * 86400
+    cutoff = snap.read_at("users", now).timestamp() - 30 * 86400
     findings = []
     for u in users:
         created = u.get("createdDateTime")

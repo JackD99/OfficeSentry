@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -26,6 +26,20 @@ def test_everything_unavailable_before_collection(db, two_tenants):
 def seeded(db, two_tenants):
     seed_tenant(db, two_tenants[0])
     return results(db, two_tenants[0])
+
+
+def test_time_passing_without_a_collection_finds_nothing_new(db, two_tenants):
+    """Checks run again on stored data (after an update, or when collection has stopped). Who signed in, synced or
+    checked in since isn't known, so nobody becomes unused, and no device lost, only because time went by."""
+    seed_tenant(db, two_tenants[0])
+    snap = TenantSnapshot(db, store.get_tenant(db, two_tenants[0]))
+    now = datetime.now(UTC)
+    then, later = (
+        {r.key: (r.status, r.summary, sorted(f.subject for f in r.findings)) for r in evaluate(snap, at)}
+        for at in (now, now + timedelta(days=100))
+    )
+    assert then["stale_users"][0] == then["device_checkin"][0] == then["stale_devices"][0] == "fail"
+    assert later == then
 
 
 def test_mfa_enforced_with_exclusion(seeded):

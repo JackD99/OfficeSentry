@@ -106,8 +106,9 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     )
     idle, never, failed, leaving = [], 0, 0, 0
     rows = []
+    read = snap.read_at(cpc.COLLECTOR, now)
     for pc in pcs:
-        why = pc.unused(now)
+        why = pc.unused(read)
         if why:
             idle.append(pc)
             unused.add([pc.name, pc.user, pc.plan, _last_used(pc, known), why, cost(pc)], "medium")

@@ -58,6 +58,7 @@ def directory(
 
     rows = []
     no_mfa = inactive = 0
+    read = snap.read_at("users", now)
     for u in users:
         uid = u["_id"]
         guest = (u.get("userType") or "Member") == "Guest"
@@ -67,7 +68,7 @@ def directory(
         else:
             last = last_sign_in(u)
             seen, seen_sort = (_day(last), last.isoformat()) if last else (never_signed_in(u), "0")
-            inactive += bool(enabled and is_stale(u, now, INACTIVE_DAYS))
+            inactive += bool(enabled and is_stale(u, read, INACTIVE_DAYS))
         label = u.get("userPrincipalName") or u.get("displayName") or uid
         registered = reg.registered(uid)
         sources, _ = enf.for_user(uid, label, "Guest" if guest else "Member") if enf.known else ([], [])
