@@ -339,3 +339,38 @@ def test_a_view_of_who_or_what_changed_is_saved_but_not_emailed(client, db, mont
     assert "Mine" in form
     assert "Email it on a schedule" not in save("f=needs-attention/row-who:Global Administrator")
     assert "Mine" not in client.get(f"/tenants/{tid}/schedules/new").get_data(as_text=True)
+
+
+def test_a_file_without_a_column_says_nothing_of_it(client, db, month):
+    """Somebody who hides whose each device is may be about to pass the file on."""
+    then = [device(1, "u1", userPrincipalName="ann@x.com", **BAD), device(2, **BAD), device(3, **BAD), device(4)]
+    now = [device(1, "u1", userPrincipalName="new@x.com", **BAD), *then[1:]]
+    tid = month(then, now)["id"]
+    login(client, make_user(db, "admin") and "admin")
+    file = lambda query: client.get(  # noqa: E731
+        f"/tenants/{tid}/data/devices.csv?section=2&f=needs-attention/row-change:Changed{query}"
+    ).get_data(as_text=True)
+    assert "User was ann@x.com" in file("")
+    hidden = file("&hide=needs-attention/user")
+    assert hidden.splitlines()[1].endswith(",Changed")  # that it changed, as the filter says, but not what
+    assert "PC-1" in hidden and "ann@x.com" not in hidden and "new@x.com" not in hidden
+    report = answers.build(db, store.get_tenant(db, tid), "devices", opens=data_reports.everything)
+    assert "Ann" in views.apply(report, views.View()).summary
+    assert "Ann" not in views.apply(report, views.View.parse("hide=needs-attention/user")).summary
+
+
+def test_a_preview_of_the_portal_and_an_email_have_no_marks(client, db, month):
+    """Whoever is really looking, a preview shows what the client gets. An email gets nothing from a filter on who
+    matters, however it came to have one."""
+    now = [device(1, "u1", **BAD), device(2, **BAD), device(3, **BAD), device(4)]
+    tenant = month(now, now)
+    make_user(db, "admin")
+    login(client, "admin")
+    path, query = f"/tenants/{tenant['id']}/data/devices", "f=needs-attention/row-who:Global Administrator"
+    assert "belongs to Ann" in client.get(path).get_data(as_text=True)
+    assert client.post(f"/tenants/{tenant['id']}/client-portal/preview").status_code == 302
+    for address in (path, f"{path}?{query}"):
+        page = client.get(address).get_data(as_text=True)
+        assert 'id="t-needs-attention"' in page and 'class="answer"' not in page and "belongs to Ann" not in page
+    sent = delivery.view_report(db, tenant, delivery.ScheduledView("devices", "x", query, "pdf", 1), datetime.now(UTC))
+    assert sent.answer is None and not next(s for s in sent.sections if s.title == "Needs attention").rows

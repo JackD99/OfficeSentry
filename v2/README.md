@@ -550,8 +550,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   - Each table's *Filter* also has **Who** (Global Administrators, and people who have left) and **Since** the date 30 days
     ago (new, fixed or changed, with what each cell said then struck out). *Who* needs *Admins and roles* or
     *Leavers* on that client, and nothing hints at it without them.
-  - The PDF, the workbook, the API and assistants have the same sentences. A file of only some of the rows keeps the
-    description instead, and an emailed copy names nobody. A view filtered on *Who* or *Since* can be saved but not
+  - The PDF, the workbook, the API and assistants have the same sentences. A file of only some of the rows, or with a
+    column hidden, keeps the description instead, and an emailed copy names nobody. A view filtered on *Who* or *Since* can be saved but not
     emailed. Clients see the description.
 <!-- /since -->
 - **Trimming a report**: the eye beside a value in a table's *Filter* leaves its

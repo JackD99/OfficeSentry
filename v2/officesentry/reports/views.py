@@ -757,7 +757,9 @@ def apply(report: DataReport, view: View) -> DataReport:
             )
         )
     out.filtered = describe(report, view)
-    if view.fewer_rows:  # the answer is about every row, and a file of some of them would seem to disagree with it
+    # The answer is about every row, and a file of some of them would seem to disagree with it. It can also say what's
+    # in a column that was left out on purpose, such as whose a device is.
+    if view.fewer_rows or view.hidden:
         out.answer = None
     return out
 
@@ -773,15 +775,16 @@ def _said_beside(section: Section, table: str, view: View) -> list[tuple[str, li
     if (table, MOVED) in view.filters and MOVED in said:
         name, values = said[MOVED]
         was = section.was or [{}] * len(section.rows)
+        seen = set(_visible(section, table, view))  # a column that's left out isn't said here either
         told = []
         for r, row in enumerate(section.rows):
             words = [v for v in values[r] if v != CHANGED or not was[r]]
             words += [
                 f"{section.columns[i]} was {str(old) or 'blank'}"
                 for i, old in was[r].items()
-                if i < len(row) and section.columns[i] not in NOTE_COLUMNS
+                if i in seen and i < len(row) and section.columns[i] not in NOTE_COLUMNS
             ]
-            told.append("; ".join(words))
+            told.append("; ".join(words) or (CHANGED if values[r] else ""))
         out.append((name, told))
     return out
 
