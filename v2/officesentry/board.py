@@ -216,12 +216,13 @@ def build(
     since: Callable[[datetime], str] | None = None,
 ) -> Board:
     """The board over ``tenants`` (paused and archived ones are left out). ``since(when)`` words the oldest line
-    nobody holds ("oldest since 06:38"); the page gives it the MSP's timezone."""
-    now = now or datetime.now(UTC)
+    nobody holds ("oldest since 06:38"); the page gives it the MSP's timezone. Without ``now`` (the page) what's
+    coming up is read from each client's stored row, as on Today."""
+    moment, now = now, now or datetime.now(UTC)
     shows = shows or (lambda kind, tenant_id: True)
     scores = scores or (lambda tenant_id: True)
     since = since or (lambda when: f"oldest since {when:%H:%M}")
-    day = home.today(conn, tenants, now, shows=shows, since=now - NEW_WITHIN, since_label="the last day")
+    day = home.today(conn, tenants, moment, shows=shows, since=now - NEW_WITHIN, since_label="the last day")
     active = [dict(t) for t in tenants if t["enabled"] and not t["archived_at"]]
     lines: dict[int, list[home.Entry]] = {}
     for e in day.entries:

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
-from officesentry import board, store
+import pytest
+
+from officesentry import board, store, upcoming
 from officesentry.reports.monthly_review import core
 from tests.conftest import login, make_user
 from tests.test_home import _failed_run, _finding
@@ -157,3 +159,14 @@ def test_clients_cannot_open_the_board(client, db, connection_id):
     make_user(db, "someone", role="client", tenants=[a])
     login(client, "someone")
     assert client.get("/board").status_code == 403
+
+
+def test_the_board_reads_what_s_coming_up_from_the_stored_rows(client, db, connection_id, monkeypatch):
+    """It reloads itself all day on an office screen, so it mustn't read every client's data each time."""
+    alpha, _ = _clients(db, connection_id, "Alpha Ltd", "Bravo Inc")
+    _read(db, alpha)
+    make_user(db, "admin", "admin")
+    login(client, "admin")
+    first = client.get("/board")
+    monkeypatch.setattr(upcoming, "_subscriptions", lambda *a: pytest.fail("read the client's data again"))
+    assert first.status_code == client.get("/board").status_code == 200
