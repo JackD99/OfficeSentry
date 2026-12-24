@@ -112,6 +112,8 @@ def test_every_check_has_a_short_action():
     for r in RULES:
         action = RuleResult(r.key, r.title, r.category, "fail", "", r.recommendation).action
         assert action and not action.endswith((".", ",")) and len(action) < 200, r.key
+        # It starts with what to do: "In Intune (Devices > ...), create ..." would be cut down to "In Intune".
+        assert action.split()[0] not in ("In", "On", "From", "Under") and len(action.split()) > 3, r.key
     rec = "Publish an MTA-STS policy so other servers only deliver over TLS: a TXT record (v=STSv1). Then wait."
     assert RuleResult("k", "t", "c", "fail", "", rec).action == "Publish an MTA-STS policy"
 

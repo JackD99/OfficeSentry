@@ -41,7 +41,11 @@ def sharepoint_sharing(snap: TenantSnapshot, now: datetime):
     level = rows[0].get("sharingCapability")
     label = SHARING_LEVELS.get(level, level or "unknown")
     if level == "externalUserAndGuestSharing":
-        return ("fail", label, [Finding("medium", "SharePoint and OneDrive", "Anyone links are allowed")])
+        return (
+            "fail",
+            "Files can be shared with anyone, by anonymous link",
+            [Finding("medium", "SharePoint and OneDrive", "Anyone links are allowed")],
+        )
     return ("pass", label, [])
 
 
