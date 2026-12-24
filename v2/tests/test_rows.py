@@ -89,6 +89,23 @@ def test_a_clients_people_get_only_the_columns_shown():
     assert dict(rows.find(report, list(shown.values()), asked).facts)["By"] == "Microsoft"
 
 
+def test_a_clients_people_arent_told_of_a_table_or_column_left_out():
+    report = sample()
+    report.sections[3].optional = ("Where",)
+    report.sections[0].columns[3] = "Where"
+    report.sections[0].optional = ()
+    report.sections[0].rows[0][3] = "Everywhere"
+
+    def related(query: str, every_column: bool) -> str:
+        tables = opened(report, query, every_column)
+        asked = tables["clicks"].opener.details(tables["clicks"].rows[0][0]).split("row=")[1]
+        return " ".join(r.text for r in rows.find(report, list(tables.values()), asked).related)
+
+    assert "in Links with Link to" in related("", False) and "in Links with Where" not in related("", False)
+    assert "in Links with Where" in related("show=links/where", False) and "in Links with Where" in related("", True)
+    assert "in Links" not in related("omit=links", False)
+
+
 def test_an_address_opens_its_row_or_none():
     report = sample()
     tables = list(opened(report).values())
@@ -110,6 +127,22 @@ def test_an_address_opens_its_row_or_none():
     assert rows.codes(policies) == before
     policies.add(["Block legacy", "Off", "", "", ""])  # and a second of the name can't pass for the first
     assert before[0] not in rows.codes(policies)
+
+
+def test_two_things_that_share_a_name_and_all_else_open_their_own_details():
+    report = DataReport("x", "Sample", "", {"name": "All"}, NOW)
+    twins = Section("Devices", ["Device", "A", "B", "C", "D"])
+    everyone = Section("Policies", ["Client", "Policy", "A", "B", "C"])  # two clients with one name
+    for n in (1, 2):
+        twins.add([PageLink("PC", f"/tenants/1/devices/{n}"), "", "", "", ""])
+        everyone.add([PageLink("Alpha", f"/tenants/{n}/data/x"), "Block legacy", "", "", ""])
+    report.sections = [twins, everyone]
+    tables = opened(report)
+    for tv in tables.values():
+        for cells, _ in tv.rows:
+            asked = tv.opener.details(cells).split("row=")[1]
+            own = next(v.page_href for v in cells if isinstance(v, PageLink))
+            assert [p.href for p in rows.find(report, list(tables.values()), asked).pages] == [own]
 
 
 def test_every_clients_rows_are_told_apart_by_client():

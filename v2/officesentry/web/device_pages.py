@@ -8,9 +8,9 @@ from flask import Blueprint, Response, abort, g, render_template
 
 from ..db import audit
 from ..reports import branding, data_reports, device_page
-from .access import needs, opens_on, tenant_or_404
+from .access import needs, tenant_or_404
 from .printing import pdf_response
-from .reporting import findings_seen
+from .reporting import page_seen
 
 bp = Blueprint("device_pages", __name__)
 
@@ -21,7 +21,7 @@ def _slug(text: str) -> str:
 
 def _page(tenant_id: int, device_id: str):
     t = tenant_or_404(tenant_id)
-    page = device_page.build(g.db, t, device_id, opens_on(t["id"]), **findings_seen(t["id"]))
+    page = device_page.build(g.db, t, device_id, **page_seen(t["id"]))
     if page is None:
         abort(404)
     return t, page

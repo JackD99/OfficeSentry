@@ -6,7 +6,8 @@ Endpoint found on it, when it's due to be replaced, how Autopilot set it up, its
 what changed between collections. Built the way the mailbox, group and site pages are (``object_page``).
 
 The facts are read out of the reports that have them, by the rows that open this page, so the page uses the same
-words and rules as they do. A report the reader can't open isn't read, and the page says nothing of it.
+words and rules as they do. A report the reader can't open isn't read, and the page then says that what it shows is
+from the reports they can.
 
 A device Intune and Entra ID both know is one page, under its Intune ID; one that only Entra ID knows is under its
 record's (``devices.pages``). Either service's ID opens it. Two devices can share a name, so tables link devices by ID
@@ -76,12 +77,11 @@ class Device(Subject):
         self.managed = next((d for d in managed if mine(d)), None)
         records = [d for d in devices.objects(snap, "entra_device") or [] if mine(d)]
         self.entra = records[0] if records else None
-        super().__init__(snap, self.managed or self.entra or {"_id": page}, now)
+        super().__init__(snap, self.managed or self.entra or {"_id": page}, now, opens)
         self.page = page
         self.ids = {str(d["_id"]) for d in (self.managed, *records) if d}
         self.name = (self.managed or {}).get("deviceName") or (self.entra or {}).get("displayName") or "Unnamed device"
         self.user = (self.managed or {}).get("userPrincipalName") or ""
-        self.opens = opens
         self.sources: dict[str, str | None] = {}
         self._built: dict[str, DataReport | None] = {}
         self.read = snap.read_at("devices", now)
@@ -438,7 +438,10 @@ def build(
     if s.entra is not None and s.entra.get("accountEnabled") is False:
         page.badges.append(("Disabled", "warn"))
 
-    page.tiles = [attention_tile(page.attention)]
+    page.closed = s.reader.closed
+    if page.closed:
+        page.nothing = "Nothing stands out in the reports you can open."
+    page.tiles = [attention_tile(page.attention, page.closed)]
     feet = {
         "intune": "Compliance, from Intune",
         "updates": "Windows security updates",

@@ -8,8 +8,8 @@
 Details are the same report with ``?row=<table>.<code>`` in its address (``web/reports.py``, ``web/across.py``), so
 they're read from the report as the reader has it and hold nothing it doesn't. The code is a digest, so no name or
 address is in the link. It's made from the columns that name the row (``Section.named_by``) where those are the row's
-own, and from the whole row where they aren't, so a link opens that row or none: one that has gone, or can't be told
-from another any more, is said to be gone.
+own, and from the whole row and the pages it links to where they aren't, so a link opens that row or none: one that has
+gone, or can't be told from another any more, is said to be gone.
 """
 
 from __future__ import annotations
@@ -89,6 +89,12 @@ def _digest(kind: str, values) -> str:
     return blake2s(f"{kind}\x1f{said}".encode(), digest_size=9).hexdigest()
 
 
+def _hrefs(value) -> list[str]:
+    """Where a cell's links go. Two devices, or two clients, can share a name and everything else a table says."""
+    inside = value.hrefs.values() if isinstance(value, Many) else ()
+    return [str(h) for h in (getattr(value, "page_href", ""), getattr(value, "safe_href", None), *inside) if h]
+
+
 def _names(section: Section) -> tuple[str, ...]:
     names = section.named_by
     if CLIENT in section.columns[:1]:  # each client's rows: the same person or policy can be in several
@@ -103,7 +109,9 @@ def codes(section: Section) -> list[str]:
     named = [tuple(str(row[i]) for i in at) for row in section.rows]
     seen = Counter(named)
     return [
-        _digest("name", name) if at and any(name) and seen[name] == 1 else _digest("row", row)
+        _digest("name", name)
+        if at and any(name) and seen[name] == 1
+        else _digest("row", [*row, *(h for v in row for h in _hrefs(v))])
         for name, row in zip(named, section.rows, strict=True)
     ]
 
@@ -113,10 +121,19 @@ class Opener:
 
     in_place = True  # the details are this page's, so rows.js opens them over it
 
-    def __init__(self, report: DataReport, tv: views.TableView, view: views.View, path: str, every_column: bool):
+    def __init__(
+        self,
+        report: DataReport,
+        tv: views.TableView,
+        view: views.View,
+        path: str,
+        every_column: bool,
+        beside: dict[str, set[int]] | None = None,
+    ):
         self.report, self.tv, self.view, self.path = report, tv, view, path
         self.section = tv.section
         self.every_column = every_column
+        self.beside = beside  # the columns its other tables show, for a reader kept to them (``open_rows``)
         base = views.link(path, view)
         self.base = f"{base}{'&' if '?' in base else '?'}{ROW}={tv.slug}."
 
@@ -156,7 +173,7 @@ class Opener:
     @cached_property
     def shared(self) -> list[tuple[int, set[str]]]:
         """Columns another table of the report has too, by where they are here, with the values found there."""
-        found = _elsewhere(self.report, self.tv.slug, self.section)
+        found = _elsewhere(self.report, self.tv.slug, self.section, self.beside)
         return [(i, set(counts)) for i, _table, _column, counts in found if i in self.columns]
 
     def page(self, cells: views.Cells) -> str:
@@ -202,20 +219,23 @@ def open_rows(
     report: DataReport, tables: list[views.TableView], view: views.View, path: str, every_column: bool = True
 ) -> None:
     """Make every row of these tables open something, by the rule above. ``every_column`` is False for a client's own
-    people: their details keep to the columns the table is showing."""
+    people: their details keep to the columns the table is showing, and to the other tables as they're shown."""
+    beside = {tv.slug: {c.index for c in tv.columns if not c.hidden} for tv in tables if not tv.omitted}
     for tv in tables:
-        tv.opener = Opener(report, tv, view, path, every_column)
+        tv.opener = Opener(report, tv, view, path, every_column, None if every_column else beside)
 
 
-def _elsewhere(report: DataReport, slug: str, section: Section):
+def _elsewhere(report: DataReport, slug: str, section: Section, beside: dict[str, set[int]] | None = None):
     """(column here, table slug there, column slug there, how many rows have each value) for each column of words that
-    another of the report's tables has under the same name."""
+    another of the report's tables has under the same name. ``beside`` keeps to these tables and columns of theirs."""
     names = {name: i for i, name in enumerate(section.columns)}
     for other_slug, other in zip(views.table_slugs(report), report.sections, strict=True):
         if other_slug == slug or not other.rows:
             continue
         for j, (name, column) in enumerate(zip(other.columns, views.column_slugs(other), strict=True)):
             i = names.get(name)
+            if beside is not None and j not in beside.get(other_slug, ()):
+                continue
             if i is None or views._kind([r[j] for r in other.rows]) != "text":
                 continue
             counts = Counter(v for r in other.rows for v in set(views.values_of(r[j])))
@@ -246,7 +266,7 @@ def _related(opener: Opener, at: int) -> list[Related]:
                 found.append((n, Related(n - 1, said, href(opener.tv.slug, column, value))))
     beside = [r for _, r in sorted(found, key=lambda f: f[0])[:MOST_RELATED]]
     behind = []
-    for i, table, column, counts in _elsewhere(opener.report, opener.tv.slug, section):
+    for i, table, column, counts in _elsewhere(opener.report, opener.tv.slug, section, opener.beside):
         if i not in shown:
             continue
         for value in views.values_of(row[i]):

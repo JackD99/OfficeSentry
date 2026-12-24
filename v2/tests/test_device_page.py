@@ -92,6 +92,7 @@ def test_it_says_nothing_of_reports_the_reader_cant_open(db, two_tenants):
     closed = _page(db, alpha, "md1", opens=lambda key: key == "devices", findings=False)
     beyond = {"antivirus", "weaknesses", "replacement", "autopilot"}
     assert beyond & set(_parts(everything)) and not beyond & set(_parts(closed))
+    assert everything.nothing != closed.nothing == "Nothing stands out in the reports you can open."
     assert closed.findings is None and [title for title, _ in closed.reports] == ["Devices"]
     # A serial number is only in the laptop replacement plan.
     assert dd.MANAGED_DEVICES[0]["serialNumber"] not in str([p.facts for p in closed.parts] + [closed.about])
