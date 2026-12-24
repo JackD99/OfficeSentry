@@ -11,7 +11,7 @@
 <div class="callout bad" role="status">{{ icon('alert') }}<span><strong>Today's data is as it was.</strong> <span class="fix">{{ outcome.error }}</span></span></div>
 {% endif %}
 {% if worked or holding %}
-{% if holding %}<div class="callout warn" role="status">{{ icon('alert') }}<span><strong>Emails, alerts and tickets are paused{{ ' since an earlier restore' if outcome and not worked }}.</strong> Nothing goes to clients, and nothing is deleted for being old, until you finish the list below. Clients are collected as usual.</span></div>
+{% if holding %}<div class="callout warn" role="status">{{ icon('alert') }}<span><strong>Emails, alerts and tickets are paused{{ ' since an earlier restore' if outcome and not worked }}.</strong> Nothing goes to clients, and nothing is deleted for being old, until you finish the list below. Clients are collected as usual.{% if lookups %} Domain registries aren't asked anything until then either.{% endif %}</span></div>
 {% else %}<div class="callout ok" role="status">{{ icon('check') }}<span><strong>This was looked over.</strong> Emails, alerts and tickets are on.</span></div>{% endif %}
 <form method="post" action="{{ url_for('restore.finish') }}" class="card wizard">{{ csrf() }}<h2>{{ 'Before you carry on' if holding else 'What there was to look over' }}</h2>
 <ol class="setup-steps flush-steps">
@@ -44,6 +44,9 @@
   {% if said.storage %}<li class="current"><div class="step-title">Cloud backups</div><div class="step-body">
     {% if said.storage.dropped %}<p>They're off. In the copy they went to {{ said.storage.bucket }}, encrypted to another recovery key than the one you entered, which may be somebody else's. Connect your cloud storage again.</p>{% else %}<p>Enter the storage key again, so that this server's backups go to your cloud storage ({{ said.storage.bucket }}) too.{% if said.storage.old_folder %} They get a folder of their own. The old server's stay in <code>{{ said.storage.old_folder }}</code>, and this one never deletes them: do that at your storage provider once you have good copies from here.{% endif %}</p>{% endif %}
     <div class="form-actions"><a class="btn sm" href="{{ url_for('backups.cloud') }}">Cloud storage</a></div></div></li>{% endif %}
+  {% if lookups %}<li class="{{ 'current' if holding else 'done' }}"><div class="step-title">Domain lookups</div><div class="step-body">
+    <p>They're on, as in the copy. It can't say which clients you've left out since, or whether you turned lookups off, so check {{ 'before you finish this list: a name can\'t be taken back once a registry has been asked about it' if holding else 'that it\'s still right' }}.</p>
+    <div class="form-actions"><a class="btn sm" href="{{ url_for('domain_lookups.settings') }}">Domain lookups</a></div></div></li>{% endif %}
   <li class="current"><div class="step-title">The old server</div><div class="step-body">
     <p>If it can still start, make sure it never does: it would email your clients too.{% if outcome.why == 'broke_in' %} Whoever broke in may still have its keys, so replace every one of them, in order, with the checklist.{% endif %}</p>
     {% if outcome.why == 'broke_in' %}<div class="form-actions"><a class="btn sm" href="{{ url_for('key_checklist.index') }}">Replace every key</a></div>{% endif %}</div></li>

@@ -49,7 +49,7 @@ from officesentry.reports import data_reports, evidence, monthly_review, scheme_
 from officesentry.reports import profile as profiles
 from officesentry.rules import RULES, SEVERITY_RANK, Finding, Rule, evaluate
 from officesentry.snapshot import TenantSnapshot
-from tests import auditdata, azuredata
+from tests import auditdata, azuredata, domaindata
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.stored import unpack
@@ -723,6 +723,7 @@ def test_report_survives_a_wrecked_tenant(wrecked_once, key):
 def test_monthly_review_and_evidence_survive_a_wrecked_tenant(db, vault, connection_id, client):
     tenant = wreck_tenant(db, connection_id)
     auditdata.everywhere(db, vault)  # the add-on's report too
+    domaindata.switch_on(db)  # and domain names
     findings.sync(db, tenant)
     review = monthly_review.build(db, tenant)
     assert len(review.results) == len(RULES)

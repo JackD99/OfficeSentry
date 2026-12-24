@@ -7,7 +7,7 @@ about. One switch covers every client, and a client can be left out on its *Defa
 
 from __future__ import annotations
 
-from . import client_settings, domain_names
+from . import client_settings, domain_names, gate
 from .db import audit, transaction
 
 SETTING = "domain_lookups"
@@ -31,9 +31,12 @@ def shown(conn, tenant=None) -> bool:
 
 def asks(conn, tenant_id: int) -> bool:
     """Whether registries may be asked about this client's names now. Read before every request, so switching it off,
-    or leaving a client out, stops a run that's under way."""
+    or leaving a client out, stops a run that's under way. During a lockdown, and after a restore until an Administrator
+    has looked things over, nobody is asked: a copy can't know who was left out since it was made."""
     if conn.execute("SELECT 1 FROM settings WHERE key = 'public_demo'").fetchone():
         return False  # made-up clients, whose names may be somebody's
+    if gate.quiet(conn):
+        return False
     tenant = conn.execute("SELECT enabled, archived_at FROM tenants WHERE id = ?", (tenant_id,)).fetchone()
     here = tenant is not None and bool(tenant["enabled"]) and not tenant["archived_at"]
     return here and enabled(conn) and not left_out(conn, tenant_id)

@@ -17,6 +17,7 @@ from officesentry import (
     backup_signing,
     certs,
     cloud_backups,
+    domain_lookups,
     download_limits,
     gate,
     new_server,
@@ -137,6 +138,7 @@ def old(cloud, two_tenants, monkeypatch):  # noqa: F811
     make_user(db, "other", role="analyst", tenants=[two_tenants[0]])
     db.execute("UPDATE users SET totp_secret_enc = ? WHERE id = ?", (cloud.portal.encrypt("TOTPSECRET"), boss))
     db.execute("INSERT INTO settings (key, value) VALUES ('smtp_password_enc', ?)", (cloud.portal.encrypt("mailpass"),))
+    domain_lookups.switch(db, True, "boss")
     tokens.switch(db, True, "boss")
     tokens.create(
         db, db.execute("SELECT * FROM users WHERE id = ?", (boss,)).fetchone(), "scripts", tokens.EXPIRY_DAYS[-1]
@@ -408,6 +410,12 @@ def test_after_a_loss_everything_is_back_and_people_sign_in_as_they_did(new, old
     assert "Test app and Shared app have new ones" in page and "Enter the storage key again" in page
     assert "It can't say who has left" in page and "Nobody can see or do more" not in page
     assert gate.holding(new.cfg.data_dir)
+    # It can't know who was left out of domain lookups since, so nobody is asked until this page is finished.
+    assert "They're on, as in the copy" in page and "Domain registries aren't asked anything until then" in page
+    with closing(connect(new.cfg.db_path)) as conn:
+        assert domain_lookups.enabled(conn) and not any(
+            domain_lookups.asks(conn, t["id"]) for t in conn.execute("SELECT id FROM tenants")
+        )
     assert new.value("SELECT detail FROM audit_log WHERE action = 'backup_restored'").endswith("onto a new server")
     # Its own keys, and what the copy had under the old ones opens with them alone.
     vault = Vault(own_keys)

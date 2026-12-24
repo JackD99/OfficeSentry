@@ -4,6 +4,10 @@
 When a client's domain name runs out, their email and website stop. Microsoft doesn't know when that is, but the registry the
 name was registered with does, and most publish the date. Office Sentry can look it up for every client and tell you in time.
 
+> **New.** Lookups were tried on real names while they were built, but haven't yet run on a server in everyday use. If a date
+> doesn't match what the company the name is registered with says, or a report keeps saying *Couldn't check*, please
+> [tell us](getting-help.md).
+
 It's off until you turn it on, because it tells the registries which names you look after. It needs no Microsoft permission.
 
 ## Turn it on
@@ -73,5 +77,7 @@ sites will refuse. The report then says *Couldn't check*.
 Press **Turn domain lookups off** on the same page. Lookups stop at once, including any that are under way, and the report and
 its lines in Coming up go away.
 
-Restoring a backup never turns on lookups that are off now, and a client you've left out since stays out.
+They also stop during a [lockdown](if-someone-gets-in.md#lockdown), and after a restore until you've finished the list it
+gives you. Restoring a backup never turns on lookups that are off now, and a client you've left out since stays out. On a new,
+empty server there's no "now" to go by: lookups are as they were in the backup, so check them before you finish the list.
 <!-- /since -->

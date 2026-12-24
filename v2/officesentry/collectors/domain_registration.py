@@ -6,7 +6,7 @@ and never for a client left out. The names come from what's already collected, s
 Every night's run holds every name, most of them as they were: a name is asked about once a week, on its own day, and
 every night when it's close to running out or the last try failed (``domain_names.due``). Whoever runs a client's
 tenant decides how many names it has, so a client has ``DAILY`` requests a day whatever is asked of it,
-longest-waiting names first.
+longest-waiting names first. Each name is stored as asked before it is, so a run that breaks off doesn't start again.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 
 from .. import dnscheck, domain_lookups, rdap, store
 from .. import domain_names as names
+from ..db import transaction
 from ..devices import parse_ts
 from ..text import plural
 from .base import Collector, NothingToRead, RunContext, register
@@ -40,6 +41,21 @@ def held(conn, tenant_id: int) -> dict[names.Lookup, list[str]]:
         if not names.microsofts(name) and name not in unproven:
             out.setdefault(names.lookup(name), []).append(name)
     return out
+
+
+def _known(conn, tenant_id: int) -> dict[str, dict]:
+    """What the last run that stored any names knew of each one, whether or not it got to the end."""
+    run = conn.execute(
+        "SELECT id FROM runs WHERE tenant_id = ? AND collector = ? AND status IN ('succeeded', 'partial', 'failed')"
+        " AND EXISTS (SELECT 1 FROM objects WHERE run_id = runs.id AND kind = ?) ORDER BY id DESC LIMIT 1",
+        (tenant_id, names.COLLECTOR, names.KIND),
+    ).fetchone()
+    return {r["_id"]: r for r in store.run_objects(conn, run["id"], names.KIND)} if run else {}
+
+
+def _keep(ctx: RunContext, rows: dict[str, dict]) -> None:
+    with transaction(ctx.conn):
+        store.add_objects(ctx.conn, ctx.run_id, names.KIND, list(rows.items()))
 
 
 def _in_dns(name: str) -> bool:
@@ -68,14 +84,13 @@ class DomainRegistration(Collector):
     def collect(self, ctx: RunContext) -> None:
         tenant_id = ctx.tenant["id"]
         if not domain_lookups.asks(ctx.conn, tenant_id):
-            raise NothingToRead("Domain lookups are switched off for this client, so no registry was asked anything")
+            raise NothingToRead("Domain lookups are off or on hold for this client, so no registry was asked anything")
         now = datetime.now(UTC)
         found = held(ctx.conn, tenant_id)
         if len(found) > NAMES:
             ctx.warn(f"Kept the first {NAMES} of {len(found)} domain names")
             found = dict(list(found.items())[:NAMES])
-        run = store.latest_run(ctx.conn, tenant_id, self.key)
-        before = {r["_id"]: r for r in store.run_objects(ctx.conn, run["id"], names.KIND)} if run else {}
+        before = _known(ctx.conn, tenant_id)
         rows = {f.name: names.unasked(f, covers, before.get(f.name)) for f, covers in found.items()}
         # Counted over every name the last run held, so taking one off and adding another doesn't start again.
         asked = sum(_lately(row, now) for row in {**before, **rows}.values())
@@ -100,8 +115,11 @@ class DomainRegistration(Collector):
                 continue
             if not domain_lookups.asks(ctx.conn, ctx.tenant["id"]):  # switched off, or left out, since the run began
                 break
-            asked += 1
             row, now = rows[f.name], datetime.now(UTC)
+            # Every name the first time, so whatever is stored last holds all that's known.
+            kept = rows if not asked else {}
+            _keep(ctx, {**kept, f.name: names.failed(row, now, "unreachable")})
+            asked += 1
             try:
                 rows[f.name] = names.answered(row, now, rdap.ask(f))
             except rdap.NotFound:
@@ -109,6 +127,7 @@ class DomainRegistration(Collector):
             except rdap.NoAnswer as exc:
                 rows[f.name] = names.failed(row, now, exc.reason)
                 trouble[host, exc.reason] += 1
+            _keep(ctx, {f.name: rows[f.name]})
         # The registry and how many, never which names: run logs go in the support package.
         for (host, reason), n in sorted(trouble.items()):
             ctx.log(f"{host}: {plural(n, 'name')} not answered, since {names.REASONS[reason]}", "warning")

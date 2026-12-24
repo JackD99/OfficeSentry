@@ -9,7 +9,7 @@ import pytest
 import requests
 import responses
 
-from officesentry import client_settings, dnscheck, domain_lookups, rdap, store
+from officesentry import client_settings, dnscheck, domain_lookups, gate, rdap, store
 from officesentry import domain_names as names
 from officesentry.collectors import REGISTRY, domain_registration, for_tenant
 from officesentry.worker import execute_run
@@ -120,8 +120,29 @@ def test_nothing_is_sent_while_its_off(db, two_tenants):
     assert not responses.calls
 
 
-@pytest.mark.parametrize("how", ["switched off", "left out", "paused"])
-def test_a_run_under_way_stops_when_its_told_to(db, alpha, how, monkeypatch):
+def close(cfg, how: str) -> None:
+    if how == "locked down":
+        gate.close(cfg.data_dir, gate.LOCKDOWN, "boss", collect=True)
+    else:
+        gate.hold(cfg.data_dir, "boss", "a restore")
+
+
+@responses.activate
+@pytest.mark.parametrize("how", ["locked down", "restored"])
+def test_nobody_is_asked_while_nothing_may_go_out(db, cfg, alpha, how):
+    """Clients are still collected in both, so the collection itself doesn't stop."""
+    give(db, alpha, "contoso.com")
+    close(cfg, how)
+    assert gate.collecting(cfg.data_dir) and names.COLLECTOR not in for_tenant(db, store.get_tenant(db, alpha))
+    assert collect(db, alpha)[0] == "failed" and not responses.calls
+    assert domain_lookups.shown(db, store.get_tenant(db, alpha))  # what's known stays on the page
+    gate.lift(cfg.data_dir, gate.LOCKDOWN if how == "locked down" else gate.HOLD)
+    responses.get(f"{COM}contoso.com", json=dd.answer("contoso.com"))
+    assert collect(db, alpha)[0] == "succeeded" and len(responses.calls) == 1
+
+
+@pytest.mark.parametrize("how", ["switched off", "left out", "paused", "locked down", "restored"])
+def test_a_run_under_way_stops_when_its_told_to(db, cfg, alpha, how, monkeypatch):
     give(db, alpha, "a-one.com", "b-two.com", "c-three.com")
 
     asked = []
@@ -132,8 +153,10 @@ def test_a_run_under_way_stops_when_its_told_to(db, alpha, how, monkeypatch):
             domain_lookups.switch(db, False, "admin")
         elif how == "left out":
             domain_lookups.leave_out(db, alpha, True, "admin")
-        else:
+        elif how == "paused":
             db.execute("UPDATE tenants SET enabled = 0 WHERE id = ?", (alpha,))
+        else:
+            close(cfg, how)
         return names.read(dd.answer(found.name), found.name)
 
     monkeypatch.setattr(rdap, "ask", ask)
@@ -209,6 +232,32 @@ def test_collecting_again_asks_nobody_twice(db, alpha):
     responses.get(f"{ORG}contoso.org", status=500)
     first = collect(db, alpha)[1]
     assert collect(db, alpha)[1] == first and len(responses.calls) == 2
+
+
+def test_a_run_that_breaks_off_doesnt_start_again(db, alpha, monkeypatch):
+    """The worker is killed while it waits for the second answer."""
+    give(db, alpha, "a-one.com", "b-two.com", "c-three.com")
+    asked = []
+
+    def ask(found):
+        asked.append(found.name)
+        if len(asked) == 2:
+            raise KeyboardInterrupt
+        return names.read(dd.answer(found.name), found.name)
+
+    monkeypatch.setattr(rdap, "ask", ask)
+    with pytest.raises(KeyboardInterrupt):
+        collect(db, alpha)
+    db.execute("UPDATE runs SET lease_until = '2020-01-01T00:00:00Z' WHERE status = 'running'")
+    assert store.expire_run_leases(db) == 1
+    status, rows = collect(db, alpha)
+    first, second, third = asked  # and nobody twice
+    assert status == "succeeded" and len(rows) == 3
+    assert [rows[n]["outcome"] for n in (first, second, third)] == [names.READ, names.FAILED, names.READ]
+    monkeypatch.setattr("officesentry.collectors.domain_registration.DAILY", 3)
+    give(db, alpha, "a-one.com", "b-two.com", "c-three.com", "d-four.com")
+    collect(db, alpha)
+    assert len(asked) == 3  # the one that got no answer counts towards the day
 
 
 @responses.activate
@@ -305,4 +354,19 @@ def test_a_client_is_left_out_on_its_own_page_too(db, client, alpha):
     assert domain_lookups.left_out(db, alpha)
     assert not db.execute("SELECT 1 FROM runs WHERE status = 'queued'").fetchone()
     client.post(url, data={"key": client_settings.LOOKUP_KEY, "action": "clear"})
+    assert domain_lookups.asks(db, alpha)
+
+
+def test_putting_a_client_back_asks_who_you_are(db, client, alpha, confirming):
+    """Its names go out again, as when lookups are turned on. Leaving one out never waits for a password."""
+    make_user(db, "boss")
+    login(client, "boss")
+    db.execute("UPDATE sessions SET confirmed_at = NULL")
+    url = f"/tenants/{alpha}/overrides"
+    client.post(url, data={"key": client_settings.LOOKUP_KEY, "action": "save"})
+    assert domain_lookups.left_out(db, alpha)
+    back = {"key": client_settings.LOOKUP_KEY, "action": "clear"}
+    asked = client.post(url, data=back)
+    assert "To change a client" in asked.text and domain_lookups.left_out(db, alpha)
+    client.post(url, data={**back, "confirm_password": PASSWORD})
     assert domain_lookups.asks(db, alpha)

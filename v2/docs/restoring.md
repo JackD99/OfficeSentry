@@ -253,6 +253,9 @@ instead*. Then:
    whose tenant and app it uses.
 5. Work through the page that opens. Emails, alerts and tickets stay paused until
    you've finished it.
+   <!-- since 2.13.0 -->
+   So do [domain lookups](domain-names.md), if the copy had them on.
+   <!-- /since -->
 
 Who can do this: only a browser that opened the one-time setup link (or typed the
 code in it), only over https or on the server itself, and only while the server has

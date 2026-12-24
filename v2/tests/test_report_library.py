@@ -13,7 +13,7 @@ from openpyxl import load_workbook
 from officesentry import roles, tenant_groups, text
 from officesentry.reports import data_reports, designs, library, rollups, views
 from officesentry.reports.data_reports import DataReport, Many, Rows, Section
-from tests import auditdata, azuredata
+from tests import auditdata, azuredata, domaindata
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 
@@ -429,6 +429,7 @@ def test_library_lists_every_report_by_area_and_use(client, db, vault, two_tenan
     alpha, bravo = two_tenants
     auditdata.everywhere(db, vault)  # the add-on's report too
     azuredata.everywhere(db)  # and Azure's
+    domaindata.switch_on(db)  # and domain names
     make_user(db, "admin")
     login(client, "admin")
     page = client.get("/reports").get_data(as_text=True)

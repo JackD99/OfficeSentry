@@ -353,13 +353,17 @@ def page(tenant_id: int):
 
 
 def _asks_for_all_clients() -> bool:
-    """Whether the same change for all clients asks people to confirm it's them."""
-    return request.form.get("key") in {*client_settings.RETENTION_KEYS, *client_settings.ALERT_KEYS}
+    """Whether the same change for all clients asks people to confirm it's them. Leaving a client out of domain lookups
+    doesn't; putting it back in sends its names out, as turning them on does."""
+    key = request.form.get("key")
+    if key == client_settings.LOOKUP_KEY:
+        return request.form.get("action") == "clear"
+    return key in {*client_settings.RETENTION_KEYS, *client_settings.ALERT_KEYS}
 
 
 @bp.post("/tenants/<int:tenant_id>/overrides")
 @needs("clients.manage", "settings.manage", kind="staff")
-@confirm_first("change a client's alerts or how long its data is kept", when=_asks_for_all_clients)
+@confirm_first("change a client's alerts, domain lookups or how long its data is kept", when=_asks_for_all_clients)
 def save(tenant_id: int):
     tenant = tenant_or_404(tenant_id)
     key, action = request.form.get("key", ""), request.form.get("action", "")
