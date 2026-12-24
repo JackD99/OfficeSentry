@@ -189,12 +189,15 @@ def catalog(conn=None) -> list[ReportOption]:
         ),
     ]
     if conn is not None:
-        for row in designs.list_designs(conn):
+        rows = designs.list_designs(conn)
+        apart = designs.apart(rows)
+        for row in rows:
+            made = f"M{apart[row['id']][1:]}. " if row["id"] in apart else ""
             options.append(
                 ReportOption(
                     designs.key_of(row["id"]),
                     row["name"],
-                    row["description"] or "Your custom report, built from blocks, as a PDF.",
+                    made + (row["description"] or "Your custom report, built from blocks, as a PDF."),
                     True,
                     False,
                 )

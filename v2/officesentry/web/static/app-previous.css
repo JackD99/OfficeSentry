@@ -33,7 +33,7 @@ td.num { white-space: nowrap; }
   --fs-xl: 1.25rem; --fs-2xl: 1.5rem; --fs-figure: 1.5rem;
 }
 @media (min-width: 961px) {
-  .menu-folded .menu-panel.report-panel { width: min(1040px, calc(100vw - var(--sidebar-w-folded) - var(--space-16))); }
+  .menu-folded .menu-panel.report-panel { width: min(1280px, calc(100vw - var(--sidebar-w-folded) - var(--space-16))); }
 }
 /* Wide enough for a report's table on a big screen; text and forms keep their own narrower widths. */
 main { max-width: 1600px; margin: 0 auto; padding: 20px var(--page-x) 48px; }
@@ -840,7 +840,7 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 .report-switch > summary .chev { width: 14px; height: 14px; color: var(--muted); transition: transform .15s; }
 .report-switch[open] > summary .chev { transform: rotate(180deg); }
 .report-area { color: var(--muted); font-size: var(--fs-sm); }
-.menu-panel.report-panel { left: 0; right: auto; width: min(1040px, calc(100vw - var(--sidebar-w) - var(--space-16))); max-height: none; overflow: visible; padding: var(--space-3) var(--space-4) var(--space-3); }
+.menu-panel.report-panel { left: 0; right: auto; width: min(1280px, calc(100vw - var(--sidebar-w) - var(--space-16))); max-height: none; overflow: visible; padding: var(--space-3) var(--space-4) var(--space-3); }
 .report-panel .picker-search { display: flex; align-items: center; gap: var(--space-3); }
 .report-panel .picker-search input[type=search] { flex: 0 1 320px; }
 .picker-for { color: var(--muted); font-size: var(--fs-sm); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -856,7 +856,7 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
    shade once the end is reached. Room above and below a report the keyboard reaches keeps all of it in view. */
 .report-panel .picker-list { scroll-padding-block: var(--space-2) var(--space-6);
   background: linear-gradient(var(--surface), var(--surface)) bottom / 100% 16px no-repeat local, linear-gradient(to top, var(--border-strong), transparent) left 0 bottom 1px / 100% 10px no-repeat scroll; }
-.report-panel .picker-cols { columns: 4 200px; column-gap: var(--space-5); }
+.report-panel .picker-cols { columns: 5 200px; column-gap: var(--space-5); }
 /* Summaries, custom reports, favourites and saved views are short: a line each across the top, so the
    report areas under them fill even columns. */
 .report-panel .report-group.lead { column-span: all; display: flex; align-items: baseline; gap: var(--space-3); padding-bottom: 0; }
@@ -944,8 +944,6 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 
 /* -- Tenant overview: report directory ------------------------------------------------ */
 .report-links.featured { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); margin-bottom: 18px; }
-.report-directory { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 18px 24px; padding-top: var(--space-4); border-top: 1px solid var(--border); }
-.report-directory .pill { white-space: normal; } /* a long licence name wraps in a phone's narrow column */
 .report-group h3 { margin: 0 0 var(--space-1); font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
 /* The client's own reports (custom reports, saved views) between the featured cards and the directory. */
 .report-own { display: flex; flex-wrap: wrap; gap: 0 var(--space-6); }
@@ -953,10 +951,6 @@ td.tenant-col .pill { margin-top: var(--space-1); } /* the Clients page: a clien
 .report-own .opts .n { color: var(--muted); }
 .report-own .opt.new { color: var(--accent); }
 .report-own .opt.new:hover { background: var(--accent-soft); }
-.report-group ul { list-style: none; margin: 0; padding: 0; }
-.report-group li a { display: block; padding: var(--space-1) 0; color: var(--text-2); font-weight: 500; font-size: .9rem; }
-.report-group li a:hover { color: var(--accent); }
-@media (max-width: 640px) { .report-directory { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3-5) var(--space-4); } }
 input.search.sm { padding: 5px 10px; font-size: var(--fs-sm); width: 220px; }
 .card-head .search.sm { align-self: center; }
 @media (max-width: 640px) { .card-head .search.sm, .toolbar-actions .search.sm { width: 100%; max-width: none; } }
@@ -1168,52 +1162,12 @@ th[aria-sort="ascending"], th[aria-sort="descending"] { color: var(--text); }
 .library-search { position: relative; flex: 1 1 360px; max-width: 560px; margin: 0; }
 .library-search .icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--decor); width: 18px; height: 18px; }
 .library-search input[type=search] { margin: 0; padding: 6px 10px 6px 34px; font-size: var(--fs-base); }
-.uses { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-bottom: var(--space-2); }
-.uses a { display: inline-flex; align-items: center; gap: var(--space-1-5); padding: 2px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text-2); font-weight: 500; font-size: var(--fs-sm); }
-.uses a:hover { border-color: var(--border-strong); color: var(--text); text-decoration: none; }
-.uses a.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
-.uses .n { font-size: var(--fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
-.uses a.active .n { color: inherit; }
-.uses-more { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 0; padding: 2px 10px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); background: none; color: var(--accent); font-size: var(--fs-sm); font-weight: 500; }
-.uses-more .icon { width: 14px; height: 14px; }
-.uses-more[aria-expanded="true"] .icon { transform: rotate(180deg); }
-.uses-more[hidden], .uses a[hidden] { display: none; }
-@media (max-width: 640px) { .uses a, .uses-more { min-height: 44px; } }
 /* The search and the chosen client stay in view down the catalogue on a laptop. */
 @media (min-width: 961px) { .library-bar { position: sticky; top: var(--bar-h, 0px); z-index: 4; padding-block: var(--space-2); background: var(--bg); } }
-.use-intro { color: var(--muted); margin: var(--space-1) 0 var(--space-3); max-width: 720px; }
-.library { margin-top: var(--space-4); }
-.lib-area { margin-bottom: var(--space-5); }
-.lib-area h2 { display: flex; align-items: baseline; gap: var(--space-2); margin: 0 0 var(--space-2); font-size: var(--fs-md); font-weight: 600; color: var(--text); }
-.lib-area h2 .n { font-size: var(--fs-xs); color: var(--faint); letter-spacing: 0; }
-.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--space-2); }
-.lib-card { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); transition: border-color .12s, box-shadow .12s; }
-.lib-card:hover { border-color: var(--accent); box-shadow: var(--shadow-hover); }
-.lib-main { flex: 1; display: flex; flex-direction: column; gap: var(--space-0-5); padding: var(--space-2-5) var(--space-3-5); color: var(--text); }
-.lib-main:hover { text-decoration: none; }
-.lib-main .title { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); font-weight: 600; }
-.lib-main .go { width: 15px; height: 15px; color: var(--decor); transition: transform .15s, color .15s; }
-.lib-card:hover .lib-main .go { color: var(--accent); }
-.lib-main .desc { color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
-.lib-across { display: inline-flex; align-items: center; gap: var(--space-1-5); margin: 0 var(--space-3-5) var(--space-2-5); align-self: flex-start; font-size: var(--fs-sm); font-weight: 500; color: var(--muted); }
-.lib-across:hover { color: var(--accent); text-decoration: none; }
-.lib-across .icon { width: 14px; height: 14px; }
-/* Custom reports and the person's saved views, at the top of the Reports page */
-.lib-area h2 .lib-new { margin-left: var(--space-1); font-variant-caps: normal; letter-spacing: 0; }
-/* A single custom report: one row across the page, its name and state on the left and what it does on the right. */
-.lib-one .lib-card { flex-direction: row; align-items: center; }
-.lib-one .lib-foot { margin-block: var(--space-2); flex: none; }
-.lib-area h2 .meta { font-variant-caps: normal; letter-spacing: 0; font-weight: 400; font-size: var(--fs-sm); color: var(--muted); }
-.lib-foot { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin: 0 var(--space-3-5) var(--space-2-5); font-size: var(--fs-sm); }
-.lib-foot a { display: inline-flex; align-items: center; gap: var(--space-1-5); font-weight: 500; color: var(--muted); }
-.lib-foot a:hover { color: var(--accent); text-decoration: none; }
-.lib-foot .icon { width: 14px; height: 14px; }
-.lib-custom .empty.compact p { max-width: 70ch; }
-.lib-views .opts .n { color: var(--muted); }
 .saved-views .card-head h2 { font-size: var(--fs-md); }
 .saved-views .card-head h2 .icon { color: var(--muted); }
 .saved-views .opt .n { color: var(--muted); }
-@media (max-width: 640px) { .lib-grid { grid-template-columns: 1fr; gap: var(--space-2-5); } .library-search { flex-basis: 100%; } }
+@media (max-width: 640px) { .library-search { flex-basis: 100%; } }
 .table-card th:first-child, .table-card td:first-child { padding-left: var(--space-5); }
 .table-card th:last-child, .table-card td:last-child { padding-right: var(--space-5); }
 /* A figure in an All tenants table opens that tenant's rows */

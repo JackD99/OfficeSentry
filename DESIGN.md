@@ -239,7 +239,7 @@ Rules:
   word, never alone without a label or a tooltip. A chevron opens something here, an arrow goes to another page,
   and `external` marks a link that leaves Office Sentry.
 - **A report's heading**: the report's name is the page's title, under a small line saying where it sits
-  (Clients / Identity and access). Below it, one line in `--text-2` says whose data it is, from which date and
+  (Clients / Sign-in and MFA). Below it, one line in `--text-2` says whose data it is, from which date and
   how the rows are ordered; say "worst first" only where that is the order. *Change report* opens the menu
   of reports, so the name is still on the page with the menu closed. On one client's report the client is a
   line above the tabs with its switcher (`tenant_header(slim=true)`), so the page has one large title. The

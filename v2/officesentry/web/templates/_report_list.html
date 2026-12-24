@@ -1,0 +1,119 @@
+{#- Every report as short lists of names in columns (registry.SECTIONS): the Reports page (library.html), a client's
+    Reports tab and the Reports card on its overview. What each one shows is one quiet line under the list, about the
+    report the pointer or the keyboard is on (data-about, static/tables.js); a search shows it beside each name, and
+    a phone under it. The styles are in static/shared.css, "Lists of reports". -#}
+{% from "_macros.html" import icon, csrf, picker_href with context %}
+
+{#- One report. needs: what the client's licences lack for it, so it keeps its place on every client, marked. -#}
+{% macro report_item(e, href, tenant=none, across='', group='', words='') -%}
+{% set needs = licence_gap(tenant, e.key)[0] if tenant and e.kind == 'data' else [] %}
+<li data-name="{{ e.search }}"{% if needs %} class="without"{% endif %}><a href="{{ href }}" aria-describedby="about-{{ e.key }}"><span class="title">{{ e.title }}</span>{% if needs %}{{ icon('lock', 'locked') }}{% endif %}</a>
+  <span class="desc" id="about-{{ e.key }}">{% if needs %}<strong>Needs {{ needs|join(' and ') }}</strong>, which {{ tenant.name|possessive }} licences don't include. {% endif %}{{ e.description }}</span>
+  {%- if across %}<a class="lib-across" href="{{ across }}" title="Compare {{ e.title }} across {{ 'the clients in ' ~ group if group else 'every client' }}">{{ icon('grid') }} {{ group or 'All clients' }}</a>{% endif %}</li>
+{%- endmacro %}
+
+{#- Something else the search finds: a question, a client, a settings page. -#}
+{% macro other_item(id, href, title, about, search) -%}
+<li data-name="{{ search }}"><a href="{{ href }}" aria-describedby="about-{{ id }}"><span class="title">{{ title }}</span></a>
+  <span class="desc" id="about-{{ id }}">{{ about }}</span></li>
+{%- endmacro %}
+
+{#- The line under the list. Screen readers get each link's own description instead. -#}
+{% macro about_line(list_id) -%}
+<p class="report-about" data-about="{{ list_id }}" aria-hidden="true">Point at a report to see what it shows.</p>
+{%- endmacro %}
+
+{#- The person's own: favourites, what they opened last, the MSP's custom reports and their saved views.
+    clients: name the client each opens on, and offer Edit and Clear (the Reports page). href: gives a favourite's
+    address by its key there. -#}
+{% macro own_reports(tenant, favs, recents, custom, mine, staff, clients=false, hrefs={}) -%}
+{% set makes = can_open('designs.index') %}
+{% set VIEWS_SHOWN = 6 %}
+{% macro view_opt(v) -%}
+<a class="opt" href="{{ v.href }}" data-name="{{ v.search }}" title="{{ v.report }}: {{ v.words|join(', ') }}{% if clients %}. For {{ tenant.name if tenant else 'All clients' }}{% endif %}">{{ v.name }}<span class="n">{{ v.report }}</span></a>
+{%- endmacro %}
+<div class="report-own">
+  {% if favs %}
+  <div class="report-group">
+    <h3>Your favourites</h3>
+    <div class="opts">{% for e in favs %}<a class="opt" href="{{ hrefs[e.key] if clients else picker_href(tenant, e, none) }}" data-name="{{ e.search }} favourite" title="{{ e.description }}">{{ e.title }}</a>{% endfor %}</div>
+  </div>
+  {% endif %}
+  {% if recents %}
+  <div class="report-group">
+    <h3>Recently viewed</h3>
+    <div class="opts">{% for r in recents %}<a class="opt" href="{{ r.href }}" data-name="{{ r.search }}{% if clients %} {{ r.where|lower }}{% endif %} recent" title="{{ r.description }}">{{ r.title }}{% if clients and r.where != tenant.name %}<span class="n">{{ r.where }}</span>{% endif %}</a>{% endfor %}
+      {%- if clients %}<form method="post" action="{{ url_for('favourites.clear_recent') }}" class="inline lib-clear">{{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}"><button class="link small" title="Forget what you opened. Only you see this list">Clear</button></form>{% endif %}</div>
+  </div>
+  {% endif %}
+  {% if staff and (custom or makes or not clients) %}
+  <div class="report-group">
+    <h3>Custom reports</h3>
+    <div class="opts">
+      {% for c in custom %}{% set about = ('Sent by ' ~ c.sent_by|plural('plan or schedule', 'plans and schedules') if c.sent_by else 'Not sent yet') ~ ('. ' ~ c.description if c.description else '') %}
+      {%- if clients and c.edit %}<span class="opt-pair" data-name="{{ c.search }}"><a class="opt" href="{{ c.href }}" title="{{ about }}">{{ c.name }}{% if c.apart %}<span class="n">{{ c.apart }}</span>{% endif %}</a><a class="opt-out" href="{{ c.edit }}" aria-label="Edit {{ c.name }}{% if c.apart %}, {{ c.apart }}{% endif %}" title="Edit">{{ icon('edit') }}</a></span>
+      {%- else %}<a class="opt" href="{{ c.href }}" data-name="{{ c.search }}" title="{{ about }}">{{ c.name }}{% if c.apart %}<span class="n">{{ c.apart }}</span>{% endif %}</a>{% endif %}
+      {% endfor %}
+      {%- if not clients %}<a class="opt" href="{{ url_for('designs.tenant_designs', tenant_id=tenant.id) }}" data-name="custom reports designs blocks all" title="Every custom report, on {{ tenant.name|possessive }} data{% if not custom %}: none yet{% endif %}">{{ 'All custom reports' if custom else 'Custom reports' }}</a>{% endif %}
+      {% if makes %}<a class="opt new" href="{{ url_for('designs.index') }}" data-name="new custom report design blocks make build" title="Build a client report from blocks; it then works for every client">{{ icon('plus') }} New custom report</a>{% endif %}
+    </div>
+  </div>
+  {% endif %}
+  {% if mine %}
+  <div class="report-group">
+    <h3>Your views</h3>
+    <div class="opts">{% for v in mine[:VIEWS_SHOWN] %}{{ view_opt(v) }}{% endfor %}
+      {% if mine|length > VIEWS_SHOWN %}<details class="more-opts"><summary>{{ (mine|length - VIEWS_SHOWN)|plural('more view') }}</summary>
+        <div class="opts">{% for v in mine[VIEWS_SHOWN:] %}{{ view_opt(v) }}{% endfor %}</div></details>{% endif %}</div>
+  </div>
+  {% endif %}
+</div>
+{%- endmacro %}
+
+{% macro report_directory(tenant) -%}
+{#- Every report for one client, as the Reports tab (report_index.html) and the overview's Reports card show
+    it: the summaries as featured cards, the MSP's custom reports and the person's saved views, then every
+    detail report by group; the same entries as report_picker. Each item carries data-name for the card's
+    search box (data-report-search="report-directory"), whose no-match line sits beside this. -#}
+{% set staff = current_user.role != 'client' and can('reports.security', tenant.id) %}
+{% set areas = report_catalogue(tenant.id) %}
+{% set custom = custom_reports(tenant.id) if staff else [] %}
+{% set mine = my_views(tenant.id) %}
+{% set favs = favourite_reports(tenant.id) %}
+{% set recents = recent_reports(tenant.id, tenant.name) %}
+{% set projects = can('projects.view', tenant.id) %}
+{% set seats = can('billing.view', tenant.id) %}
+{% set featured = [] %}{% for e in areas[0].entries if e.kind in ('review', 'evidence') and can(entry_capability(e), tenant.id) %}{% set _ = featured.append(e) %}{% endfor %}
+<p class="muted small m0 no-match" hidden>No report matches that. Try a word like mailbox, admin or licence.</p>
+<p class="muted small m0" data-near hidden>No report matches every word. These are the closest.</p>
+<div id="report-directory">
+  {% if featured or projects or seats %}
+  <div class="report-group report-links featured">
+    {% for e in featured %}
+    <a class="report-link{% if loop.first %} primary{% endif %}" href="{{ picker_href(tenant, e, none) }}" data-name="{{ e.search }}">
+      <span class="title">{{ e.title }} {{ icon('arrow') }}</span><span class="desc">{{ e.description }}</span></a>
+    {% endfor %}
+    {% if projects %}
+    <a class="report-link" href="{{ url_for('projects.tenant', tenant_id=tenant.id) }}" data-name="recommended projects proposal quote work the findings call for">
+      <span class="title">Recommended projects {{ icon('arrow') }}</span><span class="desc">Work the findings call for, to propose to the client.</span></a>
+    {% endif %}
+    {% if seats %}
+    <a class="report-link" href="{{ url_for('seats.client', tenant_id=tenant.id) }}" data-name="seats to bill billing count people computers users agreed contract invoice">
+      <span class="title">Seats to bill {{ icon('arrow') }}</span><span class="desc">People and computers, beside what was agreed. Only your team sees it.</span></a>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% if staff or mine or favs or recents %}{{ own_reports(tenant, favs, recents, custom, mine, staff) }}{% endif %}
+  <div class="report-all">
+  <div class="report-columns">
+    {% for area in areas[1:] %}{% set entries = [] %}{% for e in area.entries if e.kind == 'data' and can(entry_capability(e), tenant.id) %}{% set _ = entries.append(e) %}{% endfor %}{% if entries %}
+    <section class="report-group">
+      <h3>{{ area.title }}</h3>
+      <ul>{% for e in entries %}{{ report_item(e, url_for('reports.data_report', tenant_id=tenant.id, key=e.key), tenant) }}{% endfor %}</ul>
+    </section>
+    {% endif %}{% endfor %}
+  </div>
+  {{ about_line('report-directory') }}
+  </div>
+</div>
+{%- endmacro %}

@@ -105,14 +105,17 @@
     {% else %}<div class="empty compact"><p>No custom reports yet. {% if can_open('designs.index') %}<a href="{{ url_for('designs.index') }}">Make one</a> from blocks and it can be sent here, to any client.{% else %}Someone who can <em>Design custom reports</em> makes them under Reports.{% endif %}</p></div>{% endif %}
     <div class="label-sm">Detail reports <span class="muted">· one spreadsheet each</span></div>
     {% for gr in report_groups %}
-    {% set n = namespace(chosen=0) %}{% for key, title, desc in gr.reports %}{% if ('data:' ~ key) in s.reports %}{% set n.chosen = n.chosen + 1 %}{% endif %}{% endfor %}
+    {% set offered = [] %}{% for key, title, desc in gr.reports if ('data:' ~ key) in options %}{% set _ = offered.append(options['data:' ~ key]) %}{% endfor %}
+    {% if offered %}
+    {% set n = namespace(chosen=0) %}{% for o in offered if o.key in s.reports %}{% set n.chosen = n.chosen + 1 %}{% endfor %}
     <details class="report-choices"{% if n.chosen %} open{% endif %}>
-      <summary><span class="strong">{{ gr.title }}</span> <span class="muted small" data-chosen>{{ gr.reports|length }} reports{% if n.chosen %} · {{ n.chosen }} chosen{% endif %}</span></summary>
+      <summary><span class="strong">{{ gr.title }}</span> <span class="muted small" data-chosen>{{ offered|length|plural('report') }}{% if n.chosen %} · {{ n.chosen }} chosen{% endif %}</span></summary>
       <fieldset class="choices">
         <legend class="sr-only">{{ gr.title }}</legend>
-        {% for key, title, desc in gr.reports if ('data:' ~ key) in options %}{{ choice(options['data:' ~ key]) }}{% endfor %}
+        {% for o in offered %}{{ choice(o) }}{% endfor %}
       </fieldset>
     </details>
+    {% endif %}
     {% endfor %}
     <div class="label-sm">Saved views <span class="muted">· a report with your filters, columns and sort</span></div>
     {{ view_choices(view_options) }}

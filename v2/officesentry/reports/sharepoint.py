@@ -451,7 +451,7 @@ def _counts(row: dict, *keys: str) -> dict:
     ("sharepoint_usage", "users", "shared_files"),
     group="files",
     order=30,
-    keywords="odb personal storage leavers",
+    keywords="odb personal storage full space leavers",
 )
 def onedrive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     status = _usage(snap, report)

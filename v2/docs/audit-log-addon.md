@@ -90,7 +90,7 @@ client isn't signed in to, and its feed isn't started, until it's resumed.
 
 ## 3. What you get
 
-- **Files and mailbox access**, a report under *Files and Teams*. It leads with the last 30 days (files deleted and
+- **Files and mailbox access**, a report under *Alerts and activity*. It leads with the last 30 days (files deleted and
   downloaded, anyone links created, mailboxes opened by someone else, inbox rules changed, forwarding set). Then **Needs
   attention**, a table per kind of activity, who did most, and OneDrive sync per person and day.
 - **Alerts**, under *Settings → Alerts*, "Files and mailboxes": a Teams, Slack or webhook post, a ticket in your PSA or an

@@ -1,6 +1,6 @@
 """Recently viewed: the reports a member of staff opened last, however they got there. The jump box shows them while
 it's empty (``jump.recently``), the Reports page above everything else, and the report menus and a client's Reports
-tab in a line beside the favourites (``_macros.report_picker``, ``_macros.report_directory``).
+tab in a line beside the favourites (``_macros.report_picker``, ``_report_list.report_directory``).
 
 A page that is a report (``PAGES``) notes itself once it has answered, as a report key and a client
 (``recent_reports``, migration 0067): never when, nor what was filtered or read. The list is worked out again on

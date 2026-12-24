@@ -227,7 +227,7 @@ renewed. It asks the public registries, so it's [off until you turn it on](v2/do
 
 The **Reports** page finds any report by name or by the question you have, such as "Who can access client data?" or
 "What will the insurer ask for?". The [catalogue](v2/docs/checks.md#detail-reports) lists every one with the data it reads, and the
-[technical reference](v2/README.md#reports) describes them by area.
+[technical reference](v2/README.md#reports) describes them by group.
 
 <table>
   <tr>
@@ -256,7 +256,7 @@ The **Reports** page finds any report by name or by the question you have, such 
   </tr>
 </table>
 
-![The Reports page: every report, searchable, grouped by job](docs/screenshots/reports-library.png)
+![The Reports page: every report in short groups, with a search](docs/screenshots/reports-library.png)
 
 ### A page for every person, mailbox, group and site
 
@@ -642,7 +642,7 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 - [Getting help](v2/docs/getting-help.md): where to look first, and the support package
 - [Client grades](v2/docs/client-grades.md): how a client's A to E grade is worked out
 - [Check catalogue](v2/docs/checks.md): every check, data source, detail report and permission
-- [Technical reference](v2/README.md): every report by area, sign-in security and settings
+- [Technical reference](v2/README.md): every report by group, sign-in security and settings
 - [How it compares](website/pages/compare/reporting-tools.md): Office Sentry next to Microsoft's admin centres,
   PowerShell, CIPP and AdminDroid
 - [Roadmap](ROADMAP.md) and [Changelog](CHANGELOG.md)

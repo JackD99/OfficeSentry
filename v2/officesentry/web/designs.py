@@ -100,7 +100,7 @@ def create():
         abort(400)
     label, description, doc = designs.STARTERS[starter]
     if not name:
-        name = label if starter != "blank" else "Untitled report"
+        name = designs.free_name(g.db, label if starter != "blank" else "Untitled report")
     design_id = designs.create(g.db, name, g.user["username"], doc, description if starter != "blank" else "")
     audit(g.db, g.user["username"], "report_design_created", None, f"{design_id}: {name}")
     return redirect(url_for("designs.edit", design_id=design_id))
