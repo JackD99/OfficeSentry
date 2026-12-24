@@ -578,7 +578,7 @@ ENGINEER_EXAMPLES = {
     "mfa-coverage.pdf": "Who can sign in without MFA?",
     "conditional-access-coverage.pdf": "Who does each access policy cover?",
     "mailbox-permissions.pdf": "Who can open someone else’s mailbox?",
-    "licence-right-sizing.pdf": "Who could move to a cheaper licence?",
+    "licence-right-sizing.pdf": "Who at Marrowfield Care Homes could move to a cheaper licence?",
     "mail-forwarding.pdf": "Where is mail being forwarded?",
     "sign-in-activity.pdf": "Is anyone guessing passwords?",
     "passwords-and-sign-in-methods.pdf": "Which admins could be phished?",

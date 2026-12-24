@@ -2,7 +2,9 @@
 
 Seeds a throwaway database with a made-up MSP and made-up client tenants
 (``scripts/demo_data.py``, see ``seed()``), runs the portal on a free local port, and
-uses Playwright's Chromium to save:
+uses Playwright's Chromium to save the files below. The example reports, the website's
+figures and the pictures shown beside them (``PUBLIC``) come from a second database with
+the public demo's clients (``demo_msp.py``), so they say what the demo says:
 
 * ``docs/screenshots/*.png``: pages at 1440 px wide (light), two at phone
   width and one in dark mode, plus the first pages of report PDFs;
@@ -222,6 +224,7 @@ def add_project_statuses(db, ids: list[int]) -> None:
 class Shot:
     name: str
     path: str  # "{t}" is the showcase tenant's id, "{o}" the one being onboarded, "{u}" a first-line technician,
+    # "{l}" the one that can save on licences,
     # "{f}" the showcase tenant's finding to open a sheet on (Server.finding_id)
     height: int = 900  # viewport height: the picture is what fits in it
     width: int = 1440
@@ -251,7 +254,7 @@ SHOTS = [
     Shot("mfa", "/tenants/{t}/data/mfa", height=950),
     Shot("mail-forwarding", "/tenants/{t}/data/mailboxes", height=900),
     Shot("mailbox-permissions", "/tenants/{t}/data/mailbox-permissions", height=950),
-    Shot("licence-rightsizing", "/tenants/{t}/data/licence-rightsizing", height=1000),
+    Shot("licence-rightsizing", "/tenants/{l}/data/licence-rightsizing", height=1000),
     Shot("conditional-access", "/tenants/{t}/data/conditional-access", height=950),
     Shot("devices", "/tenants/{t}/data/devices", height=950),
     Shot("sign-ins", "/tenants/{t}/data/sign-ins", height=950),
@@ -306,6 +309,27 @@ PDF_SHOTS = {
     "pdf-sharepoint-storage": "/tenants/{t}/data/sharepoint-storage.pdf",
 }
 
+# The pictures that sit beside the example reports or on the website, taken of the public demo's clients so that a
+# client's figures are the same in the picture, the PDF and the demo. The rest are of the three clients of ``seed()``.
+PUBLIC = {
+    "tenant-overview",
+    "phone-overview",
+    "review",
+    "review-attention",
+    "phone-review",
+    "finding-sheet",
+    "mfa",
+    "mail-forwarding",
+    "licence-rightsizing",
+    "sharepoint-storage",
+    "activity-history",
+    "cyber-essentials",
+    *PDF_SHOTS,
+}
+SAVER = (
+    "Marrowfield Care Homes"  # the public demo's client with the most people on a dearer licence than they need: "{l}"
+)
+
 # Example downloads for examples/: file name -> (path, one line for examples/README.md).
 EXAMPLES = {
     "monthly-security-licensing-review.pdf": (
@@ -343,8 +367,8 @@ EXAMPLES = {
         "Every mailbox and inbox rule that forwards mail, and the policies.",
     ),
     "licence-right-sizing.pdf": (
-        "/tenants/{t}/data/licence-rightsizing.pdf",
-        "People who could move to a cheaper licence, with the saving.",
+        "/tenants/{l}/data/licence-rightsizing.pdf",
+        "People at Marrowfield Care Homes who could move to a cheaper licence, with the saving.",
     ),
     "conditional-access-coverage.pdf": (
         "/tenants/{t}/data/conditional-access.pdf",
@@ -382,8 +406,18 @@ EXAMPLES = {
 # -- Demo site ------------------------------------------------------------------------------
 
 
-def build_site(data_dir: Path):
-    """Seed a new, empty data directory; returns (config, tenant ids, passwords by username, names)."""
+def seed_public(db, vault, cfg) -> list[int]:
+    """The public demo's clients (``demo_msp.py``) and their ids, the showcase client first."""
+    import demo_msp
+
+    ids = demo_msp.populate(db, vault, cfg)
+    first = db.execute("SELECT id FROM tenants WHERE name = ?", (SHOWCASE,)).fetchone()[0]
+    return [first] + [i for i in ids if i != first]
+
+
+def build_site(data_dir: Path, public: bool = False):
+    """Seed a new, empty data directory; returns (config, tenant ids, passwords by username, names). ``public``
+    fills it with the public demo's clients, which takes a few minutes, instead of the three of ``seed()``."""
     from datetime import UTC, datetime, timedelta
 
     from officesentry import backups, grades, system_health, worker
@@ -397,7 +431,8 @@ def build_site(data_dir: Path):
     cfg = load_config(data_dir=data_dir, secure_cookies=False, require_mfa="off")
     db = connect(cfg.db_path)
     migrate(db)
-    ids = seed(db, Vault(cfg.encryption_keys))
+    vault = Vault(cfg.encryption_keys)
+    ids = seed_public(db, vault, cfg) if public else seed(db, vault)
     # Each client's grade as the worker would have stored it, so the badge beside the name is on every page from
     # the first one captured (a page builds it otherwise, and only the pages after it would carry the badge).
     grades.rows(db, db.execute("SELECT * FROM tenants ORDER BY id").fetchall())
@@ -462,12 +497,23 @@ class Server:
         finally:
             db.close()
 
-    def user_id(self, username: str) -> int:
+    def tenant_id(self, name: str) -> int | None:
         from officesentry.db import connect
 
         db = connect(self.cfg.db_path)
         try:
-            return db.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()[0]
+            row = db.execute("SELECT id FROM tenants WHERE name = ?", (name,)).fetchone()
+            return row[0] if row else None
+        finally:
+            db.close()
+
+    def user_id(self, username: str) -> int | None:
+        from officesentry.db import connect
+
+        db = connect(self.cfg.db_path)
+        try:
+            row = db.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()
+            return row[0] if row else None
         finally:
             db.close()
 
@@ -534,8 +580,13 @@ def capture(server: Server, passwords: dict, ids: list[int], shots: list[Shot], 
 
     saved = []
     executable = chromium_path()
-    technician = server.user_id("jordan.desk")
-    finding = server.finding_id(ids[0])
+    places = {
+        "t": ids[0],
+        "o": ids[-1],
+        "l": server.tenant_id(SAVER),
+        "u": server.user_id("jordan.desk"),
+        "f": server.finding_id(ids[0]),
+    }
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=executable)
         contexts = {}
@@ -555,7 +606,7 @@ def capture(server: Server, passwords: dict, ids: list[int], shots: list[Shot], 
                 server.beat()
                 page = contexts[key].new_page()
                 page.set_viewport_size({"width": shot.width, "height": shot.height})
-                response = page.goto(server.url + shot.path.format(t=ids[0], o=ids[-1], u=technician, f=finding))
+                response = page.goto(server.url + shot.path.format(**places))
                 page.wait_for_load_state("networkidle")
                 if response is None or response.status != 200:
                     print(f"  {shot.name}: {shot.path} returned {response.status if response else 'nothing'}")
@@ -596,6 +647,10 @@ def download(server: Server, passwords: dict, paths: dict[str, str]) -> dict[str
     for name, path in paths.items():
         server.beat()
         r = http.get(server.url + path, timeout=300)
+        if "/downloads/confirm" in r.url:  # reports about many clients at once ask for the password first
+            asked = {"next": path, "confirm_password": passwords[ADMIN], "csrf_token": _csrf(r.text)}
+            http.post(f"{server.url}/downloads/confirm", data=asked)
+            r = http.get(server.url + path, timeout=300)
         kind = r.headers.get("Content-Type", "")
         if r.status_code != 200 or not ("pdf" in kind or "spreadsheet" in kind):
             print(f"  {name}: {path} returned {r.status_code} {kind} (is WeasyPrint installed?)")
@@ -641,7 +696,7 @@ def pdf_first_page(pdf: bytes, png_path: Path, dpi: int = 90) -> bool:
     return True
 
 
-def write_examples(files: dict[str, bytes], out: Path, msp: str, tenants: list[str]) -> None:
+def write_examples(files: dict[str, bytes], out: Path, msp: str, clients: int) -> None:
     out.mkdir(parents=True, exist_ok=True)
     for old in [*out.glob("*.pdf"), *out.glob("*.xlsx")]:
         if old.name not in files:  # an example that is no longer made
@@ -649,10 +704,10 @@ def write_examples(files: dict[str, bytes], out: Path, msp: str, tenants: list[s
     for name, body in files.items():
         (out / name).write_bytes(body)
     about = (
-        f"Real exports from Office Sentry, made from **fictional demo data**. {msp} is a made-up MSP and its "
-        f"clients ({', '.join(tenants)}) are made-up companies; every person, address and `.example` domain "
-        f"is invented. Nothing here comes from a real Microsoft 365 tenant. The single-client reports are for "
-        f"{tenants[0]}."
+        f"Real exports from Office Sentry, made from the public demo's **fictional data**. {msp} is a made-up MSP and "
+        f"its {clients} clients are made-up companies; every person, address and `.example` domain is invented. "
+        f"Nothing here comes from a real Microsoft 365 tenant. The single-client reports are for {SHOWCASE}, "
+        f"unless they say otherwise."
     )
     lines = [
         "# Example reports",
@@ -679,6 +734,30 @@ def website_figures(cfg, tenant_id: int) -> None:
         website_example.write(db, tenant_id, ROOT / "website" / "example.json")
     finally:
         db.close()
+
+
+def public_files(data_dir: Path, args, only: set[str] | None) -> list[str]:
+    """The pictures in ``PUBLIC``, the example reports and the website's figures, from the public demo's clients.
+    Returns the pictures' names."""
+    print(f"Seeding the public demo's data in {data_dir} (a few minutes)")
+    cfg, ids, passwords, names = build_site(data_dir, public=True)
+    with Server(cfg) as server:
+        shots = [s for s in SHOTS if s.name in PUBLIC and (only is None or s.name in only)]
+        print(f"Capturing {len(shots)} pages to {args.out}")
+        saved = capture(server, passwords, ids, shots, args.out)
+        places = {"t": ids[0], "l": server.tenant_id(SAVER)}
+        pdfs = {n: p.format(**places) for n, p in PDF_SHOTS.items() if only is None or n in only}
+        examples = {} if args.no_examples or only else {n: p.format(**places) for n, (p, _) in EXAMPLES.items()}
+        files = download(server, passwords, {**pdfs, **examples})
+    for name in pdfs:
+        if name in files and pdf_first_page(files[name], args.out / f"{name}.png"):
+            saved.append(name)
+    if examples:
+        write_examples({n: files[n] for n in examples if n in files}, args.examples_dir, names["msp"], len(ids))
+        print(f"Wrote {len([n for n in examples if n in files])} example files to {args.examples_dir}")
+        if args.examples_dir == ROOT / "examples":  # the website's copy goes with the repository's examples
+            website_figures(cfg, ids[0])
+    return saved
 
 
 # -- Main -----------------------------------------------------------------------------------------
@@ -709,23 +788,12 @@ def main() -> None:
                     threading.Event().wait()
                 except KeyboardInterrupt:
                     return
+            shots = [s for s in SHOTS if s.name not in PUBLIC and (only is None or s.name in only)]
             args.out.mkdir(parents=True, exist_ok=True)
-            shots = [s for s in SHOTS if only is None or s.name in only]
             print(f"Capturing {len(shots)} pages to {args.out}")
             saved = capture(server, passwords, ids, shots, args.out)
-            pdfs = {n: p.format(t=ids[0]) for n, p in PDF_SHOTS.items() if only is None or n in only}
-            examples = {} if args.no_examples or only else {n: p.format(t=ids[0]) for n, (p, _) in EXAMPLES.items()}
-            files = download(server, passwords, {**pdfs, **examples})
-            for name in pdfs:
-                if name in files and pdf_first_page(files[name], args.out / f"{name}.png"):
-                    saved.append(name)
-            if examples:
-                write_examples(
-                    {n: files[n] for n in examples if n in files}, args.examples_dir, names["msp"], names["tenants"]
-                )
-                print(f"Wrote {len([n for n in examples if n in files])} example files to {args.examples_dir}")
-                if args.examples_dir == ROOT / "examples":  # the website's copy goes with the repository's examples
-                    website_figures(cfg, ids[0])
+        if only is None or only & PUBLIC:
+            saved += public_files(data_dir.with_name(f"{data_dir.name}-public"), args, only)
     total = sum((args.out / f"{n}.png").stat().st_size for n in saved)
     print(f"Saved {len(saved)} images ({total / 1024 / 1024:.1f} MB). Look at every one before committing.")
 

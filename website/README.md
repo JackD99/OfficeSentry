@@ -76,7 +76,7 @@ dark, with the app's own fonts, which the build copies from `v2/officesentry/web
 `assets/fonts/`. The front page follows one finding, as the client reads it in their monthly review and as an
 engineer checks it (`templates/_finding.html`), then where it came from, then a client comparison. Its words and
 figures aren't typed in the templates: they're `example.json`, which `v2/scripts/screenshots.py` writes with the
-example reports (`v2/scripts/website_example.py`), so the page, the PDFs and the demo agree. The full-size client overview and phone view come from `docs/screenshots/` (made by
+example reports (`v2/scripts/website_example.py`) from the public demo's clients (`v2/scripts/demo_msp.py`), so the page, the PDFs and the demo agree. The full-size client overview and phone view come from `docs/screenshots/` (made by
 `v2/scripts/screenshots.py`), so the page shows the app as it is. Pages link the styles and script with a fingerprint of their contents
 (`site.css?v=...`), so a browser that kept the last deploy's copy for a day fetches the new one. A new
 stylesheet or script goes in `assets` in `build()` and is linked as `{{ assets['name'] }}`.
@@ -118,7 +118,7 @@ expires 350 days after the deploy, so a deploy at least once a year keeps it cur
 ## How the screenshots and example reports stay current
 
 Every time the Deploy workflow updates the website, it first runs `v2/scripts/screenshots.py` on that
-code: it fills a throwaway portal with the fictional demo data, then retakes every screenshot and example
+code: it fills throwaway portals with the fictional demo data (the public demo's takes about three minutes), then retakes every screenshot and example
 report before building the site. So the site always shows what's on `main`, new pages included, with
 nothing to commit. If that step fails, the deploy carries on with the copies in the repository.
 
@@ -127,7 +127,9 @@ pull request that changes how pages look (`python scripts/screenshots.py` in `v2
 
 To show a new page on the site, add a `Shot` to `SHOTS` in `v2/scripts/screenshots.py`, run it once so the
 image exists, and use it in `templates/home.html` via `shots['name']` and a phone source in the picture element. If the page needs data
-the demo doesn't have, add it to `v2/scripts/demo_data.py`. The public demo has clients of its own, in `v2/scripts/demo_msp.py`.
+the demo doesn't have, add it to `v2/scripts/demo_data.py`. The public demo has clients of its own, in `v2/scripts/demo_msp.py`. A picture
+of them, rather than of the three in `demo_data.py`, also goes in `PUBLIC` in `screenshots.py`: every picture on the website must, so
+its figures match the example reports and the demo.
 
 ## Trying it on your computer
 
