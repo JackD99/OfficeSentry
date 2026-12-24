@@ -9,7 +9,7 @@ import responses
 from officesentry import arm, azure, clouds, store, tasks
 from officesentry.collectors import REGISTRY
 from officesentry.db import utcnow
-from officesentry.reports import precomputed
+from officesentry.reports import benchmark, precomputed
 from tests import azuredata as az
 from tests.conftest import login, make_user
 
@@ -167,6 +167,23 @@ def test_deleting_leaves_no_figures_or_stored_rows(db, alpha, two_tenants):
     left = db.execute("SELECT tenant_id, key FROM metrics ORDER BY tenant_id").fetchall()
     assert [tuple(r) for r in left] == [(alpha, "users.total"), (bravo, "azure.servers")]
     assert not db.execute("SELECT 1 FROM summary_cache WHERE tenant_id = ?", (alpha,)).fetchone()
+
+
+def test_deleting_keeps_the_months_comparison_and_builds_the_rest_again(app, db, vault, cfg, alpha):
+    """The comparison is worked out once a month, so taking it out would leave a gap until the next one. The grade in
+    the client's header is only ever read, so it has to be put back."""
+    az.switched_on(db, alpha)
+    az.collect(db, alpha)
+    precomputed.refresh(db, _tenant(db, alpha))
+    db.execute(
+        "INSERT INTO summary_cache (tenant_id, kind, fingerprint, data, built_at) VALUES (?, ?, '2026-12', '{}', ?)",
+        (alpha, benchmark.KIND, utcnow()),
+    )
+    azure.switch_off(db, _tenant(db, alpha), "admin", delete=True)
+    tasks.drain(app, db, vault, cfg)
+    rows = {r["kind"]: r["data"] for r in db.execute("SELECT * FROM summary_cache WHERE tenant_id = ?", (alpha,))}
+    assert rows[benchmark.KIND] == "{}" and "grade" in rows
+    assert not [kind for kind, data in rows.items() if az.LIVE in data]
 
 
 def test_only_the_clients_own_subscriptions_are_ever_asked_about(db, alpha):

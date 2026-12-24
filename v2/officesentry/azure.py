@@ -252,13 +252,22 @@ def _delete_task(ctx: tasks.TaskContext) -> dict:
     tenant = ctx.tenant
     if tenant is None or wanted(row_for(ctx.conn, tenant["id"])):
         return {"skipped": "gone, or switched on again"}
-    return {"runs": forget(ctx.conn, tenant["id"])}
+    from .reports import precomputed  # it builds the reports, which import this module
+
+    runs = forget(ctx.conn, tenant["id"])
+    if tenant["archived_at"] is None:
+        # A rebuild even when one is running now: that one may have read what has just gone.
+        precomputed.queue(ctx.conn, tenant["id"], rebuild=True)
+    return {"runs": runs}
 
 
 def forget(conn, tenant_id: int) -> int:
     """Take out everything read from a client's Azure, its history included. Returns how many runs that was. The
     client's stored rows (``precomputed``) go too, whatever they're of, since several name what's in Azure: they're
-    built again from what's left."""
+    built again from what's left. Its peer comparison stays: that's about the other clients, with nothing of Azure in
+    it, and is only worked out once a month."""
+    from .reports import benchmark
+
     marks = ", ".join("?" * len(COLLECTORS))
     with transaction(conn, immediate=True):
         runs = conn.execute(
@@ -273,7 +282,7 @@ def forget(conn, tenant_id: int) -> int:
             (tenant_id, tenant_id),
         )
         conn.execute("DELETE FROM metrics WHERE tenant_id = ? AND key LIKE 'azure.%'", (tenant_id,))
-        conn.execute("DELETE FROM summary_cache WHERE tenant_id = ?", (tenant_id,))
+        conn.execute("DELETE FROM summary_cache WHERE tenant_id = ? AND kind != ?", (tenant_id, benchmark.KIND))
     return runs
 
 

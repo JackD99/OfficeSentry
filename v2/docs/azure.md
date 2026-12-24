@@ -11,7 +11,7 @@ It adds three reports:
 - **Azure backup and updates**: every server, whether Azure Backup is really backing it up, which updates are waiting, and whether an attacker could delete the backups.
 - **Azure security and access**: who can change things and how they got that, what anyone on the internet can reach, and what Defender for Cloud recommends.
 
-*Leavers, fully closed* also shows roles in Azure still on a blocked account, and *Microsoft deadlines* has the Azure services being retired.
+*Leavers, fully closed* also shows roles in Azure still on a blocked account, and *Microsoft deadlines* has the Azure services being retired. The leaver checklist on a person's page, and its PDF, list the Azure roles they hold as well. Anyone with the *People* permission for the client sees those, even if they can't open *Azure security and access*.
 
 ## Switch it on
 
@@ -32,7 +32,7 @@ For one subscription only, its Owner opens **Subscriptions**, the subscription, 
 
 Office Sentry looks every hour for 30 days, and **Check now** looks straight away. Once it sees a subscription it reads everything for the first time, and after that every night with the rest.
 
-If the client gives a role that can change things, such as Contributor, the client's Azure page and the security report both say so. Ask them to take it away and leave Reader.
+If the client gives a role that can change things, such as Contributor, the client's Azure page and the security report both say so. Ask them to take it away and leave Reader. That's only seen when the role was given to the app itself: one that comes through a group the app is in isn't noticed, so ask the client not to add the app to groups.
 
 ## What it reads
 

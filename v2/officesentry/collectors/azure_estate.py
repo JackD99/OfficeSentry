@@ -2,7 +2,7 @@
 servers with their updates and backups.
 
 Only for clients Azure is switched on for (``azure.py``), read with ordinary GETs through ``arm.py`` and the Reader
-role the client gave. Nothing inside a server, a disk, a database or a backup can be read with that role.
+role the client gave. Nothing inside a server, a disk, a database or a backup is ever asked for.
 
 Money comes from budgets alone. Azure only says what was spent, service by service, to a POST, which Office Sentry
 doesn't send; the older GET for it is one Microsoft is retiring. So a subscription with no budget has no figure, and
