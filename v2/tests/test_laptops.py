@@ -321,6 +321,7 @@ def test_laptop_protection(db, two_tenants):
     assert rows["LAPTOP-BOB"]["Protection"] == "Threat to deal with" and rows["LAPTOP-BOB"]["Up to date"] == "No"
     assert rows["LAPTOP-ANN"]["Protection"] == "Protected"
     assert rows["LAPTOP-ANN"]["Last full scan"] == "None recorded"
+    assert rows["LAPTOP-ANN"]["Full scan overdue"] == "Yes"  # and still Protected: Microsoft recommends quick scans
     # The threat on a computer that has left Intune isn't listed.
     found = table(report, FOUND)
     assert {name: str(r["What happened"]) for name, r in found.items()} == {
@@ -355,6 +356,14 @@ def test_protected_takes_every_answer(db, two_tenants, monkeypatch, fields, stat
     assert table(report, EVERY)["ONE"]["Protection"] == state
     assert tiles(report)["Protected"] == (state == "Protected")
     assert any("Another antivirus product may be protecting" in n for n in report.notes) == (state == "Defender is off")
+
+
+@pytest.mark.parametrize(("overdue", "says"), [(True, "Yes"), (False, "No"), (None, "Not known")])
+def test_says_whether_a_full_scan_is_overdue(db, two_tenants, monkeypatch, overdue, says):
+    alpha, _ = two_tenants
+    use(monkeypatch, pc("a", "ONE"))
+    seed_tenant(db, alpha, laptops_kw={"antivirus": {"a": lap.antivirus("a", fullScanOverdue=overdue)}, "threats": []})
+    assert table(protection(db, alpha), EVERY)["ONE"]["Full scan overdue"] == says
 
 
 def test_no_reports_at_all_isnt_a_clean_bill_of_health(db, two_tenants):
