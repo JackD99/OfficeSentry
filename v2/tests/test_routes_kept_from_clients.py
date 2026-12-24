@@ -252,6 +252,38 @@ def test_the_team_gets_an_alert_of_its_own_when_something_is_kept_from_the_clien
     assert list(alert("client", "team")) == ["it@alpha.com, me@msp.com"]  # one email again, the team as a hidden copy
 
 
+def test_somebody_on_the_alert_as_client_and_as_team_gets_the_clients_email(app, db, vault, cfg, alpha, alert):
+    both = [(alpha, "it@alpha.com"), (None, "IT@alpha.com"), (None, "me@msp.com")]
+    fake = mailer.smtplib.SMTP
+    fake.fail_with = OSError("connection refused")
+    alert("client", "team")
+    fake.fail_with = None
+    rows = db.execute("SELECT * FROM email_deliveries ORDER BY id").fetchall()
+    delivery.set_recipients(db, "alert", alert.id, [delivery.add_contact(db, t, "", e) for t, e in both])
+    assert delivery.tick(app, db, vault, cfg, datetime.now(UTC) + timedelta(hours=1)) == 2
+    for row in rows:
+        assert delivery.retry_delivery(app, db, vault, row, "admin") is None
+    got = [(s[3], says(db, alpha, _whole(s[2]))) for s in sends()]
+    assert got == [(["it@alpha.com"], False), (["me@msp.com"], True)] * 2
+
+
+def test_a_retry_whose_other_email_is_gone_stops_waiting(app, db, vault, cfg, alpha, alert):
+    fake = mailer.smtplib.SMTP
+    portal.save(db, PICKED, "admin", alpha)
+    fake.fail_with = OSError("connection refused")
+    alert("client", "team")  # one email, which failed
+    fake.fail_with = None
+    portal.save(db, portal.EVERYTHING, "admin", alpha)
+    failed = db.execute("SELECT id FROM email_deliveries").fetchone()["id"]
+    # The worker sent the client's and stopped. Then the team was taken off the alert.
+    db.execute(
+        "INSERT INTO once (key, state, at) VALUES (?, 'done', '2099-01-01T00:00:00Z')", (f"alert-again:{failed}",)
+    )
+    delivery.set_recipients(db, "alert", alert.id, [delivery.add_contact(db, alpha, "", "it@alpha.com")])
+    delivery.tick(app, db, vault, cfg, datetime.now(UTC) + timedelta(hours=1))
+    assert not sends() and not db.execute("SELECT 1 FROM email_deliveries WHERE retry_at IS NOT NULL").fetchone()
+
+
 def test_each_of_the_two_alerts_is_tried_again_by_itself(app, db, vault, cfg, alpha, alert):
     fake = mailer.smtplib.SMTP
     fake.fail_with = OSError("connection refused")

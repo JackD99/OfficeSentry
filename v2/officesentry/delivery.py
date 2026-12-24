@@ -1397,12 +1397,19 @@ class AlertCopy:
     held_back: tuple[str, ...] = ()  # the checks here that the client's own contacts aren't told about, by title
 
 
+def alert_sides(contacts) -> tuple[list, list]:
+    """An alert's contacts as (the client's own people, the team). Somebody who's on it as both counts as the
+    client's: it's the same mailbox."""
+    theirs = [c for c in contacts if c["tenant_id"] is not None]
+    named = {c["email"].casefold() for c in theirs}
+    return theirs, [c for c in contacts if c["tenant_id"] is None and c["email"].casefold() not in named]
+
+
 def alert_copies(conn, tenant, contacts, items: list[alerts.Item], only: str = "") -> list[AlertCopy]:
     """The emails an alert goes out as. The client's own contacts aren't told about the checks they don't see in the
     portal (``client_portal.checks_held_back``): when there are any here, they get an email without them and the
     team gets its own with everything. ``only`` is the one to send again (``AlertCopy.to``)."""
-    theirs = [c for c in contacts if c["tenant_id"] is not None]
-    team = [c for c in contacts if c["tenant_id"] is None]
+    theirs, team = alert_sides(contacts)
     held_back = client_portal.checks_held_back(conn, tenant["id"]) if theirs else ()
     left_out = {i.data["check"]: i.title for i in items if i.data["check"] in held_back}
     if not left_out and not only:
@@ -1953,6 +1960,8 @@ def _send_copies(app, conn, vault, alert, tenant, copies, key: str | None, retry
         if once.state(conn, own) != once.DONE:
             last = retry_of if part is copies[-1] else None
             out.append(send_alert(app, conn, vault, alert, tenant, part, once_key=own, retry_of=last, **kwargs))
+    if retry_of and not out:  # a worker stopped after the only one there still is
+        conn.execute("UPDATE email_deliveries SET retry_at = NULL WHERE id = ?", (retry_of,))
     return out
 
 

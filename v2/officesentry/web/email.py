@@ -875,7 +875,7 @@ def preview_alert(alert_id: int):
     shown = _alert_shown(built)
     alert = _decorate_alert(a)
     tenant = tenant_or_404(a["tenant_id"]) if a["tenant_id"] else None
-    theirs = any(c["tenant_id"] is not None for c in alert["recipients"])
+    theirs, team = delivery.alert_sides(alert["recipients"])
     held_back = client_portal.checks_held_back(g.db, tenant["id"]) if tenant and theirs else ()
     return render_template(
         "email_preview.html",
@@ -886,7 +886,7 @@ def preview_alert(alert_id: int):
         copies=list(built),
         shown=shown,
         held_back=sorted(delivery.RULE_TITLES[key] for key in held_back),
-        team_gets_it=any(c["tenant_id"] is None for c in alert["recipients"]),
+        team_gets_it=bool(team),
         attachments=[],
         sender=mailer.sender_label(_settings()),
         body_url=url_for("email.preview_alert_body", alert_id=a["id"], to=shown or None),
