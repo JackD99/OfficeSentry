@@ -49,8 +49,9 @@ def site(tenant_id: int, site_id: str):
 @needs("reports.files", "export")
 def site_pdf(tenant_id: int, site_id: str):
     t, page = _page(tenant_id, site_id)
+    resp = pdf_response("reports/detail.html", f"site-{_slug(page.name)}", report=page.as_report())
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "site.pdf")
-    return pdf_response("reports/detail.html", f"site-{_slug(page.name)}", report=page.as_report())
+    return resp
 
 
 @bp.get("/tenants/<int:tenant_id>/sites/<site_id>.xlsx")

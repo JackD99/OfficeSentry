@@ -660,14 +660,15 @@ def pack(tenant_id: int):
     """The "send this to your client" pack: how to approve, and what Office Sentry reads and never reads."""
     t = tenant_or_404(tenant_id)
     ctx = _send_context(t)
-    audit(g.db, g.user["username"], "report_downloaded", t["id"], "consent pack.pdf")
-    return pdf_response(
+    resp = pdf_response(
         "reports/consent_pack.html",
         f"approve-office-sentry-{tables.slug(t['name'])}",
         permissions=_permission_rows(),
         never=onboarding.NEVER_READS,
         **ctx,
     )
+    audit(g.db, g.user["username"], "report_downloaded", t["id"], "consent pack.pdf")
+    return resp
 
 
 def _permission_rows() -> list[tuple[str, str, str]]:
@@ -688,10 +689,11 @@ def whats_new_pack(tenant_id: int):
     ctx = _send_context(t)
     if not ctx["new"]:
         ctx["new"] = permission_batch.items(onboarding.CLIENT_WORDS)
-    audit(g.db, g.user["username"], "report_downloaded", t["id"], "whats new pack.pdf")
-    return pdf_response(
+    resp = pdf_response(
         "reports/whats_new_pack.html",
         f"office-sentry-new-permissions-{tables.slug(t['name'])}",
         never=onboarding.NEVER_READS,
         **ctx,
     )
+    audit(g.db, g.user["username"], "report_downloaded", t["id"], "whats new pack.pdf")
+    return resp
