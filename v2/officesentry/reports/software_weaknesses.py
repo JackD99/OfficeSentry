@@ -468,7 +468,7 @@ def _tiles(
                 total,
                 f"{critical:,} critical" if total else "In the software Defender listed",
                 "bad" if critical else "warn" if total else "ok",
-                Rows(UPDATES),
+                Rows(UPDATES, by="update"),
                 metric_trend(snap, "software_weaknesses.open", now),
             ),
             Tile(

@@ -210,7 +210,9 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     def adds_up(column: str) -> Rows:
         """The months a figure is the sum of: those covered, less any where ``column`` has nothing or isn't known."""
         known = [m for m in recent if column == "Calls made" or not _direct_only([months[m]])]
-        return Rows(MONTHS, {} if len(known) == len(named) else {"Month": [named[m] for m in known]}, some=(column,))
+        return Rows(
+            MONTHS, {} if len(known) == len(named) else {"Month": [named[m] for m in known]}, some=(column,), by="month"
+        )
 
     last = calls.month_back(this, 1)
     so_far = _money(_cost([months[this]]), usual) if this in months else None
