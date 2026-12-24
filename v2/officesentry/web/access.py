@@ -263,14 +263,28 @@ def can_open(target: str, tenant: int | None = None, **values) -> bool:
     if a is None:
         return False
     if target.startswith("/"):
-        try:
-            endpoint, values = current_app.url_map.bind("").match(unquote(urlsplit(target).path), method="GET")
-        except RequestRedirect as moved:  # the same page with a slash added: ask about that page
-            return can_open(urlsplit(moved.new_url).path, tenant)
-        except HTTPException:
-            return False
-    else:
-        endpoint = target
+        # A person's row in a report asks about the same page up to five times, and finding a path's page is the
+        # slow part, so a path's answer is kept too.
+        known = g.setdefault("can_open", {})
+        if (target, tenant) not in known:
+            known[target, tenant] = _path_opens(target, tenant)
+        return known[target, tenant]
+    return _endpoint_opens(a, target, tenant, values)
+
+
+def _path_opens(path: str, tenant: int | None) -> bool:
+    """``can_open`` for a path in the portal."""
+    try:
+        endpoint, values = current_app.url_map.bind("").match(unquote(urlsplit(path).path), method="GET")
+    except RequestRedirect as moved:  # the same page with a slash added: ask about that page
+        return can_open(urlsplit(moved.new_url).path, tenant)
+    except HTTPException:
+        return False
+    return _endpoint_opens(current(), endpoint, tenant, values)
+
+
+def _endpoint_opens(a: roles.Access, endpoint: str, tenant: int | None, values: dict) -> bool:
+    """``can_open`` for an endpoint and its URL values."""
     view = current_app.view_functions.get(endpoint)
     if view is None:
         return False

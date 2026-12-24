@@ -9,10 +9,11 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import adminactivity, events, state_history, store
+from officesentry import adminactivity, coverage, devices, events, state_history, store
 from officesentry.reports import data_reports, month_changes, precomputed, views
 from officesentry.reports.registry import DECLARED
 from officesentry.snapshot import TenantSnapshot
+from officesentry.web import access
 from tests.adminactivitydata import DIRECTORY_AUDITS
 from tests.auditdata import addon_on, collect, iso, sample
 from tests.conftest import login, make_user
@@ -209,3 +210,44 @@ def test_objects_read_together_share_their_field_names(db, two_nights):
             {**json.loads(line)[1], "_kind": "user", "_id": oid}
             for oid, line in store.stored_lines(db, first, "user").items()
         ]
+
+
+def test_a_client_s_devices_are_cleaned_once_for_a_page(client, db, two_nights, monkeypatch):
+    """The insurance evidence asks for them in dozens of places."""
+    cleaned, clean = [], devices.clean
+    monkeypatch.setattr(devices, "clean", lambda d: cleaned.append(d["_id"]) or clean(d))
+    make_user(db, "admin", "admin")
+    login(client, "admin")
+    assert client.get(f"/tenants/{two_nights['id']}/evidence").status_code == 200
+    snap = TenantSnapshot(db, two_nights)
+    held = [d["_id"] for kind in ("managed_device", "entra_device") for d in snap.objects("devices", kind)]
+    # Once as they are now, and once as they were at the start of the period the review compares with.
+    assert held and max(cleaned.count(d) for d in held) <= 2
+
+
+def test_mfa_cover_is_worked_out_once_for_a_page(db, two_nights, monkeypatch):
+    """The insurance evidence quotes it under every question about MFA."""
+    snap = TenantSnapshot(db, two_nights)
+    first = coverage.user_coverage(snap)
+    monkeypatch.setattr(coverage, "coverage_for", lambda *a: pytest.fail("worked out again"))
+    assert first and coverage.user_coverage(snap) == first
+
+
+def test_a_cleaned_device_list_can_be_filtered_without_changing_the_next(db, two_nights):
+    snap = TenantSnapshot(db, two_nights)
+    first = devices.objects(snap, "managed_device")
+    again = devices.objects(snap, "managed_device")
+    assert first and first == again
+    first.clear()
+    assert devices.objects(snap, "managed_device") == again
+
+
+def test_a_person_s_page_is_checked_once_however_often_a_table_names_them(client, db, two_nights, monkeypatch):
+    asked, opens = [], access._path_opens
+    monkeypatch.setattr(access, "_path_opens", lambda path, tenant: asked.append(path) or opens(path, tenant))
+    make_user(db, "admin", "admin")
+    login(client, "admin")
+    page = client.get(f"/tenants/{two_nights['id']}/data/mfa").text
+    people = [p for p in asked if "/users/" in p]
+    assert people and len(people) == len(set(people))
+    assert all(page.count(f'href="{p}"') > 1 for p in people)  # in the table and beside it

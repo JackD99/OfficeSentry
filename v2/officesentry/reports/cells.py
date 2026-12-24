@@ -103,8 +103,11 @@ def wrappable(text: str) -> Markup:
     so it doesn't hold its column wide, while names and domains stay whole ("anna@" / "contoso.com"). Only a
     part that is itself long ("bartholomew.fitzwilliam-okonkwo@", a mail server's host name) may also wrap after
     its dots, keeping a short ending with the part before it ("northwind." / "onmicrosoft.com", never "com")."""
+    text = str(text)
+    if len(text) < WRAP_LONG:  # nothing long in it, as in most cells
+        return escape(text)
     out: list[Markup] = []
-    for word in re.split(r"(\s+)", str(text)):
+    for word in re.split(r"(\s+)", text):
         if len(word) < WRAP_LONG or word.isspace():
             out.append(escape(word))
             continue

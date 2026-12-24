@@ -588,16 +588,21 @@ def coverage_for(uid: str, label: str, user_type: str, policies: list[dict], d: 
 
 
 def user_coverage(snap) -> list[UserCoverage] | None:
-    """Coverage for every enabled account, gaps first. None when the data isn't there."""
+    """Coverage for every enabled account, gaps first. None when the data isn't there. Worked out once for a
+    snapshot: the insurance evidence quotes it under every question about MFA."""
     d = directory(snap)
     users = snap.objects("users", "user")
     if d is None or users is None:
         return None
     policies = snap.objects("conditional_access", "ca_policy") or []
+    key = ("user_coverage", snap.as_of)
+    if key in snap.memo:
+        return list(snap.memo[key])
     out = [
         coverage_for(u["_id"], d.names.get(u["_id"], u["_id"]), u.get("userType") or "Member", policies, d)
         for u in users
         if u.get("accountEnabled")
     ]
     out.sort(key=lambda c: (c.mfa, not c.roles, c.label.lower()))
-    return out
+    snap.memo[key] = out
+    return list(out)

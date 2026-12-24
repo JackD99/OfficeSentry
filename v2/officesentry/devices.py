@@ -131,9 +131,15 @@ def _right_type(field: str, value) -> bool:
 
 
 def objects(snap, kind: str) -> list[dict] | None:
-    """``snap.objects("devices", kind)``, cleaned."""
+    """``snap.objects("devices", kind)``, cleaned once for a snapshot: a dozen checks and reports each ask for the
+    same devices. The records are shared, so don't change one."""
     rows = snap.objects("devices", kind)
-    return None if rows is None else [clean(r) for r in rows if isinstance(r, dict)]
+    if rows is None:
+        return None
+    key = ("devices", kind, snap.as_of)
+    if key not in snap.memo:
+        snap.memo[key] = [clean(r) for r in rows if isinstance(r, dict)]
+    return list(snap.memo[key])
 
 
 def in_use(snap, now: datetime) -> list[dict] | None:
