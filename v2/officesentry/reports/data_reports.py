@@ -2320,7 +2320,7 @@ def say_what_is_missing(snap: TenantSnapshot, report: DataReport) -> None:
         )
     report.notes = notes + report.notes
     # Every source it reads, not only those a figure can't do without: how many rows are flagged rests on them all.
-    if short := [REGISTRY[c].title for c in REPORTS[report.key][2] if not snap.has(c)]:
+    if short := [title for title, at in report.sources if not at]:
         why = f"{' and '.join(short)} not collected {when}, so figures may be missing something"
         report.gaps = f"{report.gaps}. {why}" if report.gaps else why
 

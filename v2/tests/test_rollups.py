@@ -404,6 +404,46 @@ def test_a_report_missing_one_of_its_data_sources_at_the_start_is_not_compared(d
     assert not next(r for r in report.reports if r.key == "guests").note  # it had all its data then
 
 
+@pytest.mark.parametrize(
+    "key, collector", [("sharepoint", "sharepoint_storage"), ("licence-features", "access_reviews")]
+)
+def test_a_report_whose_names_or_reasons_werent_read_at_the_start_is_not_compared(db, two_tenants, key, collector):
+    # Sites go by their address until SharePoint storage gives their names, so each would look removed and added.
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    _backdate(db, alpha, 40)
+    db.execute("UPDATE runs SET status = 'failed' WHERE tenant_id = ? AND collector = ?", (alpha, collector))
+    seed_tenant(db, alpha)
+    report = next(r for r in month_changes.build(db, store.get_tenant(db, alpha), 30).reports if r.key == key)
+    assert report.count == 0 and report.note.startswith("Parts of it couldn't be read at the start of the period")
+
+
+def test_the_csv_of_what_changed_has_the_notes_too(db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    tc = month_changes.build(db, store.get_tenant(db, alpha), 30)
+    assert tc.notes  # collection started during the period, so there's nothing from its start
+    rows = month_changes.all_changes_table(tc).rows
+    assert [r[-1] for r in rows if r[2] == "Note"] == tc.notes
+
+
+def test_all_clients_says_which_figures_may_be_short(client, db, two_tenants):
+    alpha, bravo = two_tenants
+    for t in two_tenants:
+        seed_tenant(db, t)
+    db.execute("UPDATE runs SET status = 'failed' WHERE tenant_id = ? AND collector = 'users'", (alpha,))
+    said = "Users not collected yet, so figures may be missing something"
+    licences = rollups.data_rollup(db, [store.get_tenant(db, t) for t in two_tenants], "licences")
+    by = {r.tenant["id"]: r for r in licences.rows}
+    assert by[alpha].partly == said and not by[alpha].note and not by[bravo].partly
+    note = licences.to_table().columns.index("Note")
+    assert {line[0]: line[note] for line in licences.to_table().rows} == {"Alpha Ltd": said, "Bravo Inc": ""}
+    make_user(db, "admin")
+    login(client, "admin")
+    assert client.get("/across/licences").get_data(as_text=True).count(said) >= 1
+    assert said in client.get("/across/licences.csv").get_data(as_text=True)
+
+
 def test_a_permission_approved_or_still_awaited_is_not_compared_as_change(db, two_tenants):
     # Teams channels and site permissions waiting for the client's approval on one of the two days.
     waiting = {
