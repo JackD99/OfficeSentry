@@ -56,6 +56,7 @@ def sheet_for(tenant, row) -> dict:
         others=others,
         staff=staff,
         opens=opens_on(tenant["id"]),
+        beside=_open_here(tenant["id"], datetime.now(UTC)),
         link=url_for("reports.finding", tenant_id=tenant["id"], finding_id=row["id"], _external=True),
     )
     manages = can("findings.manage", tenant["id"])
@@ -73,16 +74,21 @@ def sheet_for(tenant, row) -> dict:
     }
 
 
+def _open_here(tenant_id: int, now: datetime) -> list:
+    """The client's open findings the signed-in person sees, without accepted risks: the open ones the page counts."""
+    rows = findings.open_findings(g.db, tenant_id, left_out_checks(tenant_id))
+    return [r for r in rows if not findings_report.is_accepted(r, now)]
+
+
 def together_for(tenant, row):
     """The sheet for everything open about what this finding is about, as far as the signed-in person sees it, or None
     when it's the only one (``finding_sheet.together``)."""
     now = datetime.now(UTC)
-    rows = findings.open_findings(g.db, tenant["id"], left_out_checks(tenant["id"]))
     return finding_sheet.together(
         g.db,
         tenant,
         row,
-        [r for r in rows if not findings_report.is_accepted(r, now)],
+        _open_here(tenant["id"], now),
         now,
         link=url_for("reports.findings_together", tenant_id=tenant["id"], finding_id=row["id"], _external=True),
         opens=opens_on(tenant["id"]),

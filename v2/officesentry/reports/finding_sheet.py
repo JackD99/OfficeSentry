@@ -83,6 +83,9 @@ class Sheet:
     days_open: int = 0
     evidence: list[tuple[str, object]] = field(default_factory=list)
     attention: list[Attention] = field(default_factory=list)  # other things flagged on the account
+    also: list[Part] = field(default_factory=list)  # what else is open about the same device, group, site or domain
+    noun: str = ""  # what to call it: "computer"
+    job: tuple[str, int, str] | None = None  # everything to fix together: (who or what, how many findings, href)
     sources: list[tuple[str, str | None]] = field(default_factory=list)  # (data source, collected at)
     history: list[tuple[str, str]] = field(default_factory=list)  # (what, when or detail)
     elsewhere: list[Elsewhere] = field(default_factory=list)
@@ -195,7 +198,7 @@ class GroupSheet:
         ]
         lines.append("What was found:")
         lines += [
-            f"{n}. {p.severity.capitalize()}: {p.detail.rstrip('.') or p.title} (check: {p.title}; first seen {p.since})"
+            f"{n}. {p.severity.title()}: {p.detail.rstrip('.') or p.title} (check: {p.title}; first seen {p.since})"
             for n, p in enumerate(self.parts, 1)
         ]
         if self.evidence:
@@ -327,6 +330,31 @@ def _sources(snap: TenantSnapshot, read: list[str]) -> list[tuple[str, str | Non
     return [(REGISTRY[c].title, snap.last_read(c)) for c in read if c in REGISTRY]
 
 
+def _part_of(row, things: finding_groups.Things, judged: datetime) -> Part:
+    detail = with_note(row["detail"], not_rechecked(row["last_seen"], judged))
+    if things.names_another(row):
+        detail = f"{row['subject']}: {detail}" if detail else row["subject"]
+    title = next((r.title for r in RULES if r.key == row["rule_key"]), row["rule_key"])
+    return Part(row["id"], title, row["severity"], detail, day(row["first_seen"]))
+
+
+def _beside(sheet: Sheet, things: finding_groups.Things, rows: list, judged: datetime) -> None:
+    """What else is open about the same thing, and everything that's one job with this finding. An account's page
+    already says what else is flagged on it (``attention``), so only other things list theirs here."""
+    f, tid = sheet.finding, sheet.tenant["id"]
+    itself, thing = things.itself(f), things.of(f)
+    rows = sorted(rows, key=lambda r: SEVERITY_RANK.get(r["severity"], 9))
+    if itself.kind not in (finding_groups.PERSON, finding_groups.CLIENT):
+        same = [r for r in rows if things.itself(r) == itself]
+        sheet.noun = things.together(itself, same or [f]).noun
+        sheet.also = [_part_of(r, things, judged) for r in same if r["id"] != f["id"]]
+    mine = [r for r in rows if things.of(r) == thing]
+    if f["id"] in {r["id"] for r in mine}:
+        about = things.together(thing, mine)
+        if about.one_job:
+            sheet.job = (about.label, len(mine), f"/tenants/{tid}/findings/{f['id']}/together")
+
+
 def together(
     conn,
     tenant,
@@ -352,14 +380,7 @@ def together(
     rules = {r.key: r for r in RULES}
     judged = judged_at(conn, tenant["id"], now)
     sheet = GroupSheet(dict(tenant), about, things.href(thing), link=link)
-    for r in about.rows:
-        detail = with_note(r["detail"], not_rechecked(r["last_seen"], judged))
-        if things.names_another(r):
-            detail = f"{r['subject']}: {detail}" if detail else r["subject"]
-        rule = rules.get(r["rule_key"])
-        sheet.parts.append(
-            Part(r["id"], rule.title if rule else r["rule_key"], r["severity"], detail, day(r["first_seen"]))
-        )
+    sheet.parts = [_part_of(r, things, judged) for r in about.rows]
 
     watched = Watching(snap)
     keys = {r["rule_key"] for r in about.rows} & rules.keys()
@@ -387,10 +408,13 @@ def build(
     now: datetime | None = None,
     link: str = "",
     opens: Opens = everything,
+    beside: list = (),
 ) -> Sheet:
     """The sheet for one stored finding. ``others`` are the other clients the viewer sees (for "Elsewhere");
     ``staff`` False leaves out the team's own notes. ``link`` is the sheet's address for the ticket text.
-    ``opens`` is whether the viewer can open a report on this client, by its key, as on the account's own page."""
+    ``opens`` is whether the viewer can open a report on this client, by its key, as on the account's own page.
+    ``beside`` are the client's open findings the viewer may see, accepted risks left out: what else is open about the
+    same thing comes from them."""
     now = now or datetime.now(UTC)
     f = dict(finding)
     rule = next((r for r in RULES if r.key == f["rule_key"]), None)
@@ -439,6 +463,10 @@ def build(
         sheet.attention = [a for a in sheet.attention if a.text not in sheet.detail][:3]
     else:
         sheet.subject_href = _object_href(snap, f["subject"])
+    if beside:
+        things = finding_groups.Things(snap, now, opens)
+        sheet.subject_href = sheet.subject_href or things.href(things.itself(f))
+        _beside(sheet, things, list(beside), judged_at(conn, tenant["id"], now))
 
     # History: the finding's own dates, then what the team did with it.
     first_note = " (in the first collection)" if _in_first_collection(conn, tenant["id"], f["first_seen"]) else ""

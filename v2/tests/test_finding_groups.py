@@ -267,3 +267,41 @@ def test_another_client_s_group_is_refused(client, db, world):
     assert client.get(f"/findings/{key}/together").status_code == 404
     assert client.get(f"/tenants/{alpha}/findings/{key}/together").status_code == 404
     assert client.get(f"/tenants/{bravo}/findings/{key}/together").status_code == 404
+
+
+# -- What else is on the same thing -------------------------------------------------------------------
+
+
+def _device_group(db, tenant_id):
+    """A device with several findings, giving one a second when the seed has none."""
+    tenant = store.get_tenant(db, tenant_id)
+    things = finding_groups.Things(TenantSnapshot(db, tenant), NOW)
+    device = next(f for f in _open(db, tenant_id) if things.of(f).kind == finding_groups.DEVICE)
+    same = [f for f in _open(db, tenant_id) if things.of(f) == things.of(device)]
+    if len(same) < 2:
+        db.execute(
+            "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail, first_seen, last_seen)"
+            " SELECT tenant_id, 'device_checkin', object_id, 'low', subject, 'Last check-in 45 days ago', first_seen,"
+            " last_seen FROM findings WHERE id = ?",
+            (device["id"],),
+        )
+        db.commit()
+        same = [f for f in _open(db, tenant_id) if things.of(f) == things.of(device)]
+    return same
+
+
+def test_a_device_s_sheet_says_what_else_is_on_it(client, db, world):
+    alpha, _ = world
+    make_user(db, "admin")
+    login(client, "admin")
+    first, *others = _device_group(db, alpha)
+    page = client.get(f"/findings/{first['id']}/sheet").get_data(as_text=True)
+    assert re.search(r"Also on this (computer|device)", page)
+    said = page.split("Also on this ")[1].split("</ul>")[0]
+    assert {int(i) for i in re.findall(r"/findings/(\d+)", said)} == {f["id"] for f in others[:5]}
+    assert f"See all {len(others) + 1} findings on" in page
+    # An accepted one is no longer something to do.
+    for f in others:
+        findings.accept(db, f["id"], "admin", "Known", None)
+    page = client.get(f"/findings/{first['id']}/sheet").get_data(as_text=True)
+    assert "Also on this" not in page and "See all" not in page
