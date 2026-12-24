@@ -77,7 +77,7 @@
 
 {% macro sev(level) -%}<span class="sev sev-{{ level }}">{{ level }}</span>{%- endmacro %}
 
-{% macro meta(label, value) -%}<div><dt>{{ label }}</dt><dd>{% if pdf or print_view %}{{ value|string|breakable }}{% else %}{{ value|string|wrappable }}{% endif %}</dd></div>{%- endmacro %}
+{% macro meta(label, value) -%}<div><dt>{{ label }}</dt><dd>{{ value|string|wrappable(12, 12) }}</dd></div>{%- endmacro %}
 
 {# A headline figure for document-style reports (detail, rollup, changes). tone: ok | warn | bad;
    trend: a data_reports.Trend for a sparkline beside the value. #}

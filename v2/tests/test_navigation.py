@@ -16,7 +16,7 @@ from tests import sharepoint_data as sd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 
-TABS = ["Overview", "Findings", "Changes", "Reports", "Users", "Emails", "Settings"]
+TABS = ["Overview", "Findings", "Changes", "Reports", "People", "Emails", "Settings"]
 
 
 def _tab_bar(page: str) -> str:
@@ -72,14 +72,14 @@ def test_every_tenant_page_opens_one_tab(client, db, seeded):
         f"/tenants/{alpha}/data": ("Reports", None),
         f"/tenants/{alpha}/data/mailboxes": ("Reports", None),
         f"/tenants/{alpha}/evidence": ("Reports", None),
-        f"/tenants/{alpha}/users": ("Users", "People"),
-        _user_href(client, alpha): ("Users", "People"),
-        f"/tenants/{alpha}/mailboxes": ("Users", "Mailboxes"),
-        f"/tenants/{alpha}/mailboxes/u1": ("Users", "Mailboxes"),
-        f"/tenants/{alpha}/groups": ("Users", "Groups and teams"),
-        f"/tenants/{alpha}/groups/g1": ("Users", "Groups and teams"),
-        f"/tenants/{alpha}/sites": ("Users", "Sites"),
-        f"/tenants/{alpha}/sites/{sd.SITE_USAGE[0]['siteId']}": ("Users", "Sites"),
+        f"/tenants/{alpha}/users": ("People", "People"),
+        _user_href(client, alpha): ("People", "People"),
+        f"/tenants/{alpha}/mailboxes": ("People", "Mailboxes"),
+        f"/tenants/{alpha}/mailboxes/u1": ("People", "Mailboxes"),
+        f"/tenants/{alpha}/groups": ("People", "Groups and teams"),
+        f"/tenants/{alpha}/groups/g1": ("People", "Groups and teams"),
+        f"/tenants/{alpha}/sites": ("People", "Sites"),
+        f"/tenants/{alpha}/sites/{sd.SITE_USAGE[0]['siteId']}": ("People", "Sites"),
         f"/tenants/{alpha}/schedules": ("Emails", None),
         f"/tenants/{alpha}/collection": ("Settings", "Data collection"),
         f"/tenants/{alpha}/manage": ("Settings", "Manage"),
@@ -245,7 +245,7 @@ def test_tabs_follow_the_role(client, db, seeded, role):
         assert labels == ["Home", "Findings", "Reports"]
         client_portal.save(db, client_portal.EVERYTHING, "owner", tenant_id=alpha)
         page = client.get(f"/tenants/{alpha}/findings").text
-        assert _labels(_tab_bar(page)) == ["Home", "Findings", "Changes", "Reports", "Users", "Emails"]
+        assert _labels(_tab_bar(page)) == ["Home", "Findings", "Changes", "Reports", "People", "Emails"]
         assert f"/tenants/{alpha}/collection" not in page and f"/tenants/{alpha}/manage" not in page
         reports = client.get(f"/tenants/{alpha}/evidence").get_data(as_text=True)
         assert f"/tenants/{alpha}/designs" not in reports and 'value="designs"' not in reports

@@ -71,7 +71,7 @@ CAPABILITIES: tuple[Capability, ...] = (
         "see",
         True,
     ),
-    Capability("reports.people", "People", "The Users tab and each person's page.", "see", True),
+    Capability("reports.people", "People", "The People tab and each person's page.", "see", True),
     Capability("reports.changes", "What changed", "Month-over-month changes for a client.", "see", True),
     Capability(
         "reports.activity", "Activity history", "Kept sign-in and audit history beyond Microsoft's 30 days.", "see"

@@ -14,7 +14,7 @@ What it finds:
   monthly review), for someone who may export it;
 - clients, by name or domain;
 - the main pages and the settings pages, by name or by what they hold ("prices", "logo", "retention");
-- people, groups, mailboxes, forwarding addresses, sites, sign-in addresses, apps, devices and domains, from
+- people, licences, groups, mailboxes, forwarding addresses, sites, sign-in addresses, apps, devices and domains, from
   the search index (``search_index.py``) through the same result builders the search page uses
   (``web/search.py``), in every client the person sees.
 
@@ -61,8 +61,9 @@ INDEX_PER_TENANT = 3
 SCAN_BUDGET = 0.25  # seconds spent scanning clients whose index isn't current (the search page scans them all)
 PAIR_BONUS = 2  # a report at a client, when the words split between them
 CONTEXT_BONUS = 1.5  # a report for the client whose page is open
+HERE_BONUS = 0.25  # something from the search index, in the client whose page is open
 FIRST_WORD_BONUS = 1  # the first word typed starts the name
-WHOLE_NAME_BONUS = 0.5  # the words typed cover the whole name ("users": the Users tab before All users)
+WHOLE_NAME_BONUS = 0.5  # the words typed cover the whole name ("people": the People tab before People to look at first)
 KEYWORD_WEIGHT = 0.75  # a keyword match counts for less than a word of the name
 WEAK_SCORE = 0.5  # a word of the description
 
@@ -245,7 +246,7 @@ class Tab:
 TABS: tuple[Tab, ...] = (
     Tab("tenants.tenant", "Overview", "dashboard summary home open"),
     Tab("reports.data_index", "Reports", "all reports detail data", "report"),
-    Tab("people.people", "Users", "people accounts person directory"),
+    Tab("people.people", "People", "users accounts person directory"),
     Tab("email.tenant_emails", "Emails", "emailed reports schedules contacts report history"),
     Tab("tenants.collection", "Collection", "runs collect now refresh data sources settings"),
     Tab("tenant_admin.manage", "Settings", "manage connection consent pause archive"),
@@ -385,7 +386,7 @@ def results(conn, tenants: list, q: str, here=None) -> Found:
             detail = f"Settings · {page.area}" if page.area else "Page"
             rows.append(Row(page.kind, page.title, url_for(page.endpoint), "", detail, score, ORDER[page.kind]))
     if len(q) >= search.MIN_LENGTH:
-        _index(conn, tenants, q.lower(), found)
+        _index(conn, tenants, q.lower(), found, here)
     return _ranked(found)
 
 
@@ -467,6 +468,7 @@ def _downloads(tokens: list[str], named: list, here, hidden_on) -> list[Row] | N
 # What a search-index hit of each label is drawn as.
 INDEX_KINDS = {
     "Person": "person",
+    "Licence": "licence",
     "Group": "group",
     "Mailbox": "mailbox",
     "Forwarding": "mailbox",
@@ -482,18 +484,25 @@ INDEX_KINDS = {
 }
 
 
-def _hit_score(hit: search.Hit, q: str) -> float:
+def _hit_score(hit: search.Hit, q: str, here: bool = False) -> float:
     title = hit.title.lower()
+    bonus = HERE_BONUS if here else 0
+    if hit.label == "Licence" and " " in q and (named := Thing.of(title).score(tokens_of(q))) is not None:
+        # "business premium" names a licence, so it counts as a report's name does, not as a report's keywords do.
+        return named + (CONTEXT_BONUS if here else 0)
     if title.startswith(q):
-        return 3.5
-    if any(w.startswith(q) for w in words_of(title)):
-        return 2.5
-    return 1.5
+        return 3.5 + bonus
+    if f" {q}" in title or any(w.startswith(q) for w in words_of(title)):  # "business premium", "e5"
+        return 2.5 + bonus
+    return 1.5 + bonus
 
 
-def _index(conn, tenants: list, q: str, found: Found) -> None:
+def _index(conn, tenants: list, q: str, found: Found, here=None) -> None:
     """People and the other things in the search index that match ``q`` (the whole query, as the search page
-    matches it), through the index where it's current and by scanning for a short while where it isn't."""
+    matches it), through the index where it's current and by scanning for a short while where it isn't. The client
+    whose page is open (``here``) is looked in first, and leads what else matches as well."""
+    if here is not None:
+        tenants = sorted(tenants, key=lambda t: t["id"] != here["id"])
     current = search_index.current(conn, tenants)
     matches = search_index.find(conn, sorted(current), q, search.looks_like_ip(q)) if current else {}
     deadline = time.monotonic() + SCAN_BUDGET
@@ -517,7 +526,7 @@ def _index(conn, tenants: list, q: str, found: Found) -> None:
                     hit.href,
                     t["name"],
                     ", ".join(w for w in (hit.label, hit.detail) if w),
-                    _hit_score(hit, q),
+                    _hit_score(hit, q, here is not None and t["id"] == here["id"]),
                     ORDER["index"],
                 )
             )

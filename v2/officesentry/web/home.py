@@ -87,6 +87,8 @@ def line_href(entry: home.Entry) -> str:
     """Where a line on Today (and in its emailed ledger, ``delivery.build_ledger_email``) points: the client's page
     that shows or fixes it."""
     tenant_id = entry.tenant["id"]
+    if entry.target == "findings" and len(entry.ids) == 1:  # one finding: its own sheet, not a list to find it in
+        return url_for("reports.finding", tenant_id=tenant_id, finding_id=entry.ids[0])
     if entry.target == "findings":
         return url_for("reports.tenant_findings", tenant_id=tenant_id) + entry.anchor
     if entry.target == "fixed":

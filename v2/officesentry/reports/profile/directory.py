@@ -1,4 +1,4 @@
-"""Everyone, for the Users tab."""
+"""Everyone, for the People tab."""
 
 from __future__ import annotations
 
