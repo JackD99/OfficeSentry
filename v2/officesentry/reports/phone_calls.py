@@ -117,6 +117,7 @@ def _held(months: dict, people: dict, first: str) -> list[str]:
     uses=("licences",),
     keywords="telephone voice pstn calling plan operator connect direct routing cost bill minutes international abroad "
     "country usage charge call records",
+    compared=False,
 )
 def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if why := _why_not(snap, calls.status(snap)):

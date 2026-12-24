@@ -110,6 +110,7 @@ def is_leaver(user: dict, box: dict | None, now: datetime) -> bool | None:
         "distribution-lists",
         "admins",
     ),
+    compared=False,
 )
 def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     users = snap.objects("users", "user")

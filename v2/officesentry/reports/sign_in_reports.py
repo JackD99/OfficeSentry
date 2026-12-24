@@ -91,6 +91,7 @@ def _rows(snap: TenantSnapshot, kind: str) -> list[dict]:
     order=60,
     keywords="sign-in logs login logins failed failures password spray brute force lockout locked "
     "countries locations risky risk compromised breach hacked single-factor audit",
+    compared=False,
 )
 def sign_in_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     status = signins.status(snap)

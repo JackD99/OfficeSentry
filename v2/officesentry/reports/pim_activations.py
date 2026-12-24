@@ -19,6 +19,7 @@ from .registry import report
     group="identity",
     order=35,
     keywords="jit just-in-time eligible temporary elevation",
+    compared=False,
 )
 def activations(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     events = snap.objects("admin_activity", "admin_event")
@@ -29,7 +30,7 @@ def activations(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
 
     end = parse_ts(snap.as_of) or now
     start = end - timedelta(days=adminactivity.HISTORY_DAYS)
-    history = adminactivity.from_history(snap.conn, snap.tenant["id"], start, end)
+    history = adminactivity.from_history(snap.conn, snap.tenant["id"], start, end, ("role_activation",))
     if history is not None:
         events = adminactivity.with_snapshot(history, events)
         coverage = history[1]

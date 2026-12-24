@@ -83,8 +83,8 @@ def test_history_deduplicates_snapshot_and_marks_missing_ranges(db, two_tenants,
         missing=lambda start, end: [(start, start + 1)],
     )
 
-    def history(conn, tenant_id, start, end):
-        assert tenant_id == tenant
+    def history(conn, tenant_id, start, end, kinds=None):
+        assert (tenant_id, kinds) == (tenant, ("role_activation",))
         return [record], coverage
 
     monkeypatch.setattr(adminactivity, "from_history", history)

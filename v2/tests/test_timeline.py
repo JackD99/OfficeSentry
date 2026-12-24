@@ -122,7 +122,9 @@ def test_findings_become_dated_lines_grouped_by_day_and_check(db, alpha):
     assert sum(e.count for e in entries(tl, "finding")) == 5  # a to e, whatever month each fell in
     month = next(m for m in tl.months if m.start == date(new[0].day.year, new[0].day.month, 1))
     assert any(p.endswith(" new findings") for p in month.summary)
-    assert tl.months[0].current and tl.months[0].label.endswith(" so far")
+    newest = tl.months[0]  # last month, when nothing has happened yet in this one
+    assert newest.current == (newest.start == date(NOW.year, NOW.month, 1))
+    assert newest.label.endswith(" so far") == newest.current
     assert not tl.left_out and tl.kept_since == date(first[0].day.year, first[0].day.month, 1)
 
 
@@ -271,7 +273,7 @@ def test_the_clients_own_milestones_are_lines_too(db, alpha):
 def test_measures_read_each_months_last_value(db, alpha):
     t = tenant(db, alpha)
     db.execute("DELETE FROM metrics WHERE tenant_id = ? AND key = 'secure_score.pct'", (alpha,))
-    for days, value in ((70, 31), (65, 32), (40, 35), (5, 40)):
+    for days, value in ((70, 31), (65, 32), (40, 35), (0, 40)):
         db.execute(
             "INSERT INTO metrics (tenant_id, key, value, captured_at) VALUES (?, 'secure_score.pct', ?, ?)",
             (alpha, value, ago(days)),
@@ -280,7 +282,7 @@ def test_measures_read_each_months_last_value(db, alpha):
     finding(db, alpha, "admin_mfa", "b@alpha.example", "critical", ago(40), resolved=ago(2))
     db.commit()
 
-    tl = timeline.build(db, t, now=NOW)
+    tl = timeline.build(db, t, now=NOW + timedelta(seconds=1))  # just after the last value
     by_key = {m.key: m for m in tl.measures}
     assert list(by_key) == ["secure_score.pct", "mfa.registered_pct", "open_severe", "licences.unassigned_paid"]
     score = by_key["secure_score.pct"]
@@ -288,7 +290,7 @@ def test_measures_read_each_months_last_value(db, alpha):
     assert score.latest == 40 and score.first in (31, 32) and score.trend == "better" and score.svg
     assert score.values[-1] == 40 and score.values[0] is None  # nothing a year ago
     # The last value captured in a month is that month's point, so the 70- and 65-day values give one point.
-    assert len(score.points) == len({(NOW - timedelta(days=d)).strftime("%Y-%m") for d in (70, 65, 40, 5)})
+    assert len(score.points) == len({(NOW - timedelta(days=d)).strftime("%Y-%m") for d in (70, 65, 40, 0)})
 
     severe = by_key["open_severe"]
     live = db.execute(
@@ -372,7 +374,7 @@ def test_tables_carry_every_entry_and_the_measures(db, alpha):
     assert len(sheets[0].rows) == tl.shown and any(
         r[2] == "Admin changes" and r[4] == "worth a look" for r in sheets[0].rows
     )
-    assert len(sheets[1].rows) == len(tl.months) and sheets[1].rows[0][0].endswith(" so far")
+    assert [r[0] for r in sheets[1].rows] == [m.label for m in tl.months]
     assert sheets[2].columns[1] == "Secure Score (%)" and all(any(v is not None for v in r[1:]) for r in sheets[2].rows)
 
 
@@ -425,6 +427,8 @@ def test_the_pdf_tells_the_same_story(client, db, alpha):
 
 def test_a_new_client_starts_with_being_added(client, db, two_tenants):
     _, bravo = two_tenants
+    db.execute("UPDATE tenants SET consented_at = ?", (ago(1),))
+    db.commit()
     make_user(db, "admin")
     login(client, "admin")
     page = client.get(f"/tenants/{bravo}/timeline").get_data(as_text=True)

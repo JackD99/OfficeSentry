@@ -189,7 +189,9 @@ def build(conn, tenant_id: int, policy: retention.Policy, now: datetime | None =
     # Admin changes worth a second look.
     review: list[dict] = []
     review_recent = 0
-    history = adminactivity.from_history(conn, tenant_id, now - timedelta(days=REVIEW_DAYS), now)
+    history = adminactivity.from_history(
+        conn, tenant_id, now - timedelta(days=REVIEW_DAYS), now, adminactivity.REVIEWED
+    )
     for e in history[0] if history else []:
         flag = adminactivity.review(e)
         if not flag:

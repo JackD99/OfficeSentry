@@ -17,7 +17,7 @@ from tests import groupdata as grp
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.stored import unpack
-from tests.test_collectors import USERS
+from tests.test_collectors import SIGNED_IN, USERS
 
 V1, BETA = f"{GRAPH_ROOT}/v1.0", f"{GRAPH_ROOT}/beta"
 ACTIVITY = f"{BETA}/reports/servicePrincipalSignInActivities"
@@ -213,7 +213,7 @@ def test_all_users_lists_every_account_with_manager_and_flags_blocked_managers(d
     every = _rows(s["Every account"])
     ann, flag = every["ann@x.com"]
     assert ann[1:7] == ["Ann", "Member", "Allowed", "Sales", "Sales lead", "Bob"] and flag == "medium"
-    assert ann[7].parts == ("Microsoft 365 Business Premium",) and ann[10] == "2026-09-30"
+    assert ann[7].parts == ("Microsoft 365 Business Premium",) and ann[10] == SIGNED_IN[:10]
     assert every["bob@x.com"][0][3] == "Blocked" and every["bob@x.com"][1] is None
     assert every["g#EXT#@x.com"][0][2] == "Guest"
     bob, flag = _rows(s["Managers"])["bob@x.com"]

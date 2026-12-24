@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
 from urllib.parse import unquote, urlsplit
 
 from .. import clouds, devices, events
@@ -105,14 +106,19 @@ def _when(ts: int) -> str:
     return datetime.fromtimestamp(ts, UTC).strftime("%Y-%m-%d %H:%M")
 
 
+@lru_cache(maxsize=256)
+def _on_sharepoint(host: str, cloud: str) -> bool:
+    return clouds.get(cloud).is_sharepoint(host.lower())
+
+
 def _item(a: events.Activity, cloud: clouds.Cloud):
     """A file's address in the client's SharePoint as a link with its path for text. Anything else is shown
     whole: rules and other items are named by whoever made them, so one named like an address can't hide its
     real host behind a SharePoint-looking path."""
-    parts = urlsplit(a.object)
-    on_sharepoint = cloud.is_sharepoint(f"{parts.scheme}://{parts.netloc}".lower())
-    if on_sharepoint and operations.group(a.operation) in ("files", "sharing"):
-        return Link(unquote(parts.path) or a.object, a.object)
+    if operations.group(a.operation) in ("files", "sharing"):
+        parts = urlsplit(a.object)
+        if _on_sharepoint(f"{parts.scheme}://{parts.netloc}", cloud.key):
+            return Link(unquote(parts.path) or a.object, a.object)
     return a.object
 
 
@@ -146,6 +152,7 @@ def _rows(a: events.Activity, cloud: clouds.Cloud) -> list:
     keywords="audit log unified purview deleted downloaded shared anyone link mailbox access forwarding inbox "
     "rule delegate full access send as mailitemsaccessed",
     shown=_shown,
+    compared=False,
 )
 def files_and_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     conn, tenant = snap.conn, snap.tenant
@@ -185,16 +192,12 @@ def files_and_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport)
 
     activities = []
     for a in events.activity_between(conn, tenant["id"], start, end):
-        permissions = operations.group(a.operation) == "permissions"
-        activities.append(
-            replace(
-                a,
-                actor=named(a.actor),
-                owner=named(a.owner),
-                object=named(a.object) if permissions else a.object,
-                summary=_rights(a.summary) if permissions else a.summary,
-            )
-        )
+        actor, owner = named(a.actor), named(a.owner)
+        if operations.group(a.operation) == "permissions":
+            a = replace(a, actor=actor, owner=owner, object=named(a.object), summary=_rights(a.summary))
+        elif actor != a.actor or owner != a.owner:  # a copy of each record would take as long as reading them
+            a = replace(a, actor=actor, owner=owner)
+        activities.append(a)
     for content_type, lo, hi in feed.get("lost") or []:
         report.notes.append(
             f"{content_type} records from {lo[:16].replace('T', ' ')} to {hi[:16].replace('T', ' ')} UTC couldn't be "

@@ -483,7 +483,7 @@ def clients():
             "status": _status(t),
             "figures": figures,
             "changes_4_weeks": changes,
-            "note": row.note or row.partly or None,
+            "note": row.note or (row.partly if can("reports.security", t["id"]) else None) or None,
             "portal_url": _portal("tenants.tenant", tenant_id=t["id"]),
         }
         if t["id"] in letters:

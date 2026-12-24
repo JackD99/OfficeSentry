@@ -53,6 +53,24 @@ def test_queue_dedupes_by_key_and_claims_by_priority(app, db, cfg, vault, echo):
         tasks.enqueue(db, "nobody-handles-this")
 
 
+def test_a_kind_that_runs_one_at_a_time_waits_for_the_one_running(db, two_tenants, echo):
+    """Working out two clients' figures at once took no less time and twice the memory: for a client of 6,000 accounts
+    asked for twice, 3.4 GB. Other work goes past."""
+    alpha, bravo = two_tenants
+    first, second = (tasks.enqueue(db, "precompute", key=f"precompute:{t}", tenant_id=t) for t in (alpha, bravo))
+    other = tasks.enqueue(db, "echo")
+    assert tasks.claim_next(db)["id"] == first
+    assert tasks.claim_next(db)["id"] == other  # queued after it, but free to run
+    assert tasks.claim_next(db) is None
+    tasks.finish(db, first, "succeeded")
+    assert tasks.claim_next(db)["id"] == second
+
+    # A worker that died doesn't hold the rest up for longer than its lease.
+    third = tasks.enqueue(db, "precompute", key="precompute:again", tenant_id=alpha)
+    db.execute("UPDATE tasks SET lease_until = '2020-01-01T00:00:00Z' WHERE id = ?", (second,))
+    assert tasks.claim_next(db)["id"] == third
+
+
 def test_failures_are_recorded_not_raised(app, db, cfg, vault, echo):
     failed = tasks.enqueue(db, "echo", payload={"fail": True})
     crashed = tasks.enqueue(db, "echo", payload={"bug": True})

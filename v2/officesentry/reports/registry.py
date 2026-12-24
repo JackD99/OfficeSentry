@@ -20,6 +20,9 @@ rest of its group. A builder's module must be imported in ``reports/__init__.py`
 ``draws_on`` is for a report put together from what other reports show (People to look at first): their keys.
 Not everyone who opens it can open all of those, so its builder asks ``report.may_use(key)`` before it uses
 anything that report shows (``data_reports.build``).
+
+``compared=False`` is for a report of events, histories or figures that move by themselves: every table in it is
+``Section(compare=False)``, so What changed doesn't build it a second time as it stood at the start of the period.
 """
 
 from __future__ import annotations
@@ -92,6 +95,7 @@ class Declaration:
     # The capability (permissions.py) it needs instead of its menu group's, for a report fewer people should open.
     capability: str = ""
     draws_on: tuple[str, ...] = ()  # the reports whose content this one repeats; see the module docstring
+    compared: bool = True  # False: none of its tables is compared in What changed; see the module docstring
 
 
 @dataclass
@@ -121,6 +125,7 @@ def report(
     shown: Callable | None = None,
     capability: str = "",
     draws_on: tuple[str, ...] = (),
+    compared: bool = True,
 ):
     """Declare a detail report; see the module docstring."""
     if group is not None and group not in dict(GROUP_TITLES):
@@ -142,6 +147,7 @@ def report(
             shown,
             capability,
             tuple(draws_on),
+            compared,
         )
         _rebuild()
         return builder
