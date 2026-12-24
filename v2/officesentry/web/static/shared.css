@@ -34,10 +34,10 @@
 .report-name > p { max-width: 70ch; }
 .report-name > h1 + p { margin-top: var(--space-1); }
 /* What the report says, in place of its description (reports/answers.py). Its numbers are links, told by a line. */
-.answer { margin: var(--space-1) 0 0; color: var(--text); font-size: var(--fs-md); line-height: 1.5; text-wrap: pretty; }
-.answer strong { font-weight: 600; }
-.answer a { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted); }
-.answer a:hover { text-decoration-color: currentColor; }
+.report-answer { margin: var(--space-1) 0 0; color: var(--text); font-size: var(--fs-md); line-height: 1.5; text-wrap: pretty; }
+.report-answer strong { font-weight: 600; }
+.report-answer a { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted); }
+.report-answer a:hover { text-decoration-color: currentColor; }
 /* What a cell said at the start of the period, before what it says now. */
 td del { margin-right: var(--space-0-5); color: var(--muted); }
 td .pill.accent { vertical-align: 1px; }
