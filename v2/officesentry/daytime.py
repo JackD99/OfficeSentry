@@ -6,6 +6,11 @@ within minutes: admin changes, risky users, risk detections, and Defender's aler
 round every ``EVERY`` (15 minutes). The rest stays with the night (``worker.schedule_tick``), which still reads
 everything.
 
+The sign-in log (``FOLLOWED``) comes round as often, in turns of its own. Reading it is cheap and summarising a week
+of it isn't, so most turns only add what's new to the activity history (``events.py``), which people's pages and the
+Activity history page read. Every ``SUMMARY`` (4 hours) the week is summarised again, and that is its picture. Its
+``read_at`` is when it was last summarised, since that's how old the reports made from it are.
+
 A read by day isn't a run. It uses the source's own collector (``DayContext``), and:
 
 * when it got everything and something changed, what the source holds now is kept as its picture
@@ -25,6 +30,10 @@ It keeps out of the way:
 * a limit Microsoft sets for the app as a whole, all clients together, is used to a ``SHARE`` at most (``Pacer``);
 * a client's stored figures are rebuilt at once after its first change and then once an hour (``REBUILD``). In between,
   a page works out what it needs, as it does after a refresh;
+* the sign-in log gives way: a client's turn for it comes ``BEHIND`` after what alerts, and during a night not at all,
+  since the night reads it. When Microsoft answers that there were too many requests for it, that client's is read half
+  as often, and so on down ``PACES``; when it says so of the app as a whole, every client's is. After ``EASE`` reads
+  without a word it speeds up a step;
 * with more clients than can be read in ``EVERY``, the one read longest ago is always next, so the time between
   reads grows evenly.
 
@@ -48,6 +57,7 @@ from . import (
     client_settings,
     clouds,
     day_pictures,
+    events,
     findings,
     formatting,
     gate,
@@ -56,7 +66,7 @@ from . import (
     store,
     token_ids,
 )
-from .collectors import REGISTRY
+from .collectors import REGISTRY, sign_ins
 from .collectors.base import RunContext
 from .db import connect, transaction
 from .graph import GraphError
@@ -76,6 +86,20 @@ THREADS = 4
 IDLE_WAIT = 5  # seconds between looks when nothing was due
 SHARE = 4  # reads by day take at most a quarter of what Microsoft allows the app across all clients
 REBUILD = timedelta(hours=1)  # between rebuilds of a client's stored figures
+
+
+FOLLOWED = "sign_ins"  # the source whose log is read each time, and summarised less often
+SUMMARY = timedelta(hours=4)
+# Each read of the log looks back this far, for what Microsoft listed late, and the one before a summary as far as the
+# night does. What's listed later still is the night's to find.
+LOOK_BACK = timedelta(hours=1)
+LOOK_BACK_FULLY = timedelta(seconds=events.OVERLAP)
+LAG = timedelta(minutes=3)  # a log that's this late is worth saying in how often they're read
+BEHIND = timedelta(minutes=10)  # how much longer the log waits its turn than what alerts, when there's a queue
+PACES = (15, 30, 60, 120, 240)  # minutes between reads of the log, the more often Microsoft says it's too much
+EASE = 4  # reads in a row without that before it's read more often again
+APP_EASE = timedelta(hours=1)  # how long the pace for every client stays before it's read more often again
+APP_PACE = "daytime.sign_ins_every"  # settings: the pace for every client, while Microsoft holds the app back
 
 
 def _first(kinds: dict[str, dict[str, dict]], kind: str) -> dict:
@@ -102,6 +126,20 @@ class Source:
 
 
 SOURCES = {
+    FOLLOWED: Source(
+        (
+            "sign_in_account",
+            "sign_in_location",
+            "sign_in_country",
+            "sign_in_app",
+            "sign_in_failure",
+            "sign_in_failure_ip",
+            "risky_sign_in",
+            "sign_in_policy",
+            "sign_in_policy_person",
+        ),
+        lambda kinds: {"log"} if _first(kinds, "sign_in_status").get("available") else set(),
+    ),
     "admin_activity": Source(
         ("admin_event",),
         lambda kinds: {"log"} if _first(kinds, "audit_window").get("available") else set(),
@@ -167,6 +205,7 @@ def plan(conn, run, now: datetime | None = None) -> None:
     if run["collector"] not in SOURCES or run["status"] not in ("succeeded", "partial"):
         return  # a failed one leaves the last good run in place, and the reads after it go on
     now = now or datetime.now(UTC)
+    day_pictures.forget(conn, run["tenant_id"], run["collector"], but=run["id"])
     known = conn.execute(
         "SELECT 1 FROM day_reads WHERE tenant_id = ? AND collector = ?", (run["tenant_id"], run["collector"])
     ).fetchone()
@@ -211,19 +250,31 @@ def plan_all(conn) -> None:
                 plan(conn, run)
 
 
-def _due(conn, now: datetime) -> list[int]:
-    """The clients to read now, the longest overdue first."""
+def _due(conn, now: datetime) -> list[tuple[int, bool]]:
+    """The clients to read now, the longest overdue first, and whether it's their sign-in log's turn (which waits
+    ``BEHIND`` longer in the queue) or the rest's."""
     rows = conn.execute(
-        "SELECT d.tenant_id, MIN(d.next_read_at) FROM day_reads d JOIN tenants t ON t.id = d.tenant_id"
+        "SELECT d.tenant_id, d.collector = :followed AS log, MIN(CASE WHEN d.collector = :followed"
+        " THEN strftime('%Y-%m-%dT%H:%M:%SZ', d.next_read_at, :behind) ELSE d.next_read_at END)"
+        " FROM day_reads d JOIN tenants t ON t.id = d.tenant_id"
         " LEFT JOIN client_settings own ON own.tenant_id = t.id AND own.key = :key"
         " WHERE d.next_read_at <= :now AND t.enabled = 1 AND t.archived_at IS NULL AND t.connection_id IS NOT NULL"
         " AND t.consented_at IS NOT NULL AND IFNULL(own.value, :standing) <> :night"
         " AND NOT EXISTS (SELECT 1 FROM runs INDEXED BY idx_runs_status WHERE status IN ('queued', 'running')"
         "                 AND tenant_id = t.id)"
-        " GROUP BY d.tenant_id ORDER BY 2, 1",
-        {"key": SETTING, "now": now.strftime(ISO), "standing": setting(conn), "night": NIGHT},
+        " AND NOT (d.collector = :followed AND :collecting)"
+        " GROUP BY 1, 2 ORDER BY 3, 2, 1",
+        {
+            "key": SETTING,
+            "now": now.strftime(ISO),
+            "standing": setting(conn),
+            "night": NIGHT,
+            "followed": FOLLOWED,
+            "behind": f"+{int(BEHIND.total_seconds())} seconds",
+            "collecting": _night_is_on(conn),
+        },
     )
-    return [r["tenant_id"] for r in rows]
+    return [(r["tenant_id"], bool(r["log"])) for r in rows]
 
 
 def _wanted(conn, tenant_id: int) -> bool:
@@ -278,6 +329,7 @@ class Pacer:
 
     def __init__(self, limiter: ratelimit.Limiter):
         self.limiter = limiter
+        self.pushed: set[str] = set()  # the limits (``endpoints.LIMITS``) Microsoft answered 429 for
 
     def acquire(self, wanted) -> float:
         wanted = list(wanted)
@@ -289,6 +341,8 @@ class Pacer:
         return self.limiter.acquire([*wanted, *ours])
 
     def pause(self, keys, seconds: float) -> None:
+        keys = list(keys)
+        self.pushed |= {key.split("|", 1)[0] for key in keys}
         self.limiter.pause(keys, seconds)
 
 
@@ -318,6 +372,8 @@ class Reader:
         self._taken: set[int] = set()  # the clients a thread is on
         self._rebuilt: dict[int, datetime] = {}  # when each client's figures were last rebuilt for a read by day
         self._stale: set[int] = set()  # those that changed since
+        self._quiet: dict[int | None, int] = {}  # reads of a client's sign-in log since Microsoft last held it back
+        self._app_paced: datetime | None = None  # when the pace for every client (None above) last changed
 
     def step(self, conn, now: datetime | None = None, first: bool = True) -> bool:
         """Do the next thing that's due. Returns whether there was one. Only the ``first`` thread goes on through the
@@ -339,10 +395,10 @@ class Reader:
                 return True
         if not gate.collecting(self.cfg.data_dir) or (not first and _night_is_on(conn)):
             return False
-        for tenant_id in _due(conn, now):
+        for tenant_id, its_log in _due(conn, now):
             with self._mine(tenant_id) as mine:
                 if mine:
-                    self._client(conn, tenant_id, now)
+                    self._client(conn, tenant_id, now, its_log)
                     return True
         return self._rebuild_one(conn, now)
 
@@ -351,11 +407,12 @@ class Reader:
 
     # -- One client ----------------------------------------------------------------------------------------------------
 
-    def _client(self, conn, tenant_id: int, now: datetime) -> None:
+    def _client(self, conn, tenant_id: int, now: datetime, its_log: bool = False) -> None:
         tenant = store.get_tenant(conn, tenant_id)
         rows = conn.execute(
-            "SELECT * FROM day_reads WHERE tenant_id = ? AND next_read_at <= ? ORDER BY collector",
-            (tenant_id, now.strftime(ISO)),
+            "SELECT * FROM day_reads WHERE tenant_id = ? AND next_read_at <= ? AND (collector = ?) = ?"
+            " ORDER BY collector",
+            (tenant_id, now.strftime(ISO), FOLLOWED, its_log),
         ).fetchall()
         if tenant is None or not rows:
             return
@@ -373,7 +430,11 @@ class Reader:
                     break  # locked down, paused, archived or deleted since the last one
                 if problem is None:
                     try:
-                        changed |= self._read(conn, tenant, connection, row, graph, now)
+                        try:
+                            changed |= self._read(conn, tenant, connection, row, graph, now)
+                        finally:
+                            if its_log:
+                                self._pace(conn, row, graph, now)
                         problem = graph.sign_in_error
                         continue
                     except Exception as exc:
@@ -406,12 +467,14 @@ class Reader:
             if base is not None:
                 plan(conn, base, now)
             return False
+        graph.telemetry = ratelimit.Telemetry()
+        if collector.key == FOLLOWED and not self._follow(conn, tenant, row, base, graph, now):
+            return False
         nightly = _held(conn, base["id"])
         pictured = _picture(conn, tenant["id"], collector.key, base["id"])
         # After a night that got only part of it, the first read by day starts over and puts that right.
         mending = base["status"] == "partial" and pictured is None
-        last = parse_iso(row["read_at"] or base["started_at"] or base["finished_at"])
-        graph.telemetry = ratelimit.Telemetry()
+        last = _last_whole(row, base)
         ctx = DayContext(
             conn=conn,
             run_id=base["id"],
@@ -455,6 +518,79 @@ class Reader:
                 activity_alerts.note_by_day(conn, tenant["id"], base["id"], events, now)
         return changed
 
+    # -- Its sign-in log ---------------------------------------------------------------------------------------------
+
+    def _follow(self, conn, tenant, row, base, graph, now: datetime) -> bool:
+        """Add what's new in the sign-in log to the activity history. Returns whether it's time to summarise it."""
+        last = _last_whole(row, base)
+        # What the night left unread is the night's to read, and until then there's no whole week to summarise.
+        due = now - last >= SUMMARY and sign_ins.read_whole_week(conn, tenant["id"]) is not None
+        read_to = events.so_far(conn, tenant["id"], events.SIGNIN_LOG.source).read_to
+        back_to = last - LOOK_BACK_FULLY if due else datetime.fromtimestamp(read_to or 0, UTC) - LOOK_BACK
+        ctx = DayContext(
+            conn=conn,
+            run_id=base["id"],
+            tenant=dict(tenant),
+            graph=graph,
+            capabilities=store.tenant_capabilities(tenant),
+        )
+        got = sign_ins.follow(ctx, back_to)
+        if got.failures:
+            raise Incomplete("Microsoft's sign-in log was too slow to answer")
+        if due and not got.budget_hit:
+            return True
+        conn.execute(
+            "UPDATE day_reads SET next_read_at = ?, failures = 0, error = NULL, requests = ?"
+            " WHERE tenant_id = ? AND collector = ? AND base_run_id = ?",
+            (
+                (now + EVERY).strftime(ISO),
+                graph.telemetry.totals()["requests"],
+                tenant["id"],
+                FOLLOWED,
+                base["id"],
+            ),
+        )
+        return False
+
+    def _pace(self, conn, row, graph, now: datetime) -> None:
+        """After a read of a client's sign-in log: when its next one is, going by whether Microsoft said it was asked
+        too often, about this client or about the app."""
+        pushed = graph.limiter.pushed if graph.limiter else set()
+        of_client = "identity_reports_tenant" in pushed
+        # With no word on whose limit it was, both are held for a moment (``ratelimit.to_pause``): that's the client's.
+        of_app = "identity_reports" in pushed and not of_client
+        own = self._step(row["tenant_id"], row["every"], of_client)
+        with self._lock:
+            shared = _app_pace(conn)
+            # Many clients can hear it at once, and after a step it takes a round to tell whether it was enough. How
+            # often enough of them have been read without a word doesn't depend on the pace.
+            settle = timedelta(minutes=shared or PACES[0]) if of_app else APP_EASE
+            if self._app_paced is None or now - self._app_paced >= settle:
+                turned = self._step(None, shared, of_app)
+                if turned != shared:
+                    self._app_paced = now
+                    _save_app_pace(conn, turned)
+                    log.warning("Sign-ins are now read every %s minutes at most", turned or PACES[0])
+                shared = turned
+        every = timedelta(minutes=max(own or PACES[0], shared or PACES[0]))
+        conn.execute(
+            "UPDATE day_reads SET every = ?, next_read_at = MAX(next_read_at, ?) WHERE tenant_id = ? AND collector = ?",
+            (own, (now + every).strftime(ISO), row["tenant_id"], FOLLOWED),
+        )
+
+    def _step(self, whose: int | None, every: int | None, pushed: bool) -> int | None:
+        """The next pace after ``every`` (None: the usual) for one client, or for all of them."""
+        at = PACES.index(every) if every in PACES else 0
+        if pushed:
+            self._quiet[whose] = 0
+            at = min(at + 1, len(PACES) - 1)
+        elif at:
+            self._quiet[whose] = self._quiet.get(whose, 0) + 1
+            if self._quiet[whose] >= EASE:
+                self._quiet[whose] = 0
+                at -= 1
+        return PACES[at] if at else None
+
     # -- Its stored figures ------------------------------------------------------------------------------------------
 
     def _rebuild_one(self, conn, now: datetime, tenant_id: int | None = None) -> bool:
@@ -489,6 +625,26 @@ class _Taken:
                 self.reader._taken.discard(self.tenant_id)
 
 
+def _last_whole(row, base) -> datetime:
+    """When a source was last read in full: by day, or by the night the reads by day came after."""
+    return parse_iso(row["read_at"] or base["started_at"] or base["finished_at"])
+
+
+def _app_pace(conn) -> int | None:
+    row = conn.execute("SELECT value FROM settings WHERE key = ?", (APP_PACE,)).fetchone()
+    return int(row["value"]) if row is not None and row["value"].isdecimal() else None
+
+
+def _save_app_pace(conn, every: int | None) -> None:
+    if every is None:
+        conn.execute("DELETE FROM settings WHERE key = ?", (APP_PACE,))
+        return
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        (APP_PACE, str(every)),
+    )
+
+
 def _picture(conn, tenant_id: int, collector: str, base_run_id: int) -> dict[str, dict[str, dict]] | None:
     """What an earlier read by day found the source to hold, if one has since the night."""
     found = day_pictures.of(conn, tenant_id, {collector: {"id": base_run_id}}).get(collector)
@@ -504,7 +660,7 @@ def _failed(conn, row, now: datetime, exc: Exception) -> None:
     wait = WAITS[min(row["failures"], len(WAITS) - 1)]
     why = str(exc) or type(exc).__name__
     conn.execute(
-        "UPDATE day_reads SET failures = failures + 1, error = ?, next_read_at = ?"
+        "UPDATE day_reads SET failures = failures + 1, error = ?, next_read_at = MAX(next_read_at, ?)"
         " WHERE tenant_id = ? AND collector = ?",
         (why[:500], (now + wait).strftime(ISO), row["tenant_id"], row["collector"]),
     )
@@ -522,20 +678,36 @@ class Status:
     failing: int  # of those, with a source that couldn't be read last time
     every: timedelta | None  # how long ago the client read longest ago was read, when that's longer than it should be
     requests: int  # to Microsoft in one round of all clients, as last measured
+    sign_ins: int  # clients whose sign-in log is read by day
+    sign_ins_every: timedelta  # how often, for a client Microsoft isn't holding back
+    slowed: int  # of those, read less often because Microsoft said it was asked too often
 
 
 def status(conn, now: datetime | None = None) -> Status:
     now = now or datetime.now(UTC)
     row = conn.execute(
         "SELECT COUNT(DISTINCT d.tenant_id) AS clients, COUNT(DISTINCT CASE WHEN d.failures > 0 THEN d.tenant_id END)"
-        " AS failing, MIN(CASE WHEN d.failures = 0 THEN d.next_read_at END) AS due, TOTAL(d.requests) AS requests"
+        " AS failing, MIN(CASE WHEN d.failures = 0 AND d.collector <> :followed THEN d.next_read_at END) AS due,"
+        " MIN(CASE WHEN d.failures = 0 AND d.collector = :followed THEN d.next_read_at END) AS log_due,"
+        " TOTAL(d.collector = :followed) AS logs, TOTAL(d.every IS NOT NULL) AS slowed, TOTAL(d.requests) AS requests"
         " FROM day_reads d JOIN tenants t ON t.id = d.tenant_id LEFT JOIN client_settings own"
-        " ON own.tenant_id = t.id AND own.key = ? WHERE t.enabled = 1 AND t.archived_at IS NULL"
-        " AND IFNULL(own.value, ?) <> ?",
-        (SETTING, setting(conn), NIGHT),
+        " ON own.tenant_id = t.id AND own.key = :key WHERE t.enabled = 1 AND t.archived_at IS NULL"
+        " AND IFNULL(own.value, :standing) <> :night",
+        {"followed": FOLLOWED, "key": SETTING, "standing": setting(conn), "night": NIGHT},
     ).fetchone()
     late = now - parse_iso(row["due"]) if row["due"] else timedelta()
-    return Status(row["clients"], row["failing"], EVERY + late if late > EVERY else None, int(row["requests"]))
+    every = max(EVERY, timedelta(minutes=_app_pace(conn) or 0))
+    # During a night they all wait for it, which says nothing about how often they're read.
+    behind = now - parse_iso(row["log_due"]) if row["log_due"] and not _night_is_on(conn) else timedelta()
+    return Status(
+        row["clients"],
+        row["failing"],
+        EVERY + late if late > EVERY else None,
+        int(row["requests"]),
+        int(row["logs"]),
+        every + behind if behind > LAG else every,
+        int(row["slowed"]),
+    )
 
 
 # -- The threads ----------------------------------------------------------------------------------------------------
