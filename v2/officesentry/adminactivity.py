@@ -15,6 +15,7 @@ from functools import lru_cache
 
 from .app_access import BROAD, TAKEOVER
 from .devices import parse_ts
+from .entra import PERMISSIONS
 
 WINDOW_DAYS = 30  # how far back we ask for
 FREE_RETENTION_DAYS = 7  # what Entra ID keeps without P1
@@ -237,7 +238,7 @@ def normalise(event: dict) -> dict:
         app_ids = _guids(props.get("ServicePrincipal.AppId"))
     elif kind == "consent":
         detail, broad = _approved(*_consent(props))
-        app_ids = _guids(props.get("TargetId.ServicePrincipalNames"))
+        app_ids = _consented_app(event, props)
     elif kind == "app_credential":
         detail, credential_added = _credential_detail(event, props)
     elif kind == "ca" and "ConditionalAccessPolicy" in props:
@@ -305,15 +306,22 @@ def switched(event: dict) -> tuple[str | None, str, str | None, bool, bool] | No
     return target.get("id") or label, label, now, now == "enabled", True
 
 
-def _guids(prop: tuple | None) -> list[str]:
+def _guids(prop: tuple | str | None) -> list[str]:
     """The app ids in a changed property's new value."""
     return sorted({g.lower() for g in re.findall(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", str(prop))})
 
 
 def mark_own(events: list[dict], own_app_ids: set[str]) -> None:
-    """Mark the events about Office Sentry's own apps, whose read-only approval is no cause for a second look."""
+    """Mark the approvals of Office Sentry's own apps, which are no cause for a second look as long as they're for
+    what Office Sentry asks for. Some name an app only by its ID in the client's directory, which the others give."""
+    ours = set()
     for e in events:
-        e["own_app"] = bool(own_app_ids.intersection(e.get("app_ids") or ()))
+        if own_app_ids.intersection(e.get("app_ids") or ()):
+            ours.update(i for i in e.get("target_ids") or () if i)
+    for e in events:
+        app_ids = e.get("app_ids")
+        own = own_app_ids.intersection(app_ids) if app_ids else ours.intersection(e.get("target_ids") or ())
+        e["own_app"] = bool(own) and ASKED.issuperset(e.get("broad") or ())
 
 
 def _flag(value) -> bool | None:
@@ -348,6 +356,7 @@ SCOPES_SHOWN = 6  # as many as fit in the detail kept, so a name is never cut sh
 
 GRANT = "add delegated permission grant"  # the activity, as _norm writes it
 UNNAMED_APP = "Unnamed app"  # the log gives only its ID
+ASKED = frozenset(name for _, name, _ in PERMISSIONS.values())  # what Office Sentry's own app asks for
 
 
 def _new(props: dict, name: str) -> str | None:
@@ -373,6 +382,13 @@ def _approved(who: str, scopes: list[str], everyone: bool) -> tuple[str, list[st
     more = len(scopes) - SCOPES_SHOWN
     listed = " ".join(scopes[:SCOPES_SHOWN]) + (f" and {more} more" if more > 0 else "")
     return f"{who}: {listed}" if scopes else who, [s for s in scopes if s in BROAD] if everyone else []
+
+
+def _consented_app(event: dict, props: dict) -> list[str]:
+    """The app ID of the app that was approved: the one Microsoft states, else the app's name that is one."""
+    said = (d for d in event.get("additionalDetails") or [] if isinstance(d, dict) and d.get("key") == "AppId")
+    names = [next(said, {}).get("value"), *(_new(props, "TargetId.ServicePrincipalNames") or "").split(";")]
+    return [n.lower() for n in names if isinstance(n, str) and _guids(n) == [n.lower()]][:1]
 
 
 def _credential_detail(event: dict, props: dict) -> tuple[str, bool]:
