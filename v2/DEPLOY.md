@@ -410,6 +410,8 @@ delete. The worker applies it once a day, and every change goes in the activity 
 | Phone call totals per person and per number, by month | **3 months**, counting this one | 2 to 13 months |
 | Names in the months recorded in Seats to bill | **25 months** | 2 months to 10 years, or forever | <!-- since 2.13.0 -->
 | Resolved findings | forever | 30 days or more after they were resolved |
+| Earlier times a finding was open, before it came back | the same period as resolved findings, from the day each closed | with resolved findings | <!-- since 2.15.0 -->
+| Secure Score controls that changed each day | the same period as the daily history | with the daily history | <!-- since 2.15.0 -->
 | Run log info lines (warnings and errors always stay) | 90 days | 7 days or more, or forever |
 | Activity log | forever | 365 days or more |
 | How many clients each API token read in an hour (counts only) | 60 days | not a setting |

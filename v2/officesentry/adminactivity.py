@@ -172,6 +172,21 @@ def _actor(event: dict) -> tuple[str, str, str]:
     return "Unknown", "", user.get("ipAddress") or ""
 
 
+def _text(value) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def _actor_id(event: dict, actor_type: str) -> str | None:
+    """Microsoft's id for whoever ``_actor`` names: a name can change or be given to somebody else, an id can't."""
+    by = event.get("initiatedBy") or {}
+    user, app = by.get("user") or {}, by.get("app") or {}
+    return (
+        _text(app.get("servicePrincipalId")) or _text(app.get("appId"))
+        if actor_type == "app"
+        else _text(user.get("id"))
+    )
+
+
 def _keys(value) -> dict[str, str]:
     """KeyIdentifier -> KeyType from an app's KeyDescription property."""
     text = json.dumps(value) if not isinstance(value, str) else value
@@ -190,7 +205,9 @@ def normalise(event: dict) -> dict:
         or old_role
         or next((t.get("displayName") for t in targets if t.get("type") == "Role" and t.get("displayName")), None)
     )
-    labels = [t.get("userPrincipalName") or t.get("displayName") for t in targets if t.get("type") != "Role"]
+    changed = [t for t in targets if t.get("type") != "Role"]
+    labels = [t.get("userPrincipalName") or t.get("displayName") for t in changed]
+    ids = [_text(t.get("id")) for t in changed]  # for each of the labels
     detail, credential_added, ca_disabled, defaults_off = "", False, False, None
     broad, app_ids = [], []  # powerful permissions given for the whole tenant, and to which app
 
@@ -200,7 +217,10 @@ def normalise(event: dict) -> dict:
         grantee = (props.get("ServicePrincipal.DisplayName") or (None, None))[1]
         permission = (props.get("AppRole.Value") or (None, None))[1]
         resource = targets[0].get("displayName") if targets else None
-        labels = [grantee] if grantee else labels[:1]
+        if grantee:
+            labels, ids = [grantee], [_text((props.get("ServicePrincipal.ObjectID") or (None, None))[1])]
+        else:
+            labels, ids = labels[:1], ids[:1]
         detail = " on ".join(p for p in (permission, resource) if p)
         broad = [permission] if isinstance(permission, str) and permission in BROAD else []
         app_ids = _guids(props.get("ServicePrincipal.AppId"))
@@ -218,10 +238,11 @@ def normalise(event: dict) -> dict:
         elif after or before:
             detail = CA_STATES.get(after or before, after or before)
         if not any(labels):
-            labels = [new.get("displayName") or old.get("displayName")]
+            labels, ids = [new.get("displayName") or old.get("displayName")], ids[:1] or [None]
     elif kind == "auth_policy" and _norm(event.get("activityDisplayName")) == SECURITY_DEFAULTS:
         detail, defaults_off = _defaults_detail(props)
 
+    ids = [i for t, i in zip(labels, ids, strict=True) if t]
     labels = [str(t) for t in labels if t]
     return {
         "time": event.get("activityDateTime"),
@@ -233,8 +254,10 @@ def normalise(event: dict) -> dict:
         "reason": (event.get("resultReason") or "")[:200],
         "actor": actor,
         "actor_type": actor_type,
+        "actor_id": _actor_id(event, actor_type),
         "ip": ip,
         "targets": labels[:MAX_TARGETS],
+        "target_ids": ids[:MAX_TARGETS],  # Microsoft's id for each of ``targets``, None where it gave none
         "more_targets": max(len(labels) - MAX_TARGETS, 0),
         "detail": str(detail)[:300],
         "credential_added": credential_added,
