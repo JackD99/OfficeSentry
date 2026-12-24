@@ -64,18 +64,18 @@ def _account_attention(p: Person) -> None:
     if not p.enabled:
         return
     stale = p.inactive
-    last = last_sign_in(u)
+    last, read = last_sign_in(u), p.snap.read_at("users", p.now)
     if stale and last:
         p.flag(
             "medium" if u.get("licensed") else "low",
-            f"No sign-in for {(p.now - last).days} days. If they've left, block sign-in and reclaim the licences.",
+            f"No sign-in for {(read - last).days} days. If they've left, block sign-in and reclaim the licences.",
             "activity",
         )
     elif stale:
         p.flag("low", f"Has never signed in (created {_day(u.get('createdDateTime')) or 'a while ago'}).", "activity")
     if p.guest and u.get("externalUserState") == "PendingAcceptance":
         created = devices.parse_ts(u.get("createdDateTime"))
-        if created and (p.now - created).days > 30:
+        if created and (read - created).days > 30:
             p.flag("low", f"Invited {_day(created)} and never accepted. Remove the invitation if it's not needed.")
 
 

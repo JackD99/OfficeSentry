@@ -611,16 +611,17 @@ def mail_part(m: Group) -> Part | None:
     activity, status = _activity(m.snap)
     entry = activity.get(_lower(m.mail or dl.get("PrimarySmtpAddress")))
     if status and status.get("available") and isinstance(entry, dict):
+        read = m.snap.read_at("distribution_lists", m.now)  # mail since then hasn't been counted
         watched_from = parse_ts(entry.get("watchedFrom"))
-        watched = (m.now - watched_from).days if watched_from else 0
+        watched = (read - watched_from).days if watched_from else 0
         last = parse_ts(entry.get("last"))
-        recent = _recent(entry, m.now, MAIL_DAYS)
+        recent = _recent(entry, read, MAIL_DAYS)
         result.facts.append((f"Mail in the last {MAIL_DAYS} days", f"{recent:,}"))
         result.facts.append(("Last mail received", _when(last, m.now) if last else "None seen"))
         result.facts.append(("Watched since", _day(watched_from) if watched_from else ""))
         result.summary = f"{recent:,} in {MAIL_DAYS} days"
         span = min(watched, MAIL_UNUSED_DAYS)
-        if watched >= 30 and not _recent(entry, m.now, span):
+        if watched >= 30 and not _recent(entry, read, span):
             m.flag("low", f"No mail in {span} days. If nobody uses the list, delete it.", "mail")
             result.tone = result.tone or "warn"
         # Mail by week, from the per-day counts.
