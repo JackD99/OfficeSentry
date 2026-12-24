@@ -593,3 +593,28 @@ def test_the_update_sends_nothing_about_what_was_there_before_it(db, vault, aler
     since = key_added("k1", 0.5, key("b"))
     assert [c["time"] for c in sent(db, alerting, alpha, factory, [old, missed, since])] == [since["activityDateTime"]]
     assert not sent(db, alerting, alpha, factory, [old, missed, since])
+
+
+def test_one_change_never_hides_another():
+    """The same key ID used by somebody else, and permissions given to apps the log doesn't identify, are each told."""
+
+    def told(*events):
+        rows = [_normalised(e) for e in events]
+        found = [(activity_alerts.match({**r, "_id": e["id"]}, {}), True) for r, e in zip(rows, events, strict=True)]
+        return len(activity_alerts.once_each(found))
+
+    mine, again = key_added("k1", 0.1, key("new")), key_added("k2", 0.099, key("new"))
+    assert told(mine, again) == 1
+    assert told(mine, {**again, "initiatedBy": ad.by_user("eve@x.com")}) == 2
+    assert told(mine, key_added("k3", 0.099, key("new", "AsymmetricX509Cert"))) == 2
+
+    def unidentified(eid, name):
+        e = app_given(eid, "Mail.Read", 0.1, name=name)
+        props = e["targetResources"][0]["modifiedProperties"]
+        gone = ("ServicePrincipal.ObjectID", "ServicePrincipal.AppId")
+        e["targetResources"][0]["modifiedProperties"] = [p for p in props if p["displayName"] not in gone]
+        return e
+
+    assert told(app_given("g1", "Mail.Read", 0.1), app_given("g2", "Mail.Read", 0.1)) == 1
+    assert told(unidentified("g1", "Zoom"), unidentified("g2", "Zoom")) == 2
+    assert told(unidentified("g1", None), unidentified("g2", None)) == 2
