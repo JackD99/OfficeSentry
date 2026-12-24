@@ -38,10 +38,6 @@ from your team on it too, or use *Alerts for every client* on Email reports, whi
 the Monthly review as your team sees it, say when this check has found something.
 <!-- /since -->
 <!-- since 2.14.0 -->
-**A person's page follows the same choice.** If you show *People, mailboxes, groups and sites*, an account's page has what a
-report says about that person only when you show that report too. So a route to admin rights is there only if you ticked
-*Routes to admin*.
-
 Six more checks work the same way, each with the report it goes with: antivirus with *Laptop protection*, known attacks and
 software past its support date with *Software weaknesses*, data loss policies in test mode with *Data protection*, and Azure
 backups and open ports with *Azure backup and updates* and *Azure security and access*. **All** includes these reports; on
@@ -51,6 +47,10 @@ Evidence packs follow the same choice. Without *Laptop protection* or *Software 
 and one you email them, leaves the answers on antivirus, supported software and updates for you to write. Your team's copy
 has what the data shows, so it can say *Fail* where theirs says *Your evidence*. A pack you download, or share with an auditor
 link, is your team's copy.
+
+**A person's page follows the same choice.** If you show *People, mailboxes, groups and sites*, an account's page has what a
+report says about that person only when you show that report too. So a route to admin rights is there only if you ticked
+*Routes to admin*.
 <!-- /since -->
 **Only those selected** keeps to your list. A new install starts with every evidence scheme and ten detail reports: MFA
 coverage, Admins and roles, Inactive accounts, Guests and sharing, Mail forwarding, Email domains, Devices, Secure Score
