@@ -1,47 +1,26 @@
 """A night when Microsoft doesn't answer for part of SharePoint: what was read last stays, so nothing is called fixed
 or no longer shared, and nothing is news again the night after."""
 
-import json
-import re
-
 import pytest
-import responses
 
 from officesentry import findings, store
-from officesentry.graph import GraphClient
 from officesentry.snapshot import TenantSnapshot
-from officesentry.worker import execute_run
 from tests import sharepoint_data as sd
-from tests.seed import mock_tenant, seed_tenant
+from tests.seed import seed_tenant
+from tests.unanswered import collect
 
 FILES, STORAGE = "shared_files", "sharepoint_storage"
 KINDS = {
     FILES: ("shared_item",),
     STORAGE: ("site_storage", "library_storage", "large_file", "version_file", "large_folder", "recycle_item"),
 }
-ERRORS = {503: "ServiceUnavailable", 429: "TooManyRequests", 404: "itemNotFound", 423: "notAllowed"}
 
 
 def night(db, tenant_id, collector, broken="", status=503) -> dict:
     """Collect once with ``status`` as Microsoft's answer to every address ``broken`` matches: what's stored after."""
-
-    def answering(answer):
-        def callback(request):
-            if broken and re.search(broken, request.url):
-                return status, {}, json.dumps({"error": {"code": ERRORS[status], "message": "No"}})
-            return answer(request)
-
-        return callback
-
     # The lookups of the collections just before would be used again, so nothing would be asked for.
     db.execute("UPDATE runs SET finished_at = '2026-01-01T00:00:00Z' WHERE collector LIKE 's%'")
-    with responses.RequestsMock(assert_all_requests_are_fired=False) as rsps:
-        mock_tenant(rsps)
-        for r in rsps.registered():
-            if isinstance(r, responses.CallbackResponse):
-                r.callback = answering(r.callback)
-        store.enqueue_run(db, tenant_id, collector)
-        execute_run(db, store.claim_next_run(db), lambda *_: GraphClient(lambda: "t", sleep=lambda s: None))
+    collect(db, tenant_id, collector, broken, status)
     snap = TenantSnapshot(db, store.get_tenant(db, tenant_id))
     return {kind: {o["_id"]: o for o in snap.objects(collector, kind) or []} for kind in KINDS[collector]}
 

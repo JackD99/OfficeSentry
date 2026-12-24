@@ -134,6 +134,7 @@ class AuthMethodsPolicy(Collector):
                 name = ctx.graph.get(f"/groups/{gid}", params={"$select": "id,displayName"}).get("displayName")
             except GraphError as exc:  # deleted group, say: the policy still names it
                 ctx.log(f"Could not read group {gid}: {exc.message}", "warning")
+                ctx.missed("group", exc)
                 name = None
             groups.append((gid, {"displayName": name}))
         ctx.objects("auth_policy_group", groups)

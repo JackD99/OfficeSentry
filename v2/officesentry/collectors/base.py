@@ -7,6 +7,7 @@ write to the tenant and never render anything; reports read the snapshots.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import ClassVar
@@ -16,9 +17,9 @@ from ..auditlog.feed import FeedClient
 from ..db import transaction
 from ..defender_api import DefenderClient
 from ..exchange import ExchangeClient
-from ..graph import GraphClient
+from ..graph import GraphClient, unanswered
 from ..purview import PurviewClient
-from ..text import plural
+from ..text import listed, plural
 
 REGISTRY: dict[str, type[Collector]] = {}
 
@@ -55,6 +56,7 @@ class RunContext:
     client_id: str | None = None  # the app (client) ID Office Sentry signs in to this tenant as
     warnings: list[str] = field(default_factory=list)
     truncated: bool = False
+    unread: Counter = field(default_factory=Counter)  # how many of each thing Microsoft didn't answer for
     exchange_factory: Callable[[], ExchangeClient] | None = None
     _exchange: ExchangeClient | None = None
     feed_factory: Callable[[], FeedClient] | None = None
@@ -134,6 +136,18 @@ class RunContext:
         """Record a section that could not be collected; the run becomes 'partial'."""
         self.warnings.append(message)
         self.log(message, "warning")
+
+    def missed(self, what: str, exc: Exception) -> None:
+        """One thing of many ("group", "site") that couldn't be read. When Microsoft didn't answer for it, the run ends
+        as partial and says so (``note_missed``), or what's missing would look as if it had been taken away."""
+        if unanswered(exc):
+            self.unread[what] += 1
+
+    def note_missed(self) -> None:
+        """After the collector ran: a warning with what Microsoft didn't answer for."""
+        if self.unread:
+            self.warn(f"Microsoft didn't answer for {listed([plural(n, what) for what, n in self.unread.items()])}")
+            self.unread.clear()
 
     def objects(self, kind: str, items: list[tuple[str, dict]]) -> None:
         with transaction(self.conn):

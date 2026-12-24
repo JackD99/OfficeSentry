@@ -19,7 +19,7 @@ import time
 from datetime import UTC, datetime, timedelta
 
 from ..devices import parse_ts
-from ..graph import GraphError, PermissionMissing
+from ..graph import GraphError, PermissionMissing, unanswered
 from ..mailflow import is_external, tenant_domains
 from ..snapshot import TenantSnapshot
 from ..text import plural
@@ -27,7 +27,7 @@ from ..times import ISO
 from ..values import to_int
 from .base import Collector, RunContext, register
 from .sharepoint_logins import classify_login
-from .sharepoint_lookup import DRIVE_FIELDS, SITE_FIELDS, Lookups, plain, refused, unanswered
+from .sharepoint_lookup import DRIVE_FIELDS, SITE_FIELDS, Lookups, plain, refused
 
 # Microsoft's usage reports. v1.0 only returns CSV; beta returns JSON.
 REPORT_PERIOD = "D30"

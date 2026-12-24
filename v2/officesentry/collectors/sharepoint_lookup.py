@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 from .. import store
-from ..graph import GraphError, PermissionMissing, is_transient
+from ..graph import GraphError, PermissionMissing, unanswered
 from ..text import plural
 from ..times import ISO
 from .base import RunContext
@@ -64,12 +64,6 @@ def is_system_site(url: str | None, template: str | None = None) -> bool:
     return "-admin." in parts.netloc.lower() or any(
         path == p.rstrip("/") or path.startswith(p if p.endswith("/") else p + "/") for p in SYSTEM_PATHS
     )
-
-
-def unanswered(exc: GraphError) -> bool:
-    """Whether Microsoft gave no answer (an error of its own, a timeout, or too busy after every retry), so what was
-    read last is still the best there is. A refusal, or a site that's locked or gone, is an answer."""
-    return is_transient(exc) or exc.status == 429
 
 
 def plain(stored: dict) -> dict:

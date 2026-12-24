@@ -46,14 +46,14 @@ def _end_run(conn, tenant_id: int, collector: str, until: str | None):
 
 
 def _pair(conn, tenant_id: int, collector: str, kind: str, before: str, until: str | None = None):
-    from .state_history import objects_of
+    from .state_history import objects_of, whole
 
-    latest = _end_run(conn, tenant_id, collector, until)
-    base = _baseline_run(conn, tenant_id, collector, before)
+    latest = whole(conn, _end_run(conn, tenant_id, collector, until))
+    base = whole(conn, _baseline_run(conn, tenant_id, collector, before))
     if latest is None or base is None or latest["id"] == base["id"]:
         return None
     old = objects_of(conn, base["id"], kind)
-    new = objects_of(conn, latest["id"], kind) if until else store.run_objects(conn, latest["id"], kind)
+    new = objects_of(conn, latest["id"], kind)
     return {o["_id"]: o for o in old}, {o["_id"]: o for o in new}
 
 

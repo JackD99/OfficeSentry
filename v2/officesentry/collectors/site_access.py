@@ -288,6 +288,7 @@ class SiteAccess(Collector):
                         found.access.append(row)
             except GraphError as exc:
                 ctx.log(f"Couldn't read the default library's permissions on {url}: {exc.message}", "warning")
+                ctx.missed("site library", exc)
             use = usage(site["id"], url)
             if found.group_id is None:
                 owner = use.get("ownerPrincipalName")

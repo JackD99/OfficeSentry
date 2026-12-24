@@ -107,6 +107,7 @@ class Groups(Collector):
                 break
             except GraphError as exc:  # e.g. deleted since the list was read
                 ctx.log(f"Could not read owners or members of {rows[gid]['displayName']}: {exc.message}", "warning")
+                ctx.missed("group", exc)
         ctx.objects("group", list(rows.items()))
         self._settings(ctx, rows)
         self._expiration(ctx)

@@ -24,13 +24,13 @@ import itertools
 from datetime import UTC, datetime, timedelta
 from urllib.parse import unquote, urlparse
 
-from ..graph import GraphError, PermissionMissing
+from ..graph import GraphError, PermissionMissing, unanswered
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from ..times import ISO
 from ..usage_sites import finder
 from .base import Collector, RunContext, register
-from .sharepoint_lookup import DRIVE_FIELDS, SITE_FIELDS, Lookups, is_system_site, plain, refused, unanswered
+from .sharepoint_lookup import DRIVE_FIELDS, SITE_FIELDS, Lookups, is_system_site, plain, refused
 
 ITEM_FIELDS = "FileLeafRef,FileRef,FSObjType,SMTotalSize,SMTotalFileStreamSize,SMTotalFileCount,_UIVersionString"
 ITEM_PARAMS = {
