@@ -144,3 +144,14 @@ def daily(
             }
         )
     return out
+
+
+def same_as_the_days(db, tenant_id: int) -> None:
+    """The score each earlier collection kept is that day's, so a trend of one and a trend of the other agree."""
+    db.execute(
+        "UPDATE metrics SET value = (SELECT ROUND(100.0 * d.current_score / d.max_score, 1) FROM secure_score_days d"
+        " WHERE d.tenant_id = metrics.tenant_id AND d.day = substr(metrics.captured_at, 1, 10))"
+        " WHERE tenant_id = ? AND key = 'secure_score.pct' AND EXISTS (SELECT 1 FROM secure_score_days d"
+        " WHERE d.tenant_id = metrics.tenant_id AND d.day = substr(metrics.captured_at, 1, 10))",
+        (tenant_id,),
+    )

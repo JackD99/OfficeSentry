@@ -18,7 +18,7 @@ import pytest
 from officesentry import grades, store
 from officesentry.config import load_config
 from officesentry.db import connect
-from officesentry.reports import data_reports
+from officesentry.reports import answers, data_reports
 from officesentry.snapshot import TenantSnapshot
 from officesentry.web import create_app, public_demo
 
@@ -286,3 +286,16 @@ def test_the_container_swaps_in_new_data_each_night(tmp_path):
         assert script.wait(10) == 1  # Docker starts it again
     finally:
         script.kill()
+
+
+def test_what_the_reports_say_matches_their_rows(demo):
+    """Every number in a sentence under a report's title opens exactly the rows it counts, for clients in a good way
+    and a bad one."""
+    said = []
+    for t in _tenants(demo):
+        for key in answers.ANSWERS:
+            report = answers.build(demo, t, key, opens=data_reports.everything)
+            if report.answer:
+                assert_numbers_open_their_rows(report)
+                said.append(report.answer.text)
+    assert any("belong" in s for s in said) and any("because" in s for s in said) and any("All " in s for s in said)

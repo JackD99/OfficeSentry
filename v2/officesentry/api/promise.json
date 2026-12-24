@@ -222,6 +222,7 @@
       "data.answer.text": "string",
       "data.answer.counts": "list",
       "data.answer.counts[].text": "string",
+      "data.answer.counts[].tables": "list of string",
       "data.answer.counts[].query": "string",
       "data.generated_at": "time",
       "data.unavailable": "string|null",

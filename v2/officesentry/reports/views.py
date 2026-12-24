@@ -776,7 +776,11 @@ def _said_beside(section: Section, table: str, view: View) -> list[tuple[str, li
         told = []
         for r, row in enumerate(section.rows):
             words = [v for v in values[r] if v != CHANGED or not was[r]]
-            words += [f"{section.columns[i]} was {str(old) or 'blank'}" for i, old in was[r].items() if i < len(row)]
+            words += [
+                f"{section.columns[i]} was {str(old) or 'blank'}"
+                for i, old in was[r].items()
+                if i < len(row) and section.columns[i] not in NOTE_COLUMNS
+            ]
             told.append("; ".join(words))
         out.append((name, told))
     return out

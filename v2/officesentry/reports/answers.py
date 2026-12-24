@@ -205,19 +205,21 @@ def _whose(asked: Asked, section: Section) -> tuple[Part, ...]:
         for value in who:
             found.setdefault(value, []).append(person)
     clauses = []
-    for value, one, many in (
-        (GLOBAL_ADMIN, "{}, a Global Administrator", "Global Administrators"),
-        (HAS_LEFT, "{}, who has left", "people who have left"),
+    for value, about, many in (
+        (GLOBAL_ADMIN, ", a Global Administrator", "Global Administrators"),
+        (HAS_LEFT, ", who has left", "people who have left"),
     ):
         if not (owners := found.get(value)):
             continue
         name = asked.matters.names.get(owners[0], "")
-        whose = one.format(name) if len(set(owners)) == 1 and name else many
+        named = name if len(set(owners)) == 1 else ""
         belongs = "" if clauses else f" {verb(len(owners), 'belongs', 'belong')}"
-        clauses.append([_s(_n(len(owners)), Rows(section.title, who=(value,))), _s(f"{belongs} to {whose}")])
+        words = f"{_n(len(owners))}{belongs} to {named or many}"
+        clauses.append([_s(words, Rows(section.title, who=(value,))), _s(about if named else "")])
     if not clauses:
         return _sentence(_s(f"{_n(len(section.rows))} of the {total:,} devices", Rows(section.title)), _s(needs))
-    return _sentence(_s(f"of the {len(section.rows):,} devices that need attention, "), _joined(clauses))
+    every = _s(f"the {len(section.rows):,} devices", Rows(section.title))
+    return _sentence(_s("of "), every, _s(" that need attention, "), _joined(clauses))
 
 
 def _devices_since(since: date, n: int, more: int, enrolled: int, fixed: int, same: bool) -> list[Part]:
@@ -233,7 +235,7 @@ def _devices_since(since: date, n: int, more: int, enrolled: int, fixed: int, sa
         clauses.append([_s(_n(more, "more device"), listed), _s(f" {verb(more, 'needs', 'need')} attention")])
     if fixed:
         words = _n(fixed) if clauses or n else _n(fixed, "device")
-        clauses.append([_s(words, right), _s(f" {verb(fixed, 'has', 'have')} been fixed")])
+        clauses.append([_s(f"{words} {verb(fixed, 'has', 'have')} been fixed", right)])
     return list(_sentence(_s(f"since {day(since)}, "), _joined(clauses))) if clauses else []
 
 
@@ -294,7 +296,7 @@ def _mfa_now(asked: Asked, members: dict, guests: dict, snap: TenantSnapshot) ->
         rows = Rows(GAPS, {"Admin roles": _privileged_names(held, eligible=True), "Gap": kinds})
         if count == len(ids):
             return [_s(", " + ("an admin's" if count == 1 else "all of them admins"))]
-        return [_s(", "), _s(_n(count), rows), _s(f" of them {verb(count, 'an admin', 'admins')}")]
+        return [_s(", "), _s(f"{_n(count)} of them {verb(count, 'an admin', 'admins')}", rows)]
 
     if open_ - spare:
         k = len(open_)

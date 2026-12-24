@@ -3009,6 +3009,7 @@ def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     click_history(db, tid, now)
     collect(db, tid, t, now, first=False, **seed)
     metric_history(db, tid, now)
+    demo_score.same_as_the_days(db, tid)
     list_history(db, tid, now)
     return tid
 

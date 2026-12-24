@@ -885,13 +885,21 @@ def _part(report) -> dict:
 
 def _answer(report) -> dict | None:
     """What the report says, for the few that say something (``reports.answers``): its sentences as text, and each
-    number in them with the view that shows the rows it counts."""
+    number in them with the tables it counts and the view that keeps to those rows ("" for every row of them)."""
     if report.answer is None:
         return None
+    keys = dict(zip([s.title for s in report.sections], views.table_slugs(report), strict=True))
     counts = [p for p in (*report.answer.first, *report.answer.then) if p.rows]
     return {
         "text": report.answer.text,
-        "counts": [{"text": p.text, "query": views.part_view(report, p)[0].query()} for p in counts],
+        "counts": [
+            {
+                "text": p.text,
+                "tables": list(dict.fromkeys(keys[r.table] for r in p.rows)),
+                "query": views.part_view(report, p)[0].query(),
+            }
+            for p in counts
+        ],
     }
 
 

@@ -1654,12 +1654,19 @@
                                   "text": {
                                     "type": "string"
                                   },
+                                  "tables": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
                                   "query": {
                                     "type": "string"
                                   }
                                 },
                                 "required": [
                                   "text",
+                                  "tables",
                                   "query"
                                 ]
                               }
