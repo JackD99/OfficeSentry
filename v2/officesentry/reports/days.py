@@ -327,6 +327,7 @@ class Picked:
     rows: str = ""  # where the rows it counts are, and what the link says
     rows_words: str = ""
     listed: list[SignIn] = field(default_factory=list)  # or the sign-ins themselves
+    unnamed: str = ""  # how many failed, for someone who may not see who did what on a day
     total: int = 0
 
 
@@ -382,7 +383,8 @@ def open_days(
     day: date | None = None,
 ) -> Opened | None:
     """``link(day)`` is the address with that day selected and ``rows_link`` the one that shows some rows of the
-    report. ``each`` when whoever is reading may see sign-ins one by one, as on the Activity history page."""
+    report. ``each`` when whoever is reading may see sign-ins one by one, as on the Activity history page: anyone else
+    gets how many failed and which countries were new, and no names."""
     days = build(report, snap)
     if days is None:
         return None
@@ -432,13 +434,19 @@ def _table_rows(picked: Picked, report: DataReport, rows: Rows, rows_link: Calla
 
 
 def _sign_in_rows(picked: Picked, day: Day, snap: TenantSnapshot, each: bool) -> None:
+    if not each:
+        where = Counter(n.why.removeprefix("From ") for n in picked.marked)
+        picked.marked = [Noted(country, plural(n, "account")) for country, n in sorted(where.items())]
     found = signin_list(snap.conn, snap.tenant["id"], picked.day)
     if snap.as_of:
         found = [s for s in found if f"{picked.day.isoformat()}T{s.at}" <= snap.as_of[:16]]
     picked.total = len(found)
     if sum(s.failed for s in found) != day.extra:
         return  # what was kept of each sign-in doesn't come to the day's count, so it isn't listed as if it did
-    picked.failed = failures(found)
+    failed = failures(found)
+    if not each:
+        picked.unnamed = f"{plural(len(failed), 'account')} failed to sign in." if failed else ""
+        return
+    picked.failed = failed
     _open_people(snap, [*picked.failed, *picked.marked])
-    if each:
-        picked.listed = found[:NAMED]
+    picked.listed = found[:NAMED]

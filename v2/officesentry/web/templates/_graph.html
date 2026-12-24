@@ -100,6 +100,7 @@
       </div>
     </div>
     {% if picked.marked or picked.failed %}<div class="moves">{{ noted(picked.marked, d.marked) }}{{ noted(picked.failed, 'Failed to sign in') }}</div>{% endif %}
+    {% if picked.unnamed %}<p class="muted m0">{{ picked.unnamed }} Seeing who they were needs access to Activity history for this client.</p>{% endif %}
     {% if picked.rows %}<p class="m0"><a class="graph-rows" href="{{ picked.rows }}" data-view>{{ picked.rows_words }}</a></p>
     {% elif picked.listed %}
     <details class="graph-signins"><summary>{{ 'The sign-in' if picked.total == 1 else 'All ' ~ '{:,}'.format(picked.total) ~ ' sign-ins' }}</summary>

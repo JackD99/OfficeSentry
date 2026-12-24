@@ -298,6 +298,20 @@ def test_sign_ins_one_by_one_need_the_activity_history(client, db, signed_in):
     login(client, "junior")
     page = client.get(f"/tenants/{signed_in['id']}/data/sign-ins?graph=days&step={day(3)}").get_data(as_text=True)
     assert "Sign-ins by day" in page and '<span class="at">' not in page
+    panel = page.partition('<div class="graph-step">')[2].partition("</section>")[0]
+    assert "2 accounts failed to sign in." in panel and "needs access to Activity history" in panel
+    assert ">NL</span>" in panel and "1 account</span>" in panel  # where from, and how many: never who
+    assert "@alpha.example" not in panel
+    make_user(db, "boss", all_tenants=True)
+    client = client.application.test_client()
+    login(client, "boss")
+    page = client.get(f"/tenants/{signed_in['id']}/data/sign-ins?graph=days&step={day(3)}").get_data(as_text=True)
+    panel = page.partition('<div class="graph-step">')[2].partition("</section>")[0]
+    assert (
+        "accounts failed to sign in." not in panel
+        and "Failed to sign in" in panel
+        and "needs access to Activity history" not in panel
+    )
 
 
 def test_a_day_opens_its_rows_in_the_table(client, db, two_tenants):

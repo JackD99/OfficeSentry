@@ -643,7 +643,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     the two counts and the gap between them. The graph is in the PDF your team downloads too, and not in emailed copies.
   - *Day by day*: Sign-in activity, Admin activity, Mail flow, and Files and mailbox access show their last 30 days
     as bars. Select a day to see what stood out on it and open its rows. A day with no data is drawn differently from a
-    day when nothing happened. Sign-ins are listed one by one only for those who can open *Activity history*.
+    day when nothing happened. Who failed to sign in, and each sign-in, are only for those who can open
+    *Activity history*: anyone else sees how many.
   - The Secure Score chart marks the days Microsoft changed how many points there are to get.
   - Every graph works from a keyboard, has its changes as a list under it, and has an address you can share. Clients don't
     see them.
