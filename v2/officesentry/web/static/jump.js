@@ -200,10 +200,12 @@
       .then(function (data) {
         if (seq !== latest) return;
         hint.hidden = true;
-        var items = data.rows.slice();
+        var close = data.rows.length ? [] : data.close.map(group('Did you mean'));  // names spelt almost like it
+        var items = data.rows.concat(close);
         if (data.more) {
           items.push({
             kind: 'more',
+            group: close.length ? 'Or' : '',
             title: 'Search everything for “' + data.q + '”',
             detail: data.partial
               ? 'Some clients weren’t checked yet; the full search reads them all'
@@ -212,8 +214,11 @@
           });
         }
         render(items, tokens());
+        // A guess is only opened by choosing it: Enter searches everything instead, or does nothing.
+        if (close.length) select(data.more ? items.length - 1 : -1);
         list.removeAttribute('aria-busy');
-        status.textContent = data.rows.length ? count(data.rows.length) : 'Nothing matches “' + data.q + '”';
+        status.textContent = data.rows.length ? count(data.rows.length) :
+          'Nothing matches “' + data.q + '”' + (close.length ? '. ' + count(close.length).replace('match', 'close match') : '');
         if (wanted) go();
       })
       .catch(function (err) {

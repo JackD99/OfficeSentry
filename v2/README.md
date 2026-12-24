@@ -159,6 +159,19 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   It finds licences too, by name ("Visio") or Microsoft's product code
   (`VISIOCLIENT`): each opens on the people who have it, for someone who can open
   *Licences and subscriptions* on that client.
+<!-- since 2.18.0 -->
+  It finds reports, pages and settings as well, the same ones as the jump box
+  below. Type what you'd say. "Alfie from Contoso" finds the Alfies at Contoso, in
+  either order, and part of a licence's name is enough ("business premium").
+  Accents don't matter. When nothing matches, names spelt almost the same are
+  offered under *Did you mean*, never mixed with real matches: "Alfie Novak"
+  suggests Alfie Nowak. Like everything else here, they only come from what you
+  can open.
+  A Teams phone number finds who has it, however it's spaced and with or without
+  its country code, for someone who can open *Teams phone numbers* on that
+  client. That needs numbers shown in full (*Settings → Data retention*): while
+  they're part-hidden, no search finds them.
+<!-- /since -->
   Press `/` (or Ctrl+K, ⌘K on a Mac), or click *Search*, to open the **jump
   box** over any page: type a few letters to land on a client, a report for
   a client ("north mfa"), a report across every client, a custom report, one
