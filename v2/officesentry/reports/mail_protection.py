@@ -213,8 +213,9 @@ def mail_protection(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
         attention.add(row, flag)
     for level, n in overridden.items():
         out.notes.append(
-            f"{plural(n, 'policy', 'policies')} {verb(n, 'is', 'are')} weaker than it should be, but the {level} "
-            "preset covers everyone, so it only matters if the preset is turned off."
+            f"{plural(n, 'policy', 'policies')} {verb(n, 'is', 'are')} weaker than {verb(n, 'it', 'they')} should be, "
+            f"but the {level} preset covers everyone, so {verb(n, 'it only matters', 'they only matter')} if the "
+            "preset is turned off."
         )
     out.sections = [attention, rules, connectors, policies]
 

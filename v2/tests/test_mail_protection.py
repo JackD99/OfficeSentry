@@ -364,7 +364,8 @@ def test_policies_a_preset_overrides_for_everyone_dont_need_attention(db, two_te
     seed_tenant(db, alpha, skus=DEFENDER_SKUS, exchange=_exchange(**{**mpd.DEFENDER, **rules}))
     report = _report(db, alpha)
     assert not [r for r in _table(report, "Needs attention") if r["Kind"].endswith("policy")]
-    assert any("the Standard preset covers everyone" in n for n in report.notes)
+    said = "2 policies are weaker than they should be, but the Standard preset covers everyone, so they only matter if"
+    assert any(n.startswith(said) for n in report.notes)
 
     # Someone left out of the preset is still on the policies below it.
     but = [{**preset[0], "ExceptIfSentTo": ["ann@x.com"]}]
