@@ -164,6 +164,13 @@ default.
 | **Apps and AI** | apps and consents, unused apps, AI agents |
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
 
+<!-- since 2.14.0 -->
+New in 2.14:
+
+- **A person's page** now has what the newer reports say about them: why they need a look, what a new starter still needs, a
+  route to admin rights, and whether their computers are protected.
+<!-- /since -->
+
 <!-- since 2.13.0 -->
 New in 2.13:
 

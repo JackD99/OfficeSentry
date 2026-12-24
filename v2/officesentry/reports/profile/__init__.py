@@ -9,7 +9,8 @@ format it.
 Each area of the page is a "part" in its own module: a function decorated
 with ``@part(order, key, title)`` (``base.py``) that returns a ``Part`` (or None to leave
 the area out) and can raise items for "Needs attention" with
-``person.flag()``. Orders are spaced by 10 so a new area slots in between
+``person.flag()``. What another report already works out about the person comes
+from that report, for whoever can open it (``from_reports.py``). Orders are spaced by 10 so a new area slots in between
 without touching the others; import its module here. ``page.build()`` puts
 the page together, ``directory()`` is the People tab and ``leaver_sheet()``
 the leaver checklist.
@@ -20,6 +21,7 @@ from . import (  # noqa: F401
     admin_units,
     apps,
     devices,
+    from_reports,
     groups,
     leavers,
     licences,
@@ -33,6 +35,7 @@ from . import (  # noqa: F401
 )
 from .base import PARTS, Attention, Event, Part, Person, Profile, part  # noqa: F401
 from .directory import DirectoryRow, directory  # noqa: F401
+from .from_reports import StarterSheet, starter_sheet  # noqa: F401
 from .history import history  # noqa: F401
 from .leavers import LeaverSheet, Reclaim, leaver_sheet, reclaim  # noqa: F401
 from .page import build, find_user  # noqa: F401
@@ -46,6 +49,7 @@ MODULES = (
     "directory",
     "apps",
     "devices",
+    "from_reports",
     "groups",
     "leavers",
     "licences",

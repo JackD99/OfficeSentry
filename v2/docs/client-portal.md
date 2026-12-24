@@ -37,6 +37,11 @@ The alert's preview shows both. If only the client's contacts are on the alert, 
 from your team on it too, or use *Alerts for every client* on Email reports, which goes to your team only. Reviews, and
 the Monthly review as your team sees it, say when this check has found something.
 <!-- /since -->
+<!-- since 2.14.0 -->
+**A person's page follows the same choice.** If you show *People, mailboxes, groups and sites*, an account's page has what a
+report says about that person only when you show that report too. So a route to admin rights is there only if you ticked
+*Routes to admin*.
+<!-- /since -->
 **Only those selected** keeps to your list. A new install starts with every evidence scheme and ten detail reports: MFA
 coverage, Admins and roles, Inactive accounts, Guests and sharing, Mail forwarding, Email domains, Devices, Secure Score
 trend, Licences and subscriptions, and Licence waste.

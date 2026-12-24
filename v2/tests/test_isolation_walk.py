@@ -365,8 +365,11 @@ def world(app, db, vault, connection_id):
     alpha = store.create_tenant(db, "Alpha Ltd", "alpha.onmicrosoft.com", connection_id)
     bravo = store.create_tenant(db, "Bravo Inc", "bravo.onmicrosoft.com", connection_id)
     db.execute("UPDATE tenants SET consented_at = ?", (utcnow(),))
-    seed_tenant(db, alpha)
-    seed_tenant(db, bravo, mark=B_MARK)
+    # Ann's account is new enough for a new starter's checklist, which is walked with the rest.
+    joined = (datetime.now(UTC) - timedelta(days=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    people = [{**USERS[0], "createdDateTime": joined}, *USERS[1:]]
+    seed_tenant(db, alpha, users=people)
+    seed_tenant(db, bravo, mark=B_MARK, users=people)
     # The audit log add-on on for both, B's audit log naming B's mark (its report and pages are walked too).
     now = datetime.now(UTC)
     auditdata.addon_on(db, vault, [alpha, bravo], started_at=auditdata.iso(now - timedelta(hours=3)))

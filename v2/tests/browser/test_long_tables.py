@@ -73,6 +73,28 @@ def test_a_groups_more_link_and_a_link_to_a_group_go_to_it(findings):
     expect(findings.locator(f"[id='{group}']")).to_be_in_viewport()
 
 
+def test_a_link_to_a_row_a_phone_hides_shows_it(browser, site):
+    """As from an account looked over after a break-in to one client's match (ticketing.html)."""
+    server, _, passwords = site
+    context = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    screenshots.sign_in(context, server.url, screenshots.ADMIN, passwords[screenshots.ADMIN])
+    page = context.new_page()
+    rows = "".join(f'<tr id="client-9{n:02}"><td>Client {n}</td></tr>' for n in range(40))
+
+    def with_a_long_table(route):
+        answer = route.fetch()
+        table = f'<table class="stack-sm"><tbody>{rows}</tbody></table></main>'
+        route.fulfill(response=answer, body=answer.text().replace("</main>", table))
+
+    page.route("**/admin/autotask", with_a_long_table)
+    page.goto(f"{server.url}/admin/autotask")
+    expect(page.locator("#client-930")).to_be_hidden()
+    page.goto("about:blank")
+    page.goto(f"{server.url}/admin/autotask#client-930")
+    expect(page.locator("#client-930")).to_be_in_viewport()
+    context.close()
+
+
 def test_copy_says_how_many_of_the_rows_it_took(findings):
     button = findings.locator("button[data-copy-rows]").first
     total = _total(findings)
