@@ -76,7 +76,7 @@
 </li>
 {%- endmacro %}
 {% macro job_list(work, movable=none) -%}
-{% set parts = [('to-do', 'To do', work.to_do, 'Past their date first, then the soonest and the worst'),
+{% set parts = [('to-do', 'To do', work.to_do, 'Past their date first, then this week’s, then the worst'),
                 ('in-hand', 'In hand', work.in_hand, 'Being dealt with, and here until it’s done'),
                 ('snoozed', 'Snoozed', work.snoozed, 'Out of Today until the snooze ends')] %}
 {% for id, title, jobs, note in parts if jobs %}

@@ -286,6 +286,8 @@ fix as numbered steps. From there you can copy a ready-made ticket, open an emai
 app, accept the risk, or hand it to a colleague with a note. Notes and hand-offs stay inside your team, and nothing is ever
 written to the client's tenant.
 
+Everything handed to you, at every client, stays on *My work* until it's done, and team leaders see the same list by person. <!-- since 2.18.0 -->
+
 ![A finding's sheet beside the Findings table: evidence, history, where else it fails, the fix and the ticket text](docs/screenshots/finding-sheet.png)
 
 ### Across all clients, and what changed

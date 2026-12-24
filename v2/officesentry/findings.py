@@ -42,7 +42,7 @@ from .checks import RULES, SEVERITY_RANK, Finding, RuleResult, evaluate
 from .db import audit, transaction
 from .devices import parse_ts
 from .snapshot import TenantSnapshot
-from .text import day, plural, verb
+from .text import WHOLE_ORGANISATION, day, plural, subject_label, verb
 
 ISO = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -51,8 +51,10 @@ OPENED, CLOSED = "opened", "closed"
 # SQL conditions for a finding that is news about the client: new or back, and fixed.
 IS_NEWS = f"IFNULL(check_update, '') <> '{OPENED}'"
 IS_FIXED = f"IFNULL(check_update, '') <> '{CLOSED}'"
-# Open, and not a risk someone accepted: the one parameter is the time now (ISO).
+# Open and not an accepted risk now, and that handed to somebody, whatever its age: a job stays theirs until it's
+# done. Each takes the time now (ISO) as its one parameter.
 IS_OPEN = "resolved_at IS NULL AND (accepted_at IS NULL OR (accepted_until IS NOT NULL AND accepted_until <= ?))"
+IS_HANDED = f"handed_to IS NOT NULL AND {IS_OPEN}"
 # For how many were open on an earlier day: one a changed check opened was there all along as far as anyone can
 # tell, so a trend doesn't jump on the day of an upgrade. (Leave out those it closed with IS_FIXED.)
 OPEN_FROM = f"CASE WHEN check_update = '{OPENED}' THEN '' ELSE first_seen END AS first_seen"
@@ -70,7 +72,14 @@ SINCE = " since "  # between the release and the day of the first look, in check
 
 
 def said(rule_key: str, subject: str, detail: str | None) -> str:
-    return f"{subject}: {detail}" if detail else subject
+    """What a finding found, in one line, for wherever it's named: Today, tickets, emails, What changed. Never lead
+    with the check's title: that's how things should be ("No accounts are at risk"), so it says the opposite."""
+    if rule_key == "anyone_links" and detail in ("Anyone can edit", "Anyone can edit, link never expires"):
+        expires = " (link never expires)" if detail.endswith("never expires") else ""
+        return f"Anyone with the link can edit {subject}{expires}"
+    if detail and subject in WHOLE_ORGANISATION:
+        return detail
+    return f"{subject_label(subject)}: {detail}" if detail else subject_label(subject)
 
 
 def finding_key(f) -> str:

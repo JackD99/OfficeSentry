@@ -202,7 +202,7 @@ details.how pre { margin: var(--space-2) 0; padding: var(--space-2-5) var(--spac
 .ledger .held { display: flex; align-items: center; gap: var(--space-1-5); color: var(--text-2); }
 .ledger .held .icon { color: var(--decor); }
 .line-do { display: flex; align-items: center; gap: var(--space-1); align-self: start; }
-.line-menu { display: grid; gap: var(--space-3); }
+.line-menu { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); overflow-wrap: anywhere; white-space: normal; }
 .line-menu form { display: grid; gap: var(--space-1-5); }
 .line-menu-what { display: none; margin: 0; color: var(--muted); }
 .line-menu form + form { padding-top: var(--space-3); border-top: 1px solid var(--border); }
@@ -213,6 +213,8 @@ details.ledger-card:not([open]) > summary.card-head { border-bottom: 0; }
 .line-menu-row { display: flex; flex-wrap: wrap; gap: var(--space-1-5); }
 /* My work: a job's date, whether it's in hand and who handed it on, and handing on several at once. */
 .ledger .held:has(.pill) { flex-wrap: wrap; }
+table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0; }  /* Coming up: its menu is one small button */
+.page-head .sub .icon.back { width: 14px; height: 14px; transform: rotate(180deg); vertical-align: -2px; }
 .hand-many { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin-bottom: var(--space-4); }
 .hand-many label { display: flex; align-items: center; gap: var(--space-2); margin: 0; }
 .hand-many select { width: auto; }
@@ -233,7 +235,7 @@ details.ledger-card:not([open]) > summary.card-head { border-bottom: 0; }
   .ledger .when { display: none; }
   .ledger-line.ticked { grid-template-columns: 24px minmax(0, 1fr); padding: var(--space-3) var(--space-4); }
   .ledger-line.ticked .line-do { grid-column: 2; }
-  .line-do .btn { min-height: 44px; }
+  .line-do .btn, .row-action .line-actions .btn { min-height: 44px; }
   .line-menu-what { display: block; }  /* the menu rises from the foot of the screen: say which line it's for */
   .deadline-group summary, :is(.ledger-rest, .ledger-seen) > summary { padding-inline: var(--space-4); }
 }

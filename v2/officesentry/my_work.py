@@ -66,11 +66,12 @@ class Job:
         return self.do_by is not None and self.do_by < today
 
     def order(self, today: date) -> tuple:
-        """Past its date first, then what's to be done this week, then the rest, each worst first."""
+        """Past its date first, then what's to be done this week, both soonest first, then the rest, worst first."""
         when = self.do_by or (self.item.due if self.item else None)
         place = 0 if self.late(today) else 1 if when and when <= today + SOON else 2
         level = _LEVELS.get(self.line.level, len(_LEVELS))
-        return place, level, when or date.max, self.held_at, self.tenant["name"].lower(), self.line.key
+        first = (level, when or date.max) if place == 2 else (when, level)
+        return place, *first, self.held_at, self.tenant["name"].lower(), self.line.key
 
 
 @dataclass
