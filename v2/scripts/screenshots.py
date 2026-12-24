@@ -324,6 +324,9 @@ PUBLIC = {
     "sharepoint-storage",
     "activity-history",
     "cyber-essentials",
+    "file-permissions",
+    "mailbox-permissions",
+    "reports-library",
     *PDF_SHOTS,
 }
 SAVER = (
