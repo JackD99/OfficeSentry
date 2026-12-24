@@ -354,7 +354,9 @@ def for_review(conn, snap: TenantSnapshot, results, accepted, now: datetime) -> 
         cell = rollups.CheckCell(r.status, r.summary, absent=absent, unsure=rollups.unsure(snap, r, now))
         state = _state(key, cell)
         dates = [d for d in until.get(key, ()) if d] if state == EXCEPTION else []
-        items.append(Promise(key, r.title, state, cell.unsure or r.summary, min(dates, default=None)))
+        # What a check found can name what the exception is for, so the review only says there is one.
+        said = "" if state == EXCEPTION else cell.unsure or r.summary
+        items.append(Promise(key, r.title, state, said, min(dates, default=None)))
     return InReview(" and ".join(s.name for s in held_to), tuple(items))
 
 

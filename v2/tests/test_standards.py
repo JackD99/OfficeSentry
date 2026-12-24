@@ -319,6 +319,7 @@ def test_the_client_reads_the_promise_without_who_or_why(client, db, reviewed):
     standards.show_in_review(db, alpha, True, "sam")
     held = review(db, alpha).standard
     assert {i.key: i.state for i in held.items} == {met: "met", missing: "missing", agreed: "exception"}
+    assert [i.key for i in held.items if not i.summary] == [agreed]  # not even what the exception is for
     row = rows(db)[alpha]  # the same as the team's page
     assert {i.key: i.state for i in row.items} == {i.key: i.state for i in held.items}
     make_user(db, "owner", role="client", tenants=[alpha])
