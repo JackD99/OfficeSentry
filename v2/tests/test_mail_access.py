@@ -466,11 +466,13 @@ def test_alerts_about_office_sentry_leave_out_whoever_is_gone(app, boss, db, vau
     make_user(db, "off@msp.com", role="analyst")
     db.execute("UPDATE users SET disabled = 1 WHERE username = 'off@msp.com'")
     assert left_out.tell(app, db, vault, cfg, NOW)
+    assert "Nobody gets these by email." not in _text(boss.get("/admin/status"))
     # Sam still has an account, and these hold no client's data.
     assert _went_to() == {SAM, "desk@msp.com"}
     assert _last(db)["left_out"].count("the account") == 2
     db.execute("DELETE FROM contacts WHERE email IN (?, 'desk@msp.com')", (SAM,))
     assert delivery.system_contacts(db)[0] == []
+    assert "Nobody gets these by email." in _text(boss.get("/admin/status"))
 
 
 # -- Client groups ---------------------------------------------------------------------------------------------------

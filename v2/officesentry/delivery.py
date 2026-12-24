@@ -598,8 +598,8 @@ def team_contacts(conn) -> list:
 
 
 def system_contacts(conn) -> tuple[list, list[LeftOut]]:
-    """The team contacts who get the alerts about Office Sentry itself, and those whose account is disabled or deleted.
-    The alerts hold no client's data, so nothing else is asked of them."""
+    """The team contacts who get the alerts about Office Sentry itself and the reminders about certificates, and
+    those whose account is disabled or deleted. These hold no client's data, so nothing else is asked."""
     return mail_access.sort_out(conn, team_contacts(conn), mail_access.Needs(), About())
 
 
