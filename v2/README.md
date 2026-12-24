@@ -1399,6 +1399,12 @@ Each report is listed under its area in the report menu, in menu order.
 
 ### Checks
 
+<!-- since 2.15.0 -->
+*Signing in with a device code is blocked* looks for a Conditional Access policy that stops it for everyone. Attackers
+send people a code and ask them to type it on Microsoft's real page, which gets past MFA. It isn't checked for clients
+without Entra ID P1, or on Security Defaults, because neither can block it. It doesn't count towards a grade.
+<!-- /since -->
+
 77 checks in 14 areas: Accounts, Admins, Apps, Devices, Email, Groups,
 Guests, Hybrid identity, Identity, Licences, Sharing, Storage, Tenant
 settings and Threats. Each check has a title that states its goal ("No inactive

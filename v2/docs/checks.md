@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-84 checks, 60 data sources (collectors) and 79 detail reports.
+85 checks, 60 data sources (collectors) and 79 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -125,6 +125,7 @@ A check reads only the data its collectors stored. When that data is missing, or
 | Check | Reads data from | Licence note | Recommendation |
 |---|---|---|---|
 | **Admin roles are reviewed regularly**<br>`admin_access_reviews` | `access_reviews`, `admin_roles` |  | Set up an access review of admin roles in the Microsoft Entra admin center (ID Governance, Privileged Identity Management, Microsoft Entra roles, Access reviews): every quarter, for Global Administrator and the other privileged roles, with a named reviewer. Remind reviewers who haven't decided before a round ends. The Access reviews report shows each round. |
+| **Signing in with a device code is blocked**<br>`device_code_blocked` | `conditional_access` | Only Conditional Access can block it, and this tenant has no Entra ID P1 | Create a Conditional Access policy for all users and all resources that blocks the Device code flow (Conditions > Authentication flows). Run it in report-only mode first. Leave out break-glass accounts, and the accounts of any meeting room devices or tools that still need a code. Office Sentry's set-up and Partner Center sign-ins use a device code too, in your own (the MSP's) tenant only: leave out the account you do them with there while you do them. Its nightly reading never uses one. |
 | **No unexpected changes to how domains sign in**<br>`domain_federation_changed` | `admin_activity` |  | Confirm that each change was planned (for example, setting up AD FS or another identity provider). If it wasn't, an attacker with admin rights may have federated the domain to their own identity provider so they can sign in as any user without a password or MFA: switch the domain back to managed sign-in, remove unknown federation settings, reset admin credentials and review the audit log. |
 | **Guest access is reviewed regularly**<br>`guest_access_reviews` | `access_reviews`, `admin_roles`, `users` |  | Set up an access review of guests in the Microsoft Entra admin center (ID Governance, Access reviews): guest users across all Microsoft 365 groups, every quarter, reviewed by the group owners, removing access when nobody answers. The Access reviews report shows each round. |
 | **Legacy authentication is blocked**<br>`legacy_auth_blocked` | `admin_roles`, `conditional_access`, `mfa_registration`, `users` |  | Block legacy authentication (Exchange ActiveSync and other clients) with a Conditional Access policy for all users. Legacy protocols can't do MFA and are the most common password-spray target. |

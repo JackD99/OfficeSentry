@@ -1313,7 +1313,10 @@ def test_what_a_first_read_found_isnt_new_anywhere(app, db, two_tenants):
     cells = [[c for c in row] for row in book.iter_rows(values_only=True)]
     header = next(i for i, row in enumerate(cells) if "First read" in row)
     at = cells[header].index("First read")
-    assert {row[0]: row[at] for row in cells[header + 1 :] if row[0]} == {"Alpha Ltd": datetime(2026, 10, 8), "Bravo Inc": None}
+    assert {row[0]: row[at] for row in cells[header + 1 :] if row[0]} == {
+        "Alpha Ltd": datetime(2026, 10, 8),
+        "Bravo Inc": None,
+    }
 
     today = home.today(db, tenants, now, since=now - timedelta(days=5))
     assert today.new_severe == 2
