@@ -294,6 +294,8 @@ def test_the_activity_log_has_a_pdf_once_its_made_and_not_while_it_waits(
 
 def test_every_page_records_a_pdf_after_making_it():
     """A long PDF may have to wait and be asked for again, so a page that records it first records it each time."""
+    # The files behind an auditor link are recorded with the link, and the style guide holds no data.
+    not_downloads = {("share.py", "_files"), ("styleguide.py", "report_components_pdf")}
     made = 0
     for path in sorted(Path(printing.__file__).parent.glob("*.py")):
         for view in ast.walk(ast.parse(path.read_text())):
@@ -302,8 +304,9 @@ def test_every_page_records_a_pdf_after_making_it():
             calls = [c for c in ast.walk(view) if isinstance(c, ast.Call) and isinstance(c.func, ast.Name)]
             pdfs = [c.lineno for c in calls if c.func.id == "pdf_response"]
             records = [c.lineno for c in calls if c.func.id == "audit"]
-            if pdfs and records:
+            if pdfs and (path.name, view.name) not in not_downloads:
                 made += 1
+                assert records, f"{path.name}: {view.name} doesn't record the PDF"
                 assert min(records) > max(pdfs), f"{path.name}: {view.name} records the PDF before it's made"
     assert made > 20
 
