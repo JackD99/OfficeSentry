@@ -53,7 +53,7 @@
     {
       "name": "Northwind Traders",
       "id": 1,
-      "secure_score": "55.5%",
+      "secure_score": "67.9%",
       "mfa": "84.1%",
       "open": [
         0,
@@ -65,19 +65,19 @@
     {
       "name": "Fabrikam Dental Group",
       "id": 2,
-      "secure_score": "41.7%",
+      "secure_score": "50.6%",
       "mfa": "74.6%",
       "open": [
         1,
         26,
-        88,
+        89,
         60
       ]
     },
     {
       "name": "Contoso Legal LLP",
       "id": 3,
-      "secure_score": "75.1%",
+      "secure_score": "83%",
       "mfa": "85.2%",
       "open": [
         0,
