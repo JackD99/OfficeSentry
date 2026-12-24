@@ -190,6 +190,12 @@ def _too_old(snap: TenantSnapshot, now: datetime, *collectors: str) -> str:
     return f"Last read on {day(read.isoformat())}, which is too long ago to say how things are now"
 
 
+def _open_now(snap: TenantSnapshot, key: str) -> set[str]:
+    """The IDs of a check's findings that are open, for one that must know what it said before."""
+    sql = "SELECT object_id FROM findings WHERE tenant_id = ? AND rule_key = ? AND resolved_at IS NULL"
+    return {r["object_id"] for r in snap.conn.execute(sql, (snap.tenant["id"], key))}
+
+
 def _subjects(findings: list[Finding]) -> int:
     """How many different things (domains, say) the findings are about."""
     return len({f.subject for f in findings})

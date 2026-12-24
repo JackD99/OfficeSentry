@@ -284,7 +284,7 @@ def forget(conn, tenant_id: int) -> int:
         )
         conn.execute("DELETE FROM metrics WHERE tenant_id = ? AND key LIKE 'azure.%'", (tenant_id,))
         # They name servers and addresses, those fixed long ago too.
-        for table in ("findings", "check_revisions"):
+        for table in ("findings", "finding_notes", "check_revisions"):
             conn.execute(f"DELETE FROM {table} WHERE tenant_id = ? AND rule_key IN (?, ?)", (tenant_id, *CHECKS))
         conn.execute("DELETE FROM summary_cache WHERE tenant_id = ? AND kind != ?", (tenant_id, benchmark.KIND))
     return runs

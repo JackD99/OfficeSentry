@@ -7,7 +7,7 @@ from datetime import datetime
 from .. import laptops
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
-from .base import Finding, _absent, _all_are, _nothing, _too_old, _unavailable, rule
+from .base import Finding, _absent, _all_are, _nothing, _open_now, _too_old, _unavailable, rule
 from .devices import _device_label
 
 OFF_ON_MOST = "defender-off"  # the one finding for a client whose computers mostly have Defender off
@@ -60,8 +60,10 @@ def antivirus_on(snap: TenantSnapshot, now: datetime):
             found = Finding(laptops.FLAGS[state], _device_label(d), ". ".join(problems), d["_id"])
             (off if state == laptops.OFF else others).append(found)
     heard, wrong = len(pcs) - len(silent), len(off) + len(others)
-    if len(off) > 1 and len(off) * 2 >= heard:
-        # Another product's doing, most likely: one thing to find out, not a problem with each computer.
+    already = _open_now(snap, "antivirus_on")
+    if len(off) > 1 and len(off) * 2 >= heard and not any(f.object_id in already for f in off):
+        # Another product's doing, most likely: one thing to find out, not a problem with each computer. Not once some
+        # of them are listed by name: those would close as fixed on the day one more is off.
         detail = (
             f"Microsoft Defender is off on {len(off)} of the {heard} Windows computers that reported. Another "
             "antivirus product may be protecting them: Intune doesn't say, so check there"

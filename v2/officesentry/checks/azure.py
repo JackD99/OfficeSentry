@@ -13,7 +13,7 @@ from .. import azure_facts as facts
 from ..azure_view import ESTATE, NOT_KNOWN, SECURITY, Estate, text
 from ..snapshot import TenantSnapshot
 from ..text import counted, listed, plural, verb
-from .base import Finding, _all_are, _nothing, _nothing_in_part, _too_old, _unavailable, rule
+from .base import Finding, _all_are, _nothing, _nothing_in_part, _open_now, _too_old, _unavailable, rule
 
 BACKUP_SAID = {
     azure_view.NONE: "Azure Backup isn't backing it up. A backup made with another product can't be seen here, so "
@@ -52,6 +52,13 @@ def _unread(estate: Estate, *parts: str) -> list[str]:
     if estate.cut(*parts):
         return list(estate.subs)
     return [sid for sid in estate.subs if not estate.knows_in(sid, *parts)]
+
+
+def _no_longer_listed(snap: TenantSnapshot, key: str, estate: Estate) -> list[str]:
+    """The subscriptions with open findings that Azure doesn't list any more. It answers the same for one that was
+    deleted and one Office Sentry's role was taken away from, so nothing in them is called fixed. Switching Azure off
+    and on again for the client clears what was found in one that's gone."""
+    return sorted({found.split("|", 1)[0] for found in _open_now(snap, key)} - set(estate.subs))
 
 
 def _backups_read_in_full(snap: TenantSnapshot) -> bool:
@@ -93,7 +100,7 @@ def azure_server_backup(snap: TenantSnapshot, now: datetime):
             findings.append(Finding(azure_view.BACKUP_FLAGS[state], name, detail, _id(found.server)))
         else:
             fine += 1
-    missing = _unread(estate, facts.SERVERS)
+    missing = [*_unread(estate, facts.SERVERS), *_no_longer_listed(snap, "azure_server_backup", estate)]
     keep, whole = [*missing, *unknown], len(findings) + fine + len(unknown)
     unsure = _unsure(len(unknown), "server", missing)
     if findings:
@@ -155,7 +162,7 @@ def azure_open_to_internet(snap: TenantSnapshot, now: datetime):
             name = text(address.get("onName")) or text(address.get("name")) or "Unnamed server"
             findings.append(Finding("high", name, detail, _id(address)))
         behind += found.state == azure_view.BEHIND
-    missing = _unread(estate, facts.ADDRESSES)
+    missing = [*_unread(estate, facts.ADDRESSES), *_no_longer_listed(snap, "azure_open_to_internet", estate)]
     keep = [*missing, *unknown]
     unsure = _unsure(len(unknown), "public address", missing, "public addresses")
     if findings:

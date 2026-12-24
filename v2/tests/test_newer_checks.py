@@ -127,6 +127,18 @@ def test_another_product_on_most_computers_is_one_question(db, alpha):
     assert said(look(db, alpha, "antivirus_on")) == {"PC-0": "high"}
 
 
+def test_one_more_computer_with_defender_off_fixes_none_of_the_others(db, alpha, synced):
+    computers(db, alpha, *[{}] * 9)
+    sync(db, alpha)
+    computers(db, alpha, *[OFF] * 4, *[{}] * 5)
+    sync(db, alpha)
+    synced.clear()
+    computers(db, alpha, *[OFF] * 5, *[{}] * 4)
+    sync(db, alpha)
+    assert set(opened(db, alpha, "antivirus_on")) == {f"PC-{i}" for i in range(5)}
+    assert sum(s["resolved"] for s in synced) == 0 and news(db, synced) == [("antivirus_on", "PC-4")]
+
+
 @pytest.mark.parametrize("states, status", [([{}, {}], "pass"), ([{}, None], "pass"), ([{}, None, None], None)])
 def test_a_few_good_reports_do_not_speak_for_the_rest(db, alpha, states, status):
     computers(db, alpha, *states)
@@ -329,6 +341,28 @@ def test_a_subscription_that_was_not_read_is_neither_fine_nor_fixed(db, cloud):
     assert result.status == "unavailable" and result.looked and result.keep == [az.LIVE]
 
 
+def test_a_subscription_azure_no_longer_lists_is_not_fixed(db, cloud, synced):
+    """Its role may have been taken away: Azure answers the same for one that was deleted."""
+    az.collect(db, cloud)
+    sync(db, cloud)
+    had = {
+        key: {s for s, f in opened(db, cloud, key).items() if f["object_id"].startswith(az.LIVE)}
+        for key in azure.CHECKS
+    }
+    synced.clear()
+    az.collect(db, cloud, az.Azure(az.subscription(az.TEST, "Test and dev")))
+    sync(db, cloud)
+    for key in azure.CHECKS:
+        assert had[key] and set(opened(db, cloud, key)) == had[key]
+        result = look(db, cloud, key)
+        assert result.status == "unavailable" and "1 subscription wasn't read in full" in result.summary
+    assert sum(s["resolved"] for s in synced) == 1  # try-1, in the one that was read
+    for off_at in (az.ago(0), None):  # how to clear them when it was deleted
+        db.execute("UPDATE azure_access SET off_at = ? WHERE tenant_id = ?", (off_at, cloud))
+        sync(db, cloud)
+    assert not any(opened(db, cloud, key) for key in azure.CHECKS) and sum(s["resolved"] for s in synced) == 1
+
+
 @pytest.mark.parametrize(
     "lists, key",
     [
@@ -493,7 +527,12 @@ def test_deleting_what_was_read_from_azure_takes_its_findings(db, cloud):
     computers(db, cloud, OFF)
     az.collect(db, cloud)
     sync(db, cloud)
+    cols = "tenant_id, rule_key, subject, body, visibility, created_at"
+    note = f"INSERT INTO finding_notes ({cols}) VALUES (?, ?, ?, ?, ?, ?)"
+    for key in ("azure_server_backup", "antivirus_on"):
+        db.execute(note, (cloud, key, "lone-1", "Backed up another way", "staff", az.ago(1)))
     azure.forget(db, cloud)
+    assert [r["rule_key"] for r in db.execute("SELECT rule_key FROM finding_notes")] == ["antivirus_on"]
     kept = {r["rule_key"] for r in db.execute("SELECT rule_key FROM findings WHERE tenant_id = ?", (cloud,))}
     assert "antivirus_on" in kept and not kept & set(azure.CHECKS)
 
