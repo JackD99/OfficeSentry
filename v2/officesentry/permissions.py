@@ -71,7 +71,8 @@ CAPABILITIES: tuple[Capability, ...] = (
     Capability(
         "reports.files",
         "Files and Teams reports",
-        "SharePoint and OneDrive, shared files, Teams and groups, and who's ready for Copilot.",
+        "SharePoint and OneDrive, shared files, Teams and groups, what people did in files and mailboxes, and who's "
+        "ready for Copilot.",
         "see",
         True,
     ),
@@ -85,7 +86,8 @@ CAPABILITIES: tuple[Capability, ...] = (
     Capability(
         "reports.tenant",
         "Tenant and licence reports",
-        "Licences and usage, tenant settings, Secure Score, security alerts, admin activity and phone numbers.",
+        "Licences and usage, tenant settings, Secure Score, security alerts, admin activity, phone numbers and Azure "
+        "spending.",
         "see",
         True,
     ),
