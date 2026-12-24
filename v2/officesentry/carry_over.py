@@ -71,6 +71,7 @@ ACCESS = ("role", "role_id", "all_tenants")
 # Settings that say how this server is doing, not what somebody chose.
 SERVERS_OWN = (
     "tenant_keys.",
+    "outside_services.",  # what administrators were told: a connection that a copy brings back is told again
     "updates.",
     "worker_seen_at",
     "erase.state",
@@ -559,7 +560,10 @@ def _settings(conn, asked: Asked) -> None:
     _take_settings(conn, SERVERS_OWN + (WAYS_IN if asked.access_is_todays else ()))
     if asked.access_is_todays:  # after a break-in, the storage from before it: today's may be the intruder's
         _replace(conn, "backup_destinations", "1")
+        _replace(conn, "service_keys", "1")
     else:
+        # The keys from before the break-in, but nothing that was disconnected since is connected again.
+        conn.execute("DELETE FROM main.service_keys WHERE service NOT IN (SELECT service FROM today.service_keys)")
         _no_looser(conn, asked.why)
         _log_copy_stays_on(conn)
     shown = "SELECT 1 FROM {}.settings WHERE key = ? AND value = '1'"

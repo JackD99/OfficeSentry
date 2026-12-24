@@ -9,7 +9,8 @@ it on, and each integration's own module (which calls ``register``) decides what
   key. A new address drops the keys saved for the old one, and so does turning the connection off.
 * **The work** that needs the key is the worker's. What somebody presses a button for is a ``service_task``: the
   portal queues it (``queue``), the function registered with ``@action`` does it, and the page shows how it went
-  (``view``). One that writes has to look for what an earlier try made first, because a worker can stop halfway.
+  (``view``), to nobody else. One that writes has to look for what an earlier try made first, because a worker can stop
+  halfway.
 * **The address** is https, a host and perhaps a port (``tidy_address``). It's looked up for each request, refused when
   it's internal, and connected to at exactly the address that was checked. A service on the MSP's own network has to
   be named in ``OFFICESENTRY_PRIVATE_SERVICES`` on the server; this machine is refused even then. Redirects aren't
@@ -18,16 +19,20 @@ it on, and each integration's own module (which calls ``register``) decides what
   the body. Anything else is refused before it's sent.
 * **Limits.** One on the time a whole request takes, one on the size of its answer. A write that was cut off may have
   happened: ``ServiceError.unsure`` says so, for whoever has to look before trying again.
-* **Every Administrator is told** when a service is connected, or its address or key changes (``_job``).
+* **Every Administrator is told** when a service is connected, or its address or key changes (``notice``), before
+  anything goes there: ``keys`` hands none out until they are. Nor does it during a lockdown, or the hold after a
+  restore, so nothing at all goes out then, whatever asked for it.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
 import re
 import secrets
+import ssl
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -133,6 +138,7 @@ class Call:
     path: str  # without the first slash
     fields: tuple[str, ...] = ()  # every name the body may have, "company.id" for one inside another
     params: tuple[str, ...] = ()
+    changes: bool = True  # False for a POST that changes nothing there: signing in, a search
 
     def fits(self, method: str, path: str) -> bool:
         pattern = _NUMBER.join(re.escape(p) for p in self.path.split("#"))
@@ -144,6 +150,22 @@ class Answer:
     status: int
     data: object = None  # the JSON, or None when it wasn't JSON
     headers: dict = field(default_factory=dict)  # names in lower case
+
+
+def _is_body(body) -> bool:
+    """Whether it's an object, or a list of them: what has names to check."""
+    return isinstance(body, dict) or (isinstance(body, list) and all(isinstance(item, dict) for item in body))
+
+
+def _bad_certificate(exc: BaseException | None) -> bool:
+    """Whether TLS failed because the certificate didn't pass its check: before anything was sent. ``requests`` and
+    ``urllib3`` keep the reason in their arguments."""
+    while isinstance(exc, BaseException):
+        if isinstance(exc, ssl.SSLCertVerificationError):
+            return True
+        inner = getattr(exc, "reason", None)
+        exc = inner if isinstance(inner, BaseException) else next(iter(exc.args), None)
+    return False
 
 
 def _names(body, inside: str = "") -> set[str]:
@@ -176,10 +198,12 @@ class Connection:
         """Make one request. Raises ``error`` when there's no usable answer; the caller judges the status.
         ``form`` sends the body as a form instead of JSON."""
         allowed = next((c for c in self.calls if c.fits(method, path)), None)
-        if allowed is None or _names(body) - set(allowed.fields) or set(params or {}) - set(allowed.params):
+        fits = allowed and (body is None or (allowed.fields and _is_body(body) and _names(body) <= {*allowed.fields}))
+        if not fits or set(params or {}) - set(allowed.params):
             log.error("Refused to send a request to %s that isn't one of its calls: %s", self.name, method)
             raise self.error(f"Office Sentry doesn't send that to {self.name}.")
-        writes = method != "GET"
+        writes = method != "GET" and allowed.changes
+        perhaps = " It may still have got what was sent." if writes else ""
         try:
             got = outbound.request(
                 method,
@@ -197,14 +221,18 @@ class Connection:
         except outbound.NotPublic as exc:
             raise self.error(_internal(exc)) from None
         except (outbound.TooSlow, requests.Timeout):
-            message = f"{self.name} didn't answer within {seconds:g} seconds."
+            message = f"{self.name} didn't answer within {seconds:g} seconds.{perhaps}"
             raise self.error(message, retry=True, unsure=writes) from None
         except outbound.TooLarge:
-            raise self.error(f"{self.name}'s answer was too long, so it wasn't read.", unsure=writes) from None
-        except requests.exceptions.SSLError:
-            raise self.error(f"{self.name} has no valid certificate for {self.address}.", retry=True) from None
-        except requests.RequestException as exc:  # its text can name the request: keep only the type
-            raise self.error(f"Couldn't reach {self.name} ({type(exc).__name__}).", retry=True, unsure=writes) from None
+            message = f"{self.name}'s answer was too long, so it wasn't read.{perhaps}"
+            raise self.error(message, unsure=writes) from None
+        except (requests.RequestException, OSError) as exc:  # its text can name the request: keep only the type
+            if _bad_certificate(exc):
+                raise self.error(f"{self.name} has no valid certificate for {self.address}.", retry=True) from None
+            message = f"The connection to {self.name} failed ({type(exc).__name__}).{perhaps}"
+            raise self.error(message, retry=True, unsure=writes) from None
+        except ValueError:  # a key or a parameter that can't go in a request
+            raise self.error(f"Something saved for {self.name} has characters that can't be sent.") from None
         if 300 <= got.status < 400:
             raise self.error(
                 f"{self.name} answered with a redirect (HTTP {got.status}), which isn't followed. Check its address."
@@ -223,7 +251,12 @@ def _bound_to(service: str, name: str, address: str) -> str:
 
 
 def save_key(conn, vault, service: str, name: str, address: str, secret: str) -> None:
-    """Store a key for the service at ``address``, and drop what was kept for it at any other."""
+    """Store a key for the service at ``address``, and drop what was kept for it at any other. Raises ``ServiceError``
+    for one that can't be a key."""
+    if not re.fullmatch("[!-~]+", secret):
+        raise ServiceError(
+            "That key has a space, a curly quote or another character that keys don't have. Copy it again."
+        )
     public = tenant_keys.published(conn)
     kept = tenant_keys.seal(public, secret, _bound_to(service, name, address)) if public else vault.encrypt(secret)
     with atomic(conn):
@@ -253,7 +286,15 @@ def saved(conn, service: str, address: str) -> frozenset[str]:
 
 
 def keys(conn, vault, service: str, address: str) -> dict[str, str]:
-    """The keys for the service at ``address``, by name. In the worker: the portal can't open a sealed one."""
+    """The keys for the service at ``address``, by name. In the worker: the portal can't open a sealed one. Raises
+    ``ServiceError`` while nothing may be sent, or before every Administrator was told of the connection (``notice``).
+    ``open_connection`` gives them with the only place they may go."""
+    if gate.quiet(conn):
+        raise ServiceError(f"{gate.why_quiet(conn)}.", retry=True)
+    now = next((c for c in connected(conn) if c["service"].key == service), None)
+    if now and _told(conn).get(service) != [now["address"], now["change"]]:
+        first = "Every Administrator is told about this connection first. Try again in a minute."
+        raise ServiceError(first, retry=True)
     found = {}
     for row in conn.execute("SELECT * FROM service_keys WHERE service = ? AND address = ?", (service, address)):
         try:
@@ -262,6 +303,17 @@ def keys(conn, vault, service: str, address: str) -> dict[str, str]:
             name = SERVICES[service].name if service in SERVICES else service
             raise ServiceError(f"The saved {name} key can't be opened on this server. Enter it again.") from exc
     return found
+
+
+def open_connection(
+    conn, vault, service: str, address: str, calls: tuple[Call, ...], error: type[ServiceError] = ServiceError
+) -> tuple[Connection, dict[str, str]]:
+    """The service at ``address`` and the keys for it, together, so that they can't go anywhere else."""
+    try:
+        found = keys(conn, vault, service, address)
+    except ServiceError as exc:
+        raise error(str(exc), retry=exc.retry) from exc
+    return Connection(SERVICES[service].name, address, calls, error), found
 
 
 def _open(vault, row) -> str:
@@ -325,28 +377,32 @@ def action(service: str, what: str):
     return decorator
 
 
-def queue(conn, service: str, what: str, user: str, about: str = "", **payload) -> int:
-    """Have the worker do ``what``. Pressed again while it waits or runs, it's the same task; ``about`` tells apart
-    two that aren't the same. The payload is kept in the database for a month: never a key. Raises ``ServiceError``
-    while nothing may be sent."""
+def queue(conn, service: str, what: str, user: str, **payload) -> int:
+    """Have the worker do ``what``. Pressed again by the same person while it waits or runs, it's the same task,
+    unless the payload is another. That's kept in the database for a month: never a key. Raises ``ServiceError`` while
+    nothing may be sent."""
     if (service, what) not in ACTIONS:
         raise ValueError(f"no action {what!r} for {service!r}")
     if gate.quiet(conn):
         raise ServiceError(f"{gate.why_quiet(conn)}.")
+    payload |= {"service": service, "what": what}
+    same = hashlib.sha256(json.dumps([user, payload], sort_keys=True).encode()).hexdigest()[:32]
     return tasks.enqueue(
         conn,
         KIND,
-        key=f"{KIND}:{service}:{what}:{about}",
-        payload={**payload, "service": service, "what": what},
+        key=f"{KIND}:{service}:{what}:{same}",
+        payload=payload,
         priority=tasks.PRIORITY_WAITING,
         user=user,
     )
 
 
-def view(conn, task_id: int | None, service: str) -> dict | None:
-    """What the page says about a task it queued, as ``signin_checks.view`` does, or None when it isn't one of the
-    service's."""
-    task = conn.execute("SELECT * FROM tasks WHERE id = ? AND kind = ?", (task_id or 0, KIND)).fetchone()
+def view(conn, task_id: int | None, service: str, user: str) -> dict | None:
+    """What the page says about a task ``user`` queued, as ``signin_checks.view`` does, or None when it isn't one of
+    theirs for the service."""
+    task = conn.execute(
+        "SELECT * FROM tasks WHERE id = ? AND kind = ? AND requested_by = ?", (task_id or 0, KIND, user)
+    ).fetchone()
     if task is None or not (task["key"] or "").startswith(f"{KIND}:{service}:"):
         return None
     what = json.loads(task["payload"] or "{}").get("what")
@@ -365,6 +421,7 @@ def _run(ctx) -> dict:
     if fn is None:
         raise tasks.TaskFailed("Office Sentry can't do that any more.")
     try:
+        notice(ctx.conn, ctx.cfg)  # not up to a minute later: it could be disconnected by then
         return {"ok": True, "text": fn(ctx)}
     except ServiceError as exc:
         tasks._rollback(ctx.conn)
@@ -384,11 +441,11 @@ def _told(conn) -> dict:
 
 
 def _by(conn, service: str) -> str:
-    """Who the activity log says last changed the service's settings, in words. Its entries are "<key>_..."."""
+    """Who the activity log says last changed the service's settings, in words: its "<key>_settings_..." entries."""
     row = conn.execute(
         "SELECT CAST(username AS BLOB) AS username, CAST(ip AS BLOB) AS ip FROM audit_log"
         " WHERE ts >= ? AND substr(action, 1, ?) = ? ORDER BY id DESC LIMIT 1",
-        (iso(datetime.now(UTC) - timedelta(minutes=15)), len(service) + 1, f"{service}_"),
+        (iso(datetime.now(UTC) - timedelta(minutes=15)), len(f"{service}_settings_"), f"{service}_settings_"),
     ).fetchone()
     if row is None:
         return "the activity log doesn't say who did it"

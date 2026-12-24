@@ -2,18 +2,22 @@
 are never internal unless the server names them, a fixed list of requests, and telling the administrators."""
 
 import json
+import os
 import socket
+import ssl
 from dataclasses import replace
 
 import pytest
 import requests
 import responses
+import urllib3
 
 from officesentry import gate, outbound, outside_services, portal_alerts, support, tasks, tenant_keys
 from officesentry.__main__ import reencrypt_all
 from officesentry.crypto import Vault
 from officesentry.db import audit
 from officesentry.outside_services import Call, Connection, ServiceError
+from tests.test_outbound import certificate, serve  # noqa: F401 (fixtures)
 
 SECRET = "docs-api-key-9f8e7d6c"
 HOST = "docs.msp.example"
@@ -65,38 +69,48 @@ def worker(db, cfg):
 # -- Keys ----------------------------------------------------------------------------------------------------------
 
 
-def test_the_portal_saves_a_key_that_only_the_worker_opens(db, vault, worker):
+@pytest.fixture
+def told(db, cfg):
+    """Every Administrator was told about the connection there is now."""
+    return lambda: outside_services.notice(db, cfg)
+
+
+def test_the_portal_saves_a_key_that_only_the_worker_opens(db, vault, worker, told):
     outside_services.save_key(db, vault, "docs", "api_key", ADDRESS, SECRET)
     stored = db.execute("SELECT value_enc FROM service_keys").fetchone()[0]
     assert tenant_keys.is_sealed(stored) and SECRET not in stored
     assert outside_services.saved(db, "docs", ADDRESS) == {"api_key"}
+    told()
     assert outside_services.keys(db, worker, "docs", ADDRESS) == {"api_key": SECRET}
     with pytest.raises(ServiceError, match="Enter it again"):
         outside_services.keys(db, vault, "docs", ADDRESS)
 
 
-def test_a_key_does_not_open_beside_another_address_service_or_name(db, vault, worker):
+def test_a_key_does_not_open_beside_another_address_service_or_name(db, vault, worker, told):
     for change in ("address = 'https://evil.example'", "service = 'other'", "name = 'other'"):
         outside_services.save_key(db, vault, "docs", "api_key", ADDRESS, SECRET)
         db.execute(f"UPDATE service_keys SET {change}")
         row = db.execute("SELECT service, address FROM service_keys").fetchone()
-        with pytest.raises(ServiceError):
+        told()
+        with pytest.raises(ServiceError, match="can't be opened"):
             outside_services.keys(db, worker, *row)
         db.execute("DELETE FROM service_keys")
 
 
-def test_a_new_address_drops_the_keys_for_the_old_one(db, vault, worker):
+def test_a_new_address_drops_the_keys_for_the_old_one(db, vault, worker, told):
     outside_services.save_key(db, vault, "docs", "public", ADDRESS, "p")
     outside_services.save_key(db, vault, "docs", "private", ADDRESS, "s")
     outside_services.save_key(db, vault, "docs", "public", "https://new.example", "p2")
+    told()
     assert outside_services.saved(db, "docs", ADDRESS) == frozenset()
     assert outside_services.keys(db, worker, "docs", "https://new.example") == {"public": "p2"}
     outside_services.forget(db, "docs")
     assert outside_services.connected(db) == []
 
 
-def test_without_a_key_file_the_portals_key_is_used_and_the_worker_seals_it_later(db, vault, cfg):
+def test_without_a_key_file_the_portals_key_is_used_and_the_worker_seals_it_later(db, vault, cfg, told):
     outside_services.save_key(db, vault, "docs", "api_key", ADDRESS, SECRET)
+    told()
     assert outside_services.keys(db, vault, "docs", ADDRESS) == {"api_key": SECRET}
     change = outside_services.connected(db)[0]["change"]
     worker = Vault(cfg.encryption_keys, tenant_keys.TenantKeys([tenant_keys.new_key()]))
@@ -106,8 +120,9 @@ def test_without_a_key_file_the_portals_key_is_used_and_the_worker_seals_it_late
     assert outside_services.connected(db)[0]["change"] == change  # nobody changed the key
 
 
-def test_new_keys_for_the_worker_and_the_portal_leave_it_open(db, vault, worker, cfg):
+def test_new_keys_for_the_worker_and_the_portal_leave_it_open(db, vault, worker, cfg, told):
     outside_services.save_key(db, vault, "docs", "api_key", ADDRESS, SECRET)
+    told()
     fresh = tenant_keys.new_key()
     both = Vault(cfg.encryption_keys, tenant_keys.TenantKeys([fresh, *worker.tenant_keys.stored()]))
     tenant_keys.reseal(db, both)
@@ -228,6 +243,11 @@ def test_only_the_listed_requests_are_sent(connection):
         ("POST", "api/assets", {"body": [{"asset": {"name": "x"}}, {"asset": {"id": 5}}]}),
         ("POST", "api/assets", {"body": {"asset": {"name": "x", "password": {}}}}),
         ("POST", "api/assets", {"body": {"asset": {"company": [{"id": 1, "name": "x"}]}}}),
+        ("POST", "api/assets", {"body": "text"}),
+        ("POST", "api/assets", {"body": 5}),
+        ("POST", "api/assets", {"body": [1, 2]}),
+        ("GET", "api/companies", {"body": "text"}),
+        ("GET", "api/companies", {"body": {}}),
     ]
     for method, path, extra in refused:
         with pytest.raises(ServiceError, match="doesn't send that"):
@@ -257,14 +277,22 @@ def test_a_redirect_is_not_followed(connection):
     assert len(responses.calls) == 1
 
 
+def _bad_certificate() -> Exception:
+    """As ``requests`` raises it, with the reason three deep."""
+    inner = urllib3.exceptions.SSLError(ssl.SSLCertVerificationError(1, "certificate verify failed"))
+    return requests.exceptions.SSLError(urllib3.exceptions.MaxRetryError(None, "/", inner))
+
+
 @pytest.mark.parametrize(
     ("raised", "said", "unsure"),
     [
         (outbound.TooSlow(), "didn't answer within 30 seconds", True),
         (requests.ReadTimeout(f"{ADDRESS}?key={SECRET}"), "didn't answer within 30 seconds", True),
-        (requests.ConnectionError(f"{ADDRESS}?key={SECRET}"), "Couldn't reach Docs", True),
+        (requests.ConnectionError(f"{ADDRESS}?key={SECRET}"), "The connection to Docs failed", True),
         (outbound.TooLarge(HOST), "too long", True),
-        (requests.exceptions.SSLError("x"), "no valid certificate", False),
+        (requests.exceptions.SSLError("EOF occurred"), "The connection to Docs failed", True),
+        (ssl.SSLError("bad record mac"), "The connection to Docs failed", True),
+        (_bad_certificate(), "no valid certificate", False),
         (outbound.LookupFailed(HOST), "Couldn't look up", False),
     ],
 )
@@ -280,6 +308,20 @@ def test_a_write_that_was_cut_off_may_have_happened(connection, monkeypatch, rai
         with pytest.raises(ServiceError, match=said) as failed:
             connection.call(method, path, body=body)
         assert failed.value.unsure is expected and SECRET not in str(failed.value)
+        assert ("may still have got what was sent" in str(failed.value)) is expected
+
+
+def test_a_connection_that_breaks_after_the_request_may_have_got_it(serve):  # noqa: F811
+    """A real server, which reads the request and then sends something that isn't TLS."""
+
+    def breaks(secure):
+        with socket.socket(fileno=os.dup(secure.fileno())) as raw:
+            raw.sendall(b"\x17\x03\x03\x00\x20" + b"x" * 32)
+
+    address = serve(breaks).removesuffix("/x")
+    with pytest.raises(ServiceError, match="may still have got") as failed:
+        Connection("Docs", address, CALLS).call("POST", "api/assets", body={"asset": {"name": "x"}})
+    assert failed.value.unsure and failed.value.retry
 
 
 # -- Work for the worker -------------------------------------------------------------------------------------------
@@ -297,19 +339,30 @@ def test_the_worker_does_what_somebody_pressed(app, db, vault, cfg):
 
     first = outside_services.queue(db, "docs", "check", "boss", company=5)
     assert outside_services.queue(db, "docs", "check", "boss", company=5) == first
-    assert outside_services.queue(db, "docs", "check", "boss", about="6", company=6) != first
-    waiting = outside_services.view(db, first, "docs")
+    assert outside_services.queue(db, "docs", "check", "boss", company=6) == first + 1
+    waiting = outside_services.view(db, first, "docs", "boss")
     assert waiting["pending"] and waiting["ok"] is None and waiting["what"] == "check"
     tasks.drain(app, db, vault, cfg)
-    assert outside_services.view(db, first, "docs") == {
+    assert outside_services.view(db, first, "docs", "boss") == {
         **waiting,
         "pending": False,
         "ok": True,
         "text": "Docs answered.",
     }
-    after = outside_services.view(db, first + 1, "docs")
+    after = outside_services.view(db, first + 1, "docs", "boss")
     assert (after["ok"], after["text"], seen) == (False, "Docs refused the key.", [5, 6])
-    assert outside_services.view(db, first, "other") is None and outside_services.view(db, None, "docs") is None
+    assert outside_services.view(db, first, "other", "boss") is None
+    assert outside_services.view(db, None, "docs", "boss") is None
+
+
+def test_nobody_sees_what_somebody_else_asked_for(app, db, vault, cfg):
+    outside_services.action("docs", "read")(lambda ctx: f"Company {ctx.payload['company']}")
+    asked = {(who, n): outside_services.queue(db, "docs", "read", who, company=n) for who in "ab" for n in (5, 6)}
+    assert len(set(asked.values())) == 4
+    tasks.drain(app, db, vault, cfg)
+    for (who, n), task in asked.items():
+        assert outside_services.view(db, task, "docs", who)["text"] == f"Company {n}"
+        assert outside_services.view(db, task, "docs", "b" if who == "a" else "a") is None
 
 
 def test_nothing_is_done_during_a_lockdown_or_the_hold_after_a_restore(app, db, vault, cfg):
@@ -324,10 +377,42 @@ def test_nothing_is_done_during_a_lockdown_or_the_hold_after_a_restore(app, db, 
         with pytest.raises(ServiceError):
             outside_services.queue(db, "docs", "check", "boss")
         tasks.drain(app, db, vault, cfg)
-        assert not done and gate.why_quiet(db) in outside_services.view(db, waiting, "docs")["text"]
+        assert not done and gate.why_quiet(db) in outside_services.view(db, waiting, "docs", "boss")["text"]
         stop()
     tasks.drain(app, db, vault, cfg)
     assert done == [1]
+
+
+def test_the_key_itself_is_refused_while_nothing_may_be_sent(db, vault, cfg, told):
+    """Whatever asks for it: a nightly job or an alert's ticket, not only a button."""
+    outside_services.save_key(db, vault, "docs", "api_key", ADDRESS, SECRET)
+    told()
+    gate.close(cfg.data_dir, gate.LOCKDOWN, "boss")
+    for lift in (lambda: gate.lift(cfg.data_dir, gate.LOCKDOWN), lambda: gate.let_go(cfg.data_dir)):
+        with pytest.raises(ServiceError) as refused:
+            outside_services.open_connection(db, vault, "docs", ADDRESS, CALLS)
+        assert refused.value.retry and str(refused.value) == f"{gate.why_quiet(db)}."
+        lift()
+        gate.hold(cfg.data_dir, "boss", "x")
+    gate.let_go(cfg.data_dir)
+    connection, found = outside_services.open_connection(db, vault, "docs", ADDRESS, CALLS)
+    assert (connection.address, found) == (ADDRESS, {"api_key": SECRET})
+
+
+def test_a_pasted_key_that_cannot_be_one_is_refused(db, vault):
+    for typed in ("\u201cabc\u201d", "a b", "a\nb", ""):
+        with pytest.raises(ServiceError, match="Copy it again"):
+            outside_services.save_key(db, vault, "docs", "api_key", ADDRESS, typed)
+    assert outside_services.saved(db, "docs", ADDRESS) == frozenset()
+
+
+def test_what_cannot_go_in_a_request_is_said_plainly(connection, monkeypatch):
+    def request(*args, **kwargs):
+        "\u201cabc\u201d".encode("latin-1")
+
+    monkeypatch.setattr(outbound, "request", request)
+    with pytest.raises(ServiceError, match="can't be sent"):
+        connection.call("GET", "api/companies", headers={"x-api-key": "\u201cabc\u201d"})
 
 
 # -- Telling every Administrator -----------------------------------------------------------------------------------
@@ -355,7 +440,29 @@ def test_every_administrator_is_told_where_client_details_can_go(db, vault, cfg)
         "Docs is now at another address: https://new",
     ]
     assert not any(SECRET in t for t in told)
+    assert "by boss" in str(portal_alerts._load(db)["pending"][0])
     outside_services.forget(db, "docs")
     assert outside_services.notice(db, cfg) == 0
     outside_services.save_key(db, vault, "docs", "api_key", ADDRESS, SECRET)
     assert outside_services.notice(db, cfg) == 1  # connected again
+
+
+def test_nothing_is_sent_before_the_administrators_are_told(app, db, vault, cfg):
+    """Connected, used and disconnected inside a minute: they hear of it all the same."""
+    outside_services.save_key(db, vault, "docs", "api_key", ADDRESS, SECRET)
+    with pytest.raises(ServiceError, match="told about this connection first") as early:
+        outside_services.keys(db, vault, "docs", ADDRESS)
+    assert early.value.retry
+    seen = []
+
+    @outside_services.action("docs", "check")
+    def check(ctx):
+        seen.append(_waiting(db))
+        return str(sorted(outside_services.keys(ctx.conn, ctx.vault, "docs", ADDRESS)))
+
+    task = outside_services.queue(db, "docs", "check", "boss")
+    tasks.drain(app, db, vault, cfg)
+    assert outside_services.view(db, task, "docs", "boss")["text"] == "['api_key']"
+    outside_services.forget(db, "docs")
+    outside_services.notice(db, cfg)
+    assert len(seen[0]) == 1 and _waiting(db) == seen[0]

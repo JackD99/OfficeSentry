@@ -44,6 +44,10 @@ class TooLarge(Exception):
     pass
 
 
+# Where clouds answer a server about itself, keys included, at addresses that aren't link-local.
+_METADATA = {ipaddress.ip_address(a) for a in ("fd00:ec2::254", "100.100.100.200", "168.63.129.16")}
+
+
 def _is_public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped:
         ip = ip.ipv4_mapped
@@ -57,6 +61,7 @@ def _is_public(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
             or ip.is_unspecified
         )
         and ip.is_global
+        and ip not in _METADATA
     )
 
 
@@ -97,10 +102,6 @@ def mail_server_address(host: str, port: int) -> str:
         if _never_a_server(ipaddress.ip_address(address)):
             raise NotPublic(host, address)
     return addresses[0]
-
-
-# Where clouds answer a server about itself, keys included, at addresses that aren't link-local.
-_METADATA = {ipaddress.ip_address(a) for a in ("fd00:ec2::254", "100.100.100.200", "168.63.129.16")}
 
 
 def _this_machine(address: str) -> bool:
