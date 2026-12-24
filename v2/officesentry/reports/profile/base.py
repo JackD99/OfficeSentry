@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from functools import cached_property
 
 from ... import adminactivity, devices, outsiders
+from ...happenings import Happening
 from ...licences import is_stale
 from ...severity import SEVERITY_RANK  # noqa: F401
 from ...snapshot import TenantSnapshot
@@ -71,14 +72,6 @@ class Part:
 
 
 @dataclass
-class Event:
-    day: str  # YYYY-MM-DD
-    area: str
-    text: str
-    tone: str | None = None  # bad | warn | ok
-
-
-@dataclass
 class Profile:
     tenant: dict
     user_id: str
@@ -91,7 +84,7 @@ class Profile:
     attention: list[Attention] = field(default_factory=list)
     account: list[tuple[str, object]] = field(default_factory=list)
     parts: list[Part] = field(default_factory=list)
-    history: list[Event] = field(default_factory=list)
+    history: list[Happening] = field(default_factory=list)
     history_since: str | None = None
     history_unavailable: str = ""  # why the history couldn't be worked out; shown in its place
     findings: list[dict] | None = field(default_factory=list)  # None: the reader can't open findings here
@@ -162,7 +155,7 @@ class Profile:
             sections.append(found)
         history = Section("History", ["Seen", "Area", "Change"], compare=False, empty="No changes recorded yet.")
         for e in self.history:
-            history.add([e.day, e.area, e.text])
+            history.add([e.dates, e.area, e.text])
         if self.history_unavailable:
             history = Section("History", ["Note"], rows=[[self.history_unavailable]], flags=[None], compare=False)
         sections.append(history)
@@ -294,7 +287,11 @@ class Person:
         cover in words; None when the tenant's audit log has never been read into it."""
         if not hasattr(self, "_admin_history"):
             found = adminactivity.from_history(
-                self.snap.conn, self.snap.tenant["id"], self.end - timedelta(days=adminactivity.HISTORY_DAYS), self.end
+                self.snap.conn,
+                self.snap.tenant["id"],
+                self.end - timedelta(days=adminactivity.HISTORY_DAYS),
+                self.end,
+                people=self.keys,
             )
             if found is None:
                 self._admin_history = None

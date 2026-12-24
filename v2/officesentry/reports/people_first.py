@@ -21,6 +21,7 @@ from .. import authmethods, clouds, coverage, laptops, phishing
 from .. import identity_protection as ip
 from ..collectors.email_threats import READ, UNLICENSED, WENT_PAST
 from ..devices import parse_ts
+from ..happenings import link_clicks
 from ..licences import is_stale, last_sign_in, never_signed_in
 from ..mailflow import forwarding_allowed, inbox_rule_risk, is_external, mailbox_forwarding, tenant_domains
 from ..snapshot import TenantSnapshot
@@ -304,11 +305,7 @@ class _Reader:
         state = (status.get("parts") or {}).get("clicks")
         if state == UNLICENSED:
             return _needs("Defender for Office 365")
-        clicks = Counter(
-            self.who(c.get("person"))
-            for c in self.snap.objects(EMAIL_THREATS, "link_click") or []
-            if c.get("outcome") == WENT_PAST
-        )
+        clicks = Counter(self.who(c.get("person")) for c in link_clicks(self.snap) if c.get("outcome") == WENT_PAST)
         days = len(status.get("clickDays") or [])
         for uid, n in clicks.items():
             links = "a dangerous link" if n == 1 else f"{n} dangerous links"

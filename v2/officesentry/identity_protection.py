@@ -32,14 +32,52 @@ DETAILS = {
     "userPerformedPasswordlessOrPhishingResistantMFA": "The person signed in with phishing-resistant MFA",
 }
 
+
+# Microsoft's riskEventType: (what it's called, what to do about it).
+RESET = "Reset the password and sign the account out everywhere"
+ASK = "Ask the person whether it was them"
+RULES = "Check the mailbox's inbox rules and forwarding, then reset the password"
+KINDS = {
+    "leakedCredentials": ("Leaked password", RESET),
+    "passwordSpray": ("Password spraying", RESET),
+    "adminConfirmedUserCompromised": ("Confirmed compromised by an admin", RESET),
+    "investigationsThreatIntelligence": ("Matches a known attack", RESET),
+    "anomalousToken": ("Unusual sign-in token", RESET),
+    "tokenIssuerAnomaly": ("Unusual token issuer", RESET),
+    "attackerinTheMiddle": ("Sign-in through an attacker's page", RESET),
+    "attemptedPrtAccess": ("Attempt to steal a device's sign-in token", "Check the device for malware"),
+    "malwareInfectedIPAddress": ("Address linked to malware", "Check the device for malware"),
+    "maliciousIPAddress": ("Malicious address", ASK),
+    "maliciousIPAddressValidCredentialsBlockedIP": ("Right password from a blocked address", RESET),
+    "nationStateIP": ("Address used by a state-backed attacker", RESET),
+    "suspiciousIPAddress": ("Suspicious address", ASK),
+    "riskyIPAddress": ("Risky address", ASK),
+    "anonymizedIPAddress": ("Hidden address (Tor or a VPN)", ASK),
+    "unfamiliarFeatures": ("Unfamiliar place or device", ASK),
+    "unlikelyTravel": ("Sign-ins too far apart to travel between", ASK),
+    "impossibleTravel": ("Sign-ins too far apart to travel between", ASK),
+    "newCountry": ("New country", ASK),
+    "suspiciousBrowser": ("Suspicious browser", ASK),
+    "anomalousUserActivity": ("Unusual activity", ASK),
+    "userReportedSuspiciousActivity": ("The person reported an MFA request", RESET),
+    "suspiciousAPITraffic": ("Unusual reading of the directory", ASK),
+    "suspiciousSendingPatterns": ("Unusual sending of email", RULES),
+    "suspiciousInboxForwarding": ("Suspicious inbox forwarding", RULES),
+    "mcasSuspiciousInboxManipulationRules": ("Suspicious inbox rules", RULES),
+    "mcasFinSuspiciousFileAccess": ("Unusual access to many files", ASK),
+    "generic": ("Not named by Microsoft", ASK),
+}
+
 __all__ = [
     "DETAILS",
+    "KINDS",
     "OPEN_RISK",
     "RESOLVED_DAYS",
     "RESOLVED_STATES",
     "RISK_LEVELS",
     "RISK_STATES",
     "detail",
+    "kind",
     "level",
     "open_risk",
     "risk_severity",
@@ -48,6 +86,18 @@ __all__ = [
     "state",
     "status",
 ]
+
+
+def _spaced(value: str) -> str:
+    """A kind Microsoft added since, in words: "newKindOfRisk" is "New kind of risk"."""
+    out = "".join(f" {c.lower()}" if c.isupper() else c for c in value).strip()
+    return out[:1].upper() + out[1:]
+
+
+def kind(row: dict) -> tuple[str, str]:
+    """A risk detection's kind: what it's called and what to do about it."""
+    value = row.get("kind") if isinstance(row.get("kind"), str) else "generic"
+    return KINDS.get(value) or (_spaced(value), ASK)
 
 
 def status(snap: TenantSnapshot) -> dict | None:

@@ -22,6 +22,7 @@ from .. import devices
 from ..checks import RULES
 from ..collectors import REGISTRY
 from ..findings import open_findings
+from ..happenings import Happening
 from ..snapshot import TenantSnapshot
 from .data_reports import (
     DataReport,
@@ -40,7 +41,6 @@ from .profile.base import (  # noqa: F401
     FINDINGS_CLOSED,
     SEVERITY_RANK,
     Attention,
-    Event,
     Part,
     Reader,
     _day,
@@ -68,7 +68,7 @@ class ObjectPage:
     about_title: str = "About"
     about: list[tuple[str, object]] = field(default_factory=list)  # the facts in the side column
     parts: list[Part] = field(default_factory=list)
-    history: list[Event] = field(default_factory=list)
+    history: list[Happening] = field(default_factory=list)
     history_since: str | None = None
     findings: list[dict] | None = field(default_factory=list)  # None: the reader can't open findings here
     reports: list[tuple[str, str]] = field(default_factory=list)  # (report title, href): where the facts came from
@@ -128,7 +128,7 @@ class ObjectPage:
             sections.append(found)
         history = Section("History", ["Seen", "Area", "Change"], compare=False, empty="No changes recorded yet.")
         for e in self.history:
-            history.add([e.day, e.area, e.text])
+            history.add([e.dates, e.area, e.text])
         sections.append(history)
         report.sections = sections
         return report

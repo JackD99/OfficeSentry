@@ -264,3 +264,43 @@ def strength_is_phishing_resistant(s: dict) -> bool:
     if isinstance(combos, list) and combos:
         return all(isinstance(c, str) and c in PHISHING_RESISTANT_COMBINATIONS for c in combos)
     return s.get("id") == PHISHING_RESISTANT_STRENGTH
+
+
+# The same methods in a word or two, for lists and timelines.
+SHORT_NAMES = {
+    "microsoftauthenticatorpush": "Authenticator app",
+    "microsoftauthenticator": "Authenticator app",
+    "microsoftauthenticatorpasswordless": "Authenticator passwordless",
+    "softwareonetimepasscode": "Authenticator code",
+    "softwareoath": "Authenticator code",
+    "hardwareonetimepasscode": "Hardware token",
+    "hardwareoath": "Hardware token",
+    "mobilephone": "Phone",
+    "alternatemobilephone": "Phone",
+    "officephone": "Phone",
+    "phone": "Phone",
+    "fido2securitykey": "Security key",
+    "fido2": "Security key",
+    "passkeydevicebound": "Passkey",
+    "passkeydeviceboundauthenticator": "Passkey",
+    "passkey": "Passkey",
+    "passkeydeviceboundwindowshello": "Windows Hello",
+    "passkeysynced": "Synced passkey",
+    "windowshelloforbusiness": "Windows Hello",
+    "email": "Email",
+    "securityquestion": "Security questions",
+    "temporaryaccesspass": "Temporary pass",
+    "x509certificatemultifactor": "Certificate",
+    "x509certificate": "Certificate",
+    "platformcredential": "Platform credential",
+}
+
+
+def short_names(reg: dict | None) -> list[str]:
+    """The methods on a stored MFA registration row, by their short names, without the password."""
+    names = []
+    for m in (reg or {}).get("methodsRegistered") or []:
+        name = SHORT_NAMES.get(m.lower(), m)
+        if m.lower() != "password" and name not in names:
+            names.append(name)
+    return names

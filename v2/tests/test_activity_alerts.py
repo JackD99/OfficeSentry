@@ -147,9 +147,9 @@ def _normalised(e):
 
 def test_admin_roles_alert_but_activating_one_does_not():
     ga = activity_alerts.match(_normalised(ad.GLOBAL_ADMIN_GRANT), {})
-    assert (ga.kind, ga.severity, ga.text) == ("admin_role", "high", "bob@x.com made Global Administrator")
+    assert (ga.kind, ga.level, ga.text) == ("admin_role", "high", "bob@x.com made Global Administrator")
     pim = activity_alerts.match(_normalised(ad.PIM_ELIGIBLE), {})
-    assert (pim.severity, pim.text) == ("medium", "ann@x.com made eligible for Exchange Administrator")
+    assert (pim.level, pim.text) == ("medium", "ann@x.com made eligible for Exchange Administrator")
     for event in (
         ad.ROLE_GRANT_FAILED,
         ad.ROLE_REMOVED,

@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections import Counter
 from datetime import datetime, timedelta
 
-from ..collectors.quarantine import KEEP_DAYS, OTHER, RELEASED, REQUESTED, THREATS
+from ..collectors.quarantine import KEEP_DAYS, KIND_NAMES, OTHER, RELEASED, REQUESTED, THREATS
 from ..devices import parse_ts
 from ..snapshot import TenantSnapshot
 from ..text import counted
@@ -21,18 +21,6 @@ from .mail_reports import _no_exchange
 from .registry import report
 
 NOT_COLLECTED = "The quarantine hasn't been collected yet. Refresh Quarantine on the client page."
-# Worst first, as the tables list them.
-KIND_NAMES = {
-    "high_phish": "High confidence phishing",
-    "phish": "Phishing",
-    "malware": "Malware",
-    "file_type": "Blocked attachment type",
-    "spam": "Spam",
-    "bulk": "Bulk mail",
-    "rule": "Mail flow rule",
-    "dlp": "Data loss prevention",
-    OTHER: "Other",
-}
 JUNK = ("spam", "bulk")
 UNKNOWN = "Not given"
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 from ... import authmethods, phone_codes
 from ...text import day, plural
 from ..data_reports import LIST_WHOLE, Many
-from ..identity_reports import GAP_TEXT, METHOD_NAMES, Enforcement, Registration, _methods, _phishing_resistant
+from ..identity_reports import GAP_TEXT, Enforcement, Registration, _phishing_resistant
 from .base import Part, Person, _yes, part
 
 
@@ -30,10 +30,10 @@ def mfa_part(p: Person) -> Part:
     else:
         result.facts.append(("MFA set up", _yes(registered)))
         if row is not None:
-            result.facts.append(("Methods", ", ".join(_methods(row)) or "None"))
+            result.facts.append(("Methods", ", ".join(authmethods.short_names(row)) or "None"))
             default = row.get("defaultMfaMethod")
             if default and default.lower() != "none":
-                result.facts.append(("Default method", METHOD_NAMES.get(default.lower(), default)))
+                result.facts.append(("Default method", authmethods.SHORT_NAMES.get(default.lower(), default)))
             result.facts.append(("Phishing-resistant method", _yes(_phishing_resistant(row))))
             _sign_in_strength(p, row, result)
     result.facts.append(

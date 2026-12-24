@@ -245,6 +245,32 @@ def normalise(event: dict) -> dict:
     }
 
 
+def switched(event: dict) -> tuple[str | None, str, str | None, bool, bool] | None:
+    """For an audit event that turned a Conditional Access policy or security defaults on or off: (the policy's ID, or
+    None for security defaults; its name; its new state, None when it was deleted; whether it's on now; whether the
+    event says it was the other way before, which a deleted policy's may not). None for any other event, and for a
+    change that left it as it was."""
+    props, name = _props(event), _norm(event.get("activityDisplayName"))
+    if name == SECURITY_DEFAULTS:
+        before, after = next(
+            ((_flag(o), _flag(n)) for p, (o, n) in props.items() if "enabled" in p.lower()), (None, None)
+        )
+        if after is None or before == after:
+            return None
+        return None, "", "enabled" if after else "disabled", after, before is not None
+    if not name.endswith("conditional access policy"):
+        return None
+    target = next((t for t in event.get("targetResources") or [] if isinstance(t, dict)), {})
+    old, new = (v if isinstance(v, dict) else {} for v in props.get("ConditionalAccessPolicy") or (None, None))
+    label = target.get("displayName") or new.get("displayName") or old.get("displayName") or ""
+    was, now = old.get("state"), new.get("state")
+    if name.startswith("delete"):
+        return (target.get("id") or label, label, None, False, was == "enabled") if was in ("enabled", None) else None
+    if not was or not now or (was == "enabled") == (now == "enabled"):
+        return None
+    return target.get("id") or label, label, now, now == "enabled", True
+
+
 def _guids(prop: tuple | None) -> list[str]:
     """The app ids in a changed property's new value."""
     return sorted({g.lower() for g in re.findall(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", str(prop))})

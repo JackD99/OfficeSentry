@@ -304,7 +304,7 @@ def test_changes_go_by_email_but_findings_and_failures_dont_take_this_way(db, va
     alpha, _ = two_tenants
     _team_email(db)
     tenant = store.get_tenant(db, alpha)
-    change = activity_alerts.Change("admin_role", "high", "eve@x.com made Global Administrator", {"_id": "e1"})
+    change = activity_alerts._alert("admin_role", "high", "eve@x.com made Global Administrator", {"_id": "e1"})
     assert alerts.deliver(db, alerting, activity_alerts.message(alerting.base_url, tenant, [change])) is True
     assert len(sends()) == 1
     finding = alerts.Item("high", "Every admin has MFA", "bob@x.com", "No MFA", key="finding:1")

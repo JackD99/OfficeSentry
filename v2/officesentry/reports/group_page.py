@@ -19,12 +19,14 @@ from __future__ import annotations
 from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from functools import partial
 
 from .. import outsiders, store
 from ..checks.groups import group_owner_problem
 from ..collectors.groups import GROUP_LIMIT, MEMBER_IDS_KEPT
 from ..devices import parse_ts
 from ..findings import open_findings
+from ..happenings import Happening, noticed
 from ..licences import sku_name
 from ..outsiders import marked_guests
 from ..snapshot import TenantSnapshot
@@ -51,7 +53,7 @@ from .object_page import (
     sort_attention,
     sources_for,
 )
-from .profile.base import HISTORY_LIMIT, Event, Part
+from .profile.base import HISTORY_LIMIT, Part
 from .sharepoint import sharing_word, site_name, site_names
 from .site_page import matches_group, site_key, site_path
 
@@ -810,21 +812,22 @@ def admin_changes_part(m: Group) -> Part | None:
 # -- History, side column, reports --------------------------------------------------------
 
 
-def _history(m: Group) -> tuple[list[Event], str | None]:
+def _history(m: Group) -> tuple[list[Happening], str | None]:
     """What changed for the group between stored snapshots, newest first, and the oldest snapshot it's in."""
     conn, tid = m.snap.conn, m.tenant_id
-    events: list[Event] = []
+    events: list[Happening] = []
+    seen = partial(noticed, "groups")
     copies = store.object_copies(conn, tid, "groups", "group", m.id)
     since = copies[0][0] if copies else None
     for (_, old), (when, new) in zip(copies, copies[1:], strict=False):
         day = when[:10]
         if old.get("displayName") and new.get("displayName") and old["displayName"] != new["displayName"]:
-            events.append(Event(day, "Name", f"Renamed from {old['displayName']} to {new['displayName']}"))
+            events.append(seen(day, "Name", f"Renamed from {old['displayName']} to {new['displayName']}"))
         if not old.get("isTeam") and new.get("isTeam"):
-            events.append(Event(day, "Type", "Became a team"))
+            events.append(seen(day, "Type", "Became a team"))
         if old.get("visibility") != new.get("visibility") and new.get("visibility"):
             events.append(
-                Event(
+                seen(
                     day,
                     "Settings",
                     f"Visibility changed to {VISIBILITY.get(new['visibility'], new['visibility'])}",
@@ -834,10 +837,10 @@ def _history(m: Group) -> tuple[list[Event], str | None]:
         if old.get("examined") and new.get("examined"):
             before = {_lower(o.get("upn") or o.get("name")) for o in old.get("owners") or []}
             after = {_lower(o.get("upn") or o.get("name")) for o in new.get("owners") or []}
-            events += [Event(day, "Owners", f"{w} added as an owner") for w in sorted(after - before)]
-            events += [Event(day, "Owners", f"{w} no longer an owner", "warn") for w in sorted(before - after)]
+            events += [seen(day, "Owners", f"{w} added as an owner") for w in sorted(after - before)]
+            events += [seen(day, "Owners", f"{w} no longer an owner", "warn") for w in sorted(before - after)]
             if old.get("enabledOwnerCount") and not new.get("enabledOwnerCount"):
-                events.append(Event(day, "Owners", "No active owner left", "bad"))
+                events.append(seen(day, "Owners", "No active owner left", "bad"))
             before_g = {_lower(x) for x in old.get("guests") or []}
             after_g = {_lower(x) for x in new.get("guests") or []}
             for w in sorted(after_g - before_g):
@@ -845,15 +848,15 @@ def _history(m: Group) -> tuple[list[Event], str | None]:
                 if member and "outsideMemberCount" not in old:
                     continue  # only guests were counted then, so this isn't somebody new
                 text = f"{w} added, from outside" if member else f"{w} added as a guest"
-                events.append(Event(day, "Guests", text, None if member else "warn"))
-            events += [Event(day, "Guests", f"{w} removed") for w in sorted(before_g - after_g)]
+                events.append(seen(day, "Guests", text, None if member else "warn"))
+            events += [seen(day, "Guests", f"{w} removed") for w in sorted(before_g - after_g)]
             a, b = old.get("memberCount"), new.get("memberCount")
             if isinstance(a, int) and isinstance(b, int) and a != b:
-                events.append(Event(day, "Members", f"{a:,} → {b:,} members"))
+                events.append(seen(day, "Members", f"{a:,} → {b:,} members"))
         before_l = set(old.get("licenceSkuIds") or [])
         after_l = set(new.get("licenceSkuIds") or [])
         if before_l != after_l:
-            events.append(Event(day, "Licences", "Licences given to members changed"))
+            events.append(seen(day, "Licences", "Licences given to members changed"))
     nests = store.object_copies(conn, tid, "group_nesting", "group", m.id)
     since = min(x for x in (since, nests[0][0] if nests else None) if x) if (since or nests) else None
     names = {x["_id"]: as_text(x.get("displayName")) or x["_id"] for x in groups(m.snap) or []}
@@ -862,18 +865,18 @@ def _history(m: Group) -> tuple[list[Event], str | None]:
         if old.get("examined") and new.get("examined"):
             a, b = old.get("memberCount"), new.get("memberCount")
             if isinstance(a, int) and isinstance(b, int) and a != b:
-                events.append(Event(day, "Members", f"{a:,} → {b:,} members"))
+                events.append(seen(day, "Members", f"{a:,} → {b:,} members"))
             before = set(old.get("groupIds") or [])
             after = set(new.get("groupIds") or [])
             events += [
-                Event(day, "Nesting", f"{names.get(x, x)} added inside it", "warn") for x in sorted(after - before)
+                seen(day, "Nesting", f"{names.get(x, x)} added inside it", "warn") for x in sorted(after - before)
             ]
             events += [
-                Event(day, "Nesting", f"{names.get(x, x)} removed from inside it") for x in sorted(before - after)
+                seen(day, "Nesting", f"{names.get(x, x)} removed from inside it") for x in sorted(before - after)
             ]
         if old.get("ruleState") != new.get("ruleState") and new.get("ruleState"):
             state = PROCESSING.get(new["ruleState"], new["ruleState"])
-            events.append(Event(day, "Rule", f"Processing {state.lower()}", "bad" if state == "Paused" else None))
+            events.append(seen(day, "Rule", f"Processing {state.lower()}", "bad" if state == "Paused" else None))
     lists = store.object_copies(conn, tid, "distribution_lists", "distribution_list", m.id)
     for (_, old), (when, new) in zip(lists, lists[1:], strict=False):
         day = when[:10]
@@ -882,16 +885,16 @@ def _history(m: Group) -> tuple[list[Event], str | None]:
                 _lower(x.get("address") or x.get("name")) for x in old.get("members") or [] if isinstance(x, dict)
             }
             after = {_lower(x.get("address") or x.get("name")) for x in new.get("members") or [] if isinstance(x, dict)}
-            events += [Event(day, "Members", f"{w} added") for w in sorted(after - before)]
-            events += [Event(day, "Members", f"{w} removed") for w in sorted(before - after)]
+            events += [seen(day, "Members", f"{w} added") for w in sorted(after - before)]
+            events += [seen(day, "Members", f"{w} removed") for w in sorted(before - after)]
         before_o = {_lower(x) for x in old.get("ManagedBy") or [] if isinstance(x, str)}
         after_o = {_lower(x) for x in new.get("ManagedBy") or [] if isinstance(x, str)}
-        events += [Event(day, "Owners", f"{w} added as an owner") for w in sorted(after_o - before_o)]
-        events += [Event(day, "Owners", f"{w} no longer an owner", "warn") for w in sorted(before_o - after_o)]
+        events += [seen(day, "Owners", f"{w} added as an owner") for w in sorted(after_o - before_o)]
+        events += [seen(day, "Owners", f"{w} no longer an owner", "warn") for w in sorted(before_o - after_o)]
         if old.get("RequireSenderAuthenticationEnabled") != new.get("RequireSenderAuthenticationEnabled"):
             opened = new.get("RequireSenderAuthenticationEnabled") is False
             events.append(
-                Event(
+                seen(
                     day,
                     "Email",
                     "Now accepts mail from outside" if opened else "No longer accepts mail from outside",
