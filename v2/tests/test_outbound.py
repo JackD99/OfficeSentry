@@ -65,6 +65,7 @@ def serve(certificate, monkeypatch):
                 with sock:
                     if tls:
                         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                        context.minimum_version = ssl.TLSVersion.TLSv1_2
                         context.load_cert_chain(certificate)
                         with context.wrap_socket(sock, server_side=True) as secure:
                             secure.recv(4096)
