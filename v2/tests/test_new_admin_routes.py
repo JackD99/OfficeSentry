@@ -26,7 +26,7 @@ from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_alerts import HOOK, alerting, configure, public_dns  # noqa: F401
 from tests.test_api import issue as issue_token
-from tests.test_autotask import accepts_tickets, companies, connect
+from tests.test_autotask import accepts_tickets, companies, connect, names_company
 from tests.test_collectors import SKUS
 from tests.test_identity_collectors import eligible
 from tests.test_roles import role_user, store_user
@@ -449,6 +449,7 @@ def test_alerts_and_tickets_give_nothing_away(
     autotask.set_company(db, alpha, {"company_id": 174, "name": "Alpha Ltd"}, "admin")
     responses.post(HOOK, status=202)
     accepts_tickets()
+    names_company()
     assert alerts.after_sync(db, alerting, store.get_tenant(db, alpha), {"opened": [new["id"]]}) is True
     sent = [json.dumps(json.loads(c.request.body)) for c in responses.calls if c.request.method == "POST"]
     assert len(sent) == 2
