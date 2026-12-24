@@ -61,6 +61,15 @@ def test_sign_in_fields_cover_what_is_stored():
     assert "riskEventTypes" not in events.SIGNIN_FIELDS.split(",")  # a fallback only; beta no longer has it
 
 
+def test_the_fields_kept_beside_a_sign_in_are_asked_for():
+    """The same for ``signin_more``. They're a list apart, left out when Microsoft refuses one."""
+    spy = _Reads({**gd.SIGNINS[0], **dict.fromkeys(events.SIGNIN_DETAILS)})
+    events._more_row(lambda v: v, spy)
+    assert spy.read <= {*events.SIGNIN_DETAILS, "deviceDetail"}
+    assert events.SIGNIN_LOG.fallback == events.SIGNIN_FIELDS
+    assert not set(events.SIGNIN_DETAILS) & set(events.SIGNIN_FIELDS.split(","))
+
+
 def test_permission_fields_cover_what_is_read():
     """Drive item permissions ask for PERMISSION_FIELDS only (never the retired grantedTo and
     grantedToIdentities); every field describe_permissions reads must be among them."""

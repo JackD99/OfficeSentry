@@ -320,8 +320,8 @@ GRAPH: tuple[Endpoint, ...] = (
         ("identity_reports_tenant", "identity_reports"),
         fallback="Timeouts split into one-day windows",
         beta="authenticationRequirement (MFA or password only) is only in beta, as are sign-ins by apps "
-        "(collectors/own_app.py); asks for events.SIGNIN_FIELDS only, since returning every field brings "
-        "Microsoft's Deprecation and Sunset headers",
+        "(collectors/own_app.py); asks for events.SIGNIN_FIELDS and SIGNIN_DETAILS only, since returning every field "
+        "brings Microsoft's Deprecation and Sunset headers, and without SIGNIN_DETAILS when one is refused",
     ),
     Endpoint("/auditLogs/directoryAudits", V1, "AuditLog.Read.All", ("identity_reports_tenant", "identity_reports")),
     Endpoint(

@@ -21,6 +21,8 @@ from ..graph import GraphClient, unanswered
 from ..purview import PurviewClient
 from ..text import listed, plural
 
+UNANSWERED = "Microsoft didn't answer for"  # how the warning of ``note_missed`` starts
+
 REGISTRY: dict[str, type[Collector]] = {}
 
 
@@ -146,7 +148,7 @@ class RunContext:
     def note_missed(self) -> None:
         """After the collector ran: a warning with what Microsoft didn't answer for."""
         if self.unread:
-            self.warn(f"Microsoft didn't answer for {listed([plural(n, what) for what, n in self.unread.items()])}")
+            self.warn(f"{UNANSWERED} {listed([plural(n, what) for what, n in self.unread.items()])}")
             self.unread.clear()
 
     def objects(self, kind: str, items: list[tuple[str, dict]]) -> None:

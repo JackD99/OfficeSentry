@@ -163,6 +163,7 @@ NEW_FIELDS: frozenset[str] = frozenset(
     {
         "/v1.0/deviceManagement/managedDevices",
         "/beta/auditLogs/signIns",
+        "/v1.0/devices",  # with who registered each one, asked for since 2.15
         # The members of the recording's groups: externalUserState, asked for since 2.13.
         *(f"/v1.0/groups/5e000{n}-0000-4000-8000-000000000{n}/members" for n in range(734, 739)),
     }
