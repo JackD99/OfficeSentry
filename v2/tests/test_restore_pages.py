@@ -159,6 +159,19 @@ def test_only_the_reports_that_are_ticked_go_out(portal, install, db, two_tenant
     assert install.names("SELECT last_period FROM email_schedules WHERE id = ?", second) != ["2020-01"]
 
 
+def test_after_a_break_in_the_list_says_to_replace_the_keys(portal, install):  # noqa: F811
+    """They come back with the copy, on the same server too. A new one has it with what's said about the old server."""
+    for why, said, times in (
+        (carry_over.BROKE_IN, {}, 1),
+        (carry_over.BROKE_IN, {"new_server": 1}, 1),
+        ("lost", {}, 0),
+    ):
+        restoring._write(install.cfg.data_dir, id="x", state="done", why=why, finished_at=utcnow(), said=said)
+        page = _text(portal.get("/admin/backups/restored"))
+        assert page.count('<a class="btn sm" href="/admin/trouble/keys">Replace every key</a>') == times
+        assert ("The keys from the copy" in page) is (times == 1 and not said)
+
+
 @pytest.mark.parametrize("outcome", ["none", "failed"])
 def test_emails_can_be_turned_on_again_whatever_the_last_restore_did(portal, install, outcome):  # noqa: F811
     """An earlier restore isn't looked over yet, and then one from the command line ran, or another failed."""

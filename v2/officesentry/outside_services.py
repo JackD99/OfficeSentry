@@ -21,7 +21,8 @@ it on, and each integration's own module (which calls ``register``) decides what
   happened: ``ServiceError.unsure`` says so, for whoever has to look before trying again.
 * **Every Administrator is told** when a service is connected, or its address or key changes (``notice``), before
   anything goes there: ``keys`` hands none out until they are. Nor does it during a lockdown, or the hold after a
-  restore, so nothing at all goes out then, whatever asked for it.
+  restore, so nothing at all goes out then, whatever asked for it. Work that already has a key stops at its next
+  request (``Connection.stopped``).
 """
 
 from __future__ import annotations
@@ -39,6 +40,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 import requests
+from urllib3.util.ssl_match_hostname import CertificateError
 
 from . import gate, outbound, tasks, tenant_keys
 from .db import transaction, utcnow
@@ -55,6 +57,7 @@ KIND = "service_task"
 TOLD = "outside_services.told"  # {service: what every Administrator was last told about}
 _HOST = re.compile(r"(?=.{1,253}$)[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*")
 _NUMBER = "[0-9]{1,18}"
+_OTHER_NAME = (62, 64)  # OpenSSL: the certificate is for another host name, or another IP address
 
 
 class ServiceError(Exception):
@@ -157,15 +160,18 @@ def _is_body(body) -> bool:
     return isinstance(body, dict) or (isinstance(body, list) and all(isinstance(item, dict) for item in body))
 
 
-def _bad_certificate(exc: BaseException | None) -> bool:
-    """Whether TLS failed because the certificate didn't pass its check: before anything was sent. ``requests`` and
-    ``urllib3`` keep the reason in their arguments."""
+def _bad_certificate(exc: BaseException | None, address: str) -> str:
+    """What was wrong with the certificate, to follow the service's name, when that's why TLS failed: before anything
+    was sent. "" for any other reason. ``requests`` and ``urllib3`` keep it in their arguments."""
     while isinstance(exc, BaseException):
+        if isinstance(exc, CertificateError) or getattr(exc, "verify_code", None) in _OTHER_NAME:
+            host = urlsplit(address).hostname
+            return f"'s certificate is for another name, not {host}. Enter the address that's on the certificate."
         if isinstance(exc, ssl.SSLCertVerificationError):
-            return True
+            return f" has no valid certificate for {address}."
         inner = getattr(exc, "reason", None)
         exc = inner if isinstance(inner, BaseException) else next(iter(exc.args), None)
-    return False
+    return ""
 
 
 def _names(body, inside: str = "") -> set[str]:
@@ -179,10 +185,18 @@ def _names(body, inside: str = "") -> set[str]:
 
 
 class Connection:
-    """One service at one address, and the only ``calls`` that may be made there."""
+    """One service at one address, and the only ``calls`` that may be made there. ``stopped`` says why nothing may be
+    sent just now, or "": it's asked before every request, so work that's under way stops too."""
 
-    def __init__(self, name: str, address: str, calls: tuple[Call, ...], error: type[ServiceError] = ServiceError):
-        self.name, self.address, self.calls, self.error = name, address, calls, error
+    def __init__(
+        self,
+        name: str,
+        address: str,
+        calls: tuple[Call, ...],
+        error: type[ServiceError] = ServiceError,
+        stopped: Callable[[], str] = lambda: "",
+    ):
+        self.name, self.address, self.calls, self.error, self.stopped = name, address, calls, error, stopped
 
     def call(
         self,
@@ -202,6 +216,8 @@ class Connection:
         if not fits or set(params or {}) - set(allowed.params):
             log.error("Refused to send a request to %s that isn't one of its calls: %s", self.name, method)
             raise self.error(f"Office Sentry doesn't send that to {self.name}.")
+        if why := self.stopped():
+            raise self.error(why, retry=True)
         writes = method != "GET" and allowed.changes
         perhaps = " It may still have got what was sent." if writes else ""
         try:
@@ -227,16 +243,18 @@ class Connection:
             message = f"{self.name}'s answer was too long, so it wasn't read.{perhaps}"
             raise self.error(message, unsure=writes) from None
         except (requests.RequestException, OSError) as exc:  # its text can name the request: keep only the type
-            if _bad_certificate(exc):
-                raise self.error(f"{self.name} has no valid certificate for {self.address}.", retry=True) from None
+            if wrong := _bad_certificate(exc, self.address):
+                raise self.error(f"{self.name}{wrong}", retry=True) from None
             message = f"The connection to {self.name} failed ({type(exc).__name__}).{perhaps}"
             raise self.error(message, retry=True, unsure=writes) from None
-        except ValueError:  # a key or a parameter that can't go in a request
+        except UnicodeEncodeError:  # a key or a parameter that can't go in a request
             raise self.error(f"Something saved for {self.name} has characters that can't be sent.") from None
+        except ValueError:  # a redirect to what isn't an address
+            message = f"{self.name}'s answer couldn't be read. Check its address.{perhaps}"
+            raise self.error(message, unsure=writes) from None
         if 300 <= got.status < 400:
-            raise self.error(
-                f"{self.name} answered with a redirect (HTTP {got.status}), which isn't followed. Check its address."
-            )
+            message = f"{self.name} answered with a redirect (HTTP {got.status}), which isn't followed. "
+            raise self.error(f"{message}Check its address.{perhaps}", unsure=writes)
         try:
             return Answer(got.status, json.loads(got.body), got.headers)
         except (ValueError, RecursionError):
@@ -285,12 +303,16 @@ def saved(conn, service: str, address: str) -> frozenset[str]:
     return frozenset(r["name"] for r in rows)
 
 
+def _stopped(conn) -> str:
+    return f"{gate.why_quiet(conn)}." if gate.quiet(conn) else ""
+
+
 def keys(conn, vault, service: str, address: str) -> dict[str, str]:
     """The keys for the service at ``address``, by name. In the worker: the portal can't open a sealed one. Raises
     ``ServiceError`` while nothing may be sent, or before every Administrator was told of the connection (``notice``).
     ``open_connection`` gives them with the only place they may go."""
-    if gate.quiet(conn):
-        raise ServiceError(f"{gate.why_quiet(conn)}.", retry=True)
+    if why := _stopped(conn):
+        raise ServiceError(why, retry=True)
     now = next((c for c in connected(conn) if c["service"].key == service), None)
     if now and _told(conn).get(service) != [now["address"], now["change"]]:
         first = "Every Administrator is told about this connection first. Try again in a minute."
@@ -313,7 +335,7 @@ def open_connection(
         found = keys(conn, vault, service, address)
     except ServiceError as exc:
         raise error(str(exc), retry=exc.retry) from exc
-    return Connection(SERVICES[service].name, address, calls, error), found
+    return Connection(SERVICES[service].name, address, calls, error, lambda: _stopped(conn)), found
 
 
 def _open(vault, row) -> str:

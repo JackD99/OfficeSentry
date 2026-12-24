@@ -17,6 +17,7 @@ from officesentry.__main__ import reencrypt_all
 from officesentry.crypto import Vault
 from officesentry.db import audit
 from officesentry.outside_services import Call, Connection, ServiceError
+from tests.test_outbound import HOST as TLS_HOST
 from tests.test_outbound import certificate, serve  # noqa: F401 (fixtures)
 
 SECRET = "docs-api-key-9f8e7d6c"
@@ -293,6 +294,7 @@ def _bad_certificate() -> Exception:
         (requests.exceptions.SSLError("EOF occurred"), "The connection to Docs failed", True),
         (ssl.SSLError("bad record mac"), "The connection to Docs failed", True),
         (_bad_certificate(), "no valid certificate", False),
+        (ValueError("Invalid IPv6 URL"), "answer couldn't be read", True),
         (outbound.LookupFailed(HOST), "Couldn't look up", False),
     ],
 )
@@ -322,6 +324,26 @@ def test_a_connection_that_breaks_after_the_request_may_have_got_it(serve):  # n
     with pytest.raises(ServiceError, match="may still have got") as failed:
         Connection("Docs", address, CALLS).call("POST", "api/assets", body={"asset": {"name": "x"}})
     assert failed.value.unsure and failed.value.retry
+
+
+def test_a_redirect_after_a_write_may_have_happened(serve):  # noqa: F811
+    """Even one to something that isn't an address, which ``requests`` takes apart before it gives the answer."""
+    for location in (b"https://elsewhere.example/", b"https://[::bad"):
+
+        def redirects(secure, location=location):
+            secure.sendall(b"HTTP/1.1 302 Found\r\nContent-Length: 0\r\nLocation: " + location + b"\r\n\r\n")
+
+        address = serve(redirects).removesuffix("/x")
+        with pytest.raises(ServiceError, match="may still have got") as failed:
+            Connection("Docs", address, CALLS).call("POST", "api/assets", body={"asset": {"name": "x"}})
+        assert failed.value.unsure
+
+
+def test_a_certificate_for_another_name_is_said_plainly(serve):  # noqa: F811
+    address = serve(lambda secure: None).removesuffix("/x").replace(TLS_HOST, "docs.other.example")
+    with pytest.raises(ServiceError, match="is for another name, not docs.other.example") as failed:
+        Connection("Docs", address, CALLS).call("POST", "api/assets", body={"asset": {"name": "x"}})
+    assert not failed.value.unsure
 
 
 # -- Work for the worker -------------------------------------------------------------------------------------------
@@ -381,6 +403,22 @@ def test_nothing_is_done_during_a_lockdown_or_the_hold_after_a_restore(app, db, 
         stop()
     tasks.drain(app, db, vault, cfg)
     assert done == [1]
+
+
+@responses.activate
+def test_work_under_way_stops_when_a_lockdown_starts(db, vault, cfg, told, lookup):
+    outside_services.save_key(db, vault, "docs", "api_key", ADDRESS, SECRET)
+    told()
+    companies = responses.get(f"{ADDRESS}/api/companies", json=[])
+    connection, _ = outside_services.open_connection(db, vault, "docs", ADDRESS, CALLS)
+    connection.call("GET", "api/companies")
+    gate.close(cfg.data_dir, gate.LOCKDOWN, "boss")
+    with pytest.raises(ServiceError) as refused:
+        connection.call("GET", "api/companies")
+    assert refused.value.retry and str(refused.value) == f"{gate.why_quiet(db)}."
+    assert companies.call_count == 1
+    gate.lift(cfg.data_dir, gate.LOCKDOWN)
+    assert connection.call("GET", "api/companies").data == []
 
 
 def test_the_key_itself_is_refused_while_nothing_may_be_sent(db, vault, cfg, told):

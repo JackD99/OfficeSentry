@@ -40,6 +40,8 @@ need to be an Administrator.
    browser you asked from is taken to choose a new password.
 4. Go down the list it shows afterwards. It tries signing in to Microsoft 365 for each client. You look over who has
    access and who gets emails they didn't get just before, and choose which of the emails that came due meanwhile still go.
+   After a break-in it also links to *Replace every key*, because the keys in the copy (mail, webhooks, ticketing and the
+   rest) are in use again.
 5. Press **Turn them back on**. Until you do, no email, alert or ticket goes out and nothing is deleted for being old.
    Clients are collected as usual.
 

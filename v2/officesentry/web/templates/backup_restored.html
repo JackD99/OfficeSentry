@@ -40,6 +40,9 @@
   {% if said.microsoft %}<li class="current"><div class="step-title">Microsoft sign-in</div><div class="step-body">
     <p>It's off, because whoever {{ 'broke in' if outcome.why == 'broke_in' else 'made the copy' }} could have pointed it at a Microsoft 365 of their own. Check that the tenant and the app are yours, then turn it on again. Until then everyone needs a password.</p>
     <div class="form-actions"><a class="btn sm" href="{{ url_for('sso.settings_page') }}">Microsoft sign-in</a></div></div></li>{% endif %}
+  {% if worked and outcome.why == 'broke_in' and not said.new_server %}<li class="current"><div class="step-title">The keys from the copy</div><div class="step-body">
+    <p>They're in use again: mail, webhooks, ticketing, documentation tools and the rest. Whoever broke in may have them, so replace every one, in order, with the checklist.</p>
+    <div class="form-actions"><a class="btn sm" href="{{ url_for('key_checklist.index') }}">Replace every key</a></div></div></li>{% endif %}
   {% if said.new_server %}
   {% if said.storage %}<li class="current"><div class="step-title">Cloud backups</div><div class="step-body">
     {% if said.storage.dropped %}<p>They're off. In the copy they went to {{ said.storage.bucket }}, encrypted to another recovery key than the one you entered, which may be somebody else's. Connect your cloud storage again.</p>{% else %}<p>Enter the storage key again, so that this server's backups go to your cloud storage ({{ said.storage.bucket }}) too.{% if said.storage.old_folder %} They get a folder of their own. The old server's stay in <code>{{ said.storage.old_folder }}</code>, and this one never deletes them: do that at your storage provider once you have good copies from here.{% endif %}</p>{% endif %}
