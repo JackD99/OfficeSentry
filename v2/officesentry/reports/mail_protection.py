@@ -195,7 +195,7 @@ def mail_protection(snap: TenantSnapshot, now: datetime, out: DataReport) -> Non
         title = mp.KIND_TITLES.get(as_text(p.get("kind")), as_text(p.get("kind")))
         for severity, text in problems:
             needs.append(([p.get("Name"), f"{title} policy", text], severity))
-        if p.get("kind") == "anti_spam" and mp.in_effect(p):
+        if p.get("kind") == "anti_spam" and mp.in_effect(p) and not level:
             allowed_domains += len(mp.text_list(p.get("AllowedSenderDomains")))
         policies.add(
             [
