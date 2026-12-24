@@ -1,20 +1,27 @@
 """Conditional Access in practice: what Microsoft is asked for, how each policy's results are stored and counted, the
 catch-up over sign-ins stored before 2.13, and what the report says."""
 
+import html
+import io
 import json
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import responses
+from openpyxl import load_workbook
 
-from officesentry import events, policy_results, retention, store
+from officesentry import client_portal, events, policy_results, retention, roles, store
 from officesentry.graph import GRAPH_ROOT, GraphClient
 from officesentry.reports import data_reports
+from officesentry.reports.registry import DECLARED
 from officesentry.worker import execute_run
 from tests import graphdata as gd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
+from tests.test_api import issue
+from tests.test_roles import role_user, store_user
 
 KEY = "ca-in-practice"
 LOG = f"{GRAPH_ROOT}/beta/auditLogs/signIns"
@@ -498,6 +505,83 @@ def test_only_staff_with_the_client_see_it(client, db, two_tenants):
     login(client, "vera")
     assert client.get(f"/tenants/{alpha}/data/{KEY}").status_code == 200
     assert client.get(f"/tenants/{bravo}/data/{KEY}").status_code in (403, 404)
+
+
+MFA_WORDS = ("MFA set up", "Would set up MFA first", "hasn't set it up")
+
+
+@pytest.fixture
+def asked(db, two_tenants):
+    """A client where a report-only policy would ask two people for MFA, one of whom hasn't set it up."""
+    alpha, _ = two_tenants
+    policies(db, alpha, [ADMIN_MFA])
+    registered(db, alpha, {"cat": True, "dan": False})
+    rows = [signin(n, who, results={"ca3": "reportOnlyInterrupted"}) for n, who in enumerate(("cat", "dan"))]
+    with Microsoft(rows):
+        collect(db, alpha)
+    return alpha
+
+
+def _downloads(client, tenant, monkeypatch):
+    """The page and every download of it as text, the PDF as the page it's made from."""
+    monkeypatch.setattr("officesentry.reports.export.to_pdf", lambda html, *a, **k: html.encode())
+    path = f"/tenants/{tenant}/data/{KEY}"
+    found = {"page": client.get(path), "pdf": client.get(f"{path}.pdf"), "csv": client.get(f"{path}.csv?section=3")}
+    assert all(r.status_code == 200 for r in found.values())
+    text = {k: html.unescape(r.get_data(as_text=True)) for k, r in found.items()}
+    book = client.get(f"{path}.xlsx")
+    assert book.status_code == 200
+    sheets = load_workbook(io.BytesIO(book.data)).worksheets
+    text["xlsx"] = str([[c.value for c in row] for sheet in sheets for row in sheet.iter_rows()])
+    return text
+
+
+@pytest.mark.parametrize("given", [{KEY}, {KEY, "sign-ins", "conditional-access"}])
+def test_a_client_without_mfa_coverage_isnt_told_who_has_mfa(client, db, asked, monkeypatch, given):
+    client_portal.save(db, client_portal.Choice(frozenset(), frozenset(given)), "admin", tenant_id=asked)
+    make_user(db, "clare", role="client", tenants=(asked,))
+    login(client, "clare")
+    for way, text in _downloads(client, asked, monkeypatch).items():
+        assert "dan@x.com" in text, way  # the rest of the report is there
+        assert not [w for w in MFA_WORDS if w in text], way
+        if way != "csv":
+            assert "you can't open it: MFA coverage" in text, way
+    [cat, dan] = [
+        r for r in client.get(f"/tenants/{asked}/data/{KEY}").get_data(as_text=True).split("<tr")[1:] if "@x.com" in r
+    ]
+    assert cat.count("<td") == dan.count("<td") and "Medium" not in dan  # nothing tells them apart
+
+
+def test_a_client_with_mfa_coverage_and_staff_see_who_has_mfa(client, db, asked, monkeypatch):
+    client_portal.save(db, client_portal.Choice(frozenset(), frozenset({KEY, "mfa"})), "admin", tenant_id=asked)
+    make_user(db, "clare", role="client", tenants=(asked,))
+    make_user(db, "ada", role="analyst", tenants=(asked,))
+    for who in ("clare", "ada"):
+        login(client, who)
+        for way, text in _downloads(client, asked, monkeypatch).items():
+            assert "MFA set up" in text and "dan@x.com" in text, (who, way)
+        client.post("/logout")
+
+
+def test_the_api_and_all_clients_leave_it_out_too(client, db, asked, monkeypatch):
+    """Staff who open one open the other, so this is as if MFA coverage were in an area this person can't open."""
+    monkeypatch.setitem(DECLARED, "mfa", replace(DECLARED["mfa"], capability="reports.email"))
+    uid = role_user(db, "noemail", "second_line", tenants=[asked])
+    _, bearer = issue(db, uid)
+    path = f"/api/v1/clients/{asked}/reports/{KEY}"
+    whole = client.get(path, headers=bearer).json["data"]
+    assert [r["MFA set up"] for r in whole["tables"][2]["rows"]] == ["Yes", "No"]
+    roles.set_overrides(db, "admin", store_user(db, uid), [roles.Override("reports.email", asked, False)])
+    data = client.get(path, headers=bearer).json["data"]
+    rows = data["tables"][2]["rows"]
+    assert [r["Account"] for r in rows] == ["cat@x.com", "dan@x.com"]
+    assert [(r["MFA set up"], r["Flag"]) for r in rows] == [(None, None)] * 2  # the API keeps every column's name
+    assert "Would set up MFA first" not in str(data)
+    login(client, "noemail")
+    for page in (f"/across/{KEY}", f"/across/{KEY}.csv", f"/across/{KEY}/rows/who-would-be-asked-for-more"):
+        answer = client.get(page)
+        assert answer.status_code == 200, page
+        assert not [w for w in MFA_WORDS if w in html.unescape(answer.get_data(as_text=True))], page
 
 
 @pytest.mark.parametrize("typed", ["report-only", "what if", "who would be stopped", "conditional access impact"])

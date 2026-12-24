@@ -704,8 +704,10 @@ Each report is listed under its area in the report menu, in menu order.
   somebody typed or tapped something count, not the ones apps make in the
   background. Sign-ins kept from before 2.13 are read again over the first
   nights, 50,000 a night at most.
-  For the client, add it to a custom report: the headline figures and the
-  report-only policies, without anyone's name.
+  For the client, add it to a custom report and leave it at one table: the
+  headline figures and the report-only policies, without anyone's name. Where
+  you show a client this report but not *MFA coverage*, it leaves out who has
+  set up MFA.
 <!-- /since -->
 - *Conditional Access session controls*: how often people must sign in, persistent
   browser, app-enforced restrictions, Defender for Cloud Apps and resilience defaults,

@@ -19,7 +19,8 @@ rest of its group. A builder's module must be imported in ``reports/__init__.py`
 
 ``draws_on`` is for a report put together from what other reports show (People to look at first): their keys.
 Not everyone who opens it can open all of those, so its builder asks ``report.may_use(key)`` before it uses
-anything that report shows (``data_reports.build``).
+anything that report shows (``data_reports.build``). Someone who can open none of them is refused, unless the
+report is ``alone``: it has an answer of its own, and only adds to it from the others.
 
 ``compared=False`` is for a report of events, histories or figures that move by themselves: every table in it is
 ``Section(compare=False)``, so What changed doesn't build it a second time as it stood at the start of the period.
@@ -98,6 +99,7 @@ class Declaration:
     compared: bool = True  # False: none of its tables is compared in What changed; see the module docstring
     # With ``shown``: what has to be on for the report to be there, as it reads in the middle of a sentence.
     comes_from: str = ""
+    alone: bool = False  # with ``draws_on``: worth opening without any of them; see the module docstring
 
 
 @dataclass
@@ -129,6 +131,7 @@ def report(
     draws_on: tuple[str, ...] = (),
     compared: bool = True,
     comes_from: str = "",
+    alone: bool = False,
 ):
     """Declare a detail report; see the module docstring."""
     if group is not None and group not in dict(GROUP_TITLES):
@@ -152,6 +155,7 @@ def report(
             tuple(draws_on),
             compared,
             comes_from,
+            alone,
         )
         _rebuild()
         return builder

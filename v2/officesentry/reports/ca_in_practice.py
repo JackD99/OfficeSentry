@@ -64,6 +64,12 @@ FOOTNOTE = (
 )
 
 
+FLAGGED = (
+    " Flagged: the policy wants MFA and the person hasn't set it up, so their next sign-in would start with setting "
+    "it up."
+)
+
+
 def _rows(snap: TenantSnapshot, kind: str) -> list[dict]:
     return [r for r in snap.objects("sign_ins", kind) or [] if isinstance(r, dict)]
 
@@ -131,6 +137,8 @@ def _did(row: dict, policy: dict, snap: TenantSnapshot) -> tuple[str, str | None
     order=43,
     keywords="ca policy impact report-only report only what if simulate switch on enforce blocked stopped results "
     "effect rollout insights who would be stopped",
+    draws_on=("mfa",),  # who hasn't set up MFA
+    alone=True,
     compared=False,
 )
 def in_practice(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
@@ -161,7 +169,7 @@ def in_practice(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
 
     report.sections = [
         _trying(snap, status, policies, results, names, trying, days),
-        *_who_would(snap, policies, names, trying, days),
+        *_who_would(snap, policies, names, trying, days, report.may_use("mfa")),
         _others(snap, policies, results, names, days),
         _who_was(snap, names, days),
     ]
@@ -228,7 +236,8 @@ def _trying(snap, status, policies, results, names, trying, days) -> Section:
     return table
 
 
-def _who_would(snap, policies, names, trying, days) -> list[Section]:
+def _who_would(snap, policies, names, trying, days, shows_mfa: bool) -> list[Section]:
+    """``shows_mfa`` is whether the person reading may see who has set up MFA: without it, nothing here says."""
     stop = Section(
         WOULD_STOP,
         ["Account", "Policy", "Sign-ins", "Apps", "Devices", "Countries", "Last (UTC)"],
@@ -241,14 +250,14 @@ def _who_would(snap, policies, names, trying, days) -> list[Section]:
     )
     ask = Section(
         WOULD_ASK,
-        ["Account", "Policy", "MFA set up", "Sign-ins", "Apps", "Last (UTC)"],
-        intro="People who'd have had to do something before they got in. Flagged: the policy wants MFA and the person "
-        "hasn't set it up, so their next sign-in would start with setting it up.",
+        ["Account", "Policy", *["MFA set up"] * shows_mfa, "Sign-ins", "Apps", "Last (UTC)"],
+        intro="People who'd have had to do something before they got in." + (FLAGGED if shows_mfa else ""),
         empty="Nobody would have been asked for anything more.",
         compare=False,
+        absent=() if shows_mfa else ("MFA set up",),
         ask="Policy",
     )
-    registered = {r["_id"]: r for r in snap.objects("mfa_registration", "mfa_registration") or []}
+    registered = {r["_id"]: r for r in snap.objects("mfa_registration", "mfa_registration") or []} if shows_mfa else {}
     people = [r for r in _rows(snap, "sign_in_policy_person") if r.get("policy") in trying]
     people.sort(key=lambda r: (names[r["policy"]].casefold(), as_text(r.get("user")).casefold()))
     for r in people:
@@ -257,13 +266,13 @@ def _who_would(snap, policies, names, trying, days) -> list[Section]:
             row = [user, policy, n, _list(r.get("apps")), _list(r.get("systems")), _list(r.get("countries"))]
             stop.add([*row, to_the_minute(r.get("last"))], "medium")
         if n := as_count(r.get("wouldAsk")):
-            has = mfa_set_up(registered.get(r.get("userId")))
-            wants = "mfa" in coverage.grants(policies.get(r["policy"]) or {})
-            word = "Not known" if has is None else has
-            ask.add(
-                [user, policy, word, n, _list(r.get("apps")), to_the_minute(r.get("last"))],
-                "medium" if wants and has is False else None,
-            )
+            row, flag = [user, policy], None
+            if shows_mfa:
+                has = mfa_set_up(registered.get(r.get("userId")))
+                row.append("Not known" if has is None else has)
+                if has is False and "mfa" in coverage.grants(policies.get(r["policy"]) or {}):
+                    flag = "medium"
+            ask.add([*row, n, _list(r.get("apps")), to_the_minute(r.get("last"))], flag)
     return [stop, ask]
 
 
