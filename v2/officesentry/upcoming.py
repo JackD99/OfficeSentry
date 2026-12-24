@@ -482,7 +482,7 @@ def _deadlines(snap: TenantSnapshot, tenant, now: datetime, today: date) -> list
         said = f" Microsoft's date: {ends.said}." if ends.said else ""
         detail = f"{here}. {ends.stops}{said}"
         severity = deadlines.severity(r.state, days)
-        out.append(Item(tenant, MICROSOFT, ends.title, detail, ends.when, days, severity, href=href, ref=ends.key))
+        out.append(Item(tenant, MICROSOFT, ends.title, detail, ends.when, days, severity, href=href, ref=ends.ref))
     return out
 
 

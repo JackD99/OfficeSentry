@@ -15,6 +15,7 @@ tenant's rows are kept in ``summary_cache``, one per kind:
 * ``grade``: the client's A to E grade, its parts and how it moved (``grades.rows``), on Clients and in
   every client header;
 * ``upcoming``: what its collections say is coming up (``upcoming.COLLECTED``), on Today, Accounts and Coming up;
+* ``microsoft``: what each change Microsoft has dated affects there (``change_plan.py``), on Microsoft's changes;
 * ``seats:<month>``: how many people and computers it has to bill for (``seat_records.overview``);
 * ``search``: the fingerprint of the tenant's rows in ``search_index`` (``search_index.py``).
 
@@ -195,7 +196,7 @@ def ready(conn, tenants, kinds: tuple[str, ...], wait: float) -> tuple[list, lis
 
 def _build(conn, tenant, kind: str) -> None:
     """Build and store one tenant's row of a kind the pages over every client read."""
-    from .. import month_end, projects, upcoming
+    from .. import change_plan, month_end, projects, upcoming
     from . import rollups  # they import this module
 
     make = {
@@ -203,6 +204,7 @@ def _build(conn, tenant, kind: str) -> None:
         "projects": projects.pipeline,
         "review": month_end.review_facts,  # and the monthly review's rollup row with it
         "upcoming": upcoming.collect,
+        "microsoft": change_plan.found,
     }
     make[kind](conn, [tenant])
 
@@ -256,7 +258,7 @@ class Rows:
             parts.append(_last_found(self.conn, tenant["id"]))
         if self.kind in FINDINGS_KINDS:
             parts.append(self._fact(tenant, _open_findings, self.now))
-        if self.kind == "upcoming":  # what's switched off in Azure goes with Azure
+        if self.kind in ("upcoming", "microsoft"):  # what's switched off in Azure goes with Azure
             parts.append(azure.shown(self.conn, tenant))
         if self.kind == "projects":
             parts.append(_project_statuses(self.conn, tenant["id"]))
@@ -298,7 +300,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     """Build the tenant's rows that are out of date (every row with ``rebuild``), and its search index.
     ``quick`` leaves out What changed and the reports' rollups: they need every detail report built, which takes
     several times as long as all the others together."""
-    from .. import grades, month_end, projects, search_index, seat_records, upcoming
+    from .. import change_plan, grades, month_end, projects, search_index, seat_records, upcoming
     from ..snapshot import TenantSnapshot
     from . import data_reports, month_changes, monthly_review, rollups  # they import this module
     from .registry import DECLARED
@@ -338,6 +340,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     projects.pipeline(conn, [tenant], rebuild=rebuild)
     grades.rows(conn, [tenant], rebuild=rebuild)
     upcoming.collect(conn, [tenant], rebuild=rebuild, snap=current.snap)
+    change_plan.found(conn, [tenant], rebuild=rebuild, snap=current.snap)
     seat_records.refresh(conn, tenant, rebuild=rebuild)
     for key in () if quick else data_reports.REPORTS:
         if key not in logs:

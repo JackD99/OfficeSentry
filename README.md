@@ -298,6 +298,7 @@ Everything handed to you, at every client, stays on *My work* until it's done, a
 - **Over time** shows one measure for every client, month by month over the last year, with the ones that slipped first.
 - **Our work this quarter** shows what your team got done: findings fixed, risks accepted, Secure Scores raised and unused
   licences cut. Download it as a branded PDF, with names left out if it's for a prospect.
+- **Microsoft's changes** plans the work for what Microsoft is switching off: each change by date, the clients it affects, how many people or devices, who has it, and a note to copy for each client. <!-- since 2.19.0 -->
 - **Office board** puts every client on one dark screen for the office TV.
 
 <table>

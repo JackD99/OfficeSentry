@@ -21,7 +21,18 @@ from zoneinfo import ZoneInfo
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import findings, first_run, formatting, home, item_states, left_out, month_end, today_seen, upcoming
+from .. import (
+    change_plan,
+    findings,
+    first_run,
+    formatting,
+    home,
+    item_states,
+    left_out,
+    month_end,
+    today_seen,
+    upcoming,
+)
 from ..db import audit, transaction, try_write
 from ..formatting import parse
 from ..issued import period_label
@@ -354,7 +365,10 @@ def picked(tenant) -> Picked:
     line = Picked(dict(tenant), kind, key, states=item_states.load(g.db, [tenant_id]))
     if kind == "due":
         wanted = set(request.form.getlist("item")) or {key}
-        line.items = [i for i in upcoming.collect(g.db, [tenant]).items if i.key in wanted]
+        listed = upcoming.collect(g.db, [tenant]).items
+        line.items = [i for i in listed if i.key in wanted]
+        if not line.items:  # one of Microsoft's changes before it's coming up, or that nobody could look for
+            line.items = [i for i in change_plan.items(g.db, [tenant], listed) if i.key in wanted]
     elif kind == "finding":
         wanted = [int(i) for i in request.form.getlist("finding") if i.isdigit()]
         marks = ",".join("?" * len(wanted))

@@ -60,6 +60,7 @@ from . import (
     bearer,
     board,
     branding,
+    change_plan,
     client_access,
     client_overrides,
     client_portal,
@@ -660,6 +661,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(tenants.bp)
     app.register_blueprint(home.bp)
     app.register_blueprint(my_work.bp)
+    app.register_blueprint(change_plan.bp)
     app.register_blueprint(board.bp)
     app.register_blueprint(admin.bp)
     app.register_blueprint(role_pages.bp)

@@ -36,6 +36,7 @@ from requests.utils import requote_uri
 from werkzeug.security import generate_password_hash
 
 from officesentry import (
+    change_plan,
     delivery,
     events,
     findings,
@@ -597,6 +598,22 @@ def handed_on(db, visitor: int) -> None:
         if n in (2, 3):
             given |= {"in_hand_by": ("demo", "alex.accounts")[n % 2], "in_hand_at": iso(0.5)}
         item_states.keep_item(db, states, item, **given)
+
+
+def microsoft_plan(db, visitor: int) -> None:
+    """Part of the work for what Microsoft is switching off is planned or finished, with somebody on it."""
+    tenants = db.execute("SELECT * FROM tenants WHERE enabled = 1 AND archived_at IS NULL").fetchall()
+    accounts = db.execute("SELECT id FROM users WHERE username = 'alex.accounts'").fetchone()[0]
+    states = item_states.load(db, [t["id"] for t in tenants])
+    for change in change_plan.build(db, tenants).changes:
+        for n, line in enumerate(line for line in change.on_plan if line.workable):
+            if n % 3 == 2:
+                continue
+            status = change_plan.FINISHED if n % 6 == 4 else change_plan.PLANNED
+            change_plan.set_status(db, line.tenant["id"], change.deadline.ref, status, "sam.lead")
+            if n % 2 == 0 and not item_states.of(states, line.item):
+                given = {"handed_to": (visitor, accounts)[n % 4 // 2], "handed_by": "sam.lead", "handed_at": iso(2)}
+                item_states.keep_item(db, states, line.item, **given)
 
 
 def month_end_reviews(db, ids: dict[str, int]) -> None:
