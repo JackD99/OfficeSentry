@@ -54,7 +54,9 @@ class RuleResult:
     key: str
     title: str
     category: str
-    status: str  # pass | fail | unavailable
+    # pass | fail | unavailable, or "accepted" once a report has taken the accepted risks out of a failing
+    # check and nothing is left. A check itself never returns "accepted".
+    status: str
     summary: str
     recommendation: str = ""
     findings: list[Finding] = field(default_factory=list)
