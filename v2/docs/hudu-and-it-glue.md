@@ -121,6 +121,8 @@ remove them, delete the record there.
 - **You restored because something was lost, or undid a restore:** today's connection, matches and records are kept.
 - **You restored after a break-in:** the connection and matches are the backup's. A client that was matched to another company, or
   switched off, just before the restore is off, and its page says what both were. Check the match, then switch it on again.
+  Records that were still to be emptied stay under *Old records*, and each waits until you press *Try again*. That's not so if
+  the backup has another connection, or none: look through the tool you had connected yourself.
 
 ## When it doesn't work
 
