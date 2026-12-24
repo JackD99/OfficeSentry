@@ -218,6 +218,9 @@ retention*. By default:
 - the daily history of how each item changed: 25 months;
 - the activity history: every sign-in for 180 days, daily sign-in summaries
   for 25 months and directory audit events for 7 years;
+- with each of those sign-ins, its session, device, browser and network, and Microsoft's number for the token it gave (never the token): deleted with it; <!-- since 2.15.0 -->
+- Microsoft's IDs with each admin change, and who set up each device: with the snapshots and the daily history; <!-- since 2.15.0 -->
+- each earlier time a finding was open: as long as resolved findings; <!-- since 2.15.0 -->
 - the audit log add-on's file and mailbox events: 2 years;
 - phone call totals per person: 3 months;
 - run logs: 90 days, after which only their warnings and errors stay;

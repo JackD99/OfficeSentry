@@ -213,7 +213,7 @@ From Office Sentry 2.13, `AuditLog.Read.All` and `Policy.Read.All` together also
 <!-- since 2.15.0 -->
 From Office Sentry 2.15, three permissions you've already approved keep a little more, mostly because Microsoft deletes it after 30 to 90 days. No new permission.
 
-- `AuditLog.Read.All`: with each sign-in, the session it belongs to, Microsoft's number for the request and for the token it gave (**not** the token itself, which can't be worked out from it), the device's ID and whether your organisation manages it and it meets your rules, the browser and system it said it was (its user agent), the network provider's number, and how the person proved who they are (such as a code typed on another device). It's kept for as long as the sign-in is. Admin changes also show Microsoft's ID for the person who made the change and for what was changed, so a renamed account can still be recognised.
+- `AuditLog.Read.All`: with each sign-in, the session it belongs to, Microsoft's number for the request and for the token it gave (**not** the token itself, which can't be worked out from it), the device's ID and whether your organisation manages it and it meets your rules, the browser and system it said it was (its user agent), the network provider's number, and how the person proved who they are (such as a code typed on another device). It's kept for as long as the sign-in is. With each admin change, it also keeps Microsoft's ID for the person who made the change and for what was changed, so a renamed account can still be recognised.
 - `SecurityEvents.Read.All`: which Secure Score recommendations changed on each day, and what Microsoft said about each. It names no one.
 - `Directory.Read.All`: with each device, the ID and sign-in name of the person who set it up (who registered or joined it). That's **not** always who uses it now.
 
@@ -442,7 +442,8 @@ your contract.
   them; failed sign-ins in the activity log are removed after 90 days.
 <!-- since 2.15.0 -->
 - **What's kept with each sign-in** (its session, device, browser and network) goes when the sign-in does, after
-  **180 days**. **Secure Score changes** are kept as long as the daily history, **25 months**.
+  **180 days**. **Secure Score changes**, **who set up each device** and **Microsoft's IDs with each admin change** are
+  kept as long as the daily history, **25 months**.
 <!-- /since -->
 - **When your MSP stops working with you** and deletes your organisation in Office
   Sentry, everything collected from it is deleted and overwritten, including
