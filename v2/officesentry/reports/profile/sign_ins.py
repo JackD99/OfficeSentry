@@ -13,7 +13,7 @@ from ..identity_reports import P1
 from .base import SIGNIN_HISTORY_DAYS, Part, Person, _day, _when, part
 
 
-@part(90)
+@part(90, "activity", "Sign-ins and admin changes")
 def activity_part(p: Person) -> Part:
     result = Part("activity", "Sign-ins and admin changes")
     u = p.user
@@ -108,7 +108,7 @@ def _utc(value) -> str:
     return value[:16].replace("T", " ") if isinstance(value, str) else ""
 
 
-@part(85)
+@part(85, "signins", "Recent sign-ins")
 def sign_ins_part(p: Person) -> Part | None:
     """The last week of the sign-in log for this account, from the summaries the sign_ins collector keeps."""
     status = signins.status(p.snap)
@@ -256,7 +256,7 @@ def sign_ins_part(p: Person) -> Part | None:
     return result
 
 
-@part(87)
+@part(87, "signin_history", "Sign-in history")
 def sign_in_history_part(p: Person) -> Part | None:
     """Month by month from the activity history's daily sign-in summaries, back as far as they're kept."""
     first = events_store.coverage(p.snap.conn, p.snap.tenant["id"], "signins").detailed_from
@@ -318,7 +318,7 @@ def sign_in_history_part(p: Person) -> Part | None:
     return result
 
 
-@part(86)
+@part(86, "risk", "Identity Protection risk")
 def risk_part(p: Person) -> Part | None:
     """Entra ID Protection's user risk for this account; shown only when it's at risk or was resolved recently."""
     status = identity_protection.status(p.snap)

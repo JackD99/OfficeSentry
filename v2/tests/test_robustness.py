@@ -11,6 +11,7 @@ degraded at a time:
 
 Targets come from the registries (``rules.RULES``, ``data_reports.REPORTS`` and every
 ``changes.*_changes`` function), so checks and reports added later are covered automatically.
+Each account's own page is covered too.
 A target may report "unavailable"; it must not raise, return malformed results, or "fail"
 with no findings.
 
@@ -33,7 +34,7 @@ import json
 import logging
 import re
 import traceback
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
@@ -45,6 +46,7 @@ from officesentry.config import load_config
 from officesentry.crypto import Vault
 from officesentry.db import connect, migrate
 from officesentry.reports import data_reports, evidence, monthly_review, scheme_export, schemes
+from officesentry.reports import profile as profiles
 from officesentry.rules import RULES, SEVERITY_RANK, Finding, Rule, evaluate
 from officesentry.snapshot import TenantSnapshot
 from tests import auditdata
@@ -302,10 +304,28 @@ def run_changes(s: Seeded, name: str):
     return check_changes(CHANGE_FEEDS[name](s.conn, s.tenant["id"], since))
 
 
+def run_person(s: Seeded, user_id: str):
+    """One account's page, with the leaver checklist. ``build`` must never raise, whatever the types: a part that
+    breaks says so in its place, which real Microsoft data mustn't cause."""
+    try:
+        page = profiles.build(s.conn, s.tenant, user_id, s.now, leaver=True)
+    except Exception as exc:  # noqa: BLE001 - nothing contains a crash of the whole page
+        return [f"the page failed: {type(exc).__name__} in {_where(exc)}: {exc}"]
+    if page is None:
+        return [] if s.degrader.case and s.degrader.case.field == "*" else ["the account wasn't found"]
+    broken = [f"{p.title}: {p.unavailable}" for p in page.parts if "couldn't be built" in p.unavailable]
+    if page.history_unavailable:
+        broken.append(page.history_unavailable)
+    if s.degrader.case and s.degrader.case.mutation in TYPE_MUTATIONS:
+        return []
+    return broken + check_report(page.as_report())
+
+
 RUNNERS = {
     "rule": lambda s, key: run_rule(s, next(r for r in RULES if r.key == key)),
     "report": run_report,
     "changes": run_changes,
+    "person": run_person,
 }
 
 
@@ -404,6 +424,14 @@ def test_changes_survive_degraded_data(seeded, name):
     assert not problems, f"{name}:\n  " + "\n  ".join(problems)
 
 
+@pytest.mark.parametrize("n", range(3))
+def test_person_page_survives_degraded_data(seeded, n):
+    people = TenantSnapshot(seeded.conn, seeded.tenant).objects("users", "user")
+    assert len(people) == 3
+    problems = fuzz(seeded, "person", people[n]["_id"])
+    assert not problems, f"{people[n]['displayName']}:\n  " + "\n  ".join(problems)
+
+
 @pytest.mark.parametrize(
     "known", [pytest.param(k, id=k.id, marks=pytest.mark.xfail(strict=True, reason=f"known: {k.cause}")) for k in KNOWN]
 )
@@ -468,6 +496,44 @@ def test_report_build_reports_a_crashing_builder_as_unavailable(seeded, caplog):
     assert report.sections == [] and report.sources[0][0] == "Devices"
     assert "Report broken failed" in caplog.text
     assert data_reports.to_xlsx(report)  # the export still works
+
+
+def test_a_part_of_the_person_page_that_crashes_says_so_in_its_place(db, connection_id, client, caplog):
+    tid = store.create_tenant(db, "Alpha Ltd", "alpha.onmicrosoft.com", connection_id)
+    seed_tenant(db, tid)
+    make_user(db, "admin", all_tenants=True)
+    login(client, "admin")
+    user_id = TenantSnapshot(db, store.get_tenant(db, tid)).objects("users", "user")[0]["_id"]
+    url = f"/tenants/{tid}/users/{user_id}"
+
+    def broken(*args):
+        raise KeyError("deviceName")
+
+    parts = [replace(e, builder=broken) if e.key == "devices" else e for e in profiles.PARTS]
+    with (
+        patch("officesentry.reports.profile.page.PARTS", parts),
+        patch("officesentry.reports.profile.page.history", broken),
+    ):
+        with caplog.at_level(logging.ERROR):
+            page = client.get(url)
+            assert client.get(f"{url}.xlsx").status_code == 200
+    text = page.get_data(as_text=True)
+    assert page.status_code == 200
+    assert "This part couldn&#39;t be built: KeyError" in text
+    assert "Devices couldn&#39;t be checked, so nothing from it is counted here." in text
+    assert "The history couldn&#39;t be built: KeyError" in text and "No changes spotted" not in text
+    assert 'id="part-licences"' in text and "Part devices of the person page failed" in caplog.text
+
+
+def test_parts_of_the_person_page_are_registered_under_their_own_name(seeded):
+    """The key and title a part is registered with are the ones shown when it can't be built."""
+    shown = {}
+    for u in TenantSnapshot(seeded.conn, seeded.tenant).objects("users", "user"):
+        page = profiles.build(seeded.conn, seeded.tenant, u["_id"], seeded.now, leaver=True)
+        shown |= {p.key: p.title for p in page.parts}
+    registered = {e.key: e.title for e in profiles.PARTS}
+    assert len(registered) == len(profiles.PARTS)
+    assert shown.items() <= registered.items() and len(shown) >= 12
 
 
 def test_guarded_crash_leaves_findings_untouched(db, connection_id):
@@ -674,5 +740,7 @@ def test_monthly_review_and_evidence_survive_a_wrecked_tenant(db, vault, connect
             "findings",
         )
     ]
+    people = [r["object_id"] for r in db.execute("SELECT DISTINCT object_id FROM objects WHERE kind = 'user'")]
+    pages += [f"/tenants/{tenant['id']}/users/{u}{ext}" for u in people for ext in ("", "?leaver=1", ".xlsx", ".pdf")]
     pages += [f"/tenants/{tenant['id']}/data/{key}{ext}" for key in data_reports.REPORTS for ext in ("", ".xlsx")]
     assert {p: client.get(p).status_code for p in pages} == {p: 200 for p in pages}

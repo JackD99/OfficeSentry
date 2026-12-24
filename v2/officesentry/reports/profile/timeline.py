@@ -272,7 +272,7 @@ def _audit_log(p: Person) -> list[_Happened]:
     return out
 
 
-@part(95)
+@part(95, "timeline", "Timeline")
 def timeline_part(p: Person) -> Part:
     result = Part("timeline", "Timeline")
     events = timeline(p)

@@ -8,7 +8,7 @@ from ..data_reports import COMPLIANCE, Section, _device_issues
 from .base import Part, Person, part
 
 
-@part(60)
+@part(60, "devices", "Devices")
 def devices_part(p: Person) -> Part:
     result = Part("devices", "Devices")
     entra = devices.objects(p.snap, "entra_device")

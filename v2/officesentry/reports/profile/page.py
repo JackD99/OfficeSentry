@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Collection
 from datetime import UTC, datetime
 
@@ -12,9 +13,9 @@ from ...licences import is_stale, last_sign_in
 from ...snapshot import TenantSnapshot
 from ..data_reports import Highlight
 from ..identity_reports import P1
-from .base import INACTIVE_DAYS, PARTS, SEVERITY_RANK, Person, Profile, _day, _when
+from .base import INACTIVE_DAYS, PARTS, SEVERITY_RANK, Person, Profile, _day, _when, build_part
 from .history import history
-from .licences import _licences
+from .licences import _skus
 
 
 def find_user(snap: TenantSnapshot, user_id: str) -> dict | None:
@@ -94,19 +95,19 @@ def build(
     if user is None:
         return None
     p = Person(snap, user, now)
+    user = p.user
     p.leaver = leaver  # show the leaver checklist even though sign-in is allowed
     profile = Profile(dict(tenant), user_id, user, now, user.get("displayName") or p.label, p.upn)
     _account_attention(p)
-    for _, builder in PARTS:
-        result = builder(p)
-        if result is not None:
-            p.link(result.tables)
-            profile.parts.append(result)
+    profile.parts = [x for x in (build_part(p, entry) for entry in PARTS) if x is not None]
     profile.account = _account_facts(p)
     profile.attention = sorted(p.attention, key=lambda a: SEVERITY_RANK.get(a.severity, 4))
     profile.findings = _findings(snap, p, without)
-    _, skus = _licences(p)
-    profile.history, profile.history_since = history(snap, user_id, skus)
+    try:
+        profile.history, profile.history_since = history(snap, user_id, _skus(snap))
+    except Exception as exc:
+        logging.getLogger(__name__).exception("The history on the person page failed")
+        profile.history_unavailable = f"The history couldn't be built: {type(exc).__name__}"
 
     parts = {x.key: x for x in profile.parts}
     profile.badges = [
@@ -114,7 +115,11 @@ def build(
         ("Sign-in allowed", "ok") if p.enabled else ("Sign-in blocked", "bad"),
         ("Synced from AD" if user.get("onPremisesSyncEnabled") else "Cloud-only", None),
     ]
-    if p.admin:
+    try:
+        admin = p.admin
+    except Exception:  # odd role data: MFA says it couldn't be checked, so this only leaves the badge out
+        admin = False
+    if admin:
         profile.badges.append(("Admin", "warn"))
     last = last_sign_in(user)
     sign_in_foot = (
