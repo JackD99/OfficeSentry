@@ -64,7 +64,7 @@
   {% if tv.section.title == 'Accepted risks' and staff %}
   <form method="post" action="{{ url_for('reports.unaccept_finding', finding_id=key) }}" class="inline">{{ csrf() }}<button class="link small" title="Move it back to the open findings">Undo</button></form>
   {% elif lapsed.get(key) %}{% set was = lapsed[key] %}
-  <span class="sub">Accepted by {{ was.accepted_by }} until {{ was.accepted_until|day }}, now due for review</span>
+  <span class="sub">Accepted by {{ was.accepted_by if staff else brand.sender }} until {{ was.accepted_until|day }}, now due for review</span>
   {% endif %}
   {% if held.get(key) and not handed %}<span class="sub">{{ icon('person') }} Handed to {{ held[key] }}</span>{% endif %}
   {% if key in outside %}<span class="sub">Not part of our service</span>{% endif %}

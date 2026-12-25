@@ -75,7 +75,7 @@
     </div>
     <p class="small muted m0 based-on">
       {%- if a.override -%}
-        {{ a.override.who('Answer set') }}.
+        {{ a.override.who('Answer set', named=staff) }}.
         {%- if a.override.old and not staff %} {{ OLD_ANSWER }}{% endif %}
       {%- elif r.based_on -%}
         {{ 'Why: ' if a.needs_input else 'Based on: ' }}{{ r.based_on }}

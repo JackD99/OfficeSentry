@@ -41,7 +41,7 @@ def test_builder_splits_open_and_accepted_risks(db, two_tenants):
     assert open_.columns == ["Account or item", "Check", "Detail", "Category", "First seen"]
     assert guest["id"] in accepted.keys and guest["id"] not in open_.keys
     assert lapsed["id"] in open_.keys  # a lapsed acceptance is open again
-    assert accepted.rows[accepted.keys.index(guest["id"])][3:5] == ["analyst", "Known partner"]
+    assert accepted.rows[accepted.keys.index(guest["id"])][3:5] == ["Your IT provider", "Known partner"]
     unresolved = db.execute(
         "SELECT COUNT(*) FROM findings WHERE tenant_id = ? AND resolved_at IS NULL", (alpha,)
     ).fetchone()[0]

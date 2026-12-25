@@ -381,8 +381,8 @@ class ControlResult:
 
     @property
     def set_by(self) -> str:
-        """Who decided the verdict, when it was the engineer (or the MSP's standard answer)."""
-        return self.answer.override.set_by if self.answer and self.answer.override else ""
+        """Who decided the verdict, as a client is told it, when it was the engineer (or the MSP's standard answer)."""
+        return self.answer.override.ours if self.answer and self.answer.override else ""
 
     @property
     def text(self) -> str:

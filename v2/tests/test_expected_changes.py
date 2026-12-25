@@ -1,6 +1,8 @@
 """\"We expected this": confirming a change on Admin activity, who may, and what it leaves alone."""
 
+import io
 import json
+import zipfile
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -8,7 +10,7 @@ import responses
 
 from officesentry import activity_alerts, adminactivity, changes, client_portal, expected_changes, retention, store
 from officesentry.graph import GraphClient
-from officesentry.reports import about, activity_history, data_reports, rollups, rows
+from officesentry.reports import about, activity_history, data_reports, monthly_review, rollups, rows
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
 from tests import adminactivitydata as ad
@@ -18,6 +20,7 @@ from tests.test_collectors import V1, _run
 
 AUDITS = f"{V1}/auditLogs/directoryAudits"
 WHY = "Yearly renewal, ticket 4417"
+OURS = "your IT provider"  # who confirmed it, to a client, until the MSP has a name
 
 
 def collect(db, tenant_id, log):
@@ -57,6 +60,13 @@ def confirm(client, tenant_id, key, note=WHY, **form):
     )
 
 
+def details(client, db, tenant_id, table="expected-changes"):
+    """The details of a table's first change, as whoever is signed in reads them."""
+    section = next(s for s in report(db, tenant_id)[0].sections if s.title.lower().replace(" ", "-") == table)
+    path = f"/tenants/{tenant_id}/data/admin-activity?row={table}.{rows.codes(section)[0]}"
+    return client.get(path, headers={"X-Requested-With": "row"}).get_data(as_text=True)
+
+
 def said(db):
     return [dict(r) for r in db.execute("SELECT * FROM expected_changes ORDER BY id")]
 
@@ -72,11 +82,11 @@ def test_confirming_moves_it_out_of_the_list_to_review_and_hides_nothing(client,
     assert list(sections) == ["Changes to review", "Expected changes", "All admin changes", "Who made changes"]
     assert [r[1] for r in sections["Changes to review"].rows] == ["Set domain authentication"]
     [row] = sections["Expected changes"].rows
-    assert row[1:7] == ["Add member to role", ad.ADMIN, "bob@x.com", "Global Administrator", "Medium", "sam.lead"]
+    assert row[1:7] == ["Add member to role", ad.ADMIN, "bob@x.com", "Global Administrator", "Medium", OURS]
     assert row[8] == WHY
     every = sections["All admin changes"]
     assert len(every.rows) == 3
-    assert [r[-1].split(",")[0] for r in every.rows if r[2] == "Add member to role"] == ["sam.lead"]
+    assert [r[-1].split(",")[0] for r in every.rows if r[2] == "Add member to role"] == [OURS]
     # The figure, the table and the count for every client agree.
     assert (before.tiles[0].value, after.tiles[0].value) == (2, 1)
     assert after.tiles[0].foot == "Last 30 days. 1 more was expected"
@@ -84,7 +94,7 @@ def test_confirming_moves_it_out_of_the_list_to_review_and_hides_nothing(client,
     assert len(rollups.to_review(after)) == 1
     # What changed keeps it and says so; the finding on domains doesn't look at who confirmed what.
     [told] = [c for c in changes.audit_changes(db, alpha, ad.ago(9)) if c.subject == "bob@x.com"]
-    assert "Confirmed as expected by sam.lead" in told.detail
+    assert f"Confirmed as expected by {OURS}, " in told.detail and "sam.lead" not in told.detail
     [audited] = db.execute("SELECT * FROM audit_log WHERE action = 'change_expected'").fetchall()
     assert audited["detail"] == "Add member to role: bob@x.com" and WHY not in str(dict(audited))
 
@@ -172,7 +182,7 @@ def test_it_says_when_somebody_confirms_their_own_change(client, db, two_tenants
     collect(db, alpha, [role(1, 3, by="admin@x.com")])
     login(client, "sam.lead")
     confirm(client, alpha, key_of(db, alpha))
-    assert report(db, alpha)[1]["Expected changes"].rows[0][6] == "sam.lead, who made the change"
+    assert "Confirmed by sam.lead, who made the change, " in details(client, db, alpha)
 
 
 # -- Who may -----------------------------------------------------------------------------------------------------------
@@ -197,18 +207,34 @@ def test_only_staff_who_work_on_findings_and_open_the_report_may(client, db, alp
     assert said(db) == []
 
 
-def test_a_client_sees_who_confirmed_it_and_why_but_no_form(client, db, alpha):
-    login(client, "boss")
+def test_a_client_sees_why_and_that_the_msp_confirmed_it_but_never_who(client, db, alpha):
+    make_user(db, "sam.lead", role="analyst", tenants=[alpha])
+    login(client, "sam.lead")
     key = key_of(db, alpha)
+    assert "that your IT provider confirmed it, not your name" in details(client, db, alpha, "changes-to-review")
     confirm(client, alpha, key)
+    db.execute("INSERT INTO settings (key, value) VALUES ('brand_name', 'Harbour IT')")
+    db.commit()
+    assert "Confirmed by sam.lead, " in details(client, db, alpha)
+    # Staff send clients what they download and the monthly review, so those say no more than a client's own page.
+    page = f"/tenants/{alpha}/data/admin-activity"
+    book = zipfile.ZipFile(io.BytesIO(client.get(f"{page}.xlsx").data))
+    book = "".join(book.read(name).decode() for name in book.namelist())
+    review = monthly_review.build(db, store.get_tenant(db, alpha), datetime.now(UTC))
+    review = " ".join(c.detail for c in review.changes)
+    assert WHY in book and "Harbour IT, " in book and "sam.lead" not in book + review
+    assert "Confirmed as expected by Harbour IT, " in review
     make_user(db, "their.it", role="client", tenants=[alpha])
     client_portal.save(db, client_portal.EVERYTHING, "boss", tenant_id=alpha)
     client.post("/logout")
     login(client, "their.it")
-    page = client.get(f"/tenants/{alpha}/data/admin-activity")
-    assert page.status_code == 200, page.status
-    page = page.get_data(as_text=True)
-    assert WHY in page and "We expected this" not in page and "/expected-changes" not in page
+    shown = client.get(page)
+    assert shown.status_code == 200, shown.status
+    shown = shown.get_data(as_text=True)
+    assert WHY in shown and "Harbour IT, " in shown and "sam.lead" not in shown
+    assert "We expected this" not in shown and "/expected-changes" not in shown
+    theirs = details(client, db, alpha)
+    assert WHY in theirs and "Harbour IT" in theirs and "sam.lead" not in theirs
 
 
 def test_the_details_have_the_form_and_go_back_to_the_view(client, db, alpha):
@@ -253,6 +279,12 @@ def test_a_stored_row_is_made_again_once_something_is_said(client, db, alpha):
     assert to_review() == 2
     confirm(client, alpha, key_of(db, alpha))
     assert to_review() == 1
+
+
+def test_a_stored_row_is_made_again_once_the_msp_has_another_name(db, alpha):
+    before = expected_changes.stamp(db, alpha)
+    db.execute("INSERT INTO settings (key, value) VALUES ('brand_name', 'Harbour IT')")
+    assert expected_changes.stamp(db, alpha) != before
 
 
 def test_the_persons_page_and_the_report_that_follows_them_go_by_it_too(client, db, two_tenants):

@@ -12,7 +12,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .. import coverage, formatting, happened, outsiders, phishing
+from .. import coverage, formatting, happened, our_name, outsiders, phishing
 from ..checks import RuleResult
 from ..checks.base import _names
 from ..checks.identity import _ca_data, _privileged_users, mfa_for_all_policies, role_gaps
@@ -59,17 +59,20 @@ class Override:
     confirmed_at: str = ""
     standard: bool = False  # the MSP's standard answer (standard_answers.py), not one saved for this client
     old: bool = False  # nobody has written or confirmed it for over a year
+    ours: str = our_name.UNNAMED  # what a client is told in place of whoever wrote or confirmed it
 
-    def who(self, verb: str, day: Callable[[str], str] = formatting.day) -> str:
-        """Who gave the answer and when: "Set by ann on 3 Mar 2026, confirmed by bob on 1 Apr 2027"."""
-        said = f"{'Standard answer, written' if self.standard else verb} by {self.set_by} on {day(self.set_at)}"
-        return said + (f", confirmed by {self.confirmed_by} on {day(self.confirmed_at)}" if self.confirmed_by else "")
+    def who(self, verb: str, day: Callable[[str], str] = formatting.day, named: bool = False) -> str:
+        """Who gave the answer and when: "Set by Harbour IT on 3 Mar 2026, confirmed on 1 Apr 2027". ``named``, for the
+        team alone: "Set by ann on 3 Mar 2026, confirmed by bob on 1 Apr 2027"."""
+        by, again = (self.set_by, f" by {self.confirmed_by}") if named else (self.ours, "")
+        said = f"{'Standard answer, written' if self.standard else verb} by {by} on {day(self.set_at)}"
+        return said + (f", confirmed{again} on {day(self.confirmed_at)}" if self.confirmed_by else "")
 
     def cell(self, day: Callable[[str], str]) -> str:
         """The same for a spreadsheet's column."""
-        said = f"{self.set_by}, {day(self.set_at)}" + (" (standard answer)" if self.standard else "")
+        said = f"{our_name.starting(self.ours)}, {day(self.set_at)}" + (" (standard answer)" if self.standard else "")
         if self.confirmed_by:
-            said += f"; confirmed by {self.confirmed_by}, {day(self.confirmed_at)}"
+            said += f"; confirmed {day(self.confirmed_at)}"
         return said + (f". {OLD}" if self.old else "")
 
 
@@ -87,6 +90,7 @@ class Standard:
     confirmed_at: str
     old: bool
     used: bool = False  # for the client it was loaded for
+    ours: str = our_name.UNNAMED  # as ``Override.ours``
 
     def as_override(self, suggested: str) -> Override:
         """This answer standing in for one saved for the client, marked as the standard one."""
@@ -99,12 +103,13 @@ class Standard:
             self.confirmed_by,
             self.confirmed_at,
             standard=True,
+            ours=self.ours,
         )
 
     @property
     def said(self) -> str:
-        """Who wrote it and when, and who confirmed it."""
-        return self.as_override("").who("")
+        """Who wrote it and when, and who confirmed it, for the team."""
+        return self.as_override("").who("", named=True)
 
     @property
     def version(self) -> str:

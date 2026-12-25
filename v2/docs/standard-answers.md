@@ -38,7 +38,7 @@ An answer saved for one client is never used for another.
 
 ## Who said it, and when
 
-Each answer your team wrote says who wrote it, when, and who last confirmed it. A standard answer says that it is one. The same line is on the page, in the downloads and on what a client or auditor opens, so whoever signs can see where it came from.
+Each answer your team wrote says who wrote it, when, and who last confirmed it. A standard answer says that it is one. Downloads, and what a client or auditor opens, have the same line with your company's name (under **Settings → Branding**) in place of the person's.
 
 ## Answers over a year old
 

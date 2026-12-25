@@ -432,7 +432,7 @@
     <thead><tr><th>Check</th><th>Account or item</th><th>Accepted by</th><th>Reason</th></tr></thead>
     <tbody>
     {% for r, f, life in report.accepted %}<tr><td>{{ r.problem }}</td><td>{{ f.subject }}</td>
-      <td>{{ life.accepted_by }}{% if life.accepted_until %}<div class="muted small">until {{ life.accepted_until[:10]|day }}</div>{% endif %}</td>
+      <td>{{ brand.sender_first }}{% if life.accepted_until %}<div class="muted small">until {{ life.accepted_until[:10]|day }}</div>{% endif %}</td>
       <td>{{ life.accepted_note }}</td></tr>{% endfor %}
     </tbody>
   </table></div>

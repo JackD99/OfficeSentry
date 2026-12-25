@@ -4,6 +4,9 @@ It says who confirmed a change, when and why. It's written in Office Sentry alon
 nothing is sent to Microsoft. The change stays on the report, in a table of its own and among all the changes, and
 alerts, findings and What changed still have it: only the list and count of changes to review leave it out.
 
+Clients read the reports, reviews, emails and API this is in, and one copy of each serves everybody. So those say the
+MSP confirmed it (``our_name.py``), never who: only a change's details, which staff alone see, and the activity log do.
+
 What's confirmed is Microsoft's events, by their IDs, not a kind of change or whoever made it. So the next one like it
 is there to review, and so is the same change once another event worth a look turns up in it. Rows are only ever added:
 taking it back adds one. They're kept for as long as the client's audit log.
@@ -106,8 +109,12 @@ def words(conn, tenant_id: int, until: str | None = None) -> Words:
 
 
 def stamp(conn, tenant_id: int) -> list:
-    """Changes whenever something is said about the client's changes, or goes."""
-    row = conn.execute("SELECT COUNT(*), MAX(id) FROM expected_changes WHERE tenant_id = ?", (tenant_id,)).fetchone()
+    """Changes whenever something is said about the client's changes, or goes, and with the name they're told."""
+    row = conn.execute(
+        "SELECT COUNT(*), MAX(id), (SELECT value FROM settings WHERE key = 'brand_name') FROM expected_changes"
+        " WHERE tenant_id = ?",
+        (tenant_id,),
+    ).fetchone()
     return list(row)
 
 

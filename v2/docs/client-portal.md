@@ -98,6 +98,15 @@ Leaving a check out doesn't change *Questionnaire answers* in a custom report: t
 
 For an auditor or insurer who has no account, use an [auditor link](auditor-links.md) to one evidence pack instead.
 
+<!-- since 2.25.0 -->
+## What they read about your team
+
+Clients read that your company did something, never which of your staff: who accepted a risk, wrote a note for them,
+confirmed a change or gave an answer. It's the name under **Settings → Branding**, or *your IT provider* until you set one.
+That goes for the portal, reviews, downloads and emails. Your own pages and the activity log still say who. A contact you
+put in your branding, and anything you type yourself, is shown as you wrote it.
+<!-- /since -->
+
 ## Different choices for some clients
 
 - **For a group:** select it on the default page.

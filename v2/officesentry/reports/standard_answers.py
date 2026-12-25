@@ -17,6 +17,7 @@ from __future__ import annotations
 from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 
+from .. import our_name
 from ..db import audit, transaction, utcnow
 from .evidence_base import MAX_NOTE, NO, PARTLY, YES, Standard, saved_version
 
@@ -39,7 +40,7 @@ def is_old(at: str | None, now: datetime | None = None) -> bool:
     return (now or datetime.now(UTC)) - when > timedelta(days=MAX_AGE_DAYS)
 
 
-def _standard(row, now: datetime | None, used: bool = False) -> Standard:
+def _standard(row, now: datetime | None, ours: str, used: bool = False) -> Standard:
     return Standard(
         row["question_key"],
         row["answer"],
@@ -51,6 +52,7 @@ def _standard(row, now: datetime | None, used: bool = False) -> Standard:
         row["confirmed_at"] or "",
         is_old(row["confirmed_at"] or row["written_at"], now),
         used,
+        ours,
     )
 
 
@@ -62,11 +64,13 @@ def for_tenant(conn, tenant_id: int, now: datetime | None = None) -> dict[str, S
         " ORDER BY s.question_key",
         (tenant_id,),
     )
-    return {r["question_key"]: _standard(r, now, bool(r["used"])) for r in rows}
+    ours = our_name.ours(conn)
+    return {r["question_key"]: _standard(r, now, ours, bool(r["used"])) for r in rows}
 
 
 def every(conn, now: datetime | None = None) -> dict[str, Standard]:
-    return {r["question_key"]: _standard(r, now) for r in conn.execute("SELECT * FROM standard_answers")}
+    ours = our_name.ours(conn)
+    return {r["question_key"]: _standard(r, now, ours) for r in conn.execute("SELECT * FROM standard_answers")}
 
 
 def clients(conn, key: str) -> set[int]:

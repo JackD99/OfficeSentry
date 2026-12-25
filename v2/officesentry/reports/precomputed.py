@@ -89,6 +89,7 @@ from .. import (
     laptops,
     leaving,
     licences,
+    our_name,
     phone_numbers,
     tasks,
 )
@@ -292,6 +293,7 @@ class Rows:
             (*laptops.SETTINGS, phone_numbers.FULL_KEY),
         ).fetchall()
         self.shared = [_code_version(), now.date().isoformat(), prices, apps, [list(r) for r in settings]]
+        self.ours = our_name.ours(conn) if kind == "upcoming" else ""  # what its accepted risks say
         ids = [t["id"] for t in tenants]
         self.stored: dict[int, tuple[str, str]] = {}
         if ids and not rebuild:
@@ -331,7 +333,7 @@ class Rows:
         if self.kind in ("upcoming", "microsoft"):  # what's switched off in Azure goes with Azure
             parts.append(azure.shown(self.conn, tenant))
         if self.kind == "upcoming":
-            parts.append(self._fact(tenant, leaving.stamp))
+            parts += [self._fact(tenant, leaving.stamp), self.ours]
         if self.kind == "projects":
             parts.append(_project_statuses(self.conn, tenant["id"]))
         if self.kind == "review":

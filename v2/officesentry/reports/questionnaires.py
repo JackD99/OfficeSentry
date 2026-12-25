@@ -520,7 +520,7 @@ class Row:
         """The evidence behind the text, unless the text already is the evidence."""
         a = self.answer
         if a.override:
-            return f"{'Standard answer, written' if a.override.standard else 'Answered'} by {a.override.set_by}."
+            return f"{'Standard answer, written' if a.override.standard else 'Answered'} by {a.override.ours}."
         if a.needs_input:
             return a.why
         return a.why if a.text != a.why and not a.text.endswith(a.why) else ""
