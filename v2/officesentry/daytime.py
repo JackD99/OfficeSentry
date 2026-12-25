@@ -2,9 +2,9 @@
 rather than tomorrow.
 
 What's read (``SOURCES``) is what costs one or two requests whatever the client's size, and what Microsoft itself has
-within minutes: admin changes, risky users, risk detections, and Defender's alerts and incidents. Each client's come
-round every ``EVERY`` (15 minutes). The rest stays with the night (``worker.schedule_tick``), which still reads
-everything.
+within minutes: admin changes, risky users, risk detections, Defender's alerts and incidents, and Microsoft's own
+outages. Each client's come round every ``EVERY`` (15 minutes). The rest stays with the night
+(``worker.schedule_tick``), which still reads everything.
 
 The sign-in log (``FOLLOWED``) comes round as often, in turns of its own. Reading it is cheap and summarising a week
 of it isn't, so most turns only add what's new to the activity history (``events.py``), which people's pages and the
@@ -16,6 +16,8 @@ A read by day isn't a run. It uses the source's own collector (``DayContext``), 
 * when it got everything and something changed, what the source holds now is kept as its picture
   (``day_pictures.py``), which every page and check of the data as it stands then reads;
 * when nothing changed, only the time is kept;
+* when only fields the source ``ignores`` changed (Microsoft edits the text of its open outages all day), the picture is
+  brought up to date without that counting as a change;
 * when it failed or was cut short, nothing is: what's shown stays, no finding closes, nobody is alerted that
   collecting failed (only the night says that), and the source waits longer each time (``WAITS``).
 
@@ -111,18 +113,29 @@ class Source:
     """A data source read by day. ``data`` are the kinds of object whose change is worth a new picture. ``got`` says
     which parts of it a read got, from what it stored: a source is only read by day when the night got something,
     and a read by day only counts when it got the same. ``fades``: what's in it only ever goes by getting too old for
-    the list, which is no news."""
+    the list, which is no news. ``ignores``: fields whose change alone isn't news either. It's kept, but nothing is
+    judged or worked out again for it."""
 
     data: tuple[str, ...]
     got: Callable[[dict], set[str]]
     fades: bool = False
+    ignores: tuple[str, ...] = ()
+
+    def _news(self, data: dict | None) -> dict | None:
+        return {k: v for k, v in data.items() if k not in self.ignores} if data and self.ignores else data
 
     def changed(self, before: dict, after: dict) -> bool:
         for kind in self.data:
             old, new = before.get(kind, {}), after.get(kind, {})
-            if any(old.get(i) != data for i, data in new.items()) or (not self.fades and old.keys() - new.keys()):
+            if any(self._news(old.get(i)) != self._news(data) for i, data in new.items()) or (
+                not self.fades and old.keys() - new.keys()
+            ):
                 return True
         return False
+
+    def edited(self, before: dict, after: dict) -> bool:
+        """Whether something it ``ignores`` differs, when nothing else ``changed``."""
+        return bool(self.ignores) and any(before.get(kind, {}) != after.get(kind, {}) for kind in self.data)
 
 
 SOURCES = {
@@ -160,6 +173,16 @@ SOURCES = {
         ("risk_detection",),
         lambda kinds: {"list"} if _first(kinds, "risk_detection_status").get("state") == "read" else set(),
         fades=True,
+    ),
+    # Whether something is Microsoft's fault. Microsoft edits its open issues all day, at every client at once.
+    "service_health": Source(
+        ("service_issue", "service_status"),
+        lambda kinds: {
+            part
+            for part, state in (_first(kinds, "service_health_status").get("parts") or {}).items()
+            if state == "read" and part != "messages"  # the message centre is the night's
+        },
+        ignores=("updated", "impact"),
     ),
 }
 
@@ -511,8 +534,10 @@ class Reader:
             ).rowcount
             if not done:
                 return False  # a run finished meanwhile: it read all of this, and later
-            if changed:
-                day_pictures.save(conn, tenant["id"], collector.key, base["id"], now, ctx.kinds, ctx.metrics)
+            if changed or source.edited(ctx.before, ctx.kinds):
+                day_pictures.save(
+                    conn, tenant["id"], collector.key, base["id"], now, ctx.kinds, ctx.metrics, news=changed
+                )
             if collector.key == activity_alerts.COLLECTOR:
                 events = [dict(data, _id=i) for i, data in ctx.kinds.get("admin_event", {}).items()]
                 activity_alerts.note_by_day(conn, tenant["id"], base["id"], events, now)

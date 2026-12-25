@@ -16,6 +16,7 @@ from flask import Blueprint, g, render_template
 
 from .. import board
 from ..formatting import strftime as datefmt
+from . import outages
 from .access import can, needs
 from .groups import group_aware, scoped_tenants
 from .home import LINE_NEEDS, _zone, stamp
@@ -29,9 +30,10 @@ bp = Blueprint("board", __name__)
 def index():
     now = datetime.now(UTC)
     zone = _zone()
+    tenants = scoped_tenants()
     built = board.build(
         g.db,
-        scoped_tenants(),
+        tenants,
         shows=lambda kind, tenant_id: can(LINE_NEEDS[kind], tenant_id),
         scores=lambda tenant_id: can("reports.tenant", tenant_id),
         since=lambda when: "oldest since " + stamp(when, now, zone)[0],
@@ -40,6 +42,7 @@ def index():
     return render_template(
         "board.html",
         board=built,
+        outages=outages.across(tenants),
         day=datefmt(local, "%A %-d %B"),
         clock=local.strftime("%H:%M"),
         zone=zone.key,

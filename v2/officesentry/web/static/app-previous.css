@@ -2182,3 +2182,14 @@ a.stamp:hover, a.stamp:focus-visible { border-color: var(--border-strong); }
 .wizard ul.plain { margin: var(--space-1) 0; overflow-wrap: anywhere; }
 .auth-card .restore-steps { padding: 0; }
 @media (max-width: 640px) { .row-action { text-align: left; } }
+
+/* Microsoft's own outages (_outages.html), and their strip on the office board. */
+.outages { margin-bottom: var(--space-4); }
+.outages ul { list-style: none; margin: 0; padding: 0; }
+.outages-list > li + li { margin-top: var(--space-3); }
+.outages strong + .small { margin-top: var(--space-0-5); }
+.outages details { margin-top: var(--space-1); }
+.outages summary { cursor: pointer; width: fit-content; }
+.outages .outages-clients { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-top: var(--space-1); }
+.board-outages { list-style: none; margin: 0; padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-1); background: var(--warn-soft); border-radius: var(--radius); font-size: var(--fs-lg); font-weight: 600; }
+.board-outages span { margin-left: var(--space-2); font-weight: 400; color: var(--text-2); }

@@ -9,6 +9,7 @@ well, about every 15 minutes.
 | Changes admins make: roles given, Conditional Access and security defaults, sign-in methods removed | About every 15 minutes | Usually within half an hour |
 | Risky users and risk detections (Entra ID P2) | About every 15 minutes | Usually within half an hour |
 | Microsoft Defender alerts and incidents | About every 15 minutes | Usually within half an hour |
+| Microsoft's own outages | About every 15 minutes | Shows usually within half an hour. An outage isn't alerted | <!-- since 2.18.0 -->
 | Files and mailbox access, with the [audit log add-on](audit-log-addon.md#alerts-through-the-day) | Every 30 minutes | Usually within about two hours |
 | New sign-ins (Entra ID P1) | About every 15 minutes | See [Sign-ins through the day](#sign-ins-through-the-day) |
 | Everything else: people, licences, mailboxes, devices, settings, sites | Every night, and when you press **Refresh now** on a report | After the next collection |
@@ -95,6 +96,8 @@ comes back within 20 hours, no worse than before, isn't alerted again.
 
 One round takes five requests a client, or six with Entra ID P1, whatever the client's size. *Settings → Data collection* shows how many your
 clients take and how often each one is read at the moment.
+
+Reading Microsoft's outages adds two requests a client to each round, so seven in all. <!-- since 2.18.0 -->
 
 - **The night goes first.** A client that's being collected isn't read by day, and while the night's collection is on only one
   client at a time is.

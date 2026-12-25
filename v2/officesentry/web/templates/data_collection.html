@@ -18,7 +18,7 @@
     {% for value, label in choices.items() %}
     <label class="choice"><input type="radio" name="value" value="{{ value }}"{% if value == chosen %} checked{% endif %}>
       <span><span class="choice-title">{{ label }}</span>
-      <span class="hint">{% if value == standard %}Admin changes, risky users, risk detections and Defender alerts about every {{ every }} minutes. A new problem shows and alerts within the half hour, not tomorrow. New sign-ins as often, with the reports on them worked out again every {{ summary }} hours.{% else %}What happens by day shows, and alerts, after the next night's collection. Fewer requests to Microsoft.{% endif %}</span></span></label>
+      <span class="hint">{% if value == standard %}Admin changes, risky users, risk detections, Defender alerts and Microsoft's outages about every {{ every }} minutes. A new problem shows within the half hour, not tomorrow, and all but the outages alert. New sign-ins as often, with the reports on them worked out again every {{ summary }} hours.{% else %}What happens by day shows, and alerts, after the next night's collection. Fewer requests to Microsoft.{% endif %}</span></span></label>
     {% endfor %}
   </fieldset>
   <div class="form-actions"><button class="primary">Save</button></div>

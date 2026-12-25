@@ -23,6 +23,7 @@ from officesentry import (
     alerts,
     change_ledger,
     client_settings,
+    day_pictures,
     daytime,
     events,
     finding_history,
@@ -95,6 +96,9 @@ class Microsoft:
         self.incidents: dict[str, dict] = {}
         self.risky: list[dict] = []
         self.detections: list[dict] = []
+        self.issues: list[dict] = []
+        self.services: list[dict] = [{"id": "Exchange", "service": "Exchange Online", "status": "serviceOperational"}]
+        self.posts: list[dict] = []
         self.answers: dict[str, tuple[int, dict]] = {}  # a path that's answered with an error instead
         self.asked: list[tuple[str, dict]] = []
 
@@ -120,6 +124,9 @@ class Microsoft:
             "/security/incidents": list(self.incidents.values()),
             "/identityProtection/riskyUsers": self.risky,
             "/identityProtection/riskDetections": self.detections,
+            "/admin/serviceAnnouncement/issues": self.issues,
+            "/admin/serviceAnnouncement/healthOverviews": self.services,
+            "/admin/serviceAnnouncement/messages": self.posts,
         }[path]
         for field, op, value in re.findall(r"(\w+) (ge|le) (\S+)", query.get("$filter", "")):
             edge = parse_ts(value)
@@ -251,13 +258,15 @@ def test_one_or_two_requests_a_source_and_only_reads(portal):
     portal.night()
     portal.day(16 * MINUTE)
     assert sorted(path for path, _ in portal.ms.asked) == [
+        "/admin/serviceAnnouncement/healthOverviews",
+        "/admin/serviceAnnouncement/issues",
         "/auditLogs/directoryAudits",
         "/identityProtection/riskDetections",
         "/identityProtection/riskyUsers",
         "/security/alerts_v2",
         "/security/incidents",
     ]
-    assert portal.db.execute("SELECT TOTAL(requests) FROM day_reads").fetchone()[0] == 5
+    assert portal.db.execute("SELECT TOTAL(requests) FROM day_reads").fetchone()[0] == 7
 
 
 def test_an_event_microsoft_publishes_hours_late_is_found_by_the_night(portal):
@@ -502,7 +511,7 @@ def test_reads_by_day_leave_no_runs_metrics_or_history(portal):
         portal.day(quarter * 16 * MINUTE)
     assert counts() == before
     assert portal.db.execute("SELECT COUNT(*) FROM day_pictures").fetchone()[0] == 2
-    assert portal.db.execute("SELECT COUNT(*) FROM day_reads").fetchone()[0] == 4
+    assert portal.db.execute("SELECT COUNT(*) FROM day_reads").fetchone()[0] == 5
     yesterday = TenantSnapshot(portal.db, store.get_tenant(portal.db, portal.a), as_of=portal.at(HOUR))
     assert yesterday.objects("risky_users", "risky_user") == []  # a past date is what the night read
 
@@ -611,6 +620,9 @@ def test_only_one_thread_goes_on_while_the_night_is(portal):
 def test_what_the_night_couldnt_get_isnt_asked_for_by_day(portal):
     store.set_capabilities(portal.db, portal.a, {"entra_p1": True, "entra_p2": False})
     portal.ms.answers["/security/alerts_v2"] = portal.ms.answers["/security/incidents"] = ERRORS["refused"]
+    refused = (403, {"error": {"code": "Authorization_RequestDenied", "message": "no"}})
+    portal.ms.answers["/admin/serviceAnnouncement/issues"] = refused
+    portal.ms.answers["/admin/serviceAnnouncement/healthOverviews"] = refused
     portal.night()
     portal.day(16 * MINUTE)
     assert [path for path, _ in portal.ms.asked] == ["/auditLogs/directoryAudits"]
@@ -620,7 +632,7 @@ def test_clients_collected_before_the_upgrade_are_read_too(portal):
     portal.night()
     portal.db.execute("DELETE FROM day_reads")
     daytime.plan_all(portal.db)
-    assert portal.db.execute("SELECT COUNT(*) FROM day_reads").fetchone()[0] == 4
+    assert portal.db.execute("SELECT COUNT(*) FROM day_reads").fetchone()[0] == 5
 
 
 def test_a_lockdown_holds_the_alerts_and_they_go_afterwards(portal):
@@ -781,7 +793,7 @@ def test_status_says_when_it_cant_keep_up(portal):
     portal.night()
     portal.day(16 * MINUTE)
     ok = daytime.status(portal.db, portal.at(20 * MINUTE))
-    assert (ok.clients, ok.failing, ok.every, ok.requests) == (1, 0, None, 5)
+    assert (ok.clients, ok.failing, ok.every, ok.requests) == (1, 0, None, 7)
     assert daytime.status(portal.db, portal.at(76 * MINUTE)).every == HOUR
 
 
@@ -875,3 +887,112 @@ def test_a_deleted_client_leaves_nothing_behind(portal):
     lifecycle.delete_tenant(portal.db, store.get_tenant(portal.db, portal.a), "admin")
     for table in ("day_reads", "day_pictures", "change_alerts", "event_cursors"):
         assert not portal.db.execute(f"SELECT 1 FROM {table} WHERE tenant_id = ?", (portal.a,)).fetchone(), table
+
+
+# -- What a source ignores -------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("key", ["admin_activity", "security_alerts", "risky_users", "risk_detections"])
+def test_the_security_sources_count_every_change_as_news(key):
+    """``Source.ignores`` is for service health. These four judge a read exactly as they did without it."""
+    source = daytime.SOURCES[key]
+    assert source.ignores == ()
+    for kind in source.data:
+        held = {kind: {"1": {"title": "a", "updated": "x", "impact": "y"}}}
+        for field in ("title", "updated", "impact"):
+            after = {kind: {"1": held[kind]["1"] | {field: "other"}}}
+            assert source.changed(held, after) and not source.edited(held, after)
+        assert source.changed(held, {kind: held[kind] | {"2": {}}})
+        assert source.changed(held, {kind: {}}) is not source.fades
+        assert not source.changed(held, held) and not source.edited(held, held)
+
+
+# -- Microsoft's outages ----------------------------------------------------------------------------------------------
+
+
+def outage(portal, start: timedelta, updated: timedelta | None = None, **fields) -> dict:
+    row = sec._issue("EX1", "Delayed mail", "Exchange Online", "incident", "investigating", "", impact="Slow.")
+    began = stamp(portal.at(start))
+    return row | {"startDateTime": began, "lastModifiedDateTime": stamp(portal.at(updated or start))} | fields
+
+
+def issue(portal) -> dict:
+    (row,) = portal.snap.objects("service_health", "service_issue")
+    return row
+
+
+def fingerprint(portal) -> str | None:
+    return day_pictures.stamp(portal.db, portal.a)
+
+
+def test_an_outage_shows_and_ends_by_day_and_the_message_centre_is_the_nights(portal):
+    portal.ms.posts = [{"id": "MC1", "title": "A change", "actionRequiredByDateTime": stamp(portal.at(99 * HOUR))}]
+    portal.night()
+    portal.ms.posts = []
+    portal.ms.issues = [outage(portal, 10 * MINUTE)]
+    portal.ms.services = [portal.ms.services[0] | {"status": "serviceDegradation"}]
+    assert portal.day(16 * MINUTE) == []  # nobody is alerted
+    assert issue(portal)["title"] == "Delayed mail" and not issue(portal)["resolved"]
+    assert portal.snap.objects("service_health", "service_status")[0]["status"] == "serviceDegradation"
+    assert portal.ids("service_health", "service_message") == ["MC1"]
+    assert portal.snap.metric("service_health.incidents_open") == 1
+    assert portal.snap.metric("service_messages.action_required") == 1
+    assert "/admin/serviceAnnouncement/messages" not in [path for path, _ in portal.ms.asked]
+    ended = stamp(portal.at(20 * MINUTE))
+    portal.ms.issues = [outage(portal, 10 * MINUTE, isResolved=True, endDateTime=ended, status="serviceRestored")]
+    portal.day(32 * MINUTE)
+    assert issue(portal)["resolved"] and issue(portal)["end"] == ended
+    assert portal.snap.metric("service_health.incidents_open") == 0
+
+
+def test_microsofts_new_wording_is_kept_but_is_no_news(portal):
+    """Every client has the same open issues, so their stored figures mustn't all go out of date with each edit."""
+    portal.ms.issues = [outage(portal, -HOUR)]
+    portal.night()
+    before, rebuilt = fingerprint(portal), list(portal.rebuilt)
+    portal.ms.issues = [outage(portal, -HOUR, 10 * MINUTE, impactDescription="Slower.")]
+    portal.day(16 * MINUTE)
+    assert (issue(portal)["impact"], issue(portal)["updated"]) == ("Slower.", stamp(portal.at(10 * MINUTE)))
+    assert fingerprint(portal) == before and portal.rebuilt == rebuilt
+
+    portal.ms.issues = [outage(portal, -HOUR, 20 * MINUTE, status="restoringService")]
+    portal.day(32 * MINUTE)
+    news = fingerprint(portal)
+    assert news != before and len(portal.rebuilt) == len(rebuilt) + 1
+    portal.ms.issues = [outage(portal, -HOUR, 40 * MINUTE, status="restoringService", impactDescription="Better.")]
+    portal.day(48 * MINUTE)
+    assert issue(portal)["impact"] == "Better." and fingerprint(portal) == news
+
+
+@pytest.mark.parametrize(
+    "field, value",
+    [("status", "extendedRecovery"), ("service", "Microsoft Teams"), ("endDateTime", "2026-01-01T00:00:00Z")]
+    + [("isResolved", True), ("classification", "advisory"), ("title", "Other"), ("startDateTime", "2026-01-01")],
+)
+def test_anything_else_microsoft_changes_about_an_outage_is_news(portal, field, value):
+    portal.ms.issues = [outage(portal, -HOUR)]
+    portal.night()
+    before = fingerprint(portal)
+    portal.ms.issues = [outage(portal, -HOUR, **{field: value})]
+    portal.day(16 * MINUTE)
+    assert fingerprint(portal) != before
+
+
+def test_an_outage_that_cant_be_read_by_day_stays_as_it_was(portal):
+    portal.ms.issues = [outage(portal, -HOUR)]
+    portal.night()
+    portal.ms.issues = []
+    portal.ms.answers["/admin/serviceAnnouncement/issues"] = (503, {"error": {"code": "x", "message": "busy"}})
+    portal.day(16 * MINUTE)
+    assert issue(portal)["title"] == "Delayed mail" and portal.row("service_health")["failures"] == 1
+
+
+def test_an_old_issue_doesnt_go_by_day(portal):
+    """It passed the 30 days it's kept for since the night: that isn't news, so the night drops it."""
+    ended = {"isResolved": True, "endDateTime": stamp(portal.at(timedelta(days=-29, hours=-23)))}
+    portal.ms.issues = [outage(portal, timedelta(days=-31), **ended)]
+    portal.night()
+    assert portal.ids("service_health", "service_issue") == ["EX1"]
+    portal.ms.issues[0]["endDateTime"] = stamp(portal.at(timedelta(days=-31)))
+    portal.day(16 * MINUTE)
+    assert portal.ids("service_health", "service_issue") == ["EX1"]
