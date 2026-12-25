@@ -382,6 +382,18 @@ def test_the_client_s_plan_has_only_what_was_ticked(db, alpha, boss):
         assert e.client_title not in said
 
 
+def test_the_client_s_total_adds_up_only_the_prices_it_shows(db, alpha, boss):
+    now = Quarter.of(datetime.now(UTC).date()).plus(1).key
+    for title, price in (("Firewall", "1200"), ("Cabling", "4321.99")):
+        boss.post(url(alpha, "/add"), data={"title": title, "price": price, "quarter": now})
+    plan = year_plan.build(db, alpha)
+    firewall, cabling = one(plan, OWN, "Firewall"), one(plan, OWN, "Cabling")
+    tick(boss, alpha, [firewall, cabling], [firewall])
+    said = text_of(boss.get(url(alpha, ".pdf")))
+    assert "Cabling" in said and re.findall(r"£[\d,.]*\d", said) == ["£1,200.00", "£1,200.00"]
+    assert "1 item has no price yet and isn't in that total" in said
+
+
 def test_a_new_line_is_hidden_and_a_price_typed_later_waits_to_be_ticked(db, alpha, boss):
     laptop = one(year_plan.build(db, alpha), LAPTOP)
     change(boss, alpha, laptop, price="1250")
