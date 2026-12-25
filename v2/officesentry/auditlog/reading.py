@@ -24,7 +24,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
-from .. import events
+from .. import events, own_checks
 from ..backups import database_file
 from ..db import transaction
 from ..devices import parse_ts
@@ -240,4 +240,5 @@ def delete_all(conn, tenant_id: int) -> int:
     with only_one(conn, tenant_id):
         with transaction(conn):
             conn.execute("DELETE FROM audit_alerts WHERE tenant_id = ?", (tenant_id,))
+            own_checks.forget_read(conn, tenant_id, ("audit_activity",))
         return events.delete_activity(conn, tenant_id)

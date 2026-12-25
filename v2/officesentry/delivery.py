@@ -1749,7 +1749,7 @@ def own_copies(conn, alert, tenant, finding_ids, only: str = "") -> list[AlertCo
     for (report, theirs), found in parts.items():
         asked = everybody if theirs else alert_sides(everybody)[1]
         accounts = accounts or mail_access.Accounts(conn)
-        gets, left = mail_access.sort_out(conn, asked, own_check_alerts.needs(tenant, report), about, accounts)
+        gets, left = mail_access.sort_out(conn, asked, own_check_alerts.needs(tenant, report), about, accounts, False)
         out.append(AlertCopy(gets, found, f"{OWN}{report}:{'all' if theirs else TEAM_COPY}", left=tuple(left)))
     return [c for c in out if c.contacts and only in ("", c.to)]
 

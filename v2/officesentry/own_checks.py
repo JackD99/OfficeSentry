@@ -268,6 +268,20 @@ def forget(conn, check: Check) -> None:
         _drop_lines(conn, check, tenant_id)
 
 
+def forget_read(conn, tenant_id: int, sources: Collection[str]) -> None:
+    """Drop what checks found at a client in reports made from these data sources, fixed or not: what was read from
+    them has been deleted, and the findings name what was in it. Call it in a transaction."""
+    from .reports import data_reports  # the reports import this module
+
+    for check in every(conn):
+        report = data_reports.REPORTS.get(check.report)
+        if report is None or not set(report[2]) & set(sources):
+            continue
+        for table in ("own_check_results", "own_findings"):
+            conn.execute(f"DELETE FROM {table} WHERE check_id = ? AND tenant_id = ?", (check.id, tenant_id))
+        _drop_lines(conn, check, tenant_id)
+
+
 def _drop_lines(conn, check: Check, tenant_id: int | None) -> None:
     where, args = ("", ()) if tenant_id is None else (" AND tenant_id = ?", (tenant_id,))
     conn.execute(f"DELETE FROM today_seen WHERE item_key = ?{where}", (check.key, *args))
