@@ -239,7 +239,7 @@ def service_health_report(snap: TenantSnapshot, now: datetime, out: DataReport) 
         advisories = len(open_issues.rows) - incidents
         out.tiles += [
             Tile(
-                "Open incidents",
+                "Open service incidents",
                 incidents,
                 "Outages Microsoft is working on",
                 "bad" if incidents else "ok",

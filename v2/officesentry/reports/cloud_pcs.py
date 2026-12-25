@@ -160,7 +160,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             trend=metric_trend(snap, "cloud_pcs.count", now),
         ),
         Tile(
-            "Nobody uses",
+            "Unused Cloud PCs",
             len(idle) if known or idle else "Not known",
             f"No sign-in for {cpc.UNUSED_DAYS} days, or the account is blocked or gone",
             ("warn" if idle else "ok") if known or idle else None,
@@ -172,7 +172,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if idle:
         out.tiles.append(
             Tile(
-                "Unused cost / month",
+                "Unused Cloud PC cost / month",
                 Money(sum(priced), currency) if priced else "Not priced",
                 "What the unused ones' licences cost"
                 if len(priced) == len(wasted)

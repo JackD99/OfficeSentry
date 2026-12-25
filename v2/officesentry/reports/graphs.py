@@ -30,6 +30,7 @@ from ..authmethods import mfa_set_up
 from ..snapshot import TenantSnapshot
 from . import charts, data_reports, month_changes, views
 from .data_reports import REPORTS, DataReport, Opens, Rows, Section
+from .names import kept_as
 from .sharepoint import size
 
 NAMED = 8  # how many of the rows that moved are listed at once
@@ -226,7 +227,7 @@ def _figures(report: DataReport) -> list[tuple[str, DataReport, object]]:
     for owner in (report, *report.joined):
         seen: Counter = Counter()
         for item in (*owner.tiles, *owner.highlights):
-            name = views.slug(item.label)
+            name = views.slug(kept_as(owner.key, item.label))
             seen[name] += 1
             if item.trend and len(item.trend.days) == len(item.trend.values) >= 3:
                 name = name if seen[name] == 1 else f"{name}-{seen[name]}"

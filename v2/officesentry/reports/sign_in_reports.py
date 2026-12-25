@@ -523,7 +523,7 @@ def sign_in_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
             Rows(UNUSUAL, by="account and country"),
         ),
         Tile(
-            "Without MFA",
+            "Sign-ins without MFA",
             single_count,
             f"Successful sign-ins by {plural(len(single.rows), 'account')}",
             "warn" if single_count else "ok",

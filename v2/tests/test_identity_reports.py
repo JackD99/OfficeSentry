@@ -13,6 +13,7 @@ from officesentry import coverage, store
 from officesentry.db import utcnow
 from officesentry.graph import GRAPH_ROOT
 from officesentry.reports import data_reports, month_changes, views
+from officesentry.reports import profile as user_profile
 from officesentry.reports.data_reports import REPORTS, build
 from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
@@ -159,6 +160,24 @@ def test_mfa_coverage_without_p1_uses_per_user_mfa(db, free_tenant):
     gaps = {r[0]: r for r in s["Accounts with a gap"].rows}
     assert gaps["ann@x.com"][4] == "Per-user MFA (enforced)" and gaps["ann@x.com"][2] == "Required, not set up"
     assert gaps["carl@x.com"][2] == "No MFA"
+
+
+def test_a_guest_admin_nobody_asks_for_mfa_stands_out(db, two_tenants):
+    """Conditional Access flagged a guest who holds an admin role; MFA coverage listed them with every other guest."""
+    alpha, _ = two_tenants
+    plain = dict(next(u for u in USERS if u.get("userType") == "Guest"), id="u8", userPrincipalName="h#EXT#@x.com")
+    policy = copy.deepcopy(gd.CA_MFA_ALL)
+    policy["conditions"]["users"]["excludeUsers"] = [u["id"] for u in USERS if u.get("userType") == "Guest"] + ["u8"]
+    seed_tenant(db, alpha, users=[*USERS, plain], ca=[policy])
+    guests = sections(build(db, store.get_tenant(db, alpha), "mfa", NOW))["Guests"]
+    assert [(r[0], r[1], flag) for r, flag in zip(guests.rows, guests.flags, strict=True)] == [
+        ("g#EXT#@x.com", "Nothing", "high"),
+        ("h#EXT#@x.com", "Nothing", "low"),
+    ]
+    person = user_profile.build(db, store.get_tenant(db, alpha), "u3")
+    assert [(a.severity, a.text) for a in person.attention if "asked for MFA" in a.text] == [
+        ("high", "This guest isn't asked for MFA when signing in to this tenant. This account holds an admin role."),
+    ]
 
 
 def test_empty_registration_report_falls_back_to_per_user_methods(db, two_tenants):

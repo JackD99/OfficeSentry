@@ -24,7 +24,7 @@
 {% call ui.figures(4) %}
   {{ ui.figure('Clients with changes', totals.changed, 'of ' ~ totals.compared ~ ' compared') }}
   {{ ui.figure('New critical or high findings', totals.new_severe, totals.new ~ ' new findings in all', 'bad' if totals.new_severe else none) }}
-  {{ ui.figure('Findings fixed', totals.fixed, 'across all clients', 'ok' if totals.fixed else none) }}
+  {{ ui.figure('Findings fixed in ' ~ days ~ ' days', totals.fixed, 'across all clients', 'ok' if totals.fixed else none) }}
   {{ ui.figure('Average Secure Score change', ('%+g'|format(totals.score) ~ ' pts') if totals.score else ('No change' if totals.score is not none else '–'),
                (totals.no_baseline ~ ' without data from ' ~ days ~ ' days ago') if totals.no_baseline else '') }}
 {% endcall %}
@@ -35,7 +35,7 @@
   {% if summaries %}
   <div class="table-wrap"><table class="data">
     <thead><tr><th>Client</th><th class="num">Changes</th><th class="num">New findings</th><th class="num">Fixed</th>
-      <th class="num">Secure Score</th><th class="num">Users with MFA</th><th>What changed</th></tr></thead>
+      <th class="num">Secure Score change</th><th class="num">MFA change</th><th>What changed</th></tr></thead>
     <tbody>
     {% for s in summaries %}{% set score = s.figures.get('secure_score.pct') %}{% set mfa = s.figures.get('mfa.registered_pct') %}
     <tr><td><strong>{{ s.tenant.name }}</strong>

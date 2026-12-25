@@ -52,8 +52,8 @@
       <th class="num" aria-sort="none"><button type="button" class="sort">Changes</button></th>
       <th class="num" aria-sort="none"><button type="button" class="sort">New findings</button></th>
       <th class="num" aria-sort="none"><button type="button" class="sort">Fixed</button></th>
-      <th class="num" aria-sort="none"><button type="button" class="sort">Secure Score</button></th>
-      <th class="num" aria-sort="none"><button type="button" class="sort">Users with MFA</button></th>
+      <th class="num" aria-sort="none"><button type="button" class="sort">Secure Score change</button></th>
+      <th class="num" aria-sort="none"><button type="button" class="sort">MFA change</button></th>
       <th>What changed</th>
     </tr></thead>
     <tbody>
@@ -65,8 +65,8 @@
       <td class="num" data-label="Changes" data-sort="{{ s.changes }}">{{ s.changes or '–' }}</td>
       <td class="num" data-label="New findings" data-sort="{{ s.new_severe * 1000 + s.new_findings }}">{% if s.new_findings %}{{ s.new_findings }}{% if s.new_severe %} <span class="pill bad">{{ s.new_severe }} critical or high</span>{% endif %}{% else %}–{% endif %}</td>
       <td class="num" data-label="Fixed" data-sort="{{ s.fixed }}">{% if s.fixed %}<span class="pill ok">{{ s.fixed }}</span>{% else %}–{% endif %}</td>
-      <td class="num" data-label="Secure Score" data-sort="{{ score.delta if score and score.delta is not none else '' }}">{{ delta(score) }}</td>
-      <td class="num" data-label="Users with MFA" data-sort="{{ mfa.delta if mfa and mfa.delta is not none else '' }}">{{ delta(mfa) }}</td>
+      <td class="num" data-label="Secure Score change" data-sort="{{ score.delta if score and score.delta is not none else '' }}">{{ delta(score) }}</td>
+      <td class="num" data-label="MFA change" data-sort="{{ mfa.delta if mfa and mfa.delta is not none else '' }}">{{ delta(mfa) }}</td>
       <td class="wrap" data-label="What changed">{% if s.lines %}{{ said(s.lines, t.id, {"days": days}) }}{% elif s.areas %}Only in detail reports: {{ s.areas[:3]|join(', ') }}{% if s.areas|length > 3 %} and {{ s.areas|length - 3 }} more{% endif %}{% elif s.gap %}<span class="muted">Not compared: {{ s.gap|replace('has no ', 'no ', 1)|replace('is still ', 'still ', 1) }}</span>{% else %}<span class="faint">No net change</span>{% endif %}</td>
     </tr>
     {% endfor %}

@@ -411,7 +411,8 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     guests = Section(
         "Guests",
         ["Guest", "Required by", "Excluded from"],
-        intro="Guests set up MFA in their own organisation, so only whether this tenant requires it is shown.",
+        intro="Guests set up MFA in their own organisation, so only whether this tenant requires it is shown. "
+        "One who holds an admin role and isn't asked for MFA is flagged high.",
         empty="No enabled guest accounts.",
     )
     counts = {"protected": 0, "none": 0, "not_required": 0, "not_registered": 0, "wrong_method": 0, "unknown": 0}
@@ -429,7 +430,8 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         if required is False and enf.unread(uid):
             required, required_text = None, "Not read"
         if user_type == "Guest":
-            guests.add([label, required_text, _some(excluded)], "low" if required is False else None, key=uid)
+            severity = "high" if uid in privileged else "low"  # as the Conditional Access report flags them
+            guests.add([label, required_text, _some(excluded)], severity if required is False else None, key=uid)
             report.facts["guests"][uid] = required
             continue
         members += 1

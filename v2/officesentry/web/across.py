@@ -926,7 +926,7 @@ def rollup_download(key: str, ext: str):
                 data.description,
                 facts=[
                     ("Clients", len(data.rows), ""),
-                    ("Need attention", data.with_attention, ""),
+                    ("Clients to review", data.with_attention, ""),
                     ("No data for this report", data.without_data, ""),
                 ],
             ),

@@ -248,7 +248,7 @@ def lists_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         Tile("Distribution lists", n, "Lists that pass mail on to their members", rows=Rows(EVERY)),
         Tile("Empty lists", empty, "No members", "warn" if empty else "ok", Rows(EVERY, {"Members": 0})),
         Tile(
-            "Without an owner",
+            "Lists without an owner",
             ownerless,
             "No owner, or only leavers",
             "warn" if ownerless else "ok",

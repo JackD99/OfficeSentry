@@ -493,7 +493,7 @@ def _tiles(
     else:
         foot = "From Microsoft's Copilot report" if holders else "Nobody here has Microsoft 365 Copilot"
     tiles = [
-        Tile("Copilot licences", len(holders), foot, rows=Rows("People with Copilot")),
+        Tile("People with Copilot", len(holders), foot, rows=Rows("People with Copilot")),
         Tile(
             "Using Copilot",
             _share(active, len(listed)) if known else "Not known",
@@ -511,7 +511,7 @@ def _tiles(
             trend=metric_trend(snap, "copilot.actions_7d", now),
         ),
         Tile(
-            "Unused licences",
+            "Unused Copilot licences",
             len(unused) if known else "Not known",
             (
                 f"Held by someone, not used in {ACTIVE_DAYS} days"
@@ -528,7 +528,7 @@ def _tiles(
     total = round(sum(line.wasted * prices[line.sku.get("skuPartNumber")] for line in priced), 2)
     tiles.append(
         Tile(
-            UNUSED_COST,
+            "Unused Copilot cost / month",
             Money(total, currency) if priced or not addons else "Not priced",
             "Unused and unassigned add-on licences, at your prices"
             if len(priced) == len(addons)

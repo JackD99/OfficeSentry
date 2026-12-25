@@ -8,7 +8,7 @@
 {% macro client_name(c, i) -%}{{ c.tenant.name if named else 'Client ' ~ i }}{%- endmacro %}
 {% macro moved(m, figure) -%}
 {% if m is none or m.end is none %}<span class="muted">–</span>
-{%- else %}{% set c = m.change %}{{ '%g'|format(m.end|round|int) }}{{ figure.unit }}{% if c %} <span class="{{ 'better' if (c > 0) == (figure.better == 'up') else 'worse' }} small">{{ '%+g'|format(c|round|int) }}{{ ' pts' if figure.unit == '%' }}</span>{% endif %}
+{%- else %}{% set c = m.change %}{{ '%g'|format(m.end|round(1)) }}{{ figure.unit }}{% if c %} <span class="{{ 'better' if (c > 0) == (figure.better == 'up') else 'worse' }} small">{{ '%+g'|format(c|round(1)) }}{{ ' pts' if figure.unit == '%' }}</span>{% endif %}
 {%- endif %}
 {%- endmacro %}
 

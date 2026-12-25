@@ -139,7 +139,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             trend=metric_trend(snap, "phone_numbers.count", now),
         ),
         Tile(
-            "Nobody uses",
+            "Unused phone numbers",
             f"{least}{idle}" if cut else idle,
             f"{unassigned} not assigned, {idle - unassigned} with a blocked or deleted account",
             "warn" if idle else ("ok" if held and not cut else None),

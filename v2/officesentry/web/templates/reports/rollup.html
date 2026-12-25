@@ -31,7 +31,7 @@
 <p class="lede">{{ rollup.description }}</p>
 {% call ui.figures(3) %}
   {{ ui.figure('Clients', whole.rows|length, 'in this report') }}
-  {{ ui.figure('Need attention', whole.with_attention,
+  {{ ui.figure('Clients to review', whole.with_attention,
                'with critical or high findings' if rollup.key == 'review' else ('with controls partly or not in place' if rollup.key == 'evidence' else 'with rows flagged for review'),
                'warn' if whole.with_attention else none) }}
   {{ ui.figure('No data for this report', whole.without_data, 'the reason is under the client name' if whole.without_data else 'every client has data') }}

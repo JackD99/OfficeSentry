@@ -217,7 +217,7 @@
     <div class="value{{ ' has-spark' if summary.severe_trend }}"><span>{{ summary.severe }}</span>{% if summary.severe_trend %}{{ sparkline(summary.severe_trend.values, label=summary.severe_trend.label)|safe }}{% endif %}</div>
     <div class="foot">across {% if rollup.pending %}the {{ summary.severe_clients|plural('client') }} ready so far{% elif summary.findings_closed %}the {{ summary.severe_clients|plural('client') }} whose findings you can open{% else %}{{ group_scope.group.name if group_scope and group_scope.group else 'all clients' }}{% endif %}</div></div>{% endif %}
   {% if can('reports.tenant') %}<div class="tile"><div class="label">Average Secure Score</div>
-    <div class="value{{ ' has-spark' if summary.score_trend }}"><span>{{ '%.0f%%'|format(summary.avg_score) if summary.avg_score is not none else '–' }}</span>{% if summary.score_trend %}{{ sparkline(summary.score_trend.values, label=summary.score_trend.label)|safe }}{% endif %}</div>
+    <div class="value{{ ' has-spark' if summary.score_trend }}"><span>{{ '%g%%'|format(summary.avg_score|round(1)) if summary.avg_score is not none else '–' }}</span>{% if summary.score_trend %}{{ sparkline(summary.score_trend.values, label=summary.score_trend.label)|safe }}{% endif %}</div>
     <div class="foot">{% if summary.scored %}across {{ summary.scored|plural('client') }} with a score{% else %}no scores collected yet{% endif %}</div></div>{% endif %}
 </div>
 {% else %}

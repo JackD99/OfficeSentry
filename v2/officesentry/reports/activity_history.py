@@ -207,9 +207,13 @@ def build(conn, tenant_id: int, policy: retention.Policy, now: datetime | None =
     tiles = []
     if signins_src.since:
         tiles += [
-            {"label": "Sign-ins", "value": f"{total:,}", "foot": f"in the last {RECENT_DAYS} days"},
             {
-                "label": "Failed",
+                "label": f"Sign-ins in {RECENT_DAYS} days",
+                "value": f"{total:,}",
+                "foot": "interactive, successful or not",
+            },
+            {
+                "label": "Failed sign-ins",
                 "value": f"{failed:,}",
                 "tone": "warn" if failed else None,
                 "foot": f"{round(100 * failed / total)}% of sign-ins" if total else "none",
@@ -224,12 +228,12 @@ def build(conn, tenant_id: int, policy: retention.Policy, now: datetime | None =
                     else "successful sign-ins without MFA"
                 ),
             },
-            {"label": "People", "value": f"{len(people):,}", "foot": "signed in at least once"},
+            {"label": "People who signed in", "value": f"{len(people):,}", "foot": "signed in at least once"},
         ]
     if audits_src.since:
         tiles.append(
             {
-                "label": "Admin changes to review",
+                "label": f"Changes to review in {RECENT_DAYS} days",
                 "value": f"{review_recent:,}",
                 "tone": "warn" if review_recent else None,
                 "foot": f"in the last {RECENT_DAYS} days",

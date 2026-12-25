@@ -140,7 +140,7 @@ def risky_users_report(snap: TenantSnapshot, now: datetime, report: DataReport) 
             Rows(AT_RISK, {"Risk state": "Confirmed compromised", "Account deleted": "No"}),
         ),
         Tile(
-            "Recently resolved",
+            "Risky users recently resolved",
             len(resolved.rows),
             f"Remediated, dismissed or confirmed safe, last {days} days",
             rows=Rows(RESOLVED),

@@ -96,7 +96,7 @@
         {% if r.renewal %}{{ page_link(r.renewal.href or url_for('upcoming.index'), r.renewal.title) }} <span class="small muted nowrap">{{ r.renewal.when or r.renewal.type }}</span>{% if r.renewals > 1 %} <span class="small muted">+{{ r.renewals - 1 }} more</span>{% endif %}{% elif not r.lapsing %}<span class="muted">None in 30 days</span>{% endif %}</td>
       <td data-label="{{ data.period_label }} report">{% if r.report_state %}{{ page_link(url_for('reporting.review', period=data.period, tenant_id=t.id), states[r.report_state], 'pill ' ~ STATE_TONE.get(r.report_state, '')) }}{% if r.report_ready %} <span class="small muted">ready</span>{% endif %}{% else %}<span class="muted">Not on a plan</span>{% endif %}</td>
       <td class="num" data-label="Projects" data-sort="{{ r.projects }}">{% if r.projects %}<a href="{{ url_for('projects.tenant', tenant_id=t.id) }}">{{ r.projects }}{% if r.proposed %} <span class="small muted">({{ r.proposed }} proposed)</span>{% endif %}</a>{% elif r.note %}<span class="muted" title="{{ r.note }}">–</span>{% else %}0{% endif %}</td>
-      <td class="num" data-label="Secure Score" data-sort="{{ r.score if r.score is not none else '' }}">{{ '%.0f%%'|format(r.score) if r.score is not none else '–' }}</td>
+      <td class="num" data-label="Secure Score" data-sort="{{ r.score if r.score is not none else '' }}">{{ '%g%%'|format(r.score|round(1)) if r.score is not none else '–' }}</td>
     </tr>
     {% endfor %}
     {% for t in data.pending %}

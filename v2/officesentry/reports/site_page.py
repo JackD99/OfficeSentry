@@ -754,7 +754,7 @@ def directory(
     full = [r for r in user if r.share is not None and r.share >= NEAR_LIMIT * 100]
     tiles = [
         Highlight("Sites", len(user), f"plus {plural(system, 'system site')}" if system else ""),
-        Highlight("Storage used", size(sum(r.storage_sort for r in out)), "Every site together"),
+        Highlight("SharePoint storage used", size(sum(r.storage_sort for r in out)), "Every site together"),
         Highlight(
             "With anyone links",
             len(shared),

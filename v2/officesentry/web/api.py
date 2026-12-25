@@ -79,6 +79,7 @@ from ..reports import (
 )
 from ..reports.identity_reports import Money
 from ..reports.monthly_review import checks_note, mostly_unchecked, open_counts, rollup_row
+from ..reports.names import kept_as
 from ..reports.registry import DECLARED
 from ..times import ISO
 from . import across, as_of, bearer, lending, shared_faults
@@ -1236,8 +1237,10 @@ def _column_names(data: rollups.Rollup) -> dict[str, str]:
     """Each column's name in the API by its key in the app, which for a detail report's headline figure or table is
     the words on the page."""
     names: dict[str, str] = {}
-    for column in data.columns:
-        name = FIGURES.get(column.key) or views.slug(column.key.removeprefix("c:")).replace("-", "_")
+    labels = {c.key: c.key.removeprefix("c:") for c in data.columns}
+    # One that was called something else first, so nothing else takes the name it had
+    for column in sorted(data.columns, key=lambda c: kept_as(data.key, labels[c.key]) == labels[c.key]):
+        name = FIGURES.get(column.key) or views.slug(kept_as(data.key, labels[column.key])).replace("-", "_")
         while name in names.values():  # two labels that differ only in their signs
             name += "_2"
         names[column.key] = name

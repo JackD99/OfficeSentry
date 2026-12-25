@@ -111,7 +111,7 @@ def test_a_state_inside_value_reads_the_same(db, two_tenants):
     alpha, _ = two_tenants
     states = {"md1": {"value": lap.antivirus("md1")}, "md2": lap.antivirus("md2")}
     seed_tenant(db, alpha, laptops_kw={"antivirus": states, "threats": []})
-    assert tiles(protection(db, alpha)) == {"Protected": 2, "Need attention": 0, "Threats to deal with": 0}
+    assert tiles(protection(db, alpha)) == {"Protected": 2, "Computers needing attention": 0, "Threats to deal with": 0}
 
 
 # -- Replacement plan --------------------------------------------------------------------------------
@@ -326,7 +326,7 @@ def test_laptop_protection(db, two_tenants):
     seed_tenant(db, alpha)
     report = protection(db, alpha)
     assert report.unavailable is None and report.notes == []
-    assert tiles(report) == {"Protected": 1, "Need attention": 1, "Threats to deal with": 1}
+    assert tiles(report) == {"Protected": 1, "Computers needing attention": 1, "Threats to deal with": 1}
     rows = table(report, EVERY)
     assert list(rows) == ["LAPTOP-BOB", "LAPTOP-ANN"]
     assert rows["LAPTOP-BOB"]["Protection"] == "Threat to deal with" and rows["LAPTOP-BOB"]["Up to date"] == "No"
@@ -382,7 +382,12 @@ def test_no_reports_at_all_isnt_a_clean_bill_of_health(db, two_tenants):
     seed_tenant(db, alpha, laptops_kw={"antivirus": {}, "threats": []})
     assert _run(db, alpha)["status"] == "succeeded"
     report = protection(db, alpha)
-    assert tiles(report) == {"Protected": 0, "Need attention": 0, "Not known": 2, "Threats to deal with": "Not known"}
+    assert tiles(report) == {
+        "Protected": 0,
+        "Computers needing attention": 0,
+        "Not known": 2,
+        "Threats to deal with": "Not known",
+    }
     assert {r["Protection"] for r in table(report, EVERY).values()} == {"Not known"}
 
 

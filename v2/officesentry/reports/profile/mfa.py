@@ -78,7 +78,11 @@ def mfa_part(p: Person) -> Part:
         )
         if required is False and p.enabled:
             todo = "Require MFA for guests, with Conditional Access."
-            p.flag("low", "This guest isn't asked for MFA when signing in to this tenant.", "mfa", todo)
+            text = "This guest isn't asked for MFA when signing in to this tenant."
+            if p.roles and p.roles["privileged"]:  # as MFA coverage flags them
+                p.flag("high", f"{text} This account holds an admin role.", "mfa", todo)
+            else:
+                p.flag("low", text, "mfa", todo)
         return result
     wrong = bool(registered and required) and wrong_kind(reg, enf, p.id, p.label, user_type)
     if registered and required and not wrong:

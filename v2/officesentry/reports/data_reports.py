@@ -735,27 +735,29 @@ def mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             by = f'Inbox rule "{r.get("displayName")}"' + ("" if on else " (turned off)")
             add(r.get("mailbox"), target, by, on, keeps)
     outside = [row for row, flag in zip(fwd.rows, fwd.flags, strict=True) if flag in ("high", "medium")]
+    # Mailboxes, not forwards, as the list of mailboxes counts them: one can have a setting and a rule or two.
     boxes_out = len({str(row[0]).lower() for row in outside})
+    inside = {str(row[0]).lower() for row in fwd.rows if row[3] == "No"}
     report.highlights = [
         Highlight(
             "Forwarding outside",
-            len(outside),
+            boxes_out,
             (
-                f"From {plural(boxes_out, 'mailbox')}, all blocked from reaching outside"
+                f"{plural(len(outside), 'forward')}, all blocked from reaching outside"
                 if allowed == "No"
-                else f"From {plural(boxes_out, 'mailbox')}, by mailbox setting or inbox rule"
+                else f"{plural(len(outside), 'forward')}, by mailbox setting or inbox rule"
             )
             if outside
-            else "Turned on, by mailbox setting or inbox rule",
+            else "Mailboxes with one turned on, by mailbox setting or inbox rule",
             ("warn" if allowed == "No" else "bad") if outside else "ok",
-            Rows("Forwarding", flagged=True),
+            Rows("Forwarding", flagged=True, by="forward"),
             needs=("mailboxes", "inbox_rules"),
         ),
         Highlight(
             "Forwarding inside",
-            sum(row[3] == "No" for row in fwd.rows),
-            "To colleagues in the organisation",
-            rows=Rows("Forwarding", {"Outside the organisation": "No"}),
+            len(inside),
+            "Mailboxes that forward to colleagues",
+            rows=Rows("Forwarding", {"Outside the organisation": "No"}, by="forward"),
             needs=("mailboxes", "inbox_rules"),
         ),
     ]
@@ -1210,7 +1212,7 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
     month = f"Last {kept} days, all the audit log keeps" if kept < 30 and history is None else "Last 30 days"
     report.tiles = [
         Tile(
-            "Changes to review",
+            "Changes to review in 30 days",
             len(worth),
             month + (f". {settled} more {verb(settled, 'was', 'were')} expected" if settled else ""),
             ("bad" if {"critical", "high"} & set(worth) else "warn") if worth else "ok",
@@ -1361,7 +1363,7 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
             rows=Rows(pol.title, {"State": "On"}),
         ),
         Tile(
-            "MFA not required",
+            "No policy requires MFA",
             accounts.flagged,
             "Enabled accounts no enforced policy asks for MFA in every app"
             + (f", including {plural(admins, 'admin')}" if admins else ""),
@@ -1737,7 +1739,7 @@ def domains(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     no_dkim = sum(row[4] in weak for row in overview.rows)
     report.tiles = [
         Tile(
-            "Domains",
+            "Domains checked",
             len(healths),
             f"{sum(h.sends_mail for h in healths)} receive mail",
             rows=Rows(overview.title),
@@ -1905,7 +1907,7 @@ def group_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
             trend=metric_trend(snap, "groups.m365", now),
         ),
         Tile(
-            "Without an owner",
+            "Teams and groups without an owner",
             ownerless,
             "Nobody to approve members and guests or renew them",
             ("bad" if "medium" in attention.flags else "warn") if ownerless else "ok",
