@@ -169,7 +169,8 @@ def test_one_answer_fills_every_set(db, two_tenants):
     for key in ("insurance", "supplier"):
         row = next(r for r in _sheet(db, alpha, key).rows if r.item.topic == "backups")
         assert row.state == YES and row.answer.text == note and not row.answer.blanks
-        assert row.based_on == "Answered by jack." and questionnaires.answered_by(row.answer).startswith("jack, ")
+        assert row.based_on == "Answered by your IT provider."
+        assert questionnaires.answered_by(row.answer).startswith("Your IT provider, ")
     assert _sheet(db, alpha, "insurance").counts["team"] == 1
 
 
@@ -278,7 +279,7 @@ def test_downloads_for_each_set(client, db, two_tenants, monkeypatch):
     ce = client.get(f"/tenants/{alpha}/evidence/cyber-essentials.txt").get_data(as_text=True)
     assert "A7.17 Has MFA been applied to all users of your cloud services? (auto-fail)" in ce
     ins = client.get(f"/tenants/{alpha}/evidence/insurance.txt").get_data(as_text=True)
-    assert "Annual training with KnowBe4.\nAnswered by jack on " in ins
+    assert "Annual training with KnowBe4.\nAnswered by your IT provider on " in ins
     logged = {r["detail"] for r in db.execute("SELECT detail FROM audit_log WHERE action = 'report_downloaded'")}
     assert {"evidence-insurance.txt", "evidence-supplier.csv", "evidence-cyber-essentials.xlsx"} <= logged
 
@@ -287,4 +288,4 @@ def test_downloads_for_each_set(client, db, two_tenants, monkeypatch):
     monkeypatch.setattr(export, "pdf_available", lambda: False)  # the same template as a print page
     printed = client.get(f"/tenants/{alpha}/evidence/insurance.pdf").get_data(as_text=True)
     assert "Cyber insurance proposal" in printed and "Annual training with KnowBe4." in printed
-    assert "Set by jack on" in printed and "Suggested from the data" not in printed
+    assert "Set by your IT provider on" in printed and "Suggested from the data" not in printed

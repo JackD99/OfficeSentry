@@ -115,7 +115,7 @@ def test_the_engineers_saved_answer_decides_the_verdict(db, two_tenants):
     evidence_answers.set_override(db, alpha, "mfa_privileged", "Partly", "Two admins still to enrol.", "No", "lead")
     r = schemes.assess(db, t, "cyber-essentials")
     fw, mfa = r.by_key["firewall_boundary"], r.by_key["mfa_admins"]
-    assert fw.verdict == PASS and fw.set_by == "lead" and fw.text.startswith("A Fortinet")
+    assert fw.verdict == PASS and fw.set_by == "your IT provider" and fw.text.startswith("A Fortinet")
     assert mfa.verdict == FAIL  # Partly is still a Fail for a certification
     strict_off = schemes.Scheme("tmp", "t", "t", "t", "uk", "t", ce.THEMES, strict=False)
     ctx = schemes.context(db, t)

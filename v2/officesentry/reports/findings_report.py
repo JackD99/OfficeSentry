@@ -15,6 +15,7 @@ from collections.abc import Collection
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
+from .. import our_name
 from ..checks import RULES, SEVERITY_RANK, evaluate
 from ..findings import ENDED, OPENED, judged_at, not_rechecked, with_note
 from ..severity import PROBLEMS
@@ -262,6 +263,7 @@ def build(
         "",
         "No open findings. Either everything passed or no data has been collected yet.",
     )
+    by = our_name.starting(our_name.ours(conn))  # one copy of this serves the team and the client
     risks = b.section(
         ACCEPTED,
         [SUBJECT, CHECK, "Detail", "Accepted by", "Reason", "Review on", FIRST_SEEN],
@@ -270,7 +272,7 @@ def build(
             f["subject"],
             check,
             detail(f),
-            f["accepted_by"],
+            by,
             f["accepted_note"],
             _day(f["accepted_until"]),
             _day(f["first_seen"]),

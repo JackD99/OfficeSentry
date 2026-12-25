@@ -74,8 +74,8 @@ only the check and when you'll look at it again. The page, the PDF and the workb
 - **For one month**: untick **What we promised** when you review the month. A check you leave out of the month isn't named
   here either. The part then says how many of its checks the report doesn't cover.
 
-The review's own **Accepted risks** part still says who accepted each risk, and why, as it always has. Leave that part out if
-the client shouldn't read it.
+The review's own **Accepted risks** part still says why each risk was accepted, and that your company accepted it, never who on
+your team did. Leave that part out if the client shouldn't read it.
 
 ## Who can do what
 

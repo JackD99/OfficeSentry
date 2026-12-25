@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from urllib.parse import quote
 
-from .. import projects
+from .. import our_name, projects
 from ..checks import PROBLEM_NAMES, RULES, SEVERITY_RANK
 from ..collectors import REGISTRY
 from ..findings import CLOSED, ENDED, OPENED, judge, judged_at, not_rechecked, said, with_note
@@ -603,7 +603,8 @@ def build(
         sheet.history.append(("Last seen", when(f["last_seen"]) + why))
     if f["accepted_at"]:
         until = f" until {day(f['accepted_until'])}" if f["accepted_until"] else ""
-        text = f"by {f['accepted_by']} on {day(f['accepted_at'])}{until}"
+        by = f["accepted_by"] if staff else our_name.ours(conn)
+        text = f"by {by} on {day(f['accepted_at'])}{until}"
         if sheet.status == "lapsed":
             text += ", now due for review"
         if f["accepted_note"]:
@@ -645,6 +646,9 @@ def build(
             (tenant["id"], f["rule_key"], f["subject"]),
         )
     ]
+    if not staff:
+        by = our_name.ours(conn)
+        sheet.notes = [n | {"created_by": our_name.starting(by)} for n in sheet.notes]
     for p in projects.CATALOG:  # an accepted or fixed finding calls for no project, so its page may not have one
         if f["rule_key"] in p.checks and sheet.status in ("open", "lapsed"):
             sheet.project = (p.title, f"/tenants/{tenant['id']}/projects#project-{p.key}")

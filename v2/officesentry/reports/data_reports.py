@@ -15,7 +15,18 @@ from datetime import UTC, date, datetime, timedelta
 from operator import attrgetter
 from urllib.parse import quote, urlencode
 
-from .. import adminactivity, clouds, compliance, coverage, devices, dnscheck, expected_changes, hybrid, outsiders
+from .. import (
+    adminactivity,
+    clouds,
+    compliance,
+    coverage,
+    devices,
+    dnscheck,
+    expected_changes,
+    hybrid,
+    our_name,
+    outsiders,
+)
 from ..app_access import keys_text
 from ..checks.apps import app_risks, custom_consent_policies, user_consent_level
 from ..checks.groups import group_owner_problem, group_type, m365_groups
@@ -1167,6 +1178,7 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         ask="By",
     )
     words = expected_changes.words(snap.conn, snap.tenant["id"], snap.as_of)
+    ours = our_name.ours(snap.conn)
     confirmed = {id(a): word for a in actions if a.review and (word := words.on(a))}
     if confirmed:
         every.columns.append(CONFIRMED)
@@ -1178,7 +1190,7 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         word, key = confirmed.get(id(a)), expected_changes.key_of(a)
         on = day(word.at) if word else ""
         if word:
-            said = [flag[0].capitalize(), word.who, on, word.note]
+            said = [flag[0].capitalize(), ours, on, word.note]
             expected.add([_when(a.time), a.activity, a.actor, a.targets, detail, *said], key=key)
             flag = None
         elif flag:
@@ -1189,7 +1201,7 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         result = "Succeeded" if a.lead.get("result") == "success" else failed
         every.add(
             [_when(a.time), a.lead.get("area"), a.activity, a.actor, a.targets, detail, result, a.ip]
-            + ([f"{word.by}, {on}" if word else ""] if confirmed else []),
+            + ([f"{ours}, {on}" if word else ""] if confirmed else []),
             flag[0] if flag else None,
         )
         by = actors.setdefault(a.actor or "Unknown", {"type": a.lead.get("actor_type"), "count": 0, "last": ""})

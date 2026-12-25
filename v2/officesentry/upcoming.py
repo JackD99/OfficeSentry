@@ -52,6 +52,7 @@ from . import (
     enrolment,
     leaving,
     mailer,
+    our_name,
     phone_codes,
     state_history,
     store,
@@ -715,20 +716,19 @@ def risks_to_review(conn, tenant_ids: Iterable[int], now: datetime) -> list:
 
 def _accepted_risks(conn, tenant, now: datetime, today: date) -> list[Item]:
     href = f"/tenants/{tenant['id']}/findings"
-    out = []
+    out, who = [], our_name.ours(conn)  # reviews have this too
     for f in risks_to_review(conn, [tenant["id"]], now):
         due = parse_ts(f["accepted_until"])
         if due is None:
             continue
         days = _days(due.date(), today)
-        who = f" by {f['accepted_by']}" if f["accepted_by"] else ""
         out.append(
             Item(
                 tenant,
                 RISK,
                 # What was found is for who opens findings, and not everyone who sees this list does.
                 f"{said(f['rule_key'], f['subject'], None)} (check: {PROBLEM_NAMES.get(f['rule_key'], f['rule_key'])})",
-                f"Accepted{who}. Review it by then: after that it counts as an open finding again.",
+                f"Accepted by {who}. Review it by then: after that it counts as an open finding again.",
                 due.date(),
                 days,
                 "medium" if days <= 30 else "low",

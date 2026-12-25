@@ -22,6 +22,7 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 
+from .. import our_name
 from ..checks import RuleResult
 from ..db import audit, transaction, utcnow
 from ..snapshot import TenantSnapshot
@@ -300,6 +301,7 @@ def _as_of(snap: TenantSnapshot, q: Question) -> str | None:
 
 def overrides(conn, tenant_id: int, now: datetime | None = None) -> dict[str, Override]:
     rows = conn.execute("SELECT * FROM evidence_answer_overrides WHERE tenant_id = ?", (tenant_id,)).fetchall()
+    ours = our_name.ours(conn)
     return {
         r["question_key"]: Override(
             r["answer"],
@@ -310,6 +312,7 @@ def overrides(conn, tenant_id: int, now: datetime | None = None) -> dict[str, Ov
             r["confirmed_by"] or "",
             r["confirmed_at"] or "",
             old=is_old(r["confirmed_at"] or r["set_at"], now),
+            ours=ours,
         )
         for r in rows
         if r["question_key"] in KEYS

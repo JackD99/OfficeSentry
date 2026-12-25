@@ -7,7 +7,7 @@ from urllib.parse import parse_qsl, urlencode
 
 from flask import Blueprint, flash, g, redirect, request, url_for
 
-from .. import expected_changes
+from .. import expected_changes, our_name
 from ..db import audit
 from ..reports import rows, views
 from .access import can, is_staff, needs, report_capability, require, tenant_or_404
@@ -31,6 +31,7 @@ def shown(tenant, key: str, row: rows.Details | None, past: bool) -> dict | None
         "word": words.on(action),
         "said": words.about(action),
         "before": words.before(action),
+        "ours": our_name.ours(g.db),
         "manages": can("findings.manage", tenant["id"]),
     }
 

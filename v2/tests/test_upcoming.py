@@ -300,7 +300,7 @@ def test_accepted_risks_due_for_review(db, tenant):
     risk = risks[0]
     assert (risk.window, risk.severity, risk.days) == ("This month", "medium", 20)
     assert risk.title.startswith(said(f[0]["rule_key"], f[0]["subject"], None) + " (check: ")
-    assert "Accepted by jack" in risk.detail
+    assert "Accepted by your IT provider." in risk.detail
     assert f[0]["detail"] and f[0]["detail"] not in risk.title + risk.detail  # for who opens findings
 
 

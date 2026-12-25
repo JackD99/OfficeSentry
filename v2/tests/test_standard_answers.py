@@ -158,7 +158,8 @@ def test_over_a_year_old_waits_for_somebody_to_confirm(client, db, two_tenants):
         assert (o.set_by, o.confirmed_by, o.old) == ("ann", "lead", False)
     page = _text(client.get(url))
     assert "written by ann on" in page and "confirmed by lead on" in page
-    assert "confirmed by lead" in client.get(f"{url}.txt").get_data(as_text=True)
+    copy = client.get(f"{url}.txt").get_data(as_text=True)  # what a client is sent says it, not who
+    assert "written by your IT provider on" in copy and ", confirmed on " in copy and "by lead" not in copy
 
 
 def test_saving_only_its_clients_doesnt_make_it_newer(db, two_tenants):
@@ -298,8 +299,9 @@ def test_an_earlier_day_is_compared_with_todays_answers(db, two_tenants):
 
 def test_who_said_it():
     o = Override(YES, "", "ann", "d1", NOT_KNOWN, "bob", "d2")
-    assert o.who("Set", str) == "Set by ann on d1, confirmed by bob on d2"
-    assert Override(YES, "", "ann", "d1", "", standard=True).cell(str) == "ann, d1 (standard answer)"
+    assert o.who("Set", str, named=True) == "Set by ann on d1, confirmed by bob on d2"
+    assert o.who("Set", str) == "Set by your IT provider on d1, confirmed on d2"
+    assert Override(YES, "", "ann", "d1", "", standard=True).cell(str) == "Your IT provider, d1 (standard answer)"
 
 
 @pytest.mark.parametrize("at", [None, "", "not-a-date", "2020-01-01T00:00:00Z"])

@@ -19,7 +19,7 @@
     <dt>What it means</dt><dd>
       {%- if choice.kind == 'hand' %}They go on {{ choice.who.username }}'s My work, to do by {{ choice.until|day }}. They stay open until they're fixed.
       {%- elif choice.kind == 'project' %}“{{ project }}” is marked as proposed at {{ covered.clients|plural('client') }}. {% if also %}It takes in {{ also|counted('old finding') }} from other checks as well, which leave the list too. {% endif %}They stay open until they're fixed.
-      {%- elif choice.kind == 'accept' %}They leave the open findings, and stop counting in the grade and in reviews, until {{ choice.until|day }}. Each client can read the reason and your username under Accepted risks.
+      {%- elif choice.kind == 'accept' %}They leave the open findings, and stop counting in the grade and in reviews, until {{ choice.until|day }}. Each client can read the reason under Accepted risks, and that {{ brand.sender }} accepted it, not your name.
       {%- else %}They leave this list and nothing else. They stay open, and count in the grade, our standard, reviews and insurance answers as before. Clients aren't told.{% endif %}</dd>
   </dl>
   {% if covered.left %}
