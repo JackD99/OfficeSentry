@@ -307,7 +307,7 @@ def _includes(sku: dict, capability: str, plan: re.Pattern | None) -> bool | Non
         return None
     if capability:
         return capability in capabilities.plans_of(sku)
-    return any(plan.match(name) for name in usage._plans(sku))
+    return any(plan.match(name) for name in usage.plan_names(sku))
 
 
 @area("licences", "Licences", ("users", "tenant_profile"), ("all-users",), noun=("licence",))
