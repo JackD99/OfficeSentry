@@ -335,7 +335,7 @@ class DayContext(RunContext):
     metrics: dict[str, float] = field(default_factory=dict)
 
     def log(self, message: str, level: str = "info") -> None:
-        log.debug("%s", message)
+        """Nothing: a read by day has no run log, and what a collector says about a client stays out of the server's."""
 
     def objects(self, kind: str, items: list[tuple[str, dict]]) -> None:
         self.kinds.setdefault(kind, {}).update((str(i), data) for i, data in items)

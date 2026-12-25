@@ -542,65 +542,64 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
-        "version": "2.14.0",
-        "title": "Easier to find, and quieter",  # the band's heading
+        "version": "2.15.0",
+        "title": "Know sooner, and know why",  # the band's heading
         # a sentence under it
-        "summary": "Ask for a report in your own words, open whatever you select, and hear only when something is new. "
+        "summary": "Security data is read through the day, and reports open with what it means. "
         "No new permissions for your clients to approve.",
-        "chip": "Easier to find, and quieter",  # a few words for the link at the top of the page
+        "chip": "Security alerts through the day",  # a few words for the link at the top of the page
         "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
             {
-                "icon": "search",
-                "title": "Find a report by asking",
-                "text": "Type a whole question, such as who hasn't used their licence, or pick one. Reports "
-                "are in 14 short groups with plain names.",
-                "href": "/docs/checks/#detail-reports",
-                "link": "All the reports",
-            },
-            {
                 "icon": "mail",
-                "title": "Only when something is new",
-                "text": "Save a list, such as guests or files shared outside, and get an email only when "
-                "something is added to it.",
-                "href": "/docs/reference/#reports",
-                "link": "Reports by email",
+                "title": "Hear about it the same day",
+                "text": "Risky users, Defender alerts and risky admin changes show and alert usually within "
+                "half an hour, not the next morning.",
+                "href": "/docs/how-often-clients-are-read/",
+                "link": "How often clients are read",
             },
             {
-                "icon": "device",
-                "title": "A page for each device",
-                "text": "Who uses it, whether it is encrypted, updated and protected, its known weaknesses, "
-                "and what changed.",
-                "href": "/docs/reference/#computers-and-phones",
-                "link": "Computers and phones",
+                "icon": "review",
+                "title": "Reports that open with the answer",
+                "text": "Devices, MFA coverage and Secure Score say what matters now and what changed. Every "
+                "number opens the rows it counts.",
+                "href": "/docs/reference/#reports",
+                "link": "Reports",
             },
             {
                 "icon": "table",
-                "title": "Select a row, see what it is about",
-                "text": "A person, device, mailbox, group or site opens its page. Anything else opens its own details.",
+                "title": "Last read, and refresh now",
+                "text": "Every report says how old its data is, with a button to read it again.",
+                "href": "/docs/how-often-clients-are-read/#see-when-a-report-was-last-read-and-read-it-again",
+                "link": "Read a report again",
+            },
+            {
+                "icon": "search",
+                "title": "What happened to an account",
+                "text": "Risky sign-ins, dangerous links, quarantined phishing and admin changes, in the "
+                "order they happened.",
                 "href": "/docs/reference/#reports",
-                "link": "All the features",
+                "link": "A page for each person",
             },
             {
                 "icon": "shield",
-                "title": "Six new checks",
-                "text": "Antivirus, software under attack or out of support, data loss policies left in test "
-                "mode, and Azure servers.",
+                "title": "Device code sign-in",
+                "text": "A new check for the sign-in attackers use to get past MFA, with the policy that blocks it.",
                 "href": "/docs/checks/",
                 "link": "All the checks",
             },
             {
-                "icon": "review",
-                "title": "Evidence packs that answer more",
-                "text": "Antivirus, supported software and updates now come from the data, with a gap named "
-                "where there is one.",
-                "href": "/docs/client-portal/",
-                "link": "What clients see",
+                "icon": "device",
+                "title": "OneDrives losing space in January",
+                "text": "Who is over the smaller limit Microsoft is going back to, before their OneDrive "
+                "becomes read-only.",
+                "href": "/docs/reference/#the-whole-tenant",
+                "link": "Microsoft deadlines",
             },
         ],
         "also": [  # smaller changes, a few words each
-            "a check of who may still get each email",
-            "a checklist for each new client",
-            "a button to test your cloud backup",
+            "why Secure Score moved",
+            "whether anyone had signed in from there before",
+            "a clearer title on tickets and client emails",
         ],
     },
 ]
