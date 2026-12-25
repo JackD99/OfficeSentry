@@ -32,8 +32,7 @@ from datetime import datetime
 
 from ..snapshot import TenantSnapshot
 from . import data_reports, registry, views
-from .about import KINDS
-from .data_reports import DataReport, Lent, Many, Opens, Section
+from .data_reports import KINDS, DataReport, Lent, Many, Opens, Section
 
 NOT_KNOWN = "Not known"
 NAMED_IN = 2  # a table is about what one of its first columns opens, or it's about something else

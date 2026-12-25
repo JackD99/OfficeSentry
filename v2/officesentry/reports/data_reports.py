@@ -302,6 +302,11 @@ class Lapsed(str):
         return (str(self), self.was)
 
 
+# The things that can be followed through the reports (``about.py``), by the word in their page's address. A mailbox is
+# followed as the account it belongs to: its address is that account's, which is where every table that names it goes.
+KINDS = {"users": "person", "devices": "device", "groups": "group", "sites": "site"}
+
+
 def user_path(tenant_id: int, user_id: str) -> str:
     return f"/tenants/{tenant_id}/users/{quote(str(user_id), safe='')}"
 
