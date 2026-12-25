@@ -7,18 +7,20 @@ Ideas and questions are welcome in
 
 What has already shipped is in the [changelog](CHANGELOG.md).
 
-## Now: 2.14
+## Now: 2.15
 
-2.14 is the current release. It makes what's already there easier to use:
+2.15 is the current release. It tells you sooner, and says what a report means:
 
-- **Find a report by asking.** Type a whole question, or pick one. Reports are in 14 short groups, and five that
-  overlapped are now part of another.
-- **Select anything to see what it's about**, with a page for each device beside those for people, mailboxes,
-  groups and sites.
-- **An email only when there's something new** on a list you choose, and a check of who may still get each email.
-- **Six new checks**, and evidence packs that answer from the data on antivirus, software and updates.
+- **Security data through the day.** Risky users, Defender alerts and risky admin changes show and alert usually within
+  half an hour, instead of the next morning.
+- **Reports that open with their answer**, starting with Devices, MFA coverage and Secure Score trend.
+- **Last read and Refresh now** on every report.
+- **More history kept** from what Microsoft deletes after 30 to 90 days, for later reports to use.
 
-2.13, just before it, added five reports on who can get in, new starters and domain names, and *Seats to bill*. It
+2.14, just before it, made reports easier to find and opened whatever you select, with a page for each device. It
+emails a list only when there's something new on it.
+
+2.13 added five reports on who can get in, new starters and domain names, and *Seats to bill*. It
 also connects to ConnectWise PSA, HaloPSA, Hudu and IT Glue. Those four connections are built from the vendors'
 documentation and haven't been tried on a real account yet, and nor have the [Azure reports](v2/docs/azure.md) from
 2.11. If you try one, please [say how it went](https://github.com/JackD99/OfficeSentry/issues/new/choose).

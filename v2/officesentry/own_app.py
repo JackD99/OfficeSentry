@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import base64
 import binascii
-import hashlib
 import ipaddress
 import json
 import logging
@@ -30,7 +29,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from . import clouds, entra, store, token_ids
+from . import certs, clouds, entra, store, token_ids
 from .db import iso
 from .devices import parse_ts
 from .text import plural
@@ -127,7 +126,7 @@ def certificate_thumbprint(key) -> str | None:
             raw = base64.b64decode(b"".join(pem[1].split()), validate=True) if pem else b""
     except (binascii.Error, ValueError):
         return None
-    return hashlib.sha1(raw, usedforsecurity=False).hexdigest().upper() if raw else None
+    return certs.der_thumbprint(raw)
 
 
 _PEM = re.compile(rb"-----BEGIN CERTIFICATE-----\s([A-Za-z0-9+/=\s]+)-----END CERTIFICATE-----\s*")
