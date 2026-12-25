@@ -179,3 +179,21 @@ def test_changes_in_a_percentage_are_in_points_wherever_a_client_reads_them(app,
         app, db, _row(db, "email_schedules", _schedule(db, None, [], kind="digest")), []
     )
     assert "+7 pts</span>" in digest.email.html and "+7</span>" not in digest.email.html
+
+
+def test_a_covers_contents_stay_clear_of_its_foot_with_a_long_client_name(client, db, two_tenants, monkeypatch):
+    """The longest list in one column just fits under a name on one line, and a name on two lines pushes it down."""
+    from officesentry.reports import export
+
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    make_user(db, "admin")
+    login(client, "admin")
+    html = []
+    monkeypatch.setattr(export, "to_pdf", lambda page, base: html.append(page) or b"%PDF-1.7")
+    for name in ("Alpha Ltd", "The Fennimoor and Brackenthwick Schools Partnership Trust"):
+        db.execute("UPDATE tenants SET name = ? WHERE id = ?", (name, alpha))
+        client.get(f"/tenants/{alpha}/evidence/nist-csf.pdf")
+    short, long = html
+    assert 8 < short.split('class="toc"')[1].split("</nav>")[0].count("<li") <= 10
+    assert 'class="toc long"' in long
