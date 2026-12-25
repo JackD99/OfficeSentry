@@ -116,6 +116,12 @@ keys.
   and for Microsoft Purview, and `Sites.Read.All` on SharePoint Online's own API. The Graph client has no
   write methods, and the Exchange client only runs an allow-list of `Get-`
   cmdlets.
+- **What the permissions would allow.** Some cover more than Office Sentry uses. `Sites.Read.All` would let the app
+  open every file, page and list in SharePoint and OneDrive, and the Global Reader role would let it open mail held in
+  quarantine. Office Sentry needs them for files' names, sizes and sharing, and for mailbox settings, and never opens either:
+  `tests/test_never_opened.py` fails if a call that would is added. Microsoft doesn't say whether Global Reader may
+  also run Exchange's calendar troubleshooting command, so count meetings as within reach too: Office Sentry refuses to
+  run it. It has no permission for mailboxes' email or contacts, or for Teams chats and channel messages.
 - **Certificate sign-in, no stored user passwords.** The app signs in with a
   certificate. Its private key is encrypted in the database and is never
   written to disk as a file or sent to the browser. Only the public `.cer`
@@ -156,6 +162,7 @@ keys.
 - **Microsoft Purview is read with nine named commands.** Purview's permission is one Microsoft calls "manage", so what keeps it read-only is a list of nine `Get-` commands, separate from Exchange's, and the client's Global Reader role. Purview may send a request on to the client's region: Office Sentry only follows to Microsoft's own Purview addresses, and never sends the token anywhere else.
 - **Azure is opt-in for each client, and only ever read.** It's off until someone who manages the client switches it on, and nothing is read until the client gives the shared app Azure's Reader role. Every request is a GET to a path listed in `officesentry/endpoints.py`; anything else is refused before it's sent. The token for Azure is only sent to the client's own cloud's Azure address: redirects aren't followed, and from a link to the next page only the query is used. Subscriptions that belong to another organisation are left out. If the app was itself given a role that can do more than read, the client's Azure page says so; a role that comes through a group isn't noticed. The leaver checklist on a person's page, and its PDF, show their Azure roles to anyone with the *People* permission.
 - **Security data is also read through the day.** <!-- since 2.15.0 --> Admin changes, risky users, risk detections and Defender alerts are read about every 15 minutes with the permissions the night uses, and only with GET. Each client is read with its own token and has its own bookmark, copy and alerts. A client that's paused, archived or deleted, or a lockdown that stops collecting, is noticed before the next request for a data source. Alerts go to the same places, by the same access rules, as the nightly ones; one that nothing took is tried again for three days, with who may get it asked each time, and a lockdown holds it. Turning this off, for one client or all, asks for confirmation.
+- **Sign-ins are read through the day too.** <!-- since 2.17.0 --> New sign-ins are read the same way, for clients with Entra ID P1. A sign-in that's already stored is only filled in when Microsoft adds how it ended, whether MFA was used or its risk, matched on Microsoft's own ID within that client. What a read by day holds of them is deleted on the same time limit as the rest of the sign-in detail.
 - **An outage at Microsoft is shown to the whole team.** <!-- since 2.18.0 --> Microsoft's open incidents are read the same way. Everyone on the team sees an open incident for the clients they're granted, without needing the *Service health* report: what Microsoft says of it, when it started and which of those clients it affects. Nothing else in that report shows, and a client's own people don't get it.
 - **A page that joins reports asks for each of them.** A person's, mailbox's, group's or site's page shows what it is and has to whoever may open the page. What it repeats from a log (sign-ins, admin changes, the audit log add-on) or from the shared files scan also needs the report it comes from, on that client, in the page and in its downloads.
 - **What happened to a person comes from each report in turn.** <!-- since 2.15.0 --> A person's timeline also repeats risk detections, clicks on dangerous links, quarantined mail, security alerts and phishing tests, each only for someone who can open that report on that client. A report they can't open isn't read for them at all, so nothing from it is shown, counted or named.
@@ -294,7 +301,9 @@ the certificate.
    In each client tenant's Entra sign-in logs, filter
    *Service principal sign-ins* by the app's ID for sign-ins from addresses
    other than your server's. The app is read-only, so the risk is data being
-   read, not changed; tell affected clients if you find any.
+   read, not changed. That includes the contents of SharePoint and OneDrive
+   files, which the app's permissions allow although Office Sentry never
+   opens them. Tell affected clients if you find any.
 6. **Then rotate the encryption key** if the database or a backup leaked:
    `rotate-keys --new` (see `v2/DEPLOY.md`), and treat the mail app's
    certificate or secret and the alert webhook URL as leaked too (make a new

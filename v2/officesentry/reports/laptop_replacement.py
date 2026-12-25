@@ -153,6 +153,11 @@ def _notes(snap: TenantSnapshot, left_out: Counter, unnamed: int) -> list[str]:
             ),
             (laptops.UNLICENSED, "This client's licences don't include Endpoint analytics, so {} isn't known."),
             (
+                laptops.NOT_OFFERED,
+                "Microsoft doesn't give this client's Endpoint analytics answers to apps like Office Sentry, so {} "
+                "isn't known here. The Intune admin center may show it (Reports > Endpoint analytics).",
+            ),
+            (
                 laptops.FAILED,
                 "Endpoint analytics couldn't be read, so {} isn't known; see the Laptop health collection's log.",
             ),

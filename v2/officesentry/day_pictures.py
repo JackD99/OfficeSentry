@@ -13,20 +13,26 @@ from __future__ import annotations
 
 import json
 import zlib
-from dataclasses import dataclass
 from datetime import datetime
+from functools import cached_property
 
 from .times import ISO
 
 EDITED = ""  # a picture's ``read_at`` while all it has over the night's is edits that aren't news
 
 
-@dataclass(frozen=True)
 class Picture:
-    collector: str
-    read_at: str  # when the last change that's news was read, or EDITED
-    objects: dict[str, list[dict]]  # by kind, each object with ``_kind`` and ``_id`` as ``store.run_objects`` gives it
-    metrics: dict[str, float]
+    def __init__(self, collector: str, read_at: str, packed: bytes, metrics: dict[str, float]):
+        # ``read_at`` is when the last change that's news was read, or EDITED.
+        self.collector, self.read_at, self.metrics = collector, read_at, metrics
+        self._packed = packed
+
+    @cached_property
+    def objects(self) -> dict[str, list[dict]]:
+        """By kind, each object with ``_kind`` and ``_id`` as ``store.run_objects`` gives it. Unpacked when it's first
+        asked for: a large client's sign-ins take a while, and most pages don't read them."""
+        kinds = json.loads(zlib.decompress(self._packed))
+        return {k: [dict(data, _kind=k, _id=i) for i, data in rows] for k, rows in kinds.items()}
 
 
 def save(
@@ -58,6 +64,14 @@ def save(
     )
 
 
+def forget(conn, tenant_id: int, collector: str, but: int) -> None:
+    """A newer run than the one a picture came after has taken over (``but``): don't keep what it held."""
+    conn.execute(
+        "DELETE FROM day_pictures WHERE tenant_id = ? AND collector = ? AND base_run_id <> ?",
+        (tenant_id, collector, but),
+    )
+
+
 def of(conn, tenant_id: int, runs: dict) -> dict[str, Picture]:
     """The pictures that count, by data source. ``runs`` holds each source's newest successful run."""
     out = {}
@@ -65,9 +79,7 @@ def of(conn, tenant_id: int, runs: dict) -> dict[str, Picture]:
         run = runs.get(r["collector"])
         if run is None or run["id"] != r["base_run_id"]:
             continue
-        kinds = json.loads(zlib.decompress(r["objects"]))
-        objects = {k: [dict(data, _kind=k, _id=i) for i, data in rows] for k, rows in kinds.items()}
-        out[r["collector"]] = Picture(r["collector"], r["read_at"], objects, json.loads(r["metrics"]))
+        out[r["collector"]] = Picture(r["collector"], r["read_at"], r["objects"], json.loads(r["metrics"]))
     return out
 
 

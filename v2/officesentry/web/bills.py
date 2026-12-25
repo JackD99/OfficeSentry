@@ -227,7 +227,7 @@ def keep(bill_id: int):
 def delete(bill_id: int):
     row = _bill_or_404(bill_id)
     with transaction(g.db):
-        bills.delete(g.db, bill_id)
+        bills.remove(g.db, bill_id)
         if row["state"] == "kept":
             audit(g.db, g.user["username"], "bill_deleted", None, f"{row['distributor']}, {row['month']}")
     flash("Bill deleted." if row["state"] == "kept" else "That file wasn't added, and it's gone from here.", "success")

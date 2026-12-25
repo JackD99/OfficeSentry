@@ -14,9 +14,9 @@ from tests.devicedata import days_ago
 
 GRAPH = "https://graph.microsoft.com/v1.0/deviceManagement"
 MANAGED_URL = f"{GRAPH}/managedDevices"
-MALWARE_URL = f"{GRAPH}/windowsMalwareInformation"
 PERFORMANCE_URL = f"{GRAPH}/userExperienceAnalyticsDevicePerformance"
-METRICS_URL = f"{GRAPH}/userExperienceAnalyticsWorkFromAnywhereMetrics"
+BETA = GRAPH.replace("/v1.0/", "/beta/")
+READINESS_URL = f"{BETA}/userExperienceAnalyticsWorkFromAnywhereMetrics/allDevices/metricDevices"
 CHECKS = (
     "ram",
     "storage",
@@ -28,6 +28,15 @@ CHECKS = (
     "processor64Bit",
     "os",
 )
+
+
+def no_route(path: str) -> tuple[int, dict]:
+    """Intune's answer for an address it doesn't have, documented or not (a real tenant's, Dec 2026)."""
+    message = (
+        "No OData route exists that match template ~/singleton/navigation with http verb GET for request "
+        f"/DeviceFE/StatelessDeviceFEService/deviceManagement/{path}."
+    )
+    return 400, {"error": {"code": "BadRequest", "message": message}}
 
 
 def antivirus(id_: str, reported: int | None = 0, **fields) -> dict:
@@ -71,7 +80,8 @@ def threat(id_: str, name: str, category: str = "trojan", severity: str = "sever
 
 
 def infected(device: str, name: str, state: str, first: int = 3, changed: int = 2, times: int = 1) -> dict:
-    """One computer a threat was found on (malwareStateForWindowsDevice, whose ID is the device's)."""
+    """One computer a threat was found on, by the threat's ID in ``INFECTED``. ``found_on`` turns these into what
+    Intune answers for a computer."""
     return {
         "id": device,
         "deviceName": name,
@@ -111,8 +121,8 @@ def performance(id_: str, name: str, boot=20_000, login=15_000, blue=0, restarts
 
 def readiness(device: str, name: str, eligibility: str, *failed: str) -> dict:
     return {
-        "id": f"wfa-{device}",
-        "deviceId": device,
+        "id": device,  # Intune's device ID; deviceId comes empty
+        "deviceId": None,
         "deviceName": name,
         "serialNumber": "",
         "upgradeEligibility": eligibility,
@@ -160,23 +170,47 @@ LIVE_STAND_INS: dict[str, dict] = {
     "/v1.0/deviceManagement/managedDevices/{id}/windowsProtectionState": antivirus(
         "live", lastReportedDateTime="2026-10-12T09:00:00Z", lastQuickScanDateTime="2026-10-11T12:00:00Z"
     ),
-    "/v1.0/deviceManagement/windowsMalwareInformation": {"value": []},
+    "/v1.0/deviceManagement/managedDevices/{id}/windowsProtectionState/detectedMalwareState": {"value": []},
     "/v1.0/deviceManagement/userExperienceAnalyticsDevicePerformance": {"value": []},
-    "/v1.0/deviceManagement/userExperienceAnalyticsWorkFromAnywhereMetrics": {"value": []},
-    "/v1.0/deviceManagement/userExperienceAnalyticsWorkFromAnywhereMetrics/{id}/metricDevices": {"value": []},
+    "/beta/deviceManagement/userExperienceAnalyticsWorkFromAnywhereMetrics/{id}/metricDevices": {"value": []},
 }
 
 
+def found_on(device: str, threats: list[dict], infected: dict[str, list[dict]]) -> list[dict]:
+    """What Defender found on one computer (windowsDeviceMalwareState, whose ID is the threat's)."""
+    return [
+        {
+            **{k: t[k] for k in ("id", "displayName", "additionalInformationUrl", "severity", "category")},
+            **{k: v for k, v in on.items() if k not in ("id", "deviceName")},
+            "state": "detected",
+        }
+        for t in threats
+        for on in infected.get(t["id"], [])
+        if on["id"] == device
+    ]
+
+
 def mock_laptops(
-    rsps, *, antivirus=None, threats=None, infected=None, performance=None, readiness=None, metrics=None, status=None
+    rsps,
+    *,
+    antivirus=None,
+    threats=None,
+    infected=None,
+    malware=None,
+    performance=None,
+    readiness=None,
+    status=None,
+    refused=(),
 ) -> None:
-    """Antivirus on each computer (a computer without one answers 404, a tuple is an (HTTP status, body) answer), the
-    threats and the computers each was on, and Endpoint analytics. ``status`` maps a list's URL to an (HTTP status,
-    body) answer instead."""
+    """Antivirus on each computer (a computer without one answers 404, a tuple is an (HTTP status, body) answer), what
+    was found on each, and Endpoint analytics. ``malware`` maps a computer to an answer in place of what was found on
+    it, ``status`` a list's URL to an (HTTP status, body) answer, and ``refused`` names the versions that have no
+    address for what was found. Addresses Intune is known to refuse answer as it does, in both versions."""
     from tests.seed import paged
 
     status = status or {}
     states = ANTIVIRUS if antivirus is None else antivirus
+    threats = THREATS if threats is None else threats
     on = INFECTED if infected is None else infected
 
     def answer(found):
@@ -186,25 +220,36 @@ def mock_laptops(
             return found[0], {}, json.dumps(found[1])
         return 200, {}, json.dumps(found)
 
-    rsps.add_callback(
-        responses.GET,
-        re.compile(re.escape(MANAGED_URL) + r"/[^/]+/windowsProtectionState$"),
-        callback=lambda request: answer(states.get(request.path_url.split("/")[4])),
-        content_type="application/json",
-    )
-    rsps.add_callback(
-        responses.GET,
-        re.compile(re.escape(MALWARE_URL) + r"/[^/]+/deviceMalwareStates$"),
-        callback=lambda request: answer(
-            found if isinstance(found := on.get(request.path_url.split("/")[4], []), tuple) else {"value": found}
+    def malware_on(request):
+        _, version, _, _, device, *_ = request.path_url.split("/")
+        if version in refused:
+            return answer(no_route(f"managedDevices('{device}')/windowsProtectionState/detectedMalwareState"))
+        if device in (malware or {}):
+            return answer(malware[device])
+        return answer({"value": found_on(device, threats, on)})
+
+    managed = r"/(v1\.0|beta)/deviceManagement/managedDevices/[^/]+/windowsProtectionState"
+    root = re.escape(GRAPH.split("/v1.0/")[0])
+    for pattern, callback in (
+        (f"{managed}$", lambda request: answer(states.get(request.path_url.split("/")[4]))),
+        (f"{managed}/detectedMalwareState$", malware_on),
+        *(
+            (rf"/(v1\.0|beta)/deviceManagement/{path}$", lambda request, path=path: answer(no_route(path)))
+            for path in (
+                r"windowsMalwareInformation/[^/]+/deviceMalwareStates",
+                "userExperienceAnalyticsWorkFromAnywhereMetrics",
+                "userExperienceAnalyticsWorkFromAnywhereMetrics/allDevices",
+            )
         ),
-        content_type="application/json",
-    )
+    ):
+        rsps.add_callback(responses.GET, re.compile(root + pattern), callback=callback, content_type="application/json")
+    # No real answer from v1.0 has been seen, so it refuses here like the list does.
+    leaf = "userExperienceAnalyticsWorkFromAnywhereMetrics('allDevices')/metricDevices"
+    code, body = no_route(leaf)
+    rsps.get(READINESS_URL.replace("/beta/", "/v1.0/"), status=code, json=body)
     for url, given, default in (
-        (MALWARE_URL, threats, THREATS),
         (PERFORMANCE_URL, performance, PERFORMANCE),
-        (METRICS_URL, metrics, [{"id": "allDevices"}]),
-        (f"{METRICS_URL}/allDevices/metricDevices", readiness, READINESS),
+        (READINESS_URL, readiness, READINESS),
     ):
         if url in status:
             rsps.get(url, status=status[url][0], json=status[url][1])

@@ -50,7 +50,7 @@ from ..reports.monthly_review import SUMMARY_STEM, build, leave_out, seen_by
 from ..reports.rows import ByKey
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from . import as_of, row_details, saved_views
+from . import as_of, expected_changes, follow, row_details, saved_views
 from . import evidence as evidence_pages
 from . import finding as finding_pages
 from .access import (
@@ -474,27 +474,38 @@ def data_report(tenant_id: int, key: str):
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     report = _built(t, key, day, parts=True)
     parts = [part.key for part in report.joined]
-    chosen = defaults.chosen(g.db, key, request.args, parts)
+    chosen = defaults.chosen(g.db, key, follow.view_args(t), parts)
     view = chosen.view
+    strip = None
+    if following := follow.asked(t):  # one person, device, group or site: its rows alone, and nothing about the rest
+        report = follow.only(t, report, following, day)
+        strip = follow.strip(t, report, following)
     carried = _carried(t, key, report, view)
     if carried and carried.kept and not defaults.names_a_view(request.args):
         return redirect(f"{request.path}?{urlencode([*_day_pairs(day), *carried.kept.params(), ('was', carried.was)])}")
     saved = saved_views.mine(g.db, g.user["id"], key, parts)
     on_view = saved_views.opened(saved, view, request.args)
-    # A past day stays in every link the tables make (filters, sorting, the rows behind a figure).
-    base = request.path + (f"?on={day.on.isoformat()}" if day.on else "")
+    # A past day, and who is being followed, stay in every link the tables make (filters, sorting, the rows behind a
+    # figure).
+    stays = {**day.query, **(strip.query if strip else {})}
+    base = request.path + (f"?{urlencode(stays)}" if stays else "")
     # With a team default, the tables' own links say "not the default", so taking the last filter off shows
     # every row; downloads name the view shown, or that it's every row.
     off = f"{defaults.OFF}=off" if chosen.default else ""
     path = saved_views.within(base + (("&" if "?" in base else "?") + off if off else ""), on_view)
     shown = views.table_views(report, view, path)
     row = row_details.opened(report, shown, view, path, day.label if day.on else "")
+    if row["row_asked"]:
+        row["row_change"] = expected_changes.shown(t, key, row["row"], bool(day.on))
+        row["tenant"] = t
+    if row["row_asked"] and row["row"] and not day.on:
+        row["row"].elsewhere = follow.elsewhere(t, report, row["row"])
     if alone := row_details.fragment(row):
         return alone
     return render_template(
         "data_report.html",
-        **row,
-        tenant=t,
+        **(row | {"tenant": t}),
+        expects=expected_changes.ways_in(shown, key, t["id"], bool(day.on)),
         report=report,
         groups=groups,
         group=active,
@@ -509,7 +520,8 @@ def data_report(tenant_id: int, key: str):
         carried=carried,
         day=day,
         base=base,
-        day_query=f"on={day.on.isoformat()}" if day.on else "",
+        strip=strip,
+        stays=stays,
         price_note=_price_note(t, key),
         refresh=None if day.on else _refresh(t, key),
     )
@@ -617,10 +629,12 @@ def _built(t, key: str, day, parts: bool) -> data_reports.DataReport:
     return build(g.db, t, key, as_of=day.as_of, opens=opens)
 
 
-def _viewed(report):
+def _viewed(t, report):
     """The report with the view the page shows applied (the link's own, else the team default), for a download
     that matches the page."""
-    return views.apply(report, defaults.chosen(g.db, report.key, request.args, [p.key for p in report.joined]).view)
+    return views.apply(
+        report, defaults.chosen(g.db, report.key, follow.view_args(t), [p.key for p in report.joined]).view
+    )
 
 
 PARTS = "parts"  # ?parts=all: with the reports shown on this one's page, as the page's own download buttons ask
@@ -631,7 +645,7 @@ def _to_download(t, key: str, day, ext: str) -> tuple[data_reports.DataReport, s
     ask for its parts gives the file it always gave, and the activity log names those that are in it."""
     report = _built(t, key, day, parts=request.args.get(PARTS) == "all")
     inside = ", ".join(p.key for p in report.joined)
-    return _viewed(report), f"{key}.{ext}" + (f" with {inside}" if inside else "")
+    return _viewed(t, follow.download(t, report, day)), f"{key}.{ext}" + (f" with {inside}" if inside else "")
 
 
 @bp.get("/tenants/<int:tenant_id>/data/<key>.pdf")

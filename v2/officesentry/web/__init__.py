@@ -76,6 +76,7 @@ from . import (
     download_limits,
     email,
     evidence,
+    expected_changes,
     favourites,
     filters,
     finding,
@@ -675,6 +676,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(admin.bp)
     app.register_blueprint(role_pages.bp)
     app.register_blueprint(reports.bp)
+    app.register_blueprint(expected_changes.bp)
     app.register_blueprint(finding.bp)
     app.register_blueprint(projects.bp)
     app.register_blueprint(prospects.bp)

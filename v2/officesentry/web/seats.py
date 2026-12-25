@@ -274,6 +274,8 @@ def client(tenant_id: int):
     chosen = seat_records.choices(g.db, tenant_id)
     own = client_settings.own(g.db, tenant_id, client_settings.SEAT_KEYS)
     this = seats.month_of(_now())
+    agreements = seat_records.agreements(g.db, [tenant_id])[tenant_id]
+    last = shown.record is not None and shown.record.version == shown.versions[0].version
     return render_template(
         "seats_client.html",
         tenant=tenant,
@@ -286,7 +288,8 @@ def client(tenant_id: int):
         view_query=view.query(),
         keep=keep,
         manage=can("billing.manage", tenant_id) and not tenant["archived_at"],
-        agreements=seat_records.agreements(g.db, [tenant_id])[tenant_id],
+        agreements=agreements,
+        agreed_since=seat_records.agreed_since(shown.figures, agreements, month) if last else {},
         in_force=seat_records.in_force,
         rules=seats.rules(g.db, tenant_id),
         rules_now=seats.in_words(seats.rules(g.db, tenant_id)),

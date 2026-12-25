@@ -727,6 +727,7 @@ def _restore(
     events = restore_events(source.parent / EVENTS, db_path.parent / EVENTS, hashes)
     forgotten = 0 if _event_files(db_path.parent / EVENTS) else _forget_history(db_path)
     _end_team_connections(db_path)
+    _forget_who_is_named(db_path)
     return {
         "version": version,
         "saved": saved,
@@ -735,6 +736,20 @@ def _restore(
         "history_missing": () if forgotten else _history_missing(db_path, source, hashes),
         "history_forgotten": forgotten,
     }
+
+
+def _forget_who_is_named(db_path: Path) -> None:
+    """Drop what a database just restored says about which reports name whom (``reports/about.py``): it was worked out
+    before the backup was made, and may name people removed since. The worker works it out again."""
+    from .reports import about  # the reports import this module's callers
+
+    conn = connect(db_path)
+    try:
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'summary_cache'").fetchone():
+            about.forget(conn)
+            conn.commit()
+    finally:
+        conn.close()
 
 
 def _end_team_connections(db_path: Path) -> int:

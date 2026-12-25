@@ -114,6 +114,7 @@ NOT_CONFIRMED = {
     "email.retry": SENT_TO_KNOWN,
     "email.send_now": SENT_TO_KNOWN,
     "email.toggle_schedule": SENT_TO_KNOWN,
+    "expected_changes.say": STAFF_WORK,
     "favourites.clear_recent": OWN_SCREEN,
     "favourites.toggle": OWN_SCREEN,
     "finding.hand": STAFF_WORK,
@@ -172,6 +173,7 @@ NOT_CONFIRMED = {
     "reporting.delete_note": STAFF_WORK,
     "reporting.delete_plan": STAFF_WORK,
     "reporting.edit_plan": SENT_TO_KNOWN,
+    "reporting.emergency_account": STAFF_WORK,
     "reporting.leave_out": STAFF_WORK,
     "reporting.new_plan": SENT_TO_KNOWN,
     "reporting.plan_first_steps": STAFF_WORK,
@@ -197,6 +199,11 @@ NOT_CONFIRMED = {
     "support.package": STAFF_WORK,
     # The monitoring token only reads whether Office Sentry is healthy.
     "system.create_token": STAFF_WORK,
+    # What the team holds its clients to. A client's review only ever says how that client stands.
+    "standards.delete": STAFF_WORK,
+    "standards.edit": STAFF_WORK,
+    "standards.in_review": STAFF_WORK,
+    "standards.new": STAFF_WORK,
     "system.remove_token": STOPS_ACCESS,
     "tenant_admin.archive": STAFF_WORK,
     "tenant_admin.check_connection": NOTHING_SAVED,

@@ -52,6 +52,45 @@ def assert_numbers_open_their_rows(report):
             )
 
 
+COUNT = re.compile(r"(?:(?:none of the|all|the) )?(\d[\d,]*)(?! (?:more|fewer))\b", re.IGNORECASE)
+
+
+def pounds(words: str) -> float:
+    found = re.search(r"£([\d,]+\.\d\d)", words)
+    return float(found[1].replace(",", "")) if found else 0.0
+
+
+def assert_sum_of_its_rows(report, part):
+    """ "£43.60 a month less" opens the licences that moved the bill, whose costs then and now differ by just that."""
+    shown = views.apply(report, views.part_view(report, part)[0])
+    section = next(s for s in shown.sections if s.title == part.rows[0].table)
+    cost, since = section.columns.index("Cost / month"), len(section.columns) - 1
+    was = [re.search(r"Cost / month was [^;]*", str(row[since])) for row in section.rows]
+    moved = sum(pounds(str(row[cost])) - (pounds(w[0]) if w else 0) for row, w in zip(section.rows, was, strict=True))
+    assert round(moved, 2) == pounds(part.text) * (-1 if part.text.endswith("less") else 1), report.answer.text
+
+
+def assert_answer_opens_its_rows(report):
+    """The same for any report's answer. A count opens exactly its rows, and a sum of money the rows it adds up from.
+    "2 more Business Premium" opens the licence's row, and a name every row that person or thing has."""
+    for part in (*report.answer.first, *report.answer.then):
+        if not part.rows:
+            continue
+        view = views.part_view(report, part)[0]
+        tables = {r.table for r in part.rows}
+        whole = sum(len(s.rows) for s in report.sections if s.title in tables)
+        opened = rows_of(report, view.query()) if view.query() else whole
+        first = part.text.split()[0].lower()
+        if part.text.startswith("£"):
+            assert_sum_of_its_rows(report, part)
+        elif counted := COUNT.match(part.text):
+            assert opened == int(counted[1].replace(",", "")), (report.key, report.answer.text, part.text)
+        elif first in ("both", "neither"):
+            assert opened == 2, (report.key, report.answer.text, part.text)
+        else:
+            assert opened, (report.key, report.answer.text, part.text)
+
+
 def device(n: int, person: str = "", **more) -> dict:
     return {
         **dd.MANAGED_DEVICES[0],
@@ -285,7 +324,7 @@ def test_the_page_the_files_the_api_and_an_email(client, db, month):
     uid = role_user(db, "engineer", "second_line", tenants=[tid])
     login(client, "engineer")
     page = client.get(f"/tenants/{tid}/data/devices").get_data(as_text=True)
-    assert '<p class="answer">' in page and "one belongs to Ann</a>, a Global Administrator" in page
+    assert '<p class="report-answer">' in page and "one belongs to Ann</a>, a Global Administrator" in page
     query = "f=needs-attention%2Frow-who%3AGlobal+Administrator"
     assert query in page and 'class="pill accent"' not in page  # nothing marked until it's asked for
     marked = client.get(f"/tenants/{tid}/data/devices?{query}").get_data(as_text=True)
@@ -319,7 +358,7 @@ def test_someone_without_the_second_report_is_told_nothing_of_it(client, db, mon
     login(client, "engineer")
     for query in ("", "?f=needs-attention/row-who:Global+Administrator"):
         page = client.get(f"/tenants/{tid}/data/devices{query}").get_data(as_text=True)
-        assert '<p class="answer">' in page
+        assert '<p class="report-answer">' in page
         assert "Global Administrator</a>" not in page and "belongs to Ann" not in page
         assert "PC-1" not in page.partition('id="t-needs-attention"')[2].partition("</section>")[0] or not query
 
@@ -331,7 +370,7 @@ def test_a_client_reads_the_description(client, db, month):
     login(client, "reader")
     for path in ("data/devices", "data/devices?f=needs-attention/row-who:Global+Administrator"):
         page = client.get(f"/tenants/{tid}/{path}").get_data(as_text=True)
-        assert 'class="answer"' not in page and "Ann, a Global" not in page and 'class="pill accent"' not in page
+        assert 'class="report-answer"' not in page and "Ann, a Global" not in page and 'class="pill accent"' not in page
 
 
 def test_a_view_of_who_or_what_changed_is_saved_but_not_emailed(client, db, month):
@@ -379,7 +418,7 @@ def test_a_preview_of_the_portal_and_an_email_have_no_marks(client, db, month):
     assert client.post(f"/tenants/{tenant['id']}/client-portal/preview").status_code == 302
     for address in (path, f"{path}?{query}"):
         page = client.get(address).get_data(as_text=True)
-        assert 'id="t-needs-attention"' in page and 'class="answer"' not in page and "belongs to Ann" not in page
+        assert 'id="t-needs-attention"' in page and 'class="report-answer"' not in page and "belongs to Ann" not in page
     sent = delivery.view_report(db, tenant, delivery.ScheduledView("devices", "x", query, "pdf", 1), datetime.now(UTC))
     assert sent.answer is None and not next(s for s in sent.sections if s.title == "Needs attention").rows
 

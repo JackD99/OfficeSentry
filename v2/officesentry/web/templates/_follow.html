@@ -1,0 +1,23 @@
+{#- Following one person, device, group or site through the reports (web/follow.py). -#}
+{% from "_macros.html" import icon %}
+
+{#- Above a report's tables: who the page is only about, the next report to look at, and the ways back and out. The
+    filters and the day stay when everyone is shown again. -#}
+{% macro follow_strip(strip, day, view_query) -%}
+{% set rest = [day|urlencode, view_query]|select|join('&') %}
+<div class="follow-strip" role="region" aria-label="Who this page is about">
+  <p>Only <strong>{{ strip.who }}</strong></p>
+  <nav aria-label="Follow {{ strip.who }}">
+    {% if strip.next %}<a class="next" href="{{ strip.next.href }}">Next: {{ strip.next.title }}{{ icon('arrow') }}</a>{% endif %}
+    {% if strip.page %}<a href="{{ strip.page }}">Back to {{ strip.first }}</a>{% endif %}
+    <a href="{{ request.path }}{{ ('?' ~ rest) if rest }}">Show {{ 'everyone' if strip.kind == 'person' else 'everything' }}</a>
+  </nav>
+</div>
+{%- endmacro %}
+
+{#- Which other clients have the same thing. ``what`` finishes "Also": "at", "a guest at". -#}
+{% macro other_clients(found, what='at') -%}
+{% set n = found.clients|length %}{% set shown = found.clients[:6] -%}
+Also {{ what }} <strong>{{ n }}</strong> of your other clients: {% for name, href in shown %}<a href="{{ href }}">{{ name }}</a>{{ ', ' if not loop.last }}{% endfor %}{% if n > shown|length %} and {{ n - shown|length }} more{% endif %}.
+{%- if found.behind %} <span class="muted">{{ found.behind }} more {{ 'is' if found.behind == 1 else 'are' }} still being worked out.</span>{% endif %}
+{%- endmacro %}

@@ -34,10 +34,10 @@
 .report-name > p { max-width: 70ch; }
 .report-name > h1 + p { margin-top: var(--space-1); }
 /* What the report says, in place of its description (reports/answers.py). Its numbers are links, told by a line. */
-.answer { margin: var(--space-1) 0 0; color: var(--text); font-size: var(--fs-md); line-height: 1.5; text-wrap: pretty; }
-.answer strong { font-weight: 600; }
-.answer a { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted); }
-.answer a:hover { text-decoration-color: currentColor; }
+.report-answer { margin: var(--space-1) 0 0; color: var(--text); font-size: var(--fs-md); line-height: 1.5; text-wrap: pretty; }
+.report-answer strong { font-weight: 600; }
+.report-answer a { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted); }
+.report-answer a:hover { text-decoration-color: currentColor; }
 /* What a cell said at the start of the period, before what it says now. */
 td del { margin-right: var(--space-0-5); color: var(--muted); }
 td .pill.accent { vertical-align: 1px; }
@@ -342,6 +342,28 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
 .view-acts .save-view { margin: 0; padding: 0; border: 0; }
 .view-words { display: block; color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
 .carried { margin: 0 0 var(--space-4); }
+
+/* -- Following one person, device, group or site (_follow.html, reports/about.py): the bar above a report's tables, and
+   under "Needs attention" on their own page which reports name them and which couldn't be checked. ----------------- */
+.follow-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-5); margin: 0 0 var(--space-4); padding: var(--space-2-5) var(--space-4); border-radius: var(--radius); background: var(--accent-soft); }
+.follow-strip p { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.follow-strip nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); font-size: var(--fs-sm); }
+.follow-strip .next { display: inline-flex; align-items: center; gap: var(--space-1); font-weight: 600; }
+.follow-strip .next .icon { width: 14px; height: 14px; }
+.list.attention .grow { min-width: 0; overflow-wrap: anywhere; }
+.from-report { flex: none; max-width: 13em; text-align: right; }
+.more-attention > summary, .in-reports summary { padding: var(--space-2) 0; color: var(--accent); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
+.in-reports { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); font-size: var(--fs-sm); }
+.in-reports p { max-width: 80ch; margin: 0 0 var(--space-2); }
+.named-in { columns: 2 18em; column-gap: var(--space-6); margin: 0; padding: 0; list-style: none; }
+.named-in li { padding: var(--space-1) 0; break-inside: avoid; }
+@media (max-width: 640px) {
+  .follow-strip nav a { display: inline-flex; align-items: center; min-height: 40px; }
+  .list.attention > li { flex-wrap: wrap; }
+  .list.attention .grow { flex: 1 1 calc(100% - 72px - var(--space-3)); }
+  .from-report { max-width: none; margin-left: calc(72px + var(--space-3)); text-align: left; }
+  .more-attention > summary, .in-reports summary, .named-in li { min-height: 44px; padding: var(--space-2-5) 0; }
+}
 @media (max-width: 640px) { .view-acts :is(.btn, button) { min-height: 44px; } }
 
 /* -- Long reports (data_report.html): the first rows soon, and what's over folded to its heading ------------------- */
@@ -482,7 +504,7 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
    What's said beside a heading's name, the link to its rows together, and a sentence about all of them. */
 .group-row { display: flex; align-items: center; }
 .group-row .group-toggle { flex: 1; min-width: 0; }
-.group-toggle .group-side { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 400; overflow-wrap: anywhere; }
+.group-toggle .group-side { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
 .group-link { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; padding: var(--space-2) var(--space-4) var(--space-2) var(--space-1); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
 .group-link .icon { width: 14px; height: 14px; }
 .group-line { margin: 0; padding: 0 var(--space-4) var(--space-2-5) calc(var(--space-4) + 16px + var(--space-2)); color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; white-space: normal; }
@@ -511,3 +533,12 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
 .first-steps li > span:first-child { flex: 1 1 260px; }
 .first-steps li > span:first-child::before { content: counter(first) ". "; color: var(--muted); }
 .first-steps select { width: auto; flex: 0 1 200px; margin: 0; }
+
+/* A table in a card that shares its row: headings wrap, a long address breaks, and one link needs no room for two. */
+:is(.grid-2, .grid-3, .grid-main) table :is(th, .nowrap) { white-space: normal; }
+:is(.grid-2, .grid-3, .grid-main) td .sub { overflow-wrap: anywhere; }
+:is(.grid-2, .grid-3, .grid-main) td.row-action { min-width: 0; }
+/* Compact's menu takes its width from the page, so cards go one under another sooner. */
+@media (min-width: 961px) and (max-width: 1200px) {
+  [data-design="previous"]:not(.menu-folded) :is(.grid-2, .grid-main) { grid-template-columns: minmax(0, 1fr); }
+}

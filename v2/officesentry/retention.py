@@ -57,7 +57,17 @@ from contextlib import nullcontext
 from dataclasses import asdict, dataclass, field, fields, replace
 from datetime import UTC, datetime, timedelta
 
-from . import backup_copies, backup_signing, bills, client_settings, events, phone_calls, seats, store
+from . import (
+    backup_copies,
+    backup_signing,
+    bills,
+    client_settings,
+    events,
+    expected_changes,
+    phone_calls,
+    seats,
+    store,
+)
 from .db import transaction
 from .store import EVERYONE, Whose
 from .text import plural
@@ -383,6 +393,11 @@ def prune_signin_detail(
                 f"SELECT COALESCE(SUM(items), 0) FROM objects WHERE {where}", (*chunk, *SIGNIN_KINDS)
             ).fetchone()[0]
             conn.execute(f"DELETE FROM objects WHERE {where}", (*chunk, *SIGNIN_KINDS))
+    # What a read by day held (``day_pictures.py``) goes with the next run, but a paused client has none.
+    conn.execute(
+        f"DELETE FROM day_pictures WHERE collector IN {SIGNIN_COLLECTORS} AND read_at < ? AND {whose.sql}",
+        (_cutoff(days, now), *whose.args),
+    )
     return deleted
 
 
@@ -596,6 +611,11 @@ def prune_history(
         if not dry_run:
             starts = {t: _starts(theirs, keys) for t, theirs in own.items()}
             events.trim_coverage(conn, source, _starts(cutoffs, keys), starts)
+    if not dry_run:  # what was said about a change goes when the change does
+        whose = (
+            p.groups("history_audit_years") if tenant_id is None else [(p.policy(tenant_id), Whose.only([tenant_id]))]
+        )
+        expected_changes.prune(conn, [(history_cutoffs(g, now)["history_audit_years"], w) for g, w in whose])
     return out
 
 

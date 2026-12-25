@@ -58,14 +58,23 @@ def fromjson(value, default=None):
         return default if default is not None else []
 
 
+# Intune's answer for an address its service doesn't have, and the reference numbers it puts after an error.
+_NO_ROUTE = re.compile(r"No OData route exists[^;]*? for request [^;\s]+", re.IGNORECASE)
+_REFERENCES = re.compile(r"\.?\s+- Operation ID \(for customer support\):[^;]*")
+NO_ROUTE = "Microsoft doesn't offer this at the address Office Sentry asked. There's nothing for you to fix."
+
+
 def run_error(text: str | None) -> str:
-    """A failed run's error in plain words; raw Microsoft sign-in errors (from older runs) are translated."""
+    """A failed run's error in plain words; raw Microsoft sign-in errors (from older runs) and Intune's "No OData
+    route exists" are translated."""
     from ..connection_check import explain
 
     if not text or text.startswith("Sign-in failed:"):
         return text or ""
     problem = explain(text)
-    return f"Sign-in failed: {problem}" if problem else text
+    if problem:
+        return f"Sign-in failed: {problem}"
+    return _REFERENCES.sub(".", _NO_ROUTE.sub(NO_ROUTE, text)).replace(".;", ";")
 
 
 def retrying(run) -> str:

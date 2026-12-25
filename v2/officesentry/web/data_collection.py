@@ -24,6 +24,7 @@ def settings():
         choices=daytime.CHOICES,
         standard=daytime.STANDARD,
         every=int(daytime.EVERY.total_seconds() // 60),
+        summary=int(daytime.SUMMARY.total_seconds() // 3600),
         status=daytime.status(g.db),
         stopped=not gate.collecting(app_config().data_dir),
         differing=client_overrides.differing(client_settings.DAYTIME_KEY),

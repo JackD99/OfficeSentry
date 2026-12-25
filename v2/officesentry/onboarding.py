@@ -688,16 +688,19 @@ CLIENT_WORDS: dict[str, str] = {
     "Reports.Read.All": "Microsoft 365 usage reports: who uses email, Teams, OneDrive and the Office apps.",
     "Policy.Read.All": "Sign-in policies such as Conditional Access and Security Defaults, and guest settings.",
     "RoleManagement.Read.Directory": "Who holds each admin role.",
-    "UserAuthenticationMethod.Read.All": "Which kinds of sign-in method people have set up (not the codes).",
+    "UserAuthenticationMethod.Read.All": "Which kinds of sign-in method people have set up. Never passwords or "
+    "codes. Microsoft's answer can include phone numbers, which Office Sentry doesn't keep.",
     "Application.Read.All": "Apps connected to your tenant, what they can do, and when their credentials expire.",
     "SecurityEvents.Read.All": "Your Microsoft Secure Score.",
     "IdentityRiskyUser.Read.All": "Accounts Microsoft has flagged as risky.",
     "DeviceManagementManagedDevices.Read.All": "Devices managed by Intune and whether they're compliant.",
     "SharePointTenantSettings.Read.All": "SharePoint's sharing settings.",
-    "Sites.Read.All": "Names, sizes and sharing of files in SharePoint and OneDrive. Never what's inside them.",
+    "Sites.Read.All": "Names, sizes and sharing of files in SharePoint and OneDrive, to show what's shared outside and "
+    "what fills your storage. Microsoft's permission would also allow opening the files: Office Sentry never does.",
     "MailboxSettings.Read": "Mailbox settings such as inbox rules. Never emails.",
     "Exchange.ManageAsApp": "Mailbox settings, phones that sync mail and distribution lists from Exchange Online, "
-    "using read-only commands only.",
+    'using read-only commands only. Microsoft calls this permission "manage", but the Global Reader role you give it '
+    "can't change anything.",
     # Added in 2.2 (permission_batch.BATCHES)
     "Channel.ReadBasic.All": "The names and kinds of channels in each team (standard, private, shared). Never "
     "the messages in them.",
@@ -713,7 +716,7 @@ CLIENT_WORDS: dict[str, str] = {
     "screen lock and update settings.",
     "DeviceManagementApps.Read.All": "Intune app protection policies and which managed apps are deployed.",
     "SharePoint Sites.Read.All": "Who is in each SharePoint site's own groups, and which lists have permissions of "
-    "their own. Never what's in the files.",
+    "their own. This would allow opening the files too: Office Sentry never does.",
     # Added in 2.4
     "DeviceLocalCredential.ReadBasic.All": "Whether each computer's local administrator password is backed up "
     "in Entra ID (Windows LAPS), and when. Never the password itself.",
@@ -753,9 +756,19 @@ CLIENT_WORDS: dict[str, str] = {
     "how long and what it cost. Added up by month as it's read, then thrown away. Totals for each person are kept, "
     "for three months unless your provider changes it. Never what was said, and never calls or meetings inside Teams.",
 }
-NEVER_READS = (
-    "Email, attachments, calendars or contacts.",
-    "What's inside files in OneDrive, SharePoint or Teams.",
+# What the client is told isn't read, in two lists that must never be mixed: what Microsoft's permissions keep the app
+# from, and what they would allow but Office Sentry never does (its own word, kept by ``tests/test_never_opened.py``).
+NO_PERMISSION = (
+    "Email and attachments in anyone's mailbox, or their contacts.",
     "Teams chats or channel messages.",
     "Passwords or MFA codes: Microsoft never gives these to any program.",
+)
+NEVER_OPENED = (
+    "What's inside files in SharePoint, OneDrive or Teams, or the pages and lists on your SharePoint sites. Office "
+    "Sentry lists files by name to show which are shared outside "
+    "and what fills your storage, and Microsoft has no permission for every site that leaves the contents out.",
+    "Email that Microsoft has held in quarantine. The Global Reader role, which is needed for mailbox settings, would "
+    "allow opening it. Office Sentry counts it, and lists who sent and was sent the messages that need a look.",
+    "Meetings in anyone's calendar. Exchange has a troubleshooting command that shows them, and Microsoft doesn't say "
+    "whether the Global Reader role may run it. Office Sentry refuses to.",
 )

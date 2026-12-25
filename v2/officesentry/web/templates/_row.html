@@ -38,6 +38,7 @@
     {% endif %}
     {% endif %}
   </div>
+  {% if row and caller %}{{ caller() }}{% endif %}
   {% if row %}
   <section>
     <dl class="kv">{% for name, v in row.facts %}<dt>{{ name }}</dt><dd>{% if v.parts is defined %}{% for p in v.parts %}<span class="block">{% if v.hrefs.get(p) and can_open(v.hrefs[p]) %}<a href="{{ v.hrefs[p] }}">{{ p|wrappable }}</a>{% else %}{{ p|wrappable }}{% endif %}</span>{% endfor %}{% else %}{{ cell(v) }}{% endif %}</dd>{% endfor %}</dl>
@@ -45,6 +46,9 @@
   {% for name, v in row.notes %}
   <section><h3>{{ name }}</h3><p class="m0">{{ cell(v) }}</p></section>
   {% endfor %}
+  {% if row.elsewhere %}{% from "_follow.html" import other_clients %}
+  <section><h3>Your other clients</h3><p class="m0">{{ other_clients(row.elsewhere) }}</p></section>
+  {% endif %}
   {% if row.related %}
   <section><h3>Related rows</h3>
     <ul class="sheet-list">{% for r in row.related %}<li><a href="{{ r.href }}">{{ '{:,}'.format(r.count) }} {{ r.text }}</a></li>{% endfor %}</ul>

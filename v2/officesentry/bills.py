@@ -267,7 +267,7 @@ def keep(conn, row, distributor: str, month: str, currency: str, replace: Iterab
     return len(lines)
 
 
-def delete(conn, bill_id: int) -> None:
+def remove(conn, bill_id: int) -> None:
     conn.execute("DELETE FROM bills WHERE id = ?", (bill_id,))
 
 

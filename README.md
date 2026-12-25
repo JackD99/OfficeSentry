@@ -104,7 +104,7 @@ goes: current files, older versions, recycle bins and Preservation Hold librarie
 and files, the large files nobody has touched for two years, and what to do about each. OneDrives that are nearly full get
 the same treatment.
 
-![SharePoint storage: 88% used, full in about 3 months, and where the space goes](docs/screenshots/sharepoint-storage.png)
+![SharePoint storage: 89% used, full in about 7 months, and where the space goes](docs/screenshots/sharepoint-storage.png)
 
 <table>
   <tr>
@@ -268,6 +268,12 @@ The **Reports** page finds any report by name or by the question you have, such 
 Everything about one account on one page: sign-in, MFA, admin roles, licences, forwarding, devices and sharing, with what
 needs attention first and how it has changed over time. It's made for offboarding checks and "was this account compromised?"
 questions. Mailboxes, groups and teams, and SharePoint sites each get a page of their own too.
+
+<!-- since 2.17.0 -->
+Follow one person, device, group or site through the reports: their page says which reports name them and which were checked
+and don't, and each opens showing only them, with a link to the next. An app you're worried about shows which of your other
+clients have it too.
+<!-- /since -->
 
 ![An account page: needs attention, MFA, admin roles, licences and devices](docs/screenshots/person.png)
 
@@ -540,8 +546,8 @@ Details are in [SECURITY.md](SECURITY.md) and [Securing the portal](v2/docs/secu
 ## What it reads
 
 [What Office Sentry reads](v2/docs/what-office-sentry-reads.md) is written for a client's owner or IT contact who
-has been asked to approve access: every permission, what is and isn't read (no email contents), where the data is
-kept and how to remove access. Send it with the consent link.
+has been asked to approve access: every permission, what Office Sentry never opens (email, files and chats) and where
+Microsoft's permissions would allow it, where the data is kept and how to remove access. Send it with the consent link.
 
 ## Quick start
 
