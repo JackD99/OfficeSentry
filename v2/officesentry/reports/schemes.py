@@ -36,7 +36,7 @@ from ..checks import RULES, RuleResult, evaluate
 from ..findings import ISO, acceptances, accepted_at, finding_key, may_miss
 from ..snapshot import TenantSnapshot
 from ..text import WHOLE_ORGANISATION, plural
-from . import evidence_answers, evidence_devices, questionnaires
+from . import evidence_answers, evidence_devices, questionnaires, standard_answers
 from .evidence_base import NO, NOT_KNOWN, YES, Answer
 from .evidence_base import PARTLY as PARTLY_ANSWER
 from .monthly_review import build as build_review
@@ -253,9 +253,11 @@ def context(
         results = {r.key: r for r in _accepted(evaluate(snap, as_of), _accepted_on(conn, tenant["id"], as_of))}
         generated_at = as_of
     results = {key: r for key, r in results.items() if key not in held_back}
-    answers = evidence_answers.apply_overrides(
+    today = now if as_of is None else datetime.now(UTC)  # an earlier day is compared with today's answers
+    answers = evidence_answers.apply_answers(
         evidence_devices.leave_out(evidence_answers.suggest(snap, results), held_back),
-        evidence_answers.overrides(conn, tenant["id"]),
+        evidence_answers.overrides(conn, tenant["id"], today),
+        standard_answers.for_tenant(conn, tenant["id"], today),
     )
     finished = [r["finished_at"] for r in snap.runs.values() if r["finished_at"]]
     return Context(dict(tenant), snap, generated_at, results, {a.key: a for a in answers}, min(finished, default=None))
@@ -316,7 +318,7 @@ class ControlResult:
 
     @property
     def set_by(self) -> str:
-        """Who decided the verdict, when it was the engineer."""
+        """Who decided the verdict, when it was the engineer (or the MSP's standard answer)."""
         return self.answer.override.set_by if self.answer and self.answer.override else ""
 
     @property

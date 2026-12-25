@@ -171,6 +171,7 @@ RESOLVERS = {
     "group_id": lambda site, browser, page, tenant: site.query(
         "SELECT id FROM tenant_groups ORDER BY length(name) DESC LIMIT 1"
     ),
+    "topic": lambda site, browser, page, tenant: "backups",
     "role_id": lambda site, browser, page, tenant: site.query("SELECT id FROM roles WHERE key = 'first_line'"),
     "plan_id": lambda site, browser, page, tenant: site.query(
         "SELECT id FROM report_plans ORDER BY length(name) DESC LIMIT 1"

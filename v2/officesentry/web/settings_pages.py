@@ -13,8 +13,9 @@ from dataclasses import dataclass
 from flask import Blueprint, g, render_template, request, url_for
 
 from .. import home
-from .access import can_open, current, manages_groups, needs
+from .access import can, can_open, current, manages_groups, needs
 from .home import open_to
+from .standard_answers import manages_answers
 
 bp = Blueprint("settings", __name__)
 
@@ -184,6 +185,17 @@ SETTINGS: tuple[Setting, ...] = (
         "default",
         "A client with rules of its own keeps them.",
         keywords="seats to bill count people computers guests shared mailboxes service accounts stale billing",
+    ),
+    Setting(
+        EMAIL,
+        "standard_answers.index",
+        "Standard answers",
+        "What do we say about our own service on every form?",
+        "clients",
+        "Each answer goes only on the forms of the clients you tick for it.",
+        keywords="insurance supplier questionnaire evidence form backups edr antivirus remote access reuse template",
+        also=("standard_answers.edit",),
+        shown=lambda: can("settings.manage") and manages_answers(),  # others reach it from a client's form
     ),
     Setting(
         EMAIL,

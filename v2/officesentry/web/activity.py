@@ -97,6 +97,14 @@ def tenant_label(row, names: dict[int, str], added: dict[int, str]) -> str:
 
 
 QUESTIONS = {q.key: q.question for q in ANSWERED}
+STANDARD_ANSWER = (
+    "standard_answer_written",
+    "standard_answer_new_clients",
+    "standard_answer_used",
+    "standard_answer_not_used",
+    "standard_answer_confirmed",
+    "standard_answer_deleted",
+)
 ACCESS_WORD = re.compile(r"([+-])([a-z_.]+)(?:@(\d+))?")
 
 
@@ -125,6 +133,9 @@ def detail_text(row, names: dict[int, str], added: dict[int, str]) -> str:
         m = re.fullmatch(r"([a-z0-9_]+): (.+) \(suggested (.+)\)", detail)
         if m and m[1] in QUESTIONS:
             return f"{QUESTIONS[m[1]]} Answer: {m[2]} (suggested: {m[3]})"
+    if action in ("evidence_answer_confirmed", *STANDARD_ANSWER) and detail.split(": ")[0] in QUESTIONS:
+        key, _, value = detail.partition(": ")
+        return f"{QUESTIONS[key]} {value}".strip()
     if action == "evidence_answer_cleared" and detail in QUESTIONS:
         return f"{QUESTIONS[detail]} Back to the suggested answer"
     return detail

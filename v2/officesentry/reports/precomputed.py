@@ -64,6 +64,7 @@ from time import monotonic
 from .. import azure, formatting, laptops, licences, phone_numbers, tasks
 from ..codeversion import code_version as _code_version
 from ..db import is_locked, try_write, utcnow
+from . import standard_answers
 
 log = logging.getLogger(__name__)
 
@@ -99,14 +100,15 @@ def _open_findings(conn, tenant_id: int, now: datetime) -> list:
 DAY_KINDS = ("rollup:files-and-mailboxes",)
 
 
-def _saved_answers(conn, tenant_id: int) -> list:
-    """The engineer's saved answers to the forms' questions, which decide what the insurance evidence says."""
+def _saved_answers(conn, tenant_id: int, now: datetime) -> list:
+    """The engineer's saved answers to the forms' questions and the standard ones used for the client, which decide
+    what the insurance evidence says."""
     rows = conn.execute(
         "SELECT question_key, answer, note != '', set_at FROM evidence_answer_overrides WHERE tenant_id = ?"
         " ORDER BY question_key",
         (tenant_id,),
     )
-    return [list(r) for r in rows]
+    return [[list(r) for r in rows], standard_answers.cache_facts(conn, tenant_id, now)]
 
 
 def _last_found(conn, tenant_id: int) -> str | None:
@@ -266,7 +268,7 @@ class Rows:
         if self.kind in FINDINGS_KINDS:
             parts.append(self._fact(tenant, _open_findings, self.now))
         if self.kind == "evidence":
-            parts.append(_saved_answers(self.conn, tenant["id"]))
+            parts.append(_saved_answers(self.conn, tenant["id"], self.now))
         if self.kind == "upcoming":  # what's switched off in Azure goes with Azure
             parts.append(azure.shown(self.conn, tenant))
         if self.kind == "projects":

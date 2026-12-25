@@ -216,6 +216,10 @@ def test_every_route_says_what_it_needs(app):
     assert not missing, f"routes without @needs (add it, or list a page anyone may open in ANYONE): {missing}"
 
 
+# Pages that also need every client, which the walker isn't given (test_standard_answers.py opens them as each).
+EVERY_CLIENT_TOO = {"standard_answers.index", "standard_answers.edit"}
+
+
 def _expected_403(role, view, endpoint: str) -> bool:
     needs = IMPLIED.get(endpoint, getattr(view, "needs", ()))
     kind = getattr(view, "kind", None)
@@ -254,6 +258,8 @@ def test_every_route_as_each_role(app, client, db, two_tenants, key):
                     wrong.append((rule.endpoint, method, resp.status_code, "expected 403"))
         elif "GET" in rule.methods:
             resp = client.get(url)
+            if resp.status_code == 403 and rule.endpoint in EVERY_CLIENT_TOO:
+                continue
             if resp.status_code == 403:
                 wrong.append((rule.endpoint, "GET", 403, f"{role.name} holds what it needs"))
             elif resp.status_code == 302 and "/login" in resp.headers.get("Location", ""):

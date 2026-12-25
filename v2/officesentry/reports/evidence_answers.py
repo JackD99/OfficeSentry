@@ -12,11 +12,15 @@ A technical lead (admin or analyst) can override any answer with a note
 its PDF and exports show the override, who set it and when; the suggestion
 stays visible to staff on the page, and when the suggestion has changed since
 the override was set the page says the data has changed.
+
+Where nobody has answered for the client and the data can't, the MSP's standard answer fills in for the clients it was
+chosen for (``standard_answers.py``), marked as the standard one.
 """
 
 from __future__ import annotations
 
 import logging
+from datetime import datetime
 
 from ..checks import RuleResult
 from ..db import audit, transaction, utcnow
@@ -31,6 +35,7 @@ from .evidence_base import (
     Override,
     Question,
     Source,
+    Standard,
     _checks,
     _forwarding,
     _guests,
@@ -43,6 +48,7 @@ from .evidence_base import (
     lead,
 )
 from .evidence_topics import TOPICS
+from .standard_answers import Changed, is_old
 
 log = logging.getLogger(__name__)
 
@@ -268,6 +274,8 @@ CORE = (
 
 QUESTIONS = CORE + TOPICS
 KEYS = {q.key for q in QUESTIONS}
+# What a standard answer can be written for: the questions Microsoft 365 can't answer, or not for every client.
+STANDARD = {q.key: q for q in QUESTIONS if q.template}
 
 
 # -- Building and overriding ---------------------------------------------------------------
@@ -292,38 +300,82 @@ def _as_of(snap: TenantSnapshot, q: Question) -> str | None:
     return min(finished) if finished else None
 
 
-def overrides(conn, tenant_id: int) -> dict[str, Override]:
+def overrides(conn, tenant_id: int, now: datetime | None = None) -> dict[str, Override]:
     rows = conn.execute("SELECT * FROM evidence_answer_overrides WHERE tenant_id = ?", (tenant_id,)).fetchall()
     return {
-        r["question_key"]: Override(r["answer"], r["note"], r["set_by"], r["set_at"], r["suggested"])
+        r["question_key"]: Override(
+            r["answer"],
+            r["note"],
+            r["set_by"],
+            r["set_at"],
+            r["suggested"],
+            r["confirmed_by"] or "",
+            r["confirmed_at"] or "",
+            old=is_old(r["confirmed_at"] or r["set_at"], now),
+        )
         for r in rows
         if r["question_key"] in KEYS
     }
 
 
-def apply_overrides(answers: list[Answer], found: dict[str, Override]) -> list[Answer]:
+def apply_answers(
+    answers: list[Answer], found: dict[str, Override], standard: dict[str, Standard] | None = None
+) -> list[Answer]:
+    """Put the answers people wrote on the suggested ones: the client's own, else the MSP's standard answer where it's
+    used for this client and nothing here speaks against it (``standard_answers.py`` has the rules)."""
     for a in answers:
         a.override = found.get(a.key)
+        s = a.standard = (standard or {}).get(a.key)
+        if s is not None and s.used and a.needs_input and not a.left_out and not a.standard_waits:
+            a.override = s.as_override(a.suggested)
     return answers
 
 
-def set_override(conn, tenant_id: int, key: str, answer: str, note: str, suggested: str, username: str) -> None:
+def _unchanged(conn, tenant_id: int, key: str, seen: str | None) -> None:
+    """Refuse when the answer saved for this client isn't the one the page showed. ``seen`` None doesn't ask."""
+    if seen is None:
+        return
+    own = overrides(conn, tenant_id).get(key)
+    if Answer(key, "", "", "", override=own).own_version != seen:
+        raise Changed
+
+
+def set_override(
+    conn, tenant_id: int, key: str, answer: str, note: str, suggested: str, username: str, seen: str | None = None
+) -> None:
     if key not in KEYS or answer not in ANSWERS or suggested not in ANSWERS:
         raise ValueError("unknown question or answer")
     with transaction(conn):
+        _unchanged(conn, tenant_id, key, seen)
         conn.execute(
             "INSERT INTO evidence_answer_overrides (tenant_id, question_key, answer, note, suggested, set_by, set_at)"
             " VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (tenant_id, question_key) DO UPDATE SET"
             " answer = excluded.answer, note = excluded.note, suggested = excluded.suggested,"
-            " set_by = excluded.set_by, set_at = excluded.set_at",
+            " set_by = excluded.set_by, set_at = excluded.set_at,"
+            " confirmed_by = NULL, confirmed_at = NULL",
             (tenant_id, key, answer, note.strip()[:MAX_NOTE], suggested, username, utcnow()),
         )
         # The note can name the client's people, so the log records only the question and the answer.
         audit(conn, username, "evidence_answer_set", tenant_id, f"{key}: {answer} (suggested {suggested})")
 
 
-def clear_override(conn, tenant_id: int, key: str, username: str) -> bool:
+def confirm_override(conn, tenant_id: int, key: str, username: str, seen: str) -> None:
+    """Somebody says the answer saved for this client is still right. Who wrote it and when stays."""
     with transaction(conn):
+        _unchanged(conn, tenant_id, key, seen)
+        changed = conn.execute(
+            "UPDATE evidence_answer_overrides SET confirmed_by = ?, confirmed_at = ?"
+            " WHERE tenant_id = ? AND question_key = ?",
+            (username, utcnow(), tenant_id, key),
+        ).rowcount
+        if not changed:
+            raise Changed
+        audit(conn, username, "evidence_answer_confirmed", tenant_id, key)
+
+
+def clear_override(conn, tenant_id: int, key: str, username: str, seen: str | None = None) -> bool:
+    with transaction(conn):
+        _unchanged(conn, tenant_id, key, seen)
         gone = conn.execute(
             "DELETE FROM evidence_answer_overrides WHERE tenant_id = ? AND question_key = ?", (tenant_id, key)
         ).rowcount
