@@ -56,7 +56,7 @@ from officesentry.collectors import core, phone_calls
 from officesentry.defender_api import DefenderAccessDenied
 from officesentry.exchange import ExchangeClient
 from officesentry.graph import GraphClient
-from officesentry.reports import precomputed
+from officesentry.reports import monthly_review, precomputed
 from officesentry.worker import execute_run
 from tests import auditdata, seed
 
@@ -633,9 +633,10 @@ def microsoft_plan(db, visitor: int) -> None:
                 item_states.keep_item(db, states, line.item, **given)
 
 
-def decided(db, tid: int, period: str) -> None:
+def decided(db, tid: int, period: str, at: datetime | None = None) -> None:
     """The serious problems the client's review leaves out, with why: no month is approved without."""
-    for problem in month_end.undecided(db, tid, period):
+    review = monthly_review.build(db, store.get_tenant(db, tid), at, period=period)
+    for problem in month_end.undecided(db, tid, period, review.results):
         why = "On this month's update visit. We'll tell them when it's done."
         month_end.decide(db, tid, period, problem, "alex.accounts", include=False, reason=why)
 
@@ -733,7 +734,7 @@ def last_months(db, app, ids: dict[str, int], now: datetime) -> None:
         if c.since < days + 5:
             continue
         at, to = datetime.now(UTC) - timedelta(days=days), [p.address for p in contacts(c)]
-        decided(db, tid, period)
+        decided(db, tid, period, at)
         files = month_end.freeze(app, db, store.get_tenant(db, tid), period, "sam.lead", now=at)
         marks = ", ".join("?" * len(files))
         db.execute(f"UPDATE issued_reports SET recipients = ? WHERE id IN ({marks})", (", ".join(to), *files))

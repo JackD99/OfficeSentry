@@ -4,6 +4,7 @@ home page open with the same points in the same words, each with the way to its 
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from html import unescape
 
 from officesentry import delivery, month_end, store
@@ -151,9 +152,10 @@ def test_a_quiet_month_says_so_and_an_unread_one_claims_nothing(db, two_tenants)
     seed_tenant(db, alpha)
     report = monthly_review.build(db, store.get_tenant(db, alpha))
     calm = monthly_review.leave_out(report, {f"check:{r.key}" for r in report.failing})
-    assert not summary.decisions(calm).lead and "couldn't run" in summary.decisions(calm).intro
+    assert "couldn't run" in summary.decisions(replace(calm, withheld=None)).intro
     calm = monthly_review.leave_out(calm, {f"check:{r.key}" for r in calm.unavailable})
-    assert summary.decisions(calm).intro == "Nothing this month."
+    assert not summary.decisions(calm).lead and not summary.decisions(calm).intro  # it isn't nothing: it's left out
+    assert summary.decisions(replace(calm, withheld=None)).intro == "Nothing this month."
     unread = summary.decisions(monthly_review.build(db, store.get_tenant(db, beta)))
     assert not unread.lead and not unread.intro
 
