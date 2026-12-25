@@ -186,7 +186,7 @@ def test_nobody_is_named_unless_the_caller_says_who_may_see_it(db, alpha):
 def test_setting_a_date_puts_it_on_the_page_coming_up_today_and_my_work(client, db, alpha, dana):
     login(client, "dana@msp.example")
     path = f"/tenants/{alpha}/users/{LEE}"
-    assert "Set a leaving date" in client.get(path).get_data(as_text=True)
+    assert client.get(path).get_data(as_text=True).count("Set a leaving date") == 1
     page = post(client, alpha, note="Sue takes over <mail>", to=str(dana)).get_data(as_text=True)
     assert "Leaves in 4 days." in page and "Sue takes over &lt;mail&gt;" in page
     assert "dana@msp.example looks after it." in page and 'id="part-reclaim"' in page
