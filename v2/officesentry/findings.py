@@ -15,7 +15,9 @@ A release that changes what a check finds sets the check's ``revised``. The
 first sync of a client with it opens and closes findings although nothing
 changed at the client, so those are marked (``check_update``), counted apart
 as ``updated`` and left out of ``opened``: an upgrade alerts nobody and no
-page counts them as new or fixed. A check whose data takes several nights to
+page counts them as new or fixed. A finding that closes only because a link or
+somebody's access reached its end date is marked too (``ENDED``): nobody fixed it,
+so it isn't counted or sent as fixed. A check whose data takes several nights to
 be read again says so (``settled``), and stays in that first look until it has
 been, for ``SETTLE_DAYS`` at most: a problem that's really new is quiet then too.
 A check for what's new (``starts_quiet``) has such a first look with every client,
@@ -48,16 +50,20 @@ ISO = "%Y-%m-%dT%H:%M:%SZ"
 
 # What a changed check did to a finding the first time it ran (findings.check_update).
 OPENED, CLOSED = "opened", "closed"
+# Kept in the same column: closed because a link or somebody's access reached its end date (RuleResult.ended).
+ENDED = "ended"
 # SQL conditions for a finding that is news about the client: new or back, and fixed.
 IS_NEWS = f"IFNULL(check_update, '') <> '{OPENED}'"
-IS_FIXED = f"IFNULL(check_update, '') <> '{CLOSED}'"
+IS_FIXED = f"IFNULL(check_update, '') NOT IN ('{CLOSED}', '{ENDED}')"
 # Open and not an accepted risk now, and that handed to somebody, whatever its age: a job stays theirs until it's
 # done. Each takes the time now (ISO) as its one parameter.
 IS_OPEN = "resolved_at IS NULL AND (accepted_at IS NULL OR (accepted_until IS NOT NULL AND accepted_until <= ?))"
 IS_HANDED = f"handed_to IS NOT NULL AND {IS_OPEN}"
 # For how many were open on an earlier day: one a changed check opened was there all along as far as anyone can
-# tell, so a trend doesn't jump on the day of an upgrade. (Leave out those it closed with IS_FIXED.)
+# tell, so a trend doesn't jump on the day of an upgrade. Leave out those it closed with WAS_OPEN: unlike one that
+# ended, they may never have been a problem.
 OPEN_FROM = f"CASE WHEN check_update = '{OPENED}' THEN '' ELSE first_seen END AS first_seen"
+WAS_OPEN = f"IFNULL(check_update, '') <> '{CLOSED}'"
 
 
 # How long a changed check waits for its data to be read again before what it finds is news, whatever the data says.
@@ -173,7 +179,7 @@ def sync(
     results = evaluate(snap, judge, only=only)
     _keep_unread(snap, results, lambda whole, keys: evaluate(whole, judge, only=keys))
     whole = snap.read_in_full() or snap  # how a finding closed isn't told from data with something missing
-    stats = {"new": 0, "reopened": 0, "resolved": 0, "updated": 0}
+    stats = {"new": 0, "reopened": 0, "resolved": 0, "ended": 0, "updated": 0}
     opened: list[int] = []
     revised = {r.key: r.revised for r in RULES if r.revised}
     starts_quiet = {r.key for r in RULES if r.starts_quiet}
@@ -278,15 +284,17 @@ def sync(
                 if key not in current and not r.keeps(key) and row["resolved_at"] is None:
                     # It keeps its holder and snooze (cleared only if it comes back), so what each person
                     # closed can be counted. A changed check closing it says nothing about the client.
+                    ended = key in r.ended
                     how, after = None, None
-                    if not by_update:
+                    if ended or not by_update:
                         how, after = closing.how(whole, r, key, now), reads.closed(r, row["last_seen"])
+                    why = ENDED if ended else CLOSED if quiet else None
                     conn.execute(
                         "UPDATE findings SET resolved_at = ?, resolved_after = ?, resolved_how = ?,"
-                        " check_update = CASE WHEN ? THEN ? ELSE check_update END WHERE id = ?",
-                        (ts, after, how, int(quiet), CLOSED, row["id"]),
+                        " check_update = COALESCE(?, check_update) WHERE id = ?",
+                        (ts, after, how, why, row["id"]),
                     )
-                    stats["updated" if quiet else "resolved"] += 1
+                    stats[{ENDED: "ended", CLOSED: "updated"}.get(why, "resolved")] += 1
             if r.status != "unavailable" or r.looked:
                 reads.answer(r, ts)
         reads.store()
@@ -488,7 +496,7 @@ def open_findings(conn, tenant_id: int, without: Collection[str] = ()) -> list:
 
 
 def resolved_since(conn, tenant_id: int, since: str) -> list:
-    """Findings fixed since then: not those a changed check stopped reporting."""
+    """Findings fixed since then: not those a changed check stopped reporting, or whose link or access ended."""
     return conn.execute(
         f"SELECT * FROM findings WHERE tenant_id = ? AND resolved_at >= ? AND {IS_FIXED} ORDER BY resolved_at DESC",
         (tenant_id, since),
