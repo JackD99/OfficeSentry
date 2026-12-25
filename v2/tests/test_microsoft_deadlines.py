@@ -492,7 +492,7 @@ def test_a_source_not_read_is_never_clear(db, two_tenants):
     seed_tenant(db, alpha)
     reads = {
         "group_nesting": {"member-of"},
-        "tenant_profile": {"standalone-plans", "onedrive-limits"},
+        "tenant_profile": {"standalone-plans", "onedrive-limits", "copilot-charges"},
         "mailboxes": {"ews"},
         "app_consents": {"ews"},
         "users": {"text-codes", "security-questions", "text-codes-later", "onedrive-limits"},

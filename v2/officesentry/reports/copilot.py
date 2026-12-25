@@ -3,7 +3,8 @@
 Reads the per-person usage rows (``collectors/usage.py``: each Copilot holder's last use, overall and in each app),
 Copilot's daily counts (``copilot_day`` objects) and the tenant's licences and accounts. A Copilot licence is told
 by its service plan (``usage.COPILOT_PLAN``), so the add-on, Copilot Business and suites that include Copilot all
-count; only an add-on's price is what an unused one costs (``usage.copilot_addon``).
+count; only an add-on's price is what an unused one costs (``usage.copilot_addon``). What Copilot Business could add
+to a bill is ``copilot_charges.py``'s.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
-from .. import clouds, usage
+from .. import clouds, copilot_charges, usage
 from ..devices import parse_day, parse_ts
 from ..licences import last_sign_in, load_prices, never_signed_in, sku_name, trial_seats
 from ..snapshot import TenantSnapshot
@@ -19,7 +20,7 @@ from ..text import plural, verb
 from ..usage import ACTIVE_DAYS, APPS, COPILOT_APPS, COPILOT_WEEK
 from ..values import as_count
 from .charts import line_chart
-from .data_reports import Chart, DataReport, Rows, Section, Tile, metric_trend
+from .data_reports import Chart, DataReport, Link, Rows, Section, Tile, metric_trend
 from .identity_reports import Money, _day
 from .monthly_review import setting
 from .registry import report
@@ -29,6 +30,8 @@ NEW_DAYS = 14  # a Copilot licence given this recently isn't called unused yet
 NEXT_PEOPLE = 25  # how many people "Who could use Copilot next" lists
 UNUSED = "Unused Copilot licences"
 UNUSED_COST = "Unused cost / month"
+CHARGES = "Copilot Business extra charges"
+MOST = "Extra at the standard limit / month (US$)"
 ACTIONS = f"Copilot actions, last {COPILOT_WEEK} days"
 DAYS_USED = f"Days used, last {COPILOT_WEEK} days"
 NOT_READ = (
@@ -110,7 +113,8 @@ def _holders(snap: TenantSnapshot, rows: dict[str, dict], skus: dict[str, dict],
     group="tenant",
     order=55,
     uses=("licences",),
-    keywords="ai adoption copilot chat agents prompts unused licenses seats reassign trial e7",
+    keywords="ai adoption copilot chat agents prompts unused licenses seats reassign trial e7 business extra charges "
+    "credits pay-as-you-go usage-based billing cowork spending limit",
 )
 def copilot_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     if why := clouds.missing(clouds.of(snap.tenant), "usage.copilot"):
@@ -155,6 +159,9 @@ def copilot_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         _licences(skus, holders, unused, prices, currency, trials),
         _next(snap, rows, holders),
     ]
+    charges = copilot_charges.of(snap)
+    if charges is None or charges.licences:
+        report.sections.insert(-1, _charges(charges))  # beside the licences
     if not skus:
         report.sections = [s for s in report.sections if s.title != "Copilot licences"]
     if new:
@@ -168,6 +175,16 @@ def copilot_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         )
     report.facts = {"known": known, "trials": any(trials.get(s) for s in skus)}
     report.tiles = _tiles(snap, now, holders, unused, skus, prices, currency, trials, known, week, status)
+    if charges and charges.licences:
+        report.tiles.append(
+            Tile(
+                MOST,
+                Money(charges.dollars, copilot_charges.CURRENCY),
+                f"{plural(charges.paid, 'Copilot Business licence')}. A ceiling, not what's been spent",
+                "warn" if charges.new else None,
+                Rows(CHARGES),
+            )
+        )
 
     points = [
         (parse_day(d.get("date")), d.get("active"))
@@ -351,6 +368,45 @@ def _licences(
                 Money(round(line.wasted * price, 2), currency) if price is not None else none,
             ],
             "medium" if line.unassigned else None,
+        )
+    return section
+
+
+def _charges(charges: copilot_charges.Charges | None) -> Section:
+    """Each Copilot Business licence and what it could add to the bill (None: licences haven't been read)."""
+    section = Section(
+        CHARGES,
+        ["Licence", "Paid licences", "Newest bought", "Why check", "Credits at the standard limit"]
+        + ["Cost at the standard limit (US$)", "Where to check"],
+        intro="Between January and March 2027, Microsoft starts switching on pay-as-you-go charges when a partner "
+        "buys a new Copilot Business subscription. It hasn't given the day. Office Sentry can't see what's been spent, "
+        "whether charges are on, or whether someone changed the limit. Cost Management shows all three, for "
+        f"whichever client you're signed in to there. The standard limit is {copilot_charges.PERSON_LIMIT:,} "
+        "credits a person a month, at $0.01 (US) each. People without this licence can use credits too, up to "
+        f"${copilot_charges.dollars(copilot_charges.CLIENT_LIMIT):,.0f} a month for the whole client.",
+        needs=("tenant_profile",),
+    )
+    for x in charges.licences if charges else ():
+        if x.new:
+            why = "Bought since 1 January 2027, so charges may be on"
+        elif charges.new:
+            why = "Other licences were bought since 1 January 2027, which can switch charges on for these too"
+        elif x.bought:
+            why = "Bought before the change. Buying more can switch charges on for these too"
+        else:
+            why = "When these were bought isn't known, so charges may be on"
+        most = copilot_charges.credits(x.paid)
+        section.add(
+            [
+                x.name,
+                x.paid,
+                _day(x.bought) or "Not known",
+                why,
+                most,
+                Money(copilot_charges.dollars(most), copilot_charges.CURRENCY),
+                Link("Cost Management", copilot_charges.COST_MANAGEMENT),
+            ],
+            "medium" if charges.new or not x.bought else "low",
         )
     return section
 

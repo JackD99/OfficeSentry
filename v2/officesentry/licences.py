@@ -47,6 +47,9 @@ SKU_NAMES = {
     "MCOPSTN6": "Domestic Calling Plan (240 minutes)",
     "MCOTEAMS_ESSENTIALS": "Teams Phone with Calling Plan",
     "Microsoft_365_Copilot": "Microsoft 365 Copilot",
+    # Copilot Business, on its own and as the add-on it was first sold as.
+    "MICROSOFT_365_COPILOT_BUSINESS": "Microsoft 365 Copilot Business",
+    "MICROSOFT_365_COPILOT_FOR_BUSINESS": "Microsoft 365 Copilot Business",
     "FLOW_FREE": "Power Automate Free",
     # The editions sold without Teams, as Microsoft's licensing reference names them. Their part numbers are
     # irregular, spaces included, and some editions have had more than one.

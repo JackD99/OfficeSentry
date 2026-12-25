@@ -1686,6 +1686,21 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   all count; a suite's Copilot has no price of its own, so it isn't costed.
   From Microsoft's Copilot usage reports (`Reports.Read.All`); not offered
   in GCC High, DoD or 21Vianet.
+  <!-- since 2.21.0 -->
+  For Copilot Business it also shows what Microsoft's extra charges could come
+  to. Between January and March 2027 Microsoft starts switching on
+  pay-as-you-go charges by default when a partner buys a new subscription. The
+  table has each licence, how many are paid for, when the newest was bought and
+  the most they could add in a month at Microsoft's standard limit (4,000
+  credits a person, in US dollars). It's a ceiling: Office Sentry can't see the
+  real spending, whether charges are on or whether someone changed the limit,
+  so it links to Cost Management in Microsoft's admin center. Trials, other
+  Copilot licences, and education, nonprofit and government editions that say so
+  in their part number aren't counted. Compare the report across clients, or
+  open the change in *Microsoft's changes*, for every client to check. A bundle
+  is recognised by its part number or its Business mailbox plan, because
+  Microsoft's licence list doesn't have these yet.
+  <!-- /since -->
 
 #### Licences and usage
 
@@ -1784,6 +1799,10 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   with a link to Microsoft's page. A change that couldn't be checked is listed
   as that, with the reason, never as fine. The dates come with each version of
   Office Sentry; the report says when they were last checked.
+  <!-- since 2.21.0 -->
+  It also has the extra charges Microsoft switches on with new Copilot Business
+  licences.
+  <!-- /since -->
 - *Service health*: whether each Microsoft 365 service is working for the client, Microsoft's open outages and advisories and those resolved in the last 30 days, and the message centre's upcoming changes, those with a date to act by first (flagged when due within 30 days), then major changes. Further down the page, *Message centre revisions*: changes to Microsoft 365 post titles, deadlines and other metadata over the last 90 days. Post bodies are not read.
   It also lists the collections that couldn't be compared, and why.
 

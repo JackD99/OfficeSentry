@@ -30,6 +30,12 @@ SAID: dict[str, tuple[str, str, str]] = {
         "change them or add new ones.",
         "We'll help each person move or delete what they don't need, or give them more storage where they need it.",
     ),
+    "copilot-charges": (
+        "Microsoft is changing how some Microsoft 365 Copilot Business features are paid for.",
+        "When new Copilot Business licences are bought, Microsoft switches on extra charges for some advanced "
+        "features. You only pay if people use them, up to a monthly limit. Everyday Copilot stays included.",
+        "We'll check whether these charges are on for you, and agree a limit with you or turn them off.",
+    ),
     "smtp-auth": (
         "Microsoft is switching off sending email with only a username and password.",
         "Printers, scanners and apps that send email this way stop sending.",
