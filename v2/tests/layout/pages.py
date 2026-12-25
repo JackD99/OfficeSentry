@@ -45,6 +45,7 @@ NOT_PAGES = {
     "finding.sheet": "the finding sheet alone, fetched into the Findings tab (reports.finding is its page)",
     "finding.together": "a group's sheet alone, fetched into the Findings tab (reports.findings_together is its page)",
     "email.issued_report": "a file download",
+    "email.preview_file": "one of an email's files",
     "downloads.ready": "starts a file and moves on at once",
     "auth.setup": "only before the first admin exists",
     "new_server.storage": "only before the first admin exists",
