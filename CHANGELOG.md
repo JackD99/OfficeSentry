@@ -4221,7 +4221,8 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
-[2.23.0]: https://github.com/JackD99/OfficeSentry/compare/v2.22.0...HEAD
+[2.24.0]: https://github.com/JackD99/OfficeSentry/compare/v2.23.0...HEAD
+[2.23.0]: https://github.com/JackD99/OfficeSentry/compare/v2.22.0...v2.23.0
 [2.22.0]: https://github.com/JackD99/OfficeSentry/compare/v2.21.0...v2.22.0
 [2.21.0]: https://github.com/JackD99/OfficeSentry/compare/v2.20.0...v2.21.0
 [2.20.0]: https://github.com/JackD99/OfficeSentry/compare/v2.19.0...v2.20.0

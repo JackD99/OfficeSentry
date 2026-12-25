@@ -112,7 +112,9 @@ def confirmer(conn) -> str:
     """Who confirmed a change, in anything a client can read: the MSP's name, or "your IT provider" without one."""
     from .reports import branding  # reports reads this module
 
-    return branding.load(conn).sender
+    # Only the name: a report that says it is kept (``kept_rows.SETTINGS``), and nothing else of the brand is in it.
+    row = conn.execute("SELECT value FROM settings WHERE key = 'brand_name'").fetchone()
+    return branding.Brand(name=(row["value"] if row else "") or "").sender
 
 
 def stamp(conn, tenant_id: int) -> list:

@@ -148,6 +148,15 @@ def test_whatever_a_report_reads_is_checked_before_its_kept_rows_are_used(db, cl
     assert len(tables) > 8 and len(settings) > 5  # it saw them
 
 
+def test_rows_kept_under_the_msps_old_name_are_not_shown(db, clients):
+    tenant = store.get_tenant(db, clients[0])
+    kept = kept_rows.Kept(db, "admin-activity", [tenant])
+    assert kept.current(tenant)
+    before = kept.stamps(tenant)[0]
+    db.execute("INSERT INTO settings (key, value) VALUES ('brand_name', 'Harbour IT')")
+    assert kept_rows.Kept(db, "admin-activity", [tenant]).stamps(tenant)[0] != before
+
+
 def _rows_page(client, address="/across/mfa/rows/users-without-mfa"):
     resp = client.get(address, follow_redirects=True)
     assert resp.status_code == 200, address
