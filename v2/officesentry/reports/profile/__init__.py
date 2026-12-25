@@ -33,7 +33,7 @@ from . import (  # noqa: F401
     timeline,
     usage,
 )
-from .base import PARTS, Attention, Event, Part, Person, Profile, part  # noqa: F401
+from .base import PARTS, Attention, Part, Person, Profile, part  # noqa: F401
 from .directory import DirectoryRow, directory  # noqa: F401
 from .from_reports import StarterSheet, starter_sheet  # noqa: F401
 from .history import history  # noqa: F401

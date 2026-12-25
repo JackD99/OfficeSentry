@@ -274,6 +274,8 @@ def client(tenant_id: int):
     chosen = seat_records.choices(g.db, tenant_id)
     own = client_settings.own(g.db, tenant_id, client_settings.SEAT_KEYS)
     this = seats.month_of(_now())
+    agreements = seat_records.agreements(g.db, [tenant_id])[tenant_id]
+    last = shown.record is not None and shown.record.version == shown.versions[0].version
     return render_template(
         "seats_client.html",
         tenant=tenant,
@@ -286,7 +288,8 @@ def client(tenant_id: int):
         view_query=view.query(),
         keep=keep,
         manage=can("billing.manage", tenant_id) and not tenant["archived_at"],
-        agreements=seat_records.agreements(g.db, [tenant_id])[tenant_id],
+        agreements=agreements,
+        agreed_since=seat_records.agreed_since(shown.figures, agreements, month) if last else {},
         in_force=seat_records.in_force,
         rules=seats.rules(g.db, tenant_id),
         rules_now=seats.in_words(seats.rules(g.db, tenant_id)),
@@ -327,12 +330,14 @@ def download(tenant_id: int, ext: str):
     shown = _shown(tenant, month)
     report = seat_tables.client_report(tenant, month, shown.figures, shown.names, shown.rules, private=False)
     name = tables.filename(seat_tables.KEY, tenant["name"], month)
-    audit(g.db, g.user["username"], "report_downloaded", tenant_id, f"{seat_tables.KEY}.{ext}, {month}")
     if ext == "csv":
-        return file_response(tables.to_csv(seat_tables.client_table(report, shown.figures, shown.names)), name, ext)
-    if ext == "xlsx":
-        return file_response(data_reports.to_xlsx(report, brand=branding.load(g.db, tenant_id)), name, ext)
-    return pdf_response("reports/detail.html", name, report=report)
+        resp = file_response(tables.to_csv(seat_tables.client_table(report, shown.figures, shown.names)), name, ext)
+    elif ext == "xlsx":
+        resp = file_response(data_reports.to_xlsx(report, brand=branding.load(g.db, tenant_id)), name, ext)
+    else:
+        resp = pdf_response("reports/detail.html", name, report=report)
+    audit(g.db, g.user["username"], "report_downloaded", tenant_id, f"{seat_tables.KEY}.{ext}, {month}")
+    return resp
 
 
 def _back(tenant_id: int, anchor: str = "", **args):

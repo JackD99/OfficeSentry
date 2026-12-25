@@ -6,6 +6,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 from officesentry import delivery, tenant_groups
+from officesentry.checks import RULES
 from officesentry.db import utcnow
 from tests.conftest import login, make_user
 from tests.test_email import _configure, fake_smtp, sends  # noqa: F401  (fake_smtp: autouse, nothing is sent)
@@ -133,6 +134,10 @@ def test_goes_out_each_weekday_and_mondays_covers_the_weekend(db, two_tenants, a
     assert msg["Subject"] == "Today's ledger · Mon 26 Oct: 1 new critical finding needs attention"
     html = msg.get_body(("html",)).get_content()
     since_friday, still_open = html.index("Since Friday"), html.index("still open")
+    # What was found leads, as on the page: the check's title is how things should be.
+    text = msg.get_body(("plain",)).get_content()
+    title = next(r.title for r in RULES if r.key == "external_forwarding")
+    assert f"Bravo Inc: {title}" not in text and f"Check: {title}" in text and f"Check: {title}" in html
     assert since_friday < html.index("Alpha Ltd") < still_open < html.index("Bravo Inc")
     assert "Monday 26 October 2026" in html
     assert db.execute("SELECT last_period FROM email_schedules WHERE id = ?", (sid,)).fetchone()[0] == "2026-10-26"

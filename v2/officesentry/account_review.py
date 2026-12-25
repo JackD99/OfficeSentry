@@ -58,6 +58,7 @@ SETTINGS = {
     "backup_cloud_log_on": ("Copy of the activity log", "backups.index"),
     "backup_cloud_log_off": ("Copy of the activity log", "backups.index"),
     "backup_recovery_key_changed": ("Recovery key for cloud backups", "backups.index"),
+    "data_collection_changed": ("Data collection", "data_collection.settings"),
     "connection_created": ("App connections", "admin.connections"),
     "connection_client_id_set": ("App connections", "admin.connections"),
     "certificate_switched": ("App connections", "admin.connections"),

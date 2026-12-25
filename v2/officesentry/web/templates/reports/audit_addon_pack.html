@@ -7,14 +7,14 @@
 
 {% block doc_title %}Approving audit log reports{% endblock %}
 {% block client %}{{ tenant.name }}{% endblock %}
-{% block cover_subtitle %}<p class="cover-sub">An addition to your Microsoft 365 reports from {{ brand.display_name }}</p>{% endblock %}
+{% block cover_subtitle %}<p class="cover-sub">An addition to your Microsoft 365 reports from {{ brand.sender }}</p>{% endblock %}
 {% block toolbar %}
   <a class="back" href="{{ url_for('audit_addon.client', tenant_id=tenant.id) }}">&larr; {{ tenant.name }}</a>
   <span class="spacer"></span>
   <a class="button primary" href="{{ url_for('audit_addon.pack', tenant_id=tenant.id) }}"><span class="wide">Download </span>PDF</a>
 {% endblock %}
 {% block cover_meta %}
-  {{ ui.meta('Prepared by', brand.display_name) }}
+  {{ ui.meta('Prepared by', brand.sender_first) }}
   {{ ui.meta('Date', today.day ~ ' ' ~ today.strftime('%B %Y')) }}
   {{ ui.meta('Microsoft 365 tenant', tenant.tenant_ref) }}
   {{ ui.meta('App to approve', app) }}
@@ -22,7 +22,7 @@
 {% block footer_note %}For {{ tenant.name }}{% endblock %}
 
 {% block body %}
-<p class="lede">{{ brand.display_name }} would like to add a report on who deleted, downloaded and shared files, and who opened other people's mailboxes, to your Microsoft 365 reports. That comes from your Microsoft 365 audit log, which the app you approved before can't read. So this is a second app, with one read-only permission. A <strong>Global Administrator</strong> of your Microsoft 365 approves it once; it takes a couple of minutes.</p>
+<p class="lede">{{ brand.sender_first }} would like to add a report on who deleted, downloaded and shared files, and who opened other people's mailboxes, to your Microsoft 365 reports. That comes from your Microsoft 365 audit log, which the app you approved before can't read. So this is a second app, with one read-only permission. A <strong>Global Administrator</strong> of your Microsoft 365 approves it once; it takes a couple of minutes.</p>
 
 <section class="doc-section keep">
   <h2>Approve the app</h2>
@@ -31,10 +31,10 @@
     <li>Open this link and sign in with a Global Administrator account of {{ tenant.name }}:
       <p class="pack-link"><a href="{{ link }}">{{ link|breakable }}</a></p></li>
     <li>Microsoft shows the app's name, <strong>{{ app }}</strong>, and one permission, <em>Read activity data for your organization</em>, on the Office 365 Management APIs. Press <strong>Accept</strong>.</li>
-    <li>You land on a {{ brand.display_name }} page saying thank you. There's no role to assign and nothing else to do.</li>
+    <li>You land on a page from {{ brand.sender }} saying thank you. There's no role to assign and nothing else to do.</li>
   </ol>
   {% else %}
-  <p class="section-intro">{{ brand.display_name }} will send you the approval link separately.</p>
+  <p class="section-intro">{{ brand.sender_first }} will send you the approval link separately.</p>
   {% endif %}
 </section>
 
@@ -53,14 +53,14 @@
   <h2>What the reports show</h2>
   <p class="section-intro">From your audit log:</p>
   <ul class="pack-list">{% for item in words %}<li>{{ item }}</li>{% endfor %}</ul>
-  <p class="section-intro">It can read your new records through the day, not only at night, so {{ brand.display_name }} can hear soon after something that needs a look: mail being forwarded outside your organisation, many files deleted at once, or auditing being turned off.</p>
+  <p class="section-intro">It can read your new records through the day, not only at night, so {{ brand.sender }} can hear soon after something that needs a look: mail being forwarded outside your organisation, many files deleted at once, or auditing being turned off.</p>
   <p class="section-intro">What it reads is kept {{ retention }}, then deleted.</p>
 </section>
 
 <section class="doc-section keep">
-  <h2>What it never reads</h2>
+  <h2>What it never reads or keeps</h2>
   <ul class="pack-list">{% for item in never %}<li>{{ item }}</li>{% endfor %}</ul>
-  <p class="section-intro">The app connects with a certificate {{ brand.display_name }} holds, not with anyone's password. Once you've approved it, {{ brand.display_name }} asks Microsoft to make your new audit records available to it (and, if the add-on is switched off, to stop). That only decides whether the app may read the records; it changes nothing in your tenant.</p>
+  <p class="section-intro">The app connects with a certificate {{ brand.sender }} holds, not with anyone's password. Once you've approved it, Office Sentry asks Microsoft to make your new audit records available to it (and, if the add-on is switched off, to stop). That only decides whether the app may read the records; it changes nothing in your tenant.</p>
 </section>
 
 <section class="doc-section keep">
@@ -76,6 +76,6 @@
 <section class="cta keep">
   <h3>Questions?</h3>
   <p>Ask us before you approve anything you're unsure of.</p>
-  <p class="contact">{{ brand.display_name }}{% if brand.contact %} · {{ brand.contact }}{% endif %}</p>
+  <p class="contact">{{ brand.sender_first }}{% if brand.contact %} · {{ brand.contact }}{% endif %}</p>
 </section>
 {% endblock %}

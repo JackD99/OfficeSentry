@@ -106,8 +106,8 @@ def test_a_quarterly_review_compares_with_the_start_of_the_quarter(client, db, t
     assert ctx.review.period_start == quarterly.start(now) and ctx.since == f"1 {first:%B}"
     score = next(k for k in ctx.review.kpis if k.key == "secure_score.pct")
     assert score.previous == 25 and ctx.quarter.score_from == 25  # the key figure and the quarter's text agree
-    # A design without quarterly blocks still compares with four weeks ago.
-    assert designs.Context(db, tenant, now).review.period_start == now - timedelta(days=28)
+    # A design without quarterly blocks still compares with 30 days ago.
+    assert designs.Context(db, tenant, now).review.period_start == now - timedelta(days=30)
 
     make_user(db, "admin")
     login(client, "admin")

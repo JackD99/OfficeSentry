@@ -9,8 +9,9 @@ information goes and how to take the access away again.
 > usually called *Office Sentry (read-only)*. It reads your Microsoft 365
 > settings, accounts, licences and sign-in records each night and can't
 > change anything. They may also ask you to give that app the Global Reader
-> role, so mailbox settings can be read too. It never reads email, files or
-> chats, and you can remove it yourself at any time
+> role, so mailbox settings can be read too. It never opens email, files or
+> chats, although Microsoft's permission to list your files
+> [would allow opening them](#what-office-sentry-never-opens), and you can remove it yourself at any time
 > ([How to remove access](#how-to-remove-access)).
 
 Words used on this page:
@@ -32,6 +33,10 @@ security and licence settings of your Microsoft 365 tenant and turns them into
 reports: a monthly security and licensing review, lists of things to fix, and
 detail reports on mailboxes, apps, sign-in policies, email domains, guests and
 devices.
+
+Through the day, about every 15 minutes, it also reads what your MSP should hear about soon: changes your admins make,
+risky users and risk detections, and Microsoft Defender alerts. It's the same read-only access, and your MSP can choose to
+read at night only.
 
 It connects as a program (an "app"), not as a person. It signs in with a
 certificate that your MSP holds, not with anybody's password.
@@ -95,8 +100,10 @@ Office Sentry is built so that it can't change anything in your tenant.
   of each kind (phishing, malware, spam and so on) each person was sent per day.
   For a message someone asked to have released, and for phishing or malware that
   was released, it also keeps who sent it, who it was to, the policy that held
-  it, when it arrived and when it's deleted. It never keeps a subject, and it
-  can't open, release or delete a quarantined message.
+  it, when it arrived and when it's deleted. It never keeps a subject. It
+  never opens a quarantined message, although the Global Reader role
+  [would allow that](#what-office-sentry-never-opens), and it can't release or
+  delete one.
 
   Five more are for the report on what email protection stopped.
   `Get-MailTrafficATPReport` returns how many messages Microsoft caught each day,
@@ -154,16 +161,20 @@ before you approve. All of
 them are *application* permissions: they apply to the whole tenant, not to one
 person's account, which is why a Global Administrator has to approve them.
 
+A permission often covers more than Office Sentry uses. The table says what it
+uses each one for, and [What Office Sentry never opens](#what-office-sentry-never-opens)
+says where the difference matters.
+
 "Used by" names the Office Sentry reports that rely on the permission. The
 *Monthly Security & Licensing Review* and the *insurance evidence pack* are
 built from the checks, so they use all of the information below.
 
-| Permission | What it lets Office Sentry read | Why it's needed | Used by |
+| Permission | What Office Sentry reads with it | Why it's needed | Used by |
 |---|---|---|---|
 | `Organization.Read.All` | Your organisation's name, domains and subscriptions (which licences you've bought and how many are in use). | To know which licences you have, so it only runs checks your licences support, and to work out unused licences. | Licence waste; Licences and subscriptions; Hybrid identity; email domain checks (to know your domains). |
 | `User.Read.All` | Every user and guest account: name, email address, department, job title, office, company and manager, whether it's enabled, which licences it holds and whether each was assigned directly or through a group (with any assignment error), its usage location (country), when its password was last changed and whether it's set to never expire. Never the password itself. | Account and licence checks, and password age. | Licence checks; Licences and subscriptions; Licence waste; Licence changes; All users; inactive accounts; guests; shared mailboxes; Passwords and sign-in methods. |
 | `AuditLog.Read.All` | Sign-in and audit records. Office Sentry reads the date each account last signed in, Microsoft's MFA registration summary and when each app connected to your tenant last signed in. It also reads the sign-in log and the directory audit log (changes made in Entra ID, such as new admins, password resets and changed policies) and keeps them beyond the 30 days Microsoft does: **every sign-in**, with the account, app, kind of client, IP address, country, city, device operating system, result, whether MFA was used and any risk Microsoft saw; a **daily summary** per account, app and country; and **every directory audit event** as Microsoft records it. See [how long it is kept](#how-long-it-is-kept). | To find accounts nobody uses, accounts without MFA, sign-ins that can't use MFA, password guessing, sign-ins from unusual places and admin changes, and to look back at what happened when something goes wrong. Sign-in records need Entra ID P1. | Inactive accounts; MFA coverage; Legacy sign-ins; Sign-in activity; Admin activity; Activity history; Unused apps. |
-| `UserAuthenticationMethod.Read.All` | Which kinds of sign-in method each user has registered, such as the Authenticator app, a passkey or a phone number, and whether they've set up self-service password reset. Not the codes, secrets or phone numbers. | MFA registration, for tenants without Entra ID P1, and how strong each person's sign-in is. | MFA coverage; Passwords and sign-in methods. |
+| `UserAuthenticationMethod.Read.All` | Which kinds of sign-in method each user has registered, such as the Authenticator app, a passkey or a phone number, and whether they've set up self-service password reset. Not the codes or secrets. Microsoft's answer can include phone numbers, which Office Sentry doesn't keep. | MFA registration, for tenants without Entra ID P1, and how strong each person's sign-in is. | MFA coverage; Passwords and sign-in methods. |
 | `Directory.Read.All` | Directory information: groups and their members (and which licences a group hands out, and the rule of a dynamic group), devices, which apps users have agreed to, each subscription's status, trial flag and next renewal or end date, and your domains with their password expiry policy. It also reads the recycle bin: users deleted in the last 30 days (name, sign-in name, job title, department and the licences they held) and deleted Microsoft 365 groups. | Which accounts a sign-in policy covers, device records, app consents, subscription renewals, password expiry, and what can still be restored. | Conditional Access coverage; Devices; Apps and consents; Licences and subscriptions; Passwords and sign-in methods; Groups and Teams; Group membership; Empty, nested and dynamic groups; Hybrid identity; Deleted users and groups; Administrative units; Teams channels, guests and apps. |
 | `RoleManagement.Read.Directory` | Who holds each admin role, including roles that can be activated on demand (PIM). | Admin account checks. | Admins and roles; Conditional Access coverage; Administrative units; AI agents. |
 | `Policy.Read.All` | Sign-in policies (Conditional Access, Security Defaults, which sign-in methods such as passkeys or text messages are allowed and for whom) and organisation-wide settings for guests and app consent. | MFA and legacy sign-in checks; sign-in method settings; guest and consent settings. | MFA checks; Conditional Access coverage; Passwords and sign-in methods; Guests and sharing; Tenant settings; the app consent check. |
@@ -171,7 +182,7 @@ built from the checks, so they use all of the information below.
 | `SecurityEvents.Read.All` | Your Microsoft Secure Score and its history. | The Secure Score trend in reports. | Secure Score trend. |
 | `DeviceManagementManagedDevices.Read.All` | Devices managed by Intune: name, operating system, whether they're compliant, encrypted and checking in, and their main user. | Device checks. Needs an Intune licence. | Devices. |
 | `SharePointTenantSettings.Read.All` | SharePoint's organisation-wide sharing settings (for example whether "anyone" links are allowed). Not sites or files. | The external sharing check. | Guests and sharing; Tenant settings. |
-| `Sites.Read.All` | The list of SharePoint sites, libraries and OneDrives, and for each file and folder its name, location, size (including older versions), version number, when it was last changed and by whom, and who it's shared with. Recycle bin item names and sizes. **Not** what's inside the files. | To show which files are shared outside the organisation, and what fills SharePoint storage so it can be cleaned up, and who owns and can reach each site. | Shared files; File and folder permissions; OneDrive; SharePoint storage; Site access. |
+| `Sites.Read.All` | The list of SharePoint sites, libraries and OneDrives, and for each file and folder its name, location, size (including older versions), version number, when it was last changed and by whom, and who it's shared with. Recycle bin item names and sizes. **Never** what's inside the files, although this permission [would allow it](#what-office-sentry-never-opens). | To show which files are shared outside the organisation, and what fills SharePoint storage so it can be cleaned up, and who owns and can reach each site. | Shared files; File and folder permissions; OneDrive; SharePoint storage; Site access. |
 | `MailboxSettings.Read` | Mailbox settings: inbox rules, and whether an automatic reply (out of office) is on, for when, whom it answers, and the first 300 characters of its message. **Not** emails. | Inbox rules that forward or hide mail are a common sign of a hacked mailbox; automatic replies show who is away and what the reply tells people outside. | Mail forwarding; Inbox rules; Automatic replies. |
 | `Reports.Read.All` | Microsoft 365 usage reports: for each person, when they last used email, Teams, OneDrive, SharePoint and the Office apps, on which platforms, where Office is installed, and how many emails, Teams messages, calls and meetings they had. Copilot use per app and the daily Copilot counts, and which mail apps and Outlook versions each person connects with. Storage and activity per SharePoint site and OneDrive, and when each team was last used. **Not** what's in any email, chat or file. | To show who actually uses what they're licensed for, suggest cheaper licences, and report SharePoint and OneDrive storage. If your tenant hides names in usage reports, Office Sentry shows codes instead. | Microsoft 365 usage; Licence right-sizing; SharePoint sites; OneDrive; Teams channels, guests and apps; Microsoft 365 Copilot; Outlook and mail apps. |
 | `IdentityRiskyUser.Read.All` | Accounts Entra ID Protection has flagged as risky: sign-in name, display name, risk level, risk state, why (for example a secure password reset) and when it last changed. Office Sentry keeps the accounts at risk now and those resolved in the last 90 days. Needs Entra ID P2. | To show accounts Microsoft thinks someone else may be using, so they can be checked with the person. | Risky users; the risky users check; the account page. |
@@ -183,7 +194,7 @@ built from the checks, so they use all of the information below.
 | `BitlockerKey.ReadBasic.All` *(new in 2.2)* | Whether each device has a BitLocker recovery key saved in Entra ID, and when. **Never** the key itself. | So a lost or locked computer can be recovered: devices without a saved key are listed. | Devices (BitLocker recovery keys); the BitLocker recovery key check. |
 | `DeviceManagementConfiguration.Read.All` *(new in 2.2)* | Intune configuration and compliance policies, such as firewall, screen lock, encryption and update settings, and which devices they apply to. | To show what each compliance policy requires, which platforms have none, update rings and endpoint security policies, and who each applies to. | Intune policies; the compliance policy coverage check. Needs an Intune licence. |
 | `DeviceManagementApps.Read.All` *(new in 2.2)* | Intune app protection policies and the apps Intune deploys, with their versions. | To show whether company data in apps on phones (including personal ones) is protected by a PIN and kept inside managed apps. | Intune policies (app protection). Needs an Intune licence. |
-| `Sites.Read.All` on **Office 365 SharePoint Online** *(new in 2.2)* | Who is in each site's SharePoint groups, and which lists and subsites have permissions of their own (it needs the app's certificate). **Not** who holds which permission level: SharePoint only tells that to an app with full control of every site, which Office Sentry never asks for. Microsoft lists it under SharePoint, separately from Microsoft Graph's permission of the same name. **Not** what's inside the files. | Graph doesn't say who is in SharePoint's own groups, so without it "who has access to this site" is incomplete. | Site permissions; the guests with full control check. Until it's approved, Site permissions says it's waiting for it. |
+| `Sites.Read.All` on **Office 365 SharePoint Online** *(new in 2.2)* | Who is in each site's SharePoint groups, and which lists and subsites have permissions of their own (it needs the app's certificate). **Not** who holds which permission level: SharePoint only tells that to an app with full control of every site, which Office Sentry never asks for. Microsoft lists it under SharePoint, separately from Microsoft Graph's permission of the same name. **Never** what's inside the files, although this permission [would allow it](#what-office-sentry-never-opens) too. | Graph doesn't say who is in SharePoint's own groups, so without it "who has access to this site" is incomplete. | Site permissions; the guests with full control check. Until it's approved, Site permissions says it's waiting for it. |
 | `DeviceLocalCredential.ReadBasic.All` *(new in 2.4)* | Whether each computer backs up its local administrator password in Entra ID with Windows LAPS, when it last did and when the password next changes. **Never** the password itself. | A local admin password that's the same on every computer, or never changes, lets one leak open them all: computers without a backup are listed. | Devices (Local admin passwords); the Windows LAPS check. |
 | `SecurityAlert.Read.All` *(new in 2.4)* | Alerts Microsoft Defender raised: title, severity, status, who it's assigned to, which service raised it, when, what it turned out to be, and the accounts and devices it names. **Not** the emails, files or commands behind an alert. | So alerts nobody has looked at stand out, without signing in to the Defender portal. | Security alerts; the Defender alerts check. Not offered in Microsoft 365 operated by 21Vianet. |
 | `SecurityIncident.Read.All` *(new in 2.4)* | Defender's incidents, which group related alerts: name, severity, status, who it's assigned to and when. | So one attack shows once, with whoever is dealing with it. | Security alerts. Not offered in Microsoft 365 operated by 21Vianet. |
@@ -209,6 +220,15 @@ From Office Sentry 2.10, `DeviceManagementManagedDevices.Read.All` also reads, f
 From Office Sentry 2.10, four permissions you've already approved read a little more. `RoleManagement.Read.Directory` also reads what each admin role asks for when someone activates it (approval, MFA, a reason, and for how long), for *Admins and roles*. `DeviceManagementServiceConfig.Read.All` also reads when Intune's Apple push certificate, app purchase tokens and enrolment tokens run out, and the Apple account each was made with, for *Coming up* and *Autopilot and enrolment*. **Never** the certificate or the token itself. `Directory.Read.All` also reads whether a dynamic group that takes its members from other groups has moved to Microsoft's replacement for that rule, and `Exchange.ManageAsApp` whether Exchange Web Services is still on and which apps may use it, both for *Microsoft deadlines*. No new permission.
 
 From Office Sentry 2.13, `AuditLog.Read.All` and `Policy.Read.All` together also read which Conditional Access policies applied to each sign-in and how each came out (met, asked for more, or stopped), including policies you're only trying out. It's kept with the sign-in, for as long as the sign-in is, and counted into *Conditional Access in practice*: what each policy did, and who it stopped or would stop. No new permission.
+
+From Office Sentry 2.15, four permissions you've already approved keep a little more, mostly because Microsoft deletes it after 30 to 90 days. No new permission.
+
+- `AuditLog.Read.All`: with each sign-in, the session it belongs to, Microsoft's number for the request and for the token it gave (**not** the token itself, which can't be worked out from it), the device's ID and whether your organisation manages it and it meets your rules, the browser and system it said it was (its user agent), the network provider's number, and how the person proved who they are (such as a code typed on another device). It's kept for as long as the sign-in is. With each admin change, it also keeps Microsoft's ID for the person who made the change and for what was changed, so a renamed account can still be recognised.
+- `SecurityEvents.Read.All`: which Secure Score recommendations changed on each day, and what Microsoft said about each. It names no one.
+- `Directory.Read.All`: with each device, the ID and sign-in name of the person who set it up (who registered or joined it). That's **not** always who uses it now.
+- `DeviceManagementManagedDevices.Read.All`: Microsoft's ID for the person who uses each device, beside the name it already keeps, so a device still belongs to the same person when their name changes.
+
+Office Sentry also keeps each time a problem it found was fixed and came back, not only the last time, and whether it was put right, went away with the account or device, or is no longer checked.
 
 From Office Sentry 2.10, *Software weaknesses* reads four lists from Microsoft Defender for Endpoint, if you have it: your devices (name, system, when each last reported and whether it's set up with Defender), the software on each one and when support for it ends, the known weaknesses in that software, and what Microsoft recommends. Defender for Endpoint has its own Microsoft service address and its own read-only permissions, and Office Sentry can only make "GET" (read) requests to it. Defender's lists also say where each program is installed, which can include a person's name; Office Sentry **doesn't keep** that, nor your devices' network addresses.
 
@@ -258,7 +278,8 @@ which only answers a program that has an admin role in your tenant.
 Your MSP will ask you to give the Office Sentry app the **Global Reader**
 role. Global Reader is Microsoft's built-in role that can view settings
 across Microsoft 365 but can't change any of them. It does not give access to
-the contents of mailboxes. Office Sentry uses it only for the Exchange
+anyone's mailbox, but it can open mail held in quarantine, which Office Sentry
+[never does](#what-office-sentry-never-opens). Office Sentry uses it only for the Exchange
 commands listed above.
 
 This step is optional. Without it, the mailbox reports and the email checks
@@ -272,18 +293,53 @@ Reader is enough. Office Sentry keeps a separate list of the nine commands it
 may run there, and refuses any other. Without the role, the *Data protection*
 report says it couldn't read them.
 
-## What Office Sentry does not access
+## What Office Sentry never opens
 
-Office Sentry has no permission to read, and never reads:
+### What it has no permission to read
 
-- **Email contents**: messages, attachments, calendars or contacts. It doesn't
-  have `Mail.Read` or any similar permission.
-- **File contents**: it lists files in OneDrive, SharePoint and Teams (names,
-  sizes, dates and sharing) but never opens or downloads them.
-- **Teams**: no chats or channel messages.
+- **Email in anyone's mailbox**: messages, attachments or contacts.
+  It doesn't have `Mail.Read` or any similar permission.
+- **Teams chats and channel messages.**
 - **Passwords or MFA secrets**: Microsoft never gives these to any program.
   Office Sentry sees only *which kinds* of sign-in method someone has
   registered.
+
+### What Microsoft's permissions would allow, but it never opens
+
+Some of Microsoft's permissions cover more than Office Sentry uses. For these,
+what keeps your information closed is how Office Sentry is built, not
+Microsoft.
+
+- **What's inside your files.** `Sites.Read.All` lets an app read every
+  document in SharePoint, OneDrive and Teams, including meeting recordings
+  saved there, and the pages and lists on every site. Office Sentry needs it
+  to list files' names, sizes, dates and sharing: that's how it shows what's shared outside your organisation and
+  what fills your storage. It never opens or downloads a file, and never
+  reads a page or what's in a list. Microsoft has no
+  permission that covers every site and leaves the contents out.
+- **Email held in quarantine.** The Global Reader role can preview and download
+  the messages Microsoft held back as spam, phishing or malware. Office Sentry
+  only lists them, as described [above](#read-only-by-design), and never opens
+  one.
+- **Meetings in someone's calendar.** It has no calendar permission, but Exchange
+  has a troubleshooting command (`Get-CalendarDiagnosticObjects`) that shows a
+  mailbox's meetings, and Microsoft doesn't say whether the Global Reader role
+  may run it. It isn't on Office Sentry's list, so Office Sentry refuses it.
+- **Details in Microsoft's answers.** Some answers hold more than Office Sentry
+  needs, such as the phone number someone signs in with, a message's subject, or
+  what's behind a Defender alert. It keeps what the table above describes and
+  throws the rest away.
+
+This matters if the certificate your MSP holds were ever stolen: whoever had it
+could use everything the permissions allow, files included, until your MSP
+replaced it or you [removed the app](#how-to-remove-access). Your MSP can tell
+you how it's protected, and
+[SECURITY.md](../../SECURITY.md#if-a-certificate-or-key-leaks) says what they'd
+do. Office Sentry is open source, so anyone can check what it asks Microsoft
+for. An automatic test stops a change that would open a file, a quarantined
+message or a calendar.
+
+### What it reads about mailboxes
 
 What it does read about mailboxes is settings: forwarding addresses, who can
 open or send from a mailbox, and inbox rules. An inbox rule includes its name,
@@ -311,8 +367,8 @@ this page changes.
   than the mailbox's owner (an admin or a delegate); inbox rules, forwarding
   and mailbox permissions set up; and changes to auditing itself. Files
   opened or edited, and people reading their own mail, are left out.
-- **What it never reads**: email, attachments, file contents, chats or
-  channel messages. The audit log says *that* something happened and who did
+- **What it has no permission to read**: email, attachments, file contents,
+  chats or channel messages. The audit log says *that* something happened and who did
   it, not what was in it, and Office Sentry doesn't keep the email subjects
   some audit records carry.
 - **How often**: every night, and usually every 30 minutes through the day too, so your MSP hears soon after
@@ -411,6 +467,9 @@ your contract.
   kind is always kept, however old. **Daily history**, a compact record of
   how each of those items changed so any earlier day can be shown again, is
   kept for **25 months**.
+- **What's read through the day** (changes your admins make, risky users, risk detections and Defender alerts) replaces
+  itself each time and goes with the next night's collection. A risky change your MSP was alerted to is remembered for
+  **45 days**, so nobody is told twice.
 - **Phone calls** are never stored one by one, only as monthly totals: how many
   calls each person made and took, for how long, how many went abroad and what
   they cost, and how many calls each of your numbers had. Never the number at
@@ -428,6 +487,9 @@ your contract.
   and the **activity log** (who in the MSP did what, including report
   downloads, with the address it came from) are kept until your MSP removes
   them; failed sign-ins in the activity log are removed after 90 days.
+- **What's kept with each sign-in** (its session, device, browser and network) goes when the sign-in does, after
+  **180 days**. **Secure Score changes**, **who set up each device** and **Microsoft's IDs with each admin change** are
+  kept as long as the daily history, **25 months**.
 - **When your MSP stops working with you** and deletes your organisation in Office
   Sentry, everything collected from it is deleted and overwritten, including
   the activity history; activity log entries keep who did what and when,

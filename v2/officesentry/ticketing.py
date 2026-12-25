@@ -37,9 +37,10 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from . import alerts, client_settings, outside_services
+from . import alerts, client_settings, once, outside_services
 from .crypto import Vault
 from .db import audit, iso, transaction, utcnow
+from .findings import said
 from .severity import PROBLEMS
 from .text import duration, nouns, one_line, plural
 
@@ -192,6 +193,10 @@ def description(message: alerts.Message) -> str:
     if items:
         lines.append("")
     for item in items[:ITEMS_LISTED]:
+        if item.data.get("check"):  # a finding: what was found, never the check's title in its place
+            found = said(item.data["check"], item.subject, item.detail)
+            lines += ["- " + clean(f"{item.severity.capitalize()}: {found}", 400), "  Check: " + clean(item.title, 200)]
+            continue
         head = f"{(item.label or item.severity or '').capitalize()}: {item.title}"
         lines.append("- " + clean(head + (f" ({item.subject})" if item.subject else ""), 400))
         if item.detail:
@@ -700,6 +705,10 @@ class Desk:
         )
         return number or f"ticket {ticket_id}"
 
+    def _recorded(self, message: alerts.Message) -> str | None:
+        """The step of writing down this alert's ticket, apart from the one ``alerts.deliver`` settles once made."""
+        return message.step(f"{self.key}:recorded")
+
     def _record(
         self, conn, message: alerts.Message, ticket: dict, now: datetime, company: int = 0, details: str | None = None
     ) -> int:
@@ -735,7 +744,9 @@ class Desk:
         elif self.details_in_note:
             text, details = link_only(message, "in a private note on this ticket"), text
         ticket = self.in_company(self.build_ticket(s, message, text, now), company)
-        row_id = self._record(conn, message, ticket, now, company, details)
+        with transaction(conn):
+            row_id = self._record(conn, message, ticket, now, company, details)
+            once.done(conn, self._recorded(message), message.tenant["id"] if message.tenant else None)
         row = conn.execute(f"SELECT * FROM {self.key}_tickets WHERE id = ?", (row_id,)).fetchone()
         return self._attempt(conn, self.client_for(conn, vault, s), s, row, now, again=False)
 
@@ -799,6 +810,8 @@ class Desk:
             return False  # the same problem as an open ticket: a daily reminder, the next warning
         if self.company_for(conn, s, message.tenant) is None:
             return False
+        if once.state(conn, self._recorded(message)) == once.DONE:
+            return False  # the alert is tried again, for another destination: this ticket has tries of its own
         self.create(conn, alerting.vault, s, message)
         return True
 

@@ -49,10 +49,12 @@ def index():
 @needs("clients.compare", "reports.tenant", "export")
 def download(ext: str):
     report = views.apply(upcoming.report(_collect()), views.View.parse(request.args))
-    audit(g.db, g.user["username"], "report_downloaded", None, f"{upcoming.KEY}.{ext}")
     name = tables.filename("coming-up")  # as the weekly email names it
     if ext == "pdf":
-        return pdf_response("reports/detail.html", name, report=report)
-    if ext == "xlsx":
-        return file_response(data_reports.to_xlsx(report, brand=branding.load(g.db)), name, ext)
-    return file_response(tables.to_csv(data_reports.section_table(report.sections[0])), name, ext)
+        resp = pdf_response("reports/detail.html", name, report=report)
+    elif ext == "xlsx":
+        resp = file_response(data_reports.to_xlsx(report, brand=branding.load(g.db)), name, ext)
+    else:
+        resp = file_response(tables.to_csv(data_reports.section_table(report.sections[0])), name, ext)
+    audit(g.db, g.user["username"], "report_downloaded", None, f"{upcoming.KEY}.{ext}")
+    return resp

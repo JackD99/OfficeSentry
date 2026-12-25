@@ -5,7 +5,7 @@ from io import BytesIO
 from openpyxl import load_workbook
 
 from officesentry import findings, store
-from officesentry.reports import evidence, schemes
+from officesentry.reports import evidence, evidence_answers, monthly_review, rollups, schemes
 from officesentry.reports.export import pdf_available
 from tests import graphdata as gd
 from tests.conftest import login, make_user
@@ -22,7 +22,9 @@ def test_controls_answered_from_checks(db, two_tenants):
     seed_tenant(db, alpha, users=USERS + [gd.INFO_USER])
     pack = evidence.build(db, store.get_tenant(db, alpha))
     c = _by_key(pack)
-    assert c["mfa_admins"].status == evidence.NOT_IN_PLACE  # breakglass without MFA (critical)
+    # Required of every admin by policy; the break-glass account hasn't set it up, which the evidence says.
+    assert c["mfa_admins"].status == evidence.IN_PLACE
+    assert any(e.startswith("But: ") and "without MFA" in e for e in c["mfa_admins"].evidence)
     assert c["email_auth"].status == evidence.PARTLY
     assert c["logging"].status == evidence.IN_PLACE
     assert c["backups"].status == c["training"].status == evidence.NOT_ASSESSED
@@ -40,13 +42,41 @@ def test_a_control_whose_only_check_fails_for_the_organisation_is_not_in_place(d
     assert answer.answer == "No"
 
 
-def test_findings_about_a_few_accounts_are_gaps_not_a_missing_control():
-    from officesentry.checks import Finding, RuleResult
+def _same_as_the_form(db, tenant_id):
+    """Every control on Insurance evidence, across clients, against the same control on the client's own form."""
+    tenant = store.get_tenant(db, tenant_id)
+    form = schemes.assess(db, tenant, "insurance").by_key
+    said = {"Pass": evidence.IN_PLACE, "Partly": evidence.PARTLY, "Fail": evidence.NOT_IN_PLACE}
+    row = rollups.evidence_rollup(db, [tenant]).rows[0].values
+    for c in evidence.CONTROLS:
+        if not c.outside_scope:
+            assert row[c.key] == said.get(form[c.key].verdict, evidence.NOT_ASSESSED), c.key
+    return row
 
-    excluded = RuleResult("mfa_enforced", "MFA", "Identity", "fail", "", "", [Finding("medium", "bg@x.com", "x")])
-    off = RuleResult("mailbox_auditing", "Audit", "Email", "fail", "", "", [Finding("medium", "Organisation", "x")])
-    assert evidence._status([excluded]) == evidence.PARTLY
-    assert evidence._status([off]) == evidence.NOT_IN_PLACE
+
+def test_the_page_across_clients_says_what_the_clients_form_says(db, two_tenants):
+    """The question is whether MFA is required. Somebody who hasn't set it up is evidence, not a No."""
+    alpha, bravo = two_tenants
+    seed_tenant(db, alpha, defaults=True)
+    tenant = store.get_tenant(db, alpha)
+    review = {r.key: r.status for r in monthly_review.build(db, tenant).results}
+    assert review["mfa_enforced"] == "pass" and review["users_mfa_registered"] == review["admin_mfa"] == "fail"
+    row = _same_as_the_form(db, alpha)
+    assert row["mfa_all"] == row["mfa_admins"] == evidence.IN_PLACE
+    everyone = _by_key(evidence.build(db, tenant))["mfa_all"]
+    assert any(e.startswith("But: ") and "without MFA" in e for e in everyone.evidence)
+    _same_as_the_form(db, bravo)  # nothing collected
+
+
+def test_an_engineers_saved_answer_counts_across_clients_at_once(db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    before = _same_as_the_form(db, alpha)["legacy_auth"]
+    assert before != evidence.IN_PLACE
+    evidence_answers.set_override(db, alpha, "legacy_auth", "Yes", "Blocked at the firewall.", "No", "jack")
+    assert _same_as_the_form(db, alpha)["legacy_auth"] == evidence.IN_PLACE  # the stored row isn't used
+    evidence_answers.clear_override(db, alpha, "legacy_auth", "jack")
+    assert _same_as_the_form(db, alpha)["legacy_auth"] == before
 
 
 def test_never_collected_is_not_assessed(db, two_tenants):

@@ -43,7 +43,7 @@
   <div class="table-wrap"><table class="data">
     <thead><tr><th class="nw">Day</th><th>Kind</th><th>What</th></tr></thead>
     <tbody>{% for e in m.entries %}
-    <tr><td class="nw">{{ e.when }}</td>
+    <tr><td class="nw">{{ e.in_month }}</td>
       <td class="nw">{{ e.label }}{% if e.word %} {{ ui.sev(e.level) if e.level in ('critical', 'high', 'medium', 'low') else '(' ~ e.word ~ ')' }}{% endif %}</td>
       <td>{{ e.title|breakable }}{% if e.detail %} <span class="muted">{{ e.detail|breakable }}</span>{% endif %}</td></tr>
     {% endfor %}</tbody>

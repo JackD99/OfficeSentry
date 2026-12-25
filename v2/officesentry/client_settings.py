@@ -9,6 +9,7 @@ works out the value in force from what's here, and everything else asks that mod
 * ``retention.load(conn, cfg, tenant_id)``: how long the client's history is kept;
 * ``alerts.settings(conn, tenant_id)`` and ``ticketing.Desk.settings(conn, tenant_id)``: which alerts about it go out;
 * ``reports.branding.load(conn, tenant_id)``: who its people contact for support;
+* ``daytime.choice(conn, tenant_id)``: whether its security data is read through the day as well;
 * ``seats.rules(conn, tenant_id)``: which of its people and computers count towards its bill.
 
 ``tests/test_client_settings.py`` fails when code that has a client in hand loads one without naming it.
@@ -45,6 +46,7 @@ ALERT_KEYS = ("alerts.min_severity", "alerts.activity", "alerts.audit")
 TICKET_KEYS = ("autotask.min_severity", "connectwise.min_severity", "halopsa.min_severity")
 # One value, not three: a client's own contact name must never sit beside the default contact's phone number.
 SUPPORT_KEY = "support_contact"
+DAYTIME_KEY = "collect.daytime"  # whether its security data is read through the day too (daytime.py)
 LOOKUP_KEY = "domain_lookups"  # "off" leaves the client out of domain lookups (domain_lookups.py)
 # What counts as a person or a computer to bill for. Set on the client's Seats to bill page.
 SEAT_KEYS = (
@@ -64,7 +66,7 @@ SEAT_KEYS = (
 # behind them: what this client doesn't need set up (client_tools.py).
 NOT_NEEDED = "not_needed."
 NOT_NEEDED_KEYS = tuple(NOT_NEEDED + tool for tool in ("autotask", "connectwise", "halopsa", "documentation", "seats"))
-KEYS = frozenset((*RETENTION_KEYS, *ALERT_KEYS, *TICKET_KEYS, SUPPORT_KEY, LOOKUP_KEY, *SEAT_KEYS))
+KEYS = frozenset((*RETENTION_KEYS, *ALERT_KEYS, *TICKET_KEYS, SUPPORT_KEY, LOOKUP_KEY, DAYTIME_KEY, *SEAT_KEYS))
 
 
 def not_needed_key(tool: str) -> str:

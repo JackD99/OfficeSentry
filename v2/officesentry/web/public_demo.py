@@ -59,6 +59,7 @@ SETTINGS_PAGES = frozenset(
         "branding.settings",
         "client_overrides.page",
         "client_portal.settings",
+        "data_collection.settings",
         "defender_app.settings",
         "domain_lookups.settings",
         "documentation.settings",

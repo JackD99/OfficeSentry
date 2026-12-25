@@ -7,8 +7,8 @@ our examples, it looks like this:
 | Account | Set up MFA | Has to use it | What to do |
 |---|---|---|---|
 | **breakglass@fabrikam.example**, Global Administrator | No | No, every policy leaves it out | Fix it first. The password alone gets in |
-| **aaron.smith@fabrikam.example** | No | Yes, by the policy for all users | Get it set up now. Until then, anyone with the password can set it up instead |
-| **evelyn.shaw@fabrikam.example**, can become Global Administrator | Not known | Check the policies | Find out before you report it. [Why it isn't known](#when-registration-isnt-known) |
+| **florence.nuttall@fabrikam.example** | No | Yes, by the policy for all users | Get it set up now. Until then, anyone with the password can set it up instead |
+| Any administrator missing from the list | Not known | Check the policies | Find out before you report it. [Why it isn't known](#when-registration-isnt-known) |
 
 ## What you need
 
@@ -46,8 +46,7 @@ has approved the permission for PowerShell yet.
 An account that's missing from the list isn't the same as an account without MFA. Microsoft's list can be 36 hours
 behind, and it leaves out disabled and recently deleted accounts.
 
-Two of Fabrikam's administrators are missing: evelyn.shaw@fabrikam.example and the guest
-sam.carter@consultants.example. Report them as **not known**. Look again a day later, or open the account in Entra
+If an administrator is missing, report them as **not known**. Look again a day later, or open the account in Entra
 and check its **Authentication methods**, before you say either way.
 
 ## 2. List who has to use it
@@ -61,8 +60,8 @@ A tenant can require MFA in more than one way, so check all three:
   at every sign-in, and other people when Microsoft decides it's needed.
 - **Per-user MFA** (**Users → All users → Per-user MFA**), the older setting.
 
-**You should get** a list of people each policy covers and a list it leaves out. For Fabrikam, *CA002 — All users:
-Require MFA* covers aaron.smith@fabrikam.example and leaves out breakglass@fabrikam.example.
+**You should get** a list of people each policy covers and a list it leaves out. For Fabrikam, *CA001 All users:
+require MFA* covers florence.nuttall@fabrikam.example and leaves out breakglass@fabrikam.example.
 
 ## 3. Put the two together
 
@@ -86,7 +85,7 @@ apart from **not set up**.
 
 - The **Clients** page puts every client's MFA figures side by side when you pick this report from its menu. Every
   figure opens the accounts behind it.
-- Each figure shows its change over four weeks, so the monthly review can say "MFA up from 81% to 94%".
+- Each figure shows its change over 30 days, so the monthly review can say "MFA up from 81% to 94%".
 - **Conditional Access coverage** shows each policy in plain words and, for each person, which policy requires
   MFA and which ones exclude them, with groups expanded.
 - **Conditional Access in practice** shows what a report-only MFA policy would have done over the last 30 days:

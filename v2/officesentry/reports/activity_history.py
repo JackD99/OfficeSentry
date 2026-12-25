@@ -102,7 +102,7 @@ def _date(ts: int) -> date:
 
 
 def _source(conn, tenant_id: int, key: str, noun: str) -> Source:
-    cov = events.coverage(conn, tenant_id, key)
+    cov = events.so_far(conn, tenant_id, key)
     first = cov.detailed_from
     src = Source(key, noun, cov, _date(first) if first is not None else None)
     src.not_read = [(_date(lo), _date(hi)) for lo, hi in sorted(cov.gaps) if first is None or hi > first]

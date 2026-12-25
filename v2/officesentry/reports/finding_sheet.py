@@ -16,6 +16,7 @@ to a client's tenant.
 from __future__ import annotations
 
 import re
+import textwrap
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from urllib.parse import quote
@@ -23,7 +24,7 @@ from urllib.parse import quote
 from .. import projects
 from ..checks import RULES, SEVERITY_RANK
 from ..collectors import REGISTRY
-from ..findings import CLOSED, OPENED, judge, judged_at, not_rechecked
+from ..findings import CLOSED, OPENED, judge, judged_at, not_rechecked, said
 from ..formatting import day, when
 from ..snapshot import TenantSnapshot, Watching
 from ..text import plural
@@ -53,6 +54,7 @@ SUMMARY_PARTS = ("mfa", "roles", "licences", "devices")  # one line each, in thi
 TABLE_ROWS = 4  # how many rows of a table-only part go in its fact
 EVIDENCE_LIMIT = 12
 ELSEWHERE_LIMIT = 8
+TITLE_MAX = 140  # characters of what was found in a ticket's or an email's title
 
 
 @dataclass
@@ -105,17 +107,23 @@ class Sheet:
         return "the oldest collected" if len({at[:10] for _, at in self.sources if at}) > 1 else "collected"
 
     @property
+    def found(self) -> str:
+        """What was found, short enough for a title: never the check's own, which is how things should be."""
+        first = said(self.key, self.subject, self.detail[0] if self.detail else "").rstrip(".")
+        more = f" and {len(self.detail) - 1} more" if len(self.detail) > 1 else ""
+        return textwrap.shorten(first, TITLE_MAX, placeholder="…") + more
+
+    @property
     def ticket(self) -> str:
         """Plain text for a PSA ticket or an email: the client, the problem, the evidence, the fix, the source."""
         lines = [
-            f"{self.tenant['name']}: {self.title}",
+            f"{self.tenant['name']}: {self.found}",
             f"{self.subject_kind}: {self.subject}",
             f"Severity: {self.severity.capitalize()} ({self._open_since()})",
         ]
         if self.detail:
             lines.append("What was found: " + "; ".join(self.detail))
-        if self.summary:
-            lines.append(f"Check: {self.summary.rstrip('.')}.")
+        lines.append(f"Check: {self.title}" + (f". Today: {self.summary.rstrip('.')}." if self.summary else ""))
         if self.evidence:
             lines.append("Evidence:")
             lines += [f"- {label}: {_plain(value)}" for label, value in self.evidence]
@@ -147,7 +155,7 @@ class Sheet:
             f"{greeting}\n\nOur checks on your Microsoft 365 found something that needs fixing:\n\n"
             f"{self.ticket}\n\nWe can take care of this for you. Reply to this email and we'll arrange it.\n"
         )
-        subject = f"{self.tenant['name']}: {self.title} ({self.severity.capitalize()})"
+        subject = f"{self.tenant['name']}: {self.found} ({self.severity.capitalize()})"
         return f"mailto:{quote(contact['email'], safe='@')}?subject={quote(subject)}&body={quote(body)}"
 
 
@@ -305,11 +313,7 @@ def build(
             sheet.fix = steps(result[0].recommendation)
     if not sheet.fix and rule:
         sheet.fix = steps(rule.recommendation)
-    sheet.sources = [
-        (REGISTRY[c].title, (snap.runs.get(c) or {"finished_at": None})["finished_at"])
-        for c in watched.read
-        if c in REGISTRY
-    ]
+    sheet.sources = [(REGISTRY[c].title, snap.last_read(c)) for c in watched.read if c in REGISTRY]
 
     # The account or item: a person's page and its facts, or an object's page.
     people = people_index(snap)

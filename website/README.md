@@ -16,10 +16,10 @@ Which files become pages is the `SECTIONS` list at the top of `build.py`:
 | Get started | the root README's "Quick start" section, `v2/DEPLOY.md`, `v2/docs/onboarding-a-client.md`, `v2/docs/troubleshooting.md`, `v2/docs/getting-help.md` |
 | Manage clients | `v2/docs/onboarding-many-clients.md`, `v2/docs/client-connection.md`, `v2/docs/client-portal.md`, `v2/docs/seats-to-bill.md`, `v2/docs/client-overrides.md`, `v2/docs/client-sign-in.md`, `v2/docs/offboarding-a-client.md` |
 | Run your server | `v2/docs/updating.md`, `v2/docs/backups.md`, `v2/docs/restoring.md`, `v2/docs/keys.md`, `v2/docs/server-size.md`, `v2/docs/securing-the-portal.md`, `v2/docs/if-someone-gets-in.md` |
-| Set up more | `v2/docs/staff-sign-in.md`, `v2/docs/audit-log-addon.md`, `v2/docs/defender-app.md`, `v2/docs/azure.md`, `v2/docs/autotask.md`, `v2/docs/connectwise.md`, `v2/docs/halopsa.md`, `v2/docs/auditor-links.md`, `v2/docs/mcp.md` |
+| Set up more | `v2/docs/staff-sign-in.md`, `v2/docs/audit-log-addon.md`, `v2/docs/defender-app.md`, `v2/docs/azure.md`, `v2/docs/how-often-clients-are-read.md`, `v2/docs/autotask.md`, `v2/docs/connectwise.md`, `v2/docs/halopsa.md`, `v2/docs/auditor-links.md`, `v2/docs/mcp.md` |
 | Deploy | `v2/docs/deploy/README.md` (the list of platforms) and each guide in `v2/docs/deploy/` |
 | Reference | `v2/README.md`, `v2/docs/checks.md`, `v2/docs/client-grades.md`, `v2/docs/api.md`, `v2/docs/what-office-sentry-reads.md`, `examples/README.md` |
-| How-to | `website/pages/how-to/`: one page per job people search for (an MFA report, mail forwarding, unused licences, Cyber Essentials evidence, SharePoint storage, keeping sign-in logs), the manual way first, then Office Sentry's report |
+| How-to | `website/pages/how-to/`: one page per job people search for (an MFA report, mail forwarding, mailbox permissions, inactive users, external sharing, unused licences and so on), the manual way first, then Office Sentry's report |
 | Compare | `website/pages/compare/`: Office Sentry next to the other ways of reporting on Microsoft 365, and next to AdminDroid and CIPP. Each says when it was checked; keep them factual and fair, and correct them when a product changes |
 | Project | `SECURITY.md`, `CHANGELOG.md`, `ROADMAP.md`, `DEVELOPING.md`, `CONTRIBUTING.md`, `SUPPORT.md` |
 | Guides | any other file in `v2/docs/`, added by itself |
@@ -76,7 +76,7 @@ dark, with the app's own fonts, which the build copies from `v2/officesentry/web
 `assets/fonts/`. The front page follows one finding, as the client reads it in their monthly review and as an
 engineer checks it (`templates/_finding.html`), then where it came from, then a client comparison. Its words and
 figures aren't typed in the templates: they're `example.json`, which `v2/scripts/screenshots.py` writes with the
-example reports (`v2/scripts/website_example.py`), so the page, the PDFs and the demo agree. The full-size client overview and phone view come from `docs/screenshots/` (made by
+example reports (`v2/scripts/website_example.py`) from the public demo's clients (`v2/scripts/demo_msp.py`), so the page, the PDFs and the demo agree. The full-size client overview and phone view come from `docs/screenshots/` (made by
 `v2/scripts/screenshots.py`), so the page shows the app as it is. Pages link the styles and script with a fingerprint of their contents
 (`site.css?v=...`), so a browser that kept the last deploy's copy for a day fetches the new one. A new
 stylesheet or script goes in `assets` in `build()` and is linked as `{{ assets['name'] }}`.
@@ -107,7 +107,9 @@ also puts those two at the site's root, where they're looked for.
 ## Search engines
 
 Every page has a title, a description, its canonical address and link preview tags, all in
-`templates/base.html`. A doc's description is its `blurb` in `SECTIONS`, so give every listed doc one. The
+`templates/base.html`. A doc's description is its `blurb` in `SECTIONS`, so give every listed doc one.
+Its title there is its heading, or its `search_title` when the heading alone doesn't say enough to somebody who hasn't
+heard of Office Sentry ("Backups", "Azure"). The build stops if two pages would have the same one. The
 front page also tells search engines the site's name and what Office Sentry is (`home_data` in `build.py`),
 and each doc page says it sits under Docs (`breadcrumbs`). The build writes `sitemap.xml` with every page and
 a `robots.txt` that points to it, and it uses `SITE_URL` with its host in lower case wherever it gives the
@@ -118,7 +120,7 @@ expires 350 days after the deploy, so a deploy at least once a year keeps it cur
 ## How the screenshots and example reports stay current
 
 Every time the Deploy workflow updates the website, it first runs `v2/scripts/screenshots.py` on that
-code: it fills a throwaway portal with the fictional demo data, then retakes every screenshot and example
+code: it fills throwaway portals with the fictional demo data (the public demo's takes about three minutes), then retakes every screenshot and example
 report before building the site. So the site always shows what's on `main`, new pages included, with
 nothing to commit. If that step fails, the deploy carries on with the copies in the repository.
 
@@ -127,7 +129,9 @@ pull request that changes how pages look (`python scripts/screenshots.py` in `v2
 
 To show a new page on the site, add a `Shot` to `SHOTS` in `v2/scripts/screenshots.py`, run it once so the
 image exists, and use it in `templates/home.html` via `shots['name']` and a phone source in the picture element. If the page needs data
-the demo doesn't have, add it to `v2/scripts/demo_data.py`. The public demo has clients of its own, in `v2/scripts/demo_msp.py`.
+the demo doesn't have, add it to `v2/scripts/demo_data.py`. The public demo has clients of its own, in `v2/scripts/demo_msp.py`. A picture
+of them, rather than of the three in `demo_data.py`, also goes in `PUBLIC` in `screenshots.py`: every picture on the website must, so
+its figures match the example reports and the demo.
 
 ## Trying it on your computer
 

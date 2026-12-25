@@ -1,14 +1,17 @@
 """Devices: collector, checks, Windows support dates and the Devices report."""
 
+import json
 from datetime import UTC, date, datetime, timedelta
 from io import BytesIO
 
 import pytest
 import responses
 from openpyxl import load_workbook
+from responses.matchers import query_param_matcher
 
 from officesentry import devices, store
 from officesentry.changes import all_changes
+from officesentry.collectors.devices import ENTRA_FIELDS
 from officesentry.devices import WINDOWS_RELEASES, WindowsRelease, windows_support
 from officesentry.graph import GraphClient
 from officesentry.reports import data_reports, evidence, rollups, views
@@ -106,6 +109,75 @@ def test_collects_entra_and_intune_devices(db, two_tenants, factory):
     assert m["devices.recovery_keys_saved"] == 2  # LAPTOP-ANN and OLD-PC
     managed = next(c for c in responses.calls if "managedDevices" in c.request.url)
     assert "select=id%2CdeviceName" in managed.request.url  # only the fields we use
+
+
+def _entra_devices(db, tenant_id):
+    snap = TenantSnapshot(db, store.get_tenant(db, tenant_id))
+    return {d["_id"]: d for d in snap.objects("devices", "entra_device")}
+
+
+def _other_device_lists():
+    responses.get(f"{V1}/informationProtection/bitlocker/recoveryKeys", json={"value": []})
+    responses.get(f"{V1}/directory/deviceLocalCredentials", json={"value": []})
+    responses.get(f"{V1}/deviceManagement/managedDevices", json={"value": []})
+
+
+@responses.activate
+def test_keeps_only_the_id_and_sign_in_name_of_who_set_a_device_up(db, two_tenants, factory):
+    alpha, _ = two_tenants
+    owner = {
+        "@odata.type": "#microsoft.graph.user",
+        "id": "u-ann",
+        "displayName": "Ann",
+        "userPrincipalName": "ann@x.com",
+        "mobilePhone": "07700 900123",
+    }
+    first, second, third = dd.ENTRA_DEVICES[:3]
+    responses.get(
+        f"{V1}/devices",
+        json={"value": [{**first, "registeredOwners": [owner]}, {**second, "registeredOwners": []}, third]},
+    )
+    _other_device_lists()
+    _, status = _run(db, alpha, "devices", factory)
+    assert status == "succeeded"
+    kept = _entra_devices(db, alpha)
+    assert kept[first["id"]]["registeredOwners"] == [{"id": "u-ann", "userPrincipalName": "ann@x.com"}]
+    assert kept[second["id"]]["registeredOwners"] == []  # nobody is recorded
+    assert "registeredOwners" not in kept[third["id"]]  # not known
+    assert "07700" not in json.dumps(kept)
+
+
+@responses.activate
+def test_devices_are_read_without_owners_when_microsoft_refuses_the_question(db, two_tenants, factory):
+    alpha, _ = two_tenants
+    refused = {"error": {"code": "Request_UnsupportedQuery", "message": "Unsupported expand."}}
+    responses.get(
+        f"{V1}/devices",
+        status=400,
+        json=refused,
+        match=[query_param_matcher({"$expand": "registeredOwners"}, strict_match=False)],
+    )
+    responses.get(
+        f"{V1}/devices",
+        json={"value": dd.ENTRA_DEVICES},
+        match=[query_param_matcher({"$select": ENTRA_FIELDS, "$top": "999"})],
+    )
+    _other_device_lists()
+    _, status = _run(db, alpha, "devices", factory)
+    assert status == "succeeded"
+    kept = _entra_devices(db, alpha)
+    assert len(kept) == len(dd.ENTRA_DEVICES)
+    assert not any("registeredOwners" in d for d in kept.values())
+
+
+@responses.activate
+def test_a_missing_permission_for_devices_is_not_asked_twice(db, two_tenants, factory):
+    alpha, _ = two_tenants
+    denied = {"error": {"code": "Authorization_RequestDenied", "message": "Insufficient privileges"}}
+    responses.get(f"{V1}/devices", status=403, json=denied)
+    _, status = _run(db, alpha, "devices", factory)
+    assert status == "failed"
+    assert sum("/v1.0/devices" in c.request.url for c in responses.calls) == 1
 
 
 @responses.activate

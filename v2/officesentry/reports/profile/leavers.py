@@ -630,11 +630,7 @@ def leaver_sheet(
     p = Person(snap, user, now, opens=opens)
     from ...collectors import REGISTRY
 
-    sources = [
-        (REGISTRY[c].title, (snap.runs.get(c) or {"finished_at": None})["finished_at"])
-        for c in LEAVER_COLLECTORS
-        if c in REGISTRY
-    ]
+    sources = [(REGISTRY[c].title, snap.last_read(c)) for c in LEAVER_COLLECTORS if c in REGISTRY]
     return LeaverSheet(
         dict(tenant), user_id, user.get("displayName") or p.label, p.upn, p.enabled, now, _checklist(p), sources
     )

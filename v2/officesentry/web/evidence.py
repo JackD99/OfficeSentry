@@ -152,8 +152,9 @@ def scheme_page(tenant_id: int, scheme: str):
 def scheme_pdf(tenant_id: int, scheme: str):
     t = tenant_or_404(tenant_id)
     r = _result(t, scheme)
+    resp = pdf_response("reports/scheme_pack.html", _name(t, scheme, "pdf")[:-4], r=r, V=schemes)
     audit(g.db, g.user["username"], "report_downloaded", t["id"], f"evidence-{scheme}.pdf")
-    return pdf_response("reports/scheme_pack.html", _name(t, scheme, "pdf")[:-4], r=r, V=schemes)
+    return resp
 
 
 @bp.get("/tenants/<int:tenant_id>/evidence/<scheme>.txt")

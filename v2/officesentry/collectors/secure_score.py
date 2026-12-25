@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 
+from .. import score_history
 from ..graph import GraphError
+from ..text import plural
 from .base import Collector, RunContext, register
 
 BASELINE_DAYS = 30  # control-level changes are shown against the day closest to this far back
@@ -36,6 +38,8 @@ class SecureScore(Collector):
         if not scores:
             ctx.warn("Microsoft returned no Secure Score for this tenant yet")
             return
+        if new := score_history.keep(ctx.conn, ctx.tenant["id"], scores):
+            ctx.log(f"Kept which controls changed on {plural(new, 'new day')}")
         latest = scores[0]
         daily = [
             (

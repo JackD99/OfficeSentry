@@ -216,7 +216,7 @@
   {% if report.first_report and not report.changes and not report.resolved and not report.new_count %}
   <p class="muted">Collection for your organisation started in this period, so the findings below are the starting point. Changes are tracked from here on.</p>
   {% elif not report.changes and not report.resolved and not report.new_count %}
-  <p class="muted">No changes recorded in this period{% if not report.changes %}. Change tracking starts once there are two collections at least 4 weeks apart{% endif %}.</p>
+  <p class="muted">No changes recorded in this period{% if not report.changes %}. Change tracking starts once there are two collections at least 30 days apart{% endif %}.</p>
   {% else %}
   {% set new = report.new_findings %}
   {% if report.resolved or new %}
@@ -371,7 +371,7 @@
 <footer class="about keep{{ ' short' if not with_appendix }}">
   <h2>About this report</h2>
   {%- set stale = report.freshness|selectattr('stale')|list %}
-  <p>Prepared by {{ brand.display_name }}{% if brand.contact %} ({{ brand.contact }}){% endif %}. Everything here was read from Microsoft 365 with read-only access; nothing was changed. Changes are compared with the closest data from at least 4 weeks earlier.
+  <p>Prepared by {{ brand.display_name }}{% if brand.contact %} ({{ brand.contact }}){% endif %}. Everything here was read from Microsoft 365 with read-only access; nothing was changed. Changes are compared with the closest data from at least 30 days earlier.
   {%- set fresh = [] %}{% for f in report.freshness if not f.stale %}{% set _ = fresh.append((f.title, f.finished_at)) %}{% endfor %}
   {{ ui.collected(fresh) }}</p>
   {% if not with_appendix %}<p>This is the summary of the monthly review. Ask {{ brand.display_name }} for the full report, with every check, change and licence in detail.</p>{% endif %}

@@ -18,6 +18,7 @@
   {% if public_demo %}<link rel="stylesheet" href="{{ url_for('static', filename='public-demo.css') }}">{% endif %}
   {#- Compact's menu folded to its icons stays folded (menu.js), set before the page draws so it doesn't jump. -#}
   {% if look.design == 'previous' %}<script nonce="{{ csp_nonce }}">try { if (localStorage.getItem('menu') === 'folded') document.documentElement.classList.add('menu-folded'); } catch (e) {}</script>{% endif %}
+  {% block head %}{% endblock %}
 </head>
 <body{% if not brand.is_default %} class="branded"{% endif %}>
 {#- SETTINGS, the list of settings pages, is in web/settings_pages.py: add a new page there. It gives this template
@@ -120,7 +121,7 @@
 {%- endmacro %}
 {% macro menu_account_list() -%}
 <details class="menu account-menu">
-  <summary{% if menu_on_path('auth.account', ('/account', '/two-step'))|trim == 'on' %} class="active"{% endif %}>{{ icon('person') }}<span><span class="sr-only">Your account: </span>{{ 'Client viewer' if g.preview_tenant else 'Demo visitor' if public_demo else current_user.username }}</span>{{ icon('chevron', 'turns') }}</summary>
+  <summary{% if menu_on_path('auth.account', ('/account', '/two-step'))|trim == 'on' %} class="active"{% endif %}>{% set who = 'Client viewer' if g.preview_tenant else 'Demo visitor' if public_demo else current_user.username %}{{ icon('person') }}<span title="{{ who }}"><span class="sr-only">Your account: </span>{{ who }}</span>{{ icon('chevron', 'turns') }}</summary>
   <div class="menu-panel">{{ menu_account() }}{{ menu_powered_by(version=true) }}</div>
 </details>
 {%- endmacro %}

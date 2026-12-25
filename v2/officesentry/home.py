@@ -24,13 +24,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
-from . import client_portal, findings, store, tenant_health, today_seen, upcoming
+from . import client_portal, findings, first_read, store, tenant_health, today_seen, upcoming
 from .collectors import REGISTRY
 from .formatting import parse
 from .reports import precomputed
 from .reports.monthly_review import STALE_AFTER
 from .rules import RULES
-from .text import plural, subject_label, verb
+from .text import day, plural, subject_label, verb
 
 TODAY, CLIENTS = "today", "clients"
 HOMES = {
@@ -70,11 +70,11 @@ _NOUNS = {
     upcoming.DMARC: "domain",
     upcoming.RISK: "accepted risk",
 }
-KINDS = ("finding", "collection", "access", "due", "fixed", "reply")  # what a line can be about
+KINDS = ("finding", "first", "collection", "access", "due", "fixed", "reply")  # what a line can be about
 # The page's parts, in order. A client that couldn't be read is a gap in what's known, not a new risk, so it has
 # a part of its own; what was fixed comes last.
 PARTS = {
-    "review": ("finding", "reply"),
+    "review": ("finding", "first", "reply"),
     "due": ("due",),
     "waiting": ("collection", "access"),
     "fixed": ("fixed",),
@@ -104,7 +104,7 @@ def join(parts: list[str]) -> str:
 class Entry:
     """One line of Today's ledger."""
 
-    kind: str  # finding | fixed | collection | access | due | reply (a client's, client_portal.py)
+    kind: str  # finding | first (a new client's first read) | fixed | collection | access | due | reply
     level: str  # critical | high | bad | now | warn | ok: the colour of the line's key, and its place
     word: str  # the key's word: Critical, High, Failed, Due today, Fixed, ...
     when: datetime  # when it happened (UTC): the collection that found it, the run that failed
@@ -295,6 +295,9 @@ class Today:
                 else ("critical or high" if self.new_critical else "high")
             )
             parts.append((self.new_severe, f"new {word} finding"))
+        first = sum(e.kind == "first" for e in needing)
+        if first:
+            parts.append((first, "new client to look through", "new clients to look through"))
         collections = [e for e in needing if e.kind == "collection"]
         failed = sum(e.level == "bad" for e in collections)
         if failed:
@@ -368,12 +371,21 @@ def _named(subjects: list[str]) -> str:
 
 
 def _finding_entries(
-    conn, tenants: dict[int, dict], since: datetime, now: datetime, seen: today_seen.Seen | None = None
+    conn,
+    tenants: dict[int, dict],
+    since: datetime,
+    now: datetime,
+    seen: today_seen.Seen | None = None,
+    reader: int | None = None,
 ) -> list[Entry]:
     """Critical and high findings first seen (or back) in the last LOOKBACK, open and not accepted: one line
     per client, check and severity, split at the line so what's new since it isn't mixed with what was seen.
     With ``seen`` each line has its own (what this person opened or marked), and one they haven't seen stays for
-    UNSEEN_FOR, so a week away hides nothing."""
+    UNSEEN_FOR, so a week away hides nothing. What's handed to the ``reader`` (a user id) stays until it's fixed,
+    accepted or handed on, however old it is, on lines of its own.
+
+    What a client's first read found isn't new, so it's one line for the client (``_first_read``), less what somebody
+    was handed or snoozed: that keeps its own line, among what was seen before."""
     if not tenants:
         return []
     reach = (now - (UNSEEN_FOR if seen else LOOKBACK)).strftime(_ISO)
@@ -381,26 +393,37 @@ def _finding_entries(
     marks = ",".join("?" * len(tenants))
     rows = conn.execute(
         f"SELECT id, tenant_id, rule_key, severity, subject, detail, first_seen, reopened_at, handed_to,"
-        f" handed_by, snoozed_until FROM findings"
-        f" WHERE tenant_id IN ({marks}) AND resolved_at IS NULL AND severity IN ('critical', 'high')"
-        f" AND (first_seen >= ? OR IFNULL(reopened_at, '') >= ?) AND {findings.IS_NEWS}"
-        " AND (accepted_at IS NULL OR (accepted_until IS NOT NULL AND accepted_until <= ?))"
+        f" handed_by, snoozed_until, check_update FROM findings"
+        f" WHERE tenant_id IN ({marks}) AND severity IN ('critical', 'high')"
+        f" AND ({findings.IS_OPEN} AND (first_seen >= ? OR IFNULL(reopened_at, '') >= ?) AND {findings.IS_NEWS}"
+        f"      OR {findings.IS_HANDED} AND handed_to = ?)"
         " ORDER BY rule_key, subject COLLATE NOCASE",
-        (*tenants, reach, reach, now.strftime(_ISO)),
+        (*tenants, now.strftime(_ISO), reach, reach, now.strftime(_ISO), reader),
     ).fetchall()
     line = since.strftime(_ISO)
     groups: dict[tuple, list] = {}
+    ended = first_read.ends(conn, {r["tenant_id"] for r in rows})
+    first_found: dict[int, list] = {}
     for r in rows:
+        first = first_read.found_then(r, ended.get(r["tenant_id"]), reach)
+        if first and not r["handed_to"] and not r["snoozed_until"]:
+            first_found.setdefault(r["tenant_id"], []).append(r)
+            continue
         at = max(r["first_seen"], r["reopened_at"] or "")
         snoozed, fresh = findings.is_snoozed(r, now), at >= line
+        mine = reader is not None and r["handed_to"] == reader
         if seen:
             woke = "" if snoozed else r["snoozed_until"] or ""
             fresh = seen.fresh(r["tenant_id"], f"finding:{r['rule_key']}:{r['severity']}", at, woke)
-            if not fresh and at < recent:
+            if not fresh and at < recent and not mine:
                 continue
-        groups.setdefault((r["tenant_id"], r["rule_key"], r["severity"], fresh, snoozed), []).append((at, r))
-    out = []
-    for (tenant_id, rule_key, severity, fresh, snoozed), found in groups.items():
+        fresh = fresh and not (first and not r["snoozed_until"])
+        # Only here because it's the reader's: not news, unless its snooze has just ended.
+        if (at < reach or r["check_update"] == findings.OPENED) and not r["snoozed_until"]:
+            fresh = False
+        groups.setdefault((r["tenant_id"], r["rule_key"], r["severity"], fresh, snoozed, mine), []).append((at, r))
+    out = [_first_read(tenants[tenant_id], found, now) for tenant_id, found in first_found.items()]
+    for (tenant_id, rule_key, severity, fresh, snoozed, _), found in groups.items():
         found.sort(key=lambda f: f[0], reverse=True)
         first = found[0][1]
         held = _holder([f[1] for f in found])
@@ -423,7 +446,7 @@ def _finding_entries(
                 count=len(found),
                 key=f"finding:{rule_key}",
                 ids=[f[1]["id"] for f in found],
-                evidence=[(subject_label(r["subject"]), r["detail"]) for _, r in found[:NAMED]],
+                evidence=[(r["subject"], r["detail"]) for _, r in found[:NAMED]],
                 handed_to=held["handed_to"] if held else None,
                 handed_by=(held["handed_by"] or "") if held else "",
                 snoozed_until=max(f[1]["snoozed_until"] for f in found) if snoozed else "",
@@ -431,6 +454,34 @@ def _finding_entries(
             )
         )
     return out
+
+
+def lead_with_what_was_found(entry: Entry) -> None:
+    """Swap a finding line's check for what was found, for the page and the email: a check's title is its goal."""
+    if entry.kind != "finding":
+        return
+    rule_key = entry.key.partition(":")[2]
+    observations = [findings.said(rule_key, subject, detail) for subject, detail in entry.evidence]
+    more = entry.count - len(observations)
+    count = f"{plural(entry.count, 'finding')} · " if entry.count > 1 else ""
+    found = " · ".join(observations) + (f" and {more} more" if more else "")
+    entry.text, entry.detail = found, f"{count}Check: {entry.text}"
+
+
+def _first_read(tenant: dict, found: list, now: datetime) -> Entry:
+    """The one line for what a new client's first read found."""
+    began = min(r["first_seen"] for r in found)
+    return Entry(
+        "first",
+        "warn",
+        "New client",
+        _at(max(r["first_seen"] for r in found), now),
+        tenant,
+        f"First read on {day(began)}, {first_read.counted(found)}",
+        "They were there before you added the client, so they aren't counted as new.",
+        target="findings",
+        count=len(found),
+    )
 
 
 def _holder(found: list):
@@ -707,18 +758,20 @@ def today(
     *,
     include_replies: bool = False,
     seen: today_seen.Seen | None = None,
+    reader: int | None = None,
 ) -> Today:
     """Today's ledger across ``tenants`` (paused and archived ones are left out): what happened since
     ``since`` (the last day without it) above the line, what was seen before and is still open below it.
     ``shows(kind, tenant id)`` says which kinds of line the person may see on each client; the rest aren't
     counted. Snoozed lines are kept apart and not counted either. ``seen`` is one person's own marks: a line is
-    then new until they've seen it, whenever it came, and ``since`` isn't used."""
+    then new until they've seen it, whenever it came, and ``since`` isn't used. ``reader`` is whose page
+    it is: what they've been handed stays on it, however old."""
     moment, now = now, now or datetime.now(UTC)
     shows = shows or (lambda kind, tenant_id: True)
     since = max(seen.base, now - UNSEEN_FOR) if seen else since or now - NEW_SINCE
     active = _active(tenants)
     by_id = {t["id"]: t for t in active}
-    entries = [e for e in _finding_entries(conn, by_id, since, now, seen) if shows("finding", e.tenant["id"])]
+    entries = [e for e in _finding_entries(conn, by_id, since, now, seen, reader) if shows("finding", e.tenant["id"])]
     entries += [e for e in _fixed_entries(conn, by_id, since, now, seen) if shows("fixed", e.tenant["id"])]
     up = upcoming.collect(conn, active, moment)
     soon: dict[int, list] = {}
@@ -752,10 +805,11 @@ def today(
             else:
                 e.woke = state["snoozed_until"] or ""
         if seen is None:
-            e.new = e.when >= since
+            if e.kind != "finding":  # each finding was weighed on its own, above
+                e.new = e.when >= since
         else:
             e.marked = (e.tenant["id"], e.seen_key) in seen.rows
-            if e.kind != "finding":  # each finding was weighed on its own, above
+            if e.kind != "finding":
                 e.new = _is_new(conn, e, seen)
     names = _names(conn, {e.handed_to for e in entries if e.handed_to})
     for e in entries:
@@ -776,8 +830,8 @@ def today(
         lines, old = {(e.tenant["id"], e.seen_key) for e in entries}, (now - UNSEEN_FOR).strftime(_ISO)
         for (tenant_id, key), row in seen.rows.items():
             kind = key.partition(":")[0]
-            if kind in ("finding", "fixed"):  # kept while what was seen could still be listed
-                gone = row.at < old
+            if kind in ("finding", "first", "fixed"):  # kept while what was seen could still be listed
+                gone = row.at < old and (tenant_id, key) not in lines
             else:
                 gone = tenant_id in by_id and (tenant_id, key) not in lines and shows(kind, tenant_id)
                 gone = gone and not (kind == "due" and tenant_id in unread)

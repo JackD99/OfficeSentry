@@ -17,7 +17,9 @@ from .. import permissions
 from ..checks import RULES
 from ..collectors import REGISTRY
 from ..db import audit
+from ..findings import said
 from ..reports import (
+    answers,
     branding,
     data_reports,
     defaults,
@@ -35,7 +37,7 @@ from ..reports.monthly_review import build as build_review
 from ..reports.monthly_review import leave_out
 from ..reports.registry import DECLARED
 from . import as_of, row_details
-from .access import by_report, can, need_also, needs, opens_on, require, tenant_or_404
+from .access import by_report, can, is_staff, need_also, needs, opens_on, require, tenant_or_404
 from .groups import group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
 from .reporting import left_out_checks, report_extras
@@ -143,7 +145,15 @@ def last_read(tenants, key: str = "") -> dict[int, str]:
         " WHERE t.id IN (SELECT value FROM json_each(?)) GROUP BY t.id",
         (json.dumps(list(collectors)), json.dumps(["succeeded", "partial"]), json.dumps([t["id"] for t in tenants])),
     )
-    return {tenant_id: finished for tenant_id, finished in rows if finished}
+    read = {tenant_id: finished for tenant_id, finished in rows if finished}
+    for tenant_id, at in g.db.execute(
+        "SELECT tenant_id, MAX(read_at) FROM day_reads WHERE read_at IS NOT NULL"
+        " AND collector IN (SELECT value FROM json_each(?)) GROUP BY tenant_id",
+        (json.dumps(list(collectors)),),
+    ):
+        if tenant_id in read:
+            read[tenant_id] = max(read[tenant_id], at)
+    return read
 
 
 def column_capability(rollup: rollups.Rollup, column: rollups.Column) -> str:
@@ -177,7 +187,7 @@ def _describe(data: rollups.Rollup, columns: list[rollups.Column]) -> str:
     if not words:
         return "Every client you look after."
     named = f"{', '.join(words[:-1])} and {words[-1]}" if len(words) > 1 else words[0]
-    return f"{named[0].upper()}{named[1:]} for every client, with the change over 4 weeks."
+    return f"{named[0].upper()}{named[1:]} for every client, with the change over 30 days."
 
 
 def narrow(data: rollups.Rollup) -> rollups.Rollup:
@@ -358,8 +368,9 @@ def rows_download(key: str, table: str, ext: str):
 @group_aware
 def rows_pdf(key: str, table: str):
     report = _rows_report(key, table)
+    resp = pdf_response("reports/detail.html", _across_name(key, table), report=report)
     audit(g.db, g.user["username"], "rollup_downloaded", None, f"{key}-rows-{table}.pdf")
-    return pdf_response("reports/detail.html", _across_name(key, table), report=report)
+    return resp
 
 
 @bp.post("/across/<key>/rows/<table>/views")
@@ -379,7 +390,7 @@ def save_rows_view(key: str, table: str):
         flash(f"You can keep up to {MAX_VIEWS} views. Delete one you don't use first.", "error")
         return redirect(f"{page}?{query}")
     view_id = store_view(g.db, g.user["id"], key, name, query)
-    text = saved_text(name, existing, "It's under Views on this report, here and for every client.", view_id)
+    text = saved_text(name, existing, "It's under Views on this report, here and for every client.", view_id, query)
     flash(saved_note(text, "email.new_views", "Email it to your team", view=view_id), "success")
     return redirect(f"{page}?{query}&{OPENED}={view_id}")
 
@@ -573,8 +584,9 @@ def our_work_pdf():
     work = _our_work()
     named = request.args.get("names") != "0"
     name = _our_work_name(work) + ("" if named else "-without-names")
+    resp = pdf_response("reports/our_work.html", name, work=work, named=named, prepared=datetime.now(UTC))
     audit(g.db, g.user["username"], "rollup_downloaded", None, f"{name}.pdf")
-    return pdf_response("reports/our_work.html", name, work=work, named=named, prepared=datetime.now(UTC))
+    return resp
 
 
 @bp.get("/across/<key>.csv", defaults={"ext": "csv"})
@@ -610,8 +622,9 @@ def rollup_download(key: str, ext: str):
 @group_aware
 def rollup_pdf(key: str):
     data = _rollup_or_404(key)
+    resp = pdf_response("reports/rollup.html", _across_name(key), rollup=data)
     audit(g.db, g.user["username"], "rollup_downloaded", None, f"{key}.pdf")
-    return pdf_response("reports/rollup.html", _across_name(key), rollup=data)
+    return resp
 
 
 # -- Month-over-month changes ----------------------------------------------------------
@@ -658,8 +671,7 @@ def changes():
 def changes_pdf():
     days = _days()
     summaries, totals = _across_changes(days)
-    audit(g.db, g.user["username"], "rollup_downloaded", None, f"changes-{days}d.pdf")
-    return pdf_response(
+    resp = pdf_response(
         "reports/changes.html",
         _across_name("changes", f"{days}-days"),
         summaries=summaries,
@@ -667,6 +679,8 @@ def changes_pdf():
         days=days,
         generated_at=datetime.now(UTC),
     )
+    audit(g.db, g.user["username"], "rollup_downloaded", None, f"changes-{days}d.pdf")
+    return resp
 
 
 @bp.get("/changes.csv", defaults={"ext": "csv"})
@@ -723,6 +737,7 @@ def _tenant_changes(t) -> dict:
         "today": datetime.now(UTC).date(),
         "unchanged": unchanged,
         "titles": RULE_TITLES,
+        "found": said,
         "areas": _change_areas(report),
         # A period that ends before today opens each report as it was at the end.
         "report_query": (at_end := {"on": period.end.isoformat()} if period and period.end else {}),
@@ -766,8 +781,9 @@ def tenant_changes(tenant_id: int):
 def tenant_changes_pdf(tenant_id: int):
     t = tenant_or_404(tenant_id)
     page = _tenant_changes(t)
+    resp = pdf_response("reports/tenant_changes.html", tables.filename("changes", page["slug"], t["name"]), **page)
     audit(g.db, g.user["username"], "report_downloaded", t["id"], f"changes-{page['slug']}.pdf")
-    return pdf_response("reports/tenant_changes.html", tables.filename("changes", page["slug"], t["name"]), **page)
+    return resp
 
 
 @bp.get("/tenants/<int:tenant_id>/changes.csv", defaults={"ext": "csv"})
@@ -813,7 +829,9 @@ def data_report_csv(tenant_id: int, key: str):
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     # A table is named by its place, so none is left out here: the place names the same table either way.
     view = defaults.chosen(g.db, key, request.args).view.with_every_table()
-    report = views.apply(data_reports.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"])), view)
+    # The page's own rows, so a filter on who matters or what changed keeps the same ones.
+    build = answers.build if is_staff() else data_reports.build
+    report = views.apply(build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"])), view)
     report_tables = data_reports.to_tables(report)
     index = request.args.get("section", 1, type=int)
     if not 1 <= index <= len(report_tables):

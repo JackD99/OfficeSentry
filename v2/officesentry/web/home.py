@@ -52,6 +52,7 @@ bp = Blueprint("home", __name__)
 NEEDS = {home.TODAY: ("clients.compare",), home.CLIENTS: ("clients.compare", "reports.tenant")}
 LINE_NEEDS = {
     "finding": "reports.security",
+    "first": "reports.security",
     "fixed": "reports.security",
     "collection": "collect",
     "access": "collect",
@@ -162,21 +163,6 @@ def _homes() -> dict:
     return {k: v for k, v in home.HOMES.items() if k in open_to(g.user)}
 
 
-def _finding_headline(entry: home.Entry) -> str:
-    """What the collection actually found, not the check's goal. Keep each detail with its own subject."""
-    observations = []
-    for subject, detail in entry.evidence:
-        if entry.key == "finding:anyone_links" and detail in ("Anyone can edit", "Anyone can edit, link never expires"):
-            expires = " (link never expires)" if detail.endswith("never expires") else ""
-            observations.append(f"Anyone with the link can edit {subject}{expires}")
-        else:
-            observations.append(f"{subject}: {detail}" if detail else subject)
-    if not observations:
-        return entry.detail
-    more = entry.count - len(observations)
-    return " · ".join(observations) + (f" and {more} more" if more else "")
-
-
 def _today(tenants, seen_at: datetime | None) -> home.Today:
     """Today for the signed-in person, over ``tenants``: with their own marks at ``seen_at``, or without any (the
     public demo), where new means the last day."""
@@ -189,6 +175,7 @@ def _today(tenants, seen_at: datetime | None) -> home.Today:
         since_label="" if seen else "yesterday",
         include_replies=True,
         seen=seen,
+        reader=g.user["id"],
     )
 
 
@@ -243,9 +230,7 @@ def today():
     for entry in data.entries + data.snoozed:
         entry.href = line_href(entry)
         entry.stamp, entry.stamp_full = stamp(entry.when, now, zone)
-        if entry.kind == "finding":
-            count = f"{plural(entry.count, 'finding')} · " if entry.count > 1 else ""
-            entry.text, entry.detail = _finding_headline(entry), f"{count}Check: {entry.text}"
+        home.lead_with_what_was_found(entry)
         if entry.snoozed_until:
             entry.snooze_stamp = stamp(parse(entry.snoozed_until) or now, now, zone)[1]
     lines = [e for e in data.entries + data.snoozed if e.acts and can("findings.manage", e.tenant["id"])]
@@ -313,7 +298,7 @@ def _line(tenant_id: int) -> tuple[str, str, list[int]]:
     behind it (only this client's, of that check). The person must see that kind of line there."""
     key = request.form.get("key", "")[:KEY_LENGTH]
     kind, _, rest = key.partition(":")
-    if kind not in LINE_NEEDS or kind == "fixed":
+    if kind not in LINE_NEEDS or kind in ("first", "fixed"):
         abort(400)
     require(LINE_NEEDS[kind], tenant_id=tenant_id)
     if kind != "finding":

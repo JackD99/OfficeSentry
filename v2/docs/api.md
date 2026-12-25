@@ -44,7 +44,7 @@ Report data needs the **Download files** capability, as downloading the same dat
 
 A figure that couldn't be worked out is `null`, never 0, with the reason in a `note` beside it: a client's open, new and fixed findings before any check could run, and licence waste before its users have been collected. A client's findings list has the same `note` when no check could run, so an empty list isn't read as a clean client.
 
-When fewer than half of a client's checks could run, the `note` says how many did ("Only 2 of 84 checks could run"), and a severity nothing was found at is `null` in its open findings.
+When fewer than half of a client's checks could run, the `note` says how many did ("Only 2 of 85 checks could run"), and a severity nothing was found at is `null` in its open findings.
 
 ### Reports that joined another one
 
@@ -74,6 +74,10 @@ A request the API can't do gets a 400 that names the problem, so a typing mistak
 A report from `on` a day before Office Sentry's data starts is the first day there is: `on` in the answer says which, and `notes` says why.
 
 Each table in a report has a `key`. Use it in `table=` to read one table, and in filters and sorts. The table's `number` works too, but moves when a table is left out. A table has the same columns for every client: a column with nothing in it is `null` in each row, and so is a blank cell.
+
+Three reports say what they show in a sentence or two, as their pages do: `devices`, `mfa` and `secure-score`. That's `answer`: its `text`, and in `counts` each number in it, with the `tables` it counts in and the `query` that keeps them to those rows. Add that query to the report's own address; when it's empty, the number is every row. The words change with the client's data, so read them to people rather than matching on them. `answer` is null for any other report, and when the data can't support a sentence.
+
+Fields named `_4_weeks` now cover the last 30 days, as What changed and the portal's pages do. The names stay the same through 2.x.
 
 In a comparison, a column's `kind` is `number`, `percent`, `money`, `severity`, `status` or `text`. A column of numbers can still say "Not known" for one client.
 

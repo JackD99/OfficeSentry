@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
-from . import client_portal, delivery, issued, mail_access, mailer, projects, store, tasks
+from . import client_portal, delivery, first_read, issued, mail_access, mailer, projects, store, tasks
 from .checks import RULES
 from .db import audit, transaction, utcnow
 from .findings import IS_NEWS
@@ -520,13 +520,14 @@ def _incomplete(report) -> tuple[str, ...]:
 
 
 def flags_for(conn, tenant, facts: ReviewFacts, period: str, now: datetime) -> tuple[int, list[str]]:
-    """New critical/high findings since the last report, and what needs a reviewer's eyes."""
+    """New critical/high findings since the last report, and what needs a reviewer's eyes. What the client's first read
+    found isn't new, as in the review itself."""
     since = _last_report_at(conn, tenant["id"], period)
     counts = conn.execute(
         "SELECT SUM(severity IN ('critical', 'high')) AS severe, SUM(severity = 'critical') AS critical"
         " FROM findings WHERE tenant_id = :t AND resolved_at IS NULL AND accepted_at IS NULL"
-        f" AND (first_seen >= :since OR IFNULL(reopened_at, '') >= :since) AND {IS_NEWS}",
-        {"t": tenant["id"], "since": since},
+        f" AND (first_seen >= :since AND first_seen > :read OR IFNULL(reopened_at, '') >= :since) AND {IS_NEWS}",
+        {"t": tenant["id"], "since": since, "read": first_read.ends(conn, [tenant["id"]]).get(tenant["id"], "")},
     ).fetchone()
     flags = []
     if counts["critical"]:

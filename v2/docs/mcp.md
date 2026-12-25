@@ -161,6 +161,8 @@ Some reports have a part that their page shows with them, such as *Risk detectio
 
 `get_report` answers with the report's figures, notes and footnote and the first 10 rows of each table, with how many rows each has, and the assistant asks for a table by number to read more of it. Each table comes with the sentence that explains it on the page. A filter that matches nothing is answered with the values that column does have, a report key that doesn't exist says so, and `compare_clients` names each figure by the label the page uses.
 
+For devices, MFA and Secure Score it also gives what the report says in a sentence or two, so an assistant can repeat the client's own answer.
+
 ## Text written by strangers
 
 Some of what a report holds was written by people outside your team: a display name, a file name, an inbox rule. Someone could put instructions there in the hope that an assistant follows them, which is called prompt injection. Office Sentry marks that text as data in every answer, takes out characters that don't show, and tells the assistant never to follow instructions in it. No server can promise an assistant will listen, so:

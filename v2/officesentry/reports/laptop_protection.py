@@ -140,16 +140,26 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             "Up to date",
             "Last quick scan",
             "Last full scan",
+            "Full scan overdue",
             "Last reported",
             "Real-time protection",
             "Tamper protection",
             "Owner",
         ],
         intro="Every Windows laptop and desktop that Intune manages. Protected means antivirus and real-time "
-        f"protection are on, up to date and scanning, in a report from the last {laptops.REPORT_DAYS} days.",
+        f"protection are on, up to date and scanning, in a report from the last {laptops.REPORT_DAYS} days. Microsoft "
+        "recommends quick scans, and says most computers never need a full one, so a full scan that's overdue is shown "
+        "but isn't counted as a problem.",
         empty="Intune manages no Windows computers here.",
-        optional=("Last full scan", "Last reported", "Real-time protection", "Tamper protection", "Owner"),
-        filter_columns=("Protection", "Why"),
+        optional=(
+            "Last full scan",
+            "Full scan overdue",
+            "Last reported",
+            "Real-time protection",
+            "Tamper protection",
+            "Owner",
+        ),
+        filter_columns=("Protection", "Why", "Full scan overdue"),
         chart=Chart("Protection"),
     )
     rows, read = [], snap.read_at(laptops.COLLECTOR, now)
@@ -171,6 +181,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                     _answer(not overdue if isinstance(overdue, bool) else None),
                     _scan(a, "lastQuickScan"),
                     _scan(a, "lastFullScan"),
+                    _answer(a.get("fullScanOverdue")),
                     iso_day(a.get("lastReported")) or "Not known",
                     _answer(a.get("realTime"), "On", "Off"),
                     _answer(a.get("tamper"), "On", "Off"),

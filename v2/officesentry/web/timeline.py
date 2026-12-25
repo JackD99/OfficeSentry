@@ -127,8 +127,9 @@ def page(tenant_id: int):
 def pdf(tenant_id: int):
     t = tenant_or_404(tenant_id)
     page = _page(t)
+    resp = pdf_response("reports/timeline.html", f"timeline-{page['slug']}-{tables.slug(t['name'])}", tenant=t, **page)
     audit(g.db, g.user["username"], "report_downloaded", t["id"], f"timeline-{page['slug']}.pdf")
-    return pdf_response("reports/timeline.html", f"timeline-{page['slug']}-{tables.slug(t['name'])}", tenant=t, **page)
+    return resp
 
 
 @bp.get("/tenants/<int:tenant_id>/timeline.csv", defaults={"ext": "csv"})

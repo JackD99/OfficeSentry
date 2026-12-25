@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import ClassVar
 
 from .. import arm, defender_api, purview, store
@@ -20,6 +21,8 @@ from ..exchange import ExchangeClient
 from ..graph import GraphClient, unanswered
 from ..purview import PurviewClient
 from ..text import listed, plural
+
+UNANSWERED = "Microsoft didn't answer for"  # how the warning of ``note_missed`` starts
 
 REGISTRY: dict[str, type[Collector]] = {}
 
@@ -65,6 +68,9 @@ class RunContext:
     _defender: DefenderClient | None = None
     _purview: PurviewClient | None = None
     _arm: arm.ArmClient | None = None
+    # A read through the day (``daytime.DayContext``), of what changed since ``since``.
+    by_day: ClassVar[bool] = False
+    since: datetime | None = None
 
     @property
     def exchange(self) -> ExchangeClient:
@@ -146,7 +152,7 @@ class RunContext:
     def note_missed(self) -> None:
         """After the collector ran: a warning with what Microsoft didn't answer for."""
         if self.unread:
-            self.warn(f"Microsoft didn't answer for {listed([plural(n, what) for what, n in self.unread.items()])}")
+            self.warn(f"{UNANSWERED} {listed([plural(n, what) for what, n in self.unread.items()])}")
             self.unread.clear()
 
     def objects(self, kind: str, items: list[tuple[str, dict]]) -> None:

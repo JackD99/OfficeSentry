@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ..app_access import scopes_in
 from ..graph import GraphError
 from .base import Collector, RunContext, register
 
@@ -66,7 +67,7 @@ class AppConsents(Collector):
                         "principalId": g.get("principalId"),
                         "resourceId": g.get("resourceId"),
                         "resource": (by_id.get(g.get("resourceId")) or {}).get("displayName"),
-                        "scopes": sorted((g.get("scope") or "").split()),
+                        "scopes": scopes_in(g.get("scope")),
                     },
                 )
                 for g in grants

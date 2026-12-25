@@ -52,8 +52,10 @@ def test_every_page_of_a_client_says_how_old_its_data_is(client, db, two_tenants
     seed_tenant(db, alpha)
     make_user(db, "admin")
     login(client, "admin")
-    for path in ("", "/findings", "/changes", "/data", "/data/mfa", "/users", "/grade"):
+    for path in ("", "/findings", "/changes", "/data", "/users", "/grade"):
         assert "Data from <time" in _text(client.get(f"/tenants/{alpha}{path}")), path
+    report = _text(client.get(f"/tenants/{alpha}/data/mfa"))  # a report says its own, once
+    assert "Last read <time" in report and "Data from <time" not in report
     # Nothing collected: it says so, and claims no date.
     page = _text(client.get(f"/tenants/{beta}"))
     assert "Data from <time" not in page and 'class="data-age"' in page
@@ -73,7 +75,7 @@ def test_the_dates_chosen_on_what_changed_stay_with_its_neighbours(client, db, t
     page = _text(client.get(f"/tenants/{alpha}/changes?days=90"))
     assert f"/tenants/{alpha}/timeline?days=90" in page
     assert f"/tenants/{alpha}/changes?days=90" in _text(client.get(f"/tenants/{alpha}/timeline?days=90"))
-    # The overview's four weeks open the same four weeks.
+    # The overview's 30 days open the same 30 days.
     assert f"/tenants/{alpha}/changes?from=" in _text(client.get(f"/tenants/{alpha}"))
 
 

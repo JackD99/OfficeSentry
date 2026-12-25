@@ -10,15 +10,20 @@ import pytest
 
 from officesentry import __main__ as cli
 from officesentry import (
+    activity_alerts,
+    alerts,
     backup_copies,
     carry_over,
+    change_ledger,
     cloud_backups,
     cloud_log,
     domain_lookups,
     download_limits,
     events,
+    findings,
     gate,
     key_checklist,
+    once,
     outside_services,
     phone_numbers,
     restoring,
@@ -28,6 +33,7 @@ from officesentry import (
     updates,
 )
 from officesentry import db as db_module
+from officesentry import worker as worker_module
 from officesentry.api import tokens
 from officesentry.crypto import Vault
 from officesentry.db import audit, connect, utcnow
@@ -344,6 +350,105 @@ def test_nothing_that_was_waiting_or_sent_goes_out_again(install, db, two_tenant
     assert install.names("SELECT last_period FROM email_schedules") == ["2026-12"]
     assert install.names("SELECT status FROM tasks WHERE key = 'was-waiting'") == ["failed"]
     assert install.names("SELECT status FROM runs") == ["failed"]
+
+
+def test_a_change_that_alerted_since_the_backup_isnt_told_again(install, db, two_tenants):
+    def note(event):
+        change = activity_alerts._alert("ca_off", "high", "Policy turned off", {"_id": event, "time": utcnow()})
+        change_ledger.note(db, two_tenants[0], [change], datetime.now(UTC))
+
+    note("before")
+    name = install.backup()
+    note("since")
+    change_ledger.sent(db, change_ledger.waiting(db, two_tenants[0])[1:], datetime.now(UTC))
+    install.restore(name)
+    rows = install.db.execute("SELECT event_id, state FROM change_alerts ORDER BY id")
+    assert [tuple(r) for r in rows] == [("before", "waiting"), ("since", "sent")]
+
+
+def test_a_findings_alert_that_still_waits_today_is_kept(install, db, two_tenants):
+    for ids in ("[1]", "[2]"):
+        db.execute(
+            "INSERT INTO finding_alerts (tenant_id, finding_ids, created_at) VALUES (?, ?, ?)",
+            (two_tenants[0], ids, utcnow()),
+        )
+    name = install.backup()
+    db.execute("DELETE FROM finding_alerts WHERE finding_ids = '[1]'")  # it went out since
+    install.restore(name)
+    assert install.names("SELECT finding_ids FROM finding_alerts") == ["[2]"]
+
+
+def _finding(db, tenant_id, subject) -> int:
+    return db.execute(
+        "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail, first_seen, last_seen)"
+        " VALUES (?, 'x', ?, 'high', ?, '', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z')",
+        (tenant_id, subject, subject),
+    ).lastrowid
+
+
+def test_a_kept_alert_leaves_out_what_is_over_and_never_goes_twice(install, db, two_tenants, monkeypatch):
+    """Before the restore the first had gone to one destination of two."""
+    sent = []
+
+    def to(name):
+        return lambda conn, alerting, message, s: sent.append((name, [i.subject for i in message.items]))
+
+    both = [alerts.Destination(name, lambda conn, s: True, to(name)) for name in ("one", "two")]
+    monkeypatch.setattr(alerts, "DESTINATIONS", both)
+    here, deleted = two_tenants
+    waiting = []
+    for tenant_id, subjects in ((here, ["ann"]), (here, ["bob", "eve"]), (deleted, ["gone"])):
+        ids = json.dumps([_finding(db, tenant_id, s) for s in subjects])
+        waiting.append(
+            db.execute(
+                "INSERT INTO finding_alerts (tenant_id, finding_ids, created_at) VALUES (?, ?, ?)",
+                (tenant_id, ids, utcnow()),
+            ).lastrowid
+        )
+    name = install.backup()
+    once.done(db, f"findings:{waiting[0]}:findings.new:one", here)
+    db.execute("UPDATE findings SET resolved_at = ? WHERE subject = 'eve'", (utcnow(),))
+    db.execute("DELETE FROM tenants WHERE id = ?", (deleted,))
+    install.restore(name)
+    alerting = alerts.Alerting("https://localhost", install.vault)
+    tenant = store.get_tenant(db, here)
+    worker_module._send_findings(alerting, db, tenant)
+    assert not sent and gate.holding(install.cfg.data_dir)
+    gate.let_go(install.cfg.data_dir)
+    assert findings.alerts_to_retry(db, datetime.now(UTC)) == [here]
+    worker_module._send_findings(alerting, db, tenant)
+    assert sent == [("two", ["ann"]), ("one", ["bob"]), ("two", ["bob"])]
+
+
+@pytest.mark.parametrize("why", carry_over.REASONS)
+def test_a_source_isnt_told_to_have_stopped_by_a_run_the_copy_put_back(install, db, two_tenants, monkeypatch, why):
+    sent = []
+    where = alerts.Destination("one", lambda conn, s: True, lambda conn, alerting, message, s: sent.append(message))
+    monkeypatch.setattr(alerts, "DESTINATIONS", [where])
+    alerting = alerts.Alerting("https://localhost", install.vault)
+
+    def ran(day, status, follow=True):
+        at = f"2026-12-{day:02}T02:00:00Z"
+        run_id = db.execute(
+            "INSERT INTO runs (tenant_id, collector, status, trigger, created_at, finished_at)"
+            " VALUES (?, 'mailboxes', ?, 'schedule', ?, ?)",
+            (two_tenants[0], status, at, at),
+        ).lastrowid
+        return alerts.after_run(db, alerting, run_id, status) if follow else None
+
+    ran(1, "failed", follow=False)
+    name = install.backup()
+    ran(2, "succeeded", follow=False)
+    gate.close(install.cfg.data_dir, gate.LOCKDOWN, "boss", collect=True)
+    ran(3, "failed")
+    ran(4, "succeeded")
+    gate.lift(install.cfg.data_dir, gate.LOCKDOWN)
+    install.restore(name, why)
+    gate.let_go(install.cfg.data_dir)
+    assert not alerts.send_held(db, alerting) and not sent
+    ran(5, "failed")  # and this is told, once
+    assert alerts.send_held(db, alerting) and not alerts.send_held(db, alerting)
+    assert [m.event for m in sent] == ["collection.failed"]
 
 
 def _address(db, address, proven=None, confirmed=None):

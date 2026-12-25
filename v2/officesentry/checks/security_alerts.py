@@ -36,6 +36,7 @@ def _detail(alert: dict) -> str:
     "resolve it saying whether it was a real threat. Set up email notifications for new incidents (Settings > "
     "Microsoft Defender XDR > Email notifications) so they're seen the day they happen. The Security alerts report "
     "lists each alert.",
+    by_day=True,
 )
 def defender_alerts(snap: TenantSnapshot, now: datetime):
     if why := clouds.missing(clouds.of(snap.tenant), "security_alerts"):

@@ -245,5 +245,6 @@ def tenant_design(tenant_id: int, design_id: int):
 def tenant_design_pdf(tenant_id: int, design_id: int):
     t = tenant_or_404(tenant_id)
     row = _design_or_404(design_id)
+    resp = pdf_response("reports/design.html", f"{_slug(row['name'])}-{_slug(t['name'])}", **_report_context(t, row))
     audit(g.db, g.user["username"], "report_downloaded", t["id"], f"design:{row['id']} pdf")
-    return pdf_response("reports/design.html", f"{_slug(row['name'])}-{_slug(t['name'])}", **_report_context(t, row))
+    return resp

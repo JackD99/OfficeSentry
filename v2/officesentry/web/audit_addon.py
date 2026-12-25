@@ -447,10 +447,11 @@ def switch_off(tenant_id: int):
 def pack(tenant_id: int):
     """The add-on's consent pack: what it reads and never reads, how to approve it and how to remove it."""
     t = _client(tenant_id)
-    audit(g.db, g.user["username"], "report_downloaded", t["id"], "audit log add-on pack.pdf")
-    return pdf_response(
+    resp = pdf_response(
         "reports/audit_addon_pack.html",
         f"approve-audit-log-add-on-{tables.slug(t['name'])}",
         permission=entra.AUDIT_PERMISSIONS,
         **_context(t),
     )
+    audit(g.db, g.user["username"], "report_downloaded", t["id"], "audit log add-on pack.pdf")
+    return resp

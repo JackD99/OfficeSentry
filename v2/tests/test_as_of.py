@@ -166,7 +166,7 @@ def test_a_report_shows_the_tenant_as_it_was_on_a_chosen_day(admin, then_and_now
     page = admin.get(f"{url}?on={day(30)}").get_data(as_text=True)
     assert "gwen@then.example" in page and "gwen@now.example" not in page
     assert "As it was on" in page and "Back to today" in page
-    assert '<p class="report-scope"><span>As it was on ' in page  # and under the report's name
+    assert '<div class="report-scope"><span>As it was on ' in page  # and under the report's name
     assert f"/tenants/{then_and_now}/changes?from={day(29)}" in page  # from the end of the day shown
     # The downloads and every table link keep the day.
     assert f"guests.pdf?on={day(30)}" in page and f"guests.xlsx?on={day(30)}" in page

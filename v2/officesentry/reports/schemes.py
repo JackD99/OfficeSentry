@@ -257,7 +257,7 @@ def context(
         evidence_devices.leave_out(evidence_answers.suggest(snap, results), held_back),
         evidence_answers.overrides(conn, tenant["id"]),
     )
-    finished = [r["finished_at"] for r in snap.runs.values() if r["finished_at"]]
+    finished = snap.last_reads()
     return Context(dict(tenant), snap, generated_at, results, {a.key: a for a in answers}, min(finished, default=None))
 
 

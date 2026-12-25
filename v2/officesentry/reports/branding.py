@@ -105,6 +105,16 @@ class Brand:
         return self.name or DEFAULT_NAME
 
     @property
+    def sender(self) -> str:
+        """Who a client hears from, inside a sentence: "Harbour IT", or "your IT provider" until there's a name."""
+        return self.name or "your IT provider"
+
+    @property
+    def sender_first(self) -> str:
+        """``sender`` at the start of a sentence."""
+        return self.name or "Your IT provider"
+
+    @property
     def is_default(self) -> bool:
         return not (self.name or self.logo or self.contact) and self.accent == DEFAULT_ACCENT
 

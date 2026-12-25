@@ -9,6 +9,9 @@ that Defender refuses (no product that reports to it) is stored as unavailable, 
 Keeps what's still open, however old (Defender keeps alerts for 180 days), and what was resolved in the last
 ``defender.DAYS`` days. An alert's evidence is cut to the accounts and devices it names: nothing from an email or
 a file, and never a command line or a process.
+
+Through the day (``daytime.py``) it asks only for what Defender changed since the last read, and lays that over what
+was held: an alert is changed or resolved, never taken away.
 """
 
 from __future__ import annotations
@@ -121,20 +124,24 @@ class SecurityAlerts(Collector):
         if parts["alerts"] == "read":
             found = self._read(ctx, parts, "alerts", ALERTS, "/security/alerts_v2", status)
             if found is not None:
-                rows = [(a["id"], alert(a)) for a in found if isinstance(a, dict) and text_or_none(a.get("id"))]
-                kept = [(k, r) for k, r in rows if r["status"] != "resolved" or (r["updated"] or "") >= since]
+                rows = ctx.held("security_alert") if ctx.by_day else []
+                rows += [(a["id"], alert(a)) for a in found if isinstance(a, dict) and text_or_none(a.get("id"))]
+                kept = [
+                    (k, r) for k, r in dict(rows).items() if r["status"] != "resolved" or (r["updated"] or "") >= since
+                ]
                 ctx.objects("security_alert", kept)
                 live = [r for _, r in kept if r["status"] != "resolved"]
                 ctx.metric("defender.alerts_open", len(live))
                 ctx.metric("defender.alerts_open_high", sum(r["severity"] == "high" for r in live))
-                ctx.log(f"{plural(len(live), 'open alert')}; read {plural(len(rows), 'alert')}")
+                ctx.log(f"{plural(len(live), 'open alert')}; read {plural(len(found), 'alert')}")
         if parts["incidents"] == "read":
             found = self._read(ctx, parts, "incidents", INCIDENTS, "/security/incidents", status)
             if found is not None:
-                rows = [(str(i["id"]), incident(i)) for i in found if isinstance(i, dict) and i.get("id")]
+                rows = ctx.held("security_incident") if ctx.by_day else []
+                rows += [(str(i["id"]), incident(i)) for i in found if isinstance(i, dict) and i.get("id")]
                 kept = [
                     (k, r)
-                    for k, r in rows
+                    for k, r in dict(rows).items()
                     if r["status"] in OPEN_INCIDENT or (r["status"] == "resolved" and (r["updated"] or "") >= since)
                 ]
                 ctx.objects("security_incident", kept)
@@ -151,7 +158,8 @@ class SecurityAlerts(Collector):
         status: dict,
     ) -> list[dict] | None:
         try:
-            result = ctx.graph.get_all(path, max_pages=MAX_PAGES)
+            changed = {"$filter": f"lastUpdateDateTime ge {ctx.since.strftime(ISO)}"} if ctx.since else None
+            result = ctx.graph.get_all(path, params=changed, max_pages=MAX_PAGES)
         except (LicenseRequired, PermissionMissing) as exc:
             if isinstance(exc, PermissionMissing) and not granted(ctx, permission):
                 # A new permission (BATCH_OF), so a refusal before it's granted means not approved yet.

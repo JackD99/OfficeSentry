@@ -21,6 +21,7 @@ from .base import Finding, _unavailable, rule
     "the account compromised or dismiss the risk in Entra ID Protection. Add a Conditional Access policy that "
     "asks for a secure password change on high user risk. The Risky users report lists each account.",
     needs=("entra_p2",),
+    by_day=True,
 )
 def risky_users(snap: TenantSnapshot, now: datetime):
     if why := clouds.missing(clouds.of(snap.tenant), "risky_users"):

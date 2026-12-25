@@ -13,7 +13,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from officesentry import client_portal, delivery, roles, store
+from officesentry import client_portal, delivery, new_lists, report_access, roles, store
+from officesentry.collectors import REGISTRY
 from officesentry.reports import data_reports, designs, month_changes, precomputed, rollups, timeline
 from officesentry.reports.registry import DECLARED, report
 from tests import emailthreatsdata as etd
@@ -26,6 +27,7 @@ from tests.seed import seed_tenant
 from tests.test_api import issue as issue_token
 from tests.test_collectors import SKUS, USERS
 from tests.test_roles import role_user, store_user
+from tests.test_routes_to_admin import world  # noqa: F401
 
 PEOPLE, TODO, LOOKED = "Who to look at", "What to do about each reason", "What was looked at"
 OPEN, ITEMS, CLOSED = "Still open", "What's left on each account", "Nothing left open"
@@ -151,6 +153,13 @@ def looked(report) -> dict[str, str]:
     return {r["What"]: r["How it went"] for r in rows(report, LOOKED)}
 
 
+@pytest.fixture(autouse=True)
+def every_app_known(monkeypatch):
+    """The app that holds a role is one of the client's, so who owns it can be read."""
+    app = {"id": "sp1", "appId": "app-sp1", "displayName": "Some app", "appOwnerOrganizationId": "other"}
+    monkeypatch.setattr(gd, "SERVICE_PRINCIPALS", [*gd.SERVICE_PRINCIPALS, app])
+
+
 @pytest.fixture
 def alpha(db, two_tenants):
     seed(db, two_tenants[0])
@@ -208,6 +217,177 @@ def test_an_admin_is_listed_only_with_a_reason(db, two_tenants):
     assert ann["Why first"] == DAMAGE
     assert "Global Administrator, on their everyday account." in ann["What stands out"]
     assert "LAPTOP-ANN: virus definitions or Defender itself out of date." in ann["What stands out"]
+
+
+# -- What other reports already flag ------------------------------------------------------------------------------
+
+
+def rule(name: str = "Tidy up", *, words=(), enabled=True, **actions) -> dict:
+    conditions = {"bodyOrSubjectContains": list(words)} if words else {}
+    return {"displayName": name, "isEnabled": enabled, "conditions": conditions, "actions": actions, "sequence": 1}
+
+
+@pytest.mark.parametrize(
+    ("made", "folder", "says"),
+    [
+        (rule(words=["invoice", "payment"]), "RSS Feeds", "moves mail mentioning invoice and payment to RSS Feeds"),
+        (rule(words=["invoice"], delete=True), None, "deletes mail mentioning invoice"),
+        (rule("."), "Archive", "moves mail to Archive, and has a name made to look blank"),
+        (
+            rule(words=["invoice"], moveToFolder="f1"),
+            None,
+            "moves mail mentioning invoice to a folder whose name isn't",
+        ),
+        (rule(words=["invoice"], enabled=False), "RSS Feeds", ""),  # switched off
+        (rule(words=["invoice"]), "Suppliers", ""),
+        (rule(words=["newsletter"], markAsRead=True), "Archive", ""),  # tidying up
+        (rule(".", stopProcessingRules=True), None, ""),
+    ],
+)
+def test_a_rule_that_hides_mail(db, alpha, made, folder, says):
+    made = {**made, "mailbox": "sam@x.com", "moveToFolderName": folder}
+    put(db, alpha, "inbox_rules", inbox_rule=[("r1", made)])
+    sam = found(build(db, alpha, "people-first")).get("sam@x.com")
+    if says:
+        assert sam["Why first"] == NOW and f"An inbox rule {says}" in sam["What stands out"]
+        without = build(db, alpha, "people-first", opens=lambda key: key != "inbox-rules")
+        assert "sam@x.com" not in found(without) and "hides mail" not in str([s.rows for s in without.sections])
+    else:
+        assert sam is None
+
+
+def put(db, tenant_id: int, collector: str, **kinds) -> None:
+    """A newer collection of one source."""
+    run = store.enqueue_run(db, tenant_id, collector)
+    db.execute("UPDATE runs SET status = 'running' WHERE id = ?", (run,))
+    for kind, items in kinds.items():
+        store.add_objects(db, run, kind, items)
+    store.finish_run(db, run, "succeeded")
+
+
+def legacy(db, tenant_id: int, who: str, succeeded: int = 4) -> None:
+    seen = {"user": who, "client": "IMAP4", "succeeded": succeeded, "failed": 9}
+    status = [("status", {"available": True})]
+    put(db, tenant_id, "legacy_signins", legacy_signin_status=status, legacy_signin=[("l1", seen)])
+
+
+def test_signing_in_with_only_a_password(db, alpha):
+    words = "only a password through an old mail app in the last 30 days (IMAP4)."
+    legacy(db, alpha, "scanner@x.com")
+    assert words in found(build(db, alpha, "people-first"))["scanner@x.com"]["What stands out"]
+    without = build(db, alpha, "people-first", opens=lambda key: key != "legacy-auth")
+    assert words not in str([s.rows for s in without.sections])
+    legacy(db, alpha, "scanner@x.com", succeeded=0)  # somebody guessing, and getting nowhere
+    assert words not in str([s.rows for s in build(db, alpha, "people-first").sections])
+    legacy(db, alpha, "rosa@x.com")  # one thing alone is for its own report
+    assert "rosa@x.com" not in found(build(db, alpha, "people-first"))
+    legacy(db, alpha, "sam@x.com")  # and one failed phishing test makes two
+    assert found(build(db, alpha, "people-first"))["sam@x.com"]["Why first"] == EASY
+
+
+@pytest.fixture
+def routed(db, two_tenants, world):  # noqa: F811
+    """Ollie owns a group that hands out any role and Dina an app that does. Neither has a second factor."""
+    seed_tenant(db, two_tenants[0], **world)
+    return two_tenants[0]
+
+
+def test_another_way_to_admin_rights(db, routed):
+    report = build(db, routed, "people-first")
+    people = found(report)
+    assert people["ollie@x.com"]["Why first"] == people["dina@x.com"]["Why first"] == DAMAGE
+    assert "Owns the group Tenant admins, whose members hold Privileged" in people["ollie@x.com"]["What stands out"]
+    assert "Owns the app Mail Sync Pro, which can" in people["dina@x.com"]["What stands out"]
+    assert "Reference" not in str([s.rows for s in report.sections])
+    assert not {"gwen@x.com", "bob@x.com"} & people.keys()  # a guest, and somebody whose sign-in is blocked
+
+
+# What only Routes to admin reads: naming it would tell somebody there's more to see.
+ROUTES_ONLY = set(DECLARED["routes-to-admin"].collectors) - set(DECLARED["people-first"].collectors)
+
+
+def routes_told(text: str) -> bool:
+    """Whether a page or file says there's a reason about routes to admin, or that it was left out."""
+    return any(w in text for w in ("Tenant admins", "Mail Sync Pro", "Other ways to get admin rights"))
+
+
+def routes_in(report) -> bool:
+    sources = {title for title, _ in report.sources} & {REGISTRY[c].title for c in ROUTES_ONLY}
+    said = str([report.notes, report.gaps])
+    named = "Routes to admin" in said or any(REGISTRY[c].title in said for c in ROUTES_ONLY)
+    return bool(sources) or named or routes_told(str([s.rows for s in report.sections]))
+
+
+@pytest.mark.parametrize("closed", ["routes-to-admin", *DECLARED["routes-to-admin"].draws_on])
+def test_nothing_says_the_routes_were_left_out(db, routed, closed):
+    """The reason needs every report the routes come from. Without one it's as if it didn't exist."""
+    db.execute("UPDATE runs SET status = 'partial' WHERE collector = 'group_nesting'")  # which a note would say
+    db.execute("DELETE FROM runs WHERE collector = 'admin_units'")
+    whole = build(db, routed, "people-first")
+    assert routes_in(whole)
+    report = build(db, routed, "people-first", opens=lambda key: key != closed)
+    assert report.unavailable is None and "Second factor" in looked(report)
+    assert not routes_in(report)
+    unmentioned = closed not in DECLARED["people-first"].draws_on
+    assert data_reports.whole("people-first", lambda key: key != closed) is unmentioned
+    assert report.sees_all is unmentioned and not data_reports.fullest("people-first", lambda key: key != closed)
+
+
+def test_nobody_loses_the_report_over_the_routes(client, app, db, routed):
+    """Somebody without the Files area keeps the report everywhere, and gets it by email."""
+    reader(db, "nofiles", routed, "reports.files", role="team_leader")
+    reader(db, "all", routed, role="team_leader")
+    pages = [f"/tenants/{routed}/data/people-first{ext}" for ext in ("", ".xlsx")]
+    pages += ["/across/people-first", "/across/people-first/rows/who-to-look-at"]
+    precomputed.refresh(db, store.get_tenant(db, routed))  # a stored row holds everything
+    db.commit()
+    for who, sees in (("nofiles", False), ("all", True)):
+        login(client, who)
+        for page in pages:
+            got = client.get(page)
+            assert got.status_code == 200, page
+            said = _xlsx_text(got.data) if page.endswith(".xlsx") else got.text
+            assert "incomplete for" not in said and "you can't open" not in said, (who, page)
+            assert sees or not routes_told(said), (who, page)
+        assert routes_told(client.get(pages[0]).text) is sees
+        assert 'value="data:people-first"' in client.get(f"/tenants/{routed}/schedules/new").text
+        client.post("/logout")
+    assert "reports.files" not in report_access.whole_report_capabilities("people-first")
+
+
+def test_an_email_never_has_the_routes(app, db, routed):
+    """One file goes to everybody who gets it, and none of them was asked whether they may open the routes."""
+    client_portal.save(db, client_portal.Choice(client_portal.EVERYTHING.pages, frozenset(DECLARED)), "admin", routed)
+    view = delivery.ScheduledView("people-first", "People", "", "xlsx")
+    tenant, now = store.get_tenant(db, routed), datetime.now(UTC)
+    reports = [
+        delivery.view_report(db, tenant, view, now),
+        new_lists._report(db, tenant, view, now),
+        designs.Context(db, tenant).report("people-first"),
+    ]
+    for r in reports:
+        assert "Second factor" in looked(r) and not routes_in(r)
+    files = delivery._attachments(app, db, tenant, ["data:people-first"], True, now)
+    files = [data for name, _, data in files if name.endswith(".xlsx")]
+    assert files and not any(routes_told(_xlsx_text(data)) for data in files)
+    assert not routes_told(str(delivery.views_data(db, [view], None, now)))
+    # The routes' own report, which somebody chose to send, is as it was.
+    own = delivery.view_report(db, tenant, delivery.ScheduledView("routes-to-admin", "R", "", "xlsx"), now)
+    assert "Tenant admins" in str([s.rows for s in own.sections])
+
+
+def test_routes_are_only_for_a_client_given_them_by_name(client, db, routed):
+    client_portal.save(db, client_portal.EVERYTHING, "admin", routed)
+    make_user(db, "jo", role="client", tenants=[routed])
+    login(client, "jo")
+    page = f"/tenants/{routed}/data/people-first"
+    assert client.get(page).status_code == 200 and not routes_told(client.get(page).text)
+    assert not routes_told(_xlsx_text(client.get(f"{page}.xlsx").data))
+    said = build(db, routed, "people-first", opens=None)  # nobody said who is reading
+    assert not routes_in(said)
+    picked = client_portal.Choice(client_portal.EVERYTHING.pages, frozenset(DECLARED))
+    client_portal.save(db, picked, "admin", routed)
+    assert routes_told(client.get(page).text)
 
 
 def test_risk_and_mfa_nobody_has_to_use(db, two_tenants):
@@ -377,7 +557,7 @@ def test_every_source_is_a_report(key):
 
 def test_one_report_opens_without_those_it_draws_on():
     """Anybody who may open its area gets a report that's ``alone``, so whether another may be is worth a review."""
-    assert {k for k, d in DECLARED.items() if d.alone} == {"ca-in-practice"}
+    assert {k for k, d in DECLARED.items() if d.alone} == {"ca-in-practice", "microsoft-deadlines"}
     with pytest.raises(ValueError, match="draws on no other"):
         report("on-its-own", "On its own", "", (), alone=True)
 
@@ -543,7 +723,8 @@ def test_a_clients_own_people_see_only_their_portals_reports(client, db, alpha):
     assert "Global Administrator" not in text
 
 
-@pytest.mark.parametrize("key", [k for k, d in DECLARED.items() if d.draws_on])
+# Microsoft deadlines compares what's its own, and not its one table from another report (its own test).
+@pytest.mark.parametrize("key", [k for k, d in DECLARED.items() if d.draws_on and k != "microsoft-deadlines"])
 def test_what_changed_leaves_the_change_to_each_source(db, alpha, key):
     """Each part's own report says what changed in it, to whoever can open that report."""
     assert not any(s.compare for s in build(db, alpha, key).sections)

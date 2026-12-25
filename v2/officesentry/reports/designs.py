@@ -131,7 +131,7 @@ class Context:
         self.conn = conn
         self.tenant = tenant
         self.now = now or datetime.now(UTC)
-        # A quarterly review compares with the start of its quarter, not four weeks ago (``QUARTER_BLOCKS``).
+        # A quarterly review compares with the start of its quarter, not 30 days ago (``QUARTER_BLOCKS``).
         self.by_quarter = by_quarter
         self.brand = brand
         self.month_end = month_end or {}  # month_end.report_context(...)["month_end"], client-safe
@@ -184,7 +184,9 @@ class Context:
 
     def report(self, key: str) -> data_reports.DataReport:
         if key not in self._reports:
-            report = data_reports.build(self.conn, self.tenant, key, self.now, opens=self.opens)
+            report = data_reports.build(
+                self.conn, self.tenant, key, self.now, opens=lambda k: self.opens(k) and data_reports.emailed(k)
+            )
             # Made to be sent, so never with what an email leaves out, on the preview either.
             self._reports[key] = data_reports.to_send(report)
         return self._reports[key]

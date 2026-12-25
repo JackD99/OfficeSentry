@@ -52,7 +52,7 @@
         <ul class="entries">
           {% for e in m.entries %}
           <li class="entry">
-            <span class="when">{{ e.when }}</span>
+            <span class="when">{{ e.in_month }}</span>
             <div class="what">
               <div class="line"><span class="kind">{{ e.label }}</span>{% if e.word %} <span class="sevtext {{ e.level }}">{{ e.word }}</span>{% endif %} {% if e.href %}{{ page_link(e.href, e.title) }}{% else %}{{ e.title }}{% endif %}</div>
               {% if e.detail %}<div class="detail">{{ e.detail }}</div>{% endif %}

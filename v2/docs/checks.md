@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-84 checks, 60 data sources (collectors) and 79 detail reports.
+85 checks, 60 data sources (collectors) and 79 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -39,7 +39,7 @@ A check reads only the data its collectors stored. When that data is missing, or
 |---|---|---|---|
 | **App secrets and certificates are current**<br>`app_credentials` | `app_consents` |  | Renew credentials before they expire to avoid an outage, and delete app registrations whose credentials have all expired if nothing uses them any more. |
 | **Third-party apps hold only the access they need**<br>`risky_app_permissions` | `app_consents` |  | Review each app with the people who use it. Remove apps nobody recognises (Enterprise applications > Delete), and for the rest confirm the vendor and that it still needs mailbox or file access. |
-| **Users can't consent to apps on their own**<br>`user_consent` | `tenant_policies` |  | Set user consent to "Allow user consent for apps from verified publishers, for selected permissions" or turn it off and use the admin consent workflow. Consent phishing relies on this setting. |
+| **Users can't consent to apps on their own**<br>`user_consent` | `tenant_policies` |  | Set user consent to "Allow user consent for apps from verified publishers, for selected permissions" or turn it off and use the admin consent workflow. Consent phishing relies on this setting. If people can approve apps Microsoft thinks are risky, turn that off too: set allowUserConsentForRiskyApps to false with Microsoft Graph PowerShell (Update-MgPolicyAuthorizationPolicy). |
 
 ### Azure
 
@@ -125,6 +125,7 @@ A check reads only the data its collectors stored. When that data is missing, or
 | Check | Reads data from | Licence note | Recommendation |
 |---|---|---|---|
 | **Admin roles are reviewed regularly**<br>`admin_access_reviews` | `access_reviews`, `admin_roles` |  | Set up an access review of admin roles in the Microsoft Entra admin center (ID Governance, Privileged Identity Management, Microsoft Entra roles, Access reviews): every quarter, for Global Administrator and the other privileged roles, with a named reviewer. Remind reviewers who haven't decided before a round ends. The Access reviews report shows each round. |
+| **Signing in with a device code is blocked**<br>`device_code_blocked` | `conditional_access` | Only Conditional Access can block it, and this tenant has no Entra ID P1 | Create a Conditional Access policy for all users and all resources that blocks the Device code flow (Conditions > Authentication flows). Run it in report-only mode first. Leave out break-glass accounts, and the accounts of any meeting room devices or tools that still need a code. Office Sentry's set-up and Partner Center sign-ins use a device code too, in your own (the MSP's) tenant only: leave out the account you do them with there while you do them. Its nightly reading never uses one. |
 | **No unexpected changes to how domains sign in**<br>`domain_federation_changed` | `admin_activity` |  | Confirm that each change was planned (for example, setting up AD FS or another identity provider). If it wasn't, an attacker with admin rights may have federated the domain to their own identity provider so they can sign in as any user without a password or MFA: switch the domain back to managed sign-in, remove unknown federation settings, reset admin credentials and review the audit log. |
 | **Guest access is reviewed regularly**<br>`guest_access_reviews` | `access_reviews`, `admin_roles`, `users` |  | Set up an access review of guests in the Microsoft Entra admin center (ID Governance, Access reviews): guest users across all Microsoft 365 groups, every quarter, reviewed by the group owners, removing access when nobody answers. The Access reviews report shows each round. |
 | **Legacy authentication is blocked**<br>`legacy_auth_blocked` | `admin_roles`, `conditional_access`, `mfa_registration`, `users` |  | Block legacy authentication (Exchange ActiveSync and other clients) with a Conditional Access policy for all users. Legacy protocols can't do MFA and are the most common password-spray target. |
@@ -300,12 +301,12 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `mailbox-size` | Mailbox size | Every mailbox's size against its quota, largest share of quota first. Also here: growth and forecast. | `mailbox_usage` |
 | `mailboxes` | Mail forwarding | Every mailbox that sends mail on automatically, and the settings that allow it. | `inbox_rules`, `mailboxes` |
 | `mfa` | MFA coverage | Who has set up MFA, who is required to use it, and where the two don't match. | `admin_roles`, `conditional_access`, `mfa_registration`, `per_user_mfa`, `users` |
-| `microsoft-deadlines` | Microsoft deadlines | What Microsoft is switching off and when, with the people, apps, groups and computers at this client that each date affects, what stops, and what to do first. | `admin_roles`, `admin_units`, `app_consents`, `conditional_access`, `devices`, `directory_sync`, `group_nesting`, `legacy_signins`, `mailboxes`, `mfa_registration`, `tenant_profile`, `users` |
+| `microsoft-deadlines` | Microsoft deadlines | What Microsoft is switching off and when, with the people, apps, groups and computers at this client that each date affects, what stops, and what to do first. | `admin_roles`, `admin_units`, `app_consents`, `conditional_access`, `devices`, `directory_sync`, `group_nesting`, `legacy_signins`, `mailboxes`, `mfa_registration`, `sharepoint_usage`, `tenant_profile`, `users` |
 | `mobile-devices` | Mobile devices | Phones and tablets that sync mail, with which app, when each last synced, and leavers' devices that are still connected. | `mailboxes`, `mobile_devices`, `users` |
 | `new-starters` | New starters, fully set up | Everyone whose account was added in the last 90 days, and what's still missing: a licence, a second factor, the teams and groups their department is in, a device, or a first sign-in. | `admin_activity`, `admin_roles`, `devices`, `groups`, `mailboxes`, `mfa_registration`, `tenant_profile`, `user_details`, `users` |
 | `onedrive` | OneDrive | Each person's OneDrive: storage, activity, sharing, and OneDrives of people who've left. | `shared_files`, `sharepoint_usage`, `users` |
 | `outside-organisations` | Outside organisations | Which other companies can still reach something here, and through what: guest accounts, files, teams, sites, mail and admin roles, by the domain of their address. | `admin_roles`, `distribution_lists`, `groups`, `inbox_rules`, `mailboxes`, `shared_files`, `site_access`, `teams`, `tenant_profile`, `users` |
-| `people-first` | People to look at first | Whose account would worry you most if it were stolen, with the reasons in words. | `admin_roles`, `conditional_access`, `device_health`, `devices`, `email_threats`, `inbox_rules`, `mailboxes`, `mfa_registration`, `per_user_mfa`, `phishing_training`, `risky_users`, `tenant_profile`, `user_details`, `users` |
+| `people-first` | People to look at first | Whose account would worry you most if it were stolen, with the reasons in words. | `admin_apps`, `admin_roles`, `admin_units`, `app_consents`, `conditional_access`, `device_health`, `devices`, `email_threats`, `group_nesting`, `groups`, `inbox_rules`, `legacy_signins`, `mailboxes`, `mfa_registration`, `per_user_mfa`, `phishing_training`, `risky_users`, `tenant_profile`, `user_details`, `users` |
 | `phishing-training` | Phishing simulations and training | What each phishing simulation caught, who keeps falling for them, and who still has training to finish. | `phishing_training`, `users` |
 | `phone-calls` | Teams phone calls | What calls to and from outside numbers cost each month, who made them and which numbers nobody rings. | `phone_calls`, `phone_numbers`, `users` |
 | `phone-numbers` | Teams phone numbers | Every phone number, what it's used for, the ones nobody uses, and Calling Plan licences with no number. | `phone_numbers`, `tenant_profile`, `users` |
@@ -375,9 +376,9 @@ Every application permission the app requests (all read-only) and the collectors
 | `SecurityIncident.Read.All` | Microsoft Graph | Microsoft Defender incidents | `security_alerts` |
 | `ServiceHealth.Read.All` | Microsoft Graph | Microsoft 365 service health: outages and advisories | `service_health` |
 | `ServiceMessage.Read.All` | Microsoft Graph | Microsoft 365 message centre: upcoming changes | `service_health` |
-| `Sites.Read.All` | SharePoint Online | Who is in each SharePoint site's own groups, and which lists have permissions of their own | `site_permissions` |
+| `Sites.Read.All` | SharePoint Online | Who is in each SharePoint site's own groups, and which lists have permissions of their own. It would allow opening files too; Office Sentry never does | `site_permissions` |
 | `SharePointTenantSettings.Read.All` | Microsoft Graph | SharePoint sharing settings | `tenant_policies` |
-| `Sites.Read.All` | Microsoft Graph | Which files are shared, and with whom (read-only) | `shared_files`, `sharepoint_storage`, `site_access` |
+| `Sites.Read.All` | Microsoft Graph | Which files are shared, and with whom, and what fills the storage. It would allow opening files too; Office Sentry never does | `shared_files`, `sharepoint_storage`, `site_access` |
 | `TeamsAppInstallation.ReadForTeam.All` | Microsoft Graph | Apps added to each team | `teams` |
 | `TeamsTelephoneNumber.Read.All` | Microsoft Graph | Teams phone numbers and who has each one | `phone_numbers` |
 | `User.Read.All` | Microsoft Graph | Users, licences, password age | `user_details`, `users` |

@@ -19,6 +19,6 @@ For one subscription only (its Owner): search for "Subscriptions", open the subs
 
 You can take the role away at any time in the same place.
 
-Thanks,
-{{ brand.display_name }}{% if brand.contact %}
+Thanks{% if brand.name %},
+{{ brand.name }}{% endif %}{% if brand.contact %}
 {{ brand.contact }}{% endif %}

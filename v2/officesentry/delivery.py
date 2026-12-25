@@ -40,6 +40,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 from . import (
     alerts,
     client_portal,
+    first_read,
     grades,
     home,
     issued,
@@ -63,6 +64,7 @@ from .mail_text import mail_detail, mail_name
 from .mailer import Email, MailError
 from .report_access import sent_report_capabilities, whole_report_capabilities
 from .reports import (
+    answers,
     branding,
     data_reports,
     defaults,
@@ -89,7 +91,7 @@ from .reports import (
     workbook,
 )
 from .severity import PROBLEMS
-from .text import day, plural
+from .text import day, plural, subject_label
 from .times import ISO
 
 log = logging.getLogger(__name__)
@@ -291,6 +293,15 @@ def can_schedule_view(key: str, across: bool = False) -> bool:
     return key in data_reports.REPORTS or (not across and key in findings_report.TITLES)
 
 
+NOT_EMAILED = "a view of who or what changed isn't emailed"
+
+
+def can_email_view(query: str) -> bool:
+    """Whether a saved view can be emailed. One that asks who matters or what changed can't: that depends on who is
+    reading, and on the day (``reports.answers``)."""
+    return not views.View.parse(query).asks_about_rows
+
+
 def schedule_views(conn, schedule_id: int | None) -> list[ScheduledView]:
     if not schedule_id:
         return []
@@ -386,8 +397,7 @@ def view_report(conn, tenant, v: ScheduledView, now: datetime, left_out=()) -> d
             without=checks_left_out(left_out),
         )
     else:
-        report = data_reports.build(conn, tenant, v.report_key, now, opens=data_reports.everything)
-        report = data_reports.to_send(report)
+        report = data_reports.to_send(answers.build(conn, tenant, v.report_key, now))
     return views.apply(report, v.view())
 
 
@@ -815,8 +825,8 @@ def _attachments(
             )
         else:
             # The team's default view for the report, when it has one (reports/defaults.py).
-            report = data_reports.build(conn, tenant, key[5:], now, opens=data_reports.everything)
-            report = views.apply(data_reports.to_send(report), defaults.view(conn, key[5:]))
+            report = data_reports.to_send(answers.build(conn, tenant, key[5:], now))
+            report = views.apply(report, defaults.view(conn, key[5:]))
             data = data_reports.to_xlsx(report, brand=brand)
         files.append((filename, "application/pdf" if filename.endswith(".pdf") else XLSX, data))
     for v in chosen_views:
@@ -954,7 +964,7 @@ def build_report_email(
     lines += _asked_lines(asked)
     for k in kpis:
         value = money(k.value, review.currency, 2) if k.unit == "currency" else f"{k.value:g}{k.unit}"
-        change = f" ({k.delta:+g}{' pts' if k.unit == '%' else ''} in 4 weeks)" if k.delta else ""
+        change = f" ({k.delta:+g}{' pts' if k.unit == '%' else ''} in 30 days)" if k.delta else ""
         lines.append(numerals.text(f"  {k.label}: {value}{change}"))
     breakdown = ", ".join(f"{n} {s}" for s, n in by_check.items() if n)
     lines += ["", f"Needs attention: {plural(len(failing), 'check')}" + (f" ({breakdown})" if breakdown else "")]
@@ -962,7 +972,7 @@ def build_report_email(
         lines.append(f"New: {review.new_count} · Fixed: {len(review.resolved)}")
     if files:
         lines += ["", "Attached:"] + [f"  {name} ({title})" for title, name in files]
-    lines += ["", f"Sent by {msp} with Office Sentry."]
+    lines += ["", f"Sent by {msp} with Office Sentry." if msp != branding.DEFAULT_NAME else "Sent by Office Sentry."]
 
     to, bcc = split_recipients(contacts)
     attachments = []
@@ -987,6 +997,23 @@ def build_report_email(
     )
 
 
+DIGEST_FINDINGS = 10  # new findings the digest names before "and N more"
+
+
+@dataclass(frozen=True)
+class FirstRead:
+    """A client added since the last digest, and what its first read found."""
+
+    client: str
+    tenant_id: int
+    began: str  # ISO, UTC
+    found: str  # "2 critical and 7 high findings"
+
+    @property
+    def text(self) -> str:
+        return f"First read on {day(self.began)}, {self.found}"
+
+
 # A finding that isn't an accepted risk now: never accepted, or accepted until a date that has passed (``:now``).
 NOT_ACCEPTED = "(accepted_at IS NULL OR (accepted_until IS NOT NULL AND accepted_until <= :now))"
 
@@ -994,41 +1021,43 @@ NOT_ACCEPTED = "(accepted_at IS NULL OR (accepted_until IS NOT NULL AND accepted
 def digest_data(conn, frequency: str, now: datetime, group_id: int | None = None) -> dict:
     """Cross-tenant summary for the MSP digest: the worst tenants first, and what's new.
 
-    ``group_id`` (the schedule's) keeps it to one tenant group; None is every tenant."""
+    ``group_id`` (the schedule's) keeps it to one tenant group; None is every tenant. What a client's first read found
+    isn't new: a client whose first read was since then is in ``first_reads`` instead."""
     since = (now - DIGEST_LOOKBACK[frequency]).strftime(ISO)
     group = tenant_groups.get(conn, group_id)
-    rows = []
+    rows, new_findings, first_reads = [], [], []
     # Paused and archived tenants aren't being collected, so they stay out of the digest.
-    for t in covered(conn, group_id):
+    clients = covered(conn, group_id)
+    ended = first_read.ends(conn, [t["id"] for t in clients])
+    for t in clients:
         row = monthly_review.rollup_row(conn, t, now)
         counts = conn.execute(
-            "SELECT"
-            " SUM(resolved_at IS NULL AND severity IN ('critical', 'high')"
-            f"     AND (first_seen >= :since OR IFNULL(reopened_at, '') >= :since) AND {IS_NEWS}"
-            f"     AND {NOT_ACCEPTED}) AS new_severe,"
-            f" SUM(resolved_at >= :since AND {IS_FIXED}) AS fixed"
-            " FROM findings WHERE tenant_id = :tid",
-            {"since": since, "tid": t["id"], "now": now.strftime(ISO)},
+            f"SELECT SUM(resolved_at >= :since AND {IS_FIXED}) AS fixed FROM findings WHERE tenant_id = :tid",
+            {"since": since, "tid": t["id"]},
         ).fetchone()
+        opened = conn.execute(
+            "SELECT * FROM findings WHERE tenant_id = :tid AND resolved_at IS NULL AND severity IN ('critical', 'high')"
+            f" AND (first_seen >= :since OR IFNULL(reopened_at, '') >= :since) AND {IS_NEWS} AND {NOT_ACCEPTED}",
+            {"since": since, "tid": t["id"], "now": now.strftime(ISO)},
+        ).fetchall()
+        first = [f for f in opened if first_read.found_then(f, ended.get(t["id"]), since)]
+        if first:
+            began = min(f["first_seen"] for f in first)
+            first_reads.append(FirstRead(t["name"], t["id"], began, first_read.counted(first)))
+        new = [f for f in opened if not first_read.found_then(f, ended.get(t["id"]), since)]
+        new_findings += [{**dict(f), "tenant_name": t["name"]} for f in new]
         row["open"] = monthly_review.open_counts(row) or {}  # a severity with no figure isn't known to be 0
-        row["new_severe"] = counts["new_severe"] or 0
+        row["new_severe"] = len(new)
+        row["first_read"] = day(began) if first else ""
         row["fixed"] = counts["fixed"] or 0
         rows.append(row)
     rows.sort(
         key=lambda r: (-r["counts"]["critical"], -r["counts"]["high"], -r["new_severe"], r["tenant"]["name"].lower())
     )
     scores = [r["kpis"]["secure_score.pct"].value for r in rows if r["kpis"]["secure_score.pct"].value is not None]
-    new_findings = conn.execute(
-        "SELECT f.*, t.name AS tenant_name FROM findings f JOIN tenants t ON t.id = f.tenant_id"
-        " WHERE t.enabled = 1 AND t.archived_at IS NULL"
-        + (" AND t.id IN (SELECT tenant_id FROM tenant_group_members WHERE group_id = :group)" if group_id else "")
-        + " AND f.resolved_at IS NULL AND f.severity IN ('critical', 'high')"
-        f" AND (f.first_seen >= :since OR IFNULL(f.reopened_at, '') >= :since) AND {IS_NEWS}"
-        f" AND {NOT_ACCEPTED}"
-        " ORDER BY CASE f.severity WHEN 'critical' THEN 0 ELSE 1 END, t.name COLLATE NOCASE, f.rule_key"
-        " LIMIT 10",
-        {"since": since, "now": now.strftime(ISO), "group": group_id},
-    ).fetchall()
+    new_findings.sort(
+        key=lambda f: (f["severity"] != "critical", f["tenant_name"].lower(), f["rule_key"], str(f["subject"]).lower())
+    )
     return {
         "rows": rows,
         "group": group["name"] if group else None,
@@ -1039,7 +1068,8 @@ def digest_data(conn, frequency: str, now: datetime, group_id: int | None = None
         "fixed": sum(r["fixed"] for r in rows),
         "avg_score": round(sum(scores) / len(scores), 1) if scores else None,
         "stale": sum(r["stale_data"] for r in rows),
-        "new_findings": new_findings,
+        "new_findings": new_findings[:DIGEST_FINDINGS],
+        "first_reads": first_reads,
         "currency": monthly_review.setting(conn, "currency", "GBP"),
     }
 
@@ -1054,6 +1084,7 @@ def digest_xlsx(data: dict, brand=None, now: datetime | None = None) -> bytes:
         "Low",
         "New critical/high",
         "Fixed",
+        *(["First read"] if data["first_reads"] else []),
         "Secure Score",
         "Secure Score change",
         "Users with MFA",
@@ -1072,6 +1103,7 @@ def digest_xlsx(data: dict, brand=None, now: datetime | None = None) -> bytes:
                 r["open"].get("low"),
                 r["new_severe"],
                 r["fixed"],
+                *([r["first_read"] or None] if data["first_reads"] else []),
                 None if score.value is None else f"{score.value:g}%",
                 score.delta,
                 None if mfa.value is None else f"{mfa.value:g}%",
@@ -1130,6 +1162,18 @@ def build_digest_email(app, conn, schedule, contacts, *, now: datetime | None = 
     ]
     if data["avg_score"] is not None:
         lines.append(f"Average Secure Score: {data['avg_score']:g}%")
+    if data["new_findings"]:
+        lines += ["", "New critical and high findings:"]
+        for f in data["new_findings"]:
+            what, detail = mail_name(subject_label(f["subject"])), mail_detail(f["detail"])
+            check = RULE_TITLES.get(f["rule_key"], f["rule_key"])
+            said = f"{f['tenant_name']}: {what}" + (f". {detail.rstrip('.')}" if detail else "")
+            lines.append(f"  {f['severity'].capitalize()}  {said}. Check: {check}")
+        if data["new_severe"] > len(data["new_findings"]):
+            lines.append(f"  And {data['new_severe'] - len(data['new_findings'])} more.")
+    if data["first_reads"]:
+        lines += ["", "New clients, not counted as new findings:"]
+        lines += [f"  {r.client}: {r.text}" for r in data["first_reads"]]
     lines += ["", "Clients needing attention:"]
     for r in data["rows"]:
         if r["counts"]["critical"] or r["counts"]["high"]:
@@ -1322,6 +1366,7 @@ def build_ledger_email(app, conn, schedule, contacts, *, now: datetime | None = 
         for e in data.entries:
             e.href = base + line_href(e)
             e.stamp, e.stamp_full = stamp(e.when, now, zone)
+            home.lead_with_what_was_found(e)
         today_url = base + url_for("home.today")
     since = stamp(data.since, now, zone)[1]
     html = render(
@@ -1388,7 +1433,7 @@ def views_data(conn, chosen: list[ScheduledView], group_id: int | None, now: dat
         if not shown:
             continue  # an add-on's report while the add-on is off
         rows = rollups.all_rows(
-            conn, shown, v.report_key, now, label=label, opens=lambda _tenant_id: data_reports.everything
+            conn, shown, v.report_key, now, label=label, opens=lambda _tenant_id: data_reports.emailed
         )
         report = views.apply(data_reports.to_send(rows.report), v.view())
         touched = set(view_tables(v))

@@ -15,10 +15,10 @@ from pathlib import Path
 
 import pytest
 
-from officesentry import grades, store
+from officesentry import grades, month_end, store
 from officesentry.config import load_config
 from officesentry.db import connect
-from officesentry.reports import data_reports
+from officesentry.reports import answers, data_reports, month_changes, monthly_review, summary
 from officesentry.snapshot import TenantSnapshot
 from officesentry.web import create_app, public_demo
 
@@ -27,7 +27,11 @@ sys.path.insert(0, str(V2 / "scripts"))
 
 import demo_data  # noqa: E402
 import demo_msp  # noqa: E402
+import screenshots  # noqa: E402
+import website_example  # noqa: E402
 from demo_sectors import SECTORS  # noqa: E402
+
+from tests.test_answers import assert_numbers_open_their_rows  # noqa: E402
 
 MICROSOFTS_OWN = ("Northwind Traders", "Fabrikam Dental Group", "Contoso Legal LLP")
 # Between them: every licence the reports ask for, a copied-from-AD directory, the audit log add-on, somewhere
@@ -286,3 +290,81 @@ def test_the_container_swaps_in_new_data_each_night(tmp_path):
         assert script.wait(10) == 1  # Docker starts it again
     finally:
         script.kill()
+
+
+def test_what_the_reports_say_matches_their_rows(demo):
+    """Every number in a sentence under a report's title opens exactly the rows it counts, for clients in a good way
+    and a bad one."""
+    said = []
+    for t in _tenants(demo):
+        for key in answers.ANSWERS:
+            report = answers.build(demo, t, key, opens=data_reports.everything)
+            if report.answer:
+                assert_numbers_open_their_rows(report)
+                said.append(report.answer.text)
+    assert any("belong" in s for s in said) and any("because" in s for s in said) and any("All " in s for s in said)
+
+
+def test_secure_score_moved_as_much_on_every_page(demo):
+    """The report knows every day and the other pages what was kept a month ago, so the demo keeps the same score."""
+    compared = 0
+    for t in _tenants(demo):
+        moved = data_reports.build(demo, t, "secure-score", opens=data_reports.everything).facts
+        figures = {f.key: f for f in month_changes.build(demo, t, 30).figures}
+        if moved.get("pct_then") is None or (f := figures.get("secure_score.pct")) is None or f.delta is None:
+            continue
+        compared += 1
+        assert f.delta == pytest.approx(moved["pct"] - moved["pct_then"], abs=0.15), t["name"]
+    assert compared > 3
+
+
+def test_the_website_shows_what_this_client_says_here(demo):
+    """The website's front page says what the demo's own Fabrikam says in its review, finding and reports, and its
+    link opens the account it names (scripts/website_example.py). The example reports and the pictures beside them
+    come from these clients too (``screenshots.PUBLIC``), so no two of them disagree."""
+    tenants = [dict(t) for t in _tenants(demo)]
+    client = next(t for t in tenants if t["name"] == screenshots.SHOWCASE)
+    shown = website_example.build(demo, client["id"])
+    review = monthly_review.build(demo, client)
+    words = summary.monthly(review)
+    assert shown["review"]["headline"] == words.verdict.headline and shown["review"]["detail"] == words.verdict.detail
+    # What the page says needs a decision is what the client's own review leads with.
+    period = month_end.current_period("Europe/London")
+    asked = summary.decisions(
+        review, month_end.report_context(demo, client["id"], period, staff=False)["month_end"]["actions"]
+    )
+    assert asked.heading == summary.ASKED and asked.lead[0].title == shown["review"]["next_step"]
+    figures = {k.key: k.value for k in review.kpis}
+    assert dict(shown["review"]["figures"]) == {
+        "Users with MFA": f"{figures['mfa.registered_pct']:g}%",
+        "Licence waste / month": f"£{figures['waste']:,.2f}",
+    }
+    finding = shown["finding"]
+    assert dict(finding["facts"])["MFA methods"] == "None" and finding["days"] > 0 and finding["meaning"]
+    gaps = next(s for s in data_reports.build(demo, client, "mfa").sections if s.title == "Accounts with a gap")
+    critical = [str(r[0]) for r, flag in zip(gaps.rows, gaps.flags, strict=True) if flag == "critical"]
+    assert finding["demo"].startswith(f"/tenants/{client['id']}/data/mfa?") and critical == [finding["account"]]
+    rows = {c["name"]: c["open"] for c in shown["clients"]}
+    assert [c["name"] for c in shown["clients"]] == list(MICROSOFTS_OWN)
+    for t in tenants[:3]:
+        counts = monthly_review.build(demo, t).counts
+        assert rows[t["name"]] == [counts[s] for s in ("critical", "high", "medium", "low")]
+    saved = json.loads((V2.parent / "website" / "example.json").read_text(encoding="utf-8"))
+    assert {k: type(v) for k, v in saved.items()} == {k: type(v) for k, v in shown.items()}
+    assert saved["finding"].keys() == finding.keys() and saved["review"].keys() == shown["review"].keys()
+    # The MFA guide follows the same client, so the accounts it names have the gaps it says they have.
+    guide = (V2.parent / "website/pages/how-to/mfa-report.md").read_text(encoding="utf-8")
+    named = set(re.findall(r"[\w.]+@fabrikam\.example", guide))
+    assert finding["account"] in named and named <= {str(r[0]) for r in gaps.rows}
+
+
+def test_pictures_beside_the_example_reports_are_of_these_clients():
+    assert screenshots.PUBLIC <= {s.name for s in screenshots.SHOTS} | screenshots.PDF_SHOTS.keys()
+    used = {"tenant-overview", "phone-overview", "mfa", "pdf-review"}  # the front page and the examples page
+    used |= {
+        name
+        for page in (V2.parent / "website/pages").rglob("*.md")
+        for name in re.findall(r"docs/screenshots/([\w-]+)\.png", page.read_text(encoding="utf-8"))
+    }
+    assert used <= screenshots.PUBLIC
+    assert screenshots.SAVER in {c.name for c in demo_msp.CLIENTS}

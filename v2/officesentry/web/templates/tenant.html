@@ -52,9 +52,9 @@
     {% set spark = k.spark_label and k.value is not none %}
     <div class="value{{ ' has-spark' if spark }}"><span>{{ kpi_value(k) }}</span>{% if spark %}{{ sparkline(k.spark, label=k.spark_label)|safe }}{% endif %}</div>
     <div class="foot">
-      {% if k.delta %}<span class="delta {{ k.trend }}">{{ '%+g'|format(k.delta) }}{{ ' pts' if k.unit == '%' }}</span> in 4 weeks
+      {% if k.delta %}<span class="delta {{ k.trend }}">{{ '%+g'|format(k.delta) }}{{ ' pts' if k.unit == '%' }}</span> in 30 days
       {% elif k.shown_note %}{{ k.shown_note }}
-      {% elif k.unchanged %}No change in 4 weeks
+      {% elif k.unchanged %}No change in 30 days
       {% elif k.value is none and not k.note %}Not collected yet
       {% else %}&nbsp;{% endif %}
     </div>
@@ -136,7 +136,7 @@
     </ul>
     {% if key_changes|length > 5 %}<p class="footnote">{{ key_changes|length - 5 }} more on the <a href="{{ url_for('across.tenant_changes', tenant_id=tenant.id, **{'from': report.period_start.date().isoformat()}) }}">Changes</a> tab.</p>{% endif %}
     {% elif not report.first_report %}
-    <p class="muted small">No configuration changes spotted. Change tracking needs two collections at least 4 weeks apart.</p>
+    <p class="muted small">No configuration changes spotted. Change tracking needs two collections at least 30 days apart.</p>
     {% endif %}
   </section>
   {% endif %}

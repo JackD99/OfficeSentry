@@ -193,6 +193,7 @@ NOT_CONFIRMED = {
     "tenant_admin.restore": STAFF_WORK,
     "tenant_admin.resume": STAFF_WORK,
     "tenants.collect": STAFF_WORK,
+    "reports.refresh_report": STAFF_WORK,  # what Collect now does, for one report
     "tenants.new_tenant": STAFF_WORK,
     "tenants.set_connection": STAFF_WORK,
     "tenants.test_connection": NOTHING_SAVED,

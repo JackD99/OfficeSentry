@@ -51,10 +51,11 @@ def person(tenant_id: int, user_id: str):
 @needs("reports.people", "export")
 def person_pdf(tenant_id: int, user_id: str):
     t, profile = _profile(tenant_id, user_id)
-    audit(g.db, g.user["username"], "report_downloaded", t["id"], "user.pdf")
-    return pdf_response(
+    resp = pdf_response(
         "reports/detail.html", f"account-{_slug(profile.upn or profile.name)}", report=profile.as_report()
     )
+    audit(g.db, g.user["username"], "report_downloaded", t["id"], "user.pdf")
+    return resp
 
 
 @bp.get("/tenants/<int:tenant_id>/users/<user_id>.xlsx")
@@ -77,8 +78,9 @@ def leaver_pdf(tenant_id: int, user_id: str):
     sheet = profiles.leaver_sheet(g.db, t, user_id, opens=opens_on(t["id"]))
     if sheet is None:
         abort(404)
+    resp = pdf_response("reports/leaver.html", f"leaver-checklist-{_slug(sheet.upn or sheet.name)}", sheet=sheet)
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "leaver.pdf")
-    return pdf_response("reports/leaver.html", f"leaver-checklist-{_slug(sheet.upn or sheet.name)}", sheet=sheet)
+    return resp
 
 
 @bp.get("/tenants/<int:tenant_id>/users/<user_id>/starter.pdf")
@@ -89,5 +91,6 @@ def starter_pdf(tenant_id: int, user_id: str):
     sheet = profiles.starter_sheet(g.db, t, user_id, opens_on(t["id"]))
     if sheet is None:
         abort(404)
+    resp = pdf_response("reports/starter.html", f"starter-checklist-{_slug(sheet.upn or sheet.name)}", sheet=sheet)
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "starter.pdf")
-    return pdf_response("reports/starter.html", f"starter-checklist-{_slug(sheet.upn or sheet.name)}", sheet=sheet)
+    return resp

@@ -506,7 +506,7 @@ def test_the_clients_page_names_only_the_figures_a_role_sees(client, db, two_ten
     role_user(db, "desk", "first_line", tenants=[alpha, bravo])  # no findings or licences
     login(client, "desk")
     [said] = re.findall(
-        r'<p class="muted small m0">([^<]*for every client, with the change over 4 weeks\.)', client.get("/").text
+        r'<p class="muted small m0">([^<]*for every client, with the change over 30 days\.)', client.get("/").text
     )
     assert "Secure Score" not in said and "findings" not in said.lower() and "licence" not in said
 

@@ -275,7 +275,9 @@ def test_timeline_dates_a_rule_by_the_snapshot_it_first_appeared_in(db, two_tena
     profile = user_profile.build(db, _tenant(db, alpha), "u1")
     rows = {p.key: p for p in profile.parts}["timeline"].tables[0].rows
     rule = next(r for r in rows if r[2].startswith('Inbox rule "Copy to home" first seen'))
-    assert rule[0] == day(later) and rule[1] == "Mailbox"
+    # Noticed by that night's read, so it was set up after the one before.
+    assert rule[0].startswith("Between ") and rule[0].endswith(f" and {day(later)}")
+    assert rule[1] == "Mailbox"
     # Present in the oldest retained snapshot: only "on or before".
     mfa = next(r for r in rows if r[1] == "MFA")
     assert mfa[0] == f"On or before {day(earlier)}"

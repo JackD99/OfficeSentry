@@ -19,6 +19,7 @@
 /* -- Which report this is: its name, then whose data and from when ----------------------------------------- */
 .report-scope { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: var(--space-1) 0 0; color: var(--text-2); font-size: var(--fs-sm); }
 .report-scope > span + span::before { content: "·"; margin-right: var(--space-2); color: var(--muted); }
+.report-scope button.link { min-height: 0; padding: 0; font-size: inherit; line-height: inherit; }
 
 /* -- One client's report (data_report.html) -----------------------------------------------------------------
    The client is a line at the top with its switcher, so the report's name is the largest text on the page. */
@@ -32,6 +33,15 @@
 .report-name h1 { margin: 0; overflow-wrap: anywhere; }
 .report-name > p { max-width: 70ch; }
 .report-name > h1 + p { margin-top: var(--space-1); }
+/* What the report says, in place of its description (reports/answers.py). Its numbers are links, told by a line. */
+.report-answer { margin: var(--space-1) 0 0; color: var(--text); font-size: var(--fs-md); line-height: 1.5; text-wrap: pretty; }
+.report-answer strong { font-weight: 600; }
+.report-answer a { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted); }
+.report-answer a:hover { text-decoration-color: currentColor; }
+/* What a cell said at the start of the period, before what it says now. */
+td del { margin-right: var(--space-0-5); color: var(--muted); }
+td .pill.accent { vertical-align: 1px; }
+tr.is-selected td .pill.accent { background: var(--surface); }
 .report-side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); }
 .report-side .date-pick { margin: 0; flex-wrap: nowrap; }
 .report-side .toolbar-actions { justify-content: flex-end; }
@@ -440,3 +450,12 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
 
 /* Confirming in another tab (confirm.html): the change waiting here, apart from the button that opens the tab. */
 [data-confirm-here] form + form { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--border); }
+
+/* A table in a card that shares its row: headings wrap, a long address breaks, and one link needs no room for two. */
+:is(.grid-2, .grid-3, .grid-main) table :is(th, .nowrap) { white-space: normal; }
+:is(.grid-2, .grid-3, .grid-main) td .sub { overflow-wrap: anywhere; }
+:is(.grid-2, .grid-3, .grid-main) td.row-action { min-width: 0; }
+/* Compact's menu takes its width from the page, so cards go one under another sooner. */
+@media (min-width: 961px) and (max-width: 1200px) {
+  [data-design="previous"]:not(.menu-folded) :is(.grid-2, .grid-main) { grid-template-columns: minmax(0, 1fr); }
+}
