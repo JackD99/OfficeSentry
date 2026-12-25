@@ -206,7 +206,7 @@ def test_mfa_leads_with_who_a_password_gets_in_as(db, month):
     tenant = month([], [], before={"users": [*USERS, BREAKGLASS]})
     report, text = said(db, tenant, "mfa")
     assert text == (
-        "Everyone except the Breakglass account is asked for MFA, but one of the 3 accounts hasn't set it up. "
+        "Everyone except the Breakglass account is asked for MFA, but one of the other 2 accounts hasn't set it up. "
         f"Since {since()}, one new account hasn't set up MFA."
     )
     gaps = next(s for s in report.sections if s.title == "Accounts with a gap")
@@ -214,6 +214,28 @@ def test_mfa_leads_with_who_a_password_gets_in_as(db, month):
         "carl@x.com": ("New",),
         "bg@x.com": (),
     }
+
+
+def test_who_is_left_out_is_not_counted_with_those_asked(db, month):
+    """The account MFA leaves out hasn't set it up either, so a count out of every account would come up one short."""
+    dee = {**CARL, "id": "u7", "displayName": "Dee", "userPrincipalName": "dee@x.com"}
+    five = [*USERS, CARL, dee, BREAKGLASS]
+    report, text = said(db, month([], [], before={"users": five}, users=five), "mfa")
+    gaps = next(s for s in report.sections if s.title == "Accounts with a gap")
+    others = len(report.facts["members"]) - 1
+    assert len(gaps.rows) == 3  # neither asked nor set up, and two asked who haven't set it up
+    assert text.startswith(
+        "Everyone except the Breakglass account is asked for MFA, "
+        f"but 2 of the other {others} accounts haven't set it up."
+    )
+
+
+def test_the_one_other_account(db, month):
+    two = [CARL, BREAKGLASS]
+    _, text = said(db, month([], [], before={"users": two}, users=two), "mfa")
+    assert text.startswith(
+        "Everyone except the Breakglass account is asked for MFA, but the one other account hasn't set it up"
+    )
 
 
 def test_a_renamed_person_is_the_same_person(db, month):

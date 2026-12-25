@@ -323,6 +323,8 @@ accounts aren't synced, one for each failing setting plus one otherwise, and thr
 - Search finds *Over time* and *Our work this quarter*, and a settings page when you add the word "settings" ("backup
   settings").
 - Press ? on *Something's wrong* to see the keyboard shortcuts, as on every other page.
+- The sentence at the top of *MFA coverage* counted an account that isn't asked for MFA among those that are. "12 of the 54
+  accounts haven't set it up" now says "12 of the other 53".
 - *Shared files*, its checks and the other pages that count shared files (OneDrive, a site's page, Copilot readiness, outside
   organisations, leavers) stop listing a link, or somebody's access, once its end date has passed. Before, it stayed until the
   file changed or the library was walked again, up to 30 days later.
