@@ -196,13 +196,13 @@
         {% if can_open('reports.tenant_findings', tenant_id=tenant.id) %}<p class="small m0">{% if r.findings|length > EVIDENCE %}And {{ r.findings|length - EVIDENCE }} more. {% endif %}<a href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}#check-{{ r.key }}">Open in Findings</a></p>{% endif %}
       </details>
       {% endif %}
-      {% if r.key == 'admins_ca_mfa' %}{% for a in emergency %}
+      {% if r.key == 'admins_ca_mfa' %}{% for a, still_asked in emergency %}
       <div class="note-group" id="emergency-{{ loop.index }}">
         <h3>{{ 'Emergency account' if a.confirmed_by else 'Looks like your client\'s emergency account' }} {{ seen_by('staff') }}</h3>
         <p class="small m0"><strong>{{ a.name }}</strong></p>
         <p class="small muted m0">{{ a.why }}. {% if a.created %}Created {{ a.created|day }}. {% endif %}{{ 'Last signed in ' ~ a.last_sign_in|day if a.last_sign_in else 'No sign-in on record' }}. {{ {true: 'Has a second sign-in step', false: 'Has no second sign-in step', none: 'Second sign-in step not known'}[a.second_step] }}.</p>
-        {% if a.confirmed_by %}<p class="small muted m0">Confirmed by {{ a.confirmed_by }} {{ ts(a.confirmed_at) }}. {% if a.second_step is sameas false %}{{ tenant.name }} is still asked about it, because a password alone gets into it.{% else %}{{ tenant.name }} isn't asked about it.{% endif %}</p>
-        {% else %}<p class="small muted m0">An attacker can use a name like this too, so check with whoever set it up. Once you confirm it, {{ tenant.name }} isn't asked about it{% if a.second_step is sameas false %} as soon as it has a second sign-in step{% endif %}. The finding stays open.</p>{% endif %}
+        {% if a.confirmed_by %}<p class="small muted m0">Confirmed by {{ a.confirmed_by }} {{ ts(a.confirmed_at) }}. {% if still_asked %}{{ tenant.name }} is still asked about it, because {{ still_asked }}.{% else %}{{ tenant.name }} isn't asked about it.{% endif %}</p>
+        {% else %}<p class="small muted m0">An attacker can use a name like this too, so check with whoever set it up. {% if still_asked %}{{ tenant.name }} is asked about it even once you confirm it, because {{ still_asked }}.{% else %}Once you confirm it, {{ tenant.name }} isn't asked about it.{% endif %} The finding stays open.</p>{% endif %}
         <form method="post" action="{{ url_for('reporting.emergency_account', period=period, tenant_id=tenant.id) }}">
           {{ csrf() }}<input type="hidden" name="account" value="{{ a.object_id }}">
           <button class="sm{{ ' ghost' if a.confirmed_by }}" name="op" value="{{ 'undo' if a.confirmed_by else 'confirm' }}">{{ 'Take back' if a.confirmed_by else 'Yes, this is the emergency account' }}</button>

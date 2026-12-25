@@ -65,10 +65,8 @@ it repeats from a log or from the files people share is there only with the repo
 sign-ins*, *Risky users*, *Admin activity*, *Files and mailbox access* or *Shared files*. On a person's Timeline, that goes for
 every event. The page says when it left something out.
 
-<!-- since 2.15.0 -->
 The Timeline also has events from *Risk detections*, *What email protection stopped* (dangerous
 links clicked), *Quarantine and threats*, *Security alerts* and *Phishing simulations and training*, each only with that report.
-<!-- /since -->
 
 An install that already had client accounts when it was upgraded keeps every page those accounts could open.
 
@@ -174,7 +172,8 @@ client reads the usual request.
 **Confirm an emergency account** on the client's month-end review, under *not covered by MFA*. It shows accounts that look
 like one, with when each was created and last used. Attackers use names like *breakglass* too, so check with whoever set it
 up. The finding stays open, and what the client reads doesn't name the account. An account with no second sign-in step is
-still asked about, because a password alone gets into it.
+still asked about, because a password alone gets into it, and so is any account while the client can't see *Admins and
+roles*. The review says which it is.
 <!-- /since -->
 
 ## Who can change it
