@@ -4,6 +4,7 @@ the rest. And the emergency account an engineer confirms (``emergency.py``) befo
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from html import unescape
@@ -121,6 +122,30 @@ def test_a_password_alone_never_settles_it(db, alpha):
     emergency.confirm(db, alpha, "u4", "engineer")
     found = summary.decisions(_build(db, alpha), limit=9)
     assert ASKED.title in [d.title for d in found.lead] and not found.notes
+
+
+def test_the_engineer_is_told_when_confirming_does_not_stop_the_question(client, db, alpha):
+    make_user(db, "engineer")
+    login(client, "engineer")
+    assert _plan(client, [alpha]).status_code == 302
+    page = lambda resp=None: _text(resp or client.get(f"/reporting/{this_month()}/{alpha}"))  # noqa: E731
+    done, still = "The client isn't asked about this account any more.", "The client is still asked about this account"
+
+    def confirmed() -> str:
+        _confirm(client, alpha, "undo")
+        page()  # what taking it back said
+        assert _confirm(client, alpha).status_code == 302
+        said = page()
+        assert (ASKED.title in _titles(_build(db, alpha), limit=9)) == (still in said) != (done in said)
+        return said
+
+    confirmed()
+    _second_step(db, False)
+    assert confirmed().count("because a password alone gets into it") == 2  # on the page, and in what it says is done
+    _second_step(db, True)
+    shows = client_portal.SUGGESTED
+    client_portal.save(db, client_portal.Choice(shows.pages, shows.reports - {"admins"}), "admin", tenant_id=alpha)
+    assert confirmed().count("because its portal doesn't include Admins and roles") == 2
 
 
 def test_an_account_that_stops_looking_like_one_is_asked_about_again(db, alpha):
@@ -383,3 +408,14 @@ def test_an_engineer_can_leave_a_shorter_request_out(db, alpha, full_client_port
     month_end.leave_out(db, alpha, this_month(), "check:risky_app_permissions", "admin")
     left = monthly_review.leave_out(_build(db, alpha), month_end.hidden(db, alpha, this_month()))
     assert "Remove an app that can still read your mail" not in _titles(left, limit=9)
+
+
+# -- Every request is in ordinary words ----------------------------------------------------------------------
+
+
+def test_a_check_that_can_lead_a_review_has_words_for_the_client():
+    """What an engineer does first ("Open Routes to admin and look for the reference") isn't a question for a client."""
+    for key in ("admin_routes", "directory_sync_running", "admin_phishing_resistant", "ca_device_required"):
+        assert key in ASKS
+    route = " ".join((ASKS["admin_routes"].title, ASKS["admin_routes"].matters, ASKS["admin_routes"].request))
+    assert not re.search(r"\b(group|app|Routes to admin)\b", route)

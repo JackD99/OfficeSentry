@@ -11,6 +11,7 @@ import sys
 import time
 from collections import Counter
 from contextlib import closing, redirect_stdout
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -316,6 +317,35 @@ def test_secure_score_moved_as_much_on_every_page(demo):
         compared += 1
         assert f.delta == pytest.approx(moved["pct"] - moved["pct_then"], abs=0.15), t["name"]
     assert compared > 3
+
+
+def test_a_shared_files_scan_is_dated_by_its_own_day(demo):
+    """What Shared files says it read, on a day in the past, happened by then."""
+    looked = 0
+    for t in _tenants(demo):
+        for run in demo.execute(
+            "SELECT finished_at FROM runs WHERE tenant_id = ? AND collector = 'shared_files'", (t["id"],)
+        ).fetchall():
+            snap = TenantSnapshot(demo, t, as_of=datetime.fromisoformat(run["finished_at"]))
+            for cursor in snap.objects("shared_files", "drive_cursor") or []:
+                assert cursor["fullScanAt"] <= cursor["checkedAt"] <= run["finished_at"]
+                looked += 1
+    assert looked
+
+
+def test_nobody_gets_in_the_old_way_where_a_policy_stops_them(demo):
+    """Conditional Access can't say nobody signs in the old way beside a report that names somebody who does."""
+    said = Counter()
+    for t in _tenants(demo):
+        stopped, used = (
+            answers.build(demo, t, key, opens=data_reports.everything).answer
+            for key in ("conditional-access", "legacy-auth")
+        )
+        if stopped and used:
+            pair = "can't sign in the old ways" in stopped.text, "still sign" in used.text
+            assert pair != (True, True), t["name"]
+            said[pair] += 1
+    assert said[(True, False)] and said[(False, True)]
 
 
 def test_the_website_shows_what_this_client_says_here(demo):
