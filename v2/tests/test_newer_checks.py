@@ -2,6 +2,7 @@
 is old or only read in part is never called fine, and that an update or a late approval alerts nobody about problems
 that were there before."""
 
+import html
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -590,7 +591,7 @@ def test_a_client_only_reads_the_findings_of_the_reports_it_was_given(client, db
     titles = {r.key: r.problem for r in RULES if r.key in KEYS}
 
     def shown(path: str) -> set[str]:
-        page = client.get(f"/tenants/{cloud}{path}").text
+        page = html.unescape(client.get(f"/tenants/{cloud}{path}").text)
         names = [f["subject"] for key in azure.CHECKS for f in opened(db, cloud, key).values()]
         assert ("azure-backup" in given) == any(n in page for n in names if n in ("lone-1", "try-1"))
         return {key for key, title in titles.items() if title in page}
