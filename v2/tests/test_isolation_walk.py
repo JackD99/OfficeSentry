@@ -90,6 +90,7 @@ TENANT_ARGS = {
     "contact_id",
     "delivery_id",
     "report_id",
+    "draft_id",
     "action_id",
     "note_id",
     "link_id",
@@ -220,6 +221,8 @@ FORMS = {
     "email.edit_schedule": lambda ids: SCHEDULE_FORM | {"contacts": str(ids["contact_id"])},
     "email.mark_first_report": lambda ids: {"what": "before"},
     "email.send_now": lambda ids: {"from": "preview"},
+    "one_off.compose": lambda ids: {"contacts": str(ids["contact_id"]), "format": "xlsx"},
+    "one_off.send": lambda ids: {"seen": "0"},
     "email.new_schedule": lambda ids: SCHEDULE_FORM | {"contacts": str(ids["contact_id"])},
     "email.save_tenant_alert": lambda ids: {"min_severity": "high", "contacts": str(ids["contact_id"])},
     "onboarding.contact": lambda ids: {"contact_name": "Bravo IT", "contact_email": "it@bravo.example"},
@@ -334,6 +337,21 @@ def _objects(db, tenant: int, word: str) -> dict:
         trigger="manual",
         user="x",
     )[0]
+    ids["draft_id"] = db.execute(
+        "INSERT INTO report_drafts (tenant_id, report_key, format, contacts, subject, message, about, created_by,"
+        " created_at) VALUES (?, 'all-users', 'xlsx', ?, 'All users', ?, ?, 'x', ?)",
+        (
+            tenant,
+            json.dumps([ids["contact_id"]]),
+            f"{word} note",
+            json.dumps({"title": "All users", "tables": [["Accounts", 1]]}),
+            now,
+        ),
+    ).lastrowid
+    db.execute(
+        "INSERT INTO report_draft_files (draft_id, n, filename, content_type, data) VALUES (?, 0, ?, 'text/csv', ?)",
+        (ids["draft_id"], f"{low}.csv", word.encode()),
+    )
     ids["action_id"] = db.execute(
         "INSERT INTO report_actions (tenant_id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
         (tenant, f"{word} action", now, now),

@@ -119,7 +119,7 @@
     <td data-label="To" class="wrap small">{{ d.recipients }}{% if staff and d.bcc %}<span class="sub">Hidden copy: {{ d.bcc }}</span>{% endif %}{% if staff and d.left_out %}<span class="sub">Left out: {{ d.left_out }}</span>{% endif %}</td>
     <td data-label="Result" class="wrap">{% if d.status == 'sent' %}<span class="pill ok">Sent</span>{% else %}{% set soft = not_confirmed(d.error) or held_back_email(d.error) %}<span class="pill {{ 'warn' if soft else 'bad' }}">{{ 'Not confirmed' if not_confirmed(d.error) else 'Held back' if soft else 'Failed' }}</span>{% if staff and d.error %}<span class="sub{{ '' if soft else ' bad-text' }}">{{ d.error }}</span>{% endif %}{% endif %}</td>
     <td data-label="When" class="nowrap">{{ ts(d.created_at) }}</td>
-    {% if staff %}<td class="num">{% if d.status == 'failed' and d.kind != 'test' and d.id not in stale and not held_back_email(d.error) and can_open('email.retry', delivery_id=d.id, tenant=d.tenant_id) %}
+    {% if staff %}<td class="num">{% if d.status == 'failed' and d.kind != 'test' and (d.kind != 'report' or d.schedule_id) and d.id not in stale and not held_back_email(d.error) and can_open('email.retry', delivery_id=d.id, tenant=d.tenant_id) %}
       <form method="post" action="{{ url_for('email.retry', delivery_id=d.id) }}" data-busy="Sending…">{{ csrf() }}<input type="hidden" name="from" value="{{ origin }}"><button class="sm">{{ icon('refresh') }} Retry</button></form>
     {% endif %}</td>{% endif %}
   </tr>

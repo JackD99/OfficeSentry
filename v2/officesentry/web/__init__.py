@@ -96,6 +96,7 @@ from . import (
     my_work,
     new_server_pages,
     onboarding,
+    one_off,
     own_app,
     people,
     projects,
@@ -698,6 +699,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(renewals.bp)
     app.register_blueprint(grade.bp)
     app.register_blueprint(email.bp)
+    app.register_blueprint(one_off.bp)
     app.register_blueprint(alerts.bp)
     for blueprint in ticketing.BLUEPRINTS:
         app.register_blueprint(blueprint)

@@ -932,6 +932,7 @@ def _nothing_twice(conn) -> None:
             " WHERE key GLOB ?",
             (f"findings:{alert['id']}:*",),
         )
+    conn.execute("DELETE FROM main.report_drafts")  # looked at when the copy was made, and maybe sent since
     conn.execute("UPDATE main.email_deliveries SET retry_at = NULL")
     conn.execute("UPDATE main.email_schedules SET retry_at = NULL, attempts = 0")
     # A report that went out since the copy was made isn't due again.

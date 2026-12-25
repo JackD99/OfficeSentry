@@ -111,6 +111,8 @@
       </div>
     </details>
     {% set shown = [stays|urlencode, download_query, 'parts=all' if report.joined else '']|select|join('&') %}{% set q = ('?' ~ shown) if shown else '' %}
+    {#- Following somebody shows their rows alone, which an email can't: it would send everybody's. -#}
+    {% if not strip and can_open('one_off.compose', tenant_id=tenant.id, key=report.key) %}<a class="btn sm" href="{{ url_for('one_off.compose', tenant_id=tenant.id, key=report.key) }}{{ '?' ~ ([day.query|urlencode, download_query]|select|join('&')) if day.query or download_query }}" title="Send {{ 'the rows and columns shown' if view_query else 'this report' }} once, to the client or your team">{{ icon('mail') }} Email this</a>{% endif %}
     {{ downloads([('PDF', url_for('reports.data_report_pdf', tenant_id=tenant.id, key=report.key) ~ q, 'The rows and columns shown, as a PDF' if view_query else 'The whole report as a PDF'),
                       ('XLSX', url_for('reports.data_report_xlsx', tenant_id=tenant.id, key=report.key) ~ q, 'The rows and columns shown, one sheet per table' if view_query else 'Every table, one sheet each')], label='Download this view' if view_query else 'Download') }}
   </div>
