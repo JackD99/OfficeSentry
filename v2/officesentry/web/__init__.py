@@ -90,6 +90,7 @@ from . import (
     home,
     jump,
     key_checklist,
+    leaving,
     mailboxes,
     mcp,
     microsoft,
@@ -685,6 +686,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(home.bp)
     app.register_blueprint(my_work.bp)
     app.register_blueprint(change_plan.bp)
+    app.register_blueprint(leaving.bp)
     app.register_blueprint(board.bp)
     app.register_blueprint(admin.bp)
     app.register_blueprint(role_pages.bp)

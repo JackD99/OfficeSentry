@@ -79,6 +79,7 @@ from .. import (
     expected_changes,
     formatting,
     laptops,
+    leaving,
     licences,
     phone_numbers,
     tasks,
@@ -313,6 +314,7 @@ class Rows:
             parts.append(_saved_answers(self.conn, tenant["id"], self.now))
         if self.kind in ("upcoming", "microsoft"):  # what's switched off in Azure goes with Azure
             parts.append(azure.shown(self.conn, tenant))
+            parts.append(self._fact(tenant, leaving.stamp))
         if self.kind == "projects":
             parts.append(_project_statuses(self.conn, tenant["id"]))
         if self.kind == "review":

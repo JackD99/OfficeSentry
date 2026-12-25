@@ -29,6 +29,7 @@ from .. import (
     formatting,
     home,
     item_states,
+    leaving,
     left_out,
     month_end,
     today_seen,
@@ -71,6 +72,7 @@ LINE_NEEDS = {
     "collection": "collect",
     "access": "collect",
     "due": "reports.tenant",
+    home.LEAVER: leaving.NEEDS,  # a due line about people leaving (``home.need_of``)
     "reply": "reports.security",  # a client's reply to a recommendation, from its client portal
 }
 
@@ -81,8 +83,8 @@ def open_to(user) -> list[str]:
         return []
     a = access_of(user)
     pages = [key for key, caps in NEEDS.items() if a.can_all(caps)]
-    if home.TODAY in pages and not any(a.can(cap) for cap in LINE_NEEDS.values()):
-        pages.remove(home.TODAY)  # none of its lines are open to them on any client: it would always be empty
+    if home.TODAY in pages and not any(a.can(cap) for kind, cap in LINE_NEEDS.items() if kind != home.LEAVER):
+        pages.remove(home.TODAY)  # it would nearly always be empty: at most somebody leaving this week
     return pages
 
 
@@ -250,7 +252,7 @@ def today():
         if entry.snoozed_until:
             entry.snooze_stamp = stamp(parse(entry.snoozed_until) or now, now, zone)[1]
     lines = [
-        (e.tenant["id"], e.kind)
+        (e.tenant["id"], e.need)
         for e in data.entries + data.snoozed
         if e.acts and can("findings.manage", e.tenant["id"])
     ]
@@ -357,15 +359,22 @@ def picked(tenant) -> Picked:
     tenant_id = tenant["id"]
     key = request.form.get("key", "")[:KEY_LENGTH]
     kind, _, rest = key.partition(":")
-    if kind not in LINE_NEEDS or kind in ("first", "fixed") or (rest and kind in ("collection", "access")):
+    need = home.need_of(key)
+    if (
+        kind not in LINE_NEEDS
+        or kind == home.LEAVER
+        or kind in ("first", "fixed")
+        or (rest and kind in ("collection", "access"))
+    ):
         abort(400)
-    require(LINE_NEEDS[kind], tenant_id=tenant_id)
-    line = Picked(dict(tenant), kind, key, states=item_states.load(g.db, [tenant_id]))
+    require(LINE_NEEDS[need], tenant_id=tenant_id)
+    line = Picked(dict(tenant), need, key, states=item_states.load(g.db, [tenant_id]))
     if kind == "due":
         wanted = set(request.form.getlist("item")) or {key}
-        listed = upcoming.collect(g.db, [tenant]).items
-        line.items = [i for i in listed if i.key in wanted]
-        if not line.items:  # one of Microsoft's changes before it's coming up, or that nobody could look for
+        listed = upcoming.collect(g.db, [tenant], leavers=lambda _: need == home.LEAVER).items
+        line.items = [i for i in listed if i.key in wanted and home.need_of(i.key) == need]
+        if not line.items and need != home.LEAVER:
+            # one of Microsoft's changes before it's coming up, or that nobody could look for
             line.items = [i for i in change_plan.items(g.db, [tenant], listed) if i.key in wanted]
     elif kind == "finding":
         wanted = [int(i) for i in request.form.getlist("finding") if i.isdigit()]
@@ -471,10 +480,10 @@ def seen_line(tenant_id: int):
     tenant = tenant_or_404(tenant_id)
     _no_marks_on_the_demo()
     key = request.form.get("line", "")[:KEY_LENGTH]
-    kind = key.partition(":")[0]
-    if kind not in LINE_NEEDS:
+    need = home.need_of(key)
+    if need not in LINE_NEEDS or key == home.LEAVER:
         abort(400)
-    require(LINE_NEEDS[kind], tenant_id=tenant_id)
+    require(LINE_NEEDS[need], tenant_id=tenant_id)
     if request.form.get("new"):
         today_seen.forget(g.db, g.user["id"], tenant_id, key)
         return _marked(0)

@@ -167,6 +167,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   one affects, and which couldn't be checked.
   Domain names that run out are listed as well, once you turn on
   [domain lookups](docs/domain-names.md).
+<!-- since 2.21.0 -->
+  So is anyone who is leaving, once somebody has set their last day (below).
+  Only staff who can open that client's people see leavers here. They're left
+  out of the weekly email, reports for clients, the office board, the API and
+  AI assistants.
+<!-- /since -->
 - **Search all clients** (*Search* in the menu, `/search`, for
   staff): one search through the latest data of every client you can see, for
   clients by name or domain (listed first),
@@ -633,6 +639,22 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   the OneDrive and shared files, devices, distribution lists, teams and
   groups the person alone owns, admin roles), each with what to do, and a
   PDF of it with a line for the client to sign.
+<!-- since 2.21.0 -->
+  **Somebody is leaving on Friday**: *Set a leaving date* on their page takes
+  their last day, a note for your team and who looks after it. They go on
+  Coming up with what they'd leave behind (licences, other mailboxes they can
+  open, devices, teams and groups only they own, and people who report to
+  them) and on that colleague's My work. The first time the client's accounts
+  are read after the last day, Office Sentry checks whether they can still
+  sign in. If they can, they move to *Needs attention now* on Coming up and
+  Today, and whoever looks after it is emailed once, or your team's contacts
+  if that colleague can't get it. If the accounts couldn't be read, it says it
+  isn't known. A last day ends at midnight in the time zone chosen in
+  *Settings → Branding*. Setting one needs *Accept risks and annotate* and *People* on
+  that client. It changes nothing in the client's Microsoft 365, and client
+  accounts never see it. The date is forgotten 90 days after the last day,
+  once the account is closed.
+<!-- /since -->
 <!-- since 2.17.0 -->
   Below it, **What was done, and when** is a dated record: the last sign-in,
   sign-in blocked, password reset, signed out everywhere, licences, admin

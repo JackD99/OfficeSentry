@@ -48,6 +48,7 @@ from . import (
     findings,
     formatting,
     gate,
+    leaving,
     lifecycle,
     logs,
     memory,
@@ -707,6 +708,7 @@ JOB_MODULES = (
     "officesentry.halopsa",
     "officesentry.documentation.work",
     "officesentry.delivery",
+    "officesentry.leaver_alerts",
     "officesentry.left_out",
     "officesentry.cert_lifecycle",
     "officesentry.packing",
@@ -792,6 +794,7 @@ def prune(conn, cfg: Config) -> int:
     token_ids.prune(conn)
     download_limits.prune(conn)
     change_ledger.prune(conn, datetime.now(UTC))
+    leaving.prune(conn, datetime.now(UTC))
     if noise := prune_audit(conn):
         log.info("Retention: removed %s", plural(noise, "old failed sign-in record"))
     try:

@@ -49,6 +49,7 @@ from officesentry import (
     defender_app,
     delivery,
     issued,
+    leaving,
     month_end,
     permissions,
     projects,
@@ -245,6 +246,7 @@ FORMS = {
     "home.seen_line": lambda ids: {"line": "collection", "at": ""},
     "home.snooze_line": lambda ids: {"key": "collection", "until": "tomorrow"},
     "change_plan.mark": lambda ids: {"change": "windows-server-2016", "status": "planned"},
+    "leaving.save": lambda ids: {"last_day": datetime.now(UTC).date().isoformat(), "note": "", "to": "1"},
     "my_work.hand": lambda ids: {"key": "collection", "to": ""},
     "my_work.in_hand": lambda ids: {"key": f"due:{ids['coming_up'].type}", "item": ids["coming_up"].key},
     "my_work.set_date": lambda ids: {"key": "collection", "do_by": "", "remove": "1"},
@@ -311,6 +313,7 @@ def _objects(db, tenant: int, word: str) -> dict:
     ids["task_id"] = signin_checks.queue_client(db, store.get_tenant(db, tenant), connection, "test")
     ids["finding_id"] = db.execute("SELECT MAX(id) FROM findings WHERE tenant_id = ?", (tenant,)).fetchone()[0]
     ids["coming_up"] = upcoming.collect(db, [store.get_tenant(db, tenant)]).items[0]
+    leaving.say(db, tenant, USERS[0]["id"], datetime.now(UTC).date(), f"{word} is letting them go", "admin")
     ids["schedule_id"] = db.execute(
         "INSERT INTO email_schedules (kind, tenant_id, reports, frequency, hour, timezone, created_at)"
         " VALUES ('report', ?, '[\"review\"]', 'monthly', 8, 'UTC', ?)",

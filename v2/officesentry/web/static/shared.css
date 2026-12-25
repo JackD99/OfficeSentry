@@ -550,9 +550,13 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
 /* "Open in Microsoft" (_open_in_microsoft.html): what to search for goes under its link, never beside another button. */
 .microsoft-hint, .person-head .person-actions .microsoft-hint { word-break: normal; overflow-wrap: break-word; }
 .person-actions .microsoft-hint { display: block; margin-top: 2px; max-width: 40ch; margin-left: auto; text-align: right; }
+.person-actions .leaving-menu { width: max-content; margin: var(--space-1-5) 0 0 auto; }
+.person-head .person-actions .leaving-menu .menu-panel :is(.small, .muted) { word-break: normal; overflow-wrap: break-word; }
+.leaving-note { white-space: pre-line; overflow-wrap: anywhere; }
 .sheet-actions .microsoft-hint { flex-basis: 100%; }
 @media (max-width: 640px) {
   .person-actions .leaver-link { text-align: left; }
+  .person-actions .leaving-menu { margin-left: 0; }
   .person-actions .external-link { display: flex; align-items: center; gap: var(--space-1); min-height: 44px; margin-top: 0; }
   .person-actions .microsoft-hint { max-width: none; margin-left: 0; text-align: left; }
 }

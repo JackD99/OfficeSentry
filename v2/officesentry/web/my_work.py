@@ -31,7 +31,12 @@ from .access import access_of, can, can_see_tenant, current, needs, safe_next, t
 bp = Blueprint("my_work", __name__)
 
 STUCK = "stuck"  # the team page's list of what nobody can do
-SEES = {"finding": "its findings", "due": "what's coming up there", "reply": "its findings"}
+SEES = {
+    "finding": "its findings",
+    "due": "what's coming up there",
+    home.LEAVER: "its people",
+    "reply": "its findings",
+}
 MOST = 500  # jobs handed on at once
 
 
@@ -65,7 +70,7 @@ def _work(holder: int | None = None) -> my_work.Work:
     users = {u["id"]: u for u in g.db.execute("SELECT * FROM users").fetchall()}
     why: dict[tuple, str] = {}
     for job in work.jobs:
-        place = (job.holder, job.tenant["id"], job.line.kind)
+        place = (job.holder, job.tenant["id"], job.need)
         if place not in why:
             why[place] = _why_stuck(users.get(job.holder), *place[1:])
         job.stuck = why[place]
@@ -101,7 +106,7 @@ def _forms(jobs: Iterable[my_work.Job]) -> dict:
     """What the jobs' menus need: who each can be handed to, by client and kind, where the person may hand it on."""
     if public_demo.active(g.db):
         return {"holders": {}, "acts": False}
-    places = {(j.tenant["id"], j.line.kind) for j in jobs if can("findings.manage", j.tenant["id"])}
+    places = {(j.tenant["id"], j.need) for j in jobs if can("findings.manage", j.tenant["id"])}
     return {"holders": home_pages.holders_of(places), "acts": True}
 
 
@@ -145,7 +150,7 @@ def team():
         person = _person(work, chosen)
         jobs = person.work.jobs
         forms = _forms(jobs)
-        movable = [j for j in jobs if forms["holders"].get((j.tenant["id"], j.line.kind))]
+        movable = [j for j in jobs if forms["holders"].get((j.tenant["id"], j.need))]
         return render_template(
             "my_work_person.html",
             person=person,
@@ -157,7 +162,7 @@ def team():
             **forms,
         )
     clients = [t for t in visible_tenants(g.db, g.user) if t["enabled"] and can("findings.manage", t["id"])]
-    kinds = ("finding", "due", "collection")
+    kinds = ("finding", "due", home.LEAVER, "collection")
     places = [(t["id"], k) for t in clients for k in kinds if can(home_pages.LINE_NEEDS[k], t["id"])]
     names = {u["id"]: u["username"] for people in home_pages.holders_of(places).values() for u in people}
     names |= {j.holder: j.line.holder for j in work.jobs if not j.stuck}
@@ -306,7 +311,7 @@ def hand_many():
     who = g.db.execute("SELECT * FROM users WHERE id = ?", (int(to),)).fetchone() if to.isdigit() else None
     going = []
     for job in jobs:
-        place = (job.tenant["id"], job.line.kind)
+        place = (job.tenant["id"], job.need)
         if who is not None and can("findings.manage", place[0]) and home_pages.can_hold(who, *place):
             going.append(job)
     if not going:
@@ -316,7 +321,7 @@ def hand_many():
     with transaction(g.db):
         for job in going:
             items = [job.item] if job.item else []
-            line = home_pages.Picked(job.tenant, job.line.kind, job.line.key, job.line.ids, items, states)
+            line = home_pages.Picked(job.tenant, job.need, job.line.key, job.line.ids, items, states)
             home_pages.hand_to(line, who)
     said = f"Handed {plural(len(going), 'job')} to {who['username']}."
     if left := Counter(j.tenant["name"] for j in jobs if j not in going):
@@ -353,5 +358,5 @@ def coming_up_forms(items: Iterable[upcoming.Item]) -> dict:
         row = item_states.of(states, item) or {}
         if can("findings.manage", item.tenant["id"]) or row.get("handed_to") == g.user["id"]:
             rows[item.place] = (item, row)
-    places = {(i.tenant["id"], "due") for i, _ in rows.values() if can("findings.manage", i.tenant["id"])}
+    places = {(i.tenant["id"], home.need_of(i.key)) for i, _ in rows.values() if can("findings.manage", i.tenant["id"])}
     return {"rows": rows, "holders": home_pages.holders_of(places)}

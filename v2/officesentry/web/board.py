@@ -16,6 +16,7 @@ from flask import Blueprint, g, render_template
 
 from .. import board
 from ..formatting import strftime as datefmt
+from ..home import LEAVER
 from . import outages
 from .access import can, needs
 from .groups import group_aware, scoped_tenants
@@ -34,7 +35,7 @@ def index():
     built = board.build(
         g.db,
         tenants,
-        shows=lambda kind, tenant_id: can(LINE_NEEDS[kind], tenant_id),
+        shows=lambda kind, tenant_id: kind != LEAVER and can(LINE_NEEDS[kind], tenant_id),  # a wall is for anyone
         scores=lambda tenant_id: can("reports.tenant", tenant_id),
         since=lambda when: "oldest since " + stamp(when, now, zone)[0],
     )

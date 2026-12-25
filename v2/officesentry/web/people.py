@@ -10,7 +10,7 @@ from ..db import audit
 from ..reports import branding, data_reports, everyone, ticket_text
 from ..reports import profile as profiles
 from ..reports.tables import filename
-from . import follow, outages
+from . import follow, leaving, outages
 from .access import current, needs, opens_on, tenant_or_404
 from .printing import file_response, pdf_response
 from .reporting import counted, findings_seen, page_seen
@@ -22,10 +22,11 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-") or "account"
 
 
-def _profile(tenant_id: int, user_id: str):
+def _profile(tenant_id: int, user_id: str, dated: bool = False):
     t = tenant_or_404(tenant_id)
-    # ?leaver=1 shows the leaver checklist for an account whose sign-in is still allowed.
-    leaver = request.args.get("leaver") == "1"
+    # ?leaver=1 shows the leaver checklist for an account whose sign-in is still allowed. With ``dated`` a leaving date
+    # does too: on the page alone, since a file somebody passes on would say that they're leaving.
+    leaver = request.args.get("leaver") == "1" or (dated and leaving.is_leaving(t, user_id))
     profile = profiles.build(g.db, t, user_id, leaver=leaver, **page_seen(t["id"]))
     if profile is None:
         abort(404)
@@ -73,16 +74,23 @@ def everyone_xlsx(tenant_id: int):
 @bp.get("/tenants/<int:tenant_id>/users/<user_id>")
 @needs("reports.people")
 def person(tenant_id: int, user_id: str):
-    t, profile = _profile(tenant_id, user_id)
+    t, profile = _profile(tenant_id, user_id, dated=True)
     here = {"tenant_id": t["id"], "user_id": user_id, "_external": True}
+    # Like a download, the summary says somebody's a leaver only when their account is closed or somebody asked for it.
+    leaver = request.args.get("leaver") == "1" or not profile.user.get("accountEnabled")
     tickets = {
-        "ticket": ticket_text.person(g.db, profile, url_for("people.person", **here)),
+        "ticket": ticket_text.person(g.db, profile, url_for("people.person", **here), leaver=leaver),
         "leaver_ticket": ticket_text.leaver(
             g.db, profile, url_for("people.person", **here, leaver=1, _anchor="part-reclaim")
         ),
     }
     return render_template(
-        "user.html", tenant=t, profile=profile, outages=outages.for_person(t, profile.user), **tickets
+        "user.html",
+        tenant=t,
+        profile=profile,
+        outages=outages.for_person(t, profile.user),
+        leaving=leaving.shown(t, profile),
+        **tickets,
     )
 
 

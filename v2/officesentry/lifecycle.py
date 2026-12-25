@@ -247,6 +247,14 @@ PERSONAL_DETAIL = (
     "seats_rules_changed",
     "emergency_account_confirmed",
     "emergency_account_unconfirmed",
+    "leaving_date_set",
+    "leaving_date_removed",
+    # These name what was handed on: a person who is leaving, or somebody's mailbox.
+    "item_handed",
+    "item_snoozed",
+    "item_in_hand",
+    "item_not_in_hand",
+    "work_dated",
 )
 REDACTED = "(removed when the client was deleted)"
 

@@ -95,10 +95,13 @@ def _fixes(conn, tenant, found: list[dict], now: datetime) -> dict[int, str]:
     return {fid: one_line(told.get(key) or rules[key].recommendation) for key, fid in last.items()}
 
 
-def _ends(page: Profile | ObjectPage, times: Iterable[str | None], link: str) -> list[str]:
-    """What the text can't speak for, when the data was read, and the page it's from."""
+def _ends(
+    page: Profile | ObjectPage, times: Iterable[str | None], link: str, without: tuple[str, ...] = ()
+) -> list[str]:
+    """What the text can't speak for, when the data was read, and the page it's from. ``without`` names parts of the
+    page the text says nothing about."""
     lines = []
-    if unread := [p.title for p in page.parts if p.unavailable and not p.left_out]:
+    if unread := [p.title for p in page.parts if p.unavailable and not p.left_out and p.key not in without]:
         lines.append(f"Not checked: {', '.join(unread)}.")
     if page.closed:
         lines.append(LEFT_OUT)
@@ -117,8 +120,10 @@ def checklist(profile: Profile) -> Part | None:
     return next((p for p in profile.parts if p.key == "reclaim" and not p.unavailable), None)
 
 
-def person(conn, profile: Profile, link: str = "") -> str:
-    """The summary of one account."""
+def person(conn, profile: Profile, link: str = "", leaver: bool = True) -> str:
+    """The summary of one account. Without ``leaver`` it leaves out the leaver checklist and record, which are
+    on the page of somebody whose leaving date is set: a ticket the client reads would say that they're leaving."""
+    without = () if leaver else ("reclaim", "leaver-record")
     now = profile.generated_at
     lines = [_title(profile.tenant["name"], profile.name, profile.attention, _open(profile, now))]
     lines.append(_fact("Account", profile.upn or profile.name))
@@ -129,9 +134,9 @@ def person(conn, profile: Profile, link: str = "") -> str:
         foot = f"last sign-in {day(last)}" if tile.label == "Sign-in" and last else tile.foot
         lines.append(_fact(tile.label, f"{_plain(tile.value)}{f' ({foot})' if foot else ''}"))
     lines += _wrong(conn, profile, now)
-    if (left := checklist(profile)) and left.tables:
+    if leaver and (left := checklist(profile)) and left.tables:
         lines.append(f"{left.title}: {left.summary}. The leaver checklist on the page lists them.")
-    lines += _ends(profile, (at for _, at in profile.sources), link)
+    lines += _ends(profile, (at for _, at in profile.sources), link, without)
     return "\n".join(lines)
 
 

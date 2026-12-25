@@ -615,6 +615,9 @@ def handed_on(db, visitor: int) -> None:
         if n in (2, 3):
             given |= {"in_hand_by": ("demo", "alex.accounts")[n % 2], "in_hand_at": iso(0.5)}
         item_states.keep_item(db, states, item, **given)
+    showcase = db.execute("SELECT id FROM tenants WHERE name = ?", (dd.SHOWCASE,)).fetchone()
+    if showcase:
+        dd.people_leaving(db, showcase[0], visitor)
 
 
 def microsoft_plan(db, visitor: int) -> None:

@@ -64,7 +64,7 @@
 {% if work.rows %}
 {% call(place) report_table(tv, url_for('upcoming.download', ext='csv') ~ q, action='Do') %}
 {% if place in work.rows %}{% set item, row = work.rows[place] %}
-{{ work_menu({'tenant': item.tenant, 'text': item.title, 'key': 'due:' ~ item.type, 'ids': [], 'item_key': item.key, 'holder': row.handed_to, 'do_by': row.do_by, 'in_hand': row.in_hand_at}, work.holders.get((item.tenant.id, 'due')), first_day, request.full_path.rstrip('?')) }}
+{{ work_menu({'tenant': item.tenant, 'text': item.title, 'key': 'due:' ~ item.type, 'ids': [], 'item_key': item.key, 'holder': row.handed_to, 'do_by': row.do_by, 'in_hand': row.in_hand_at}, work.holders.get((item.tenant.id, 'leaver' if item.type == w.LEAVER else 'due')), first_day, request.full_path.rstrip('?')) }}
 {% endif %}
 {% endcall %}
 {% else %}
