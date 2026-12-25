@@ -30,6 +30,8 @@ def timeline_part(p: Person) -> Part:
     result = Part("timeline", "Timeline")
     got = found(p)
     events = got.events[-TIMELINE_LIMIT:]
+    if p.repeats is None or p.repeats("sign-ins"):
+        happenings.name_networks(p.snap.conn, p.snap.tenant["id"], events)
     if not events and got.left_out:
         result.summary, result.empty = "Nothing to show", "Nothing dated in the reports you can open."
     elif not events:

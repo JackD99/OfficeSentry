@@ -677,6 +677,21 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   its page goes there. On *What changed*, a change opens its row in the report it
   came from (as it was at the start, when it has gone since) and a finding opens
   that finding. A counted computer on *Seats to bill* opens its page.
+<!-- since 2.21.0 -->
+  - **How long it's been like this**: a row says since when, such as "Not compliant since 3 December 2026 (22 days)", worked
+    out from what was read each night. When it began before the records did, or on nights nothing was read, it says so and
+    gives no exact day. A person's page and a device's say the same on their History.
+  - **The 3 days before and after**: a row about something a person did, or that happened to them, lists what else happened
+    to that account, in order. Something known only to the day says it may be before or after. What couldn't be checked is
+    named, so a short list isn't taken for an all-clear. For your team only, and only from reports they can open.
+  - **While it was off**: on *Admin activity*, turning off a Conditional Access policy or security defaults says for how
+    long, who turned it off and on again, and who it covers signed in meanwhile without MFA or with an old protocol. Sign-ins
+    are looked at for policies that require MFA in every app or block old protocols. Who signed in without MFA is named only
+    to people who can open *Activity history*: anyone else sees how many.
+  - **Whose network an address is on**: such as "Example Hosting, a hosting company" beside a sign-in's address. It goes by the network
+    number Microsoft gives with each sign-in and a list that comes with Office Sentry, so no address is sent anywhere. It
+    never says whether an address is a VPN.
+<!-- /since -->
 - **Detail reports** (`/tenants/<id>/data/<report>`, each also as PDF, XLSX and CSV),
   grouped as in the report menu ([Detail reports by
   group](#detail-reports-by-group), below). A client's Reports tab (`/tenants/<id>/data`)
@@ -740,6 +755,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     day when nothing happened. Who failed to sign in, and each sign-in, are only for those who can open
     *Activity history*: anyone else sees how many.
   - The Secure Score chart marks the days Microsoft changed how many points there are to get.
+  - *What else happened that day*: a selected day also lists what stood out in the client's other reports that day, from the ones
+    you can open, and names what couldn't be checked. <!-- since 2.21.0 -->
   - Every graph works from a keyboard, has its changes as a list under it, and has an address you can share. Clients don't
     see them.
 <!-- /since -->
@@ -827,6 +844,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   what's left, and a **Sections** button stays in view to come back to it.
   Every control and question has its own link to share, and a report opened
   from one shows the way back to it.
+<!-- since 2.21.0 -->
+  *In place all year* shows an assessor that the Conditional Access policies a scheme rests on were on through the last 12
+  months, not only today: a strip for each, when each was off, and how many days were read. It's in the PDF, Word, text and
+  XLSX too.
+<!-- /since -->
 - **HIPAA Security Rule** (`/tenants/<id>/evidence/hipaa`, under Data
   protection): the safeguards of 45 CFR §164.308, §164.310 and §164.312 that
   Microsoft 365 speaks to, judged from the data (activity review, leavers,
@@ -1061,6 +1083,10 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   history*: policy additions, edits and removals between consecutive collections
   over the last 90 days, with before and after values. Same-day reversals stay
   separate.
+<!-- since 2.21.0 -->
+  Beside each policy, *In place, last 12 months* is a strip of the year: on, report-only, off, and days that weren't read,
+  with the same in words ("On since 31 January 2026, except 3 to 10 December 2026"). The CSV, XLSX and PDF have the words.
+<!-- /since -->
 - *Conditional Access in practice*: what each policy did over the last 30 days,
   counted from the sign-in log (Entra ID P1), and what a report-only policy
   would do if it were switched on: who got in and wouldn't have, on which apps

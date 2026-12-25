@@ -93,6 +93,14 @@
   {% if r.since and r.since.caveat %}<p class="footnote">{{ r.since.caveat }}</p>{% endif %}
 </section>
 
+{% if r.all_year %}
+<section class="card" id="all-year" aria-labelledby="year-h">
+  <div class="card-head"><h2 id="year-h">Were these policies on all year?</h2></div>
+  <p class="muted small">The Conditional Access policies these controls rest on, over the last 12 months. {{ r.all_year.read }} {{ r.all_year.key }}</p>
+  <dl class="year-list">{% for p in r.all_year.policies %}<div><dt>{{ p.name|wrappable }}</dt><dd>{{ p.bar|safe }}<span class="in-place-words">{{ p.words }}</span></dd></div>{% endfor %}</dl>
+</section>
+{% endif %}
+
 {% if r.to_fix or r.to_review %}
 <section class="card fix-first" id="fix" aria-labelledby="fix-h">
   <div class="card-head"><h2 id="fix-h">{{ scheme.fix_heading }}</h2><span class="muted small">{{ (r.to_fix|length + r.to_review|length)|plural('control') }}</span></div>

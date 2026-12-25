@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from urllib.parse import unquote, urlsplit
 
-from . import adminactivity, clouds, defender, events, identity_protection, signins, store
+from . import adminactivity, clouds, defender, events, identity_protection, networks, signins, store
 from . import formatting as fmt
 from .app_access import SENSITIVE_DELEGATED
 from .auditlog import addon, operations
@@ -159,6 +159,12 @@ def _days(first: date, last: date, word: str) -> str:
         start = f"{first.day}" if first.month == last.month else f"{first.day} {first:%b}"
         return f"{start} {word} {fmt.date_text(last)}"
     return f"{fmt.date_text(first)} {word} {fmt.date_text(last)}"
+
+
+def days(first: datetime, last: datetime, word: str = "to") -> str:
+    """The days of two moments as one phrase, in the install's time zone: "3 to 10 Dec 2026"; one day on its own."""
+    a, b = fmt.local(first).date(), fmt.local(last).date()
+    return fmt.date_text(a) if a == b else _days(a, b, word)
 
 
 def noticed(report: str, on: str, area: str, text: str, tone: str | None = None) -> Happening:
@@ -896,6 +902,16 @@ def day(snap: TenantSnapshot, opens: Callable[[str], bool] | None, on: date) -> 
     return find(Ask(snap, start, start + timedelta(days=1, seconds=-1)), opens)
 
 
+def name_networks(conn, tenant_id: int, found: Iterable[Happening]) -> None:
+    """Say whose network the address of each of these was on, where a sign-in here shows it. For a reader who can open
+    Sign-in analysis."""
+    found = [h for h in found if h.ip and h.exact == TIME]
+    numbers = events.networks_at(conn, tenant_id, [(h.at, h.ip) for h in found])
+    for h in found:
+        if network := networks.owner(numbers.get(h.ip)):
+            h.detail = " · ".join(filter(None, (h.detail, f"network: {network.words}")))
+
+
 # -- When a policy or setting was off --------------------------------------------------------------------------------
 
 DEFAULTS = "Security defaults"
@@ -917,6 +933,7 @@ class _Switch:
     on: bool
     event: Happening
     sure: bool = True  # False for one that was deleted when the log doesn't say whether it was on
+    state: str | None = None  # the policy's new state in the log, None when it was deleted
 
 
 def gaps(snap: TenantSnapshot, opens: Callable[[str], bool] | None, start: datetime, end: datetime) -> list[Gap]:
@@ -975,7 +992,30 @@ def _logged_switches(ask: Ask) -> Iterator[_Switch]:
         event = Happening(
             at, "admin-activity", text, "", "Conditional Access", level, ip=as_text(e.get("ip")), record=e
         )
-        yield _Switch(key, name, on, event, sure)
+        yield _Switch(key, name, on, event, sure, state)
+
+
+@dataclass
+class Logged:
+    """A time the audit log says a policy, or security defaults, was turned on or off."""
+
+    at: datetime
+    state: str | None  # its new state, None when it was deleted
+    by: str
+    name: str = ""
+
+
+def switches(snap: TenantSnapshot, start: datetime, end: datetime) -> dict[str, list[Logged]]:
+    """Those times by the policy's ID (``DEFAULTS`` for security defaults), oldest first. From the audit log, so only
+    for a reader who can open Admin activity."""
+    out: dict[str, list[Logged]] = {}
+    for s in _logged_switches(Ask(snap, start, end)):
+        out.setdefault(s.key, []).append(
+            Logged(s.event.at, s.state, as_text((s.event.record or {}).get("actor")), s.name)
+        )
+    for found in out.values():
+        found.sort(key=lambda e: e.at)
+    return out
 
 
 def _nightly_switches(ask: Ask) -> Iterator[_Switch]:

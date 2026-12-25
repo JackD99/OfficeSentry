@@ -111,7 +111,7 @@
   <tbody>
   {% for row in section.rows %}{% set flag = section.flags[loop.index0] if section.flags|length > loop.index0 else none %}
   <tr>{% if flagged %}<td class="flag">{% if flag %}{{ sev(flag) }}{% endif %}</td>{% endif %}
-    {% for v in row %}<td{% if loop.index0 in numeric %} class="num"{% elif v is string and v|length <= 16 %} class="nw"{% endif %}>{% if v.safe_href is defined and v.safe_href %}<a href="{{ v.safe_href }}">{{ v.text|breakable }}</a>{% elif v is none or v == '' %}<span class="muted">–</span>{% else %}{{ v|pdf_cell }}{% endif %}</td>{% endfor %}</tr>
+    {% for v in row %}<td{% if loop.index0 in numeric %} class="num"{% elif v is string and v|length <= 16 %} class="nw"{% endif %}>{% if v.safe_href is defined and v.safe_href %}<a href="{{ v.safe_href }}">{{ v.text|breakable }}</a>{% elif v is none or v == '' %}<span class="muted">–</span>{% elif v.bar is defined %}{{ v.bar|safe }}{{ v }}{% else %}{{ v|pdf_cell }}{% endif %}</td>{% endfor %}</tr>
   {% endfor %}
   </tbody>
 </table></div>

@@ -32,6 +32,7 @@
 {% block contents %}
   <li><a href="#summary">Summary</a></li>
   {% if r.since %}<li><a href="#since">What changed</a></li>{% endif %}
+  {% if r.all_year %}<li><a href="#all-year">Were these policies on all year?</a></li>{% endif %}
   {% if r.to_fix or r.to_review %}<li><a href="#fix">{{ r.scheme.fix_heading }}</a></li>{% endif %}
   {% for t in r.themes %}<li><a href="#theme-{{ t.theme.key }}">{{ t.theme.title }}</a></li>{% endfor %}
   {% if r.scheme.audit %}<li><a href="#audit">What the assessor checks</a></li>{% endif %}
@@ -62,6 +63,17 @@
   </table>
   {% endif %}
   {% if r.since.caveat %}<p class="section-intro">{{ r.since.caveat }}</p>{% endif %}
+</section>
+{% endif %}
+
+{% if r.all_year %}
+<section id="all-year" class="keep">
+  <h2>Were these policies on all year?</h2>
+  <p class="section-intro">The Conditional Access policies these controls rest on, over the last 12 months. {{ r.all_year.read }} {{ r.all_year.key }}</p>
+  <table class="answers-table year-table">
+    <thead><tr><th>Policy</th><th>Last 12 months</th></tr></thead>
+    <tbody>{% for p in r.all_year.policies %}<tr><td class="q">{{ p.name }}</td><td>{{ p.bar|safe }}{{ p.words }}</td></tr>{% endfor %}</tbody>
+  </table>
 </section>
 {% endif %}
 

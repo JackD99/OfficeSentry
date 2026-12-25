@@ -1434,6 +1434,78 @@ def visits(conn, tenant_id: int, countries: Iterable[str], since: datetime, unti
     return list(found.values())
 
 
+@dataclass
+class GotIn:
+    """Somebody's successful sign-ins of one kind over some days."""
+
+    user: str
+    user_id: str | None
+    by: str  # the app they signed in to, or the old protocol they used
+    count: int
+    last: datetime
+
+
+def got_in(
+    conn, tenant_id: int, start: datetime, end: datetime, *, clients: Iterable[str] = (), no_mfa: bool = False
+) -> list[GotIn]:
+    """Who signed in successfully from ``start`` to ``end`` with one of ``clients`` (by the client), or without being
+    asked for MFA (by the app), most often first. Counted by the database, so it's quick for a large client."""
+    where, wanted = _where(conn, tenant_id), set(clients)
+    if where is None or not (wanted or no_mfa):
+        return []
+    base, key = where
+    lo, hi = int(start.timestamp()), int(end.timestamp())
+    column = "client" if wanted else "app"
+    found: dict[tuple[str, str], GotIn] = {}
+    for month in _months(lo, hi):
+        with _open(_path(base, "signins", month), "signins") as db:
+            if db is None:
+                continue
+            names = _names(db, key)
+            ids = [i for i, name in names.items() if name in wanted]
+            rule = f"client IN ({', '.join('?' * len(ids))})" if wanted else "interactive = 1 AND mfa = 0"
+            for user, user_id, by, n, last in db.execute(
+                f"SELECT user, user_id, {column}, COUNT(*), MAX(ts) FROM signin WHERE tenant = ? AND ts BETWEEN ? AND ?"
+                f" AND code = 0 AND {rule} GROUP BY user, user_id, {column}",
+                (key, lo, hi, *ids),
+            ):
+                upn, uid, at = names.get(user) or "", names.get(user_id) or None, datetime.fromtimestamp(last, UTC)
+                one = found.setdefault((uid or upn.lower(), names[by]), GotIn(upn, uid, names[by], 0, at))
+                one.count, one.last = one.count + n, max(one.last, at)
+    return sorted(found.values(), key=lambda g: (-g.count, g.user, g.by))
+
+
+NETWORK_BEFORE, NETWORK_AFTER = DAY, 3600  # how long before and after something a sign-in shows its address's network
+
+
+def networks_at(conn, tenant_id: int, seen: Iterable[tuple[datetime, str]]) -> dict[str, int]:
+    """The number of the network each address was on, by address, from a sign-in here with it around the time it was
+    seen. Without the addresses no sign-in then came from, or whose network wasn't kept (before 2.15)."""
+    where = _where(conn, tenant_id)
+    found: dict[str, int] = {}
+    if where is None:
+        return found
+    base, key = where
+    for at, ip in dict.fromkeys(seen):
+        if not ip or ip in found:
+            continue
+        lo, hi = int(at.timestamp()) - NETWORK_BEFORE, int(at.timestamp()) + NETWORK_AFTER
+        for month in _months(lo, hi):
+            with _open(_path(base, "signins", month), "signins") as db:
+                row = (
+                    db
+                    and db.execute(
+                        "SELECT m.network FROM signin s JOIN signin_more m USING (tenant, ts, id) WHERE s.tenant = ?"
+                        " AND s.ts BETWEEN ? AND ? AND s.ip = ? AND m.network > 0 ORDER BY s.ts DESC LIMIT 1",
+                        (key, lo, hi, ip),
+                    ).fetchone()
+                )
+            if row:
+                found[ip] = row[0]
+                break
+    return found
+
+
 def daily_from(conn, tenant_id: int) -> date | None:
     """The first day in the tenant's daily summaries, which go back further than the sign-ins themselves."""
     where = _where(conn, tenant_id)

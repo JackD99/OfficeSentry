@@ -27,6 +27,9 @@ COLUMNS = [
 ]
 
 
+ALL_YEAR = "Were these policies on all year?"
+
+
 def _day(value: str | None) -> str:
     if not value:
         return ""
@@ -105,6 +108,11 @@ def _cover(r: SchemeResult, brand) -> Cover:
 def to_xlsx(r: SchemeResult, brand=None) -> bytes:
     book = Book(brand.accent if brand else "")
     book.table("Controls", COLUMNS, rows(r), description=f"{r.scheme.title}: every control with its verdict")
+    if r.all_year:
+        found = [[p.name, p.words] for p in r.all_year.policies]
+        book.table(
+            "In place all year", ["Policy", "Last 12 months"], found, description=f"{ALL_YEAR} {r.all_year.read}"
+        )
     if r.sheet is not None:
         for name, sheet_rows, description in questionnaires.to_xlsx_tables([r.sheet]):
             book.table(name, questionnaires.COLUMNS, sheet_rows, description=description)
@@ -143,6 +151,10 @@ def _lines(r: SchemeResult, brand_name: str) -> list[tuple[str, str]]:
                 )
         if r.since.caveat:
             out.append(("muted", r.since.caveat))
+    if r.all_year:
+        out.append(("h1", ALL_YEAR))
+        out += [("bullet", f"{p.name}: {p.words}.") for p in r.all_year.policies]
+        out.append(("muted", r.all_year.read))
     if r.to_fix:
         out.append(("h1", r.scheme.fix_heading))
         for c in r.to_fix:

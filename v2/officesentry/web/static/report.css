@@ -117,6 +117,11 @@ h3 { font-size: var(--fs-lg); font-weight: 600; margin: 0; }
 .breakdown + .kpis { margin-top: var(--space-4); grid-template-columns: repeat(3, 1fr); }
 .breakdown-note { margin: calc(-1 * var(--space-1)) 0 var(--space-1-5); font-size: .82rem; color: var(--muted); }
 .breakdown-title { font-size: .82rem; font-weight: 600; color: var(--text-2); margin-bottom: var(--space-1-5); }
+svg.in-place { display: block; width: 100%; min-width: 110px; max-width: 220px; height: 7px; margin: 2px 0 4px; background: var(--surface); outline: 1px solid var(--border-strong); }
+svg.in-place .on { fill: var(--chart-series); }
+svg.in-place .report { fill: var(--chart-series); fill-opacity: .35; }
+svg.in-place .unread { fill: var(--border); }
+.answers-table.year-table td:nth-child(2) { width: auto; white-space: normal; }
 svg.bar { display: block; width: 100%; height: 12px; }
 svg.bar .track { fill: var(--chart-track); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: var(--space-2); font-size: .8rem; color: var(--text-2); }

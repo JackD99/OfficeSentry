@@ -444,6 +444,9 @@ tr.opening > td { opacity: .6; }
   table.stack-sm tr.opens > td:first-child { padding-right: var(--space-6) !important; }
   table.stack-sm tr.opens::after { content: ""; position: absolute; top: calc(var(--space-2-5) + 9px); right: calc(var(--space-4) + 2px); width: 7px; height: 7px; border-right: 2px solid var(--muted); border-top: 2px solid var(--muted); transform: rotate(45deg); }
   table.stack-sm tr.opens:active > td { background: var(--surface-2); }
+  /* A strip starts at the left with its words under it, however short they are. */
+  table.stack-sm td.wrap.short:not(:first-child):has(> svg.in-place) { display: block; text-align: left; }
+  table.stack-sm td.wrap.short:not(:first-child):has(> svg.in-place)::before { display: block; }
   a.row-page { width: 36px; height: 36px; margin: -8px 0 -8px 0; }
   a.row-page .icon { width: 17px; height: 17px; }
 }
@@ -530,3 +533,31 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
 @media (min-width: 961px) and (max-width: 1200px) {
   [data-design="previous"]:not(.menu-folded) :is(.grid-2, .grid-main) { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* The story of a row, in its details (_story.html), and a policy's last 12 months (reports/story.py). */
+.story p { margin: 0 0 var(--space-1-5); }
+.story p:last-child { margin-bottom: 0; }
+:is(.story, .same-day) .said { display: block; color: var(--muted); font-size: var(--fs-sm); }
+.story dl + .said { margin-top: var(--space-2); }
+.was-off + .was-off { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.around, .same-day ul { margin: 0 0 var(--space-2); padding: 0; list-style: none; }
+.happened, .checked { margin-top: var(--space-1-5); }
+.checked summary { width: fit-content; color: var(--accent); font-size: var(--fs-sm); cursor: pointer; }
+.around .this { padding: var(--space-1-5) 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.around li { display: grid; gap: 0; }
+.around li + li { border-top: 1px solid var(--border); }
+:is(.around, .same-day) .when { color: var(--muted); font-variant-numeric: tabular-nums; }
+:is(.around, .same-day) .why { color: var(--muted); }
+.happened.bad .what { color: var(--sev-critical); }
+.happened.warn .what { color: var(--sev-medium); }
+.around .this { margin: 0 calc(-1 * var(--space-2)); padding-inline: var(--space-2); border-radius: var(--radius-sm); background: var(--accent-soft); font-weight: 600; }
+svg.in-place { display: block; width: 100%; min-width: 150px; max-width: 220px; height: 8px; margin: var(--space-1) 0; border-radius: 2px; background: var(--surface); outline: 1px solid var(--border-strong); }
+svg.in-place .on { fill: var(--chart-series); }
+svg.in-place .report { fill: var(--chart-series); fill-opacity: .35; }
+svg.in-place .unread { fill: var(--border); }
+.in-place-words { display: block; min-width: 150px; font-size: var(--fs-sm); }
+.year-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: var(--space-3) var(--space-6); margin: var(--space-3) 0 0; }
+.year-list dt { font-weight: 600; overflow-wrap: anywhere; }
+.year-list dd { margin: 0; }
+.lasting { margin-bottom: var(--space-4); }
+.lasting h3 { margin: 0 0 var(--space-2); font-size: var(--fs-base); }

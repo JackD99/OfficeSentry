@@ -182,6 +182,7 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `mailprotection.py` | mail flow rules, connectors and protection policies in plain words |
 | `month_end.py` | month-end reporting: report plans, the review queue, commentary and approval |
 | `msauth.py` | app-only tokens from a connection's certificate, for Graph, Exchange and SharePoint |
+| `networks.py` | whose network an address is on, from a list that comes with Office Sentry | <!-- since 2.21.0 -->
 | `nightly_backup.py` | the worker's own nightly database backup |
 | `onboarding.py` | onboarding many clients: CSV import, where each one has got, and confirming consent |
 | `outbound.py` | connections to addresses people typed (webhooks, MTA-STS policy files, the SMTP server), never to an internal address |
@@ -393,6 +394,10 @@ only an empty one, and are tested with simulated data only:
 - **The registries domain lookups ask**: `python scripts/refresh_registries.py` (in `v2/`, with `PYTHONPATH=.`) takes the
   latest lists from IANA and the Public Suffix List, for a pull request to be looked over. Addresses only change with a
   release, never on a running server.
+<!-- since 2.21.0 -->
+- **Who runs each network**: `python scripts/refresh_networks.py` (likewise) makes `officesentry/networks.xz` again, from
+  the public list of network numbers and the companies that run them kept by ipverse (CC0 1.0).
+<!-- /since -->
 - **A database change**: a new `migrations/NNNN_description.sql` with the next
   free number. Never edit one that has been released.
 

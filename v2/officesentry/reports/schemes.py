@@ -37,7 +37,7 @@ from ..devices import parse_ts
 from ..findings import ISO, acceptances, accepted_at, finding_key, may_miss
 from ..snapshot import TenantSnapshot
 from ..text import WHOLE_ORGANISATION, plural
-from . import evidence_answers, evidence_devices, questionnaires
+from . import evidence_answers, evidence_devices, questionnaires, story
 from .evidence_base import NO, NOT_KNOWN, YES, Answer
 from .evidence_base import PARTLY as PARTLY_ANSWER
 from .monthly_review import build as build_review
@@ -561,6 +561,7 @@ class SchemeResult:
     themes: list[ThemeResult]
     sheet: questionnaires.Sheet | None = None  # the form's questions answered, when the scheme has one
     since: Comparison | None = None
+    all_year: story.AllYear | None = None  # whether the policies its controls rest on were on all year
 
     @property
     def controls(self) -> list[ControlResult]:
@@ -643,6 +644,42 @@ class SchemeResult:
         return [(v, n[v], REPORT_TONE[v]) for v in VERDICTS if n[v] or v in (PASS, FAIL)]
 
 
+def _for_admins(policy: dict) -> bool:
+    users = (policy.get("conditions") or {}).get("users") or {}
+    return coverage.requires_mfa(policy) and bool(users.get("includeRoles"))
+
+
+# The Conditional Access policies behind a control, by the checks that judge it. Auditors and insurers ask whether these
+# were on for the whole year.
+YEAR_ROUND: dict[str, Callable[[dict], bool]] = {
+    "mfa_enforced": coverage.requires_mfa_everywhere,
+    "admins_ca_mfa": _for_admins,
+    "legacy_auth_blocked": coverage.blocks_legacy,
+    "device_code_blocked": coverage.blocks_device_code,
+    "ca_device_required": coverage.requires_device,
+}
+
+YEAR_ROUND_TOPICS = {
+    "mfa_remote": ("mfa_enforced",),
+    "mfa_privileged": ("mfa_enforced", "admins_ca_mfa"),
+    "legacy_auth": ("legacy_auth_blocked",),
+}
+
+
+def _all_year(ctx: Context, scheme: Scheme) -> story.AllYear | None:
+    """The last 12 months of the policies behind the scheme's controls, or None when it has none. A check this copy
+    leaves out isn't in ``ctx.results``, and neither are its policies in this."""
+    named = {key for c in scheme.controls for key in (*c.rules, *c.licensed, *YEAR_ROUND_TOPICS.get(c.topic, ()))}
+    tests = [test for key, test in YEAR_ROUND.items() if key in named and key in ctx.results]
+    if not tests:
+        return None
+    try:
+        return story.all_year(ctx.snap, ctx.generated_at, lambda p: any(test(p) for test in tests))
+    except Exception:  # the verdicts don't rest on it
+        log.exception("The last 12 months of tenant %s's policies can't be read", ctx.tenant["id"])
+        return None
+
+
 def _build(ctx: Context, scheme: Scheme) -> SchemeResult:
     themes = [ThemeResult(t, [judge(c, scheme, ctx) for c in t.controls]) for t in scheme.themes]
     sheet = None
@@ -687,6 +724,7 @@ def assess(
     scheme = SCHEMES[key]
     ctx = context(conn, tenant, now, held_back=held_back)
     result = _build(ctx, scheme)
+    result.all_year = _all_year(ctx, scheme)
     if since is not None:
         result.since = compare(conn, tenant, scheme, result, since, held_back)
     return result

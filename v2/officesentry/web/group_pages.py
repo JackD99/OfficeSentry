@@ -8,7 +8,7 @@ from flask import Blueprint, Response, abort, g, render_template
 
 from ..db import audit
 from ..reports import branding, data_reports, group_page
-from . import follow
+from . import follow, story
 from .access import needs, tenant_or_404
 from .printing import pdf_response
 from .reporting import counted, findings_seen, page_seen
@@ -42,7 +42,9 @@ def groups(tenant_id: int):
 @needs("reports.people")
 def group(tenant_id: int, gid: str):
     t, page = _page(tenant_id, gid)
-    return render_template("object_page.html", tenant=t, page=page, tab="group_pages")
+    return render_template(
+        "object_page.html", tenant=t, page=page, tab="group_pages", lasting=story.lasting(t, "group", page.object_id)
+    )
 
 
 @bp.get("/tenants/<int:tenant_id>/groups/<gid>.pdf")
