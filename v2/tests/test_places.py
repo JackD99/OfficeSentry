@@ -195,6 +195,10 @@ def test_a_count_waits_for_the_worker_rather_than_say_too_few(app, client, db, b
     with app.test_request_context("/"):
         g.db = connect(app.extensions["officesentry.config"].db_path)
         g.user = db.execute("SELECT * FROM users WHERE username = 'boss'").fetchone()
+        # An old finding is only read against projects somebody has taken up, and nobody has.
+        assert VIEWS["old_findings.index"].waiting() == (1, "1 needs a decision")
+        projects.set_status(db, busy, "identity", "agreed", "", "boss")
+        g.pop("to_decide")
         for endpoint in ("projects.index", "renewals.index", "old_findings.index"):
             assert VIEWS[endpoint].waiting() is None, endpoint
         assert VIEWS["reporting.index"].waiting() == (1, "1 review still needs a look")  # needs no rows

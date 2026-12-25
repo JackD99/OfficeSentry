@@ -169,6 +169,47 @@ def before(now: datetime) -> str:
     return (now.date() - timedelta(days=DAYS)).isoformat()
 
 
+def _holds(conn) -> Callable[[int | None, int], bool]:
+    """Whether somebody a finding was handed to can still look after it at a client. Each is looked up once."""
+    can: dict[tuple[int, int], bool] = {}
+
+    def holds(user_id: int | None, tenant_id: int) -> bool:
+        if user_id is None:
+            return False
+        if (user_id, tenant_id) not in can:
+            can[user_id, tenant_id] = roles.on_the_team(conn, user_id, OPENS, tenant_id)
+        return can[user_id, tenant_id]
+
+    return holds
+
+
+def with_plans(conn, tenants) -> list:
+    """The clients with a project somebody has taken up: the only ones whose projects say anything of a finding."""
+    taken = conn.execute(f"SELECT tenant_id FROM project_status WHERE status IN ({','.join('?' * len(PLANS))})", PLANS)
+    ids = {r["tenant_id"] for r in taken}
+    return [t for t in tenants if t["id"] in ids]
+
+
+def to_decide(conn, tenants, now: datetime | None = None) -> int:
+    """``collect(...).count(NEEDS)``, for a page that shows only that figure: it counts them without reading each."""
+    now = now or datetime.now(UTC)
+    ids = [t["id"] for t in tenants]
+    rows = conn.execute(
+        "SELECT tenant_id, rule_key, handed_to, COUNT(*) AS n FROM findings"
+        f" WHERE tenant_id IN ({','.join('?' * len(ids))}) AND {findings.IS_OPEN} AND first_seen < ?"
+        " AND outside_at IS NULL GROUP BY tenant_id, rule_key, handed_to",
+        (*ids, now.strftime(findings.ISO), before(now)),
+    ).fetchall()
+    places, _ = _projects(conn, with_plans(conn, tenants))
+    planned = {at for at, rec in places.items() if rec.status in PLANS}
+    holds = _holds(conn)
+    return sum(
+        r["n"]
+        for r in rows
+        if (r["tenant_id"], r["rule_key"]) not in planned and not holds(r["handed_to"], r["tenant_id"])
+    )
+
+
 def collect(conn, tenants, now: datetime | None = None, rule_key: str = "") -> Backlog:
     """Every old finding of ``tenants``, or those of one check, with what was decided. Callers pass only the clients
     whose findings the person may open."""
@@ -191,15 +232,7 @@ def collect(conn, tenants, now: datetime | None = None, rule_key: str = "") -> B
     having = {r["tenant_id"] for r in rows}
     places, unplanned = _projects(conn, [t for t in tenants if t["id"] in having])
     names = {r["id"]: r["username"] for r in conn.execute("SELECT id, username FROM users")}
-    can: dict[tuple[int, int], bool] = {}
-
-    def holds(user_id: int | None, tenant_id: int) -> bool:
-        if user_id is None:
-            return False
-        if (user_id, tenant_id) not in can:
-            can[user_id, tenant_id] = roles.on_the_team(conn, user_id, OPENS, tenant_id)
-        return can[user_id, tenant_id]
-
+    holds = _holds(conn)
     found = []
     for r in map(dict, rows):
         old = Old(r, clients[r["tenant_id"]], NEEDS)

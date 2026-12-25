@@ -421,9 +421,9 @@ def _waits_for_resume(row: month_end.QueueRow) -> bool:
 
 @as_page("reporting.queue")
 def _this_month() -> list[month_end.QueueRow]:
-    """The rows Reviews opens on, from what's stored, for the counts other pages give. Worked out once a request."""
+    """The rows Reviews opens on, with only their states, for the counts other pages give. Worked out once a request."""
     if "this_month" not in g:
-        rows = month_end.queue(g.db, scoped_tenants(), _period_now(), wait=0, ask=False)
+        rows = month_end.queue(g.db, scoped_tenants(), _period_now(), states_only=True)
         g.this_month = [r for r in rows if not _waits_for_resume(r)]
     return g.this_month
 

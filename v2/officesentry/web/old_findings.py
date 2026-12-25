@@ -64,10 +64,12 @@ def _staff_for(tenant_ids) -> list[tuple[dict, set[int]]]:
 @as_page("old_findings.index")
 def waiting() -> tuple[int, str] | None:
     """How many still need a decision, or None while the projects some could be in are being worked out."""
-    tenants = _tenants()
-    if precomputed.ready(g.db, tenants, ("projects",), 0)[1]:
-        return None
-    n = old_findings.collect(g.db, tenants).count(NEEDS)
+    if "to_decide" not in g:
+        tenants = _tenants()
+        if precomputed.ready(g.db, old_findings.with_plans(g.db, tenants), ("projects",), 0)[1]:
+            return None
+        g.to_decide = old_findings.to_decide(g.db, tenants)
+    n = g.to_decide
     return n, f"{n:,} {verb(n, 'needs', 'need')} a decision"
 
 
@@ -82,6 +84,7 @@ def _shown() -> str:
 def index():
     tenants = _tenants()
     backlog = old_findings.collect(g.db, tenants)
+    g.to_decide = backlog.count(NEEDS)  # for the link to this page
     show = _shown()
     seen = {t["id"] for t in tenants}
     return render_template(

@@ -641,6 +641,7 @@ def queue(
     wait: float | None = None,
     ask: bool = True,
     whats_new: bool = False,
+    states_only: bool = False,
 ) -> list[QueueRow]:
     """One row per visible tenant on a plan, for ``period``. ``whats_new`` adds what's new for each since its last
     report, and what an approval from the page has to match (``looked_at``).
@@ -648,14 +649,18 @@ def queue(
     ``cached`` (by default, when ``now`` isn't given: the pages, which show the present) reads each tenant's
     review facts from the stored rows while those are current. ``wait`` is how many seconds a page may spend
     building those (``precomputed.ready``): the rest are listed, ``pending``, with what's known without them, and
-    are left to the worker unless ``ask`` is False.
+    are left to the worker unless ``ask`` is False. ``states_only`` leaves out all that's only read to decide what to
+    look at (the verdict, the flags, what's stopping it), for a page that counts the reviews and doesn't list them.
     """
     cached = now is None if cached is None else cached
     now = now or datetime.now(UTC)
     rows = []
     jobs = approval_tasks(conn, period)
     planned = [t for t in tenants if not t["archived_at"] and plan_for(conn, t["id"])[0] is not None]
-    built = precomputed.ready(conn, planned, ("review",), wait, ask=ask)[0] if wait is not None else planned
+    if states_only:
+        built = []
+    else:
+        built = precomputed.ready(conn, planned, ("review",), wait, ask=ask)[0] if wait is not None else planned
     facts = review_facts(conn, built, None if cached else now)
     for t in planned:
         plan, _ = plan_for(conn, t["id"])
@@ -678,11 +683,11 @@ def queue(
                 error=r["error"] if r else None,
                 paused=not t["enabled"],
                 task=dict(jobs[t["id"]]) if t["id"] in jobs else None,
-                blocked=nothing_to_send(conn, t, plan),
+                blocked=None if states_only else nothing_to_send(conn, t, plan),
                 edited=changed_since_approval(conn, t["id"], period, r, state),
                 pending=known is None,
                 news=news_for(conn, t, known, period, now) if whats_new and known else None,
-                first=first_reports.is_first(conn, t["id"]),
+                first=not states_only and first_reports.is_first(conn, t["id"]),
                 undecided=len(undecided(conn, t["id"], period)) if known else 0,
                 seen=seen,
             )

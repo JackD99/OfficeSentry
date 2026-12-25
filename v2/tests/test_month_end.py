@@ -213,6 +213,11 @@ def test_queue_lists_planned_tenants_with_states_and_flags(client, db, two_tenan
     assert "In review" in page and "Draft" in page
     assert "No data collected yet" in page  # Bravo has never been collected
     rows = {r.tenant["name"]: r for r in month_end.queue(db, db.execute("SELECT * FROM tenants").fetchall(), PERIOD)}
+    # The menu's figure reads only the states, and they're the same ones.
+    light = month_end.queue(db, db.execute("SELECT * FROM tenants").fetchall(), PERIOD, states_only=True)
+    assert {(r.tenant["name"], r.state, r.reviewer, r.edited, r.approving) for r in light} == {
+        (name, r.state, r.reviewer, r.edited, r.approving) for name, r in rows.items()
+    }
     assert rows["Alpha Ltd"].state == "in_review" and rows["Bravo Inc"].state == "draft"
     assert rows["Alpha Ltd"].verdict.label
     assert rows["Bravo Inc"].flags == ["No data collected yet", "Nobody to email"]

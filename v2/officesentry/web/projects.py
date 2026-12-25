@@ -47,13 +47,17 @@ def _first(data: projects.Pipeline, project: str, statuses) -> tuple[first_rows.
     return shown, [g for g in groups if g[2]]
 
 
+def _to_propose(data: projects.Pipeline) -> int | None:
+    return None if data.pending else data.count("", "suggested")
+
+
 @as_page("projects.index")
 def waiting() -> tuple[int, str] | None:
     """How many are still to propose, or None while some client's are being worked out."""
-    tenants = scoped_tenants()
-    if precomputed.ready(g.db, tenants, ("projects",), 0)[1]:
+    if "to_propose" not in g:
+        g.to_propose = _to_propose(projects.pipeline(g.db, scoped_tenants(), wait=0))
+    if (n := g.to_propose) is None:
         return None
-    n = projects.pipeline(g.db, tenants).count("", "suggested")
     return n, f"{plural(n, 'project')} to propose"
 
 
@@ -63,6 +67,7 @@ def waiting() -> tuple[int, str] | None:
 def index():
     project, status = _filters()
     data = projects.pipeline(g.db, scoped_tenants(), wait=precomputed.ROWS_WAIT)
+    g.to_propose = _to_propose(data)  # for the link to this page
     shown, groups = _first(data, project, [status] if status else ORDER)
     return render_template(
         "projects.html",

@@ -56,7 +56,10 @@ def tenants(db):
 
 
 def states(db) -> dict[int, str]:
-    return {o.id: o.state for o in old_findings.collect(db, tenants(db)).found}
+    backlog = old_findings.collect(db, tenants(db))
+    # The menu's figure is counted without reading each one, and is always this page's.
+    assert old_findings.to_decide(db, tenants(db)) == backlog.count(NEEDS)
+    return {o.id: o.state for o in backlog.found}
 
 
 def outside(db, ids, by="sam"):
@@ -381,6 +384,7 @@ def test_a_project_plans_every_check_behind_it(client, db, seeded):
     saved = projects.statuses(db, alpha)[rec.project.key]
     assert (saved["status"], saved["note"]) == ("proposed", "Too dear")
     planned = {o.row["rule_key"] for o in old_findings.collect(db, tenants(db)).having(PLANNED)}
+    assert planned and states(db)
     assert planned == checks
     also = re.search(r"takes in (\d+) old finding", page)
     of_key = db.execute("SELECT COUNT(*) FROM findings WHERE rule_key = ? AND resolved_at IS NULL", (key,)).fetchone()[
