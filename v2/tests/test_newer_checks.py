@@ -272,6 +272,40 @@ def test_software_past_its_support_date(db, alpha):
     assert details["Acme Some"] == "On 1 device. 2 versions there are no longer supported; newer ones are"
 
 
+def test_an_accepted_risk_stays_with_software_whose_name_is_tidied(db, alpha):
+    """Before 2.25 it was "Notepad Plus Plus Notepad++": the same row carries on, and nothing is told as new."""
+    gone = {"vendor": "notepad_plus_plus", "name": "notepad++", "status": "EOS Software", "date": "2024-01-01"}
+    weaknesses(db, alpha, ending=[gone])
+    findings.sync(db, store.get_tenant(db, alpha))
+    old = "ended|notepad plus plus notepad++"
+    row = db.execute("SELECT * FROM findings WHERE rule_key = 'software_supported'").fetchone()
+    db.execute(
+        "UPDATE findings SET object_id = ?, subject = 'Notepad Plus Plus Notepad++', note = 'Kept for the lathe',"
+        " first_seen = '2026-01-02T03:04:05Z' WHERE id = ?",
+        (old, row["id"]),
+    )
+    findings.accept(db, row["id"], "admin", "Off the network", None)
+
+    def active() -> bool:
+        life = findings.lifecycle_map(db, alpha)
+        snap = TenantSnapshot(db, store.get_tenant(db, alpha))
+        result = next(r for r in findings.standing(snap) if r.key == "software_supported")
+        assert len(result.findings) == 1
+        return not all(life[result.key, findings.finding_key(f)].accepted for f in result.findings)
+
+    assert not active()  # on every page from the update on, before the next collection
+    stats = findings.sync(db, store.get_tenant(db, alpha), alert=True)
+    assert not stats["new"] and not stats["reopened"] and not stats["resolved"]
+    now = db.execute("SELECT * FROM findings WHERE rule_key = 'software_supported'").fetchall()
+    assert [(r["id"], r["object_id"], r["subject"]) for r in now] == [(row["id"], "ended|notepad++", "Notepad++")]
+    assert (now[0]["accepted_note"], now[0]["note"], now[0]["resolved_at"]) == (
+        "Off the network",
+        "Kept for the lathe",
+        None,
+    )
+    assert now[0]["first_seen"] == "2026-01-02T03:04:05Z" and not active()
+
+
 @pytest.mark.parametrize("key, part", [("software_attacks", "weaknesses"), ("software_supported", "software")])
 def test_software_that_was_not_read_is_not_checked(db, alpha, key, part):
     weaknesses(db, alpha)

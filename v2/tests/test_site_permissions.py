@@ -88,9 +88,9 @@ def test_client_refuses_other_hosts_and_follows_paging():
         assert sent.method == "GET" and sent.headers["Authorization"] == "Bearer tok"
         assert sent.headers["Accept"] == "application/json;odata=nometadata"
     with responses.RequestsMock() as rsps:  # a next link to another host is never followed with the token
-        rsps.get(f"{HOST}/sites/a/_api/web/webs", json={"value": [], "odata.nextLink": "https://evil.com/_api/web"})
+        rsps.get(f"{HOST}/sites/a/_api/web/lists", json={"value": [], "odata.nextLink": "https://evil.com/_api/web"})
         with pytest.raises(ValueError):
-            client.get_all(f"{HOST}/sites/a", "/web/webs")
+            client.get_all(f"{HOST}/sites/a", "/web/lists")
 
 
 def test_client_retries_throttling_and_explains_refusals():
@@ -198,14 +198,89 @@ def test_collector_asks_sharepoint_only_with_get_and_reuses_the_site_list(db, tw
         store.enqueue_run(db, alpha, "site_permissions")
         assert execute_run(db, store.claim_next_run(db), graph_factory) == "succeeded"
         rest = [c.request for c in rsps.calls if "/_api/" in c.request.url]
+        below = [c.request.url.split("?")[0] for c in rsps.calls if c.request.url.split("?")[0].endswith("/sites")]
     assert rest and {r.method for r in rest} == {"GET"}
     paths = [endpoints.sharepoint_key(r.url) for r in rest]
-    assert sorted(set(paths)) == ["SharePoint /web", *(f"SharePoint /web/{x}" for x in ("lists", "sitegroups", "webs"))]
-    assert len(paths) == 8  # four calls a site
+    assert sorted(set(paths)) == ["SharePoint /web", *(f"SharePoint /web/{x}" for x in ("lists", "sitegroups"))]
+    assert len(paths) == 8  # three calls a site, and one for each of Finance's two subsites
+    assert len(below) == 4  # Graph lists what's below each site and each subsite; SharePoint refuses to
     assert not any("personal" in r.url for r in rest)
     run = store.latest_run(db, alpha, "site_permissions")
     made = {r["endpoint"] for r in db.execute("SELECT endpoint FROM run_requests WHERE run_id = ?", (run["id"],))}
     assert "SharePoint /web/sitegroups" in made
+
+
+def _with_subsites(webs, sites=()) -> dict:
+    """``SP_REST`` with these subsites below Finance, and sites of their own at the addresses ``sites``."""
+    rest = json.loads(json.dumps(sd.SP_REST))
+    rest[sd.FINANCE]["/web/webs"] = webs
+    return rest | {url: json.loads(json.dumps(sd.SP_REST[sd.OLD])) for url in sites}
+
+
+def _finance(db, tenant_id) -> dict:
+    return next(s for s in _snap(db, tenant_id).objects("site_permissions", "site") if s["_id"] == "site-fin")
+
+
+def _web(title, unique, *below) -> dict:
+    return {
+        "Title": title,
+        "Url": f"{sd.FINANCE}/{title.lower()}",
+        "HasUniqueRoleAssignments": unique,
+        "/web/webs": list(below),
+    }
+
+
+def test_a_subsite_below_another_is_found(db, two_tenants):
+    alpha, _ = two_tenants
+    _collect_rest(db, alpha, _with_subsites([_web("Projects", False, _web("Closed", True))]), "site_permissions")
+    assert [(w["title"], w["unique"]) for w in _finance(db, alpha)["subsites"]] == [
+        ("Closed", True),
+        ("Projects", False),
+    ]
+    report = _report(db, alpha)
+    assert _rows(_section(report, "Subsites with their own permissions")) == [["Finance", "Closed"]]
+    assert not any("subsite" in n for n in report.notes)
+
+
+def test_a_subsite_graph_lists_as_a_site_too_is_only_gone_into_once(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    projects = _web("Projects", False, _web("Closed", True))
+    own = {"id": projects["Url"].replace("/", "|"), "displayName": "Projects", "webUrl": projects["Url"]}
+    monkeypatch.setattr(sd, "SITES", [*sd.SITES, own])
+    rest = _with_subsites([projects], [projects["Url"]])
+    rest[projects["Url"]]["/web/webs"] = projects["/web/webs"]
+    _collect_rest(db, alpha, rest, "site_permissions")
+    assert _rows(_section(_report(db, alpha), "Subsites with their own permissions")) == [["Projects", "Closed"]]
+
+
+def test_subsites_that_werent_read_are_said(db, two_tenants):
+    """One that SharePoint refuses, then a list Graph refuses: neither is a site whose subsites all follow it."""
+    alpha, _ = two_tenants
+    title = "Subsites with their own permissions"
+    locked = _web("Locked", True)
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as rsps:
+        mock_tenant(rsps, sharepoint_kw={"rest": False})
+        sd.mock_sharepoint_rest(rsps, rest=_with_subsites([locked]), statuses={locked["Url"]: 403})
+        store.enqueue_run(db, alpha, "site_permissions")
+        assert execute_run(db, store.claim_next_run(db), graph_factory) == "succeeded"
+    assert _finance(db, alpha)["subsitesUnread"] == 1
+    report = _report(db, alpha)
+    assert _section(report, title).empty == (
+        "Every subsite follows its parent site's permissions on the sites that could be read."
+    )
+    assert any(n.startswith("1 subsite couldn't be read in full") for n in report.notes)
+
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as rsps:
+        denied = {"error": {"code": "accessDenied", "message": "Access denied"}}
+        for _ in range(2):  # one for each site: an answer goes once another fits too
+            rsps.get(re.compile(r".*/v1\.0/sites/[^/]+/sites(\?.*)?$"), status=403, json=denied)
+        mock_tenant(rsps)
+        store.enqueue_run(db, alpha, "site_permissions")
+        assert execute_run(db, store.claim_next_run(db), graph_factory) == "succeeded"
+    assert _finance(db, alpha)["subsiteCount"] is None
+    report = _report(db, alpha)
+    assert _section(report, title).empty == "Couldn't be read; see the notes above."
+    assert any(n.startswith("The subsites of 2 sites couldn't be read") for n in report.notes)
 
 
 def test_waiting_for_the_sharepoint_permission(db, two_tenants):

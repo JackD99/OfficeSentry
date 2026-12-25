@@ -68,7 +68,19 @@ def software_name(vendor: str, name: str, title: str = "") -> str:
     vendor, name = (v.replace("_", " ").strip() for v in (vendor, name))
     if not name:
         return proper(title) or proper(vendor) or "Not named"
-    whole = name if _says_maker(vendor, name) else f"{vendor} {name}"
+    return _titled(name if _says_maker(vendor, name) else f"{vendor} {name}")
+
+
+def former_name(vendor: str, name: str) -> str:
+    """What ``software_name`` called it before 2.25, if that was something else: the maker's name was only left out
+    when the product's started with it. A finding stored under that name is still the same one."""
+    vendor, name = (v.replace("_", " ").strip() for v in (vendor, name))
+    if not name or name.lower().startswith(vendor.lower()) or not _says_maker(vendor, name):
+        return ""
+    return _titled(f"{vendor} {name}")
+
+
+def _titled(whole: str) -> str:
     return proper(" ".join(word[:1].upper() + word[1:] for word in whole.split()))
 
 
