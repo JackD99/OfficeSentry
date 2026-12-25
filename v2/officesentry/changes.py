@@ -333,6 +333,7 @@ def audit_changes(conn, tenant_id: int, before: str, until: str | None = None) -
     if history is None:
         return []
     out, words = [], expected_changes.words(conn, tenant_id, until)
+    ours = expected_changes.confirmer(conn)
     for a in reversed(adminactivity.actions(history[0])):
         if not a.review:
             continue
@@ -340,7 +341,7 @@ def audit_changes(conn, tenant_id: int, before: str, until: str | None = None) -
         detail = f"{a.activity} by {a.actor or 'someone'}" + (f" on {on}" if on else "")
         detail += f": {a.detail}" if a.detail else ""
         if word := words.on(a):
-            detail += f". Confirmed as expected by {word.who}, {day(word.at)}"
+            detail += f". Confirmed as expected by {ours}, {day(word.at)}"
         out.append(Change("Admin activity", "changed", a.targets or "the tenant", detail))
     return out
 

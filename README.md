@@ -171,7 +171,8 @@ New in 2.17:
   and why. Every change opens its rows.
 - **Follow one person, device, group or site** through the reports that name them, and see which of your other clients have the
   same app, guest or forwarding address.
-- **"We expected this"** on Admin activity takes a change off the list to review, with who checked it and why.
+- **"We expected this"** on Admin activity takes a change off the list to review, with why. Clients see that your company
+  checked it, not who.
 - **What was done for a leaver, and when**, on their page and the sheet the client signs.
 - **Sign-ins through the day**, for clients with Entra ID P1.
 

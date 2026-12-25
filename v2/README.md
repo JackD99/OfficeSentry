@@ -1090,15 +1090,16 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   that person is an administrator, or when it reaches mail, files or accounts.
   *We expected this*, beside each change to review, records that somebody
   checked it and why, such as "Yearly renewal, ticket 4417". Anyone who can
-  accept risks can use it. The change moves to *Expected changes*, with who
-  confirmed it and when, and is no longer counted as one to review. It stays
+  accept risks can use it. The change moves to *Expected changes*, with why
+  and when, and is no longer counted as one to review. It stays
   under *All admin changes* and on What changed, and findings and alerts
-  don't look at it. It says so when the same person made the change and
-  confirmed it, where that can be told. Taking it back is recorded too, and
+  don't look at it. Its details say which of your staff confirmed it, and when
+  the same person made the change, where that can be told. Taking it back is recorded too, and
   nothing said is ever edited. It's kept as long as the client's audit log.
   Each confirmation is for that change alone: the next one like it is there to
   review, and says when the last was confirmed. A client who can open the
-  report sees who confirmed a change and why. All of this stays in Office
+  report sees why, and that your company confirmed it (the name under Branding),
+  never which of your staff. So do reviews, emails, downloads and the API. All of this stays in Office
   Sentry: nothing changes in the client's Microsoft 365. The HIPAA evidence pack
   counts how many changes there were in the last 30 days, and how many were
   confirmed.
