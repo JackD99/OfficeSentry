@@ -9,6 +9,7 @@ part in the virtual environment.
 - A failed collection: [Errors on failed runs](client-connection.md#errors-on-failed-runs).
 - Your team signing in with Microsoft: [Staff sign-in errors](staff-sign-in.md#common-errors).
 - Your clients' people signing in: [Client sign-in errors](client-sign-in.md#common-errors).
+- The same thing failing at most of your clients: [Known problems](known-problems.md).
 - Anything else: [Getting help](getting-help.md).
 
 **Three commands that show what's going on**
@@ -184,6 +185,10 @@ approval and starts the first collection.
 This happens when the **Grant admin consent** link was opened in a different browser, by someone else, or more than an hour
 later. That link only works for you. To have the client approve, use **Send to client** instead, which gives them a link of
 their own ([Adding a client](onboarding-a-client.md#2-get-admin-consent)).
+
+**Nothing ever arrived?** If the client's browser couldn't open your portal, because you
+[keep it off the internet](deploy/private.md#when-a-client-approves), the approval still counts. Open the client's *Send to client* page
+and press **Check now**.
 
 ## Mailboxes fail: Global Reader is missing
 

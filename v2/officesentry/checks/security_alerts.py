@@ -30,6 +30,7 @@ def _detail(alert: dict) -> str:
 @rule(
     "defender_alerts",
     "No high or medium severity Defender alerts are left open",
+    "High or medium severity Defender alerts are still open",
     "Threats",
     "Assign each open alert to someone in the Microsoft Defender portal (Incidents & alerts), check what it names "
     "(for an account: recent sign-ins, inbox rules and MFA methods; for a device: what Defender found on it), then "

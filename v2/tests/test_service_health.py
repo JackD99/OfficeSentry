@@ -85,7 +85,7 @@ def test_report_leads_with_whats_wrong_and_whats_due(client, db, two_tenants):
     assert list(_table(report, "Other recent posts")) == ["MC1004"]
 
     tiles = {t.label: t.value for t in report.tiles}
-    assert tiles == {"Open incidents": 1, "Open advisories": 1, "Action needed": 2, "Major changes": 1}
+    assert tiles == {"Open service incidents": 1, "Open advisories": 1, "Action needed": 2, "Major changes": 1}
     assert next(t for t in report.tiles if t.label == "Action needed").foot == "1 due within 30 days"
 
     make_user(db, "admin")
@@ -108,7 +108,7 @@ def test_each_permission_waits_on_its_own(db, two_tenants):
     assert MESSAGES in report.notice and HEALTH not in report.notice
     assert _table(report, "Open issues") and not _table(report, "Changes needing action")
     labels = [t.label for t in report.tiles]
-    assert "Open incidents" in labels and "Action needed" not in labels
+    assert "Open service incidents" in labels and "Action needed" not in labels
 
 
 def test_a_refused_list_waits_rather_than_fails(db, two_tenants):

@@ -49,6 +49,7 @@ PAGES = {
     "/tenants/{t}/changes": (5, 2),
     "/tenants/{t}/data/mfa": (5, 2),
 }
+SIZE = 1_000_000  # bytes of HTML before it's compressed (tests/test_page_sizes.py holds every page to less)
 WORKER_BUDGET = 120  # seconds, for what one of LEFT_TO_WORKER needs at every tenant
 LEFT_TO_WORKER = ("/", "/clients", "/across/checks", "/across/evidence", "/changes", "/projects", "/reporting/{period}")
 USERNAME, PASSWORD = "timer", "nightly scale check"  # noqa: S105 (a throwaway database)
@@ -161,6 +162,7 @@ def test_page_stays_fast_at_200_tenants(page, scale, summary):
         resp = client.get(url)
         times.append(time.monotonic() - start)
         assert resp.status_code == 200, f"{url} returned {resp.status_code}"
+        assert len(resp.data) <= SIZE, f"{url} is {len(resp.data):,} bytes (at most {SIZE:,})"
     cold, warm = times
     summary.append(f"| `{page}` | {cold:.2f} s | {warm:.2f} s | {cold_budget} s / {warm_budget} s |")
     assert cold <= cold_budget and warm <= warm_budget, (

@@ -44,14 +44,20 @@ from . import (
     clouds,
     daytime,
     defender_app,
+    delivery,
     download_limits,
+    faults,
     findings,
     formatting,
     gate,
+    jobs,
+    leaving,
     lifecycle,
     logs,
     memory,
     once,
+    own_check_alerts,
+    own_check_runs,
     ratelimit,
     restoring,
     retention,
@@ -62,6 +68,7 @@ from . import (
     tenant_keys,
     throttle,
     token_ids,
+    upcoming,
 )
 from .arm import ArmError
 from .auditlog import addon, day
@@ -102,10 +109,11 @@ def passing(exc: BaseException) -> bool:
     return False
 
 
-def _failed(conn, run_id: int, error: str, exc: BaseException) -> None:
-    """Record the failure, and plan the run's retry when waiting may fix it."""
+def _failed(conn, run_id: int, error: str, exc: BaseException, parts: list[dict]) -> None:
+    """Record the failure, and plan the run's retry when waiting may fix it. ``parts`` had failed before it."""
+    stopped = [*parts, *filter(None, [faults.of(exc)])]
     with store.atomic(conn):
-        store.finish_run(conn, run_id, "failed", error, follow_up=True)
+        store.finish_run(conn, run_id, "failed", error, follow_up=True, faults=faults.packed(stopped))
         when = store.plan_retry(conn, run_id) if passing(exc) else None
         if when:
             store.log_event(conn, run_id, "info", f"Trying again by itself at {when[11:16]} UTC")
@@ -300,6 +308,20 @@ def _send_findings(
                 findings.alerts_sent(conn, alert_id)
 
 
+def _send_own(alerting: alerts.Alerting, conn, tenant, run_id: int | None = None, now: datetime | None = None) -> None:
+    """The same for what our own checks found (``own_check_alerts``)."""
+    now = now or datetime.now(UTC)
+    with _alerting_on[tenant["id"]]:
+        own_check_alerts.announce(conn, alerting, tenant, run_id, now)
+        due = own_check_alerts.waiting(conn, tenant["id"], "mail_due", now)
+        if not due or gate.quiet(conn):
+            return
+        if alerting.app is not None:
+            key = own_check_alerts.once_key(conn, due)
+            delivery.after_own_checks(alerting.app, conn, alerting.vault, tenant, due, key, run_id)
+        own_check_alerts.told(conn, due, "mail_due")  # an email that failed is tried again from its own row
+
+
 def _refigure(conn, tenant_id: int) -> None:
     """Work out a client's stored figures again, as after its collection."""
     warm_rollup(conn, store.get_tenant(conn, tenant_id))
@@ -327,6 +349,7 @@ def _sync(conn, tenant, run_id: int | None, alerting: alerts.Alerting | None, by
             by_day=by_day,
             read_before=daytime.read_before(conn, tenant),
         )
+        jobs.join(conn, tenant, upcoming.collect(conn, [tenant]).items)  # before anybody's told about a new one
         if any(stats.values()):
             said = "Findings: {new} new, {reopened} reopened, {resolved} resolved".format(**stats)
             if stats.get("ended"):
@@ -339,6 +362,17 @@ def _sync(conn, tenant, run_id: int | None, alerting: alerts.Alerting | None, by
     except Exception:  # a rule bug must not mark a good collection as failed
         _rollback(conn)
         note("error", "Updating findings failed:\n" + traceback.format_exc())
+    if by_day:  # it read a few sources again, and a report needs all of its own
+        return
+    try:
+        stats = own_check_runs.after_collection(conn, tenant, alert=alerting is not None)
+        if any(stats.values()):
+            note("info", "Our own checks: {new} new, {back} back, {fixed} fixed".format_map(stats))
+        if alerting is not None:
+            _send_own(alerting, conn, tenant, run_id)
+    except Exception:
+        _rollback(conn)
+        note("error", "Running our own checks failed:\n" + traceback.format_exc())
 
 
 def _collect(
@@ -380,6 +414,7 @@ def _run_collector(
 
     connection = store.get_connection(conn, tenant["connection_id"]) if tenant["connection_id"] else None
     store.log_event(conn, run_id, "info", f"Starting {collector_cls.title} for {tenant['name']}")
+    parts: list[dict] = []  # why each part that couldn't be read wasn't
     try:
         graph = graph_factory(dict(tenant), dict(connection) if connection else None)
         graph.telemetry = telemetry
@@ -390,6 +425,7 @@ def _run_collector(
             graph=graph,
             capabilities=store.tenant_capabilities(tenant),
             client_id=client_id or (connection["client_id"] if connection else None),
+            faults=parts,
         )
         if exchange_factory is not None:
 
@@ -443,13 +479,13 @@ def _run_collector(
         problem = explain(getattr(exc, "message", ""), getattr(exc, "code", ""))
         error = f"Sign-in failed: {problem}" if problem else str(exc)
         log.error("Run failed: %s", error.splitlines()[0][:300] if error else type(exc).__name__)
-        while_locked(conn, partial(_failed, conn, run_id, error, exc))
+        while_locked(conn, partial(_failed, conn, run_id, error, exc, parts))
         return "failed"
     except Exception as exc:  # a collector bug must not kill the worker
         _rollback(conn)
         store.log_event(conn, run_id, "error", traceback.format_exc())
         log.exception("Run failed on a bug (%s)", type(exc).__name__)
-        while_locked(conn, partial(_failed, conn, run_id, f"{type(exc).__name__}: {exc}", exc))
+        while_locked(conn, partial(_failed, conn, run_id, f"{type(exc).__name__}: {exc}", exc, parts))
         return "failed"
 
     status = "partial" if ctx.warnings else "succeeded"
@@ -459,7 +495,9 @@ def _run_collector(
             if ctx.truncated:
                 conn.execute("UPDATE runs SET truncated = 1 WHERE id = ?", (run_id,))
             store.log_event(conn, run_id, "info", f"Finished: {status}")
-            store.finish_run(conn, run_id, status, "; ".join(ctx.warnings) or None, follow_up=True)
+            store.finish_run(
+                conn, run_id, status, "; ".join(ctx.warnings) or None, follow_up=True, faults=faults.packed(parts)
+            )
 
     # The data is stored by now: a lock here mustn't leave the run to be failed later as "worker stopped".
     while_locked(conn, finish)
@@ -707,6 +745,7 @@ JOB_MODULES = (
     "officesentry.halopsa",
     "officesentry.documentation.work",
     "officesentry.delivery",
+    "officesentry.leaver_alerts",
     "officesentry.left_out",
     "officesentry.cert_lifecycle",
     "officesentry.packing",
@@ -723,6 +762,7 @@ JOB_MODULES = (
     "officesentry.cloud_log",
     "officesentry.new_server",
     "officesentry.outside_services",
+    "officesentry.reach",
 )
 TASK_MODULES = (
     "officesentry.delivery",
@@ -740,6 +780,8 @@ TASK_MODULES = (
     "officesentry.signin_checks",
     "officesentry.restoring",
     "officesentry.new_server",
+    "officesentry.reach",
+    "officesentry.own_check_runs",
 )
 TASK_THREADS = 2  # rendering is CPU-bound: two let one client's approval pass a long run of others
 
@@ -792,6 +834,7 @@ def prune(conn, cfg: Config) -> int:
     token_ids.prune(conn)
     download_limits.prune(conn)
     change_ledger.prune(conn, datetime.now(UTC))
+    leaving.prune(conn, datetime.now(UTC))
     if noise := prune_audit(conn):
         log.info("Retention: removed %s", plural(noise, "old failed sign-in record"))
     try:

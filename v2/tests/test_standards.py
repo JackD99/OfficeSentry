@@ -11,7 +11,7 @@ import pytest
 from openpyxl import load_workbook
 
 from officesentry import findings, standards, store, tenant_groups
-from officesentry.checks import base, evaluate
+from officesentry.checks import PROBLEM_NAMES, base, evaluate
 from officesentry.reports import export, monthly_review, our_standard, rollups
 from officesentry.snapshot import TenantSnapshot
 from tests.conftest import login, make_user
@@ -333,7 +333,7 @@ def test_the_client_reads_the_promise_without_who_or_why(client, db, reviewed):
     assert client.post(f"/tenants/{alpha}/standard/review", data={"show": "0"}).status_code == 403
     book = load_workbook(BytesIO(export.to_xlsx(review(db, alpha))))
     cells = [str(c.value) for r in book["What we promised"].iter_rows() for c in r]
-    assert standards.TITLES[missing] in cells and not any("priya" in c or "pay for" in c for c in cells)
+    assert PROBLEM_NAMES[missing] in cells and not any("priya" in c or "pay for" in c for c in cells)
 
 
 def test_what_a_reviewer_leaves_out_stays_out_of_the_promise(db, reviewed):
@@ -355,4 +355,4 @@ def test_accepting_a_risk_says_the_client_can_read_why(client, db, judged):
     r = db.execute("SELECT id FROM findings WHERE tenant_id = ? AND resolved_at IS NULL LIMIT 1", (alpha,)).fetchone()
     page = client.get(f"/tenants/{alpha}/findings/{r['id']}").get_data(as_text=True)
     assert "Reason, which the client can read" in page
-    assert "The review still lists it under Accepted risks, with this reason and your username" in page
+    assert "under Accepted risks, with this reason and that your IT provider accepted it, not your name" in page

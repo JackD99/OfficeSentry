@@ -6,6 +6,9 @@ You don't give them a password, and there are no guest accounts in your tenant.
 > **Each person only sees their own company.** Office Sentry lets them in only from their own company's tenant, and only
 > if you've added them.
 
+> **Your clients have to be able to open the portal.** If you [keep it off the internet](deploy/private.md), they can't. Email
+> them their reports instead.
+
 ## Setting it up
 
 Set up [staff sign-in](staff-sign-in.md) first, because this uses the same app. Then open **Settings → Microsoft

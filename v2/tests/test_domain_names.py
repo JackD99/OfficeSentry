@@ -309,7 +309,7 @@ def test_coming_up_lists_the_same_names(db, held):
     assert set(items) == {"soon.co.uk runs out", "gone.org isn't registered", "extended.net may not be paid for"}
     assert items["soon.co.uk runs out"].window == upcoming.DAYS_30
     extended = items["extended.net may not be paid for"]  # the date a year away isn't the one that matters
-    assert extended.window == upcoming.NOW and extended.due is None
+    assert extended.window == upcoming.DAYS_7 and extended.due is None
 
 
 def test_switching_it_off_takes_both_away_at_once(db, held, two_tenants):

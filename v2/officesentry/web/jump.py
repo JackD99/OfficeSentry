@@ -48,10 +48,11 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.routing import RequestRedirect
 
 from .. import standards, typed
+from ..home import TODAY
 from ..reports import library
 from ..reports.registry import KEYWORDS
-from ..typed import LINKING, tokens_of, word_score, words_of
-from . import my_work, recent, search, settings_pages
+from ..typed import LINKING, fold, tokens_of, word_score, words_of
+from . import home, my_work, recent, search, settings_pages
 from .access import can, can_open, manages_groups, needs, visible_tenants
 from .reports import _library_href, custom_reports, entry_capability, exists, hidden_reports, my_views
 
@@ -243,9 +244,17 @@ class Page:
 
 
 PAGES: tuple[Page, ...] = (
-    Page("home.today", "Today", "home what needs attention technicians"),
     Page(
-        "home.clients", "Renewals and costs", "accounts home account managers licence waste money approvals month-end"
+        "home.today",
+        "Today",
+        "home what needs attention technicians",
+        shown=lambda: TODAY in home.open_to(g.user),
+    ),
+    Page("home.helpdesk", "Helpdesk", "home look up someone caller calling first line"),
+    Page(
+        "home.clients",
+        "Costs by client",
+        "renewals and costs accounts home account managers licence waste money approvals month-end",
     ),
     Page(
         "my_work.index", "My work", "handed to me tasks jobs to do list assigned", shown=lambda: my_work.open_to(g.user)
@@ -256,6 +265,11 @@ PAGES: tuple[Page, ...] = (
     Page("across.changes", "What changed", "across all clients month history differences"),
     Page("across.checks", "Checks", "matrix every check every client"),
     Page(
+        "change_plan.index",
+        "Microsoft's changes",
+        "plan 2027 deadlines retirement retiring switching off deprecated end of support client note",
+    ),
+    Page(
         "across.standard_page",
         "Our standard",
         "promised service level baseline sla below slipped every client",
@@ -264,10 +278,17 @@ PAGES: tuple[Page, ...] = (
     Page("across.one_app_page", "One app, every client", "find application app id which clients have breach supplier"),
     Page("across.over_time_page", "Over time", "trend history month by month all clients"),
     Page("across.our_work_page", "Our work this quarter", "done fixed quarterly summary what we did"),
+    Page("across.baseline_page", "Microsoft's security baseline", "baseline security mode recommended every client"),
+    Page("across.backups_page", "Backup products", "which clients have a backup connected none missing every client"),
     Page("upcoming.index", "Coming up", "renewals expiring due dates calendar secrets certificates"),
     Page("email.overview", "Email reports", "schedules digests plans delivery sent"),
     Page("reporting.index", "Reviews", "month-end monthly queue approve commentary report plans"),
     Page("projects.index", "Projects", "recommended proposals quick fixes"),
+    Page(
+        "renewals.index",
+        "Renewals to prepare",
+        "renew subscriptions licences quantity how many cost expiring term annual approve",
+    ),
     Page("seats.index", "Seats to bill", "billing count people users computers agreed contract invoice per user"),
     Page(
         "bills.index",
@@ -307,6 +328,12 @@ TABS: tuple[Tab, ...] = (
         "settings for this client only exceptions retention alerts margin contact",
     ),
     Tab("projects.tenant", "Projects", "quick fixes recommended proposal"),
+    Tab("renewals.client", "Renewals to prepare", "renew subscriptions licences quantity how many cost term approve"),
+    Tab(
+        "year_plan.client",
+        "Year plan",
+        "budget next year quarters costs roadmap laptops projects spend forecast review",
+    ),
     Tab("seats.client", "Seats to bill", "billing count people users computers agreed contract invoice per user"),
     Tab("history.activity", "Activity history", "sign-ins audit log kept"),
 )
@@ -402,6 +429,12 @@ def answers(conn, tenants: list, q: str, here=None, quick: bool = False) -> Foun
     if not tokens:
         return found
     found.downloads = _places(conn, tenants, tokens, found.rows, here)
+    # A page's own name typed whole, "our standard", has lost its joining word by now, and must still find that page.
+    whole = fold(q).split()
+    if whole != tokens:
+        for row in found.rows:
+            if row.kind in ("page", "setting") and fold(row.title).split() == whole:
+                row.score += FIRST_WORD_BONUS + WHOLE_NAME_BONUS
     found.rows.sort(key=_rank)
     if len(q) < search.MIN_LENGTH or (quick and found.downloads and found.rows):
         return found

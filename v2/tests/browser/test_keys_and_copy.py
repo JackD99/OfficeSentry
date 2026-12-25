@@ -33,8 +33,9 @@ def test_copy_puts_the_rows_shown_on_the_clipboard_under_their_headings(findings
     card = findings.locator("section.table-card").first
     table = card.locator("table")
     button = card.locator("button[data-copy-rows]")
-    rows = table.locator("tbody tr:not(.group-head):not(.row-note)").count()
-    assert rows > 8
+    badge = card.locator("h2 .count-badge")
+    rows = int(badge.inner_text())  # every row, though the page draws only the first of them
+    assert rows > table.locator("tbody tr:not(.group-head):not(.row-note)").count() > 8
 
     button.click()
     expect(button).to_have_text(re.compile(rf"^Copied {rows} rows, \d+ columns$"))
@@ -51,12 +52,10 @@ def test_copy_puts_the_rows_shown_on_the_clipboard_under_their_headings(findings
 
     # A search narrows what's copied, and the count beside the title says how many of the rows are left.
     word = first["Account or item"].split()[0].lower()
-    badge = card.locator("h2 .count-badge")
-    total = badge.inner_text()
     card.locator("input[data-filter]").fill(word)
-    left = _shown(table).count()
-    assert 0 < left < rows
-    expect(badge).to_have_text(f"{left} of {rows}")
+    expect(badge).to_have_text(re.compile(rf"^\d+ of {rows}$"))
+    left = int(badge.inner_text().split()[0])
+    assert 0 < left < rows and _shown(table).count() == left
     findings.wait_for_timeout(2500)  # "Copied" gives way to the button's own label
     button.click()
     expect(button).to_contain_text(f"Copied {left} row{'' if left == 1 else 's'}, ")
@@ -65,7 +64,7 @@ def test_copy_puts_the_rows_shown_on_the_clipboard_under_their_headings(findings
     card.locator("input[data-filter]").fill("zzz nothing like this")
     expect(card.locator("p.no-rows")).to_have_text("No rows match “zzz nothing like this”.")
     card.locator("input[data-filter]").fill("")
-    expect(badge).to_have_text(total)
+    expect(badge).to_have_text(str(rows))
     expect(card.locator("p.no-rows")).to_be_hidden()
 
 

@@ -135,6 +135,29 @@ def _shared_link(site, browser, page, tenant):
     return site.link
 
 
+def _client_page(site, browser, page, tenant):
+    """The signed end of the address of the page a client reads before approving."""
+    staff = site.context(browser, screenshots.ADMIN, False).new_page()
+    staff.goto(f"{site.server.url}/admin/onboarding/{tenant}")
+    link = staff.get_attribute('a[href*="/approval/"]', "href")
+    staff.close()
+    return link.rsplit("/", 1)[1]
+
+
+def _draft(site, browser, page, tenant):
+    """One report ready to be emailed (web/one_off.py), to the contact with the long name, with everything said."""
+    if made := site.query("SELECT MAX(id) FROM report_drafts WHERE tenant_id = ?", tenant):
+        return made
+    staff = site.context(browser, screenshots.ADMIN, False).new_page()
+    staff.goto(f"{site.server.url}/tenants/{tenant}/email-this/all-users")
+    staff.locator('input[name="contacts"]').first.check(force=True)
+    staff.fill('textarea[name="message"]', "Here's the list you asked for, with everyone who still has an account.")
+    staff.click('.form-actions button:has-text("See it before it goes")')
+    staff.wait_for_url("**/email-this/drafts/*", timeout=120_000)  # its files are made first
+    staff.close()
+    return site.query("SELECT MAX(id) FROM report_drafts WHERE tenant_id = ?", tenant)
+
+
 def _backup(site, browser, page, tenant):
     """The copy that ``stress.backups`` made, and ``stress.restore`` says the worker looked into."""
     return next((site.server.cfg.data_dir / "backups").glob("*.db.gz")).name
@@ -179,6 +202,8 @@ RESOLVERS = {
         "SELECT id FROM tenant_groups ORDER BY length(name) DESC LIMIT 1"
     ),
     "standard_id": lambda site, browser, page, tenant: site.query("SELECT id FROM standards ORDER BY id LIMIT 1"),
+    "draft_id": _draft,
+    "topic": lambda site, browser, page, tenant: "backups",
     "role_id": lambda site, browser, page, tenant: site.query("SELECT id FROM roles WHERE key = 'first_line'"),
     "plan_id": lambda site, browser, page, tenant: site.query(
         "SELECT id FROM report_plans ORDER BY length(name) DESC LIMIT 1"
@@ -187,10 +212,14 @@ RESOLVERS = {
     "prospect_id": lambda site, browser, page, tenant: site.query(
         "SELECT id FROM prospect_assessments ORDER BY id LIMIT 1"
     ),
+    "check_id": lambda site, browser, page, tenant: site.query(
+        "SELECT id FROM own_checks ORDER BY length(title) DESC LIMIT 1"
+    ),
     "sign_id": lambda site, browser, page, tenant: site.query("SELECT id FROM own_app_signs ORDER BY id LIMIT 1"),
     "period": _period,
     "bill_id": lambda site, browser, page, tenant: site.query("SELECT MAX(id) FROM bills WHERE state = 'kept'"),
     "secret": _shared_link,
+    "signed": _client_page,
     "code": _stop_code,
     "name": _backup,
     # The team's connection for AI assistants (stress.assistants), which has the longest name one may have.

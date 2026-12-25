@@ -18,6 +18,7 @@ from ..values import as_text
 from .data_reports import DataReport, Rows, Section, Tile
 from .mail_reports import _no_exchange
 from .registry import report
+from .set_aside import NoLicence
 
 NOT_COLLECTED = "Distribution lists haven't been collected yet. Refresh Distribution lists on the client page."
 RECENT_DAYS = 30
@@ -99,7 +100,7 @@ def lists_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         out.unavailable = NOT_COLLECTED
         return
     if _no_exchange(snap):
-        out.unavailable = "This tenant has no Exchange Online licence."
+        out.unavailable = NoLicence("This tenant has no Exchange Online licence.")
         return
     owners = _Owners(snap)
     activity, status = _activity(snap)
@@ -248,7 +249,7 @@ def lists_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         Tile("Distribution lists", n, "Lists that pass mail on to their members", rows=Rows(EVERY)),
         Tile("Empty lists", empty, "No members", "warn" if empty else "ok", Rows(EVERY, {"Members": 0})),
         Tile(
-            "Without an owner",
+            "Lists without an owner",
             ownerless,
             "No owner, or only leavers",
             "warn" if ownerless else "ok",

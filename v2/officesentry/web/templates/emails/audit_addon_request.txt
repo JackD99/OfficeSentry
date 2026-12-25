@@ -7,7 +7,7 @@ We'd like to add a report on who deleted, downloaded and shared files and who op
 1. Open this link and sign in with a Global Administrator account:
 {{ link }}
 
-2. Microsoft shows one permission: "Read activity data for your organization", on the Office 365 Management APIs. Press Accept.
+2. Microsoft shows one permission: "Read activity data for your organization", on the Office 365 Management APIs. Press Accept.{% include "emails/_no_way_back.txt" %}
 
 That's all; there's no role to assign this time. The reports then show:
 {% for line in words %}

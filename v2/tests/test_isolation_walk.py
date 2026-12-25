@@ -49,9 +49,12 @@ from officesentry import (
     defender_app,
     delivery,
     issued,
+    leaving,
     month_end,
+    own_checks,
     permissions,
     projects,
+    renewals,
     roles,
     seat_records,
     seats,
@@ -62,6 +65,7 @@ from officesentry import (
     store,
     tenant_groups,
     upcoming,
+    year_plan,
 )
 from officesentry.certs import generate_certificate
 from officesentry.db import utcnow
@@ -71,6 +75,7 @@ from officesentry.reports.data_reports import REPORTS
 from officesentry.reports.evidence_answers import QUESTIONS
 from officesentry.web import saved_views
 from tests import auditdata
+from tests import licencedata as ld
 from tests import sharepoint_data as sd
 from tests import test_client_sign_in as csi
 from tests.conftest import had_reports, login, make_user
@@ -88,11 +93,13 @@ TENANT_ARGS = {
     "contact_id",
     "delivery_id",
     "report_id",
+    "draft_id",
     "action_id",
     "note_id",
     "link_id",
     "sign_id",
     "task_id",
+    "own_finding_id",
 }
 # URL arguments that don't: names (report keys, table slugs, a month, a file extension, a static file),
 # a person's account or a mailbox inside a tenant (only ever with tenant_id), and objects that belong to Office
@@ -119,8 +126,11 @@ OTHER_ARGS = {
     "view_id",
     "resolved",
     "group_id",
+    "tour",  # one of the public demo's tours and a page of it (demo_tours.py): 404 on a portal with real clients
+    "stop",
     "standard_id",  # a list of checks for client groups, for whoever manages those (test_standards.py)
     "scheme",
+    "topic",  # a question forms ask; standard answers are only for whoever sees every client
     "design_id",
     "role_id",
     "ticket_id",
@@ -129,6 +139,7 @@ OTHER_ARGS = {
     "code",  # stops a change to cloud backups, and names nothing (test_cloud_backup_pages.py)
     "name",  # a backup of the whole install, for Administrators
     "secret",  # a link for an auditor opens on this alone (test_share_links.py)
+    "signed",  # the page a client reads before approving opens on this alone (test_client_page.py)
     "check_id",
     # A connection for AI assistants: a person's own, or the team's, which only an Administrator opens. What one
     # reads is walked with every tool in test_assistant_connections.py.
@@ -189,13 +200,23 @@ NOT_POSTED = NO_NETWORK | {
     "auth.end_other_sessions",
 }
 
+RENEWS = f"{datetime.now(UTC) + timedelta(days=20):%Y-%m-%d}"  # when B's licence does
+
 # The form an authorised person submits to each POST route that names a tenant or one of its objects:
 # what its page sends, filled in with values the route accepts. A new POST route is listed here, so the
 # walk sends it a form the route would act on, not an empty one it may refuse before looking at the
 # tenant. ``ids`` is the world's: B's objects by URL argument, and its groups by name.
+PLAN_REF = "0123456789abcdef"  # a line of B's own on its year plan
 FORMS = {
+    "year_plan.save": lambda ids: {"id": f"own:{PLAN_REF}", "line": f"own:{PLAN_REF}", "title": "New firewall"},
+    "year_plan.add": lambda ids: {"title": "New firewall", "price": "1200", "quarter": "none"},
+    "year_plan.choose": lambda ids: {"entry": f'["own:{PLAN_REF}"]', "shown": f"own:{PLAN_REF}"},
+    "year_plan.clear": lambda ids: {"line": f"own:{PLAN_REF}"},
     "standards.in_review": lambda ids: {"show": "1"},
+    "own_checks.accept": lambda ids: {"note": "Agreed", "owner": "1", "until": RENEWS},
     "client_tools.needed": lambda ids: {"item": "seats", "needed": "0"},
+    "renewals.clear": lambda ids: {"on": RENEWS},
+    "renewals.save": lambda ids: {"on": RENEWS, "numbers": "suggested", "q:sub-of-b": "3", "why:sub-of-b": "Fewer"},
     "seats.agreed": lambda ids: {"from_month": f"{datetime.now(UTC):%Y-%m}", "agreed-people": "5", "price-people": "9"},
     "seats.client_rules": lambda ids: {"guests": "1", "stale_days": "60"},
     "seats.item": lambda ids: {"line": "people", "key": "seat-of-b", "counts": "never", "note": "Left"},
@@ -212,6 +233,8 @@ FORMS = {
     "email.edit_schedule": lambda ids: SCHEDULE_FORM | {"contacts": str(ids["contact_id"])},
     "email.mark_first_report": lambda ids: {"what": "before"},
     "email.send_now": lambda ids: {"from": "preview"},
+    "one_off.compose": lambda ids: {"contacts": str(ids["contact_id"]), "format": "xlsx"},
+    "one_off.send": lambda ids: {"seen": "0"},
     "email.new_schedule": lambda ids: SCHEDULE_FORM | {"contacts": str(ids["contact_id"])},
     "email.save_tenant_alert": lambda ids: {"min_severity": "high", "contacts": str(ids["contact_id"])},
     "onboarding.contact": lambda ids: {"contact_name": "Bravo IT", "contact_email": "it@bravo.example"},
@@ -225,6 +248,7 @@ FORMS = {
     "reporting.add_note": lambda ids: {"rule_key": "admin_mfa", "body": "Spoke to the client", "visibility": "staff"},
     "reporting.approve": lambda ids: {"reason": ""},
     "reporting.assign": lambda ids: {"reviewer": "me"},
+    "reporting.decide": lambda ids: {"do-admin_routes": "out", "reason-admin_routes": "Fixing it on Tuesday"},
     "reporting.emergency_account": lambda ids: {"op": "confirm", "account": "u4"},
     "reporting.leave_out": lambda ids: {"op": "out", "item": "part:licences"},
     "reporting.plan_first_steps": lambda ids: {"period": "2026-08", "when-admin_mfa": ""},
@@ -234,12 +258,16 @@ FORMS = {
     "expected_changes.say": lambda ids: {"change": "0" * 32, "note": "Yearly renewal", "say": "expected"},
     "finding.hand": lambda ids: {"to": ""},
     "finding.note": lambda ids: {"note": "Waiting on the client"},
+    "finding.outside": lambda ids: {"note": "Email only"},
     "home.hand_line": lambda ids: {"key": "collection", "to": ""},
     "home.seen_line": lambda ids: {"line": "collection", "at": ""},
     "home.snooze_line": lambda ids: {"key": "collection", "until": "tomorrow"},
+    "change_plan.mark": lambda ids: {"change": "windows-server-2016", "status": "planned"},
+    "leaving.save": lambda ids: {"last_day": datetime.now(UTC).date().isoformat(), "note": "", "to": "1"},
     "my_work.hand": lambda ids: {"key": "collection", "to": ""},
     "my_work.in_hand": lambda ids: {"key": f"due:{ids['coming_up'].type}", "item": ids["coming_up"].key},
     "my_work.set_date": lambda ids: {"key": "collection", "do_by": "", "remove": "1"},
+    "reports.allow_ai_tool": lambda ids: {"op": "undo", "tool": "ChatGPT"},
     "reports.accept_finding": lambda ids: {"note": "Accepted: the account is a break-glass account", "until": ""},
     "reports.evidence_answer": lambda ids: {"answer": next(iter(evidence_answers.ANSWERS)), "note": "Checked"},
     "tenant_admin.delete": lambda ids: {"confirm_name": "Bravo Inc"},
@@ -277,6 +305,7 @@ BUTTONS = {
     "reporting.arrived",
     "reporting.delete_note",
     "reporting.send_again",
+    "own_checks.unaccept",
     "reports.unaccept_finding",
     "share.revoke",
     "tenant_admin.archive",
@@ -303,6 +332,7 @@ def _objects(db, tenant: int, word: str) -> dict:
     ids["task_id"] = signin_checks.queue_client(db, store.get_tenant(db, tenant), connection, "test")
     ids["finding_id"] = db.execute("SELECT MAX(id) FROM findings WHERE tenant_id = ?", (tenant,)).fetchone()[0]
     ids["coming_up"] = upcoming.collect(db, [store.get_tenant(db, tenant)]).items[0]
+    leaving.say(db, tenant, USERS[0]["id"], datetime.now(UTC).date(), f"{word} is letting them go", "admin")
     ids["schedule_id"] = db.execute(
         "INSERT INTO email_schedules (kind, tenant_id, reports, frequency, hour, timezone, created_at)"
         " VALUES ('report', ?, '[\"review\"]', 'monthly', 8, 'UTC', ?)",
@@ -325,6 +355,21 @@ def _objects(db, tenant: int, word: str) -> dict:
         trigger="manual",
         user="x",
     )[0]
+    ids["draft_id"] = db.execute(
+        "INSERT INTO report_drafts (tenant_id, report_key, format, contacts, subject, message, about, created_by,"
+        " created_at) VALUES (?, 'all-users', 'xlsx', ?, 'All users', ?, ?, 'x', ?)",
+        (
+            tenant,
+            json.dumps([ids["contact_id"]]),
+            f"{word} note",
+            json.dumps({"title": "All users", "tables": [["Accounts", 1]]}),
+            now,
+        ),
+    ).lastrowid
+    db.execute(
+        "INSERT INTO report_draft_files (draft_id, n, filename, content_type, data) VALUES (?, 0, ?, 'text/csv', ?)",
+        (ids["draft_id"], f"{low}.csv", word.encode()),
+    )
     ids["action_id"] = db.execute(
         "INSERT INTO report_actions (tenant_id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
         (tenant, f"{word} action", now, now),
@@ -338,6 +383,27 @@ def _objects(db, tenant: int, word: str) -> dict:
         "INSERT INTO share_links (tenant_id, scheme, title, name, token_hash, page, created_by, created_at, expires_at)"
         " VALUES (?, 'cyber-essentials', 'Cyber Essentials', ?, ?, '', 'x', ?, '2999-01-01T00:00:00Z')",
         (tenant, f"{word} auditor", secret_tokens.issue("link").digest, now),
+    ).lastrowid
+    db.execute(
+        "INSERT INTO allowed_ai_tools (tenant_id, tool, allowed_by, allowed_at) VALUES (?, 'ChatGPT', 'admin', ?)",
+        (tenant, now),
+    )
+    held = tenant_groups.create(db, {"name": f"{word} own", "category": "", "description": ""}, "test")
+    tenant_groups.set_members(db, held, [tenant])
+    rule = own_checks.Draft(
+        f"{word} rule", f"{word} breaks it", "high", "Look", "inactive", "inactive-members", "Inactive members"
+    )
+    rule.query, rule.groups, rule.shared = "f=inactive-members/account:x", {held}, True
+    own = own_checks.save(db, rule, "test")[0]
+    db.execute(
+        "INSERT INTO own_check_results (check_id, tenant_id, version, status, judged_at, read_at)"
+        " VALUES (?, ?, 1, 'fail', ?, ?)",
+        (own, tenant, now, now),
+    )
+    ids["own_finding_id"] = db.execute(
+        "INSERT INTO own_findings (check_id, tenant_id, version, item, subject, first_seen, last_seen)"
+        " VALUES (?, ?, 1, '[]', ?, ?, ?)",
+        (own, tenant, f"{word} person", now, now),
     ).lastrowid
     ids["sign_id"] = db.execute(
         "INSERT INTO own_app_signs (tenant_id, client_id, kind, subject, detail, first_seen, last_seen)"
@@ -387,7 +453,8 @@ def world(app, db, vault, connection_id):
     joined = (datetime.now(UTC) - timedelta(days=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
     people = [{**USERS[0], "createdDateTime": joined}, *USERS[1:]]
     seed_tenant(db, alpha, users=people)
-    seed_tenant(db, bravo, mark=B_MARK, users=people)
+    renewing = [ld.subscription("sub-of-b", "sku-bp", "SPB", ends_in=20)]
+    seed_tenant(db, bravo, mark=B_MARK, users=people, subscriptions=renewing)
     # The audit log add-on on for both, B's audit log naming B's mark (its report and pages are walked too).
     now = datetime.now(UTC)
     auditdata.addon_on(db, vault, [alpha, bravo], started_at=auditdata.iso(now - timedelta(hours=3)))
@@ -397,8 +464,12 @@ def world(app, db, vault, connection_id):
     cert = generate_certificate("defender")
     store.create_connection(db, vault, defender_app.NAME, cert, client_id="defender", kind=store.DEFENDER)
     share_links.switch(db, True, "test")
+    agreed = renewals.Plan("sub-of-b", "SPB", 5, 4, 4, f"{B_MARK} reason")
+    renewals.save(db, bravo, RENEWS, [agreed], B_MARK)
     decided = seats.Item("seat-of-b", f"{B_MARK} seat", "", False, "", "")
     seat_records.choose(db, bravo, decided, seats.PEOPLE, True, B_MARK, "test")
+    planned = year_plan.Said(year_plan.OWN, PLAN_REF, f"{B_MARK} firewall", shown=True)
+    year_plan.keep(db, bravo, [planned], B_MARK)
     ids = {**_objects(db, bravo, "Bravo"), "connection_id": connection_id}
     ids["alpha"] = _objects(db, alpha, "Alpha")  # A's own, for walking the pages someone granted A may open
     ids["design_id"] = designs.create(db, "Walk design", "test", designs.STARTERS["executive"][2])
@@ -495,6 +566,7 @@ def _url(rule, ids: dict, ext: str = "csv") -> str:
         "table": "x",
         "user_id": USERS[0]["id"],
         "scheme": "cyber-essentials",
+        "topic": "backups",
         "mailbox_id": USERS[0]["id"],  # Ann's mailbox has her account's object ID
         "gid": "g1",  # the Sales team
         "site_id": sd.SITE_USAGE[0]["siteId"],  # Finance
@@ -548,7 +620,7 @@ def test_the_walk_opens_real_pages(app, client, db, world):
         opened += 1
     assert opened >= 40
     pages = ("users", "data/all-users", "data/groups", "data/devices", "data/distribution-lists")
-    for page in (*pages, "data/files-and-mailboxes"):
+    for page in (*pages, "data/files-and-mailboxes", "year-plan"):
         assert B_MARK.encode() in client.get(f"/tenants/{bravo}/{page}").data, page  # or a leak couldn't be seen
         assert B_MARK.encode() not in client.get(f"/tenants/{alpha}/{page}").data, page
 

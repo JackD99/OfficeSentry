@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 from . import outsiders
 from .licences import is_free
-from .text import plural
+from .text import listed, plural, verb
 
 STATE_NAMES = {"enabled": "On", "disabled": "Off", "enabledForReportingButNotEnforced": "Report-only"}
 CLIENT_APPS = {
@@ -290,6 +290,39 @@ def care(user: dict, advice: str) -> str:
         if any(pattern.search(n) for n in names):
             return f". {CARE[kind][advice]}"
     return ""
+
+
+APART = {
+    "emergency": ("an emergency account", "emergency accounts"),
+    "sync": ("the account directory sync uses", "accounts directory sync uses"),
+    "service": ("a service account", "service accounts"),
+}
+
+
+def apart(findings) -> str:
+    """ "1 of these looks like an emergency account. Decide about it separately first: ..." when what suits everyone
+    else a check found could lock an account out or stop something (``care``). It goes before the advice for the rest,
+    and they stay in the count. "" when there are none."""
+    kinds, total = [], 0
+    for kind, advice in CARE.items():
+        n = sum(1 for f in findings if any(text in (f.detail or "") for text in advice.values()))
+        if n:
+            kinds.append((n, kind))
+            total += n
+    if not kinds:
+        return ""
+    if len(findings) == 1:  # there are no others
+        only = APART[kinds[0][1]][0]
+        return (
+            f"This looks like {only}. The usual fix could lock it out or stop something that uses it, so check first."
+        )
+    said = [f"{n} {verb(n, 'looks', 'look')} like {verb(n, *APART[kind])}" for n, kind in kinds]
+    said[0] = said[0].replace(" ", " of these ", 1)
+    them = verb(total, "it", "them")
+    return (
+        f"{listed(said)}. Decide about {verb(total, 'it', 'each of them')} separately first: the usual fix could lock "
+        f"{them} out or stop something that uses {them}."
+    )
 
 
 def global_admins(snap) -> set[str]:
@@ -585,7 +618,8 @@ def policy_name(p: dict) -> str:
     return p.get("displayName") or p.get("id") or p.get("_id") or "Unnamed policy"
 
 
-def directory(snap) -> Directory | None:
+def directory(snap, names: bool = True) -> Directory | None:
+    """``names``: False for matching alone, without reading every account for what to call it."""
     policies = snap.objects("conditional_access", "ca_policy")
     if policies is None:
         return None
@@ -599,10 +633,10 @@ def directory(snap) -> Directory | None:
             continue
         template = (definitions.get(a.get("roleDefinitionId")) or {}).get("templateId") or a.get("roleDefinitionId")
         user_roles.setdefault(a["principalId"], set()).add(template)
-    names = {}
-    for u in snap.objects("users", "user") or []:
-        names[u["_id"]] = u.get("userPrincipalName") or u.get("displayName") or u["_id"]
-    return Directory(groups, user_roles, role_names, names)
+    called = {}
+    for u in (snap.objects("users", "user") or []) if names else []:
+        called[u["_id"]] = u.get("userPrincipalName") or u.get("displayName") or u["_id"]
+    return Directory(groups, user_roles, role_names, called)
 
 
 def coverage_for(uid: str, label: str, user_type: str, policies: list[dict], d: Directory) -> UserCoverage:

@@ -19,11 +19,12 @@ from ..values import as_text
 from .data_reports import DataReport, Rows, Section, Tile
 from .mail_reports import _no_exchange
 from .registry import report
+from .set_aside import NoLicence
 
 NOT_COLLECTED = (
     "Mail rules and protection haven't been collected yet. Refresh Mail rules and protection on the client page."
 )
-NO_EXCHANGE = "This client has no Exchange Online, so there's no mail protection to report."
+NO_EXCHANGE = NoLicence("This client has no Exchange Online, so there's no mail protection to report.")
 
 ATTENTION = "Needs attention"
 RULES = "Mail flow rules"

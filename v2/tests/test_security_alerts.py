@@ -107,7 +107,12 @@ def test_report_lists_incidents_and_alerts_by_severity(client, db, two_tenants):
     assert resolved["User clicked a malicious link"]["Outcome"] == "Real threat (phishing)"
 
     tiles = {t.label: t for t in report.tiles}
-    assert [tiles[k].value for k in ("Open alerts", "High severity", "Not picked up", "Open incidents")] == [4, 1, 3, 2]
+    assert [tiles[k].value for k in ("Open alerts", "High severity", "Not picked up", "Open security incidents")] == [
+        4,
+        1,
+        3,
+        2,
+    ]
     assert tiles["Open alerts"].tone == "bad" and tiles["Not picked up"].rows.where == {"Picked up": "No"}
 
     make_user(db, "admin")

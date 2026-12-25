@@ -122,7 +122,7 @@ def test_the_count_is_the_same_everywhere(client, db, tenant):
         (datetime(2027, 1, 10, tzinfo=UTC), [(FEB, "high", upcoming.DAYS_30)], "Microsoft stops"),
         (datetime(2027, 2, 10, tzinfo=UTC), [(FEB, "high", upcoming.NOW)], "Microsoft stopped"),
         (datetime(2027, 3, 20, tzinfo=UTC), [], ""),
-        (datetime(2027, 4, 20, tzinfo=UTC), [(JULY, "medium", upcoming.DAYS_90)], "1 Jul 2027"),
+        (datetime(2027, 4, 20, tzinfo=UTC), [(JULY, "medium", upcoming.LATER)], "1 Jul 2027"),
     ],
 )
 def test_coming_up_as_the_dates_pass(db, tenant, now, due, says):

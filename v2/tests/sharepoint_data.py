@@ -652,8 +652,8 @@ def mock_sharepoint_rest(rsps, *, approved=True, rest=None, statuses=None):
     answers every call for those sites with that status instead.
 
     As the real one does with Sites.Read.All, it refuses every ``/roleassignments`` (only Full Control may see who
-    holds which permission level), and the members of a group that hides them: alone, or for the whole call when
-    they're asked for with every group's."""
+    holds which permission level), every ``/web/webs`` (Graph lists a site's subsites instead), and the members of a
+    group that hides them: alone, or for the whole call when they're asked for with every group's."""
     table = SP_REST if rest is None else rest
 
     def callback(request):
@@ -672,8 +672,10 @@ def mock_sharepoint_rest(rsps, *, approved=True, rest=None, statuses=None):
                 "message": {"value": "Attempted to perform an unauthorized operation."},
             }
         }
-        if api.lower().endswith("/roleassignments"):
+        if api.lower().endswith(("/roleassignments", "/web/webs")):
             return 403, {}, json.dumps(refused)
+        if answers is None and api == "/web" and (sub := _subsites_of(table).get(unquote(site))):
+            return 200, {}, json.dumps({"HasUniqueRoleAssignments": sub["HasUniqueRoleAssignments"]})
         groups = (answers or {}).get("/web/sitegroups") or []
         if member_of := re.fullmatch(r"/web/sitegroups/getbyid\((\d+)\)/users", api):
             group = next((g for g in groups if g["Id"] == int(member_of[1])), None)
@@ -703,3 +705,28 @@ def mock_sharepoint_rest(rsps, *, approved=True, rest=None, statuses=None):
         callback=callback,
         content_type="application/json",
     )
+
+    def subsites(request):
+        """Graph's list of what's directly below a site, or below a subsite: its id is its address here."""
+        above = unquote(request.path_url.split("?")[0]).removeprefix("/v1.0/sites/").removesuffix("/sites")
+        address = next((s["webUrl"] for s in SITES if s["id"] == above), above.replace("|", "/"))
+        webs = (table.get(address) or _subsites_of(table).get(address) or {}).get("/web/webs") or []
+        value = [{"id": w["Url"].replace("/", "|"), "displayName": w["Title"], "webUrl": w["Url"]} for w in webs]
+        return 200, {}, json.dumps({"value": value})
+
+    rsps.add_callback(
+        responses.GET,
+        re.compile(re.escape(V1) + r"/sites/[^/]+/sites(\?.*)?$"),
+        callback=subsites,
+        content_type="application/json",
+    )
+
+
+def _subsites_of(table: dict) -> dict[str, dict]:
+    """Every subsite in ``SP_REST``'s shape by its address, those below another one too (its own ``/web/webs``)."""
+    out, waiting = {}, [w for site in table.values() for w in site.get("/web/webs") or []]
+    while waiting:
+        w = waiting.pop()
+        out[w["Url"]] = w
+        waiting += w.get("/web/webs") or []
+    return out

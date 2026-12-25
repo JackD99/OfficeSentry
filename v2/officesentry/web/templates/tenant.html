@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ts, tenant_header, change_tag, sev_split with context %}
+{% from "_macros.html" import icon, ts, tenant_header, sev_split with context %}
 {% from "_report_list.html" import report_directory with context %}
 {% from "_tenant_health.html" import checklist, tools_card with context %}
 {% from "_grade.html" import badge %}
@@ -7,6 +7,8 @@
 {% from "_review.html" import review_steps, next_run, STATE_PILLS with context %}
 {% from "_progress.html" import progress_script with context %}
 {% from "_outages.html" import outages_here with context %}
+{% from "_shared_faults.html" import shared_here with context %}
+{% from "_said.html" import said with context %}
 {% block title %}{{ tenant.name }} · Office Sentry{% endblock %}
 {% macro kpi_value(k) -%}
 {% if k.value is none and k.key == 'waste' and k.note %}{{ k.note }}{% elif k.value is none %}<span class="faint">–</span>{% elif k.unit == 'currency' %}{{ k.value|money(report.currency, 2) }}{% else %}{{ '%g'|format(k.value) }}{{ k.unit }}{% endif %}
@@ -16,6 +18,7 @@
 {% set collected = report.freshness|map(attribute='finished_at')|select|list %}
 {{ tenant_header(tenant, 'overview', counts={'findings': open_total}) }}
 {{ outages_here(outages, tenant) }}
+{{ shared_here(shared, shared_links) }}
 
 {% if cloud_problem %}
 <div class="callout warn" role="status"><div><strong>Set up an app for {{ cloud_of(tenant).label }}.</strong> {{ cloud_problem }}{% if can('settings.manage') %} <a href="{{ url_for('admin.connections') }}">App connection</a>{% endif %}</div></div>
@@ -38,13 +41,16 @@
 {% set KPI_REPORT = {'secure_score.pct': ('secure-score', ''), 'mfa.registered_pct': ('mfa', ''),
                      'admins.privileged_principals': ('admins', ''), 'users.licensed': ('licences', ''),
                      'stale': ('inactive', ''), 'waste': ('licences', '#t-waste-by-subscription')} %}
+{#- The client in a sentence, and what was done about it: the same words as on the Grade page and its review. -#}
+{% if story %}<p class="intro-line">{{ story }}</p>{% endif %}
+{% if progress %}<p class="muted">{{ progress.text(tenant.name) }}</p>{% endif %}
 <div class="tiles">
   {#- The grade leads (grades.py): the worst of five parts, explained on its own page. -#}
   {% if grade_row %}
   <a class="tile link" href="{{ url_for('grade.page', tenant_id=tenant.id) }}">
     <div class="label">Grade{{ icon('arrow', 'go') }}</div>
     <div class="value">{{ badge(grade_row.letter) }}</div>
-    <div class="foot">{% if grade_row.trend %}{{ grade_row.trend.text }}{% elif grade_row.reason %}{{ grade_row.reason|capitalize }}{% else %}&nbsp;{% endif %}</div>
+    <div class="foot">{% if grade_row.trend %}{{ grade_row.trend.text }}{% elif grade_row.reason %}{{ grade_row.reason|capitalize }}{% endif %}{% if grade_row.letter %}{{ ', from ' if grade_row.trend else 'From ' }}{{ grade_row.ran }} of {{ grade_row.total }} checks{% endif %}&nbsp;</div>
   </a>
   {% endif %}
   {% for k in report.kpis %}{% set target = KPI_REPORT.get(k.key) %}{% if not target or can(report_capability(target[0]), tenant.id) %}
@@ -134,11 +140,9 @@
     {% endif %}
     {% if key_changes %}
     <ul class="list compact">
-      {% for c in key_changes[:5] %}
-      <li>{{ change_tag(c.kind) }}<div class="grow"><span class="title">{{ c.area }}</span> <span class="desc">{{ c.subject }}: {{ c.detail }}</span></div></li>
+      {% for line in said_lines %}<li><div class="grow">{{ said([line], tenant.id, {}) }}</div></li>
       {% endfor %}
     </ul>
-    {% if key_changes|length > 5 %}<p class="footnote">{{ key_changes|length - 5 }} more on the <a href="{{ url_for('across.tenant_changes', tenant_id=tenant.id, **{'from': report.period_start.date().isoformat()}) }}">Changes</a> tab.</p>{% endif %}
     {% elif not report.first_report %}
     <p class="muted small">No configuration changes spotted. Change tracking needs two collections at least 30 days apart.</p>
     {% endif %}

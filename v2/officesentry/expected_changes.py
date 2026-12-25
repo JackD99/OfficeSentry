@@ -5,7 +5,7 @@ nothing is sent to Microsoft. The change stays on the report, in a table of its 
 alerts, findings and What changed still have it: only the list and count of changes to review leave it out.
 
 Clients read the reports, reviews, emails and API this is in, and one copy of each serves everybody. So those say the
-MSP confirmed it (``confirmer``), never who: only a change's details, which staff alone see, and the activity log do.
+MSP confirmed it (``our_name.py``), never who: only a change's details, which staff alone see, and the activity log do.
 
 What's confirmed is Microsoft's events, by their IDs, not a kind of change or whoever made it. So the next one like it
 is there to review, and so is the same change once another event worth a look turns up in it. Rows are only ever added:
@@ -106,13 +106,6 @@ def words(conn, tenant_id: int, until: str | None = None) -> Words:
             for r in rows
         ]
     )
-
-
-def confirmer(conn) -> str:
-    """Who confirmed a change, in anything a client can read: the MSP's name, or "your IT provider" without one."""
-    from .reports import branding  # reports reads this module
-
-    return branding.load(conn).sender
 
 
 def stamp(conn, tenant_id: int) -> list:

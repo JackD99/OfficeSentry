@@ -160,6 +160,7 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `entra.py` | the read-only permission list, creating the app registration, and consent links |
 | `events.py` | the activity history: sign-ins and directory audit events kept for months or years |
 | `exchange.py` | the Exchange Online admin API client: app-only and read-only |
+| `faults.py` | what stopped a read: Microsoft's answer and the call it was to, or where our code gave up |
 | `findings.py` | the findings lifecycle: each evaluation turned into lasting history |
 | `first_run.py` | the Get started checklist an admin sees until the first collection has run |
 | `formatting.py` | numbers, money, dates and labels as people read them, for pages, reports and emails |
@@ -172,6 +173,8 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `installed_apps.py` | apps Intune found on managed devices, remote access tools among them |
 | `intune.py` | Intune policies in plain words: the platform, what each requires and who it's assigned to |
 | `issued.py` | the report archive: a copy of every report file a client was sent |
+| `leaver_alerts.py` | The email to whoever looks after a leaver whose account is still open |
+| `leaving.py` | When somebody leaves a client: their last day, and whether they can still sign in after it |
 | `licences.py` | licence names, the prices the MSP enters, and licence-waste maths |
 | `lifecycle.py` | a client's lifecycle: first collection, pause, archive and delete |
 | `list_prices.py` | Microsoft's published list prices, for licences the MSP hasn't priced |
@@ -182,6 +185,7 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `mailprotection.py` | mail flow rules, connectors and protection policies in plain words |
 | `month_end.py` | month-end reporting: report plans, the review queue, commentary and approval |
 | `msauth.py` | app-only tokens from a connection's certificate, for Graph, Exchange and SharePoint |
+| `networks.py` | whose network an address is on, from a list that comes with Office Sentry |
 | `nightly_backup.py` | the worker's own nightly database backup |
 | `onboarding.py` | onboarding many clients: CSV import, where each one has got, and confirming consent |
 | `outbound.py` | connections to addresses people typed (webhooks, MTA-STS policy files, the SMTP server), never to an internal address |
@@ -201,6 +205,7 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `rdap.py` | asking a registry about one domain name, slowly enough for its limits |
 | `recording.py` | recording a live run's Microsoft responses as a scrubbed test fixture |
 | `release_lines.py` | which versions are long-term, and the branch their fixes come from; the release workflow reads it too |
+| `renewals.py` | Renewals to prepare: what each client has renewing, the suggested number and its cost, and the copy a client gets |
 | `retention.py` | how long personal data is kept, and the worker's daily prune |
 | `roles.py` | roles in the database, and what one person can do once their role and overrides are added up |
 | `rules.py` | old imports only: the checks moved to `checks/` |
@@ -210,6 +215,7 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `seats.py` | Seats to bill: who and what counts, by the MSP's rules, and when that isn't known |
 | `secret_tokens.py` | random secrets that stand for a person: shown once, stored as a digest |
 | `serve.py` | the portal on a production web server, for running without Docker |
+| `shared_faults.py` | is it Microsoft, or is it us: what stopped the same way at most clients |
 | `sharepoint_api.py` | SharePoint's own REST API: app-only and read-only |
 | `signins.py` | the sign-in log summarised: what Microsoft's error codes mean |
 | `snapshot.py` | read access to a tenant's latest collected data, for checks and reports |
@@ -393,6 +399,11 @@ only an empty one, and are tested with simulated data only:
 - **The registries domain lookups ask**: `python scripts/refresh_registries.py` (in `v2/`, with `PYTHONPATH=.`) takes the
   latest lists from IANA and the Public Suffix List, for a pull request to be looked over. Addresses only change with a
   release, never on a running server.
+- **A known problem**: when something stops for everyone, add it to `v2/docs/known-problems.md` on `main`, under the
+  version it's in. That needs no release: the message in every portal links to that file on GitHub. Say what stopped in
+  the words of the message, what still works, and *Being looked at* or the version that fixes it. Keep it after the fix.
+- **Who runs each network**: `python scripts/refresh_networks.py` (likewise) makes `officesentry/networks.xz` again, from
+  the public list of network numbers and the companies that run them kept by ipverse (CC0 1.0).
 - **A database change**: a new `migrations/NNNN_description.sql` with the next
   free number. Never edit one that has been released.
 

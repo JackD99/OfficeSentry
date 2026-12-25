@@ -5,7 +5,8 @@
 {% block title %}Our standard · {{ tenant.name }}{% endblock %}
 {% set missing, agreed, unread, met, nothing = row.having('missing'), row.having('exception'), row.having('unread'), row.having('met'), row.having('nothing') %}
 {% macro finding(i, view=none) -%}
-<a class="strong" href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id, view=view) }}#check-{{ i.key }}">{{ i.title }}</a>
+{% if i.own %}<a class="strong" href="{{ url_for('own_checks.client', tenant_id=tenant.id) }}#check-{{ i.key|replace('own:', '') }}">{{ i.title }}</a>{% else %}
+<a class="strong" href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id, view=view) }}#check-{{ i.key }}">{{ i.title }}</a>{% endif %}
 {%- endmacro %}
 {% block content %}
 {{ tenant_header(tenant, 'standard', title='Our standard') }}
@@ -17,6 +18,7 @@
 </div>
 {% else %}
 <p class="intro-line"><span class="pill {{ {'below': 'bad', 'unsure': 'warn', 'meets': 'ok'}.get(row.result, '') }}">{{ row.label }}</span> {{ row.sentence }}</p>
+{% if story %}<p><a href="{{ url_for('grade.page', tenant_id=tenant.id) }}">Grade</a>: {{ story }}</p>{% endif %}
 
 {% if missing %}
 <section class="card flush" id="missing">

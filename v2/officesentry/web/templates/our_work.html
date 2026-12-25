@@ -6,7 +6,7 @@
 {% block title %}Our work this quarter · Clients · Office Sentry{% endblock %}
 {% macro moved(m, figure) -%}
 {% if m is none or m.end is none %}<span class="faint">–</span>
-{%- else %}{% set c = m.change %}{{ '%g'|format(m.end|round|int) }}{{ figure.unit }}{% if c %} <span class="delta {{ 'better' if (c > 0) == (figure.better == 'up') else 'worse' }}" title="From {{ '%g'|format(m.start|round|int) }}{{ figure.unit }} as the quarter began">{{ '+' if c > 0 else '−' }}{{ '%g'|format(c|abs|round|int) }}</span>{% endif %}
+{%- else %}{% set c = m.change %}{{ '%g'|format(m.end|round(1)) }}{{ figure.unit }}{% if c %} <span class="delta {{ 'better' if (c > 0) == (figure.better == 'up') else 'worse' }}" title="From {{ '%g'|format(m.start|round(1)) }}{{ figure.unit }} as the quarter began">{{ '+' if c > 0 else '−' }}{{ '%g'|format(c|abs|round(1)) }}</span>{% endif %}
 {%- endif %}
 {%- endmacro %}
 {% block content %}
@@ -114,6 +114,7 @@
 <section class="card" id="fixed">
   <h2>What was fixed</h2>
   {% if work.checks %}
+  <p class="muted small">{{ work.fixed }} in all: {% for way, n in work.how %}{{ n }} {{ way|lower }}{{ ', ' if not loop.last }}{% endfor %}. Removed means the account, device or app it was about has gone.</p>
   <table class="stack-sm">
     <thead><tr><th>Check</th><th>Severity</th><th class="num">Fixed</th><th class="num">Clients</th></tr></thead>
     <tbody>

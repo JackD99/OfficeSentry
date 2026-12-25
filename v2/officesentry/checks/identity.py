@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from .. import coverage, outsiders
+from .. import coverage, happened, outsiders, past_policy
 from ..admin_routes import COLLECTOR as ROUTES_COLLECTOR
 from ..authmethods import mfa_set_up
 from ..licences import is_stale, last_sign_in, licence_summary, load_prices, shared_needing_licence, trials_readable
@@ -47,6 +47,15 @@ SECURITY_DEFAULTS_ADVICE = (
 )
 
 
+DEFAULTS_ASK = "Security Defaults decide when to ask, so the sign-in log can't confirm it"
+# For findings that are only about what got past a policy that's there.
+SEEN_ADVICE = (
+    "The policy is there, so find out why it didn't count at these sign-ins: open one in the sign-in log (Entra admin "
+    "center > Users > Sign-in logs) and read its Conditional Access tab. "
+)
+SEEN_CLOSES = f" A finding closes {happened.DAYS} days after the last time it happened."
+
+
 def _ca_data(snap: TenantSnapshot):
     defaults = snap.objects("conditional_access", "security_defaults")
     policies = snap.objects("conditional_access", "ca_policy")
@@ -62,17 +71,21 @@ def _ca_data(snap: TenantSnapshot):
 @rule(
     "mfa_enforced",
     "MFA is enforced for all users",
+    "MFA isn't required for everyone",
     "Identity",
     "Create a Conditional Access policy requiring MFA for all users and all cloud apps, or turn on "
     "Security Defaults if the tenant has no Entra ID P1. Keep exclusions to break-glass accounts.",
-    revised="2.10",
+    revised="2.22",
+    settled=happened.compared,
 )
 def mfa_enforced(snap: TenantSnapshot, now: datetime):
     defaults, policies = _ca_data(snap)
     if defaults is None:
         return _unavailable("Conditional Access data hasn't been collected yet")
     if defaults:
-        return ("pass", "Security Defaults are on, which require MFA registration and enforce it", [])
+        # Microsoft asks most people for MFA only when it sees a risk, and its log doesn't say when it should have.
+        summary = "Security Defaults are on, which require MFA registration and enforce it"
+        return ("pass", summary + happened.alone(DEFAULTS_ASK), [])
     if _no_p1(snap):
         return (
             "fail",
@@ -134,10 +147,62 @@ def mfa_enforced(snap: TenantSnapshot, now: datetime):
         )
         for g in role_gaps(snap, covering, policies, names)
     ]
-    policy_names = ", ".join(coverage.policy_name(p) for p in covering)
+    enforced = f"Enforced by {', '.join(coverage.policy_name(p) for p in covering)}"
+    accounts = {uid: (names.get(uid, uid), u.get("userType") or "Member") for uid, u in people.items()}
+    found = happened.past_policies(snap, past_policy.MFA, accounts)
+    seen = _without_mfa(found.past, covering, "medium")
+    did = "signed in with only a password"
+    if seen and not findings:
+        return ("fail", enforced + found.but(did), seen, PASSWORD_ADVICE)
     if findings:
-        return ("fail", f"Enforced by {policy_names}, with {plural(len(findings), 'exclusion')} to review", findings)
-    return ("pass", f"Enforced by {policy_names}", [])
+        more = f"{found.but(did)}" if seen else ""
+        return ("fail", f"{enforced}, with {plural(len(findings), 'exclusion')} to review{more}", findings + seen)
+    return ("pass", enforced + found.backed(f"nobody has {did}", did), [])
+
+
+PASSWORD_ADVICE = (
+    SEEN_ADVICE + "If the policy leaves out places or kinds of device, require MFA there as well. Then have the person "
+    "change their password if they don't recognise the sign-in." + SEEN_CLOSES
+)
+
+
+def _without_mfa(people: list[happened.Person], covering: list[dict], severity: str) -> list[Finding]:
+    """The findings about who got in with only a password. A policy that leaves out some places or kinds of device
+    explains them all, so it's one finding, about the policy."""
+    findings = []
+    if leaving := [p for p in covering if _leaves_out_places(p)]:
+        if len(leaving) == len(covering) and people:
+            policy, last = leaving[0], max(p.last for p in people)
+            who = listed(sorted(p.label for p in people))
+            findings.append(
+                Finding(
+                    severity,
+                    coverage.policy_name(policy),
+                    f"Leaves out some places or kinds of device, and {who} signed in with only a password, "
+                    f"last on {day(last)}",
+                    f"places:{policy.get('id') or policy.get('_id')}",
+                    seen=True,
+                )
+            )
+            return findings
+    return [
+        Finding(
+            severity,
+            p.label,
+            f"Signed in with only a password {p.often}, though an MFA policy covers this account"
+            + (f" (to {listed(p.how)})" if p.how else ""),
+            p.uid,
+            seen=True,
+        )
+        for p in people
+    ]
+
+
+def _leaves_out_places(policy: dict) -> bool:
+    cond = policy.get("conditions") or {}
+    return bool(
+        (cond.get("locations") or {}).get("excludeLocations") or (cond.get("platforms") or {}).get("excludePlatforms")
+    )
 
 
 @dataclass
@@ -185,16 +250,18 @@ def role_gaps(snap: TenantSnapshot, covering: list[dict], policies: list[dict], 
 @rule(
     "legacy_auth_blocked",
     "Legacy authentication is blocked",
+    "Old ways of signing in that skip MFA still work",
     "Identity",
     "Block legacy authentication (Exchange ActiveSync and other clients) with a Conditional Access policy "
     "for all users. Legacy protocols can't do MFA and are the most common password-spray target.",
+    revised="2.22",
 )
 def legacy_auth_blocked(snap: TenantSnapshot, now: datetime):
     defaults, policies = _ca_data(snap)
     if defaults is None:
         return _unavailable("Conditional Access data hasn't been collected yet")
     if defaults:
-        return ("pass", "Security Defaults block legacy authentication", [])
+        return _still_legacy(snap, "Security Defaults block legacy authentication", None)
     if _no_p1(snap):
         return (
             "fail",
@@ -208,23 +275,81 @@ def legacy_auth_blocked(snap: TenantSnapshot, now: datetime):
         )
     for p in policies:
         if _enabled(p) and _all_users_all_apps(p) and coverage.blocks_legacy(p):
-            return ("pass", f'Blocked by "{p.get("displayName")}"', [])
+            return _still_legacy(snap, f'Blocked by "{coverage.policy_name(p)}"', p)
     detail = "No enabled policy blocks legacy authentication for all users"
     if left_out := coverage.apps_left_out(policies, "block", _names(snap)):
         detail += f". {left_out}"
     return ("fail", "Legacy authentication is allowed", [Finding("high", "Tenant", detail)])
 
 
+LEGACY_ADVICE = (
+    "Find what still signs in the old way (often a scanner, an app or an old phone) and move it to modern sign-in, a "
+    "mail connector or an account of its own. Then remove the account from the policy's exclusions, or open the "
+    "sign-in in the log (Entra admin center > Users > Sign-in logs) to see why the policy didn't stop it." + SEEN_CLOSES
+)
+
+
+def _still_legacy(snap: TenantSnapshot, blocked: str, policy: dict | None):
+    """The answer once old sign-ins are blocked, by ``policy`` or by Security Defaults: whether one got in since."""
+    record, unread = happened.old_sign_ins(snap)
+    if not record:
+        return (
+            "pass",
+            blocked + happened.Compared(unread=unread).backed("nobody has got in with an old protocol", ""),
+            [],
+        )
+    users, d = happened.people(snap), coverage.directory(snap)
+    admins = {a["principalId"] for a in snap.objects("admin_roles", "role_assignment") or [] if a.get("privileged")}
+    found, findings = happened.Compared(unread=unread), []
+    for p in record:
+        user_type = (users.get(p.uid) or {}).get("userType") or "Member"
+        covered = policy is None or (d is not None and coverage.applies(policy, p.uid, user_type, d))
+        found.add(
+            p,
+            happened.policy_was(
+                snap,
+                p.when,
+                lambda q: _all_users_all_apps(q) and coverage.blocks_legacy(q),
+                p.uid if covered else "",  # one it leaves out was free to, whenever the policy was switched on
+                user_type,
+                defaults=True,
+            ),
+        )
+        if p not in found.past:
+            continue
+        findings.append(
+            Finding(
+                "high" if p.uid in admins else "medium",
+                p.label,
+                ("" if covered else f'Left out of "{coverage.policy_name(policy)}". ')
+                + f"Signed in with {listed(sorted(p.how))} {p.often}"
+                + (", though it should be blocked" if covered else "")
+                + (". Holds an admin role" if p.uid in admins else ""),
+                p.uid or p.label.lower(),
+                seen=True,
+            )
+        )
+    if findings:
+        return ("fail", blocked + found.but("signed in with an old protocol"), findings, LEGACY_ADVICE)
+    return (
+        "pass",
+        blocked + found.backed("nobody has got in with an old protocol", "signed in with an old protocol"),
+        [],
+    )
+
+
 @rule(
     "device_code_blocked",
     "Signing in with a device code is blocked",
+    "Signing in with a device code is allowed",
     "Identity",
     "Create a Conditional Access policy for all users and all resources that blocks the Device code flow (Conditions > "
     "Authentication flows). Run it in report-only mode first. Leave out break-glass accounts, and the accounts of any "
     "meeting room devices or tools that still need a code. Office Sentry's set-up and Partner Center sign-ins use a "
     "device code too, in your own (the MSP's) tenant only: leave out the account you do them with there while you do "
     "them. Its nightly reading never uses one.",
-    revised="2.15",
+    revised="2.22",
+    settled=happened.compared,
 )
 def device_code_blocked(snap: TenantSnapshot, now: datetime):
     defaults, policies = _ca_data(snap)
@@ -237,7 +362,7 @@ def device_code_blocked(snap: TenantSnapshot, now: datetime):
     blocking = [p for p in policies if coverage.blocks_device_code(p)]
     for p in blocking:
         if _enabled(p) and _all_users_all_apps(p):
-            return ("pass", f'Blocked by "{coverage.policy_name(p)}"{_left_out(p)}', [])
+            return _still_codes(snap, f'Blocked by "{coverage.policy_name(p)}"{_left_out(p)}')
     detail = (
         "Someone tricked into typing a code on Microsoft's real sign-in page signs the attacker in, MFA and all. "
         "No enabled policy blocks this for all users and apps"
@@ -247,6 +372,23 @@ def device_code_blocked(snap: TenantSnapshot, now: datetime):
     if trial := [p for p in blocking if p.get("state") == "enabledForReportingButNotEnforced"]:
         detail += f"; {_quoted(trial)} {verb(len(trial), 'is', 'are')} in report-only mode"
     return ("fail", "Signing in with a device code is allowed", [Finding("medium", "Tenant", detail)])
+
+
+def _still_codes(snap: TenantSnapshot, blocked: str):
+    """The answer once device codes are blocked: whether somebody the policy covers signed in with one since. An account
+    it leaves out may use one, which is what leaving it out is for."""
+    names = _names(snap)
+    accounts = {i: (names.get(i, i), u.get("userType") or "Member") for i, u in happened.people(snap).items()}
+    found, did = happened.past_policies(snap, past_policy.CODE, accounts), "signed in with a device code"
+    if not found.past:
+        return ("pass", blocked + found.backed(f"nobody it covers {did}", did), [])
+    findings = [
+        Finding(
+            "medium", p.label, f"Signed in with a device code {p.often}, though it should be blocked", p.uid, seen=True
+        )
+        for p in found.past
+    ]
+    return ("fail", blocked + found.but(did), findings, SEEN_ADVICE + SEEN_CLOSES.strip())
 
 
 def _quoted(policies: list[dict]) -> str:
@@ -347,6 +489,7 @@ def _roles_text(assignments: list[dict]) -> str:
 @rule(
     "admin_mfa",
     "Every admin has MFA registered",
+    "Admins haven't set up MFA",
     "Admins",
     "Have every admin without MFA register a strong method (Authenticator or a FIDO2 key), or remove their role. "
     "Break-glass accounts should use FIDO2 keys kept offline.",
@@ -362,6 +505,7 @@ def admin_mfa(snap: TenantSnapshot, now: datetime):
     if not reg:
         return _unavailable("Microsoft returned no MFA registration data yet")
     registered = {r["_id"]: mfa_set_up(r) for r in reg}
+    names = {r["_id"]: r for r in reg}  # what an account goes by says what kind it looks like
     findings, seen, eligible = [], set(), 0
     for pid, held in _by_principal(admins).items():
         a = held[0]
@@ -369,7 +513,9 @@ def admin_mfa(snap: TenantSnapshot, now: datetime):
             continue
         seen.add(pid)
         if registered.get(pid) is False:
-            findings.append(Finding("critical", _label(a), f"{_roles_text(held)} with no MFA method registered", pid))
+            care = coverage.care(names[pid], "mfa")
+            detail = f"{_roles_text(held)} with no MFA method registered{care}"
+            findings.append(Finding("critical", _label(a), detail, pid))
             eligible += all(h.get("assignment") == "eligible" for h in held)
         elif pid not in registered:
             findings.append(Finding("low", _label(a), f"{_roles_text(held)}: MFA registration unknown", pid))
@@ -391,6 +537,7 @@ def admin_mfa(snap: TenantSnapshot, now: datetime):
 @rule(
     "global_admin_count",
     "Between 2 and 4 Global Administrators",
+    "Too few or too many Global Administrators",
     "Admins",
     "Keep two to four Global Administrators: enough for a break-glass account, few enough to protect. "
     "Move day-to-day work to narrower roles such as User or Exchange Administrator.",
@@ -437,6 +584,7 @@ def global_admin_count(snap: TenantSnapshot, now: datetime):
 @rule(
     "guest_admins",
     "No guests or members from outside hold admin roles",
+    "People from outside the organisation hold admin roles",
     "Admins",
     "Remove admin roles from accounts that belong to another organisation, whether they're guests or set up as "
     "members. If an external partner needs access, use GDAP or an account of this tenant's own, protected by MFA. If "
@@ -479,6 +627,7 @@ def _outside_members(n: int) -> str:
 @rule(
     "service_principal_admins",
     "Apps with admin roles are reviewed",
+    "Apps hold admin roles and need reviewing",
     "Admins",
     "Check each app that holds a privileged directory role still needs it. A compromised app secret "
     "with an admin role bypasses MFA entirely.",
@@ -520,6 +669,7 @@ def _routes_read_in_full(snap: TenantSnapshot) -> bool:
 @rule(
     "admin_routes",
     "Nobody can give themselves admin rights",
+    "Accounts can give themselves admin rights",
     "Admins",
     "Open Routes to admin and look for the reference: it says who, how, and how to close it. If it was planned, accept "
     "the risk. If nobody knows why it's there, find out who set it up before closing it.",
@@ -575,6 +725,7 @@ def admin_routes(snap: TenantSnapshot, now: datetime):
 @rule(
     "users_mfa_registered",
     "Every active user has MFA registered",
+    "People haven't set up MFA",
     "Identity",
     "Ask these users to register the Microsoft Authenticator app. Until they do, anyone with their "
     "password can register MFA in their place.",
@@ -630,6 +781,7 @@ def users_mfa_registered(snap: TenantSnapshot, now: datetime):
 @rule(
     "stale_users",
     "No inactive accounts",
+    "Accounts nobody uses are still switched on",
     "Accounts",
     "Disable accounts that haven't signed in for 90 days, or were created over 30 days ago and never used "
     "(after checking with their manager), then remove their licences. Inactive accounts are a common foothold "
@@ -667,6 +819,7 @@ def stale_users(snap: TenantSnapshot, now: datetime):
 @rule(
     "licensed_disabled",
     "No licences on disabled accounts",
+    "Disabled accounts still hold licences",
     "Licences",
     "Remove licences from disabled accounts, or convert leavers' mailboxes to shared mailboxes "
     "(free up to 50 GB, without an archive or litigation hold) before removing the licence.",
@@ -697,6 +850,7 @@ def licensed_disabled(snap: TenantSnapshot, now: datetime):
 @rule(
     "unassigned_licences",
     "No paid licences sit unassigned",
+    "Paid licences aren't assigned to anyone",
     "Licences",
     "Reduce the subscription quantity at the next renewal, or assign the spare licences.",
 )
@@ -733,9 +887,12 @@ def unassigned_licences(snap: TenantSnapshot, now: datetime):
 @rule(
     "admins_ca_mfa",
     "Every admin is covered by an MFA policy",
+    "Admins aren't covered by an MFA policy",
     "Admins",
     "Make sure each admin is included in an enabled Conditional Access policy that requires MFA for all "
     "apps, and isn't excluded from it directly or through a group. Use a separate policy for break-glass accounts.",
+    revised="2.22",
+    settled=happened.compared,
 )
 def admins_ca_mfa(snap: TenantSnapshot, now: datetime):
     defaults, _ = _ca_data(snap)
@@ -745,11 +902,15 @@ def admins_ca_mfa(snap: TenantSnapshot, now: datetime):
     if defaults is None or admins is None:
         return _unavailable("Needs Conditional Access and admin role data")
     if defaults:
-        return ("pass", "Security Defaults require MFA for admins", [])
+        return (
+            "pass",
+            "Security Defaults require MFA for admins" + happened.alone("their sign-ins aren't compared"),
+            [],
+        )
     no_p1 = _no_p1(snap)
     d = coverage.directory(snap)
     policies = snap.objects("conditional_access", "ca_policy") or []
-    findings, seen = [], set()
+    findings, seen, covered = [], set(), {}
     for a in admins:
         pid = a["principalId"]
         if a.get("principalType") != "user" or pid in seen or a.get("accountEnabled") is False:
@@ -764,10 +925,18 @@ def admins_ca_mfa(snap: TenantSnapshot, now: datetime):
                 names += f", {c.excluded_from[2]}"
             why = f"excluded from {names}" if names else "no MFA policy applies"
             findings.append(Finding("high", c.label, f"{_role(a)}: {why}", pid))
+        else:
+            covered[pid] = (c.label, c.user_type)
     if findings and no_p1:
         return ("fail", f"{plural(len(findings), 'admin')} not covered by MFA", findings, SECURITY_DEFAULTS_ADVICE)
-    return (
-        ("fail", f"{plural(len(findings), 'admin')} not covered by MFA", findings)
-        if findings
-        else ("pass", _all_are(len(seen), "active admin") + " covered", [])
-    )
+    record, did = happened.past_policies(snap, past_policy.MFA, covered), "signed in with only a password"
+    slipped = _without_mfa(record.past, happened.covering(snap, coverage.requires_mfa_everywhere), "high")
+    if findings:
+        more = record.but(did) if slipped else ""
+        return ("fail", f"{plural(len(findings), 'admin')} not covered by MFA{more}", findings + slipped)
+    summary = _all_are(len(seen), "active admin") + " covered"
+    if slipped:
+        return ("fail", summary + record.but(did), slipped, PASSWORD_ADVICE)
+    if not seen:
+        return ("pass", summary, [])
+    return ("pass", summary + record.backed(f"none {did}", did), [])

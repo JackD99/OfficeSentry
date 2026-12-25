@@ -7,11 +7,11 @@ import re
 from flask import Blueprint, Response, abort, g, render_template
 
 from ..db import audit
-from ..reports import branding, data_reports, group_page
-from . import follow
+from ..reports import branding, data_reports, glance, group_page, problems
+from . import follow, story
 from .access import needs, tenant_or_404
 from .printing import pdf_response
-from .reporting import counted, findings_seen, page_seen
+from .reporting import answer_first, counted, findings_seen, page_seen, ticket_for
 
 bp = Blueprint("group_pages", __name__)
 
@@ -26,6 +26,7 @@ def _page(tenant_id: int, gid: str):
     if page is None:
         abort(404)
     follow.add_to(t, page, page.path)
+    problems.once(page)
     return t, page
 
 
@@ -42,7 +43,15 @@ def groups(tenant_id: int):
 @needs("reports.people")
 def group(tenant_id: int, gid: str):
     t, page = _page(tenant_id, gid)
-    return render_template("object_page.html", tenant=t, page=page, tab="group_pages")
+    return render_template(
+        "object_page.html",
+        tenant=t,
+        page=page,
+        tab="group_pages",
+        ticket=ticket_for(page),
+        lasting=story.lasting(t, "group", page.object_id),
+        **answer_first(page, glance.group(page)),
+    )
 
 
 @bp.get("/tenants/<int:tenant_id>/groups/<gid>.pdf")

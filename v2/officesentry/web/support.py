@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import urlencode
 
 from flask import Blueprint, Response, current_app, g, render_template, request, url_for
 
 from .. import __version__, support, system_health
 from ..db import audit, transaction
-from . import access, public_demo
+from . import access, public_demo, shared_faults
 from .access import current, needs
 
 bp = Blueprint("support", __name__, url_prefix="/admin")
@@ -25,6 +26,7 @@ def index():
     """Starts with what's wrong, then the package and how to report it."""
     cfg = current_app.extensions["officesentry.config"]
     demo = g.public_demo  # nothing about the server it runs on (public_demo.py)
+    to_post = shared_faults.to_post(cfg, __version__)
     health = public_demo.health() if demo else system_health.assess(g.db, cfg)
     return render_template(
         "support.html",
@@ -41,7 +43,17 @@ def index():
         log_dir="/data/logs" if demo else cfg.data_dir / "logs",
         docker=demo or Path("/.dockerenv").exists(),
         can_identify=current().sees_all,
+        to_post=to_post,
+        post_url=_filled_in(*to_post) if to_post else "",
+        known_url=shared_faults.KNOWN_URL,
     )
+
+
+def _filled_in(title: str, text: str) -> str:
+    """The bug form with the report in it, to check and post: opening it posts nothing. GitHub refuses an address much
+    longer than this, so a very long report is left to be pasted."""
+    url = f"{ISSUE_URL}&{urlencode({'title': title, 'version': __version__, 'what': text})}"
+    return url if len(url) < 7000 else f"{ISSUE_URL}&{urlencode({'title': title, 'version': __version__})}"
 
 
 def _problems() -> list[tuple[str, str, str]]:

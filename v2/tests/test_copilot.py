@@ -189,18 +189,18 @@ def test_copilot_report(db, two_tenants):
     report = _report(db, alpha)
     assert not report.unavailable and report.parts == {"names": "shown", "copilot": "read", "week": "read"}
     tiles = {t.label: t for t in report.tiles}
-    assert (tiles["Copilot licences"].value, tiles["Copilot licences"].foot) == (4, "5 bought, 1 not assigned")
+    assert (tiles["People with Copilot"].value, tiles["People with Copilot"].foot) == (4, "5 bought, 1 not assigned")
     # Of the three in Copilot's report, Ann used it.
     assert (tiles["Using Copilot"].value, tiles["Using Copilot"].foot) == ("33%", "1 of 3 used it in the last 30 days")
     actions = tiles["Copilot actions, last 7 days"]
     assert actions.value == 10 and actions.foot.startswith("In every app, the 7 days to ")
     # Bob's and Dan's, as the list has them; Carol's is too new to count. The one nobody has is said beside it, and
     # costs money too.
-    tile = tiles["Unused licences"]
+    tile = tiles["Unused Copilot licences"]
     assert (tile.value, tile.foot) == (2, "Held by someone, not used in 30 days. 1 more not assigned")
     assert tile.rows.table == "Unused Copilot licences"
-    assert float(tiles["Unused cost / month"].value) == 75.0
-    assert tiles["Unused cost / month"].rows.table == "Copilot licences"
+    assert float(tiles["Unused Copilot cost / month"].value) == 75.0
+    assert tiles["Unused Copilot cost / month"].rows.table == "Copilot licences"
     assert report.notes == ["1 Copilot licence given in the last 14 days isn't counted as unused yet."]
 
     apps, _ = _rows(report, "Copilot in each app")
@@ -239,7 +239,7 @@ def test_a_suite_that_includes_copilot_isnt_costed(db, two_tenants):
     unused, _ = _rows(report, "Unused Copilot licences")
     assert unused["ann@x.com"][4] == "Part of Microsoft 365 E7" or unused["ann@x.com"][4].startswith("Part of")
     tiles = {t.label: t for t in report.tiles}
-    assert float(tiles["Unused cost / month"].value) == 0
+    assert float(tiles["Unused Copilot cost / month"].value) == 0
     licences, _ = _rows(report, "Copilot licences")
     assert next(iter(licences.values()))[5:] == ["In the suite's price"] * 2
 
@@ -249,11 +249,11 @@ def test_without_copilot_the_report_still_says_who_could_use_it(db, two_tenants)
     seed_tenant(db, alpha)  # nobody holds Copilot
     report = _report(db, alpha)
     tiles = {t.label: t for t in report.tiles}
-    assert tiles["Copilot licences"].value == 0
-    assert tiles["Copilot licences"].foot == "Nobody here has Microsoft 365 Copilot"
+    assert tiles["People with Copilot"].value == 0
+    assert tiles["People with Copilot"].foot == "Nobody here has Microsoft 365 Copilot"
     assert tiles["Using Copilot"].value == "No one licensed"
     unused = next(s for s in report.sections if s.title.startswith("Unused"))
-    assert unused.empty == "Nobody here has Microsoft 365 Copilot." and tiles["Unused licences"].tone is None
+    assert unused.empty == "Nobody here has Microsoft 365 Copilot." and tiles["Unused Copilot licences"].tone is None
     assert "Copilot licences" not in [s.title for s in report.sections]
     nxt, _ = _rows(report, "Who could use Copilot next")
     assert list(nxt)[0] == "erin@x.com" and "free@x.com" not in nxt and "bob@x.com" not in nxt
@@ -268,7 +268,7 @@ def test_when_copilots_report_fails_nobody_is_called_unused(db, two_tenants):
         "Microsoft's Copilot usage report"
     )
     tiles = {t.label: t for t in report.tiles}
-    assert tiles["Using Copilot"].value == tiles["Unused licences"].value == "Not known"
+    assert tiles["Using Copilot"].value == tiles["Unused Copilot licences"].value == "Not known"
     unused, _ = _rows(report, "Unused Copilot licences")
     assert not unused
     people, _ = _rows(report, "People with Copilot")
@@ -312,4 +312,4 @@ def test_pages_downloads_and_rollup(client, db, two_tenants):
     assert client.get(f"/tenants/{bravo}/data/copilot").status_code == 200  # nothing collected yet
     assert client.get("/across/copilot").status_code == 200
     rollup = rollups.build(db, [store.get_tenant(db, t) for t in (alpha, bravo)], "copilot", datetime.now(UTC))
-    assert next(r for r in rollup.rows if r.tenant["id"] == alpha).values["c:Copilot licences"] == 4
+    assert next(r for r in rollup.rows if r.tenant["id"] == alpha).values["c:People with Copilot"] == 4

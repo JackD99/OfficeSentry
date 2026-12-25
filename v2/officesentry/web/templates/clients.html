@@ -2,11 +2,12 @@
     review's figures side by side, data health and the monthly review; and the same page for any other report
     picked above the table (across.rollup): that report's headline figures, one row per client. -#}
 {% extends "base.html" %}
-{% from "_macros.html" import icon, sev_counts, sev_legend, sev_split, page_link, downloads with context %}
+{% from "_macros.html" import icon, sev_counts, sev_legend, sev_split, page_link, downloads, show_rest with context %}
 {% from "_across.html" import clients_head, across_bar, across_counts, still_working with context %}
 {% from "_get_started.html" import get_started as get_started_card %}
 {% from "_grade.html" import badge %}
 {% from "_outages.html" import outages_across with context %}
+{% from "_shared_faults.html" import shared_across with context %}
 {% set review = key == 'review' %}
 {# Detail reports supply their own headlines or table counts. Only summaries use the curated sets. Insurance
    evidence compares its two counts and lists every control for the selected client. #}
@@ -39,6 +40,7 @@
 {% elif c.kind == 'status' %}<span class="pill {{ row.tones.get(c.key, '') }}">{{ v }}</span>
 {% elif c.kind == 'money' %}{% if v is string %}{{ v }}{% else %}{{ v|money(rollup.currency, 2) }}{% endif %}
 {% elif c.kind == 'pct' %}{{ '%g'|format(v) }}%
+{% elif c.kind == 'change' %}<span class="delta {{ 'better' if v < 0 else ('worse' if v else 'flat') }}">{{ v|change }}</span>
 {% elif c.kind == 'num' %}{{ '%g'|format(v) }}
 {% else %}{% if row.tones.get(c.key) %}<span class="dot {{ row.tones[c.key] }}"></span><span class="sr-only">{{ TONE_WORDS.get(row.tones[c.key], '') }}</span> {% endif %}{{ v }}{% endif %}
 {% set d = row.deltas.get(c.key) %}{% if d %} <span class="delta {{ 'flat' if not c.better else ('better' if (d > 0) == (c.better == 'up') else 'worse') }} tiny">{{ '%+g'|format(d) }}{{ ' pts' if c.kind == 'pct' }}</span>{% endif %}
@@ -178,10 +180,11 @@
 {% set order = '' if solo or not rollup.rows else ('Most gaps first' if evidence_view else ('Most to review first' if rollup.with_attention else 'By name')) %}
 {% set overview = review and rollup.rows %}
 {% if overview %}{% include "_clients_header.html" %}
-{% else %}{{ clients_head(rollup.rows|length, 'Clients' if review else rollup.title, key, order) }}{% endif %}
-{% if outages is defined %}{{ outages_across(outages) }}{% endif %}{#- for someone who has no Today -#}
+{% else %}{{ clients_head(since.of if since else rollup.rows|length, 'Clients' if review else rollup.title, key, order) }}{% endif %}
+{% if outages is defined %}{{ outages_across(outages) }}{{ shared_across(shared, shared_links) }}{% endif %}{#- for someone who has no Today -#}
 {% if get_started %}{{ get_started_card(get_started) }}{% endif %}
 {{ still_working(rollup.pending) }}
+{% if review %}{% include "_grades_waiting.html" %}{% endif %}
 
 {% if not rollup.rows %}
 {% if not review %}{{ across_bar(key, main, 'tenants' if rollup.tenant_link == 'data' else '') }}{% endif %}
@@ -215,17 +218,18 @@
     <div class="value{{ ' has-spark' if summary.severe_trend }}"><span>{{ summary.severe }}</span>{% if summary.severe_trend %}{{ sparkline(summary.severe_trend.values, label=summary.severe_trend.label)|safe }}{% endif %}</div>
     <div class="foot">across {% if rollup.pending %}the {{ summary.severe_clients|plural('client') }} ready so far{% elif summary.findings_closed %}the {{ summary.severe_clients|plural('client') }} whose findings you can open{% else %}{{ group_scope.group.name if group_scope and group_scope.group else 'all clients' }}{% endif %}</div></div>{% endif %}
   {% if can('reports.tenant') %}<div class="tile"><div class="label">Average Secure Score</div>
-    <div class="value{{ ' has-spark' if summary.score_trend }}"><span>{{ '%.0f%%'|format(summary.avg_score) if summary.avg_score is not none else '–' }}</span>{% if summary.score_trend %}{{ sparkline(summary.score_trend.values, label=summary.score_trend.label)|safe }}{% endif %}</div>
+    <div class="value{{ ' has-spark' if summary.score_trend }}"><span>{{ '%g%%'|format(summary.avg_score|round(1)) if summary.avg_score is not none else '–' }}</span>{% if summary.score_trend %}{{ sparkline(summary.score_trend.values, label=summary.score_trend.label)|safe }}{% endif %}</div>
     <div class="foot">{% if summary.scored %}across {{ summary.scored|plural('client') }} with a score{% else %}no scores collected yet{% endif %}</div></div>{% endif %}
 </div>
 {% else %}
 {{ across_counts(rollup) }}
 {% endif %}
+{% include "_since.html" %}
 
 {% macro table_downloads() -%}
-{{ downloads([('PDF', url_for('across.rollup_pdf', key=rollup.key), 'This comparison for every client listed'),
-                  ('XLSX', url_for('across.rollup_download', key=rollup.key, ext='xlsx'), 'This comparison for every client listed'),
-                  ('CSV', url_for('across.rollup_download', key=rollup.key, ext='csv'), 'This comparison for every client listed')], label='Download') }}
+{{ downloads([('PDF', url_for('across.rollup_pdf', key=rollup.key, show=since.shown or none if since else none), 'This comparison for every client listed'),
+                  ('XLSX', url_for('across.rollup_download', key=rollup.key, show=since.shown or none if since else none, ext='xlsx'), 'This comparison for every client listed'),
+                  ('CSV', url_for('across.rollup_download', key=rollup.key, show=since.shown or none if since else none, ext='csv'), 'This comparison for every client listed')], label='Download') }}
 {%- endmacro %}
 {% set reviews = review and sec %}
 {% set summed = rollup.rows|length - rollup.without_data %}
@@ -263,7 +267,7 @@
   {% if columns|selectattr('kind', 'equalto', 'sev')|first %}{{ sev_legend('Severity' if overview else 'Coloured counts') }}{% endif %}
   <div class="compare-layout">
     <div class="compare-main table-scroll fit-{{ compare_columns|table_fit(rollup) }}">
-      <table class="compare-table{{ ' stack-sm cards' if not review }}{{ ' sortable' if detail }}" id="compare-table">
+      <table class="compare-table{{ ' stack-sm cards' if not review }}{{ ' sortable' if detail }}" id="compare-table"{{ shown.attrs }}>
         <thead><tr>
           {% if detail %}<th aria-sort="none"><button type="button" class="sort">Client</button></th>{% else %}<th>Client</th>{% endif %}
           {% if columns|selectattr('key', 'equalto', 'open')|list %}<th class="num">Critical</th><th class="num">High</th>{% endif %}
@@ -271,7 +275,7 @@
           <th><span class="sr-only">Inspect</span></th>
         </tr></thead>
         <tbody>
-        {% for row in rollup.rows %}{% set t = row.tenant %}
+        {% for row in shown.rows %}{% set t = row.tenant %}
         {% set state = health[t.id] if review and health and t.id in health else none %}
         {% set counts = row.values.get('open') %}
         <tr id="compare-{{ t.id }}" data-inspect="{{ t.id }}" data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}" data-name-label="{{ t.name }}" class="{{ 'is-selected' if loop.first }}">
@@ -292,7 +296,7 @@
           {% endif %}
           {% for c in compare_columns %}
           {% set link = row.links.get(c.key) if detail else none %}{% set sv = row.sort_value(c) if detail else none %}
-          <td class="{{ compare_class(c) }}{{ ' more' if not loop.index0 < 2 }}" data-label="{{ c.label }}"{% if detail %} data-sort="{{ '' if sv is none else sv }}"{% endif %}>{% if not can(cell_capability[c.key], t.id) %}–
+          <td class="{{ compare_class(c) }}{{ ' more' if not (loop.index0 < 2 or (detail and row.tones.get(c.key) in ('bad', 'warn'))) }}" data-label="{{ c.label }}"{% if detail %} data-sort="{{ '' if sv is none else sv }}"{% endif %}>{% if not can(cell_capability[c.key], t.id) %}–
             {%- elif link and row.values.get(c.key) not in (none, '') and can_open(figure_href(t, link)) %}<a class="figure-link" href="{{ figure_href(t, link) }}" title="Open {{ t.name }}: {{ c.label }}">{{ cell(row, c) }}</a>
             {%- else %}{{ cell(row, c) }}{% endif %}</td>
           {% endfor %}
@@ -316,10 +320,11 @@
         </tr></tfoot>
         {% endif %}
       </table>
-      <div data-compare-inline>{% for row in rollup.rows %}{{ inspect_panel(row, inline=true, first=loop.first) }}{% endfor %}</div>
+      {{ show_rest(shown, noun='client') }}
+      <div data-compare-inline>{% for row in shown.rows %}{{ inspect_panel(row, inline=true, first=loop.first) }}{% endfor %}</div>
     </div>
     <aside class="inspect-side" aria-label="Selected client">
-      {% for row in rollup.rows %}{{ inspect_panel(row, first=loop.first) }}{% endfor %}
+      {% for row in shown.rows %}{{ inspect_panel(row, first=loop.first) }}{% endfor %}
     </aside>
   </div>
 </div>
@@ -329,14 +334,14 @@
 <details class="card flush full-comparison">
   <summary class="card-head">{{ icon('chevron', 'chev') }}<h2>Full comparison</h2></summary>
   <div class="table-scroll{{ ' tall' if rollup.rows|length > 12 }}{{ ' fit-' ~ (64 if review else columns|table_fit(rollup)) if not rollup.scrolls }}"{% if rollup.scrolls %} data-scrolls="{{ rollup.scrolls }}"{% endif %}>
-  <table class="stack-sm sortable{{ ' cards' if not rollup.scrolls }}" id="rollup-table">
+  <table class="stack-sm sortable{{ ' cards' if not rollup.scrolls }}" id="rollup-table"{{ shown.attrs }}>
     <thead><tr>
       <th aria-sort="none"><button type="button" class="sort">Client</button></th>
       {% for c in columns %}<th class="{{ 'num' if c.kind in ('num', 'pct', 'money') or c.key in figures }}" aria-sort="none"{% if c.hint %} title="{{ c.hint }}"{% endif %}><button type="button" class="sort">{{ c.label }}</button></th>{% endfor %}
       {% if reviews %}<th title="Each client's monthly review as a PDF">Review</th>{% endif %}
     </tr></thead>
     <tbody>
-    {% for row in rollup.rows %}{% set t = row.tenant %}
+    {% for row in shown.rows %}{% set t = row.tenant %}
     {% set state = health[t.id] if review and health and t.id in health else none %}
     <tr data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}">
       <td class="tenant-col" data-sort="{{ t.name|lower }}"><span class="name-grade">{{ page_link(tenant_href(t)|trim, t.name, 'strong') }}

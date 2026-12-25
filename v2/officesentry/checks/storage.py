@@ -28,6 +28,7 @@ def no_sizes(snap: TenantSnapshot) -> str:
 @rule(
     "mailbox_quota",
     "No mailbox is nearly full",
+    "Mailboxes are nearly full",
     "Storage",
     "Turn on the online archive for each listed mailbox (Exchange admin center > Mailboxes > Manage mailbox "
     "archive) with a retention policy that moves old mail into it, or clear large old items. A mailbox at its "
@@ -76,6 +77,7 @@ def mailbox_quota(snap: TenantSnapshot, now: datetime):
 @rule(
     "onedrive_quota",
     "No OneDrive is nearly full",
+    "OneDrives are nearly full",
     "Storage",
     "Ask each listed person to clear or archive old files, or raise their OneDrive quota (SharePoint admin "
     "center > Settings > OneDrive Storage limit, up to 5 TB with a qualifying licence). A full OneDrive stops "

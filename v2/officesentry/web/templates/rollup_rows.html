@@ -34,7 +34,11 @@
 
 {% if tv %}{{ view_line(on_view, view_query, key, 'All clients', save_action=url_for('across.save_rows_view', key=key, table=table)) }}{% endif %}
 
-{% if not tv %}
+{% if data.late %}<div class="callout">{{ icon('clock') }}<div><strong>{{ data.late|length|plural('client') }} still being worked out.</strong> Their rows aren't here or counted yet. This happens after an update or a change in Settings. Open this page again in a few minutes.{% if tv %} Downloads have every client now, and take longer.{% endif %}</div></div>{% endif %}
+{% if data.older %}<div class="callout">{{ icon('clock') }}<div><strong>Older rows for {{ data.older[0][0].name if data.older|length == 1 else data.older|length|plural('client') }}.</strong> {% if data.older|length == 1 %}They're from {{ data.older[0][1]|when }}.{% else %}The oldest are from {{ data.older|map(attribute=1)|min|when }}.{% endif %} The latest aren't ready yet. Open this page again in a few minutes, or download it for every client's latest.
+  {% if data.older|length > 1 %}<details class="small"><summary>When each client's rows are from</summary>{% for t, at in data.older %}<p class="m0">{{ t.name }}: {{ at|when }}</p>{% endfor %}</details>{% endif %}</div></div>{% endif %}
+{% if not tv and data.late %}
+{% elif not tv %}
 <div class="card empty"><h2>No rows to show</h2><p>{{ report.unavailable or 'This report has no tables yet.' }}</p></div>
 {% else %}
 {% if tables|length > 1 %}
@@ -45,6 +49,9 @@
 {% if truncated %}
 <div class="callout warn">{{ icon('alert') }}<div><strong>Only the first {{ '{:,}'.format(max_rows) }} of {{ '{:,}'.format(truncated) }} rows are here.</strong>
   Filters and sorting cover every matching row; this page and its downloads keep the first {{ '{:,}'.format(max_rows) }}. Open each client's own report for the rest.</div></div>
+{% endif %}
+{% if data.lending %}
+<div class="callout">{{ icon('alert') }}<div><strong>Columns from other reports</strong>{% for note in data.lending %}<p class="m0">{{ note }}</p>{% endfor %}</div></div>
 {% endif %}
 {% if data.left_out %}
 <div class="callout">{{ icon('alert') }}<div><strong>Not the whole report</strong><p class="m0">{{ data.left_out }}</p></div></div>

@@ -52,9 +52,9 @@ from urllib.parse import urlsplit
 
 import requests
 
-from . import client_settings, gate, issued, numerals, once, outbound
+from . import client_settings, gate, issued, numerals, once, outbound, shared_faults
 from .auditlog import watch
-from .checks import RULES
+from .checks import PROBLEM_NAMES, RULES
 from .collectors import REGISTRY
 from .crypto import Vault
 from .db import audit
@@ -463,10 +463,6 @@ def tenant_link(base_url: str, tenant) -> str:
     return f"{base_url.rstrip('/')}/tenants/{tenant['id']}"
 
 
-def _rule_titles() -> dict[str, str]:
-    return {r.key: r.title for r in RULES}
-
-
 def opened_items(conn, tenant_id: int, finding_ids, min_severity: str) -> list[Item]:
     """Open, not accepted findings among ``finding_ids`` at or above ``min_severity``, worst first."""
     ids = [int(i) for i in finding_ids]
@@ -474,7 +470,6 @@ def opened_items(conn, tenant_id: int, finding_ids, min_severity: str) -> list[I
         return []
     limit = SEVERITY_RANK.get(min_severity, SEVERITY_RANK["high"])
     now = datetime.now(UTC).strftime(ISO)
-    titles = _rule_titles()
     rows = conn.execute(
         f"SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL AND id IN ({','.join('?' * len(ids))})",
         (tenant_id, *ids),
@@ -488,7 +483,7 @@ def opened_items(conn, tenant_id: int, finding_ids, min_severity: str) -> list[I
         items.append(
             Item(
                 row["severity"],
-                titles.get(row["rule_key"], row["rule_key"]),
+                PROBLEM_NAMES.get(row["rule_key"], row["rule_key"]),
                 row["subject"],
                 row["detail"],
                 {
@@ -591,7 +586,8 @@ _telling = threading.Lock()  # a run's own alert, and the pass that sends what w
 
 def after_run(conn, alerting: Alerting | None, run_id: int, status: str) -> bool | None:
     """Alert when a collector starts failing (or, if chosen, recovers). Returns whether a message was sent. While
-    nothing may be sent (``gate.quiet``) it waits, for ``send_held``."""
+    nothing may be sent (``gate.quiet``) it waits, for ``send_held``. So does a failure that most clients share, or may
+    turn out to (``shared_faults.verdict``): one alert tells of them all (``system_alerts.py``)."""
     try:
         if alerting is None:
             return None
@@ -616,6 +612,9 @@ def after_run(conn, alerting: Alerting | None, run_id: int, status: str) -> bool
                 (run["tenant_id"], run["collector"]),
             ).fetchone():
                 return None  # send_held is about to say how it stands
+            if failed and not was_failed and not _their_own(conn, run):
+                _hold_run(conn, run, failed, was_failed)
+                return None
         told = _tell_of_run(conn, alerting, run, failed, was_failed)
         if told is None and gate.quiet(conn):  # it closed meanwhile
             _hold_run(conn, run, failed, was_failed)
@@ -623,6 +622,17 @@ def after_run(conn, alerting: Alerting | None, run_id: int, status: str) -> bool
     except Exception:
         log.exception("Preparing a collection alert failed")
         return False
+
+
+def _their_own(conn, run, shared: shared_faults.Found | None = None) -> bool:
+    """Whether a failed run is told as its client's own. Without the alert that tells of them all (``alerts.system``),
+    or when that has nowhere to go (say tickets are only raised about clients), each still is."""
+    from . import system_alerts  # imports this
+
+    if settings(conn)["alerts.system"] != "1":
+        return True
+    found = shared_faults.verdict(conn, run, shared)
+    return found == shared_faults.THEIR_OWN or (found == shared_faults.SHARED and system_alerts.nowhere(conn, "shared"))
 
 
 def _hold_run(conn, run, failed: bool, was_failed: bool) -> None:
@@ -635,20 +645,27 @@ def _hold_run(conn, run, failed: bool, was_failed: bool) -> None:
 
 def send_held(conn, alerting: Alerting) -> bool:
     """Tell of one data source that started or stopped failing while nothing could be sent, unless it's back to what
-    people last heard. After a restore it waits for the source's next run: those put back can be older than that.
-    Returns whether there was one. Call it when alerts go out (not ``gate.quiet``)."""
+    people last heard. After a restore it waits for the source's next run: those put back can be older than that. A
+    failure that most clients share stays held: once it's only this client's, it's told. Returns whether there was one.
+    Call it when alerts go out (not ``gate.quiet``)."""
     latest = (
         f"SELECT MAX(id) FROM runs WHERE tenant_id = h.tenant_id AND collector = h.collector AND {_COUNTS}"
         " AND finished_at >= h.since"
     )
     with _telling:
-        held = conn.execute(
+        rows = conn.execute(
             f"SELECT h.*, ({latest}) AS run_id FROM held_run_alerts h WHERE run_id IS NOT NULL"
-            " ORDER BY tenant_id, collector LIMIT 1"
-        ).fetchone()
-        if held is None or gate.quiet(conn):
+            " ORDER BY tenant_id, collector"
+        ).fetchall()
+        if not rows or gate.quiet(conn):
             return False
-        run = conn.execute("SELECT * FROM runs WHERE id = ?", (held["run_id"],)).fetchone()
+        shared = shared_faults.find(conn)
+        for held in rows:
+            run = conn.execute("SELECT * FROM runs WHERE id = ?", (held["run_id"],)).fetchone()
+            if run["status"] != "failed" or _their_own(conn, run, shared):
+                break
+        else:
+            return False
         _tell_of_run(conn, alerting, run, run["status"] == "failed", bool(held["was_failed"]))
         if gate.quiet(conn):
             return False  # it closed meanwhile
@@ -848,7 +865,6 @@ def _more(message: Message, shown: int) -> str | None:
 def _line(i: Item) -> str:
     if i.label:  # a change: what happened, then who made it and when
         return _clean(i.subject, 200) + (f" ({_clean(i.detail, 200)})" if i.detail else "")
-    # Check titles describe the passing state ("Every admin has MFA registered").
     return (
         f"{_clean(i.subject, 150)}"
         + (f": {_clean(i.detail, 200)}" if i.detail else "")
@@ -928,6 +944,12 @@ def slack_payload(message: Message) -> dict:
     return {"text": fallback, "blocks": blocks}
 
 
+def _named(i: Item) -> dict:
+    """A finding's check by both its names: ``check_title`` has always been the good one (``docs/api.md``)."""
+    good = next((r.title for r in RULES if r.key == i.data.get("check")), i.title)
+    return {"check_title": good, "problem": i.title}
+
+
 def generic_payload(message: Message) -> dict:
     shown = message.items[:MAX_GENERIC_ITEMS]
     if message.noun != "finding":  # activity alerts: "changes", each as activity_alerts.item describes it
@@ -936,8 +958,7 @@ def generic_payload(message: Message) -> dict:
     else:
         key = "findings"
         rows = [
-            {"severity": i.severity, "check_title": i.title, "subject": i.subject, "detail": i.detail, **i.data}
-            for i in shown
+            {"severity": i.severity, **_named(i), "subject": i.subject, "detail": i.detail, **i.data} for i in shown
         ]
     out = {
         "event": message.event,

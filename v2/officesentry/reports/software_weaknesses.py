@@ -32,6 +32,7 @@ from .data_reports import (
 )
 from .laptop_protection import person_of
 from .registry import report
+from .set_aside import NoLicence
 
 SUMMARY = "In short"
 UPDATES = "Updates that close the most"
@@ -41,7 +42,7 @@ DEVICES = "Every device"
 
 TITLE = "Software weaknesses"
 NOT_COLLECTED = f'{TITLE} haven\'t been collected yet. Refresh "{TITLE}" on the client page.'
-NO_LICENCE = (
+NO_LICENCE = NoLicence(
     "This client's licences don't include it. Microsoft gives known weaknesses with Defender for Business (part of "
     "Microsoft 365 Business Premium) or Defender for Endpoint Plan 2."
 )
@@ -74,7 +75,6 @@ MOVE = "Move to a supported version"
 COMPONENT = "It's part of other programs: update or remove the ones that use it"
 INSTRUCTIONS = ("update", "upgrade", "uninstall", "remove", "replace", "install", "move", "migrate", "apply")
 SEVERITIES = {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low"}
-CVE = re.compile(r"CVE-\d{4}-\d{4,}")
 MOST = 5  # updates the summary names at most, or fewer once they close ENOUGH of what can be closed
 ENOUGH = 0.8
 
@@ -244,7 +244,7 @@ def _what_to_do(s: dict, unsupported: set[str]) -> str:
         return "No update yet: watch for one, or remove it"
     if advice := _instruction(s):
         return advice
-    update, version = as_text(s.get("update")), as_text(s.get("version"))
+    update, version = w.update_name(as_text(s.get("update"))), as_text(s.get("version"))
     return f"Install {update}" if update else f"Update to version {version}" if version else "Update it"
 
 
@@ -339,7 +339,7 @@ def _attacks(snap: TenantSnapshot | None, software: list[dict], empty: str) -> S
         severity = as_text(a.get("severity")).lower()
         score = a.get("score")
         row = [
-            Link(cve, f"https://www.cve.org/CVERecord?id={cve}") if CVE.fullmatch(cve) else cve,
+            Link(cve, f"https://www.cve.org/CVERecord?id={cve}") if w.CVE.fullmatch(cve) else cve,
             LEVELS[level],
             SEVERITIES.get(severity, NOT_KNOWN),
             score if isinstance(score, int | float) and not isinstance(score, bool) else "",

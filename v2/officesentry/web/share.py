@@ -2,7 +2,7 @@
 
 Staff make and revoke links on the client's Share page (``/tenants/<id>/evidence/<scheme>/share``), and an admin turns
 the feature on and sees every link in Settings, Auditor links. The auditor's side is two routes under
-``bearer.LINK_PATH``: the pack's page and its downloads. They are the only pages that open on a secret in the address:
+``bearer.LINK_PATH``: the pack's page and its downloads, which open on a secret in the address:
 
 * The secret says which client, scheme and files; nothing else in the address does.
 * They never read or set the session cookie, so everyone gets the same page (``bearer.ignores_session``).
@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from flask import Blueprint, Response, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import client_portal, roles, share_links
+from .. import client_portal, reach, roles, share_links
 from ..db import audit_counted
 from ..issued import IssuedFile
 from ..reports import branding, export, scheme_export, schemes, tables
@@ -26,6 +26,7 @@ from ..reports.docx_writer import MIMETYPE as DOCX
 from . import bearer
 from .access import can_see_tenant, needs, tenant_or_404
 from .confirm import confirm_first
+from .current import app_config
 from .evidence import scheme_or_404
 from .printing import MIMETYPES, pdf_response
 
@@ -48,7 +49,7 @@ def _files(r: schemes.SchemeResult) -> dict[str, IssuedFile]:
     """The pack's downloads as they are now, by extension. No PDF where the server can't make one (WeasyPrint)."""
     brand = branding.load(g.db)
     stem = f"evidence-{tables.slug(r.tenant['name'])}-{r.scheme.key}"
-    table = tables.Table(r.scheme.title, scheme_export.COLUMNS, scheme_export.rows(r))
+    table = tables.Table(r.scheme.title, scheme_export.columns(r), scheme_export.rows(r))
     built: dict[str, tuple[str, bytes]] = {
         "docx": (DOCX, scheme_export.to_docx(r, brand.display_name)),
         "xlsx": (MIMETYPES["xlsx"], scheme_export.to_xlsx(r, brand=brand)),
@@ -119,6 +120,7 @@ def _staff_page(tenant, scheme: schemes.Scheme, made: str | None = None):
         newest=max((link.id for link in share_links.for_tenant(g.db, tenant["id"])), default=0),
         name_max=share_links.NAME_MAX,
         made=made,
+        reach=reach.of(g.db, app_config()),
         left_out=schemes.left_out_for(scheme, client_portal.checks_held_back(g.db, tenant["id"])),
     )
 

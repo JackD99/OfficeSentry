@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from .. import adminactivity, happened
 from ..snapshot import TenantSnapshot
-from ..text import plural
+from ..text import listed, plural
 from .apps import _authorization_policy, custom_consent_policies, user_consent_level
 from .base import Finding, _unavailable, rule
 
@@ -31,6 +32,7 @@ def _setting(snap: TenantSnapshot, key: str) -> tuple[dict | None, str]:
 @rule(
     "tenant_creation",
     "Users can't create new tenants",
+    "Users can create new tenants",
     "Tenant settings",
     'Set "Restrict non-admin users from creating tenants" to Yes (Entra admin center > Users > User '
     "settings). A tenant a user creates sits outside the organisation's policies, with that user as its Global "
@@ -46,15 +48,18 @@ def tenant_creation(snap: TenantSnapshot, now: datetime):
             "Any user can create a new Entra ID tenant",
             [Finding("low", "Tenant", "Users can create tenants outside the organisation's control")],
         )
-    return ("pass", "Only admins can create tenants", [])
+    return ("pass", "Only admins can create tenants" + happened.alone(), [])
 
 
 @rule(
     "app_registration",
     "Users can't register apps",
+    "Users can register apps",
     "Tenant settings",
     'Set "Users can register applications" to No (Entra admin center > Users > User settings) and give '
     "the Application Developer role to the people who need it.",
+    revised="2.22",
+    settled=happened.audited,
 )
 def app_registration(snap: TenantSnapshot, now: datetime):
     policy, reason = _setting(snap, "allowedToCreateApps")
@@ -66,12 +71,44 @@ def app_registration(snap: TenantSnapshot, now: datetime):
             "Any user can register an app",
             [Finding("low", "Tenant", "Users can register apps that nobody reviews")],
         )
-    return ("pass", "Only admins and app developers can register apps", [])
+
+    def off(then: TenantSnapshot) -> bool:
+        return (_authorization_policy(then) or {}).get("allowedToCreateApps") is False
+
+    record = happened.did_themselves(snap, adminactivity.REGISTERED_APP)
+    return did_anyway(
+        happened.compare(snap, record, "tenant_policies", off),
+        "Only admins and app developers can register apps",
+        "nobody else has registered one",
+        "registered an app",
+        "Registered",
+        "Open each app (Entra admin center > App registrations) and ask what it's for. Then check whether the person "
+        "registered it with an admin role they've since given up.",
+    )
+
+
+def did_anyway(found: happened.Compared, setting: str, nobody: str, did: str, made: str, advice: str):
+    """The answer of a check on a setting that's off, next to who did what it should stop."""
+    if not found.past:
+        return ("pass", setting + found.backed(nobody, did), [])
+    findings = [
+        Finding(
+            "low",
+            p.label,
+            f"{made} {listed(p.how) or 'something'} {p.often}, though the setting doesn't allow it",
+            p.uid,
+            seen=True,
+        )
+        for p in found.past
+    ]
+    closes = f" A finding closes {happened.DAYS} days after the last time it happened."
+    return ("fail", setting + found.but(did), findings, advice + closes)
 
 
 @rule(
     "guest_access_level",
     "Guests have limited directory access",
+    "Guests can look up everyone in the directory",
     "Tenant settings",
     'Set guest user access to "Guest users have limited access to properties and memberships of directory '
     'objects", or to the most restrictive option (Entra admin center > External Identities > External '
@@ -90,15 +127,17 @@ def guest_access_level(snap: TenantSnapshot, now: datetime):
             [Finding("medium", "Tenant", "Guests can look up every user and group and their details")],
         )
     if level == "limited":
-        return ("pass", "Guests have limited access to directory objects (the default)", [])
+        return ("pass", "Guests have limited access to directory objects (the default)" + happened.alone(), [])
     if level == "restricted":
-        return ("pass", "Guests can see only their own directory objects (the most restrictive setting)", [])
+        summary = "Guests can see only their own directory objects (the most restrictive setting)"
+        return ("pass", summary + happened.alone(), [])
     return _unavailable(f"Unrecognised guest access setting {policy['guestUserRoleId']}")
 
 
 @rule(
     "email_verified_join",
     "People can't join the tenant just by verifying an email address",
+    "People can join the tenant just by verifying an email address",
     "Tenant settings",
     "Turn off email-verified sign-up with Microsoft Graph PowerShell (Update-MgPolicyAuthorizationPolicy "
     "-AllowEmailVerifiedUsersToJoinOrganization:$false), so accounts are only created by admins or invitation.",
@@ -117,7 +156,7 @@ def email_verified_join(snap: TenantSnapshot, now: datetime):
                 )
             ],
         )
-    return ("pass", "Nobody can join just by verifying an email address", [])
+    return ("pass", "Nobody can join just by verifying an email address" + happened.alone(), [])
 
 
 def admin_consent_missing(policy: dict) -> str:
@@ -130,6 +169,7 @@ def admin_consent_missing(policy: dict) -> str:
 @rule(
     "admin_consent_workflow",
     "Users have a way to get apps approved",
+    "Users have no working way to get apps approved",
     "Tenant settings",
     "Turn on admin consent requests (Entra admin center > Enterprise apps > Consent and permissions > Admin "
     "consent settings) and choose reviewers, so users blocked from consenting can ask instead of looking for "

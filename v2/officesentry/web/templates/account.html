@@ -130,7 +130,7 @@
 <section class="card" id="home-page">
   <h2>Home page</h2>
   {{ scope('Only you will see this.', ico='person') }}
-  <p class="muted">What opens when you sign in and when you select the logo. It comes first in the menu; the other one is under More.</p>
+  <p class="muted">What opens when you sign in and when you select the logo. The menu marks it <em>Home</em>.</p>
   <form method="post" action="{{ url_for('home.choose') }}">{{ csrf() }}
     <input type="hidden" name="next" value="{{ url_for('auth.account') }}#home-page">
     <fieldset class="choices">

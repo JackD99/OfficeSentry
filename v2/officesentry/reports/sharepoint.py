@@ -24,6 +24,7 @@ from ..usage_sites import hidden, usage_sites
 from .charts import chart_views, line_chart
 from .data_reports import Chart, DataReport, Link, Rows, Section, Tile, _date, metric_trend
 from .registry import report
+from .set_aside import NoLicence
 
 INACTIVE_DAYS = 90
 GROWTH_DAYS = 30
@@ -257,7 +258,7 @@ def _usage(snap: TenantSnapshot, report: DataReport) -> dict | None:
         )
         return None
     if not status.get("available"):
-        report.unavailable = "This tenant has no SharePoint licence."
+        report.unavailable = NoLicence("This tenant has no SharePoint licence.")
         return None
     report.parts |= names_part(status)
     if status.get("concealed"):
@@ -333,7 +334,7 @@ def sites(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             rows=Rows("All sites", {"Type": sorted({site_type(r) for r in user_sites})}),
         ),
         Tile(
-            "Storage used",
+            "SharePoint storage used",
             size(total),
             (f"{_signed_size(growth)} in {GROWTH_DAYS} days" if growth is not None else ""),
             rows=Rows("All sites"),
@@ -486,7 +487,7 @@ def onedrive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     report.tiles = [
         Tile("OneDrives", len(rows), rows=Rows("All OneDrives"), trend=metric_trend(snap, "onedrive.accounts", now)),
         Tile(
-            "Storage used",
+            "OneDrive storage used",
             size(sum(r["storageUsed"] for r in rows)),
             f"{_signed_size(growth)} in {GROWTH_DAYS} days" if growth is not None else "",
             rows=Rows("All OneDrives"),
@@ -681,7 +682,7 @@ def shared_files(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         return
     if not status.get("available"):
         report.unavailable = (
-            "This tenant has no SharePoint licence."
+            NoLicence("This tenant has no SharePoint licence.")
             if status.get("reason") == "no_sharepoint"
             else DENIED_TEXT
             if status.get("reason") == "denied"

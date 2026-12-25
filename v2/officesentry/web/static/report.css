@@ -64,7 +64,14 @@ h3 { font-size: var(--fs-lg); font-weight: 600; margin: 0; }
 .verdict.tone-medium { border-left-color: var(--sev-medium-fill); background: var(--sev-medium-soft); border-color: transparent; border-left-color: var(--sev-medium-fill); }
 .verdict.tone-ok { border-left-color: var(--ok-fill); background: var(--ok-soft); border-color: transparent; border-left-color: var(--ok-fill); }
 .verdict .headline { font-size: 1.12rem; font-weight: 600; line-height: 1.35; margin: var(--space-1-5) 0 0; }
-.verdict-body { flex: 1; }
+.verdict-body { flex: 1; min-width: 0; }
+.verdict-grade { flex: none; width: 40px; text-align: center; line-height: 1.2; }
+.verdict-grade b { display: block; box-sizing: border-box; height: 40px; border: 1px solid currentColor; border-radius: var(--radius); background: var(--surface); font-size: 1.4rem; line-height: 38px; }
+.verdict-grade small { font-size: var(--fs-2xs); color: var(--muted); }
+.tone-critical .verdict-grade b { color: var(--sev-critical); }
+.tone-high .verdict-grade b { color: var(--sev-high); }
+.tone-medium .verdict-grade b { color: var(--sev-medium); }
+.tone-ok .verdict-grade b { color: var(--ok); }
 .verdict .detail { margin: var(--space-1) 0 0; color: var(--text-2); }
 .summary-text { margin-top: var(--space-4); font-size: 1.02em; color: var(--text-2); }
 .summary-text p { margin-bottom: var(--space-2); }
@@ -96,6 +103,7 @@ h3 { font-size: var(--fs-lg); font-weight: 600; margin: 0; }
 
 /* -- KPI tiles ---------------------------------------------------------------- */
 .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); }
+.kpis + p { margin-top: var(--space-4); }
 .kpi { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3-5) var(--space-4) var(--space-3); background: var(--surface); }
 .kpi .label { font-size: .8rem; color: var(--muted); font-weight: 500; }
 .kpi .value { font-size: var(--fs-3xl); font-weight: 700; letter-spacing: -.02em; line-height: 1.2; margin-top: var(--space-0-5); }
@@ -117,6 +125,11 @@ h3 { font-size: var(--fs-lg); font-weight: 600; margin: 0; }
 .breakdown + .kpis { margin-top: var(--space-4); grid-template-columns: repeat(3, 1fr); }
 .breakdown-note { margin: calc(-1 * var(--space-1)) 0 var(--space-1-5); font-size: .82rem; color: var(--muted); }
 .breakdown-title { font-size: .82rem; font-weight: 600; color: var(--text-2); margin-bottom: var(--space-1-5); }
+svg.in-place { display: block; width: 100%; min-width: 110px; max-width: 220px; height: 7px; margin: 2px 0 4px; background: var(--surface); outline: 1px solid var(--border-strong); }
+svg.in-place .on { fill: var(--chart-series); }
+svg.in-place .report { fill: var(--chart-series); fill-opacity: .35; }
+svg.in-place .unread { fill: var(--border); }
+.answers-table.year-table td:nth-child(2) { width: auto; white-space: normal; }
 svg.bar { display: block; width: 100%; height: 12px; }
 svg.bar .track { fill: var(--chart-track); }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: var(--space-2); font-size: .8rem; color: var(--text-2); }
@@ -154,6 +167,9 @@ svg.bar .track { fill: var(--chart-track); }
 .check-summary { margin: var(--space-1-5) 0 var(--space-2-5); color: var(--text-2); }
 .recommendation { margin: 0 0 var(--space-3); padding: var(--space-2-5) var(--space-3); border-radius: 8px; background: var(--surface-2); color: var(--text-2); font-size: .94em; }
 .recommendation strong { color: var(--text); }
+/* The accounts a check's advice doesn't suit, before the advice. */
+.look-first { margin: 0 0 var(--space-2); padding: var(--space-2-5) var(--space-3); border-left: 3px solid var(--sev-high-fill); border-radius: 0 8px 8px 0; background: var(--sev-high-soft); color: var(--text); font-size: .94em; break-inside: avoid; break-after: avoid; }
+.waste-parts { margin: var(--space-1-5) 0 0; padding-left: 1.1em; }
 
 /* -- Tables ------------------------------------------------------------------- */
 .table-wrap { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
@@ -441,6 +457,13 @@ body.pdf .runhead img { max-height: 7mm; max-width: 45mm; }
 /* Full-page cover */
 body.pdf .cover { page: cover; break-after: page; height: 297mm; position: relative; }
 body.pdf .cover-band { height: 100mm; padding: 18mm 18mm 0; position: relative; }
+/* With a grade the verdict says more, and the contents list still has to fit under it. */
+body.pdf .cover:not(.compact):has(.verdict-grade) .cover-band { height: 68mm; padding-top: 10mm; }
+body.pdf .cover:not(.compact):has(.verdict-grade) .cover-titles { bottom: 7mm; }
+body.pdf .cover:not(.compact):has(.verdict-grade) .cover-meta { grid-template-columns: repeat(4, auto); padding: 6mm 18mm 5mm; }
+body.pdf .cover:not(.compact):has(.verdict-grade) .cover-meta dd { font-size: 9pt; }
+body.pdf .cover:not(.compact):has(.verdict-grade) .toc { margin-top: 5mm; }
+body.pdf .cover:not(.compact):has(.verdict-grade) .toc li { padding: .7mm 0; }
 body.pdf .cover-logo { display: block; margin: 0; }
 body.pdf .cover-logo img { height: 12mm; width: auto; max-width: 70mm; }
 body.pdf .cover-logo .chip { padding: 3mm 4mm; border-radius: 2.5mm; }
@@ -471,6 +494,8 @@ body.pdf .cover.compact h1 { font-size: 20pt; margin-bottom: 0; }
 body.pdf .cover.compact .cover-meta { padding: 3.5mm 0 4mm; grid-template-columns: repeat(4, 1fr); }
 /* On a portrait page, equal columns broke the period and the tenant's domain over two lines; size them to fit. */
 body.pdf article:not(.document) .cover.compact .cover-meta { grid-template-columns: repeat(4, auto); }
+body.pdf .cover.compact .verdict:has(.verdict-grade) { padding: 10px 14px; }
+body.pdf .cover.compact .verdict:has(.verdict-grade) .detail { margin-top: 2px; font-size: 9pt; }
 body.pdf .cover.compact .cover-foot { display: none; }
 body.pdf .doc-compact h2 { margin: 5mm 0 2.2mm; }
 /* The summary's small print stays on its second page. */
@@ -513,8 +538,49 @@ body.pdf .doc-section { margin-top: 2mm; }
 body.pdf .doc-section .section-intro { break-after: avoid; }
 body.pdf .empty-note { break-before: avoid; }
 body.pdf .chart-card svg.chart { height: 52mm; }
+/* One person's report, and everybody's (person.html, everyone.html): small blocks side by side, so a short table
+   doesn't take the page's width. */
+.kpis.cols-6 { grid-template-columns: repeat(6, 1fr); }
+.kpis.cols-7 { grid-template-columns: repeat(7, 1fr); }
+.brief { columns: 2; column-gap: 8mm; }
+.brief-part { margin-bottom: 5mm; }
+.brief-part h3, .tight h3 { margin: 0 0 1.5mm; }
+.brief-part h4 { margin: 2.5mm 0 1mm; font-size: .92em; font-weight: 600; color: var(--text-2); }
+.brief-part .pill, .tight .pill { vertical-align: 1px; margin-left: 1mm; white-space: normal; }
+.brief-part table.kv { border-top: 1px solid var(--border); }
+.pictures { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8mm; }
+table.people td:nth-child(2) { width: 24%; }
+table.people td:nth-child(3) { width: 15%; }
+table.lines td.nw, table.lines th { white-space: nowrap; }
+table.lines td:first-child { width: 18%; }
+table.lines td:nth-child(5) { width: 24%; }
+table.lines tr.off td { color: var(--muted); }
+.lately table.data td:nth-child(2) { white-space: nowrap; }
+.cut { margin: 1mm 0 0; color: var(--muted); font-size: .84em; }
+table.todo td.found { font-weight: 600; width: 50%; }
+body.pdf .brief-part h3, body.pdf .tight h3 { font-size: 10.5pt; }
+body.pdf .brief-part h4 { break-after: avoid; }
+body.pdf .brief-part table.kv th, body.pdf .brief-part table.kv td { padding: .7mm 1.5mm; font-size: 8pt; }
+body.pdf .wide .brief-part table.data td:first-child { min-width: 0; }
+body.pdf .wide .brief-part table.data { font-size: 7.6pt; }
+body.pdf .wide .brief-part table.data th, body.pdf .wide .brief-part table.data td { padding: .8mm 1.5mm; }
+body.pdf .tight { margin-top: 4mm; }
+body.pdf .kpis.one-row + .doc-section { margin-top: 5mm; }
+body.pdf .cut { break-before: avoid; }
+body.pdf .wide .cols-6 .kpi, body.pdf .wide .cols-7 .kpi { padding: 2mm 2.5mm; }
+body.pdf .wide .cols-6 .kpi .value, body.pdf .wide .cols-7 .kpi .value { font-size: 14pt; }
+body.pdf .wide .cols-6 .kpi .value.wordy, body.pdf .wide .cols-7 .kpi .value.wordy { font-size: 10pt; }
+@media screen and (max-width: 720px) { .brief { columns: 1; } }
 body.pdf .cover.compact .cover-logo .msp { white-space: nowrap; }
+body.pdf .cover.compact .cover-logo .msp.long { display: block; width: 55mm; white-space: normal; text-align: right; } /* leaves room for the title */
 body.pdf table.data { font-size: 8.5pt; }
+.year-plan tr.group th { padding-top: 3mm; color: var(--text); font-weight: 600; text-align: left; }
+.year-plan tr.group { break-after: avoid; }
+.year-plan th:first-child { width: 32%; }
+/* It's meant for one page, so its cover is as low as it goes. */
+body.pdf article:has(.year-plan) .cover.compact .cover-band { padding-block: 4mm; }
+body.pdf article:has(.year-plan) .cover.compact .cover-meta { grid-template-columns: repeat(2, 1fr); padding-bottom: 2mm; }
+body.pdf .year-plan table.data td { padding-block: .9mm; }
 body.pdf .wide table.data { font-size: 8pt; }
 body.pdf table.data th, body.pdf table.data td { padding: 1.3mm 2mm; }
 body.pdf .kpi .value.wordy { font-size: 10.5pt; }
@@ -625,6 +691,43 @@ body.pdf .cover.compact .cover-status:not(:empty) { padding: 0 0 3mm; }
 .pack-steps { margin: var(--space-2) 0 var(--space-3); padding-left: var(--space-5); display: grid; gap: var(--space-2); }
 .pack-list { margin: var(--space-2) 0 var(--space-3); padding-left: var(--space-5); }
 .pack-link { margin: var(--space-1-5) 0 0; font-family: var(--mono); font-size: var(--fs-xs); word-break: break-all; }
+
+/* Its first page, for whoever decides: questions they'd ask, in larger words, on one sheet of paper. */
+.cover-meta:empty { display: none; }
+.plain-page { font-size: 1.0625rem; }
+.plain-page h2 { margin: var(--space-6) 0 var(--space-1-5); padding: 0; border: 0; }
+.plain-page p, .plain-page ul { margin: 0 0 var(--space-2); }
+.plain-page ul { padding-left: var(--space-5); }
+.plain-page li { margin-bottom: var(--space-1); }
+.can-cannot { display: grid; grid-template-columns: 1.4fr 1fr; gap: 0 var(--space-8); }
+.know { margin-top: var(--space-5); padding: var(--space-4) var(--space-5) var(--space-2); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); }
+.know h2 { margin-top: 0; }
+.plain-page .cta a, .plain-page .cta .contact { color: inherit; }
+.plain-page .cta .contact { margin-top: 0; }
+details.it-part { margin-top: var(--space-6); }
+details.it-part > summary { cursor: pointer; padding: var(--space-3) 0; font-weight: 600; color: var(--brand-ink); }
+.it-part .facts { display: grid; gap: var(--space-2); margin: var(--space-4) 0; }
+.it-part .facts dt { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.it-part .facts dd { margin: 0; }
+@media (max-width: 720px) { body.report:not(.pdf) .can-cannot { grid-template-columns: 1fr; } }
+div.it-part { break-before: page; }
+body.pdf div.it-part > h2.part-name { margin-top: 0; }
+/* On one sheet even with long names: test_client_page.py lays it out. */
+body.pdf .plain-page { font-size: 10pt; line-height: 1.32; padding-top: 3mm; }
+body.pdf .plain-page .lede { font-size: 11pt; margin-bottom: 3mm; }
+body.pdf .plain-page h2 { font-size: 12pt; margin: 2.6mm 0 .5mm; padding: 0; }
+body.pdf .plain-page p, body.pdf .plain-page ul { margin-bottom: 1mm; }
+body.pdf .plain-page li { margin-bottom: 0; }
+body.pdf .plain-page .know { margin-top: 2.5mm; padding: 2.5mm 4mm 1.5mm; }
+body.pdf .plain-page .know h2 { margin-top: 0; }
+body.pdf .plain-page .cta { margin-top: 3.5mm; padding: 2mm 5mm 2.5mm; }
+body.pdf .plain-page .cta h3 { margin: 0; }
+body.pdf .plain-page .cta .contact { margin: 0; font-size: 10.5pt; }
+@media screen and (max-width: 720px) {
+  /* The name and what's being asked have the phone's whole width, under the logo. */
+  body.report:not(.pdf) article:has(.plain-page) .cover.compact .cover-band { display: block; }
+  body.report:not(.pdf) article:has(.plain-page) .cover.compact .cover-logo { margin: 0 0 var(--space-4); }
+}
 
 /* Evidence packs by scheme (reports/scheme_pack.html). */
 .control .paste-text { margin: var(--space-2) 0 0; padding: 8px 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: .92em; }

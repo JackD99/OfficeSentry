@@ -142,9 +142,9 @@ TOOLS = (
     Tool(
         "list_findings",
         "List a client's findings",
-        "A client's security findings, worst first: the check that failed, who or what it's about, the detail and "
-        "when it was first seen. Open findings unless status says otherwise; accepted ones are risks the team agreed "
-        "to live with.",
+        "A client's security findings, worst first: what's wrong (problem; title is the same check's name for when it "
+        "passes), who or what it's about, the detail and when it was first seen. Open findings unless status says "
+        "otherwise; accepted ones are risks the team agreed to live with.",
         {
             "client_id": CLIENT,
             "status": _text("Which findings.", 20, enum=["open", "accepted", "resolved"], default="open"),
@@ -225,6 +225,7 @@ TOOLS = (
         ("client_id",),
         untrusted=(
             "data.client.name",
+            "data.summary",
             "data.key_changes[].subject",
             "data.key_changes[].detail",
             "data.findings.new[].subject",

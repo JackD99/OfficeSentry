@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from officesentry import delivery, lifecycle, month_end, store
 from officesentry.issued import IssuedFile, archive
 from officesentry.reports import designs, monthly_review
+from tests.conftest import approve
 from tests.test_email import (  # noqa: F401 (autouse fixture)
     FakeSMTP,
     _collected,
@@ -37,9 +38,9 @@ def test_a_client_nothing_was_collected_for_isnt_approved(client, db, two_tenant
 
     review = client.get(f"/reporting/{period}/{alpha}").get_data(as_text=True)
     assert "Nothing has been collected for Alpha Ltd yet" in review and 'id="approve-form"' not in review
-    page = client.post(f"/reporting/{period}/{alpha}/approve", follow_redirects=True).get_data(as_text=True)
+    page = approve(client, f"/reporting/{period}/{alpha}/approve", follow_redirects=True).get_data(as_text=True)
     assert "Nothing has been collected for Alpha Ltd yet" in page
-    page = client.post(f"/reporting/{period}/approve", data={"tenants": [str(alpha)]}, follow_redirects=True)
+    page = approve(client, f"/reporting/{period}/approve", data={"tenants": [str(alpha)]}, follow_redirects=True)
     assert "Skipped 1 with no report to send" in page.get_data(as_text=True)
     assert month_end.approval_task(db, alpha, period) is None
 
@@ -66,7 +67,7 @@ def test_a_plan_whose_only_report_was_deleted_says_so_and_sends_nothing(client, 
     assert "No reports" in client.get("/reporting/plans").get_data(as_text=True)
 
     assert "No report to send" in client.get(f"/reporting/{period}").get_data(as_text=True)
-    page = client.post(f"/reporting/{period}/{alpha}/approve", follow_redirects=True).get_data(as_text=True)
+    page = approve(client, f"/reporting/{period}/{alpha}/approve", follow_redirects=True).get_data(as_text=True)
     assert "The plan “Monthly” has no reports to send. Choose one on the plan first." in page
     month_end.queue_approval(db, store.get_tenant(db, alpha), period, "admin")
     work(client)
@@ -80,7 +81,7 @@ def test_a_pdf_only_plan_on_a_server_without_pdfs_isnt_approved(client, db, two_
     _collected(db, alpha)
     monkeypatch.setattr(delivery.export, "pdf_available", lambda: False)
     period = month_end.current_period("UTC")
-    page = client.post(f"/reporting/{period}/{alpha}/approve", follow_redirects=True).get_data(as_text=True)
+    page = approve(client, f"/reporting/{period}/{alpha}/approve", follow_redirects=True).get_data(as_text=True)
     assert "only sends PDFs, and this server can&#39;t make them" in page
     assert month_end.approval_task(db, alpha, period) is None
 
@@ -155,7 +156,7 @@ def test_send_again_waits_for_a_paused_client(client, db, two_tenants):
     _collected(db, alpha)
     period = month_end.current_period("UTC")
     FakeSMTP.fail_with = OSError("down")
-    client.post(f"/reporting/{period}/{alpha}/approve")
+    approve(client, f"/reporting/{period}/{alpha}/approve")
     work(client)
     FakeSMTP.fail_with = None
     assert month_end.state_of(db, alpha, period) == "approved"

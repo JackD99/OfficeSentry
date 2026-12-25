@@ -19,14 +19,13 @@
   <div class="card-head"><h2 id="group-{{ loop.index }}">{{ title }}</h2></div>
   <div class="scheme-cards">
     {% for r in results %}
-    {% set n = r.counts %}
     <a class="scheme-card tone-{{ r.headline.tone }}" href="{{ url_for('evidence.scheme_page', tenant_id=tenant.id, scheme=r.scheme.key) }}">
       <div class="scheme-title"><strong>{{ r.scheme.title }}</strong> {{ icon('arrow') }}</div>
       <div class="scheme-verdict"><span class="pill {{ {'ok': 'ok', 'medium': 'warn', 'high': 'bad', 'critical': 'bad', 'info': 'info'}[r.headline.tone] }}">{{ r.headline.label }}</span></div>
       <p class="small m0">{{ r.headline.headline }}</p>
       {% if r.headline.detail %}<p class="small muted m0">{{ r.headline.detail }}</p>{% endif %}
       <p class="small muted m0 scheme-counts">
-        {%- for v in (V.PASS, V.FAIL, V.PARTLY, V.MANUAL, V.UNKNOWN) if n[v] %}<span class="dot {{ {'Pass': 'ok', 'Fail': 'bad', 'Partly': 'warn', 'Your evidence': 'accent', 'Not collected': ''}[v] }}"></span> {{ n[v] }} {{ v|lower }}{{ ' · ' if not loop.last }}{% endfor -%}
+        {%- for v, word, count in r.tally %}<span class="dot {{ {'Pass': 'ok', 'Fail': 'bad', 'Partly': 'warn', 'Your evidence': 'accent', 'Not collected': ''}[v] }}"></span> {{ count }} {{ word|lower }}{{ ' · ' if not loop.last }}{% endfor -%}
       </p>
       <p class="small muted m0 scheme-body">{{ r.scheme.body }}</p>
     </a>

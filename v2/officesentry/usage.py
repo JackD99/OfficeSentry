@@ -435,7 +435,8 @@ COPILOT_PLAN = "M365_COPILOT_APPS"
 COPILOT_WEEK = 7  # the days each person's Copilot actions are counted over, up to the report's refresh date
 
 
-def _plans(sku: dict) -> list[str]:
+def plan_names(sku: dict) -> list[str]:
+    """A licence's service plans, by name."""
     plans = sku.get("servicePlans") if isinstance(sku.get("servicePlans"), list) else []
     return [p.get("servicePlanName") or "" for p in plans if isinstance(p, dict)]
 
@@ -445,11 +446,11 @@ def copilot_skus(skus: list[dict] | None) -> dict[str, dict]:
     return {
         s["skuId"]: s
         for s in skus or []
-        if isinstance(s, dict) and isinstance(s.get("skuId"), str) and COPILOT_PLAN in _plans(s)
+        if isinstance(s, dict) and isinstance(s.get("skuId"), str) and COPILOT_PLAN in plan_names(s)
     }
 
 
 def copilot_addon(sku: dict) -> bool:
     """Copilot bought on its own, rather than as part of a suite with a mailbox (E7, a bundle): only an add-on's
     price is what an unused Copilot licence costs."""
-    return not any(p.startswith("EXCHANGE_S_") for p in _plans(sku))
+    return not any(p.startswith("EXCHANGE_S_") for p in plan_names(sku))

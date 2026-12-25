@@ -1,0 +1,21 @@
+{#- The settings of a scheme Office Sentry didn't read (evidence_scheme.html), so nobody takes one for met: those it
+    couldn't read for this client, those it can't read at all, and those about something the client doesn't have. -#}
+<section class="card flush not-read" id="not-read" aria-labelledby="not-read-h">
+  <div class="card-head"><h2 id="not-read-h">Settings not read</h2><span class="muted small">{{ (r.not_read|length + scheme.unread|length)|plural('setting') }}</span></div>
+  <p class="intro">Office Sentry hasn't checked these, so they may or may not be on. They don't count as met.</p>
+  {% if r.not_read %}
+  <h3>Couldn't be read this time</h3>
+  <table class="stack-sm"><thead><tr><th>Setting</th><th>Why</th></tr></thead><tbody>
+    {% for c in r.not_read %}<tr><td><a href="#control-{{ c.control.key }}">{{ c.control.title }}</a></td><td data-label="Why">{{ c.reason }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+  {% include "_unread_settings.html" %}
+</section>
+{% if r.nothing_here %}
+<section class="card flush not-read" aria-labelledby="nothing-here-h">
+  <div class="card-head"><h2 id="nothing-here-h">Doesn't apply to {{ tenant.name }}</h2><span class="muted small">{{ r.nothing_here|length|plural('setting') }}</span></div>
+  <table class="stack-sm"><thead><tr><th>Setting</th><th>Why</th></tr></thead><tbody>
+    {% for c in r.nothing_here %}<tr><td>{{ c.control.title }}</td><td data-label="Why">{{ c.reason }}</td></tr>{% endfor %}
+  </tbody></table>
+</section>
+{% endif %}

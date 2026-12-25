@@ -193,12 +193,21 @@ def test_all_clients_picks_reports_from_the_all_reports_menu(client, db, vault, 
     assert "Review PDF" not in page  # neither client has been read yet, so there's no review to explain
     picker = _picker(page)
     hrefs = re.findall(r'href="(/|/across/[^"]+)"', picker)  # the summaries, then the reports
-    summaries = ["/", "/across/evidence", "/across/checks", "/across/standard", "/across/over-time", "/across/our-work"]
-    summaries.append("/across/one-app")
-    assert hrefs[:7] == summaries
+    summaries = [
+        "/",
+        "/across/evidence",
+        "/across/checks",
+        "/across/old-findings",
+        "/across/standard",
+        "/across/microsoft-baseline",
+        "/across/over-time",
+        "/across/our-work",
+    ]
+    summaries += ["/across/one-app", "/across/client-backups"]
+    assert hrefs[:10] == summaries
     listed = {key for key in data_reports.REPORTS if registry.main_of(key) == key}
-    assert set(hrefs[7:]) == {f"/across/{key}" for key in listed}
-    assert len(hrefs) == len(listed) + 7
+    assert set(hrefs[10:]) == {f"/across/{key}" for key in listed}
+    assert len(hrefs) == len(listed) + 10
     assert re.findall(r'aria-current="page">([^<]+)<', picker) == ["Monthly review"]
     assert "Change report" in picker and 'data-report-search="report-list"' in picker
     assert '<option value="checks"' in page and '<optgroup label="Sign-in and MFA">' in page

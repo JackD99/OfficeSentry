@@ -3,7 +3,8 @@
 Schema in ``migrations/0100_standards.sql``. A standard is a name and a set of checks, given to client groups. A group
 has one standard at most; a client in several groups is held to every check in any of theirs, so nothing that was
 promised is dropped. This module keeps the promise. ``reports/our_standard.py`` says who meets it, from the checks'
-results and the risks accepted on the findings, and nothing about a client is stored for it.
+results and the risks accepted on the findings, and nothing about a client is stored for it. A check can be one of our
+own (``own_checks.py``), kept here as "own:<id>". Deleting that check takes it out of every standard.
 
 Changing one is for whoever manages client groups (``web/access.manages_groups``), since it's about every client.
 """
@@ -13,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 
-from . import client_settings
+from . import client_settings, own_checks
 from .checks import RULES
 from .db import utcnow
 from .text import plural
@@ -57,8 +58,9 @@ class Standard:
 def every(conn) -> list[Standard]:
     """Every standard, by name."""
     checks: dict[int, set[str]] = {}
+    known = titles(conn)
     for standard_id, key in conn.execute("SELECT standard_id, rule_key FROM standard_checks"):
-        if key in TITLES:
+        if key in known:
             checks.setdefault(standard_id, set()).add(key)
     groups: dict[int, list[tuple[int, str]]] = {}
     for r in conn.execute(
@@ -78,6 +80,11 @@ def every(conn) -> list[Standard]:
         )
         for r in conn.execute("SELECT * FROM standards ORDER BY name COLLATE NOCASE")
     ]
+
+
+def titles(conn) -> dict[str, str]:
+    """Every check a standard can hold, by key: the built-in ones, then our own."""
+    return TITLES | {c.key: c.title for c in own_checks.every(conn)}
 
 
 def get(conn, standard_id: int) -> Standard | None:
@@ -123,18 +130,19 @@ def show_in_review(conn, tenant_id: int, show: bool, user: str) -> bool:
 
 
 def promised(held_to: Iterable[Standard]) -> list[str]:
-    """Every check in any of these standards, in the checks' own order."""
+    """Every check in any of these standards, in the checks' own order, and our own after them."""
     return in_order(frozenset().union(*(s.checks for s in held_to)))
 
 
 def in_order(keys: Collection[str]) -> list[str]:
-    return [r.key for r in RULES if r.key in keys]
+    ours = sorted((k for k in keys if own_checks.id_of(k) is not None), key=own_checks.id_of)
+    return [r.key for r in RULES if r.key in keys] + ours
 
 
 def clean(conn, name: str, checks: Iterable[str], standard_id: int | None = None) -> tuple[str, set[str], str]:
     """The name and checks as they'd be kept, and what's wrong with them in plain words, or ""."""
     name = " ".join(name.split())[:NAME_MAX]
-    keys = set(checks) & TITLES.keys()
+    keys = set(checks) & titles(conn).keys()
     if not name:
         return name, keys, "Give the standard a name."
     if not keys:
@@ -159,13 +167,13 @@ def save(
     names = {r["id"]: r["name"] for r in conn.execute("SELECT id, name FROM tenant_groups")}
     others = {g: s.name for s in every(conn) if s.id != standard_id for g, _ in s.groups}
     groups = set(groups) & names.keys()
-    said = []
+    said, called = [], titles(conn)
     if before is not None and before.name != name:
         said.append(f"was {before.name}")
     was = before.checks if before else frozenset()
     for what, keys in (("added", set(checks) - was), ("taken out", was - set(checks))):
         if keys:
-            said.append(f"{what} {plural(len(keys), 'check')}: {'; '.join(TITLES[k] for k in in_order(keys))}")
+            said.append(f"{what} {plural(len(keys), 'check')}: {'; '.join(called[k] for k in in_order(keys))}")
     held = {g for g, _ in before.groups} if before else set()
     if new := groups - held:
         moved = {g: f" (had {others[g]})" for g in new if g in others}

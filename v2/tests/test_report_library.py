@@ -248,13 +248,13 @@ def test_every_seeded_headline_link_opens_a_table(client, db, two_tenants):
 # Figures that count rows, so each opens exactly the rows it counted. (Others name a setting, or count something
 # their table sums, like devices per Windows release.)
 COUNTS_ROWS = {
-    "admin-activity": ("Changes to review", "Admin changes", "People and apps making changes"),
+    "admin-activity": ("Changes to review in 30 days", "Admin changes", "People and apps making changes"),
     "apps": ("Third-party apps", "Apps to review", "Credentials expiring", "Every credential expired"),
-    "conditional-access": ("Policies on", "MFA not required", "Legacy sign-in allowed"),
+    "conditional-access": ("Policies on", "No policy requires MFA", "Legacy sign-in allowed"),
     "guests": ("Guests", "Guests to review"),
     "tenant-settings": ("Not as recommended",),
-    "domains": ("Domains", "Domains to fix", "DMARC not enforced", "DKIM not signing"),
-    "groups": ("Teams and groups", "Without an owner", "Only one owner"),
+    "domains": ("Domains checked", "Domains to fix", "DMARC not enforced", "DKIM not signing"),
+    "groups": ("Teams and groups", "Teams and groups without an owner", "Only one owner"),
     "devices": ("Managed devices", "Not compliant", "Not encrypted", "Not checking in"),
     "hybrid": ("Federated domains",),
     "mfa": ("No MFA at all", "MFA not required", "Required, not set up", "Admins with a gap"),

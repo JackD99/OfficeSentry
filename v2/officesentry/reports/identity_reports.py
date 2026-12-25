@@ -411,7 +411,8 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     guests = Section(
         "Guests",
         ["Guest", "Required by", "Excluded from"],
-        intro="Guests set up MFA in their own organisation, so only whether this tenant requires it is shown.",
+        intro="Guests set up MFA in their own organisation, so only whether this tenant requires it is shown. "
+        "One who holds an admin role and isn't asked for MFA is flagged high.",
         empty="No enabled guest accounts.",
     )
     counts = {"protected": 0, "none": 0, "not_required": 0, "not_registered": 0, "wrong_method": 0, "unknown": 0}
@@ -429,7 +430,8 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         if required is False and enf.unread(uid):
             required, required_text = None, "Not read"
         if user_type == "Guest":
-            guests.add([label, required_text, _some(excluded)], "low" if required is False else None, key=uid)
+            severity = "high" if uid in privileged else "low"  # as the Conditional Access report flags them
+            guests.add([label, required_text, _some(excluded)], severity if required is False else None, key=uid)
             report.facts["guests"][uid] = required
             continue
         members += 1
@@ -986,7 +988,8 @@ def licences(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "Waste / year",
         ],
         intro="Paid licences nobody is using: unassigned, or assigned to disabled or inactive accounts. "
-        "Free and trial licences are left out.",
+        "Free and trial licences are left out. Unassigned ones can go when the subscription renews. "
+        "Check who holds the others before taking them back.",
         empty="No paid subscriptions.",
     )
     subs.chart = Chart("Licence", ("Unassigned", "On disabled accounts", "On inactive accounts"))
@@ -1073,7 +1076,8 @@ def licences(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 if not summary.trials_known
                 else f"{plural(unpriced, 'unpriced licence')} not included"
                 if unpriced and priced
-                else "Unused paid licences"
+                else ", ".join(f"{Money(p.monthly, currency)} {p.label}" for p in summary.waste_parts)
+                or "Unused paid licences"
             ),
             "warn" if summary.monthly_waste else None,
             WASTE_ROWS,

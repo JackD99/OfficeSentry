@@ -7,7 +7,7 @@ from collections.abc import Collection
 from datetime import UTC, datetime
 
 from ... import devices
-from ...checks import RULES
+from ...checks import PROBLEM_NAMES
 from ...findings import judged_at, not_rechecked, open_findings, with_note
 from ...licences import last_sign_in
 from ...snapshot import TenantSnapshot
@@ -23,12 +23,11 @@ def find_user(snap: TenantSnapshot, user_id: str) -> dict | None:
 
 
 def _findings(snap: TenantSnapshot, person: Person, without: Collection[str]) -> list[dict]:
-    titles = {r.key: r.title for r in RULES}
     judged = judged_at(snap.conn, snap.tenant["id"], person.now)
     out = [
         dict(
             r,
-            title=titles.get(r["rule_key"], r["rule_key"]),
+            title=PROBLEM_NAMES.get(r["rule_key"], r["rule_key"]),
             detail=with_note(r["detail"], not_rechecked(r["last_seen"], judged)),
         )
         for r in open_findings(snap.conn, snap.tenant["id"], without)
@@ -75,13 +74,20 @@ def _account_attention(p: Person) -> None:
             "medium" if u.get("licensed") else "low",
             f"No sign-in for {(read - last).days} days. If they've left, block sign-in and reclaim the licences.",
             "activity",
+            "If they've left, block sign-in and reclaim the licences.",
         )
     elif stale:
-        p.flag("low", f"Has never signed in (created {_day(u.get('createdDateTime')) or 'a while ago'}).", "activity")
+        p.flag(
+            "low",
+            f"Has never signed in (created {_day(u.get('createdDateTime')) or 'a while ago'}).",
+            "activity",
+            "Block sign-in if nobody needs the account.",
+        )
     if p.outside and u.get("externalUserState") == "PendingAcceptance":
         created = devices.parse_ts(u.get("createdDateTime"))
         if created and (read - created).days > 30:
-            p.flag("low", f"Invited {_day(created)} and never accepted. Remove the invitation if it's not needed.")
+            todo = "Remove the invitation if it's not needed."
+            p.flag("low", f"Invited {_day(created)} and never accepted. {todo}", todo=todo)
 
 
 def build(
@@ -110,7 +116,8 @@ def build(
     profile = Profile(dict(tenant), user_id, user, now, user.get("displayName") or p.label, p.upn)
     _account_attention(p)
     profile.parts = [x for x in (build_part(p, entry) for entry in PARTS) if x is not None]
-    profile.closed = p.closed if opens else []
+    profile.closed, profile.cut = p.closed if opens else [], bool(without)
+    profile.failed, profile.happened, profile.read_at = p.failed, p.happened, snap.read_at("users", now)
     profile.account = _account_facts(p)
     profile.attention = sorted(p.attention, key=lambda a: SEVERITY_RANK.get(a.severity, 4))
     profile.findings = _findings(snap, p, without) if findings else None
@@ -145,8 +152,16 @@ def build(
         Highlight(
             "Needs attention",
             len(profile.attention),
-            f"Worst: {worst}" if worst else still_open or (ATTENTION_CLOSED if p.closed else "Nothing to do"),
-            "bad" if worst in ("critical", "high") else "warn" if worst or still_open else None if p.closed else "ok",
+            f"Worst: {worst}"
+            if worst
+            else still_open or (ATTENTION_CLOSED if p.closed or profile.cut else "Nothing to do"),
+            "bad"
+            if worst in ("critical", "high")
+            else "warn"
+            if worst or still_open
+            else None
+            if p.closed or profile.cut
+            else "ok",
             part="attention",
         ),
         Highlight(
@@ -170,7 +185,10 @@ def build(
         elif key == "roles" and not x.unavailable and x.summary != "None":
             n = len(x.tables[0].rows) if x.tables else 0
             value, foot = str(n), x.summary
-        profile.tiles.append(Highlight(label, value, foot, x.tone, part=key))
+        elif key == "mfa" and p.password_only:  # said here too, or "Protected" would argue with Needs attention
+            foot = "Not asked for at {} of {:,} sign-ins".format(*p.password_only)
+        tone = "warn" if key == "mfa" and p.password_only and x.tone == "ok" else x.tone
+        profile.tiles.append(Highlight(label, value, foot, tone, part=key))
     sources = (
         "users",
         "mfa_registration",

@@ -1,0 +1,24 @@
+{#- What a scheme asks for that Office Sentry didn't read, for the PDF (scheme_pack.html). -#}
+<section id="not-read" class="page-break">
+  <h2>Settings not read</h2>
+  <p class="section-intro">Office Sentry hasn't checked these, so they may or may not be on. They don't count as met.</p>
+  {% if r.not_read %}
+  <h3>Couldn't be read this time</h3>
+  <table class="answers-table"><thead><tr><th>Setting</th><th>Why</th></tr></thead><tbody>
+    {% for c in r.not_read %}<tr><td class="q">{{ c.control.title }}</td><td>{{ c.reason }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+  {% for why, where, found in r.scheme.unread_by_reason %}
+  <div class="control">
+    <h3>{{ why }}</h3>
+    <p class="outside">{% if where == 'Nothing to check' %}{{ where }}{% else %}Where to check: {{ where }}{% endif %}</p>
+    <ul class="evidence">{% for s in found %}<li>{{ s.title }}</li>{% endfor %}</ul>
+  </div>
+  {% endfor %}
+  {% if r.nothing_here %}
+  <h3>Doesn't apply here</h3>
+  <table class="answers-table"><thead><tr><th>Setting</th><th>Why</th></tr></thead><tbody>
+    {% for c in r.nothing_here %}<tr><td class="q">{{ c.control.title }}</td><td>{{ c.reason }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% endif %}
+</section>

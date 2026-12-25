@@ -12,7 +12,7 @@ import pytest
 from openpyxl import load_workbook
 
 from officesentry import client_portal, delivery, roles, store
-from officesentry.reports import data_reports, defaults, library, month_changes, registry, tables, views
+from officesentry.reports import data_reports, defaults, library, month_changes, registry, story, tables, views
 from officesentry.reports.month_changes import ReportChanges, RowChange, SectionChanges
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
@@ -22,6 +22,7 @@ from tests.test_risky_users import P2_SKUS
 from tests.test_roles import role_user, store_user
 
 PARTS = {
+    "agents": "ai-tools",
     "ca-sessions": "conditional-access",
     "ca-history": "conditional-access",
     "risk-detections": "risky-users",
@@ -137,7 +138,8 @@ def test_each_tables_csv_is_its_reports(admin, db, alpha):
     assert ("conditional-access", "1") in found and ("ca-sessions", "2") in found  # nothing in its first
     for key, section in found:
         table = data_reports.section_table(_report(db, alpha, key).sections[int(section) - 1])
-        assert _csv(admin.get(f"/tenants/{alpha}/data/{key}.csv?section={section}"))[0] == table.columns
+        columns = _csv(admin.get(f"/tenants/{alpha}/data/{key}.csv?section={section}"))[0]
+        assert [c for c in columns if c != story.COLUMN] == table.columns  # a policy's year is added for the team
 
 
 @pytest.mark.parametrize("key", MAINS)

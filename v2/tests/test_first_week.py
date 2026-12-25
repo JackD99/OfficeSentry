@@ -24,11 +24,11 @@ def _text(client, url):
     return " ".join(unescape(re.sub(r"<[^>]+>", " ", page.get_data(as_text=True))).split())
 
 
-def test_someone_with_no_line_on_today_starts_on_clients(client, db, two_tenants):
+def test_someone_with_no_line_on_today_starts_on_the_helpdesk(client, db, two_tenants):
     """First line holds nothing that Today lists, so it isn't their home page or in their menu."""
     _as(db, "kit", "first_line", [two_tenants[0]])
-    assert login(client, "kit").headers["Location"] == "/"
-    page = client.get("/").get_data(as_text=True)
+    assert login(client, "kit").headers["Location"] == "/helpdesk"
+    page = client.get("/helpdesk").get_data(as_text=True)
     assert 'href="/today"' not in page
     client.post("/logout")
     make_user(db, "admin")

@@ -902,6 +902,9 @@
                               "title": {
                                 "type": "string"
                               },
+                              "problem": {
+                                "type": "string"
+                              },
                               "category": {
                                 "type": "string",
                                 "nullable": true
@@ -916,6 +919,7 @@
                             "required": [
                               "check",
                               "title",
+                              "problem",
                               "category",
                               "severity",
                               "findings"
@@ -1028,6 +1032,9 @@
                           "title": {
                             "type": "string"
                           },
+                          "problem": {
+                            "type": "string"
+                          },
                           "severity": {
                             "type": "string"
                           },
@@ -1105,6 +1112,7 @@
                           "id",
                           "check",
                           "title",
+                          "problem",
                           "severity",
                           "subject",
                           "first_seen",
@@ -1628,6 +1636,28 @@
                 "type": "string"
               }
             }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "with",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           }
         ],
         "responses": {
@@ -1735,6 +1765,9 @@
                           "items": {
                             "type": "object",
                             "properties": {
+                              "key": {
+                                "type": "string"
+                              },
                               "label": {
                                 "type": "string"
                               },
@@ -1750,6 +1783,7 @@
                               }
                             },
                             "required": [
+                              "key",
                               "label",
                               "value",
                               "note",
@@ -1794,6 +1828,9 @@
                                 "items": {
                                   "type": "object",
                                   "properties": {
+                                    "key": {
+                                      "type": "string"
+                                    },
                                     "label": {
                                       "type": "string"
                                     },
@@ -1809,6 +1846,7 @@
                                     }
                                   },
                                   "required": [
+                                    "key",
                                     "label",
                                     "value",
                                     "note",
@@ -2076,6 +2114,10 @@
                         "total": {
                           "type": "integer"
                         },
+                        "summary": {
+                          "type": "string",
+                          "nullable": true
+                        },
                         "figures": {
                           "type": "array",
                           "items": {
@@ -2244,6 +2286,9 @@
                                   "title": {
                                     "type": "string"
                                   },
+                                  "problem": {
+                                    "type": "string"
+                                  },
                                   "severity": {
                                     "type": "string"
                                   },
@@ -2258,16 +2303,21 @@
                                     "type": "string",
                                     "format": "date-time",
                                     "nullable": true
+                                  },
+                                  "on_something_new": {
+                                    "type": "boolean"
                                   }
                                 },
                                 "required": [
                                   "id",
                                   "check",
                                   "title",
+                                  "problem",
                                   "severity",
                                   "subject",
                                   "first_seen",
-                                  "resolved_at"
+                                  "resolved_at",
+                                  "on_something_new"
                                 ]
                               }
                             },
@@ -2285,6 +2335,9 @@
                                   "title": {
                                     "type": "string"
                                   },
+                                  "problem": {
+                                    "type": "string"
+                                  },
                                   "severity": {
                                     "type": "string"
                                   },
@@ -2299,16 +2352,22 @@
                                     "type": "string",
                                     "format": "date-time",
                                     "nullable": true
+                                  },
+                                  "how": {
+                                    "type": "string",
+                                    "nullable": true
                                   }
                                 },
                                 "required": [
                                   "id",
                                   "check",
                                   "title",
+                                  "problem",
                                   "severity",
                                   "subject",
                                   "first_seen",
-                                  "resolved_at"
+                                  "resolved_at",
+                                  "how"
                                 ]
                               }
                             }
@@ -2327,6 +2386,7 @@
                         "baseline",
                         "notes",
                         "total",
+                        "summary",
                         "figures",
                         "key_changes",
                         "reports"
@@ -2718,6 +2778,54 @@
                             ]
                           }
                         },
+                        "not_read": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "area": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "type": "string"
+                              },
+                              "where": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "area",
+                              "reason",
+                              "where"
+                            ]
+                          }
+                        },
+                        "not_applicable": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "title",
+                              "reason"
+                            ]
+                          }
+                        },
                         "portal_url": {
                           "type": "string"
                         },
@@ -2782,6 +2890,8 @@
                         "overall",
                         "control_counts",
                         "themes",
+                        "not_read",
+                        "not_applicable",
                         "portal_url"
                       ]
                     }
@@ -3248,6 +3358,28 @@
                 "type": "string"
               }
             }
+          },
+          {
+            "name": "count",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "with",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           }
         ],
         "responses": {
@@ -3317,6 +3449,9 @@
                           "items": {
                             "type": "object",
                             "properties": {
+                              "key": {
+                                "type": "string"
+                              },
                               "label": {
                                 "type": "string"
                               },
@@ -3332,6 +3467,7 @@
                               }
                             },
                             "required": [
+                              "key",
                               "label",
                               "value",
                               "note",

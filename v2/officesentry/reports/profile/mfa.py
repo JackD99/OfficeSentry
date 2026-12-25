@@ -8,6 +8,24 @@ from ..data_reports import LIST_WHOLE, Many
 from ..identity_reports import GAP_TEXT, Enforcement, Registration, _phishing_resistant
 from .base import Part, Person, _yes, part
 
+# What to do about each gap in MFA (``GAP_TEXT``).
+TODO = {
+    "none": "Help them set up the Authenticator app or a passkey, and require MFA.",
+    "not_required": "Require it for everyone, with Conditional Access or Security Defaults.",
+    "not_registered": "Help them set it up now, so nobody else can first.",
+    "wrong_method": "Help them set up a passkey, a security key or Windows Hello.",
+}
+
+
+def wrong_kind(reg: Registration, enf: Enforcement, uid: str, label: str, user_type: str) -> bool:
+    """Whether somebody MFA is set up and required for lacks the kind a policy asks for, as MFA coverage judges it."""
+    row = reg.get(uid) or {}
+    return bool(
+        row.get("methodsRegistered")
+        and not _phishing_resistant(row)
+        and enf.phishing_resistant_only(uid, label, user_type)
+    )
+
 
 def _policies(names: list[str]) -> Many:
     """Conditional Access policies: every one when there are few, else "7 policies", which opens to them."""
@@ -59,12 +77,20 @@ def mfa_part(p: Person) -> Part:
             else (("Not required", "warn") if required is False else ("Not checked", None))
         )
         if required is False and p.enabled:
-            p.flag("low", "This guest isn't asked for MFA when signing in to this tenant.", "mfa")
+            todo = "Require MFA for guests, with Conditional Access."
+            text = "This guest isn't asked for MFA when signing in to this tenant."
+            if p.roles and p.roles["privileged"]:  # as MFA coverage flags them
+                p.flag("high", f"{text} This account holds an admin role.", "mfa", todo)
+            else:
+                p.flag("low", text, "mfa", todo)
         return result
-    if registered and required:
+    wrong = bool(registered and required) and wrong_kind(reg, enf, p.id, p.label, user_type)
+    if registered and required and not wrong:
         result.summary, result.tone = "Protected", "ok"
         return result
-    if required is False:
+    if wrong:
+        kind = "wrong_method"
+    elif required is False:
         kind = "none" if registered is False else "not_required"
     elif required and registered is False:
         kind = "not_registered"
@@ -74,16 +100,19 @@ def mfa_part(p: Person) -> Part:
     if kind == "not_required" and registered is None:
         title, meaning = "Not required", "Isn't asked for MFA, so a stolen password may be enough."
     result.summary = title
-    result.tone = {"none": "bad", "not_required": "warn", "not_registered": "warn"}.get(kind)
+    result.tone = {"none": "bad", "not_required": "warn", "not_registered": "warn", "wrong_method": "warn"}.get(kind)
     if p.enabled and kind != "unknown":
         severity = {
             "none": "critical" if p.admin else "high",
             "not_required": "high" if p.admin else "medium",
             "not_registered": "high" if p.admin else "medium",
+            "wrong_method": "medium",
         }[kind]
-        p.flag(severity, f"{title}: {meaning}" + (" This account holds an admin role." if p.admin else ""), "mfa")
+        admin = " This account holds an admin role." if p.admin else ""
+        p.flag(severity, f"{title}: {meaning}{admin}", "mfa", TODO[kind])
     if excluded and p.enabled:
-        p.flag("medium" if p.admin else "low", f"Excluded from {', '.join(excluded)}.", "mfa")
+        todo = "Check it's meant, and end it if it isn't."
+        p.flag("medium" if p.admin else "low", f"Excluded from {', '.join(excluded)}.", "mfa", todo)
     return result
 
 
@@ -114,13 +143,15 @@ def _sign_in_strength(p: Person, row: dict, result: Part) -> None:
     if privileged and s.methods and not s.phishing_resistant:
         p.flag(
             "medium",
-            "Admin without a phishing-resistant method: register a passkey or security key. A fake "
-            "sign-in page can relay codes and push approvals.",
+            "Admin without a phishing-resistant method. A fake sign-in page can relay codes and push approvals. "
+            "Register a passkey or security key.",
             "mfa",
+            "Register a passkey or security key.",
         )
     if s.phone_only:
         p.flag(
             "medium" if privileged else "low",
-            "A text or call is the only second factor: set up the Authenticator app." + _codes_end(p),
+            f"A text or call is the only second factor.{_codes_end(p)} Set up the Authenticator app.",
             "mfa",
+            "Set up the Authenticator app.",
         )

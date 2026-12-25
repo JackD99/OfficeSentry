@@ -1,0 +1,39 @@
+{#- One renewal for the client to approve (web/renewals.download), on one page. It's given a renewals.ClientCopy and
+    nothing else about the renewal: licences, numbers and reasons. Never put a price, a suggestion or who saved it here. -#}
+{% extends "reports/_layout.html" %}
+{% import "reports/_components.html" as ui with context %}
+{% set compact_cover = true %}
+{% set document = true %}
+
+{% block doc_title %}Licence renewal{% endblock %}
+{% block client %}{{ sheet.client }}{% endblock %}
+{% block cover_meta %}
+  {{ ui.meta('Decide by' if sheet.lapsed else 'Renews on', sheet.due.isoformat()|day if sheet.due else 'Date to be confirmed') }}
+  {{ ui.meta('Prepared on', sheet.saved_at|day) }}
+{% endblock %}
+
+{% block body %}
+<p class="lede">{% if sheet.lapsed %}Some of these Microsoft 365 licences have run out. {% else %}These Microsoft 365 licences are about to renew. {% endif %}Please check the numbers and sign below, or tell us what to change. Licences can be added at any time, but they can only be taken off within 7 days of renewing.</p>
+<section class="doc-section">
+  <h2>What we suggest</h2>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Licence</th><th class="num">You have</th><th class="num">Renew</th><th>Change</th><th>Why</th></tr></thead>
+    <tbody>
+    {% for x in sheet.lines %}
+    <tr><td>{{ x.name }}</td><td class="num">{{ '{:,}'.format(x.was) if x.was is not none else 'Not known' }}</td><td class="num"><strong>{{ '{:,}'.format(x.quantity) }}</strong></td><td class="nw">{{ x.change }}</td><td>{{ x.reason }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+<section class="signoff keep">
+  <h2>Your approval</h2>
+  <p class="section-intro">Sign below to approve these numbers.</p>
+  <div class="signoff-grid">
+    <div><div class="who">For {{ sheet.client }}</div>
+      <div class="line"><span>Name</span></div><div class="line"><span>Signature</span></div><div class="line"><span>Date</span></div></div>
+    <div><div class="who">For {{ brand.display_name }}</div>
+      <div class="line"><span>Name</span></div><div class="line"><span>Signature</span></div><div class="line"><span>Date</span></div></div>
+  </div>
+</section>
+<footer class="about keep"><p>Prepared by {{ brand.display_name }}{% if brand.contact %} ({{ brand.contact }}){% endif %}.</p></footer>
+{% endblock %}

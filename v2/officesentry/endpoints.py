@@ -326,6 +326,23 @@ GRAPH: tuple[Endpoint, ...] = (
     Endpoint("/policies/crossTenantAccessPolicy/default", V1, "Policy.Read.All", ("directory",)),
     Endpoint("/policies/crossTenantAccessPolicy/partners", V1, "Policy.Read.All", ("directory",)),
     Endpoint("/admin/sharepoint/settings", V1, "SharePointTenantSettings.Read.All"),
+    # Microsoft's security baseline (collectors/microsoft_baseline.py).
+    Endpoint(
+        "/policies/defaultAppManagementPolicy",
+        BETA,
+        "Policy.Read.All",
+        ("directory",),
+        fallback="The baseline shows both app settings as not read",
+        beta="v1.0 leaves out whether new apps may be open to every organisation",
+    ),
+    Endpoint(
+        "/policies/appManagementPolicies",
+        BETA,
+        "Policy.Read.All",
+        ("directory",),
+        fallback="The baseline shows both app settings as not read",
+        beta="v1.0 leaves out whether new apps may be open to every organisation",
+    ),
     # Sign-in and audit logs, and the MFA registration report: the identity and access reports limits.
     Endpoint(
         "/auditLogs/signIns",
@@ -507,6 +524,13 @@ GRAPH: tuple[Endpoint, ...] = (
         ("intune",),
         fallback="Needs Intune; shown as unavailable without it",
     ),
+    Endpoint(  # asked for AI tools only
+        "/deviceManagement/detectedApps/{id}/managedDevices",
+        V1,
+        "DeviceManagementManagedDevices.Read.All",
+        ("intune",),
+        fallback="Which devices have an AI tool is shown as not known",
+    ),
     # Antivirus on each computer, what it found, and Endpoint analytics.
     *(
         Endpoint(path, V1, "DeviceManagementManagedDevices.Read.All", ("intune",), fallback=f"Needs Intune{fallback}")
@@ -593,6 +617,31 @@ GRAPH: tuple[Endpoint, ...] = (
             "/deviceManagement/roleAssignments",
         )
     ),
+    # Microsoft's security baseline: what a second admin must approve, who's told of a new device, and how a device with
+    # no compliance policy counts. Permissions clients approved for other reports.
+    Endpoint(
+        "/deviceManagement/operationApprovalPolicies",
+        BETA,
+        "DeviceManagementRBAC.Read.All",
+        ("intune",),
+        fallback="Needs Intune; the baseline shows the setting as not read",
+        beta="Intune's approval policies are only in beta",
+    ),
+    Endpoint(
+        "/deviceManagement/deviceEnrollmentConfigurations/{id}/assignments",
+        BETA,
+        "DeviceManagementServiceConfig.Read.All",
+        ("intune",),
+        fallback="Needs Intune; the baseline shows the setting as not read",
+        beta="Enrolment notices are only in beta, and so is who gets each",
+    ),
+    Endpoint(
+        "/deviceManagement",
+        V1,
+        "DeviceManagementConfiguration.Read.All",
+        ("intune",),
+        fallback="Needs Intune; the baseline shows the setting as not read",
+    ),
     # Windows Autopilot and who may enrol (permission added in 2.8; skipped while the client hasn't approved it).
     Endpoint(
         "/deviceManagement/windowsAutopilotDeviceIdentities",
@@ -673,6 +722,14 @@ GRAPH: tuple[Endpoint, ...] = (
         ("sharepoint",),
         cost=SP_MANY,
         fallback="Listed once a night; the second SharePoint collector reuses it (sharepoint_lookup)",
+    ),
+    Endpoint(
+        "/sites/{site}/sites",
+        V1,
+        "Sites.Read.All",
+        ("sharepoint",),
+        cost=SP_MANY,
+        fallback="A site whose subsites can't be listed is named in the Site permissions report as not read",
     ),
     Endpoint("/sites/{site}/drive", V1, "Sites.Read.All", ("sharepoint",), cost=SP_ONE),
     Endpoint("/sites/{site}/drives", V1, "Sites.Read.All", ("sharepoint",), cost=SP_MANY),
@@ -860,7 +917,8 @@ EXCHANGE += tuple(
 # SharePoint's own REST API (``sharepoint_api.py``), for what Graph doesn't expose: SharePoint group members and
 # inheritance. Paths are what follows a site's ``/_api``. Microsoft counts these against the same tenant
 # SharePoint limits as Graph's SharePoint calls. ``/roleassignments`` (permission levels) isn't here on purpose:
-# SharePoint refuses it to anyone without Full Control, so to every app with Sites.Read.All.
+# SharePoint refuses it to anyone without Full Control, so to every app with Sites.Read.All. It refuses such an app
+# ``/web/webs`` (a site's subsites) too, so Graph lists those.
 _SP_PERMISSION = label(SHAREPOINT_APP_ID, "Sites.Read.All")  # "SharePoint Sites.Read.All", not Graph's
 SHAREPOINT: tuple[Endpoint, ...] = tuple(
     Endpoint(path, ("rest",), _SP_PERMISSION, ("sharepoint",), cost=cost, api="sharepoint", fallback=fallback)
@@ -878,7 +936,6 @@ SHAREPOINT: tuple[Endpoint, ...] = tuple(
             "report says which can't be read",
         ),
         ("/web/lists", SP_MANY, ""),
-        ("/web/webs", SP_MANY, ""),
     )
 )
 

@@ -3,6 +3,7 @@ software past its support date."""
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import datetime
 
 from .. import clouds, devices, weaknesses
@@ -62,6 +63,10 @@ def software_name(s: dict) -> str:
     return weaknesses.software_name(as_text(s.get("vendor")), as_text(s.get("name")), as_text(s.get("title")))
 
 
+def _known_by(s: dict) -> str:
+    return weaknesses.known_by(as_text(s.get("vendor")), as_text(s.get("name")), as_text(s.get("title")))
+
+
 def looked_at(snap: TenantSnapshot) -> str:
     """ "on the 12 devices Defender reports on", or without the number when it isn't known."""
     n = sum(positive(d.get("software")) > 0 for d in _objects(snap, "weakness_device"))
@@ -106,6 +111,7 @@ def _weaknesses_read_in_full(snap: TenantSnapshot) -> bool:
 @rule(
     "software_attacks",
     "No software has a known attack and an update waiting",
+    "Software with a known attack is waiting for an update",
     "Devices",
     "Install the update for each one on every device that needs it: Software weaknesses lists them. Set updates to "
     "install by themselves (Intune: Update rings for Windows, and the software's own updater) so the next one doesn't "
@@ -162,34 +168,36 @@ def _software_read_in_full(snap: TenantSnapshot) -> bool:
 def ended(snap: TenantSnapshot, now: datetime) -> list[Finding]:
     """The software past its support date, a finding for each."""
     today = snap.read_at(weaknesses.COLLECTOR, now).date()
-    parts = {software_name(s) for s in _objects(snap, "weak_software") if weaknesses.component(s)}
+    parts = {_known_by(s) for s in _objects(snap, "weak_software") if weaknesses.component(s)}
     found: dict[str, dict] = {}
     for e in _objects(snap, "software_ending"):
         status, day = as_text(e.get("status")), devices.parse_day(e.get("date"))
         if not weaknesses.support_ended(status, day, today):
             continue
-        one = found.setdefault(software_name(e), {"on": set(), "versions": set(), "all": False})
+        one = found.setdefault(_known_by(e), {"name": software_name(e), "on": set(), "versions": set(), "all": False})
         one["on"].update(_names(e.get("devices")))
         one["versions"].update(_names(e.get("versions")))
         one["all"] |= "software" in status.lower()  # not only some of its versions
-    findings = []
-    for name, one in found.items():
+    findings, named = [], Counter(one["name"] for one in found.values())
+    for known_by, one in found.items():
         on = f"On {counted(len(one['on']), 'device')}"
         if one["all"]:
             severity, detail = "high", f"{on}. No version of it is supported any more"
-        elif name in parts:
+        elif known_by in parts:
             severity, detail = "low", f"{on}. {COMPONENT}"
         else:
             n = len(one["versions"])
             old = f"{counted(n, 'version')} there {verb(n, 'is', 'are')}" if n else "Versions there are"
             severity, detail = "medium", f"{on}. {old} no longer supported; newer ones are"
-        findings.append(Finding(severity, name, detail, f"{ENDED}|{name.lower()}"))
+        name = one["name"] if named[one["name"]] == 1 else known_by  # two makers' products can have one name
+        findings.append(Finding(severity, name, detail, f"{ENDED}|{known_by.lower()}"))
     return findings
 
 
 @rule(
     "software_supported",
     "No software is past its support date",
+    "Software is past its support date",
     "Devices",
     "Move each one to a version its maker still supports, or remove it: Software weaknesses says which devices have "
     "it. New weaknesses in it are never fixed.",

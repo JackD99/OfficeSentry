@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from flask import Blueprint, flash, g, redirect, render_template, request, url_for
 
-from .. import permissions, roles, sso, store
+from .. import permissions, reach, roles, sso, store
 from ..db import audit, transaction, utcnow
 from .access import needs, out_of_reach, tenant_or_404
 from .admin import SIGN_IN_ADDRESS_RE as EMAIL_RE
@@ -52,6 +52,7 @@ def page(tenant_id: int):
     return render_template(
         "client_sign_in.html",
         tenant=t,
+        reach=reach.of(g.db, app_config()),
         people=people,
         with_microsoft=sum(1 for u in people if u["entra_oid"]),
         configured=sso.is_configured(s),

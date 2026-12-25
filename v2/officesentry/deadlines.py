@@ -23,7 +23,7 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
-from . import azure, azure_facts, clouds, devices, hybrid, onedrive_limits, phone_codes
+from . import azure, azure_facts, clouds, copilot_charges, devices, hybrid, onedrive_limits, phone_codes
 from .authmethods import RESET_ONLY, strength
 from .coverage import policy_name
 from .licences import sku_name
@@ -49,6 +49,8 @@ class Match:
     state: str
     summary: str  # "3 people", what was looked at, or why it couldn't be
     rows: tuple[Affected, ...] = ()
+    size: int = 0  # how many are affected, or may be, where they can be counted (change_plan.py adds them up)
+    noun: str = ""  # and what they are: "person"
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,11 @@ class Deadline:
     @property
     def date_text(self) -> str:
         return self.said or day(self.when.isoformat())
+
+    @property
+    def ref(self) -> str:
+        """What staff's work on it is kept under. The next Windows release to end is another piece of work."""
+        return f"{self.key}:{self.when.isoformat()}" if self.key == "windows" else self.key
 
 
 def _unknown(why: str) -> Match:
@@ -116,9 +123,9 @@ def _member_of(snap: TenantSnapshot, now: datetime) -> Match:
             why = "Its rule uses memberOf. Check it was moved to MemberOf Next"
             unsure.append(Affected(as_text(u.get("displayName")) or u["_id"], "Administrative unit", why))
     if old:
-        return Match(AFFECTED, counted(len(old), "group"), tuple(old + unsure))
+        return Match(AFFECTED, counted(len(old), "group"), tuple(old + unsure), len(old), "group")
     if unsure:
-        return Match(CHECK, f"{len(unsure):,} to check", tuple(unsure))
+        return Match(CHECK, f"{len(unsure):,} to check", tuple(unsure), len(unsure), "group")
     dynamic = sum(bool(g.get("dynamic")) for g in groups)
     return Match(
         CLEAR,
@@ -176,7 +183,7 @@ def _smtp_auth(snap: TenantSnapshot, now: datetime) -> Match:
     ]
     if used:
         used.sort(key=lambda r: r.name.lower())
-        return Match(AFFECTED, f"{counted(len(used), 'account')} sending", tuple(used))
+        return Match(AFFECTED, f"{counted(len(used), 'account')} sending", tuple(used), len(used), "account")
     allowed = _smtp_allowed(snap)
     if allowed == []:
         return Match(CLEAR, "SMTP AUTH is already off for every mailbox")
@@ -216,7 +223,8 @@ def _ews(snap: TenantSnapshot, now: datetime) -> Match:
         rows = _ews_permitted(snap, {a["_id"]: a for a in apps})
         nothing = "No app has permission to use it"
     if rows:
-        return Match(AFFECTED, counted(len(rows), "app"), tuple(sorted(rows, key=lambda r: r.name.lower())))
+        rows.sort(key=lambda r: r.name.lower())
+        return Match(AFFECTED, counted(len(rows), "app"), tuple(rows), len(rows), "app")
     return Match(CLEAR, nothing)
 
 
@@ -255,7 +263,7 @@ def _codes(ends: date):
             if p.ends == ends
         ]
         if rows:
-            return Match(AFFECTED, _people(rows), tuple(rows))
+            return Match(AFFECTED, _people(rows), tuple(rows), len(rows), "person")
         return Match(CLEAR, "Nobody depends on a text or call")
 
     return match
@@ -286,7 +294,7 @@ def _security_questions(snap: TenantSnapshot, now: datetime) -> Match:
         rows.append((bool(others), Affected(as_text(u.get("userPrincipalName")) or u["_id"], "Person", why)))
     if rows:
         ordered = [r for _, r in sorted(rows, key=lambda r: (r[0], r[1].name.lower()))]
-        return Match(AFFECTED, _people(ordered), tuple(ordered))
+        return Match(AFFECTED, _people(ordered), tuple(ordered), len(ordered), "person")
     return Match(CLEAR, "Nobody has security questions set up")
 
 
@@ -304,7 +312,7 @@ def _custom_controls(snap: TenantSnapshot, now: datetime) -> Match:
             rows.append(Affected(policy_name(p), "Conditional Access policy", f"{state}. Uses {names}"))
     if rows:
         rows.sort(key=lambda r: r.name.lower())
-        return Match(AFFECTED, counted(len(rows), "policy", "policies"), tuple(rows))
+        return Match(AFFECTED, counted(len(rows), "policy", "policies"), tuple(rows), len(rows), "sign-in policy")
     if snap.capabilities.get("entra_p1") is False:
         return Match(CLEAR, "No Conditional Access here (it needs Entra ID P1)")
     if not policies:
@@ -369,7 +377,7 @@ def _windows(ends: date):
                 rows.append(Affected(name, "Computer", f"{release}, whose updates end for {editions[release]}"))
         if rows:
             rows.sort(key=lambda r: (r.why, r.name.lower()))
-            return Match(AFFECTED, counted(len(rows), "computer"), tuple(rows))
+            return Match(AFFECTED, counted(len(rows), "computer"), tuple(rows), len(rows), "computer")
         return Match(CLEAR, f"Looked at {counted(len(found), 'Windows computer')}: none on these versions")
 
     return match
@@ -399,7 +407,7 @@ def _standalone_plans(snap: TenantSnapshot, now: datetime) -> Match:
             term = f"The current term ends on {day(ends)}" if ends else "When its term ends isn't known"
             rows.append(Affected(sku_name(part), "Subscription", f"{size}. {term}"))
     if rows:
-        return Match(AFFECTED, counted(len(rows), "subscription"), tuple(rows))
+        return Match(AFFECTED, counted(len(rows), "subscription"), tuple(rows), len(rows), "subscription")
     return Match(CLEAR, "None of these plans here")
 
 
@@ -434,14 +442,32 @@ def _onedrive_limits(snap: TenantSnapshot, now: datetime) -> Match:
             + (f". {len(unsure):,} more to check" if unsure else "")
             + (f". {also}" if unread else ""),
             tuple(sure + unsure),
+            len(sure),
+            "person",
         )
     if unsure:
-        return Match(CHECK, f"{len(unsure):,} to check" + (f". {also}" if unread else ""), tuple(unsure))
+        said = f"{len(unsure):,} to check" + (f". {also}" if unread else "")
+        return Match(CHECK, said, tuple(unsure), len(unsure), "person")
     if unread:
         return _unknown(also)
     if people:
         return Match(CLEAR, f"{counted(len(people), 'OneDrive')} may get smaller, with room to spare in each")
     return Match(CLEAR, "No OneDrive here has more than its plan allows")
+
+
+def _copilot_charges(snap: TenantSnapshot, now: datetime) -> Match:
+    """Clients with Copilot Business. Whether its extra charges are on is something only Microsoft shows, so older
+    licences are to check, and ones bought since the change are taken as affected."""
+    found = copilot_charges.of(snap)
+    if found is None:
+        return _unknown("Tenant profile hasn't been collected yet")
+    if not found.licences:
+        return Match(CLEAR, "No paid Copilot Business licences")
+    rows = []
+    for x in found.licences:
+        when = f"Newest bought on {day(x.bought)}" if x.bought else "When they were bought isn't known"
+        rows.append(Affected(x.name, "Licence", f"{counted(x.paid, 'licence')}. {when}"))
+    return Match(AFFECTED if found.new else CHECK, found.summary, tuple(rows), found.paid, "licence")
 
 
 # -- The list ------------------------------------------------------------------------------------------------
@@ -486,6 +512,21 @@ DEADLINES: tuple[Deadline, ...] = (
         "https://learn.microsoft.com/sharepoint/site-storage-overquota-enforcement-faq",
         _onedrive_limits,
         said="From early January 2027",
+    ),
+    Deadline(
+        "copilot-charges",
+        "Copilot Business extra charges on by default",
+        copilot_charges.STARTS,
+        "When a partner buys a new Copilot Business subscription, Microsoft switches on pay-as-you-go charges for "
+        "features such as Cowork, for the client's older Copilot Business licences too. The standard limit is 4,000 "
+        "credits, $40 (US), a person a month. Microsoft hasn't given the day.",
+        "Office Sentry can't see what's been spent, or whether the limit was changed. In the client's Microsoft 365 "
+        "admin center, open Copilot, then Cost Management, to see both, and lower the limit or turn the charges off. "
+        "Tell the client before buying more licences.",
+        copilot_charges.ANNOUNCED,
+        _copilot_charges,
+        said="Between January and March 2027",
+        checked=date(2026, 12, 25),
     ),
     Deadline(
         "smtp-auth",
@@ -625,20 +666,24 @@ def in_azure(snap: TenantSnapshot, now: datetime) -> list[Result]:
         for a in on:
             where = names.get(a.get("subscription")) or "a subscription"
             rows.append(Affected(a.get("name") or where, "In Azure", f"Uses it, in {where}"))
-        found = Match(AFFECTED, counted(len(rows), "resource"), tuple(rows))
-        item = Deadline(
-            f"azure:{service.lower()}:{retires}",
-            f"{service} in Azure",
-            when,
-            "Microsoft switches it off, and what uses it stops working or loses support.",
-            to_do or "Move to what Microsoft offers instead.",
-            LEARN + "azure/advisor/advisor-workbook-service-retirement",
-            lambda snap, now, found=found: found,
-            checked=now.date(),
-            every_cloud=True,
-        )
-        out.append(Result(item, found))
+        found = Match(AFFECTED, counted(len(rows), "resource"), tuple(rows), len(rows), "resource")
+        out.append(Result(azure_deadline(service, when, to_do, now.date(), found), found))
     return out
+
+
+def azure_deadline(service: str, when: date, to_do: str, read: date, found: Match) -> Deadline:
+    """An Azure service's retirement, as Azure Advisor gave it on ``read``."""
+    return Deadline(
+        f"azure:{service.lower()}:{when.isoformat()}",
+        f"{service} in Azure",
+        when,
+        "Microsoft switches it off, and what uses it stops working or loses support.",
+        to_do or "Move to what Microsoft offers instead.",
+        LEARN + "azure/advisor/advisor-workbook-service-retirement",
+        lambda snap, now: found,
+        checked=read,
+        every_cloud=True,
+    )
 
 
 URGENT_DAYS, SOON_DAYS = 30, 120

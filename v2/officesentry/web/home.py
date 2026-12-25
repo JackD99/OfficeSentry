@@ -1,8 +1,12 @@
-"""Home pages by role (``home.py``): Today for technicians, Clients for account managers.
+"""Home pages by role (``home.py``): Today for technicians, Clients for account managers, Helpdesk for first line.
 
 Staff only, over the tenants they see narrowed to their chosen group. ``/home`` opens the page the person
 picked in Account settings (``users.home``); sign-in lands there and the logo links to it. Clients keep their
 own home (the dashboard).
+
+**Helpdesk** (``helpdesk``) is for whoever answers the phone, over every client they see: the group picked elsewhere
+doesn't narrow it, since anyone may ring. Each thing on it opens by the rules it has everywhere else: the box asks
+``jump.py``, the outages are ``outages.py``'s and the list is ``recent.lookups``.
 
 Someone who may annotate a client's findings (``findings.manage``) hands any of its lines on Today to a
 colleague who sees that line there, or snoozes it out of the list for a while: a finding line through
@@ -15,6 +19,7 @@ Each line on Today is new to its reader until they open it (today.js) or mark it
 
 from __future__ import annotations
 
+import zlib
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -22,12 +27,15 @@ from zoneinfo import ZoneInfo
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
 from .. import (
+    change_plan,
     delivery,
     findings,
     first_run,
     formatting,
     home,
     item_states,
+    jobs,
+    leaving,
     left_out,
     month_end,
     today_seen,
@@ -40,7 +48,7 @@ from ..reports import precomputed, views
 from ..reports.data_reports import Rows
 from ..reports.monthly_review import setting
 from ..text import plural
-from . import finding, outages, public_demo
+from . import finding, outages, own_checks, public_demo, recent, shared_faults
 from .access import (
     access_of,
     can,
@@ -70,6 +78,8 @@ LINE_NEEDS = {
     "collection": "collect",
     "access": "collect",
     "due": "reports.tenant",
+    home.LEAVER: leaving.NEEDS,  # a due line about people leaving (``home.need_of``)
+    "own": "reports.security",  # and the whole report the check is made from (``own_checks.readable``)
     "reply": "reports.security",  # a client's reply to a recommendation, from its client portal
 }
 
@@ -80,17 +90,20 @@ def open_to(user) -> list[str]:
         return []
     a = access_of(user)
     pages = [key for key, caps in NEEDS.items() if a.can_all(caps)]
-    if home.TODAY in pages and not any(a.can(cap) for cap in LINE_NEEDS.values()):
-        pages.remove(home.TODAY)  # none of its lines are open to them on any client: it would always be empty
+    if home.TODAY in pages and not any(a.can(cap) for kind, cap in LINE_NEEDS.items() if kind != home.LEAVER):
+        pages.remove(home.TODAY)  # it would nearly always be empty: at most somebody leaving this week
     return pages
 
 
 def home_key(user) -> str | None:
-    """This person's home page: Today or Renewals and costs as they chose, or the other when their choice is closed
-    to them. None when neither is open."""
+    """This person's home page: Today or Costs by client as they chose, or the other when their choice is closed
+    to them. Helpdesk for someone with neither who may search their clients, and None for anyone else."""
     pages = open_to(user)
-    chosen = home.home_of(user) if pages else None
-    return chosen if chosen in pages else next(iter(pages), None)
+    if not pages:
+        staff = user is not None and user["role"] != "client"
+        return home.HELPDESK if staff and access_of(user).can("clients.compare") else None
+    chosen = home.home_of(user)
+    return chosen if chosen in pages else pages[0]
 
 
 def home_url(user) -> str:
@@ -116,6 +129,8 @@ def line_href(entry: home.Entry) -> str:
         return url_for("tenants.tenant", tenant_id=tenant_id)
     if entry.target == "upcoming":
         return url_for("upcoming.index")
+    if entry.target == "own":
+        return url_for("own_checks.client", tenant_id=tenant_id) + entry.anchor
     if entry.target == "client_portal":
         return url_for("client_portal.client", tenant_id=tenant_id) + "#replies"
     return entry.target or url_for("tenants.tenant", tenant_id=tenant_id)
@@ -173,6 +188,20 @@ def index():
     return redirect(home_url(g.user))
 
 
+@bp.get("/helpdesk")
+@needs("clients.compare", kind="staff")
+def helpdesk():
+    tenants = visible_tenants(g.db, g.user)
+    return render_template(
+        "home_helpdesk.html",
+        tenants=tenants,
+        active=sum(bool(t["enabled"]) for t in tenants),
+        outages=outages.across(tenants),
+        lookups=recent.lookups(tenants),
+        keeps=recent.keeps(),
+    )
+
+
 def _homes() -> dict:
     return {k: v for k, v in home.HOMES.items() if k in open_to(g.user)}
 
@@ -188,13 +217,14 @@ def _today(tenants, seen_at: datetime | None) -> home.Today:
         shows=lambda kind, tenant_id: a.can(LINE_NEEDS[kind], tenant_id),
         since_label="" if seen else "yesterday",
         include_replies=True,
+        own=own_checks.readable_on([t["id"] for t in tenants]),
         seen=seen,
         reader=g.user["id"],
     )
 
 
 def _due_soon(data: home.Today) -> str:
-    """Coming up on what Due this week counts, for these clients when the page is narrowed to a group."""
+    """Coming up on what the section about it counts, for these clients when the page is narrowed to a group."""
     filters: dict = {upcoming.WHEN: [upcoming.NOW, upcoming.DAYS_7]}
     if g.group_scope.group:
         filters["Client"] = sorted({e.tenant["name"] for e in data.entries if e.kind == "due"})
@@ -203,14 +233,16 @@ def _due_soon(data: home.Today) -> str:
 
 
 def _ledger_groups(entries: list[home.Entry]) -> list[list[home.Entry]]:
-    """Fold matching deadline messages at their first position, only within one section of the visible ledger."""
+    """Fold what's one job at several clients at its first position, only within one section of the visible ledger:
+    the same message, or mailboxes nearly full, whose messages each name their own."""
     groups = []
     deadlines = {}
     for entry in entries:
         if entry.kind != "due":
             groups.append([entry])
             continue
-        key = (entry.new, entry.level, entry.word, entry.text)
+        said = home.MAILBOXES if home.is_mailboxes(entry) else entry.text
+        key = (entry.new, entry.level, entry.word, said)
         if key not in deadlines:
             deadlines[key] = []
             groups.append(deadlines[key])
@@ -218,10 +250,19 @@ def _ledger_groups(entries: list[home.Entry]) -> list[list[home.Entry]]:
     return groups
 
 
+def _fold_name(group: list[home.Entry]) -> str:
+    """A fold's own name in the page's address, the same at every visit while it says the same."""
+    first = group[0]
+    said = home.MAILBOXES if home.is_mailboxes(first) else first.text
+    return f"{zlib.crc32(f'{first.new}|{first.level}|{first.word}|{said}'.encode()):08x}"
+
+
 @bp.get("/today")
 @needs("clients.compare", kind="staff")
 @group_aware
 def today():
+    if home.TODAY not in open_to(g.user):  # it would always be empty: they start on Helpdesk
+        return redirect(home_url(g.user))
     now = datetime.now(UTC)
     demo = public_demo.active(g.db)  # every visitor is one account: the line stays the last day for all
     last, _, keep = home.since_for({} if demo else g.user, now)
@@ -249,7 +290,7 @@ def today():
         if entry.snoozed_until:
             entry.snooze_stamp = stamp(parse(entry.snoozed_until) or now, now, zone)[1]
     lines = [
-        (e.tenant["id"], e.kind)
+        (e.tenant["id"], e.need)
         for e in data.entries + data.snoozed
         if e.acts and can("findings.manage", e.tenant["id"])
     ]
@@ -257,6 +298,7 @@ def today():
         "home_today.html",
         data=data,
         outages=outages.across(tenants),
+        shared_links=shared_faults.links(),
         first_visit=not demo and g.user["today_opened_at"] is None,
         # Findings that came in since the last visit, when some new ones are older than that.
         arrived=sum(e.count for e in data.new if e.kind == "finding" and e.when >= last),
@@ -270,6 +312,8 @@ def today():
         get_started=(steps := get_started()),
         get_started_alone=bool(steps) and first_run.alone(g.db),
         ledger_groups=_ledger_groups,
+        fold_name=_fold_name,
+        fold_title=home.fold_title,
         holders={} if demo else holders_of(lines),
         # The addresses that no longer get some emails, for whoever can do something about it.
         left_out=(
@@ -349,6 +393,12 @@ class Picked:
         return "; ".join(f"due:{i.type}:{i.title}" for i in self.items) or self.key
 
 
+def can_take(who, tenant_id: int, items) -> bool:
+    """Whether somebody who can hold this line may have these things coming up as well: whoever gets the review of an
+    accepted risk becomes its owner, and has to open the client's findings (as ``finding.holders``)."""
+    return all(i.type != upcoming.RISK for i in items) or can_hold(who, tenant_id, "finding")
+
+
 def picked(tenant) -> Picked:
     """The line the form names on this client: its kind, its key and what's behind it now (only this client's: a
     finding line's open findings of that check, a due line's things coming up). The person must see that kind of line
@@ -356,13 +406,23 @@ def picked(tenant) -> Picked:
     tenant_id = tenant["id"]
     key = request.form.get("key", "")[:KEY_LENGTH]
     kind, _, rest = key.partition(":")
-    if kind not in LINE_NEEDS or kind in ("first", "fixed") or (rest and kind in ("collection", "access")):
+    need = home.need_of(key)
+    if (
+        kind not in LINE_NEEDS
+        or kind == home.LEAVER
+        or kind in ("first", "fixed")
+        or (rest and kind in ("collection", "access"))
+    ):
         abort(400)
-    require(LINE_NEEDS[kind], tenant_id=tenant_id)
-    line = Picked(dict(tenant), kind, key, states=item_states.load(g.db, [tenant_id]))
+    require(LINE_NEEDS[need], tenant_id=tenant_id)
+    line = Picked(dict(tenant), need, key, states=item_states.load(g.db, [tenant_id]))
     if kind == "due":
         wanted = set(request.form.getlist("item")) or {key}
-        line.items = [i for i in upcoming.collect(g.db, [tenant]).items if i.key in wanted]
+        listed = upcoming.collect(g.db, [tenant], leavers=lambda _: need == home.LEAVER).items
+        line.items = [i for i in listed if i.key in wanted and home.need_of(i.key) == need]
+        if not line.items and need != home.LEAVER:
+            # one of Microsoft's changes before it's coming up, or that nobody could look for
+            line.items = [i for i in change_plan.items(g.db, [tenant], listed) if i.key in wanted]
     elif kind == "finding":
         wanted = [int(i) for i in request.form.getlist("finding") if i.isdigit()]
         marks = ",".join("?" * len(wanted))
@@ -376,10 +436,17 @@ def picked(tenant) -> Picked:
     return line
 
 
+def follow(line: Picked) -> None:
+    """Say the same of the rest of the job, in the same transaction: the finding about something coming up, or what's
+    coming up about a finding."""
+    jobs.follow(g.db, line.tenant, line.ids, line.items)
+
+
 def keep(line: Picked, **values) -> None:
     """Set a line's hand-off, snooze or date where it isn't about findings (``item_states``)."""
     for item in line.items:
         item_states.keep_item(g.db, line.states, item, **values)
+    follow(line)
     if not line.items:
         item_states.keep(g.db, line.tenant["id"], line.key, **values)
 
@@ -390,9 +457,13 @@ def hand_to(line: Picked, who) -> None:
     by, now, tenant_id = g.user["username"], datetime.now(UTC).strftime(findings.ISO), line.tenant["id"]
     for finding_id in line.ids:
         findings.hand(g.db, finding_id, who["id"] if who else None, by)
-    if not line.ids:
-        again = {"in_hand_by": None, "in_hand_at": None}
-        given = {"handed_to": who["id"], "handed_by": by, "handed_at": now} | again if who else item_states.NOBODY
+    if line.ids:
+        follow(line)
+    else:
+        given = dict(item_states.NOBODY)
+        if who:
+            del given["do_by"]
+            given |= {"handed_to": who["id"], "handed_by": by, "handed_at": now}
         keep(line, **given)
     action = "finding_handed" if line.ids else "item_handed"
     audit(g.db, by, action, tenant_id, f"{line.said} to {who['username'] if who else 'nobody'}")
@@ -414,7 +485,7 @@ def hand_line(tenant_id: int):
         return _back()
     if to:
         who = next((u for u in finding.holders(tenant_id, LINE_NEEDS[line.kind]) if str(u["id"]) == to), None)
-        if who is None:
+        if who is None or not can_take(who, tenant_id, line.items):
             flash("Pick someone who can see this on the client.", "error")
             return _back()
     with transaction(g.db):
@@ -433,7 +504,9 @@ def snooze_line(tenant_id: int):
     with transaction(g.db):
         for finding_id in line.ids:
             findings.snooze(g.db, finding_id, until, by)
-        if not line.ids:
+        if line.ids:
+            follow(line)
+        else:
             snoozed = (until, by, now) if until else (None, None, None)
             keep(line, **dict(zip(("snoozed_until", "snoozed_by", "snoozed_at"), snoozed, strict=True)))
         action = "finding_snoozed" if line.ids else "item_snoozed"
@@ -468,10 +541,10 @@ def seen_line(tenant_id: int):
     tenant = tenant_or_404(tenant_id)
     _no_marks_on_the_demo()
     key = request.form.get("line", "")[:KEY_LENGTH]
-    kind = key.partition(":")[0]
-    if kind not in LINE_NEEDS:
+    need = home.need_of(key)
+    if need not in LINE_NEEDS or key == home.LEAVER:
         abort(400)
-    require(LINE_NEEDS[kind], tenant_id=tenant_id)
+    require(LINE_NEEDS[need], tenant_id=tenant_id)
     if request.form.get("new"):
         today_seen.forget(g.db, g.user["id"], tenant_id, key)
         return _marked(0)
@@ -508,24 +581,32 @@ def clients():
     for r in data.rows:
         if not can("projects.view", r.tenant["id"]):
             r.projects, r.proposed, r.note = 0, 0, "You can't see this client's projects."
-    # The tiles open Coming up on the subscriptions they count: this window, and these clients when it's a group.
+    # The tiles open Coming up on the subscriptions they count. A lapsing one and a renewal can be in the same window,
+    # so each is asked for by name.
     coming = upcoming.report(upcoming.Upcoming([], datetime.now(UTC), 0))
 
-    def due(windows: tuple[str, ...], counted) -> str:
-        filters = {upcoming.WHEN: list(windows), "Type": list(home.RENEWAL_TYPES)}
+    def due(lapsing: bool) -> str:
+        items = [i for i in data.due if i.lapsing == lapsing]
+        windows = {i.window for i in items}
+        filters = {
+            upcoming.WHEN: [w for w in upcoming.WINDOWS if w in windows],
+            "Type": list(home.RENEWAL_TYPES),
+            "What": sorted({i.title for i in items}),
+        }
         if g.group_scope.group:
-            filters["Client"] = [r.tenant["name"] for r in data.rows if counted(r)]
+            filters["Client"] = sorted({i.tenant["name"] for i in items})
         return views.rows_link(coming, Rows(upcoming.TABLE, filters), url_for("upcoming.index"))
 
     return render_template(
         "home_clients.html",
-        renewals_href=due((upcoming.DAYS_7, upcoming.DAYS_30), lambda r: r.renewals),
-        lapsing_href=due((upcoming.NOW,), lambda r: r.lapsings),
+        renewals_href=due(lapsing=False),
+        lapsing_href=due(lapsing=True),
         data=data,
         homes=_homes(),
         mine=home.home_of(g.user),
         sentence=data.sentence(lambda v: money(v, currency, 2)),
         states=month_end.STATES,
+        plans={r.tenant["id"] for r in data.rows if can_open("year_plan.client", tenant_id=r.tenant["id"])},
         get_started=(steps := get_started()),
         get_started_alone=bool(steps) and first_run.alone(g.db),
     )

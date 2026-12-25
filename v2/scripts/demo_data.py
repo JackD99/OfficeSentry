@@ -41,7 +41,7 @@ sys.path.insert(0, str(V2))
 
 from werkzeug.security import generate_password_hash  # noqa: E402
 
-from officesentry import defender_app, dnscheck, item_access, projects, store  # noqa: E402
+from officesentry import defender_app, dnscheck, item_access, projects, real_clients, store  # noqa: E402
 from officesentry.certs import generate_certificate  # noqa: E402
 from officesentry.collectors import phone_calls  # noqa: E402
 from officesentry.db import utcnow  # noqa: E402
@@ -51,12 +51,17 @@ from officesentry.reports import designs  # noqa: E402
 from officesentry.snapshot import TenantSnapshot  # noqa: E402
 from scripts import (  # noqa: E402
     demo_admin_routes,
+    demo_ai,
     demo_azure,
+    demo_backups,
+    demo_baseline,
     demo_bills,
     demo_domains,
     demo_phones,
+    demo_renewals,
     demo_score,
     demo_seats,
+    demo_year_plan,
 )
 from scripts.demo_laptops import laptops  # noqa: E402
 from scripts.demo_weaknesses import weaknesses  # noqa: E402
@@ -64,6 +69,7 @@ from tests import (  # noqa: E402
     adminactivitydata,
     auditdata,
     autopilotdata,
+    baselinedata,
     cloudpcdata,
     deadlinesdata,
     devicedata,
@@ -81,6 +87,7 @@ from tests import (  # noqa: E402
     securitydata,
     sharepoint_data,
     tenantsettingsdata,
+    trustdata,
     usagedata,
     weaknessdata,
 )
@@ -724,6 +731,7 @@ def secure_scores(t: dict, managed: list[dict], now: datetime, first: bool) -> l
 # every account, so the detail reports and the SharePoint storage report look like a real tenant's.
 
 GB, MB, TB = 1024**3, 1024**2, 1024**4
+NEARLY_FULL = 880 * GB  # of a OneDrive's 1 TB: listed as nearly full, and not yet a finding
 DENTAL_SITES = [  # slug, title, share of the space used, recycle bin (GB), site template
     ("imaging", "Imaging Archive", 0.37, 46, "Team Site"),
     ("patient-records", "Patient Records", 0.27, 12, "Group"),
@@ -2202,6 +2210,7 @@ def sharepoint(
         for u in users
         if u["userType"] == "Member" and u.get("assignedLicenses")
     ]
+    onedrives[0]["storageUsedInBytes"] = NEARLY_FULL  # Ann's: what's filling it is in the storage report
     return {
         "SITES": sites,
         "DRIVES": drives,
@@ -2736,6 +2745,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         rules = inbox_rules(everyone)
         group_extras, access_extras = site_people(t, everyone, random.Random(t["name"] + "sites"))  # noqa: S311
         directory = directory_groups(now)
+        used = usagedata.ACTIVE_USERS + active
         extras = {
             graphdata: {
                 "EXCHANGE": {
@@ -2759,12 +2769,21 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
             phone_calls: {"_now": lambda: now - timedelta(days=35 if first else 0)},
             answers: {"PAGE": 1000},  # as many to a page as Microsoft sends, not the tests' two
             autopilotdata: autopilot(t, managed),
+            baselinedata: demo_baseline.answers(
+                t["score"][0 if first else 1] + 20,
+                lambda what: zlib.crc32(f"{t['base']}|{what}".encode()) / 0xFFFFFFFF,
+            ),
             laptopdata: health,
             weaknessdata: weaknesses(t, managed, first),
             cloudpcdata: {"CLOUD_PCS": cloud_pcs(remote)},
             deadlinesdata: deadlines(t),
             phishingdata: phishing(t, everyone, first),
-            sharepoint_data: {**sharepoint(t, everyone, tenant_skus, now, first, rng), **access_extras},
+            sharepoint_data: {
+                **one_onedrive(
+                    sharepoint(t, everyone, tenant_skus, now, first, rng), used, everyone[0]["userPrincipalName"]
+                ),
+                **access_extras,
+            },
             groupdata: {
                 "GROUPS": directory["GROUPS"] + group_extras["GROUPS"],
                 "OWNERS": {**groupdata.OWNERS, **group_extras["OWNERS"]},
@@ -2779,6 +2798,11 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         if t["base"] != "contoso":
             demo_admin_routes.left_over_app(extras, working[5])
         demo_admin_routes.apps_with_roles(extras)
+        demo_backups.connect(extras, t["base"])
+        # More of them each month: one five weeks ago, and what somebody added since.
+        tools = 1 if first else {"contoso": 3, "northwindtraders": 5}.get(t["base"], 2)
+        ai = demo_ai.add(extras, t["name"], [ann, *working], managed, tools)
+        ai["detected_apps"] = [*trustdata.DETECTED_APPS, *ai["detected_apps"]]
         with Swapped(extras):
             seed_tenant(
                 db,
@@ -2789,10 +2813,11 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 deleted_users=deleted_people(t, now),
                 ca=policies,
                 skus=tenant_skus,
+                subscriptions=demo_renewals.subscriptions(t["base"], tenant_skus),
                 registration=mfa_registration(t, everyone, security_questions(registration, t)),
                 secure_scores=secure_scores(t, managed, now, first),
                 usage_kw={
-                    "active": usagedata.ACTIVE_USERS + active,
+                    "active": used,
                     "apps": usagedata.APP_USERS + apps,
                     "mail_apps": usagedata.MAIL_APPS + mail_apps(active),
                 },
@@ -2803,6 +2828,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 security_kw=security_alerts(t),
                 # Without the licence Microsoft returns no reviews.
                 access_reviews=None if t.get("p2") else {"reviews": []},
+                **ai,
                 **seed,
             )
 
@@ -2812,6 +2838,13 @@ TRIED = {"met": "reportOnlySuccess", "asked": "reportOnlyInterrupted", "refused"
 OLD_APPS = {"Authenticated SMTP": "other", "IMAP4": "other", "Exchange ActiveSync": "exchangeActiveSync"}
 
 
+def on_ready_computer(signin: dict, managed: set[str] | None) -> bool:
+    """Whether somebody signs in from a compliant computer."""
+    if managed is None:
+        return random.Random(f"{signin['userId']} laptop").random() < 0.88  # noqa: S311 (demo data, not security)
+    return signin["userPrincipalName"] in managed
+
+
 def policies_applied(policies: list[dict], signin: dict, managed: set[str] | None = None) -> list[dict]:
     """How each of the client's Conditional Access policies came out at a sign-in, as Microsoft lists them.
     ``managed`` is the sign-in names of people with a compliant computer; without it, most people do."""
@@ -2819,10 +2852,7 @@ def policies_applied(policies: list[dict], signin: dict, managed: set[str] | Non
     mfa = signin.get("authenticationRequirement") == "multiFactorAuthentication"
     admin = uid == "u1"  # Ann, the fixtures' Global Administrator
     guest, abroad = "#EXT#" in signin["userPrincipalName"], signin["location"]["countryOrRegion"] != "GB"
-    if managed is None:
-        ready = random.Random(f"{uid} laptop").random() < 0.88  # noqa: S311 (demo data, not security)
-    else:
-        ready = signin["userPrincipalName"] in managed
+    ready = on_ready_computer(signin, managed)
     if code not in (0, 50074, 50140, 53003):  # a wrong password: no policy was reached
         return []
 
@@ -2843,6 +2873,8 @@ def policies_applied(policies: list[dict], signin: dict, managed: set[str] | Non
             or ("locations" in when and not (abroad and when["locations"]["includeLocations"] == ["All"]))
         ):
             return None
+        if "compliantDevice" in controls and not ready and p["state"] == "enabled" and code == 0:
+            return "met"  # let in from a computer that's joined to the domain, the policy's other way in
         if "block" in controls or ("compliantDevice" in controls and not ready):
             # A policy that's on would have stopped a sign-in that got through, so it can't have been for it.
             return None if p["state"] == "enabled" and code != 53003 else "refused"
@@ -2861,7 +2893,39 @@ def policies_applied(policies: list[dict], signin: dict, managed: set[str] | Non
 
 
 def judged(signins: list[dict], policies: list[dict], managed: set[str] | None = None) -> list[dict]:
-    return [{**s, "appliedConditionalAccessPolicies": policies_applied(policies, s, managed)} for s in signins]
+    """``signins`` with what each policy did at them, all to the client's own Microsoft 365."""
+    return [
+        {
+            **s,
+            "crossTenantAccessType": "none",
+            "deviceDetail": s.get("deviceDetail", {}) | dict.fromkeys(("isManaged", "isCompliant"), ready),
+            "appliedConditionalAccessPolicies": policies_applied(policies, s, managed),
+        }
+        for s in signins
+        for ready in (on_ready_computer(s, managed),)
+    ]
+
+
+def one_onedrive(sites: dict, active: list[dict], ann: str) -> dict:
+    """SharePoint's answers with OneDrive told the same way by all three of Microsoft's records: when its owner last
+    used it (``active``, the active users report), the OneDrive usage report, and Ann's own drive, the only one read
+    live."""
+    used = {row["userPrincipalName"]: row["oneDriveLastActivityDate"] for row in active}
+    rows = []
+    for row in sites["ONEDRIVE_USAGE"]:
+        if row["ownerPrincipalName"] in used:
+            last = used[row["ownerPrincipalName"]]
+            row = row | {"lastActivityDate": last or sharepoint_data.days_ago(45)}
+            row |= {} if last else {"activeFileCount": 0}
+        rows.append(row)
+    held = next((r["storageUsedInBytes"] for r in rows if r["ownerPrincipalName"] == ann), None)
+    if held is None:
+        return sites | {"ONEDRIVE_USAGE": rows}
+    drive = sharepoint_data.USER_DRIVES["u1"]
+    state = "nearing" if held > 0.8 * drive["quota"]["total"] else "normal"
+    drive = drive | {"quota": {"used": held, "deleted": held // 95, "total": drive["quota"]["total"], "state": state}}
+    drives = sites["DRIVES"] | {sharepoint_data.SITES[1]["id"]: [drive]}
+    return sites | {"ONEDRIVE_USAGE": rows, "DRIVES": drives, "USER_DRIVES": {"u1": drive}}
 
 
 def approval() -> list[dict]:
@@ -2938,6 +3002,31 @@ def confirm_a_change(db, tenant_id: int) -> None:
     )
     if change:
         expected_changes.say(db, tenant_id, change, who, expected=True, note="Yearly renewal, ticket 4417")
+
+
+def people_leaving(db, tenant_id: int, holder: int | None = None, by: str = "sam.lead") -> None:
+    """The client told the team about two leavers: somebody who goes this week, and somebody who went two days ago and
+    whose account is still open."""
+    from officesentry import item_states, leaving
+    from officesentry.reports import precomputed
+    from officesentry.snapshot import TenantSnapshot
+
+    tenant = store.get_tenant(db, tenant_id)
+    now = datetime.now(UTC)
+    snap = TenantSnapshot(db, tenant)
+    titles = {p["_id"]: p.get("jobTitle") or "" for p in snap.objects("user_details", "person") or []}
+    staff = [u for u in snap.objects("users", "user") or [] if u.get("accountEnabled") and titles.get(u["_id"])]
+    goes = next(u for u in reversed(staff) if titles[u["_id"]].startswith("Head of"))
+    went = next(u for u in reversed(staff[: len(staff) // 2]) if not titles[u["_id"]].startswith("Head of"))
+    for user, days, note in (
+        (goes, 3, "Finance takes over the mailbox. Laptop to come back to the Leeds office, ticket 4431."),
+        (went, -2, "Left early by agreement. The manager keeps the mailbox for a month."),
+    ):
+        leaving.say(db, tenant_id, user["_id"], leaving.local_day(now) + timedelta(days=days), note, by)
+        if holder is not None:
+            handed = {"handed_to": holder, "handed_by": by, "handed_at": _iso(now - timedelta(days=4))}
+            item_states.keep(db, tenant_id, leaving.key_of(user["_id"]), **item_states.NOBODY | handed)
+    precomputed.refresh(db, tenant)
 
 
 def activity_history(db, tenant_id: int, t: dict, now: datetime, days: int = 120) -> None:
@@ -3082,7 +3171,7 @@ def backdate(db, tenant_id: int, days: int) -> None:
     for table, cols in (
         ("runs", ("created_at", "started_at", "finished_at")),
         ("metrics", ("captured_at",)),
-        ("findings", ("first_seen", "last_seen")),
+        ("findings", ("first_seen", "last_seen", "opened_at", "worse_at")),
         ("state_runs", ("finished_at",)),
     ):
         sets = ", ".join(f"{c} = strftime('%Y-%m-%dT%H:%M:%SZ', {c}, '-{days} days')" for c in cols)
@@ -3153,10 +3242,33 @@ def groups(db, ids: list[int]) -> None:
             standards.save(db, None, "Managed+", {*standards.STARTER, *MORE_PROMISED}, [gid], "demo")
 
 
+def own_checks(db, ids: list[int], by: str) -> None:
+    """A check of the MSP's own, as somebody makes it from a filtered report, already looked at for every client."""
+    from officesentry import own_check_runs, own_checks
+
+    table = "inactive-members"
+    draft = own_checks.Draft(
+        title="Nobody away over six months keeps an account",
+        problem="Somebody away over six months still has an account",
+        severity="medium",
+        advice="Ask the client if they've left. If they have, block the account and remove its licences.",
+        report="inactive",
+        table=table,
+        table_title="Inactive members",
+        query=f"f={table}/inactive-for:6+to+12+months&f={table}/inactive-for:Over+a+year",
+        columns={"inactive-for": "Inactive for"},
+        everyone=True,
+    )
+    own_checks.save(db, draft, by)
+    for tenant_id in ids:
+        own_check_runs.after_collection(db, store.get_tenant(db, tenant_id))
+
+
 # What the dearer service level promises on top of the suggested standard.
 MORE_PROMISED = ("device_encryption", "device_compliance", "unassigned_licences", "pending_guests")
 
 
+REAL_CLIENTS = ("keys", "elsewhere", "restore", "disk", "watching")  # steps the demo's MSP has done
 SHOWCASE = "Fabrikam Dental Group"  # the client most screenshots show; its engineer has written some answers
 EVIDENCE_ANSWERS = {  # what the showcase client's engineer has written for the questions Microsoft 365 can't answer
     "firewall_boundary": (
@@ -3172,9 +3284,9 @@ EVIDENCE_ANSWERS = {  # what the showcase client's engineer has written for the 
     ),
     "backups": (
         "Yes",
-        "Microsoft 365 mail, OneDrive, SharePoint and Teams data is backed up daily by Datto SaaS Protection to "
-        "storage separate from Microsoft 365, kept for 12 months, with credentials separate from the Microsoft 365 "
-        "administrator accounts. The last restore test was on 2 September 2026.",
+        "Microsoft 365 mail, OneDrive, SharePoint and Teams data is backed up daily by Barracuda Cloud-to-Cloud "
+        "Backup to storage separate from Microsoft 365, kept for 12 months, with credentials separate from the "
+        "Microsoft 365 administrator accounts. The last restore test was on 2 September 2026.",
     ),
     "patching_14_days": (
         "Yes",
@@ -3199,6 +3311,36 @@ def had_reports(db, tenant_id: int) -> None:
     db.execute("INSERT INTO first_reports (tenant_id, source) VALUES (?, 'before')", (tenant_id,))
 
 
+STANDARD_ANSWERS = {  # what the MSP says about its own service, and how many days ago it was written
+    "backups": (
+        "Harbour IT backs up Microsoft 365 mail, OneDrive, SharePoint and Teams data every day with Datto SaaS "
+        "Protection, to storage separate from Microsoft 365. Backups are kept for 12 months, with credentials separate "
+        "from the Microsoft 365 administrator accounts. Restores were last tested on [date].",
+        40,
+    ),
+    "edr": (
+        "Datto EDR is installed on every computer and server Harbour IT looks after, and its alerts are watched day "
+        "and night by a security operations centre.",
+        75,
+    ),
+    "incident_response": (
+        "Harbour IT has a written incident response plan. It says who takes charge, who tells the client, and how "
+        "evidence is kept, and the team rehearses it.",
+        410,
+    ),
+}
+
+
+def standard_answers(db, ids: list[int], now: datetime) -> None:
+    """The MSP's own answers, used for all but the last client. Nobody has checked the oldest for over a year."""
+    from officesentry.reports import standard_answers as standard
+
+    for key, (text, days) in STANDARD_ANSWERS.items():
+        standard.save(db, key, "Yes", text, ids[:-1], ids, True, "demo", "")
+        written = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        db.execute("UPDATE standard_answers SET written_at = ? WHERE question_key = ?", (written, key))
+
+
 def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     """Add tenant ``t`` (a dict like those in ``TENANTS``), consented and collected twice five weeks apart,
     with its activity, metric and list history. ``seed`` goes to ``collect``. Returns its id."""
@@ -3210,6 +3352,8 @@ def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     activity_history(db, tid, t, now)
     click_history(db, tid, now)
     collect(db, tid, t, now, first=False, **seed)
+    if t["base"] == "northwindtraders":
+        demo_ai.allow(db, tid, "Claude", "demo")
     metric_history(db, tid, now)
     demo_score.same_as_the_days(db, tid)
     outside_people_each_day(db, tid)
@@ -3241,12 +3385,17 @@ def populate(
     demo_domains.fill(db, ids)
     showcase = next((i for i, t in zip(ids, TENANTS, strict=False) if t["name"] == SHOWCASE), ids[0])
     evidence_answers(db, showcase)
+    standard_answers(db, ids, now)
     for part, price in PRICES.items():
         db.execute(
             "INSERT OR REPLACE INTO sku_prices (sku_part_number, monthly_price, updated_at) VALUES (?, ?, ?)",
             (part, price, utcnow()),
         )
     settings = {"brand_name": msp, "brand_accent": accent, "brand_contact": contact, "laptops.price": "895.00"}
+    # Ready for real clients is done, so the home page is the one people see from day to day.
+    done = {k: {"state": real_clients.DONE, "by": "demo", "at": utcnow()} for k in REAL_CLIENTS}
+    out = {k: {"state": real_clients.LEFT_OUT, "by": "demo", "at": utcnow()} for k in ("admin", "warnings")}
+    settings[real_clients.ANSWERS] = json.dumps(done | out)
     if (png := logo_png(msp, accent)) and (uri := branding.logo_data_uri(png)):
         settings["brand_logo"] = uri
     for key, value in settings.items():
@@ -3260,6 +3409,9 @@ def populate(
     prospect(db, now)
     demo_seats.fill(db, ids, now=now)
     demo_bills.fill(db, ids, now=now)
+    demo_renewals.fill(db, ids[1], now=now)
+    demo_year_plan.fill(db, ids[0], now=now)
+    own_checks(db, ids, "demo")
     return ids
 
 
@@ -3586,6 +3738,8 @@ def main() -> None:
                 [(visitor, name, utcnow()) for name in ("reports.calls", "billing.view")],
             )
             demo_msp.handed_on(db, visitor)
+            demo_msp.microsoft_plan(db, visitor)
+            demo_msp.old_decisions(db)
             db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')", (public_demo.MARKER,))
             # Visitors only see the activity log up to here, never what other visitors did.
             db.execute(
@@ -3602,6 +3756,8 @@ def main() -> None:
             (args.admin, generate_password_hash(args.password or generated), utcnow()),
         )
         team(db, ids)
+        priya = db.execute("SELECT id FROM users WHERE username = 'priya.tech'").fetchone()[0]
+        people_leaving(db, ids[0], priya)
         print(f"Added {len(ids)} demo tenants to {cfg.db_path}")
         # A password the operator chose isn't echoed back (it would land in shell and CI logs); a generated
         # one has to be, since this is the only time anyone sees it.

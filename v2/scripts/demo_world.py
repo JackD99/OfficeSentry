@@ -17,6 +17,7 @@ Development only: it builds on the test fixtures, which aren't in the portal's D
 from __future__ import annotations
 
 import copy
+import itertools
 import json
 import random
 import re
@@ -27,6 +28,9 @@ from datetime import UTC, datetime, timedelta
 from functools import cached_property
 
 import demo_admin_routes
+import demo_ai
+import demo_backups
+import demo_baseline
 import demo_data as dd
 import demo_phones
 import demo_score
@@ -42,6 +46,7 @@ from tests import (
     adminactivitydata,
     agentdata,
     autopilotdata,
+    baselinedata,
     cloudpcdata,
     deadlinesdata,
     devicedata,
@@ -160,6 +165,8 @@ METHOD_KINDS = {  # the registration report's name for a sign-in method: the kin
     "fido2": "fido2",
 }
 
+COPILOT_BUSINESS = "MICROSOFT_365_COPILOT_BUSINESS"
+COPILOTS = {"Microsoft_365_Copilot", COPILOT_BUSINESS}
 PLANS = {  # product: sku id, name in Microsoft's usage reports, price, service plans
     "O365_BUSINESS_ESSENTIALS": ("sku-basic", 4.90, ("EXCHANGE_S_STANDARD", "SHAREPOINTSTANDARD")),
     "O365_BUSINESS_PREMIUM": ("sku-standard", 10.30, ("EXCHANGE_S_STANDARD", "SHAREPOINTSTANDARD")),
@@ -191,6 +198,7 @@ PLANS = {  # product: sku id, name in Microsoft's usage reports, price, service 
     ),
     "AAD_PREMIUM_P2": ("sku-p2", 7.40, ("AAD_PREMIUM_P2",)),
     "Microsoft_365_Copilot": ("sku-copilot", 24.70, ("M365_COPILOT_APPS",)),
+    COPILOT_BUSINESS: ("sku-copilot-business", 17.30, ("M365_COPILOT_APPS",)),
     "VISIOCLIENT": ("sku-visio", 12.30, ("VISIO_CLIENT_SUBSCRIPTION",)),
     "PROJECTPROFESSIONAL": ("sku-project", 24.60, ("PROJECT_CLIENT_SUBSCRIPTION",)),
     "POWER_BI_PRO": ("sku-pbi", 11.50, ("BI_AZURE_P2",)),
@@ -458,6 +466,10 @@ class World:
             "storage": (self._storage(age + 35), self._storage(age)),
         }
 
+    @property
+    def has_copilot(self) -> bool:
+        return bool(COPILOTS & set(self.c.add_ons))
+
     def has(self, problem: str) -> bool:
         return self.c.has(problem, self.age)
 
@@ -604,7 +616,7 @@ class World:
             "department": p.department,
             "createdDateTime": iso(p.joined),
             "lastPasswordChangeDateTime": changed_at,
-            "signInActivity": {"lastSignInDateTime": iso(gone if p.uid == "u2" else self.last_seen(p) + 0.2)},
+            "signInActivity": {"lastSignInDateTime": iso(gone) if p.uid == "u2" else self._last_sign_in(p)},
         }
         if p.uid != "u1":
             row["manager"] = {
@@ -617,6 +629,18 @@ class World:
         if self.c.hybrid and p.joined > 60 and (p.uid not in self.admins or self.c.level_at(self.age) < 55):
             row["onPremisesSyncEnabled"] = True
         return row
+
+    def _last_sign_in(self, p: Person) -> str:
+        """When somebody last signed in. A leaver's is first thing on the day they left, before anybody could have
+        blocked it (``audits``), whatever the hour the demo is made."""
+        days = self.last_seen(p)
+        if p.left >= self.age:
+            at = (
+                f"{iso(days)[:10]}T{8 + self._n('last hour', p.uid, 2):02d}:{self._n('last minute', p.uid, 60):02d}:00Z"
+            )
+            if at < iso(0):  # else they leave later today
+                return at
+        return iso(days + 0.2)
 
     def _n(self, what: str, who: str, most: int) -> int:
         return int(self.c.chance(what, who) * most)
@@ -917,6 +941,7 @@ class World:
                     2,
                     "All users: block legacy authentication",
                     0,
+                    {"includeUsers": ["All"], "excludeUsers": ["u4", "u1"]} if self.left_out else None,
                     grant=("block",),
                     state=on("legacy_auth"),
                     clientAppTypes=["exchangeActiveSync", "other"],
@@ -966,7 +991,7 @@ class World:
 
     def _policy_changes(self, rows: list[dict]) -> list[dict]:
         """What changed in the last few weeks: one policy switched on, and at some clients a setting altered or a
-        policy turned off for a couple of days and back on again."""
+        policy turned off for a week and back on again."""
         n = self.c.chance("last policy")
         done = [p for p in rows if p["state"] == "enabled" and p["id"] not in ("ca-001", "ca-002")]
         if done and n < 0.75 and self.age > 3 + int(n * 36):
@@ -975,7 +1000,7 @@ class World:
         for p in rows:
             if p["sessionControls"] and self.age > 12 + int(n * 14):
                 p["sessionControls"]["signInFrequency"]["value"] = 12
-            if p["id"] == "ca-002" and n > 0.6 and 17 < self.age <= 19:
+            if p["id"] == "ca-002" and n > 0.6 and 14 < self.age <= 21:
                 p["state"] = "disabled"
         return rows
 
@@ -1620,6 +1645,7 @@ class World:
                         "lastSyncDateTime": iso(seen),
                         "managementCertificateExpirationDate": iso(dd.certificate_age(seen, self._n("mdm", key, 300))),
                         "enrolledDateTime": iso(joined),
+                        "userId": p.uid,
                         "userPrincipalName": p.address,
                         "managedDeviceOwnerType": owner,
                         "manufacturer": make,
@@ -1904,8 +1930,9 @@ class World:
     @cached_property
     def software(self) -> dict:
         """What Defender for Endpoint says about the software on its Windows computers."""
-        t = {**self.t, "mfa": (0, self.c.level_at(self.age) / 100)}
-        return demo_weaknesses.weaknesses(t, self.devices["MANAGED_DEVICES"], False)
+        level = self.c.level_at(self.age)
+        t = {**self.t, "mfa": (0, level / 100)}
+        return demo_weaknesses.weaknesses(t, self.devices["MANAGED_DEVICES"], False, kept=level > 90)
 
     @cached_property
     def purview(self) -> dict:
@@ -1928,7 +1955,7 @@ class World:
             )
         ]
         rules = [{**d.DLP_RULES[0], "ParentPolicyName": name}]
-        if all_in and "Microsoft_365_Copilot" in self.c.add_ons:
+        if all_in and self.has_copilot:
             policies.append(d.COPILOT_POLICY)
             rules.append(d.COPILOT_RULE)
         finance = [{"DisplayName": "Finance", "Name": f"finance@{self.c.domain}"}]
@@ -1975,6 +2002,12 @@ class World:
         if self.c.level < 62:
             rows.append(app("app10", "TeamViewer", "15.58.4", 1 + n // 40, "TeamViewer Germany GmbH"))
         return rows
+
+    @property
+    def ai_tools(self) -> int:
+        """How many AI tools people use: more each month, and more where nobody keeps an eye on it."""
+        most = 5 if self.c.level < 50 else 4 if self.c.level < 62 else 3 if self.c.level < 78 else 2
+        return max(1, most - int(self.age // 45))
 
     # -- Groups, sites and apps --------------------------------------------------------------
 
@@ -2030,11 +2063,16 @@ class World:
             for p in self.staff
             if p.uid in self.licences and p.uid != "u2"
         ]
+        answers = dd.one_onedrive(answers, self.usage["kw"]["active"], self.ann.address)
         return {"groups": groups, "answers": answers}
 
     def _drive_size(self, p: Person) -> float:
         """How much someone keeps in OneDrive, in GB: usually a few, and now and then nearly all of the 1 TB."""
         chance = self.c.chance("drive", p.uid)
+        if (
+            p.uid == "u1" and chance < 0.2
+        ):  # the one drive with its folders read, so the storage report says what fills it
+            return 890
         return 940 + (chance - 0.996) * 15_000 if chance > 0.996 else 0.4 + 90 * chance**3
 
     def _site_owners(self, groups: dict, access: dict) -> None:
@@ -2229,6 +2267,21 @@ class World:
         return {"channels": channels, "members": members, "apps": apps, "activity": activity}
 
     @cached_property
+    def backup_product(self) -> tuple[str, str, str, int]:
+        """The client's backup product: its name, who makes it, whether it's on, and days since it signed in."""
+        barracuda, avepoint = ((name, maker) for name, (_, maker) in demo_backups.APPS.items())
+        if self.c.base == "fabrikam":
+            return *barracuda, "on", 0
+        if self.c.has("risky_app", 0):
+            return "BackupRight 365", "BackupRight Ltd", "on", 1
+        pick = self.c.chance("backup product")
+        if pick < 0.15:
+            return "", "", "", 0
+        if pick < 0.25:
+            return *barracuda, "off", 140
+        return *(barracuda if pick < 0.7 else avepoint), "on", 38 if 0.4 < pick < 0.5 else 0
+
+    @cached_property
     def apps(self) -> dict:
         """Third-party apps the client signs in to, what they may read, and its own registrations."""
 
@@ -2299,6 +2352,15 @@ class World:
             used.append(activity(app_id("Mail Sync Pro"), applicationAuthenticationClient=200))
         if self.c.level < 84:
             principals.append(principal("sp-survey", "Survey Tool", "Survey Tool", False))
+        # Most clients have a backup product. At one it stopped signing in weeks ago, some had theirs switched off or
+        # never had one, and one kind isn't among those Office Sentry recognises.
+        backup, maker, state, days = self.backup_product
+        if backup:
+            known = demo_backups.APPS.get(backup, ("",))[0]
+            sp = principal("sp-backup", backup, maker, True)
+            principals.append(sp | {"appId": known or app_id(backup), "accountEnabled": state != "off"})
+            roles["sp-backup"] = [role("sp-backup", "User.Read.All" if known else "Mail.Read", 600)]
+            used.append(activity(known or app_id(backup), applicationAuthenticationClient=days))
         registrations = [
             {
                 "id": "reg1",
@@ -2326,6 +2388,9 @@ class World:
                     "keyCredentials": [],
                 }
             )
+        for app in registrations:
+            wide = app["id"] == "reg2"
+            app["signInAudience"] = "AzureADMultipleOrgs" if wide else "AzureADMyOrg"
         out = {
             "SERVICE_PRINCIPALS": principals,
             "APP_ROLE_ASSIGNMENTS": roles,
@@ -2333,7 +2398,7 @@ class World:
             "APPLICATIONS": registrations,
             "APP_SIGN_INS": used,
         }
-        if "Microsoft_365_Copilot" in self.c.add_ons:
+        if self.has_copilot:
             out["SERVICE_PRINCIPALS"] = principals + agentdata.SERVICE_PRINCIPALS
         # The line-of-business app's setup guide has a secret added at the client; SignRight signs people in with a
         # certificate, which Microsoft lists twice; and someone added one to Mail Sync Pro lately.
@@ -2350,7 +2415,7 @@ class World:
     @cached_property
     def agents(self) -> list[dict]:
         """AI agents, at the clients that use Copilot."""
-        if "Microsoft_365_Copilot" not in self.c.add_ons:
+        if not self.has_copilot:
             return []
         made = {"ag-mail": 120, "ag-flagged": 60, "ag-off": 300, "ag-new": 5}
         keep = {"ag-mail", "ag-off", "ag-new"} if self.c.level > 50 else set(made)
@@ -2621,7 +2686,7 @@ class World:
                 row |= {"userPrincipalName": p.address, "displayName": p.name}
                 row["userActivationCounts"][0] |= {"windows": 0 if mac else 1, "mac": 1 if mac else 0, "ios": n % 2}
                 activations.append(row)
-            if "Microsoft_365_Copilot" in plans:
+            if COPILOTS & set(plans):
                 idle = n % 5 == 0
                 copilot.append(
                     usagedata.copilot_user(p.address, 61)
@@ -2642,6 +2707,16 @@ class World:
 
     # -- Activity ----------------------------------------------------------------------------
 
+    @cached_property
+    def old_sign_ins(self) -> bool:
+        """Whether something still signs in to the IT lead's account the old way: where old sign-ins aren't blocked,
+        and at a few clients where that account was left out of the policy so it would go on working."""
+        return self.c.level < 70 and (not self.c.p1 or self.has("legacy_auth") or self.left_out)
+
+    @cached_property
+    def left_out(self) -> bool:
+        return self.c.base == "northwindtraders" or self.c.chance("left out") < 0.2
+
     def sign_ins(self, days: int) -> list[dict]:
         """``days`` days of sign-ins up to now: office hours, a few from abroad, and people guessing passwords."""
         rng = random.Random(f"{self.c.name} sign-ins")  # noqa: S311
@@ -2654,7 +2729,7 @@ class World:
         def add(when, address, uid, code=0, **extra):
             if when < self.now - timedelta(minutes=20):
                 row = graphdata._signin(len(rows), when.strftime("%Y-%m-%dT%H:%M:%SZ"), address, uid, code, **extra)
-                rows.append(row | {"id": f"{self.c.base}-{len(rows)}"})
+                rows.append(row | {"id": f"{self.c.base}-{len(rows)}", "autonomousSystemNumber": _network(row)})
 
         for back in range(days, -1, -1):
             day = midnight - timedelta(days=back)
@@ -2695,7 +2770,7 @@ class World:
             for back, hour in ((2, 14), (5, 10)):
                 at = midnight - timedelta(days=back) + timedelta(hours=hour, minutes=20)
                 add(at, f"breakglass@{self.c.domain}", "u4", app="Azure Portal", city=self.c.cities[0], mfa=False)
-        if self.c.level < 70:  # an app or printer still signing in the old way
+        if self.old_sign_ins:  # an app or printer still signing in the old way
             for back in range(min(days, 29), 0, -3):
                 if not self.c.has("legacy_auth", back):  # a policy blocks it by then
                     continue
@@ -2723,12 +2798,14 @@ class World:
                 add("UserManagement", done, p.left, msp, [target("User", None, p.address, tid=p.uid)])
             if self.c.chance("reset", p.uid) < 0.12:
                 day = 1 + self._n("reset day", p.uid, days)
-                add("UserManagement", "Reset user password", day, lead, [target("User", None, p.address)])
-        # Conditional Access policies being switched on, found by comparing one week with the next.
+                add("UserManagement", "Reset user password", day, lead, [target("User", None, p.address, tid=p.uid)])
+        # Conditional Access policies switched on and off, found by comparing one week with the next. Each is dated
+        # by the day it happened, so the audit log and the nightly reads tell the same story.
         weeks = [min(w, self.c.since) for w in range(days, -1, -7)]
-        before = {p["id"]: p for p in World(self.c, weeks[0]).policies}
-        for week in weeks[1:]:
-            now = {p["id"]: p for p in World(self.c, week).policies}
+        states = lambda age: {p["id"]: p for p in World(self.c, age).policies}  # noqa: E731
+        before = states(weeks[0])
+        for last, week in itertools.pairwise(weeks):
+            now = states(week)
             for pid, p in now.items():
                 old = before.get(pid)
                 if old and old["state"] == p["state"]:
@@ -2746,9 +2823,9 @@ class World:
                 add(
                     "Policy",
                     f"{'Update' if old else 'Add'} conditional access policy",
-                    week + 3,
+                    next(d for d in range(int(week) + 1, int(last) + 2) if _state(states(d), pid) != p["state"]),
                     msp,
-                    [target("Policy", p["displayName"], props=props)],
+                    [target("Policy", p["displayName"], props=props, tid=pid)],
                     service="Conditional Access",
                 )
             before = now
@@ -2767,7 +2844,9 @@ class World:
         if "new_admin" in self.c.open:
             who = self.c.named("mallory")
             roles = [prop("Role.DisplayName", "Global Administrator")]
-            add("RoleManagement", "Add member to role", 9, lead, [target("User", None, who.address, roles)])
+            add(
+                "RoleManagement", "Add member to role", 9, lead, [target("User", None, who.address, roles, tid=who.uid)]
+            )
         if "federation" in self.c.open:
             props = [prop("LiveType", "Federated", "Managed")]
             who = [target("Domain", self.c.domain, props=props)]
@@ -2779,6 +2858,16 @@ class World:
             ]
             add("ApplicationManagement", "Consent to application", 6 + self._n("consent", "day", 40), lead, who)
         return sorted(rows, key=lambda r: r["activityDateTime"], reverse=True)
+
+
+def _network(signin: dict) -> int:
+    """The number of the made-up network an address is on (``networks.EXAMPLES``)."""
+    ip = signin.get("ipAddress") or ""
+    return 64498 if ip.startswith("192.0.2.") else 64497 if ip.startswith("198.51.100.") else 64496
+
+
+def _state(policies: dict[str, dict], pid: str) -> str:
+    return policies[pid]["state"] if pid in policies else ""
 
 
 def _issues(age: float) -> list[dict]:
@@ -2996,6 +3085,7 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
         phone_calls: {"_now": lambda: w.now - timedelta(days=age)},  # it asks for the months up to then
         deadlinesdata: w.deadlines,
         autopilotdata: w.autopilot,
+        baselinedata: demo_baseline.answers(client.level_at(age), client.chance),
         cloudpcdata: {"CLOUD_PCS": w.cloud_pcs},
         phishingdata: w.phishing,
         identitydata: w.intune_roles,
@@ -3011,6 +3101,7 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
     if heads and w.has("left_over_app"):
         demo_admin_routes.left_over_app(swaps, heads[0])
     demo_admin_routes.apps_with_roles(swaps)
+    ai = demo_ai.add(swaps, client.base, [w.user(p) for p in w.staff], w.devices["MANAGED_DEVICES"], w.ai_tools)
     partners = [trustdata.PARTNERS[0]] + ([trustdata.PARTNERS[1]] if client.chance("partner") < 0.3 else [])
     office, wide, uk, lab = trustdata.NAMED_LOCATIONS
     phones = {**w.t, "phones": w.phones}
@@ -3034,7 +3125,8 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
         "locations": [office, uk] + ([wide, lab] if client.level < 55 else []) if client.p1 else [],
         "cross_tenant": {**trustdata.CROSS_TENANT_DEFAULT, "isServiceDefault": client.level < 60},
         "partners": partners,
-        "detected_apps": w.detected_apps,
+        "detected_apps": w.detected_apps + (ai["detected_apps"] if client.p1 else []),
+        "on_devices": ai["on_devices"],
         "agents_kw": {"agents": w.agents},
         "inbox_rules": w.inbox_rules,
         "auto_replies": w.auto_replies,

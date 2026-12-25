@@ -168,7 +168,9 @@ def add(db, ids: list[int]) -> dict:
     the one being onboarded last). Returns {"tenant": id, "client_password": ...}."""
     import demo_bills
     import demo_data
+    import demo_renewals
     import demo_seats
+    import demo_year_plan
     import screenshots
 
     from officesentry import client_portal, delivery, month_end, roles, share_links, tenant_groups
@@ -182,6 +184,8 @@ def add(db, ids: list[int]) -> dict:
         tenant = demo_data.add_tenant(db, connection, TENANT, now, mark=MARK, ca=policies())
     demo_seats.fill(db, [tenant])
     demo_bills.fill(db, [tenant])
+    demo_renewals.fill(db, tenant)
+    demo_year_plan.fill(db, tenant)
     screenshots.add_email(db, tenant)
     delivery.add_contact(
         db, tenant, "Practice and Finance Director (Audit, Tax & Advisory)", "finance.director.northern@" + _domain()

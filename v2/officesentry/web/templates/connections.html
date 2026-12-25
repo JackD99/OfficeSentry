@@ -248,7 +248,7 @@
 </details>
 {% endif %}
 
-<details class="card flush perms">
+<details class="card flush perms" id="permissions"{% if demo_tour and demo_tour.here %} open{% endif %}>
   <summary><h2>Permissions the app asks for</h2><span class="meta">{{ permissions|length }} application permissions, used only to read. Show</span></summary>
   <table class="stack-sm">
     <thead><tr><th>Permission</th><th>Why</th></tr></thead>

@@ -6,9 +6,9 @@ from datetime import UTC, datetime, timedelta
 
 from flask import Blueprint, current_app, flash, g, redirect, render_template, url_for
 
-from .. import alerts, daytime, delivery, mailer, system_alerts, system_health
+from .. import daytime, reach, system_alerts, system_health
 from ..db import audit, transaction
-from . import public_demo
+from . import public_demo, shared_faults
 from .access import needs
 
 bp = Blueprint("system", __name__, url_prefix="/admin")
@@ -24,24 +24,18 @@ FIX_LINKS = {
 def _page(new_token: str | None = None, status: int = 200):
     cfg = current_app.extensions["officesentry.config"]
     health = public_demo.health() if g.public_demo else system_health.assess(g.db, cfg)
-    s = alerts.settings(g.db)
     recent = g.db.execute("SELECT * FROM audit_log WHERE action = 'system_alert' ORDER BY id DESC LIMIT 8").fetchall()
-    mail_ready = mailer.is_configured(mailer.mail_settings(g.db))
-    gets, gone = delivery.system_contacts(g.db)
-    channels = {
-        "email": len(gets) if mail_ready else 0,
-        "all_gone": mail_ready and gone and not gets,
-        "webhook": alerts.FORMATS.get(s["alerts.format"])
-        if s["alerts.enabled"] == "1" and s["alerts.url_enc"]
-        else None,
-    }
+    channels = system_alerts.channels(g.db)
     base = cfg.base_url.rstrip("/")
     # A client's failure isn't the server's, so it's said apart from the checks.
-    failing = g.db.execute(
-        "SELECT COUNT(DISTINCT r.tenant_id) FROM runs r JOIN tenants t ON t.id = r.tenant_id"
+    # What stopped at most clients isn't those clients' either: the checks say it.
+    failed = g.db.execute(
+        "SELECT DISTINCT r.tenant_id, r.collector FROM runs r JOIN tenants t ON t.id = r.tenant_id"
         " WHERE r.status = 'failed' AND r.created_at >= ? AND t.archived_at IS NULL",
         ((datetime.now(UTC) - timedelta(days=2)).strftime(system_health.ISO),),
-    ).fetchone()[0]
+    ).fetchall()
+    shared = shared_faults.everywhere()
+    failing = len({r["tenant_id"] for r in failed if not shared.covers(r["tenant_id"], r["collector"])})
     return render_template(
         "system_status.html",
         health=health,
@@ -50,7 +44,7 @@ def _page(new_token: str | None = None, status: int = 200):
         day_every=int(daytime.EVERY.total_seconds() // 60),
         checks={c.key: c for c in health.checks},
         fix_links=FIX_LINKS,
-        system_on=s["alerts.system"] == "1",
+        system_on=channels["on"],
         channels=channels,
         tracked=system_alerts.states(g.db),
         labels=system_alerts.LABELS,
@@ -60,6 +54,7 @@ def _page(new_token: str | None = None, status: int = 200):
         size=system_health.size_text,
         ready_url=f"{base}/health/ready",
         alive_url=f"{base}/health",
+        reach=reach.Reach("", False) if g.public_demo else reach.of(g.db, cfg),
     ), status
 
 

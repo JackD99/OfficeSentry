@@ -58,6 +58,7 @@ def _transport_rule(snap: TenantSnapshot, area: str):
 @rule(
     "mta_sts",
     "Mail domains require encrypted delivery (MTA-STS)",
+    "Mail domains don't require encrypted delivery (MTA-STS)",
     "Email",
     "Publish an MTA-STS policy so other mail servers only deliver to the domain over a verified, encrypted "
     'connection: a TXT record at _mta-sts.<domain> ("v=STSv1; id=20260101") and a policy file at '
@@ -88,6 +89,7 @@ def mta_sts(snap: TenantSnapshot, now: datetime):
 @rule(
     "tls_rpt",
     "Encrypted delivery failures are reported (TLS-RPT)",
+    "Encrypted delivery failures aren't reported (TLS-RPT)",
     "Email",
     'Publish a TXT record at _smtp._tls.<domain> such as "v=TLSRPTv1; rua=mailto:tls-reports@<domain>" '
     "(or a reporting service's address), so someone hears when other servers can't deliver mail encrypted, "
@@ -124,6 +126,7 @@ def tls_rpt(snap: TenantSnapshot, now: datetime):
 @rule(
     "spf_record",
     "Every domain has a working SPF record",
+    "Domains have a missing or faulty SPF record",
     "Email",
     "Publish one SPF record per domain ending in -all (or ~all while testing), e.g. "
     '"v=spf1 include:spf.protection.outlook.com -all". Domains that never send mail should publish '
@@ -146,6 +149,7 @@ def spf_record(snap: TenantSnapshot, now: datetime):
 @rule(
     "dmarc_policy",
     "Every domain enforces DMARC",
+    "Domains don't stop others faking their mail (DMARC)",
     "Email",
     "Publish a DMARC record with a rua= reporting address, start at p=none to see who sends as the domain, "
     "then move to p=quarantine and p=reject. Without enforcement, spoofed mail from the domain is delivered.",
@@ -169,6 +173,7 @@ def dmarc_policy(snap: TenantSnapshot, now: datetime):
 @rule(
     "dkim_enabled",
     "DKIM signing is on for every mail domain",
+    "Mail domains don't sign their mail (DKIM)",
     "Email",
     "Turn on DKIM for each domain in the Defender portal (Email authentication settings > DKIM), "
     "publishing the two selector CNAME records it shows. This applies to domains behind a mail gateway too "

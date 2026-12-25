@@ -6,7 +6,7 @@ from datetime import datetime
 
 from .. import cloud_pcs, clouds
 from ..devices import parse_ts
-from ..licences import assignment_error, assignments, sku_name
+from ..licences import assignment_error, assignments, cut_off, sku_name
 from ..snapshot import TenantSnapshot
 from ..text import every, plural, verb
 from .base import Finding, _label, _unavailable, rule
@@ -17,6 +17,7 @@ TRIAL_DAYS = 30
 @rule(
     "licence_assignment_errors",
     "Every licence assignment works",
+    "Licence assignments have failed",
     "Licences",
     "Fix each failed licence from the group's Licenses page in the Entra admin center: buy more licences when "
     "there aren't enough, remove licences that conflict, and correct usage locations. The Licences and "
@@ -55,6 +56,7 @@ def licence_assignment_errors(snap: TenantSnapshot, now: datetime):
 @rule(
     "subscriptions_lapsing",
     "No subscriptions are about to lapse",
+    "Subscriptions are about to lapse, or already have",
     "Licences",
     "Renew subscriptions in their grace period, buy or cancel trials people use before they end, and move people "
     "off suspended subscriptions. Billing > Your products in the Microsoft 365 admin center (or Partner Center for "
@@ -75,9 +77,8 @@ def subscriptions_lapsing(snap: TenantSnapshot, now: datetime):
     for s in subs:
         sku = by_sku.get(s.get("skuId")) or {}
         name = sku_name(s.get("skuPartNumber") or sku.get("skuPartNumber"))
-        units = sku.get("prepaidUnits") if isinstance(sku.get("prepaidUnits"), dict) else {}
         used = sku.get("consumedUnits") if isinstance(sku.get("consumedUnits"), int) else 0
-        working = sum(v for v in (units.get("enabled"), units.get("warning")) if isinstance(v, int))
+        stranded = cut_off(sku)
         when = parse_ts(s.get("nextLifecycleDateTime"))
         on = f" on {when.day} {when:%b %Y}" if when else ""
         total = s.get("totalLicenses") if isinstance(s.get("totalLicenses"), int) else 0
@@ -92,13 +93,13 @@ def subscriptions_lapsing(snap: TenantSnapshot, now: datetime):
                     s["_id"],
                 )
             )
-        elif state in ("Suspended", "LockedOut") and used > working:
+        elif state in ("Suspended", "LockedOut") and stranded:
             findings.append(
                 Finding(
                     "high",
                     name,
                     f"{'Suspended' if state == 'Suspended' else 'Locked out'}, yet "
-                    f"assigned to {plural(used - working, 'account')} that can't use it",
+                    f"assigned to {plural(stranded, 'account')} that can't use it",
                     s["_id"],
                 )
             )
@@ -119,6 +120,7 @@ def subscriptions_lapsing(snap: TenantSnapshot, now: datetime):
 @rule(
     "cloud_pcs_unused",
     "Every Cloud PC is being used",
+    "Cloud PCs aren't being used",
     "Licences",
     "Ask whether each Cloud PC nobody uses is still needed, and copy off anything saved on it. Then take the Windows "
     "365 licence back (Microsoft 365 admin center > Users, or the group that gives it), and drop the spare licence at "

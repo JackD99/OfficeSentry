@@ -505,13 +505,13 @@ def _month_on_month(latest, month_ago, prices, by_sku, currency) -> list[Highlig
     since = f"{when.day} {when:%b}"
     return [
         Highlight(
-            "Licences bought",
+            "Change in licences bought",
             _signed(bought - then_bought),
             f"{bought} now, {then_bought} on {since}{trials}",
             rows=Rows(MONTHS, by="month and licence"),
         ),
         Highlight(
-            "Monthly cost",
+            "Change in monthly cost",
             _signed_money(now_cost - then_cost, currency) if priced else "Not priced",
             f"{Money(now_cost, currency)} now, {Money(then_cost, currency)} on {since}"
             if priced

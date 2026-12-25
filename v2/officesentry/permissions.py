@@ -102,7 +102,8 @@ CAPABILITIES: tuple[Capability, ...] = (
         "billing.view",
         "Seats to bill",
         "How many people and computers each client has beside the number and price agreed with them, with the name of "
-        "everyone counted or left out. Client users can never hold it.",
+        "everyone counted or left out. With tenant and licence reports, also how many licences to renew and the "
+        "client's year plan. Client users can never hold it.",
         "see",
     ),
     Capability("reports.people", "People", "The People tab and each person's page.", "see", True),
@@ -128,7 +129,7 @@ CAPABILITIES: tuple[Capability, ...] = (
     Capability(
         "clients.compare",
         "Across clients",
-        "All clients, What changed across clients, Coming up, search, Today, and Renewals and costs.",
+        "All clients, What changed across clients, Coming up, search, Today, and Costs by client.",
         "see",
     ),
     Capability(
@@ -161,7 +162,8 @@ CAPABILITIES: tuple[Capability, ...] = (
     Capability(
         "billing.manage",
         "Agree seats and record months",
-        "Set the number and price agreed with a client, choose who counts, and record a month as billed.",
+        "Set the number and price agreed with a client, choose who counts, record a month as billed, save how many "
+        "licences to renew, and change a client's year plan.",
         "work",
     ),
     Capability("designs.manage", "Design custom reports", "Create and edit report designs.", "work"),
@@ -354,9 +356,16 @@ TEMPLATES: tuple[Template, ...] = (
         _caps(*(k for k in SEE if k in CLIENT_KEYS)),
     ),
 )
+# The home page a new account with a built-in role starts on, where that isn't the usual one (``home.HOMES``). Its owner
+# can choose another.
+STARTS_ON = {"account_manager": "clients"}
 TEMPLATE_BY_KEY: dict[str, Template] = {t.key: t for t in TEMPLATES}
 # The built-in role today's users land on, by what users.role said before roles existed.
 UPGRADE_ROLE = {"admin": "administrator", "analyst": "second_line", "client": "client_viewer"}
+
+
+def starts_on(role_key: str | None) -> str:
+    return STARTS_ON.get(role_key or "", "today")
 
 
 def allowed_for(kind: str, keys) -> set[str]:

@@ -109,6 +109,8 @@ def resume(conn, tenant, user: str, default_tz: str) -> None:
 
 
 def archive(conn, tenant, user: str) -> None:
+    from .reports import kept_rows  # the reports import this module's callers
+
     with transaction(conn, immediate=True):
         now = utcnow()
         conn.execute(
@@ -116,6 +118,7 @@ def archive(conn, tenant, user: str) -> None:
             (now, now, tenant["id"]),
         )
         _drop_queued(conn, tenant["id"])
+        kept_rows.forget(conn, tenant["id"])
         audit(conn, user, "tenant_archived", tenant["id"], tenant["name"])
 
 
@@ -236,6 +239,10 @@ def delete_tenant(conn, tenant, user: str, delete_users: list[int] = (), empty_r
 PERSONAL_DETAIL = (
     "finding_accepted",
     "finding_unaccepted",
+    "finding_outside_service",
+    "finding_in_service",
+    "own_finding_accepted",
+    "own_finding_unaccepted",
     "change_expected",
     "change_expected_undone",
     "contact_added",
@@ -247,6 +254,14 @@ PERSONAL_DETAIL = (
     "seats_rules_changed",
     "emergency_account_confirmed",
     "emergency_account_unconfirmed",
+    "leaving_date_set",
+    "leaving_date_removed",
+    # These name what was handed on: a person who is leaving, or somebody's mailbox.
+    "item_handed",
+    "item_snoozed",
+    "item_in_hand",
+    "item_not_in_hand",
+    "work_dated",
 )
 REDACTED = "(removed when the client was deleted)"
 

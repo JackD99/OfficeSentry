@@ -15,9 +15,10 @@ from datetime import datetime
 from .. import site_groups
 from ..collectors.sharepoint_lookup import is_system_site
 from ..snapshot import TenantSnapshot
-from ..text import plural
+from ..text import counted, plural, verb
 from .data_reports import DataReport, Link, Rows, Section, Tile, metric_trend
 from .registry import report
+from .set_aside import NoLicence
 
 LISTED = 20  # sites named in a person's row before "and N more"
 ROLE_TITLES = {"owners": "Owners", "members": "Members", "visitors": "Visitors"}
@@ -162,7 +163,7 @@ def site_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
     if not status.get("available") or nothing_read:
         reason = "unreadable" if nothing_read else status.get("reason")
         report.unavailable = {
-            "no_sharepoint": "This tenant has no SharePoint licence.",
+            "no_sharepoint": NoLicence("This tenant has no SharePoint licence."),
             "consent": WAITING,
             "no_certificate": "Office Sentry reads SharePoint permissions with the app's certificate, and this "
             "connection has none. Add the certificate under App connection.",
@@ -251,6 +252,7 @@ def site_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
     # None from a run where SharePoint wouldn't say; a run before those were kept has no count at all.
     no_lists = sum("listCount" in r and r["listCount"] is None for r in rows)
     no_subsites = sum("listCount" in r and r.get("subsiteCount") is None for r in rows)
+    some_subsites = [n for r in rows if isinstance(n := r.get("subsitesUnread"), int) and n]
     lists = Section(
         "Lists and libraries with their own permissions",
         ["Site", "List or library", "Type", "Items"],
@@ -265,7 +267,9 @@ def site_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
         "Subsites with their own permissions",
         ["Site", "Subsite"],
         intro="Subsites that don't follow their parent site's permissions.",
-        empty=_none_found("Every subsite follows its parent site's permissions", no_subsites, len(rows)),
+        empty=_none_found(
+            "Every subsite follows its parent site's permissions", no_subsites + len(some_subsites), len(rows)
+        ),
         about=("Site", "Subsite"),
     )
     for r in rows:
@@ -361,6 +365,12 @@ def site_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
             report.notes.append(
                 f"The {what} of {plural(unread, 'site')} couldn't be read; see the Site permissions collection's log."
             )
+    if some_subsites:
+        n = sum(some_subsites)
+        report.notes.append(
+            f"{counted(n, 'subsite')} couldn't be read in full, so {verb(n, 'it', 'they')} or one below may have "
+            "permissions of its own that aren't listed here."
+        )
     if status.get("unreadable"):
         report.notes.append(f"The permissions of {plural(status['unreadable'], 'site')} couldn't be read.")
     if not status.get("complete", True):

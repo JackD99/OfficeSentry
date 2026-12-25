@@ -2,6 +2,7 @@ data/
 .env
 .env.demo
 .env.backup
+.env.caddy
 .env.uptime
 __pycache__/
 *.egg-info/

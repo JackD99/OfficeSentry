@@ -5,6 +5,7 @@
 {% block title %}Timeline · {{ tenant.name }}{% endblock %}
 {% block content %}
 {{ tenant_header(tenant, 'timeline') }}
+{% if span and span.note %}<div class="callout">{{ icon('clock') }}<div>{{ span.note }}</div></div>{% endif %}
 
 <div class="toolbar report-title">
   <div>

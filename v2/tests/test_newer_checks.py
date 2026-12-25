@@ -2,6 +2,7 @@
 is old or only read in part is never called fine, and that an update or a late approval alerts nobody about problems
 that were there before."""
 
+import html
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -218,7 +219,10 @@ def weaknesses(db, tenant_id, found=(), attacks=(), ending=(), cut=(), **parts):
         ("weakness_attack", [(a["cve"], a) for a in attacks]),
         (
             "software_ending",
-            [(f"{e['name']}|{e['status']}", {"vendor": "acme", "devices": ["d1"], **e}) for e in ending],
+            [
+                (f"{e.get('vendor')}|{e['name']}|{e['status']}", {"vendor": "acme", "devices": ["d1"], **e})
+                for e in ending
+            ],
         ),
     )
 
@@ -269,6 +273,61 @@ def test_software_past_its_support_date(db, alpha):
     assert said(result) == {"Acme Gone": "high", "Acme Passed": "high", "Acme Some": "medium", "Acme Part": "low"}
     details = {f.subject: f.detail for f in result.findings}
     assert details["Acme Some"] == "On 1 device. 2 versions there are no longer supported; newer ones are"
+
+
+def test_an_accepted_risk_stays_with_software_whose_name_is_tidied(db, alpha):
+    """Before 2.25 it was "Notepad Plus Plus Notepad++": the same row carries on, and nothing is told as new."""
+    gone = {"vendor": "notepad_plus_plus", "name": "notepad++", "status": "EOS Software", "date": "2024-01-01"}
+    weaknesses(db, alpha, ending=[gone])
+    findings.sync(db, store.get_tenant(db, alpha))
+    old = "ended|notepad plus plus notepad++"
+    row = db.execute("SELECT * FROM findings WHERE rule_key = 'software_supported'").fetchone()
+    db.execute(
+        "UPDATE findings SET object_id = ?, subject = 'Notepad Plus Plus Notepad++', note = 'Kept for the lathe',"
+        " first_seen = '2026-01-02T03:04:05Z' WHERE id = ?",
+        (old, row["id"]),
+    )
+    findings.accept(db, row["id"], "admin", "Off the network", None)
+
+    def active() -> bool:
+        life = findings.lifecycle_map(db, alpha)
+        snap = TenantSnapshot(db, store.get_tenant(db, alpha))
+        result = next(r for r in findings.standing(snap) if r.key == "software_supported")
+        assert len(result.findings) == 1
+        return not all(life[result.key, findings.finding_key(f)].accepted for f in result.findings)
+
+    assert not active()  # on every page from the update on, before the next collection
+    stats = findings.sync(db, store.get_tenant(db, alpha), alert=True)
+    assert not stats["new"] and not stats["reopened"] and not stats["resolved"]
+    now = db.execute("SELECT * FROM findings WHERE rule_key = 'software_supported'").fetchall()
+    assert [(r["id"], r["object_id"], r["subject"]) for r in now] == [(row["id"], old, "Notepad++")]
+    assert (now[0]["accepted_note"], now[0]["note"], now[0]["resolved_at"]) == (
+        "Off the network",
+        "Kept for the lathe",
+        None,
+    )
+    assert now[0]["first_seen"] == "2026-01-02T03:04:05Z" and not active()
+
+
+def test_an_accepted_risk_never_covers_another_makers_software(db, alpha):
+    """Two makers' products can have one tidied name: each keeps its own finding, and its maker says which it is."""
+    ours = {"vendor": "beacon_labs", "name": "beacon", "status": "EOS Software", "date": "2024-01-01"}
+    weaknesses(db, alpha, ending=[ours])
+    findings.sync(db, store.get_tenant(db, alpha))
+    row = db.execute("SELECT * FROM findings WHERE rule_key = 'software_supported'").fetchone()
+    assert row["subject"] == "Beacon"
+    findings.accept(db, row["id"], "admin", "Off the network", None)
+
+    def now() -> dict:
+        findings.sync(db, store.get_tenant(db, alpha))
+        rows = db.execute("SELECT * FROM findings WHERE rule_key = 'software_supported' AND resolved_at IS NULL")
+        return {r["subject"]: bool(r["accepted_at"]) for r in rows}
+
+    theirs = ours | {"vendor": "beacon-systems"}
+    weaknesses(db, alpha, ending=[theirs, ours])
+    assert now() == {"Beacon Labs Beacon": True, "Beacon-systems Beacon": False}
+    weaknesses(db, alpha, ending=[theirs])
+    assert now() == {"Beacon": False}
 
 
 @pytest.mark.parametrize("key, part", [("software_attacks", "weaknesses"), ("software_supported", "software")])
@@ -572,12 +631,13 @@ def test_deleting_what_was_read_from_azure_takes_its_findings(db, cloud):
 # -- Where they show ---------------------------------------------------------------------------------------------------
 
 
-def test_each_leads_to_its_report_and_is_not_graded():
+def test_each_leads_to_its_report_and_the_most_serious_are_graded():
     rules = {r.key: r for r in RULES}
     for key in KEYS:
         report = behind.REPORT[key]
         assert portal.CHECKS_BY_NAME[key] == report and SOURCES[key] in registry.DECLARED[report].collectors
-        assert key in grades.UNGRADED and rules[key].revised == "2.14" and rules[key].lapses
+        assert (key in grades.UNGRADED) == (key in ("dlp_test_mode", "azure_server_backup"))
+        assert rules[key].revised == "2.14" and rules[key].lapses
     assert set(KEYS) - set(asks.ASKS) == {"dlp_test_mode"}  # never high
 
 
@@ -587,10 +647,10 @@ def test_a_client_only_reads_the_findings_of_the_reports_it_was_given(client, db
     sync(db, cloud)
     make_user(db, "jo", role="client", tenants=[cloud])
     login(client, "jo")
-    titles = {r.key: r.title for r in RULES if r.key in KEYS}
+    titles = {r.key: r.problem for r in RULES if r.key in KEYS}
 
     def shown(path: str) -> set[str]:
-        page = client.get(f"/tenants/{cloud}{path}").text
+        page = html.unescape(client.get(f"/tenants/{cloud}{path}").text)
         names = [f["subject"] for key in azure.CHECKS for f in opened(db, cloud, key).values()]
         assert ("azure-backup" in given) == any(n in page for n in names if n in ("lone-1", "try-1"))
         return {key for key, title in titles.items() if title in page}

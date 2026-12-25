@@ -1,17 +1,24 @@
 """Installed apps: every app version Intune has found on the tenant's managed devices.
 
 Reads ``/deviceManagement/detectedApps`` (needs Intune and DeviceManagementManagedDevices.Read.All, which
-the devices collector already uses). Each row is one version of one app with how many devices have it;
-Office Sentry doesn't ask which devices, which would be a request per app.
+the devices collector already uses). Each row is one version of one app with how many devices have it. Which
+devices would be a request per row, so Office Sentry only asks for AI tools (``ai_tools``), the most installed first
+and ``AI_ROWS`` at most.
 """
 
 from __future__ import annotations
 
+from urllib.parse import quote
+
+from ..ai_tools import on_device
 from ..graph import GraphError, LicenseRequired, PermissionMissing
 from ..installed_apps import remote_tool
+from ..text import plural
 from .base import Collector, RunContext, register
 
 MAX_PAGES = 200
+AI_ROWS = 100
+DEVICE_FIELDS = "id,deviceName,userPrincipalName"
 
 
 def _text(value) -> str | None:
@@ -35,7 +42,10 @@ def detected(app: dict) -> dict:
 class DetectedApps(Collector):
     key = "detected_apps"
     title = "Installed apps"
-    description = "Every app and version Intune has found on managed devices, with how many devices have each."
+    description = (
+        "Every app and version Intune has found on managed devices, with how many devices have each, and which devices "
+        "have an AI tool."
+    )
     permissions = ("DeviceManagementManagedDevices.Read.All",)
     needs = ("intune",)
 
@@ -59,6 +69,40 @@ class DetectedApps(Collector):
         ]
         apps = [(i, a) for i, a in apps if a["name"]]
         ctx.objects("detected_app", apps)
-        ctx.objects("detected_app_status", [("status", {"state": "read", "truncated": result.truncated})])
+        unread = self._ai_devices(ctx, apps)
+        ctx.objects(
+            "detected_app_status",
+            [("status", {"state": "read", "truncated": result.truncated, "aiUnread": unread})],
+        )
         ctx.metric("apps.detected", len({(a["name"].lower(), a["platform"]) for _, a in apps}))
         ctx.metric("apps.remote_access", len({remote_tool(a["name"]) for _, a in apps} - {None}))
+
+    @staticmethod
+    def _ai_devices(ctx: RunContext, apps: list[tuple[str, dict]]) -> int:
+        """Which devices have each version of an AI tool, and how many versions that isn't known for."""
+        found = sorted(
+            ((i, a) for i, a in apps if on_device(a["name"], a["publisher"])), key=lambda r: -(r[1]["devices"] or 0)
+        )
+        rows = []
+        for i, a in found[:AI_ROWS]:
+            try:
+                devices = ctx.paged(
+                    ctx.graph.get_all(
+                        f"/deviceManagement/detectedApps/{quote(i, safe='')}/managedDevices",
+                        params={"$select": DEVICE_FIELDS},
+                    )
+                )
+            except GraphError as exc:
+                ctx.log(f"Couldn't read which devices have {a['name']}: {exc.message}", "warning")
+                ctx.missed("AI tool's devices", exc)
+                continue
+            on = [
+                {"id": d["id"], "name": _text(d.get("deviceName")), "user": _text(d.get("userPrincipalName"))}
+                for d in devices
+                if isinstance(d, dict) and _text(d.get("id"))
+            ]
+            rows.append((i, {"on": sorted(on, key=lambda d: d["id"])}))
+        ctx.objects("ai_tool_devices", rows)
+        if found:
+            ctx.log(f"{plural(len({on_device(a['name'], a['publisher']) for _, a in found}), 'AI tool')} on devices")
+        return len(found) - len(rows)

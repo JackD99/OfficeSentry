@@ -2,6 +2,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, csrf, tenant_header with context %}
 {% from "_scope.html" import scope with context %}
+{% from "_reach.html" import not_from_outside %}
 {% block title %}Client sign-in · {{ tenant.name }}{% endblock %}
 {% block content %}
 {{ tenant_header(tenant, 'client_sign_in') }}
@@ -19,6 +20,7 @@
     <div class="foot">{% if approved %}{{ ts(approved) }}{% else %}Noted when someone there first signs in.{% endif %}</div></div>
 </div>
 
+{{ not_from_outside(reach, tenant.name ~ "'s people can't open the sign-in page", 'Only somebody on your network or VPN can. Email them their reports with the files attached.') }}
 {% if not clients_enabled %}
 <div class="callout" role="status">{{ icon('shield') }}<div class="grow"><strong>Client sign-in with Microsoft is off.</strong>
   {% if can('settings.manage') %}Turn it on under <a href="{{ url_for('sso.settings_page') }}#clients">Settings → Microsoft sign-in</a> so {{ tenant.name }}'s people sign in with their own work account.{% else %}An admin turns it on under Settings → Microsoft sign-in.{% endif %}

@@ -3,7 +3,8 @@ or to show a prospect what being looked after looks like.
 
 From what Office Sentry already keeps; nothing is read from Microsoft for it:
   * findings fixed: resolved in the quarter (a collection no longer found them), by severity, month, client and
-    check. One that came back since isn't counted (coming back clears ``resolved_at``);
+    check, and how: put right, removed with what it was about, or no longer applying (``closing``). One that came back
+    since isn't counted (coming back clears ``resolved_at``);
   * risks accepted: findings the team and the client decided to live with, accepted in the quarter;
   * Secure Score, MFA coverage and unused paid licences as the quarter began and as it ended, from ``metrics``;
   * who fixed what: the findings fixed while handed to someone on the team (``findings.handed_to``).
@@ -17,8 +18,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 
-from ..checks import RULES, SEVERITY_RANK
+from ..checks import PROBLEM_NAMES, SEVERITY_RANK
 from ..findings import IS_FIXED, past_acceptances
+from . import said_once
 from .month_changes import FIGURE_REPORTS
 from .tables import Table
 from .timeline import ISO, SEVERE, _add_months
@@ -111,6 +113,7 @@ class OurWork:
     people: list[PersonWork]  # most fixed first
     figures: tuple[Figure, ...]  # those the person sees on at least one client
     back: int = 0
+    how: list[tuple[str, int]] = field(default_factory=list)  # adds up to ``fixed`` (``said_once.how_fixed``)
 
     @property
     def label(self) -> str:
@@ -177,6 +180,7 @@ class OurWork:
             Table("By client", head, clients),
             Table("By month", ["Month", "Findings fixed", "Critical and high fixed", "Risks accepted"], months),
             Table("What was fixed", ["Check", "Worst severity", "Findings fixed", "Clients"], checks),
+            Table("How it was fixed", ["How", "Findings fixed"], [list(row) for row in self.how]),
             Table("Who fixed it", ["Person", "Findings fixed", "Critical and high fixed", "Clients"], people),
         ]
 
@@ -213,16 +217,18 @@ def build(
     ids = [t["id"] for t in tenants]
     by_id = {t["id"]: ClientWork(dict(t)) for t in tenants}
     by_month = {f"{m:%Y-%m}": MonthWork(m) for m in months}
-    titles = {r.key: r.title for r in RULES}
     checks: dict[str, CheckWork] = {}
     held: dict[int, PersonWork] = {}
+    how: list[tuple[str, int]] = []
     if ids:
         marks = ",".join("?" * len(ids))
-        for r in conn.execute(
-            f"SELECT tenant_id, rule_key, severity, resolved_at, handed_to FROM findings WHERE tenant_id IN ({marks})"
-            f" AND resolved_at >= ? AND resolved_at < ? AND {IS_FIXED}",
+        fixed = conn.execute(
+            "SELECT tenant_id, rule_key, severity, resolved_at, resolved_how, handed_to FROM findings"
+            f" WHERE tenant_id IN ({marks}) AND resolved_at >= ? AND resolved_at < ? AND {IS_FIXED}",
             (*ids, lo, hi),
-        ):
+        ).fetchall()
+        how = said_once.how_fixed(fixed)
+        for r in fixed:
             severe = r["severity"] in SEVERE
             c = by_id[r["tenant_id"]]
             c.fixed += 1
@@ -235,7 +241,7 @@ def build(
             if k is None:
                 k = checks[r["rule_key"]] = CheckWork(
                     r["rule_key"],
-                    titles.get(r["rule_key"], r["rule_key"].replace("_", " ").capitalize()),
+                    PROBLEM_NAMES.get(r["rule_key"], r["rule_key"].replace("_", " ").capitalize()),
                     r["severity"],
                 )
             elif SEVERITY_RANK.get(r["severity"], 9) < SEVERITY_RANK.get(k.severity, 9):
@@ -279,6 +285,7 @@ def build(
         people=sorted(people, key=lambda p: (-p.fixed, p.name.lower())),
         figures=shown,
         back=back,
+        how=how,
     )
 
 

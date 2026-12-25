@@ -36,6 +36,8 @@ Every address starts with `/api/v1` and only answers `GET`.
 
 A detail report opens on your team's default view, if it has one; `default=off` shows every row. To get a filtered view, set it up on the report's page in the portal and copy the filter part of its address.
 
+`with=<table>:<report>/<column>` adds a column from another report to a table, as *Add a column from another report* does on the page. The owner of the token has to be able to open that report for the client.
+
 ## Reading the answers
 
 List responses include `data`, `total` and a relative `next` URL. Follow it on the same origin until it is null. Reports page each table separately. The default limit is 100 rows, up to 500. Use `on=YYYY-MM-DD` for a historical report. Check availability and source dates before interpreting empty results.
@@ -45,6 +47,10 @@ Report data needs the **Download files** capability, as downloading the same dat
 A figure that couldn't be worked out is `null`, never 0, with the reason in a `note` beside it: a client's open, new and fixed findings before any check could run, and licence waste before its users have been collected. A client's findings list has the same `note` when no check could run, so an empty list isn't read as a clean client.
 
 When fewer than half of a client's checks could run, the `note` says how many did ("Only 2 of 85 checks could run"), and a severity nothing was found at is `null` in its open findings.
+
+The evidence scheme `microsoft-baseline` has settings nobody could read. `not_read` lists the ones Office Sentry can't read for any client, with the reason and where to look, and `not_applicable` those about something this client doesn't have. Neither is in `control_counts`, so don't take those counts for the whole of Microsoft's list. A setting that couldn't be read this time is `Not collected`, with its `reason`. Who a setting would affect is only in the portal. Both lists are empty for the other schemes.
+
+A finding has two names for its check. `problem` says what's wrong ("Admins haven't set up MFA"), so show that in a list of findings. `title` is how things should be ("Every admin has MFA registered") and stays as it was. Match on `check`, which never changes: either name may be reworded.
 
 ### Reports that joined another one
 
@@ -56,6 +62,7 @@ Five reports are now part of another one's page. A report's answer is the same a
 | `risky-users` | `risk-detections` |
 | `mailbox-size` | `mailbox-trend` |
 | `service-health` | `message-revisions` |
+| `ai-tools` | `agents` |
 
 The old names still answer on their own, with the same tables and figures as before, in `/clients/{client_id}/reports/{key}`, `/across/{key}` and `report=` in `/clients/{client_id}/changes`. The lists of reports still have an entry for each, and its `part_of` names the report it's part of. For anything new, use that report with `parts=all`, because 3.0 doesn't promise the old names.
 
@@ -78,6 +85,12 @@ Each table in a report has a `key`. Use it in `table=` to read one table, and in
 Many reports say what they show in a sentence or two, as their pages do. That's `answer`: its `text`, and in `counts` each number in it, with the `tables` it counts in and the `query` that keeps them to those rows. Add that query to the report's own address; when it's empty, the number is every row. The words change with the client's data, so read them to people rather than matching on them. `answer` is null for any other report, and when the data can't support a sentence.
 
 Fields named `_4_weeks` now cover the last 30 days, as What changed and the portal's pages do. The names stay the same through 2.x.
+
+`/clients/{client_id}/changes` says what changed in words in `summary`, as What changed does. It's `null` when there are no key changes. The words change with the client's data, so read them to people rather than matching on them. Each new finding has `on_something_new`: `true` when it's about an account, device, group, site or domain that wasn't there at the start of the period. Each fixed one has `how`: `put_right`, `removed` (with what it was about), `not_applicable`, or `null` when it isn't known.
+
+A detail report's comparison has the column `to_review_change_30_days` after `flagged`: how many more (or, below zero, fewer) each client has to review than 30 days ago. It's `null` for a client that can't be compared, and the column isn't there when no client has had anything to review.
+
+Each figure in a report's answer has a `key`, as a column in a comparison does. Match on that: `label` is the words on the page, which can change. In 2.25 some figures that shared a name got clearer ones, such as `Lists without an owner`, but each `key` stays what it was in 2.22, here `without_an_owner`. Two numbers did change their meaning. Forwarding outside and Forwarding inside in `mailboxes` now count mailboxes, not forwards.
 
 In a comparison, a column's `kind` is `number`, `percent`, `money`, `severity`, `status` or `text`. A column of numbers can still say "Not known" for one client.
 
@@ -141,6 +154,11 @@ A theme's own `verdict` and `controls` haven't changed, and the parameter is sti
 | `61 to 90 days` | `days_61_to_90` |
 | `No date` | `no_date` |
 | `Next 30 days` | Gone: add `days_0_to_7` and `days_8_to_30` |
+
+People who are leaving a client are in the portal only. `/upcoming` never lists or counts them, and neither does an AI assistant.
+
+The rows' `When` has the page's own words: Act now, This week, This month, Later or No date. The counts still go by the
+day: `now` is what the page says to act on now, the rest go by the days left, and what has no date is in `no_date`.
 
 **Every answer**
 

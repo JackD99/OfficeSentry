@@ -8,7 +8,7 @@ only read for a month's download (``signin_rows``).
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 
 from .. import adminactivity, events, expected_changes, retention, signins
 from ..auditlog import addon
@@ -160,9 +160,19 @@ def _covered_days(src: Source, first: date, last: date) -> set[str]:
     return out
 
 
-def build(conn, tenant_id: int, policy: retention.Policy, now: datetime | None = None) -> Page:
+def build(
+    conn,
+    tenant_id: int,
+    policy: retention.Policy,
+    now: datetime | None = None,
+    between: tuple[date, date] | None = None,
+    words: str = f"the last {RECENT_DAYS} days",
+) -> Page:
+    """The page. ``between`` counts the figures at the top from one day to another, both included, instead of the last
+    ``RECENT_DAYS``, and ``words`` is what they say they cover."""
     now = now or events.clock()
     today = now.date()
+    recent_first, recent_last = between or (today - timedelta(days=RECENT_DAYS - 1), today)
     signins_src = _source(conn, tenant_id, "signins", "sign-in")
     audits_src = _source(conn, tenant_id, "audits", "directory audit event")
 
@@ -170,9 +180,8 @@ def build(conn, tenant_id: int, policy: retention.Policy, now: datetime | None =
     oldest = today - timedelta(days=31 * (policy.history_daily_months or 120))
     day_list, month_list = events.totals(conn, tenant_id, oldest.isoformat(), today.isoformat())
     by_day = {t.period: t for t in day_list}
-    recent_first = today - timedelta(days=RECENT_DAYS - 1)
-    recent = [t for t in day_list if t.period >= recent_first.isoformat()]
-    people = events.people_between(conn, tenant_id, recent_first.isoformat(), today.isoformat())
+    recent = [t for t in day_list if recent_first.isoformat() <= t.period <= recent_last.isoformat()]
+    people = events.people_between(conn, tenant_id, recent_first.isoformat(), recent_last.isoformat())
     covered = _covered_days(signins_src, today - timedelta(days=CHART_DAYS - 1), today)
     chart, chart_label = _chart(by_day, covered, today) if signins_src.since else ("", "")
     raw_months = set(events.months_with_signins(conn, tenant_id))
@@ -189,27 +198,34 @@ def build(conn, tenant_id: int, policy: retention.Policy, now: datetime | None =
     # Admin changes worth a second look.
     review: list[adminactivity.Action] = []
     review_recent = 0
-    history = adminactivity.from_history(
-        conn, tenant_id, now - timedelta(days=REVIEW_DAYS), now, adminactivity.REVIEWED
-    )
-    words = expected_changes.words(conn, tenant_id)
+    listed_from = now - timedelta(days=REVIEW_DAYS)
+    read_from = min(listed_from, datetime.combine(recent_first, time(0, 0), UTC))
+    history = adminactivity.from_history(conn, tenant_id, read_from, now, adminactivity.REVIEWED)
+    expected = expected_changes.words(conn, tenant_id)
     for a in adminactivity.actions(history[0]) if history else []:
-        if not a.review or words.on(a):
+        if not a.review or expected.on(a):
             continue
-        if (a.time or "") >= recent_first.isoformat():
+        if recent_first.isoformat() <= (a.time or "")[:10] <= recent_last.isoformat():
             review_recent += 1
-        review.append(a)
+        if (a.time or "") >= listed_from.strftime("%Y-%m-%dT%H:%M:%S"):
+            review.append(a)
 
     total = sum(t.sign_ins for t in recent)
     failed = sum(t.failed for t in recent)
     single = sum(t.single_factor for t in recent)
     succeeded = sum(t.succeeded for t in recent)
+    over = f"in {words}" if words.startswith("the last") else f"on {words}" if recent_first == recent_last else words
+    span = "these dates" if between else f"{RECENT_DAYS} days"
     tiles = []
     if signins_src.since:
         tiles += [
-            {"label": "Sign-ins", "value": f"{total:,}", "foot": f"in the last {RECENT_DAYS} days"},
             {
-                "label": "Failed",
+                "label": f"Sign-ins in {span}",
+                "value": f"{total:,}",
+                "foot": over if between else "interactive, successful or not",
+            },
+            {
+                "label": "Failed sign-ins",
                 "value": f"{failed:,}",
                 "tone": "warn" if failed else None,
                 "foot": f"{round(100 * failed / total)}% of sign-ins" if total else "none",
@@ -224,15 +240,15 @@ def build(conn, tenant_id: int, policy: retention.Policy, now: datetime | None =
                     else "successful sign-ins without MFA"
                 ),
             },
-            {"label": "People", "value": f"{len(people):,}", "foot": "signed in at least once"},
+            {"label": "People who signed in", "value": f"{len(people):,}", "foot": "signed in at least once"},
         ]
     if audits_src.since:
         tiles.append(
             {
-                "label": "Admin changes to review",
+                "label": f"Changes to review in {span}",
                 "value": f"{review_recent:,}",
                 "tone": "warn" if review_recent else None,
-                "foot": f"in the last {RECENT_DAYS} days",
+                "foot": over,
             }
         )
     row = addon.row_for(conn, tenant_id) if addon.enabled(conn) else None

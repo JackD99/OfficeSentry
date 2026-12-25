@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from functools import wraps
 from urllib.parse import urlencode
 
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, session, url_for
+from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, session, url_for
 
 from .. import tenant_groups
 from ..db import audit, transaction
@@ -90,6 +90,28 @@ def scoped_tenants() -> list:
     """The tenants this person sees, narrowed to the group they chose."""
     scope()
     return g.scope_tenants
+
+
+def as_page(endpoint: str):
+    """For a figure other pages show about a page: it's worked out for the clients that page lists. ``visible_tenants``
+    leaves out clients where somebody lost what the page being opened needs, which isn't what this one needs."""
+
+    def decorate(figure):
+        @wraps(figure)
+        def wrapper(*args, **kwargs):
+            kept = {name: g.pop(name) for name in ("needed", "group_scope", "scope_tenants") if name in g}
+            g.needed = current_app.view_functions[endpoint].needs
+            try:
+                return figure(*args, **kwargs)
+            finally:
+                for name in ("needed", "group_scope", "scope_tenants"):
+                    g.pop(name, None)
+                    if name in kept:
+                        setattr(g, name, kept[name])
+
+        return wrapper
+
+    return decorate
 
 
 def group_aware(view):

@@ -10,10 +10,10 @@ from playwright.sync_api import expect
 
 from tests.browser.test_pages import _axe
 
-MAIN = ["/my-work", "/", "/reports", "/reporting"]
-MORE = ["/changes", "/upcoming", "/projects", "/seats", "/bills", "/emails"]
-NO_KEY = ["/clients", "/today", "/bills"]  # may have no shortcut, which marks the rest
-ORDER = ["/today", *MAIN, "/clients", *MORE]
+MAIN = ["/today", "/upcoming", "/clients", "/", "/reports"]
+MORE = ["/seats", "/bills", "/emails"]
+NO_KEY = ["/clients", "/today", "/upcoming", "/bills"]  # may have no shortcut, which marks the rest
+ORDER = [*MAIN, *MORE]
 
 
 @contextmanager
@@ -47,8 +47,8 @@ def _places(page) -> list[str]:
 @pytest.mark.parametrize("layout", ["compare", "previous"])
 def test_the_same_places_in_the_same_order_at_every_width(browser, site, layout):
     with signed_in(browser, site, layout, 1366) as (page, url, _, save):
-        save("/account/home", home="clients")  # the longest name a start page has
-        longest = ["/clients", *MAIN, "/today", *MORE, "/admin/settings"]
+        save("/account/home", home="clients")  # "Home" beside the longest name
+        longest = [*MAIN, *MORE, "/admin/settings"]
         for width in (320, 390, 640, 641, 720, 960, 961, 1064, 1279, 1280, 1366):
             page.set_viewport_size({"width": width, "height": 844})
             page.goto(url + "/upcoming")
@@ -105,13 +105,13 @@ def test_find_reports_settings_and_appearance_and_come_back(browser, site, layou
 
 def test_only_one_menu_opens_and_more_keeps_its_place(browser, site):
     with signed_in(browser, site, "compare", 1366) as (page, url, _, _save):
-        page.goto(url + "/projects")
+        page.goto(url + "/emails")
         more, mine = page.locator(".more-nav > summary"), page.locator(".topbar .account-menu > summary")
         line = more.evaluate("el => getComputedStyle(el).boxShadow")
         assert line != "none"  # the open page is under More
         more.click()
         assert more.evaluate("el => getComputedStyle(el).boxShadow") == line  # still, and it's filled as well
-        expect(page.locator(".more-nav a.active")).to_contain_text("Projects")
+        expect(page.locator(".more-nav a.active")).to_contain_text("Email reports")
         mine.focus()
         page.keyboard.press("Enter")
         expect(page.locator(".topbar details[open]")).to_have_count(1)
@@ -174,7 +174,7 @@ def test_a_folded_entry_shows_its_name(browser, site):
         page.keyboard.press("Escape")
         assert name.bounding_box()["width"] < 2
         page.mouse.move(900, 400)
-        page.locator(".sidebar .nav a[href='/changes']").focus()
+        page.locator(".sidebar .nav a[href='/today']").focus()
         page.keyboard.press("Tab")
         expect(entry).to_be_focused()
         assert name.bounding_box()["width"] > 40
@@ -183,3 +183,16 @@ def test_a_folded_entry_shows_its_name(browser, site):
         page.reload()  # it stays folded
         expect(page.locator("html")).to_have_class("menu-folded")
         page.locator("[data-fold]").click()
+
+
+@pytest.mark.parametrize("width", [320, 390, 1366])
+def test_the_links_between_a_places_pages_stay_on_one_line(browser, site, width):
+    with signed_in(browser, site, "compare", width) as (page, url, _, _save):
+        page.goto(url + "/changes")  # the last of them, so on a phone the row has to scroll to show it
+        page.evaluate("document.fonts.ready")
+        row, here = page.locator(".places"), page.locator(".places a.active")
+        assert len(set(row.locator("a").evaluate_all("els => els.map(e => e.offsetTop)"))) == 1
+        expect(here).to_have_text("What changed")
+        expect(here).to_be_in_viewport(ratio=0.99)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert not _axe(page)

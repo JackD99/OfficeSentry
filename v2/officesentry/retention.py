@@ -101,6 +101,8 @@ SIGNIN_KINDS = (
     "sign_in_policy_status",
     "sign_in_policy",
     "sign_in_policy_person",
+    "past_policy_status",
+    "past_policy_sign_in",
     "legacy_signin",
     "legacy_signin_status",
 )
@@ -440,9 +442,19 @@ def _past_findings(conn, days: int | None, now: datetime | None, whose: Whose, g
     return [r["id"] for r in rows if r["finding_id"] not in going]
 
 
+def _own_findings(conn, days: int | None, now: datetime | None, whose: Whose) -> list[int]:
+    """What our own checks found that was fixed more than ``days`` ago (``own_checks.py``). One that comes back later is
+    new, and its risk has to be accepted again whether it was kept or not."""
+    if days is None:
+        return []
+    sql = f"SELECT id FROM own_findings WHERE resolved_at < ? AND {whose.sql} ORDER BY id"
+    return [r["id"] for r in conn.execute(sql, (_cutoff(days, now), *whose.args))]
+
+
 def _count_findings(conn, days: int | None, now: datetime | None, whose: Whose) -> int:
     going = _findings(conn, days, now, whose)
-    return len(going) + len(_past_findings(conn, days, now, whose, going))
+    own = _own_findings(conn, days, now, whose)
+    return len(going) + len(_past_findings(conn, days, now, whose, going)) + len(own)
 
 
 def prune_findings(
@@ -452,7 +464,9 @@ def prune_findings(
     times they were open, once those closed that long ago."""
     going = _findings(conn, days, now, whose)
     past = _past_findings(conn, days, now, whose, going)
-    return _delete_ids(conn, "findings", going, batch) + _delete_ids(conn, "past_findings", past, batch)
+    own = _own_findings(conn, days, now, whose)
+    deleted = _delete_ids(conn, "findings", going, batch) + _delete_ids(conn, "past_findings", past, batch)
+    return deleted + _delete_ids(conn, "own_findings", own, batch)
 
 
 def prune_audit_log(conn, days: int | None, batch: int = 1000, now: datetime | None = None) -> int:

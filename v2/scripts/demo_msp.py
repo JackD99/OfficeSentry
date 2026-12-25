@@ -25,23 +25,29 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
+import demo_ai
 import demo_data as dd
 import demo_domains
+import demo_renewals
 import demo_score
 import demo_seats
 import demo_settings
+import demo_year_plan
 import responses
 from demo_sectors import SECTORS
-from demo_world import PLANS, Client, World, answers, iso
+from demo_world import COPILOT_BUSINESS, PLANS, Client, World, answers, iso
 from requests.utils import requote_uri
 from werkzeug.security import generate_password_hash
 
 from officesentry import (
+    change_plan,
     delivery,
     events,
     findings,
     item_states,
+    jobs,
     month_end,
+    old_findings,
     projects,
     roles,
     standards,
@@ -51,15 +57,16 @@ from officesentry import (
     worker,
 )
 from officesentry.collectors import core, phone_calls
+from officesentry.db import transaction
 from officesentry.defender_api import DefenderAccessDenied
 from officesentry.exchange import ExchangeClient
 from officesentry.graph import GraphClient
-from officesentry.reports import precomputed
+from officesentry.reports import monthly_review, precomputed
 from officesentry.worker import execute_run
 from tests import auditdata, seed
 
 CA_POLICIES = f"{seed.V1}/identity/conditionalAccess/policies"
-DAILY = 33  # days of daily Conditional Access collections
+DAILY = 366  # days of daily Conditional Access collections, so a policy's last 12 months are all there
 HISTORY_DAYS = 40  # days of sign-ins, enough for the 30-day reports and a little before them
 
 CLIENTS = [
@@ -85,7 +92,7 @@ CLIENTS = [
     ),
     Client(
         "Quillhaven Publishing", "quillhaven", "Creative", 24, "premium", 72, 40, 330, ("Bath", "Bristol"),
-        add_ons={"Microsoft_365_Copilot": 6, dd.CLOUD_PC: 3}, storage=(0.5, 0.66),
+        add_ons={COPILOT_BUSINESS: 6, dd.CLOUD_PC: 3}, storage=(0.5, 0.66),
     ),
     Client(
         "Ottersby Veterinary Group", "ottersby", "Healthcare", 56, "premium", 57, 33, 300, ("York", "Harrogate"),
@@ -117,7 +124,7 @@ CLIENTS = [
     Client(
         "Wexmoor Wealth", "wexmoor", "Finance", 22, "all-premium", 97, 62, 358, ("Bath",),
         tier="Managed+", audit_log=True,
-        add_ons={"AAD_PREMIUM_P2": 22, "THREAT_INTELLIGENCE": 22, "Microsoft_365_Copilot": 5},
+        add_ons={"AAD_PREMIUM_P2": 22, "THREAT_INTELLIGENCE": 22, COPILOT_BUSINESS: 5},
     ),
     Client(
         "Hobblestone Brewery", "hobblestone", "Food and drink", 26, "standard", 46, 20, 240, ("Burton upon Trent",),
@@ -199,6 +206,8 @@ CLIENTS = [
 ]  # fmt: skip
 WAITING = ("Netherquill Solicitors", "netherquill")  # added this week, and hasn't approved access yet
 NO_EXCHANGE = "Dunmorrow Estates"  # so new that nobody has given the app its directory role
+# Well looked after, with nothing new this month: still to approve, to show the quiet reviews that go out together.
+QUIET = ("Wexmoor Wealth", "Fennimoor Housing Association", "Greywether Insurance Brokers")
 PRICES = {part: price for part, (_, price, _) in PLANS.items()}
 
 
@@ -378,7 +387,7 @@ def _date_back(db, tenant_id: int, age: int, before: int, began: str) -> None:
     shift("runs", ("created_at", "started_at", "finished_at"), "id > ?", before)
     shift("metrics", ("captured_at",), "run_id > ?", before)
     shift("state_runs", ("finished_at",), "run_id > ?", before)
-    for column in ("first_seen", "last_seen", "resolved_at", "reopened_at"):
+    for column in ("first_seen", "last_seen", "resolved_at", "reopened_at", "opened_at", "worse_at"):
         shift("findings", (column,), f"{column} >= ?", began)
 
 
@@ -387,7 +396,7 @@ def spread_findings(db, tenant_id: int, collected: list[int]) -> None:
     rng = random.Random(f"findings-{tenant_id}")  # noqa: S311 (demo data, not security)
     gaps = list(zip(collected[1:], collected, strict=False))
     rows = db.execute(
-        "SELECT id, severity, first_seen, resolved_at FROM findings WHERE tenant_id = ?", (tenant_id,)
+        "SELECT id, rule_key, severity, first_seen, resolved_at FROM findings WHERE tenant_id = ?", (tenant_id,)
     ).fetchall()
     now = datetime.now(UTC)
 
@@ -406,8 +415,14 @@ def spread_findings(db, tenant_id: int, collected: list[int]) -> None:
 
     for row in rows:
         first, day = spread(row["first_seen"], 10_000, row["severity"] in ("critical", "high"))
+        if row["rule_key"] == "admin_mfa" and day > 1:
+            # Whole days, so the one on the website's front page is as many days old all day as it says there.
+            first, day = iso(int(day)), int(day)
         resolved, _ = spread(row["resolved_at"], day)
         db.execute("UPDATE findings SET first_seen = ?, resolved_at = ? WHERE id = ?", (first, resolved, row["id"]))
+    db.execute(
+        "UPDATE findings SET opened_at = MAX(first_seen, IFNULL(reopened_at, '')) WHERE tenant_id = ?", (tenant_id,)
+    )
 
 
 THREATS = ("phish", "malware", "spam", "clicks_past_warning")
@@ -575,7 +590,7 @@ def triage(db, ids: dict[str, int], people: dict[str, int]) -> None:
             rule, object_id = row["rule_key"], row["object_id"]
             if object_id == "u4" and rule in ("mfa_enforced", "admins_ca_mfa") and c.level > 50:
                 until = (today + timedelta(days=45 + 9 * tid)).isoformat()
-                findings.accept(db, row["id"], "priya.tech", BREAK_GLASS, until)
+                findings.accept(db, row["id"], "priya.tech", BREAK_GLASS, until, people["priya.tech"])
             elif rule == "external_forwarding" and c.level > 40:
                 findings.note(
                     db, row["id"], "Asked the client whether this is still wanted. Chasing Friday.", "alex.accounts"
@@ -584,6 +599,8 @@ def triage(db, ids: dict[str, int], people: dict[str, int]) -> None:
         urgent = [r for r in rows if r["severity"] in ("critical", "high") and r["object_id"] != "u4"]
         if urgent and tid % 3 == 0:
             findings.hand(db, urgent[0]["id"], people["priya.tech"], "sam.lead")
+        if c.level > 50:
+            demo_ai.allow(db, tid, "ChatGPT", "priya.tech")
 
 
 def handed_on(db, visitor: int) -> None:
@@ -603,13 +620,64 @@ def handed_on(db, visitor: int) -> None:
         findings.do_by(db, row["id"], due[n] if n < len(due) else None)
     accounts = db.execute("SELECT id FROM users WHERE username = 'alex.accounts'").fetchone()[0]
     tenants = db.execute("SELECT * FROM tenants WHERE enabled = 1 AND archived_at IS NULL").fetchall()
-    items = {i.tenant["id"]: i for i in upcoming.collect(db, tenants).items if i.tenant and i.due and not i.now}
-    states = item_states.load(db, items)
+    joined(db, tenants)
+    states = item_states.load(db, [t["id"] for t in tenants])
+    listed = [i for i in upcoming.collect(db, tenants).items if i.tenant and i.due and i.window != upcoming.NOW]
+    items = {i.tenant["id"]: i for i in listed if not item_states.of(states, i)}
     for n, item in enumerate(list(items.values())[:8]):
         given = {"handed_to": (visitor, accounts)[n % 2], "handed_by": "sam.lead", "handed_at": iso(1 + n)}
         if n in (2, 3):
             given |= {"in_hand_by": ("demo", "alex.accounts")[n % 2], "in_hand_at": iso(0.5)}
         item_states.keep_item(db, states, item, **given)
+    showcase = db.execute("SELECT id FROM tenants WHERE name = ?", (dd.SHOWCASE,)).fetchone()
+    if showcase:
+        dd.people_leaving(db, showcase[0], visitor)
+    joined(db, tenants)
+
+
+def joined(db, tenants) -> None:
+    """Whoever has a finding has what's coming up about the same thing, as the worker sees to."""
+    for t in tenants:
+        jobs.join(db, t, upcoming.collect(db, [t]).items)
+
+
+def microsoft_plan(db, visitor: int) -> None:
+    """Part of the work for what Microsoft is switching off is planned or finished, with somebody on it."""
+    tenants = db.execute("SELECT * FROM tenants WHERE enabled = 1 AND archived_at IS NULL").fetchall()
+    accounts = db.execute("SELECT id FROM users WHERE username = 'alex.accounts'").fetchone()[0]
+    states = item_states.load(db, [t["id"] for t in tenants])
+    for change in change_plan.build(db, tenants).changes:
+        for n, line in enumerate(line for line in change.on_plan if line.workable):
+            if n % 3 == 2:
+                continue
+            status = change_plan.FINISHED if n % 6 == 4 else change_plan.PLANNED
+            change_plan.set_status(db, line.tenant["id"], change.deadline.ref, status, "sam.lead")
+            if n % 2 == 0 and not item_states.of(states, line.item):
+                given = {"handed_to": (visitor, accounts)[n % 4 // 2], "handed_by": "sam.lead", "handed_at": iso(2)}
+                item_states.keep_item(db, states, line.item, **given)
+
+
+def decided(db, tid: int, period: str, at: datetime | None = None) -> None:
+    """The serious problems the client's review leaves out, with why: no month is approved without."""
+    review = monthly_review.build(db, store.get_tenant(db, tid), at, period=period)
+    for problem in month_end.undecided(db, tid, period, review.results):
+        why = "On this month's update visit. We'll tell them when it's done."
+        month_end.decide(db, tid, period, problem, "alex.accounts", include=False, reason=why)
+
+
+def old_decisions(db) -> None:
+    """Some of what's been open for months is decided, so Old findings has more than a list to show."""
+    tenants = db.execute("SELECT * FROM tenants WHERE enabled = 1 AND archived_at IS NULL").fetchall()
+    people = {r["username"]: dict(r) for r in db.execute("SELECT * FROM users WHERE role <> 'client'")}
+    until = (datetime.now(UTC).date() + timedelta(days=40)).isoformat()
+    for by, key, choice in (
+        ("sam.lead", "tenant_creation", old_findings.Choice(old_findings.OUT, "Tenant settings aren't in this plan")),
+        ("priya.tech", "pending_guests", old_findings.Choice(old_findings.OUT, "They look after their own guests")),
+        ("sam.lead", "stale_devices", old_findings.Choice(old_findings.HAND, who=people["priya.tech"], until=until)),
+    ):
+        found = old_findings.collect(db, tenants, rule_key=key).having(old_findings.NEEDS)
+        with transaction(db):
+            old_findings.decide(db, choice, [o for o in found if o.tenant["id"] % 3], by)
 
 
 def month_end_reviews(db, ids: dict[str, int]) -> None:
@@ -651,6 +719,8 @@ def month_end_reviews(db, ids: dict[str, int]) -> None:
             month_end.add_action(db, tid, title, detail, "alex.accounts", status="planned", target_month=month)
             action = month_end.actions(db, tid)[-1]
             month_end.update_action(db, action, status, month)
+        if c.name in QUIET:
+            decided(db, tid, period)
         if n % 3 != 2:  # the rest are still drafts nobody has opened
             who = ("priya.tech", "alex.accounts")[n % 2]
             said = COMMENTARY[0 if c.level > 78 else 1 if c.level > 50 else 2]
@@ -664,11 +734,13 @@ def issued_reports(db, cfg, ids: dict[str, int]) -> None:
     from officesentry.web import create_app
 
     app, period, now = create_app(cfg), month_end.current_period("Europe/London"), datetime.now(UTC)
-    done = [c for c in CLIENTS if c.level > 70 and c.name != NO_EXCHANGE]
+    last_months(db, app, ids, now)
+    done = [c for c in CLIENTS if c.level > 70 and c.name not in (NO_EXCHANGE, *QUIET)]
     for n, c in enumerate(done):
         tid = ids[c.name]
         month_end.start_review(db, tid, period, "alex.accounts")
         month_end.update_review(db, tid, period, "alex.accounts", reviewer="alex.accounts", commentary=COMMENTARY[0])
+        decided(db, tid, period)
         files = month_end.freeze(app, db, store.get_tenant(db, tid), period, "sam.lead")
         if n >= len(done) - 2:
             continue
@@ -693,6 +765,21 @@ def issued_reports(db, cfg, ids: dict[str, int]) -> None:
         )
 
 
+def last_months(db, app, ids: dict[str, int], now: datetime) -> None:
+    """Last month's report for every client taken on before it, for this month's reviews to compare with."""
+    period = month_end.shift_period(month_end.current_period("Europe/London"), -1)
+    for n, c in enumerate(CLIENTS):
+        tid, days = ids[c.name], now.day + 21 + n % 4
+        if c.since < days + 5:
+            continue
+        at, to = datetime.now(UTC) - timedelta(days=days), [p.address for p in contacts(c)]
+        decided(db, tid, period, at)
+        files = month_end.freeze(app, db, store.get_tenant(db, tid), period, "sam.lead", now=at)
+        marks = ", ".join("?" * len(files))
+        db.execute(f"UPDATE issued_reports SET recipients = ? WHERE id IN ({marks})", (", ".join(to), *files))
+        month_end.update_review(db, tid, period, "sam.lead", state="sent", sent_at=iso(days))
+
+
 def contacts(client: Client) -> list:
     """Who gets the client's reports: whoever looks after IT, and the head of a department."""
     return [client.people[0], *[p for p in client.people if p.head and p.uid != "u1"][:1]]
@@ -711,7 +798,7 @@ ACTIONS = [
     [],
 ]
 COMMENTARY = (
-    "A quiet month. Everything we look after is in good shape, and the few items left are planned.",
+    "A quiet month. The few items left are planned.",
     "Steady progress this month: more people now sign in with the Authenticator app and old accounts are gone. "
     "The next step is to finish the device policies.",
     "There is still a lot to do here. We have put the most urgent items first and would like to book an hour to "
@@ -816,6 +903,10 @@ def populate(db, vault, cfg=None, *, clients: list[Client] | None = None, say=la
         dd.prospect(db, datetime.now(UTC))
         demo_settings.fill(db, vault, ids)
         demo_seats.fill(db, list(ids.values()))
+        for tid in list(ids.values())[1::4]:
+            demo_renewals.fill(db, tid)
+            demo_year_plan.fill(db, tid)
+        dd.own_checks(db, list(ids.values()), "sam.lead")
     for tid in ids.values():
         precomputed.refresh(db, store.get_tenant(db, tid))
     return list(ids.values())

@@ -10,8 +10,10 @@
  * Views: <a data-view> links (filters, columns, sort on detail reports) load the next page in place,
  *   keeping the scroll position, open menus, anything typed in a row search and the control in use (by its
  *   data-focus name). Plain links without JS.
- * Very long tables: <table data-rest data-total="n"> holds only its first rows; searching them, or a link
- *   to a group that isn't there yet, loads this page with every row (?rows=all) in place. */
+ * Very long tables (web/first_rows.py): <table data-list="name" data-rest data-total="n"> holds only its first rows.
+ *   Searching them asks the server for the matching rows of all of them (?find=name:words), which come back as
+ *   <table data-found="words" data-matches="n">. Sorting one here, or a link to a group that isn't there yet, loads
+ *   every row (?rows=name:all) in place first, and so does copying it. */
 (function () {
   /* Every page loads this file (base.html); a page that also loads it gets one copy.
    * Long tables: a stacked table (table.stack-sm) shows its first rows, with "Show next 20" on a phone and
@@ -19,13 +21,33 @@
   if (window.officeSentryTables) return;
   window.officeSentryTables = true;
   var CAP = 20, FEW = 5, STEP = 20;
-  var loadRows;  // opens a very long table's other rows (set with the in-place views, at the end)
-  function everyRow() {  // this page, with every row of its long tables
-    var url = new URL(window.location.href);
-    url.searchParams.set('rows', 'all');
+  var WHOLE = 500;  // rows that "Show all" fetches in one go; a longer table shows those here first
+  var FIND_WAIT = 250;  // ms after the last key before a search asks the server
+  var loadPage;  // loads this page with other rows in place (set with the in-place views, at the end)
+  function partial(table) { return table.hasAttribute('data-rest') || table.hasAttribute('data-found'); }
+  function listOf(table) { return table.getAttribute('data-list') || table.id; }
+  /* This page with only the rows of one list that have these words, or with every row of it; every row of every list
+   * without a list. */
+  function rowsOf(list, words) {
+    var url = new URL(window.location.href), q = url.searchParams;
+    function others(key) {
+      var kept = q.getAll(key).filter(function (v) { return list && v.indexOf(list + ':') !== 0; });
+      q.delete(key);
+      kept.forEach(function (v) { q.append(key, v); });
+    }
+    if (words !== '') others('rows');  // a search cleared: as much of the list as was open before it
+    others('find');
+    if (words) q.append('find', list + ':' + words); else if (words === undefined) q.append('rows', list ? list + ':all' : 'all');
     url.hash = '';
     return url.href;
   }
+  var finding = null;  // the wait before a search asks the server
+  /* Every row of a table that has only some here, in place: whether they came. */
+  function every(table) {
+    window.clearTimeout(finding);
+    return loadPage(rowsOf(listOf(table)), table.closest('.table-card[id]'), 'Show every row');
+  }
+  window.officeSentryEvery = function (table) { return table && partial(table) ? every(table) : null; };
   var phone = window.matchMedia ? window.matchMedia('(max-width: 640px)') : { matches: false };
   /* What changed, for a screen reader: one live region for the page, which an in-place view doesn't replace. */
   var live = null, saying = null;
@@ -61,6 +83,14 @@
         var button = th.querySelector('button.sort');
         if (!button) return;
         button.addEventListener('click', function () {
+          if (partial(table)) {  // only some rows are here: the order is worked out over all of them
+            every(table).then(function (loaded) {
+              var whole = loaded && document.getElementById(table.id);
+              var same = whole && whole.tHead.rows[0].cells[index].querySelector('button.sort');
+              if (same && !partial(whole)) same.click();
+            });
+            return;
+          }
           // First click: text A to Z, numbers (and the flag column, by severity) largest or worst first.
           var first = null;
           Array.prototype.some.call(table.tBodies[0].rows, function (r) { first = value(cellAt(r, index)); return first !== null; });
@@ -85,9 +115,10 @@
       });
     });
   }
+  function heads(tr) { return tr.classList.contains('group') || tr.classList.contains('status-row'); }  // a heading between rows
   function dataRows(table) {
     return Array.prototype.filter.call(table.querySelectorAll('tbody tr'), function (tr) {
-      return !tr.classList.contains('group-head') && !tr.classList.contains('row-note') && !tr.classList.contains('inspect-slot');
+      return !tr.classList.contains('group-head') && !heads(tr) && !tr.classList.contains('row-note') && !tr.classList.contains('inspect-slot');
     });
   }
   function rowSearch(root) {
@@ -101,17 +132,16 @@
       // table's rows, not its columns), and a search that hides them all says so under the table.
       var head = input.closest('.card-head');
       var badge = head && head.querySelector('h2 .count-badge');
-      var total = dataRows(table).length;
+      var total = Number(table.getAttribute('data-total')) || dataRows(table).length;
       var said = badge ? badge.textContent : '';
-      var loading = false;
       if (badge && Number((said.match(/^\d+/) || [''])[0]) !== total) badge = null;
       var none = document.createElement('p');
       none.className = 'no-rows';
       none.hidden = true;
       var box = table.closest('.table-scroll, .scroll-x') || table;
       box.parentNode.insertBefore(none, box.nextSibling);
-      function matches(tr, words) {
-        var name = tr.getAttribute('data-name') || '';
+      function matches(tr, words, also) {  // also: what the row's heading says, which counts for each of its rows
+        var name = (tr.getAttribute('data-name') || '') + (also ? ' ' + also : '');
         return words.every(function (w) { return name.indexOf(w) !== -1; });
       }
       function filterRows(table, words) {
@@ -119,8 +149,8 @@
         table.classList.toggle('searching', words.length > 0);
         Array.prototype.forEach.call(table.tBodies, function (body) {
           // A group whose heading matches keeps all its rows; the heading shows while any of its rows do.
-          var heading = body.querySelector('tr.group-head');
-          var whole = !words.length || (heading && matches(heading, words));
+          var heading = body.querySelector('tr.group-head, tr.status-row');
+          var said = heading && heading.getAttribute('data-name');
           Array.prototype.forEach.call(body.rows, function (tr) {
             if (tr === heading) return;
             // A row's note line (tr.row-note) and the inspect slot go with the row above them.
@@ -130,24 +160,27 @@
               tr.hidden = !!(prev && prev.hidden);
               return;
             }
-            tr.hidden = !whole && !matches(tr, words);
+            tr.hidden = !!words.length && !matches(tr, words, said);
             if (!tr.hidden) shown++;
           });
-          if (heading) heading.hidden = !whole && !body.querySelector('tr:not(.group-head):not(.row-note):not(.inspect-slot):not([hidden])');
+          if (heading) heading.hidden = !!words.length && !body.querySelector('tr:not(.group-head):not(.status-row):not(.row-note):not(.inspect-slot):not([hidden])');
         });
         return shown;
       }
       input.addEventListener('input', function () {
         // Use the same words in any order for both the summary and the full table.
         var words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-        if (words.length && table.hasAttribute('data-rest')) {  // only the first rows are here: load them all, then search again (restore)
-          if (!loading) {
-            loading = true;
-            loadRows(input.closest('.table-card[id]')).then(function () { loading = false; });
-          }
+        window.clearTimeout(finding);
+        // Only some rows are here: the server looks through all of them, and what it finds replaces these.
+        var asked = table.getAttribute('data-found') || '';
+        if (partial(table) && words.join(' ') !== asked) {
+          finding = window.setTimeout(function () {
+            loadPage(rowsOf(listOf(table), words.join(' ')), input.closest('.table-card[id]'), 'Search every row');
+          }, FIND_WAIT);
           return;
         }
         var shown = tables.map(function (target) { return filterRows(target, words); })[0];
+        if (asked) shown = Number(table.getAttribute('data-matches'));  // with those the page has no room for
         // A search starts from the first matches again; cleared, the table is as it was before it.
         tables.forEach(function (target) { if (target.cap) { target.cap.found = target.cap.first; showCap(target); } });
         if (badge) badge.textContent = words.length ? shown + ' of ' + total : said;
@@ -156,6 +189,13 @@
         if (!input.quiet) say(!words.length ? counted(total, 'row') : shown ? shown + ' of ' + counted(total, 'row') : 'No matching rows', 600);
         if (window.officeSentryCompareSync) window.officeSentryCompareSync();
       });
+      // A page opened at a search has its words in the box.
+      if (table.hasAttribute('data-found') && !input.value) {
+        input.value = table.getAttribute('data-found');
+        input.quiet = true;
+        input.dispatchEvent(new Event('input'));
+        input.quiet = false;
+      }
     });
   }
   /* How well an item answers what was typed, or 0 when a word is missing. Each word counts for the best place it
@@ -242,6 +282,11 @@
             group.officeSentryScore = Math.max(group.officeSentryScore, score(item));
           });
           group.hidden = !visible;
+          if (group.tagName === 'DETAILS') {  // the reports with nothing to say: open while something in it matches
+            if (group.officeSentryOpen === undefined) group.officeSentryOpen = group.open;
+            group.open = words.length ? visible > 0 : group.officeSentryOpen;
+            if (!words.length) group.officeSentryOpen = undefined;
+          }
           shown += visible;
           if (!count) return;
           if (count.officeSentryAll === undefined) count.officeSentryAll = count.textContent;
@@ -358,6 +403,11 @@
     var d = e.target;
     if ((d.id === 'report-switch' || d.id === 'client-switch') && d.open) { var f = d.querySelector('input[type=search]'); if (f) f.focus(); }
   }, true);
+  /* The line of reports with nothing to say is the last in its list: opening it brings what's in it into view. */
+  document.addEventListener('toggle', function (e) {
+    var d = e.target;
+    if (d.matches && d.matches('details.set-aside') && d.open && !d.closest('.searching')) d.scrollIntoView({ block: 'nearest' });
+  }, true);
   /* Menus (<details class="menu">) close on Escape, on a click outside and when another one opens. */
   document.addEventListener('toggle', function (e) {
     var opened = e.target;
@@ -398,8 +448,8 @@
       : copy.textContent;
     return text.replace(/\s+/g, ' ').replace(/‑/g, '-').trim();  // headings keep "sign-in" whole with U+2011
   }
-  window.officeSentryRows = function (id) {
-    var table = document.getElementById(id);
+  window.officeSentryRows = function (id, page) {
+    var table = (page || document).getElementById(id);
     if (!table || !table.tHead) return null;
     function kept(cells) {
       return Array.prototype.filter.call(cells, function (c) { return !c.classList.contains('row-action'); });
@@ -435,8 +485,25 @@
       html: grid.outerHTML,
       rows: lines.length,
       columns: heads.length,
-      total: Number(table.getAttribute('data-total')) || lines.length  // more than rows while only the first are here
+      // More than rows while only the first are here: of those searched for, or of every one.
+      total: table.hasAttribute('data-rest') && Number(table.getAttribute('data-matches') || table.getAttribute('data-total')) || lines.length
     };
+  };
+
+  /* The same for a table with only some of its rows here, from the server and without changing the page; null when they
+   * are all here. */
+  window.officeSentryAllRows = function (id) {
+    var table = document.getElementById(id);
+    if (!table || !table.hasAttribute('data-rest') || !window.fetch || !window.DOMParser) return null;
+    var url = new URL(rowsOf(listOf(table))), found = table.getAttribute('data-found');
+    if (found) url.searchParams.append('find', listOf(table) + ':' + found);
+    return fetch(url.href, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+      .then(function (r) { if (!r.ok || r.redirected) throw new Error('unavailable'); return r.text(); })
+      .then(function (html) {
+        var rows = window.officeSentryRows(id, new DOMParser().parseFromString(html, 'text/html'));
+        if (!rows) throw new Error('unavailable');
+        return rows;
+      });
   };
 
   /* Long tables: the first rows of a stacked table, then "Show next 20" on a phone and "Show all". Both count
@@ -445,7 +512,7 @@
   function counted(n, noun) { return n.toLocaleString('en-GB') + ' ' + noun + (n === 1 ? '' : noun === 'match' ? 'es' : 's'); }
   function follows(tr) { return tr.classList.contains('row-note') || tr.classList.contains('inspect-slot'); }
   function rows(table) {
-    return Array.prototype.filter.call(table.tBodies[0].rows, function (r) { return !r.classList.contains('group') && !follows(r); });
+    return Array.prototype.filter.call(table.tBodies[0].rows, function (r) { return !heads(r) && !follows(r); });
   }
   function searching(table) { return table.classList.contains('searching'); }
   function showCap(table) {
@@ -455,21 +522,22 @@
     Array.prototype.forEach.call(table.tBodies[0].rows, function (r) {
       // A group heading goes with the rows under it; a note line and the inspect slot with the row above.
       r.classList.toggle('over-cap', follows(r) ? n > limit : n >= limit);
-      if (!r.hidden && !r.classList.contains('group') && !follows(r)) n++;
+      if (!r.hidden && !heads(r) && !follows(r)) n++;
     });
     var left = n - limit;
     // A few rows need no scroll box of their own; the whole of a long table gets its box back.
     if (cap.box) cap.box.classList.toggle('tall', left <= 0 && n > 12);
     cap.next.hidden = !phone.matches || left <= STEP;
     cap.all.hidden = left <= 0;
-    cap.all.textContent = cap.rest
-      ? 'Show ' + n.toLocaleString('en-GB') + ' of ' + counted(Number(table.getAttribute('data-total')), 'row')
-      : 'Show all ' + counted(n, searching(table) ? 'match' : 'row');
+    var noun = searching(table) ? 'match' : 'row', total = cap.rest ? Number(table.getAttribute('data-matches') || table.getAttribute('data-total')) : n;
+    cap.whole = !!cap.rest && total <= WHOLE;
+    cap.all.textContent = cap.rest && !cap.whole ? 'Show ' + n.toLocaleString('en-GB') + ' of ' + counted(total, noun) : 'Show all ' + counted(total, noun);
     if (cap.rest) cap.rest.hidden = left > 0;
   }
   function showMore(table, more) {
     var cap = table.cap, which = searching(table) ? 'found' : 'shown', from = cap[which];
     cap[which] = more ? from + more : Infinity;
+    if (!more && cap.whole) { cap.rest.querySelector('.show-every').click(); return; }  // the others are fetched too
     var visible = rows(table).filter(function (r) { return !r.hidden; });
     showCap(table);
     say('Showing ' + Math.min(cap[which], visible.length) + ' of ' + counted(visible.length, searching(table) ? 'match' : 'row'));
@@ -502,7 +570,7 @@
       }
       var after = table.closest('.table-scroll, .scroll-x') || table;
       // A very long table has only its first rows here, and its own link to the others, which waits its turn.
-      var rest = table.hasAttribute('data-rest') && after.parentNode.querySelector('a.show-all');
+      var rest = table.hasAttribute('data-rest') && after.parentNode.querySelector('.show-rest');
       var all = button('Show all', 0);
       table.cap = { first: first, shown: first, found: first, box: table.closest('.table-scroll.tall'), all: all, rest: rest, next: button('Show next ' + STEP, STEP) };
       table.classList.add('capped');
@@ -513,7 +581,7 @@
 
   /* In-place views: fetch the linked page and swap <main>, keeping where the person was. */
   var main = document.querySelector('main');
-  loadRows = function () { window.location.href = everyRow(); return Promise.resolve(); };
+  loadPage = function (href) { window.location.href = href; return Promise.resolve(false); };
   if (!main || !window.fetch || !window.DOMParser || !history.pushState) return;
   /* The control in use, so it can be found again in the page that replaces this one: by its data-focus name, or
    * its words, inside the menu, table or card it's in. */
@@ -559,17 +627,22 @@
     else if (a.bottom > b.bottom) panel.scrollTop += a.bottom - b.bottom + 8;
   }
   function state() {
-    var s = { scroll: window.scrollY, menus: {}, searches: {}, inner: {}, caps: {}, focus: returning || document.activeElement === document.body ? popped : place(document.activeElement) };
+    var s = { scroll: window.scrollY, menus: {}, kept: {}, searches: {}, inner: {}, caps: {}, focus: returning || document.activeElement === document.body ? popped : place(document.activeElement) };
     main.querySelectorAll('details.menu[open][id], details.graph-steps[open][id]').forEach(function (d) {
       var panel = d.querySelector('.menu-panel');
       s.menus[d.id] = panel ? panel.scrollTop : 0;
     });
-    main.querySelectorAll('input[data-filter]').forEach(function (i) { if (i.value) s.searches[i.getAttribute('data-filter')] = i.value; });
+    main.querySelectorAll('details[data-kept][id]').forEach(function (d) { s.kept[d.id] = d.open; });
+    main.querySelectorAll('input[data-filter]').forEach(function (i) { if (i.value || i === document.activeElement) s.searches[i.getAttribute('data-filter')] = i.value; });
     main.querySelectorAll('.table-scroll[data-key]').forEach(function (el) { s.inner[el.getAttribute('data-key')] = [el.scrollLeft, el.scrollTop]; });
     main.querySelectorAll('table[id]').forEach(function (t) { if (t.cap) s.caps[t.id] = [t.cap.shown, t.cap.found]; });
     return s;
   }
   function restore(s) {
+    Object.keys(s.kept).forEach(function (id) {
+      var d = document.getElementById(id);
+      if (d) d.open = s.kept[id];
+    });
     Object.keys(s.menus).forEach(function (id) {
       var d = document.getElementById(id), panel = d && d.querySelector('.menu-panel');
       if (d) d.open = true;
@@ -673,6 +746,7 @@
         if (window.officeSentryCharts) window.officeSentryCharts(main);
         if (window.officeSentryCompare) window.officeSentryCompare();
         if (before) restore(before);
+        document.dispatchEvent(new Event('rows-loaded'));
         var badge = (id && document.getElementById(id) || main).querySelector('.table-card h2 .count-badge, h2 .count-badge');
         say((done ? done + '. ' : '') + (badge && /^\d/.test(badge.textContent) ? badge.textContent.trim() + ' rows' : done ? '' : 'Updated'));
         return true;
@@ -733,11 +807,11 @@
     if (a && a.hash.length > 1) unfold(document.getElementById(a.hash.slice(1)));
   });
   if (window.location.hash.length > 1) unfold(document.getElementById(window.location.hash.slice(1)));
-  loadRows = function (card) { return load(everyRow(), false, true, card, 'Search every row'); };
+  loadPage = function (href, card, what) { return load(href, false, true, card, what); };
   // A link to a row group further down than the first rows: load them all, then go to it.
   var wanted = window.location.hash.slice(1), cut = main.querySelector('table[data-rest]');
   if (wanted && cut && !document.getElementById(wanted)) {
-    load(everyRow(), false, false).then(function () {
+    load(rowsOf(''), false, false).then(function () {
       var el = document.getElementById(wanted);
       if (el) el.scrollIntoView();
     });

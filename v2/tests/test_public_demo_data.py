@@ -1,6 +1,7 @@
 """The public demo's own clients (scripts/demo_msp.py) and the container that makes them afresh every night
 (deploy/public/demo.sh)."""
 
+import html
 import io
 import json
 import os
@@ -11,47 +12,58 @@ import sys
 import time
 from collections import Counter
 from contextlib import closing, redirect_stdout
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 
-from officesentry import grades, month_end, store
+from officesentry import delivery, grades, month_end, store
 from officesentry.config import load_config
 from officesentry.db import connect
 from officesentry.reports import (
     answers,
     data_reports,
     days,
+    export,
     graphs,
     month_changes,
     monthly_review,
+    names,
+    rollups,
     summary,
     user_profile,
     views,
 )
 from officesentry.reports.profile.leaver_record import LAST_SIGN_IN
 from officesentry.snapshot import TenantSnapshot
-from officesentry.web import create_app, public_demo
+from officesentry.web import api, create_app, demo_tours, public_demo
 
 V2 = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(V2 / "scripts"))
 
 import demo_data  # noqa: E402
 import demo_msp  # noqa: E402
+import demo_world  # noqa: E402
 import screenshots  # noqa: E402
 import website_example  # noqa: E402
 from demo_sectors import SECTORS  # noqa: E402
 
+from tests.conftest import login, make_user  # noqa: E402
+from tests.figures import Figures, read  # noqa: E402
 from tests.test_answers import assert_answer_opens_its_rows  # noqa: E402
+from tests.test_api import issue  # noqa: E402
 
 MICROSOFTS_OWN = ("Northwind Traders", "Fabrikam Dental Group", "Contoso Legal LLP")
 # Between them: every licence the reports ask for, a copied-from-AD directory, the audit log add-on, somewhere
 # in good shape and somewhere Exchange refuses. All thirty-two take two and a half minutes, which is the container's
 # business, not every pull request's.
 SOME = (*MICROSOFTS_OWN, "Pellbrook School Trust", "Wexmoor Wealth", "Vantrel Robotics", demo_msp.NO_EXCHANGE)
+REMAKE = "If the demo is right, run python scripts/website_example.py in v2 and commit website/example.json."
 REAL_ADDRESS = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+# The first test to ask for the demo waits while its clients are made, which takes most of the usual two minutes.
+pytestmark = pytest.mark.timeout(400)
 
 
 @pytest.fixture(scope="module")
@@ -120,8 +132,12 @@ def test_every_report_has_something_to_show(demo):
     assert not empty
 
 
+def _folder(demo) -> Path:
+    return Path(demo.execute("PRAGMA database_list").fetchone()["file"]).parent
+
+
 def _app(demo):
-    cfg = load_config(data_dir=Path(demo.execute("PRAGMA database_list").fetchone()["file"]).parent)
+    cfg = load_config(data_dir=_folder(demo))
     cfg.testing = cfg.public_demo = True
     return create_app(cfg)
 
@@ -159,10 +175,10 @@ def test_the_newest_reports_differ_from_client_to_client(demo):
         ("email-threats", "Blocked links possibly opened"),
         ("microsoft-deadlines", "Affect this client"),
         ("laptop-replacement", "Replace now"),
-        ("laptop-protection", "Need attention"),
+        ("laptop-protection", "Computers needing attention"),
         ("copilot-ready", "Files shared with everyone"),
         ("software-weaknesses", "Known weaknesses"),
-        ("phone-numbers", "Nobody uses"),
+        ("phone-numbers", "Unused phone numbers"),
     ):
         assert figure(poor, key, label) > figure(good, key, label), key
     for key, label in (("email-threats", "Phishing caught"), ("laptop-protection", "Protected")):
@@ -311,6 +327,142 @@ def test_the_clients_differ_and_have_a_past(demo):
         assert demo.execute(sql).fetchone()[0], sql
 
 
+# Names that say different things in different places, and why nobody could take one for another.
+APART = {
+    "to review": "all clients: the rows of the report the page is about",
+    "met": "our own standard's settings on one page and Microsoft's baseline on the other, as the pages are called",
+    "couldn't be read": "the same two pages",
+    "last read": "when each data source on its own page was read",
+}
+# Pages about one thing (a person, a check, a design), named after it, and the ones that do something
+ONE_THING = re.compile(
+    r"/(users|groups|mailboxes|devices|sites|findings|designs|evidence|email-this|report-history|check|happened)/."
+    r"|/data/|/(refresh|share|cut-off|offboard|sign-in)$|\.(csv|xlsx|docx|txt|zip|json|png)$"
+)
+EVERY_CLIENT = (
+    *("/", "/clients", "/changes", "/changes.pdf", "/seats", "/renewals", "/upcoming", "/admin/tenants"),
+    *("/across/review", "/across/our-work", "/across/our-work.pdf", "/across/standard", "/across/microsoft-baseline"),
+)
+
+
+def test_one_name_gives_one_number(demo, tmp_path, monkeypatch):
+    """Every report for every client, the pages, PDFs, emails and API answers about a client in a bad way and one in a
+    good way, what the bad one's own people see, and every page that compares clients: a figure's name gives the same
+    number wherever it's read. When this fails, either one of the pages counts wrongly or the two figures aren't the
+    same thing and one needs a name that says so (then its old name goes in ``reports/names.py``)."""
+    shutil.copytree(_folder(demo), tmp_path / "copy")  # the visitor's account opens less than the team's do
+    monkeypatch.setattr(export, "_draw", lambda page, base: drawn.append(page) or b"%PDF-1.7")
+    drawn: list[str] = []
+    settings = {"require_mfa": "off", "secure_cookies": False, "extra": {"disable_csrf": True}}
+    cfg = load_config(data_dir=tmp_path / "copy", testing=True, **settings)
+    app, seen, emails = create_app(cfg), Figures(), 0
+    clients = {t["name"]: t for t in _tenants(demo)}
+    poor, good = clients["Fabrikam Dental Group"], clients["Wexmoor Wealth"]
+
+    for name, t in clients.items():
+        for key in data_reports.REPORTS:
+            report = data_reports.build(demo, t, key, opens=data_reports.everything)
+            for f in (*report.tiles, *report.highlights):
+                seen.add(name, f.label, f.value, key)
+                if f.trend:  # the line under it ends on it
+                    seen.add(name, f.label, f.trend.last, f"{key}'s graph")
+
+    with closing(connect(cfg.db_path)) as db:
+        uid = make_user(db, "team", all_tenants=True)
+        make_user(db, "theirs", role="client", tenants=(poor["id"],))
+        db.commit()
+        team, theirs = app.test_client(), app.test_client()
+        login(team, "team")
+        login(theirs, "theirs")
+
+        def pages(who, start, inside):
+            """Each page linked to from ``start`` that's ``inside``, and what's on it."""
+            todo, read_ = list(start), set()
+            while todo:
+                url = re.split(r"[?#]", todo.pop())[0]
+                if url in read_ or not inside(url):
+                    continue
+                read_.add(url)
+                drawn.clear()
+                resp = who.get(url)
+                if resp.status_code == 200 and (drawn or resp.mimetype == "text/html"):
+                    page = drawn[0] if drawn else resp.get_data(as_text=True)
+                    yield url, page
+                    todo += re.findall(r'href="(/[^"]*)"', page)
+            assert len(read_) > 10
+
+        for t, who, about in (
+            (poor, team, poor["name"]),
+            (good, team, good["name"]),
+            (poor, theirs, f"{poor['name']}, as its own people see it"),
+        ):
+            base = f"/tenants/{t['id']}"
+            start = [base] + [f"{base}/{pdf}.pdf" for pdf in ("report", "changes", "projects", "seats", "users")]
+            for url, page in pages(
+                who, start, lambda u, b=base: f"{u}/".startswith(f"{b}/") and not ONE_THING.search(u)
+            ):
+                for label, said in read(page)[0]:
+                    seen.add(about, label, said, url)
+
+        across = [*EVERY_CLIENT, *(f"/across/{key}" for key in data_reports.REPORTS)]
+        for url, page in pages(team, across, set(across).__contains__):
+            figures, rows = read(page)
+            for label, said in figures:
+                seen.add("every client", label, said, url)
+            for name in clients:
+                its = [row for row in rows if row and row[0][1].startswith(name)]
+                for label, said in its[0][1:] if len(its) == 1 else ():  # not a list of its licences or renewals
+                    if not label.startswith("Since "):  # how the page's own figure has moved
+                        seen.add(name, label, said, url)
+
+        for schedule in db.execute("SELECT * FROM email_schedules"):
+            t = next((t for t in clients.values() if t["id"] == schedule["tenant_id"]), None)
+            if t:
+                email = delivery.build_report_email(app, db, schedule, t, [], attach=False)
+            elif schedule["tenant_id"] is None:
+                email = delivery.digest_builder(schedule)(app, db, schedule, [], attach=False)
+            else:
+                continue  # one still to approve
+            emails += 1
+            for label, said in read(email.email.html)[0]:
+                seen.add(t["name"] if t else "every client", label, said, f"the email {email.email.subject!r}")
+        assert emails > 3
+
+        _, header = issue(db, uid)
+        for name, t in clients.items():
+            answer = app.test_client().get(f"/api/v1/clients/{t['id']}", headers=header).get_json()["data"]
+            for f in answer["figure_details"]:
+                money = isinstance(f["value"], dict)
+                said = f["value"]["amount"] if money else f"{f['value']}{f['unit'] if f['unit'] == '%' else ''}"
+                seen.add(name, f["label"], said, "the API")
+    clashes = seen.clashes(APART)
+    assert not clashes, "\n".join(clashes)
+
+
+def test_a_renamed_figure_keeps_its_address_and_its_api_name(demo):
+    """``names.FIGURES``: each is what a report calls a figure now, a bookmarked graph still opens by the old name, and
+    the API's column still has it, with nothing else in the report taking it."""
+    clients, seen, graphed = _tenants(demo), set(), 0
+    for key, renamed in names.FIGURES.items():
+        for t in clients:
+            report = data_reports.build(demo, t, key, opens=data_reports.everything)
+            figures = [*report.tiles, *report.highlights]
+            seen |= {(key, f.label) for f in figures if f.label in renamed}
+            kept = [names.kept_as(key, f.label) for f in figures]
+            assert len(set(kept)) == len(kept), (key, kept)
+            for f in figures:
+                if f.label in renamed and (address := graphs.names(report).get(id(f))):
+                    assert address == views.slug(renamed[f.label])
+                    graphed += 1
+        data = rollups.build(demo, clients, key, opens=data_reports.everything)
+        column = api._column_names(data)
+        for new, old in renamed.items():
+            if f"c:{new}" in column:
+                assert column[f"c:{new}"] == views.slug(old).replace("-", "_"), (key, new)
+    assert seen == {(key, new) for key, renamed in names.FIGURES.items() for new in renamed}
+    assert graphed
+
+
 @pytest.mark.skipif(sys.platform == "win32" or shutil.which("sh") is None, reason="needs a Unix shell")
 def test_the_container_swaps_in_new_data_each_night(tmp_path):
     """demo.sh with the clock, the portal and the data generator replaced: a new day is made beside the old one
@@ -397,6 +549,32 @@ def test_a_leavers_record_is_in_an_order_that_can_happen(demo):
     assert looked
 
 
+@pytest.mark.parametrize("hour", (0, 4, 9, 12, 16, 20, 23))
+def test_a_leaver_signs_in_before_being_blocked_whenever_the_demo_is_made(monkeypatch, hour):
+    """The demo is made again every night, and after a deploy at any hour."""
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 25, hour, 5, tzinfo=tz)
+
+    monkeypatch.setattr(demo_world, "datetime", Clock)
+    looked = 0
+    for client in demo_msp.CLIENTS:
+        world = demo_world.World(client, 0)
+        blocked = {
+            row["targetResources"][0]["id"]: row["activityDateTime"][:19]
+            for row in world.audits(90)
+            if row["activityDisplayName"] == "Disable account"
+        }
+        for p in world.leavers:
+            user = world.user(p)
+            for at in (user["signInActivity"]["lastSignInDateTime"], user["lastPasswordChangeDateTime"]):
+                assert at[:19] < blocked[p.uid], (client.name, p.name)
+            looked += 1
+    assert looked
+
+
 def test_secure_score_moved_as_much_on_every_page(demo):
     """The report knows every day and the other pages what was kept a month ago, so the demo keeps the same score."""
     compared = 0
@@ -433,7 +611,7 @@ def test_nobody_gets_in_the_old_way_where_a_policy_stops_them(demo):
             for key in ("conditional-access", "legacy-auth")
         )
         if stopped and used:
-            pair = "can't sign in the old ways" in stopped.text, "still sign" in used.text
+            pair = "can't sign in the old ways" in stopped.text, "signed in the old way" in used.text
             assert pair != (True, True), t["name"]
             said[pair] += 1
     assert said[(True, False)] and said[(False, True)]
@@ -471,12 +649,84 @@ def test_the_website_shows_what_this_client_says_here(demo):
         counts = monthly_review.build(demo, t).counts
         assert rows[t["name"]] == [counts[s] for s in ("critical", "high", "medium", "low")]
     saved = json.loads((V2.parent / "website" / "example.json").read_text(encoding="utf-8"))
-    assert {k: type(v) for k, v in saved.items()} == {k: type(v) for k, v in shown.items()}
-    assert saved["finding"].keys() == finding.keys() and saved["review"].keys() == shown["review"].keys()
+    # The whole saved file, to the figure. Only the day it was made, and how many clients this short demo has, differ.
+    assert saved.pop("managed") == len(demo_msp.CLIENTS) + 1  # and the one still to approve
+    apart = {k: (saved.get(k), shown.get(k)) for k in saved.keys() | shown.keys() if saved.get(k) != shown.get(k)}
+    apart = {k: v for k, v in apart.items() if k not in ("date", "managed")}
+    assert not apart, f"The website's front page and the demo disagree. {REMAKE} {apart}"
     # The MFA guide follows the same client, so the accounts it names have the gaps it says they have.
     guide = (V2.parent / "website/pages/how-to/mfa-report.md").read_text(encoding="utf-8")
     named = set(re.findall(r"[\w.]+@fabrikam\.example", guide))
     assert finding["account"] in named and named <= {str(r[0]) for r in gaps.rows}
+
+
+def test_the_front_pages_figures_are_on_the_demos_own_pages(demo):
+    """What a visitor reads on the website is what the demo's pages say, as printed there."""
+    saved, app = json.loads(website_example.FILE.read_text(encoding="utf-8")), _app(demo)
+    visitor = app.test_client()
+
+    def words(url):
+        page = visitor.get(url).get_data(as_text=True)
+        return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", page.split("<main", 1)[1])).split())
+
+    listed = words("/")
+    for client in saved["clients"]:
+        counts = f" {' '.join(str(n) for n in client['open'])} "
+        rows = [listed[m.start() :][:400] for m in re.finditer(re.escape(client["name"]), listed)]
+        assert any(counts in r and client["secure_score"] in r and client["mfa"] in r for r in rows), client["name"]
+    client = next(c for c in saved["clients"] if c["name"] == saved["client"])
+    review = words(f"/tenants/{client['id']}/report")
+    for said in (saved["review"]["headline"], saved["review"]["detail"], saved["review"]["next_step"]):
+        assert said in review
+    for name, figure in saved["review"]["figures"]:
+        assert figure in review, name
+    finding = demo.execute(
+        "SELECT id FROM findings WHERE tenant_id = ? AND rule_key = ? AND severity = 'critical'"
+        " AND resolved_at IS NULL",
+        (client["id"], website_example.CHECK),
+    ).fetchone()[0]
+    sheet = words(f"/tenants/{client['id']}/findings/{finding}").split("Evidence", 1)
+    assert f"open {saved['finding']['days']} days" in sheet[0]
+    for name, fact in saved["finding"]["facts"]:
+        assert fact in sheet[1], name
+
+
+@pytest.mark.parametrize("hours", [0.5, 12, 23.5])
+def test_the_figures_hold_until_the_demo_is_made_again(demo, hours):
+    """The website is read at any hour, and the demo is as old as its last night: neither may be a day out."""
+    tenant = demo.execute("SELECT id FROM tenants WHERE name = ?", (website_example.CLIENT,)).fetchone()[0]
+    made = demo.execute("SELECT MAX(finished_at) FROM runs WHERE tenant_id = ?", (tenant,)).fetchone()[0]
+    later = datetime.fromisoformat(made) + timedelta(hours=hours)
+    saved = json.loads(website_example.FILE.read_text(encoding="utf-8"))
+    shown = website_example.build(demo, tenant, later)
+    assert shown["finding"] == saved["finding"] and shown["clients"] == saved["clients"]
+
+
+def test_the_front_page_gives_no_dates_the_demo_would_outrun():
+    """The demo's dates move every night, so the website says how long ago instead."""
+    saved = json.loads(website_example.FILE.read_text(encoding="utf-8"))
+    del saved["date"]  # when the example reports were made, and said beside them only
+    assert not re.search(r"\b20\d\d\b", json.dumps(saved))
+    for name in ("_finding.html", "_client_example.html"):
+        words = (V2.parent / "website" / "templates" / name).read_text(encoding="utf-8")
+        assert "collected on" not in words
+
+
+def test_the_tours_follow_the_front_pages_client(demo):
+    assert demo_tours.CLIENT == website_example.CLIENT == screenshots.SHOWCASE
+    visitor = _app(demo).test_client()
+    for key, tour in demo_tours.TOURS.items():
+        assert 3 <= len(tour.stops) <= 4
+        for n, stop in enumerate(tour.stops, 1):
+            resp = visitor.get(f"/demo/tours/{key}/{n}", follow_redirects=True)
+            page = html.unescape(resp.get_data(as_text=True))
+            assert resp.status_code == 200 and stop.title in page and stop.text in page, (key, n)
+            assert f"{n} of {len(tour.stops)}" in page
+            if stop.jump:
+                assert f'id="{stop.jump[1]}"' in page
+    account = "breakglass@fabrikam.example"
+    for n in (2, 3):  # the problem, then the account it's about
+        assert account in visitor.get(f"/demo/tours/engineer/{n}", follow_redirects=True).get_data(as_text=True)
 
 
 def test_pictures_beside_the_example_reports_are_of_these_clients():

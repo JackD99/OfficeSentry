@@ -10,8 +10,11 @@ from .. import projects
 from ..db import audit
 from ..reports import precomputed, tables
 from ..snapshot import TenantSnapshot
-from .access import needs, tenant_or_404, visible_tenants
-from .across import _cover
+from ..text import plural
+from . import first_rows
+from .access import needs, tenant_or_404
+from .across import _across_name, _cover
+from .groups import as_page, group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
 
 bp = Blueprint("projects", __name__)
@@ -28,15 +31,50 @@ def _filters():
     return (project if project in projects.PROJECTS else ""), (status if status in projects.STATUSES else "")
 
 
+def _words(row) -> str:
+    """What a row of the list is searched by: its client, its project and why."""
+    _status, tenant, rec = row
+    return " ".join([tenant["name"], rec.project.title, *(r.headline for r in rec.reasons)])
+
+
+def _first(data: projects.Pipeline, project: str, statuses) -> tuple[first_rows.Shown, list]:
+    """The rows the page draws, and the same under their status as [(status, how many it has, [(client, project)])]:
+    some of each status, so a long one doesn't hide the ones after it."""
+    rows = [(s, t, rec) for s in statuses for t, rec in data.items(project, s)]
+    shown = first_rows.take("projects-table", rows, first_rows.PROJECTS, _words, among=lambda row: row[0])
+    count = {s: data.count(project, s) for s in statuses}
+    groups = [(s, count[s], [(t, rec) for at, t, rec in shown.rows if at == s]) for s in statuses]
+    return shown, [g for g in groups if g[2]]
+
+
+def _to_propose(data: projects.Pipeline) -> int | None:
+    return None if data.pending else data.count("", "suggested")
+
+
+@as_page("projects.index")
+def waiting() -> tuple[int, str] | None:
+    """How many are still to propose, or None while some client's are being worked out."""
+    if "to_propose" not in g:
+        g.to_propose = _to_propose(projects.pipeline(g.db, scoped_tenants(), wait=0))
+    if (n := g.to_propose) is None:
+        return None
+    return n, f"{plural(n, 'project')} to propose"
+
+
 @bp.get("/projects")
 @needs("projects.view", "clients.compare")
+@group_aware
 def index():
     project, status = _filters()
-    data = projects.pipeline(g.db, visible_tenants(g.db, g.user), wait=precomputed.ROWS_WAIT)
+    data = projects.pipeline(g.db, scoped_tenants(), wait=precomputed.ROWS_WAIT)
+    g.to_propose = _to_propose(data)  # for the link to this page
+    shown, groups = _first(data, project, [status] if status else ORDER)
     return render_template(
         "projects.html",
         data=data,
-        groups=[(s, data.items(project, s)) for s in ([status] if status else ORDER)],
+        shown=shown,
+        groups=groups,
+        words=_words,
         project=project,
         status=status,
         order=ORDER,
@@ -48,9 +86,10 @@ def index():
 @bp.get("/projects.csv", defaults={"ext": "csv"})
 @bp.get("/projects.xlsx", defaults={"ext": "xlsx"})
 @needs("projects.view", "clients.compare", "export")
+@group_aware
 def download(ext: str):
     project, status = _filters()
-    data = projects.pipeline(g.db, visible_tenants(g.db, g.user))
+    data = projects.pipeline(g.db, scoped_tenants())
     table = projects.to_table(data.items(project, status))
     audit(g.db, g.user["username"], "projects_downloaded", None, f"projects.{ext}")
     body = (
@@ -60,13 +99,13 @@ def download(ext: str):
             [table],
             cover=_cover(
                 "Recommended projects",
-                "All clients",
+                scope().label,
                 "Projects each client's Microsoft 365 data shows they need, and where each one stands.",
                 facts=[("Clients with a recommendation", data.tenants_with, ""), ("Projects", len(table.rows), "")],
             ),
         )
     )
-    return file_response(body, tables.filename("all-clients", "projects"), ext)
+    return file_response(body, _across_name("projects"), ext)
 
 
 @bp.get("/tenants/<int:tenant_id>/projects")
@@ -116,5 +155,7 @@ def set_status(tenant_id: int, key: str):
     audit(g.db, g.user["username"], "project_status_changed", t["id"], f"{key}: {status}")
     flash(f"{projects.PROJECTS[key].title}: {projects.STATUSES[status]}.", "success")
     if request.form.get("back") == "all":
-        return redirect(url_for("projects.index", project=request.form.get("project") or None))
+        # As much of the list as was open, so the row is still where it was.
+        rows = request.form.getlist("rows")[:5]
+        return redirect(url_for("projects.index", project=request.form.get("project") or None, rows=rows))
     return redirect(url_for("projects.tenant", tenant_id=t["id"]) + f"#project-{key}")

@@ -2,14 +2,14 @@
     what's due this week and the clients whose data is missing, with what was fixed folded at the end. A line is new
     until its reader opens it or marks it as seen (today_seen.py, today.js); seen lines fold under the new ones. -#}
 {% extends "base.html" %}
-{% from "_macros.html" import icon, csrf, page_link with context %}
+{% from "_macros.html" import icon, csrf, page_link, show_rest with context %}
 {% from "_groups.html" import group_picker with context %}
-{% from "_home.html" import home_switch, make_home with context %}
+{% from "_home.html" import make_home with context %}
 {% from "_get_started.html" import get_started as get_started_card %}
 {% from "_outages.html" import outages_across with context %}
+{% from "_shared_faults.html" import shared_across with context %}
 {% block title %}Today · Office Sentry{% endblock %}
-{% set SHOWN = 8 %}{#- lines of a part before "Show the other 12" -#}
-{% set ACTION = {'finding': 'Review', 'first': 'See findings', 'reply': 'Answer', 'collection': 'Check collection', 'access': 'Finish setup', 'due': 'See report', 'fixed': 'See fixed'} %}
+{% set ACTION = {'finding': 'Review', 'own': 'Review', 'first': 'See findings', 'reply': 'Answer', 'collection': 'Check collection', 'access': 'Finish setup', 'due': 'See report', 'leaver': 'Open person', 'fixed': 'See fixed'} %}
 {% macro line_ref(e) -%}
 <input type="hidden" name="key" value="{{ e.key }}">{% for i in e.ids %}<input type="hidden" name="finding" value="{{ i }}">{% endfor %}{% for i in e.deadlines %}<input type="hidden" name="item" value="{{ i.key }}">{% endfor %}
 {%- endmacro %}
@@ -26,7 +26,7 @@
 <select name="until">{% for k, label in snoozes.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
 {%- endmacro %}
 {% macro actions(e) -%}
-{% set people = holders.get((e.tenant.id, e.kind)) if e.acts %}
+{% set people = holders.get((e.tenant.id, e.need)) if e.acts %}
 {% if marks_seen and not e.snoozed_until or people is not none and e.acts %}
 <details class="menu line-actions">
   <summary class="btn sm ghost" title="Mark as seen, hand on or snooze">More<span class="sr-only"> for {{ e.tenant.name }}: {{ e.text }}</span>{{ icon('chevron') }}</summary>
@@ -56,7 +56,7 @@
 {% endif %}
 {%- endmacro %}
 {% macro key(e) -%}
-{% if e.kind == 'due' %}<span class="pill info">{{ icon('calendar') }} {{ {'Now': 'Act now', 'This week': 'Due this week'}.get(e.word, e.word) }}</span>
+{% if e.kind == 'due' %}<span class="pill info">{{ icon('calendar') }} {{ e.word }}</span>
 {%- else %}<span class="sevtext {{ e.level }}">{{ e.word }}</span>{% endif %}
 {%- endmacro %}
 {% macro deadline(item) -%}
@@ -81,40 +81,40 @@
     {% if e.holder or e.snoozed_until %}<div class="held small">
       {%- if e.in_hand %}<span class="pill ok">{{ icon('check') }} In hand</span>{% endif %}
       {%- if e.holder %}{{ icon('person') }} {% if e.handed_to == current_user.id %}Handed to you{% if e.handed_by and e.handed_by != current_user.username %} by {{ e.handed_by }}{% endif %}{% else %}Handed to {{ e.holder }}{% endif %}{% endif %}
+      {%- if e.holder and e.do_by %} · Do by {{ e.do_by|day }}{% endif %}
       {%- if e.holder and e.snoozed_until %} · {% endif %}
       {%- if e.snoozed_until %}{{ icon('clock') }} Snoozed until {{ e.snooze_stamp }}{% endif %}</div>{% endif %}
   </div>
   <div class="line-do">
-    {% if e.href and can_open(e.href) %}<a class="btn sm" href="{{ e.href }}" data-opens>{{ 'See dates' if e.target == 'upcoming' else ACTION[e.kind] }}<span class="sr-only">: {{ e.tenant.name }}, {{ e.text }}</span></a>{% endif %}
+    {% if e.href and can_open(e.href) %}<a class="btn sm" href="{{ e.href }}" data-opens>{{ 'See dates' if e.target == 'upcoming' else ACTION[e.need] }}<span class="sr-only">: {{ e.tenant.name }}, {{ e.text }}</span></a>{% endif %}
     {{ actions(e) }}
   </div>
 </li>
 {%- endmacro %}
 {#- The same deadline on several clients folds to one line; the actions stay on each client, never on the fold. -#}
-{% macro group_line(group, before=none) -%}
+{% macro group_line(group, name, before=none) -%}
 {% set first = group[0] %}
 {% if group|length == 1 %}{{ line(first, before is not none and before|length == 1 and before[0].stamp == first.stamp) }}
 {% else %}
 <li class="deadline-group">
-  <details>
-    <summary>{{ key(first) }} <strong>{{ first.text }}{{ ' per client' if first.count > 1 }}</strong>
+  {% set inside = name ~ '-' ~ fold_name(group) %}{% set shown = first_rows.take(inside, group, first_rows.TODAY, step=first_rows.TODAY_MORE) %}
+  <details id="{{ inside }}" data-kept{{ ' open' if shown.rows|length > first_rows.TODAY + 1 }}>
+    <summary>{{ key(first) }} <strong>{{ fold_title(group) }}</strong>
       <span>{{ group|length|plural('client') }} {{ icon('chevron') }}</span></summary>
-    <ul class="ledger">{% for e in group %}{{ line(e, loop.previtem is defined and loop.previtem.stamp == e.stamp, grouped=true) }}{% endfor %}</ul>
+    <ul class="ledger">{% for e in shown.rows %}{{ line(e, loop.previtem is defined and loop.previtem.stamp == e.stamp, grouped=true) }}{% endfor %}</ul>
+    {{ show_rest(shown, noun='client') }}
   </details>
 </li>
 {% endif %}
 {%- endmacro %}
-{% macro ledger(entries) -%}
-{% set groups = ledger_groups(entries) %}
+{#- A part draws its first lines, and more of them when asked (first_rows.py): on a new install's first morning there are
+    thousands. name: what the address calls it. -#}
+{% macro ledger(entries, name) -%}
+{% set shown = first_rows.take(name, ledger_groups(entries), first_rows.TODAY, step=first_rows.TODAY_MORE) %}
 <ul class="ledger">
-  {% for group in groups[:SHOWN] %}{{ group_line(group, loop.previtem) }}{% endfor %}
+  {% for group in shown.rows %}{{ group_line(group, name, loop.previtem) }}{% endfor %}
 </ul>
-{% if groups|length > SHOWN %}
-<details class="ledger-rest">
-  <summary>Show the other {{ groups|length - SHOWN }}</summary>
-  <ul class="ledger">{% for group in groups[SHOWN:] %}{{ group_line(group, loop.previtem) }}{% endfor %}</ul>
-</details>
-{% endif %}
+{{ show_rest(shown, noun='line') }}
 {%- endmacro %}
 {#- One part of the page: what's new, then what they've seen and is still open, folded unless it's all there is. -#}
 {% macro older(seen, unit) %}{{ seen|sum(attribute='count')|plural(unit) }} already seen or older, still open{% endmacro %}
@@ -124,11 +124,11 @@
 <section class="card flush ledger-card" id="{{ id }}">
   <div class="card-head"><h2>{{ title }}{% if new %} <span class="count-badge">{{ new|sum(attribute='count') }}</span>{% endif %}</h2>
     <span class="meta small muted">{% if new %}{{ note }}{% else %}{{ older(seen, unit) }}{% endif %}{% if href %} <a href="{{ href }}">{{ link }}</a>{% endif %}</span></div>
-  {{ ledger(new or seen) }}
+  {{ ledger(new or seen, id if new else id ~ '-seen') }}
   {% if new and seen %}
-  <details class="ledger-seen">
+  <details class="ledger-seen" id="{{ id }}-seen" data-kept{{ ' open' if first_rows.limit(id ~ '-seen', first_rows.TODAY) != first_rows.TODAY }}>
     <summary>{{ older(seen, unit) }}</summary>
-    {{ ledger(seen) }}
+    {{ ledger(seen, id ~ '-seen') }}
   </details>
   {% endif %}
 </section>
@@ -139,11 +139,14 @@
     <h1>Today</h1>
     {{ make_home('today') }}
   </div>
-  <div class="actions">{{ group_picker() }}{{ home_switch('today') }}</div>
+  <div class="actions">{{ group_picker() }}</div>
 </div>
 
 {{ outages_across(outages) }}
+{{ shared_across(data.shared, shared_links) }}
 {% if get_started %}{{ get_started_card(get_started) }}{% endif %}
+{% include "_real_clients_left.html" %}
+{% include "_grades_waiting.html" %}
 {% if get_started_alone or not data.tenants %}
 {% if not get_started %}
 <div class="card empty">
@@ -178,9 +181,9 @@
 {% set mine = data.handed_to(current_user.id) %}
 {% if mine %}
 <section class="card flush ledger-card" id="handed">
-  <div class="card-head"><h2>Handed to you <span class="count-badge">{{ mine|length }}</span></h2>
+  <div class="card-head"><h2>Handed to you <span class="count-badge">{{ mine|length }}{% if jobs_handed() > mine|length %} of {{ jobs_handed() }}{% endif %}</span></h2>
     <span class="meta small muted">New first, worst first <a href="{{ url_for('my_work.index') }}">All my work</a></span></div>
-  {{ ledger(mine) }}
+  {{ ledger(mine, 'handed') }}
 </section>
 {% endif %}
 {% set but = current_user.id %}
@@ -194,17 +197,17 @@
   {% if can_open('upcoming.index') %}<a class="btn" href="{{ url_for('upcoming.index') }}">{{ icon('calendar') }} See what's coming up</a>{% endif %}</div>
 {% endif %}
 {% if fixed %}
-<details class="card flush ledger-card part" id="fixed">
+<details class="card flush ledger-card part" id="fixed" data-kept>
   <summary class="card-head"><h2>Fixed <span class="count-badge">{{ data.fixed }}</span></h2>
     <span class="meta small muted">Critical and high findings no longer seen</span></summary>
-  {{ ledger(fixed) }}
+  {{ ledger(fixed, 'fixed') }}
 </details>
 {% endif %}
 {% if data.snoozed %}
-<details class="card flush ledger-card part" id="snoozed">
+<details class="card flush ledger-card part" id="snoozed" data-kept>
   <summary class="card-head"><h2>Snoozed <span class="count-badge">{{ data.snoozed|length }}</span></h2>
     <span class="meta small muted">Out of the list and the counts until the snooze ends</span></summary>
-  {{ ledger(data.snoozed) }}
+  {{ ledger(data.snoozed, 'snoozed') }}
 </details>
 {% endif %}
 {% if data.without %}<p class="footnote">Couldn't read: {% for t, part in data.without %}{{ part }} for {{ t.name }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}

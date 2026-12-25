@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import adminactivity, countries, signins, store
+from officesentry import adminactivity, countries, outsiders, signins, store
 from officesentry.reports import answers, answers_identity, data_reports
 from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
@@ -425,7 +425,7 @@ def test_guests(db, client_as):
 
 
 def test_an_outside_address_reads_as_its_owner_writes_it():
-    address = answers_identity._address
+    address = outsiders.address
     assert address({"userPrincipalName": "ann_lee_partner.org#EXT#@x.onmicrosoft.com"}) == "ann_lee@partner.org"
     assert address({"userPrincipalName": "g#EXT#@x.com"}) == "g#EXT#@x.com"
     assert address({"mail": "a@b.org", "userPrincipalName": "a_b.org#EXT#@x.com"}) == "a@b.org"
@@ -459,10 +459,11 @@ def test_old_ways_of_signing_in(db, client_as):
     signins = ("legacy_signins", "legacy_signin")
     tenant = client_as({signins: plus(row)}, {signins: plus(row, row | {"_id": "2", "user": "carl@x.com"})})
     assert said(db, tenant, "legacy-auth")[1] == (
-        "Only Ann, a Global Administrator, still signs in the old way that can't ask for MFA, to send mail. "
+        "Only Ann, a Global Administrator, has signed in the old way that can't ask for MFA "
+        "in the last 30 days, to send mail. "
         f"Carl has stopped signing in the old way since {since()}."
     )
-    assert said(db, tenant, "legacy-auth", opens=without("admins"))[1].startswith("Only Ann still signs in")
+    assert said(db, tenant, "legacy-auth", opens=without("admins"))[1].startswith("Only Ann has signed in")
     assert "Carl" not in said(db, tenant, "legacy-auth", opens=None)[1]
 
 

@@ -17,7 +17,7 @@ from flask import g, request
 from ..reports import days, graphs, views
 from ..reports.data_reports import DataReport
 from ..snapshot import TenantSnapshot
-from . import follow
+from . import follow, story
 from .access import can, is_staff, opens_on
 
 GRAPH, STEP = "graph", "step"  # the address's parameters
@@ -36,6 +36,7 @@ class Shown:
     offer_href: str = ""
     hrefs: Callable[[object], str] = lambda item: ""  # where a figure's small line leads, "" when it stays closed
     name_of: Callable[[object], str] = lambda item: ""
+    others: story.OtherEvents | None = None  # what else happened on the day that's picked
 
 
 def _day(raw: str) -> date | None:
@@ -93,6 +94,12 @@ def shown(tenant, report: DataReport, view: views.View, path: str, day, off: str
             each=can("reports.activity", tenant["id"]),
             day=day_on,
         )
+
+    picked = (
+        opened.step.day if opened and opened.step else out.days.picked.day if out.days and out.days.picked else None
+    )
+    if picked:
+        out.others = story.other_events(snap, picked, report.key)
 
     def href(name: str) -> str:
         if not name:

@@ -18,7 +18,7 @@ name: CI
 # can't be sure of is tested again in full. So a passing run on main always means every Python, Windows,
 # Docker, lint and audit passed on that commit's files.
 #
-# Each Python's tests run in three parts on separate machines at the same time (pytest --shard,
+# Each Python's tests run in four parts on separate machines at the same time (pytest --shard,
 # tests/conftest.py), and so does Windows' subset, so a run takes minutes rather than a quarter of an hour.
 # The coverage job then adds up the parts' coverage for the 90% floor and checks that every test ran in
 # exactly one part (scripts/check_shards.py).
@@ -185,11 +185,11 @@ jobs:
 
   test:
     # tested_already.py knows these jobs, and Windows', by their names (tests/test_ci_reuse.py checks).
-    name: test (Python ${{ matrix.python }}, part ${{ matrix.part }} of 3)
+    name: test (Python ${{ matrix.python }}, part ${{ matrix.part }} of 4)
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.pythons != '[]'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30  # usually 10, but 17 to 20 on a slow runner
+    timeout-minutes: 60  # 14 to 31, depending on the runner
     strategy:
       fail-fast: false
       matrix:
@@ -197,9 +197,9 @@ jobs:
         # the changes job decides (see the top of this file).
         python: ${{ fromJSON(needs.changes.outputs.pythons) }}
         # Change PARTS and the name above with this list; the coverage job fails if a part is missing.
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     env:
-      PARTS: 3
+      PARTS: 4
       PART: ${{ matrix.part }}
       NAME: tests-${{ matrix.python }}-${{ matrix.part }}
     steps:

@@ -22,6 +22,8 @@ from .. import (
     month_end,
     new_lists,
     new_rows,
+    own_check_alerts,
+    own_checks,
     portal_alerts,
     report_access,
     share_links,
@@ -29,18 +31,21 @@ from .. import (
     tenant_groups,
 )
 from ..certs import cert_der, generate_certificate
+from ..checks import PROBLEM_NAMES
 from ..db import audit, transaction, utcnow
 from ..mailer import Email, MailError
 from ..reports import data_reports, registry, schemes, views
 from ..reports.data_reports import grouped as report_groups
 from ..reports.summary import possessive
-from ..text import plural
+from ..text import listed, plural
 from ..times import ISO
 from .access import (
     can,
     can_open,
+    current,
     is_staff,
     needs,
+    opens_on,
     portal_of,
     require,
     tenant_or_404,
@@ -103,23 +108,43 @@ def opens_file(kind: str, tenant_id: int) -> bool:
             return False
         found = schemes.SCHEMES.get(scheme)
         return found is not None and not schemes.left_out_for(found, client_portal.checks_held_back(g.db, tenant_id))
+    # A column from another report is only for a portal that shows that report.
+    if not is_staff() and not all(map(opens_on(tenant_id), report_access.kind_reports(kind)[1:])):
+        return False
     return _opens(kind, tenant_id)
+
+
+def may_send_view(key: str, query: str, s=None, *, tenant_id: int | None = None) -> bool:
+    """Whether the signed-in person may have a view emailed, by schedule ``s`` or on one client (None: across clients).
+    They open its report there and every other it has a column from. Across clients that's the reports its columns are
+    from, at each client it could cover: managing the settings is what sending the rest takes."""
+    others = views.View.parse(query).reports
+    if s is not None:
+        tenant_id = s["tenant_id"]
+    if tenant_id is not None:
+        return _opens(report_access.view_kind(key, others), tenant_id)
+    if not others:
+        return True
+    needs = {cap for other in others for cap in report_access.whole_report_capabilities(other)}
+    covered = delivery.covered(g.db, s["group_id"] if s is not None else None)
+    return all(can(cap, t["id"]) for t in covered for cap in needs)
 
 
 def _sends_only_what_they_open(s) -> bool:
     """Whether the signed-in person may open every report and saved view a tenant's schedule sends: only
     then may they change it, since changing who it goes to would hand them the rest."""
-    keys = [
-        *json.loads(s["reports"] or "[]"),
-        *(f"view:{v.report_key}" for v in delivery.schedule_views(g.db, s["id"])),
-    ]
-    return all(_opens(k, s["tenant_id"]) for k in keys)
+    return all(_opens(k, s["tenant_id"]) for k in json.loads(s["reports"] or "[]")) and _may_send_its_views(s)
+
+
+def _may_send_its_views(s) -> bool:
+    return all(may_send_view(v.report_key, v.query, s) for v in delivery.schedule_views(g.db, s["id"]))
 
 
 def may_change(s) -> bool:
     """Whether the signed-in person may still change this scheduled email, as ``edit_schedule`` decides."""
     if s["kind"] == "digest":
-        return can("settings.manage") and can_open("email.edit_schedule", schedule_id=s["id"])
+        edits = can("settings.manage") and can_open("email.edit_schedule", schedule_id=s["id"])
+        return edits and _may_send_its_views(s)
     return can_open("email.edit_schedule", tenant=s["tenant_id"], schedule_id=s["id"]) and _sends_only_what_they_open(s)
 
 
@@ -465,6 +490,37 @@ def _new_address_typed() -> bool:
     return bool(request.form.get("new_email", "").strip())
 
 
+OWN_CHECK_CONTACTS = (
+    "These alerts also send what your own checks find in reports you can't open, so only someone who can open them all"
+    " can add an address without an account here."
+)
+
+
+def _alert_sends_more(tenant_id: int | None, added: list[int]) -> bool:
+    """Whether an alert would send somebody added to it more than the signed-in person can open. Everyone with an
+    account gets only what it opens (``delivery.own_copies``). An address without one gets all of it, so adding one
+    would hand those reports to whoever reads it. The client's own people are only sent checks shared with them."""
+    accounts = mail_access.Accounts(g.db)
+    marks = ",".join("?" * len(added))
+    contacts = g.db.execute(f"SELECT * FROM contacts WHERE id IN ({marks})", added).fetchall()
+    unknown = [c for c in contacts if not accounts.of(c["email"])]
+    if not unknown:
+        return False
+    checks = (
+        own_checks.every(g.db) if tenant_id is None else own_checks.for_clients(g.db, [tenant_id]).get(tenant_id, [])
+    )
+    held, team = current().everywhere(), any(c["tenant_id"] is None for c in unknown)
+    return any(
+        not (
+            own_check_alerts.capabilities(c.report) <= held
+            if tenant_id is None
+            else current().can_all(own_check_alerts.capabilities(c.report), tenant_id)
+        )
+        for c in checks
+        if c.alerts and (team or c.shared)
+    )
+
+
 def _my_views(across: bool, tenant_id: int | None = None) -> dict[int, dict]:
     """The signed-in person's saved views that a schedule can send, by id: for one tenant, of reports they
     may open there."""
@@ -476,7 +532,7 @@ def _my_views(across: bool, tenant_id: int | None = None) -> dict[int, dict]:
         for r in rows
         if delivery.can_schedule_view(r["report_key"], across)
         and delivery.can_email_view(r["query"])
-        and (tenant_id is None or _opens(f"view:{r['report_key']}", tenant_id))
+        and may_send_view(r["report_key"], r["query"], tenant_id=tenant_id)
     }
 
 
@@ -564,8 +620,8 @@ def _why_not_only_new(tenant, values: dict, contact_ids: list[int]) -> str:
 
 def _what_it_sends(s) -> tuple:
     """Everything that decides who may get an email. Somebody kept on it without the access was kept on this."""
-    views = sorted({v.report_key for v in delivery.schedule_views(g.db, s["id"])})
-    return sorted(json.loads(s["reports"] or "[]")), s["group_id"], views, s["only_new"]
+    kinds = sorted({v.kind for v in delivery.schedule_views(g.db, s["id"])})
+    return sorted(json.loads(s["reports"] or "[]")), s["group_id"], kinds, s["only_new"]
 
 
 def _render_form(tenant, values: dict, chosen: set[int], errors=()):
@@ -635,6 +691,11 @@ def _save_schedule(tenant, existing=None, coming_up: bool = False, saved_views: 
             errors.append("Choose at least one report or saved view to send.")
         if views_email and not values["views"]:
             errors.append("Choose at least one saved view to send.")
+        if views_email and not all(
+            may_send_view(v.report_key, v.query, {"tenant_id": None, "group_id": values["group_id"]})
+            for v in values["views"]
+        ):
+            errors.append("One of these views has a column from a report that you can't open for every client here.")
         if not ids:
             errors.append("Choose at least one person to send it to.")
         if len(ids) > mailer.MAX_RECIPIENTS:
@@ -717,6 +778,12 @@ def _save_schedule(tenant, existing=None, coming_up: bool = False, saved_views: 
     s = g.db.execute("SELECT * FROM email_schedules WHERE id = ?", (schedule_id,)).fetchone()
     if left := [x for x in delivery.who_gets(g.db, s)[1] if not x.noted]:
         flash(f"It won't go to {mail_access.words(left)}. Email reports has what you can do about it.", "warning")
+    if hidden := delivery.not_shared(g.db, tenant, s):
+        flash(
+            f"Columns from {listed(hidden)} are left out of this email: it goes to {tenant['name']}'s own people, "
+            "and their client portal doesn't show that. Choose it for them in Client portal to send them.",
+            "warning",
+        )
     nxt = delivery.next_send(s, app_config().timezone)
     flash(
         "Saved. "
@@ -813,9 +880,9 @@ def edit_schedule(schedule_id: int):
     if s["plan_id"]:
         return _on_plan(s)
     tenant = tenant_or_404(s["tenant_id"]) if s["tenant_id"] else None
-    if tenant is not None and not _sends_only_what_they_open(s):
+    if not (_sends_only_what_they_open(s) if tenant is not None else _may_send_its_views(s)):
         flash("Only someone who can open every report this email sends can change it.", "error")
-        return _back(tenant["id"])
+        return _back(s["tenant_id"])
     if request.method == "POST":
         return _save_schedule(tenant, s)
     values = dict(s)
@@ -944,9 +1011,11 @@ def send_now(schedule_id: int):
 
 def _may_preview(s) -> bool:
     """An email of what's new shows its rows, so the preview is for people who can open those reports everywhere it
-    covers. The others show figures the page's own capabilities allow."""
+    covers. So is one of a view with a column from another report, whose filters and counts say something of it. The
+    others show figures the page's own capabilities allow."""
+    lent = any(v.others for v in delivery.schedule_views(g.db, s["id"]))
     needs = delivery.schedule_needs(g.db, s).clients
-    return not s["only_new"] or all(can(cap, tenant_id) for tenant_id, caps in needs.items() for cap in caps)
+    return not (s["only_new"] or lent) or all(can(cap, tenant_id) for tenant_id, caps in needs.items() for cap in caps)
 
 
 def _goes_to(s) -> str:
@@ -990,6 +1059,7 @@ def preview_schedule(schedule_id: int):
         sender=mailer.sender_label(_settings()),
         body_url=url_for("email.preview_schedule_body", schedule_id=s["id"]),
         goes_to=_goes_to(s),
+        not_shared=delivery.not_shared(g.db, tenant, s),
         **_before_sending(s, tenant),
     )
 
@@ -1113,7 +1183,7 @@ def preview_alert(alert_id: int):
         copies=list(built),
         shown=shown,
         held_back=sorted(
-            delivery.RULE_TITLES[key]
+            PROBLEM_NAMES[key]
             for key in held_back
             if key not in azure.CHECKS or azure.shown(g.db, tenant)  # nothing to tell anyone
         ),
@@ -1199,13 +1269,16 @@ def _save_alert(tenant_id: int | None):
         ids, errors = _chosen_contacts(tenant_id)
         if not ids:
             errors.append("Choose at least one person to alert.")
+        existing = g.db.execute(
+            "SELECT * FROM email_alerts WHERE IFNULL(tenant_id, 0) = ?", (tenant_id or 0,)
+        ).fetchone()
+        on_it = {c["id"] for c in delivery.recipients(g.db, "alert", existing["id"])} if existing else set()
+        if _alert_sends_more(tenant_id, [i for i in ids if i not in on_it]):
+            errors.append(OWN_CHECK_CONTACTS)
         for e in errors:
             flash(e, "error")
         if errors:
             return _back(tenant_id)
-        existing = g.db.execute(
-            "SELECT * FROM email_alerts WHERE IFNULL(tenant_id, 0) = ?", (tenant_id or 0,)
-        ).fetchone()
         if existing:
             alert_id = existing["id"]
             g.db.execute("UPDATE email_alerts SET min_severity = ?, enabled = 1 WHERE id = ?", (severity, alert_id))

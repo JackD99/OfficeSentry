@@ -39,6 +39,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from . import (
     alerts,
+    changes,
     client_portal,
     first_read,
     first_reports,
@@ -50,22 +51,26 @@ from . import (
     new_rows,
     numerals,
     once,
+    own_check_alerts,
+    own_checks,
+    reach,
     schedule,
     store,
     tasks,
     tenant_groups,
     upcoming,
 )
-from .checks import RULES
+from .checks import PROBLEM_NAMES
 from .db import utcnow, while_locked
 from .findings import IS_FIXED, IS_NEWS
 from .formatting import money
 from .mail_access import About, LeftOut, Needs
 from .mail_text import mail_detail, mail_name
 from .mailer import Email, MailError
-from .report_access import sent_report_capabilities, whole_report_capabilities
+from .report_access import sent_report_capabilities, view_kind, whole_report_capabilities
 from .reports import (
     answers,
+    borrowed,
     branding,
     data_reports,
     defaults,
@@ -74,6 +79,7 @@ from .reports import (
     findings_report,
     monthly_review,
     rollups,
+    said_once,
     scheme_export,
     schemes,
     schemes_cis,  # noqa: F401  (registers the schemes)
@@ -83,6 +89,7 @@ from .reports import (
     schemes_hipaa,  # noqa: F401
     schemes_iasme,  # noqa: F401
     schemes_iso27001,  # noqa: F401
+    schemes_microsoft_baseline,  # noqa: F401
     schemes_nist_csf,  # noqa: F401
     schemes_soc2,  # noqa: F401
     schemes_uk_gdpr,  # noqa: F401
@@ -92,7 +99,7 @@ from .reports import (
     workbook,
 )
 from .severity import PROBLEMS
-from .text import day, plural, subject_label
+from .text import day, listed, plural, subject_label
 from .times import ISO
 
 log = logging.getLogger(__name__)
@@ -103,7 +110,6 @@ ALERT_LEVELS = {"critical": ("critical",), "high": ("critical", "high")}
 RETRY_DELAYS = (timedelta(minutes=5), timedelta(minutes=30), timedelta(hours=2))
 MAX_ATTEMPTS = len(RETRY_DELAYS) + 1
 DIGEST_LOOKBACK = {"weekly": timedelta(days=7), "monthly": timedelta(days=30), "quarterly": timedelta(days=91)}
-RULE_TITLES = {r.key: r.title for r in RULES}
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 CSV = "text/csv; charset=utf-8"
 VIEW_FORMATS = {"pdf": "PDF", "xlsx": "XLSX", "csv": "CSV"}
@@ -281,6 +287,15 @@ class ScheduledView:
     def view(self) -> views.View:
         return views.View.parse(self.query)
 
+    @property
+    def others(self) -> list[str]:
+        """The other reports it has columns from. Whoever it goes to needs what they need as well."""
+        return self.view().reports
+
+    @property
+    def kind(self) -> str:
+        return view_kind(self.report_key, self.others)
+
 
 def view_report_title(key: str) -> str:
     if key in findings_report.TITLES:
@@ -383,10 +398,30 @@ def view_attachments(who: str, chosen: list[ScheduledView]) -> list[tuple[Schedu
     return [(v, name) for v in chosen for _, name in view_plan(v, view_stem(v, who))]
 
 
-def view_report(conn, tenant, v: ScheduledView, now: datetime, left_out=()) -> data_reports.DataReport:
+def shared_with(conn, tenant, contacts) -> data_reports.Opens | None:
+    """What lends columns to an email these contacts get: what the client's portal shows, when one of them is the
+    client's own (``borrowed.for_email``), else None."""
+    if any(c["tenant_id"] is not None for c in contacts):
+        return client_portal.for_tenant(conn, tenant["id"]).shows_report
+    return None
+
+
+def not_shared(conn, tenant, schedule) -> list[str]:
+    """The reports whose columns are left out of a client's email, by title, since its own people don't see them."""
+    if tenant is None or (shared := shared_with(conn, tenant, recipients(conn, "schedule", schedule["id"]))) is None:
+        return []
+    others = {
+        key for v in tenant_views(conn, schedule["id"], tenant) for key in v.others if key in data_reports.REPORTS
+    }
+    return sorted(data_reports.REPORTS[k][0] for k in others if not (shared(k) and data_reports.whole(k, shared)))
+
+
+def view_report(
+    conn, tenant, v: ScheduledView, now: datetime, left_out=(), shared: data_reports.Opens | None = None
+) -> data_reports.DataReport:
     """One tenant's report with the view applied, as its page, PDF and downloads show it, less what isn't emailed.
     ``left_out`` is what's left out of the client's copy of the month: those checks aren't in a view of the
-    findings."""
+    findings. ``shared`` is ``shared_with``'s."""
     from .month_end import checks_left_out  # imports this module
 
     if v.report_key in findings_report.TITLES:
@@ -399,6 +434,7 @@ def view_report(conn, tenant, v: ScheduledView, now: datetime, left_out=()) -> d
         )
     else:
         report = data_reports.to_send(answers.build(conn, tenant, v.report_key, now))
+        report = borrowed.for_email(conn, tenant, now, shared=shared).add(report, v.view())
     return views.apply(report, v.view())
 
 
@@ -676,14 +712,15 @@ def schedule_needs(conn, schedule) -> Needs:
     its reports needs. Across clients also what the page with the same figures asks for."""
     if schedule["kind"] == "report":
         tenant = store.get_tenant(conn, schedule["tenant_id"])
-        sent = {f"view:{v.report_key}" for v in tenant_views(conn, schedule["id"], tenant)}
+        sent = {v.kind for v in tenant_views(conn, schedule["id"], tenant)}
         # Every report email opens with the security summary, but one that only sends what's new in a list.
         caps = set() if _field(schedule, "only_new", 0) else {"reports.security"}
         for key in sent | set(json.loads(schedule["reports"] or "[]")):
             caps |= sent_report_capabilities(conn, key)
         return Needs({tenant["id"]: frozenset(caps)}, {tenant["id"]: tenant["name"]})
     if is_views(schedule):
-        caps = {c for v in schedule_views(conn, schedule["id"]) for c in whole_report_capabilities(v.report_key)}
+        reports = {key for v in schedule_views(conn, schedule["id"]) for key in (v.report_key, *v.others)}
+        caps = {c for key in reports for c in whole_report_capabilities(key)}
     elif is_upcoming(schedule):
         caps = {"reports.tenant"}
     else:
@@ -810,26 +847,36 @@ def client_file(app, conn, schedule, tenant, n: int, now: datetime | None = None
         view, name = every[n - len(plan)]
         keys, views_ = [], [view]
     review = monthly_review.build(conn, tenant, now, period=period)
-    files = _attachments(app, conn, tenant, keys, xlsx, now, review, review_context=context, chosen_views=views_)
+    shared = shared_with(conn, tenant, who_gets(conn, schedule)[0])
+    files = _attachments(
+        app, conn, tenant, keys, xlsx, now, review, review_context=context, chosen_views=views_, shared=shared
+    )
     return next((f for f in files if f[0] == name), None)
 
 
 def _attachments(
-    app, conn, tenant, keys, include_xlsx, now, review=None, review_context: dict | None = None, chosen_views=()
+    app,
+    conn,
+    tenant,
+    keys,
+    include_xlsx,
+    now,
+    review=None,
+    review_context: dict | None = None,
+    chosen_views=(),
+    shared: data_reports.Opens | None = None,
 ) -> list[tuple[str, str, bytes]]:
     """Build every file a bundle attaches. ``review_context`` is extra template context for the review PDF
     (the month-end commentary, recommendations and notes, see ``month_end.report_context``), and what the
     reviewer left out of this client's month is left out of every file. Saved views (``chosen_views``) come
-    after the reports."""
+    after the reports, with the columns ``shared`` allows (``shared_with``)."""
     files, built = [], {}
     brand = branding.load(conn)
     me = (review_context or {}).get("month_end") or {}
 
     def monthly():
         if "review" not in built:
-            built["review"] = monthly_review.leave_out(
-                review or monthly_review.build(conn, tenant, now), me.get("hidden")
-            )
+            built["review"] = monthly_review.client_copy(review or monthly_review.build(conn, tenant, now), me)
         return built["review"]
 
     for key, filename in attachment_plan(tenant, keys, include_xlsx, conn):
@@ -862,9 +909,8 @@ def _attachments(
             data = data_reports.to_xlsx(report, brand=brand)
         files.append((filename, "application/pdf" if filename.endswith(".pdf") else XLSX, data))
     for v in chosen_views:
-        files += view_files(
-            app, conn, view_report(conn, tenant, v, now, me.get("hidden") or ()), v, view_stem(v, tenant["name"]), brand
-        )
+        report = view_report(conn, tenant, v, now, me.get("hidden") or (), shared)
+        files += view_files(app, conn, report, v, view_stem(v, tenant["name"]), brand)
     return files
 
 
@@ -884,6 +930,7 @@ class Built:
     attachment_names: list[str]
     titles: list[str] = field(default_factory=list)  # what the attachments are, once each
     facts: dict = field(default_factory=dict)  # what the review in it says (``first_reports.facts``)
+    graded: grades.Grade | None = None  # the client's grade in it
 
 
 def _asked_lines(asked: summary.Decisions) -> list[str]:
@@ -938,9 +985,7 @@ def build_report_email(
     context = month_end.report_context(
         conn, tenant["id"], month, staff=False, approved_only=month_end.needs_approval(conn, tenant["id"])
     )
-    review = monthly_review.leave_out(
-        monthly_review.build(conn, tenant, now, period=period), context["month_end"]["hidden"]
-    )
+    review = monthly_review.client_copy(monthly_review.build(conn, tenant, now, period=period), context["month_end"])
     known = catalog_map(conn)
     plan = attachment_plan(tenant, keys, bool(schedule["include_xlsx"]), conn)
     chosen = tenant_views(conn, schedule["id"], tenant)
@@ -970,6 +1015,7 @@ def build_report_email(
     message = fill_placeholders(schedule["message"] or "", tenant["name"], label)
     look, inline = email_brand(conn)
     msp = look["msp_name"]
+    links = reach.links_open(_cfg(app), contacts)
     html = render(
         app,
         "emails/report.html",
@@ -988,14 +1034,16 @@ def build_report_email(
         frequency=schedule["frequency"],
         **look,
         kpis=kpis,
+        links=links,
     )
 
     lines = [f"{tenant['name']}: security report for {label}", ""]
     if message:
         lines += [message, ""]
     # The answer first, as the HTML has it.
-    lines += [f"{verdict.label}: {numerals.text(verdict.headline)}"]
-    lines += ([numerals.text(verdict.detail)] if verdict.detail else []) + [""]
+    lettered = f"Grade {verdict.grade}. " if verdict.grade else ""
+    lines += [f"{lettered}{verdict.label}: {numerals.text(verdict.headline)}"]
+    lines += [numerals.text(text) for text in (verdict.detail, *verdict.said, verdict.left_out) if text] + [""]
     if improved:
         lines += [f"Since your starting point on {day(improved.since)}: {improved.headline}", *improved.lines]
         lines += [f"  - {s.title.rstrip('.')}. {s.state}." for s in improved.steps] + [""]
@@ -1012,9 +1060,11 @@ def build_report_email(
         change = f" ({k.delta:+g}{' pts' if k.unit == '%' else ''} in 30 days)" if k.delta else ""
         lines.append(numerals.text(f"  {k.label}: {value}{change}"))
     breakdown = ", ".join(f"{n} {s}" for s, n in by_check.items() if n)
-    lines += ["", f"Needs attention: {plural(len(failing), 'check')}" + (f" ({breakdown})" if breakdown else "")]
+    if failing or not review.withheld:
+        lines += ["", f"Needs attention: {plural(len(failing), 'check')}" + (f" ({breakdown})" if breakdown else "")]
     if review.new_count or review.resolved:
-        lines.append(f"New: {review.new_count} · Fixed: {len(review.resolved)}")
+        new = f"New: {review.new_count} · " if review.new_count or not review.withheld else ""
+        lines.append(f"{new}Fixed: {len(review.resolved)}")
     if files:
         lines += ["", "Attached:"] + [f"  {name} ({title})" for title, name in files]
     lines += ["", f"Sent by {msp} with Office Sentry." if msp != branding.DEFAULT_NAME else "Sent by Office Sentry."]
@@ -1032,6 +1082,7 @@ def build_report_email(
             review,
             review_context=context,
             chosen_views=chosen,
+            shared=shared_with(conn, tenant, contacts),
         )
     return Built(
         Email(
@@ -1040,10 +1091,12 @@ def build_report_email(
         [name for _, name in files],
         list(dict.fromkeys(title for title, _ in files)),
         first_reports.facts(review, asked),
+        review.graded,
     )
 
 
 DIGEST_FINDINGS = 10  # new findings the digest names before "and N more"
+DIGEST_CLIENTS = 20  # clients whose changes it says before the same
 
 
 @dataclass(frozen=True)
@@ -1096,6 +1149,7 @@ def digest_data(conn, frequency: str, now: datetime, group_id: int | None = None
         row["new_severe"] = len(new)
         row["first_read"] = day(began) if first else ""
         row["fixed"] = counts["fixed"] or 0
+        row["said"] = _digest_changes(conn, t["id"], since)
         rows.append(row)
     rows.sort(
         key=lambda r: (-r["counts"]["critical"], -r["counts"]["high"], -r["new_severe"], r["tenant"]["name"].lower())
@@ -1116,8 +1170,58 @@ def digest_data(conn, frequency: str, now: datetime, group_id: int | None = None
         "stale": sum(r["stale_data"] for r in rows),
         "new_findings": new_findings[:DIGEST_FINDINGS],
         "first_reads": first_reads,
+        **_digest_first(conn, rows, new_findings[:DIGEST_FINDINGS], since),
         "currency": monthly_review.setting(conn, "currency", "GBP"),
     }
+
+
+def _digest_changes(conn, tenant_id: int, since: str) -> list:
+    """What changed at one client since the last digest, in words (``said_once``)."""
+    try:
+        return said_once.sentences(changes.all_changes(conn, tenant_id, since))
+    except Exception:  # odd data in one client's changes mustn't stop everyone's email
+        log.exception("Change feeds failed for tenant %s", tenant_id)
+        return []
+
+
+def _digest_first(conn, rows: list[dict], findings: list[dict], since: str) -> dict:
+    """The digest's first part: each client with something new, its findings and what changed there together, the most
+    pressing first, and the names of those with neither. A client whose data is old, or that has none from before the
+    period, is in neither: nobody knows that nothing changed there."""
+    mine: dict[int, list] = {}
+    for f in findings:
+        mine.setdefault(f["tenant_id"], []).append(f)
+    first, small, quiet = [], [], []
+    for row in rows:
+        tenant_id = row["tenant"]["id"]
+        if not row["new_severe"] and said_once.only_rest(row["said"]):
+            small.append(row["tenant"]["name"])
+        elif row["new_severe"] or row["said"]:
+            first.append({"row": row, "findings": mine.get(tenant_id, []), "said": said_once.text(row["said"])})
+        elif not row["stale_data"] and not row["first_read"] and _read_before(conn, tenant_id, since):
+            quiet.append(row["tenant"]["name"])
+
+    def pressing(entry: dict) -> tuple:
+        urgent = any(clause.urgent for sentence in entry["row"]["said"] for clause in sentence)
+        return (
+            not any(f["severity"] == "critical" for f in entry["findings"]),
+            not entry["row"]["new_severe"],
+            not urgent,
+        )
+
+    first.sort(key=pressing)  # else as the table has them
+    shown = [e for i, e in enumerate(first) if i < DIGEST_CLIENTS or e["findings"]]
+    return {"first": shown, "more_changed": len(first) - len(shown), "small": small, "quiet": quiet}
+
+
+def _read_before(conn, tenant_id: int, since: str) -> bool:
+    return (
+        conn.execute(
+            "SELECT 1 FROM runs WHERE tenant_id = ? AND status = 'succeeded' AND finished_at <= ? LIMIT 1",
+            (tenant_id, since),
+        ).fetchone()
+        is not None
+    )
 
 
 def digest_xlsx(data: dict, brand=None, now: datetime | None = None) -> bytes:
@@ -1136,6 +1240,7 @@ def digest_xlsx(data: dict, brand=None, now: datetime | None = None) -> bytes:
         "Users with MFA",
         f"Licence waste / month ({data['currency']})",
         "Data up to date",
+        "What changed",
     ]
     rows = []
     for r in data["rows"]:
@@ -1155,6 +1260,7 @@ def digest_xlsx(data: dict, brand=None, now: datetime | None = None) -> bytes:
                 None if mfa.value is None else f"{mfa.value:g}%",
                 waste.value,
                 "No" if r["stale_data"] else "Yes",
+                said_once.text(r["said"]),
             ]
         )
     book.table("Clients", header, rows, description="Every client, worst first")
@@ -1167,7 +1273,7 @@ def digest_xlsx(data: dict, brand=None, now: datetime | None = None) -> bytes:
         intro=f"Since {day(data['since'])}.",
         facts=[
             ("Clients", data["tenants"], ""),
-            ("Need attention", data["urgent"], "critical or high findings"),
+            ("Need urgent attention", data["urgent"], "critical or high findings"),
             ("New critical or high findings", data["new_severe"], ""),
             ("Fixed", data["fixed"], ""),
             ("Average Secure Score", None if data["avg_score"] is None else f"{data['avg_score']:g}%", ""),
@@ -1194,8 +1300,9 @@ def build_digest_email(app, conn, schedule, contacts, *, now: datetime | None = 
         label=label,
         **look,
         message=schedule["message"],
-        titles=RULE_TITLES,
+        titles=PROBLEM_NAMES,
         frequency=schedule["frequency"],
+        days=min(DIGEST_LOOKBACK[schedule["frequency"]].days, 90),  # the longest What changed looks back
         files=[("Every client's numbers", filename)] if schedule["include_xlsx"] else [],
     )
     lines = [
@@ -1208,15 +1315,26 @@ def build_digest_email(app, conn, schedule, contacts, *, now: datetime | None = 
     ]
     if data["avg_score"] is not None:
         lines.append(f"Average Secure Score: {data['avg_score']:g}%")
-    if data["new_findings"]:
-        lines += ["", "New critical and high findings:"]
-        for f in data["new_findings"]:
-            what, detail = mail_name(subject_label(f["subject"])), mail_detail(f["detail"])
-            check = RULE_TITLES.get(f["rule_key"], f["rule_key"])
-            said = f"{f['tenant_name']}: {what}" + (f". {detail.rstrip('.')}" if detail else "")
-            lines.append(f"  {f['severity'].capitalize()}  {said}. Check: {check}")
+    if data["first"]:
+        lines += ["", "Look at these first:"]
+        for entry in data["first"]:
+            lines.append(f"  {entry['row']['tenant']['name']}")
+            for f in entry["findings"]:
+                what, detail = mail_name(subject_label(f["subject"])), mail_detail(f["detail"])
+                check = PROBLEM_NAMES.get(f["rule_key"], f["rule_key"])
+                said = what + (f". {detail.rstrip('.')}" if detail else "")
+                lines.append(f"    New, {f['severity']}: {said}. Check: {check}")
+            if entry["said"]:
+                lines.append(f"    Changed: {mail_detail(entry['said'])}")
         if data["new_severe"] > len(data["new_findings"]):
-            lines.append(f"  And {data['new_severe'] - len(data['new_findings'])} more.")
+            lines.append(f"  And {data['new_severe'] - len(data['new_findings'])} more new findings.")
+        if data["more_changed"]:
+            lines.append(f"  And changes at {plural(data['more_changed'], 'more client', 'more clients')}.")
+    lines += [""] if data["small"] or data["quiet"] else []
+    if data["small"]:
+        lines.append(f"Other changes at {listed(data['small'])}.")
+    if data["quiet"]:
+        lines.append(f"Nothing new at {listed(data['quiet'])}.")
     if data["first_reads"]:
         lines += ["", "New clients, not counted as new findings:"]
         lines += [f"  {r.client}: {r.text}" for r in data["first_reads"]]
@@ -1278,19 +1396,20 @@ EMAIL_ROWS = 5  # items listed per window in the Coming up email; the page has t
 
 
 def upcoming_subject(counts: dict[str, int]) -> str:
-    """The answer first: what needs attention now and what's due within a month."""
-    now, soon = counts[upcoming.NOW], counts[upcoming.DAYS_7] + counts[upcoming.DAYS_30]
-    if not now and not soon:
-        later = counts[upcoming.DAYS_60] + counts[upcoming.DAYS_90]
+    """The answer first: what's to act on now, this week and this month."""
+    if not (counts[upcoming.NOW] or counts[upcoming.DAYS_7] or counts[upcoming.DAYS_30]):
+        later = counts[upcoming.LATER]
         return (
             f"Coming up: {plural(later, 'item')} in the next 90 days"
             if later
             else "Coming up: nothing due in the next 90 days"
         )
-    parts = ([f"{now} need{'s' if now == 1 else ''} attention now"] if now else []) + (
-        [f"{soon} due within 30 days"] if soon else []
-    )
-    return "Coming up: " + ", ".join(parts)
+    parts = [
+        (counts[upcoming.NOW], "to act on now"),
+        (counts[upcoming.DAYS_7], "this week"),
+        (counts[upcoming.DAYS_30], "this month"),
+    ]
+    return "Coming up: " + ", ".join(f"{n} {words}" for n, words in parts if n)
 
 
 def build_upcoming_email(app, conn, schedule, contacts, *, now: datetime | None = None, attach: bool = True) -> Built:
@@ -1311,7 +1430,7 @@ def build_upcoming_email(app, conn, schedule, contacts, *, now: datetime | None 
     look, inline = email_brand(conn)
     subject = upcoming_subject(counts)
     filename = f"coming-up-{local.strftime('%Y-%m-%d')}.xlsx"
-    windows = [(w, up.in_window(w)) for w in upcoming.WINDOWS if counts[w]]
+    windows = [(w, upcoming.fold(up.in_window(w))) for w in upcoming.WINDOWS if counts[w]]
     html = render(
         app,
         "emails/upcoming.html",
@@ -1336,9 +1455,8 @@ def build_upcoming_email(app, conn, schedule, contacts, *, now: datetime | None 
         lines += ["", f"{w}:"]
         for i in items[:EMAIL_ROWS]:
             when = f"{day(i.due.isoformat())} ({i.when})" if i.due else ""
-            lines.append(
-                f"  {when + ' ' if when else ''}{i.tenant_name}: {mail_detail(i.title)}. {mail_detail(i.detail)}"
-            )
+            whose = "Several clients" if i.type == upcoming.QUOTA and i.tenant is None else i.tenant_name
+            lines.append(f"  {when + ' ' if when else ''}{whose}: {mail_detail(i.title)}. {mail_detail(i.detail)}")
         if len(items) > EMAIL_ROWS:
             lines.append(f"  And {len(items) - EMAIL_ROWS} more in Office Sentry.")
     to, bcc = split_recipients(contacts)
@@ -1409,7 +1527,8 @@ def build_ledger_email(app, conn, schedule, contacts, *, now: datetime | None = 
     # The lines' links, outside a request too; inside one (Send now, Preview) a nested request context would close
     # the request's database connection (``render``).
     with nullcontext() if has_request_context() else app.test_request_context(base_url=base):
-        for e in data.entries:
+        new, seen = home.folded(data.new), home.folded(data.seen)
+        for e in new + seen:
             e.href = base + line_href(e)
             e.stamp, e.stamp_full = stamp(e.when, now, zone)
             home.lead_with_what_was_found(e)
@@ -1420,6 +1539,8 @@ def build_ledger_email(app, conn, schedule, contacts, *, now: datetime | None = 
         "emails/ledger.html",
         subject=subject,
         data=data,
+        new=new,
+        seen=seen,
         label=label,
         since=since,
         group=group["name"] if group else None,
@@ -1429,7 +1550,6 @@ def build_ledger_email(app, conn, schedule, contacts, *, now: datetime | None = 
         today_url=today_url,
         **look,
     )
-    new, seen = data.new, data.seen
     lines = [f"{LEDGER_TITLE}, {label}" + (f": {group['name']}" if group else ""), ""]
     if schedule["message"]:
         lines += [schedule["message"], ""]
@@ -1442,7 +1562,7 @@ def build_ledger_email(app, conn, schedule, contacts, *, now: datetime | None = 
             continue
         lines += ["", f"{title}:"]
         for e in items[:limit]:
-            held = f" Handed to {e.holder}." if e.holder else ""
+            held = f" Handed to {e.holder}{', in hand' if e.in_hand else ''}." if e.holder else ""
             lines.append(
                 f"  {e.stamp} {e.word} · {e.tenant['name']}: {mail_detail(e.text)}."
                 f"{' ' + mail_detail(e.detail) if e.detail else ''}{held}"
@@ -1479,7 +1599,14 @@ def views_data(conn, chosen: list[ScheduledView], group_id: int | None, now: dat
         if not shown:
             continue  # an add-on's report while the add-on is off
         rows = rollups.all_rows(
-            conn, shown, v.report_key, now, label=label, opens=lambda _tenant_id: data_reports.emailed
+            conn,
+            shown,
+            v.report_key,
+            now,
+            label=label,
+            opens=lambda _tenant_id: data_reports.emailed,
+            view=v.view(),
+            lends=lambda t, snap: borrowed.for_email(conn, t, now, snap=snap),
         )
         report = views.apply(data_reports.to_send(rows.report), v.view())
         touched = set(view_tables(v))
@@ -1567,6 +1694,7 @@ def alert_items(conn, tenant_id: int, finding_ids, min_severity: str) -> list[al
 
 
 CLIENT_COPY, TEAM_COPY = "client", "team"
+OWN = "own:"  # what ``AlertCopy.to`` starts with for our own checks' findings, which are numbered apart
 
 
 @dataclass(frozen=True)
@@ -1575,8 +1703,9 @@ class AlertCopy:
 
     contacts: list
     items: list[alerts.Item]
-    to: str = ""  # CLIENT_COPY or TEAM_COPY when they get an email each, "" when everyone gets the same one
+    to: str = ""  # CLIENT_COPY or TEAM_COPY when they get an email each, "" when everyone gets the same one, or OWN…
     held_back: tuple[str, ...] = ()  # the checks here that the client's own contacts aren't told about, by title
+    left: tuple[LeftOut, ...] = ()  # who isn't sent this one, where that's worked out for each email (``own_copies``)
 
 
 def alert_sides(contacts) -> tuple[list, list]:
@@ -1602,6 +1731,45 @@ def alert_copies(conn, tenant, contacts, items: list[alerts.Item], only: str = "
         AlertCopy(team, items, TEAM_COPY, tuple(sorted(left_out.values()))),
     )
     return [c for c in copies if c.contacts and c.items and only in ("", c.to)]
+
+
+def own_copies(conn, alert, tenant, finding_ids, only: str = "") -> list[AlertCopy]:
+    """The emails an alert goes out as for what our own checks found: one for each report they're made from, since not
+    everybody on it opens every report. The client's own people get one of checks shared with them, and only where
+    their portal shows them; the checks that aren't go to the team in another."""
+    items = own_check_alerts.items(conn, tenant["id"], finding_ids, alert["min_severity"])
+    checks = {c.key: c for c in own_checks.for_clients(conn, [tenant["id"]]).get(tenant["id"], [])}
+    portal = client_portal.for_tenant(conn, tenant["id"])
+    parts: dict[tuple[str, bool], list[alerts.Item]] = {}
+    for i in items:
+        check = checks[i.data["check"]]
+        parts.setdefault((check.report, own_check_alerts.client_reads(check, portal)), []).append(i)
+    everybody, about, accounts = recipients(conn, "alert", alert["id"]), About(alert_id=alert["id"]), None
+    out = []
+    for (report, theirs), found in parts.items():
+        asked = everybody if theirs else alert_sides(everybody)[1]
+        accounts = accounts or mail_access.Accounts(conn)
+        gets, left = mail_access.sort_out(conn, asked, own_check_alerts.needs(tenant, report), about, accounts, False)
+        out.append(AlertCopy(gets, found, f"{OWN}{report}:{'all' if theirs else TEAM_COPY}", left=tuple(left)))
+    return [c for c in out if c.contacts and only in ("", c.to)]
+
+
+def after_own_checks(app, conn, vault, tenant, finding_ids, once_key: str, run_id: int | None = None) -> int:
+    """Email whoever's alert covers this client, and who may read them, about what our own checks found. Returns how
+    many emails were attempted."""
+    tenant = alerts.alerted_tenant(conn, tenant["id"]) if finding_ids else None
+    if tenant is None:
+        return 0
+    attempted = 0
+    for a in _alerts_for(conn, tenant):
+        try:
+            copies = own_copies(conn, a, tenant, finding_ids)
+            for error in _send_copies(app, conn, vault, a, tenant, copies, f"{once_key}:alert:{a['id']}"):
+                attempted += 1
+                _say_alert(conn, run_id, error)
+        except Exception:
+            log.exception("Alert email %s about our own checks failed", a["id"])
+    return attempted
 
 
 def build_alert_email(app, conn, alert, tenant, part: AlertCopy, *, preview: bool = False) -> Built:
@@ -1878,6 +2046,8 @@ def send_schedule(
         )
         if schedule["kind"] == "report":
             _first_or_second(conn, tenant, contacts, out, period, facts, now)
+            if out.error is None and built and any(c["tenant_id"] is not None for c in contacts):
+                grades.keep_sent(conn, tenant["id"], period, built[-1].graded, now.strftime(ISO))
         once.forget(conn, key)
         if out.error is None and on_sent is not None:
             on_sent()
@@ -2112,7 +2282,7 @@ def _archive(conn, schedule, tenant, email: Email, *, period: str, trigger: str,
             )
         }
         plan |= {
-            name: (f"view:{v.report_key}", v.title)
+            name: (v.kind, v.title)
             for v, name in view_attachments(tenant["name"], tenant_views(conn, schedule["id"], tenant))
         }
         files = [
@@ -2166,7 +2336,10 @@ def send_alert(
         tenant["id"],
     )
     to, bcc = split_recipients(part.contacts)
-    ids = [i.data["id"] for i in part.items]
+    own = part.to.startswith(OWN)
+    ids = [i.data["own_finding" if own else "id"] for i in part.items]
+    side = TEAM_COPY if part.to == TEAM_COPY else CLIENT_COPY
+    left = part.left if own else [x for x in left if not part.to or _side(x.contact) == side]
 
     def write() -> None:
         record(
@@ -2185,7 +2358,7 @@ def send_alert(
             retry_at=None if out.unconfirmed else retry_at,
             to=to if out.unconfirmed else (),
             bcc=bcc if out.unconfirmed else (),
-            left=[x for x in left if part.to in ("", TEAM_COPY if x.contact["tenant_id"] is None else CLIENT_COPY)],
+            left=left,
         )
         if retry_of is not None:
             conn.execute("UPDATE email_deliveries SET retry_at = NULL WHERE id = ?", (retry_of,))
@@ -2195,13 +2368,17 @@ def send_alert(
     return out.error
 
 
+def _side(contact) -> str:
+    return TEAM_COPY if contact["tenant_id"] is None else CLIENT_COPY
+
+
 def _send_copies(app, conn, vault, alert, tenant, copies, key: str | None, retry_of=None, **kwargs) -> list[str | None]:
     """Send an alert's emails that haven't gone yet, and return how each went. Each has a ``once`` key of its own, so
     a worker that stops between the two sends only the other. The failed delivery they try again (``retry_of``) stops
     waiting with the last of them."""
     out = []
     for part in copies:
-        own = f"{key}:{TEAM_COPY}" if key and part.to == TEAM_COPY else key
+        own = f"{key}:{part.to}" if key and part.to not in ("", CLIENT_COPY) else key
         if once.state(conn, own) != once.DONE:
             last = retry_of if part is copies[-1] else None
             out.append(send_alert(app, conn, vault, alert, tenant, part, once_key=own, retry_of=last, **kwargs))
@@ -2224,11 +2401,7 @@ def after_sync(app, conn, vault, tenant, finding_ids, run_id: int | None = None,
     if tenant is None:
         return 0
     attempted = 0
-    rows = conn.execute(
-        "SELECT * FROM email_alerts WHERE enabled = 1 AND (tenant_id IS NULL OR tenant_id = ?) ORDER BY id",
-        (tenant["id"],),
-    ).fetchall()
-    for a in rows:
+    for a in _alerts_for(conn, tenant):
         key = f"{once_key}:alert:{a['id']}" if once_key else None
         try:
             contacts, left = who_gets_alert(conn, a, tenant)
@@ -2242,16 +2415,25 @@ def after_sync(app, conn, vault, tenant, finding_ids, run_id: int | None = None,
             copies = alert_copies(conn, tenant, contacts, items)
             for error in _send_copies(app, conn, vault, a, tenant, copies, key, left=left):
                 attempted += 1
-                if run_id is not None:
-                    store.log_event(
-                        conn,
-                        run_id,
-                        "warning" if error else "info",
-                        f"Alert email not sent: {error}"[:500] if error else "Alert email sent",
-                    )
+                _say_alert(conn, run_id, error)
         except Exception:
             log.exception("Alert email %s failed", a["id"])
     return attempted
+
+
+def _alerts_for(conn, tenant) -> list:
+    """The alert emails switched on that cover a client."""
+    return conn.execute(
+        "SELECT * FROM email_alerts WHERE enabled = 1 AND (tenant_id IS NULL OR tenant_id = ?) ORDER BY id",
+        (tenant["id"],),
+    ).fetchall()
+
+
+def _say_alert(conn, run_id: int | None, error: str | None) -> None:
+    """How one alert email went, on the log of the run it followed."""
+    if run_id is not None:
+        said = f"Alert email not sent: {error}"[:500] if error else "Alert email sent"
+        store.log_event(conn, run_id, "warning" if error else "info", said)
 
 
 def _nobody_told(conn, alert, tenant, items, left: list[LeftOut], key: str | None) -> None:
@@ -2283,6 +2465,8 @@ def _alert_resend(conn, delivery) -> tuple:
         return alert, tenant, [], []
     payload = json.loads(delivery["payload"] or "[]")
     ids, only = (payload["findings"], payload["to"]) if isinstance(payload, dict) else (payload, "")
+    if only.startswith(OWN):
+        return alert, tenant, own_copies(conn, alert, tenant, ids, only), []
     items = alerts.opened_items(conn, tenant["id"], ids, alert["min_severity"])
     contacts, left = who_gets_alert(conn, alert, tenant)
     return alert, tenant, alert_copies(conn, tenant, contacts, items, only), left
@@ -2624,3 +2808,6 @@ def tick(app, conn, vault, cfg, now: datetime | None = None, queue: bool = False
 def _email_job(ctx) -> None:
     """Registered with the worker through ``worker.JOB_MODULES``. Due emails become tasks for the task threads."""
     tick(ctx.app, ctx.conn, ctx.vault, ctx.cfg, ctx.now, queue=True)
+    from . import one_off  # imports this module
+
+    one_off.prune(ctx.conn, ctx.now)  # what somebody looked at and didn't send

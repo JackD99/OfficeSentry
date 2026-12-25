@@ -54,7 +54,7 @@
   /* The list of shortcuts: its "Go to" part is the menu's own entries. */
   var go = box.querySelector('[data-keys-go]');
   var listed = {};  // the menu is on the page once for each way it's drawn
-  document.querySelectorAll('.nav a[data-go]').forEach(function (a) {
+  document.querySelectorAll('a[data-go]').forEach(function (a) {
     if (listed[a.getAttribute('data-go')]) return;
     listed[a.getAttribute('data-go')] = true;
     var label = a.querySelector('span');
@@ -78,7 +78,7 @@
     if (waiting) {  // g, then a letter
       clearTimeout(waiting);
       waiting = null;
-      var target = /^[a-z]$/.test(e.key) && document.querySelector('.nav a[data-go="' + e.key + '"]');
+      var target = /^[a-z]$/.test(e.key) && document.querySelector('a[data-go="' + e.key + '"]');
       if (target) { e.preventDefault(); target.click(); }
       return;
     }

@@ -6,11 +6,13 @@ rest) both build on this module.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .. import coverage, outsiders, phishing
+from .. import coverage, formatting, happened, our_name, outsiders, phishing
 from ..checks import RuleResult
 from ..checks.base import _names
 from ..checks.identity import _ca_data, _privileged_users, mfa_for_all_policies, role_gaps
@@ -21,7 +23,15 @@ from .views import anchor, slug
 YES, PARTLY, NO, NOT_KNOWN = "Yes", "Partly", "No", "Not known"
 ANSWERS = (YES, PARTLY, NO, NOT_KNOWN)
 MAX_NOTE = 1000
+OLD = "Over a year old, so check it's still right before anyone signs."
 BLANK = re.compile(r"\[[^\[\]]+\]")  # a [part to fill in] in a template or a saved answer
+
+
+NONE_SAVED = "none"
+
+
+def saved_version(*parts) -> str:
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:24]
 
 
 @dataclass(frozen=True)
@@ -45,6 +55,68 @@ class Override:
     set_by: str
     set_at: str
     suggested: str  # what Office Sentry suggested when it was set
+    confirmed_by: str = ""  # who last said it's still right, and when
+    confirmed_at: str = ""
+    standard: bool = False  # the MSP's standard answer (standard_answers.py), not one saved for this client
+    old: bool = False  # nobody has written or confirmed it for over a year
+    ours: str = our_name.UNNAMED  # what a client is told in place of whoever wrote or confirmed it
+
+    def who(self, verb: str, day: Callable[[str], str] = formatting.day, named: bool = False) -> str:
+        """Who gave the answer and when: "Set by Harbour IT on 3 Mar 2026, confirmed on 1 Apr 2027". ``named``, for the
+        team alone: "Set by ann on 3 Mar 2026, confirmed by bob on 1 Apr 2027"."""
+        by, again = (self.set_by, f" by {self.confirmed_by}") if named else (self.ours, "")
+        said = f"{'Standard answer, written' if self.standard else verb} by {by} on {day(self.set_at)}"
+        return said + (f", confirmed{again} on {day(self.confirmed_at)}" if self.confirmed_by else "")
+
+    def cell(self, day: Callable[[str], str]) -> str:
+        """The same for a spreadsheet's column."""
+        said = f"{our_name.starting(self.ours)}, {day(self.set_at)}" + (" (standard answer)" if self.standard else "")
+        if self.confirmed_by:
+            said += f"; confirmed {day(self.confirmed_at)}"
+        return said + (f". {OLD}" if self.old else "")
+
+
+@dataclass(frozen=True)
+class Standard:
+    """One of the MSP's standard answers (``standard_answers.py``)."""
+
+    key: str
+    answer: str
+    note: str
+    new_clients: bool
+    written_by: str
+    written_at: str
+    confirmed_by: str
+    confirmed_at: str
+    old: bool
+    used: bool = False  # for the client it was loaded for
+    ours: str = our_name.UNNAMED  # as ``Override.ours``
+
+    def as_override(self, suggested: str) -> Override:
+        """This answer standing in for one saved for the client, marked as the standard one."""
+        return Override(
+            self.answer,
+            self.note,
+            self.written_by,
+            self.written_at,
+            suggested,
+            self.confirmed_by,
+            self.confirmed_at,
+            standard=True,
+            ours=self.ours,
+        )
+
+    @property
+    def said(self) -> str:
+        """Who wrote it and when, and who confirmed it, for the team."""
+        return self.as_override("").who("", named=True)
+
+    @property
+    def version(self) -> str:
+        """The words and who stands by them: what somebody confirming it was looking at."""
+        return saved_version(
+            self.answer, self.note, self.written_by, self.written_at, self.confirmed_by, self.confirmed_at
+        )
 
 
 @dataclass(frozen=True)
@@ -68,10 +140,35 @@ class Answer:
     as_of: str | None = None  # when the data behind the suggestion was collected (the oldest run it uses)
     seen: Seen | None = None  # the part the data does show, when the rest is the engineer's to answer
     left_out: bool = False  # this copy doesn't have what the data shows (evidence_devices.leave_out)
+    standard: Standard | None = None  # the MSP's standard answer to this, whether or not this client's forms use it
 
     @property
     def answer(self) -> str:
         return self.override.answer if self.override else self.suggested
+
+    @property
+    def own(self) -> Override | None:
+        """The answer somebody saved for this client."""
+        return self.override if self.override and not self.override.standard else None
+
+    @property
+    def own_version(self) -> str:
+        """Which saved answer a page showed, "none" without one, so a later save can't replace one nobody saw."""
+        o = self.own
+        return saved_version(o.answer, o.note, o.set_by, o.set_at, o.confirmed_at) if o else NONE_SAVED
+
+    @property
+    def standard_waits(self) -> str:
+        """Why the standard answer chosen for this client isn't filled in: "old" or "data" (what Microsoft 365 shows
+        argues against it). "" when it's used, or wouldn't be anyway."""
+        if self.standard is None or not self.standard.used or self.override or not self.needs_input or self.left_out:
+            return ""
+        return "data" if self.seen and self.seen.worry else "old" if self.standard.old else ""
+
+    @property
+    def needs_confirming(self) -> bool:
+        """An answer over a year old is on this form, or kept off it until somebody confirms it."""
+        return bool(self.override and self.override.old) or self.standard_waits == "old"
 
     @property
     def data_changed(self) -> bool:
@@ -141,14 +238,26 @@ def _from_checks(results: dict[str, RuleResult], keys: tuple[str, ...]) -> tuple
         return NOT_KNOWN, _sentence(reason)
     good = [r for r in ran if r.status in ("pass", "accepted")]
     bad = [r for r in ran if r.status not in ("pass", "accepted")]
+    # Set as it should be, with somebody who got past it all the same: some of it is in place.
+    partly = [r for r in bad if r.findings and all(f.seen for f in r.findings)]
     parts = [
         _sentence(r.summary) if r.status == "pass" else f"{r.title}: exceptions accepted as a documented risk."
         for r in good
     ] + [_sentence(r.summary) for r in bad]
     missed = [r for r in found if r.status == "unavailable" and not r.absent]
     parts += [f"Not checked: {r.title[:1].lower() + r.title[1:]} ({r.summary.rstrip('.')})." for r in missed]
-    answer = PARTLY if good and bad else NO if bad else NOT_KNOWN if missed else YES
+    answer = PARTLY if bad and (good or partly) else NO if bad else NOT_KNOWN if missed else YES
     return answer, " ".join(parts)
+
+
+def got_past(r: RuleResult) -> str:
+    """What happened although the setting a check reads should stop it (``Finding.seen``), as a sentence that counts who
+    it was ("But 2 accounts still signed in with ..."), or "" when nothing did. An answer goes to auditors and insurers,
+    who don't open the client's sign-ins, so who it was stays in the check's findings."""
+    if r.status != "fail" or not any(f.seen for f in r.findings):
+        return ""
+    _, _, happened_all_the_same = r.summary.rpartition(", but ")
+    return f"But {happened_all_the_same.rstrip('.')}."
 
 
 def _users(snap: TenantSnapshot) -> dict[str, dict]:
@@ -168,7 +277,8 @@ def _mfa_everyone(snap: TenantSnapshot, results: dict[str, RuleResult]):
     if r is None or r.status == "unavailable" or defaults is None:
         return NOT_KNOWN, _sentence(r.summary if r else "Conditional Access data hasn't been collected yet")
     if defaults:
-        return YES, "Security Defaults are on, which require MFA for every user signing in to email and cloud apps."
+        said = "Security Defaults are on, which require MFA for every user signing in to email and cloud apps"
+        return YES, said + happened.alone("they decide when to ask") + "."
     covering = mfa_for_all_policies(policies)
     pct = snap.metric("mfa.registered_pct")
     registered = f" {pct:g}% of checked users can do MFA." if pct is not None else ""
@@ -197,10 +307,13 @@ def _mfa_everyone(snap: TenantSnapshot, results: dict[str, RuleResult]):
     # As the check: leaving out admin roles is a gap only for the people no other policy requires MFA of.
     for g in role_gaps(snap, covering, policies, names):
         groups[f"roles:{g.policy.get('id')}"] = f"{', '.join(g.people)} (through the {', '.join(g.roles)} role)"
+    if past := got_past(r):
+        left = f", with {plural(len(people) + len(groups), 'exclusion')} to review" if people or groups else ""
+        return PARTLY, f"{by}{left}. {past}"
     if not people and not groups:
         if any(((p.get("conditions") or {}).get("users") or {}).get("excludeRoles") for p in covering):
             return YES, f"{by} for all users and apps. The admin roles it leaves out are covered by another policy."
-        return YES, f"{by} for all users and apps, with no exclusions."
+        return YES, f"{by} for all users and apps, with no exclusions.{_rests_on(r)}"
     glass = coverage.break_glass(snap, people)
     listed = [_excluded(label, uid in glass) for uid, label in sorted(people.items(), key=lambda kv: kv[1].lower())]
     listed += sorted(groups.values(), key=str.lower)
@@ -218,7 +331,7 @@ def _mfa_admins(snap: TenantSnapshot, results: dict[str, RuleResult]):
     if r is None or r.status == "unavailable" or defaults is None or admins is None:
         return NOT_KNOWN, _sentence(r.summary if r else "Needs Conditional Access and admin role data")
     if defaults:
-        return YES, "Security Defaults are on, which require MFA for every admin role."
+        return YES, "Security Defaults are on, which require MFA for every admin role" + happened.alone() + "."
     d = coverage.directory(snap)
     seen, missing = {}, []
     for a in admins:
@@ -235,15 +348,17 @@ def _mfa_admins(snap: TenantSnapshot, results: dict[str, RuleResult]):
     policy_names = sorted({n for c in seen.values() for n in c.mfa_policies})
     by = f" by {_quoted(policy_names)}" if policy_names else ""
     covered = len(seen) - len(missing)
+    past = got_past(r)
     if not missing:
-        return YES, f"All {plural(len(seen), 'active admin account')} are required to use MFA{by}."
+        required = f"All {plural(len(seen), 'active admin account')} are required to use MFA{by}."
+        return (PARTLY, f"{required} {past}") if past else (YES, required + _rests_on(r))
     glass = coverage.break_glass(snap, {pid: c.label for pid, c in missing})
 
     def why(pid, c, mark: bool) -> str:
         where = f"excluded from {_quoted(c.excluded_from)}" if c.excluded_from else "no MFA policy applies"
         return f"{c.label} ({'break-glass, ' if mark and pid in glass else ''}{where})"
 
-    if len(glass) == len(missing) and covered:
+    if len(glass) == len(missing) and covered and not past:
         return YES, (
             f"{covered} of {plural(len(seen), 'active admin account')} are required to use MFA{by}; "
             f"the exception is {plural(len(missing), 'break-glass account')}: "
@@ -253,17 +368,27 @@ def _mfa_admins(snap: TenantSnapshot, results: dict[str, RuleResult]):
     answer = PARTLY if covered else NO
     return answer, (
         f"{covered} of {plural(len(seen), 'active admin account')} are required to use MFA{by}. "
-        f"Not covered: {', '.join(named)}."
+        f"Not covered: {', '.join(named)}." + (f" {past}" if past else "")
     )
+
+
+def _rests_on(r: RuleResult) -> str:
+    """The end of a passing check's summary that says whether anything recorded backs the setting up."""
+    said = r.summary.partition(" (from the setting alone")[2]
+    return f" This comes from the setting alone{said.removesuffix(')')}." if said else ""
 
 
 def _legacy(snap: TenantSnapshot, results: dict[str, RuleResult]):
     r, smtp = results.get("legacy_auth_blocked"), results.get("smtp_auth")
     if r is None or r.status == "unavailable":
         return NOT_KNOWN, _sentence(r.summary if r else "Conditional Access data hasn't been collected yet")
+    if got_past(r):  # the summary has it
+        return PARTLY, _sentence(r.summary) + (f" {_sentence(smtp.summary)}" if smtp and got_past(smtp) else "")
     if r.status == "fail":
         return NO, _sentence(r.summary) + " No enabled policy blocks legacy sign-in for all users."
     why = _sentence(r.summary)
+    if smtp and got_past(smtp):
+        return PARTLY, f"{why} {_sentence(smtp.summary)}"
     if smtp and smtp.status == "fail":
         return PARTLY, f"{why} SMTP AUTH (password-only mail sending) is still allowed: {smtp.summary.rstrip('.')}."
     if smtp and smtp.status == "accepted":

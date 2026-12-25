@@ -10,8 +10,8 @@ from ...licences import last_sign_in, never_signed_in
 from ...text import plural as _plural
 from ...values import as_count
 from ..data_reports import Section
-from ..identity_reports import P1
-from .base import CLOSED, SIGNIN_HISTORY_DAYS, Part, Person, _day, _when, part
+from ..identity_reports import P1, Enforcement
+from .base import CLOSED, SIGNIN_HISTORY_DAYS, Failed, Part, Person, _day, _when, part
 
 
 @part(90, "activity", "Sign-ins and admin changes")
@@ -66,6 +66,7 @@ def activity_part(p: Person) -> Part:
                 f"Signed in {_plural(ok, 'time')} with legacy authentication ({clients}) in the last "
                 "30 days. These sign-ins skip MFA.",
                 "activity",
+                "Move what they use to an app that asks for a second factor, then block old sign-ins.",
             )
     elif status and status.get("available"):
         result.facts.append(("Legacy sign-ins (30 days)", "None"))
@@ -133,11 +134,13 @@ def sign_ins_part(p: Person) -> Part | None:
             else f"Not checked: the sign-in log needs {P1}"
         )
         return result
+    read = p.snap.read_at("sign_ins", p.now)
     mine = lambda r: r.get("userId") == p.id or p.named(r.get("user"))  # noqa: E731
     row = signins.for_account(p.snap, p.id, p.keys) or {}
     risky = [r for r in p.snap.objects("sign_ins", "risky_sign_in") or [] if mine(r)]
     if not row and not risky:
         result.summary, result.empty = "None", f"No interactive sign-ins in the last {days} days."
+        p.failed = Failed(0, days, read)
         return result
 
     def n(key: str) -> int:
@@ -168,6 +171,8 @@ def sign_ins_part(p: Person) -> Part | None:
                 f"{signins.meaning(row.get('lastFailureCode'), row.get('lastFailureReason'))}",
             )
         )
+    why = signins.meaning(row.get("lastFailureCode"), row.get("lastFailureReason")) if row.get("lastFailure") else ""
+    p.failed = Failed(failed, days, read, row.get("lastFailure") or "", why)
     if countries:
         result.facts.append(
             ("Countries", ", ".join(c + (" (unusual for this tenant)" if c in unusual else "") for c in countries))
@@ -227,36 +232,43 @@ def sign_ins_part(p: Person) -> Part | None:
 
     if worst:
         severity, r = worst
+        todo = "Check with the person; if they don't recognise it, reset the password and sign them out everywhere."
         p.flag(
             severity,
             f"Signed in on {_day(r.get('time'))} from {signins.country(r.get('country'))} although "
-            f"Entra ID rated the sign-in {r.get('level') or 'risky'} risk. Check with the person; if "
-            "they don't recognise it, reset the password and sign them out everywhere.",
+            f"Entra ID rated the sign-in {r.get('level') or 'risky'} risk. {todo}",
             "signins",
+            todo,
         )
     if failed >= signins.REPEATED_FAILURES:
+        todo = "If the person didn't make them, someone is guessing the password: make sure MFA is enforced."
         p.flag(
             "high" if n("lockouts") else "medium",
             f"{_plural(failed, 'failed sign-in')} in the last {days} days"
             + (f", {n('credentialFailures')} with a wrong password" if n("credentialFailures") else "")
             + (", and locked out" if n("lockouts") else "")
-            + ". If the person didn't make them, someone is guessing the password: make sure MFA is enforced.",
+            + f". {todo}",
             "signins",
+            todo,
         )
     if odd:
         p.flag(
             "medium",
             f"Signed in from {', '.join(odd)}, which this tenant rarely signs in from. Check the person was there.",
             "signins",
+            "Check the person was there.",
         )
     if single and (p.admin or not mfa):
         p.flag(
             "medium" if p.admin else "low",
             f"Signed in {_plural(single, 'time')} with only a password in the last {days} days"
             + ("" if mfa else ", never with MFA")
-            + ".",
+            + f".{_despite_mfa(p, single, ok)}",
             "signins",
+            "In Entra's sign-in log, see which apps, places or devices these came from, and have a policy ask for "
+            "MFA there too.",
         )
+        p.password_only = (single, ok)
     result.summary = f"{_plural(n('signIns'), 'sign-in')}, {failed} failed"
     result.tone = "bad" if worst else ("warn" if failed >= signins.REPEATED_FAILURES or odd else None)
     result.note = (
@@ -264,6 +276,17 @@ def sign_ins_part(p: Person) -> Part | None:
         "prompts aren't counted as failures."
     )
     return result
+
+
+def _despite_mfa(p: Person, single: int, ok: int) -> str:
+    """Why somebody MFA is required of can still have signed in without it, so the two don't read as a contradiction."""
+    enf = Enforcement(p.snap)
+    if not enf.known or not enf.for_user(p.id, p.label, "Guest" if p.guest else "Member")[0]:
+        return ""
+    return (
+        f" MFA is required for them, but not everywhere: Microsoft didn't ask for it at {single} of "
+        f"{_plural(ok, 'successful sign-in')}."
+    )
 
 
 @part(87, "signin_history", "Sign-in history")
@@ -351,12 +374,15 @@ def risk_part(p: Person) -> Part | None:
     if identity_protection.open_risk(row):
         severity = identity_protection.severity(row)
         result.summary, result.tone = f"{level} risk, {state.lower()}", "bad" if severity == "high" else "warn"
+        todo = (
+            "Check recent sign-ins with the person; if they don't recognise them, reset the password and sign "
+            "them out everywhere, then confirm or dismiss the risk."
+        )
         p.flag(
             severity,
-            f"Entra ID Protection rates this account {level.lower()} risk ({state.lower()}). Check "
-            "recent sign-ins with the person; if they don't recognise them, reset the password and sign "
-            "them out everywhere, then confirm or dismiss the risk.",
+            f"Entra ID Protection rates this account {level.lower()} risk ({state.lower()}). {todo}",
             "risk",
+            todo,
         )
     else:
         result.summary, result.tone = state or "Resolved", "ok"

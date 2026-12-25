@@ -61,6 +61,15 @@
     }
   }
 
+  // What the Approve forms say this page is showing (month_end.looked_at): it follows a change made here, but not
+  // one somebody else made meanwhile, which the server then refuses to send.
+  function follow(answer) {
+    document.querySelectorAll('input[name=seen]').forEach(function (input) {
+      var halves = input.value.split('.');
+      if (answer.was && halves[1] === answer.was) input.value = halves[0] + '.' + answer.now;
+    });
+  }
+
   function send(form, submitter) {
     var body = new FormData(form);
     if (submitter && submitter.name) body.set(submitter.name, submitter.value);
@@ -70,7 +79,16 @@
         if (!r.ok) throw new Error('status ' + r.status);
         return r.json();
       })
-      .then(function (answer) { show(answer.left_out || []); redraw(); })
+      .then(function (answer) {
+        // A serious problem that's left out, or back in, changes what has to be decided at the top of the page.
+        var asked = document.getElementById('decide');
+        if ((answer.unseen || '') !== (asked ? asked.dataset.unseen : '')) {
+          location.hash = answer.unseen ? 'decide' : 'notes';
+          location.reload();
+          return;
+        }
+        show(answer.left_out || []); follow(answer); redraw();
+      })
       .catch(function () {  // the page's own way: post and come back here
         if (submitter && submitter.name) {
           var op = document.createElement('input');
@@ -94,10 +112,41 @@
     form.addEventListener('change', function () { send(form, null); });
   });
 
+  // A check that's the same as last time is folded away: a link to it, or coming back to it, opens the fold.
+  function unfold() {
+    var target = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+    var fold = target && target.closest('details.same-checks');
+    if (fold && !fold.open) { fold.open = true; target.scrollIntoView(); }
+  }
+  window.addEventListener('hashchange', unfold);
+  unfold();
+
   if (pick) {
     pick.addEventListener('change', function () {
       if (open && frame) open.href = previewUrl(pick.value);
       redraw(pick.value);
     });
   }
+})();
+
+/* "What happened": Add puts a sentence at the end of the commentary, which is only kept once it's saved. */
+(function () {
+  var box = document.querySelector('textarea[name=commentary]');
+  var said = document.querySelector('[data-added]');
+  if (!box) return;
+  document.querySelectorAll('[data-add-sentence]').forEach(function (button) {
+    button.hidden = false;
+    var text = button.getAttribute('data-add-sentence'), word = button.querySelector('[data-word]');
+    function mark(there) { button.disabled = there; word.textContent = there ? 'Added' : 'Add'; }
+    mark(box.value.indexOf(text) !== -1);
+    box.addEventListener('input', function () { mark(box.value.indexOf(text) !== -1); });
+    button.addEventListener('click', function () {
+      var before = box.value.replace(/[ \t]+$/, '');
+      var next = before + (before && !/\n$/.test(before) ? ' ' : '') + text;
+      if (next.length > box.maxLength) { said.textContent = "There's no room left in your commentary for that."; return; }
+      box.value = next;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      said.textContent = 'Added. Save the commentary to keep it.';
+    });
+  });
 })();

@@ -13,6 +13,9 @@ missing, what slipped, and what you agreed to leave.
 3. Tick or untick checks until the list is what you promise, and give it a name, such as Gold.
 4. Tick the client groups it's for, and save.
 
+[Our own checks](own-checks.md) are at the end of the list, marked as yours. Somebody who can't open the report one is made
+from reads "One of our own checks" there, as not known.
+
 For the next service level, open the first one and choose **Copy to a new standard**.
 
 A group has one standard. A client in two groups with different standards is held to every check in both. A client in no
@@ -38,6 +41,8 @@ Open a client for its own list. Each check there is one of these:
 | Couldn't be read | The licence or permission isn't there, Microsoft didn't answer, or the data is too old. It never counts as met |
 | Nothing to check | The client has no mailboxes, SharePoint or teams for it to look at, so it's left out of the count |
 
+A setting that looks right doesn't count as met while somebody got past it in the last 30 days: the check says who.
+
 **Slipped** means missing now, and met or an agreed exception 30 days ago. If the data from then can't say, nothing is
 claimed.
 
@@ -48,11 +53,20 @@ The XLSX download has the clients shown, every promised check and every exceptio
 There's nothing new to learn. Open the finding, choose **Accept risk**, say why, and set a date to look at it again. The
 check becomes an exception, and is missing again from that date.
 
+## Problems outside what you promise
+
+A check that isn't in a client's standard still runs, and its findings stay open. To say you've seen them and they aren't
+yours to fix, open **Today**, choose **Old findings**, and pick **Not part of our service**. Checks that the standard
+leaves out are marked there, client by client. A check the standard does promise still reads **Missing**, whatever anybody
+says there, and only your team sees the decision.
+
 ## Put it in the monthly review
 
 It's off until you choose it. Then the client's monthly review has a part called **What we promised**: the standard's
 name, how many of its checks are met, and which are missing, agreed as exceptions or couldn't be read. An exception shows
 only the check and when you'll look at it again. The page, the PDF and the workbook all have it.
+
+Our own checks aren't in the review. It says how many more checks the standard has.
 
 - **For every client on a standard**: tick **Show each client its own result** on the standard.
 - **For one client**: open its **Our standard** page and choose **Show it**, or **Leave it out**. That beats what the
@@ -60,8 +74,8 @@ only the check and when you'll look at it again. The page, the PDF and the workb
 - **For one month**: untick **What we promised** when you review the month. A check you leave out of the month isn't named
   here either. The part then says how many of its checks the report doesn't cover.
 
-The review's own **Accepted risks** part still says who accepted each risk, and why, as it always has. Leave that part out if
-the client shouldn't read it.
+The review's own **Accepted risks** part still says why each risk was accepted, and that your company accepted it, never who on
+your team did. Leave that part out if the client shouldn't read it.
 
 ## Who can do what
 
@@ -69,4 +83,5 @@ Administrators and team leaders make, change and delete standards. Everybody on 
 sees how that client stands, for the clients they're given. Whoever reviews a client's month chooses whether its review
 shows it. Clients don't see these pages. Each change is in the activity log, with the checks added and taken out.
 
-A standard changes no finding, alert or grade. [Client grades](client-grades.md) use the same rules for every client.
+A standard changes no finding, alert or grade. [Client grades](client-grades.md) use the same rules for every client,
+and the Grade page says how the two fit together.

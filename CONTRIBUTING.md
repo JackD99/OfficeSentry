@@ -113,8 +113,8 @@ Markdown, `docs/`, `examples/` or `website/` skip the tests, and the **CI
 passed** check sums it all up. The Python 3.14 run measures coverage, which
 costs almost nothing there and doubles the time on 3.12, and fails under 90%;
 `pytest -n auto --cov=officesentry` shows it locally. To finish in minutes,
-each Python's tests run in three parts on separate machines at once
-(`pytest --shard 2/3` runs the second, and every test is in exactly one), and
+each Python's tests run in four parts on separate machines at once
+(`pytest --shard 2/4` runs the second, and every test is in exactly one), and
 a final check fails unless the parts together ran every test.
 
 After the merge, `main` doesn't repeat what the pull request passed on exactly
@@ -134,6 +134,8 @@ can't be sure).
   what the next release adds with `<!-- since 2.4.0 -->` (a block up to
   `<!-- /since -->`, or one line), and the site leaves it out until that
   version is released ([website/README.md](website/README.md#not-released-yet)).
+- New features come with automated tests in the same pull request, and a bug
+  fix comes with a test that fails without it.
 - When a page or report looks different, regenerate the README screenshots
   and the example reports with `python scripts/screenshots.py` (from `v2/`;
   needs `pip install playwright pillow`, a Chromium for Playwright and
@@ -147,6 +149,7 @@ can't be sure).
   widths and on a phone with long names and empty data, and fail on a page
   that scrolls sideways, cuts text off, overlaps or pushes controls off the
   screen (`v2/tests/layout/README.md`).
+- A page that lists clients, or something every client has, opens with its first rows and *Show more* (`v2/officesentry/web/first_rows.py`), after its counts are worked out from all of them. `v2/tests/test_page_sizes.py` opens every page with 150 clients and fails on one that's too big.
 - When a screenshot or an example PDF changes because you meant it to, add
   the label `refresh-baselines` to the pull request: a workflow retakes the
   screenshots in the pinned browser and redraws the PDF pages (from your
@@ -233,6 +236,11 @@ The same gates apply to every change, whoever wrote it:
   Microsoft 365 Business Premium test tenant (names, emails, domains and IDs
   scrubbed), so collectors are checked against what Microsoft actually
   returns.
+- One name means one number. `test_one_name_gives_one_number` in
+  `tests/test_public_demo_data.py` builds the demo clients' pages, PDFs,
+  emails and API answers, and fails when a figure's name gives two answers.
+  Give a figure that counts something else a name of its own, and put its old
+  name in `officesentry/reports/names.py` so links and the API keep working.
 - Rules that matter for safety are enforced by tests, not just by review:
   every page requires a login, every page is opened as every built-in role
   and refuses the roles that lack what it needs, client pages go through the

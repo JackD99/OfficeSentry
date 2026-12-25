@@ -267,7 +267,8 @@ def forget(conn, tenant_id: int) -> int:
     runs that was. The client's stored rows (``precomputed``) go too, whatever they're of, since several name what's in
     Azure: they're built again from what's left. Its peer comparison stays: that's about the other clients, with nothing
     of Azure in it, and is only worked out once a month."""
-    from .reports import benchmark
+    from . import own_checks
+    from .reports import benchmark, kept_rows
 
     marks = ", ".join("?" * len(COLLECTORS))
     with transaction(conn, immediate=True):
@@ -286,7 +287,9 @@ def forget(conn, tenant_id: int) -> int:
         # They name servers and addresses, those fixed long ago too.
         for table in ("findings", "finding_notes", "check_revisions"):
             conn.execute(f"DELETE FROM {table} WHERE tenant_id = ? AND rule_key IN (?, ?)", (tenant_id, *CHECKS))
+        own_checks.forget_read(conn, tenant_id, COLLECTORS)
         conn.execute("DELETE FROM summary_cache WHERE tenant_id = ? AND kind != ?", (tenant_id, benchmark.KIND))
+        kept_rows.forget(conn, tenant_id)
     return runs
 
 

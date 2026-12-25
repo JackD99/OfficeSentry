@@ -1,19 +1,5 @@
-{#- The top of a person's, device's, mailbox's, group's or site's page (user.html, object_page.html): its key figures,
-    what needs attention and its open findings. Each one opens what it's about. -#}
+{#- The figures above a list of people, mailboxes, groups or sites, and what the reports say about one of them. -#}
 {% from "_macros.html" import icon %}
-
-{#- A figure that sums up a part of the page (Highlight.part) goes to it; app.js opens the part if it's folded. -#}
-{% macro summary_tiles(items) -%}
-<div class="tiles">
-  {% for h in items %}{% set to = ('#attention' if h.part == 'attention' else '#part-' ~ h.part) if h.part else '' %}
-  <{{ 'a' if to else 'div' }} class="tile{{ ' link' if to }}"{% if to %} href="{{ to }}"{% endif %}>
-    <div class="label"><span>{% if h.tone %}<span class="dot {{ 'bad' if h.tone == 'bad' else ('ok' if h.tone == 'ok' else 'warn') }}"></span>{% endif %}{{ h.label }}</span>{% if to %}{{ icon('arrow', 'go') }}{% endif %}</div>
-    <div class="value{% if h.value is string and h.value|length > 9 %} wordy{% endif %}">{{ h.value }}</div>
-    {% if h.foot %}<div class="foot">{{ h.foot }}</div>{% endif %}
-  </{{ 'a' if to else 'div' }}>
-  {% endfor %}
-</div>
-{%- endmacro %}
 
 {#- The figures above a list of people, mailboxes, groups or sites. One that counts some of them (Highlight.ids) shows
     only those (web/reporting.counted), and shows them all again when it's chosen already. -#}
@@ -33,32 +19,7 @@
 {% if chosen %}<p class="intro"><strong>Only these are shown.</strong> <a href="{{ request.path }}#list">Show all {{ '{:,}'.format(total) }}</a></p>{% endif %}
 {%- endmacro %}
 
-{#- What needs attention, the worst first. A line another report says opens that report with only this one's rows
-    (reports/about.py), and any other the part of the page it's from. A long list folds after the first few. -#}
-{% macro attention_lines(items) -%}
-<ul class="list attention">
-  {% for a in items %}
-  <li{% if a.href or a.part %} class="opens"{% endif %}>
-    <span class="sevtext {{ a.severity }} sevcol">{{ a.severity|capitalize }}</span>
-    <div class="grow">{{ a.text|wrappable }}</div>
-    {% if a.href %}<a class="small stretch from-report" href="{{ a.href }}">{{ a.report }}</a>
-    {% elif a.part %}<a class="small nowrap stretch from-report" href="#part-{{ a.part }}">Details</a>{% endif %}
-  </li>
-  {% endfor %}
-</ul>
-{%- endmacro %}
-
-{% macro attention_list(items) -%}
-{% set first = 8 %}
-{% if items|length > first + 2 %}
-{{ attention_lines(items[:first]) }}
-<details class="more-attention"><summary>{{ items|length - first }} more</summary>{{ attention_lines(items[first:]) }}</details>
-{% else %}
-{{ attention_lines(items) }}
-{% endif %}
-{%- endmacro %}
-
-{#- Under it, for the team: which reports were read and don't name them, which couldn't say, and every one that does. -#}
+{#- On its page, for the team: which reports were read and don't name them, which couldn't say, and every one that does. -#}
 {% macro in_reports(found, name) -%}
 {% if found %}
 <div class="in-reports">
@@ -76,22 +37,4 @@
   {% if found.elsewhere %}{% from "_follow.html" import other_clients %}<p>{{ other_clients(found.elsewhere, 'a guest at') }}</p>{% endif %}
 </div>
 {% endif %}
-{%- endmacro %}
-
-{#- Nothing in the list: only fine where everything was read. -#}
-{% macro nothing_found(found, said) -%}
-{% if found and (found.waiting or found.unchecked) %}
-<div class="empty compact"><h3>Nothing found in what was checked</h3><p>{{ said }}</p></div>
-{% else %}
-<div class="empty compact">{{ icon('check', 'big ok') }}<h3>Nothing needs attention</h3><p>{{ said }}</p></div>
-{% endif %}
-{%- endmacro %}
-
-{% macro finding_list(findings, tenant) -%}
-<ul class="list compact">
-  {% for f in findings %}{% set to = url_for('reports.finding', tenant_id=tenant.id, finding_id=f.id) %}{% set opens = can_open(to) %}
-  <li{% if opens %} class="opens"{% endif %}><span class="sevtext {{ f.severity }} sevcol">{{ f.severity|capitalize }}</span>
-    <div class="grow"><div class="title">{% if opens %}<a class="stretch" href="{{ to }}">{{ f.detail or f.title }}</a>{% else %}{{ f.detail or f.title }}{% endif %}</div><div class="desc">{% if f.detail %}Check: {{ f.title }} · {% endif %}since {{ f.first_seen|day }}</div></div></li>
-  {% endfor %}
-</ul>
 {%- endmacro %}

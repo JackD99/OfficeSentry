@@ -6,6 +6,7 @@
 {% from "_favourite.html" import star with context %}
 {% from "_last_read.html" import last_read, refresh_now with context %}
 {% from "_graph.html" import small_line, offer, panel, day_panel with context %}
+{% from "_shared_faults.html" import shared_here with context %}
 {#- What the rows a figure opens are, when it isn't a count of them (data_reports.Rows.by). -#}
 {% macro listed_by(item, href) %}{% if href and item.rows and item.rows.by %}<span class="by">Listed by {{ item.rows.by }}</span>{% endif %}{% endmacro %}
 {#- What the report says (reports/answers.py): what matters now, then what changed. A number opens the rows it counts. -#}
@@ -56,7 +57,18 @@
 {% if tv.folded %}<details class="folded" id="fold-{{ tv.slug }}"><summary><h2>{{ tv.section.title }} <span class="count-badge">{{ tv.total }}</span></h2>{{ icon('chevron', 'chev') }}</summary>{% endif %}
 {% set csv = url_for('across.data_report_csv', tenant_id=tenant.id, key=key, section=number, **stays) ~ ('&' ~ download_query if download_query) %}
 {% if expects and tv.rows and tv.slug == 'changes-to-review' %}{% call(change) report_table(tv, csv, action='Expected?') %}{% if change in expects %}<a class="btn sm row-open" href="{{ expects[change] }}" data-row>We expected this</a>{% endif %}{% endcall %}
-{% else %}{{ report_table(tv, csv, **({'compare': key == 'mfa' and tv.section.columns and tv.section.columns[0] in ('Account', 'Guest')} if look.design != 'previous' else {})) }}{% endif %}
+{% elif ai_choices and tv.slug == 'ai-tools' %}
+{#- Marking a tool as allowed is a note in Office Sentry (reports.allow_ai_tool): nothing changes at Microsoft. -#}
+{% call(name) report_table(tv, csv, action='Allow') %}
+{%- if name in ai_choices %}{% set op, said = ai_choices[name] %}
+<form method="post" action="{{ url_for('reports.allow_ai_tool', tenant_id=tenant.id) }}{{ ('?' ~ view_query) if view_query }}" class="inline">{{ csrf() }}<input type="hidden" name="tool" value="{{ name }}"><input type="hidden" name="op" value="{{ op }}">
+{%- if op == 'allow' %}<button class="sm" title="Mark it as allowed for {{ tenant.name }}. Nothing changes at Microsoft">Allow<span class="sr-only"> {{ name }}</span></button>
+{%- else %}<button class="link small" title="Flag it again">Undo<span class="sr-only"> allowing {{ name }}</span></button>{% endif %}</form>
+{%- if op == 'undo' and said %}<span class="sub">By {{ said.by }}, {{ said.at|day }}</span>{% endif %}
+{%- endif %}
+{% endcall %}
+{% else %}{{ report_table(tv, csv, **({'compare': key == 'mfa' and tv.section.columns and tv.section.columns[0] in ('Account', 'Guest')} if look.design != 'previous' else {})) }}
+{% endif %}
 {% if tv.folded %}</details>{% endif %}
 {% endif %}
 {% endmacro %}
@@ -101,7 +113,8 @@
   <div class="toolbar-actions">
     <span class="on-wide">{{ star(report.key) }}</span>
     {% if compare_href %}<a class="btn sm on-wide" href="{{ compare_href }}" title="Compare this report across every client">{{ icon('tenants') }} All clients</a>{% endif %}
-    {{ saved_views(saved, view_query, report.key, on_view, tenant, base=base, team=team_default if current_user.role != 'client' else none) }}
+    {{ saved_views(saved, view_query, report.key, on_view, tenant, base=base, team=team_default if current_user.role != 'client' else none,
+       make_check=url_for('own_checks.new', tenant=tenant.id, report=report.key, q=view_query) if view_query and not day.on and not strip and can_make_check(report.key) else '') }}
     <details class="menu more-actions">
       <summary class="btn sm">More{{ icon('chevron', 'chev') }}</summary>
       <div class="menu-panel">
@@ -111,6 +124,8 @@
       </div>
     </details>
     {% set shown = [stays|urlencode, download_query, 'parts=all' if report.joined else '']|select|join('&') %}{% set q = ('?' ~ shown) if shown else '' %}
+    {#- Following somebody shows their rows alone, which an email can't: it would send everybody's. -#}
+    {% if not strip and can_open('one_off.compose', tenant_id=tenant.id, key=report.key) %}<a class="btn sm" href="{{ url_for('one_off.compose', tenant_id=tenant.id, key=report.key) }}{{ '?' ~ ([day.query|urlencode, download_query]|select|join('&')) if day.query or download_query }}" title="Send {{ 'the rows and columns shown' if view_query else 'this report' }} once, to the client or your team">{{ icon('mail') }} Email this</a>{% endif %}
     {{ downloads([('PDF', url_for('reports.data_report_pdf', tenant_id=tenant.id, key=report.key) ~ q, 'The rows and columns shown, as a PDF' if view_query else 'The whole report as a PDF'),
                       ('XLSX', url_for('reports.data_report_xlsx', tenant_id=tenant.id, key=report.key) ~ q, 'The rows and columns shown, one sheet per table' if view_query else 'Every table, one sheet each')], label='Download this view' if view_query else 'Download') }}
   </div>
@@ -119,6 +134,10 @@
 </div>
 {% if strip %}{% from "_follow.html" import follow_strip with context %}{{ follow_strip(strip, day.query, view_query) }}{% endif %}
 {{ view_line(on_view, view_query, report.key, tenant.name, tenant, base=base) }}
+{#- For the team only: who has something on this page. The report itself, its downloads and the client never say. -#}
+{% if held %}
+<p class="held small muted">{{ icon('person') }} {% for i, who in held[:5] %}{{ i.title }}: handed to {{ who }}{{ '; ' if not loop.last }}{% endfor %}{% if held|length > 5 %}, and {{ held|length - 5 }} more{% endif %}. <a href="{{ url_for('upcoming.index') }}">Coming up</a></p>
+{% endif %}
 {% if carried %}
 <p class="carried muted">{% if carried.kept %}Still filtered as on {{ carried.title }}: {{ filter_words(carried.kept)|join(', ') }}.{% endif %}
   {%- if carried.dropped %} Not kept, because this report doesn't have it: {{ carried.dropped|join(', ') }}.{% endif %}
@@ -131,6 +150,7 @@
     <a href="{{ url_for('across.tenant_changes', tenant_id=tenant.id, **{'from': day.changes_from.isoformat()}) }}">What changed since then</a></p></div></div>
 {% endif %}
 
+{{ shared_here(shared, shared_links) }}
 {#- A report whose data the client's licences don't include, unless the report already says so. The
     reports themselves say which parts a licence leaves out (their notices and notes). -#}
 {% set needs = licence_gap(tenant, report.key)[0] %}
@@ -147,7 +167,7 @@
 {% endif %}
 {{ headline(report, links) }}
 {{ offer(graph) }}
-{% if graph.opened and '.' not in graph.opened.name %}{{ panel(graph.opened) }}{% elif graph.days %}{{ day_panel(graph.days) }}{% endif %}
+{% if graph.opened and '.' not in graph.opened.name %}{{ panel(graph.opened, graph.others) }}{% elif graph.days %}{{ day_panel(graph.days, graph.others) }}{% endif %}
 {% if price_note %}<p class="price-note muted small">{{ price_note }}{% if can('settings.manage') %} <a href="{{ url_for('reports.prices') }}">Licence prices</a>{% endif %}</p>{% endif %}
 {{ not_checked(report) }}
 {% set own = tables|selectattr('section.part', 'equalto', '')|list %}
@@ -171,7 +191,7 @@
   {% else %}
   {% if part.notice %}<div class="callout warn">{{ icon('alert') }}<div>{{ part.notice }}</div></div>{% endif %}
   {{ headline(part, links[part.key]) }}
-  {% if graph.opened and graph.opened.name.startswith(part.key ~ '.') %}{{ panel(graph.opened) }}{% endif %}
+  {% if graph.opened and graph.opened.name.startswith(part.key ~ '.') %}{{ panel(graph.opened, graph.others) }}{% endif %}
   {{ not_checked(part) }}
   {{ its_tables(part, part.key) }}
   {% if part.footnote %}<p class="footnote">{{ part.footnote }}</p>{% endif %}

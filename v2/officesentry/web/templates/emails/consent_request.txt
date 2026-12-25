@@ -2,16 +2,20 @@
 Subject: Please approve read-only access for your Microsoft 365 reports
 Hi {{ (row.contact_name.split()[0] if row and row.contact_name else 'there') }},
 
-We use Office Sentry to produce {{ tenant.name|possessive }} Microsoft 365 security and licensing reports. To start, a Global Administrator of your Microsoft 365 needs to approve its read-only access. It takes about five minutes:
+We use Office Sentry to produce {{ tenant.name|possessive }} Microsoft 365 security and licensing reports. If you're the one deciding, {% if no_way_back %}the first page of the attached PDF says what it is, what it can and can't do, and how to switch it off. It takes two minutes to read.
+{% else %}this page says what it is, what it can and can't do, and how to switch it off. It takes two minutes to read:
+{{ page_link }}
+{% endif %}
+To start, a Global Administrator of your Microsoft 365 needs to approve its read-only access. It takes about five minutes:
 
 1. Open this link and sign in with a Global Administrator account:
 {{ link }}
 
-2. Microsoft lists the permissions. Two are called "Manage Exchange As Application", but Office Sentry only reads with them. Press Accept.
+2. Microsoft lists the permissions. Two are called "Manage Exchange As Application", but Office Sentry only reads with them. Press Accept.{% include "emails/_no_way_back.txt" %}
 
 3. In the Microsoft Entra admin centre ({{ cloud.admin_centre }}), go to Roles and admins > Global Reader > Add assignments and select "{{ app }}". This lets the reports include mailbox settings. Global Reader can view settings but can't change anything.
 
-Office Sentry can't change anything in your tenant, and it never opens email, files or chats. To list your files and who they're shared with, it needs Microsoft's permission to read everything in SharePoint and OneDrive. That would allow opening the files too, but Office Sentry only reads their names, sizes and sharing. The attached PDF explains exactly what it reads, and how to remove the access at any time.
+Office Sentry can't change anything in your tenant, and it never opens email, files or chats. To list your files and who they're shared with, it needs Microsoft's permission to read everything in SharePoint and OneDrive. That would allow opening the files too, but Office Sentry only reads their names, sizes and sharing. {% if no_way_back %}The rest of the PDF says exactly what it reads and how to remove the access at any time.{% else %}The attached PDF has the same page, then exactly what it reads and how to remove the access at any time.{% endif %}
 
 Thanks{% if brand.name %},
 {{ brand.name }}{% endif %}{% if brand.contact %}

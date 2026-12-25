@@ -671,6 +671,7 @@ def test_the_client_page_says_whether_assistants_may_read_it(admin, db, two_tena
 # Where the settings for all clients are the right ones: the pages that edit them, alerts that aren't about one
 # client, and checks that something is set up at all.
 FOR_ALL_CLIENTS = {
+    ("alerts.py", "_their_own"),  # whether the alert that tells of every client at once is on
     ("alerts.py", "destinations"),
     ("alerts.py", "send"),
     ("auditlog/day.py", "_due"),  # reads every client's own beside it, in one go
@@ -687,6 +688,7 @@ FOR_ALL_CLIENTS = {
     ("portal_alerts.py", "warn_first"),
     ("recovery.py", "also_replace"),
     ("system_alerts.py", "_send"),
+    ("system_alerts.py", "channels"),  # who hears about Office Sentry itself
     ("system_alerts.py", "tell_once"),
     ("ticketing.py", "_ready"),
     ("ticketing.py", "for_log"),  # only where it's connected to
@@ -696,7 +698,6 @@ FOR_ALL_CLIENTS = {
     ("web/alerts.py", "*"),
     ("web/client_overrides.py", "*"),  # shows both
     ("web/data_retention.py", "*"),
-    ("web/system.py", "_page"),
     ("web/ticketing.py", "*"),
 }
 

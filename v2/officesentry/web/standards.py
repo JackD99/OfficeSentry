@@ -10,12 +10,13 @@ from __future__ import annotations
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import capabilities, standards, tenant_groups
+from .. import capabilities, grades, own_checks, standards, tenant_groups
 from ..db import audit, transaction
 from ..reports import our_standard
 from ..reports.summary import possessive
 from ..text import plural
-from .access import manages_groups, needs, refused, tenant_or_404
+from .access import manages_groups, needs, opens_on, refused, tenant_or_404
+from .own_checks import can_make
 
 bp = Blueprint("standards", __name__)
 
@@ -58,7 +59,20 @@ def _areas() -> list[tuple[str, list]]:
     out: dict[str, list] = {}
     for rule in standards.RULES:
         out.setdefault(rule.category, []).append((rule, " and ".join(capabilities.label(n) for n in rule.needs)))
+    if ours := [(c, "") for c in _ours() if can_make(c.report)]:
+        out[our_standard.OWN_AREA] = ours
     return list(out.items())
+
+
+def _ours() -> list:
+    return own_checks.every(g.db)
+
+
+def _ticked(standard: standards.Standard | None) -> list[str]:
+    """The checks ticked on the form. One of our own that the person can't open isn't on it, so it stays as it was."""
+    closed = {c.key for c in _ours() if not can_make(c.report)}
+    kept = closed & standard.checks if standard else set()
+    return [*(k for k in request.form.getlist("checks") if k not in closed), *kept]
 
 
 def _form(
@@ -75,6 +89,7 @@ def _form(
         in_reviews=in_reviews,
         areas=_areas(),
         starter=standards.STARTER,
+        closed=sum(not can_make(c.report) for c in _ours() if c.key in checks),
         all_groups=tenant_groups.all_groups(g.db),
         elsewhere={gid: s.name for s in every if s != standard for gid, _ in s.groups},
         problem=problem,
@@ -111,9 +126,7 @@ def _save(standard: standards.Standard | None):
     in_reviews = request.form.get("in_reviews") == "1"
     standard_id = standard.id if standard else None
     with transaction(g.db):
-        name, checks, problem = standards.clean(
-            g.db, request.form.get("name", ""), request.form.getlist("checks"), standard_id
-        )
+        name, checks, problem = standards.clean(g.db, request.form.get("name", ""), _ticked(standard), standard_id)
         if not problem:
             _, said = standards.save(g.db, standard_id, name, checks, chosen, g.user["username"], in_reviews)
             if said:
@@ -141,11 +154,13 @@ def delete(standard_id: int):
 def client(tenant_id: int):
     """One client against what it was promised."""
     tenant = tenant_or_404(tenant_id)
-    found = our_standard.build(g.db, [tenant])
+    found = our_standard.build(g.db, [tenant], opens=opens_on)
+    graded = grades.assess(g.db, tenant)
     return render_template(
         "tenant_standard.html",
         tenant=tenant,
         row=found.rows[0],
+        story=grades.story(graded, tenant["name"], found.rows[0]) if graded.letter else "",
         since=found.since,
         manages=manages_groups(),
         in_review=bool(standards.in_review(g.db, tenant_id)),

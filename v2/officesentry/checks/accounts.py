@@ -12,6 +12,7 @@ from .base import Finding, _label, _unavailable, rule
 @rule(
     "blocked_manager",
     "No account reports to a blocked manager",
+    "Accounts report to a blocked manager",
     "Accounts",
     "Set a current manager on each listed account (Entra admin center > Users > Properties > Manager, or in "
     "on-premises AD for synced accounts). The manager is where approvals, leaver notices and access reviews "

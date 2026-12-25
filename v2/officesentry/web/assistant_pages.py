@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
 from .. import permissions
+from .. import reach as portal_reach
 from ..api import assistants, connections, tokens
 from ..formatting import when
 from ..times import ISO
@@ -98,6 +99,7 @@ def settings():
         new_clients=chosen.new,
         mcp_url=portal_path(MCP_PATH),
         reach=public_demo.REACH if g.public_demo else reach_of_server(),
+        closed=not g.public_demo and portal_reach.clients_shut_out(app_config()),
     )
 
 

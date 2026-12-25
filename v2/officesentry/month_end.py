@@ -23,18 +23,34 @@ approve, send or re-issue.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import astuple, dataclass, field
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
-from . import client_portal, delivery, first_read, first_reports, issued, mail_access, mailer, projects, store, tasks
-from .checks import RULES
+from . import (
+    client_portal,
+    delivery,
+    emergency,
+    first_read,
+    first_reports,
+    grades,
+    issued,
+    mail_access,
+    mailer,
+    month_end_news,
+    projects,
+    standards,
+    store,
+    tasks,
+)
+from .checks import RULES, SEVERITY_RANK
 from .db import audit, transaction, utcnow
-from .findings import IS_NEWS
+from .findings import IS_NEWS, finding_key
 from .reports import designs, monthly_review, precomputed, summary
 from .reports.precomputed import Rows, stored_rows
 from .text import plural
@@ -393,6 +409,10 @@ class QueueRow:
     edited: bool = False  # changed since it was approved (``changed_since_approval``)
     going: Going | None = None  # who it goes to and when, and the last one that went (``going``)
     pending: bool = False  # the worker is still working out its verdict and flags
+    news: month_end_news.News | None = None  # what's new since the last report (``queue(..., whats_new=True)``)
+    first: bool = False  # its next report is its first, which is approved on its own page (``first_reports``)
+    undecided: int = 0  # serious problems the client won't see that nobody has decided about (``undecided``)
+    seen: str = ""  # what the page showed, for its Approve button to send back (``looked_at``)
 
     @property
     def state_label(self) -> str:
@@ -416,17 +436,36 @@ class QueueRow:
         waiting = self.pending or self.paused or self.approving
         return self.state in ("draft", "in_review") and not self.flags and not waiting
 
+    @property
+    def quiet(self) -> bool:
+        """Ready, and nothing is new or worse since the client's last report."""
+        return self.ready and self.news is not None and self.news.nothing
+
+    @property
+    def place(self) -> tuple:
+        """Where it comes among the reviews still to do: the most to look at first. It doesn't depend on how far the
+        review has got, so somebody going through them in order doesn't lose their place by starting one."""
+        return (-len(self.flags), self.quiet, self.tenant["name"].lower(), self.tenant["id"])
+
+
+def last_report(conn, tenant_id: int, period: str) -> str | None:
+    """When the client was last sent a report of its findings before ``period``, or None: the monthly review or one of
+    the reports on its plan, issued before the month began (a weekly or quarterly one too), or an earlier month's
+    approved late. Another report, say a weekly list of licences, didn't show it any findings. Periods of different
+    frequencies don't compare as text: "2026-W40" sorts after "2026-10"."""
+    plan, _ = plan_for(conn, tenant_id)
+    kinds = {"review", monthly_review.SUMMARY_KEY, *(json.loads(plan["reports"] or "[]") if plan is not None else ())}
+    return conn.execute(
+        "SELECT MAX(issued_at) FROM issued_reports WHERE tenant_id = ? AND period <> ?"
+        f" AND kind IN ({','.join('?' * len(kinds))})"
+        " AND (issued_at < ? OR (period GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND period < ?))",
+        (tenant_id, period, *kinds, period_start(period), period),
+    ).fetchone()[0]
+
 
 def _last_report_at(conn, tenant_id: int, period: str) -> str:
-    """When the client was last sent a report before ``period``: any report issued before the month began (a
-    weekly or quarterly one too), or an earlier month's approved late. Periods of different frequencies don't
-    compare as text: "2026-W40" sorts after "2026-10"."""
-    row = conn.execute(
-        "SELECT MAX(issued_at) FROM issued_reports WHERE tenant_id = ? AND period <> ?"
-        " AND (issued_at < ? OR (period GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]' AND period < ?))",
-        (tenant_id, period, period_start(period), period),
-    ).fetchone()
-    return row[0] or period_start(shift_period(period, -1))
+    """``last_report``, or the start of the month before when there wasn't one."""
+    return last_report(conn, tenant_id, period) or period_start(shift_period(period, -1))
 
 
 @dataclass
@@ -438,6 +477,8 @@ class ReviewFacts:
     not_run: int  # checks that couldn't run
     missing: tuple[str, ...] = ()  # data sources never collected, while others have been (titles)
     incomplete: tuple[str, ...] = ()  # partial admin-role/MFA runs, or MFA checks that couldn't judge
+    found: dict[str, str] = field(default_factory=dict)  # what each check with something open found, by its key
+    figures: list = field(default_factory=list)  # the key figures with a history (``month_end_news.figure_facts``)
 
 
 def review_facts(conn, tenants, now: datetime | None = None, rebuild: bool = False) -> dict[int, ReviewFacts]:
@@ -457,6 +498,8 @@ def _review_facts(conn, tenant, now: datetime, stored: Rows | None) -> ReviewFac
             data["not_run"],
             tuple(data.get("missing", ())),
             tuple(data.get("incomplete", ())),
+            data.get("found", {}),
+            data.get("figures", []),
         )
     build = monthly_review.build_and_keep if stored else monthly_review.build
     return facts_of(build(conn, tenant, now))
@@ -475,11 +518,13 @@ def facts_keeper(conn, tenant, now: datetime) -> Callable[[monthly_review.Report
             tenant,
             fingerprint,
             {
-                "verdict": [verdict.tone, verdict.label, verdict.headline, verdict.detail],
+                "verdict": list(astuple(verdict)),
                 "oldest": facts.oldest,
                 "not_run": facts.not_run,
                 "missing": list(facts.missing),
                 "incomplete": list(facts.incomplete),
+                "found": facts.found,
+                "figures": facts.figures,
             },
         )
 
@@ -497,6 +542,34 @@ def facts_of(report) -> ReviewFacts:
         # to be old by, so it's named on its own: the report says "not collected yet" for it.
         tuple(f.title for f in report.freshness if not f.finished_at) if finished else (),
         _incomplete(report),
+        {r.key: r.summary for r in report.results if r.findings},
+        month_end_news.figure_facts(report.kpis),
+    )
+
+
+def news_for(conn, tenant, facts: ReviewFacts, period: str, now: datetime) -> month_end_news.News:
+    """What's new or worse in the client's review since its last report (``month_end_news``)."""
+    before = conn.execute(
+        "SELECT MAX(period) FROM issued_reports WHERE tenant_id = ? AND period < ?"
+        " AND period GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]'",
+        (tenant["id"], period),
+    ).fetchone()[0]
+    left_out_before = set()
+    if before:  # as it was approved, not as somebody changed it afterwards
+        copy = approved_copy(review(conn, tenant["id"], before))
+        left_out_before = copy["hidden"] if copy else hidden(conn, tenant["id"], before)
+    names = {f"part:{k}": v for k, v in PARTS.items()} | {f"kpi:{k}": v for k, v in designs.KPI_OPTIONS}
+    return month_end_news.since_last_report(
+        conn,
+        tenant["id"],
+        last_report(conn, tenant["id"], period),
+        now,
+        found=facts.found,
+        figures=facts.figures,
+        left_out=hidden(conn, tenant["id"], period),
+        # A recommendation isn't left out for good, and one that's done or removed isn't in this month's.
+        left_out_before={i for i in left_out_before if not i.startswith("action:")},
+        parts=names,
     )
 
 
@@ -545,6 +618,8 @@ def flags_for(conn, tenant, facts: ReviewFacts, period: str, now: datetime) -> t
         flags.append(f"{facts.missing[0]} not collected")
     elif facts.missing:
         flags.append(f"{len(facts.missing)} data sources not collected")
+    if waiting := len(undecided(conn, tenant["id"], period)):
+        flags.append(f"{plural(waiting, 'serious problem')} the client won't see")
     if facts.not_run:
         flags.append(f"{plural(facts.not_run, 'check')} couldn't run")
     flags.extend(facts.incomplete)
@@ -564,25 +639,36 @@ def queue(
     *,
     cached: bool | None = None,
     wait: float | None = None,
+    ask: bool = True,
+    whats_new: bool = False,
+    states_only: bool = False,
 ) -> list[QueueRow]:
-    """One row per visible tenant on a plan, for ``period``.
+    """One row per visible tenant on a plan, for ``period``. ``whats_new`` adds what's new for each since its last
+    report, and what an approval from the page has to match (``looked_at``).
 
     ``cached`` (by default, when ``now`` isn't given: the pages, which show the present) reads each tenant's
     review facts from the stored rows while those are current. ``wait`` is how many seconds a page may spend
-    building those (``precomputed.ready``): the rest are listed, ``pending``, with what's known without them.
+    building those (``precomputed.ready``): the rest are listed, ``pending``, with what's known without them, and
+    are left to the worker unless ``ask`` is False. ``states_only`` leaves out all that's only read to decide what to
+    look at (the verdict, the flags, what's stopping it), for a page that counts the reviews and doesn't list them.
     """
     cached = now is None if cached is None else cached
     now = now or datetime.now(UTC)
     rows = []
     jobs = approval_tasks(conn, period)
     planned = [t for t in tenants if not t["archived_at"] and plan_for(conn, t["id"])[0] is not None]
-    built = precomputed.ready(conn, planned, ("review",), wait)[0] if wait is not None else planned
+    if states_only:
+        built = []
+    else:
+        built = precomputed.ready(conn, planned, ("review",), wait, ask=ask)[0] if wait is not None else planned
     facts = review_facts(conn, built, None if cached else now)
     for t in planned:
         plan, _ = plan_for(conn, t["id"])
         r = review(conn, t["id"], period)
         state = state_of(conn, t["id"], period, r)
         known = facts.get(t["id"])
+        # What the page shows is read after this, so anything that comes in meanwhile isn't taken as seen.
+        seen = looked_at(conn, t, period) if whats_new else ""
         severe, flags = flags_for(conn, t, known, period, now) if known else (0, [])
         rows.append(
             QueueRow(
@@ -597,13 +683,25 @@ def queue(
                 error=r["error"] if r else None,
                 paused=not t["enabled"],
                 task=dict(jobs[t["id"]]) if t["id"] in jobs else None,
-                blocked=nothing_to_send(conn, t, plan),
+                blocked=None if states_only else nothing_to_send(conn, t, plan),
                 edited=changed_since_approval(conn, t["id"], period, r, state),
                 pending=known is None,
+                news=news_for(conn, t, known, period, now) if whats_new and known else None,
+                first=not states_only and first_reports.is_first(conn, t["id"]),
+                undecided=len(undecided(conn, t["id"], period)) if known else 0,
+                seen=seen,
             )
         )
-    rows.sort(key=lambda q: (list(STATES).index(q.state), -len(q.flags), q.tenant["name"].lower()))
+    rows.sort(key=lambda q: ({"approved": 1, "sent": 2}.get(q.state, 0), q.place))
     return rows
+
+
+def next_to_review(rows: list[QueueRow], tenant_id: int) -> QueueRow | None:
+    """The review to open after this client's: the next of ``rows`` in the list's order, then from the top again for
+    those that were passed over. None when ``tenant_id`` is the only one, or there's none."""
+    here = next((r.place for r in rows if r.tenant["id"] == tenant_id), None)
+    others = sorted((r for r in rows if r.tenant["id"] != tenant_id), key=lambda r: r.place)
+    return next((r for r in others if here is not None and r.place > here), others[0] if others else None)
 
 
 # -- Where a review has got to ------------------------------------------------------------------------
@@ -858,6 +956,144 @@ def checks_left_out(items) -> frozenset[str]:
     return frozenset(item.removeprefix("check:") for item in items or () if item.startswith("check:"))
 
 
+# -- Serious problems the client won't see ------------------------------------------------------------
+
+SERIOUS = ("critical", "high")
+REASON_MAX = 500
+DECIDE = "Decide about each serious problem the client won't see, then approve it."
+
+
+@dataclass
+class Unseen:
+    """A check with critical or high problems that this month's copy leaves out, or that is only in it because somebody
+    put it there (``included``), and what was decided about it. Leaving it out needs a reason, which is the team's."""
+
+    key: str
+    severity: str
+    about: frozenset[str]  # which of its findings are serious, by ``findings.finding_key``
+    held_back: bool  # nobody picked its report for the client; else the reviewer left it out
+    included: bool = False
+    row: object = None  # what was decided this month
+    before: object = None  # and the last time, in an earlier month
+    result: object = None  # the ``RuleResult``, on the review page
+
+    @property
+    def decided(self) -> bool:
+        """Included, or left out with a reason given for all of this: more of them, or worse, is asked about again."""
+        if self.included:
+            return True
+        r = self.row
+        return (
+            r is not None
+            and not r["included"]
+            and SEVERITY_RANK[r["severity"]] <= SEVERITY_RANK[self.severity]
+            and self.about <= set(json.loads(r["about"]))
+        )
+
+
+def _serious_in(results) -> dict[str, dict[str, str]]:
+    """{check: {finding key: severity}} of the open critical and high findings in a review's results."""
+    found = {r.key: {} for r in results}
+    for r in results:
+        for f in r.findings:
+            if f.severity in SERIOUS:
+                key = finding_key(f)
+                found[r.key][key] = min(found[r.key].get(key, "high"), f.severity)  # "critical" sorts first
+    return {key: about for key, about in found.items() if about}
+
+
+def _serious_stored(conn, tenant_id: int, checks) -> dict[str, dict[str, str]]:
+    """The same from the stored findings, for the pages over every client."""
+    found: dict[str, dict[str, str]] = {}
+    for f in conn.execute(
+        "SELECT rule_key, object_id, severity FROM findings WHERE tenant_id = ? AND resolved_at IS NULL"
+        f" AND severity IN ('critical', 'high') AND {delivery.NOT_ACCEPTED.replace(':now', '?')}",
+        (tenant_id, utcnow()),
+    ):
+        if f["rule_key"] in checks:
+            found.setdefault(f["rule_key"], {})[f["object_id"]] = f["severity"]
+    return found
+
+
+def unseen(conn, tenant_id: int, period: str, results=None, month: dict | None = None) -> list[Unseen]:
+    """The checks with serious open problems that the client's copy of ``period`` leaves out, and those included this
+    month though nobody picked their report, worst first. ``results`` are the review's own, before anything is left
+    out; without them the stored findings are read. ``month`` is the copy to judge (``report_context``), read now when
+    not given."""
+    if month is None:
+        month = report_context(conn, tenant_id, period, staff=False)["month_end"]
+    out, included = checks_left_out(month["hidden"]), set(month.get("included") or ())
+    asked = out | included
+    if not asked:
+        return []
+    found = _serious_stored(conn, tenant_id, asked) if results is None else _serious_in(results)
+    by_key = {r.key: r for r in results or ()}
+    rows = conn.execute(
+        "SELECT * FROM report_decisions WHERE tenant_id = ? AND period <= ? ORDER BY period", (tenant_id, period)
+    ).fetchall()
+    now = {r["rule_key"]: r for r in rows if r["period"] == period}
+    before = {r["rule_key"]: r for r in rows if r["period"] != period}
+    held_back = client_portal.checks_held_back(conn, tenant_id)
+    items = [
+        Unseen(
+            key,
+            min(about.values()),
+            frozenset(about),
+            key in held_back,
+            key not in out,
+            now.get(key),
+            before.get(key),
+            by_key.get(key),
+        )
+        for key, about in found.items()
+        if key in asked
+    ]
+    return sorted(items, key=lambda i: (SEVERITY_RANK[i.severity], i.key))
+
+
+def undecided(conn, tenant_id: int, period: str, results=None, month: dict | None = None) -> list[Unseen]:
+    """Those somebody has to decide about before the month can be approved."""
+    return [i for i in unseen(conn, tenant_id, period, results, month) if not i.decided]
+
+
+def decide(conn, tenant_id: int, period: str, item: Unseen, user: str, *, include: bool, reason: str = "") -> None:
+    """Put a problem in this month's copy, or leave it out and keep why. Including one whose report nobody picked for
+    the client puts it in this month only: what they see in the portal otherwise stays as it was chosen."""
+    if include:
+        put_back(conn, tenant_id, period, f"check:{item.key}")
+        if not item.held_back:
+            return
+    conn.execute(
+        "INSERT INTO report_decisions (tenant_id, period, rule_key, included, reason, severity, about, decided_by,"
+        " decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(tenant_id, period, rule_key) DO UPDATE SET"
+        " included = excluded.included, reason = excluded.reason, severity = excluded.severity,"
+        " about = excluded.about, decided_by = excluded.decided_by, decided_at = excluded.decided_at",
+        (
+            tenant_id,
+            period,
+            item.key,
+            int(include),
+            "" if include else reason,
+            item.severity,
+            json.dumps(sorted(item.about)),
+            user,
+            utcnow(),
+        ),
+    )
+
+
+def _included(conn, tenant_id: int, period: str) -> list[str]:
+    """The checks put in this month's copy though nobody picked their report for the client."""
+    return [
+        r[0]
+        for r in conn.execute(
+            "SELECT rule_key FROM report_decisions WHERE tenant_id = ? AND period = ? AND included = 1"
+            " ORDER BY rule_key",
+            (tenant_id, period),
+        )
+    ]
+
+
 def leave_out(conn, tenant_id: int, period: str, item: str, user: str) -> None:
     conn.execute(
         "INSERT INTO report_hidden (tenant_id, period, item, created_by, created_at) VALUES (?, ?, ?, ?, ?)"
@@ -867,7 +1103,13 @@ def leave_out(conn, tenant_id: int, period: str, item: str, user: str) -> None:
 
 
 def put_back(conn, tenant_id: int, period: str, item: str | None = None) -> int:
-    """Put one item back in the report, or every one (``item`` None). Returns how many came back."""
+    """Put one item back in the report, or every one (``item`` None). Returns how many came back. The reason one was
+    left out goes with it, so leaving it out again asks again."""
+    conn.execute(
+        "DELETE FROM report_decisions WHERE tenant_id = :t AND period = :p AND included = 0 AND 'check:' || rule_key"
+        " IN (SELECT item FROM report_hidden WHERE tenant_id = :t AND period = :p AND (:i IS NULL OR item = :i))",
+        {"t": tenant_id, "p": period, "i": item},
+    )
     if item is None:
         return conn.execute(
             "DELETE FROM report_hidden WHERE tenant_id = ? AND period = ?", (tenant_id, period)
@@ -888,9 +1130,12 @@ def report_context(conn, tenant_id: int, period: str, *, staff: bool, approved_o
     out (``hidden``) is left out either way, and callers drop the checks and figures with
     ``monthly_review.leave_out``. So are the checks whose report nobody picked for this client (``held_back``, from
     ``client_portal.checks_held_back``): as that is now, also in a month approved before, so it's never stored.
+    The reviewer can put one of those in this month's copy (``included``, ``decide``). ``says_left_out`` is False for a
+    month approved before copies said that something was left out: it stays as it was approved.
     """
     month = _month(conn, tenant_id, period, staff=staff, approved_only=approved_only)
     held_back = {f"check:{key}" for key in client_portal.checks_held_back(conn, tenant_id)} - month["hidden"]
+    held_back -= {f"check:{key}" for key in month["included"]}
     month |= {"hidden": month["hidden"] | held_back, "held_back": held_back, "staff": staff, "period": period}
     return {"month_end": month}
 
@@ -906,9 +1151,16 @@ def _month(conn, tenant_id: int, period: str, *, staff: bool, approved_only: boo
                 "notes": {},
                 "hidden": hidden(conn, tenant_id, period),
                 "waiting": needs_approval(conn, tenant_id),
+                "included": [],
+                "says_left_out": True,
             }
         if (copy := approved_copy(r)) is not None:
-            return copy
+            return copy | {"approved_at": r["approved_at"]}
+        if r is not None and r["approved_at"]:  # approved before the copy was kept
+            return _month_parts(conn, tenant_id, period, r, staff) | {
+                "says_left_out": False,
+                "approved_at": r["approved_at"],
+            }
     return _month_parts(conn, tenant_id, period, r, staff)
 
 
@@ -928,20 +1180,23 @@ def _month_parts(conn, tenant_id: int, period: str, r, staff: bool) -> dict:
     by_rule: dict[str, list] = {}
     for n in notes(conn, tenant_id, staff):
         by_rule.setdefault(n["rule_key"], []).append(dict(n))
-    return {"commentary": r["commentary"] if r else "", "actions": items, "notes": by_rule, "hidden": left_out}
+    return {"commentary": r["commentary"] if r else "", "actions": items, "notes": by_rule, "hidden": left_out} | {
+        "included": _included(conn, tenant_id, period),
+        "says_left_out": True,
+    }
 
 
 def _copy_json(month: dict) -> str:
-    """A client's copy of the month (``report_context(..., staff=False)["month_end"]``) as stored at approval."""
-    return json.dumps(
-        {
-            "commentary": month["commentary"],
-            "actions": month["actions"],
-            "notes": month["notes"],
-            "hidden": sorted(month["hidden"] - month.get("held_back", set())),
-        },
-        sort_keys=True,
-    )
+    """A client's copy of the month (``report_context(..., staff=False)["month_end"]``), to compare with another."""
+    copy = {
+        "commentary": month["commentary"],
+        "actions": month["actions"],
+        "notes": month["notes"],
+        "hidden": sorted(month["hidden"] - month.get("held_back", set())),
+    }
+    if month["included"]:  # only then, so one approved before there was such a thing still compares as the same
+        copy["included"] = month["included"]
+    return json.dumps(copy, sort_keys=True)
 
 
 def approved_copy(r) -> dict | None:
@@ -950,7 +1205,7 @@ def approved_copy(r) -> dict | None:
     if r is None or not r["approved_copy"]:
         return None
     copy = json.loads(r["approved_copy"])
-    return {**copy, "hidden": set(copy["hidden"])}
+    return {"included": [], "says_left_out": False, **copy, "hidden": set(copy["hidden"])}
 
 
 def changed_since_approval(conn, tenant_id: int, period: str, r=None, state: str | None = None) -> bool:
@@ -961,7 +1216,7 @@ def changed_since_approval(conn, tenant_id: int, period: str, r=None, state: str
     if state not in ("approved", "sent") or r is None or not r["approved_copy"]:
         return False
     now = _copy_json(_month_parts(conn, tenant_id, period, r, staff=False))
-    return now != json.dumps(json.loads(r["approved_copy"]), sort_keys=True)
+    return now != _copy_json(approved_copy(r))
 
 
 # -- Approval ----------------------------------------------------------------------------------------
@@ -969,6 +1224,59 @@ def changed_since_approval(conn, tenant_id: int, period: str, r=None, state: str
 
 class ApprovalError(Exception):
     pass
+
+
+# Why an approval stopped (``changed_since_seen``).
+LOOK_AGAIN = "Something changed after it was approved, so nothing was sent. Look at the review again, then approve it."
+
+
+def _stamp(*parts) -> str:
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:20]
+
+
+def copy_seen(conn, tenant, period: str) -> str:
+    """The half of ``looked_at`` the team decides: the client's copy of the month (commentary, recommendations, notes
+    and what's left out, with why), which accounts they said are its emergency ones, and the standards it shows."""
+    parts = _month_parts(conn, tenant["id"], period, review(conn, tenant["id"], period), staff=False)
+    decided = conn.execute(
+        "SELECT rule_key, included, reason FROM report_decisions WHERE tenant_id = ? AND period = ? ORDER BY rule_key",
+        (tenant["id"], period),
+    ).fetchall()
+    return _stamp(
+        [list(d) for d in decided],
+        _copy_json(parts),
+        sorted(client_portal.checks_held_back(conn, tenant["id"])),
+        sorted(emergency.confirmed(conn, tenant["id"])),
+        [[s.id, s.name, sorted(s.checks)] for s in standards.in_review(conn, tenant["id"])],
+    )
+
+
+def looked_at(conn, tenant, period: str, now: datetime | None = None) -> str:
+    """What someone about to approve the client's month is looking at: its open findings, what would be sent and to
+    whom, and the team's part of it (``copy_seen``). A page puts it in its Approve form, and nothing is sent when it's
+    no longer the same: findings are read through the day, and a colleague may be writing in the same review."""
+    now = (now or datetime.now(UTC)).strftime(ISO)
+    found = conn.execute(
+        "SELECT id, severity, subject, detail FROM findings WHERE tenant_id = ? AND resolved_at IS NULL"
+        " AND (accepted_at IS NULL OR (accepted_until IS NOT NULL AND accepted_until <= ?)) ORDER BY id",
+        (tenant["id"], now),
+    ).fetchall()
+    plan, link = plan_for(conn, tenant["id"])
+    schedule = None
+    if link is not None and link["schedule_id"]:
+        schedule = conn.execute("SELECT * FROM email_schedules WHERE id = ?", (link["schedule_id"],)).fetchone()
+    gets = delivery.who_gets(conn, schedule)[0] if schedule is not None else []
+    going_to = sorted([c["id"], c["email"]] for c in gets)  # an address can be changed on the same contact
+    sends = [plan[k] for k in PLAN_COLUMNS] if plan is not None else []
+    custom = [i for r in json.loads(plan["reports"] or "[]") if (i := designs.id_of(r))] if plan is not None else []
+    drawn = [[d["id"], d["name"], d["settings"], d["blocks"]] for i in custom if (d := designs.get(conn, i))]
+    return f"{_stamp([list(f) for f in found], sends, going_to, drawn)}.{copy_seen(conn, tenant, period)}"
+
+
+def changed_since_seen(conn, tenant, period: str, seen: str | None) -> bool:
+    """Whether the month isn't what the person approving it saw. A page that doesn't say what it showed (one opened
+    before an update) counts as changed, so the person looks at it as it is now."""
+    return not seen or seen != looked_at(conn, tenant, period)
 
 
 def frozen_files(conn, tenant_id: int, period: str) -> list:
@@ -991,11 +1299,13 @@ def frozen_files(conn, tenant_id: int, period: str) -> list:
 
 
 def render_files(
-    app, conn, tenant, period: str, now: datetime | None = None, *, month: dict | None = None
+    app, conn, tenant, period: str, now: datetime | None = None, *, month: dict | None = None, report=None
 ) -> list[tuple[str, str, bytes]]:
     """Build the plan's files for the month (the slow part of approving). Reads only, so it runs outside
     the write transaction and the worker's collections aren't held up while PDFs render. ``month`` is the
-    client's copy of the month to print (``report_context``), read now when not given."""
+    client's copy of the month to print (``report_context``) and ``report`` the review, both read now when not given.
+    Refused while a serious problem it leaves out hasn't been decided about: every approval comes through here, one at
+    a time or many."""
     now = now or datetime.now(UTC)
     if month is None:
         month = report_context(conn, tenant["id"], period, staff=False)["month_end"]
@@ -1005,7 +1315,9 @@ def render_files(
     if reason := nothing_to_send(conn, tenant, plan):
         raise ApprovalError(reason)
     keys = json.loads(plan["reports"] or "[]")
-    report = monthly_review.build(conn, tenant, now, period=period)
+    report = report or monthly_review.build(conn, tenant, now, period=period)
+    if undecided(conn, tenant["id"], period, report.results, month):
+        raise ApprovalError(DECIDE)
     return delivery._attachments(
         app,
         conn,
@@ -1047,11 +1359,13 @@ def freeze(
     now: datetime | None = None,
     files: list[tuple[str, str, bytes]] | None = None,
     month: dict | None = None,
+    report=None,
 ) -> list[int]:
     """Store the plan's files for the month, with the month's commentary and client-visible notes, in
     issued_reports and mark the month approved. ``files`` from ``render_files`` (built here when not given),
     with ``month``, the client's copy they were built from: it's kept as the approved copy the client's live
-    report shows (``approved_copy``)."""
+    report shows (``approved_copy``). The client's grade in it is kept as well, from ``report``, the review the files
+    were built from (``grades.keep_sent``)."""
     now = now or datetime.now(UTC)
     plan, link = plan_for(conn, tenant["id"])
     if plan is None:
@@ -1061,7 +1375,8 @@ def freeze(
             raise ValueError("files need the month they were built from")
         month = report_context(conn, tenant["id"], period, staff=False)["month_end"]
     if files is None:
-        files = render_files(app, conn, tenant, period, now, month=month)
+        report = report or monthly_review.build(conn, tenant, now, period=period)
+        files = render_files(app, conn, tenant, period, now, month=month, report=report)
     keys = json.loads(plan["reports"] or "[]")
     by_name = {name: key for key, name in delivery.attachment_plan(tenant, keys, bool(plan["include_xlsx"]), conn)}
     known = delivery.catalog_map(conn)
@@ -1098,9 +1413,12 @@ def freeze(
         state="approved",
         approved_by=user,
         approved_at=stamp,
-        approved_copy=_copy_json(month),
+        approved_copy=json.dumps(json.loads(_copy_json(month)) | {"says_left_out": True}, sort_keys=True),
         error=None,
     )
+    if report is not None:
+        graded = monthly_review.client_copy(report, month).graded
+        grades.keep_sent(conn, tenant["id"], period, graded, stamp)
     return ids
 
 
@@ -1203,7 +1521,7 @@ def deliver(
 def first_facts(conn, tenant, period: str, now: datetime) -> dict:
     """What the client's copy of the month's review says, as ``first_reports`` keeps it."""
     me = report_context(conn, tenant["id"], period, staff=False)["month_end"]
-    report = monthly_review.leave_out(monthly_review.build(conn, tenant, now, period=period), me["hidden"])
+    report = monthly_review.client_copy(monthly_review.build(conn, tenant, now, period=period), me)
     asked = summary.Decisions("") if "part:next" in me["hidden"] else summary.decisions(report, me["actions"])
     return first_reports.facts(report, asked)
 
@@ -1288,15 +1606,18 @@ def queue_approval(
     reason: str | None = None,
     send_only: bool = False,
     batch: str | None = None,
+    seen: str | None = None,
 ) -> int:
     """Queue approving (freeze, then send or publish) a client's month, or with ``send_only`` sending the
-    approved files again. Asking while one is queued or running returns that one, so it happens once."""
+    approved files again. Asking while one is queued or running returns that one, so it happens once. ``seen`` is what
+    the person approving saw (``looked_at``): the worker stops if it has changed by the time it gets there.
+    Without it (an approval already queued when the portal was updated) the worker has nothing to compare."""
     return tasks.enqueue(
         conn,
         "approve",
         key=approval_key(tenant["id"], period),
         tenant_id=tenant["id"],
-        payload={"period": period, "user": user, "reason": reason, "send_only": send_only},
+        payload={"period": period, "user": user, "reason": reason, "send_only": send_only, "seen": seen},
         batch=batch,
         priority=tasks.PRIORITY_WAITING,
         user=user,
@@ -1355,12 +1676,16 @@ def _approve_task(ctx: tasks.TaskContext) -> dict:
             return {"state": state_of(conn, tenant["id"], period), "skipped": "already issued"}
         if _timer_sending(conn, ctx.cfg, tenant["id"]):
             raise tasks.TaskFailed(delivery.BEING_SENT)
+        if p.get("seen") and changed_since_seen(conn, tenant, period, p["seen"]):
+            raise tasks.TaskFailed(LOOK_AGAIN)
         ctx.progress("Building the reports")
+        began = datetime.now(UTC)  # what comes in while the files are built is news for the next report
         # Read once: the files and the approved copy the client's live report shows are the same month, even
         # if someone edits the commentary while the files are built.
         month = report_context(conn, tenant["id"], period, staff=False)["month_end"]
         try:
-            files = render_files(ctx.app, conn, tenant, period, month=month)
+            report = monthly_review.build(conn, tenant, began, period=period)
+            files = render_files(ctx.app, conn, tenant, period, month=month, report=report)
         except ApprovalError as exc:
             raise tasks.TaskFailed(str(exc)) from exc
         except Exception as exc:
@@ -1370,7 +1695,10 @@ def _approve_task(ctx: tasks.TaskContext) -> dict:
             # Checked again inside the write lock: someone may have approved it while the files were built.
             if state_of(conn, tenant["id"], period) in ("approved", "sent") and not reason:
                 return {"state": state_of(conn, tenant["id"], period), "skipped": "already issued"}
-            freeze(ctx.app, conn, tenant, period, user, reason=reason, files=files, month=month)
+            if p.get("seen") and changed_since_seen(conn, tenant, period, p["seen"]):
+                raise tasks.TaskFailed(LOOK_AGAIN)
+            built = {"files": files, "month": month, "report": report}
+            freeze(ctx.app, conn, tenant, period, user, reason=reason, now=began, **built)
             audit(
                 conn,
                 user,

@@ -45,7 +45,7 @@ from ..severity import SEVERITY_RANK
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from . import data_reports, registry, site_page
-from .data_reports import LIST_WHOLE, DataReport, Many, Opens, Section
+from .data_reports import KINDS, LIST_WHOLE, DataReport, Many, Opens, Section
 from .month_changes import _accounts
 from .object_page import attention_tile
 from .precomputed import Rows
@@ -60,9 +60,6 @@ MOST = 160  # characters of a reason
 PARTS = 32  # the index is packed in this many pieces, so a page unpacks one
 LIVE = 500  # accounts: a client with more waits for the worker rather than have a page build every report
 
-# What can be followed, by the word in its page's address. A mailbox is followed as the account it belongs to: its
-# address is that account's, which is where every table that names it goes.
-KINDS = {"users": "person", "devices": "device", "groups": "group", "sites": "site"}
 _ABOUT = re.compile(rf"({'|'.join(KINDS)})/[^\s?#]{{1,400}}")
 
 # The reports worth saying something isn't in, for each kind of thing: those that would name it if there was something
@@ -717,7 +714,7 @@ def add_to(page, found: Followed) -> None:
             lines.append(Attention(m.severity, m.reason + more, report=m.title, href=m.href))
     page.attention = sorted(lines, key=lambda a: SEVERITY_RANK.get(a.severity, 4))
     page.followed = found
-    tile = attention_tile(page.attention, page.closed or found.closed)
+    tile = attention_tile(page.attention, page.closed or page.cut or found.closed)
     if not page.attention and (found.unchecked or found.waiting) and not (page.closed or found.closed):
         tile = replace(tile, foot="Nothing in what was checked", tone=None)
     page.tiles = [tile if t.part == "attention" else t for t in page.tiles]

@@ -14,7 +14,7 @@ from officesentry import findings, store
 from officesentry.checks import RULES, Finding, RuleResult
 from officesentry.reports import finding_sheet
 from officesentry.text import WHOLE_ORGANISATION, day
-from tests.conftest import login, make_user
+from tests.conftest import login, make_user, owned
 from tests.seed import seed_tenant
 
 
@@ -66,7 +66,7 @@ def test_builder_gathers_evidence_history_fix_and_the_ticket(db, world):
         "SELECT * FROM findings WHERE tenant_id = ? AND rule_key = 'admin_mfa' AND object_id = 'u3'", (alpha,)
     ).fetchone()
     sheet = finding_sheet.build(db, tenant, row, others=[other], link="https://portal.example/f/1")
-    assert sheet.title == "Every admin has MFA registered" and sheet.category == "Admins"
+    assert sheet.title == "Admins haven't set up MFA" and sheet.category == "Admins"
     assert sheet.severity == row["severity"] and sheet.status == "open"
     # The finding is about an account: the person's page, and its facts as evidence.
     assert sheet.subject_kind == "Account" and sheet.subject_href.startswith(f"/tenants/{alpha}/users/")
@@ -86,7 +86,7 @@ def test_builder_gathers_evidence_history_fix_and_the_ticket(db, world):
     assert sheet.elsewhere[0].count >= 1 and sheet.elsewhere[0].href == f"/tenants/{bravo}/findings"
     ticket = sheet.ticket
     assert ticket.startswith(f"Alpha Ltd: {row['subject']}: {row['detail']}\nAccount: {row['subject']}\n")
-    assert "\nCheck: Every admin has MFA registered. Today: " in ticket
+    assert "\nCheck: Admins haven't set up MFA. Today: " in ticket
     assert f"Severity: {row['severity'].capitalize()} (open since" in ticket
     assert "Evidence:\n- " in ticket and "Fix:\n1. " in ticket and "2. " in ticket
     assert "Source: Office Sentry, " in ticket and "Admin roles" in ticket
@@ -97,7 +97,8 @@ def test_builder_gathers_evidence_history_fix_and_the_ticket(db, world):
 
 
 def test_a_ticket_and_an_email_never_open_by_saying_nothing_is_wrong(db, world):
-    """A check's title is how things should be, so as a title it told a client that all was well."""
+    """A check's good name is how things should be, so as a title it told a client that all was well."""
+    good = {r.key: r.title for r in RULES}
     alpha, _ = world
     tenant = store.get_tenant(db, alpha)
     contact = {"name": "Kim Lee", "email": "kim@alpha.example"}
@@ -105,7 +106,7 @@ def test_a_ticket_and_an_email_never_open_by_saying_nothing_is_wrong(db, world):
         sheet = finding_sheet.build(db, tenant, row)
         subject = unquote(sheet.email(contact).split("subject=")[1].split("&body=")[0])
         for title in (sheet.ticket.splitlines()[0], subject):
-            assert title.startswith("Alpha Ltd: ") and sheet.title not in title and len(title) < 200, title
+            assert title.startswith("Alpha Ltd: ") and good[row["rule_key"]] not in title and len(title) < 200, title
             if row["subject"] not in WHOLE_ORGANISATION:
                 assert row["subject"][:40] in title
             assert (row["detail"] or "").split("; ")[0][:20] in title
@@ -169,7 +170,7 @@ def test_sheet_page_and_fragment(client, db, world):
     assert f'href="/tenants/{alpha}/findings#t-open-findings"' in page  # Close goes back to the table
     fragment = client.get(f"/findings/{row['id']}/sheet").get_data(as_text=True)
     assert fragment.lstrip().startswith("<aside") and "<html" not in fragment
-    assert "Every admin has MFA registered" in fragment
+    assert "Admins haven&#39;t set up MFA" in fragment
     # The sheet's link is the one in the ticket.
     assert f"Link: http://localhost/tenants/{alpha}/findings/{row['id']}" in fragment
     # A view carried on the sheet page stays on the table's links and the Close link.
@@ -237,7 +238,7 @@ def test_what_changed_names_what_was_found_before_the_check(client, db, world):
         " VALUES (?, 'risky_users', 'u9', 'high', 'zoe@alpha.example', 'High risk since Monday', ?, ?)",
         (alpha, now, now),
     )
-    title = next(r.title for r in RULES if r.key == "risky_users")
+    title = next(r.problem for r in RULES if r.key == "risky_users")
     login(client, "analyst")
     page = client.get(f"/tenants/{alpha}/changes").get_data(as_text=True)
     line = page.split("zoe@alpha.example")[1].split("</li>")[0]
@@ -449,12 +450,29 @@ def test_accept_from_the_sheet_stays_on_the_sheet(client, db, world):
     alpha, _ = world
     row = _finding(db, alpha, "admin_mfa")
     login(client, "analyst")
-    resp = client.post(f"/findings/{row['id']}/accept", data={"note": "Break-glass", "from": "sheet"})
+    resp = client.post(f"/findings/{row['id']}/accept", data={"note": "Break-glass", "from": "sheet", **owned(db)})
     assert resp.headers["Location"].endswith(f"/tenants/{alpha}/findings/{row['id']}")
     page = client.get(f"/tenants/{alpha}/findings/{row['id']}").get_data(as_text=True)
     assert "accepted risk" in page and "Undo accept" in page and 'id="t-accepted-risks"' in page
     resp = client.post(f"/findings/{row['id']}/unaccept", data={"from": "sheet"})
     assert resp.headers["Location"].endswith(f"/tenants/{alpha}/findings/{row['id']}")
     # Without the flag, the forms go back to the table as before.
-    resp = client.post(f"/findings/{row['id']}/accept", data={"note": "Break-glass"})
+    resp = client.post(f"/findings/{row['id']}/accept", data={"note": "Break-glass", **owned(db)})
     assert resp.headers["Location"].endswith(f"/tenants/{alpha}/findings#t-accepted-risks")
+
+
+def test_a_fixed_finding_says_another_of_the_same_name_is_still_open(client, db, world):
+    alpha, _ = world
+    row = _finding(db, alpha, "admin_mfa")
+    db.execute(
+        "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail, first_seen, last_seen,"
+        " resolved_at) VALUES (?, 'admin_mfa', 'other', 'high', ?, 'd', '2026-01-01T00:00:00Z',"
+        " '2026-02-01T00:00:00Z', '2026-02-02T00:00:00Z')",
+        (alpha, row["subject"]),
+    )
+    fixed = db.execute("SELECT id FROM findings WHERE object_id = 'other'").fetchone()[0]
+    login(client, "analyst")
+    page = client.get(f"/tenants/{alpha}/findings/{fixed}").text
+    assert "This one is fixed, but" in page and f"/findings/{row['id']}" in page and "still open" in page
+    page = client.get(f"/tenants/{alpha}/findings/{row['id']}").text
+    assert "This one is still open" in page and f"/findings/{fixed}" in page

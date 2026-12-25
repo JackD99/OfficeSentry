@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from officesentry import checks, store
-from officesentry.reports import data_reports, evidence_answers, evidence_devices, schemes
+from officesentry.reports import data_reports, evidence_answers, evidence_backups, evidence_devices, schemes
 from officesentry.reports import schemes_cyber_essentials as ce
 from officesentry.reports import schemes_forms as forms
 from officesentry.reports import schemes_iasme as iasme
@@ -115,7 +115,7 @@ def test_the_engineers_saved_answer_decides_the_verdict(db, two_tenants):
     evidence_answers.set_override(db, alpha, "mfa_privileged", "Partly", "Two admins still to enrol.", "No", "lead")
     r = schemes.assess(db, t, "cyber-essentials")
     fw, mfa = r.by_key["firewall_boundary"], r.by_key["mfa_admins"]
-    assert fw.verdict == PASS and fw.set_by == "lead" and fw.text.startswith("A Fortinet")
+    assert fw.verdict == PASS and fw.set_by == "your IT provider" and fw.text.startswith("A Fortinet")
     assert mfa.verdict == FAIL  # Partly is still a Fail for a certification
     strict_off = schemes.Scheme("tmp", "t", "t", "t", "uk", "t", ce.THEMES, strict=False)
     ctx = schemes.context(db, t)
@@ -254,7 +254,14 @@ def test_searching_for_a_scheme_finds_the_evidence_page(typed):
 
 def test_frameworks_list_the_most_asked_for_first():
     found = dict(schemes.grouped())["Frameworks and benchmarks"]
-    assert [s.key for s in found] == ["iso-27001", "cis-m365", "nist-csf", "soc2", "essential-eight"]
+    assert [s.key for s in found] == [
+        "iso-27001",
+        "cis-m365",
+        "microsoft-baseline",
+        "nist-csf",
+        "soc2",
+        "essential-eight",
+    ]
 
 
 def test_new_schemes_judge_what_microsoft_365_shows_and_ask_for_the_rest(db, two_tenants):
@@ -370,7 +377,8 @@ def test_a_pack_never_says_something_isnt_read_when_a_report_shows_it():
     """Antivirus, app versions, Defender for Endpoint, Intune profiles and retention policies each have a report. Where
     the pack has no answer from them, it says where to look, and that not every client has them."""
     unanswered = [q for q in evidence_answers.QUESTIONS if q.outside or q in evidence_devices.QUESTIONS]
-    told = {q.key: q.answer(None, {})[1] for q in unanswered}
+    told = {q.key: q.answer(None, {})[1] for q in unanswered if q.key != "backups"}
+    told["backups"] = evidence_backups.UNREAD
     told.update((f"{s.key}:{c.key}", c.scope) for s in schemes.SCHEMES.values() for c in s.controls)
     for where, text in told.items():
         for wrong in (

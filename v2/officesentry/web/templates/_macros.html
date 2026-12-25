@@ -128,7 +128,7 @@
 {# Tab that each tenant page key highlights. Keys not listed are tabs themselves. #}
 {% set TAB_OF = {
   'data': 'reports', 'evidence': 'reports', 'review': 'reports', 'history': 'reports', 'designs': 'reports',
-  'schedules': 'emails', 'projects': 'findings', 'standard': 'findings', 'grade': 'overview', 'seats': 'overview', 'collection': 'settings', 'manage': 'settings',
+  'schedules': 'emails', 'projects': 'findings', 'standard': 'findings', 'own_checks': 'findings', 'grade': 'overview', 'seats': 'overview', 'renewals': 'overview', 'year_plan': 'overview', 'collection': 'settings', 'manage': 'settings',
   'client_sign_in': 'settings', 'audit_addon': 'settings', 'defender_app': 'settings', 'azure': 'settings', 'documentation': 'settings', 'client_portal': 'settings', 'overrides': 'settings', 'client_home': 'overview',
   'activity': 'changes', 'timeline': 'changes', 'mailboxes': 'users', 'group_pages': 'users', 'site_pages': 'users',
 } %}
@@ -241,7 +241,7 @@
 </nav>
 {% endif %}
 {#- Its own period, not the chosen dates, so it says so. -#}
-{% if dates is defined and dates and active in ('activity', 'timeline') and can('reports.changes', tid) %}<p class="muted small">The dates you chose are for What changed. This page covers its own period, named below. <a href="{{ url_for('across.tenant_changes', tenant_id=tenant.id, **dates) }}">Back to What changed on those dates</a></p>{% endif %}
+{% if dates is defined and dates and span is defined and span and active in ('activity', 'timeline') and can('reports.changes', tid) %}<p class="muted small">You chose these dates on What changed: {{ span.words }}. <a href="{{ url_for('across.tenant_changes', tenant_id=tenant.id, **dates) }}">Back to What changed on those dates</a></p>{% endif %}
 {#- The client's name is every client page's heading; a page the tabs don't name (Recommended projects,
     Report history, a run) says which page it was opened from (back: (label, href), drawn as "← Data
     collection" the way a person's page shows "← People") and gives its own title under them, as a report
@@ -283,15 +283,27 @@
 {%- endif %}
 {%- endmacro %}
 
+{# Copies a page's summary, written for whoever is reading it (reports/ticket_text.py), to paste into a ticket. The
+   page's downloads go beside it, in the call. #}
+{% macro copy_ticket(text, label='Copy for a ticket') -%}
+<div class="copy-beside"><button type="button" class="btn sm copy-ticket" data-copy-text="{{ text }}" data-copied="Copied">{{ icon('copy') }} {{ label }}</button>{{ caller() if caller }}</div>
+{%- endmacro %}
+
 {# The Reports tab's one report picker: every report the tenant has, grouped, with a search box. On
    laptops a "Change report" menu above the report (its area beside it), so the report has the page's whole
    width; a select on phones. The page puts it in a .report-layout above
    <div class="report-main" id="report" tabindex="-1">. current: a detail report's key, 'review' or 'evidence'.
    on: the past day a detail report shows (?on=), kept when switching to another detail report. #}
 {% macro picker_href(tenant, e, on, carry=none) %}{% if e.kind == 'review' %}{{ url_for('reports.tenant_report', tenant_id=tenant.id) }}{% elif e.kind == 'evidence' %}{{ url_for('reports.evidence_pack', tenant_id=tenant.id) }}{% else %}{{ url_for('reports.data_report', tenant_id=tenant.id, key=e.key, on=on, was=carry) }}{% endif %}{% endmacro %}
+{#- One report in the menu below. A licence the client doesn't have is said as a lock, or in the line at the end. -#}
+{% macro picker_item(tenant, e, current, on, carry) -%}
+{% set needs = licence_gap(tenant, e.key)[0] if e.kind == 'data' else [] %}<li data-name="{{ e.search }}"><a href="{{ picker_href(tenant, e, on, carry) }}" title="{% if needs %}Needs {{ needs|join(' and ') }}, which {{ tenant.name|possessive }} licences don't include. {% elif e.mark %}{{ e.about_mark }} {% endif %}{{ e.description }}"{% if e.key == current %} aria-current="page"{% endif %}{% if needs and not e.why %} class="without"{% endif %}>{{ e.title }}{% if e.why %} <span class="picker-sub">{{ e.why }}</span>{% elif needs %} {{ icon('lock', 'locked') }}<span class="sr-only">needs {{ needs|join(' and ') }}</span>{% elif e.mark %}{{ report_mark(e) }}{% endif %}</a></li>
+{%- endmacro %}
+{#- On a report that couldn't be read, or that has just got something to show (web/report_menu.py). -#}
+{% macro report_mark(e) %} <span class="{{ 'new-tag' if e.mark == 'New' else 'unread-tag' }}">{{ e.mark }}</span>{% endmacro %}
 {% macro report_picker(tenant, current, on=None, carry=none) -%}
 {% set staff = current_user.role != 'client' and can('reports.security', tenant.id) %}
-{% set areas = report_catalogue(tenant.id) %}
+{% set menu = report_menu(tenant.id, on) %}{% set areas = menu.areas %}
 {% set shown = ('data', 'review', 'evidence') %}
 {% set here = namespace(area='') %}
 {#- Custom reports (the MSP's own, staff only) and the person's saved views join the menu after the
@@ -334,7 +346,7 @@
         <div class="report-group{% if area.key == 'summaries' %} lead{% endif %}">
           <p class="picker-label" id="picker-{{ area.key }}">{{ area.title }}</p>
           <ul aria-labelledby="picker-{{ area.key }}">
-            {% for e in entries %}{% set needs = licence_gap(tenant, e.key)[0] if e.kind == 'data' else [] %}<li data-name="{{ e.search }}"><a href="{{ picker_href(tenant, e, on, carry) }}" title="{% if needs %}Needs {{ needs|join(' and ') }}, which {{ tenant.name|possessive }} licences don't include. {% endif %}{{ e.description }}"{% if e.key == current %} aria-current="page"{% endif %}{% if needs %} class="without"{% endif %}>{{ e.title }}{% if needs %} {{ icon('lock', 'locked') }}<span class="sr-only">needs {{ needs|join(' and ') }}</span>{% endif %}</a></li>
+            {% for e in entries %}{{ picker_item(tenant, e, current, on, carry) }}
             {% endfor %}
           </ul>
         </div>
@@ -359,6 +371,15 @@
         </div>
         {% endif %}
         {% endif %}{% endfor %}
+        {% if menu.aside %}
+        <details class="report-group set-aside"{% if menu.aside|selectattr('key', 'equalto', current)|list %} open{% endif %}>
+          <summary>{{ icon('chevron', 'chev') }}<span class="all"><strong>{{ menu.title }}</strong>{% if menu.why %} <span class="why">{{ menu.why }}</span>{% endif %}</span><strong class="found">Nothing to show for this client</strong></summary>
+          <ul>
+            {% for e in menu.aside %}{% if e.key == current %}{% set here.area = e.area %}{% endif %}{{ picker_item(tenant, e, current, on, carry) }}
+            {% endfor %}
+          </ul>
+        </details>
+        {% endif %}
       </div></div>
       <p class="no-match" hidden>No report matches. The <a href="{{ url_for('reports.overview', tenant=tenant.id) }}">Reports page</a> searches by question too.</p>
     </div>
@@ -370,11 +391,20 @@
   <select id="report-key" name="key">
     {% if favs %}<optgroup label="Your favourites">{% for e in favs %}<option value="{{ e.key }}">{{ e.title }}</option>{% endfor %}</optgroup>{% endif %}
     {% if recents %}<optgroup label="Recently viewed">{% for r in recents %}<option value="{{ r.key }}">{{ r.title }}</option>{% endfor %}</optgroup>{% endif %}
-    {% for area in areas %}{% set entries = [] %}{% for e in area.entries if e.kind in shown and can(entry_capability(e), tenant.id) %}{% set _ = entries.append(e) %}{% endfor %}{% if entries %}<optgroup label="{{ area.title }}">{% for e in entries %}<option value="{{ e.key }}"{% if e.key == current %} selected{% endif %}>{{ e.title }}</option>{% endfor %}</optgroup>
+    {% for area in areas %}{% set entries = [] %}{% for e in area.entries if e.kind in shown and can(entry_capability(e), tenant.id) %}{% set _ = entries.append(e) %}{% endfor %}{% if entries %}<optgroup label="{{ area.title }}">{% for e in entries %}<option value="{{ e.key }}"{% if e.key == current %} selected{% endif %}>{{ e.title }}{% if e.mark %} ({{ e.mark|lower }}){% endif %}</option>{% endfor %}</optgroup>
     {% if loop.first and staff %}<optgroup label="Custom reports">{% for c in custom %}<option value="{{ c.key }}"{% if current == c.key %} selected{% endif %}>{{ c.name }}{% if c.apart %} ({{ c.apart }}){% endif %}</option>{% endfor %}<option value="designs"{% if current == 'designs' %} selected{% endif %}>{{ 'All custom reports' if custom else 'Custom reports' }}</option></optgroup>{% endif %}
     {% if loop.first and mine %}<optgroup label="Your views">{% for v in mine %}<option value="view:{{ v.id }}">{{ v.name }} · {{ v.report }}</option>{% endfor %}</optgroup>{% endif %}{% endif %}{% endfor %}
+    {% if menu.aside %}<optgroup label="{{ menu.title }}">{% for e in menu.aside %}<option value="{{ e.key }}"{% if e.key == current %} selected{% endif %}>{{ e.title }}{% if e.why %} ({{ e.why }}){% endif %}</option>{% endfor %}</optgroup>{% endif %}
   </select>
   {% if on %}<input type="hidden" name="on" value="{{ on }}">{% endif %}{% if carry %}<input type="hidden" name="was" value="{{ carry }}">{% endif %}
   <noscript><button class="btn sm">Show</button></noscript>
 </form>
+{%- endmacro %}
+
+{#- Under a long list that isn't all here (a first_rows.Shown): how much is, and the way to more. tables.js opens both in
+    place. some: what's special about these rows, when they aren't simply the first. -#}
+{% macro show_rest(shown, some='', noun='row') -%}
+{% if shown.left %}<div class="show-rest"><span>Showing {{ '' if some else 'the first ' }}{{ '{:,}'.format(shown.rows|length) }} of {{ '{:,}'.format(shown.found) }} {{ 'matching ' if shown.words }}{{ noun }}s{{ ', ' ~ some if some }}.</span>
+{% if shown.more %}<a href="{{ shown.more_href }}" data-view data-focus="more:{{ shown.name }}">Show {{ '{:,}'.format(shown.more) }} more</a>{% endif %}
+<a class="show-every" href="{{ shown.all_href }}" data-view>Show all {{ '{:,}'.format(shown.found) }}</a></div>{% endif %}
 {%- endmacro %}

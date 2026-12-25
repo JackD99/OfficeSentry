@@ -22,8 +22,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 
-from .. import adminactivity, issued, store
-from ..checks import RULES
+from .. import adminactivity, issued, report_access, store
+from ..checks import PROBLEM_NAMES
 from ..collectors import REGISTRY
 from ..findings import CLOSED, ENDED, OPENED, acceptances, past_acceptances, said
 from ..formatting import parse
@@ -42,7 +42,6 @@ MAX_ENTRIES = 500  # the page keeps this many entries, newest first, and says wh
 MAX_MEASURE_MONTHS = 36
 ISO = "%Y-%m-%dT%H:%M:%SZ"
 ADMIN_REPORT = "admin-activity"  # what ``opens`` is asked for admin changes
-RULE_TITLES = {r.key: r.title for r in RULES}
 
 # The groups the page filters by, in the order of its chips. An entry's ``group`` is one of these keys.
 GROUPS = (
@@ -231,8 +230,13 @@ def _names(items: list[str], keep: int = 2) -> str:
 # -- Sources ---------------------------------------------------------------------------------------
 
 
-def _finding_entries(rows: list, past: list) -> list[Happening]:
-    """Found (grouped per day and check, the first collection's as one line), fixed, came back and accepted."""
+def _finding_entries(rows: list, past: list, between: tuple[datetime, datetime] | None = None) -> list[Happening]:
+    """Found (grouped per day and check, the first collection's as one line), fixed, came back and accepted. With
+    ``between``, a day it starts or ends in counts only what falls inside, as What changed does."""
+
+    def inside(stamp: str) -> bool:
+        return between is None or between[0] <= _at(stamp) <= between[1]
+
     out: list[Happening] = []
     if not rows:
         return out
@@ -254,18 +258,18 @@ def _finding_entries(rows: list, past: list) -> list[Happening]:
         )
     groups: dict[tuple, list] = {}
     for r in rows:
-        if r["first_seen"][:10] != first_day and r["check_update"] != OPENED:
+        if r["first_seen"][:10] != first_day and r["check_update"] != OPENED and inside(r["first_seen"]):
             groups.setdefault(("finding", r["first_seen"][:10], r["rule_key"]), []).append(r)
-        if r["reopened_at"] and r["reopened_at"] > r["first_seen"]:
+        if r["reopened_at"] and r["reopened_at"] > r["first_seen"] and inside(r["reopened_at"]):
             groups.setdefault(("reopened", r["reopened_at"][:10], r["rule_key"]), []).append(r)
-        if r["resolved_at"] and r["check_update"] != CLOSED:
+        if r["resolved_at"] and r["check_update"] != CLOSED and inside(r["resolved_at"]):
             kind = "ended" if r["check_update"] == ENDED else "fixed"
             groups.setdefault((kind, r["resolved_at"][:10], r["rule_key"]), []).append(r)
     stamp = {"finding": "first_seen", "reopened": "reopened_at", "fixed": "resolved_at", "ended": "resolved_at"}
     for (kind, _, rule_key), found in groups.items():
         worst = min(found, key=lambda r: SEV_RANK.get(r["severity"], 9))["severity"]
         at = _at(min(r[stamp[kind]] for r in found))
-        title, detail = RULE_TITLES.get(rule_key, rule_key), _names([r["subject"] for r in found])
+        title, detail = PROBLEM_NAMES.get(rule_key, rule_key), _names([r["subject"] for r in found])
         if kind in ("fixed", "ended"):
             days = sorted((_at(r["resolved_at"]) - _at(r["first_seen"])).days for r in found if _at(r["first_seen"]))
             if days:
@@ -276,7 +280,7 @@ def _finding_entries(rows: list, past: list) -> list[Happening]:
                 detail += ". Nobody fixed it: a link or access reached its end date"
         else:
             level, word = worst, worst
-            # What was found first: the check's title is how things should be.
+            # What was found first, then the check that found it.
             one = found[0]
             title, detail = (
                 said(rule_key, one["subject"], one["detail"]) if len(found) == 1 else detail,
@@ -300,13 +304,14 @@ def _finding_entries(rows: list, past: list) -> list[Happening]:
     accepted += [(by_id[a["finding_id"]], a) for a in past if a["finding_id"] in by_id]
     for r, a in accepted:
         parts = [
-            f"Check: {RULE_TITLES.get(r['rule_key'], r['rule_key'])}",
+            f"Check: {PROBLEM_NAMES.get(r['rule_key'], r['rule_key'])}",
             f"by {a['accepted_by']}" if a["accepted_by"] else "",
         ]
         if a["accepted_until"]:
             parts.append(f"until {_day_text(a['accepted_until'])}")
         if a is not r and not a["renewed"]:
-            parts.append(f"withdrawn {_day_text(a['ended_at'])}")
+            how = "until it came back" if a["returned"] else "withdrawn"
+            parts.append(f"{how} {_day_text(a['ended_at'])}")
         if a["accepted_note"]:
             parts.append(_short(a["accepted_note"], 120))
         out.append(
@@ -344,16 +349,15 @@ def _admin_entries(conn, tenant_id: int, since: datetime, now: datetime) -> list
 
 def _file_opens(conn, kind: str, opens: Callable[[str], bool]) -> bool:
     """Whether someone who opens ``opens(<report key>)`` may see an issued file of this kind: a detail report or
-    a saved view needs its report and those it draws on, the reviews, evidence and Findings need findings, and a
-    design those and the same for each detail report it shows (as ``web/email._needs`` decides for the Report
-    history page)."""
-    report = kind.removeprefix("view:").removeprefix("data:")
+    a saved view needs its report and those it draws on, and each other report it has a column from; the reviews,
+    evidence and Findings need findings, and a design those and the same for each detail report it shows (as
+    ``web/email._needs`` decides for the Report history page)."""
 
     def whole(key: str) -> bool:
         return opens(key) and data_reports.whole(key, opens)
 
-    if report != kind and report not in findings_report.TITLES:
-        return whole(report)
+    if reports := report_access.kind_reports(kind):
+        return all(opens(FINDINGS) if r in findings_report.TITLES else whole(r) for r in reports)
     if not opens(FINDINGS):
         return False
     if (design_id := designs.id_of(kind)) is not None and (row := designs.get(conn, design_id)) is not None:
@@ -422,7 +426,7 @@ def _note_entries(conn, tenant_id: int, findings: bool, reviews: bool) -> list[H
             at = _at(n["created_at"])
             if not at:
                 continue
-            title = f"Note on {RULE_TITLES.get(n['rule_key'], n['rule_key'])}"
+            title = f"Note on {PROBLEM_NAMES.get(n['rule_key'], n['rule_key'])}"
             if n["subject"]:
                 title += f": {subject_label(n['subject'])}"
             parts = [
@@ -637,11 +641,13 @@ def _summary(entries: list[Happening], metrics: dict[str, list[float]], opens) -
     return parts
 
 
-def _month_metrics(conn, tenant_id: int, since_iso: str) -> dict[str, dict[str, list[float]]]:
+def _month_metrics(conn, tenant_id: int, since_iso: str, until_iso: str) -> dict[str, dict[str, list[float]]]:
     """Secure Score and MFA values captured in each month, oldest first: ``{"2026-10": {key: [values]}}``."""
     out: dict[str, dict[str, list[float]]] = {}
     for key in ("secure_score.pct", "mfa.registered_pct"):
         for h in store.published_metric_history(conn, tenant_id, key, since=since_iso):
+            if h["captured_at"] > until_iso:
+                continue
             out.setdefault(h["captured_at"][:7], {}).setdefault(key, []).append(h["value"])
     return out
 
@@ -669,11 +675,13 @@ def build(
     collects: bool = True,
     reviews: bool = True,
     now: datetime | None = None,
+    between: tuple[datetime, datetime] | None = None,
 ) -> Timeline:
     """A tenant's timeline over the last ``months`` months (0 for everything kept), filtered to one group when
     ``show`` names one. ``opens(<report key or FINDINGS>)``, ``collects`` and ``reviews`` say what this person
     may see on this client (see the module's docstring). A source that fails on odd data is logged and left
-    out; it never blanks the page."""
+    out; it never blanks the page. ``between`` lists what happened between two moments instead of over ``months``; the
+    measures at each month's end stay as they are."""
     now = now or datetime.now(UTC)
     tenant = dict(tenant)
     tid = tenant["id"]
@@ -682,13 +690,15 @@ def build(
     this_month = _month_start(now)
     kept = _kept_since(conn, tenant, now)
     since = _add_months(this_month, 1 - months) if months else kept
-    since_dt = datetime(since.year, since.month, 1, tzinfo=UTC)
+    if between:
+        since = min(since, _month_start(between[0]))
+    since_dt, until_dt = between or (datetime(since.year, since.month, 1, tzinfo=UTC), now + timedelta(days=1))
     since_iso = since_dt.strftime(ISO)
     findings = conn.execute("SELECT * FROM findings WHERE tenant_id = ?", (tid,)).fetchall() if opens(FINDINGS) else []
 
     entries: list[Happening] = []
     sources: list[tuple[str, Callable[[], list[Happening]]]] = [
-        ("findings", lambda: _finding_entries(findings, past_acceptances(conn, [tid]))),
+        ("findings", lambda: _finding_entries(findings, past_acceptances(conn, [tid]), between)),
         ("reports", lambda: _report_entries(conn, tid, opens)),
         ("notes", lambda: _note_entries(conn, tid, opens(FINDINGS), reviews)),
         ("client", lambda: _client_entries(conn, tenant)),
@@ -702,7 +712,7 @@ def build(
             entries.extend(source())
         except Exception:  # one source's odd data mustn't blank the whole year
             log.exception("Timeline %s failed for tenant %s", name, tid)
-    entries = [e for e in entries if e.at >= since_dt and e.at <= now + timedelta(days=1)]
+    entries = [e for e in entries if since_dt <= e.at <= until_dt]
     if entries:  # a milestone before the first collection (access granted months earlier) is kept too
         kept = min(kept, _month_start(min(e.at for e in entries)))
     counts = Counter(e.group for e in entries)
@@ -714,7 +724,9 @@ def build(
         month_starts.append(m)
         m = _add_months(m, 1)
     listed = [m for m in month_starts if m >= kept]  # the months the story lists: nothing before the client
-    metrics = _month_metrics(conn, tid, since_iso)
+    if between:
+        listed = [m for m in listed if _month_start(since_dt) <= m <= _month_start(until_dt)]
+    metrics = _month_metrics(conn, tid, since_iso, until_dt.strftime(ISO))
     by_month: dict[str, list[Happening]] = {}
     for e in entries:
         by_month.setdefault(e.at.strftime("%Y-%m"), []).append(e)

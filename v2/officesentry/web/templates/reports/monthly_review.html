@@ -23,6 +23,9 @@
 {%- set planned = asked.lead + asked.rest if asked.from_msp else [] -%}
 {%- set done_actions = tl_actions|selectattr('status', 'equalto', 'done')|list -%}
 {%- set urgent = report.failing|selectattr('severity', 'in', ['critical', 'high'])|list -%}
+{#- Who has each urgent check, once the month is approved and with its recommendations in it. -#}
+{%- set named_on = me and not me.waiting|default(false) and 'part:next' not in (me.hidden or []) -%}
+{%- set owners = summary.owners(tl_actions, brand.display_name, report.tenant.name) -%}
 {%- set other = report.failing|rejectattr('severity', 'in', ['critical', 'high'])|list -%}
 {%- set paid = report.licences.lines|rejectattr('free')|list -%}
 {#- Parts the month-end reviewer left out of this client's copy (part:<key>, month_end.PARTS). Checks and key
@@ -37,6 +40,7 @@
 {%- set also = 'Also worth fixing' if urgent or (asked_on and asked.heading in (summary.ATTENTION, summary.FIRST_STEPS)) else 'What needs attention' -%}
 {#- With nothing waiting on the client, the MSP's next steps are what the review opens with; the rest of them are
     in the appendix. With something waiting, the others come under "This month". -#}
+{%- set passed = 'What passed' if report.withheld else 'In good shape' -%}
 {%- set starting = asked.heading == summary.FIRST_STEPS -%}
 {%- set next_on = asked_on and asked.rest and asked.heading == summary.ASKED -%}
 {%- set all_on = asked_on and planned|length > 3 and with_appendix -%}
@@ -114,7 +118,7 @@
   {% if other %}<li><a href="#also">{{ also }}</a></li>{% endif %}
   {% if all_on %}<li><a href="#all-recommendations">Every recommendation</a></li>{% endif %}
   {% if paid and 'part:licences' not in off %}<li><a href="#licences">Licences</a></li>{% endif %}
-  {% if report.passing and 'part:passing' not in off %}<li><a href="#passing">In good shape</a></li>{% endif %}
+  {% if report.passing and 'part:passing' not in off %}<li><a href="#passing">{{ passed }}</a></li>{% endif %}
   {% if report.accepted and 'part:accepted' not in off %}<li><a href="#accepted">Accepted risks</a></li>{% endif %}
   {% if report.unavailable and 'part:not_checked' not in off %}<li><a href="#not-checked">Not checked</a></li>{% endif %}
   {% endif %}
@@ -196,6 +200,7 @@
   {% set items = [] %}
   {% for key, label in ui.SEVERITIES %}{% set n = failing|selectattr('severity', 'equalto', key)|list|length %}{% if n %}{% set _ = items.append((label, n, key)) %}{% endif %}{% endfor %}
   {% set counted, uncounted = es.tally %}{{ ui.breakdown(counted, items, uncounted) }}
+  <p class="muted small">{{ summary.joined(report) }}</p>
   {% endif %}
 </section>
 {% endif %}
@@ -204,18 +209,20 @@
 {#- Follows on, without a page of its own: a few lines left over from At a glance would leave a page nearly empty. -#}
 <section class="exec" id="month">
   <h2>This month</h2>
-  {% set chart = report.months_chart if with_appendix else report.months_columns(height=120) %}
+  {% set chart = report.months_chart if with_appendix else report.months_columns(height=105) %}
   {% if chart_on %}
   {%- set shown = report.months|selectattr('found', 'ne', none)|list -%}
   <div class="chart-card keep month-chart">
     <div class="chart-head"><span class="chart-title">Findings found and fixed each month</span>
       <span class="legend"><span class="k-found">Found</span><span class="k-fixed">Fixed</span></span></div>
     {{ chart|safe }}
-    <p class="chart-foot">{{ shown|sum(attribute='found') }} found and {{ shown|sum(attribute='fixed') }} fixed since {{ shown[0].month.strftime('%B %Y') }}. Found counts new findings and ones that came back.</p>
+    <p class="chart-foot">{{ shown|sum(attribute='found') }} found and {{ shown|sum(attribute='fixed') }} fixed since {{ shown[0].month.strftime('%B %Y') }}. Found counts new findings and ones that came back.{% if did_on and report.fixed %} Each column is a calendar month. What's listed as fixed below is since {{ since }}, so the two can differ.{% endif %}</p>
   </div>
   {% endif %}
 
   {% if did_on %}
+  {#- The summary names no items and fewer checks, to stay two pages. -#}
+  {%- set shown_fixes = 6 if with_appendix else 3 %}
   <h3 class="sub-head">{{ 'What we did' if done_actions or not report.fixed else 'What was fixed' }}</h3>
   {% if report.fixed or done_actions %}
   {% if done_actions %}
@@ -227,8 +234,8 @@
   {% if report.fixed %}
   <p class="muted">{{ 'Also no' if done_actions else 'No' }} longer found in Microsoft 365 since {{ since }}, by check:</p>
   <ul class="did">
-    {% for g in report.fixed[:6] %}<li>{{ ui.change_tag('fixed') }} <strong>{{ g.title }}</strong> <span class="muted">· {{ g.subjects|length|plural('item') }}{% if g.still_open %} fixed, {{ g.still_open }} still open{% endif %}{% if g.subjects|length <= 3 %}: {{ g.subjects|map('subject_label')|join(', ') }}{% endif %}</span></li>{% endfor %}
-    {% if report.fixed|length > 6 %}<li class="muted">…and {{ (report.fixed[6:]|sum(attribute='subjects', start=[]))|length|plural('more fix', 'more fixes') }}{% if with_appendix %}, listed in the appendix{% endif %}.</li>{% endif %}
+    {% for g in report.fixed[:shown_fixes] %}<li>{{ ui.change_tag('fixed') }} <strong>{{ g.title }}</strong> <span class="muted">· {{ g.subjects|length|plural('item') }}{% if g.still_open %} fixed, {{ g.still_open }} still open{% endif %}{% if with_appendix and g.subjects|length <= 3 %}: {{ g.subjects|map('subject_label')|join(', ') }}{% endif %}</span></li>{% endfor %}
+    {% if report.fixed|length > shown_fixes %}<li class="muted">…and {{ (report.fixed[shown_fixes:]|sum(attribute='subjects', start=[]))|length|plural('more fix', 'more fixes') }}{% if with_appendix %}, listed in the appendix{% endif %}.</li>{% endif %}
   </ul>
   {% endif %}
   {% elif report.never_read %}
@@ -293,7 +300,7 @@
   {% set new = report.new_findings %}
   {% if report.resolved or new %}
   <h3 class="changes-head">Findings</h3>
-  <p class="section-intro">{{ report.resolved|length }} fixed and {{ new|length }} new or returning{% if new %}. New ones are also marked <span class="new">New</span> in the checks below{% endif %}.</p>
+  <p class="section-intro">{{ report.resolved|length }} fixed{% if new or not report.withheld %} and {{ new|length }} new or returning{% endif %}{% if new %}. New ones are also marked <span class="new">New</span> in the checks below{% endif %}.</p>
   <ul class="changes">
     {% for f in report.resolved[:15] %}<li>{{ ui.change_tag("fixed") }} {{ change_subject(f.subject|subject_label) }}: {{ f.detail }}</li>{% endfor %}
     {% if report.resolved|length > 15 %}<li class="muted">…and {{ report.resolved|length - 15 }} more fixed</li>{% endif %}
@@ -323,9 +330,13 @@
 {% if urgent %}
 <section id="fix-first">
   <h2>Fix first <span class="count">{{ urgent|length }}</span></h2>
+  {% if named_on %}{% set nobody = urgent|rejectattr('key', 'in', owners)|list|length %}
+  {% if nobody %}<p class="section-intro">{{ 'Owner to confirm: nobody is named for ' ~ ('this one' if urgent|length == 1 else 'any of these') if nobody == urgent|length else 'Owner to confirm for ' ~ nobody ~ ' of these. The others say who has them' }}.</p>{% endif %}{% endif %}
   {% for r in urgent %}
   <{{ 'details open' if fold else 'div' }} class="check s-{{ r.severity }}" id="check-{{ r.key }}">
     <{{ 'summary' if fold else 'div' }} class="check-head">{{ ui.sev(r.severity) }}<h3>{{ r.summary|trim('.') }}</h3><span class="category">{{ r.category }}</span></{{ 'summary' if fold else 'div' }}>
+    {% if named_on and r.key in owners %}<p class="tidy-found"><strong>Who has it:</strong> {{ owners[r.key] }}</p>{% endif %}
+    {{ ui.look_first(r) }}
     <p class="recommendation"><strong>What to do:</strong> {{ r.recommendation }}</p>
     {{ asked_about(r.key) }}
     {{ tl_notes(r.key) }}
@@ -356,6 +367,7 @@
     {% if named %}<p class="tidy-found"><span class="muted">Affects {% for f in named[:4] %}{{ f.subject|breakable }}{% if f.new %}<span class="new">New</span>{% endif %}{{ ', ' if not loop.last }}{% endfor %}{% if named|length > 4 %} and {{ named|length - 4 }} more{% endif %}.</span></p>
     {% elif r.findings %}<p class="tidy-found"><span class="muted">Applies to the whole organisation.</span>{% if r.findings|selectattr('new')|list %}<span class="new">New</span>{% endif %}</p>{% endif %}
     {{ asked_about(r.key) }}
+    {{ ui.look_first(r) }}
     <p class="tidy-rec">{{ r.recommendation }}</p>
     {{ tl_notes(r.key) }}
     {{ back_to(r.key) }}
@@ -382,10 +394,7 @@
 <section id="licences"{% if paid|length <= 8 %} class="keep"{% endif %}>
   <h2>Licences</h2>
   {% if report.licences.monthly_waste %}
-  <div class="callout keep">
-    <div class="big">{{ money(report.licences.monthly_waste) }} a month</div>
-    <div>could be saved: that's {{ money(report.licences.monthly_waste * 12) }} a year on licences that are unassigned or held by disabled or inactive accounts.</div>
-  </div>
+  {{ ui.waste(report.licences.monthly_waste, report.licences, cur) }}
   {% endif %}
   <div class="table-wrap"><table class="licences">
     <thead><tr><th>Licence</th><th class="num">Purchased</th><th class="num">Assigned</th><th class="num">Unassigned</th>
@@ -408,7 +417,7 @@
 
 {% if report.passing and 'part:passing' not in off %}
 <section class="keep" id="passing">
-  <h2>In good shape <span class="count">{{ report.passing|length }}</span></h2>
+  <h2>{{ passed }} <span class="count">{{ report.passing|length }}</span></h2>
   <ul class="passing">
     {% for r in report.passing %}<li>{{ r.title }}</li>{% endfor %}
   </ul>
@@ -422,8 +431,8 @@
   <div class="table-wrap"><table class="findings">
     <thead><tr><th>Check</th><th>Account or item</th><th>Accepted by</th><th>Reason</th></tr></thead>
     <tbody>
-    {% for r, f, life in report.accepted %}<tr><td>{{ r.title }}</td><td>{{ f.subject }}</td>
-      <td>{{ life.accepted_by }}{% if life.accepted_until %}<div class="muted small">until {{ life.accepted_until[:10]|day }}</div>{% endif %}</td>
+    {% for r, f, life in report.accepted %}<tr><td>{{ r.problem }}</td><td>{{ f.subject }}</td>
+      <td>{{ brand.sender_first }}{% if life.accepted_until %}<div class="muted small">until {{ life.accepted_until[:10]|day }}</div>{% endif %}</td>
       <td>{{ life.accepted_note }}</td></tr>{% endfor %}
     </tbody>
   </table></div>
@@ -444,7 +453,7 @@
 {% endif %}
 
 <footer class="about keep{{ ' short' if not with_appendix }}">
-  <h2>About this report</h2>
+  {% if with_appendix %}<h2>About this report</h2>{% endif %}
   {%- set stale = report.freshness|selectattr('stale')|list %}
   <p>Prepared by {{ brand.display_name }}{% if brand.contact %} ({{ brand.contact }}){% endif %}. Everything here was read from Microsoft 365 with read-only access; nothing was changed. Changes are compared with the closest data from at least 30 days earlier.
   {%- set fresh = [] %}{% for f in report.freshness if not f.stale %}{% set _ = fresh.append((f.title, f.finished_at)) %}{% endfor %}

@@ -20,7 +20,7 @@ import logging
 import re
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 
 from .. import client_portal, grades
@@ -153,7 +153,7 @@ class Context:
         if self._review is None:
             since = quarterly.start(self.now) if self.by_quarter else None
             built = monthly_review.build(self.conn, self.tenant, self.now, since=since)
-            self._review = monthly_review.seen_by(monthly_review.leave_out(built, self.hidden), self.opens)
+            self._review = monthly_review.seen_by(monthly_review.client_copy(built, self.month_end), self.opens)
         return self._review
 
     @property
@@ -226,7 +226,10 @@ def _report_options() -> tuple:
 
 def b_verdict(ctx: Context, s: dict) -> dict:
     # Data that has stopped coming in is said with the verdict, not only at the end (``b_about``).
-    return {"verdict": ctx.summary.verdict, "stale": [f for f in ctx.review.freshness if f.stale and f.finished_at]}
+    return {
+        "verdict": replace(ctx.summary.verdict, left_out=""),
+        "stale": [f for f in ctx.review.freshness if f.stale and f.finished_at],
+    }
 
 
 def b_summary_text(ctx: Context, s: dict) -> dict:
@@ -361,6 +364,7 @@ def b_licences(ctx: Context, s: dict) -> dict:
     return {
         "paid": paid,
         "waste": lic.monthly_waste if s.get("waste", True) else 0,
+        "licences": lic,
         "stale_available": lic.stale_available and lic.users_known,
         "users_known": lic.users_known,
         "currency": ctx.review.currency,
@@ -1355,6 +1359,8 @@ def context(
         "subtitle": ctx.fill(settings["subtitle"]),
         "cover_style": settings["cover"],
         "cover_verdict": ctx.summary.verdict if settings["cover_verdict"] else None,
+        # Said once: with the cover's verdict, else at the top.
+        "left_out": "" if settings["cover_verdict"] else ctx.summary.verdict.left_out,
         "show_contents": settings["contents"],
         # Setup notes reach the client's copy when the design includes them and the reviewer didn't leave
         # them out for this client and month.

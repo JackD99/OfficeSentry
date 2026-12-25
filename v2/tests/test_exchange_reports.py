@@ -382,7 +382,7 @@ def test_distribution_lists(db, tenant):
         for k in (
             "Distribution lists",
             "Empty lists",
-            "Without an owner",
+            "Lists without an owner",
             "No mail in 90 days",
             "Open to outside senders",
         )

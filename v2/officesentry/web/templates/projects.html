@@ -1,13 +1,14 @@
 {#- Recommended projects across every tenant (projects.pipeline), for account managers. -#}
 {% extends "base.html" %}
-{% from "_macros.html" import icon, downloads %}
+{% from "_macros.html" import icon, downloads, show_rest %}
+{% from "_groups.html" import group_picker with context %}
 {% from "_across.html" import still_working with context %}
 {% from "_projects.html" import status_form, why with context %}
 {% block title %}Projects · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>Projects</h1>
   <div class="sub">Work each client needs, half a day or more each, from the latest collection. Smaller jobs are quick fixes on each client's page.</div></div>
-  {% if can_open('prospects.index') %}<div class="actions"><a class="btn" href="{{ url_for('prospects.index') }}" title="A company that isn't a client yet: its Microsoft 365 and email set-up from public information, with a PDF for the sales meeting">{{ icon('search') }} Check a prospect</a></div>{% endif %}
+  <div class="actions">{{ group_picker() }}{% if can_open('prospects.index') %}<a class="btn" href="{{ url_for('prospects.index') }}" title="A company that isn't a client yet: its Microsoft 365 and email set-up from public information, with a PDF for the sales meeting">{{ icon('search') }} Check a prospect</a>{% endif %}</div>
 </div>
 
 {% if not data.rows %}
@@ -39,37 +40,37 @@
   </form>
 </div>
 
-{% set total = namespace(n=0) %}{% for _, items in groups %}{% set total.n = total.n + items|length %}{% endfor %}
 <div class="card flush">
   <div class="card-head toolbar">
-    <div><h2>{{ statuses[status] if status else 'Open' }} <span class="count-badge">{{ total.n }}</span></h2>
+    <div><h2>{{ statuses[status] if status else 'Open' }} <span class="count-badge">{{ shown.total }}</span></h2>
       <p class="muted small m0">{% if status == 'declined' %}Projects a client turned down.{% else %}Worst problems first.{% endif %}</p></div>
     <div class="toolbar-actions">
-      {% if total.n > 8 %}<input class="search sm" type="search" data-filter="projects-table" placeholder="Filter…" aria-label="Filter by client or project">{% endif %}
+      {% if shown.total > 8 %}<input class="search sm" type="search" data-filter="projects-table" placeholder="Filter…" aria-label="Filter by client or project">{% endif %}
       {{ downloads([('XLSX', url_for('projects.download', ext='xlsx', project=project or None, status=status or None), 'This list, with notes'),
                     ('CSV', url_for('projects.download', ext='csv', project=project or None, status=status or None), 'This list, with notes')]) }}
     </div>
   </div>
-  {% if total.n %}
+  {% if shown.total %}
   <div class="table-scroll">
-  <table class="stack-sm projects-list" id="projects-table">
+  <table class="stack-sm projects-list" id="projects-table"{{ shown.attrs }}>
     <thead><tr><th>Client</th><th>Project</th><th>Why</th><th>Status</th></tr></thead>
-    {% for s, items in groups if items %}
+    {% for s, count, items in groups %}
     <tbody>
-    {% if not status %}<tr class="status-row"><th colspan="4" scope="rowgroup">{{ {'agreed': 'Agreed, still showing in the data', 'proposed': 'Proposed, waiting on the client', 'suggested': 'Suggested by the data, not proposed yet'}[s] }} <span class="count-badge">{{ items|length }}</span></th></tr>{% endif %}
+    {% if not status %}<tr class="status-row"><th colspan="4" scope="rowgroup">{{ {'agreed': 'Agreed, still showing in the data', 'proposed': 'Proposed, waiting on the client', 'suggested': 'Suggested by the data, not proposed yet'}[s] }} <span class="count-badge">{{ count }}</span></th></tr>{% endif %}
     {% for t, rec in items %}
-    <tr data-name="{{ (t.name ~ ' ' ~ rec.project.title ~ ' ' ~ rec.reasons|map(attribute='headline')|join(' '))|lower }}">
+    <tr data-name="{{ words((s, t, rec))|lower }}">
       <td class="name"><a class="strong" href="{{ url_for('projects.tenant', tenant_id=t.id) }}#project-{{ rec.project.key }}">{{ t.name }}</a></td>
       <td data-label="Project" class="name">{{ rec.project.title }}<span class="sub muted"><span class="sevtext {{ rec.severity }}">{{ rec.severity|capitalize }}</span> {{ rec.size or '' }}{% if rec.size and rec.effort %}, {% endif %}{{ rec.effort|lower }}</span></td>
       <td data-label="Why" class="wrap small why">{% for r in rec.reasons[:3] %}{{ why(t, r) }}{% if not loop.last %}<br>{% endif %}{% endfor %}{% if rec.reasons|length > 3 %}<br><a href="{{ url_for('projects.tenant', tenant_id=t.id) }}#project-{{ rec.project.key }}">and {{ rec.reasons|length - 3 }} more</a>{% endif %}
         {% if rec.note %}<span class="sub muted">Note: {{ rec.note }}</span>{% endif %}</td>
-      <td data-label="Status">{{ status_form(t, rec, statuses, back='all', project=project, note=False) }}</td>
+      <td data-label="Status">{{ status_form(t, rec, statuses, back='all', project=project, note=False, rows=request.args.getlist('rows')) }}</td>
     </tr>
     {% endfor %}
     </tbody>
     {% endfor %}
   </table>
   </div>
+  {{ show_rest(shown, 'some of each status' if groups|length > 1 else '', noun='project') }}
   {% else %}<div class="empty compact"><p>{% if status == 'declined' %}Nothing declined.{% elif status %}Nothing {{ statuses[status]|lower }}{% if project %} of this kind{% endif %}.{% else %}No projects to recommend{% if project %} of this kind{% endif %}{% if data.pending %} for the clients ready so far{% else %}. Every client passes the checks behind them, or their findings are accepted risks{% endif %}.{% endif %}</p></div>{% endif %}
   {% set no_data = data.rows|rejectattr('pending')|selectattr('note')|list %}
   {% if no_data %}<p class="footnote pad">Not included: {% for row in no_data %}{{ row.tenant.name }} ({{ row.note|lower|replace('.', '') }}){% if not loop.last %}, {% endif %}{% endfor %}.</p>{% endif %}

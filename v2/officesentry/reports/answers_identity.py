@@ -62,13 +62,6 @@ NO_MFA = "No MFA"
 PASSWORD_ONLY = "Signed in on a password alone"  # noqa: S105
 
 
-def _address(user: dict) -> str:
-    """The address somebody from outside is known by: "ann@theirs.com" for ann_theirs.com#EXT#@ours.com."""
-    given = str(user.get("mail") or user.get("userPrincipalName") or "")
-    at, _, domain = given.partition("#EXT#")[0].rpartition("_")
-    return f"{at}@{domain}" if "#EXT#" in given and at and "." in domain else given
-
-
 class People:
     """What a sentence calls the people it's about: their name, or the whole address of someone from outside. Nothing
     in a copy that's sent."""
@@ -78,7 +71,8 @@ class People:
         self.names = asked.matters.names if asked.matters else {}
         self.marks = asked.matters.marks if asked.matters else {}
         users = snap.objects("users", "user") or []
-        self.outside = {u["_id"]: _address(u) for u in users if outsiders.from_outside(u)} if self.named else {}
+        outside = users if self.named else []
+        self.outside = {u["_id"]: outsiders.address(u) for u in outside if outsiders.from_outside(u)}
         # Kept for a day somebody is locked out, so nobody signing in with one, or its having no MFA, isn't news.
         self.emergency = {
             u["_id"]
@@ -1216,7 +1210,8 @@ def legacy(asked: Asked, snap: TenantSnapshot) -> Answer | None:
         name = who.name(index.get(using[0].lower()), using[0]) or "one account"
         aside = who.aside(index.get(using[0].lower()))
         what = (
-            f"{aside and ','} still signs in the old way that can't ask for MFA{', to send mail' if mail_only else ''}"
+            f"{aside and ','} has signed in the old way that can't ask for MFA in the last 30 days"
+            f"{', to send mail' if mail_only else ''}"
         )
         rows = Rows(table.title, {"Account": using[0]}, flagged=True)
         return Answer(_sentence(_s("only "), _s(name, rows), _s(f"{aside}{what}")), then)
@@ -1231,7 +1226,7 @@ def legacy(asked: Asked, snap: TenantSnapshot) -> Answer | None:
             _sentence(
                 _s("of "),
                 _s(f"the {len(using)} accounts", every),
-                _s(" still signing in the old way that can't ask for MFA, "),
+                _s(" that signed in the old way that can't ask for MFA in the last 30 days, "),
                 _joined(names),
                 said,
             ),

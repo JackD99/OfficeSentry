@@ -101,6 +101,8 @@ def emails_about_alpha(app, db, vault, world, _pdf_as_page):  # noqa: F811
     _plan, link = month_end.plan_for(db, alpha)
     delivery.set_recipients(db, "schedule", link["schedule_id"], [contact])
     period = month_end.current_period("UTC")
+    for problem in month_end.undecided(db, alpha, period):
+        month_end.decide(db, alpha, period, problem, "admin", include=False, reason="Fixing it on Tuesday")
     assert month_end.approve(app, db, vault, tenant, period, "admin") is None
 
     return [(msg["Subject"], to, _readable(msg)) for _, _, msg, to in sends()]

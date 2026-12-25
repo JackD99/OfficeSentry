@@ -18,6 +18,7 @@ from tests import adminactivitydata as ad
 from tests import adminroutesdata
 from tests import agentdata as agd
 from tests import autopilotdata as apd
+from tests import baselinedata as bsd
 from tests import cloudpcdata as cpd
 from tests import deadlinesdata as dld
 from tests import devicedata as dd
@@ -197,7 +198,13 @@ def mock_phase4(
     rsps, *, exchange=None, inbox_rules=None, sharepoint=None, auth_policy=None, our_app=None, auto_replies=None
 ):
     rsps.get(f"{V1}/policies/authorizationPolicy", json=gd.AUTHORIZATION_POLICY if auth_policy is None else auth_policy)
-    rsps.get(f"{V1}/admin/sharepoint/settings", json=gd.SHAREPOINT_SETTINGS if sharepoint is None else sharepoint)
+    rsps.get(
+        f"{V1}/admin/sharepoint/settings",
+        json={
+            "isLegacyAuthProtocolsEnabled": bsd.LEGACY_SHAREPOINT,
+            **(gd.SHAREPOINT_SETTINGS if sharepoint is None else sharepoint),
+        },
+    )
     paged(rsps, f"{V1}/oauth2PermissionGrants", gd.DELEGATED_GRANTS)
     paged(rsps, f"{V1}/applications", gd.APPLICATIONS)
     mock_our_app(rsps, **(our_app or {}))
@@ -253,6 +260,7 @@ def mock_tenant(
     cross_tenant=None,
     partners=None,
     detected_apps=None,
+    on_devices=None,
     agents_kw=None,
     autopilot_kw=None,
     cloud_pcs_kw=None,
@@ -263,6 +271,7 @@ def mock_tenant(
     weaknesses_kw=None,
     phones_kw=None,
     calls_kw=None,
+    baseline_kw=None,
     **phase4,
 ):
     paged(rsps, f"{V1}/organization", [gd.ORGANIZATION])
@@ -324,6 +333,12 @@ def mock_tenant(
     paged(rsps, f"{V1}/deviceManagement/managedDevices", dd.MANAGED_DEVICES)
     mock_compliance_reasons(rsps)
     paged(rsps, f"{V1}/deviceManagement/detectedApps", trust.DETECTED_APPS if detected_apps is None else detected_apps)
+    for app, found in (on_devices or {}).items():  # which devices have it, asked for AI tools; a number: an error
+        url = f"{V1}/deviceManagement/detectedApps/{app}/managedDevices"
+        if isinstance(found, int):
+            rsps.add(responses.GET, url, status=found, json={"error": {"code": "Forbidden", "message": "No"}})
+        else:
+            paged(rsps, url, found)
     paged(
         rsps,
         f"{V1}/informationProtection/bitlocker/recoveryKeys",
@@ -400,6 +415,7 @@ def mock_tenant(
     mock_teams(rsps, **(teams_kw or {}))
     mock_agents(rsps, **(agents_kw or {}))
     mock_autopilot(rsps, **(autopilot_kw or {}))
+    bsd.mock_baseline(rsps, **(baseline_kw or {}))
     mock_cloud_pcs(rsps, **(cloud_pcs_kw or {}))
     adminroutesdata.mock_admin_apps(rsps, **(admin_apps_kw or {}))
     mock_phone_numbers(rsps, **(phones_kw or {}))
@@ -436,14 +452,16 @@ def mock_agents(rsps, *, agents=None, status=None) -> None:
         paged(rsps, agd.AGENTS_URL, agd.AGENTS if agents is None else agents)
 
 
-def mock_autopilot(rsps, *, computers=None, policies=None, status=None) -> None:
+def mock_autopilot(rsps, *, computers=None, policies=None, notices=None, assignments=None, status=None) -> None:
     """Autopilot computers, and enrolment restrictions in beta and v1.0 (``autopilotdata``). ``status`` maps a
-    list's URL to an (HTTP status, body) answer instead."""
+    list's URL to an (HTTP status, body) answer instead. The notices sent when a device is enrolled are in the same
+    list (``baselinedata``)."""
     status = status or {}
+    bsd.mock_notices(rsps, assignments)
     beta = apd.POLICIES if policies is None else policies
     for url, items in (
         (apd.COMPUTERS_URL, apd.COMPUTERS if computers is None else computers),
-        (apd.POLICIES_URL, beta),
+        (apd.POLICIES_URL, [*beta, *(bsd.NOTICES if notices is None else notices)]),
         (apd.POLICIES_V1_URL, [apd.as_v1(p) for p in beta]),
     ):
         if url in status:

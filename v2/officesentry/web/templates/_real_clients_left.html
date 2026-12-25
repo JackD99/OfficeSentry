@@ -1,0 +1,3 @@
+{#- One quiet line on the home pages, for Administrators, until nothing on Ready for real clients is open. -#}
+{% set real_clients_open = real_clients_left() %}
+{% if real_clients_open %}<p class="scope">{{ icon('shield') }}<span><a href="{{ url_for('real_clients.index') }}">Ready for real clients</a>: {{ real_clients_open[0] }} of {{ real_clients_open[1]|plural('safety step') }} left.</span></p>{% endif %}

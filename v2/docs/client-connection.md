@@ -78,6 +78,9 @@ Most of these are about licences or very large clients, and need nothing from yo
 If Microsoft was busy or out of reach (`429`, `503`, `network_error`), or the worker restarted, there's nothing to do.
 Office Sentry tries again after about 20 minutes, and once more two hours later. The page says when.
 
+If the page says *This is probably Microsoft, not your setup*, the same thing stopped at most of your clients. There's
+nothing to fix at this one. Look at the [known problems](known-problems.md).
+
 For anything else, find the error here:
 
 | Error | Fix |

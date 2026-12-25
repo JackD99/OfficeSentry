@@ -81,6 +81,8 @@ claret, graphite or plum (`web/appearance.py`, `static/themes.css`). Staff choos
 (menu at the side, more rows, tighter spacing) or Modern (menu at the top, a client's details as you compare) on the same Appearance card.
 The saved layout follows the person across devices. Until they save, an existing browser choice still works.
 The public demo opens in Compact and uses a browser cookie for its layout, leaving the shared account alone.
+Its first page offers three short tours (`web/demo_tours.py`, `static/demo-tour.css`): a few words above each page, and a
+bar at the foot of the window to go on, go back or leave.
 Bottle green was the default in 2.4.0; a
 stored `green` reads as today's default, Harbour, so nobody's saved choice points at a missing theme. Ink remains a choice. A theme changes
 only the Accent and Menu tokens; surfaces, text, lines, status and severity stay the same, so a finding reads
@@ -158,9 +160,14 @@ Rules:
 `/styleguide` shows each one; `v2/officesentry/web/templates/_macros.html` builds most of them.
 
 - **The menu** (`base.html`, `menu.css`, `menu.js`): one list of places in one order, whatever the width or layout: search,
-  the start page someone chose, My work, Clients, Reports and Reviews; then the other start page, What changed, Coming up, Projects
-  and Email reports; then Settings; then what is theirs alone, with *Sign out* after a line. Add a place to the list
-  once, in `base.html`, and every form of the menu has it.
+  the three places work is listed (Today, Coming up, Plans and reviews), Clients and Reports; then Seats to bill,
+  Distributors' bills and Email reports; then Settings; then what is theirs alone, with *Sign out* after a line.
+  - A list of work belongs to one of the three places, by when somebody has to act. Add its page to `PLACES` in
+    `web/places.py` once, and the menu, the links between a place's pages and the shortcuts have it. Anything else goes
+    in `base.html`. Don't give a list of work an entry of its own.
+  - A place's pages are linked in one row at the top of each (`.places`), with how many are waiting where that's quick
+    to work out. The number is the one the page gives itself, or there isn't one. On a phone the row stays on one line
+    and scrolls sideways.
   - Up to 640px it is *Menu*, which opens over the page. The page behind can't be reached or scrolled until it closes. On a
     client's pages the bar names the client.
   - From 641px it is labels across the top. The second group is under *More*, each with a few words on what it's for.
@@ -183,7 +190,7 @@ Rules:
   - A change to who sees what, or one that deletes history, asks first (`confirm_change`): before and after, who it
     touches and a way back to the field. Colours and wording don't ask.
   - What can't be undone sits last, apart from the routine settings.
-- **The answer** (`.callout.lead-answer`): the sentence a page leads with (Today, Renewals and costs, Coming up) is at
+- **The answer** (`.callout.lead-answer`): the sentence a page leads with (Today, Costs by client, Coming up) is at
   `--fs-md` and 600, with one icon in the tone of the worst thing it counts and a line of detail under it in
   `--muted`. It sits on the page itself, never boxed or tinted. The figures under it carry the numbers, so it doesn't repeat them in
   colour. Tinted notices (`.callout`, `.warn`, `.bad`) are for things that stop
@@ -211,6 +218,13 @@ Rules:
   in the row keeps its own link. Never send someone to a person's page when they selected something that
   happened to that person. A key figure and a line under *Needs attention* go to the part of the page they
   count.
+- **A page about one person or device** (`_glance.html`): the answer in a sentence and the facts behind it, then what's
+  wrong beside what they use and what changed lately. All of that has to fit a phone's first screen as far as the
+  first problem, so nothing goes above it without something leaving. The rest is one card of folded parts (`.folds`), each
+  line saying what's inside. A part that was read and is empty goes in the last line; one that couldn't be read never does.
+  Each problem is said once, on the line of whatever says it best.
+- **A page about one mailbox, group or site** follows the same pattern and shares `object_page.html` with a device's. Its
+  first sentence says what people ring about: how full it is, who owns it, who outside can open it.
 - **Lists of what happened** (Today's ledger): one line per thing, its time in a narrow column on the left,
   shown once for a run of lines at the same time, so the column reads as a timeline rather than repeating.
 - **A page with nothing to show** leaves out its figures and filters, and says what to do in its empty
@@ -230,6 +244,8 @@ Rules:
   `charts.history`): from zero, at most two lines, each named at its end and not in a key, with a ring on each day the
   rows behind it changed. A stretch nothing was read in is dotted, and a day without data is a dash, never an empty bar.
   Every day that can be selected is also a link in the list under the graph. No pies, no gauges, nothing drawn for decoration.
+  A Conditional Access policy's last 12 months is a strip 8px high (`svg.in-place`, `reports/story.py`): on is the series
+  colour, report-only the same at 35%, off is empty and a day not read is grey. The same is always in words under it.
 - **Grades**: a bold letter in a tinted square in the colour of what holds it there (A and B green, C
   medium, D high, E critical); a client without one gets a dashed square.
 - **Pills and tags**: each has one job and one look. Counts are plain tabular figures beside their label;
@@ -244,7 +260,8 @@ Rules:
 - **A report's heading**: the report's name is the page's title, under a small line saying where it sits
   (Clients / Sign-in and MFA). Below it, one line in `--text-2` says whose data it is, from which date and
   how the rows are ordered; say "worst first" only where that is the order. *Change report* opens the menu
-  of reports, so the name is still on the page with the menu closed. On one client's report the client is a
+  of reports, so the name is still on the page with the menu closed. A client's reports with nothing to show are one
+  closed line at the end of it (`.set-aside`); one that couldn't be read keeps its place, marked. On one client's report the client is a
   line above the tabs with its switcher (`tenant_header(slim=true)`), so the page has one large title. The
   date and the actions sit to the right of the name; on a phone they go under it, and what is used less often
   (*Favourite*, the comparison, the monthly review) is behind *More*.

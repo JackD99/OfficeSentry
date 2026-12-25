@@ -133,9 +133,13 @@ class DefenderClient:
                 attempt += 1
                 continue
             if failure is not None:
-                raise DefenderError(0, "network_error", str(failure)) from failure
+                error = DefenderError(0, "network_error", str(failure))
+                error.asked = key
+                raise error from failure
             if not answer.ok:
-                raise _parse_error(answer)
+                error = _parse_error(answer)
+                error.asked = key
+                raise error
             try:
                 return answer.json() if answer.content else {}
             except ValueError as exc:

@@ -529,7 +529,7 @@ def test_a_long_table_draws_its_first_rows_and_a_link_to_them_all(client, db, tw
     url = "/across/widgets/rows/widgets"
     page = client.get(f"{url}?s=widgets/widget").get_data(as_text=True)
     assert "Showing the first 3 of 4 rows." in page and _drawn(page) == 3
-    rest = f"{url}?s=widgets%2Fwidget&amp;rows=all"
+    rest = f"{url}?s=widgets%2Fwidget&amp;rows=tbl-widgets%3Aall"
     assert f'href="{rest}"' in page and 'data-rest data-total="4"' in page
     whole = client.get(rest.replace("&amp;", "&")).get_data(as_text=True)
     assert _drawn(whole) == 4 and "Showing the first" not in whole and "data-rest" not in whole
@@ -544,8 +544,9 @@ def test_a_long_grouped_table_draws_some_rows_from_every_group(monkeypatch):
     section = data_reports.Section("Things", ["Kind", "Thing"], rows)
     section.group, section.flags = "Kind", ["low"] * 4 + ["high"] + ["low"] * 4
     report = data_reports.DataReport("k", "T", "", {}, datetime.now(UTC), sections=[section])
-    drawn, groups = views.table_view(report, 0, views.View(), "/x").first()
-    assert len(drawn) == 4 == sum(len(gr.rows) for gr in groups)
+    drawn = views.table_view(report, 0, views.View(), "/x").drawn(views.PAGE_ROWS)
+    groups = drawn.groups
+    assert drawn.found == 9 and len(drawn.rows) == 4 == sum(len(gr.rows) for gr in groups)
     # Each heading keeps its own count and worst flag, drawn or not.
     assert [(gr.label, len(gr.rows), gr.count, gr.flag) for gr in groups] == [
         ("A", 2, 5, "high"),

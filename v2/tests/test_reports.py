@@ -143,13 +143,13 @@ def test_fixed_groups_by_check_most_fixed_first(db, two_tenants):
         {"rule_key": "old_rule", "severity": "low", "subject": "dan@x"},
     ]
     results = [
-        SimpleNamespace(key="mfa", title="Every user has MFA"),
-        SimpleNamespace(key="forwarding", title="No forwards"),
+        SimpleNamespace(key="mfa", problem="People have no MFA"),
+        SimpleNamespace(key="forwarding", problem="Mail is forwarded"),
     ]
     groups = fixed_groups(rows, results)
     assert [(g.title, g.severity, g.subjects) for g in groups] == [
-        ("Every user has MFA", "high", ["ann@x", "bob@x"]),
-        ("No forwards", "critical", ["cat@x"]),
+        ("People have no MFA", "high", ["ann@x", "bob@x"]),
+        ("Mail is forwarded", "critical", ["cat@x"]),
         ("Old rule", "low", ["dan@x"]),
     ]
 

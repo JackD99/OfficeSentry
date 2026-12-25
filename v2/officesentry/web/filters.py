@@ -7,13 +7,15 @@ import math
 import re
 from datetime import UTC, datetime
 
+from ..coverage import apart
 from ..formatting import capability, day, money, parse, strftime, when
 from ..mail_text import mail_detail, mail_name
+from ..reports import since
 from ..reports.cells import breakable, display, pdf_cell, wrappable
 from ..reports.summary import possessive
 from ..reports.tables import slug
 from ..store import retry_pending
-from ..text import counted, plural, subject_label
+from ..text import counted, listed, plural, subject_label
 
 _strftime = strftime  # its old name, still used by templates' datefmt and email.py
 
@@ -94,6 +96,8 @@ def figure_columns(rollup) -> set[str]:
     so they line up on the right like the number columns."""
     keys = set()
     for c in rollup.columns:
+        if c.kind == "change":
+            keys.add(c.key)
         if c.kind != "text":
             continue
         values = [r.values.get(c.key) for r in rollup.rows if not r.note]
@@ -156,11 +160,13 @@ def register(app) -> None:
         day=day,
         datefmt=_strftime,
         capability=capability,
+        change=since.words,
         money=money,
         fromjson=fromjson,
         run_error=run_error,
         retrying=retrying,
         plural=plural,
+        listed=listed,
         until=until,
         hours_before=hours_before,
         counted=counted,
@@ -175,6 +181,7 @@ def register(app) -> None:
         breakable=breakable,
         wrappable=wrappable,
         subject_label=subject_label,
+        set_apart=apart,
         mail_name=mail_name,
         mail_detail=mail_detail,
         slug=slug,

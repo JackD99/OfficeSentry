@@ -7,10 +7,11 @@ from contextlib import closing
 from pathlib import Path
 
 import pytest
+from markupsafe import escape
 
 from officesentry import backups, gate, permissions, share_links, tenant_groups
 from officesentry.db import audit, connect
-from officesentry.web import access, create_app, public_demo, settings_pages
+from officesentry.web import access, create_app, demo_tours, public_demo, settings_pages
 
 from .conftest import login, make_user
 
@@ -226,6 +227,57 @@ def test_visitors_choose_a_layout_on_the_account_page_for_their_own_browser(demo
     assert 'data-design="previous"' in demo_app.test_client().get("/").get_data(as_text=True)
 
 
+def test_tours_are_offered_first_and_easy_to_leave(demo_app, db):
+    client = demo_app.test_client()
+    before = _tables(db)
+    page = client.get("/").get_data(as_text=True)
+    for key, tour in demo_tours.TOURS.items():
+        assert f'href="/demo/tours/{key}/1"' in page and str(escape(tour.name)) in page
+    assert "tour-bar" not in page
+    assert "tour-picker" not in client.get("/today").get_data(as_text=True)  # the first page only
+
+    resp = client.get("/demo/tours/owner/2")
+    assert resp.status_code == 302 and "HttpOnly" in resp.headers["Set-Cookie"]
+    page = client.get(resp.headers["Location"]).get_data(as_text=True)  # a client's report has a layout of its own
+    assert "2 of 4" in page and "/demo/tours/owner/3" in page and "/demo/tours/owner/1" in page
+    assert "/demo/tours/leave" in page
+    # A page that isn't the stop's keeps the way back to it, and says nothing about the page.
+    page = client.get("/upcoming").get_data(as_text=True)
+    assert "Back to the tour" in page and "/demo/tours/owner/2" in page and "tour-words" not in page
+    assert "tour-picker" in demo_app.test_client().get("/").get_data(as_text=True)  # nobody else is on it
+
+    assert "https://officesentry.example/docs/quick-start/" in client.get(
+        "/demo/tours/owner/4", follow_redirects=True
+    ).get_data(as_text=True)
+    page = client.get("/demo/tours/leave", follow_redirects=True).get_data(as_text=True)
+    assert "tour-picker" in page and "tour-bar" not in page
+    kept = _tables(db)
+    assert {name for name in kept if kept[name] != before[name]} <= {
+        "summary_cache",
+        "rollup_cache",
+        "tasks",
+    }  # what any page view works out, or asks the worker to
+
+
+def test_a_tour_cookie_can_only_name_a_stop_there_is(demo_app):
+    client = demo_app.test_client()
+    for value in ("owner", "owner.0", "owner.9", "owner.-1", "owner.1.1", "owner.\u00b2", "<b>.1", ".", "x" * 3000):
+        client.set_cookie(demo_tours.COOKIE, value)
+        resp = client.get("/")
+        assert resp.status_code == 200 and "tour-bar" not in resp.get_data(as_text=True), value
+    for url in ("/demo/tours/owner/0", "/demo/tours/owner/5", "/demo/tours/nobody/1"):
+        assert client.get(url).status_code == 404, url
+
+
+def test_there_are_no_tours_on_a_real_portal(app, client, db):
+    make_user(db, "admin")
+    login(client, "admin")
+    client.set_cookie(demo_tours.COOKIE, "owner.1")
+    page = client.get("/").get_data(as_text=True)
+    assert "tour-bar" not in page and "tour-picker" not in page and "demo-tour.css" not in page
+    assert client.get("/demo/tours/owner/1").status_code == client.get("/demo/tours/leave").status_code == 404
+
+
 def test_a_look_cookie_can_only_name_what_is_offered(demo_app):
     client = demo_app.test_client()
     for value in ('"><script>x</script>.dark.plum', "compare.<b>.<b>", "....", "x" * 3000):
@@ -272,10 +324,9 @@ def test_a_form_sent_as_a_read_changes_nothing(demo_app, db, method):
     for url in _settings_pages(demo_app):
         answers[url] = client.open(url, method=method, data=form).status_code
         assert _tables(db) == before, url
-    if method == "HEAD":  # only a GET reads them; these two are any staff member's pages, less what they can't open
-        assert {url for url, status in answers.items() if status != 403} == {"/admin/settings", "/admin/tenants"}, (
-            answers
-        )
+    if method == "HEAD":  # only a GET reads them; these are pages the visitor's own role opens, less what it can't
+        own = {"/admin/settings", "/admin/tenants", "/admin/standard-answers"}
+        assert {url for url, status in answers.items() if status != 403} == own, answers
 
 
 def test_other_pages_that_run_office_sentry_stay_shut(demo_app, db):
@@ -390,6 +441,8 @@ def test_every_settings_page_is_opened_or_kept_shut_on_purpose(demo_app):
         "key_checklist.index",  # for an Administrator, which a visitor never is
         "onboarding.index",  # links that approve a client's consent
         "own_app.index",  # for an Administrator
+        "real_clients.index",  # for an Administrator, and about the server
+        "reach.index",  # what this server can reach, and its address
         "share.settings",  # links that open a client's evidence
     }
     listed = {s.endpoint for s in settings_pages.SETTINGS}

@@ -670,9 +670,9 @@ def role_for(identity: Identity, s: dict) -> EntraRole | None:
 def _role_row(conn, grant: EntraRole):
     """The roles row the grant names. Raises ``Refused`` when a custom role was deleted or is a client role."""
     if grant.key is not None:
-        row = conn.execute("SELECT id, kind FROM roles WHERE key = ?", (grant.key,)).fetchone()
+        row = conn.execute("SELECT id, key, kind FROM roles WHERE key = ?", (grant.key,)).fetchone()
     else:
-        row = conn.execute("SELECT id, kind FROM roles WHERE id = ?", (grant.role_id,)).fetchone()
+        row = conn.execute("SELECT id, key, kind FROM roles WHERE id = ?", (grant.role_id,)).fetchone()
     if row is None or row["kind"] not in (p.ADMIN, p.STAFF):
         raise Refused(
             f"Your role in Entra ({grant.value}) doesn't match a role in Office Sentry any more. Ask an Office "
@@ -724,8 +724,19 @@ def account_for(conn, identity: Identity, s: dict, now: str | None = None):
             )
         cur = conn.execute(
             "INSERT INTO users (username, password_hash, role, role_id, all_tenants, created_at, entra_oid,"
-            " entra_tid, entra_upn, entra_linked_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?)",
-            (username, NO_PASSWORD, role, role_id, now, identity.oid, identity.tid, identity.upn, now),
+            " entra_tid, entra_upn, entra_linked_at, home) VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)",
+            (
+                username,
+                NO_PASSWORD,
+                role,
+                role_id,
+                now,
+                identity.oid,
+                identity.tid,
+                identity.upn,
+                now,
+                p.starts_on(row["key"]),
+            ),
         )
         return conn.execute("SELECT * FROM users WHERE id = ?", (cur.lastrowid,)).fetchone(), "created"
     outcome = "linked" if not user["entra_oid"] else "signed_in"

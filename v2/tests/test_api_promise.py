@@ -173,7 +173,7 @@ def asked(client, db, two_tenants, connection_id, monkeypatch):
         " WHERE id = ?",
         (today, later, ids[1]),
     )
-    db.execute("UPDATE findings SET resolved_at = ? WHERE id = ?", (today, ids[2]))
+    db.execute("UPDATE findings SET resolved_at = ?, resolved_how = 'put_right' WHERE id = ?", (today, ids[2]))
     db.execute("UPDATE findings SET first_seen = ?, resolved_at = ? WHERE id = ?", (ago(5), today, ids[3]))
     for sku in SKUS:
         price(db, sku["skuPartNumber"], 10)

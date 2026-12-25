@@ -35,6 +35,7 @@ def _read_again(snap: TenantSnapshot) -> bool:
 @rule(
     "anyone_links",
     "No files are shared with anyone links",
+    "Files are shared with links anyone can open",
     "Sharing",
     "Remove anyone links that are no longer needed, and set the rest to view-only with an expiry date. "
     "The Shared files report lists each one.",
@@ -98,6 +99,7 @@ def anyone_links(snap: TenantSnapshot, now: datetime):
 @rule(
     "sharepoint_storage_space",
     "SharePoint storage isn't nearly full",
+    "SharePoint storage is nearly full",
     "Storage",
     "Free up space before the tenant runs out, when people can no longer save files. The SharePoint storage "
     "report shows where the space goes and what to clear first; otherwise buy Office 365 Extra File Storage.",
@@ -133,6 +135,7 @@ def sharepoint_storage_space(snap: TenantSnapshot, now: datetime):
 @rule(
     "site_owners",
     "Every site has at least two owners",
+    "Sites have fewer than two owners",
     "Sharing",
     "Give each site a second owner (in the Microsoft 365 group, in the site's owners group, or as a site "
     "administrator) so access requests and content questions have someone to go to when one person leaves. "
@@ -204,6 +207,7 @@ def _outsiders_counted(snap: TenantSnapshot) -> bool:
 @rule(
     "site_guest_full_control",
     "Guests don't have full control of sites",
+    "Guests have full control of sites",
     "Sharing",
     "Take guests out of each site's owners group; give them Edit or Read through the site's members or visitors "
     "group instead. Owners have Full Control, which lets someone outside the organisation change who can open "
@@ -271,6 +275,7 @@ def site_guest_full_control(snap: TenantSnapshot, now: datetime):
 @rule(
     "outside_edit_access",
     "People outside can only view shared files",
+    "People outside can edit shared files",
     "Sharing",
     "Change sharing with people outside the organisation to view-only unless they need to edit, and "
     "remove sharing that's no longer needed. The File and folder permissions report lists each person "

@@ -4,6 +4,15 @@
 clients (``demo_msp.py``), so the front page, the example PDFs and the public demo all say the same. The result is
 ``website/example.json``, which ``website/build.py`` reads.
 
+Nothing in it but ``date``, the day it was made, depends on that day: the demo is made again every night, and its
+dates with it, so the page says "38 days ago" where the demo gives the date. ``tests/test_public_demo_data.py`` fails
+when the saved file says anything else than the demo does.
+
+After a change to the demo's data, or to how a figure is worked out, make the file again (about two minutes)::
+
+    cd v2
+    python scripts/website_example.py
+
 The front page follows one finding: an administrator with no MFA at Fabrikam Dental Group. What the client
 reads comes from their monthly review, and what the engineer sees comes from the finding's own page.
 """
@@ -12,13 +21,22 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess  # noqa: S404 (runs demo_data.py, beside this)
+import sys
+import tempfile
+from contextlib import closing
 from pathlib import Path
+
+V2 = Path(__file__).resolve().parents[1]
+FILE = V2.parent / "website" / "example.json"
+CLIENT = "Fabrikam Dental Group"
 
 CHECK = "admin_mfa"
 COMPARED = 3  # the clients the front page compares: the first ones, which its links open by number
 SEVERITIES = ("critical", "high", "medium", "low")
 # The facts of the finding's page worth showing to someone who has never seen it, and what to call them.
 FACTS = {"Admin roles": "Role", "Methods": "MFA methods", "Password last changed": "Password last changed"}
+DATED = "Password last changed"  # the finding's page gives its date, then how long ago that was
 
 
 def build(db, tenant_id: int, now=None) -> dict:
@@ -42,6 +60,7 @@ def build(db, tenant_id: int, now=None) -> dict:
         "date": f"{review.generated_at:%Y-%m-%d}",
         "msp": branding.load(db).display_name,
         "client": tenant["name"],
+        "managed": db.execute("SELECT COUNT(*) FROM tenants").fetchone()[0],
         "review": {
             "title": review.title,
             "label": words.verdict.label,
@@ -54,9 +73,12 @@ def build(db, tenant_id: int, now=None) -> dict:
             "check": sheet.title,
             "severity": sheet.severity,
             "account": sheet.subject,
-            "facts": [[name, _short(evidence[label])] for label, name in FACTS.items() if label in evidence],
+            "facts": [
+                [name, _ago(evidence[label]) if label == DATED else _short(evidence[label])]
+                for label, name in FACTS.items()
+                if label in evidence
+            ],
             "meaning": [a.text for a in sheet.attention if "only a password" in a.text],
-            "since": sheet.finding["first_seen"][:10],
             "days": sheet.days_open,
             "sources": [name for name, _ in sheet.sources],
             # The other accounts under the same check: an administrator whose registration couldn't be read.
@@ -103,11 +125,38 @@ def _short(value) -> str:
     return re.sub(r" \([^()]*\)$", "", str(value))
 
 
+def _ago(value) -> str:
+    """How long ago a dated fact was: "130 days ago", from "17 Aug 2026 (130 days ago)"."""
+    return re.search(r" \(([^()]* ago)\)$", str(value))[1]
+
+
 def _address(upn: str) -> str:
     """A guest's own address rather than the one Microsoft makes from it (sam_theirs.example#EXT#@ours...)."""
     name, guest, _ = upn.partition("#EXT#")
     return "@".join(name.rsplit("_", 1)) + " (guest)" if guest else upn
 
 
-def write(db, tenant_id: int, path: Path) -> None:
-    path.write_text(json.dumps(build(db, tenant_id), indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+def write(db, tenant_id: int, path: Path, date: str | None = None) -> None:
+    """Save the figures. ``date`` is the day the example reports were made, when that isn't today."""
+    shown = build(db, tenant_id)
+    path.write_text(
+        json.dumps(shown | {"date": date or shown["date"]}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
+
+
+def main() -> None:
+    sys.path.insert(0, str(V2))
+    from officesentry.config import load_config
+    from officesentry.db import connect
+
+    with tempfile.TemporaryDirectory(prefix="officesentry-example-") as folder:
+        make = [sys.executable, str(V2 / "scripts" / "demo_data.py"), "--data-dir", folder, "--public"]
+        subprocess.run(make, check=True, cwd=V2)  # noqa: S603
+        with closing(connect(load_config(data_dir=Path(folder)).db_path)) as db:
+            tenant_id = db.execute("SELECT id FROM tenants WHERE name = ?", (CLIENT,)).fetchone()[0]
+            write(db, tenant_id, FILE, json.loads(FILE.read_text(encoding="utf-8"))["date"])
+    print(f"Wrote {FILE}")
+
+
+if __name__ == "__main__":
+    main()

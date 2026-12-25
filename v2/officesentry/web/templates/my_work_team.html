@@ -1,15 +1,16 @@
 {#- Who has what (web/my_work.team): what nobody can do any more first, then everyone who could be handed work. -#}
 {% extends "base.html" %}
 {% from "_macros.html" import icon with context %}
+{% from "_groups.html" import group_picker with context %}
 {% from "_work.html" import left_off, work_switch with context %}
 {% block title %}Work by person · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
     <h1>Work by person</h1>
-    <div class="sub">What's handed to each person at the clients you see, so far as you can open it too.</div>
+    <div class="sub">What's handed to each person at the clients {{ 'in ' ~ group_scope.group.name if group_scope.group else 'you see' }}, so far as you can open it too.</div>
   </div>
-  <div class="actions">{{ work_switch('team') }}</div>
+  <div class="actions">{{ group_picker() }}{{ work_switch('team') }}</div>
 </div>
 {% set n = stuck.jobs|length %}
 {% if n %}<p class="callout warn">{{ icon('alert') }}<span><strong>{{ n|plural('job') }} {{ 'needs' if n == 1 else 'need' }} someone else.</strong> Whoever had {{ 'it' if n == 1 else 'them' }} can't do {{ 'it' if n == 1 else 'them' }} any more. <a href="{{ url_for('my_work.team', person='stuck') }}">See and hand on</a></span></p>{% endif %}

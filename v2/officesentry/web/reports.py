@@ -11,10 +11,13 @@ from urllib.parse import urlencode
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from .. import (
+    ai_tools,
     delivery,
     findings,
     first_reports,
     gate,
+    item_states,
+    jobs,
     laptops,
     licences,
     list_prices,
@@ -29,7 +32,7 @@ from ..collectors import REGISTRY
 from ..db import audit, transaction, utcnow
 from ..licences import sku_name
 from ..onboarding import decode
-from ..permissions import SUMMARY_CAPABILITY
+from ..reports import ai_tools as ai_report
 from ..reports import (
     answers,
     behind,
@@ -43,14 +46,16 @@ from ..reports import (
     library,
     registry,
     schemes,
+    set_aside,
     tables,
     views,
 )
-from ..reports.monthly_review import SUMMARY_STEM, build, leave_out, seen_by
+from ..reports.monthly_review import SUMMARY_STEM, build, client_copy, seen_by
 from ..reports.rows import ByKey
+from ..severity import SEVERITY_RANK
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from . import as_of, expected_changes, follow, graphs, row_details, saved_views
+from . import as_of, expected_changes, follow, graphs, lending, row_details, saved_views, shared_faults, story
 from . import evidence as evidence_pages
 from . import finding as finding_pages
 from .access import (
@@ -72,7 +77,9 @@ from .client_overrides import set_margin
 from .current import app_config
 from .first_report import not_ready
 from .groups import group_aware
+from .held import held_here
 from .printing import file_response, pdf_response
+from .report_menu import arrange, entry_capability
 from .reporting import left_out_checks, report_extras
 from .saved_views import page_url
 from .tenants import not_connected
@@ -96,10 +103,6 @@ SETTINGS_PAGES = (  # what the library's search finds besides reports and tenant
     ("branding.settings", "Branding", "logo colours msp name report footer support contact favicon"),
     ("admin.users", "Users", "people access roles accounts sign-in"),
 )
-
-
-def entry_capability(entry: library.Entry) -> str:
-    return SUMMARY_CAPABILITY.get(entry.kind) or report_capability(entry.key)
 
 
 def exists(key: str, tenant_id: int | None = None) -> bool:
@@ -239,8 +242,13 @@ def overview():
             e.href = _library_href(e, tenant["id"] if tenant else None) if tenants else ""
             e.across = _library_href(e, None) if compares and tenant else ""
     settings = [(url_for(ep), title, words) for ep, title, words in SETTINGS_PAGES] if can("settings.manage") else []
+    # A question's own list keeps every report in its order, which says where to start.
+    menu = arrange(tenant["id"], areas, hidden) if tenant and not use and not by_question else None
+    if menu:
+        areas = menu.areas
     return render_template(
         "library.html",
+        menu=menu,
         areas=[a for a in areas if a.entries],
         tenants=tenants,
         tenant=tenant,
@@ -268,8 +276,8 @@ def tenant_report(tenant_id: int):
     held_back = month_end.checks_left_out(extras["month_end"]["held_back"]) if is_staff() else ()
     return render_template(
         "reports/monthly_review.html",
-        report=seen_by(leave_out(report, extras["month_end"]["hidden"]), opens_on(t["id"])),
-        held_back=[r.title for r in report.failing if r.key in held_back],
+        report=seen_by(client_copy(report, extras["month_end"]), opens_on(t["id"])),
+        held_back=[r.problem for r in report.failing if r.key in held_back],
         waits=first_reports.held(g.db, t),
         staff=is_staff(),
         pdf=False,
@@ -280,7 +288,7 @@ def tenant_report(tenant_id: int):
 
 def _client_copy(tenant, extras: dict):
     """The monthly review as the client gets it this month: less what the month-end reviewer left out."""
-    return seen_by(leave_out(build(g.db, tenant), extras["month_end"]["hidden"]), opens_on(tenant["id"]))
+    return seen_by(client_copy(build(g.db, tenant), extras["month_end"]), opens_on(tenant["id"]))
 
 
 @bp.get("/tenants/<int:tenant_id>/report.pdf")
@@ -369,16 +377,31 @@ def evidence_answer(tenant_id: int, key: str):
     if not re.fullmatch(r"[a-z0-9_-]+", anchor):
         anchor = f"answer-{key}"
     back = url_for("evidence.scheme_page", tenant_id=t["id"], scheme=scheme, show=_show()) + f"#{anchor}"
-    if request.form.get("action") == "clear":
-        if evidence_answers.clear_override(g.db, t["id"], key, g.user["username"]):
-            flash("Back to the suggested answer.", "success")
+    # Which saved answer the page showed: one saved since by somebody else is never replaced unseen.
+    seen, action = request.form.get("seen"), request.form.get("action")
+    try:
+        if action == "confirm":
+            evidence_answers.confirm_override(g.db, t["id"], key, g.user["username"], seen or "")
+            flash("Confirmed. It still says who wrote it and when.", "success")
+            return redirect(back)
+        if action == "clear":
+            if evidence_answers.clear_override(g.db, t["id"], key, g.user["username"], seen):
+                a = schemes.context(g.db, t).answers[key]
+                flash(f"Back to {'your standard' if a.override else 'the suggested'} answer.", "success")
+            return redirect(back)
+        return _save_answer(t, key, seen, back)
+    except evidence_answers.Changed:
+        flash("Somebody saved a different answer while you had this open, so nothing was changed. This is it.", "error")
         return redirect(back)
+
+
+def _save_answer(t, key: str, seen: str | None, back: str):
     answer = request.form.get("answer", "")
     if answer not in evidence_answers.ANSWERS:
         abort(400)
     suggested = schemes.context(g.db, t).answers[key].suggested
     evidence_answers.set_override(
-        g.db, t["id"], key, answer, request.form.get("note", ""), suggested, g.user["username"]
+        g.db, t["id"], key, answer, request.form.get("note", ""), suggested, g.user["username"], seen
     )
     flash(
         "Answer saved for this client. Every scheme and question set that asks it, and the downloads, now use it.",
@@ -445,7 +468,10 @@ def _worst(tenant) -> list[tuple]:
     if not can("reports.security", tid):
         return []
     titles = {key: title for group in report_groups(tid) for key, title, _ in group.reports}
-    found = behind.worst(g.db, tid, datetime.now(UTC), opens=titles.__contains__, without=left_out_checks(tid))
+    empty = {key for key, place in set_aside.places(g.db, tid).items() if place.state in set_aside.ASIDE}
+    found = behind.worst(
+        g.db, tid, datetime.now(UTC), opens=titles.__contains__, without=left_out_checks(tid), empty=empty
+    )
     return [(w, titles[w.key]) for w in found]
 
 
@@ -496,13 +522,19 @@ def data_report(tenant_id: int, key: str):
     path = saved_views.within(base + (("&" if "?" in base else "?") + off if off else ""), on_view)
     graph = graphs.shown(t, report, view, path, day, off)
     path = graph.path
+    # After the graph, which compares the report with itself on other days, and after the rows someone follows.
+    report = lending.added(t, report, view, day.as_of)
     shown = views.table_views(report, view, path)
+    if not report.unavailable:
+        lending.offer(t, key, shown, view, path, day.as_of)
     row = row_details.opened(report, shown, view, path, day.label if day.on else "")
     if row["row_asked"]:
         row["row_change"] = expected_changes.shown(t, key, row["row"], bool(day.on))
         row["tenant"] = t
     if row["row_asked"] and row["row"] and not day.on:
         row["row"].elsewhere = follow.elsewhere(t, report, row["row"])
+    if row["row_asked"]:
+        story.tell(t, row["row"], day.as_of)
     if alone := row_details.fragment(row):
         return alone
     return render_template(
@@ -525,9 +557,98 @@ def data_report(tenant_id: int, key: str):
         day=day,
         base=base,
         strip=strip,
+        held=held_here(t, request.path) if not (day.on or strip) else [],
         stays=stays,
         price_note=_price_note(t, key),
+        ai_choices=_ai_choices(t, report) if key == ai_report.KEY and not day.on else {},
         refresh=None if day.on else _refresh(t, key),
+        shared=None if day.on else shared_faults.at_client(t, _collectors(key, t["id"])),
+        shared_links=shared_faults.links(),
+    )
+
+
+def _allows_ai(tenant_id: int) -> bool:
+    """Whether the signed-in person says which AI tools are allowed for a client: like accepting a risk, and only for
+    whoever opens the report that lists them."""
+    return is_staff() and can("findings.manage", tenant_id) and opens_on(tenant_id)(ai_report.KEY)
+
+
+def _ai_choices(tenant, report) -> dict[str, tuple[str, ai_tools.Allowed | None]]:
+    """What the signed-in person can say of each AI tool in the report ("allow" or "undo"), and who allowed it. Empty
+    for whoever can't: a client's own people aren't told who did."""
+    if not _allows_ai(tenant["id"]):
+        return {}
+    table = next((s for s in report.sections if s.title == ai_report.TOOLS), None)
+    said = ai_tools.allowed(g.db, tenant["id"])
+    out = {}
+    for name, row in zip(table.keys, table.rows, strict=True) if table else ():
+        if decided := row[table.columns.index("Decision")]:
+            out[name] = ("undo" if decided == ai_report.ALLOWED else "allow", said.get(name))
+    return out
+
+
+@bp.post("/tenants/<int:tenant_id>/ai-tools")
+@needs("findings.manage", "reports.devices", kind="staff")
+def allow_ai_tool(tenant_id: int):
+    """Mark an AI tool as allowed for a client, with what it can reach now, or take that back. Only a note here:
+    nothing changes at Microsoft."""
+    t = tenant_or_404(tenant_id)
+    if not _allows_ai(t["id"]):
+        abort(403)
+    name, op = request.form.get("tool", ""), request.form.get("op", "")
+    who = g.user["username"]
+    if op == "undo":
+        with transaction(g.db):
+            if not ai_tools.undo(g.db, t["id"], name):
+                abort(404)
+            audit(g.db, who, "ai_tool_not_allowed", t["id"], name)
+        flash(f"{name} is no longer marked as allowed for {t['name']}.", "success")
+    elif op == "allow":
+        tool = next((x for x in ai_tools.tools(TenantSnapshot(g.db, t)) if x.name == name), None)
+        if tool is None:
+            abort(404)
+        covers = "; ".join(sorted(tool.covers))
+        with transaction(g.db):
+            ai_tools.allow(g.db, t["id"], tool, who)
+            audit(g.db, who, "ai_tool_allowed", t["id"], f"{tool.name}: {covers or 'reaches no data'}")
+        what = f" It can reach: {covers}." if covers else ""  # as it is now, which can be newer than the page was
+        flash(f"{tool.name} is marked as allowed for {t['name']}.{what} It's flagged again if that grows.", "success")
+    else:
+        abort(400)
+    query = f"?{request.query_string.decode()}" if request.query_string else ""
+    page = url_for("reports.data_report", tenant_id=t["id"], key=ai_report.KEY)
+    return redirect(f"{page}{query}#t-{views.slug(ai_report.TOOLS)}")
+
+
+@bp.get("/tenants/<int:tenant_id>/data/<key>/columns/<table>")
+@needs(kind="staff", also=by_report)
+def add_column(tenant_id: int, key: str, table: str):
+    """Choose a column from another report to add to one of this one's tables. The address is the report page's own,
+    so the page it goes back to is the one it came from with a column more."""
+    t = tenant_or_404(tenant_id)
+    if not exists(key, t["id"]):
+        abort(404)
+    require(*by_report(key), tenant_id=t["id"])
+    day = as_of.day(g.db, t["id"], request.args.get("on"))
+    report = _built(t, key, day, parts=True)
+    if following := follow.asked(t):
+        report = follow.only(t, report, following, day)
+    view = views.View.parse(request.args)
+    back = url_for("reports.data_report", tenant_id=t["id"], key=key) + lending.rest_of_address()
+    if report.unavailable or table not in (slugs := views.table_slugs(report)):  # nothing to add one to now
+        return redirect(views.link(back, view))
+    section = report.sections[slugs.index(table)]
+    return render_template(
+        "add_column.html",
+        tenant=t,
+        report=report,
+        section=section,
+        day=day,
+        offered=lending.lender(t, day.as_of).offers(report, table, view),
+        full=sum(map(len, view.borrowed.values())) >= views.MOST_BORROWED,
+        most=views.MOST_BORROWED,
+        back=views.link(back, view, views.anchor(table)),
+        add=lambda o: views.link(back, view.with_borrowed(table, o.report, o.column), views.anchor(table)),
     )
 
 
@@ -624,21 +745,22 @@ def _price_note(t, key: str) -> str:
     return licences.price_book(g.db, t).note(parts)
 
 
-def _built(t, key: str, day, parts: bool) -> data_reports.DataReport:
-    """The report as the person reading opens it, with its answer for the team. A client's own people don't get one."""
+def _built(t, key: str, day, parts: bool, drawn: bool = True) -> data_reports.DataReport:
+    """The report as the person reading opens it, with its answer for the team. A client's own people don't get one.
+    ``drawn`` is for a page or a PDF, which can show a policy's last 12 months as a strip."""
     opens = opens_on(t["id"])
     if is_staff():
-        return answers.build(g.db, t, key, as_of=day.as_of, opens=opens, parts=parts)
+        report = answers.build(g.db, t, key, as_of=day.as_of, opens=opens, parts=parts)
+        return story.strips(t, report, day.as_of, drawn)
     build = data_reports.build_joined if parts else data_reports.build
     return build(g.db, t, key, as_of=day.as_of, opens=opens)
 
 
-def _viewed(t, report):
+def _viewed(t, report, day):
     """The report with the view the page shows applied (the link's own, else the team default), for a download
     that matches the page."""
-    return views.apply(
-        report, defaults.chosen(g.db, report.key, follow.view_args(t), [p.key for p in report.joined]).view
-    )
+    view = defaults.chosen(g.db, report.key, follow.view_args(t), [p.key for p in report.joined]).view
+    return views.apply(lending.added(t, report, view, day.as_of), view)
 
 
 PARTS = "parts"  # ?parts=all: with the reports shown on this one's page, as the page's own download buttons ask
@@ -647,9 +769,10 @@ PARTS = "parts"  # ?parts=all: with the reports shown on this one's page, as the
 def _to_download(t, key: str, day, ext: str) -> tuple[data_reports.DataReport, str]:
     """The report as a file has it, and what the activity log says of it once the file is made. An address that doesn't
     ask for its parts gives the file it always gave, and the activity log names those that are in it."""
-    report = _built(t, key, day, parts=request.args.get(PARTS) == "all")
+    report = _built(t, key, day, parts=request.args.get(PARTS) == "all", drawn=ext == "pdf")
     inside = ", ".join(p.key for p in report.joined)
-    return _viewed(t, follow.download(t, report, day)), f"{key}.{ext}" + (f" with {inside}" if inside else "")
+    shown = _viewed(t, follow.download(t, report, day), day)
+    return shown, f"{key}.{ext}" + (f" with {inside}" if inside else "") + lending.in_a_file(shown)
 
 
 @bp.get("/tenants/<int:tenant_id>/data/<key>.pdf")
@@ -903,7 +1026,9 @@ def _findings_page(t, resolved: bool, open_finding=None, group=None):
         saved=saved,
         on_view=on_view,
         lapsed=lapsed,
+        needing=_needing(unresolved, report.generated_at),
         held=_held(unresolved) if is_staff() else {},
+        outside={f["id"] for f in current if f["outside_at"]} if is_staff() else set(),  # never a client's business
         has_standard=is_staff() and bool(standards.of_clients(g.db, [t["id"]])),
         links=views.headline_links(report, path),
         counts=counts,
@@ -912,6 +1037,15 @@ def _findings_page(t, resolved: bool, open_finding=None, group=None):
         group_query=f"?{query}" if query else "",
         **extra,
     )
+
+
+def _needing(unresolved, now) -> list[tuple]:
+    """The accepted risks that still need an owner or a review date, worst first, each with what it needs: only for
+    whoever can give them one. Never a client's business."""
+    if not unresolved or not is_staff() or not can("findings.manage", unresolved[0]["tenant_id"]):
+        return []
+    found = [(f, findings.acceptance_needs(g.db, f)) for f in unresolved if findings_report.is_accepted(f, now)]
+    return sorted(((f, n) for f, n in found if n), key=lambda x: (SEVERITY_RANK[x[0]["severity"]], x[0]["subject"]))
 
 
 def _mine_view() -> bool:
@@ -926,15 +1060,15 @@ def _handed_to_me(current) -> set[int]:
 
 
 def _held(unresolved) -> dict[int, str]:
-    """Who on the team holds each finding, by finding id: "you", or their username. For staff only: none of
-    it reaches a client's pages."""
+    """Who on the team holds each finding, by finding id: "you", or their username, and where they are with it. For
+    staff only: none of it reaches a client's pages."""
     ids = {f["handed_to"] for f in unresolved if f["handed_to"]}
     if not ids:
         return {}
     marks = ",".join("?" * len(ids))
     rows = g.db.execute(f"SELECT id, username FROM users WHERE id IN ({marks})", tuple(ids)).fetchall()
     names = {r["id"]: r["username"] for r in rows} | {g.user["id"]: "you"}
-    return {f["id"]: names[f["handed_to"]] for f in unresolved if f["handed_to"] in names}
+    return {f["id"]: names[f["handed_to"]] + item_states.how_far(f) for f in unresolved if f["handed_to"] in names}
 
 
 @bp.get("/tenants/<int:tenant_id>/findings")
@@ -1039,19 +1173,27 @@ def accept_finding(finding_id: int):
     row = _finding_or_404(finding_id)
     note = request.form.get("note", "").strip()[:500]
     until = request.form.get("until", "").strip()
-    if not note:
+    asked = request.form.get("owner", "").strip()
+    owner = next((u for u in finding_pages.holders(row["tenant_id"]) if str(u["id"]) == asked), None) if asked else None
+    if asked and owner is None:
+        flash("Pick an owner who can open this client's findings.", "error")
+    elif not note:
         flash("Give a reason for accepting the risk.", "error")
     elif until and not _real_date(until):
         # A date like 2026-02-31 would never come round, so the finding would stay hidden for good.
         flash("The review date isn't a real date. Pick one from the calendar.", "error")
     elif until and until < _first_review_day():
+        or_none = "" if row["severity"] in findings.NEEDS_OWNER else ", or leave it empty"
         flash(
             "Nothing was accepted: the review date has to be after today, since the risk comes back for review at "
-            "the start of that day. Pick a later date, or leave it empty.",
+            f"the start of that day. Pick a later date{or_none}.",
             "error",
         )
+    elif needs := _still_needs(row, until, owner):
+        flash(f"Nothing was accepted: a {row['severity']} risk needs {needs}.", "error")
     else:
-        findings.accept(g.db, row["id"], g.user["username"], note, f"{until}T00:00:00Z" if until else None)
+        when = f"{until}T00:00:00Z" if until else None
+        findings.accept(g.db, row["id"], g.user["username"], note, when, owner["id"] if owner else None)
         audit(g.db, g.user["username"], "finding_accepted", row["tenant_id"], f"{row['rule_key']}:{row['subject']}")
         flash("Risk accepted. It's under Accepted risks, here and in the monthly review.", "success")
         if _from_sheet():
@@ -1066,11 +1208,20 @@ def accept_finding(finding_id: int):
 @needs("findings.manage")
 def unaccept_finding(finding_id: int):
     row = _finding_or_404(finding_id)
-    findings.unaccept(g.db, row["id"])
-    audit(g.db, g.user["username"], "finding_unaccepted", row["tenant_id"], f"{row['rule_key']}:{row['subject']}")
+    findings.unaccept(g.db, row["id"], g.user["username"])
+    with transaction(g.db):
+        jobs.follow(g.db, store.get_tenant(g.db, row["tenant_id"]), [row["id"]])  # on Coming up again
+        audit(g.db, g.user["username"], "finding_unaccepted", row["tenant_id"], f"{row['rule_key']}:{row['subject']}")
     if _from_sheet():
         return _to_sheet(row)
     return redirect(url_for("reports.tenant_findings", tenant_id=row["tenant_id"]))
+
+
+def _still_needs(row, until: str, owner) -> str:
+    """What accepting this finding still needs: a critical or high one can't be left with nobody to look again."""
+    if row["severity"] not in findings.NEEDS_OWNER:
+        return ""
+    return " and ".join(([] if owner else ["an owner"]) + ([] if until else ["a review date"]))
 
 
 def _from_sheet() -> bool:

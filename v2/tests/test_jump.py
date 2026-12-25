@@ -212,6 +212,8 @@ def test_the_summaries_and_a_setting_by_that_word(client, db, two_tenants):
         ("one app", "One app, every client"),
         ("over time", "Over time"),
         ("our work this quarter", "Our work this quarter"),
+        ("backup products", "Backup products"),
+        ("microsoft baseline", "Microsoft's security baseline"),
         ("backup settings", "Backups"),
         ("settings backups", "Backups"),
         ("settings", "Settings"),

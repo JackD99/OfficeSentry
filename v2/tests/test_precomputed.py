@@ -134,7 +134,7 @@ def test_pages_read_the_stored_rows(client, db, history):
     client.get("/changes")
     client.get("/across/checks")
     db.execute(
-        "UPDATE summary_cache SET data = json_set(data, '$.areas', json_array('Stored area'))"
+        "UPDATE summary_cache SET data = json_set(data, '$.key', '', '$.areas', json_array('Stored area'))"
         " WHERE kind = 'changes:30' AND tenant_id = ?",
         (alpha,),
     )
@@ -251,7 +251,7 @@ def test_one_clients_own_margin_rebuilds_only_its_rows(db, history):
     alpha, bravo = history
     for tenant in _tenants(db):
         precomputed.refresh(db, tenant)
-    kinds = {r[0] for r in db.execute("SELECT kind FROM summary_cache WHERE kind NOT IN ('search', 'peers')")}
+    kinds = {r[0] for r in db.execute("SELECT kind FROM summary_cache WHERE kind NOT IN ('search', 'peers', 'places')")}
     assert kinds >= {"changes:30", "changes-detail:30", "projects", "upcoming", "rollup:licences"}
     db.execute("UPDATE tenants SET price_margin = 40 WHERE id = ?", (alpha,))
     for kind in kinds:
@@ -337,7 +337,7 @@ def test_the_daily_pass_queues_every_tenant_and_rebuilds_after_pruning(cfg, db, 
     rows = db.execute("SELECT tenant_id, payload FROM tasks WHERE kind = 'precompute'").fetchall()
     assert {r["tenant_id"] for r in rows} == {alpha, bravo}
     # The home pages are ready before those tasks start.
-    for kind in ("checks", "evidence", "review", "projects", "grade", "upcoming", "search"):
+    for kind in ("checks", "evidence", "review", "projects", "grade", "upcoming", "microsoft", "search"):
         assert set(_stored(db, kind)) == {alpha, bravo}, kind
     assert not _stored(db, "changes:30")
     assert all(not json.loads(r["payload"]).get("rebuild") for r in rows)
@@ -568,7 +568,8 @@ def test_refresh_builds_every_kind_and_the_search_index(db, history):
     expected = {"changes:7", "changes:30", "changes:90", "checks", "evidence", "review", "projects", "grade", "search"}
     expected |= {f"rollup:{key}" for key in data_reports.REPORTS}
     this = seats.month_of(datetime.now(UTC))
-    expected |= {"about", "about:marks", "upcoming", f"seats:{this}", f"seats:{seats.shift(this, -1)}"}
+    expected |= {"about", "about:marks", "baseline", "upcoming", "microsoft", "places", "renewals"}
+    expected |= {f"seats:{this}", f"seats:{seats.shift(this, -1)}"}
     expected |= {f"changes-detail:{days}" for days in month_changes.PERIODS}
     assert kinds == expected
     assert db.execute("SELECT COUNT(*) FROM search_index WHERE tenant_id = ?", (alpha,)).fetchone()[0] > 0
@@ -776,7 +777,7 @@ def test_a_page_over_every_client_leaves_the_rows_it_has_no_time_for_to_the_work
     assert len(db.execute(missing, (bravo, *OVER_EVERY_CLIENT[page])).fetchall()) == len(OVER_EVERY_CLIENT[page])
 
 
-def test_a_review_not_worked_out_yet_is_never_ready_to_approve(client, db, history, monkeypatch):
+def test_a_review_not_worked_out_yet_is_never_ready_to_approve(client, db, history, monkeypatch, nothing_unpicked):
     """Nobody should approve a month before the page can say what needs their eyes."""
 
     alpha, bravo = history

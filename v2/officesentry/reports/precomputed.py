@@ -10,17 +10,24 @@ tenant's rows are kept in ``summary_cache``, one per kind:
 * ``checks``: the check matrix (``rollups.check_matrix``);
 * ``checks-before``: what each check was a month ago (``our_standard.before``), for clients held to a standard;
 * ``evidence``: the insurance evidence rollup (``rollups.evidence_rollup``);
+* ``baseline``: Microsoft's security baseline (``baseline_across.build``);
 * ``rollup:<report key>``: a detail report's rollup (``rollups.data_rollup``);
 * ``review``: the month-end queue's verdict and flags (``month_end.review_facts``), also on Clients;
 * ``projects``: recommended projects and quick fixes (``projects.pipeline``), also on Clients;
 * ``grade``: the client's A to E grade, its parts and how it moved (``grades.rows``), on Clients and in
   every client header;
 * ``upcoming``: what its collections say is coming up (``upcoming.COLLECTED``), on Today, Accounts and Coming up;
+* ``microsoft``: what each change Microsoft has dated affects there (``change_plan.py``), on Microsoft's changes;
 * ``seats:<month>``: how many people and computers it has to bill for (``seat_records.overview``);
 * ``about``: which reports name each person, device, group and site (``about.Index``), for their pages; and
   ``about:marks``, what other clients could have too. They say what every report holds, so a page narrows them to
   what its reader opens before it counts anything;
+* ``renewals``: how many of each licence renews soon and how many are in use (``renewals.facts``), never what anybody
+  decided to renew;
+* ``places``: which of its reports have nothing to say, for its menus (``set_aside.py``, which says how old one may be);
 * ``search``: the fingerprint of the tenant's rows in ``search_index`` (``search_index.py``).
+
+The rows of every report are kept beside these, in tables of their own, for "Every row" (``kept_rows.py``).
 
 ``peers`` rows share the table but not these rules: the range of a client's others for the month (``benchmark.py``).
 
@@ -39,9 +46,11 @@ A stored row is used only while its fingerprint matches what the row would be bu
 * ``checks``, ``evidence``, ``review``, ``projects`` and ``grade``: the tenant's open findings and which
   of them are accepted risks now; ``projects`` also what the account manager set on each project,
   and ``evidence`` the answers an engineer saved on the client's forms;
+* ``grade`` and ``review``: the rules grades are worked out by (``grade_rules.py``);
 * ``rollup:files-and-mailboxes``, ``about`` and ``about:marks``: the last read by day that found something new;
 * ``rollup:admin-activity``, ``changes``, ``about`` and ``about:marks``: which admin changes somebody has said were
   expected;
+* ``rollup:ai-tools``: the AI tools an engineer allowed the client;
 * ``seats:<month>``: the rules for what counts, what was decided by hand, the month before as recorded, and the
   time zone and style its dates are in. Never what was agreed: that's read as it is.
 
@@ -69,19 +78,24 @@ from datetime import UTC, datetime, timedelta
 from time import monotonic
 
 from .. import (
+    ai_tools,
     azure,
     client_portal,
     day_pictures,
     emergency,
     expected_changes,
     formatting,
+    grade_rules,
     laptops,
+    leaving,
     licences,
+    our_name,
     phone_numbers,
     tasks,
 )
 from ..codeversion import code_version as _code_version
 from ..db import is_locked, try_write, utcnow
+from . import standard_answers
 
 log = logging.getLogger(__name__)
 
@@ -119,14 +133,15 @@ DAY_KINDS = ("rollup:files-and-mailboxes", "about", "about:marks")
 CONFIRMED_KINDS = ("rollup:admin-activity", "about", "about:marks")
 
 
-def _saved_answers(conn, tenant_id: int) -> list:
-    """The engineer's saved answers to the forms' questions, which decide what the insurance evidence says."""
+def _saved_answers(conn, tenant_id: int, now: datetime) -> list:
+    """The engineer's saved answers to the forms' questions and the standard ones used for the client, which decide
+    what the insurance evidence says."""
     rows = conn.execute(
         "SELECT question_key, answer, note != '', set_at FROM evidence_answer_overrides WHERE tenant_id = ?"
         " ORDER BY question_key",
         (tenant_id,),
     )
-    return [list(r) for r in rows]
+    return [[list(r) for r in rows], standard_answers.cache_facts(conn, tenant_id, now)]
 
 
 def _last_found(conn, tenant_id: int) -> str | None:
@@ -157,6 +172,11 @@ def _emergency_accounts(conn, tenant_id: int) -> list:
     """What decides whether an admin without MFA is named as the client's most urgent item (``known.py``)."""
     said = sorted(emergency.confirmed(conn, tenant_id))
     return [said, client_portal.for_tenant(conn, tenant_id).shows_report("admins")] if said else []
+
+
+def _allowed_ai_tools(conn, tenant_id: int) -> list:
+    """Which AI tools an engineer allowed the client, and what each could reach then (``ai_tools.py``)."""
+    return [[name, said.at] for name, said in ai_tools.allowed(conn, tenant_id).items()]
 
 
 SEATS = "seats:"  # and the month
@@ -213,10 +233,11 @@ class Allowance:
             self.left -= monotonic() - started
 
 
-def ready(conn, tenants, kinds: tuple[str, ...], wait: float) -> tuple[list, list]:
+def ready(conn, tenants, kinds: tuple[str, ...], wait: float, ask: bool = True) -> tuple[list, list]:
     """``tenants`` in two lists: those whose rows of every one of ``kinds`` are current, and those left for the
     worker, which is asked for them. It builds what's missing for ``wait`` seconds, a whole client at a time, so a
-    page that needs several kinds has some clients to show and not half of each."""
+    page that needs several kinds has some clients to show and not half of each. Without ``ask`` the worker isn't
+    asked: for a page that can do without them."""
     behind: dict[int, list[str]] = {}
     now, facts = datetime.now(UTC), {}
     for kind in kinds:
@@ -229,13 +250,14 @@ def ready(conn, tenants, kinds: tuple[str, ...], wait: float) -> tuple[list, lis
         if t["id"] in behind:
             allowance.build(t, lambda t=t: [_build(conn, t, kind) for kind in behind[t["id"]]])
     late = set(allowance.late)
-    queue_missing(conn, allowance.late)
+    if ask:
+        queue_missing(conn, allowance.late)
     return [t for t in tenants if t["id"] not in late], [t for t in tenants if t["id"] in late]
 
 
 def _build(conn, tenant, kind: str) -> None:
     """Build and store one tenant's row of a kind the pages over every client read."""
-    from .. import month_end, projects, upcoming
+    from .. import change_plan, grades, month_end, projects, upcoming
     from . import our_standard, rollups  # they import this module
 
     make = {
@@ -244,6 +266,8 @@ def _build(conn, tenant, kind: str) -> None:
         "projects": projects.pipeline,
         "review": month_end.review_facts,  # and the monthly review's rollup row with it
         "upcoming": upcoming.collect,
+        "microsoft": change_plan.found,
+        "grade": grades.rows,
     }
     make[kind](conn, [tenant])
 
@@ -269,6 +293,7 @@ class Rows:
             (*laptops.SETTINGS, phone_numbers.FULL_KEY),
         ).fetchall()
         self.shared = [_code_version(), now.date().isoformat(), prices, apps, [list(r) for r in settings]]
+        self.ours = our_name.ours(conn) if kind == "upcoming" else ""  # what its accepted risks say
         ids = [t["id"] for t in tenants]
         self.stored: dict[int, tuple[str, str]] = {}
         if ids and not rebuild:
@@ -301,14 +326,20 @@ class Rows:
             parts.append(self._fact(tenant, expected_changes.stamp))
         if self.kind in FINDINGS_KINDS:
             parts.append(self._fact(tenant, _open_findings, self.now))
+        if self.kind in ("grade", "review"):
+            parts.append(grade_rules.since(self.conn))
         if self.kind == "evidence":
-            parts.append(_saved_answers(self.conn, tenant["id"]))
-        if self.kind == "upcoming":  # what's switched off in Azure goes with Azure
+            parts.append(_saved_answers(self.conn, tenant["id"], self.now))
+        if self.kind in ("upcoming", "microsoft"):  # what's switched off in Azure goes with Azure
             parts.append(azure.shown(self.conn, tenant))
+        if self.kind == "upcoming":
+            parts += [self._fact(tenant, leaving.stamp), self.ours]
         if self.kind == "projects":
             parts.append(_project_statuses(self.conn, tenant["id"]))
         if self.kind == "review":
             parts.append(_emergency_accounts(self.conn, tenant["id"]))
+        if self.kind == "rollup:ai-tools":
+            parts.append(_allowed_ai_tools(self.conn, tenant["id"]))
         if self.kind.startswith(SEATS):
             parts.append(_seat_inputs(self.conn, tenant["id"], self.kind.removeprefix(SEATS)))
         return json.dumps(parts)
@@ -345,11 +376,32 @@ class Rows:
 
 def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     """Build the tenant's rows that are out of date (every row with ``rebuild``), and its search index.
-    ``quick`` leaves out What changed and the reports' rollups: they need every detail report built, which takes
-    several times as long as all the others together."""
-    from .. import grades, month_end, projects, search_index, seat_records, standards, upcoming
+    ``quick`` leaves out What changed, the reports' rollups and their kept rows: they need every detail report built,
+    which takes several times as long as all the others together."""
+    from .. import (
+        change_plan,
+        grades,
+        jobs,
+        month_end,
+        projects,
+        renewals,
+        search_index,
+        seat_records,
+        standards,
+        upcoming,
+    )
     from ..snapshot import TenantSnapshot
-    from . import about, data_reports, month_changes, monthly_review, our_standard, rollups  # they import this module
+    from . import (
+        about,
+        baseline_across,
+        data_reports,
+        kept_rows,
+        month_changes,
+        monthly_review,
+        our_standard,
+        rollups,
+        set_aside,
+    )  # they import this module
     from .registry import DECLARED
 
     # One read of each collector's data as it stands, and each report built from it once: the three periods of
@@ -361,13 +413,21 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     if not quick and about.wanted(conn, tenant, datetime.now(UTC), rebuild):
         names = about.Index(current.snap, datetime.now(UTC))
 
+    def built_report(key: str) -> data_reports.DataReport:
+        if key not in current.reports:
+            current.reports[key] = data_reports.build(
+                conn, tenant, key, datetime.now(UTC), snap=current.snap, opens=data_reports.everything
+            )
+        return current.reports[key]
+
     def read_names(key: str) -> None:
         if names is not None:
-            if key not in current.reports:
-                current.reports[key] = data_reports.build(
-                    conn, tenant, key, names.now, snap=current.snap, opens=data_reports.everything
-                )
-            names.add(current.reports[key])
+            names.add(built_report(key))
+
+    def keep_rows(key: str) -> None:
+        kept_rows.refresh(conn, tenant, key, current.snap, lambda: built_report(key), rebuild)
+
+    judged: dict[str, str] = {}  # where each report belongs in the client's menus
 
     def rollup(key: str) -> str:
         """Build and store one report's row. Returns why the report can't be built, or ""."""
@@ -380,6 +440,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
             reports=current.reports,
             opens=lambda _tenant_id: data_reports.everything,
         )
+        judged[key] = built.rows[0].place
         return built.rows[0].note
 
     # What changed compares nothing in these (a year of admin changes, a month of file activity), and they're the
@@ -388,6 +449,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     for key in logs:
         title, description, *_ = data_reports.REPORTS[key]
         read_names(key)
+        keep_rows(key)
         current.reports[key] = data_reports.DataReport(
             key, title, description, dict(tenant), datetime.now(UTC), unavailable=rollup(key)
         )
@@ -398,16 +460,23 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     if standards.of_clients(conn, [tenant["id"]]):
         our_standard.before(conn, [tenant], rebuild=rebuild)
     rollups.evidence_rollup(conn, [tenant], rebuild=rebuild)
+    baseline_across.build(conn, [tenant], rebuild=rebuild)
     monthly_review.rollup_row(conn, tenant, cached=True)  # which stores the queue's facts too, when it builds one
     month_end.review_facts(conn, [tenant], rebuild=rebuild)
     projects.pipeline(conn, [tenant], rebuild=rebuild)
     grades.rows(conn, [tenant], rebuild=rebuild)
-    upcoming.collect(conn, [tenant], rebuild=rebuild, snap=current.snap)
+    jobs.join(conn, tenant, upcoming.collect(conn, [tenant], rebuild=rebuild, snap=current.snap).items)
+    change_plan.found(conn, [tenant], rebuild=rebuild, snap=current.snap)
     seat_records.refresh(conn, tenant, rebuild=rebuild)
+    renewals.read(conn, [tenant], rebuild=rebuild)
     for key in () if quick else data_reports.REPORTS:
         if key not in logs:
             read_names(key)
             rollup(key)
+            keep_rows(key)
+            current.reports.pop(key, None)  # nothing else reads it
+    if not quick:
+        set_aside.keep(conn, tenant, judged, current.snap.runs)
     if names is not None:
         about.keep(conn, tenant, names)
     search_index.refresh(conn, tenant, snap=current.snap, rebuild=rebuild)
@@ -462,7 +531,11 @@ def queue_missing(conn, tenant_ids: list[int]) -> None:
 
 
 def queue_all(conn, rebuild: bool = False) -> int:
-    """Queue a refresh for every tenant that isn't archived (archived tenants are on no list)."""
+    """Queue a refresh for every tenant that isn't archived (archived tenants are on no list), and drop kept rows too
+    old to show, which are mostly those tenants'."""
+    from . import kept_rows  # it imports this module
+
+    kept_rows.forget_old(conn)
     ids = [r["id"] for r in conn.execute("SELECT id FROM tenants WHERE archived_at IS NULL ORDER BY id")]
     for tenant_id in ids:
         queue(conn, tenant_id, rebuild)

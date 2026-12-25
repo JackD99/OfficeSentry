@@ -166,8 +166,10 @@ def test_licences_assigned_and_removed_with_who_and_how(db, two_tenants):
     figures = {h.label: h for h in report.highlights}
     assert figures["Assigned in the last 30 days"].value == 3
     assert figures["Removed in the last 30 days"].value == 2
-    assert figures["Licences bought"].value == "+2" and figures["Licences bought"].foot.startswith("15 now, 13 on ")
-    assert figures["Licences bought"].foot.endswith(", plus 5 on trial")
+    assert figures["Change in licences bought"].value == "+2" and figures["Change in licences bought"].foot.startswith(
+        "15 now, 13 on "
+    )
+    assert figures["Change in licences bought"].foot.endswith(", plus 5 on trial")
 
 
 def test_months_and_cost_at_your_prices(db, two_tenants):
@@ -189,7 +191,7 @@ def test_months_and_cost_at_your_prices(db, two_tenants):
     assert current["Visio Plan 2"][6] == "Not priced"
     exo_flag = section.flags[rows.index(current["Exchange Online (Plan 1)"])]
     assert exo_flag == "medium"  # one assigned, none bought
-    cost = {h.label: h for h in report.highlights}["Monthly cost"]
+    cost = {h.label: h for h in report.highlights}["Change in monthly cost"]
     assert cost.value == "+£36.20" and cost.foot.startswith("£217.20 now, £181.00 on ")
     assert report.chart.startswith("<svg") and report.chart_title == "Paid licences assigned over the last year"
 

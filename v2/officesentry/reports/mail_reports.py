@@ -28,6 +28,7 @@ from .data_reports import (
     metric_trend,
 )
 from .registry import report
+from .set_aside import NoLicence
 
 NOT_COLLECTED = "Mailbox data hasn't been collected yet. Refresh Mailboxes on the client page."
 RESOURCE_TYPES = {"SharedMailbox": "Shared", "RoomMailbox": "Room", "EquipmentMailbox": "Equipment"}
@@ -79,7 +80,7 @@ def inbox_rules(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         report.unavailable = "Inbox rules haven't been collected yet. Refresh Inbox rules on the client page."
         return
     if _no_exchange(snap):
-        report.unavailable = "This tenant has no Exchange Online licence."
+        report.unavailable = NoLicence("This tenant has no Exchange Online licence.")
         return
     domains = tenant_domains(snap) or set()
     checked = snap.metric("mail.mailboxes_checked")
@@ -259,7 +260,7 @@ def mailbox_permissions(snap: TenantSnapshot, now: datetime, report: DataReport)
         report.unavailable = NOT_COLLECTED
         return
     if _no_exchange(snap):
-        report.unavailable = "This tenant has no Exchange Online licence."
+        report.unavailable = NoLicence("This tenant has no Exchange Online licence.")
         return
     domains = tenant_domains(snap) or set()
     d = _Directory(boxes, snap.objects("users", "user") or [])
@@ -354,7 +355,7 @@ def shared_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) ->
         report.unavailable = NOT_COLLECTED
         return
     if _no_exchange(snap):
-        report.unavailable = "This tenant has no Exchange Online licence."
+        report.unavailable = NoLicence("This tenant has no Exchange Online licence.")
         return
     users = {u["_id"]: u for u in snap.objects("users", "user") or []}
     d = _Directory(boxes, list(users.values()))
@@ -465,7 +466,7 @@ def mailbox_size(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         report.unavailable = "Mailbox sizes haven't been collected yet. Refresh Mailbox size on the client page."
         return
     if _no_exchange(snap):
-        report.unavailable = "This tenant has no Exchange Online licence."
+        report.unavailable = NoLicence("This tenant has no Exchange Online licence.")
         return
     if why := no_sizes(snap):
         report.unavailable = f"{why}, so how full they are isn't known. The next collection asks again."

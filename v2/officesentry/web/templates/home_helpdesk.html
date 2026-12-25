@@ -1,0 +1,51 @@
+{#- Helpdesk (web/home.helpdesk): the start page of whoever answers the phone. The box finds the caller as they type
+    (jump.js, [data-finder]; without script it's the search page's form), then whether it's Microsoft's fault, then
+    the people and devices they looked up last. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf with context %}
+{% from "_outages.html" import outages_across with context %}
+{% block title %}Helpdesk · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Helpdesk</h1>
+</div>
+{% if not tenants %}
+<div class="card empty">
+  <h2>No clients to look after yet</h2>
+  <p>You haven't been given access to any active clients yet. Ask an admin to grant access.</p>
+</div>
+{% else %}
+<form method="get" action="{{ url_for('search.index') }}" class="card finder" role="search" data-finder data-src="{{ url_for('jump.index') }}">
+  <label for="finder-q">Who's calling?</label>
+  <div class="finder-field">
+    {{ icon('search') }}
+    <input id="finder-q" type="search" name="q" placeholder="{{ 'Name and client' if can('reports.people') else 'Client' }}" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" enterkeyhint="go" aria-describedby="finder-help" autofocus>
+    <button class="btn primary">Search</button>
+  </div>
+  <p id="finder-help" class="small muted">{% if can('reports.people') %}A first name and part of the client's name is enough. An email address{{ ' or a computer\'s name' if can('reports.devices') }} works too.{% else %}Part of the client's name is enough.{% endif %}</p>
+  <div id="finder-list" class="jump-list" role="listbox" aria-label="Matches"></div>
+  <p class="jump-status small muted" role="status" aria-live="polite"></p>
+</form>
+
+{% if outages.outages %}{{ outages_across(outages) }}
+{% elif active %}{% set unread = outages.unchecked|length %}
+<p class="finder-fine small">
+  {%- if unread == active %}{{ icon('info') }}<span>We couldn't check whether Microsoft has an outage at your clients.</span>
+  {%- else %}{{ icon('check', 'ok' if not unread) }}<span>No Microsoft outage is open at {{ 'your clients' if not unread else 'the clients we could check' }}.{% if unread %} {{ unread|plural('client') }} couldn't be checked.{% endif %}</span>{% endif %}</p>
+{% endif %}
+
+{% if keeps %}
+<section class="card" aria-labelledby="looked-up">
+  <div class="card-head"><h2 id="looked-up">Looked up recently</h2>
+    {% if lookups %}<form method="post" action="{{ url_for('favourites.clear_recent') }}" class="inline">{{ csrf() }}<input type="hidden" name="next" value="{{ url_for('home.helpdesk') }}"><button class="link small" title="Forget the people, devices and reports you opened. Only you see this list">Clear</button></form>{% endif %}</div>
+  {% if lookups %}
+  <ul class="list looked-up">{% for r in lookups %}
+    <li><a class="jump-row" href="{{ r.href }}"><span class="jump-ico">{{ icon(r.kind) }}</span>
+      <span class="jump-text"><span class="jump-title">{{ r.name }}<span class="jump-where"> · {{ r.client }}</span></span>
+        {% if r.detail %}<span class="jump-detail">{{ r.detail }}</span>{% endif %}</span></a></li>{% endfor %}
+  </ul>
+  {% else %}<p class="muted m0">The people and devices you open show here, so you can get back to them. Only you see this list.</p>{% endif %}
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}

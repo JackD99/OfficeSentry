@@ -32,8 +32,19 @@
 {% endif %}
 {%- endmacro %}
 
+{#- What else happened on the day that's picked, in the reports whoever is reading can open (web/story.py). -#}
+{% macro same_day(others) -%}
+{% if others %}
+<details class="graph-signins same-day" id="same-day"><summary>{% if others.events %}What else happened that day, in other reports{% else %}Nothing else to list for that day in other reports{% endif %}{% if others.events %} <span class="count-badge">{{ others.events|length + others.more }}</span>{% endif %}</summary>
+  {% if others.events %}{% from "_story.html" import event %}<ul>{% for h in others.events %}{{ event(h, true) }}{% endfor %}</ul>{% endif %}
+  {% if others.more %}<p class="muted small m0">{{ others.more }} less serious {{ 'one isn\'t' if others.more == 1 else 'ones aren\'t' }} listed here.</p>{% endif %}
+  {% from "_story.html" import looked_at %}{{ looked_at(others.looked) }}
+</details>
+{% endif %}
+{%- endmacro %}
+
 {#- The open graph. -#}
-{% macro panel(g) -%}
+{% macro panel(g, others=none) -%}
 <section class="card graph-card" id="graph" aria-labelledby="graph-name">
   <div class="graph-head">
     <h2 id="graph-name">{{ g.title }}</h2>
@@ -54,6 +65,7 @@
     {% if g.note %}<p class="muted m0">{{ g.note }}</p>{% endif %}
     {% if g.caution %}<p class="muted small m0">{{ g.caution }}</p>{% endif %}
     {% if g.rows %}<p class="m0"><a class="graph-rows" href="{{ g.rows }}">{{ g.rows_words }}</a></p>{% endif %}
+    {{ same_day(others) }}
   </div>
   {% if g.steps|length > 1 %}
   <details class="graph-steps" id="graph-steps">
@@ -79,7 +91,7 @@
 {%- endmacro %}
 
 {#- A report of events, day by day (reports/days.py). -#}
-{% macro day_panel(g) -%}
+{% macro day_panel(g, others=none) -%}
 {% set d = g.days %}{% set picked = g.picked %}
 <section class="card graph-card" id="graph" aria-labelledby="graph-name">
   <div class="graph-head"><h2 id="graph-name">{{ d.title }}</h2></div>
@@ -108,6 +120,7 @@
       {% if picked.total > picked.listed|length %}<p class="muted small m0">The newest {{ picked.listed|length }} are listed here. Activity history has every one to download.</p>{% endif %}
     </details>
     {% elif not picked.total %}<p class="muted m0">Nothing was recorded that day.</p>{% endif %}
+    {{ same_day(others) }}
   </div>
   {% else %}<p class="muted m0 graph-hint">Select a day to see what happened on it.</p>{% endif %}
   <details class="graph-steps" id="graph-steps">

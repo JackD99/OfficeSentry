@@ -1,0 +1,40 @@
+{#- What a decision about old findings covers, before it's saved (web/old_findings.decide). -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf with context %}
+{% block title %}Confirm · Old findings · Office Sentry{% endblock %}
+{% set n = covered.found|length %}
+{% block content %}
+<div class="page-head"><div>
+  <div class="crumbs"><a href="{{ url_for('old_findings.index') }}">Old findings</a><span aria-hidden="true">/</span><a href="{{ url_for('old_findings.check', key=key) }}">{{ title }}</a></div>
+  <h1>{{ choice.said }}</h1>
+</div></div>
+<div class="callout warn" role="alert">{{ icon('alert') }}<div><strong>{% if changed %}Something changed, so nothing has been saved. Check the numbers again.{% else %}Nothing has been saved yet.{% endif %}</strong>
+  This covers {{ n|counted('finding') }} at {{ covered.clients|plural('client') }}.</div></div>
+<section class="card narrow-lg">
+  <dl class="kv">
+    <dt>Check</dt><dd>{{ title }}</dd>
+    <dt>Findings</dt><dd>{% for s in ('critical', 'high', 'medium', 'low', 'info') if severities[s] %}{{ severities[s] }} <span class="sevtext {{ s }}">{{ s|capitalize }}</span>{{ ', ' if not loop.last }}{% endfor %}</dd>
+    <dt>Clients</dt><dd>{% for name, count in at %}{{ name }} ({{ count }}){{ ', ' if not loop.last }}{% endfor %}</dd>
+    {% if choice.note %}<dt>{{ 'Reason' if choice.kind == 'accept' else 'Note' }}</dt><dd>{{ choice.note }}</dd>{% endif %}
+    <dt>What it means</dt><dd>
+      {%- if choice.kind == 'hand' %}They go on {{ choice.who.username }}'s My work, to do by {{ choice.until|day }}. They stay open until they're fixed.
+      {%- elif choice.kind == 'project' %}“{{ project }}” is marked as proposed at {{ covered.clients|plural('client') }}. {% if also %}It takes in {{ also|counted('old finding') }} from other checks as well, which leave the list too. {% endif %}They stay open until they're fixed.
+      {%- elif choice.kind == 'accept' %}They leave the open findings, and stop counting in the grade and in reviews, until {{ choice.until|day }}. Each client can read the reason under Accepted risks, and that {{ brand.sender }} accepted it, not your name.
+      {%- else %}They leave this list and nothing else. They stay open, and count in the grade, our standard, reviews and insurance answers as before. Clients aren't told.{% endif %}</dd>
+  </dl>
+  {% if covered.left %}
+  <h2>Left as they are</h2>
+  <ul>{% for name, count, why in covered.left %}<li><strong>{{ name }}</strong> ({{ count }}): {{ why }}.</li>{% endfor %}</ul>
+  {% endif %}
+  <form method="post" action="{{ url_for('old_findings.decide', key=key) }}" class="old-decide">
+    {{ csrf() }}
+    <input type="hidden" name="confirmed" value="{{ covered.ids }}">
+    <input type="hidden" name="kind" value="{{ asked.kind }}">
+    {% for t in asked.clients|sort %}<input type="hidden" name="clients" value="{{ t }}">{% endfor %}
+    {% for name in ('note', 'to', 'do_by', 'reason', 'owner', 'until') %}<input type="hidden" name="{{ name }}" value="{{ asked[name] }}">{% endfor %}
+    <div class="form-actions"><button class="primary">{{ {'hand': 'Hand over', 'project': 'Plan', 'accept': 'Accept the risk for', 'outside': 'Save for'}[choice.kind] }} {{ n|counted('finding') }}</button>
+      <button class="btn ghost" name="back" value="1">Change it</button></div>
+    <p class="muted small m0">You can undo this from Old findings.</p>
+  </form>
+</section>
+{% endblock %}

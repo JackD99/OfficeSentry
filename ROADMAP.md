@@ -7,21 +7,23 @@ Ideas and questions are welcome in
 
 What has already shipped is in the [changelog](CHANGELOG.md).
 
-## Now: 2.18
+## Now: 2.25
 
-2.18 is the current release. It's about running the work, not only reading the reports:
+2.25 is the current release. It's about deciding once, and seeing what's coming before it arrives:
 
-- **My work**, one list of everything handed to you, and the same list by person for team leaders.
-- **Our standard**: every client against the checks you promise at its service level.
-- **Distributors' bills**, compared with the licences each client really has.
-- **One app, every client**, and an alert when an app is given a new secret or powerful access.
-- **Microsoft's outages** where the team works, and a first report that's a starting point.
+- **Three places for what there is to do**, each saying how much is waiting, with one owner for each job.
+- **Old findings**, decided once for every client they're at.
+- **Microsoft's changes**, **Renewals to prepare** and a **Year plan** for each client.
+- **Checks of your own**, and checks that look at what happened, not only at settings.
+- **A person's page that opens with the answer**, and one plain page for whoever decides at a client.
 
-It also holds everything planned for 2.16 and 2.17, which weren't released by themselves: nearly every report opens
-with its answer, graphs say what moved a figure, one person or device can be followed through every report, and the
-findings about them sit under one heading with one ticket.
+It also holds everything planned for 2.19 to 2.24, which weren't released by themselves.
 
-2.15, just before it, reads security data through the day, so you hear about a risky user or a Defender alert
+2.18, just before it, is about running the work: one list of everything handed to you, every client against the checks you
+promise, and distributors' bills compared with the licences each client really has. Nearly every report opens with its
+answer, and graphs say what moved a figure.
+
+2.15 reads security data through the day, so you hear about a risky user or a Defender alert
 usually within half an hour. It says when each report was last read, and keeps more of the history Microsoft deletes.
 
 2.14 made reports easier to find and opened whatever you select, with a page for each device. It

@@ -15,8 +15,10 @@ from collections.abc import Collection
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
+from .. import our_name
 from ..checks import RULES, SEVERITY_RANK, evaluate
 from ..findings import ENDED, OPENED, judged_at, not_rechecked, with_note
+from ..severity import PROBLEMS
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from ..times import ISO
@@ -24,7 +26,7 @@ from . import one_fix, views
 from .data_reports import DataReport, Grouping, Heading, Rows, Section, Tile, UserLink, people_index, user_path
 from .finding_groups import Opens, Things, about, nobody
 from .monthly_review import checks_note, rollup_row
-from .summary import NOT_CHECKED
+from .summary import LEFT_OUT, NOT_CHECKED
 
 KEY = "findings"  # saved views for the Open page
 LINK_ENDED = "Not fixed by anyone: the link or access reached its end date"
@@ -94,7 +96,7 @@ class _Builder:
 
     def title(self, rule_key: str) -> str:
         rule = self.rules.get(rule_key)
-        return rule.title if rule else rule_key
+        return rule.problem if rule else rule_key
 
     def subject(self, row):
         """The account or item, linked to the person's page when it is one."""
@@ -241,6 +243,7 @@ def build(
     rows = conn.execute(
         f"SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL ORDER BY {_ORDER}", (tenant["id"],)
     ).fetchall()
+    every = rows
     rows = [f for f in rows if f["rule_key"] not in without]
     open_rows = [f for f in rows if not is_accepted(f, now)]
     accepted = [f for f in rows if is_accepted(f, now)]
@@ -250,6 +253,8 @@ def build(
     def detail(f) -> str:
         return with_note(f["detail"], not_rechecked(f["last_seen"], judged))
 
+    # What a client's own page leaves out, it says so: "No open findings" would be untrue.
+    left_out = any(not is_accepted(f, now) for f in every if f["rule_key"] in without and f["severity"] in PROBLEMS)
     findings = b.section(
         OPEN,
         [SUBJECT, CHECK, "Detail", "Category", FIRST_SEEN],
@@ -258,6 +263,7 @@ def build(
         "",
         "No open findings. Either everything passed or no data has been collected yet.",
     )
+    by = our_name.starting(our_name.ours(conn))  # one copy of this serves the team and the client
     risks = b.section(
         ACCEPTED,
         [SUBJECT, CHECK, "Detail", "Accepted by", "Reason", "Review on", FIRST_SEEN],
@@ -266,7 +272,7 @@ def build(
             f["subject"],
             check,
             detail(f),
-            f["accepted_by"],
+            by,
             f["accepted_note"],
             _day(f["accepted_until"]),
             _day(f["first_seen"]),
@@ -296,6 +302,10 @@ def build(
     partly = checks_note(rollup_row(conn, tenant, cached=True))
     if partly and not open_rows:
         findings.empty = f"Nothing found yet. {partly}, so there may be more to find."
+    if left_out:
+        findings.intro = LEFT_OUT
+        findings.empty = "Nothing else to show here."
+        partly = partly or "not everything is shown"
 
     def known(n: int):
         return n if n or not partly else "–"
@@ -310,7 +320,7 @@ def build(
         Tile(
             "Critical or high",
             known(severe),
-            "fix these first" if severe else NOT_CHECKED if partly else "",
+            "fix these first" if severe else partly if left_out else NOT_CHECKED if partly else "",
             "bad" if severe else None if partly else "ok",
             rows=Rows(OPEN, {SEVERITY: ["critical", "high"]}) if severe or not partly else None,
         ),

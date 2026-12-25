@@ -1,0 +1,99 @@
+{#- One check's old findings, client by client, and what to do about them (web/old_findings.check). Nothing is saved
+    here: the next page says how many findings the decision covers, and asks. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf with context %}
+{% block title %}{{ group.title }} · Old findings · Office Sentry{% endblock %}
+{% set deciding = show == 'needs' and mine %}
+{% macro person(name, label, chosen, none_text) -%}
+<label>{{ label }} <select name="{{ name }}"><option value="">{{ none_text }}</option>
+  {% for u, opens in staff %}<option value="{{ u.id }}"{% if chosen == u.id|string %} selected{% endif %}>{{ u.username }}{% if u.id == current_user.id %} (me){% endif %}{% if opens|length < mine|length %}, {{ opens|length }} of {{ mine|length|plural('client') }}{% endif %}</option>{% endfor %}
+</select></label>
+{%- endmacro %}
+{% macro option(kind, title, hint) -%}
+<label class="choice"><input type="radio" name="kind" value="{{ kind }}"{% if asked.kind == kind %} checked{% endif %}>
+  <span><span class="choice-title">{{ title }}</span><span class="hint">{{ hint }}</span></span></label>
+{%- endmacro %}
+{% block content %}
+<div class="page-head"><div>
+  <div class="crumbs"><a href="{{ url_for('old_findings.index', show=none if show == 'needs' else show) }}">Old findings</a><span aria-hidden="true">/</span><span>{{ states[show] }}</span></div>
+  <h1>{{ group.title }}</h1>
+  <p class="report-scope"><span class="sevtext {{ group.severity }}">{{ group.severity|capitalize }}</span><span>{{ group.found|length|counted('finding') }} at {{ group.clients|length|plural('client') }}</span><span>Oldest from {{ group.oldest|day }}</span></p>
+</div></div>
+{% set others = [] %}{% for key, n in counts.items() if n and key != show %}{% set _ = others.append((key, n)) %}{% endfor %}
+{% if others %}<nav class="jump jump-counts" aria-label="This check's other old findings">
+  <a href="{{ url_for('old_findings.check', key=group.key, show=none if show == 'needs' else show) }}" class="active" aria-current="page">{{ states[show] }} <strong>{{ counts[show] }}</strong></a>
+  {% for key, n in others %}<a href="{{ url_for('old_findings.check', key=group.key, show=none if key == 'needs' else key) }}">{{ states[key] }} <strong>{{ n }}</strong></a>{% endfor %}
+</nav>{% endif %}
+{% if problem %}<div class="callout bad" role="alert">{{ icon('alert') }}<div><strong>Nothing has been saved.</strong> {{ problem }}</div></div>{% endif %}
+{% if show == 'outside' %}<div class="callout">{{ icon('info') }}<div>These are still open problems. They count in the grade, the standard, reviews and insurance answers as before, and clients aren't told.</div></div>{% endif %}
+
+{% macro clients() -%}
+<section class="card flush">
+  <div class="card-head toolbar"><div><h2>Clients <span class="count-badge">{{ group.clients|length }}</span></h2></div>
+  {% if deciding and group.clients|length > 3 %}<div class="toolbar-actions" id="old-tick" hidden><button type="button" class="btn sm" data-tick="1">Tick all</button><button type="button" class="btn sm" data-tick="0">Tick none</button></div>{% endif %}</div>
+  <div class="table-scroll">
+  <table class="stack-sm old-clients">
+    <thead><tr>{% if deciding %}<th><span class="sr-only">Include</span></th>{% endif %}<th>Client</th><th>Severity</th><th class="num">Findings</th><th>Oldest</th>{% if show != 'needs' %}<th>Decision</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for c in group.clients %}{% set t = c.tenant %}{% set may = t.id in mine %}
+    <tr>
+      {% if deciding %}<td class="tick">{% if may %}<input type="checkbox" name="clients" value="{{ t.id }}" id="client-{{ t.id }}"{% if t.id in asked.clients %} checked{% endif %}>{% endif %}</td>{% endif %}
+      <td class="wrap">{% if deciding and may %}<label for="client-{{ t.id }}" class="strong">{{ t.name }}</label>{% else %}<span class="strong">{{ t.name }}</span>{% endif %}
+        <span class="sub"><a href="{{ url_for('reports.tenant_findings', tenant_id=t.id) }}#check-{{ group.key }}">See the findings<span class="sr-only"> at {{ t.name }}</span></a></span>
+        {% if show == 'needs' and c.beyond %}<span class="sub muted">Not in {{ c.beyond }}</span>{% endif %}
+        {% if deciding and not may %}<span class="sub muted">You can't change this client's findings</span>{% endif %}</td>
+      <td data-label="Severity"><span class="sevtext {{ c.severity }}">{{ c.severity|capitalize }}</span></td>
+      <td class="num" data-label="Findings">{{ c.found|length }}</td>
+      <td class="nowrap" data-label="Oldest">{{ c.oldest|day }}</td>
+      {% if show != 'needs' %}<td class="wrap" data-label="Decision">{% for s in c.said[:3] %}<span class="block">{{ s }}</span>{% endfor %}{% if c.said|length > 3 %}<span class="muted small">and {{ c.said|length - 3 }} more</span>{% endif %}</td>{% endif %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{%- endmacro %}
+
+{% if deciding %}
+<form method="post" action="{{ url_for('old_findings.decide', key=group.key) }}" class="grid-main old-decide">
+  {{ csrf() }}
+  {{ clients() }}
+  <section class="card">
+    <h2>What happens to them?</h2>
+    <fieldset class="choices"><legend class="sr-only">What happens to them?</legend>
+      <div>{{ option('hand', 'Hand to someone', "They stay on that person's My work until they're fixed.") }}
+        <div class="more">{{ person('to', 'Who', asked.to, 'Pick someone') }}
+          <label>Do it by <input type="date" name="do_by" min="{{ first_day }}" value="{{ asked.do_by }}"></label></div></div>
+      {% if project %}
+      <div>{{ option('project', 'Plan as a project', 'Marks “' ~ project ~ '” as proposed at each client, on Projects.') }}
+        {% if project_clients < mine|length %}<div class="more"><p class="hint">There's enough work for one at {{ project_clients }} of {{ mine|length|plural('client') }}. The others stay on the list.</p></div>{% endif %}</div>
+      {% endif %}
+      <div>{{ option('accept', 'Accept the risk', "Leave it as it is until a review date. It's listed under Accepted risks, which the client can see.") }}
+        <div class="more"><label>Reason, which each client can read <input name="reason" maxlength="500" value="{{ asked.reason }}" autocomplete="off"><span class="hint">Don't name another client.</span></label>
+          {{ person('owner', 'Looked after by' ~ ('' if severe else ' (optional)'), asked.owner, 'Pick someone' if severe else 'Nobody') }}
+          <label>Review on <input type="date" name="until" min="{{ first_review_day }}" value="{{ asked.until }}"></label></div></div>
+      <div>{{ option('outside', 'Not part of our service', "They stay open and still count everywhere, such as in the grade and reviews. Clients aren't told.") }}
+        <div class="more"><label>Note for the team (optional) <input name="note" maxlength="500" value="{{ asked.note }}" autocomplete="off" placeholder="e.g. Email only, no devices"><span class="hint">It's kept with each client, for whoever on your team sees that client. Don't name another one.</span></label></div></div>
+    </fieldset>
+    <div class="form-actions"><button class="primary">Continue</button><a class="btn ghost" href="{{ url_for('old_findings.index') }}">Cancel</a></div>
+    <p class="muted small m0">Nothing is saved yet. The next page says how many findings this covers. It changes nothing at Microsoft.</p>
+  </section>
+</form>
+{% else %}
+{{ clients() }}
+{% if show == 'needs' and demo %}<p class="footnote">On your own install you can hand these on, plan them as a project, accept the risk, or say they aren't part of your service.</p>{% endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script nonce="{{ csp_nonce }}">
+(function () {
+  var bar = document.getElementById('old-tick');
+  if (!bar) return;
+  bar.hidden = false;
+  bar.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-tick]');
+    if (b) document.querySelectorAll('.old-clients input[type=checkbox]').forEach(function (i) { i.checked = b.dataset.tick === '1'; });
+  });
+})();
+</script>
+{% endblock %}

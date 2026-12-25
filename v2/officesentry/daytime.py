@@ -87,6 +87,7 @@ OVERLAP = timedelta(minutes=15)  # a list of what changed is asked for from this
 THREADS = 4
 IDLE_WAIT = 5  # seconds between looks when nothing was due
 SHARE = 4  # reads by day take at most a quarter of what Microsoft allows the app across all clients
+HELD_EVERY = timedelta(minutes=1)  # between looks at the alerts held back, once none of them could go
 REBUILD = timedelta(hours=1)  # between rebuilds of a client's stored figures
 
 
@@ -150,6 +151,7 @@ SOURCES = {
             "risky_sign_in",
             "sign_in_policy",
             "sign_in_policy_person",
+            "past_policy_sign_in",
         ),
         lambda kinds: {"log"} if _first(kinds, "sign_in_status").get("available") else set(),
     ),
@@ -396,6 +398,7 @@ class Reader:
         self._rebuilt: dict[int, datetime] = {}  # when each client's figures were last rebuilt for a read by day
         self._stale: set[int] = set()  # those that changed since
         self._quiet: dict[int | None, int] = {}  # reads of a client's sign-in log since Microsoft last held it back
+        self._held_next: datetime | None = None  # when to look at the alerts held back again
         self._app_paced: datetime | None = None  # when the pace for every client (None above) last changed
 
     def step(self, conn, now: datetime | None = None, first: bool = True) -> bool:
@@ -414,8 +417,11 @@ class Reader:
             for tenant_id in findings.alerts_to_retry(conn, now):
                 self.tell(conn, store.get_tenant(conn, tenant_id), now=now)
                 return True
-            if alerts.send_held(conn, self.alerting):
-                return True
+            if self._held_next is None or now >= self._held_next:
+                if alerts.send_held(conn, self.alerting):
+                    return True
+                # What most clients share can stay held for weeks, and telling takes a look at every client's reads.
+                self._held_next = now + HELD_EVERY
         if not gate.collecting(self.cfg.data_dir) or (not first and _night_is_on(conn)):
             return False
         for tenant_id, its_log in _due(conn, now):

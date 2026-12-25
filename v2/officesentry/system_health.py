@@ -43,13 +43,14 @@ from . import (
     lifecycle,
     portal_alerts,
     schedule,
+    shared_faults,
     store,
     tenant_keys,
     worker,
 )
 from .db import latest_version, schema_version
 from .devices import parse_ts
-from .text import duration, plural
+from .text import duration, listed, plural
 from .times import ISO
 
 log = logging.getLogger(__name__)
@@ -276,6 +277,33 @@ COLLECTION_FIX = (
 )
 
 
+def check_shared(conn, cfg, now) -> Check:
+    """Whether a source has stopped the same way at most clients (``shared_faults.py``), and isn't about to be tried
+    again. It's always ok: nothing here is broken and nobody has anything to fix. Whoever's asked should still know."""
+    found = shared_faults.find(conn).settled
+    if not found:
+        return Check("shared", "Sources stopped at most clients", OK, "None", data={"sources": []})
+    what = (
+        found.faults[0].sentence()
+        if len(found.faults) == 1
+        else f"{plural(len(found.titles), 'data source')} stopped at most clients: {listed(found.titles)}"
+    )
+    return Check(
+        "shared",
+        "Sources stopped at most clients",
+        OK,
+        f"{what}. {found.lead}",
+        found.advice,
+        {
+            "sources": sorted({f.collector for f in found.faults}),
+            "what": what,
+            "whose": found.lead,
+            "works": found.works,
+            "whole": len({t for f in found.faults if f.whole for t in f.clients}),
+        },
+    )
+
+
 def check_collection(conn, cfg, now) -> Check:
     due = tenants_due(conn)
     row = conn.execute(
@@ -295,13 +323,17 @@ def check_collection(conn, cfg, now) -> Check:
     if not due:
         return Check("collection", "Collection", OK, "No clients to collect yet", data=data)
     if slot and slot.mass_failure:
+        shared = check_shared(conn, cfg, now)
+        theirs = shared.data.get("whole", 0) >= slot.failed
         return Check(
             "collection",
             "Collection",
             WARN,
             f"The last scheduled collection failed for {slot.failed} of {plural(slot.tenants, 'client')}",
-            COLLECTION_FIX + (f" Most common error: {slot.top_error}" if slot.top_error else ""),
-            data,
+            f"{shared.data['whose']}. {shared.fix}"
+            if theirs
+            else COLLECTION_FIX + (f" Most common error: {slot.top_error}" if slot.top_error else ""),
+            {**data, "shared": theirs},
         )
     if last is None:
         return Check(
@@ -373,6 +405,13 @@ def backup_setup(conn, cfg) -> str:
             'Backups to turn it on, or back up every night some other way (DEPLOY.md, "Backups").'
         )
     return f"The worker makes one {backup_copies.when(expr)} ({cfg.timezone}) while it's running. " + OFF_VOLUME
+
+
+def stale_after(conn, cfg, name: str, now: datetime) -> timedelta:
+    """How old a backup job's last success may get before it's overdue."""
+    if name in ("local", "cloud"):
+        return backup_copies.overdue_after(conn, cfg, now)
+    return BACKUP_JOBS[name][1] if name in BACKUP_JOBS else timedelta(hours=26)
 
 
 def _worker_copies(found: dict, now) -> tuple[dict, tuple[int, str, str] | None]:
@@ -558,11 +597,8 @@ def check_backup(conn, cfg, now) -> Check:
         worst = (1, "No backup has been made on this server yet", backup_setup(conn, cfg))
     newest = None
     for name, j in sorted(jobs.items()):
-        label, stale, rerun = BACKUP_JOBS.get(
-            name, (f"{name} backup", timedelta(hours=26), "Run it by hand to see the whole message.")
-        )
-        if name in ("local", "cloud"):
-            stale = backup_copies.overdue_after(conn, cfg, now)
+        label, _, rerun = BACKUP_JOBS.get(name, (f"{name} backup", None, "Run it by hand to see the whole message."))
+        stale = stale_after(conn, cfg, name, now)
         done = parse_ts(j.get("last_success"))
         if done and name not in ("restore_check", "cloud_test") and (newest is None or done > newest):
             newest = done
@@ -710,6 +746,7 @@ CHECKS = (
     ("schema", check_schema),
     ("worker", check_worker),
     ("collection", check_collection),
+    ("shared", check_shared),
     ("backup", check_backup),
     ("disk", check_disk),
     ("certificates", check_certificates),
@@ -722,6 +759,7 @@ LABELS = {
     "collection": "Collection",
     "backup": "Backups",
     "disk": "Disk space",
+    "shared": "Sources stopped at most clients",
     "certificates": "Certificates",
     "erase": "Deleted clients",
 }

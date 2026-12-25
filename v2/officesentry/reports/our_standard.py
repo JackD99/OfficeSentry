@@ -11,21 +11,25 @@ Each promised check is one of these for a client, from the same results as the c
 It **slipped** when it's missing now and was met or an exception ``MONTH`` ago, judged with today's checks on the data
 held that day. A day that can't be read says nothing. The grade isn't involved, and nothing is stored but the rows of
 ``summary_cache``.
+
+A promised check of our own (``own_checks.py``) is read from its stored results. Only somebody who opens all of its
+report at that client is told about it: to anybody else it's "One of our own checks", as unread, so it's never counted
+as met. It has no slip, and the client's review only counts it among those the review doesn't cover.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
-from .. import standards
+from .. import own_checks, standards
 from ..checks import SEVERITY_RANK, evaluate
 from ..findings import ISO, acceptances, accepted_at, by_key
 from ..snapshot import TenantSnapshot
 from ..text import listed, plural, verb
-from . import precomputed, rollups
+from . import precomputed, registry, rollups
 from .precomputed import MONTH, MONTH_AGO, PENDING, Rows
 from .tables import Table
 
@@ -47,6 +51,19 @@ RESULTS = {
 }
 SLIPPED = "slipped"
 NOT_LISTED = "No result for this check yet"
+OWN_AREA = "Our own checks"
+OWN_STATES = {
+    own_checks.PASS: MET,
+    own_checks.FAIL: MISSING,
+    own_checks.ACCEPTED: EXCEPTION,
+    own_checks.UNAVAILABLE: UNREAD,
+    own_checks.WAITING: UNREAD,
+}
+Opens = Callable[[int], Callable[[str], bool]]  # by client: whether the reader opens a report there
+
+
+def _nothing(_tenant_id: int) -> Callable[[str], bool]:
+    return lambda _key: False
 
 
 @dataclass(frozen=True)
@@ -64,7 +81,7 @@ class Agreed:
 class Item:
     """One promised check at one client."""
 
-    key: str
+    key: str  # "" for one of our own that the reader can't open
     title: str
     category: str
     state: str
@@ -77,6 +94,10 @@ class Item:
     @property
     def label(self) -> str:
         return STATES[self.state]
+
+    @property
+    def own(self) -> bool:
+        return self.category == OWN_AREA
 
 
 @dataclass
@@ -221,6 +242,11 @@ def _state(key: str, cell: rollups.CheckCell) -> str:
     return NOTHING if cell.absent and RULES[key].category in SERVICES else UNREAD
 
 
+def _name(key: str, state: str) -> str:
+    """What to call a check in this state: by its problem while there is one, agreed or not."""
+    return RULES[key].problem if state in (MISSING, EXCEPTION) else RULES[key].title
+
+
 def _agreed(conn, tenant_ids: Collection[int], now: datetime) -> dict[tuple[int, str], list[Agreed]]:
     """The risks accepted now, by client and check, the soonest to look at again first."""
     out: dict[tuple[int, str], list[Agreed]] = {}
@@ -239,9 +265,12 @@ def _agreed(conn, tenant_ids: Collection[int], now: datetime) -> dict[tuple[int,
     return out
 
 
-def build(conn, tenants, now: datetime | None = None, wait: float | None = None) -> OurStandard:
+def build(
+    conn, tenants, now: datetime | None = None, wait: float | None = None, opens: Opens = _nothing
+) -> OurStandard:
     """Every client of ``tenants`` against its standard, those below first. ``now`` and ``wait`` are
-    ``rollups.check_matrix``'s: without ``now`` the stored rows are used while they're current."""
+    ``rollups.check_matrix``'s: without ``now`` the stored rows are used while they're current. ``opens`` is what the
+    reader opens at each client, for our own checks: without it they're only said to be there."""
     live, now = now is None, now or datetime.now(UTC)
     since = now - MONTH
     held_to = standards.of_clients(conn, [t["id"] for t in tenants])
@@ -252,13 +281,19 @@ def build(conn, tenants, now: datetime | None = None, wait: float | None = None)
     matrix = rollups.check_matrix(conn, judged, None if live else now)
     earlier = before(conn, judged, None if live else now)
     agreed = _agreed(conn, [t["id"] for t in judged], now)
+    ours = own_checks.results(conn, [t["id"] for t in judged], now)
+    known = {c.key: c for c in own_checks.every(conn)}
     rows = []
     for found in matrix.rows:
         tid = found.tenant["id"]
         row = ClientRow(found.tenant, held_to[tid], note=found.note)
         if not found.note:
             then = earlier.get(tid, {})
+            own = {r.check.key: r for r in ours.get(tid, ())}
             for key in standards.promised(row.held_to):
+                if key in known:
+                    row.items.append(_own_item(known[key], own.get(key), opens(tid)))
+                    continue
                 row.items.append(_item(key, found.cells.get(key), then.get(key), agreed.get((tid, key), [])))
         rows.append(row)
     rows += [ClientRow(dict(t), held_to[t["id"]], note=PENDING, waiting=True) for t in late]
@@ -276,7 +311,37 @@ def _item(key: str, cell: rollups.CheckCell | None, then: str | None, agreed: li
     slipped = state == MISSING and then in (MET, EXCEPTION)
     held = agreed if state in (MISSING, EXCEPTION) else []
     return Item(
-        key, rule.title, rule.category, state, cell.unsure or cell.summary, cell.severity, cell.count, slipped, held
+        key,
+        _name(key, state),
+        rule.category,
+        state,
+        cell.unsure or cell.summary,
+        cell.severity,
+        cell.count,
+        slipped,
+        held,
+    )
+
+
+def _own_item(check: own_checks.Check, found: own_checks.Result | None, opens: Callable[[str], bool]) -> Item:
+    if not registry.opens_all(check.report, opens):
+        return Item("", "One of our own checks", OWN_AREA, UNREAD, "You can't open the report it's made from")
+    if found is None:
+        return Item(check.key, check.title, OWN_AREA, UNREAD, "This check isn't for this client")
+    agreed = [
+        Agreed(f["subject"], f["accepted_by"] or "", f["accepted_note"] or "", f["accepted_at"], f["accepted_until"])
+        for f in sorted(found.accepted, key=lambda f: f["accepted_until"] or "9999")
+    ]
+    state = OWN_STATES[found.state]
+    return Item(
+        check.key,
+        check.problem if state in (MISSING, EXCEPTION) else check.title,
+        OWN_AREA,
+        state,
+        found.summary,
+        check.severity if state == MISSING else None,
+        len(found.open),
+        agreed=agreed if state in (MISSING, EXCEPTION) else [],
     )
 
 
@@ -343,8 +408,10 @@ def for_review(conn, snap: TenantSnapshot, results, accepted, now: datetime) -> 
     for r, _, life in accepted:
         until.setdefault(r.key, []).append(life.accepted_until or "")
     items = []
+    keys = standards.promised(held_to)
+    built_in = [k for k in keys if k in RULES]  # one of our own is made from a report the reader may not open
     # What's missing is read the worst first, as on the team's page.
-    worst = sorted(standards.promised(held_to), key=lambda k: _rank(by_key.get(k)))
+    worst = sorted(built_in, key=lambda k: _rank(by_key.get(k)))
     for key in worst:
         r = by_key.get(key)
         if r is None:
@@ -356,8 +423,8 @@ def for_review(conn, snap: TenantSnapshot, results, accepted, now: datetime) -> 
         dates = [d for d in until.get(key, ()) if d] if state == EXCEPTION else []
         # What a check found can name what the exception is for, so the review only says there is one.
         said = "" if state == EXCEPTION else cell.unsure or r.summary
-        items.append(Promise(key, r.title, state, said, min(dates, default=None)))
-    return InReview(" and ".join(s.name for s in held_to), tuple(items))
+        items.append(Promise(key, _name(key, state), state, said, min(dates, default=None)))
+    return InReview(" and ".join(s.name for s in held_to), tuple(items), len(keys) - len(built_in))
 
 
 # -- A month ago -------------------------------------------------------------------------------

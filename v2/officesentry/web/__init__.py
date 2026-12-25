@@ -30,6 +30,7 @@ from .. import (
     mailer,
     memory,
     numerals,
+    reach,
     store,
     system_alerts,
     system_health,
@@ -38,12 +39,13 @@ from .. import (
     worker,
 )
 from .. import defender_app as defender
+from .. import real_clients as safety_steps
 from .. import sso as staff_sign_in
 from ..auditlog import addon as addon_switch
 from ..config import Config, cant_start, load_config, setup_token
 from ..crypto import Vault
 from ..db import audit_counted, connect, is_locked, migrate
-from ..reports import export
+from ..reports import evidence_base, export
 from ..updates import available as release_available
 from . import (
     access,
@@ -62,6 +64,7 @@ from . import (
     bills,
     board,
     branding,
+    change_plan,
     client_access,
     client_overrides,
     client_portal,
@@ -69,6 +72,7 @@ from . import (
     compare_people,
     data_collection,
     data_retention,
+    demo_tours,
     designs,
     device_pages,
     documentation,
@@ -80,6 +84,7 @@ from . import (
     favourites,
     filters,
     finding,
+    first_rows,
     gate,
     grade,
     group_pages,
@@ -88,18 +93,26 @@ from . import (
     home,
     jump,
     key_checklist,
+    leaving,
     mailboxes,
     mcp,
     microsoft,
     my_work,
     new_server_pages,
+    old_findings,
     onboarding,
+    one_off,
     own_app,
+    own_checks,
     people,
+    places,
     projects,
     prospects,
     public_demo,
+    reach_pages,
     recent,
+    renewals,
+    report_menu,
     reporting,
     reports,
     restore_pages,
@@ -109,6 +122,7 @@ from . import (
     settings_pages,
     share,
     site_pages,
+    standard_answers,
     standards,
     styleguide,
     support,
@@ -121,12 +135,16 @@ from . import (
     trouble,
     upcoming,
     updates,
+    year_plan,
 )
 from . import (
     audit_addon as addon_pages,
 )
 from . import (
     defender_app as defender_pages,
+)
+from . import (
+    real_clients as real_client_pages,
 )
 from . import (
     roles as role_pages,
@@ -194,8 +212,8 @@ class _DesignCache(dict):
 
 
 def _all_rows_href() -> str:
-    """This page with every row of its long tables, not only the first (_report_table.html)."""
-    rest = [(k, v) for k, v in request.args.items(multi=True) if k not in ("rows", "row")]
+    """This page with every row of its long lists, not only the first (first_rows.py)."""
+    rest = [(k, v) for k, v in request.args.items(multi=True) if k not in ("rows", "row", "find")]
     return f"{request.path}?{urlencode([*rest, ('rows', 'all')])}"
 
 
@@ -431,12 +449,15 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     # every report under its area, for the Reports tab's picker (_macros.report_picker).
     app.jinja_env.globals.update(
         all_rows_href=_all_rows_href,
+        first_rows=first_rows,
         cloud_choices=clouds.CHOICES,
         cloud_label=lambda key: clouds.get(key).label,
         cloud_of=clouds.of,
         report_catalogue=lambda tenant_id=None: library.catalogue(
             reports.hidden_reports(tenant_id) if g.get("db") is not None else frozenset()
         ),
+        # One client's report menu: those with nothing to say apart, and which are new or couldn't be read.
+        report_menu=report_menu.of,
         # A report with those shown on its page, as [(key, name)], for All clients, where each has a page of its own.
         report_family=reports.family,
         main_report=registry.main_of,
@@ -450,6 +471,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # A settings page the demo's visitor may read, for the menu (public_demo.py). False off the demo.
         looks_at=public_demo.looks_at,
         manages_groups=access.manages_groups,
+        OLD_ANSWER=evidence_base.OLD,  # said beside a saved answer nobody has checked for over a year
         # The client switcher beside a client's name (_macros.tenant_header): this page for the other clients.
         client_switch=switcher.choices,
         report_areas_open=reports.report_groups,
@@ -484,9 +506,14 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         client_data=lambda tenant: tenants.data_state(tenant) if g.get("db") is not None else None,
         period_name=issued.period_label,
         client_grade=lambda tenant_id: grades.stored_letter(g.db, tenant_id) if g.get("db") is not None else None,
-        # Which of Today and Renewals and costs is this person's home page, for the menu's cue.
+        # Which page is this person's home page (Today, Costs by client or Helpdesk), for the menu's cue.
         home_key=lambda: home.home_key(g.user) if g.get("user") else None,
         home_pages=lambda: home.open_to(g.user) if g.get("user") else [],
+        # The three places work is listed, as this person has them (places.py), for the menu and the links between a
+        # place's pages.
+        work_places=places.mine,
+        view_title=places.title_of,
+        jobs_handed=my_work.jobs_handed,
         has_work=lambda: my_work.open_to(g.get("user")),
         # What a client's licences leave out of a report (capabilities.gap), for "Needs Intune" tags.
         licence_gap=_licence_gap,
@@ -524,6 +551,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
             "look": appearance.look(user),
             "look_words": appearance.described(user) if user else "",
             "open_client": g.get("open_client"),
+            # Whether a client who approves can't come back to the thank-you page (the messages and packs say so).
+            "no_way_back": reach.no_way_back(cfg),
             "settings_areas": settings_pages.areas() if a else [],
             "setting_here": settings_pages.here() if a else None,
             "csp_nonce": g.get("csp_nonce", ""),
@@ -534,6 +563,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
             "group_scope": g.get("group_scope"),
             "public_demo": bool(g.get("public_demo")),
             "layouts": appearance.DESIGNS,
+            "demo_tour": demo_tours.place(),
+            "demo_tours": demo_tours.offered(),
             "public_demo_link": public_demo.link() if g.get("public_demo") else "",
             # Sign in with Microsoft (sso.py): the sign-in page's button, who it's for and whether staff may
             # still use passwords.
@@ -661,7 +692,10 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         health = system_health.assess(g.db, cfg)
         token = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
         user = g.get("user")
-        detailed = (user is not None and access.can("system.manage")) or system_health.token_matches(g.db, token)
+        known = system_health.token_matches(g.db, token)
+        if known and not g.public_demo:
+            safety_steps.note_asked(g.db)
+        detailed = (user is not None and access.can("system.manage")) or known
         return (health.as_json() if detailed else {"ok": health.ok}), (200 if health.ok else 503)
 
     app.register_blueprint(auth.bp)
@@ -669,21 +703,29 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(trouble.bp)
     app.register_blueprint(own_app.bp)
     app.register_blueprint(key_checklist.bp)
+    app.register_blueprint(real_client_pages.bp)
     app.register_blueprint(tenants.bp)
     app.register_blueprint(home.bp)
+    app.register_blueprint(demo_tours.bp)
     app.register_blueprint(my_work.bp)
+    app.register_blueprint(change_plan.bp)
+    app.register_blueprint(leaving.bp)
     app.register_blueprint(board.bp)
     app.register_blueprint(admin.bp)
     app.register_blueprint(role_pages.bp)
     app.register_blueprint(reports.bp)
     app.register_blueprint(expected_changes.bp)
     app.register_blueprint(finding.bp)
+    app.register_blueprint(old_findings.bp)
     app.register_blueprint(projects.bp)
     app.register_blueprint(prospects.bp)
     app.register_blueprint(seats.bp)
     app.register_blueprint(bills.bp)
+    app.register_blueprint(renewals.bp)
+    app.register_blueprint(year_plan.bp)
     app.register_blueprint(grade.bp)
     app.register_blueprint(email.bp)
+    app.register_blueprint(one_off.bp)
     app.register_blueprint(alerts.bp)
     for blueprint in ticketing.BLUEPRINTS:
         app.register_blueprint(blueprint)
@@ -704,6 +746,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(favourites.bp)
     app.register_blueprint(tenant_admin.bp)
     app.register_blueprint(onboarding.bp)
+    app.register_blueprint(onboarding.approval_bp)
     app.register_blueprint(addon_pages.bp)
     app.register_blueprint(defender_pages.bp)
     app.register_blueprint(azure_client.bp)
@@ -713,8 +756,10 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(reporting.bp)
     app.register_blueprint(groups.bp)
     app.register_blueprint(standards.bp)
+    app.register_blueprint(own_checks.bp)
     app.register_blueprint(upcoming.bp)
     app.register_blueprint(system.bp)
+    app.register_blueprint(reach_pages.bp)
     app.register_blueprint(backup_pages.bp)
     app.register_blueprint(restore_pages.bp)
     app.register_blueprint(new_server_pages.bp)
@@ -723,6 +768,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(styleguide.bp)
     app.register_blueprint(designs.bp)
     app.register_blueprint(evidence.bp)
+    app.register_blueprint(standard_answers.bp)
     app.register_blueprint(share.bp)
     app.register_blueprint(sso_web.bp)
     app.register_blueprint(client_access.bp)

@@ -12,7 +12,8 @@
 {% else %}
 {% if offer.failed %}<span class="stale">Couldn't be read again: <a href="{{ url_for('tenants.collection', tenant_id=tenant_id) }}">{{ offer.failed|length|plural('data source') if offer.failed|length > 3 else offer.failed|join(', ') }}</a></span>{% endif %}
 {% if offer.due %}<span><form method="post" action="{{ here }}{{ ('?' ~ query) if query }}" class="inline">{{ csrf() }}<button class="link">Refresh now</button></form></span>
-{% else %}<span title="So that Microsoft isn't asked too often">Can be read again {{ offer.again|until }}</span>{% endif %}
+{% else %}<span title="So that Microsoft isn't asked too often" data-again="{{ offer.again.isoformat() }}">Can be read again {{ offer.again|until }}</span>
+<span hidden><form method="post" action="{{ here }}{{ ('?' ~ query) if query }}" class="inline">{{ csrf() }}<button class="link">Refresh now</button></form></span>{% endif %}
 {% endif %}
 {% endif %}
 {%- endmacro %}

@@ -19,6 +19,7 @@ from . import charts
 from .data_reports import DataReport, Rows, Section, Tile, metric_trend
 from .mail_reports import _no_exchange
 from .registry import report
+from .set_aside import NoLicence
 
 NOT_COLLECTED = "The quarantine hasn't been collected yet. Refresh Quarantine on the client page."
 JUNK = ("spam", "bulk")
@@ -82,7 +83,7 @@ def quarantine(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         out.unavailable = NOT_COLLECTED
         return
     if _no_exchange(snap) or status.get("reason") == "no_exchange":
-        out.unavailable = "This tenant has no Exchange Online licence."
+        out.unavailable = NoLicence("This tenant has no Exchange Online licence.")
         return
     read = status.get("available") is not False
     people = _people(snap, (now - timedelta(days=KEEP_DAYS)).date().isoformat())

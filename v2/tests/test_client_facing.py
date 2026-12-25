@@ -67,13 +67,13 @@ def test_the_findings_csv_leaves_out_what_the_month_end_review_did(client, db, t
     make_user(db, "admin", role="admin")
     make_user(db, "client", role="client", tenants=[alpha])
     login(client, "admin")
-    assert left.title in _text(client.get(f"/tenants/{alpha}/report.csv"))
+    assert left.problem in _text(client.get(f"/tenants/{alpha}/report.csv"))
     month_end.leave_out(db, alpha, this_month(), f"check:{left.key}", "admin")
     for user in ("admin", "client"):
         client.post("/logout")
         login(client, user)
         body = _text(client.get(f"/tenants/{alpha}/report.csv"))
-        assert left.title not in body and kept.title in body, user
+        assert left.problem not in body and kept.problem in body, user
 
 
 def test_the_verdict_names_the_most_urgent_item(db, two_tenants):
@@ -133,10 +133,10 @@ def test_the_summary_pdf_is_two_pages_with_a_band_for_a_cover(client, db, two_te
     client.get(f"/tenants/{alpha}/report.pdf?appendix=0")
     client.get(f"/tenants/{alpha}/report.pdf")
     summary_only, full = html
-    assert 'class="cover compact"' in summary_only and 'class="toc"' not in summary_only
+    assert 'class="cover compact"' in summary_only and 'class="toc' not in summary_only
     assert "Our note for the month." in summary_only.split('class="cover-status"')[1].split("</header>")[0]
     # The full report's cover is a page of a fixed height with its contents list: the note opens the next page.
-    assert 'class="cover compact"' not in full and 'class="toc"' in full
+    assert 'class="cover compact"' not in full and 'class="toc' in full
     cover = full.split("</header>")[0]
     assert "Our note for the month." not in cover and "Our note for the month." in full
     assert full.index("Our note for the month.") < full.index('id="summary"')
@@ -179,3 +179,21 @@ def test_changes_in_a_percentage_are_in_points_wherever_a_client_reads_them(app,
         app, db, _row(db, "email_schedules", _schedule(db, None, [], kind="digest")), []
     )
     assert "+7 pts</span>" in digest.email.html and "+7</span>" not in digest.email.html
+
+
+def test_a_covers_contents_stay_clear_of_its_foot_with_a_long_client_name(client, db, two_tenants, monkeypatch):
+    """The longest list in one column just fits under a name on one line, and a name on two lines pushes it down."""
+    from officesentry.reports import export
+
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    make_user(db, "admin")
+    login(client, "admin")
+    html = []
+    monkeypatch.setattr(export, "to_pdf", lambda page, base: html.append(page) or b"%PDF-1.7")
+    for name in ("Alpha Ltd", "The Fennimoor and Brackenthwick Schools Partnership Trust"):
+        db.execute("UPDATE tenants SET name = ? WHERE id = ?", (name, alpha))
+        client.get(f"/tenants/{alpha}/evidence/nist-csf.pdf")
+    short, long = html
+    assert 8 < short.split('class="toc"')[1].split("</nav>")[0].count("<li") <= 10
+    assert 'class="toc long"' in long

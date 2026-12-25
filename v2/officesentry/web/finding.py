@@ -4,7 +4,8 @@ The sheet (``reports/finding_sheet.py``) opens from a row of the Findings tab, a
 (``reports.finding``, so a link to it works and phones get it first) or in place (``finding.sheet``, the
 same aside fetched by ``static/findings.js``). From it staff copy the ticket text, email the client's
 contact from their own mail app (a ``mailto:`` link: Office Sentry sends nothing), accept the risk, keep a
-note and hand the finding to a colleague. Notes and hand-offs are ``findings`` columns (migration 0048),
+note, hand the finding to a colleague and say when it should be done or that it's in hand (``my_work.py``).
+Notes and hand-offs are ``findings`` columns (migration 0048),
 staff-only, and never reach a client's reports, PDFs, emails or pages. Nothing is written to a tenant.
 """
 
@@ -14,10 +15,11 @@ from datetime import UTC, datetime, timedelta
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import client_portal, delivery, findings
-from ..db import audit
+from .. import client_portal, delivery, findings, formatting, home, jobs
+from ..db import audit, transaction
 from ..formatting import day
 from ..reports import finding_sheet, findings_report
+from . import public_demo
 from .access import access_of, can, can_open, can_see_tenant, is_staff, needs, opens_on, tenant_or_404, visible_tenants
 from .reporting import left_out_checks
 
@@ -68,10 +70,16 @@ def sheet_for(tenant, row) -> dict:
         "manages": manages,
         "contacts": [(c, sheet.email(c)) for c in contacts],
         "holders": holders(tenant["id"]) if manages else [],
+        "holder": home.usernames(g.db, {row["handed_to"]} if staff else set()).get(row["handed_to"], ""),
+        "may_date": staff and (manages or row["handed_to"] == g.user["id"]) and not public_demo.active(g.db),
+        "first_day": datetime.now(formatting.current().tz).date().isoformat(),
         "adds_contacts": staff
         and can("emails.manage", tenant["id"])
         and can_open("email.tenant_emails", tenant_id=tenant["id"]),
         "first_review_day": first_review_day(),
+        "accept_needs": findings.acceptance_needs(g.db, row) if manages else "",
+        "accept_must": row["severity"] in findings.NEEDS_OWNER,
+        "accept_until": (row["accepted_until"] or "")[:10],
         "accept_reason": row["accepted_note"] or (_kept_by_client(tenant["id"], row["rule_key"]) if manages else ""),
     }
 
@@ -159,29 +167,45 @@ def note(finding_id: int):
 def hand(finding_id: int):
     """Hand the finding to a colleague who sees this client, or back to nobody."""
     tenant, row = finding_or_404(finding_id)
-    to = request.form.get("to", "").strip()
+    if "to" not in request.form:  # sent while its holder isn't on the list: never "nobody" by accident
+        flash("Pick who to hand it to.", "error")
+        return _back(row)
+    to = request.form["to"].strip()
     if to:
         who = next((u for u in holders(tenant["id"]) if str(u["id"]) == to), None)
         if who is None:
             flash("Pick someone who can open this client's findings.", "error")
             return _back(row)
-        findings.hand(g.db, row["id"], who["id"], g.user["username"])
-        audit(
-            g.db,
-            g.user["username"],
-            "finding_handed",
-            row["tenant_id"],
-            f"{row['rule_key']}:{row['subject']} to {who['username']}",
-        )
-        flash(f"Handed to {who['username']}.", "success")
     else:
-        findings.hand(g.db, row["id"], None, g.user["username"])
-        audit(
-            g.db,
-            g.user["username"],
-            "finding_handed",
-            row["tenant_id"],
-            f"{row['rule_key']}:{row['subject']} to nobody",
-        )
-        flash("Handed back: nobody holds it now.", "success")
+        who = None
+    with transaction(g.db):
+        findings.hand(g.db, row["id"], who["id"] if who else None, g.user["username"])
+        jobs.follow(g.db, tenant, [row["id"]])  # and what's coming up about the same thing
+        name = who["username"] if who else "nobody"
+        audit(g.db, g.user["username"], "finding_handed", tenant["id"], f"{row['rule_key']}:{row['subject']} to {name}")
+    flash(f"Handed to {name}." if who else "Handed back: nobody holds it now.", "success")
+    return _back(row)
+
+
+@bp.post("/findings/<int:finding_id>/outside")
+@needs("findings.manage")
+def outside(finding_id: int):
+    """Say that the finding isn't part of what the client pays for, or that it is after all: a note for the team, which
+    leaves it open and counted as before (``old_findings.py``)."""
+    _, row = finding_or_404(finding_id)
+    if row["resolved_at"]:
+        flash("That finding has been fixed, so nothing was changed.", "error")
+        return _back(row)
+    undo = bool(request.form.get("undo"))
+    note = " ".join(request.form.get("note", "").split())[:500]
+    with transaction(g.db):
+        findings.outside(g.db, row["id"], None if undo else g.user["username"], note)
+        action = "finding_in_service" if undo else "finding_outside_service"
+        audit(g.db, g.user["username"], action, row["tenant_id"], f"{row['rule_key']}:{row['subject']}")
+    flash(
+        "No longer marked as outside your service."
+        if undo
+        else "Marked as not part of your service. It stays open, and the client isn't told.",
+        "success",
+    )
     return _back(row)

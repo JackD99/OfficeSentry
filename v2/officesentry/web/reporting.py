@@ -10,6 +10,7 @@ sends, and the queue and review pages show its progress (``progress``). No reque
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from datetime import UTC, datetime
@@ -18,12 +19,14 @@ from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template
 
 from .. import client_portal, delivery, emergency, first_reports, mailer, month_end, standards, tasks, worker
 from ..db import audit, transaction, utcnow
-from ..reports import branding, designs, monthly_review, precomputed, summary
+from ..findings import finding_key
+from ..reports import branding, designs, glance, monthly_review, precomputed, said_once, summary, ticket_text
 from ..reports.data_reports import grouped as report_groups
 from ..reports.data_reports import hidden
+from ..reports.month_changes import CHANGE_REPORTS, FIGURE_REPORTS
 from ..reports.views import slug
 from ..snapshot import TenantSnapshot
-from ..text import plural
+from ..text import plural, verb
 from .access import (
     can,
     can_open,
@@ -37,7 +40,8 @@ from .access import (
 )
 from .current import app_config
 from .designs import PREVIEW_CSP
-from .groups import group_aware, scoped_tenants
+from .grade import story
+from .groups import as_page, group_aware, scoped_tenants
 
 bp = Blueprint("reporting", __name__)
 
@@ -86,6 +90,18 @@ def page_seen(tenant_id: int) -> dict:
     """What a person's, mailbox's, group's or site's own page may say to the signed-in person: findings, and what it
     repeats from the logs and shared files, each only with the report it's from."""
     return {**findings_seen(tenant_id), "opens": opens_on(tenant_id)}
+
+
+def answer_first(page, at_a_glance: glance.Glance) -> dict:
+    """What a person's or a device's template needs besides the page itself."""
+    shown, empty = glance.folded(page)
+    return {"glance": at_a_glance, "shown": shown, "empty": empty, "checked": glance.checked(page.followed)}
+
+
+def ticket_for(page) -> str:
+    """What *Copy for a ticket* copies on a device's, mailbox's, group's or site's page, from the page as built for the
+    signed-in person."""
+    return ticket_text.thing(g.db, page, request.host_url.rstrip("/") + page.path)
 
 
 def counted(rows: list, tiles: list, key: str = "id") -> dict:
@@ -279,7 +295,7 @@ def delete_plan(plan_id: int):
 # -- Queue ----------------------------------------------------------------------------------------
 
 
-FILTERS = {"": "All", "mine": "Mine", "review": "Needs review", "ready": "Ready"}
+FILTERS = {"": "All", "mine": "Mine", "review": "Needs review", "ready": "Ready", "same": "Nothing new"}
 
 
 @bp.get("/reporting")
@@ -293,28 +309,16 @@ def index():
 @group_aware
 def queue(period: str):
     period = _period_or_404(period)
-    show = request.args.get("show", "")
-    if show not in FILTERS:
-        show = ""
-    every = month_end.queue(g.db, scoped_tenants(), period, wait=precomputed.ROWS_WAIT)
+    show = _show(request.args)
+    every = month_end.queue(g.db, scoped_tenants(), period, wait=precomputed.ROWS_WAIT, whats_new=True)
     for r in every:
         r.going = month_end.going(g.db, r.tenant, app_config().timezone)
     paused = [r for r in every if _waits_for_resume(r)]
     rows = [r for r in every if not _waits_for_resume(r)]
-    counts = {
-        "": len(rows),
-        "mine": sum(r.reviewer == g.user["username"] for r in rows),
-        "review": sum(_needs_review(r) for r in rows),
-        "ready": sum(r.ready for r in rows),
-    }
-    shown = [
-        r
-        for r in rows
-        if show == ""
-        or (show == "mine" and r.reviewer == g.user["username"])
-        or (show == "review" and _needs_review(r))
-        or (show == "ready" and r.ready)
-    ]
+    if period == _period_now():
+        g.this_month = rows  # for the link to this page
+    counts = {key: sum(_in_list(r, key) for r in rows) for key in FILTERS}
+    shown = [r for r in rows if _in_list(r, show)]
     return render_template(
         "reporting_queue.html",
         period=period,
@@ -336,6 +340,40 @@ def queue(period: str):
         worker_running=worker.is_alive(g.db),
         lead=_lead(rows, period),
     )
+
+
+def _show(args) -> str:
+    """Which of the list's filters is on (``FILTERS``), from a page's address or a form."""
+    show = args.get("show", "")
+    return show if show in FILTERS else ""
+
+
+def _in_list(row: month_end.QueueRow, show: str) -> bool:
+    """Whether the Reviews list has the client's month under a filter."""
+    return {
+        "": True,
+        "mine": row.reviewer == g.user["username"],
+        "review": _needs_review(row),
+        "ready": row.ready,
+        "same": row.quiet,
+    }[show]
+
+
+def _next_client(period: str, tenant_id: int, show: str) -> dict | None:
+    """The review to open after this one, in the order of the list the person came from, and where this one is among
+    those still to do (``at`` of ``of``; 0 when it's done). Those already on their way out are done."""
+
+    def to_do(r) -> bool:
+        return _needs_review(r) and not _waits_for_resume(r) and not r.approving and _in_list(r, show)
+
+    rows = month_end.queue(g.db, scoped_tenants(), period, wait=0, ask=False, whats_new=True)
+    rows = sorted((r for r in rows if r.tenant["id"] == tenant_id or to_do(r)), key=lambda r: r.place)
+    after = month_end.next_to_review(rows, tenant_id)
+    if after is None:
+        return None
+    left = [r for r in rows if to_do(r)]
+    at = next((n for n, r in enumerate(left, 1) if r.tenant["id"] == tenant_id), 0)
+    return {"tenant": after.tenant, "at": at, "of": len(left)}
 
 
 def _lead(rows, period: str) -> str:
@@ -383,6 +421,37 @@ def _waits_for_resume(row: month_end.QueueRow) -> bool:
     return row.paused and row.state in ("draft", "in_review") and not row.approving
 
 
+@as_page("reporting.queue")
+def _this_month() -> list[month_end.QueueRow]:
+    """The rows Reviews opens on, with only their states, for the counts other pages give. Worked out once a request."""
+    if "this_month" not in g:
+        rows = month_end.queue(g.db, scoped_tenants(), _period_now(), states_only=True)
+        g.this_month = [r for r in rows if not _waits_for_resume(r)]
+    return g.this_month
+
+
+def waiting() -> tuple[int, str]:
+    """How many of this month's reviews still need a look."""
+    n = sum(map(_needs_review, _this_month()))
+    return n, f"{plural(n, 'review')} still {verb(n, 'needs', 'need')} a look"
+
+
+def handed_to_me() -> dict | None:
+    """This month's reviews the person signed in was given, for My work: how many, how many still need a look, and the
+    page that lists them. None when they all are done."""
+    mine = [r for r in _this_month() if _in_list(r, "mine")]
+    left = sum(map(_needs_review, mine))
+    if not left:
+        return None
+    period = _period_now()
+    return {
+        "all": len(mine),
+        "left": left,
+        "month": month_end.issued.period_label(period),
+        "href": url_for("reporting.queue", period=period, show="mine"),
+    }
+
+
 def _bulk_progress(period: str, rows) -> dict | None:
     """The latest bulk approval for the month: while it runs, and afterwards when the page was opened from it."""
     batch = month_end.latest_batch(g.db, period)
@@ -414,7 +483,7 @@ def approve_many(period: str):
         flash("Tick the clients to approve first.", "error")
         return redirect(url_for("reporting.queue", period=period, show=request.form.get("show", "")))
     batch = month_end.new_batch(period)
-    queued, skipped, busy, empty, first = 0, 0, 0, 0, 0
+    queued, skipped, busy, empty, first, changed, undecided = 0, 0, 0, 0, 0, [], []
     with transaction(g.db, immediate=True):
         for tenant_id in ids:
             t = visible[tenant_id]
@@ -432,9 +501,33 @@ def approve_many(period: str):
                 empty += 1
             elif not send_again and first_reports.is_first(g.db, tenant_id):
                 first += 1  # somebody looks at what a client gets before its first one goes
+            elif not send_again and month_end.undecided(g.db, tenant_id, period):
+                undecided.append(t["name"])
+            elif not send_again and month_end.changed_since_seen(g.db, t, period, seen := _seen(tenant_id)):
+                changed.append(t["name"])
             else:
-                month_end.queue_approval(g.db, t, period, g.user["username"], send_only=send_again, batch=batch)
+                month_end.queue_approval(
+                    g.db,
+                    t,
+                    period,
+                    g.user["username"],
+                    send_only=send_again,
+                    batch=batch,
+                    seen=None if send_again else seen,
+                )
                 queued += 1
+    if changed:
+        flash(
+            f"Not sent, because something changed after you opened the list: {', '.join(changed)}."
+            " See what's new for each, then approve again.",
+            "warning",
+        )
+    if undecided:
+        flash(
+            f"Not sent, because there are serious problems the client won't see: {', '.join(undecided)}."
+            " Open each one and decide about them, then approve it.",
+            "warning",
+        )
     if busy:
         flash(f"{plural(busy, 'client')} {'was' if busy == 1 else 'were'} already being approved.", "warning")
     if skipped:
@@ -458,8 +551,16 @@ def approve_many(period: str):
     )
 
 
+def _seen(tenant_id: int | None = None) -> str | None:
+    """What the page the approval came from was showing (``month_end.looked_at``)."""
+    return request.form.get("seen" if tenant_id is None else f"seen-{tenant_id}", "")[:100] or None
+
+
 def _approve(tenant, period: str, reason: str | None = None) -> str | None:
     """Queue approving one client's month (``month_end.queue_approval``). Returns an error to show, or None."""
+    undecided = month_end.undecided(
+        g.db, tenant["id"], period, monthly_review.build(g.db, tenant, period=period).results
+    )
     # Checked inside the write lock, and one task per client and month, so a double click or two admins
     # at once approve the month once.
     with transaction(g.db, immediate=True):
@@ -472,7 +573,13 @@ def _approve(tenant, period: str, reason: str | None = None) -> str | None:
         plan, _ = month_end.plan_for(g.db, tenant["id"])
         if plan is not None and (why := month_end.nothing_to_send(g.db, tenant, plan)):
             return why
-        month_end.queue_approval(g.db, tenant, period, g.user["username"], reason=reason)
+        if not _seen():
+            return "Nothing was sent: this page was opened before an update. This is how it is now."
+        if month_end.changed_since_seen(g.db, tenant, period, _seen()):
+            return "Nothing was sent: something changed after you opened this page. This is how it is now."
+        if undecided:
+            return f"Nothing was sent. {month_end.DECIDE}"
+        month_end.queue_approval(g.db, tenant, period, g.user["username"], reason=reason, seen=_seen())
     return None
 
 
@@ -505,7 +612,9 @@ def _task_text(task) -> str:
 
 
 def _review_url(tenant_id: int, period: str, anchor: str = ""):
-    return redirect(url_for("reporting.review", period=period, tenant_id=tenant_id) + (f"#{anchor}" if anchor else ""))
+    """Back to a client's review, still going through the list the person came from (``show``)."""
+    url = url_for("reporting.review", period=period, tenant_id=tenant_id, show=_show(request.form) or None)
+    return redirect(url + (f"#{anchor}" if anchor else ""))
 
 
 def _reviewers(tenant_id: int) -> list[str]:
@@ -523,13 +632,19 @@ def _planned_tenant(tenant_id: int):
 
 @bp.get("/reporting/<period>/<int:tenant_id>")
 @needs("month_end.review")
+@group_aware
 def review(period: str, tenant_id: int):
     period = _period_or_404(period)
     t, plan = _planned_tenant(tenant_id)
+    seen = month_end.looked_at(g.db, t, period)  # before anything the page shows is read
     report = monthly_review.seen_by(monthly_review.build(g.db, t, period=period), opens_on(t["id"]))
     r = month_end.review(g.db, t["id"], period)
     state = month_end.state_of(g.db, t["id"], period, r)
-    severe, flags = month_end.flags_for(g.db, t, month_end.facts_of(report), period, datetime.now(UTC))
+    problems = month_end.unseen(g.db, t["id"], period, report.results)
+    facts, now = month_end.facts_of(report), datetime.now(UTC)
+    _, flags = month_end.flags_for(g.db, t, facts, period, now)
+    news = month_end.news_for(g.db, t, facts, period, now)
+    show = _show(request.args)
     taken = {a["rule_key"] for a in month_end.actions(g.db, t["id"]) if a["rule_key"]}
     reviewers = _reviewers(t["id"])
     if r and r["reviewer"] and r["reviewer"] not in reviewers:
@@ -542,13 +657,20 @@ def review(period: str, tenant_id: int):
         label=month_end.issued.period_label(period),
         report=report,
         verdict=summary.monthly(report, framed=False).verdict,
+        story=story(t, report),
         steps=month_end.steps(g.db, t, period, state=state),
         going=month_end.going(g.db, t, app_config().timezone),
         review=r,
         state=state,
         edited=month_end.changed_since_approval(g.db, t["id"], period, r, state),
         states=month_end.STATES,
-        severe=severe,
+        news=news,
+        evidence=_evidence,
+        changed_checks=_checks_with_news(report, news),
+        seen=seen,
+        show=show,
+        filters=FILTERS,
+        next_client=_next_client(period, t["id"], show) if plan else None,
         flags=flags,
         actions=month_end.actions(g.db, t["id"]),
         statuses=month_end.ACTION_STATUSES,
@@ -571,11 +693,51 @@ def review(period: str, tenant_id: int):
         first=first_reports.is_first(g.db, t["id"]),
         first_plan=month_end.first_plan(g.db, t, period) if first_reports.is_first(g.db, t["id"]) else [],
         held_back=client_portal.checks_held_back(g.db, t["id"]),
+        problems=problems,
+        undecided=[p for p in problems if not p.decided],
+        stamp=_problem_stamp,
+        reason_max=month_end.REASON_MAX,
         emergency=[(a, _still_asked(t["id"], a)) for a in _look_alikes(t, report)] if _may_confirm(t["id"]) else [],
         # The standard is only in the reviews it was switched on for.
         parts={k: v for k, v in month_end.PARTS.items() if k != "standard" or standards.in_review(g.db, t["id"])},
         contents=_contents(plan),
+        happened=_happened(t, report, period),
+        fixes_out=_fixes_left_out(t, report, period),
     )
+
+
+def _fixes_left_out(tenant, report, period: str) -> list:
+    """What was fixed that the client's copy doesn't say, by check, so that its number of fixes can be told from the
+    one on What changed and the timeline. For the team: the client is never told."""
+    month = month_end.report_context(g.db, tenant["id"], period, staff=False)["month_end"]
+    theirs = {group.key for group in monthly_review.client_copy(report, month).fixed}
+    return [group for group in report.fixed if group.key not in theirs]
+
+
+def _happened(tenant, report, period: str) -> list[str]:
+    """What happened there in the last month, in the client's words, to add to the commentary or send to them. Only from
+    what the reviewer opens, and without the checks and figures left out of the client's copy."""
+    opens = opens_on(tenant["id"])
+    if not can("reports.changes", tenant["id"]):
+        return []
+    held = {f"check:{key}" for key in client_portal.checks_held_back(g.db, tenant["id"])}
+    theirs = monthly_review.leave_out(report, held | set(month_end.hidden(g.db, tenant["id"], period)))
+    seen = [c for c in theirs.changes if c.area in CHANGE_REPORTS and opens(CHANGE_REPORTS[c.area])]
+    return said_once.month(theirs, seen, opens("findings"), opens(FIGURE_REPORTS["mfa.registered_pct"]))
+
+
+def _checks_with_news(report, news) -> list:
+    """The results of the checks with something new, in that order: also one that couldn't run on the latest data,
+    whose findings are still open."""
+    by_key = {r.key: r for r in report.results}
+    return [by_key[i.key] for i in news.items if i.key in by_key]
+
+
+def _evidence(result, item=None) -> list[tuple]:
+    """A check's findings with why each is news, if it is (``month_end_news.REASONS``): those first."""
+    marks = item.marks if item else {}
+    found = [(f, marks.get(finding_key(f))) for f in result.findings]
+    return [x for x in found if x[1]] + [x for x in found if not x[1]]
 
 
 def _may_confirm(tenant_id: int) -> bool:
@@ -586,7 +748,10 @@ def _may_confirm(tenant_id: int) -> bool:
 
 def _look_alikes(tenant, report) -> list[emergency.Candidate]:
     uncovered = next((r for r in report.failing if r.key == "admins_ca_mfa" and not r.unconfirmed), None)
-    return emergency.candidates(g.db, TenantSnapshot(g.db, tenant), uncovered.findings) if uncovered else []
+    if uncovered is None:
+        return []
+    left_out = [f for f in uncovered.findings if not f.seen]
+    return emergency.candidates(g.db, TenantSnapshot(g.db, tenant), left_out)
 
 
 def _still_asked(tenant_id: int, account: emergency.Candidate) -> str:
@@ -674,6 +839,7 @@ def leave_out(period: str, tenant_id: int):
         abort(400)
     shown = set(request.form.getlist("shown"))
     with transaction(g.db):
+        seen = month_end.copy_seen(g.db, t, period)
         before = month_end.hidden(g.db, t["id"], period)
         if op == "all":
             month_end.put_back(g.db, t["id"], period)
@@ -691,9 +857,63 @@ def leave_out(period: str, tenant_id: int):
             for item in sorted(before - after):
                 audit(g.db, g.user["username"], "report_item_put_back", t["id"], f"{period}: {item}")
     if request.accept_mimetypes.best == "application/json":
-        return jsonify(left_out=sorted(after))
+        # The page may still approve what it shows, with this change in it and nobody else's.
+        # What has to be decided about is on the page, which is drawn again when that changes.
+        unseen = " ".join(p.key for p in month_end.unseen(g.db, t["id"], period))
+        return jsonify(left_out=sorted(after), was=seen, now=month_end.copy_seen(g.db, t, period), unseen=unseen)
     anchor = request.form.get("anchor", "")
     return _review_url(t["id"], period, anchor if re.fullmatch(r"[a-z0-9_-]{1,100}", anchor) else "")
+
+
+def _problem_stamp(problem: month_end.Unseen) -> str:
+    """What a decision is about, so one made on a page left open never covers more than that page showed."""
+    return hashlib.sha256(json.dumps([problem.severity, sorted(problem.about)]).encode()).hexdigest()[:20]
+
+
+@bp.post("/reporting/<period>/<int:tenant_id>/decide")
+@needs("month_end.review")
+def decide(period: str, tenant_id: int):
+    """For each serious problem the client's copy leaves out, say whether it goes in (``do-<check>`` is ``in``) or stays
+    out (``out``, with a ``reason-<check>``). A problem whose report nobody picked for the client only goes in with the
+    right to approve, since that shows the client something the portal wouldn't."""
+    period = _period_or_404(period)
+    t = tenant_or_404(tenant_id)
+    who, saved, no_reason, changed, refused = g.user["username"], 0, 0, 0, 0
+    results = monthly_review.build(g.db, t, period=period).results
+    with transaction(g.db, immediate=True):
+        for p in month_end.unseen(g.db, t["id"], period, results):
+            op = request.form.get(f"do-{p.key}", "")
+            reason = request.form.get(f"reason-{p.key}", "").strip()[: month_end.REASON_MAX]
+            if op not in ("in", "out"):
+                continue
+            if request.form.get(f"about-{p.key}") != _problem_stamp(p):
+                changed += 1
+                continue
+            if op == "in" and p.included or op == "out" and p.decided and p.row and p.row["reason"] == reason:
+                continue  # as it was
+            if op == "in" and p.held_back and not can("month_end.approve", t["id"]):
+                refused += 1
+                continue
+            if op == "out" and not reason:
+                no_reason += 1
+                continue
+            month_end.decide(g.db, t["id"], period, p, who, include=op == "in", reason=reason)
+            # The reason can name the client's people, so the log says only which check.
+            audit(
+                g.db, who, f"report_problem_{'included' if op == 'in' else 'kept_out'}", t["id"], f"{period}: {p.key}"
+            )
+            saved += 1
+        if saved:
+            month_end.start_review(g.db, t["id"], period, who)
+    if no_reason:
+        flash(f"Say why for {plural(no_reason, 'problem')} you're leaving out.", "error")
+    if changed:
+        flash("Something changed after you opened this page. Look again, then decide.", "error")
+    if refused:
+        flash("Somebody who approves reviews has to put that in, because its report wasn't picked for them.", "error")
+    if saved:
+        flash("Saved.", "success")
+    return _review_url(t["id"], period, "decide")
 
 
 @bp.get("/reporting/<period>/<int:tenant_id>/preview")
@@ -709,7 +929,7 @@ def preview(period: str, tenant_id: int):
     page = {"pdf": False, "paper": True, "css_href": url_for("static", filename="report.css")}
     g.csp_override = PREVIEW_CSP
     if key in ("review", monthly_review.SUMMARY_KEY):
-        report = monthly_review.leave_out(monthly_review.build(g.db, t, period=period), me["hidden"])
+        report = monthly_review.client_copy(monthly_review.build(g.db, t, period=period), me)
         report = monthly_review.seen_by(report, opens_on(t["id"]))
         return render_template(
             "reports/monthly_review.html", report=report, appendix=key == "review", preview=True, month_end=me, **page

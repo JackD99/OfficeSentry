@@ -19,7 +19,7 @@ from datetime import datetime
 from urllib.parse import quote, urlencode
 
 from .. import devices
-from ..checks import RULES
+from ..checks import PROBLEM_NAMES
 from ..collectors import REGISTRY
 from ..findings import judged_at, not_rechecked, open_findings, outstanding, with_note
 from ..happenings import Happening
@@ -72,12 +72,25 @@ class ObjectPage:
     history: list[Happening] = field(default_factory=list)
     history_since: str | None = None
     findings: list[dict] | None = field(default_factory=list)  # None: the reader can't open findings here
+    accepted: list[dict] = field(default_factory=list)  # those of them that are only accepted risks (``problems.once``)
+    cut: bool = False  # some checks aren't shown to this reader (``without``), whether or not they say anything here
     reports: list[tuple[str, str]] = field(default_factory=list)  # (report title, href): where the facts came from
     external: tuple[str, str] | None = None  # (label, https address) to open the thing itself
     sources: list[tuple[str, str | None]] = field(default_factory=list)
     closed: list[str] = field(default_factory=list)  # the reports the reader can't open that something was left out for
     followed: object = None  # which reports name it (``about.Followed``), for the team
     nothing: str = "Nothing stands out in the data collected."  # under "Nothing needs attention"
+
+    def seen_by(self, closed: list[str], without: Collection[str]) -> None:
+        """Note what whoever is reading doesn't see: reports (``closed``) and checks (``without``)."""
+        self.closed, self.cut = closed, bool(without)
+        if self.limited:
+            self.nothing = "Nothing stands out in the reports you can open."
+
+    @property
+    def limited(self) -> bool:
+        """Whether something is left out for this reader, so that nothing to see isn't an all-clear."""
+        return bool(self.closed or self.cut)
 
     @property
     def initial(self) -> str:
@@ -103,11 +116,11 @@ class ObjectPage:
             "Needs attention",
             ["What", "Area"],
             empty=nothing_new(self.outstanding)
-            or (f"{ATTENTION_CLOSED}." if self.closed else "Nothing needs attention."),
+            or (f"{ATTENTION_CLOSED}." if self.limited else "Nothing needs attention."),
         )
         titles = {p.key: p.title for p in self.parts}
         for a in self.attention:
-            todo.add([a.text, a.report or titles.get(a.part, self.about_title)], a.severity)
+            todo.add([a.text, a.area(titles, self.about_title)], a.severity)
         if self.followed:
             todo.intro = " ".join(self.followed.lines)
         about = Section(self.about_title, ["Detail", "Value"])
@@ -177,6 +190,11 @@ class Subject:
     def is_me(self, href: str) -> bool:
         return False
 
+    def in_full(self, *collectors: str) -> bool:
+        """Whether each was last read, and none of it only in part: else finding nothing isn't the same as none."""
+        runs = self.snap.runs
+        return all(c in runs and runs[c]["status"] != "partial" for c in collectors)
+
     @property
     def end(self) -> datetime:
         """Where histories are read up to: the snapshot's date, or now."""
@@ -224,12 +242,11 @@ def object_path(tenant_id: int, kind: str, object_id: str) -> str:
 def findings_for(snap: TenantSnapshot, ids: set[str], names: set[str], without: Collection[str] = ()) -> list[dict]:
     """Open findings whose object is one of ``ids`` or whose subject is one of ``names`` (lower case), without
     the checks in ``without`` (``findings.open_findings``)."""
-    titles = {r.key: r.title for r in RULES}
     judged = judged_at(snap.conn, snap.tenant["id"])
     out = [
         dict(
             r,
-            title=titles.get(r["rule_key"], r["rule_key"]),
+            title=PROBLEM_NAMES.get(r["rule_key"], r["rule_key"]),
             detail=with_note(r["detail"], not_rechecked(r["last_seen"], judged)),
         )
         for r in open_findings(snap.conn, snap.tenant["id"], without)
@@ -247,7 +264,7 @@ def sort_attention(items: list[Attention]) -> list[Attention]:
     return sorted(items, key=lambda a: SEVERITY_RANK.get(a.severity, 4))
 
 
-def attention_tile(items: list[Attention], left_out: Collection[str] = (), still_open: str = "") -> Highlight:
+def attention_tile(items: list[Attention], left_out: Collection[str] | bool = (), still_open: str = "") -> Highlight:
     """``left_out`` is the reports something was left out for (``Reader``) and ``still_open`` the findings that aren't
     over (``findings.outstanding``): none to see isn't then nothing to do."""
     worst = items[0].severity if items else None

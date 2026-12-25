@@ -27,6 +27,8 @@ x-settings: &settings
   OFFICESENTRY_WORKER_CONCURRENCY: ${OFFICESENTRY_WORKER_CONCURRENCY:-4}
   # How many reverse proxies sit in front of the portal (v2/docs/securing-the-portal.md). One is usual.
   OFFICESENTRY_TRUSTED_PROXIES: ${OFFICESENTRY_TRUSTED_PROXIES:-1}
+  # Who can open the portal: internet, approvals or private (v2/docs/deploy/private.md). Empty is as if anyone could.
+  OFFICESENTRY_REACH: ${OFFICESENTRY_REACH:-}
   # Optional: the session key and the encryption keys from your manager's secret store. Left empty, both are
   # generated into secrets.json in the keys volume on first start. Never put them in a file you commit.
   OFFICESENTRY_SECRET_KEY: ${OFFICESENTRY_SECRET_KEY:-}

@@ -15,9 +15,10 @@ from ..text import plural
 from ..times import to_the_minute
 from .data_reports import DataReport, Rows, Section, Tile
 from .registry import report
+from .set_aside import NoLicence
 
 NOT_COLLECTED = 'Risky users haven\'t been collected yet. Refresh "Risky users" on the client page.'
-NO_P2 = (
+NO_P2 = NoLicence(
     "Risky users come from Entra ID Protection, which needs Entra ID P2 (included in Microsoft 365 E5, or as "
     "an add-on to Business Premium or E3). This tenant doesn't have it. The Sign-in activity report still "
     "shows failed sign-ins, unusual countries and sign-ins without MFA."
@@ -140,7 +141,7 @@ def risky_users_report(snap: TenantSnapshot, now: datetime, report: DataReport) 
             Rows(AT_RISK, {"Risk state": "Confirmed compromised", "Account deleted": "No"}),
         ),
         Tile(
-            "Recently resolved",
+            "Risky users recently resolved",
             len(resolved.rows),
             f"Remediated, dismissed or confirmed safe, last {days} days",
             rows=Rows(RESOLVED),

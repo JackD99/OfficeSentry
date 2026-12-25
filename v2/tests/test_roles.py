@@ -33,6 +33,8 @@ ANYONE = {
     "auth.two_step_off",
     "auth.new_recovery_codes",
     "home.index",
+    "demo_tours.go",  # the public demo's tours: a redirect to a page that checks for itself (404 anywhere else)
+    "demo_tours.leave",
     "home.choose",
     "sso.connect",
     "sso.disconnect",
@@ -70,6 +72,7 @@ PUBLIC = {
     "branding.logo",
     "share.pack",  # links for auditors: a secret in the address, or 404 (tests/test_share_links.py)
     "share.download",
+    "approval.page",  # what a client reads before approving: a signed address, or 404 (tests/test_client_page.py)
     "backups.stop_from_alert",  # the button in the alert about cloud backups: a code in the address, or 404
     "restore.restoring_now",  # where the browser that asked for a restore waits; it says nothing
     "sso.start",  # Sign in with Microsoft, and Microsoft's answer
@@ -217,6 +220,10 @@ def test_every_route_says_what_it_needs(app):
     assert not missing, f"routes without @needs (add it, or list a page anyone may open in ANYONE): {missing}"
 
 
+# Pages that also need every client, which the walker isn't given (test_standard_answers.py opens them as each).
+EVERY_CLIENT_TOO = {"standard_answers.index", "standard_answers.edit"}
+
+
 def _expected_403(role, view, endpoint: str) -> bool:
     needs = IMPLIED.get(endpoint, getattr(view, "needs", ()))
     kind = getattr(view, "kind", None)
@@ -255,6 +262,8 @@ def test_every_route_as_each_role(app, client, db, two_tenants, key):
                     wrong.append((rule.endpoint, method, resp.status_code, "expected 403"))
         elif "GET" in rule.methods:
             resp = client.get(url)
+            if resp.status_code == 403 and rule.endpoint in EVERY_CLIENT_TOO:
+                continue
             if resp.status_code == 403:
                 wrong.append((rule.endpoint, "GET", 403, f"{role.name} holds what it needs"))
             elif resp.status_code == 302 and "/login" in resp.headers.get("Location", ""):
@@ -340,7 +349,7 @@ def test_menus_follow_capabilities(client, db, two_tenants):
     tabs = page.split('class="tabs"')[1].split("</nav>")[0]
     assert ">Findings<" not in tabs and ">Reports<" in tabs and ">People<" in tabs and ">Settings<" not in tabs
     menu = page.split("<nav")[1].split("</nav>")[0]
-    assert 'href="/upcoming"' not in menu and ">Reviews<" not in menu and 'href="/projects"' not in menu
+    assert 'href="/upcoming"' not in menu and "Plans and reviews" not in menu
     client.post("/logout")
     role_user(db, "am", "account_manager", tenants=[alpha])
     login(client, "am")
@@ -348,7 +357,7 @@ def test_menus_follow_capabilities(client, db, two_tenants):
     tabs = page.split('class="tabs"')[1].split("</nav>")[0]
     assert ">Findings<" in tabs and ">People<" not in tabs
     menu = page.split("<nav")[1].split("</nav>")[0]
-    assert ">Reviews<" in menu and 'href="/projects"' in menu and 'href="/upcoming"' in menu
+    assert ">Plans and reviews<" in menu and 'href="/upcoming"' in menu
 
 
 # -- The user page ------------------------------------------------------------------------------------

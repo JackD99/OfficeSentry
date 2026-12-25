@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from .evidence_answers import KEYS
-from .evidence_base import BLANK, NO, NOT_KNOWN, PARTLY, YES, Answer
+from .evidence_base import BLANK, NO, NOT_KNOWN, OLD, PARTLY, YES, Answer
 
 # What a row shows: the answer, or that the engineer has to answer it.
 INPUT, ANSWERED = "Your input", "Answered"
@@ -520,7 +520,7 @@ class Row:
         """The evidence behind the text, unless the text already is the evidence."""
         a = self.answer
         if a.override:
-            return f"Answered by {a.override.set_by}."
+            return f"{'Standard answer, written' if a.override.standard else 'Answered'} by {a.override.ours}."
         if a.needs_input:
             return a.why
         return a.why if a.text != a.why and not a.text.endswith(a.why) else ""
@@ -562,6 +562,11 @@ class Sheet:
             if r.state in (PARTLY, NO):
                 out["attention"] += 1
         return out
+
+    @property
+    def to_confirm(self) -> list[Row]:
+        """The first row of each answer that's over a year old: on the form, or kept off it until it's confirmed."""
+        return [r for r in self.rows if r.nth == 1 and r.answer.needs_confirming]
 
     @property
     def breakdown(self) -> list[tuple[str, int, str]]:
@@ -617,7 +622,7 @@ def _day(value: str | None) -> str:
 
 def answered_by(a: Answer) -> str:
     if a.override:
-        return f"{a.override.set_by}, {_day(a.override.set_at)}"
+        return a.override.cell(_day)
     return "Needs your input" if a.needs_input else "Suggested from Microsoft 365 data"
 
 
@@ -670,11 +675,11 @@ def to_text(s: Sheet, brand_name: str = "") -> str:
                 lines.append(f"{'Why' if a.needs_input else 'Based on'}: {r.based_on}")
             if r.beyond:
                 lines.append(f"Still to check: {r.beyond}")
-            date = a.override.set_at if a.override else (None if a.needs_input else a.as_of)
-            if date:
-                lines.append(
-                    f"{'Answered' if a.override else 'Microsoft 365 data from'} {_day(date)}"
-                    + (f" by {a.override.set_by}" if a.override else "")
-                )
+            if a.override:
+                lines.append(a.override.who("Answered", _day))
+                if a.override.old:
+                    lines.append(OLD)
+            elif a.as_of and not a.needs_input:
+                lines.append(f"Microsoft 365 data from {_day(a.as_of)}")
             lines.append("")
     return "\n".join(lines).rstrip() + "\n"

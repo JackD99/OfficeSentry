@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, csrf %}
+{% from "_reach.html" import mark_as_sent %}
 {% block title %}Send consent · {{ tenant.name }} · Office Sentry{% endblock %}
 {% block content %}
 {% set contact_set = row and (row.contact_name or row.contact_email) %}
@@ -36,9 +37,14 @@
       <div class="form-actions wrap">
         <button type="button" class="primary" data-copy="#email-body">Copy message</button>
         <button type="button" data-copy-text="{{ link }}">Copy link only</button>
+        <a class="btn" href="{{ page_link }}" target="_blank" rel="noopener">{{ icon('eye') }} See the page they read</a>
         <a class="btn" href="mailto:{{ row.contact_email if row else '' }}?subject={{ subject|urlencode }}&amp;body={{ body|urlencode }}">{{ icon('mail') }} Open in your email app</a>
         <a class="btn" href="{{ url_for('onboarding.pack', tenant_id=tenant.id) }}">{{ icon('download') }} Consent pack PDF</a>
       </div>
+      <p class="small muted m0">The page opens without signing in, for {{ page_days }} days from today. To send it later, copy the message again.</p>
+      {% if not (contact.has_support or brand.contact) %}
+      <p class="small m0">{{ icon('alert') }} The page has nobody for the client to ring yet.{% if can('settings.manage') %} Add a contact under <a href="{{ url_for('branding.settings') }}">Branding</a>.{% else %} An Administrator can add one under Branding.{% endif %}</p>
+      {% endif %}
       {% if not consented %}
       <form method="post" action="{{ url_for('onboarding.mark_sent', tenant_id=tenant.id) }}" class="sent-row">{{ csrf() }}
         {% if row and row.sent_at %}<span class="small">{{ icon('check') }} Sent {{ ts(row.sent_at) }}{% if row.sent_by %} by {{ row.sent_by }}{% endif %}.</span>
@@ -46,6 +52,7 @@
         {% else %}<input type="hidden" name="sent" value="1"><button class="sm">{{ icon('send') }} Mark as sent</button>
           <span class="small muted">Then Office Sentry checks every hour whether they've approved.</span>{% endif %}
       </form>
+      {% if no_way_back and not (row and row.sent_at) %}{{ mark_as_sent() }}{% endif %}
       {% endif %}
       {% else %}
       <div class="callout warn">{{ icon('alert') }}<div>No consent link yet: {{ tenant.name }} has no app connection that's ready for its Microsoft cloud ({{ cloud.label }}). Choose or finish one under <a href="{{ url_for('tenant_admin.manage', tenant_id=tenant.id) }}">Manage</a>.</div></div>

@@ -62,12 +62,14 @@ def groups_part(p: Person) -> Part:
             "now blocked, so nobody active looks after "
             f"{'it' if len(orphaned) == 1 else 'them'}. Add a new owner.",
             "groups",
+            "Add a new owner.",
         )
     result.note = (
         "Members are read for teams, Microsoft 365 groups and groups used by Conditional Access. "
         "For other security groups and distribution lists only owners show."
     )
     if old_snapshot:
+        result.partly = True
         result.note += " Team and group members show after the next Groups and Teams collection."
     if not rows:
         result.summary, result.empty = "None", "Not an owner or member of any team or group Office Sentry reads."

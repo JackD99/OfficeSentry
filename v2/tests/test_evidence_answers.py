@@ -174,18 +174,22 @@ def test_overrides_reach_page_pdf_and_exports(client, db, two_tenants, monkeypat
     csv_text = client.get(f"/tenants/{alpha}/evidence/insurance.csv").get_data(as_text=True)
     rows = list(csv.reader(io.StringIO(csv_text)))
     legacy = next(r for r in rows if r[2] == "Legacy authentication blocked")
-    assert legacy[3] == "Pass" and legacy[7] == "Blocked at the firewall." and legacy[9].startswith("jack, ")
+    assert (
+        legacy[3] == "Pass" and legacy[7] == "Blocked at the firewall." and legacy[9].startswith("Your IT provider, ")
+    )
 
     sheet = load_workbook(BytesIO(client.get(f"/tenants/{alpha}/evidence/insurance.xlsx").data))["Cyber insurance"]
     values = [[c.value for c in row] for row in sheet.iter_rows()]
     legacy = next(r for r in values if "Are legacy authentication protocols that can't use MFA blocked?" in r)
-    assert "Yes" in legacy and "Blocked at the firewall." in legacy and any("jack" in str(v) for v in legacy)
+    assert (
+        "Yes" in legacy and "Blocked at the firewall." in legacy and any("Your IT provider" in str(v) for v in legacy)
+    )
 
     if export.pdf_available():
         assert client.get(f"/tenants/{alpha}/evidence/insurance.pdf").data[:4] == b"%PDF"
     monkeypatch.setattr(export, "pdf_available", lambda: False)  # the same template as a print page
     printed = client.get(f"/tenants/{alpha}/evidence/insurance.pdf").get_data(as_text=True)
-    assert "Blocked at the firewall." in printed and "Set by jack on" in printed
+    assert "Blocked at the firewall." in printed and "Set by your IT provider on" in printed
     assert "Suggested from the data" not in printed  # documents never show the replaced suggestion
 
     client.post("/logout")

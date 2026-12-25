@@ -49,6 +49,9 @@ of every row for every client. [How fast](docs/server-size.md#how-fast) has ever
 Running Portainer, a NAS, Kubernetes, Azure, AWS or another cloud? The [deploy guides](docs/deploy/README.md)
 start from there.
 
+Want only your team to be able to open it? Read [Keep it off the internet](docs/deploy/private.md) first: it changes a few of
+these steps.
+
 1. Install Docker, if the server doesn't have it. On Ubuntu 24.04:
 
    ```bash
@@ -114,6 +117,8 @@ start from there.
    ([The two key files](docs/keys.md)).
 8. Set up an off-site copy ([Keep a copy somewhere else](docs/backups.md#keep-a-copy-somewhere-else)), so that losing the server doesn't lose
    the data.
+9. Open **Settings → System status → Ready for real clients** and work through its seven steps. They cover the two above,
+   and the rest of what keeps your clients' data safe.
 
 When something doesn't work, [Troubleshooting](docs/troubleshooting.md) covers the usual causes, and
 [Getting help](docs/getting-help.md) says where to ask.
@@ -147,6 +152,22 @@ top of every page.
 **Settings → System status** shows the whole picture, problems first: the worker, the last collection, the last backup,
 disk space, the database and the app certificates, each with what to do about it.
 
+**Settings → System status → Ready for real clients** answers a different question: would you lose anything if this server
+went today, and would anybody hear of it? It has seven steps:
+
+1. The keys are saved somewhere else.
+2. A backup is kept somewhere else.
+3. A backup has been tried.
+4. The server's disk is encrypted.
+5. A second person can get in.
+6. Someone gets the warnings.
+7. Something watches the server.
+
+Office Sentry ticks what it can see for itself, and takes a tick away when that stops being true. It asks you about the
+rest, and keeps who said so. It never shows a key: it gives you the command that prints it on the server. *Leave this out* is
+for a step that isn't for you. Until every step is done or left out, one line on an Administrator's home page says how many
+are left.
+
 To watch the worker: `docker compose logs -f worker`
 
 ### Hear about problems without signing in
@@ -165,6 +186,9 @@ and once when it's fixed. To turn these off: *Settings → Alerts*, "Problems wi
 
 That address answers **200** while Office Sentry works, and **503** when the database, the worker or the disk has a
 problem. Anyone can read that much, so it's safe to give to an outside service. It never names a client.
+
+Then say so under *Settings → System status → Ready for real clients*. A monitor that sends a token (below) is ticked there
+by itself after a few hours. If it stops asking, the tick goes.
 
 <details>
 <summary>Let the monitor see why it failed</summary>
@@ -230,6 +254,7 @@ With *Generic JSON* chosen under *Settings → Alerts*, each alert is a `POST` w
       "id": 4821,
       "check": "admin_mfa",
       "check_title": "Every admin has MFA registered",
+      "problem": "Admins haven't set up MFA",
       "severity": "critical",
       "subject": "ann@contoso.com",
       "detail": "Global Administrator with no MFA method registered.",
@@ -251,6 +276,8 @@ With *Generic JSON* chosen under *Settings → Alerts*, each alert is a `POST` w
 
 - **`key`** is the same each time an alert is about the same problem, and when one is sent twice. **`resolves`** is true when
   the alert says that problem is over, so a ticket tool can close what the same `key` opened.
+- **`problem`** says what's wrong, for a list people read. **`check_title`** is the same check's good name, how things
+  should be, and stays as it was.
 - **`tenant`** is `null` when the alert is about Office Sentry itself, such as a failed backup. Those events start `system.`, and
   the test message from *Settings → Alerts* is `test`.
 - An alert lists 100 items at most. `findings_total` says how many there are, and `findings_more` how many aren't shown.

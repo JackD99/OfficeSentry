@@ -67,11 +67,10 @@ size is an install of its own.
 |---|---|---|---|---|---|---|
 | Dashboard | 0.2 s | 2 s | 0.7 s | about 4 s | 1.8 s | 6 s |
 | Today | 0.1 s | 0.6 s | 0.4 s | 2 s | 1.1 s | 6 s |
-| Renewals and costs | 0.1 s | 4 s | 0.2 s | 13 s | 1 s | 6 s |
+| Costs by client | 0.1 s | 4 s | 0.2 s | 13 s | 1 s | 6 s |
 | Clients: checks | 0.1 s | 1 s | 0.2 s | 4 s | 0.5 s | 4 s |
 | Clients: insurance evidence | 0.05 s | 2 s | 0.1 s | about 4 s | 0.4 s | 5 s |
 | Clients: another report | 0.05 s | 0.4 s | 0.1 s | 1.2 s | 0.3 s | 3 s |
-| Clients: every row of a report | 0.3 s | 0.4 s | 1.4 s | 1.5 s | 5 s | 5 s |
 | What changed, every client | 0.2 s | 4 s | 0.7 s | 5 s | 2 s | 6 s |
 | Projects | 0.05 s | 0.1 s | 0.1 s | 0.3 s | 0.4 s | 4 s |
 | Coming up | 0.1 s | 0.4 s | 0.2 s | 0.3 s | 0.3 s | 0.4 s |
@@ -80,10 +79,20 @@ size is an install of its own.
 
 After an upgrade at 250 clients, the Dashboard is complete within a minute of the worker starting, the reports picked on it in
 a few minutes, and What changed in 15 to 20 minutes. Until then those pages open in a few seconds, and say which clients are
-still being worked out. Renewals and costs, Reviews, Projects and Clients: checks do the same.
+still being worked out. Costs by client, Reviews, Projects and Clients: checks do the same.
 
-**Every row of a report, for every client,** takes 5 to 12 seconds for most reports at 250 clients. Admin activity and Licence
-changes go through a year of history for each client and take a minute or more. Pick a client group to make them quicker.
+**Every row of a report, for every client,** is kept ready by the worker, client by client, so it opens in under 1 second at
+150 clients for every report but file and mailbox activity. With columns added from another report, or for somebody who can't
+open everything the report draws on, it's worked out when it's opened: a few seconds for most reports, and 10 or more for
+Admin activity and Licence changes. So are its downloads when something has changed since. Pick a client group to make those
+quicker.
+
+After an upgrade or a change in *Settings* the worker makes the rows again. Until it has, the page says which clients' rows are
+older and when they're from, or how many clients are still being worked out.
+
+**What keeping them takes:** 47 MB of disk for 150 clients with about 120 accounts each, and 1.5 MB for one with 6,000. They're
+left out of backups, since the worker can make them again. Working out a client's figures takes about a tenth longer, and up to
+50 MB more memory for a client with 6,000 accounts.
 
 ### One client's pages
 

@@ -6,10 +6,13 @@
 {# Overall verdict from summary.Verdict #}
 {% macro verdict(v) -%}
 <div class="verdict tone-{{ v.tone }}">
+  {% if v.grade %}<div class="verdict-grade"><b>{{ v.grade }}</b><small>Grade</small></div>{% endif %}
   <div class="verdict-body">
     <span class="status-pill">{{ v.label }}</span>
     <p class="headline">{{ v.headline }}</p>
     {% if v.detail %}<p class="detail">{{ v.detail }}</p>{% endif %}
+    {% for line in v.said %}<p class="detail">{{ line }}</p>{% endfor %}
+    {% if v.left_out %}<p class="detail">{{ v.left_out }}</p>{% endif %}
   </div>
 </div>
 {%- endmacro %}
@@ -66,6 +69,21 @@
 </ol>
 {%- endmacro %}
 
+{# The accounts a check's advice doesn't suit, before the advice (summary.apart). #}
+{% macro look_first(r) -%}
+{% set first = r.findings|set_apart %}{% if first %}<p class="look-first"><strong>Read this first:</strong> {{ first }}</p>{% endif %}
+{%- endmacro %}
+
+{# What unused licences cost a month, by reason (licences.LicenceSummary.waste_parts): what can simply go, and what
+   needs somebody to look first. #}
+{% macro waste(total, licences, cur) -%}
+<div class="callout keep">
+  <div class="big">{{ total|money(cur, 2) }} a month</div>
+  <div>goes on licences that are unassigned or held by disabled or inactive accounts. That's {{ (total * 12)|money(cur, 2) }} a year.
+    <ul class="waste-parts">{% for p in licences.waste_parts %}<li><strong>{{ p.monthly|money(cur, 2) }}</strong> {{ p.label }}: {{ 'check who holds them before taking them back' if p.check_first else 'can go when the subscription renews' }}</li>{% endfor %}{% for gap in licences.waste_gaps %}<li>{{ gap }}</li>{% endfor %}</ul></div>
+</div>
+{%- endmacro %}
+
 {# What the client would have been asked, and why it needn't be (summary.Decisions.notes). #}
 {% macro no_need(notes) -%}
 {% for note in notes %}<p class="muted small">{{ note }}</p>{% endfor %}
@@ -94,10 +112,11 @@
 </div>
 {%- endmacro %}
 
-{# Row of `count` figures (call block): up to five per row, and balanced rows beyond that (six as 3 + 3). #}
-{% macro figures(count) -%}
-{%- set cols = count if count <= 5 else [((count + 1) // 2), 5]|min -%}
-<div class="kpis cols-{{ cols }}">{{ caller() }}</div>
+{# Row of `count` figures (call block): up to five per row, and balanced rows beyond that (six as 3 + 3) unless a
+   landscape page wants them in one_row. #}
+{% macro figures(count, one_row=false) -%}
+{%- set cols = count if count <= 5 or one_row else [((count + 1) // 2), 5]|min -%}
+<div class="kpis cols-{{ cols }}{{ ' one-row' if one_row }}">{{ caller() }}</div>
 {%- endmacro %}
 
 {# A table of rows from data_reports.Section: Link cells become links, flags a severity column.
@@ -111,9 +130,17 @@
   <tbody>
   {% for row in section.rows %}{% set flag = section.flags[loop.index0] if section.flags|length > loop.index0 else none %}
   <tr>{% if flagged %}<td class="flag">{% if flag %}{{ sev(flag) }}{% endif %}</td>{% endif %}
-    {% for v in row %}<td{% if loop.index0 in numeric %} class="num"{% elif v is string and v|length <= 16 %} class="nw"{% endif %}>{% if v.safe_href is defined and v.safe_href %}<a href="{{ v.safe_href }}">{{ v.text|breakable }}</a>{% elif v is none or v == '' %}<span class="muted">–</span>{% else %}{{ v|pdf_cell }}{% endif %}</td>{% endfor %}</tr>
+    {% for v in row %}<td{% if loop.index0 in numeric %} class="num"{% elif v is string and v|length <= 16 %} class="nw"{% endif %}>{% if v.safe_href is defined and v.safe_href %}<a href="{{ v.safe_href }}">{{ v.text|breakable }}</a>{% elif v is none or v == '' %}<span class="muted">–</span>{% elif v.bar is defined %}{{ v.bar|safe }}{{ v }}{% else %}{{ v|pdf_cell }}{% endif %}</td>{% endfor %}</tr>
   {% endfor %}
   </tbody>
+</table></div>
+{%- endmacro %}
+
+{# What needs attention on one person's report (profile.base.Attention): what was found, and what to do about it. #}
+{% macro todo_table(items) -%}
+<div class="table-wrap"><table class="data todo">
+  <thead><tr><th class="flag">Flag</th><th>What was found</th><th>What to do</th></tr></thead>
+  <tbody>{% for a in items %}<tr><td class="flag">{{ sev(a.severity) }}</td><td class="found">{{ a.found|breakable }}</td><td>{{ a.todo or '–' }}</td></tr>{% endfor %}</tbody>
 </table></div>
 {%- endmacro %}
 

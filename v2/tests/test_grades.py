@@ -37,7 +37,7 @@ def _tenant(db, tenant_id):
 
 def test_every_check_is_in_exactly_one_part_or_ungraded():
     assert grades.check_placement() == []
-    assert {c for p in grades.PARTS for c in p.checks} | grades.UNGRADED == {r.key for r in RULES}
+    assert {c for p in grades.PARTS for c in (*p.checks, *p.serious)} | grades.UNGRADED == {r.key for r in RULES}
 
 
 def test_a_client_whose_every_check_passes_is_an_a():
@@ -227,8 +227,10 @@ def test_history_is_the_grade_on_each_month_end_from_the_findings_open_then(db, 
     )
     by_name = {m.label: m.letter for m in grades.history(db, alpha, today, now)}
     assert by_name["Jul"] == "D" and by_name["Aug"] == "C" and by_name["Sep"] == "E"
-    # A part that isn't graded today isn't graded for earlier months either.
+    # A part that isn't graded today isn't graded for earlier months either, though a serious problem in it counts.
     partial = grades.Grade("A", [p for p in today.parts if p.key != "admins"], 0, 0)
+    assert "E" in {m.letter for m in grades.history(db, alpha, partial, now)}
+    partial = grades.Grade("A", [p for p in today.parts if p.key != "admins"], 0, 0, rules=grades.BEFORE)
     assert "E" not in {m.letter for m in grades.history(db, alpha, partial, now)}
 
 

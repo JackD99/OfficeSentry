@@ -38,6 +38,8 @@ FINDINGS_CLOSED = "Whoever downloaded this can't open findings for this client, 
 # log or from a scan of files (sign-ins, admin changes, the audit log, shared files) also takes the report it's from.
 # Said whether there was anything or not, and without naming the report: a client's people read it too.
 CLOSED = "Left out here: what comes from a report that whoever opened this can't open for this client."
+# What a licence costs is only for whoever can open a report of what licences cost.
+COSTS_IN = ("licences", "subscriptions")
 ATTENTION_CLOSED = "None in what you can open"
 
 
@@ -47,6 +49,10 @@ def nothing_new(still_open: str) -> str:
 
 
 INACTIVE_DAYS = 90
+NOT_KNOWN = "Not known"
+# Summaries that don't mean there's nothing.
+NOT_ALL = "Not all checked"
+UNSURE = (NOT_KNOWN, NOT_ALL, "Not read", "Not checked", "No site found", "Group not found")
 HISTORY_LIMIT = 60
 SIGNIN_HISTORY_DAYS = 365  # months shown under Sign-in history
 
@@ -56,8 +62,25 @@ class Attention:
     severity: str  # critical | high | medium | low
     text: str
     part: str = ""  # key of the part with the detail, for the page's anchor link
+    todo: str = ""  # what to do about it: often the last words of ``text`` already
     report: str = ""  # the report that says it, by title, and its page with only what's about this (``about.py``)
     href: str = ""
+    findings: tuple[dict, ...] = ()  # the open findings that say the same (``reports/problems.py``)
+
+    def area(self, titles: dict[str, str], otherwise: str) -> str:
+        """Where it's from, for a copy: a report, a part of the page (``titles``) or a check."""
+        said = self.report or titles.get(self.part)
+        return said or (self.findings[0]["title"] if self.findings else otherwise)
+
+    @property
+    def found(self) -> str:
+        """What was found, without what to do about it."""
+        return self.text.removesuffix(self.todo).rstrip()
+
+    @property
+    def says_more(self) -> str:
+        """What to do, when ``text`` doesn't say it."""
+        return "" if self.text.endswith(self.todo) else self.todo
 
 
 @dataclass
@@ -70,15 +93,40 @@ class Part:
     tables: list[Section] = field(default_factory=list)
     empty: str = ""  # shown when there are no facts or table rows
     unavailable: str = ""  # why this couldn't be checked; replaces everything else
+    partly: bool = False  # not everything it reads could be looked at, so finding nothing isn't an all-clear
     left_out: bool = False  # unavailable to this reader (``CLOSED``), not unchecked
     note: str = ""  # what's partial or left out, in small print
     chart: str = ""  # a server-side SVG drawn above the tables (``reports/charts.py``)
     reports: tuple[str, ...] = ()  # the detail reports it comes from, for whoever can open them
 
     @property
+    def nothing(self) -> bool:
+        """Read, with nothing to show. Never for what couldn't be read, or only in part, or isn't known."""
+        has = self.facts or self.chart or any(t.rows for t in self.tables)
+        return not (self.unavailable or self.partly or has or self.tone in ("warn", "bad") or self.summary in UNSURE)
+
+    @property
+    def holds(self) -> str:
+        """What's inside, in a few words, for its folded line."""
+        if self.partly and not (self.facts or self.tables or self.chart or self.summary in UNSURE):
+            return "Nothing in what could be read"
+        return self.summary
+
+    @property
     def links(self) -> list[tuple[str, str]]:
         """Those reports by key and title, to open in full."""
         return [(key, data_reports.REPORTS[key][0]) for key in self.reports]
+
+
+@dataclass(frozen=True)
+class Failed:
+    """Sign-ins that failed in the days before the sign-in log was last read."""
+
+    count: int
+    days: int
+    until: datetime
+    last: str = ""  # when the last one was
+    why: str = ""  # and what Microsoft said of it
 
 
 @dataclass
@@ -98,6 +146,11 @@ class Profile:
     history_since: str | None = None
     history_unavailable: str = ""  # why the history couldn't be worked out; shown in its place
     findings: list[dict] | None = field(default_factory=list)  # None: the reader can't open findings here
+    accepted: list[dict] = field(default_factory=list)  # those of them that are only accepted risks (``problems.once``)
+    cut: bool = False  # some checks aren't shown to this reader (``without``), whether or not they say anything here
+    read_at: datetime | None = None  # when the accounts were read
+    failed: Failed | None = None  # sign-ins that failed lately; None: not known, or the reader can't open them
+    happened: list[Happening] | None = None  # what the timeline lists; None: it couldn't be built
     sources: list[tuple[str, str | None]] = field(default_factory=list)
     closed: list[str] = field(default_factory=list)  # reports left out because the reader can't open them, by title
     name_closed: bool = True  # False for a client's own people, who aren't told which reports there are
@@ -134,11 +187,11 @@ class Profile:
             "Needs attention",
             ["What", "Area"],
             empty=nothing_new(self.outstanding)
-            or (f"{ATTENTION_CLOSED}." if self.closed else "Nothing needs attention."),
+            or (f"{ATTENTION_CLOSED}." if self.closed or self.cut else "Nothing needs attention."),
         )
         titles = {p.key: p.title for p in self.parts}
         for a in self.attention:
-            todo.add([a.text, a.report or titles.get(a.part, "Account")], a.severity)
+            todo.add([a.text, a.area(titles, "Account")], a.severity)
         if self.followed:
             todo.intro = " ".join(self.followed.lines)
         account = Section("Account", ["Detail", "Value"])
@@ -240,6 +293,9 @@ class Person:
         # Exchange, SharePoint and Intune name people by sign-in name or address.
         self.keys = {k.lower() for k in (self.upn, user.get("mail")) if isinstance(k, str) and k}
         self.attention: list[Attention] = []
+        self.failed: Failed | None = None  # set by Recent sign-ins, for whoever can open them
+        self.happened: list[Happening] | None = None  # set by Timeline
+        self.password_only: tuple[int, int] | None = None  # sign-ins flagged for it lately, of how many that succeeded
         self._everyones_roles = roles
         self._index: dict[str, str] | None = None
         self._pages: list = []
@@ -261,8 +317,9 @@ class Person:
         """No sign-in for ``INACTIVE_DAYS`` when Users was read, or None when sign-in dates aren't known."""
         return is_stale(self.user, self.snap.read_at("users", self.now), INACTIVE_DAYS)
 
-    def flag(self, severity: str, text: str, part: str = "") -> None:
-        self.attention.append(Attention(severity, text, part))
+    def flag(self, severity: str, text: str, part: str = "", todo: str = "") -> None:
+        """Something for "Needs attention". ``todo`` is what to do about it, whether or not ``text`` ends with it."""
+        self.attention.append(Attention(severity, text, part, todo))
 
     def opens(self, key: str) -> bool:
         """Whether whoever is reading can open a detail report. One they can't is named under ``closed``."""
@@ -277,6 +334,11 @@ class Person:
         """Whether the page may repeat what this report says from a log or from shared files (``CLOSED``). Every page
         and download says who is reading (``web/reporting.py``, ``page_seen``)."""
         return self._opens is None or self.opens(key)
+
+    @cached_property
+    def costs(self) -> bool:
+        """Whether the page may say what licences cost: either report of it will do (``COSTS_IN``)."""
+        return self._opens is None or any(self._opens(key) for key in COSTS_IN) or self.opens(COSTS_IN[0])
 
     def report(self, key: str) -> DataReport | None:
         """A detail report as whoever is reading would see it, or None when they can't open it."""

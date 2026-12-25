@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from .. import adminactivity, happened
 from ..snapshot import TenantSnapshot
 from ..text import every, plural, verb
 from .base import Finding, _absent, _unavailable, rule
+from .tenant_settings import did_anyway
 
 
 def m365_groups(snap: TenantSnapshot) -> list[dict] | None:
@@ -54,6 +56,7 @@ def _group_object(snap: TenantSnapshot, kind: str, what: str):
 @rule(
     "ownerless_groups",
     "Every team and Microsoft 365 group has an owner",
+    "Teams or Microsoft 365 groups have no owner",
     "Groups",
     "Make an active person, ideally two, an owner of each listed team or group (Teams admin center or Microsoft "
     "365 admin center > Teams & groups). Owners approve members and guests and renew the group; without one, "
@@ -95,6 +98,7 @@ def ownerless_groups(snap: TenantSnapshot, now: datetime):
 @rule(
     "guest_owners",
     "No guest owns a team or group",
+    "Guests own teams or groups",
     "Guests",
     "Make a member of the organisation the owner of each listed team or group and remove the guest as owner "
     "(Teams admin center, or Microsoft 365 admin center > Teams & groups). An owner from outside can add "
@@ -132,11 +136,14 @@ def guest_owners(snap: TenantSnapshot, now: datetime):
 @rule(
     "group_creation",
     "Only chosen people can create teams and groups",
+    "Anyone can create teams and groups",
     "Groups",
     "Limit who can create teams and Microsoft 365 groups to a security group of people who will look after them "
     "(the Group.Unified directory setting, changed with Microsoft Graph PowerShell; needs Entra ID P1). "
     "Otherwise anyone can create a team, add guests to it and leave it behind.",
     needs=("entra_p1",),
+    revised="2.22",
+    settled=happened.audited,
 )
 def group_creation(snap: TenantSnapshot, now: datetime):
     settings, reason = _group_object(snap, "group_settings", "Group settings")
@@ -152,18 +159,34 @@ def group_creation(snap: TenantSnapshot, now: datetime):
             [Finding("low", "Tenant", f"Every user can create teams and Microsoft 365 groups{default}")],
         )
     allowed = settings.get("allowedGroupName") or settings.get("allowedGroupId")
-    return (
-        "pass",
+    summary = (
         f"Only admins and members of {allowed} can create teams and groups"
         if allowed
-        else "Only admins can create teams and groups",
-        [],
+        else "Only admins can create teams and groups"
+    )
+    if allowed:  # the group's members aren't read, so who else made one can't be told from who may
+        return ("pass", summary + happened.alone(f"who is in {allowed} isn't read"), [])
+
+    def limited(then: TenantSnapshot) -> bool:
+        then_settings, _ = _group_object(then, "group_settings", "")
+        return bool(then_settings) and not then_settings.get("enableGroupCreation")
+
+    record = happened.did_themselves(snap, adminactivity.MADE_GROUP)
+    return did_anyway(
+        happened.compare(snap, record, "groups", limited),
+        summary,
+        "nobody else has made one",
+        "made one",
+        "Made",
+        "Give each team or group an owner who looks after it, or delete it. Then check whether the person made it with "
+        "an admin role they've since given up.",
     )
 
 
 @rule(
     "group_expiration",
     "Unused groups and teams expire",
+    "Unused groups and teams don't expire",
     "Groups",
     "Set a Microsoft 365 group expiration policy for all groups (Entra admin center > Groups > Expiration), for "
     "example 365 days. Groups in use renew automatically, owners are asked to renew the rest, and an expired "

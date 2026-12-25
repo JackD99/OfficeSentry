@@ -28,8 +28,11 @@ OWN_CHECK = "it has its own password or code check, or comes before signing in"
 # Every POST route that doesn't ask first, and why. A new route goes here or gets @confirm_first.
 NOT_CONFIRMED = {
     "share.revoke": STOPS_ACCESS,
+    "reach.check": NOTHING_SAVED,  # looks at the portal's own address and the services it needs, and keeps the answer
     # AI assistants: signed in by an API token, never a browser, and every tool only reads.
     "mcp.endpoint": NOTHING_SAVED,
+    "across.add_backup_product": STAFF_WORK,
+    "across.remove_backup_product": STAFF_WORK,
     "across.save_rows_view": OWN_SCREEN,
     "admin.app_updated_by_hand": STAFF_WORK,
     "admin.cancel_rollover": STAFF_WORK,
@@ -116,9 +119,14 @@ NOT_CONFIRMED = {
     "email.toggle_schedule": SENT_TO_KNOWN,
     "expected_changes.say": STAFF_WORK,
     "favourites.clear_recent": OWN_SCREEN,
+    "change_plan.mark": STAFF_WORK,
+    "change_plan.word": STAFF_WORK,
     "favourites.toggle": OWN_SCREEN,
     "finding.hand": STAFF_WORK,
     "finding.note": STAFF_WORK,
+    # Grades count more for every client. It's one way, so the page asks once more, but shows nobody anything new.
+    "grade.start": STAFF_WORK,
+    "finding.outside": STAFF_WORK,
     "groups.create": STAFF_WORK,
     "home.choose": OWN_SCREEN,
     "home.hand_line": STAFF_WORK,
@@ -131,11 +139,19 @@ NOT_CONFIRMED = {
     "key_checklist.finish": STAFF_WORK,
     "key_checklist.mark": STAFF_WORK,
     "key_checklist.start": STAFF_WORK,
+    "leaving.save": STAFF_WORK,
     # Work goes only to a colleague who can already open it on that client, and stays in the portal.
     "my_work.hand": STAFF_WORK,
     "my_work.hand_many": STAFF_WORK,
     "my_work.in_hand": STAFF_WORK,
     "my_work.set_date": STAFF_WORK,
+    # What the finding's own page does, for more of them. The page before saving says how many, and it can be undone.
+    "old_findings.decide": STAFF_WORK,
+    "old_findings.undo": STAFF_WORK,
+    "real_clients.answer": STAFF_WORK,
+    # A page to look at, then an email to people already on the client's or the team's list.
+    "one_off.compose": STAFF_WORK,
+    "one_off.send": SENT_TO_KNOWN,
     "onboarding.approve_check": NOTHING_SAVED,
     "onboarding.bulk": STAFF_WORK,
     "onboarding.check": NOTHING_SAVED,
@@ -154,6 +170,12 @@ NOT_CONFIRMED = {
     "bills.keep": STAFF_WORK,
     "bills.names": STAFF_WORK,
     "bills.upload": STAFF_WORK,
+    "renewals.clear": STAFF_WORK,
+    "renewals.save": STAFF_WORK,
+    "year_plan.add": STAFF_WORK,
+    "year_plan.choose": STAFF_WORK,
+    "year_plan.clear": STAFF_WORK,
+    "year_plan.save": STAFF_WORK,
     "seats.agreed": STAFF_WORK,
     "seats.client_rules": STAFF_WORK,
     "seats.item": STAFF_WORK,
@@ -170,6 +192,7 @@ NOT_CONFIRMED = {
     "reporting.approve_many": SENT_TO_KNOWN,
     "reporting.arrived": STAFF_WORK,
     "reporting.assign": STAFF_WORK,
+    "reporting.decide": STAFF_WORK,
     "reporting.delete_note": STAFF_WORK,
     "reporting.delete_plan": STAFF_WORK,
     "reporting.edit_plan": SENT_TO_KNOWN,
@@ -181,6 +204,7 @@ NOT_CONFIRMED = {
     "reporting.send_again": SENT_TO_KNOWN,
     "reporting.set_state": STAFF_WORK,
     "reporting.update_action": STAFF_WORK,
+    "reports.allow_ai_tool": STAFF_WORK,
     "reports.accept_finding": STAFF_WORK,
     "reports.evidence_answer": STAFF_WORK,
     "reports.import_prices": STAFF_WORK,
@@ -189,6 +213,10 @@ NOT_CONFIRMED = {
     # Asks the worker what a restore would do: the restore itself is confirmed.
     "restore.look": NOTHING_SAVED,
     "roles.delete": STOPS_ACCESS,
+    # Words on clients' forms, with who wrote them. Nobody gets in, or sees more, through one.
+    "standard_answers.confirm": STAFF_WORK,
+    "standard_answers.delete": STAFF_WORK,
+    "standard_answers.edit": STAFF_WORK,
     "sso.cancel_certificate": NOTHING_SAVED,
     "sso.cancel_setup": NOTHING_SAVED,
     "sso.cancel_update": NOTHING_SAVED,
@@ -200,6 +228,13 @@ NOT_CONFIRMED = {
     # The monitoring token only reads whether Office Sentry is healthy.
     "system.create_token": STAFF_WORK,
     # What the team holds its clients to. A client's review only ever says how that client stands.
+    # A check of our own is only ever a look at what was collected. Sharing one shows clients their own rows of a report
+    # their portal already has.
+    "own_checks.accept": STAFF_WORK,
+    "own_checks.delete": STAFF_WORK,
+    "own_checks.edit": STAFF_WORK,
+    "own_checks.new": STAFF_WORK,
+    "own_checks.unaccept": STAFF_WORK,
     "standards.delete": STAFF_WORK,
     "standards.edit": STAFF_WORK,
     "standards.in_review": STAFF_WORK,

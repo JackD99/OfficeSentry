@@ -1,5 +1,5 @@
 {#- Keyboard shortcuts (static/keys.js): "?" opens this list over any staff page. The "Go to" part is filled from
-    the menu's own links (data-go in base.html), so it lists only the entries this person has. -#}
+    the menu's own links and the pages inside its places (data-go), so it lists only what this person has. -#}
 {% from "_macros.html" import icon %}
 <dialog id="keys" class="keys-box" aria-labelledby="keys-title">
   <div class="keys-head">
@@ -15,4 +15,5 @@
   </dl>
   <h3>Go to</h3>
   <dl class="keys-list" data-keys-go></dl>
+  <div hidden>{% for v in work_places().keys() %}<a href="{{ url_for(v.endpoint) }}" data-go="{{ v.go }}"><span>{{ v.title }}</span></a>{% endfor %}</div>
 </dialog>

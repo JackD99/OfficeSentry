@@ -233,3 +233,11 @@ def test_downloads_have_no_trace_of_it():
     before = copy.deepcopy([s.rows for s in report.sections])
     opened(report)
     assert [s.rows for s in views.apply(report, views.View()).sections] == before
+
+
+def test_one_person_in_a_list_is_opened_by_name():
+    """A policy that leaves one person out isn't about them, so its details don't say "Open this person"."""
+    left_out = data_reports.Many(["ann@x.com"])
+    left_out.hrefs = {"ann@x.com": "/tenants/1/users/ann"}
+    pages = rows._pages([("Policy", "Require MFA"), ("Leaves out", left_out)])
+    assert [(p.name, p.href, p.kind) for p in pages] == [("ann@x.com", "/tenants/1/users/ann", "")]

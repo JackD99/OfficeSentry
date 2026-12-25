@@ -142,7 +142,7 @@ def test_sites_page_lists_every_site(db, two_tenants):
     assert "gone" not in {r.url.rsplit("/", 1)[-1] for r in rows}  # deleted sites have no page
     assert {t.label: t.value for t in tiles} == {
         "Sites": 3,
-        "Storage used": "10.0 GB",  # Old Projects has its storage read too: 0 bytes, not the usage report's 1 GB
+        "SharePoint storage used": "10.0 GB",  # Old Projects was read too: 0 bytes, not the usage report's 1 GB
         "With anyone links": 2,
         "Inactive": 1,
         "Near their limit": 0,

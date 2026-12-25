@@ -32,8 +32,9 @@ def _cves(number: int, counts: tuple[int, int, int], attack: str) -> list[tuple[
     return [(f"CVE-2026-9{number:02d}{i:03d}", s, attack if i == 0 else NONE) for i, s in enumerate(severities)]
 
 
-def weaknesses(t: dict, managed: list[dict], first: bool) -> dict:
-    """``weaknessdata``'s constants for one client's Windows computers."""
+def weaknesses(t: dict, managed: list[dict], first: bool, kept: bool = False) -> dict:
+    """``weaknessdata``'s constants for one client's Windows computers. On ``kept`` ones nothing with a published attack
+    waits for its update, and nothing is past its support date."""
     rng = random.Random(t["name"] + "weaknesses")  # noqa: S311 (demo data, not security)
     neglect = 1.3 - t["mfa"][1]  # from about 0.3 for the best kept client to 0.9
     devices, software, found = [], [], []
@@ -53,6 +54,8 @@ def weaknesses(t: dict, managed: list[dict], first: bool) -> dict:
             )
         )
         behind = [rng.random() < p[4] * neglect * (1.3 if first else 1) * 2 for p in PRODUCTS]
+        if kept:
+            behind = [late and p[-1] == NONE for late, p in zip(behind, PRODUCTS, strict=True)]
         since = [rng.randint(3, 70) for _ in PRODUCTS]
         if quiet:
             continue
@@ -73,7 +76,7 @@ def weaknesses(t: dict, managed: list[dict], first: bool) -> dict:
         if old:
             software.append(wkd.installed(id_, "microsoft", "windows_10", "22H2", ends=("EOS Software", 0)))
             software[-1]["endOfSupportDate"] = "2025-10-14T00:00:00+00:00"
-        if i % 8 == 5:
+        if i % 8 == 5 and not kept:
             software.append(wkd.installed(id_, "microsoft", "office_2016", "16.0.5495", ends=("EOS Software", 0)))
             software[-1]["endOfSupportDate"] = "2025-10-14T00:00:00+00:00"
         if i % 10 == 2:

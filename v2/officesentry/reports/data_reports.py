@@ -15,7 +15,18 @@ from datetime import UTC, date, datetime, timedelta
 from operator import attrgetter
 from urllib.parse import quote, urlencode
 
-from .. import adminactivity, clouds, compliance, coverage, devices, dnscheck, expected_changes, hybrid, outsiders
+from .. import (
+    adminactivity,
+    clouds,
+    compliance,
+    coverage,
+    devices,
+    dnscheck,
+    expected_changes,
+    hybrid,
+    our_name,
+    outsiders,
+)
 from ..app_access import keys_text
 from ..checks.apps import app_risks, custom_consent_policies, user_consent_level
 from ..checks.groups import group_owner_problem, group_type, m365_groups
@@ -47,6 +58,7 @@ from .registry import (  # noqa: F401  (read from here)
     report,
     with_parts,
 )
+from .set_aside import NoLicence
 from .tables import Table
 
 
@@ -109,6 +121,17 @@ class Grouping:
         return self.cells.get(row, {}).get(name, section.rows[row][column])
 
 
+@dataclass(frozen=True)
+class Lent:
+    """Where a column added from another report came from (``borrowed.py``)."""
+
+    slug: str  # what the view calls the column
+    report: str  # the key of the report it's from
+    title: str  # and its title
+    name: str  # what that report calls the column
+    by: str = ""  # the column here that says whose or what's row was looked up
+
+
 @dataclass
 class Section:
     title: str
@@ -154,6 +177,8 @@ class Section:
     cut: str = ""  # and what the PDF says about it: how many rows there are, and where they all are
     matched: int = 0  # how many rows there were, when Every row kept only the first (rollups.cap_section)
     unmade: int = 0  # how many rows it has, when they weren't made because only another table was wanted (``only``)
+    # Where its rows are kept, until they're read (``kept_rows.Kept.fill``): the client and the table's place.
+    kept: tuple[int, int] | None = None
     # Collectors without which an empty table would read as good news. When one has never run, the table says
     # it wasn't checked instead (``say_what_is_missing``).
     needs: tuple[str, ...] = ()
@@ -180,6 +205,9 @@ class Section:
     moved: list[tuple[str, ...]] = field(default_factory=list)
     was: list[dict[int, object]] = field(default_factory=list)  # what the row's changed cells said then, by column
     since: str = ""  # "24 Nov"
+    # The columns at its end that come from other reports, by name (``borrowed.Lender.add``). Only that puts them there,
+    # for somebody who opens the report they're from.
+    borrowed: dict[str, Lent] = field(default_factory=dict)
 
     @property
     def named_by(self) -> tuple[str, ...]:
@@ -252,6 +280,10 @@ class UserLink(PageLink):
     """An account's name that opens its page."""
 
 
+class RowsLink(PageLink):
+    """A number that opens the rows it counts, in a table of the same report."""
+
+
 class Seen(str):
     """When something last happened, such as a device's last check-in, with how many days ago that was when it was read
     (``days``). Filters by age go by those, as the figures do, so "Not checking in: 2" still opens those 2 when the
@@ -282,6 +314,11 @@ class Lapsed(str):
 
     def __getnewargs__(self):
         return (str(self), self.was)
+
+
+# The things that can be followed through the reports (``about.py``), by the word in their page's address. A mailbox is
+# followed as the account it belongs to: its address is that account's, which is where every table that names it goes.
+KINDS = {"users": "person", "devices": "device", "groups": "group", "sites": "site"}
 
 
 def user_path(tenant_id: int, user_id: str) -> str:
@@ -477,12 +514,14 @@ def metric_trend(
     fmt: Callable[[float], str] | None = None,
     days: int = TREND_DAYS,
     latest: float | None = None,
+    share_of: str = "",
 ) -> Trend | None:
     """The last ``days`` of a metric (``ctx.metric`` keys), the day's last value each day, for a sparkline.
 
     None with fewer than three days of history: a line through two points says nothing a delta doesn't.
     ``latest`` is the figure beside it when that's worked out for this moment (a link can expire after the last
-    collection), so the line ends on it.
+    collection), so the line ends on it. ``share_of`` is the metric this one is a whole percentage of, for a figure
+    that's a share.
     """
     since = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
     daily: dict[str, float] = {}
@@ -491,6 +530,11 @@ def metric_trend(
     for picture in snap.pictures.values():  # read again since the night, which is what the page shows
         if key in picture.metrics:
             daily[picture.read_at[:10]] = picture.metrics[key]
+    if share_of:
+        whole = {captured[:10]: value for captured, value in snap.history(share_of, since)}
+        whole |= {p.read_at[:10]: p.metrics[share_of] for p in snap.pictures.values() if share_of in p.metrics}
+        daily = {day: round(100 * value / whole[day]) for day, value in daily.items() if whole.get(day)}
+        fmt = fmt or (lambda v: f"{v:g}%")
     if len(daily) < 3:
         return None
     if latest is not None:
@@ -565,6 +609,7 @@ class DataReport:
     generated_at: datetime
     sections: list[Section] = field(default_factory=list)
     unavailable: str | None = None
+    failed: bool = False  # it couldn't be built, rather than having nothing to show
     sources: list[tuple[str, str | None]] = field(default_factory=list)  # (collector title, last read)
     tiles: list[Tile] = field(default_factory=list)
     notice: str = ""  # something to fix before the data is complete, shown above everything
@@ -662,7 +707,7 @@ def mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         return
     status = snap.objects("mailboxes", "exchange_status")
     if status and not status[0].get("available"):
-        report.unavailable = "This tenant has no Exchange Online licence."
+        report.unavailable = NoLicence("This tenant has no Exchange Online licence.")
         return
     domains = tenant_domains(snap) or set()
 
@@ -712,27 +757,29 @@ def mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             by = f'Inbox rule "{r.get("displayName")}"' + ("" if on else " (turned off)")
             add(r.get("mailbox"), target, by, on, keeps)
     outside = [row for row, flag in zip(fwd.rows, fwd.flags, strict=True) if flag in ("high", "medium")]
+    # Mailboxes, not forwards, as the list of mailboxes counts them: one can have a setting and a rule or two.
     boxes_out = len({str(row[0]).lower() for row in outside})
+    inside = {str(row[0]).lower() for row in fwd.rows if row[3] == "No"}
     report.highlights = [
         Highlight(
             "Forwarding outside",
-            len(outside),
+            boxes_out,
             (
-                f"From {plural(boxes_out, 'mailbox')}, all blocked from reaching outside"
+                f"{plural(len(outside), 'forward')}, all blocked from reaching outside"
                 if allowed == "No"
-                else f"From {plural(boxes_out, 'mailbox')}, by mailbox setting or inbox rule"
+                else f"{plural(len(outside), 'forward')}, by mailbox setting or inbox rule"
             )
             if outside
-            else "Turned on, by mailbox setting or inbox rule",
+            else "Mailboxes with one turned on, by mailbox setting or inbox rule",
             ("warn" if allowed == "No" else "bad") if outside else "ok",
-            Rows("Forwarding", flagged=True),
+            Rows("Forwarding", flagged=True, by="forward"),
             needs=("mailboxes", "inbox_rules"),
         ),
         Highlight(
             "Forwarding inside",
-            sum(row[3] == "No" for row in fwd.rows),
-            "To colleagues in the organisation",
-            rows=Rows("Forwarding", {"Outside the organisation": "No"}),
+            len(inside),
+            "Mailboxes that forward to colleagues",
+            rows=Rows("Forwarding", {"Outside the organisation": "No"}, by="forward"),
             needs=("mailboxes", "inbox_rules"),
         ),
     ]
@@ -1134,7 +1181,7 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         ask="By",
     )
     words = expected_changes.words(snap.conn, snap.tenant["id"], snap.as_of)
-    ours = expected_changes.confirmer(snap.conn)
+    ours = our_name.ours(snap.conn)
     confirmed = {id(a): word for a in actions if a.review and (word := words.on(a))}
     if confirmed:
         every.columns.append(CONFIRMED)
@@ -1188,7 +1235,7 @@ def admin_activity(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
     month = f"Last {kept} days, all the audit log keeps" if kept < 30 and history is None else "Last 30 days"
     report.tiles = [
         Tile(
-            "Changes to review",
+            "Changes to review in 30 days",
             len(worth),
             month + (f". {settled} more {verb(settled, 'was', 'were')} expected" if settled else ""),
             ("bad" if {"critical", "high"} & set(worth) else "warn") if worth else "ok",
@@ -1339,7 +1386,7 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
             rows=Rows(pol.title, {"State": "On"}),
         ),
         Tile(
-            "MFA not required",
+            "No policy requires MFA",
             accounts.flagged,
             "Enabled accounts no enforced policy asks for MFA in every app"
             + (f", including {plural(admins, 'admin')}" if admins else ""),
@@ -1715,7 +1762,7 @@ def domains(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     no_dkim = sum(row[4] in weak for row in overview.rows)
     report.tiles = [
         Tile(
-            "Domains",
+            "Domains checked",
             len(healths),
             f"{sum(h.sends_mail for h in healths)} receive mail",
             rows=Rows(overview.title),
@@ -1883,7 +1930,7 @@ def group_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
             trend=metric_trend(snap, "groups.m365", now),
         ),
         Tile(
-            "Without an owner",
+            "Teams and groups without an owner",
             ownerless,
             "Nobody to approve members and guests or renew them",
             ("bad" if "medium" in attention.flags else "warn") if ownerless else "ok",
@@ -2805,7 +2852,7 @@ def build(
     except Exception as exc:  # show the page with a reason rather than an error
         logging.getLogger(__name__).exception("Report %s failed", key)
         report.sections = []
-        report.unavailable = f"This report couldn't be built: {type(exc).__name__}"
+        report.unavailable, report.failed = f"This report couldn't be built: {type(exc).__name__}", True
     say_what_is_missing(snap, report)
     if as_of is None:  # comparisons of older data don't need links
         if links:

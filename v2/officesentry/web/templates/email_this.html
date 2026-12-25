@@ -1,0 +1,51 @@
+{#- Email this: who a report goes to once, and as what (web/one_off.py). The next page shows it, and sends it. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, tenant_header with context %}
+{% from "_email.html" import contact_checks with context %}
+{% block title %}Email {{ title }} · {{ tenant.name }}{% endblock %}
+{% block content %}
+{{ tenant_header(tenant, 'data', back=(title, back)) }}
+<div class="page-head">
+  <div><h2 class="page-title">Email {{ title }}</h2>
+    <div class="sub">Sent once. You see exactly what goes before it's sent.</div></div>
+</div>
+{% if refused %}
+<div class="card empty"><h2>This can't be emailed</h2><p>{{ refused }}</p>
+  <div class="actions">{% if without %}<a class="btn primary" href="{{ without }}">Email it without that filter</a>{% endif %} <a class="btn" href="{{ back }}">Back to the report</a></div></div>
+{% else %}
+{% if not mail_ready %}
+<div class="callout warn">{{ icon('alert') }}<div class="grow"><strong>Email isn't set up yet.</strong> You can look at this one, but it can't be sent.
+  {% if can_open('email.settings') %}<div class="callout-actions"><a class="btn sm" href="{{ url_for('email.settings') }}">Set up email</a></div>{% endif %}</div></div>
+{% endif %}
+<form method="post" class="schedule-form narrow-lg" data-busy="Making it…">
+  {{ csrf() }}
+  <section class="card" id="what">
+    <h2>What goes</h2>
+    <p class="m0">{{ title }}, {% if words %}as you have it on the page: {{ words|join(', ') }}{% else %}with every row{% endif %}{% if day %}, as it was on {{ day.label }}{% endif %}.</p>
+    {% if others %}<p class="muted small">Only this report. Also on its page: {% for name, href in others %}<a href="{{ href }}">email {{ name }}</a>{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+    <div class="label-sm">As</div>
+    <div class="seg" role="radiogroup" aria-label="File type">
+      {% for k, label in formats.items() %}<label><input type="radio" name="format" value="{{ k }}"{% if k == form.format %} checked{% endif %}><span>{{ label }}</span></label>{% endfor %}
+    </div>
+  </section>
+  <section class="card" id="who">
+    <h2>Who gets it</h2>
+    <div class="label-sm">{{ tenant.name }}</div>
+    {{ contact_checks(contacts, form.contacts, 'No contacts yet.') }}
+    {% if can_open('email.tenant_emails', tenant_id=tenant.id) %}<p class="small m0"><a href="{{ url_for('email.tenant_emails', tenant_id=tenant.id) }}#contacts">Add a contact</a></p>{% endif %}
+    <div class="label-sm">Your team <span class="muted">· a hidden copy when it goes to the client</span></div>
+    {{ contact_checks(team, form.contacts, 'No team contacts yet.') }}
+  </section>
+  <section class="card">
+    <h2>What it says</h2>
+    <label>Subject <input name="subject" value="{{ form.subject }}" maxlength="{{ subject_max }}"></label>
+    <label>Note <span class="muted small">(optional)</span>
+      <textarea name="message" rows="3" maxlength="{{ message_max }}" placeholder="Hi, here's the list you asked for.">{{ form.message }}</textarea></label>
+  </section>
+  <div class="sticky-actions form-actions">
+    <button class="primary">{{ icon('eye') }} See it before it goes</button>
+    <a class="btn" href="{{ back }}">Cancel</a>
+  </div>
+</form>
+{% endif %}
+{% endblock %}

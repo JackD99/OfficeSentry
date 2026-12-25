@@ -1,22 +1,25 @@
 {#- My work (my_work.py): everything handed to the person signed in, at every client, whatever its age. -#}
 {% extends "base.html" %}
 {% from "_macros.html" import icon with context %}
+{% from "_groups.html" import group_picker with context %}
 {% from "_work.html" import job_list, left_off, work_lists, work_switch with context %}
 {% block title %}My work · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head">
   <div>
     <h1>My work</h1>
-    <div class="sub">Everything handed to you, at every client, until it's done.</div>
+    <div class="sub">Everything handed to you, at {{ 'the clients in ' ~ group_scope.group.name if group_scope.group else 'every client' }}, until it's done.</div>
   </div>
-  <div class="actions">{{ work_switch('mine') }}</div>
+  <div class="actions">{{ group_picker() }}{{ work_switch('mine') }}</div>
 </div>
 {% if stuck %}<p class="callout warn">{{ icon('alert') }}<span><strong>{{ stuck|plural('job') }} {{ 'needs' if stuck == 1 else 'need' }} someone else.</strong> Whoever had {{ 'it' if stuck == 1 else 'them' }} can't do {{ 'it' if stuck == 1 else 'them' }} any more. <a href="{{ url_for('my_work.team', person='stuck') }}">See and hand on</a></span></p>{% endif %}
+{% if outside %}<p class="callout">{{ icon('info') }}<span>{{ outside|plural('more job') }} handed to you {{ 'is' if outside == 1 else 'are' }} at clients outside {{ group_scope.group.name }}. <a href="{{ url_for('my_work.index', group='all') }}">Show every client</a></span></p>{% endif %}
+{% if reviews %}<p class="callout">{{ icon('check') }}<span><strong>{{ reviews.all|plural('review') }} for {{ reviews.month }} {{ 'is' if reviews.all == 1 else 'are' }} yours{% if reviews.left < reviews.all %}, {{ reviews.left }} still to look at{% endif %}.</strong> <a href="{{ reviews.href }}">Open your reviews</a></span></p>{% endif %}
 {% if work.jobs %}
 <div class="callout lead-answer {{ 'bad' if work.late else '' }}" role="status">{{ icon('alert' if work.late else 'check') }}<div><strong>{{ sentence }}</strong></div></div>
 {{ job_list(work) }}
 {% else %}
-<div class="card empty"><h2>Nothing is handed to you</h2>
+<div class="card empty"><h2>Nothing is handed to you{{ ' in ' ~ group_scope.group.name if group_scope.group }}</h2>
   <p>{% if opens %}When a colleague hands you a finding, a renewal or a client that needs a look, it's listed here until it's done. You can take one yourself from Today or Coming up.{% else %}Your role doesn't open the findings, deadlines or collections that can be handed on. Ask an admin if it should.{% endif %}</p>
   {% if can_open('home.today') and opens %}<a class="btn" href="{{ url_for('home.today') }}">Open Today</a>{% endif %}
 </div>

@@ -1,0 +1,2 @@
+{#- After "Press Accept", for a portal that clients can't open (reach.py): what they see next, so nobody approves twice or worries. -#}
+{% if no_way_back %} Your browser may then say it can't open a page, or warn you about it. That's expected, because our reporting server isn't on the internet: your approval is already saved with Microsoft, so close the page.{% endif %}

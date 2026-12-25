@@ -13,16 +13,18 @@ from datetime import UTC, datetime
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import permissions, standards
-from ..checks import RULES
+from .. import client_backups, permissions, standards
+from ..checks import PROBLEM_NAMES
 from ..collectors import REGISTRY
 from ..db import audit
 from ..findings import said, said_fixed
 from ..reports import (
     answers,
+    baseline_across,
     branding,
     data_reports,
     defaults,
+    kept_rows,
     month_changes,
     one_app,
     our_standard,
@@ -31,15 +33,29 @@ from ..reports import (
     precomputed,
     registry,
     rollups,
+    said_once,
+    since,
     tables,
     views,
     workbook,
 )
+from ..reports import client_backups as backups_report
 from ..reports.monthly_review import build as build_review
 from ..reports.monthly_review import leave_out
 from ..reports.registry import DECLARED
-from . import as_of, follow, row_details
-from .access import by_report, can, is_staff, manages_groups, need_also, needs, opens_on, require, tenant_or_404
+from . import as_of, first_rows, follow, lending, row_details, story
+from .access import (
+    by_report,
+    can,
+    is_staff,
+    manages_groups,
+    need_also,
+    needs,
+    opens_on,
+    refused,
+    require,
+    tenant_or_404,
+)
 from .groups import group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
 from .reporting import left_out_checks, report_extras
@@ -48,8 +64,6 @@ from .saved_views import MAX_VIEWS, OPENED, full, mine, opened, saved_note, save
 from .saved_views import store as store_view
 
 bp = Blueprint("across", __name__)
-
-RULE_TITLES = {r.key: r.title for r in RULES}
 
 
 def _across_name(*parts) -> str:
@@ -93,6 +107,12 @@ def index():
         return redirect(url_for("across.one_app_page"))
     if key == "standard" and can(OUR_WORK_NEEDS):
         return redirect(url_for("across.standard_page"))
+    if key == backups_report.KEY and can(ONE_APP_NEEDS):
+        return redirect(url_for("across.backups_page"))
+    if key == "old-findings" and can("reports.security"):
+        return redirect(url_for("old_findings.index"))
+    if key == "microsoft-baseline" and can("reports.security"):
+        return redirect(url_for("across.baseline_page"))
     if key in ("", "review") or key not in dict(_available()):
         return redirect(url_for("tenants.dashboard"))
     return redirect(url_for("across.rollup", key=key))
@@ -126,7 +146,10 @@ def _rollup_or_404(key: str, allowance: precomputed.Allowance | None = None):
     if key not in dict(rollups.available()) or key in hidden_reports():
         abort(404)
     need_also(*_by_rollup(key))  # so the tenants listed leave out per-client denies
-    return narrow(rollups.build(g.db, _tenants_for(key), key, opens=opens_on, allowance=allowance))
+    tenants = _tenants_for(key)
+    data = rollups.build(g.db, tenants, key, opens=opens_on, allowance=allowance)
+    # A page is asked for again; a download is a record to keep, so it works out what the worker hasn't yet.
+    return narrow(since.add(data, g.db, tenants, opens_on, wait=0 if allowance else CHANGES_WAIT))
 
 
 def _picker() -> dict:
@@ -141,7 +164,10 @@ def _picker() -> dict:
             "over_time": False,
             "our_work": False,
             "our_standard": False,
+            "baseline": False,
             "one_app": False,
+            "backups": False,
+            "old_findings": False,
         }
     main = [(k, title) for k, title in rollups.available()[:2] if k == "review" or can(_rollup_capability(k))]
     return {
@@ -151,7 +177,10 @@ def _picker() -> dict:
         "our_work": can(OUR_WORK_NEEDS),
         # Until there's a standard, only for whoever can make one.
         "our_standard": can(OUR_WORK_NEEDS) and (standards.any_kept(g.db) or manages_groups()),
+        "baseline": can("reports.security"),
         "one_app": can(ONE_APP_NEEDS),
+        "backups": can(ONE_APP_NEEDS),
+        "old_findings": can("reports.security"),
     }
 
 
@@ -233,7 +262,7 @@ def narrow(data: rollups.Rollup) -> rollups.Rollup:
     return data
 
 
-def rollup_page(data: rollups.Rollup, **extra):
+def rollup_page(data: rollups.Rollup, since=None, **extra):
     """The Clients page for one rollup, already narrowed to what this person opens (``narrow``), with the
     capability each cell needs on its client."""
     capability = {c.key: column_capability(data, c) for c in data.columns}
@@ -243,6 +272,8 @@ def rollup_page(data: rollups.Rollup, **extra):
     return render_template(
         "clients.html",
         rollup=data,
+        since=since,
+        shown=first_rows.take("clients", data.rows, first_rows.CLIENTS, first_rows.client_words),
         last_read=read,
         read_dates=sorted(read[r.tenant["id"]] for r in data.rows if not r.note and r.tenant["id"] in read),
         key=data.key,
@@ -263,25 +294,31 @@ def rollup(key: str):
     allowance = precomputed.Allowance(precomputed.ROWS_WAIT)
     data = _rollup_or_404(key, allowance)
     precomputed.queue_missing(g.db, allowance.late)
-    return rollup_page(data)
+    return rollup_page(data, since=since.line(data, request.args.get("show", "")))
 
 
 # -- Every row of a detail report, across tenants ---------------------------------------
 
 
-def _all_rows(key: str, table: str) -> rollups.AllRows:
-    """Every client's rows of one table ("" for none), and how many the report's other tables have."""
+def _all_rows(key: str, table: str, view: views.View | None = None, wait: float | None = None) -> rollups.AllRows:
+    """Every client's rows of one table ("" for none), and how many the report's other tables have. With the columns
+    ``view`` asks other reports for, at the clients where this person opens them. A page gives ``wait``, the seconds it
+    may spend on rows the worker hasn't got ready; a download has every client's rows as they are now."""
     if not exists(key):
         abort(404)
     need_also(*by_report(key))
+    tenants = _tenants_for(key)
     return rollups.all_rows(
         g.db,
-        _tenants_for(key),
+        tenants,
         key,
         href=lambda t: url_for("reports.data_report", tenant_id=t["id"], key=key),
         label=scope().label,
         opens=opens_on,
         table=table,
+        view=view.only_table(table) if view else None,
+        lends=lending.lender_with,
+        kept=kept_rows.Kept(g.db, key, tenants, wait=wait),
     )
 
 
@@ -300,27 +337,27 @@ def rows_index(key: str):
     if not exists(key):
         abort(404)
     need_also(*by_report(key))
-    table = rollups.opening_table(g.db, _tenants_for(key), key, request.args.get("table", ""), opens_on)
+    tenants = _tenants_for(key)
+    kept = kept_rows.Kept(g.db, key, tenants, wait=kept_rows.WAIT)
+    table = rollups.opening_table(g.db, tenants, key, request.args.get("table", ""), opens_on, kept)
     if not table:
         return render_template(
             "rollup_rows.html",
-            data=_all_rows(key, table),
-            key=key,
-            tv=None,
-            table="",
-            tables=[],
-            saved=[],
-            view_query="",
-            count=len(_tenants_for(key)),
-            **_picker(),
+            **_no_table(key, _all_rows(key, table, wait=kept_rows.WAIT)),
         )
     query = views.View.parse(request.args).query()
     return redirect(url_for("across.rows", key=key, table=table) + (f"?{query}" if query else ""))
 
 
+def _no_table(key: str, data: rollups.AllRows) -> dict:
+    """What the page needs when there's no table to show: no client has one, or they're still being worked out."""
+    empty = {"tv": None, "table": "", "tables": [], "saved": [], "view_query": ""}
+    return empty | {"data": data, "key": key, "count": len(_tenants_for(key))} | _picker()
+
+
 def _rows_read(data: rollups.AllRows, key: str) -> list[str]:
     """When the clients whose rows are on the page were last collected, oldest first."""
-    without = {t["id"] for t, _ in data.without}
+    without = {t["id"] for t, _ in data.without} | {t["id"] for t in data.late}
     return sorted(last_read([t for t in _tenants_for(key) if t["id"] not in without], key).values())
 
 
@@ -331,10 +368,12 @@ def rows(key: str, table: str):
     if (part := registry.owner_of(key, table)) != key and exists(part):  # in a report that this one's page shows
         query = request.query_string.decode()
         return redirect(url_for("across.rows", key=part, table=table) + (f"?{query}" if query else ""))
-    data = _all_rows(key, table)
-    index = _table_or_404(data, table)
     chosen = defaults.chosen(g.db, key, request.args)
     view = defaults.across_rows(chosen.view)  # the report's team default, without its first-rows limit
+    data = _all_rows(key, table, view, wait=kept_rows.WAIT)
+    if data.late and table not in views.table_slugs(data.report):  # it may be one that only those clients have
+        return render_template("rollup_rows.html", **_no_table(key, data))
+    index = _table_or_404(data, table)
     path = request.path + (f"?{defaults.OFF}=off" if chosen.default else "")
     saved = mine(g.db, g.user["id"], key)
     on_view = opened(saved, view, request.args)
@@ -342,6 +381,8 @@ def rows(key: str, table: str):
     tv = views.table_view(data.report, index, view, path)
     truncated = rollups.cap_view(tv)
     row = row_details.opened(data.report, [tv], view, path)
+    if row["row_asked"] and row["row"] and row["row"].tenant_id:
+        story.tell(tenant_or_404(row["row"].tenant_id), row["row"])
     if alone := row_details.fragment(row):
         return alone
     return render_template(
@@ -365,9 +406,10 @@ def rows(key: str, table: str):
 
 
 def _rows_report(key: str, table: str):
-    data = _all_rows(key, table)
+    view = defaults.across_rows(defaults.chosen(g.db, key, request.args).view)
+    data = _all_rows(key, table, view)
     title = data.report.sections[_table_or_404(data, table)].title
-    return rollups.one_table(data, title, defaults.across_rows(defaults.chosen(g.db, key, request.args).view))
+    return rollups.one_table(data, title, view)
 
 
 @bp.get("/across/<key>/rows/<table>.csv", defaults={"ext": "csv"})
@@ -376,7 +418,7 @@ def _rows_report(key: str, table: str):
 @group_aware
 def rows_download(key: str, table: str, ext: str):
     report = _rows_report(key, table)
-    audit(g.db, g.user["username"], "rollup_downloaded", None, f"{key}-rows-{table}.{ext}")
+    audit(g.db, g.user["username"], "rollup_downloaded", None, f"{key}-rows-{table}.{ext}{lending.in_a_file(report)}")
     filename = _across_name(key, table)
     if ext == "csv":
         body = tables.to_csv(data_reports.section_table(report.sections[0]), notice=report.notice or "")
@@ -390,7 +432,7 @@ def rows_download(key: str, table: str, ext: str):
 def rows_pdf(key: str, table: str):
     report = _rows_report(key, table)
     resp = pdf_response("reports/detail.html", _across_name(key, table), report=report)
-    audit(g.db, g.user["username"], "rollup_downloaded", None, f"{key}-rows-{table}.pdf")
+    audit(g.db, g.user["username"], "rollup_downloaded", None, f"{key}-rows-{table}.pdf{lending.in_a_file(report)}")
     return resp
 
 
@@ -438,6 +480,7 @@ def checks():
     return render_template(
         "check_matrix.html",
         matrix=matrix,
+        shown=first_rows.take("check-matrix", matrix.rows, first_rows.CHECKS, first_rows.client_words),
         categories=categories,
         chosen=_chosen_category(matrix),
         slugs={c[0]: views.slug(c[0]) for c in categories},
@@ -492,7 +535,7 @@ def _standard_shown() -> str:
 @needs("clients.compare", "reports.security")
 @group_aware
 def standard_page():
-    found = our_standard.build(g.db, scoped_tenants(), wait=precomputed.ROWS_WAIT)
+    found = our_standard.build(g.db, scoped_tenants(), wait=precomputed.ROWS_WAIT, opens=opens_on)
     show = _standard_shown()
     return render_template(
         "our_standard.html",
@@ -511,7 +554,7 @@ def standard_page():
 @group_aware
 def standard_download():
     """What the page shows, with every promised check and exception on sheets of their own."""
-    found = our_standard.build(g.db, scoped_tenants())
+    found = our_standard.build(g.db, scoped_tenants(), opens=opens_on)
     if show := _standard_shown():
         found.rows = found.having(show)
     name = _across_name("our-standard", show)
@@ -524,6 +567,65 @@ def standard_download():
             scope().label,
             "Each client against the checks promised to it. A check that couldn't be read is never counted as met.",
             facts=[(our_standard.RESULTS[r], len(found.having(r)), "") for r in results],
+        ),
+    )
+    return file_response(body, name, "xlsx")
+
+
+# -- Every client against Microsoft's security baseline -------------------------------------------
+
+
+def _baseline_shown() -> tuple[str, str]:
+    """The setting and the result ``?setting=`` and ``?show=`` name, or "" for all of them."""
+    key, show = request.args.get("setting", ""), request.args.get("show", "")
+    if key not in baseline_across.SCHEME.control:
+        return "", ""
+    return key, show if show in baseline_across.SHOW else ""
+
+
+@bp.get("/across/microsoft-baseline")
+@needs("clients.compare", "reports.security")
+@group_aware
+def baseline_page():
+    found = baseline_across.build(g.db, scoped_tenants(), wait=precomputed.ROWS_WAIT)
+    key, show = _baseline_shown()
+    rows = found.rows
+    if key:
+        rows = found.having(key, baseline_across.SHOW[show]) if show else found.read
+    return render_template(
+        "baseline_across.html",
+        found=found,
+        rows=rows,
+        setting=baseline_across.SCHEME.control.get(key),
+        show=show,
+        scheme=baseline_across.SCHEME,
+        words=baseline_across.WORDS,
+        shows=baseline_across.SHOW,
+        read_dates=sorted(last_read([r.tenant for r in found.read]).values()),
+        **_picker(),
+    )
+
+
+@bp.get("/across/microsoft-baseline.xlsx")
+@needs("clients.compare", "reports.security", "export")
+@group_aware
+def baseline_download():
+    """Every client and setting, and the settings nobody read, on sheets of their own."""
+    found = baseline_across.build(g.db, scoped_tenants())
+    name = _across_name("microsoft-baseline")
+    audit(g.db, g.user["username"], "rollup_downloaded", None, f"{name}.xlsx")
+    scheme = baseline_across.SCHEME
+    body = tables.to_xlsx(
+        found.to_tables(),
+        cover=_cover(
+            scheme.title,
+            scope().label,
+            "Each client against the settings Microsoft recommends. One that couldn't be read is never counted as met.",
+            facts=[
+                ("Clients", len(found.rows), ""),
+                ("Settings compared", len(scheme.controls), ""),
+                ("Settings Office Sentry can't read", len(scheme.unread), ""),
+            ],
         ),
     )
     return file_response(body, name, "xlsx")
@@ -730,12 +832,97 @@ def one_app_download(ext: str):
     return response
 
 
+# -- Backup products -----------------------------------------------------------------
+
+
+def _backups() -> backups_report.Found:
+    return backups_report.build(g.db, scoped_tenants(), datetime.now(UTC), scope().label)
+
+
+@bp.get("/across/client-backups")
+@needs("clients.compare", ONE_APP_NEEDS)
+@group_aware
+def backups_page():
+    """Which backup product each client has connected, the clients with none, and the products added here."""
+    found = _backups()
+    view = views.View.parse(request.args)
+    path = url_for("across.backups_page")
+    # What was added counts for every client, so it's only listed for whoever may change it.
+    manages = manages_groups()
+    return render_template(
+        "client_backups.html",
+        found=found,
+        report=found.report,
+        tables=views.table_views(found.report, view, path),
+        links=views.headline_links(found.report, path),
+        view_query=view.query(),
+        caveat=backups_report.CAVEAT,
+        manages=manages,
+        added=client_backups.added_products(g.db) if manages else [],
+        max_name=client_backups.MAX_NAME,
+        **_picker(),
+    )
+
+
+@bp.get("/across/client-backups.pdf", defaults={"ext": "pdf"})
+@bp.get("/across/client-backups.xlsx", defaults={"ext": "xlsx"})
+@bp.get("/across/client-backups.csv", defaults={"ext": "csv"})
+@needs("clients.compare", ONE_APP_NEEDS, "export")
+@group_aware
+def backups_download(ext: str):
+    """The page's table with its view applied: a PDF, a workbook or CSV."""
+    view = views.View.parse(request.args)
+    report = views.apply(_backups().report, view.with_every_table() if ext == "csv" else view)
+    name = _across_name(backups_report.KEY)
+    if ext == "pdf":
+        response = pdf_response("reports/detail.html", name, report=report)
+    elif ext == "xlsx":
+        response = file_response(data_reports.to_xlsx(report, brand=branding.load(g.db)), name, ext)
+    else:
+        response = file_response(tables.to_csv(data_reports.section_table(report.sections[0])), name, ext)
+    audit(g.db, g.user["username"], "rollup_downloaded", None, f"{name}.{ext}")  # once it's made: a long PDF may wait
+    return response
+
+
+def _every_client_or_403() -> None:
+    """A product added here counts at every client, so only someone who manages and sees them all adds one."""
+    if not manages_groups():
+        refused("backup products")
+        abort(403)
+
+
+@bp.post("/across/client-backups/products")
+@needs("clients.manage")
+def add_backup_product():
+    _every_client_or_403()
+    name = request.form.get("name", "")
+    try:
+        new = client_backups.add(g.db, name, request.form.get("app_ids", ""), g.user["username"])
+    except client_backups.NotAdded as exc:
+        flash(str(exc), "error")
+    else:
+        said = " ".join(name.split())[: client_backups.MAX_NAME]
+        flash(f"{said} now counts as a backup product." if new else f"{said} already counts.", "success")
+    return redirect(url_for("across.backups_page"))
+
+
+@bp.post("/across/client-backups/products/remove")
+@needs("clients.manage")
+def remove_backup_product():
+    _every_client_or_403()
+    name = request.form.get("name", "")
+    if client_backups.remove(g.db, name, g.user["username"]):
+        flash(f"{name} no longer counts as a backup product.", "success")
+    return redirect(url_for("across.backups_page"))
+
+
 @bp.get("/across/<key>.csv", defaults={"ext": "csv"})
 @bp.get("/across/<key>.xlsx", defaults={"ext": "xlsx"})
 @needs("clients.compare", "export", also=_by_rollup)
 @group_aware
 def rollup_download(key: str, ext: str):
     data = _rollup_or_404(key)
+    since.line(data, request.args.get("show", ""))  # only the clients the page shows
     table = data.to_table()
     audit(g.db, g.user["username"], "rollup_downloaded", None, f"{key}.{ext}")
     body = (
@@ -749,7 +936,7 @@ def rollup_download(key: str, ext: str):
                 data.description,
                 facts=[
                     ("Clients", len(data.rows), ""),
-                    ("Need attention", data.with_attention, ""),
+                    ("Clients to review", data.with_attention, ""),
                     ("No data for this report", data.without_data, ""),
                 ],
             ),
@@ -763,7 +950,8 @@ def rollup_download(key: str, ext: str):
 @group_aware
 def rollup_pdf(key: str):
     data = _rollup_or_404(key)
-    resp = pdf_response("reports/rollup.html", _across_name(key), rollup=data)
+    line = since.line(data, request.args.get("show", ""))
+    resp = pdf_response("reports/rollup.html", _across_name(key), rollup=data, since=line)
     audit(g.db, g.user["username"], "rollup_downloaded", None, f"{key}.pdf")
     return resp
 
@@ -867,6 +1055,9 @@ def _tenant_changes(t) -> dict:
     report = month_changes.without_checks(report, left_out_checks(t["id"]))
     report = dataclasses.replace(report, reports=month_changes.by_page(report.reports))
     unchanged = [r for r in report.reports if not r.count and not r.note]
+    if is_staff() and report.findings_shown:
+        new = said_once.on_new_things(g.db, t["id"], report.new_findings, report.since.strftime(month_changes.ISO))
+        report = dataclasses.replace(report, on_new=frozenset(new))
     return {
         "report": report,
         "days": days,
@@ -877,7 +1068,7 @@ def _tenant_changes(t) -> dict:
         "earliest": as_of.earliest(g.db, t["id"]),
         "today": datetime.now(UTC).date(),
         "unchanged": unchanged,
-        "titles": RULE_TITLES,
+        "titles": PROBLEM_NAMES,
         "found": said,
         "found_fixed": said_fixed,
         "areas": _change_areas(report),
@@ -913,9 +1104,44 @@ def _change_areas(report) -> list[tuple[str, list]]:
 @needs("reports.changes")
 def tenant_changes(tenant_id: int):
     t = tenant_or_404(tenant_id)
+    page = _tenant_changes(t)
     return render_template(
-        "tenant_changes.html", tenant=t, periods=month_changes.PERIODS, page_rows=views.PAGE_ROWS, **_tenant_changes(t)
+        "tenant_changes.html",
+        tenant=t,
+        periods=month_changes.PERIODS,
+        page_rows=views.PAGE_ROWS,
+        together=_together(t, page) if is_staff() else None,
+        how_fixed=said_once.how_fixed(page["report"].fixed_findings),
+        how=said_once.how,
+        opens=opens_on(t["id"]),
+        **page,
     )
+
+
+def _together(t, page: dict) -> dict:
+    """The key changes by who or what each is about, or by day (``?by=day``), and only those a sentence counted
+    (``?only=``)."""
+    report, period = page["report"], page["period"]
+    every = said_once.things(report.key_changes)
+    only = request.args.get("only", "")
+    found = said_once.chosen(every, only) if only else every
+    about = said_once.heading(only, len(found)) if only else ""
+    by_day = request.args.get("by") == "day"
+    days, undated = [], []
+    if by_day:
+        until = report.until.strftime(month_changes.ISO) if period and period.end else None
+        changes = [c for thing in found for c in thing.changes]
+        since = report.since.strftime(month_changes.ISO)
+        days, undated = said_once.days(g.db, t["id"], changes, since, until)
+    return {
+        "things": said_once.worst_first(found),
+        "of": len(every),
+        "about": about,  # "" when every one is listed
+        "by_day": by_day,
+        "days": days,
+        "undated": undated,
+        "query": {**page["query"], **({"only": only} if about else {})},
+    }
 
 
 @bp.get("/tenants/<int:tenant_id>/changes.pdf")
@@ -973,14 +1199,14 @@ def data_report_csv(tenant_id: int, key: str):
     view = defaults.chosen(g.db, key, follow.view_args(t)).view.with_every_table()
     # The page's own rows, so a filter on who matters or what changed keeps the same ones.
     build = answers.build if is_staff() else data_reports.build
-    whole = build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
-    report = views.apply(follow.download(t, whole, day), view)
+    whole = story.strips(t, build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"])), day.as_of)
+    report = views.apply(lending.added(t, follow.download(t, whole, day), view, day.as_of), view)
     report_tables = data_reports.to_tables(report)
     index = request.args.get("section", 1, type=int)
     if not 1 <= index <= len(report_tables):
         abort(404)
     table = report_tables[index - 1]
-    audit(g.db, g.user["username"], "report_downloaded", t["id"], f"{key}.csv")
+    audit(g.db, g.user["username"], "report_downloaded", t["id"], f"{key}.csv{lending.in_a_file(report)}")
     # The table is named only when the report has several; a past day is named, as the PDF and workbook are.
     name = tables.filename(key, table.title if len(report_tables) > 1 else "", t["name"], on=day.on)
     return file_response(tables.to_csv(table), name, "csv")
@@ -998,7 +1224,7 @@ def review_csv(tenant_id: int):
         "Findings",
         ["Severity", "Category", "Check", "Subject", "Detail", "New", "Recommendation"],
         [
-            [f.severity, r.category, r.title, f.subject, f.detail, getattr(f, "new", False), r.recommendation]
+            [f.severity, r.category, r.problem, f.subject, f.detail, getattr(f, "new", False), r.recommendation]
             for r in [*report.failing, *report.unavailable]
             for f in r.findings
         ],

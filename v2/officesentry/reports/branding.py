@@ -15,7 +15,7 @@ import re
 from dataclasses import dataclass, replace
 from hashlib import sha256
 
-from .. import client_settings
+from .. import client_settings, our_name
 
 DEFAULT_NAME = "Office Sentry"
 DEFAULT_ACCENT = "#2b4a6b"
@@ -107,12 +107,12 @@ class Brand:
     @property
     def sender(self) -> str:
         """Who a client hears from, inside a sentence: "Harbour IT", or "your IT provider" until there's a name."""
-        return self.name or "your IT provider"
+        return self.name or our_name.UNNAMED
 
     @property
     def sender_first(self) -> str:
         """``sender`` at the start of a sentence."""
-        return self.name or "Your IT provider"
+        return our_name.starting(self.sender)
 
     @property
     def is_default(self) -> bool:

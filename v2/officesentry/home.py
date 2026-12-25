@@ -12,27 +12,45 @@
   top (``Today.handed_to``).
 - **Clients**, for account managers: licence waste, renewals in the next 30 days, this month's reports
   waiting for approval and projects to propose, per client.
+- **Helpdesk**, for a role that Today has no lines for, such as First line: a search box for whoever is calling,
+  Microsoft's outages open now, and the people and devices looked up lately (``web/home.helpdesk``). Nobody chooses
+  it: it's where they start instead of an empty Today.
 
-Both read stored state only (findings, runs, cached rollup rows, snapshots), never Microsoft, and only for the
+The first two read stored state only (findings, runs, cached rollup rows, snapshots), never Microsoft, and only for the
 tenants they're given, which the page narrows to the person's visible tenants and chosen group. A person picks
 which one opens as their home page in Account settings (``users.home``); permissions don't change.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 
-from . import client_portal, findings, first_read, item_states, store, tenant_health, today_seen, upcoming
+from . import (
+    change_plan,
+    client_portal,
+    findings,
+    first_read,
+    item_states,
+    leaving,
+    own_checks,
+    shared_faults,
+    store,
+    tenant_health,
+    today_seen,
+    upcoming,
+)
+from .checks import PROBLEM_NAMES
 from .collectors import REGISTRY
 from .formatting import parse
 from .reports import precomputed
 from .reports.monthly_review import STALE_AFTER
-from .rules import RULES
-from .text import day, plural, subject_label, verb
+from .text import day, listed, plural, subject_label, verb
 
 TODAY, CLIENTS = "today", "clients"
+HELPDESK = "helpdesk"  # never a choice (``users.home``): the start page of whoever has neither of the two
 HOMES = {
     TODAY: (
         "Today",
@@ -40,7 +58,7 @@ HOMES = {
         "that failed, anything due this week and what was fixed.",
     ),
     CLIENTS: (
-        "Renewals and costs",
+        "Costs by client",
         "Licence waste, renewals in the next 30 days, reports waiting for approval and projects to propose.",
     ),
 }
@@ -49,14 +67,12 @@ NEW_SINCE = timedelta(days=1)  # what's new on Today the first time someone open
 REVISIT = timedelta(hours=2)  # opening Today again within this keeps the line where it was
 LOOKBACK = timedelta(days=7)  # critical and high findings this recent stay on Today once seen
 UNSEEN_FOR = timedelta(days=30)  # and until they're seen they stay this long
-DUE_WITHIN = 7  # days: Coming up items that make Today
 RENEWAL_WITHIN = 30  # days: renewals on Clients
 RENEWAL_TYPES = (upcoming.SUBSCRIPTION, upcoming.TRIAL)
 NAMED = 3  # accounts or items named on a line before "and N more"
 _ISO = "%Y-%m-%dT%H:%M:%SZ"
-_RULE_TITLES = {r.key: r.title for r in RULES}
-# A line's level, worst first: a collection that failed sits between critical and high; something that needs
-# attention now (a lapsing subscription, a mailbox nearly full, a renewal due today) comes after high.
+# A line's level, worst first: a collection that failed sits between critical and high; something coming up that's to
+# act on now (a mailbox that's full, a renewal due tomorrow) comes after high.
 LEVELS = ("critical", "bad", "high", "now", "warn", "ok")
 _LEVEL_RANK = {level: i for i, level in enumerate(LEVELS)}
 _TONE = {"critical": "bad", "high": "bad", "bad": "bad", "now": "bad", "warn": "warn", "ok": "ok"}
@@ -69,12 +85,21 @@ _NOUNS = {
     upcoming.QUOTA: "mailbox",
     upcoming.DMARC: "domain",
     upcoming.RISK: "accepted risk",
+    upcoming.LEAVER: "leaver",
 }
-KINDS = ("finding", "first", "collection", "access", "due", "fixed", "reply")  # what a line can be about
+LEAVER = "leaver"  # what it takes to see a due line about people leaving, which is less widely shown than the rest
+
+
+def need_of(key: str) -> str:
+    """Which of the lines a reader may see a key belongs to: its kind, but for people leaving."""
+    return LEAVER if leaving.is_key(key) else key.partition(":")[0]
+
+
+KINDS = ("finding", "own", "first", "collection", "access", "due", "fixed", "reply")  # what a line can be about
 # The page's parts, in order. A client that couldn't be read is a gap in what's known, not a new risk, so it has
 # a part of its own; what was fixed comes last.
 PARTS = {
-    "review": ("finding", "first", "reply"),
+    "review": ("finding", "own", "first", "reply"),
     "due": ("due",),
     "waiting": ("collection", "access"),
     "fixed": ("fixed",),
@@ -104,7 +129,8 @@ def join(parts: list[str]) -> str:
 class Entry:
     """One line of Today's ledger."""
 
-    kind: str  # finding | first (a new client's first read) | fixed | collection | access | due | reply
+    # finding | own (a check of our own) | first (a new client's first read) | fixed | collection | access | due | reply
+    kind: str
     level: str  # critical | high | bad | now | warn | ok: the colour of the line's key, and its place
     word: str  # the key's word: Critical, High, Failed, Due today, Fixed, ...
     when: datetime  # when it happened (UTC): the collection that found it, the run that failed
@@ -130,14 +156,20 @@ class Entry:
     handed_by: str = ""  # who handed it to them (a username)
     snoozed_until: str = ""  # out of the list until then (ISO, UTC)
     snooze_stamp: str = ""  # that time as the page shows it (set by the page)
-    in_hand: bool = False  # somebody said it's being dealt with (Coming up)
+    in_hand: bool = False  # somebody said it's being dealt with
+    do_by: str = ""  # the day the team set for it (ISO), the soonest when the line is about several
     # The page can lead with the evidence and show each deadline without parsing the email's compact text.
     evidence: list[tuple[str, str]] = field(default_factory=list)  # (subject, detail) for the named findings
     deadlines: list[upcoming.Item] = field(default_factory=list)
 
     @property
+    def need(self) -> str:
+        """What ``shows`` and the hand-off list ask for this line."""
+        return need_of(self.key) if self.kind == "due" else self.kind
+
+    @property
     def due_now(self) -> int:
-        """How many of a due line's items need attention whatever their date: expired, lapsing or nearly full."""
+        """How many of a due line's items are for now rather than this week (``upcoming.Item.window``)."""
         if self.kind != "due":
             return 0
         if self.deadlines:
@@ -162,8 +194,8 @@ class Entry:
 
     @property
     def acts(self) -> bool:
-        """Whether the line can be handed on or snoozed (a fixed finding can't)."""
-        return bool(self.key) and self.kind != "fixed"
+        """Whether the line can be handed on or snoozed. A fixed finding can't, nor what a check of our own found."""
+        return bool(self.key) and self.kind not in ("fixed", "own")
 
     @property
     def tone(self) -> str:
@@ -185,7 +217,7 @@ class Today:
     failing: int = 0  # clients whose collection failed or can't sign in
     stale: int = 0  # clients whose data is out of date
     waiting: int = 0  # clients that haven't granted access yet
-    due: int = 0  # things due within DUE_WITHIN days, or needing attention now
+    due: int = 0  # things coming up to act on now or this week
     fixed: int = 0  # critical and high findings no longer seen since the line
     clients: int = 0  # clients with a line
     since_label: str = "yesterday"  # how the sentence names the line; empty when each line keeps its own
@@ -196,6 +228,8 @@ class Today:
     sees: frozenset[str] = frozenset(KINDS)  # the kinds of line the person sees on at least one of the clients
     current: int = 0  # clients whose latest collection worked and is recent, of those whose collection they see
     unread: list[tuple[dict, str]] = field(default_factory=list)  # the others, each with why, snoozed or not
+    # What stopped the same way at most clients: said once, and no line of any client's (``shared_faults.py``).
+    shared: shared_faults.Found = field(default_factory=shared_faults.Found)
 
     @property
     def new(self) -> list[Entry]:
@@ -221,14 +255,21 @@ class Today:
         known = self.current + len(self.unread)
         if not known:
             return ""
+        apart = self.apart
         if not self.unread:
-            return "Up-to-date data from your client." if known == 1 else f"Up-to-date data from all {known} clients."
+            return f"Up-to-date data from {'your client' if known == 1 else f'all {known} clients'}{apart}."
         named = [f"{t['name']} {why}" for t, why in self.unread[:NAMED]]
         if (more := len(self.unread) - NAMED) > 0:
             named.append(f"{more} more {verb(more, 'needs', 'need')} a look")
         if not self.current:
             return f"No up-to-date data yet: {join(named)}."
-        return f"Up-to-date data from {self.current} of {plural(known, 'client')}. {join(named)}."
+        return f"Up-to-date data from {self.current} of {plural(known, 'client')}{apart}. {join(named)}."
+
+    @property
+    def apart(self) -> str:
+        """ ", apart from Mailboxes": the sources a shared fault stopped."""
+        titles = list(dict.fromkeys(f.title for f in self.shared.faults if f.whole))
+        return f", apart from {listed(titles)}" if titles else ""
 
     @property
     def fine(self) -> int:
@@ -242,7 +283,7 @@ class Today:
 
     @property
     def overdue(self) -> int:
-        """Of ``due``, how many have expired, are lapsing or are nearly full, new or seen before."""
+        """Of ``due``, how many are to act on now, new or seen before."""
         return sum(e.due_now for e in self.entries)
 
     @property
@@ -316,7 +357,10 @@ class Today:
             parts.append((waiting, "client waiting for access", "clients waiting for access"))
         due = sum(e.due_now for e in needing)
         if due:
-            parts.append((due, "expired, lapsing or nearly full item", "expired, lapsing or nearly full items"))
+            parts.append((due, "urgent item"))
+        own = sum(e.count for e in needing if e.kind == "own")
+        if own:
+            parts.append((own, "finding of your own checks", "findings of your own checks"))
         replies = sum(e.kind == "reply" for e in needing)
         if replies:
             parts.append((replies, "client reply", "client replies"))
@@ -332,7 +376,9 @@ class Today:
             nothing.append("nothing due this week")
         if "collection" in self.sees:
             who = "Your client is" if self.tenants == 1 else f"All {self.tenants} clients are"
-            return f"Nothing needs you today. {who} collecting{', with ' + join(nothing) if nothing else ''}."
+            return (
+                f"Nothing needs you today. {who} collecting{self.apart}{', with ' + join(nothing) if nothing else ''}."
+            )
         if nothing:
             return f"Nothing needs you today: {join(nothing)}."
         return "Today lists findings, collections and what's due, and your access doesn't include any of them."
@@ -344,7 +390,7 @@ class Today:
         if "finding" in self.sees:
             clear.append("no new critical or high findings")
         if "collection" in self.sees:
-            clear.append("every collection is working")
+            clear.append(f"every collection is working{self.apart}")
         if "due" in self.sees:
             clear.append("nothing is due this week")
         return (join(clear).capitalize() + ".") if clear else ""
@@ -370,7 +416,7 @@ def _at(value, fallback: datetime) -> datetime:
     return parse(value) or fallback
 
 
-def _named(subjects: list[str]) -> str:
+def named(subjects: list[str]) -> str:
     """'a · b · c and 2 more'."""
     text = " · ".join(subjects[:NAMED])
     return text + (f" and {len(subjects) - NAMED} more" if len(subjects) > NAMED else "")
@@ -383,23 +429,28 @@ def _finding_entries(
     now: datetime,
     seen: today_seen.Seen | None = None,
     reader: int | None = None,
+    listed: frozenset[tuple[int, str]] = frozenset(),
 ) -> list[Entry]:
     """Critical and high findings first seen (or back) in the last LOOKBACK, open and not accepted: one line
-    per client, check and severity, split at the line so what's new since it isn't mixed with what was seen.
+    per client, check, severity and whoever holds it, split at the line so what's new since it isn't mixed with what
+    was seen.
     With ``seen`` each line has its own (what this person opened or marked), and one they haven't seen stays for
     UNSEEN_FOR, so a week away hides nothing. What's handed to the ``reader`` (a user id) stays until it's fixed,
-    accepted or handed on, however old it is, on lines of its own.
+    accepted or handed on, however old it is.
 
     What a client's first read found isn't new, so it's one line for the client (``_first_read``), less what somebody
-    was handed or snoozed: that keeps its own line, among what was seen before."""
+    was handed or snoozed: that keeps its own line, among what was seen before.
+
+    ``listed`` has the findings Today already lists as something coming up (client, ``findings.name_of``): one job is
+    one line, counted once."""
     if not tenants:
         return []
     reach = (now - (UNSEEN_FOR if seen else LOOKBACK)).strftime(_ISO)
     recent = (now - LOOKBACK).strftime(_ISO)
     marks = ",".join("?" * len(tenants))
     rows = conn.execute(
-        f"SELECT id, tenant_id, rule_key, severity, subject, detail, first_seen, reopened_at, handed_to,"
-        f" handed_by, snoozed_until, check_update FROM findings"
+        f"SELECT id, tenant_id, rule_key, object_id, severity, subject, detail, first_seen, reopened_at, handed_to,"
+        f" handed_by, do_by, in_hand_at, snoozed_until, check_update FROM findings"
         f" WHERE tenant_id IN ({marks}) AND severity IN ('critical', 'high')"
         f" AND ({findings.IS_OPEN} AND (first_seen >= ? OR IFNULL(reopened_at, '') >= ?) AND {findings.IS_NEWS}"
         f"      OR {findings.IS_HANDED} AND handed_to = ?)"
@@ -415,9 +466,11 @@ def _finding_entries(
         if first and not r["handed_to"] and not r["snoozed_until"]:
             first_found.setdefault(r["tenant_id"], []).append(r)
             continue
+        if (r["tenant_id"], findings.name_of(r["rule_key"], r["object_id"])) in listed:
+            continue
         at = max(r["first_seen"], r["reopened_at"] or "")
-        snoozed, fresh = findings.is_snoozed(r, now), at >= line
-        mine = reader is not None and r["handed_to"] == reader
+        snoozed, fresh, holder = findings.is_snoozed(r, now), at >= line, r["handed_to"]
+        mine = reader is not None and holder == reader
         if seen:
             woke = "" if snoozed else r["snoozed_until"] or ""
             fresh = seen.fresh(r["tenant_id"], f"finding:{r['rule_key']}:{r['severity']}", at, woke)
@@ -427,17 +480,16 @@ def _finding_entries(
         # Only here because it's the reader's: not news, unless its snooze has just ended.
         if (at < reach or r["check_update"] == findings.OPENED) and not r["snoozed_until"]:
             fresh = False
-        groups.setdefault((r["tenant_id"], r["rule_key"], r["severity"], fresh, snoozed, mine), []).append((at, r))
+        groups.setdefault((r["tenant_id"], r["rule_key"], r["severity"], fresh, snoozed, holder), []).append((at, r))
     out = [_first_read(tenants[tenant_id], found, now) for tenant_id, found in first_found.items()]
-    for (tenant_id, rule_key, severity, fresh, snoozed, _), found in groups.items():
+    for (tenant_id, rule_key, severity, fresh, snoozed, holder), found in groups.items():
         found.sort(key=lambda f: f[0], reverse=True)
         first = found[0][1]
-        held = _holder([f[1] for f in found])
         subjects = [subject_label(f[1]["subject"]) for f in found]
         if len(found) == 1:
             detail = f"{subjects[0]}: {first['detail']}" if first["detail"] else subjects[0]
         else:
-            detail = f"{plural(len(found), 'finding')}: {_named(subjects)}"
+            detail = f"{plural(len(found), 'finding')}: {named(subjects)}"
         out.append(
             Entry(
                 "finding",
@@ -445,7 +497,7 @@ def _finding_entries(
                 severity.capitalize(),
                 _at(found[0][0], now),
                 tenants[tenant_id],
-                _RULE_TITLES.get(rule_key, rule_key),
+                PROBLEM_NAMES.get(rule_key, rule_key),
                 detail,
                 target="findings",
                 anchor=f"#check-{rule_key}",
@@ -453,9 +505,11 @@ def _finding_entries(
                 key=f"finding:{rule_key}",
                 ids=[f[1]["id"] for f in found],
                 evidence=[(r["subject"], r["detail"]) for _, r in found[:NAMED]],
-                handed_to=held["handed_to"] if held else None,
-                handed_by=(held["handed_by"] or "") if held else "",
+                handed_to=holder,
+                handed_by=first["handed_by"] or "",
                 snoozed_until=max(f[1]["snoozed_until"] for f in found) if snoozed else "",
+                in_hand=all(f[1]["in_hand_at"] for f in found),
+                do_by=min((f[1]["do_by"] for f in found if f[1]["do_by"]), default=""),
                 new=fresh,
             )
         )
@@ -463,7 +517,7 @@ def _finding_entries(
 
 
 def lead_with_what_was_found(entry: Entry) -> None:
-    """Swap a finding line's check for what was found, for the page and the email: a check's title is its goal."""
+    """Swap a finding line's check for what was found, for the page and the email: it names nobody."""
     if entry.kind != "finding":
         return
     rule_key = entry.key.partition(":")[2]
@@ -488,11 +542,6 @@ def _first_read(tenant: dict, found: list, now: datetime) -> Entry:
         target="findings",
         count=len(found),
     )
-
-
-def _holder(found: list):
-    """The finding that says who holds a line of several (latest first): the latest one handed to someone."""
-    return next((f for f in found if f["handed_to"]), None)
 
 
 def _fixed_entries(
@@ -524,7 +573,7 @@ def _fixed_entries(
                 _at(fixed[0]["resolved_at"], now),
                 tenants[tenant_id],
                 f"{plural(len(fixed), 'finding')} no longer seen",
-                _named(names),
+                named(names),
                 target="fixed",
                 count=len(fixed),
             )
@@ -540,8 +589,9 @@ def _collected_at(latest: dict, now: datetime) -> datetime:
     return _at(max(finished), now) if finished else now
 
 
-def _collection(tenant: dict, latest: dict, now: datetime) -> Entry | None:
-    """Why this client's data can't be trusted today, or None. The same reading as the tenants list."""
+def _collection(tenant: dict, latest: dict, now: datetime, shared: shared_faults.Found) -> Entry | None:
+    """Why this client's data can't be trusted today, or None. The same reading as the tenants list. What's stopped at
+    most clients (``shared``) isn't this one's problem."""
     if not tenant["consented_at"]:
         return Entry(
             "access",
@@ -556,7 +606,7 @@ def _collection(tenant: dict, latest: dict, now: datetime) -> Entry | None:
         )
     if not latest:
         return None  # added and consented, first collection still to come
-    failed = [r for r in latest.values() if r["status"] == "failed"]
+    failed = [r for r in latest.values() if r["status"] == "failed" and not shared.covers(tenant["id"], r["collector"])]
     if failed:
         about = tuple(sorted(r["collector"] for r in failed))
         when = _at(max(r["finished_at"] or "" for r in failed), now)
@@ -630,52 +680,72 @@ def _unread(state: Entry | None, latest: dict) -> str:
     return ""
 
 
+MAILBOXES = "mailboxes"  # what folds them together, whoever's they are
+
+
+def is_mailboxes(entry: Entry) -> bool:
+    """Whether a line is only about mailboxes nearly full, which are one job wherever they are."""
+    return bool(entry.deadlines) and all(i.type == upcoming.QUOTA for i in entry.deadlines)
+
+
+def fold_title(group: list[Entry]) -> str:
+    """What one line for several clients says."""
+    if is_mailboxes(group[0]):
+        return upcoming.mailboxes_full(sum(e.count for e in group), group[0].word)
+    return group[0].text + (" per client" if group[0].count > 1 else "")
+
+
+def folded(entries: list[Entry]) -> list[Entry]:
+    """``entries`` for the emailed ledger, with several clients' nearly full mailboxes as one line in the first's place.
+    The page folds more, and opens each fold (``web/home._ledger_groups``)."""
+    groups: dict[tuple, list[Entry]] = {}
+    for e in entries:
+        groups.setdefault((e.word, e.holder) if is_mailboxes(e) else (id(e),), []).append(e)
+    out = []
+    for group in groups.values():
+        if len(group) > 1:
+            names = [f"{e.tenant['name']} ({e.count})" for e in group]
+            clients = {"id": 0, "name": plural(len(group), "client")}
+            text, count = fold_title(group), sum(e.count for e in group)
+            group = [replace(group[0], tenant=clients, text=text, detail=named(names), count=count, target="upcoming")]
+        out += group
+    return out
+
+
 def due_title(entries: list[Entry]) -> str:
-    """What to call these lines' Coming up items. Something that needs attention now can have a date weeks away (a
-    mailbox filling up, a suspended subscription), so it's only "Due this week" when nothing does."""
+    """What to call these lines' Coming up items together, in Coming up's own words."""
     due = [e for e in entries if e.kind == "due"]
     urgent = sum(e.due_now for e in due)
     if not urgent:
-        return "Due this week"
-    return "Needs attention now" if urgent == sum(e.count for e in due) else "Due or needs attention"
-
-
-def _due_word(items: list) -> str:
-    """The key's word for a line of Coming up items: Now for what has expired or is nearly full, Act now when what
-    needs attention has a date still to come (a suspended subscription), else when it's due."""
-    urgent = [i for i in items if i.window == upcoming.NOW]
-    if urgent:
-        return "Act now" if all(i.days and i.days > 0 for i in urgent) else "Now"
-    if len(items) > 1:
-        return "This week"
-    return f"Due {items[0].when}" if items[0].when else "Due"
+        return upcoming.DAYS_7
+    return upcoming.NOW if urgent == sum(e.count for e in due) else f"{upcoming.NOW} or this week"
 
 
 def due_lines(
     tenant: dict, items: list, when: datetime, states: item_states.States | None = None, now: datetime | None = None
 ) -> list[Entry]:
-    """Coming up items for one client: one line each, or one line per type when there are several, apart by who holds
-    them and whether they're snoozed (``states``). They carry the time of the collection that found them."""
+    """Coming up items for one client: one line each, or one line per type when there are several, apart by how soon
+    they need someone, who holds them and whether they're snoozed (``states``). They carry the time of the collection
+    that found them."""
     lines: dict[tuple, list] = {}
     stamp = (now or datetime.now(UTC)).strftime(_ISO)
     for item in items:
         row = item_states.of(states or {}, item) or {}
         snoozed = (row.get("snoozed_until") or "") > stamp
-        lines.setdefault((item.type, row.get("handed_to"), snoozed), []).append((item, row))
-    kinds = [kind for kind, _, _ in lines]
+        lines.setdefault((item.type, item.window, row.get("handed_to"), snoozed), []).append((item, row))
+    shared = Counter((kind, window) for kind, window, _, _ in lines)
     out = []
-    for (kind, holder, snoozed), found in lines.items():
+    for (kind, window, holder, snoozed), found in lines.items():
         group, rows = [item for item, _ in found], [row for _, row in found]
-        level = "now" if any(i.window == upcoming.NOW for i in group) else "warn"
+        level = "now" if window == upcoming.NOW else "warn"
         if len(group) == 1:
             item = group[0]
-            # The key says when it's due; a line that needs attention now says its date, if it has one, in words.
-            dated = f", {item.when}" if level == "now" and item.when else ""
+            dated = f", {item.when}" if item.when else ""
             out.append(
                 Entry(
                     "due",
                     level,
-                    _due_word(group),
+                    window,
                     when,
                     tenant,
                     f"{kind}: {item.title}{dated}",
@@ -692,15 +762,16 @@ def due_lines(
                 Entry(
                     "due",
                     level,
-                    _due_word(group),
+                    window,
                     when,
                     tenant,
                     f"{kind}: {plural(len(group), _NOUNS.get(kind, 'item'))}",
-                    _named([i.title for i in group]),
+                    named([i.title for i in group]),
                     target=href or "upcoming",
                     count=len(group),
-                    # Named apart from the kind's other line, so that seeing one doesn't mark the other.
-                    key=f"due:{kind}" + (f":@{holder or ''}{'z' if snoozed else ''}" if kinds.count(kind) > 1 else ""),
+                    # Named apart from the kind's other lines, so that seeing one doesn't mark another.
+                    key=f"due:{kind}{':now' if level == 'now' else ''}"
+                    + (f":@{holder or ''}{'z' if snoozed else ''}" if shared[(kind, window)] > 1 else ""),
                     deadlines=group,
                 )
             )
@@ -708,7 +779,45 @@ def due_lines(
         line.handed_to = holder
         line.handed_by = next((r["handed_by"] for r in rows if r.get("handed_by")), "")
         line.in_hand = all(r.get("in_hand_at") for r in rows)
+        line.do_by = min((r["do_by"] for r in rows if r.get("do_by")), default="")
         line.snoozed_until, line.woke = (until, "") if snoozed else ("", until)
+    return out
+
+
+def _own_entries(
+    by_id: dict, own: dict[int, list[own_checks.Result]], since: datetime, now: datetime, seen: today_seen.Seen | None
+) -> list[Entry]:
+    """What our own critical and high checks found, a line for each client and check: while it's new or not seen yet,
+    then for LOOKBACK, as for a finding. What was there at a check's first look isn't news."""
+    reach = (now - (UNSEEN_FOR if seen else LOOKBACK)).strftime(_ISO)
+    recent, line = (now - LOOKBACK).strftime(_ISO), since.strftime(_ISO)
+    out = []
+    for tenant_id, results in own.items():
+        for r in results:
+            found = [f for f in r.open if (f["opened_at"] or "") >= reach]
+            if not found or r.check.severity not in ("critical", "high") or tenant_id not in by_id:
+                continue
+            at = max(f["opened_at"] for f in found)
+            fresh = seen.fresh(tenant_id, r.check.key, at) if seen else at >= line
+            if not fresh and at < recent:
+                continue
+            subjects = [subject_label(f["subject"]) for f in found]
+            out.append(
+                Entry(
+                    "own",
+                    r.check.severity,
+                    r.check.severity.capitalize(),
+                    _at(at, now),
+                    by_id[tenant_id],
+                    f"{r.check.problem} (our own check)",
+                    subjects[0] if len(found) == 1 else f"{plural(len(found), 'finding')}: {named(subjects)}",
+                    target="own",
+                    anchor=f"#check-{r.check.id}",
+                    count=len(found),
+                    key=r.check.key,
+                    new=fresh,
+                )
+            )
     return out
 
 
@@ -742,7 +851,8 @@ def _reply_entries(conn, by_id: dict) -> list[Entry]:
 def other_lines(conn, tenants, now: datetime) -> list[Entry]:
     """The lines of Today that aren't findings or deadlines, on these active clients, for My work: a collection that
     needs someone, access not granted yet and clients' replies."""
-    states = (_collection(t, tenant_health.latest_runs(conn, t["id"]), now) for t in tenants)
+    shared = shared_faults.find(conn)
+    states = (_collection(t, tenant_health.latest_runs(conn, t["id"]), now, shared) for t in tenants)
     return [e for e in states if e] + _reply_entries(conn, {t["id"]: t for t in tenants})
 
 
@@ -783,33 +893,45 @@ def today(
     since_label: str = "yesterday",
     *,
     include_replies: bool = False,
+    own: dict[int, list[own_checks.Result]] | None = None,
     seen: today_seen.Seen | None = None,
     reader: int | None = None,
 ) -> Today:
     """Today's ledger across ``tenants`` (paused and archived ones are left out): what happened since
     ``since`` (the last day without it) above the line, what was seen before and is still open below it.
     ``shows(kind, tenant id)`` says which kinds of line the person may see on each client; the rest aren't
-    counted. Snoozed lines are kept apart and not counted either. ``seen`` is one person's own marks: a line is
+    counted. Without it every kind is, but for people leaving (``LEAVER``). Snoozed lines are kept apart and not
+    counted either. ``seen`` is one person's own marks: a line is
     then new until they've seen it, whenever it came, and ``since`` isn't used. ``reader`` is whose page
-    it is: what they've been handed stays on it, however old."""
+    it is: what they've been handed stays on it, however old. ``own`` has the results of our own checks the reader may
+    open, by client: with none, as in an email or on a wallboard, nothing says there are any."""
     moment, now = now, now or datetime.now(UTC)
-    shows = shows or (lambda kind, tenant_id: True)
+    shows = shows or (lambda kind, tenant_id: kind != LEAVER)
     since = max(seen.base, now - UNSEEN_FOR) if seen else since or now - NEW_SINCE
     active = _active(tenants)
     by_id = {t["id"]: t for t in active}
-    entries = [e for e in _finding_entries(conn, by_id, since, now, seen, reader) if shows("finding", e.tenant["id"])]
+    up = upcoming.collect(conn, active, moment, leavers=lambda tenant_id: shows(LEAVER, tenant_id))
+    due = [
+        i
+        for i in up.items
+        if i.tenant
+        and i.window in item_states.WEEK
+        and (i.type == upcoming.LEAVER or shows("due", i.tenant["id"]))  # ``leavers`` said who sees those
+    ]
+    listed = frozenset((i.tenant["id"], i.finding) for i in due if i.finding)
+    found = _finding_entries(conn, by_id, since, now, seen, reader, listed)
+    entries = [e for e in found if shows("finding", e.tenant["id"])]
     entries += [e for e in _fixed_entries(conn, by_id, since, now, seen) if shows("fixed", e.tenant["id"])]
-    up = upcoming.collect(conn, active, moment)
     states = item_states.load(conn, by_id)
+    shared = shared_faults.find(conn)
     soon: dict[int, list] = {}
     current, unread_clients = 0, []
     reading: set[int] = set()
-    for item in up.items:
-        if item.tenant and (item.window == upcoming.NOW or (item.days is not None and item.days <= DUE_WITHIN)):
-            soon.setdefault(item.tenant["id"], []).append(item)
+    for item in due:
+        soon.setdefault(item.tenant["id"], []).append(item)
     for t in active:
         latest = tenant_health.latest_runs(conn, t["id"])
-        state = _collection(t, latest, now)
+        state = _collection(t, latest, now, shared)
         if any(r["status"] in ("queued", "running") for r in latest.values()):
             reading.add(t["id"])
         if state is not None and shows(state.kind, t["id"]):
@@ -819,13 +941,14 @@ def today(
                 unread_clients.append((t, why))
             else:
                 current += 1
-        if soon.get(t["id"]) and shows("due", t["id"]):
+        if soon.get(t["id"]):
             entries += due_lines(t, soon[t["id"]], _collected_at(latest, now), states, now)
     # Questions are for the signed-in team. Do not copy them to a wallboard or scheduled ledger email.
     if include_replies:
         entries += [e for e in _reply_entries(conn, by_id) if shows("reply", e.tenant["id"])]
+    entries += _own_entries(by_id, own or {}, since, now, seen)
     for e in entries:
-        state = states.get((e.tenant["id"], e.key)) if e.kind not in ("finding", "due") else None
+        state = states.get((e.tenant["id"], e.key)) if e.kind not in ("finding", "due", "own") else None
         if state:
             e.handed_to = state["handed_to"]
             e.handed_by = state["handed_by"] or ""
@@ -834,11 +957,11 @@ def today(
             else:
                 e.woke = state["snoozed_until"] or ""
         if seen is None:
-            if e.kind != "finding":  # each finding was weighed on its own, above
+            if e.kind not in ("finding", "own"):  # each finding was weighed on its own, above
                 e.new = e.when >= since
         else:
             e.marked = (e.tenant["id"], e.seen_key) in seen.rows
-            if e.kind != "finding":
+            if e.kind not in ("finding", "own"):
                 e.new = _is_new(conn, e, seen)
     names = usernames(conn, {e.handed_to for e in entries if e.handed_to})
     for e in entries:
@@ -846,7 +969,11 @@ def today(
     # Hand-offs and snoozes whose line has gone (the collection works again, access was granted, the item is
     # no longer on Coming up at all), on clients and kinds of line this person sees whole: the page forgets them.
     present = {(e.tenant["id"], e.key) for e in entries if e.kind != "due"}
-    present |= {(row["tenant_id"], row["item_key"]) for item in up.items if (row := item_states.of(states, item))}
+    coming = up.items
+    if planned := change_plan.held(states):  # one of Microsoft's changes can be handed on before it's coming up
+        coming = coming + change_plan.items(conn, [by_id[i] for i in sorted(planned)], coming)
+    present |= {(row["tenant_id"], row["item_key"]) for item in coming if (row := item_states.of(states, item))}
+    present |= leaving.keys(conn, by_id)  # a date past Coming up's 90 days keeps who looks after it
     # A collection being read again hasn't worked yet, so whoever holds it keeps it until it has.
     present |= {(t["id"], "collection") for t in active if t["id"] in reading}
     unread = {t["id"] for t, _ in up.without}
@@ -854,7 +981,7 @@ def today(
         (tenant_id, key)
         for tenant_id, key in states
         if (tenant_id, key) not in present
-        and shows(key.partition(":")[0], tenant_id)
+        and shows(need_of(key), tenant_id)
         and not (key.startswith("due") and tenant_id in unread)
     ]
     past = []
@@ -865,7 +992,7 @@ def today(
             if kind in ("finding", "first", "fixed"):  # kept while what was seen could still be listed
                 gone = row.at < old and (tenant_id, key) not in lines
             else:
-                gone = tenant_id in by_id and (tenant_id, key) not in lines and shows(kind, tenant_id)
+                gone = tenant_id in by_id and (tenant_id, key) not in lines and shows(need_of(key), tenant_id)
                 gone = gone and not (kind == "due" and tenant_id in unread)
             if gone:
                 past.append((tenant_id, key))
@@ -894,6 +1021,7 @@ def today(
         sees=frozenset(k for k in KINDS if any(shows(k, t["id"]) for t in active)),
         current=current,
         unread=unread_clients,
+        shared=shared.only(by_id),
     )
 
 
@@ -942,7 +1070,10 @@ class ClientRow:
     score: float | None  # Secure Score, %
     note: str = ""
     lapsing: upcoming.Item | None = None  # a subscription in its grace period, suspended or locked out
-    lapsings: int = 0  # they need attention now, whatever date Microsoft gives them
+    lapsings: int = 0  # each needs a decision, whatever date Microsoft gives it
+    # Who the team handed the renewal to and where they are with it (``item_states.how_far``), then the lapsing one.
+    renewal_holder: tuple[str, str] = ("", "")
+    lapsing_holder: tuple[str, str] = ("", "")
 
 
 @dataclass
@@ -953,6 +1084,7 @@ class Clients:
     period_label: str
     on_plan: int  # clients on a month-end report plan
     pending: list[dict] = field(default_factory=list)  # clients the worker is still working out, in no figure here
+    due: list[upcoming.Item] = field(default_factory=list)  # what ``renewals`` and ``lapsing`` count
 
     @property
     def waste(self) -> float | None:
@@ -1052,16 +1184,24 @@ def clients(
         r.tenant["id"]: r for r in (pipeline or (lambda ts: projects.pipeline(conn, ts, now, cached=True)))(active).rows
     }
     up = upcoming.collect(conn, active, moment)
-    # Two different things (Coming up's Now and Next 30 days): a lapsing subscription needs attention now, and its
-    # date, when the data is deleted, may be months off; a renewal is a date in the calendar.
+    # Two different things: a lapsing subscription needs a decision, and its date, when the data is deleted, may be
+    # months off; a renewal is a date in the calendar.
     renewals: dict[int, list] = {}
     lapsing: dict[int, list] = {}
     for item in up.items:
         if item.tenant and item.type in RENEWAL_TYPES:
-            if item.window == upcoming.NOW:
+            if item.lapsing:
                 lapsing.setdefault(item.tenant["id"], []).append(item)
             elif item.days is not None and item.days <= RENEWAL_WITHIN:
                 renewals.setdefault(item.tenant["id"], []).append(item)
+    states = item_states.load(conn, [t["id"] for t in active])
+    held = [(item_states.of(states, i[0]) or {}).get("handed_to") for i in (*renewals.values(), *lapsing.values())]
+    names = usernames(conn, {who for who in held if who})
+
+    def holder(items: list) -> tuple[str, str]:
+        row = item_states.of(states, items[0]) if items else None
+        return (names[row["handed_to"]], item_states.how_far(row)) if row and row["handed_to"] in names else ("", "")
+
     rows = []
     for t in active:
         roll = rollup(t)
@@ -1085,9 +1225,12 @@ def clients(
                 p.note if p else "",
                 lapsed[0] if lapsed else None,
                 len(lapsed),
+                holder(mine),
+                holder(lapsed),
             )
         )
     # A client with something lapsing first, then the most licence waste.
     rows.sort(key=lambda r: (not r.lapsings, -(r.waste or 0), -r.renewals, r.tenant["name"].lower()))
     late.sort(key=lambda t: t["name"].lower())
-    return Clients(rows, currency, period, period_label, len(queued), late)
+    due = [i for items in (*renewals.values(), *lapsing.values()) for i in items]
+    return Clients(rows, currency, period, period_label, len(queued), late, due)

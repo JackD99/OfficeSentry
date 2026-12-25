@@ -10,6 +10,9 @@ For every team site (OneDrives are the File and folder permissions report's): it
 members, which of them are the site's owners, members and visitors groups, the lists and libraries that don't
 inherit the site's permissions, and the subsites that don't. Everything here is GET only.
 
+SharePoint refuses this app the list of a site's subsites (``/web/webs``), so Graph lists them (``/sites/{id}/sites``,
+which Graph's own Sites.Read.All allows). Graph doesn't say which have permissions of their own: each is asked.
+
 What it never asks for is ``/roleassignments``, on a site, list or subsite: who holds which permission level.
 SharePoint only answers that for someone with its Enumerate Permissions right, which comes with Full Control,
 so it refuses an app with Sites.Read.All everywhere. The report says what that leaves out. A group can also
@@ -23,7 +26,7 @@ import time
 from datetime import timedelta
 
 from ..entra import SHAREPOINT_APP_ID, label
-from ..graph import PermissionMissing
+from ..graph import GraphError, PermissionMissing
 from ..sharepoint_api import SharePointAccessDenied, SharePointError, beside, host_of
 from ..text import plural
 from .base import Collector, RunContext, register
@@ -50,13 +53,15 @@ LIST_PARAMS = {
     "$filter": "Hidden eq false",
     "$top": "5000",
 }
-WEB_LIST_PARAMS = {"$select": "Title,Url,HasUniqueRoleAssignments", "$top": "5000"}
+SUBSITE_PARAMS = {"$select": "HasUniqueRoleAssignments"}
+SUBSITE_LIST_PARAMS = {"$select": "id,name,displayName,webUrl"}
 
 SITES_READ = label(SHAREPOINT_APP_ID, "Sites.Read.All")  # as the connection check names it
 MAX_SITES = 3000
 MAX_REQUESTS = 12_000  # per run, across every site
 LISTS_KEPT = 500  # lists with their own permissions, per site
 SUBSITES_KEPT = 100
+SUBSITES_ASKED = 500  # per site, however deep they go
 MEMBERS_KEPT = 200
 GROUPS_KEPT = 100
 TIME_BUDGET = timedelta(hours=1)
@@ -147,6 +152,7 @@ class SitePermissions(Collector):
             ),
             key=lambda s: s["webUrl"].lower(),
         )
+        listed = {s["webUrl"].lower() for s in team_sites}
         clients: dict[str, object] = {}
         budget = _Budget()
         stored: list[tuple[str, dict]] = []
@@ -172,7 +178,7 @@ class SitePermissions(Collector):
                     ctx.objects("permissions_status", [("status", {"available": False, "reason": "no_certificate"})])
                     return
                 try:
-                    stored.append((site["id"], self._site(ctx, client, site, budget)))
+                    stored.append((site["id"], self._site(ctx, client, site, budget, listed)))
                 except SharePointAccessDenied as exc:
                     if not stored and not unreadable and not approved:
                         raise _NotApproved(exc.message) from exc
@@ -236,7 +242,7 @@ class SitePermissions(Collector):
         ctx.metric("site_permissions.groups", sum(r["groupCount"] for r in rows))
 
     @classmethod
-    def _site(cls, ctx: RunContext, client, site: dict, budget: _Budget) -> dict:
+    def _site(cls, ctx: RunContext, client, site: dict, budget: _Budget, listed: set[str]) -> dict:
         url = site["webUrl"]
 
         def get_all(path, params):
@@ -277,12 +283,7 @@ class SitePermissions(Collector):
             for x in shown
             if x.get("HasUniqueRoleAssignments") is True
         ]
-        webs = part("/web/webs", WEB_LIST_PARAMS, "subsites")
-        subsites = [
-            {"title": w.get("Title") or w["Url"], "url": w["Url"], "unique": w.get("HasUniqueRoleAssignments") is True}
-            for w in webs or []
-            if isinstance(w.get("Url"), str)
-        ]
+        subsites, unread = cls._subsites(ctx, client, site, budget, listed)
         return {
             "name": site.get("displayName") or web.get("Title") or url,
             "url": url,
@@ -292,9 +293,52 @@ class SitePermissions(Collector):
             "lists": unique_lists[:LISTS_KEPT],
             "listCount": None if lists is None else len(shown),
             "uniqueListCount": None if lists is None else len(unique_lists),
-            "subsites": sorted(subsites, key=lambda w: not w["unique"])[:SUBSITES_KEPT],
-            "subsiteCount": None if webs is None else len(subsites),
+            "subsites": sorted(subsites or [], key=lambda w: not w["unique"])[:SUBSITES_KEPT],
+            "subsiteCount": None if subsites is None else len(subsites),
+            "subsitesUnread": unread,
         }
+
+    @staticmethod
+    def _subsites(ctx: RunContext, client, site: dict, budget: _Budget, listed: set[str]) -> tuple[list | None, int]:
+        """The site's subsites, and theirs, each with whether its permissions are its own (``unique``, None when
+        SharePoint won't say), and how many couldn't be read in full. None when Graph won't list them.
+
+        ``listed`` are the addresses of every site read on its own. Graph can have a subsite there too: what's below
+        it is then in its own row."""
+
+        def below(site_id, url) -> list[dict] | None:
+            try:
+                result = ctx.graph.get_all(f"/sites/{site_id}/sites", SUBSITE_LIST_PARAMS)
+            except GraphError as exc:
+                budget.requests += 1
+                ctx.log(f"Couldn't list the subsites of {url}: {exc.message}", "warning")
+                ctx.missed("site detail", exc)
+                return None
+            budget.requests += max(result.pages, 1)
+            return [w for w in ctx.paged(result) if isinstance(w, dict) and isinstance(w.get("webUrl"), str)]
+
+        waiting = below(site["id"], site["webUrl"])
+        if waiting is None:
+            return None, 0
+        found, unread = [], 0
+        while waiting:
+            w = waiting.pop(0)
+            url, unique, deeper = w["webUrl"], None, None
+            if len(found) < SUBSITES_ASKED and not budget.spent and host_of(url) == client.host:
+                budget.requests += 1
+                try:
+                    unique = client.get(url, "/web", SUBSITE_PARAMS).get("HasUniqueRoleAssignments")
+                except SharePointError as exc:
+                    if exc.status == 0:
+                        raise
+                    ctx.log(f"Couldn't read the permissions of the subsite {url}: {exc.message}", "warning")
+                    ctx.missed("site detail", exc)
+                deeper = [] if url.lower() in listed or not w.get("id") else below(w["id"], url)
+            unique = unique if isinstance(unique, bool) else None
+            unread += unique is None or deeper is None
+            waiting += deeper or []
+            found.append({"title": w.get("displayName") or w.get("name") or url, "url": url, "unique": unique})
+        return found, unread
 
     @staticmethod
     def _groups(get_all, part, budget: _Budget, roles: dict) -> list[dict]:

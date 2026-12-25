@@ -38,7 +38,7 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
-from . import closing, finding_history
+from . import closing, finding_history, roles
 from .change_ledger import GIVE_UP_AFTER, next_try
 from .checks import RULES, SEVERITY_RANK, Finding, RuleResult, evaluate
 from .db import audit, transaction
@@ -96,6 +96,11 @@ def said_fixed(rule_key: str, subject: str, detail: str | None) -> str:
     if rule_key == "admin_routes":
         return f"A way for an account to give itself admin rights was closed ({subject})"
     return said(rule_key, subject, detail)
+
+
+def name_of(rule_key: str, object_id: str) -> str:
+    """What names a finding at a client for as long as there's a row for it, however often it closes and comes back."""
+    return f"{rule_key}|{object_id}"
 
 
 def finding_key(f) -> str:
@@ -251,6 +256,9 @@ def sync(
                         opened.append(new_id)
                 else:
                     reopened = row["resolved_at"] is not None
+                    # A changed check that grades it differently says nothing about the client.
+                    worse = not quiet and SEVERITY_RANK.get(f.severity, 9) < SEVERITY_RANK.get(row["severity"], 9)
+                    worse_at = ts if worse else row["worse_at"]
                     if reopened:
                         finding_history.reopening(conn, row["id"])
                     if reopened and not quiet and _same_problem(row, f, now):
@@ -263,21 +271,24 @@ def sync(
                         stats["reopened"] += 1
                         continue
                     conn.execute(
-                        "UPDATE findings SET severity = ?, subject = ?, detail = ?, last_seen = ?,"
+                        "UPDATE findings SET severity = ?, subject = ?, detail = ?, last_seen = ?, worse_at = ?,"
                         " resolved_at = NULL, reopened_at = CASE WHEN ? THEN ? ELSE reopened_at END WHERE id = ?",
-                        (f.severity, f.subject, f.detail, ts, int(reopened and not quiet), ts, row["id"]),
+                        (f.severity, f.subject, f.detail, ts, worse_at, int(reopened and not quiet), ts, row["id"]),
                     )
                     if reopened:
-                        # A problem that came back is a fresh one: nobody holds it and it isn't snoozed. The
-                        # note stays, since why it wasn't fixed is still worth knowing.
+                        # A problem that came back is a fresh one: nobody holds it, it isn't snoozed, and whether it's
+                        # part of the service is asked again. The note stays, since why it wasn't fixed is still worth
+                        # knowing. A risk accepted before it was fixed was another look at another time, so it needs a
+                        # new one, unless it only seems to be back because the check changed.
                         conn.execute(
-                            f"UPDATE findings SET {UNHAND}, {UNSNOOZE}, check_update = ?, opened_at = ?,"
+                            f"UPDATE findings SET {UNHAND}, {UNSNOOZE}, {UNOUTSIDE}, check_update = ?, opened_at = ?,"
                             " opened_after = ?, resolved_after = NULL, resolved_how = NULL WHERE id = ?",
                             (OPENED if quiet else None, ts, after, row["id"]),
                         )
                         if quiet:
                             stats["updated"] += 1
                         else:
+                            _accept_again(conn, row, ts)
                             stats["reopened"] += 1
                             opened.append(row["id"])
             for key, row in existing.items():
@@ -498,10 +509,10 @@ def open_findings(conn, tenant_id: int, without: Collection[str] = ()) -> list:
 def outstanding(rows: Collection | None, now: datetime) -> str:
     """The open findings among ``rows`` that nobody accepted, in words ("2 findings are still open, the worst high"),
     or "". For a page whose own look at the data flags nothing: a finding that couldn't be checked again isn't over."""
+    if not rows:
+        return ""
     ts = now.strftime(ISO)
-    left = [
-        r for r in rows or () if not (r["accepted_at"] and (r["accepted_until"] is None or r["accepted_until"] > ts))
-    ]
+    left = [r for r in rows if not (r["accepted_at"] and (r["accepted_until"] is None or r["accepted_until"] > ts))]
     if not left:
         return ""
     worst = min((r["severity"] for r in left), key=lambda s: SEVERITY_RANK.get(s, len(SEVERITY_RANK)))
@@ -518,24 +529,63 @@ def resolved_since(conn, tenant_id: int, since: str) -> list:
     ).fetchall()
 
 
-def accept(conn, finding_id: int, username: str, note: str, until: str | None) -> None:
+NEEDS_OWNER = ("critical", "high")  # an accepted risk this severe needs somebody to look after it, and a review date
+
+
+def acceptance_needs(conn, row) -> str:
+    """What an accepted risk still needs: "an owner and a review date", either, or "". Only one accepted before both
+    were asked for, or whose owner can't sign in any more, needs any."""
+    if not row["accepted_at"] or row["resolved_at"] or row["severity"] not in NEEDS_OWNER:
+        return ""
+    needs = [] if roles.on_the_team(conn, row["accepted_owner"], "reports.security", row["tenant_id"]) else ["an owner"]
+    return " and ".join(needs + ([] if row["accepted_until"] else ["a review date"]))
+
+
+def _accept_again(conn, row, now: str) -> None:
+    """A risk that was accepted was fixed and is back: it's open until somebody accepts it again, and whoever looked
+    after it is asked to look."""
+    if not row["accepted_at"]:
+        return
+    _end_acceptance(conn, row["id"], now, renewed=False, returned=True)
+    conn.execute(f"UPDATE findings SET {UNACCEPT} WHERE id = ?", (row["id"],))
+    if roles.on_the_team(conn, row["accepted_owner"], "reports.security", row["tenant_id"]):
+        conn.execute(
+            "UPDATE findings SET handed_to = ?, handed_by = NULL, handed_at = ?, in_hand_by = NULL, in_hand_at = NULL,"
+            " also_handed = NULL WHERE id = ?",
+            (row["accepted_owner"], now, row["id"]),
+        )
+
+
+def accept(conn, finding_id: int, username: str, note: str, until: str | None, owner: int | None = None) -> None:
+    """Accept the risk. ``owner`` (a user's id) looks after it. Whether one is needed, and may see the client, is the
+    caller's check (``NEEDS_OWNER``, ``web/finding.holders``)."""
+    with transaction(conn):
+        accept_within(conn, finding_id, username, note, until, owner)
+
+
+def accept_within(conn, finding_id: int, username: str, note: str, until: str | None, owner: int | None) -> None:
+    """``accept``, in the caller's transaction."""
     now = datetime.now(UTC).strftime(ISO)
-    with transaction(conn):
-        _end_acceptance(conn, finding_id, now, renewed=True)
-        conn.execute(
-            "UPDATE findings SET accepted_by = ?, accepted_at = ?, accepted_note = ?, accepted_until = ? WHERE id = ?",
-            (username, now, note, until, finding_id),
-        )
+    _end_acceptance(conn, finding_id, now, renewed=True)
+    conn.execute(
+        "UPDATE findings SET accepted_by = ?, accepted_at = ?, accepted_note = ?, accepted_until = ?,"
+        " accepted_owner = ? WHERE id = ?",
+        (username, now, note, until, owner, finding_id),
+    )
 
 
-def unaccept(conn, finding_id: int) -> None:
+UNACCEPT = "accepted_by = NULL, accepted_at = NULL, accepted_note = NULL, accepted_until = NULL, accepted_owner = NULL"
+
+
+def unaccept(conn, finding_id: int, by: str | None = None) -> None:
     with transaction(conn):
-        _end_acceptance(conn, finding_id, datetime.now(UTC).strftime(ISO), renewed=False)
-        conn.execute(
-            "UPDATE findings SET accepted_by = NULL, accepted_at = NULL, accepted_note = NULL,"
-            " accepted_until = NULL WHERE id = ?",
-            (finding_id,),
-        )
+        unaccept_within(conn, finding_id, by)
+
+
+def unaccept_within(conn, finding_id: int, by: str | None = None) -> None:
+    """``unaccept``, in the caller's transaction."""
+    _end_acceptance(conn, finding_id, datetime.now(UTC).strftime(ISO), renewed=False, by=by)
+    conn.execute(f"UPDATE findings SET {UNACCEPT} WHERE id = ?", (finding_id,))
 
 
 # -- Past acceptances (migration 0079) ----------------------------------------------------------------
@@ -544,14 +594,18 @@ def unaccept(conn, finding_id: int) -> None:
 # finding_acceptances, so a figure for an earlier day is judged with the risks accepted then.
 
 
-def _end_acceptance(conn, finding_id: int, now: str, renewed: bool) -> None:
+def _end_acceptance(
+    conn, finding_id: int, now: str, renewed: bool, returned: bool = False, by: str | None = None
+) -> None:
     """Keep the acceptance the finding's row has, if any, before another takes its place or it's withdrawn."""
     conn.execute(
         "INSERT INTO finding_acceptances"
-        " (finding_id, tenant_id, accepted_by, accepted_at, accepted_note, accepted_until, ended_at, renewed)"
-        " SELECT id, tenant_id, accepted_by, accepted_at, accepted_note, accepted_until, ?, ? FROM findings"
+        " (finding_id, tenant_id, accepted_by, accepted_at, accepted_note, accepted_until, ended_at, renewed,"
+        " returned, ended_by, owner)"
+        " SELECT id, tenant_id, accepted_by, accepted_at, accepted_note, accepted_until, ?, ?, ?, ?,"
+        " (SELECT username FROM users WHERE users.id = accepted_owner) FROM findings"
         " WHERE id = ? AND accepted_at IS NOT NULL",
-        (now, int(renewed), finding_id),
+        (now, int(renewed), int(returned), by, finding_id),
     )
 
 
@@ -604,8 +658,16 @@ def may_miss(conn, at: str) -> str:
 NOTE_LENGTH = 2000
 
 
-UNHAND = "handed_to = NULL, handed_by = NULL, handed_at = NULL, do_by = NULL"
+UNHAND = (
+    "handed_to = NULL, handed_by = NULL, handed_at = NULL, do_by = NULL, in_hand_by = NULL, in_hand_at = NULL,"
+    " also_handed = NULL"
+)
+TEAM = frozenset(
+    ["handed_to", "handed_by", "handed_at", "do_by", "in_hand_by", "in_hand_at", "also_handed"]
+    + ["snoozed_until", "snoozed_by", "snoozed_at"]
+)
 UNSNOOZE = "snoozed_until = NULL, snoozed_by = NULL, snoozed_at = NULL"
+UNOUTSIDE = "outside_by = NULL, outside_at = NULL, outside_note = NULL"
 
 
 def note(conn, finding_id: int, text: str | None, by: str) -> None:
@@ -633,7 +695,8 @@ def hand(conn, finding_id: int, to_user_id: int | None, by: str) -> None:
     if row is None:
         raise ValueError(f"not an enabled staff account: {to_user_id}")
     conn.execute(
-        "UPDATE findings SET handed_to = ?, handed_by = ?, handed_at = ? WHERE id = ?",
+        "UPDATE findings SET handed_to = ?, handed_by = ?, handed_at = ?, in_hand_by = NULL, in_hand_at = NULL,"
+        " also_handed = NULL WHERE id = ?",
         (to_user_id, by, datetime.now(UTC).strftime(ISO), finding_id),
     )
 
@@ -641,6 +704,24 @@ def hand(conn, finding_id: int, to_user_id: int | None, by: str) -> None:
 def do_by(conn, finding_id: int, day: str | None) -> None:
     """The day whoever holds the finding should have it done by (YYYY-MM-DD), or no day (None)."""
     conn.execute("UPDATE findings SET do_by = ? WHERE id = ?", (day, finding_id))
+
+
+def in_hand(conn, finding_id: int, by: str | None) -> None:
+    """Say that ``by`` says it's being dealt with, or (None) that it isn't after all."""
+    at = datetime.now(UTC).strftime(ISO) if by else None
+    conn.execute("UPDATE findings SET in_hand_by = ?, in_hand_at = ? WHERE id = ?", (by, at, finding_id))
+
+
+def outside(conn, finding_id: int, by: str | None, note: str = "") -> None:
+    """Say it isn't part of what the client pays for, or (None) that it is after all. It's a note for the team and no
+    more: the finding stays open, and everything that counts findings, or judges a check, does so as before."""
+    if by is None:
+        conn.execute(f"UPDATE findings SET {UNOUTSIDE} WHERE id = ?", (finding_id,))
+        return
+    conn.execute(
+        "UPDATE findings SET outside_by = ?, outside_at = ?, outside_note = ? WHERE id = ?",
+        (by, datetime.now(UTC).strftime(ISO), note, finding_id),
+    )
 
 
 def snooze(conn, finding_id: int, until: str | None, by: str) -> None:
@@ -651,6 +732,16 @@ def snooze(conn, finding_id: int, until: str | None, by: str) -> None:
     conn.execute(
         "UPDATE findings SET snoozed_until = ?, snoozed_by = ?, snoozed_at = ? WHERE id = ?",
         (until, by, datetime.now(UTC).strftime(ISO), finding_id),
+    )
+
+
+def keep(conn, finding_id: int, **values) -> None:
+    """Set what the team said of the finding, all at once (``jobs.py``)."""
+    if unknown := values.keys() - TEAM:
+        raise ValueError(f"not what the team says of a finding: {sorted(unknown)}")
+    conn.execute(
+        f"UPDATE findings SET {', '.join(f'{name} = ?' for name in values)} WHERE id = ?",
+        (*values.values(), finding_id),
     )
 
 

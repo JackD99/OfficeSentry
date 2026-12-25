@@ -1,0 +1,120 @@
+{#- One of Microsoft's changes (web/change_plan.change): every client it affects, where each is with the work, and the
+    note to send them with their own number in it. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, downloads with context %}
+{% from "_across.html" import still_working with context %}
+{% from "_groups.html" import group_picker with context %}
+{% from "_work.html" import work_menu, work_lists with context %}
+{% set d = change.deadline %}
+{% block title %}{{ d.title }} · Microsoft's changes · Office Sentry{% endblock %}
+{% macro found(line) -%}
+{% set f, t = line.found, line.tenant %}
+{% set href = '/tenants/%d/data/microsoft-deadlines'|format(t.id) %}
+{% if f.state == 'affected' %}<strong>{% if can_open(href) %}<a href="{{ href }}">{{ f.amount or f.summary }}</a>{% else %}{{ f.amount or f.summary }}{% endif %}</strong>
+  {%- if f.summary != f.amount %}<span class="sub muted">{{ f.summary }}</span>{% endif %}
+  {%- if line.still %}<span class="sub">{{ icon('alert') }} Finished, but still in the client's latest data</span>{% endif %}
+{%- elif f.state == 'check' %}<span class="pill warn">To check</span><span class="sub">{% if can_open(href) %}<a href="{{ href }}">{{ f.summary }}</a>{% else %}{{ f.summary }}{% endif %}</span>
+{%- elif f.state == 'unknown' %}<span class="pill">Not checked</span><span class="sub muted">{{ f.summary }}</span>
+{%- else %}<span class="pill ok">Not affected now</span><span class="sub muted">{{ f.summary }}</span>{% endif %}
+{%- endmacro %}
+{% macro status(line) -%}
+{% if not line.workable %}<span class="muted">–</span>
+{% elif line.tenant.id in may_mark %}
+<form method="post" action="{{ url_for('change_plan.mark', tenant_id=line.tenant.id) }}" class="change-status">
+  {{ csrf() }}<input type="hidden" name="change" value="{{ change.slug }}">
+  <label><span class="sr-only">Work at {{ line.tenant.name }}</span>
+  <select name="status"><option value="">{{ to_do }}</option>
+    {% for key, label in statuses.items() %}<option value="{{ key }}"{% if key == line.status %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <button class="btn sm">Save<span class="sr-only"> for {{ line.tenant.name }}</span></button>
+</form>
+{% else %}<span class="pill {{ {'planned': 'info', 'finished': 'ok'}.get(line.status, '') }}">{{ statuses.get(line.status, to_do) }}</span>{% endif %}
+{% if line.status %}<span class="sub muted">{{ line.set_by }}, {{ line.set_at|day }}</span>{% endif %}
+{%- endmacro %}
+{% block content %}
+{% set affected, left = change.affected|length, change.to_do|length %}
+<div class="page-head">
+  <div>
+    <div class="crumbs"><a href="{{ url_for('change_plan.index') }}">Microsoft's changes</a><span aria-hidden="true">/</span><span>{{ d.date_text }}</span></div>
+    <h1>{{ d.title }}</h1>
+  </div>
+  {% if lines %}<div class="actions">{{ group_picker() }}
+    {% if can('export') %}{{ downloads([('XLSX', url_for('change_plan.download', ext='xlsx', change=change.slug), "This change's clients, as a spreadsheet"),
+                  ('CSV', url_for('change_plan.download', ext='csv', change=change.slug), "This change's clients, as CSV")]) }}{% endif %}</div>{% endif %}
+</div>
+{{ still_working(plan.pending) }}
+<div class="callout lead-answer {{ 'warn' if affected and left else 'ok' if not change.unchecked and not left else '' }}" role="status">{{ icon('calendar') }}
+  <div><strong>
+    {%- if affected %}{{ d.date_text }}: affects {% if change.amounts %}{{ change.amounts }} at {% endif %}{{ affected|plural('client') }}.
+    {%- elif change.to_check %}{{ d.date_text }}: {{ change.to_check|length|plural('client') }} to check.
+    {%- elif change.notice %}{{ d.date_text }}: {{ change.lines[0].found.summary if change.lines else 'not checked' }}, so ask each client.
+    {%- elif change.unchecked %}{{ d.date_text }}: nobody found so far, and {{ change.unchecked|length|plural('client') }} not checked.
+    {%- else %}{{ d.date_text }}: this affects nobody here.{% endif %}</strong>
+    {% if change.on_plan %}<div class="small">{{ change.finished|length }} finished, {{ change.planned|length }} planned, {{ left }} not planned yet.</div>{% endif %}</div>
+</div>
+<section class="card change-about">
+  <dl><dt>What happens</dt><dd>{{ d.stops }}</dd>
+    <dt>What to do</dt><dd>{{ d.action }}</dd>
+    <dt>Microsoft says</dt><dd><p class="m0"><a href="{{ d.source }}" target="_blank" rel="noopener noreferrer">Read it on Microsoft's site {{ icon('external') }}</a> <span class="muted small">Date last checked {{ d.checked.isoformat()|day }}</span></p></dd></dl>
+</section>
+{% if lines %}
+<section class="card flush table-card">
+  <div class="card-head toolbar"><div><h2>Clients <span class="count-badge">{{ lines|length }}</span></h2></div>
+    {% if lines|length > 8 %}<div class="toolbar-actions"><input class="search sm" type="search" data-filter="change-clients" placeholder="Filter…" aria-label="Filter by client or person"></div>{% endif %}</div>
+  <div class="table-scroll">
+  <table class="stack-sm projects-list change-clients" id="change-clients">
+    <thead><tr><th>Client</th><th>What's affected</th><th>With</th><th>Work</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    {% for id, title, part in change.groups() %}
+    <tbody id="{{ id }}">
+    <tr class="status-row"><th colspan="5" scope="rowgroup">{{ title }} <span class="count-badge">{{ part|length }}</span></th></tr>
+    {% for line in part %}{% set t, place = line.tenant, line.item.place %}{% set who = held.get(place, '') %}
+    <tr id="client-{{ t.id }}" data-name="{{ (t.name ~ ' ' ~ who)|lower }}">
+      <td class="name"><a class="strong" href="{{ url_for('tenants.tenant', tenant_id=t.id) }}">{{ t.name }}</a></td>
+      <td data-label="What's affected">{{ found(line) }}</td>
+      <td data-label="With">{% if who %}{{ who }}{% else %}<span class="muted">Nobody</span>{% endif %}{% if place in dated %}<span class="sub muted">Do by {{ dated[place]|day }}</span>{% endif %}</td>
+      <td data-label="Work">{{ status(line) }}</td>
+      <td class="row-action"><div class="line-do"><a class="btn sm" href="{{ url_for('change_plan.change', key=change.slug, client=t.id) }}#note">Note<span class="sr-only"> for {{ t.name }}</span></a>
+        {% if place in work.rows %}{% set item, row = work.rows[place] %}{{ work_menu({'tenant': t, 'text': item.title, 'key': 'due:' ~ item.type, 'ids': [], 'item_keys': [item.key], 'holder': row.handed_to, 'do_by': row.do_by, 'in_hand': row.in_hand_at}, work.holders.get((t.id, 'due')), first_day, url_for('change_plan.change', key=change.slug)) }}{% endif %}</div></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+    {% endfor %}
+  </table>
+  </div>
+</section>
+
+<section class="card" id="note">
+  <div class="card-head"><h2>Note for {{ chosen.tenant.name }}</h2></div>
+  {% if lines|length > 1 %}
+  <form method="get" action="{{ url_for('change_plan.change', key=change.slug) }}#note" class="note-for" data-autosubmit>
+    <label>Client <select name="client">{% for line in lines|sort(attribute='tenant.name') %}<option value="{{ line.tenant.id }}"{% if line.tenant.id == chosen.tenant.id %} selected{% endif %}>{{ line.tenant.name }}</option>{% endfor %}</select></label>
+    <noscript><button class="btn sm">Show</button></noscript>
+  </form>
+  {% endif %}
+  <label for="note-text">Change anything you like, then copy it into an email. Changes here aren't saved.</label>
+  <textarea id="note-text" class="note-text" rows="17" autocomplete="off">{{ note }}</textarea>
+  <div class="form-actions"><button type="button" class="btn primary" data-copy="#note-text" data-copied="Copied">{{ icon('copy') }} Copy note</button></div>
+  {% if may_word %}
+  <details class="how"><summary>Change the wording for every client</summary>
+    <form method="post" action="{{ url_for('change_plan.word', key=change.slug) }}">{{ csrf() }}<input type="hidden" name="client" value="{{ chosen.tenant.id }}">
+      <p class="small muted">Office Sentry fills these in for each client: {% for blank, what in blanks.items() %}<code>{{ blank }}</code> is {{ what }}{{ ', ' if not loop.last else '.' }}{% endfor %}</p>
+      <label for="note-words" class="sr-only">Wording for every client</label>
+      <textarea id="note-words" class="note-text" name="body" rows="17" maxlength="{{ longest }}" required>{{ wording.body }}</textarea>
+      <div class="form-actions"><button class="btn">Save wording</button>
+        {% if wording.by %}<button class="btn ghost" name="reset" value="1" formnovalidate data-confirm="Put the original wording back? The team's own wording is lost.">{{ icon('undo') }} Put the original back</button>
+        <span class="small muted">Changed by {{ wording.by }}, {{ wording.at|day }}</span>{% endif %}</div>
+    </form>
+  </details>
+  {% endif %}
+</section>
+{% endif %}
+{% if change.clear %}
+<details class="card changes-quiet"><summary>{{ change.clear|length|plural('client') }} not affected</summary>
+  <p>{% for line in change.clear %}{{ line.tenant.name }}{{ ', ' if not loop.last }}{% endfor %}</p></details>
+{% endif %}
+<p class="footnote">From each client's latest collection. Counts only: the client's Microsoft deadlines report names who and what, for those who can open it.{% if plan.paused %} Paused, so not included: {% for t in plan.paused %}{{ t.name }}{{ ', ' if not loop.last }}{% endfor %}.{% endif %}</p>
+{{ work_lists() }}
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='today.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endblock %}

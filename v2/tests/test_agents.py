@@ -100,12 +100,12 @@ def test_report_flags_what_needs_a_look(client, db, two_tenants, made_with):
     tiles = {t.label: (t.value, t.foot) for t in report.tiles}
     assert tiles["AI agents"] == (4, "2 switched on")
     assert tiles["Need a look"][0] == 2 and tiles["With admin roles"][0] == 0
-    assert tiles["New in 30 days"][0] == 1
+    assert tiles["New agents in 30 days"][0] == 1
 
     make_user(db, "admin")
     login(client, "admin")
     for ext in ("", ".csv", ".xlsx"):
-        assert client.get(f"/tenants/{alpha}/data/agents{ext}").status_code == 200
+        assert client.get(f"/tenants/{alpha}/data/agents{ext}", follow_redirects=True).status_code == 200
 
 
 def test_admin_roles_and_consent_are_joined(db, two_tenants, monkeypatch):

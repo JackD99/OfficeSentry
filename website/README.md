@@ -13,10 +13,10 @@ Which files become pages is the `SECTIONS` list at the top of `build.py`:
 
 | Menu section | Pages |
 |---|---|
-| Get started | the root README's "Quick start" section, `v2/DEPLOY.md`, `v2/docs/onboarding-a-client.md`, `v2/docs/troubleshooting.md`, `v2/docs/getting-help.md` |
-| Manage clients | `v2/docs/onboarding-many-clients.md`, `v2/docs/client-connection.md`, `v2/docs/client-portal.md`, `v2/docs/seats-to-bill.md`, `v2/docs/distributor-bills.md`, `v2/docs/our-standard.md`, `v2/docs/client-overrides.md`, `v2/docs/client-sign-in.md`, `v2/docs/offboarding-a-client.md` |
+| Get started | the root README's "Quick start" section, `v2/DEPLOY.md`, `v2/docs/onboarding-a-client.md`, `v2/docs/troubleshooting.md`, `v2/docs/getting-help.md`, `v2/docs/known-problems.md` |
+| Manage clients | `v2/docs/onboarding-many-clients.md`, `v2/docs/client-connection.md`, `v2/docs/client-portal.md`, `v2/docs/seats-to-bill.md`, `v2/docs/distributor-bills.md`, `v2/docs/our-standard.md`, `v2/docs/renewals.md`, `v2/docs/year-plan.md`, `v2/docs/client-overrides.md`, `v2/docs/client-sign-in.md`, `v2/docs/offboarding-a-client.md` |
 | Run your server | `v2/docs/updating.md`, `v2/docs/backups.md`, `v2/docs/restoring.md`, `v2/docs/keys.md`, `v2/docs/server-size.md`, `v2/docs/securing-the-portal.md`, `v2/docs/if-someone-gets-in.md` |
-| Set up more | `v2/docs/staff-sign-in.md`, `v2/docs/audit-log-addon.md`, `v2/docs/defender-app.md`, `v2/docs/azure.md`, `v2/docs/how-often-clients-are-read.md`, `v2/docs/autotask.md`, `v2/docs/connectwise.md`, `v2/docs/halopsa.md`, `v2/docs/auditor-links.md`, `v2/docs/mcp.md` |
+| Set up more | `v2/docs/staff-sign-in.md`, `v2/docs/audit-log-addon.md`, `v2/docs/defender-app.md`, `v2/docs/azure.md`, `v2/docs/how-often-clients-are-read.md`, `v2/docs/autotask.md`, `v2/docs/connectwise.md`, `v2/docs/halopsa.md`, `v2/docs/standard-answers.md`, `v2/docs/auditor-links.md`, `v2/docs/mcp.md` |
 | Deploy | `v2/docs/deploy/README.md` (the list of platforms) and each guide in `v2/docs/deploy/` |
 | Reference | `v2/README.md`, `v2/docs/checks.md`, `v2/docs/client-grades.md`, `v2/docs/api.md`, `v2/docs/what-office-sentry-reads.md`, `examples/README.md` |
 | How-to | `website/pages/how-to/`: one page per job people search for (an MFA report, mail forwarding, mailbox permissions, inactive users, external sharing, unused licences and so on), the manual way first, then Office Sentry's report |
@@ -76,7 +76,9 @@ dark, with the app's own fonts, which the build copies from `v2/officesentry/web
 `assets/fonts/`. The front page follows one finding, as the client reads it in their monthly review and as an
 engineer checks it (`templates/_finding.html`), then where it came from, then a client comparison. Its words and
 figures aren't typed in the templates: they're `example.json`, which `v2/scripts/screenshots.py` writes with the
-example reports (`v2/scripts/website_example.py`) from the public demo's clients (`v2/scripts/demo_msp.py`), so the page, the PDFs and the demo agree. The full-size client overview and phone view come from `docs/screenshots/` (made by
+example reports (`v2/scripts/website_example.py`) from the public demo's clients (`v2/scripts/demo_msp.py`), so the page, the PDFs and the demo agree. The demo's dates move on every night, so the page says how
+long ago something was instead of when. `v2/tests/test_public_demo_data.py` fails when the saved file and the demo say different
+things: if the demo is right, run `python scripts/website_example.py` in `v2/` and commit the file. The full-size client overview and phone view come from `docs/screenshots/` (made by
 `v2/scripts/screenshots.py`), so the page shows the app as it is. Pages link the styles and script with a fingerprint of their contents
 (`site.css?v=...`), so a browser that kept the last deploy's copy for a day fetches the new one. A new
 stylesheet or script goes in `assets` in `build()` and is linked as `{{ assets['name'] }}`.

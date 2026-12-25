@@ -389,7 +389,10 @@ EXAMPLES = {
         "/tenants/{t}/data/subscriptions.pdf",
         "Every subscription, what is assigned and what is paid for but unused.",
     ),
-    "account-page.pdf": ("/tenants/{t}/users/u1.pdf", "Everything about one person's account on one page."),
+    "account-page.pdf": (
+        "/tenants/{t}/users/u1.pdf",
+        "One person's account: what needs attention, what to do about it, and the rest in brief.",
+    ),
     "what-changed-all-clients.pdf": ("/changes.pdf", "Month-over-month changes across every client."),
     "all-clients-monthly-review.pdf": (
         "/across/review.pdf",
@@ -427,7 +430,7 @@ def build_site(data_dir: Path, public: bool = False):
     from officesentry.config import load_config
     from officesentry.crypto import Vault
     from officesentry.db import connect, migrate
-    from officesentry.reports import branding
+    from officesentry.reports import branding, precomputed
 
     if data_dir.exists() and any(data_dir.iterdir()):
         sys.exit(f"{data_dir} isn't empty; use a new data directory.")
@@ -438,7 +441,11 @@ def build_site(data_dir: Path, public: bool = False):
     ids = seed_public(db, vault, cfg) if public else seed(db, vault)
     # Each client's grade as the worker would have stored it, so the badge beside the name is on every page from
     # the first one captured (a page builds it otherwise, and only the pages after it would carry the badge).
-    grades.rows(db, db.execute("SELECT * FROM tenants ORDER BY id").fetchall())
+    tenants = db.execute("SELECT * FROM tenants ORDER BY id").fetchall()
+    grades.rows(db, tenants)
+    # The rest of its rows too: a comparison's "Since" column and a menu's counts are only there once they're stored.
+    for tenant in tenants:
+        precomputed.refresh(db, tenant)
     passwords = {ADMIN: secrets.token_urlsafe(12), CLIENT: secrets.token_urlsafe(12)}
     for username, role, all_tenants in ((ADMIN, "admin", 1), (CLIENT, "client", 0)):
         uid = db.execute(

@@ -14,6 +14,8 @@ from dataclasses import dataclass
 
 KINDS = ("api", "inv", "link", "mcp", "team")
 PATTERN = re.compile(r"os_(api|inv|link|mcp|team)_[A-Za-z0-9_-]{43}")
+# The signed address of the page a client reads before approving (web/onboarding.page), which needs no account.
+_APPROVAL = re.compile(r"(/approval/)[0-9]+-[0-9]+\.[A-Za-z0-9_-]+")
 _EXACT = re.compile(r"^os_(api|inv|link|mcp|team)_[A-Za-z0-9_-]{43}$")
 
 
@@ -50,4 +52,5 @@ def bearer(request) -> str | None:
 
 
 def redact(text: str) -> str:
+    text = _APPROVAL.sub(r"\1[address removed]", text)
     return PATTERN.sub(lambda m: f"[os_{m.group(1)} removed]", text)

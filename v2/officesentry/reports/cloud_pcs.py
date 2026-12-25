@@ -21,11 +21,12 @@ from .data_reports import Chart, DataReport, Rows, Section, Tile, metric_trend
 from .identity_reports import Money
 from .monthly_review import setting
 from .registry import report
+from .set_aside import NoLicence
 
 UNUSED = "Cloud PCs nobody uses"
 EVERY = "Cloud PCs"
 NOT_COLLECTED = 'Cloud PCs haven\'t been collected yet. Refresh "Windows 365 Cloud PCs" on the client page.'
-NO_WINDOWS_365 = "This tenant doesn't have Windows 365, so there are no Cloud PCs to show."
+NO_WINDOWS_365 = NoLicence("This tenant doesn't have Windows 365, so there are no Cloud PCs to show.")
 FAILED = "Cloud PCs couldn't be read; see the Windows 365 Cloud PCs collection's log."
 NOT_AVAILABLE = "Not available"
 NO_SIGN_IN = "No sign-in recorded"
@@ -160,7 +161,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             trend=metric_trend(snap, "cloud_pcs.count", now),
         ),
         Tile(
-            "Nobody uses",
+            "Unused Cloud PCs",
             len(idle) if known or idle else "Not known",
             f"No sign-in for {cpc.UNUSED_DAYS} days, or the account is blocked or gone",
             ("warn" if idle else "ok") if known or idle else None,
@@ -172,7 +173,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if idle:
         out.tiles.append(
             Tile(
-                "Unused cost / month",
+                "Unused Cloud PC cost / month",
                 Money(sum(priced), currency) if priced else "Not priced",
                 "What the unused ones' licences cost"
                 if len(priced) == len(wasted)

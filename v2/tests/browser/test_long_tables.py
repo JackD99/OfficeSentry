@@ -39,9 +39,9 @@ def _total(page) -> int:
 def test_show_them_all_draws_every_row_in_place(findings):
     total = _total(findings)
     assert _rows(findings).count() == LIMIT < total
-    findings.locator("a.show-all").first.click()
+    findings.locator("a.show-every").first.click()
     expect(_rows(findings)).to_have_count(total)
-    assert findings.url.endswith("?rows=all")
+    assert findings.url.endswith("?rows=tbl-open-findings%3Aall")
     findings.go_back()
     expect(_rows(findings)).to_have_count(LIMIT)
 
@@ -49,7 +49,7 @@ def test_show_them_all_draws_every_row_in_place(findings):
 def test_a_search_covers_the_rows_not_drawn_yet_and_keeps_the_cursor(findings):
     total = _total(findings)
     first = _rows(findings).evaluate_all("rows => rows.map(r => r.dataset.key)")
-    findings.locator("a.show-all").first.click()
+    findings.locator("a.show-every").first.click()
     expect(_rows(findings)).to_have_count(total)
     names = _rows(findings).evaluate_all(
         "rows => rows.map(r => [r.dataset.key, (r.cells[1].querySelector('.row-open') || r.cells[1]).innerText.trim()])"
@@ -68,10 +68,10 @@ def test_a_search_covers_the_rows_not_drawn_yet_and_keeps_the_cursor(findings):
 
 
 def test_a_groups_more_link_and_a_link_to_a_group_go_to_it(findings):
-    more = findings.locator("tr.row-note a[href*='rows=all']").last
+    more = findings.locator("tr.row-note a[href*='%3Aall']").last
     group = more.get_attribute("href").split("#")[1]
     more.click()
-    expect(findings.locator("a.show-all")).to_have_count(0)
+    expect(findings.locator("a.show-every")).to_have_count(0)
     expect(findings.locator(f"[id='{group}']")).to_be_in_viewport()
 
 
@@ -97,8 +97,10 @@ def test_a_link_to_a_row_a_phone_hides_shows_it(browser, site):
     context.close()
 
 
-def test_copy_says_how_many_of_the_rows_it_took(findings):
+def test_copy_takes_every_row_not_only_those_drawn(findings):
     button = findings.locator("button[data-copy-rows]").first
     total = _total(findings)
     button.click()
-    expect(button).to_have_text(re.compile(rf"^Copied {LIMIT} of {total} rows, \d+ columns$"))
+    expect(button).to_have_text(re.compile(rf"^Copied {total} rows, \d+ columns$"))
+    assert findings.evaluate("navigator.clipboard.readText()").count("\n") == total
+    assert _rows(findings).count() == LIMIT  # the page is as it was

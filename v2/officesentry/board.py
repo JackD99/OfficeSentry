@@ -127,7 +127,7 @@ def _word(stamp: Stamp, entries: list[home.Entry], stale: bool) -> None:
         stamp.word, stamp.tone, stamp.rank = "New client", "warn", OTHER
     elif due:
         first = due[0]
-        stamp.word = {"Now": "Act now", "This week": "Due this week"}.get(first.word, first.word)  # Due today, ...
+        stamp.word = first.word  # Coming up's own: Act now, This week
         stamp.tone, stamp.rank = ("now" if first.level == "now" else "warn"), OTHER
     elif stale:
         # Nothing read lately and no line says why (the person doesn't see collections, or the first is to come).
@@ -240,7 +240,9 @@ def build(
             stamp.critical, stamp.high = row["counts"].get("critical", 0), row["counts"].get("high", 0)
         if row and scores(tid) and SCORE in row["kpis"]:
             stamp.score = row["kpis"][SCORE].value
-        _word(stamp, lines.get(tid, []), bool(row and row["stale_data"]))
+        # Data that's old because of what stopped at most clients says nothing about this one.
+        held_up = any(tid in f.clients for f in day.shared.faults)
+        _word(stamp, lines.get(tid, []), bool(row and row["stale_data"]) and not held_up)
         stamps.append(stamp)
     stamps.sort(key=lambda s: s.order)
     return Board(stamps, _tiles(conn, day, stamps, shows, now, since))

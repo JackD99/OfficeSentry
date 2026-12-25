@@ -162,6 +162,7 @@ a.grade:hover, a.grade:focus-visible { filter: brightness(.96); }
 .grade-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--space-0-5); margin: 0; padding: 0; }
 .grade-row .cell { display: grid; gap: var(--space-0-5); justify-items: center; }
 .grade-row .cell small { font-size: var(--fs-2xs); color: var(--muted); }
+.grade-row .cell .sent { display: block; text-align: center; }
 .grade-row .cell.now small { color: var(--text-2); font-weight: 600; }
 .part-checks { margin-top: var(--space-2); }
 .part-checks summary { cursor: pointer; }
@@ -303,7 +304,13 @@ table.capped tr.over-cap { display: none; }
 .show-all { display: flex; justify-content: center; width: 100%; margin: 0; padding: var(--space-2-5); border: 0; border-top: 1px solid var(--border);
   border-radius: 0 0 var(--radius) var(--radius); background: transparent; color: var(--accent); font-weight: 500; box-shadow: none; }
 .show-all:hover { background: var(--surface-2); }
+/* Under a list that isn't all here (first_rows.py): how much is, and the way to more. */
+.show-rest { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1) var(--space-4); padding: var(--space-2-5) var(--space-4); border-top: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); }
+.show-rest[hidden] { display: none; }
+.show-rest a { font-weight: 500; }
 @media (max-width: 640px) {
+  .show-rest { flex-direction: column; align-items: stretch; text-align: center; }
+  .show-rest a { padding: var(--space-2-5); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
   .show-all { width: calc(100% - 32px); margin: var(--space-2) var(--space-4) var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
 }
 /* A long list in a cell shows its short form ("breakglass@contoso.com + 11 admin roles", or the first two and
@@ -1064,6 +1071,16 @@ details.menu[open] > summary { margin: 0; background: var(--sunken); }
 .check.disabled { opacity: .6; cursor: default; }
 .check.disabled:hover { background: none; }
 .menu-acts { display: flex; gap: var(--space-3); }
+/* What a chart's bars count: its title opens the choice. */
+.count-menu { width: fit-content; margin-bottom: var(--space-1-5); }
+.count-menu > summary { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-0-5) var(--space-1-5); margin-left: calc(-1 * var(--space-1-5)); border-radius: var(--radius-sm); font-size: var(--fs-xs); font-weight: 600; color: var(--muted); cursor: pointer; }
+.count-menu > summary:hover { background: var(--sunken); color: var(--text); }
+@media (min-width: 641px) { .count-menu > .menu-panel { left: 0; right: auto; } }
+.menu-link + .menu-group { margin-top: var(--space-2); }
+/* Where a column added from another report is from. */
+.from { color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
+th .from { display: block; text-transform: none; letter-spacing: 0; }
+
 /* A column in the Columns menu: show or hide it, and move it one place. */
 .col-row { display: grid; grid-template-columns: minmax(0, 1fr) 28px 28px; align-items: center; }
 .col-row .check > span { min-width: 0; overflow-wrap: anywhere; }
@@ -1106,6 +1123,8 @@ details.menu[open] > summary { margin: 0; background: var(--sunken); }
   .table-scroll.snug td.wrap:first-child, .table-scroll.snug .flagcol + td.wrap { min-width: 10em; }
   .table-scroll.snug td.tenant-col { min-width: 9em; }
   .table-scroll.snug :is(td, th):not(:first-child):not(:last-child) { padding-left: var(--space-2); padding-right: var(--space-2); }
+  /* A comparison has the most columns, each a short figure, so it closes up a little more before it scrolls. */
+  .table-scroll.snug[class*="fit-"] :is(td, th):not(:first-child):not(:last-child) { padding-left: 5px; padding-right: 5px; }
   /* The check matrix's failing counts go two by two, so every category keeps its column. */
   .table-scroll.snug .check-matrix .sevbar { display: grid; grid-template-columns: repeat(2, max-content); }
   /* Too wide to fit (tables.js): it keeps to the screen's height, so its sideways scrollbar is never far away.
@@ -1346,6 +1365,7 @@ a.chk:hover, a.chk:focus-visible { outline: 2px solid var(--accent); outline-off
 @media (min-width: 641px) {
   .check-matrix thead th { font-size: var(--fs-xs); letter-spacing: .02em; }
   .table-scroll .check-matrix :is(td, th):not(:first-child):not(:last-child) { padding-left: var(--space-1-5); padding-right: var(--space-1-5); }
+  .table-scroll.snug .check-matrix :is(td, th):not(:first-child):not(:last-child) { padding-left: 3px; padding-right: 3px; }
 }
 /* -- Tenant tabs, their second row, and accessibility -----------------------
    Seven tenant tabs; Reports and Settings list their pages in .tab-pages. */
@@ -1359,7 +1379,7 @@ a.chk:hover, a.chk:focus-visible { outline: 2px solid var(--accent); outline-off
   .tabs a { padding: 8px 9px; }
 }
 /* Links in running text are underlined, not told apart by colour alone. */
-main :is(p, .callout, .footnote, .help, .group-help, .sheet dd) a:not([class]) { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
+main :is(p, .callout, .footnote, .help, .group-help, .still, .also, .of-finding, .sheet dd) a:not([class]) { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
 /* Skip link: off screen until it gets keyboard focus. */
 .skip-link { position: absolute; left: 12px; top: -48px; z-index: 100; padding: var(--space-2) var(--space-3-5); border-radius: var(--radius-sm); background: var(--surface); color: var(--accent); font-weight: 600; }
 .skip-link:focus { top: 12px; box-shadow: var(--shadow-menu); }
@@ -1523,6 +1543,11 @@ td .group-chips { margin-top: var(--space-1); }
   .standard-checks { max-height: none; }
 }
 .standard-form .check .sub { display: block; }
+/* Our own checks (own_check_edit.html, tenant_own_checks.html). */
+.own-check-form .check .sub { display: block; }
+.empty ol.own-check-steps { width: fit-content; max-width: 100%; margin: var(--space-3) auto; text-align: left; }
+.own-check-groups { margin: 0 0 var(--space-3) var(--space-5); }
+.own-check-advice { padding: 0 var(--space-5) var(--space-3); font-size: var(--fs-sm); max-width: 760px; }
 .group-help { margin: 0; padding-left: 18px; color: var(--text-2); }
 .group-help li + li { margin-top: var(--space-1-5); }
 /* -- Coming up (upcoming.html) ---------------------------------------------------- */
@@ -2202,3 +2227,21 @@ a.stamp:hover, a.stamp:focus-visible { border-color: var(--border-strong); }
 .outages .outages-clients { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-top: var(--space-1); }
 .board-outages { list-style: none; margin: 0; padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-1); background: var(--warn-soft); border-radius: var(--radius); font-size: var(--fs-lg); font-weight: 600; }
 .board-outages span { margin-left: var(--space-2); font-weight: 400; color: var(--text-2); }
+@media (max-width: 640px) { .board-outages span { display: block; margin-left: 0; } }
+
+/* What stopped at most clients at once (_shared_faults.html), and its line on the office board. */
+.shared-faults { margin-bottom: var(--space-4); }
+.shared-faults .small, .shared-faults details { margin-top: var(--space-1); }
+.shared-faults summary { cursor: pointer; width: fit-content; }
+.shared-faults ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
+#shared label { display: block; margin-top: var(--space-3); }
+.board-shared { background: var(--info-soft); }
+
+/* Who can reach it (reach.html): what a closed portal stops, and what the check found. */
+.reach-features { margin: 0; }
+.reach-features > div + div { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.reach-features dt { font-weight: 600; }
+.reach-features dd { margin: var(--space-0-5) 0 0; color: var(--text-2); font-size: var(--fs-base); }
+.reach-found + p { margin-top: var(--space-3); }
+.reach-found > li + li { margin-top: var(--space-3); }
+.reach-found .small { margin-top: var(--space-0-5); overflow-wrap: anywhere; }

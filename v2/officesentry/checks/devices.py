@@ -5,10 +5,11 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from .. import compliance, coverage, devices, enrolment, intune
+from .. import compliance, coverage, devices, enrolment, happened, intune, past_policy
 from ..snapshot import TenantSnapshot
-from ..text import day, every, plural, verb
+from ..text import day, every, listed, plural, verb
 from .base import Finding, _all_are, _nothing, _unavailable, rule
+from .identity import SEEN_ADVICE, SEEN_CLOSES
 
 # Intune compliance states that aren't a verdict either way: Intune couldn't evaluate the device.
 UNCONFIRMED_STATES = ("error", "conflict", "unknown")
@@ -36,11 +37,13 @@ def _device_label(d: dict) -> str:
 @rule(
     "ca_device_required",
     "Conditional Access requires a compliant or hybrid-joined device",
+    "People can sign in from devices the organisation doesn't manage",
     "Devices",
     "Review exclusions and test a Conditional Access policy for all apps in report-only mode. "
     "Require a compliant or hybrid-joined device, protect emergency access and check the results before enforcing it.",
     needs=("entra_p1", "intune"),
-    revised="2.10",
+    revised="2.22",
+    settled=happened.compared,
 )
 def ca_device_required(snap: TenantSnapshot, now: datetime):
     accounts, required, reason = coverage.device_requirements(snap)
@@ -61,7 +64,23 @@ def ca_device_required(snap: TenantSnapshot, now: datetime):
             f"No device requirement across all apps for {len(missing)} of {plural(len(staff), 'account')}",
             [Finding("medium", c.label, detail, c.id) for c in missing],
         )
-    return "pass", "Every account that should sign in from a compliant or hybrid-joined device has to", []
+    summary = "Every account that should sign in from a compliant or hybrid-joined device has to"
+    found = happened.past_policies(snap, past_policy.DEVICE, {c.id: (c.label, c.user_type) for c in staff})
+    did = "signed in from another device"
+    if not found.past:
+        return "pass", summary + found.backed(f"nobody {did}", did), []
+    findings = [
+        Finding(
+            "medium",
+            p.label,
+            f"Signed in from a device that isn't managed or compliant {p.often}, though a policy asks for one"
+            + (f" (to {listed(p.how)})" if p.how else ""),
+            p.uid,
+            seen=True,
+        )
+        for p in found.past
+    ]
+    return "fail", summary + found.but(did), findings, SEEN_ADVICE + SEEN_CLOSES.strip()
 
 
 def _no_policy(snap: TenantSnapshot, device: dict) -> bool:
@@ -82,6 +101,7 @@ def _why_not(snap: TenantSnapshot, device: dict) -> str:
 @rule(
     "device_compliance",
     "Managed devices meet compliance policies",
+    "Managed devices don't meet compliance policies",
     "Devices",
     "Fix the settings each device fails, or retire the device. The Devices report says what puts each one right. "
     "Where Microsoft gave no reason, open the device in Intune (Devices > Monitor > Noncompliant devices). Then "
@@ -133,6 +153,7 @@ def device_compliance(snap: TenantSnapshot, now: datetime):
 @rule(
     "device_encryption",
     "Company computers are encrypted",
+    "Company computers aren't encrypted",
     "Devices",
     "Turn on BitLocker (Windows) and FileVault (macOS) with an Intune disk encryption policy, with recovery "
     "keys escrowed to Entra ID, so a lost or stolen laptop doesn't expose the organisation's data.",
@@ -167,6 +188,7 @@ def device_encryption(snap: TenantSnapshot, now: datetime):
 @rule(
     "supported_windows",
     "Windows computers still get security updates",
+    "Windows computers have lost security updates, or soon will",
     "Devices",
     "Upgrade computers on Windows 10 or an old Windows 11 release to the current Windows 11 release "
     "(Intune: Windows feature updates policy). Replace hardware that can't run Windows 11, or buy "
@@ -222,6 +244,7 @@ def supported_windows(snap: TenantSnapshot, now: datetime):
 @rule(
     "intune_enrolled",
     "Joined computers are managed by Intune",
+    "Joined computers aren't managed by Intune",
     "Devices",
     "Enrol Entra-joined and hybrid-joined computers in Intune (automatic enrolment under Devices > "
     "Enrollment > Windows) so compliance, encryption and updates can be enforced on them.",
@@ -265,6 +288,7 @@ def intune_enrolled(snap: TenantSnapshot, now: datetime):
 @rule(
     "device_checkin",
     "Managed devices check in with Intune",
+    "Managed devices have stopped checking in with Intune",
     "Devices",
     "Find out whether each device is lost, replaced or broken. Retire devices that are gone; for "
     "devices still in use, restart the Intune Management Extension or re-enrol. One whose management certificate "
@@ -301,6 +325,7 @@ def device_checkin(snap: TenantSnapshot, now: datetime):
 @rule(
     "stale_devices",
     "No old devices left in Entra ID",
+    "Old devices are still listed in Entra ID",
     "Devices",
     "Disable, then after 30 days delete, device records that haven't signed in for 90 days (Entra admin "
     "center > Devices > All devices, filter by activity). Old records can still hold BitLocker keys and "
@@ -340,6 +365,7 @@ HYBRID_NO_KEY = "Encrypted, no recovery key in Entra ID: check it's saved in on-
 @rule(
     "bitlocker_keys",
     "Windows computers have their BitLocker recovery key saved",
+    "Windows computers have no saved BitLocker recovery key",
     "Devices",
     "Require the recovery key to be saved in Entra ID before BitLocker turns on, in Intune's disk encryption policy "
     "(Endpoint security > Disk encryption), and on computers already encrypted run "
@@ -409,6 +435,7 @@ def bitlocker_keys(snap: TenantSnapshot, now: datetime):
 @rule(
     "laps_backups",
     "Windows computers back up their local admin password with LAPS",
+    "Windows computers don't back up their local admin password with LAPS",
     "Devices",
     "Turn on Local Administrator Password Solution (LAPS) in Entra ID (Devices > Device settings), "
     "then in Intune (Endpoint security > Account protection) create a Local admin password solution policy that "
@@ -451,6 +478,7 @@ def laps_backups(snap: TenantSnapshot, now: datetime):
 @rule(
     "intune_compliance_coverage",
     "Every platform in use has a compliance policy",
+    "Platforms in use have no compliance policy",
     "Devices",
     "Create and assign a compliance policy for each platform with enrolled devices, in Intune (Devices > "
     "Compliance), requiring at least encryption, a screen lock and a minimum OS version, and set devices with no "
@@ -501,15 +529,62 @@ def intune_compliance_coverage(snap: TenantSnapshot, now: datetime):
     )
 
 
+# How Intune names what a personal device runs, and the platform of the policy that would have stopped it. Not Android:
+# a phone with a work profile is personal whatever the policy says, once it's set up through Android's own management.
+PERSONAL = {"windows": "windows", "macos": "mac", "ios": "ios", "ipados": "ios"}
+
+
+def _personal_since(snap: TenantSnapshot, now: datetime):
+    """The answer once the default policy blocks personal devices: whether one was enrolled since."""
+    summary = "The default policy blocks personal devices"
+    managed, _ = _managed_devices(snap)
+    if managed is None:
+        return ("pass", summary + happened.alone("no enrolled devices to compare it with"), [])
+    other = [p for p in enrolment.policies(snap) if not p.get("default")]
+    may = {label for p in other for label in enrolment.personal_allowed(p["platforms"])}
+    found, findings = happened.Compared(noun="device"), []
+    for d in managed:
+        platform = PERSONAL.get(str(d.get("operatingSystem") or "").lower())
+        enrolled = devices.parse_ts(d.get("enrolledDateTime"))
+        recent = enrolled is not None and (now - enrolled).days < happened.DAYS
+        if not platform or not recent or not devices.is_personal(d) or enrolment.PLATFORMS[platform] in may:
+            continue  # or somebody's own group may enrol one
+
+        def blocks(then: TenantSnapshot, platform: str = platform) -> bool:
+            default = enrolment.default_policy(then)
+            return bool(default) and enrolment.PLATFORMS[platform] not in enrolment.personal_allowed(
+                default["platforms"]
+            )
+
+        device = happened.Person(_device_label(d), d["_id"], 1, d["enrolledDateTime"])
+        found.add(device, happened.Then.of(snap, enrolment.COLLECTOR).was(enrolled, blocks))
+        if device in found.past:
+            detail = f"Enrolled on {day(device.last)} and shown as personal, though the default policy blocks them"
+            findings.append(Finding("low", device.label, detail, device.uid, seen=True))
+    if findings:
+        n = len(findings)
+        return (
+            "fail",
+            f"{summary}, but {plural(n, 'device')} enrolled since and {verb(n, 'is', 'are')} shown as personal",
+            findings,
+            "Open each device in Intune (Devices > All devices > Properties). If it belongs to the organisation, "
+            "change its ownership to Corporate. If it's somebody's own, find out how it was enrolled, then retire it."
+            + SEEN_CLOSES,
+        )
+    return ("pass", summary + found.backed("no computer or iPhone has been enrolled as personal", "enrolled"), [])
+
+
 @rule(
     "personal_enrolment",
     "Personal devices can't enrol by default",
+    "Anyone can enrol a personal device",
     "Devices",
     "Block personally owned devices for every platform in Intune's default policy (Devices > Enrollment > Device "
     "platform restriction). If some people should enrol their own phone, give their group a policy that "
     "allows it, or protect company data on personal phones with app protection policies instead, which need no "
     "enrolment.",
     needs=("intune",),
+    revised="2.22",
 )
 def personal_enrolment(snap: TenantSnapshot, now: datetime):
     status = enrolment.status(snap)
@@ -527,7 +602,7 @@ def personal_enrolment(snap: TenantSnapshot, now: datetime):
         return _unavailable("Microsoft didn't give the default enrolment restriction")
     allowed = enrolment.personal_allowed(default["platforms"])
     if not allowed:
-        return ("pass", "The default policy blocks personal devices", [])
+        return _personal_since(snap, now)
     return (
         "fail",
         f"Anyone can enrol a personal device on {plural(len(allowed), 'platform')}",

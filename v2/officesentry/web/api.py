@@ -64,12 +64,25 @@ from ..api import spec, tokens
 from ..checks import RULES, SEVERITY_RANK
 from ..collectors import REGISTRY
 from ..collectors.base import core
-from ..reports import answers, data_reports, defaults, findings_report, month_changes, registry, rollups, schemes, views
+from ..reports import (
+    answers,
+    data_reports,
+    defaults,
+    findings_report,
+    month_changes,
+    registry,
+    rollups,
+    said_once,
+    schemes,
+    since,
+    views,
+)
 from ..reports.identity_reports import Money
 from ..reports.monthly_review import checks_note, mostly_unchecked, open_counts, rollup_row
+from ..reports.names import kept_as
 from ..reports.registry import DECLARED
 from ..times import ISO
-from . import across, as_of, bearer
+from . import across, as_of, bearer, lending, shared_faults
 from .access import (
     by_report,
     can,
@@ -105,6 +118,7 @@ RULE_BY_KEY = {r.key: r for r in RULES}
 # The figures of the Clients table (``rollups.review_rollup``) and of What changed (``month_changes.FIGURES``), by the
 # names the API gives them everywhere.
 FIGURES = {
+    since.SINCE: "to_review_change_30_days",
     "open": "open_findings",
     "new": "new_findings_4_weeks",
     "resolved": "fixed_findings_4_weeks",
@@ -123,16 +137,9 @@ FIGURES = {
     "groups.ownerless": "groups_without_owner",
 }
 # What a comparison's column holds, in whole words. A detail report's columns only say "text": ``_kind`` looks.
-KINDS = {"num": "number", "pct": "percent", "sev": "severity"}
-# Coming up's windows (``upcoming.WINDOWS``), whose own names are the words on the page.
-WINDOWS = {
-    upcoming.NOW: "now",
-    upcoming.DAYS_7: "days_0_to_7",
-    upcoming.DAYS_30: "days_8_to_30",
-    upcoming.DAYS_60: "days_31_to_60",
-    upcoming.DAYS_90: "days_61_to_90",
-    upcoming.NO_DATE: "no_date",
-}
+KINDS = {"num": "number", "change": "number", "pct": "percent", "sev": "severity"}
+# Coming up's counts, which this API promised by the day: the page's own windows are words, and there are fewer of them.
+COMING = ("now", "days_0_to_7", "days_8_to_30", "days_31_to_60", "days_61_to_90", "no_date")
 
 # Data health (``tenants.data_health``) as a word a tool can test, by the page's tone, or its label when the
 # tone is the neutral one.
@@ -497,7 +504,7 @@ def groups():
 
 
 def _status(t) -> dict:
-    tone, label, detail = data_health(t, tenant_health.latest_runs(g.db, t["id"]))
+    tone, label, detail = data_health(t, tenant_health.latest_runs(g.db, t["id"]), shared_faults.everywhere())
     state = STATES.get(tone) or NEUTRAL_STATES.get(label, "unknown")
     return {"state": state, "label": label, "detail": detail or None}
 
@@ -583,6 +590,7 @@ def _attention(t, limit: int = 5) -> list[dict]:
             {
                 "check": key,
                 "title": rule.title if rule else key,
+                "problem": rule.problem if rule else key,
                 "category": rule.category if rule else None,
                 "severity": worst,
                 "findings": len(rows),
@@ -691,6 +699,7 @@ def _finding(f, now: datetime, names: dict[int, str]) -> dict:
         "id": f["id"],
         "check": f["rule_key"],
         "title": rule.title if rule else f["rule_key"],
+        "problem": rule.problem if rule else f["rule_key"],
         "category": rule.category if rule else None,
         "severity": f["severity"],
         "subject": f["subject"],
@@ -809,8 +818,15 @@ def _part_of(key: str, hide: frozenset[str]) -> str | None:
 
 
 def _figures(report) -> list[dict]:
+    """A report's headline figures. ``key`` stays the same when a figure is given a clearer name on the page."""
     return [
-        {"label": f.label, "value": cell(f.value), "note": f.foot or None, "tone": f.tone}
+        {
+            "key": views.slug(kept_as(report.key, f.label)).replace("-", "_"),
+            "label": f.label,
+            "value": cell(f.value),
+            "note": f.foot or None,
+            "tone": f.tone,
+        }
         for f in [*report.tiles, *report.highlights]
     ]
 
@@ -843,6 +859,9 @@ def _table(section: data_reports.Section, key: str, number: int, limit: int, sta
     }
 
 
+CAN_ADD = "It has to be in a report you can open for this client, about the same people or things as the table's rows."
+
+
 def _check_view(report) -> None:
     """Refuse a filter, sort or other part of a view that can't be read, or that keeps rows by a table or column this
     report doesn't have. The page passes over one, and a tool would take every row for the rows it asked for. Which
@@ -857,12 +876,15 @@ def _check_view(report) -> None:
         part = views.View.parse([(name, raw)])
         if not part:
             fail(400, "bad_view", f"That {name} can't be read. Copy one from the report's page in the portal.")
-        if report.unavailable or name in ("hide", "show", "omit", "order", "by"):
+        if report.unavailable or name in ("hide", "show", "omit", "order", "by", "count"):
             continue
         named = [*part.filters, *part.excluded, *part.ages, *((table, c) for table, (c, _) in part.sorts.items())]
         for table in part.tables():
             if table not in columns:
                 fail(400, "bad_view", f"{name} names a table this report doesn't have. It has {', '.join(columns)}.")
+        for table, asked in part.borrowed.items():
+            if any(views.borrowed_slug(*b) not in columns[table] for b in asked):
+                fail(400, "bad_view", "with names a column that can't be added. " + CAN_ADD)
         for table, column in named:
             if column not in columns[table]:
                 has = ", ".join(sorted(columns[table]))
@@ -966,8 +988,9 @@ def report(tenant_id: int, key: str):
     if asked not in (None, "all"):
         fail(400, "bad_parts", "parts is all, to have a report's parts in its answer.")
     built = answers.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]), parts=bool(asked))
-    _check_view(built)
     chosen = defaults.chosen(g.db, key, _args(), [p.key for p in built.joined])
+    built = lending.added(t, built, chosen.view, day.as_of)
+    _check_view(built)
     return _report(
         built,
         chosen.view,
@@ -1003,6 +1026,7 @@ def _brief(f) -> dict:
         "id": f["id"],
         "check": f["rule_key"],
         "title": rule.title if rule else f["rule_key"],
+        "problem": rule.problem if rule else f["rule_key"],
         "severity": f["severity"],
         "subject": f["subject"],
         "first_seen": f["first_seen"],
@@ -1063,6 +1087,7 @@ def changes(tenant_id: int):
         "baseline": tc.baseline,
         "notes": list(tc.notes) + ([period.note] if period and period.note else []),
         "total": tc.total,
+        "summary": said_once.text(said_once.sentences(tc.key_changes)) or None,
         "figures": [
             {
                 "key": FIGURES.get(f.key, f.key),
@@ -1081,9 +1106,10 @@ def changes(tenant_id: int):
         "reports": reports_out,
     }
     if tc.findings_shown:
+        new = said_once.on_new_things(g.db, t["id"], tc.new_findings, tc.since.strftime(month_changes.ISO))
         data["findings"] = {
-            "new": [_brief(f) for f in tc.new_findings],
-            "fixed": [_brief(f) for f in tc.fixed_findings],
+            "new": [{**_brief(f), "on_something_new": f["id"] in new} for f in tc.new_findings],
+            "fixed": [{**_brief(f), "how": f["resolved_how"]} for f in tc.fixed_findings],
         }
     return _json({"data": data})
 
@@ -1161,6 +1187,11 @@ def evidence_scheme(tenant_id: int, scheme: str):
             }
             for th in r.themes
         ],
+        # What the scheme asks for and nobody checked, so that the counts above aren't taken for all of it.
+        "not_read": [{"title": s.title, "area": s.area, "reason": s.why, "where": s.where} for s in r.scheme.unread],
+        "not_applicable": [
+            {"key": c.control.key, "title": c.control.title, "reason": c.reason} for c in r.nothing_here
+        ],
         "portal_url": _portal("evidence.scheme_page", tenant_id=t["id"], scheme=scheme),
     }
     if r.since is not None:
@@ -1209,8 +1240,10 @@ def _column_names(data: rollups.Rollup) -> dict[str, str]:
     """Each column's name in the API by its key in the app, which for a detail report's headline figure or table is
     the words on the page."""
     names: dict[str, str] = {}
-    for column in data.columns:
-        name = FIGURES.get(column.key) or views.slug(column.key.removeprefix("c:")).replace("-", "_")
+    labels = {c.key: c.key.removeprefix("c:") for c in data.columns}
+    # One that was called something else first, so nothing else takes the name it had
+    for column in sorted(data.columns, key=lambda c: kept_as(data.key, labels[c.key]) == labels[c.key]):
+        name = FIGURES.get(column.key) or views.slug(kept_as(data.key, labels[column.key])).replace("-", "_")
         while name in names.values():  # two labels that differ only in their signs
             name += "_2"
         names[column.key] = name
@@ -1239,7 +1272,9 @@ def across_rollup(key: str):
     tenants = _tenants()
     if key in DECLARED and DECLARED[key].shown is not None:
         tenants = [t for t in tenants if key not in data_reports.hidden(g.db, t)]
-    data = rollups.build(g.db, tenants, key, opens=opens_on)
+    data = since.add(
+        rollups.build(g.db, tenants, key, opens=opens_on), g.db, tenants, opens_on, wait=across.CHANGES_WAIT
+    )
     capability = {c.key: across.column_capability(data, c) for c in data.columns}
     columns = [c for c in data.columns if can(capability[c.key])]
     names = _column_names(data)
@@ -1278,6 +1313,18 @@ def across_rollup(key: str):
     )
 
 
+def _coming(item: upcoming.Item) -> str:
+    """Which of ``COMING`` counts it: what's to act on now, then by the days left."""
+    if item.window == upcoming.NOW:
+        return "now"
+    if item.days is None:
+        return "no_date"
+    return next(
+        (key for most, key in ((7, "days_0_to_7"), (30, "days_8_to_30"), (60, "days_31_to_60")) if item.days <= most),
+        "days_61_to_90",
+    )
+
+
 @bp.get("/upcoming")
 @needs("api.tokens", "export", "clients.compare", "reports.tenant", kind="staff")
 def coming_up():
@@ -1290,7 +1337,7 @@ def coming_up():
         built,
         views.View.parse(_args()),
         {
-            "counts": {WINDOWS[window]: n for window, n in up.counts().items()},
+            "counts": {key: sum(_coming(i) == key for i in up.items) for key in COMING},
             "clients_total": up.tenants,
             "not_read": [{"client": _client(t), "reason": why} for t, why in up.without],
             "portal_url": _portal("upcoming.index"),

@@ -22,6 +22,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import astuple, dataclass, field
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from .. import store
 from ..checks import RULES, SEVERITY_RANK, RuleResult
@@ -29,12 +30,15 @@ from ..collectors.base import UNANSWERED
 from ..findings import finding_key, lifecycle_map, standing
 from ..snapshot import TenantSnapshot
 from ..text import day, plural
-from . import data_reports, evidence, precomputed, views
+from . import borrowed, data_reports, evidence, precomputed, set_aside, views
 from .data_reports import DataReport, Section, UserLink
 from .identity_reports import Money
 from .monthly_review import checks_note, mostly_unchecked, open_counts, rollup_row, setting
 from .precomputed import PENDING, Allowance, Rows, stored_rows
 from .tables import Table
+
+if TYPE_CHECKING:
+    from .kept_rows import Kept
 
 # For a tenant's id, which of its reports the person reading can open (``web.access.opens_on``).
 OpensOn = Callable[[int], data_reports.Opens]
@@ -68,6 +72,7 @@ class RollupRow:
     partly: str = ""  # why its figures may be missing something, when they still show
     # a detail report's worst rows, for the panel beside the comparison (``worst_rows``)
     first: list = field(default_factory=list)
+    place: str = ""  # where a detail report belongs in the client's menus (``set_aside.judge``)
 
     def sort_value(self, column: Column):
         value = self.values.get(column.key)
@@ -449,8 +454,8 @@ def _data_row(
 ) -> dict | None:
     """One tenant's line on a detail report's rollup, from the store or built (and stored), or None when the page has
     no time left to build it (``allowance``, which is only for what the store will hold):
-    {note, partly, flagged, flag_link, first: worst_rows, headlines: [[label, value, tone, href]],
-    tables: [[title, rows, anchor]]}.
+    {note, partly, place: set_aside.judge, flagged, flag_link, first: worst_rows, headlines: [[label, value, tone,
+    href]], tables: [[title, rows, anchor]]}.
     Both shapes are kept, since the rollup shows headlines when any tenant's report has them. ``built`` holds
     reports already built from ``snap`` by key (``month_changes.Current``). The store only ever holds the whole
     report: for someone who can't open everything it draws on (``opens``), the line is built for them, and neither
@@ -466,7 +471,7 @@ def _data_row(
     if report is None:
         report = data_reports.build(conn, tenant, key, now, snap=snap, opens=opens)
     data = {"note": report.unavailable or "", "partly": "", "flagged": 0, "flag_link": "", "first": []}
-    data |= {"headlines": [], "tables": []}
+    data |= {"place": set_aside.judge(report), "headlines": [], "tables": []}
     if not report.unavailable:
         data["partly"] = report.gaps
         data["flagged"] = len(to_review(report))
@@ -537,7 +542,7 @@ def data_rollup(
     columns += [Column(f"c:{name}", name, "text" if use_headlines else "num") for name in labels]
     rows = []
     for t, data in built:
-        row = RollupRow(dict(t))
+        row = RollupRow(dict(t), place=data.get("place", ""))
         if data["note"]:
             row.note, row.pending = data["note"], data["note"] == PENDING
             rows.append(row)
@@ -594,6 +599,10 @@ class AllRows:
     totals: dict[str, int]  # table title -> rows across tenants before the cap, or left out by ``table``
     without: list[tuple[dict, str]]  # tenants with no data for this report, and why
     left_out: str = ""  # said when the person reading can't open every report this one draws on
+    lending: list[str] = field(default_factory=list)  # what's to say about the columns from other reports
+    # Of the kept rows (``kept_rows.Kept``): the clients whose rows are from before, with when, and those still to come.
+    older: list[tuple[dict, str]] = field(default_factory=list)
+    late: list[dict] = field(default_factory=list)
 
     def truncated(self, title: str) -> int:
         """How many rows a table had before the cap, or 0 when nothing was left out."""
@@ -628,6 +637,9 @@ def all_rows(
     opens: OpensOn | None = None,
     table: str | None = None,
     each: Callable[[dict, TenantSnapshot, DataReport], None] | None = None,
+    view: views.View | None = None,
+    lends: Callable[[dict, TenantSnapshot | None], borrowed.Lender] | None = None,
+    kept: Kept | None = None,
 ) -> AllRows:
     """Build the report for each tenant (with the same builders as its own page) and stack the rows.
 
@@ -636,6 +648,12 @@ def all_rows(
     ``data_rollup``'s. With ``table`` (a table's slug), only that table's rows are kept: the others keep their
     columns, and ``totals`` still counts their rows. ``each`` is called with every tenant's own report before its rows
     are stacked, and then each stacked row's key is its tenant's id.
+
+    ``view`` is only read for the columns it asks other reports for, which ``lends`` gives, for one tenant at a time:
+    whoever reads this may open the other report at some of them and not the rest, whose rows then say "Not known".
+
+    With ``kept``, rows the worker has ready are read instead of built, where they're what this reader would get. Not
+    with ``each`` or with columns from other reports, which need what each report was built from.
     """
     now = now or datetime.now(UTC)
     title, description, _collectors, _builder = data_reports.REPORTS[key]
@@ -653,11 +671,21 @@ def all_rows(
     totals: Counter = Counter()
     latest: dict[str, str | None] = {}
     without = []
+    asked = view if view is not None and lends is not None and view.borrowed else None
+    fill = borrowed.everywhere(tenants, asked, lends) if asked else frozenset()
+    said: dict[str, list[str]] = {}  # what's to say about those columns -> the tenants it's true of
+    if fill or each is not None:
+        kept = None
     for t in tenants:
         snap = TenantSnapshot(conn, t)
-        report = data_reports.build(
-            conn, t, key, now, snap=snap, opens=opens(t["id"]) if opens else None, links=False, only=table or ""
-        )
+        allowed = opens(t["id"]) if opens else None
+
+        def build(t=t, snap=snap, allowed=allowed) -> DataReport:
+            return data_reports.build(conn, t, key, now, snap=snap, opens=allowed, links=False, only=table or "")
+
+        report = kept.report(t, allowed, build) if kept else build()
+        if report is None:
+            continue
         if each is not None:
             each(t, snap, report)
         for source, finished in report.sources:
@@ -665,6 +693,12 @@ def all_rows(
         if report.unavailable:
             without.append((dict(t), report.unavailable))
             continue
+        if fill:
+            data_reports.link(snap, report.sections)
+            noted = len(report.notes)
+            report = lends(t, snap).add(report, asked, fill)
+            for note in report.notes[noted:]:
+                said.setdefault(note, []).append(t["name"])
         for s, slug in zip(report.sections, views.table_slugs(report), strict=True):
             out = sections.get(s.title)
             if out is None:
@@ -681,12 +715,22 @@ def all_rows(
                 )
                 combined.sections = list(sections.values())
                 slugs = dict(zip(sections, views.table_slugs(combined), strict=True))
+            for column, lent in s.borrowed.items():
+                if column not in out.borrowed or not out.borrowed[column].name:
+                    out.borrowed[column] = lent
             totals[s.title] += len(s.rows) + s.unmade
             if table is not None and slugs[s.title] != table:
                 if s.rows or s.unmade:
                     out.columns += [name for name in s.columns if name not in out.columns]
                 continue
-            data_reports.link(snap, [s])
+            if s.kept and not kept.fill(s):  # made again since this page began: what's there now may be another table
+                now_is = next((x for x in build().sections if x.title == s.title), None)
+                totals[s.title] += (len(now_is.rows) if now_is else 0) - s.unmade
+                if now_is is None:
+                    continue
+                s = now_is
+            if not s.kept:
+                data_reports.link(snap, [s])
             cell = UserLink(t["name"], f"{href(t)}#{views.anchor(slug)}") if href else t["name"]
             flags = s.flags or [None] * len(s.rows)
             for row, flag in zip(s.rows, flags, strict=False):
@@ -697,39 +741,62 @@ def all_rows(
     for s in sections.values():  # rows placed before a later tenant added a column
         for line in s.rows:
             line.extend([""] * (len(s.columns) - len(line)))
+        borrowed.name_columns(s)
     combined.sections = list(sections.values())
     combined.sources = list(latest.items())
     combined.notes = [f"{t['name']}: {reason}" for t, reason in without]
     left_out = _left_out(tenants, key, opens)
     combined.notes += [left_out] if left_out else []
+    lending = [f"{_some(names)}: {note}" for note, names in said.items()]
+    lending += borrowed.lent_nowhere(asked, fill) if asked else []
+    combined.notes += lending
     if not combined.sections:
         combined.unavailable = "No client has data for this report yet." if tenants else "No clients to show."
-    return AllRows(combined, dict(totals), without, left_out)
+    if kept:
+        kept.ask_for_missing()
+        return AllRows(combined, dict(totals), without, left_out, lending, kept.older, kept.late)
+    return AllRows(combined, dict(totals), without, left_out, lending)
 
 
-def opening_table(conn, tenants, key: str, asked: str = "", opens: OpensOn | None = None) -> str:
+def _some(names: list[str]) -> str:
+    """Whose it is, by name for the first three."""
+    return ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+
+
+def opening_table(
+    conn, tenants, key: str, asked: str = "", opens: OpensOn | None = None, kept: Kept | None = None
+) -> str:
     """The slug of the table ``all_rows`` opens on: ``asked`` when the report has it, or the first with rows, or
     "" when no tenant has data. Tenants are only read until that's known, which is usually the first."""
     now = datetime.now(UTC)
+
+    def has_rows(s: Section) -> bool:
+        return bool(s.rows or s.unmade)
+
     found = DataReport(key, "", "", {}, now)  # each table met so far, with rows once a tenant has some
     for t in tenants:
-        report = data_reports.build(conn, t, key, now, opens=opens(t["id"]) if opens else None, links=False)
-        if report.unavailable:
+        allowed = opens(t["id"]) if opens else None
+
+        def build(t=t, allowed=allowed) -> DataReport:
+            return data_reports.build(conn, t, key, now, opens=allowed, links=False)
+
+        report = kept.report(t, allowed, build) if kept else build()
+        if report is None or report.unavailable:
             continue
         met = {s.title: s for s in found.sections}
         for s in report.sections:
             if s.title not in met:
                 met[s.title] = s
-            elif s.rows and not met[s.title].rows:
+            elif has_rows(s) and not has_rows(met[s.title]):
                 met[s.title] = s
         found.sections = list(met.values())
         slugs = views.table_slugs(found)
         if asked in slugs:
             return asked
-        if not asked and slugs and found.sections[0].rows:
+        if not asked and slugs and has_rows(found.sections[0]):
             return slugs[0]
     slugs = views.table_slugs(found)
-    return next((slug for slug, s in zip(slugs, found.sections, strict=True) if s.rows), slugs[0] if slugs else "")
+    return next((slug for slug, s in zip(slugs, found.sections, strict=True) if has_rows(s)), slugs[0] if slugs else "")
 
 
 def cap_section(section: Section) -> int:

@@ -305,17 +305,19 @@ def _some(names: list[str]) -> str:
     return ", ".join(names[:NAMED]) + (f" and {rest} more" if rest > 0 else "")
 
 
-def reclaim(p: Person, stored: Stored | None = None, may: Callable[[str], bool] = everything) -> Reclaim:
+def reclaim(
+    p: Person, stored: Stored | None = None, may: Callable[[str], bool] = everything, costs: bool = True
+) -> Reclaim:
     """Licences, mailbox, forwarding, phones, OneDrive, shared files, devices, groups, mailbox access, admin roles
     and Azure roles still tied to the account. ``may`` says whether what a report shows can be used, for a reader who
-    can't open every report this repeats."""
+    can't open every report this repeats, and ``costs`` whether what licences cost can be said."""
     stored = stored or Stored(p.snap, p.now)
     out = Reclaim(currency=stored.currency, missing=stored.missing(may))
     add = out.items.append
 
     held = _held(p.user, stored.skus, stored.prices) if may("licences") else []
     if held:
-        _reclaim_licences(p, stored, held, out)
+        _reclaim_licences(p, stored, held, out, costs)
     box = stored.mailbox(p)
     if box is not None:
         if may("mailbox-size"):
@@ -439,13 +441,15 @@ def reclaim(p: Person, stored: Stored | None = None, may: Callable[[str], bool] 
     return out
 
 
-def _reclaim_licences(p: Person, stored: Stored, held, out: Reclaim) -> None:
+def _reclaim_licences(p: Person, stored: Stored, held, out: Reclaim, costs: bool) -> None:
     paths = assignments(p.user) or {}
     needed = p.id in stored.shared_licences
     for sid, name, price in held:
         a = paths.get(sid)
         via = [stored.group_names.get(g) or "a group" for g in a.groups] if a else []
-        if price is None:
+        if not costs:
+            pass
+        elif price is None:
             out.unpriced += 1
         else:
             out.monthly += price
@@ -466,11 +470,11 @@ def _reclaim_licences(p: Person, stored: Stored, held, out: Reclaim) -> None:
         out.items.append(
             ReclaimItem(
                 "Licence",
-                f"{name} ({cost})",
+                f"{name} ({cost})" if costs else name,
                 todo,
                 None if free or needed else "medium",
                 open=not free and not needed,
-                cost=price,
+                cost=price if costs else None,
             )
         )
 
@@ -562,13 +566,13 @@ def _reclaim_mailbox(stored: Stored, p: Person, box: dict, held, add, may: Calla
 
 
 def _checklist(p: Person) -> Reclaim:
-    """Everything tied to the account, for whoever opens its page, but for the names of the files it shares: those
-    take the report they're from."""
+    """Everything tied to the account, for whoever opens its page, but for the names of the files it shares and
+    what its licences cost: those take a report that has them."""
     if (kept := getattr(p, "_kept_checklist", None)) is not None:
         return kept
     files = p.repeats("shared-files")
-    r = reclaim(p, may=lambda report: files or report != "shared-files")
-    r.closed = "" if files else CLOSED
+    r = reclaim(p, may=lambda report: files or report != "shared-files", costs=p.costs)
+    r.closed = "" if files and (p.costs or not any(i.area == "Licence" for i in r.items)) else CLOSED
     p._kept_checklist = r
     return r
 

@@ -9,6 +9,536 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.25.0] - 2026-12-25
+
+**Decide once for every client, and see what's coming before it arrives.** The lists of work are now three places in the menu,
+each saying how much is waiting. *Year plan* and *Microsoft's changes* turn dates into work you can hand on, you can make checks
+of your own, and a person's page opens with the answer. This release also holds everything planned for 2.19 to 2.24, which
+weren't released by themselves.
+
+### Action required
+
+- **Grades.** Open *See which clients' grades will change* on Today, Clients or Reviews, look at who drops and why, and tell
+  those clients first if you like. Then press *Start for every client*. It can't be switched back. Until you do, grades stay as
+  they were.
+- **Read the next reviews before you approve them.** A client's copy now says when something was left out of it, somebody has to
+  decide about each critical or high problem it doesn't show, and some checks look at what really happened. Months you've
+  already approved stay as they are.
+- **Microsoft's security baseline** shows to clients whose portal has every evidence scheme. To look at it first, open
+  *Settings*, *Client portal* before you update, choose *Only those selected* under *Evidence schemes*, and tick the ones they see
+  now. The new one stays hidden until you tick it. Clients and groups with a choice of their own have the same setting.
+- **Ready for real clients.** Administrators see one line about it on their home page. Open it once and answer the steps it
+  can't check, even if you did all of this long ago.
+- **Saved answers.** Answers to insurance and supplier forms from more than a year ago are marked until somebody confirms them.
+- **Saved views** that filter accepted risks by the person who accepted them need that filter taken off, as said under
+  *Changed*.
+
+MFA, managed device and device code checks compare sign-ins read after the update. Until each client's next collection they say
+the answer comes from the setting alone, and the new readings for Microsoft's baseline and AI tools show as not read.
+
+### New Microsoft permissions
+
+None. No client has to approve anything again. Permissions they've already approved read a little more: app password policies,
+old SharePoint sign-ins, and from Intune its approvals, enrolment notices and the devices with an AI tool. *What Office Sentry
+reads* lists it.
+
+### Database upgrade
+
+Yes, applied on start as usual, after a copy of the database is made. 2.18.0 refuses the upgraded database, so going back means
+restoring that copy. All of these are quick, and what you have is kept:
+
+- 104 adds what's planned for Microsoft's changes, 106 the numbers you save for a renewal, and 125 the year plan.
+- 105 adds the date a finding last became more severe. Findings that became more severe before the update have no date, so they
+  aren't shown as worse.
+- 107 adds standard answers, and who last confirmed each saved answer.
+- 108 adds reports waiting to be sent once, 109 the backup products you add, and 110 the AI tools you allow.
+- 111 adds two columns and an index to the collection runs, for telling Microsoft's faults from one client's.
+- 112 adds who looks after an accepted risk, and how each earlier acceptance ended. Risks already accepted stay accepted.
+- 118 adds leaving dates, 119 the decisions about what a client's copy leaves out, and 124 those about old findings.
+- 121 adds who has a finding in hand. Where *Coming up* and a finding named different people for one job, whoever was handed it
+  last keeps it. Both see that on *My work*, and the activity log records it.
+- 122 adds one setting, which keeps grades as they are until you start the new rules, and 123 the grades that went out.
+- 126 adds the rows kept ready for *Every row*, about 50 MB for 150 clients and left out of backups. The worker fills them after
+  the update.
+- 127 adds the checks you make and what they find.
+
+113 to 117 and 120 aren't used.
+
+### Added
+
+**Your work and what's coming**
+
+- **How much is waiting, beside each list of work.** The pages of a place in the menu are linked at the top of each, with how
+  many are waiting: *My work 28*, *Old findings 40*, *Renewals to prepare 5*, *Projects 12*, *Reviews 9*. The number is the one
+  the page gives itself. There's none while some client's figures are being worked out. On a phone the links stay on one line
+  that scrolls sideways.
+- *My work* says when this month's reviews are given to you, with a link to them.
+- *Today* says how many of the jobs handed to you it shows, such as *7 of 28*.
+- Each client on *Costs by client* links to its year plan.
+- **One job, one owner.** Something on *Coming up* and the finding about the same thing are now one job: a lapsing subscription,
+  a nearly full mailbox, an app's last secret, or a domain whose DMARC isn't enforced. Hand it on, set a date, snooze it or mark
+  it as in hand on any page, and every page says the same. It's counted once on *My work* and once in Today's total.
+- *Costs by client*, *Renewals to prepare*, a client's Findings and the client's own report now say who has a renewal and
+  whether it's in hand. Only your team sees it. It's never in a download of a client's report, a client's portal or a client's
+  email.
+- Whoever owns an accepted risk has its review on *Coming up* and *My work*. Hand the review on and they own the risk.
+- A finding can be marked as in hand and given a date from its sheet, as things on *Coming up* already could.
+- **Old findings**, under Clients, puts everything that's been open for over 90 days together by check, across every client you
+  see, worst and oldest first. Decide once for as many clients as you like: hand them to someone with a date, plan them as a
+  project, accept the risk with a reason and a review date, or say they aren't part of your service. A page says how many
+  findings at which clients it covers before anything is saved, and you can undo it.
+- **Not part of our service** is also on each finding. The finding stays open and counts everywhere as before, such as in the
+  grade, Our standard, reviews and insurance answers. Clients aren't told.
+- **Microsoft's changes.** One page for everything Microsoft is switching off, by date, across every client you see: the clients
+  each change affects, how many people or devices, who on your team has it, and how many clients are planned or finished. A
+  client that couldn't be checked is shown as not checked, with why. It's under *Coming up*, with XLSX and CSV downloads.
+- **One change, every client.** Open a change to mark each client as planned or finished, and hand it to a colleague. It's then
+  on their *My work* until it's finished, however far ahead the date is.
+- **A note for each client.** Each change comes with a short, plain note saying what happens, when and what you'll do, with that
+  client's own number in it. Edit it, copy it and send it yourself. You can change the wording for every client.
+- **Five changes Office Sentry can't look for** are on the plan so nobody forgets to ask: Targeted release, Windows Server 2016,
+  Microsoft To Do, SharePoint remote event receivers and Dataverse for Teams.
+- **Renewals to prepare.** Each licence renewal in the next 90 days has a page of its own: what's renewing and when, how many
+  licences aren't used, who could move to a cheaper one, who was given or lost one lately, how many to renew, and what that
+  costs now and would cost at your prices. Change the number, say why, and download a one-page PDF for the client to approve.
+  The PDF has no prices. When a price, a date or a count isn't known, the page says so. It's under *Coming up*. It's for people
+  who can open *Seats to bill*, and needs no new permission from your clients.
+- **Year plan** for each client: laptops to replace, licences that renew, Microsoft's changes, recommended projects and your own
+  lines on one page, by quarter. Move a line, type the client's price, and mark what they've agreed. Every line opens the report
+  it came from.
+- A one-page PDF of the plan for the client, with only the lines and prices you tick. A cost worked out from your own prices
+  never reaches it.
+- A line with no price says *Not priced*, never £0, and each total says how many lines it leaves out.
+- It needs *Seats to bill* and *Tenant and licence reports*, and *Agree seats and record months* to change. Roles that already
+  have them get it when you update. No client role can.
+- **Copilot Business extra charges.** Between January and March 2027 Microsoft starts switching on pay-as-you-go charges by
+  default when a partner buys a new Copilot Business subscription. The Microsoft 365 Copilot report now shows each Copilot
+  Business licence, when the newest was bought, and the most the charges could add in a month at Microsoft's standard limit, in
+  US dollars. Choose *All clients*, then *Every row*, to see every client to check on one page.
+- It's a ceiling, not a bill. Office Sentry can't see the real spending, whether charges are on or whether someone changed the
+  limit, so the report links to Cost Management in Microsoft's admin center, where you can.
+- The change is also in *Microsoft's changes*, each client's *Microsoft deadlines* report and *Coming up*, with a note to send
+  to clients.
+
+**People**
+
+- **Somebody is leaving on Friday.** *Set a leaving date* on a person's page takes their last day, a note for your team and who
+  looks after it. They go on Coming up with what they'd leave behind: licences, other mailboxes they can open, devices, teams
+  and groups only they own, and people who report to them. They're on that colleague's My work too.
+- **A leaver whose account is still open shows up by itself.** The first time the client's accounts are read after the last day,
+  Office Sentry checks whether they can still sign in. If they can, they go to *Act now* on Coming up and Today, and
+  whoever looks after it gets one email. If the accounts couldn't be read, it says it isn't known.
+- Only staff who can open that client's people see who is leaving. Leavers are left out of the weekly emails, reports for
+  clients, the office board, the API and AI assistants. Nothing changes in the client's Microsoft 365.
+- **Helpdesk**, a home page made for answering the phone. First line starts on it, and so does anyone else whose role has
+  nothing on Today. *Who's calling?* finds people as you type, by a first name and part of the client's name, and Enter opens
+  the first match. Under it are Microsoft's outages open now, and the people and devices you looked up last. It shows only what
+  your role can already open, and works on a phone.
+- **Looked up recently.** Helpdesk keeps the last people and devices whose pages you opened, on any computer. Only you see the
+  list, it doesn't say when you looked, and *Clear* empties it.
+- **One report for everyone at a client.** *Download* on a client's *People* tab gives a PDF with the overall picture, who needs
+  attention and why, what to do about each reason, and a line for each person. Above 150 accounts it lists the 100 to look at
+  first and says how many it left out. The XLSX always has everybody.
+- **Copy a person or a device into a ticket.** *Copy for a ticket*, already on findings, is now on the page of every person,
+  device, mailbox, group and site. It copies a short summary: who or what it is, the client, what needs attention, the open
+  findings with how to fix them, and when the data was read.
+- **Copy a leaver's whole checklist.** *Copy checklist for a ticket* copies every step as a list to tick off. Many ticket
+  systems turn it into tick boxes.
+
+  What's copied only has what the person copying can open, and it says so when something was left out.
+
+**Reviews and grades**
+
+- **What's new comes first.** Each review opens with what's new or worse since the client's last report, and says why: new, back
+  again, more severe, no longer an accepted risk, or left out of the last report and in this one. Everything that's the same is
+  folded into one line you can open.
+- **Next client.** Go through your reviews in order without returning to the list. It keeps to the filter and client group
+  you're using, and says how many are left.
+- **See the quiet ones in the list.** *Reviews* says what's new for each client. *Nothing new* shows the clients that are ready
+  and have nothing new, and one button ticks them all so you can approve them together.
+- **Decide about what a client won't see.** Before a month's review can be approved, somebody decides about each critical or
+  high problem that's missing from the client's copy: put it in, or leave it out and say why. The reason is for your team only.
+  Last month's answer is filled in to check and save, and the review asks again if there's more of a problem or it gets more
+  serious. Approving many reviews at once leaves out the clients that still need a decision.
+- **The client's copy says when something was left out.** The review and its PDFs, the email, the spreadsheet, custom reports,
+  and the client's home and Findings pages say "This report leaves out some of what we found. Ask us about it.", without saying
+  what. Plans that send by themselves say it too.
+- **See whose grade will change before it does.** *See which clients' grades will change* on Today, Clients and Reviews lists
+  each client with its grade now, the one it will get and why. Nothing changes for you or your clients until an admin presses
+  *Start for every client*.
+- **What was done, beside the letter.** One problem can hold a grade where it is all year. So the client's Overview and Grade
+  page, their home page, the monthly and quarterly reviews and the email now say how many problems were fixed, which parts of
+  the grade got better or worse, and what stands between the client and the next letter. If nothing improved, they say that. A
+  client's copy that leaves a problem out says nothing here that gives it away.
+- **One sentence for every client.** The Overview, the Grade page, Our standard and the review page open with the same line: the
+  grade, what holds it there, and how the client stands against your standard. The Grade page's new *What stands behind it*
+  shows how the review, your standard and Secure Score fit with it.
+- **What changed at each client, in a sentence.** *What changed* and a client's Overview now say what matters first, such as
+  "Sam became a Global Administrator. One account added, one device removed.", with everything else counted at the end. Each
+  part opens the changes it counts. PDF, XLSX and CSV downloads have the sentences too.
+- **One entry for each person, device or setting.** On a client's *Changes* tab, a new starter's account, licence and laptop are
+  one entry with everything that changed under it. *By day* lists the same changes by when they came. Where Microsoft gives no
+  exact time, it says which two reads they came between.
+- **New or fixed, and why.** New findings about an account, device, group, site or domain that wasn't there before are marked.
+  Fixed findings say how: put right, removed, or no longer relevant. *Our work this quarter* adds those up.
+- **Every report for all clients says where to look first.** A line names the few clients with most of what's to review, then
+  says how many clients have more, fewer or the same number to review as 30 days ago. Each count opens those clients. A new
+  *Since* column has every client's own difference, on the page and in downloads.
+- **Sentences for the monthly review.** Under the commentary, *What happened* has the month's changes in words for the client,
+  with counts and never names. *Add* puts one in your commentary, and *Copy for an email* copies them all.
+- **Setting up MFA is a key change**, and so is no longer having it. They're in the monthly review too. Leave out the MFA check
+  to leave them out.
+- API: `/clients/{client_id}/changes` has `summary`, `on_something_new` for new findings and `how` for fixed ones. A detail
+  report's comparison across clients has `to_review_change_30_days`. The assistant connection has them too.
+- When a fix covers a group of accounts and one of them looks like an emergency account, the review says so before the
+  instruction, not after it: "1 of these looks like an emergency account. Decide about it separately first."
+- The review names who has each thing to fix first, and by when, from your Actions. Something nobody has planned says its owner
+  is still to be confirmed.
+- One line in the review joins its checks to its findings, and says which accepted risks and older findings aren't in either
+  count.
+- Licence waste is split by reason: unassigned, on disabled accounts and on inactive accounts. It also says when a reason
+  couldn't be checked or a licence has no price.
+- A month keeps the grade its reports went out with. The history marks it "sent", and shows what the grade would be if it were
+  worked out today.
+- Before you approve a month, the review screen lists the fixes the client's copy won't mention, because their check was left
+  out. Only your team sees it.
+
+**Checks, risks and evidence**
+
+- **Checks of your own.** Filter any report down to the rows that shouldn't be there, choose **Views**, then **Make a check of
+  this**. Give it a name, how serious it is, what to do about it and which clients it's for. After every collection each of
+  those clients passes, fails or couldn't run, with findings, accepted risks, alerts and a place in your standard.
+  - They're marked as your own everywhere, and never change a grade.
+  - One never passes on missing data. If the report couldn't be read, or a column it uses has gone, it says it couldn't run.
+  - People only see a check if they can open its report at that client. Clients see one only if you share it.
+  - They aren't in the monthly review, My work or the API yet.
+  - [How they work](v2/docs/own-checks.md)
+- **Microsoft's security baseline.** Microsoft now recommends its own list of security settings for every Microsoft 365 plan,
+  called Baseline Security Mode. Each client's Evidence page compares them with it, beside Cyber Essentials and CIS. Office
+  Sentry reads 16 of the 46 settings and shows each as Met, Partly met or Not met. The other 30 are listed under *Settings not
+  read*, with why and where to check them, and never count as met. Download it as PDF, Word, text, XLSX or CSV.
+- **Who would be affected.** For each setting that isn't fully on, see who would notice if you switched it on, where the data
+  shows it: accounts still using old sign-ins, admins without a passkey, apps that sign in with a password. Names show only to
+  people who can open the report they come from.
+- **Microsoft's baseline for every client.** Under *Clients*, *Summaries*: how many settings each client meets, and which
+  clients meet each setting, with an XLSX download.
+- **API:** the evidence scheme `microsoft-baseline`. Every scheme's answer now has `not_read` and `not_applicable`, which are
+  empty for the others.
+- **Standard answers.** Write what insurance and supplier forms ask about your own service, such as backups, once, and tick the
+  clients it's true for. Their forms open with it in place, marked as your standard answer. Tick *Use it for them too* and new
+  clients' forms do as well. Nobody is ticked for you. A client's own answer and what Microsoft 365 shows always come first.
+  Find it under *Settings → Standard answers*, if you see every client and may work on findings and open security reports.
+- **Answers over a year old ask to be checked.** A standard answer isn't used again until somebody confirms it. An answer saved
+  for one client stays on the form, marked on the page and in downloads, with a button to confirm it.
+- Accepting a critical or high risk now needs someone on your team to look after it and a review date. Only your team sees who
+  it is. Risks accepted before this stay accepted, and the client's Findings tab lists those that still need either.
+- A finding's history shows every time its risk was accepted: by whom, why, and how it ended. *Change what was agreed* changes
+  the reason, owner or review date without undoing it first.
+- The Grade page says how many critical and high risks were accepted and set aside. The client's Overview says how many checks
+  the grade is from.
+- A row in Mailbox auditing says what the organisation's setting and the mailbox's own flag mean together, and opens the mailbox
+  before the person.
+- In SharePoint storage, *Older versions of files* opens the files with the most.
+- A fixed finding says when another with the same name is still open, and links to it.
+
+**Reports**
+
+- **How long it's been like this.** Open a row and it says since when, such as "Not compliant since 3 December 2026 (22 days)",
+  from what was read each night. People's, devices', mailboxes' and groups' pages say it too. When it began before your records
+  did, it says that and gives no exact day.
+- **The 3 days before and after.** A row about something that happened to a person lists what else happened to that account
+  around it, in order, and names what couldn't be checked.
+- **While it was off.** On Admin activity, turning off a Conditional Access policy or security defaults says for how long, who
+  did it, and who signed in meanwhile without MFA or with an old protocol.
+- **A year of each Conditional Access policy.** Conditional Access coverage has a strip of the last 12 months beside each
+  policy: on, report-only, off, and days that weren't read. Evidence packs have the same for the policies they rest on, so you
+  can show an assessor that they were on all year. It's in the PDF, Word, text and XLSX too.
+- **What else happened that day.** Select a day on a graph and it lists what stood out in the client's other reports.
+- **Whose network an address is on**, such as "a hosting company", beside a sign-in's address and on a person's timeline. The
+  list comes with Office Sentry, so no address is sent anywhere.
+- All of this shows only what the person reading can open. Clients don't see it, apart from the year in evidence packs they can
+  open.
+- **Count any table by any of its columns.** The title over a table's chart is now a menu: pick *Operating system* on Managed
+  devices and the bars are the systems, with every build of a Windows version in one bar. A table without a chart has *Count by*
+  in its *Columns* menu. Each bar opens exactly the rows it counts, and saved views, PDFs and the team default keep the choice.
+- **Add a column from another report.** *Columns → Add a column from another report* lists what your other reports know about
+  the same people, devices, groups or sites: devices with their owner's department, or people without MFA with their last
+  sign-in. It filters, sorts, moves, counts, saves and downloads like the table's own columns, and works in every client's rows,
+  scheduled emails and the API (`with=`). Rows are matched on Microsoft's id, never on a name.
+- You only see a column from a report you can open on that client. Without that access it's left out and the page says why, and
+  an email or a file kept in Report history that has one needs access to both reports.
+- **Email this**, on every report and on Findings, sends it once to the client's contacts or your own team, as PDF, Excel or
+  both, with the filters and columns you have on the page and a note if you want one.
+- **You see it before it goes.** The page shows the email and lets you open the files, and exactly those are sent. If who gets
+  it changes meanwhile, you're shown it again. It warns you when it names people, and when the report isn't one that client sees
+  in the portal. What the client was sent is in their Report history.
+- **AI tools and agents.** A client's page now answers "which AI tools can reach our data?" It lists the AI tools people have
+  connected to their work account or have on a managed device, such as ChatGPT, Claude or Otter.ai: who has each, what it can
+  reach (email, files, meetings), when it was last used and whether an admin approved it. Every number opens the people or
+  devices behind it. Mark a tool as allowed for a client and only the others stay flagged; one that can reach more later is
+  flagged again. Marking a tool changes nothing at Microsoft. Tools used in a browser without connecting an account can't be
+  seen, and the page says so.
+- Compare AI tools across every client, as with any other report.
+- **Backup products.** See which backup product each client has connected to Microsoft 365, whether its app is still switched on
+  and when it last signed in. Clients with none, or whose product has gone quiet for over 7 days, come first. Download it as a
+  PDF, spreadsheet or CSV. Find it under *Clients*, *Summaries*. It shows a product is connected, not that a backup worked or
+  can be restored.
+- **Add a backup product Office Sentry doesn't know.** AvePoint, Barracuda, ConnectWise (SkyKick), IBM, NetBackup and Alcion are
+  recognised. Most other makers don't publish their app's ID, so an app that's named like a backup product is suggested, and one
+  click adds it for every client. You can also paste an app ID. Adding needs someone who manages every client.
+- **The backup question in the insurance evidence** now says which product is connected and when it last signed in, and fills
+  its name into the wording. If the product was switched off or has gone quiet, it says that instead. The answer is still yours
+  to give.
+
+**Running Office Sentry**
+
+- **Is it Microsoft, or is it us?** When the same thing stops at most of your clients at once, Office Sentry now says so in one
+  message: it's probably Microsoft, not your setup, there's nothing to fix, and which reports still work. It's on Today, the
+  office board, System status and the client's own pages. One failing client is still shown as that client's problem.
+- **Known problems**: a public list of what's known to be wrong in each version, linked from that message.
+- **A report ready to post**: *Settings → Support* writes it for you. It has no client in it and doesn't say how many you have.
+  Nothing is sent until you post it yourself.
+- **Ready for real clients.** *Settings → System status → Ready for real clients* lists seven steps that keep you safe once your
+  clients' data is in Office Sentry: the keys are saved somewhere else, a backup is kept somewhere else, a backup has been
+  tried, the server's disk is encrypted, a second person can get in, someone gets the warnings, and something watches the
+  server. It starts by saying whether you'd lose anything if the server went today.
+
+  Office Sentry ticks what it can see and takes the tick away when that stops being true. It asks you about the rest. It never
+  shows a key, only the command that prints it on the server. You can leave out a step that isn't for you.
+- **Keep it off the internet.** A guide with three ways to let only your team open the portal: Tailscale, your own network or
+  VPN, or a public server that only answers your addresses. It says exactly what stops working, and what must still be reachable
+  for approvals, email and updates ([Keep it off the internet](v2/docs/deploy/private.md)).
+- **Settings → Who can reach it** lists what won't work with your setup. It checks where the portal's name points, whether it
+  opens, and whether each service Office Sentry needs answers.
+- `OFFICESENTRY_REACH` in `.env` says who can open the portal: `internet`, `approvals` or `private`. It's optional, and leaving
+  it out changes nothing. With `private`, the message asking a client to approve says their browser won't open the last page and
+  that this is expected. With `private` or `approvals`, report emails to clients leave out links they couldn't open.
+- **One plain page for the person who decides at a client.** The message you send a new client now starts with a link to a page
+  they can read on a phone in two minutes: what Office Sentry is, what it can and can't do, where the information is kept, who
+  sees it, how to switch it off and who to ring. It opens without an account and shows nothing collected from the client. The
+  steps and every permission are folded away underneath, for their IT person. *See the page they read* on **Send to client**
+  shows it to you first.
+- *Send to client* says so when the page has nobody for the client to ring. Add a contact under *Settings → Branding*.
+- **Consent links (CSV)** has the address of each client's page, for a mail merge.
+- **Short tours in the public demo.** The demo's first page offers three: *I own an MSP*, *I fix things* and *I'm checking it's
+  safe*. Each is four pages with a few words about each one, and a bar to go on, go back or leave. Only the public demo has
+  them.
+
+**The API and assistants**
+
+- The API, the assistant tools and the alert webhook have a new `problem` field: the check's name for when it finds something.
+  `title` and `check_title` are unchanged.
+- Each headline figure in the API's report answers has a `key`. It stays the same when the words on the page change, so match on
+  it rather than on `label`.
+
+### Changed
+
+**The menu and your work**
+
+- **Fewer lists of work in the menu.** The lists of what there is to do are now three places, and every page keeps its address:
+  - *Today*: Today, My work, Old findings and What changed. For First line it's *Helpdesk*, with My work and What changed.
+  - *Coming up*: Coming up, Renewals to prepare and Microsoft's changes.
+  - *Plans and reviews*: Costs by client, Projects and Reviews.
+- *Renewals and costs* is now called *Costs by client*. Searching for the old name still finds it.
+- The menu keeps the same order for everyone. Your home page's place is marked *Home*, rather than moved to the top.
+- New account managers start on *Costs by client*. Nobody's home page changes when you update.
+- **"Act now" means now.** It's only for what has stopped working, or stops by tomorrow. Everything else is *This week*, *This
+  month* or *Later*, by the days it has left. A mailbox that fills up in 84 days is under *Later*, no longer next to one that's
+  full. *Coming up*, Today, the office board and the emails all use these words.
+- Today only lists what's to act on now or this week. Nearly full mailboxes are one line there and in the emails, however many
+  clients they're at.
+- When findings of one check are with different people, Today has a line for each person, so a line never names someone for a
+  finding they don't have.
+- Something whose finding you accepted as a risk is no longer on *Coming up*. Its review date is.
+- *Coming up*'s "8 to 30 days", "31 to 60 days" and "61 to 90 days" are gone from the page, its downloads and the rows of the
+  API's `/upcoming`. Links and saved views that used them still open. The API's counts keep their names and still go by the day.
+- First line starts on Helpdesk instead of Clients. For someone with nothing on Today, its address now opens Helpdesk instead of
+  an empty page.
+- *Clear* on the Reports page also forgets the people and devices you looked up.
+
+**Grades and checks**
+
+- **Every critical or high security problem counts in the grade.** Software under known attack or past its support date,
+  antivirus switched off, directory sync that stopped, hidden routes to admin and Azure servers open to the internet now count
+  when they're critical or high. A client with software under known attack is a D, never an A. A high problem also counts in a
+  part that couldn't be graded. If you had clients before this update, this starts when you say so.
+- When software or antivirus couldn't be looked at, the grade says so. Something urgent that isn't about security, such as a
+  subscription about to lapse, is named beside the letter as not being in it.
+- The words on a review come from the letter: E is *Action needed*, D *Needs attention*, C *Some gaps to close*, A and B *In
+  good shape*. Accepted risks are named under *In good shape* rather than being a verdict of their own.
+- **Checks look at what happened, not only at settings.** If a policy blocks old sign-ins and somebody still signed in that way
+  in the last 30 days, the check fails, says both and names who it was. Evidence packs, answers for insurers and auditor links
+  say how many, not who. It no longer counts as a pass in your standard, the monthly review or an evidence pack, nor in
+  Microsoft's security baseline, and it counts in the grade once you start the new rules for grades. The same goes for MFA for
+  everyone and for admins, managed devices, device codes, SMTP AUTH, shared mailbox sign-in, app consent, app registration,
+  group creation, guest invitations and personal devices. Sign-ins that were stopped don't count, nor does anything from before
+  the setting was in place. When there's no record to compare with, the check says its answer comes from the setting alone, and
+  why.
+- On a person's page, the OneDrive date now says *Last activity, by anyone*. Microsoft counts other people opening a shared
+  file, so it could be later than the day the person last used OneDrive themselves.
+- Problems are named as problems. Every check now has a second name for when it finds something, so "Legacy authentication is
+  blocked" reads "Old ways of signing in that skip MFA still work" when it isn't. Findings, Today, My work, Our standard,
+  reviews, the client portal, tickets, emails, alerts and downloads all use it. Lists of what passed keep the good name.
+- Links, saved views and scheduled emails that use a check's old name keep working. Nothing is reported or sent again because of
+  the new names.
+- A risk that was accepted, then fixed, and comes back is open again until somebody accepts it again. It's handed to whoever
+  looked after it. Before, it came back already accepted.
+- On a phone, comparisons across clients keep the figures that need attention in view, not only the first two.
+
+**Reviews and what clients read**
+
+- **Nothing goes out that changed after you looked.** If a client's findings, its report plan, who the report goes to, or your
+  team's commentary, recommendations or notes changed after you opened the page, approving sends nothing and tells you. Look
+  again, then approve.
+- What counts as new since the last report is now compared with the last report that showed the client its findings. Before, any
+  other scheduled email, such as a weekly licence list, moved that date forward and could hide a new problem.
+- The number of new critical and high findings in *Reviews* is replaced by what they are.
+- A client's copy is never called *In good shape*, and never says that nothing needs attention, when something more serious than
+  anything it shows was left out.
+- Leaving a problem out of a client's copy no longer improves the grade on their home page.
+- Months that are already approved stay as they were.
+- **Clients no longer read which of your staff did something.** The monthly review, custom reports, findings, evidence packs,
+  Coming up, and their downloads and emails say your company accepted a risk, wrote a note or gave an answer. The name is the
+  one under Branding, or "your IT provider" until you set one. Reviews you've already approved or sent, and links already
+  shared, stay as they are.
+- Your team still sees who: in a finding's details, beside the answers on an evidence page, and in the activity log.
+- *Accepted by* on the Findings page's list, Coming up and evidence downloads have your company's name for your team too,
+  because the same copy is what you send. A saved view that filters accepted risks by one person needs that filter taken off.
+- Dates you choose on What changed stay chosen when you open Activity history or Timeline from it, and in their downloads.
+- The month chart says that its columns are calendar months, while the list of what was fixed starts from the last review, so
+  the two can differ.
+- Forms and downloads say who last confirmed an answer, as well as who wrote it and when.
+- If somebody else changed a client's answer while you had it open, yours no longer replaces it. The page shows you theirs.
+- The consent pack PDF opens with the plain page for whoever decides at the client. The steps and permissions follow, starting on page two.
+- Clients are told before they approve that your certificate is one key, usually for all your clients, and what someone who
+  stole it could open.
+- A long company name no longer squeezes the title of a short PDF such as the consent pack or a project proposal.
+
+**Pages about one person or thing**
+
+- **The answer first on a person's page.** The first screen says whether they can sign in and how many things need attention,
+  then their last sign-in, MFA and failed sign-ins, what they use, and what changed lately. It fits a phone. The rest is folded
+  to a line each that says what's inside, with *Open all* for everything. A device's page works the same way, and says first
+  what Intune makes of it.
+- **Each problem is listed once** on those two pages. An open finding is on the line that says the same thing, with the day it
+  was first seen, instead of in a second list. Risks you've accepted are counted apart. *Copy for a ticket* lists each problem
+  once too, with how to fix it.
+- Everything on those pages that has nothing in it is one line at the end. Anything that couldn't be read, or only in part, is
+  never in that line.
+- Links to a part of the page open it, and printing the page prints every part.
+- *Open in Microsoft*, *Compare with someone else* and *Leaving?* are under *More* on a person's page.
+- **A mailbox's, a group's and a site's page open with the answer**, as a person's and a device's do. A mailbox says how full it
+  is, a group whether anyone active owns it, and a site whether anyone with a link, or people outside, can open something on it.
+  What's wrong comes next, each problem once with its open finding on the same line. The rest is folded to lines that say what's
+  inside, so the pages are less than half as long on a laptop. A link to a part opens it, *Open all* opens everything, and
+  printing prints all of it.
+- A finding about one shared file names the file on the site's page.
+- **A person's PDF is much shorter.** What needs attention, what to do about it and what happened lately come first. Repeated
+  admin changes are joined into one line with a count, and a table that's cut says how many rows there were. The XLSX still has
+  every row.
+- **Everything that needs attention on a person's page says what to do about it.**
+- **MFA that isn't asked for everywhere is explained.** Someone can be protected by MFA and still sign in with only a password.
+  Their page now says at how many sign-ins Microsoft didn't ask for it.
+- **Costs follow access to the licence reports.** What licences cost shows on a person's page, its downloads, the leaver
+  checklist and a finding for people who can open *Licences* or *Subscriptions* on that client.
+
+**Reports**
+
+- **Pages open quickly with 150 clients.** Today, Coming up, Checks, Projects, Clients, a report for every client, Client
+  settings and long report tables open with their first rows and say how many there are, with *Show more* and *Show all* under
+  them. Counts, filters, sorting and downloads still cover every row, and the search box looks through all of them.
+- *Copy* on a table takes every row, not only the ones on the page.
+- **Every row opens in about a second with 150 clients.** The worker keeps each client's rows ready, for every report but file
+  and mailbox activity. If a client's rows are older than its last collection, the page says so and when they're from. After an
+  update it says how many clients are still being worked out. Downloads always have the latest.
+- **The same name now means the same number.** Figures that shared a name and counted different things have names of their own.
+  For example, "Storage used" is now "SharePoint storage used", "OneDrive storage used" or "Storage limit used", and "Without an
+  owner" is now "Teams and groups without an owner" or "Lists without an owner". Links to graphs, saved views, history and the
+  API's column names carry on as before.
+- "MFA not required" in Conditional Access coverage is now "No policy requires MFA", because it doesn't count per-user MFA. MFA
+  coverage keeps "MFA not required".
+- Secure Score and Users with MFA show one decimal place on every page and PDF. Clients, the office screen and Our work used to
+  round them.
+- Mail forwarding counts mailboxes, not forwards. A mailbox with two forwards counts once, and the note under the figure says
+  how many forwards there are.
+- **The weekly digest email puts each client's new findings and changes together,** the most pressing client first. Clients with
+  only other changes, and those with nothing new, share a line each.
+- In the XLSX and CSV of *What changed* for all clients, the *What changed* column is now the sentence. The areas it used to
+  list are in a new column, *Areas*.
+- **A client's reports with nothing to show are out of the way.** They're in one closed line at the end of *Change report*, the
+  client's Reports tab and the Reports page, which says how many there are and why: the client has no licence for them, or none
+  of what they list, such as administrative units or Cloud PCs. Search, links, favourites and saved views still open them. One
+  that gets something to show goes back to its place, marked *New* for two weeks.
+- A report that couldn't be read, or that waits for the client's approval, keeps its place in those lists and now says *Not
+  read* beside its name.
+- People at a client see the same line for the reports you show them, without the reasons.
+- **A bar in a table's chart opens only its own rows.** With several values chosen, or a limit such as *First 10*, a bar could
+  open a different set from the one it counted. Selecting it again goes back to every row.
+- **AI agents** is now on the *AI tools and agents* page. Old links, saved views and emailed reports keep working, and the API
+  still answers to `agents`; for anything new, use `ai-tools` with `parts=all`.
+- For clients with Intune, Installed apps now also reads which devices have an AI tool, and who uses them. It doesn't ask for
+  any other app. Devices show as "Not known" until the first collection after the update.
+
+**Running Office Sentry**
+
+- You get one alert when a data source stops at most clients, a reminder once a week and one when it works again, instead of an
+  alert for each client. It's part of the system alerts, on *Settings → Alerts*. With those off, you're still told client by
+  client.
+- An alert that one client's data source failed can come up to three hours later than before, while Office Sentry sees whether
+  the same happens to the others.
+- *Settings → Backups* no longer says all is well when every copy is on the one server. If you copy the backups somewhere else
+  yourself, say so under *Ready for real clients* and the warning goes.
+- **The website's front page always matches the demo.** It shows the same clients with the same figures, and says how long ago
+  something happened instead of giving a date, because the demo's dates move every night.
+
+### Fixed
+
+- A person's page could suggest a cheaper licence that *Licence right-sizing* deliberately doesn't: for admins, people with a
+  device Intune manages, guests, inactive and new accounts, and moves that save nothing. The two now agree.
+- A cheaper licence suggestion could read as if it described the licence someone already has.
+- A person's page and the *People* list said *Protected* for someone whose MFA isn't the kind a policy asks for. They now say
+  *Not the kind required*, as MFA coverage does.
+- The monthly review's summary keeps to two pages for more clients. It leaves the names of accounts and items to the full
+  review.
+- A finding about a guest with a long address keeps its Close button in view, and fits a phone.
+- "Can be read again in 5 minutes" becomes *Refresh now* when the time comes, without loading the page again.
+- A wide table in a client report can be scrolled with the keyboard on a small screen.
+- Checks for every client fits a laptop in the Compact layout.
+- Links to the clients part of Microsoft sign-in and AI assistants settings work while those are off.
+- An accepted or fixed finding no longer links to a project that isn't on the page.
+- On a phone, a line under a report's name no longer starts with a dot.
+- Legacy sign-ins says who signed in the old way in the last 30 days, not that they still do: a policy may have blocked it
+  since.
+- A renewal handed to somebody on *Coming up* still said nobody had it on the client's Findings, so a second person could pick
+  it up.
+- The grade guide said an E always means an admin without MFA. Directory sync that has stopped is critical too, so it's an E as
+  well, and the guide says so. Before, such a client's review said *a critical security gap* beside a D.
+- A person's page said "No OneDrive found" when OneDrive hadn't been read, or when the client hides names in its usage reports.
+  It now says it isn't known.
+- Searching a table under headings, such as Findings, shows the rows that match. It used to show every row under a heading when
+  one of them matched.
+- *Start here* on a client's Reports tab no longer opens *Laptop protection* or *Laptop replacement plan* for a client without
+  Intune, where they're empty. It opens *Devices*, which lists the same computers.
+- A mailbox's, a group's and a site's page, and their downloads, no longer say "Nothing needs attention" to a client when a
+  check was left out for them. They say nothing stands out in the reports they can open.
+- These pages no longer say "Nothing needs attention" on screen when something they look at couldn't be read. What couldn't be
+  read, or only in part, is never listed under *Nothing to show*.
+- A site with a file found shared outside no longer reads "Inside only" when Microsoft's own count hadn't caught up.
+- The list of mailboxes left out people whose inbox rule sends mail outside the organisation. It now counts them, as Mail
+  forwarding does, and so does the badge on the mailbox's page.
+- MFA coverage and a person's page now flag a guest who holds an admin role and isn't asked for MFA as high. They were listed as
+  low, like any other guest.
+- The small graph under "Using Copilot" ended on a number of people while the figure was a percentage. Both are percentages now.
+- *Coming up*, *Projects* and *My work* now show only the client group you picked, as the pages beside them do, and so do the
+  downloads of Coming up and Projects. *My work* says how many of your jobs are at clients outside the group.
+- *Software weaknesses* no longer names some software twice, such as "Notepad Plus Plus Notepad++" or "Git-scm Git". A finding
+  about one of them carries on under the new name, with its accepted risk, note, owner and ticket.
+- *What to do* no longer says to install a weakness's own number, such as "Install CVE-2026-1001", when Microsoft gives that
+  instead of an update's name.
+- *Site permissions* lists subsites with permissions of their own, including those below another subsite. SharePoint refuses a
+  read-only app its own list of them, so every site's were shown as not read. They now come from Microsoft Graph, with the
+  permission Office Sentry already has.
+
 ## [2.18.0] - 2026-12-25
 
 **One list of your work, reports that open with their answer, and one place to check what you promise and what you pay for.**
@@ -4160,6 +4690,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
+[2.25.0]: https://github.com/JackD99/OfficeSentry/compare/v2.18.0...v2.25.0
 [2.18.0]: https://github.com/JackD99/OfficeSentry/compare/v2.15.0...v2.18.0
 [2.15.0]: https://github.com/JackD99/OfficeSentry/compare/v2.14.0...v2.15.0
 [2.14.0]: https://github.com/JackD99/OfficeSentry/compare/v2.13.0...v2.14.0

@@ -125,3 +125,31 @@ def period(conn, tenant_id: int, raw_from, raw_to, today: date | None = None) ->
     if end is not None and end < start:
         end = start
     return Period(start, end, first, today, note)
+
+
+@dataclass
+class Span:
+    """The dates chosen on What changed, for the pages beside it: the same moments it counts between."""
+
+    since: datetime
+    until: datetime
+    words: str  # "the last 7 days", "1 Dec 2026 to 7 Dec 2026"
+    slug: str
+    query: dict
+    note: str = ""
+
+
+def span(conn, tenant_id: int, args, days: tuple[int, ...], now: datetime | None = None) -> Span | None:
+    """The dates in a link from What changed: ``from`` and ``to``, or ``days`` when it's one of those offered. None
+    without either, so the page shows what it usually does."""
+    now = now or datetime.now(UTC)
+    if chosen := period(conn, tenant_id, args.get("from"), args.get("to"), now.date()):
+        until = chosen.until or now
+        first, last = _label(chosen.start), _label(until.date())
+        slug = f"{chosen.start.isoformat()}-to-{until:%Y-%m-%d}"
+        words = first if first == last else f"{first} to {last}"
+        return Span(chosen.since, until, words, slug, chosen.query, chosen.note)
+    n = args.get("days", type=int)
+    if n not in days:
+        return None
+    return Span(now - timedelta(days=n), now, f"the last {n} days", f"{n}-days", {"days": n})

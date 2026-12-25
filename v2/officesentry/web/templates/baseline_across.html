@@ -1,0 +1,110 @@
+{#- Every client against Microsoft's security baseline (reports/baseline_across.py): how many settings each meets, and
+    how many clients meet each setting. A number under a setting opens those clients (?setting=, ?show=). -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, downloads with context %}
+{% from "_across.html" import across_head, still_working with context %}
+{% block title %}Microsoft's security baseline · Clients · Office Sentry{% endblock %}
+{% set tone = {'Pass': 'ok', 'Partly': 'warn', 'Fail': 'bad'} %}
+{% macro th(label, num=false, tip='') -%}
+<th{% if num %} class="num"{% endif %} aria-sort="none"{% if tip %} title="{{ tip }}"{% endif %}><button type="button" class="sort">{{ label }}</button></th>
+{%- endmacro %}
+{% block content %}
+{{ across_head('microsoft-baseline', main, scheme.title, count=found.rows|length, order='Fewest met first') }}
+{{ still_working(found.rows|selectattr('waiting')|list|length) }}
+
+{% if not found.rows %}
+<div class="card empty">
+  <h2>No clients to show</h2>
+  <p>{% if can('clients.manage') %}Add a client to see it here.{% else %}You haven't been given access to any clients yet. Ask an admin to grant access.{% endif %}</p>
+</div>
+{% else %}
+<p class="intro-line">{{ found.sentence }}</p>
+
+{% if setting %}
+<div class="card flush baseline" id="clients">
+  <div class="card-head toolbar">
+    <div>
+      <h2>{{ setting.title }} <span class="count-badge">{{ rows|length }}</span></h2>
+      <p class="small muted m0">{{ setting.requirement }}</p>
+      <p class="small m0"><a href="{{ url_for('across.baseline_page') }}">Show every setting</a></p>
+    </div>
+  </div>
+  <nav class="subtabs show-filter" aria-label="Show">
+    <a href="{{ url_for('across.baseline_page', setting=setting.key) }}"{% if not show %} class="active" aria-current="page"{% endif %}>All<span class="n">{{ found.read|length }}</span></a>
+    {% for name, state in shows.items() %}{% set n = found.having(setting.key, state)|length %}{% if n or show == name %}<a href="{{ url_for('across.baseline_page', setting=setting.key, show=name) }}"{% if show == name %} class="active" aria-current="page"{% endif %}>{{ words[state] }}<span class="n">{{ n }}</span></a>{% endif %}{% endfor %}
+  </nav>
+  {% if rows %}
+  <div class="table-scroll{{ ' tall' if rows|length > 12 }}">
+  <table class="stack-sm sortable" id="baseline-setting">
+    <thead><tr>{{ th('Client') }}{{ th('Result') }}<th>What we found</th></tr></thead>
+    <tbody>
+    {% for r in rows %}{% set f = r.settings[setting.key] %}
+    <tr><td class="tenant-col" data-sort="{{ r.tenant.name|lower }}"><a class="strong" href="{{ url_for('evidence.scheme_page', tenant_id=r.tenant.id, scheme=scheme.key) }}{{ '#not-read' if f.state == 'Nothing here' else '#control-' ~ setting.key }}">{{ r.tenant.name }}</a></td>
+      <td data-label="Result"><span class="pill {{ tone.get(f.state, '') }}">{{ f.label }}</span></td>
+      <td data-label="What we found">{{ f.said }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="empty compact">No clients here.</p>{% endif %}
+</div>
+{% else %}
+<div class="card flush baseline" id="clients">
+  <div class="card-head toolbar">
+    <h2>Every client <span class="count-badge">{{ rows|length }}</span></h2>
+    <div class="toolbar-actions">
+      {% if rows|length > 5 %}<input class="search sm" type="search" data-filter="baseline-clients" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}
+      {% if can('export') %}{{ downloads([('XLSX', url_for('across.baseline_download'), 'Every client and setting, and what wasn\'t read')]) }}{% endif %}
+    </div>
+  </div>
+  <div class="table-scroll{{ ' tall' if rows|length > 12 }}">
+  <table class="stack-sm sortable" id="baseline-clients">
+    <thead><tr>{{ th('Client') }}{{ th('Met', true) }}{{ th('Partly met', true) }}{{ th('Not met', true) }}{{ th("Couldn't be read", true, 'Never counted as met') }}{{ th("Doesn't apply", true, 'About something the client does not have') }}</tr></thead>
+    <tbody>
+    {% for r in rows %}
+    <tr data-name="{{ r.tenant.name|lower }} {{ (r.tenant.tenant_ref or '')|lower }}">
+      <td class="tenant-col" data-sort="{{ r.tenant.name|lower }}"><a class="strong" href="{{ url_for('evidence.scheme_page', tenant_id=r.tenant.id, scheme=scheme.key) }}">{{ r.tenant.name }}</a>{% if r.note and not r.waiting %}<span class="sub muted">{{ r.note }}</span>{% elif r.waiting %}<span class="sub muted">Still being worked out</span>{% endif %}</td>
+      {% for state, label in words.items() %}
+      {% if r.settings %}{% set n = r.count(state) %}<td class="num nowrap{{ '' if n or state == 'Pass' else ' none' }}" data-label="{{ label }}" data-sort="{{ n }}">{% if state == 'Pass' %}{{ n }} <span class="faint">of {{ r.total }}</span>{% elif n %}{{ n }}{% else %}<span class="faint">–</span>{% endif %}</td>
+      {% else %}<td class="num" data-label="{{ label }}" data-sort=""><span class="faint">–</span></td>{% endif %}
+      {% endfor %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+{% if found.read %}
+<div class="card flush baseline" id="settings">
+  <div class="card-head"><h2>Setting by setting <span class="count-badge">{{ scheme.controls|length }}</span></h2></div>
+  <p class="intro">How many clients meet each one. A number opens those clients.</p>
+  <div class="table-scroll">
+  <table class="stack-sm sortable" id="baseline-settings">
+    <thead><tr>{{ th('Setting') }}{{ th('Met', true) }}{{ th('Partly met', true) }}{{ th('Not met', true) }}{{ th("Couldn't be read", true, 'Never counted as met') }}{{ th("Doesn't apply", true) }}</tr></thead>
+    <tbody>
+    {% for t in scheme.themes %}{% for c in t.controls %}
+    <tr><td data-sort="{{ c.title|lower }}"><a class="strong" href="{{ url_for('across.baseline_page', setting=c.key) }}">{{ c.title }}</a><span class="sub muted">{{ t.title }}</span></td>
+      {% for name, state in shows.items() %}{% set n = found.having(c.key, state)|length %}
+      <td class="num{{ '' if n else ' none' }}" data-label="{{ words[state] }}" data-sort="{{ n }}">{% if n %}<a class="figure-link" href="{{ url_for('across.baseline_page', setting=c.key, show=name) }}">{{ n }}</a>{% else %}<span class="faint">–</span>{% endif %}</td>
+      {% endfor %}
+    </tr>
+    {% endfor %}{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+
+<details class="card not-read" id="not-read">
+  <summary><strong>{{ scheme.unread|length|plural('setting') }} Office Sentry can't read</strong></summary>
+  <p class="small muted">These are on Microsoft's list too. Nobody has checked them here, so they may or may not be on.</p>
+  {% include "_unread_settings.html" %}
+</details>
+{% endif %}
+<p class="footnote">{{ scheme.version }}. A setting that couldn't be read never counts as met. <a href="{{ scheme.source_url }}" rel="noopener noreferrer" target="_blank">Microsoft's list</a></p>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endblock %}

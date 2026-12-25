@@ -18,8 +18,8 @@ from officesentry import client_portal as portal
 from officesentry import delivery, findings, mailer, month_end, store
 from officesentry.alerts import Alerting, after_sync
 from officesentry.checks import RULES
-from officesentry.reports import data_reports, designs, schemes
-from tests.conftest import login, make_user
+from officesentry.reports import data_reports, designs, monthly_review, schemes
+from tests.conftest import approve, login, make_user
 from tests.seed import seed_tenant
 from tests.test_email import _schedule, _smtp_ready, fake_smtp, sends  # noqa: F401
 from tests.test_month_end import _plan, work
@@ -27,7 +27,7 @@ from tests.test_new_admin_routes import KEY, routes
 from tests.test_report_designs import _block, _doc
 from tests.test_routes_to_admin import world  # noqa: F401
 
-TITLE = next(r.title for r in RULES if r.key == KEY)
+TITLE = next(r.problem for r in RULES if r.key == KEY)
 PERIOD = month_end.current_period("UTC")
 PICKED = portal.Choice(portal.EVERYTHING.pages, frozenset({"mfa", *portal.CHECKS_BY_NAME.values()}))
 CHOICES = {"suggested": None, "everything": portal.EVERYTHING}
@@ -124,7 +124,10 @@ def _approve(client, db, vault, tenant_id: int):
     make_user(db, "admin")
     login(client, "admin")
     _plan(client, [tenant_id])
-    client.post(f"/reporting/{PERIOD}/{tenant_id}/approve")
+    review = monthly_review.build(db, store.get_tenant(db, tenant_id), period=PERIOD)
+    for problem in month_end.undecided(db, tenant_id, PERIOD, review.results):
+        month_end.decide(db, tenant_id, PERIOD, problem, "admin", include=False, reason="Fixing it on Tuesday")
+    approve(client, f"/reporting/{PERIOD}/{tenant_id}/approve")
     work(client)
     return sends()
 

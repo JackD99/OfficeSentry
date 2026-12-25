@@ -18,11 +18,12 @@ from urllib.parse import urlsplit
 import requests
 
 from . import outbound
-from .config import ENV_PREFIX, Config
+from .config import APPROVALS, ENV_PREFIX, PRIVATE, Config
 
 EXAMPLES = ("example.com", "example.org", "example.net", "yourmsp.com")
 LOCAL = ("localhost", "127.0.0.1", "::1")
 AFTER = 'Then run "docker compose up -d".'
+REFUSED = (403, 404)  # what a list of allowed addresses answers a stranger
 CADDY = "With the built-in HTTPS, docker compose logs caddy says more."
 
 
@@ -73,9 +74,16 @@ def test(cfg: Config, session: requests.Session | None = None) -> Answer:
     if host in LOCAL:
         return Answer(True, "This address only opens on the computer Office Sentry runs on.")
     port = parts.port or (443 if parts.scheme == "https" else 80)
+    closed = cfg.reach in (PRIVATE, APPROVALS)  # not meant to open for everyone, this server included
     try:
         addresses = sorted(set(outbound.resolve(host, port)))
     except outbound.LookupFailed:
+        if closed:
+            return Answer(
+                False,
+                f"This server can't look up {host}. That's fine if your team's computers can, so try the link there. "
+                "If it doesn't open, add the name to your own DNS with this server's address on your network or VPN.",
+            )
         return Answer(
             False,
             f"{host} isn't in DNS yet. Add an A record for it with this server's public address at whoever runs "
@@ -87,6 +95,13 @@ def test(cfg: Config, session: requests.Session | None = None) -> Answer:
     try:
         resp = (session or requests.Session()).get(f"{cfg.base_url}/health", timeout=10, allow_redirects=False)
     except requests.exceptions.SSLError:
+        if cfg.reach == PRIVATE:
+            return Answer(
+                False,
+                f"{points}, but this server doesn't trust the certificate there. That's expected with a certificate "
+                "from your own authority, as long as your team's computers trust it. Otherwise check the certificate "
+                "files: they need the whole chain, and the name has to match.",
+            )
         return Answer(
             False,
             f"{points}, but there's no valid certificate there yet. If you've only just started Office Sentry, wait a "
@@ -94,11 +109,23 @@ def test(cfg: Config, session: requests.Session | None = None) -> Answer:
             f"checks the domain on port 80. {CADDY}",
         )
     except OSError:  # requests' own errors, and a CA file that can't be read: never a traceback under the link
+        if closed:
+            return Answer(
+                False,
+                f"{points}, but nothing answered this server there on port {port}. Try the link on a computer that's "
+                f"on your network or VPN. If it doesn't open there either, check that's this server's address. {CADDY}",
+            )
         return Answer(
             False,
             f"{points}, but nothing answered there on port {port}. Check that's this server's public address, and that "
             f"ports 80 and 443 are open. {CADDY} Some networks don't let a server open its own public address, "
             "so try the link in your browser too.",
+        )
+    if closed and resp.status_code in REFUSED:
+        return Answer(
+            False,
+            f"{points}, and the web server there refused this server (HTTP {resp.status_code}). That's right if this "
+            "server isn't on your list of allowed addresses. Try the link on a computer that is.",
         )
     if not _is_us(resp):
         return Answer(

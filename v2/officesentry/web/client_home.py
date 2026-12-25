@@ -18,10 +18,10 @@ from datetime import UTC, datetime, timedelta
 
 from flask import g, render_template
 
-from .. import client_portal, first_reports, grades, issued
+from .. import client_portal, first_reports, grade_rules, grades, issued
 from ..devices import parse_ts
 from ..reports import benchmark, branding, summary
-from ..reports.monthly_review import build, leave_out, seen_by
+from ..reports.monthly_review import build, client_copy, seen_by
 from ..severity import PROBLEMS
 from .access import can, can_open, opens_on, portal_of, sees_behind
 from .email import opens_file
@@ -87,7 +87,7 @@ def _from_checks(report) -> list[Recommendation]:
     accepted: dict[str, Recommendation] = {}
     for r, _f, _life in report.accepted:
         if r.key not in accepted and r.status == "accepted":
-            accepted[r.key] = Recommendation(f"check:{r.key}", r.title, status="Accepted risk")
+            accepted[r.key] = Recommendation(f"check:{r.key}", r.problem, status="Accepted risk")
     return recs + list(accepted.values())
 
 
@@ -116,7 +116,7 @@ def recommendations(tenant) -> tuple[list[Recommendation], object, object, dict]
     rest. With the decisions themselves and the client's copy of the review and month. A reviewer who left out
     the recommendations left them out here too."""
     me = report_extras(tenant, page=True)["month_end"]
-    report = seen_by(leave_out(build(g.db, tenant), me["hidden"]), opens_on(tenant["id"]))
+    report = seen_by(client_copy(build(g.db, tenant), me), opens_on(tenant["id"]))
     if "part:next" in me["hidden"]:
         return _from_checks(report), summary.Decisions(""), report, me
     asked = summary.decisions(report, me["actions"], waiting=me.get("waiting", False))
@@ -186,6 +186,12 @@ def _grade_shown(portal, tenant_id: int) -> bool:
     return portal.shows_page("grade") and can("reports.security", tenant_id) and grades.shown_to_clients(g.db)
 
 
+def _letter(tenant) -> str | None:
+    """The client's grade for its card, by the same rules as its own page, which keeps to the month as approved."""
+    month = report_extras(tenant, page=True)["month_end"]
+    return grades.stored_letter(g.db, tenant["id"], grade_rules.of_month(g.db, month))
+
+
 def _benchmark(portal, report, tenant_id: int):
     """How the client compares with the MSP's others, when its portal shows that and some figure can be compared:
     the figures of the areas this person sees, with the grade only where the page shows it."""
@@ -211,9 +217,11 @@ def row(tenant) -> dict:
     rest = [r for r in recs if not r.lead]
     graded = months = trend = None
     if _grade_shown(portal, tid):
-        graded = grades.grade(report.results)
+        graded = report.graded
         months = grades.history(g.db, tid, graded)
-        trend = grades.trend(months)
+        trend = grades.trend(months, graded)
+        if trend and trend.rules and (report.withheld or report.as_approved):
+            trend = None  # it would say that what was left out is one of the few checks that began to count
     collected = [f.finished_at for f in report.freshness if f.finished_at]
     replies = security and portal.shows_page("replies")
     history = can_open("email.report_history", tenant=tid, tenant_id=tid)
@@ -237,6 +245,7 @@ def row(tenant) -> dict:
         "failing": len(report.failing),
         "partly": len(report.unavailable) > report.ran,  # and most couldn't be
         "checked": report.ran,  # 0: nothing could be checked, so the tiles say so instead of "0, none critical"
+        "left_out": report.withheld is not None,  # so a 0 isn't said to be one
         "resolved": len(report.resolved),
         "collecting": report.stage is not None
         and report.stage.at is None
@@ -264,7 +273,7 @@ def render(tenants, single: bool = False):
     cards = [
         {
             "tenant": t,
-            "letter": grades.stored_letter(g.db, t["id"]) if _grade_shown(portal_of(t["id"]), t["id"]) else None,
+            "letter": _letter(t) if _grade_shown(portal_of(t["id"]), t["id"]) else None,
             "review": can_open("reports.tenant_report", tenant=t["id"], tenant_id=t["id"]),
         }
         for t in tenants

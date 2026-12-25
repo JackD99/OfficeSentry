@@ -28,7 +28,7 @@
       </div></div>
       {% endfor %}
     </div>
-    <p class="muted small">A client without the licence a check needs can't be judged on it, so it shows as “Couldn't be read” and never as met.</p>
+    <p class="muted small">A client without the licence a check needs can't be judged on it, so it shows as “Couldn't be read” and never as met.{% if closed %} {{ closed|plural('more check') }} in it {{ 'is' if closed == 1 else 'are' }} made from {{ 'a report' if closed == 1 else 'reports' }} you can't open, and {{ 'stays' if closed == 1 else 'stay' }} as {{ 'it is' if closed == 1 else 'they are' }}.{% endif %}</p>
   </section>
   <div>
     <section class="card">

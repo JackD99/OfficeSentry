@@ -4,6 +4,7 @@ home page open with the same points in the same words, each with the way to its 
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from html import unescape
 
 from officesentry import delivery, month_end, store
@@ -92,7 +93,9 @@ def test_a_client_is_asked_for_nothing_until_the_month_is_approved(app, client, 
     schedule = _row(db, "email_schedules", _schedule(db, alpha, [], reports=()))
     make_user(db, "client", role="client", tenants=[alpha])
     login(client, "client")
-    top = summary.decisions(monthly_review.build(db, tenant)).lead[0]
+    report = monthly_review.build(db, tenant)
+    top = summary.decisions(report).lead[0]
+    found = next(r for r in report.failing if r.key == top.check).summary.rstrip(".")
 
     def copies():
         email = delivery.build_report_email(app, db, schedule, tenant, [], attach=False, period=this_month()).email
@@ -102,7 +105,7 @@ def test_a_client_is_asked_for_nothing_until_the_month_is_approved(app, client, 
         yield "plain email", email.text
 
     for name, copy in copies():
-        assert "What needs attention" in copy and top.found.rstrip(".") in copy, name
+        assert "What needs attention" in copy and found in copy, name
         assert "needs a decision" not in copy and "What we need from you" not in copy, name
         assert top.request not in copy and "the decision</a>" not in copy, name
         assert name == "plain email" or f"/report#{top.anchor}" in copy or f'href="#{top.anchor}"' in copy, name
@@ -151,9 +154,10 @@ def test_a_quiet_month_says_so_and_an_unread_one_claims_nothing(db, two_tenants)
     seed_tenant(db, alpha)
     report = monthly_review.build(db, store.get_tenant(db, alpha))
     calm = monthly_review.leave_out(report, {f"check:{r.key}" for r in report.failing})
-    assert not summary.decisions(calm).lead and "couldn't run" in summary.decisions(calm).intro
+    assert "couldn't run" in summary.decisions(replace(calm, withheld=None)).intro
     calm = monthly_review.leave_out(calm, {f"check:{r.key}" for r in calm.unavailable})
-    assert summary.decisions(calm).intro == "Nothing this month."
+    assert not summary.decisions(calm).lead and not summary.decisions(calm).intro  # it isn't nothing: it's left out
+    assert summary.decisions(replace(calm, withheld=None)).intro == "Nothing this month."
     unread = summary.decisions(monthly_review.build(db, store.get_tenant(db, beta)))
     assert not unread.lead and not unread.intro
 

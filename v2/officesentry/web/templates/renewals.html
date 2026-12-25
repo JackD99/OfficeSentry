@@ -1,0 +1,79 @@
+{#- Every renewal in the next 90 days at the clients this person sees (web/renewals.index), what has lapsed first, then
+    by date. Each opens the page to prepare it. Staff only. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% from "_groups.html" import group_picker, in_group with context %}
+{% from "_renewals.html" import missing %}
+{% block title %}Renewals to prepare · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><h1>Renewals to prepare</h1>
+    <div class="sub">What renews in the next {{ horizon }} days, how many licences to renew, and what that costs. Only your team sees this.</div></div>
+  <div class="actions">{{ group_picker() }}</div>
+</div>
+
+{% if not tenants %}
+<div class="card empty"><h2>{{ 'No clients yet' if can('clients.manage') else 'No clients to show' }}</h2>
+  <p>{% if can('clients.manage') %}Add a client, and its renewals show here after its first collection.{% else %}There's no active client here that you've been given access to.{% endif %}</p></div>
+{% else %}
+{% set todo = shows[0][2] %}
+<div class="callout lead-answer {{ 'warn' if todo or found.unknown else 'ok' }}" role="status">{{ icon('calendar') }}
+  <div><strong>{% if not every %}{{ 'Nothing renews in the next ' ~ horizon ~ ' days' if not found.unknown and not found.late else 'No renewal found in the next ' ~ horizon ~ ' days' }}{{ in_group() }}.
+    {%- else %}{{ every|length|plural('renewal') }}{{ in_group() }}{{ ', all prepared' if not todo else ', ' ~ todo ~ ' to prepare' }}.{% endif %}</strong>
+    {% if first %}The next is {{ first.when }}, on {{ first.key|day }}.{% endif %}
+    <div class="small">A renewal is everything one client has that renews on the same day. Microsoft lets licences be taken off for 7 days after they renew, then not until the next renewal.</div></div>
+</div>
+{% if found.late %}<div class="callout">{{ icon('clock') }}<div>{{ found.late|length|plural('client') }} still being worked out in the background. Open this page again in a few minutes to see {{ 'it' if found.late|length == 1 else 'them' }}.</div></div>{% endif %}
+
+{% if every %}
+<nav class="subtabs" aria-label="Show">
+  <a href="{{ url_for('renewals.index') }}"{% if not show %} class="active" aria-current="page"{% endif %}>All <span class="n">{{ every|length }}</span></a>
+  {% for key, label, n in shows if n or key == show %}<a href="{{ url_for('renewals.index', show=key) }}"{% if key == show %} class="active" aria-current="page"{% endif %}>{{ label }} <span class="n">{{ n }}</span></a>{% endfor %}
+</nav>
+<section class="card flush">
+  <div class="card-head toolbar"><h2>By date <span class="count-badge">{{ rows|length }}</span></h2>
+    {% if rows|length > 8 %}<div class="toolbar-actions"><input class="search sm" type="search" data-filter="renewals-table" placeholder="Filter…" aria-label="Filter by client or licence"></div>{% endif %}</div>
+  {% if rows %}
+  <div class="table-scroll">
+  <table class="stack-sm sortable" id="renewals-table">
+    <thead><tr>
+      <th aria-sort="none"><button type="button" class="sort">Client</button></th>
+      <th aria-sort="none"><button type="button" class="sort">Renews</button></th>
+      <th>Licences</th>
+      <th class="num" aria-sort="none"><button type="button" class="sort">Has now</button></th>
+      <th class="num" aria-sort="none"><button type="button" class="sort">To renew</button></th>
+      <th class="num" aria-sort="none"><button type="button" class="sort">Costs a month now</button></th>
+      <th class="num" aria-sort="none"><button type="button" class="sort">Would cost</button></th>
+      <th aria-sort="none"><button type="button" class="sort">Prepared</button></th></tr></thead>
+    <tbody>
+    {% for t, r in rows %}{% set c = r.cost %}
+    <tr data-name="{{ t.name|lower }} {{ r.lines|map(attribute='name')|join(' ')|lower }}">
+      <td class="name" data-label="Client" data-sort="{{ t.name|lower }}"><a class="strong" href="{{ url_for('renewals.client', tenant_id=t.id, on=r.key) }}">{{ t.name }}<span class="sr-only">, {{ r.key|day if r.due else 'date not known' }}</span></a></td>
+      <td class="nowrap" data-label="Renews" data-sort="{{ r.key if r.due else '9999' }}">{% if r.due %}{{ r.key|day }}<span class="sub">{% if r.lapsed %}<span class="sevtext high">Lapsed</span> {% endif %}{{ r.when }}</span>{% else %}<span class="pill warn">Not known</span>{% endif %}</td>
+      <td class="wrap" data-label="Licences">{{ r.lines|map(attribute='name')|unique|join(', ') }}{% for who in held[(t.id, r.key)] %}<span class="sub">{{ icon('person') }} {{ who }}</span>{% endfor %}</td>
+      <td class="num" data-label="Has now" data-sort="{{ r.was if r.was is not none else -1 }}">{{ '{:,}'.format(r.was) if r.was is not none else 'Not known' }}</td>
+      <td class="num" data-label="To renew" data-sort="{{ r.quantity if r.quantity is not none else -1 }}">{% if r.quantity is none %}<span class="pill warn">Not known</span>{% else %}<span class="strong">{{ '{:,}'.format(r.quantity) }}</span>{% endif %}{% if not r.prepared and r.quantity is not none %}<span class="sub">suggested</span>{% endif %}</td>
+      <td class="num" data-label="Costs a month now" data-sort="{{ c.now if c.now is not none else -1 }}">{{ c.now|money(currency, 2) if c.now is not none else 'Not priced' if c.unpriced else 'Not known' }}{% if c.now is not none and not c.whole %}<span class="sub" title="{{ missing(c)|trim }}">in part</span>{% endif %}</td>
+      <td class="num" data-label="Would cost" data-sort="{{ c.then if c.then is not none else -1 }}">{{ c.then|money(currency, 2) if c.then is not none else '–' }}</td>
+      <td data-label="Prepared" data-sort="{{ r.saved.at if r.prepared else '' }}">{% if r.prepared %}<span class="pill ok">Prepared</span><span class="sub">{{ r.saved.at|day }}, {{ r.saved.by }}</span>{% else %}<span class="muted">Not yet</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<div class="empty compact"><p>None here. <a href="{{ url_for('renewals.index') }}">Show them all</a>.</p></div>{% endif %}
+</section>
+{% endif %}
+{% if found.unknown %}
+<section class="card flush" id="not-known">
+  <div class="card-head"><h2>Renewals not known <span class="count-badge">{{ found.unknown|length }}</span></h2></div>
+  <table class="stack-sm"><thead><tr><th>Client</th><th>Why</th></tr></thead>
+    <tbody>{% for t, why in found.unknown %}<tr><td><a href="{{ url_for('tenants.tenant', tenant_id=t.id) }}">{{ t.name }}</a></td><td class="wrap" data-label="Why">{{ why }}</td></tr>{% endfor %}</tbody></table>
+</section>
+{% endif %}
+<p class="footnote">Costs use what a client pays for each licence, from your <a href="{{ url_for('reports.prices') if can('settings.manage') else url_for('across.rollup', key='licences') }}">licence prices</a>. Trials and free licences are left out, and so are paused clients. Office Sentry changes nothing at Microsoft or your distributor.</p>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endblock %}

@@ -14,6 +14,7 @@ from .base import Finding, _absent, _nothing, _too_old, _unavailable, rule
 @rule(
     "dlp_test_mode",
     "No data loss policy is left in test mode",
+    "Data loss policies are only being tested, so they stop nothing",
     "Data protection",
     "Look at what each policy would have stopped (Microsoft Purview portal > Data loss prevention > Activity "
     "explorer), then turn it on, or delete it if nobody needs it. If you're still trying it out, snooze this until "

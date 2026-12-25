@@ -20,9 +20,10 @@ from ..snapshot import TenantSnapshot
 from ..text import nouns, plural, verb
 from .data_reports import Chart, DataReport, Rows, Section, Tile, metric_trend
 from .registry import report
+from .set_aside import NoLicence
 
 NOT_COLLECTED = 'Sign-in activity hasn\'t been collected yet. Refresh "Sign-in activity" on the client page.'
-NO_P1 = (
+NO_P1 = NoLicence(
     "Sign-in activity comes from the Entra ID sign-in log, which needs Entra ID P1 (included in Microsoft 365 "
     "Business Premium, E3 and E5). This tenant doesn't have it. The Inactive accounts report still lists "
     "accounts by when they were created and licensed."
@@ -523,7 +524,7 @@ def sign_in_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
             Rows(UNUSUAL, by="account and country"),
         ),
         Tile(
-            "Without MFA",
+            "Sign-ins without MFA",
             single_count,
             f"Successful sign-ins by {plural(len(single.rows), 'account')}",
             "warn" if single_count else "ok",

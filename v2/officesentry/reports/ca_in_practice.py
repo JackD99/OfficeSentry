@@ -20,6 +20,7 @@ from ..times import ISO, to_the_minute
 from ..values import as_count, as_text
 from .data_reports import DataReport, Highlight, Rows, Section
 from .registry import report
+from .set_aside import NoLicence
 
 TRYING = "Report-only policies"
 WOULD_STOP = "Who would be stopped"
@@ -44,7 +45,7 @@ NOT_COUNTED = (
     "What each policy did hasn't been counted yet: the last collection of sign-ins was by an older version of Office "
     'Sentry. It\'s counted tonight, or refresh "Sign-in activity" on the client page to have it now.'
 )
-NO_P1 = (
+NO_P1 = NoLicence(
     "There's no sign-in data for this client. What a policy did comes from the Entra ID sign-in log, which needs "
     "Entra ID P1 (included in Microsoft 365 Business Premium, E3 and E5), and so does Conditional Access itself."
 )

@@ -18,7 +18,8 @@ times out, and without a limit the run would hold a worker thread for hours.
 Whatever wasn't read stays in the cursor's gaps, and the next run reads it
 first, so a timeout, a crash or the per-run page budget loses nothing.
 
-Then it counts what each Conditional Access policy did over the 30 days Microsoft keeps (``policy_results.py``).
+Then it counts what each Conditional Access policy did over the 30 days Microsoft keeps (``policy_results.py``), and
+who got in without one that should have asked for more or stopped them (``past_policy.py``).
 Sign-ins stored before the policies were asked for are read once more, ``POLICY_PAGES`` pages a night at most, and so
 are those from before each one's session, device, browser and network were (``DETAIL_PAGES``).
 
@@ -35,7 +36,7 @@ import time
 from collections import Counter
 from datetime import UTC, datetime, timedelta
 
-from .. import events, policy_results, signins
+from .. import events, past_policy, policy_results, signins
 from ..db import iso
 from ..devices import parse_ts
 from ..graph import GraphError, LicenseRequired, PermissionMissing
@@ -451,6 +452,10 @@ def count_policies(ctx: RunContext, now: datetime, missing: bool) -> None:
     )
     ctx.objects("sign_in_policy", tally.policy_rows(start))
     ctx.objects("sign_in_policy_person", tally.person_rows())
+    past = past_policy.Tally(snap.objects("conditional_access", "ca_policy") or [])
+    past.count(events.got_in(ctx.conn, ctx.tenant["id"], start, now))
+    ctx.objects("past_policy_status", [("status", past.status(start, now, missing))])
+    ctx.objects("past_policy_sign_in", past.rows())
     ctx.log(f"Counted what {plural(len(tally.policies), 'policy', 'policies')} did at {plural(tally.known, 'sign-in')}")
 
 

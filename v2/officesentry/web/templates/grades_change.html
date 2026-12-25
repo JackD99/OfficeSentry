@@ -1,0 +1,53 @@
+{#- Which clients' grades change once grades count every serious security problem, and why (web/grade.py,
+    grade_rules.py): looked at before it starts, and kept afterwards for as long as the two differ. Staff only. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf with context %}
+{% from "_across.html" import still_working with context %}
+{% from "_grade.html" import badge %}
+{% block title %}What changes for grades · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>What changes for grades</h1></div></div>
+{% set n = changes|length %}
+<p class="intro-line">{% if not since -%}
+  {%- if n %}{{ n }} of {{ graded|plural('client') }} will get a different grade once grades count every serious security problem. No grade has changed yet, for you or for them.
+  {%- elif not pending %}No client's grade changes when grades count every serious security problem.{% endif %}
+{%- else %}Grades have counted every serious security problem since {{ since|day }}.{% if n %} {{ n }} of {{ graded|plural('client') }} {{ 'has' if n == 1 else 'have' }} a different grade because of it today.{% endif %}{% endif %}</p>
+{{ still_working(pending) }}
+
+{% if changes %}
+<section class="card flush" id="clients">
+  <div class="card-head"><h2>Clients whose grade {{ 'is different' if since else 'will change' }}</h2></div>
+  <table class="stack-sm">
+    <thead><tr><th>Client</th><th>{{ 'By the old rules' if since else 'Now' }}</th><th>{{ 'Now' if since else 'Will be' }}</th><th>Why</th></tr></thead>
+    <tbody>
+    {% for r in changes %}{% set before, now = r.before_and_now %}
+    <tr>
+      <td class="tenant-col"><a class="strong" href="{{ url_for('grade.page', tenant_id=r.tenant.id) }}">{{ r.tenant.name }}</a></td>
+      <td data-label="{{ 'By the old rules' if since else 'Now' }}">{{ badge(before, 'xs') }}</td>
+      <td data-label="{{ 'Now' if since else 'Will be' }}">{{ badge(now, 'xs') }}</td>
+      <td class="wrap" data-label="Why">{% for key, found in r.why[:3] %}<div><a href="{{ url_for('reports.tenant_findings', tenant_id=r.tenant.id) }}#check-{{ key }}">{{ found|trim('.') }}</a>.</div>{% endfor %}{% if r.why|length > 3 %}<div class="muted small">and {{ (r.why|length - 3)|plural('more check') }}</div>{% endif %}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
+<section class="card" id="what">
+  <div class="card-head"><h2>What grades count that they didn't</h2></div>
+  <ul>
+    <li><b>Serious problems not every client can be checked for.</b> Software with known attacks or no more updates, antivirus switched off, a hidden route to admin, directory sync that stopped, and Azure machines open to the internet. Only critical and high findings count. If software or antivirus couldn't be looked at, the grade says so.</li>
+    <li><b>Serious problems in a part that isn't graded.</b> A high finding counts there too. Only critical ones did.</li>
+    <li><b>Settings somebody got past.</b> A policy can block old sign-in methods and still have let someone in that way last week.</li>
+  </ul>
+  <p class="m0">{% if shown %}Clients see their new letter in the portal and in the next review you approve, with the words that fit it.{% else %}Your reports don't show grades to clients, so only your team sees the letters.{% endif %} Reviews you've already approved stay as they are.</p>
+  {% if not since %}
+  {% if starts %}
+  <form method="post" action="{{ url_for('grade.start') }}" class="form-actions" data-confirm="Start for every client? This can't be switched back.">
+    {{ csrf() }}<button class="primary">Start for every client</button>
+    <span class="muted small">{% if shown %}Clients whose review this month isn't approved yet see their new letter in the portal straight away, also those on a plan that sends by itself. {% endif %}This can't be switched back. It's for every client, also any you can't see here.</span>
+  </form>
+  {% else %}<p class="muted">Someone who can change settings starts it, for every client at once.</p>{% endif %}
+  {% endif %}
+</section>
+{% endblock %}

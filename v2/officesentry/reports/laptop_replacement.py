@@ -19,11 +19,14 @@ from .data_reports import Chart, DataReport, Rows, Section, Tile, device_link, p
 from .identity_reports import Money
 from .laptop_protection import person_of
 from .registry import report
+from .set_aside import NoLicence
 
 BUDGET = "Budget"
 PLAN = "Every laptop"
 NOT_COLLECTED = "Devices haven't been collected yet. Refresh Devices and Laptop health on the client page."
-NO_INTUNE = "The laptop replacement plan comes from Intune, which this tenant doesn't have (or hasn't set up)."
+NO_INTUNE = NoLicence(
+    "The laptop replacement plan comes from Intune, which this tenant doesn't have (or hasn't set up)."
+)
 AGE = (
     "Microsoft doesn't give a purchase or warranty date, so age counts from the day a laptop was enrolled in Intune. "
     "One bought before that, or wiped and enrolled again, is older than it looks."

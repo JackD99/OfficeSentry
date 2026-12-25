@@ -30,8 +30,13 @@
   <link rel="stylesheet" href="{{ css_href }}">
   {% if pdf %}<style>{{ brand.css|safe }}</style>
   {% else %}<link rel="stylesheet" href="{{ url_for('branding.brand_css', v=brand.version) }}">{% endif %}
+  {#- The public demo's tour (web/demo_tours.py) stops at a client's report too: never in a PDF, print or preview. -#}
+  {% set touring = demo_tour if demo_tour and not pdf and not print_view and not (preview is defined and preview) %}
+  {% if touring %}<link rel="stylesheet" href="{{ url_for('static', filename='demo-tour.css') }}">{% endif %}
 </head>
 <body class="report{% if pdf or print_view %} pdf{% endif %}{% if print_view %} print-view{% endif %}{% if preview is defined and preview %} preview{% endif %}">
+{% from "_demo_tour.html" import tour_bar, tour_words %}
+{% if touring %}{{ tour_words(touring) }}{% endif %}
 {% if print_view %}<nav class="toolbar print-bar">
   <p class="hint"><strong>Save as PDF:</strong> in the print window, choose <strong>Save as PDF</strong> as the printer.</p>
   <span class="spacer"></span>
@@ -45,7 +50,7 @@
   <div class="doc-strings" aria-hidden="true"><span class="t">{% block doc_title %}{% endblock %}</span><span class="c">{% block client %}{% endblock %}</span><span class="f">{% block footer_note %}Prepared for {{ self.client() }}{% endblock %}</span></div>
   <div class="runhead">{% if brand.logo %}<img src="{{ brand.logo }}" alt="{{ brand.display_name }}">{% else %}{{ brand.display_name }}{% endif %}</div>
   <div class="cover-band">
-    <div class="cover-logo">{% if brand.logo %}<span class="chip"><img src="{{ brand.logo }}" alt="{{ brand.display_name }}"></span>{% else %}<span class="msp">{{ brand.display_name }}</span>{% endif %}</div>
+    <div class="cover-logo">{% if brand.logo %}<span class="chip"><img src="{{ brand.logo }}" alt="{{ brand.display_name }}"></span>{% else %}<span class="msp{{ ' long' if brand.display_name|length > 24 }}">{{ brand.display_name }}</span>{% endif %}</div>
     <div class="cover-titles">
       <div class="eyebrow">{{ self.doc_title() }}</div>
       <h1>{{ self.client() }}</h1>
@@ -54,9 +59,10 @@
   </div>
   <dl class="cover-meta">{% block cover_meta %}{% endblock %}</dl>
   <div class="cover-status">{% block cover_status %}{% endblock %}</div>
-  {#- A long contents list goes in two columns, so it stays clear of the cover's foot (report.css). -#}
+  {#- A long contents list goes in two columns, so it stays clear of the cover's foot (report.css). A client's long name
+      takes two lines, here and in the sentence above, and leaves room for fewer. -#}
   {% set toc = self.contents()|trim %}
-  {% if toc %}<nav class="toc{{ ' long' if toc.count('<li') > 12 }}" aria-label="Contents"><div class="col-title">In this report</div><ol>{% block contents %}{% endblock %}</ol></nav>{% endif %}
+  {% if toc %}<nav class="toc{{ ' long' if toc.count('<li') > (8 if self.client()|trim|length > 30 else 10) }}" aria-label="Contents"><div class="col-title">In this report</div><ol>{% block contents %}{% endblock %}</ol></nav>{% endif %}
   <div class="cover-foot">
     {% if brand.contact %}<div class="contact">{{ brand.display_name }} · {{ brand.contact }}</div>{% endif %}
     Confidential. This report describes security settings for {{ self.client() }}; share it only with people who need it.
@@ -68,7 +74,8 @@
 {% if brand.report_footer %}<footer class="report-footer" data-verbatim>{{ brand.report_footer }}</footer>{% endif %}
 </article>
 </main>
+{% if touring %}{{ tour_bar(touring) }}{% endif %}
 {% if print_view %}<script src="{{ url_for('static', filename='print.js') }}" nonce="{{ csp_nonce }}"></script>
-{% elif not pdf %}{% block page_script %}{% endblock %}{% endif %}
+{% elif not pdf %}{% if not preview and not shared and not public %}<script src="{{ url_for('static', filename='scrollers.js') }}" nonce="{{ csp_nonce }}" defer></script>{% endif %}{% block page_script %}{% endblock %}{% endif %}
 </body>
 </html>

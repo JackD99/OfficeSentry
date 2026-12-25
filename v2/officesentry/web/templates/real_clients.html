@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, ts with context %}
+{% macro button(key, state, words, class) %}<form method="post" action="{{ url_for('real_clients.answer') }}" class="inline">{{ csrf() }}<input type="hidden" name="item" value="{{ key }}"><input type="hidden" name="state" value="{{ state }}"><button class="{{ class }}">{{ words }}</button></form>{% endmacro %}
+{% block title %}Ready for real clients · Office Sentry{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('system.status') }}">&larr; System status</a></div>
+<div class="page-head"><div><h2 class="page-title">Ready for real clients</h2>
+  <div class="sub">What keeps you safe once your clients' data is in here. Office Sentry ticks what it can see, and asks you about the rest.</div></div>
+  <span class="pill{{ ' ok' if not open and not left_out }}">{{ done }} of {{ lines|length }} done</span></div>
+
+{% if missing %}
+<div class="callout warn" role="status">{{ icon('alert') }}<span><strong>If this server were lost today, you couldn't get everything back.</strong>
+  {{ {'keys': 'The keys need saving somewhere else.', 'elsewhere': 'A backup needs keeping somewhere else.'}[missing[0]] if missing|length == 1 else 'The keys need saving, and a backup needs keeping, somewhere else.' }}</span></div>
+{% else %}
+<div class="callout ok" role="status">{{ icon('check') }}<span><strong>If this server were lost today, you could get back everything up to the newest copy.</strong>
+  {% if open %}{{ open|plural('step') }} left below.{% elif left_out %}Nothing is left to do. You left out {{ left_out|plural('step') }}.{% else %}Nothing is left to do. If something here stops being true, you'll see it on your home page.{% endif %}</span></div>
+{% endif %}
+
+<section class="card">
+  <ol class="setup-steps key-steps">
+  {% for x in lines %}{% set i = x.item %}
+    <li id="step-{{ i.key }}" class="{{ {'done': 'done', 'left_out': 'skipped'}.get(x.state, '') }}">
+      <div class="step-title">{{ i.title }}</div>
+      <div class="step-body">
+      {% if x.state == 'open' %}
+        <p>{{ i.why }}</p>
+        {% if x.note or i.seen.text %}<p class="warn-text"><strong>{{ x.note or i.seen.text }}.</strong></p>{% endif %}
+        {% for line in i.how %}<p>{{ line }}</p>{% endfor %}
+        {% if i.commands %}<pre class="secret recovery-key" id="copy-{{ i.key }}">{{ i.commands }}</pre>{% endif %}
+        <div class="step-action">
+          {% for endpoint, anchor, words in i.links if can_open(endpoint) %}<a class="btn sm" href="{{ url_for(endpoint, _anchor=anchor or None) }}">{{ words }}</a>{% endfor %}
+          {% if i.commands %}<button type="button" class="sm" data-copy="#copy-{{ i.key }}">{{ icon('copy') }} Copy</button>{% endif %}
+          {% if i.ask and not i.seen.blocks %}{{ button(i.key, 'done', i.ask, 'sm') }}{% endif %}
+          {{ button(i.key, 'left_out', 'Leave this out', 'ghost sm') }}
+        </div>
+      {% elif x.state == 'left_out' %}Left out by {{ x.by }} {{ ts(x.at) }}. {{ button(i.key, 'open', 'Put it back', 'link') }}
+      {% elif x.by %}{{ i.ask }}: {{ x.by }}, {{ ts(x.at) }}. {{ button(i.key, 'open', 'Undo', 'link') }}
+      {% else %}{{ i.seen.text }}.{% endif %}
+      </div>
+    </li>
+  {% endfor %}
+  </ol>
+</section>
+{% endblock %}

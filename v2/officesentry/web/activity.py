@@ -8,12 +8,12 @@ from datetime import date, timedelta
 
 from flask import Blueprint, Response, g, render_template, request
 
-from .. import permissions
+from .. import leaving, permissions
 from ..db import AUDIT_NOISE, AUDIT_NOISE_DAYS, audit
 from ..reports.evidence_answers import QUESTIONS as ANSWERED
 from ..reports.tables import Table, to_csv
 from . import public_demo
-from .access import current, needs, unseen_client_accounts, visible_tenants
+from .access import can, current, needs, unseen_client_accounts, visible_tenants
 
 bp = Blueprint("activity", __name__)
 
@@ -97,6 +97,14 @@ def tenant_label(row, names: dict[int, str], added: dict[int, str]) -> str:
 
 
 QUESTIONS = {q.key: q.question for q in ANSWERED}
+STANDARD_ANSWER = (
+    "standard_answer_written",
+    "standard_answer_new_clients",
+    "standard_answer_used",
+    "standard_answer_not_used",
+    "standard_answer_confirmed",
+    "standard_answer_deleted",
+)
 ACCESS_WORD = re.compile(r"([+-])([a-z_.]+)(?:@(\d+))?")
 
 
@@ -125,6 +133,9 @@ def detail_text(row, names: dict[int, str], added: dict[int, str]) -> str:
         m = re.fullmatch(r"([a-z0-9_]+): (.+) \(suggested (.+)\)", detail)
         if m and m[1] in QUESTIONS:
             return f"{QUESTIONS[m[1]]} Answer: {m[2]} (suggested: {m[3]})"
+    if action in ("evidence_answer_confirmed", *STANDARD_ANSWER) and detail.split(": ")[0] in QUESTIONS:
+        key, _, value = detail.partition(": ")
+        return f"{QUESTIONS[key]} {value}".strip()
     if action == "evidence_answer_cleared" and detail in QUESTIONS:
         return f"{QUESTIONS[detail]} Back to the suggested answer"
     return detail
@@ -140,6 +151,17 @@ def what_happened(row, names: dict[int, str], added: dict[int, str]) -> str:
     """A row in words, as the page reads it: the action, then its detail."""
     detail = detail_text(row, names, added)
     return f"{action_text(row['action'])}: {detail}" if detail else action_text(row["action"])
+
+
+def _may_read(rows) -> list[dict]:
+    """The rows, without who is leaving where the reader can't open the client's People (``leaving.py``)."""
+    hidden = f"Somebody leaving. Seeing who needs {permissions.BY_KEY[leaving.NEEDS].title} on this client"
+    return [
+        {**dict(r), "detail": hidden}
+        if leaving.in_log(r["action"], r["detail"]) and not can(leaving.NEEDS, r["tenant_id"])
+        else dict(r)
+        for r in rows
+    ]
 
 
 @bp.get("/admin/activity")
@@ -163,7 +185,7 @@ def index():
     query = {k: (v.isoformat() if isinstance(v, date) else v) for k, v in f.items() if v not in (None, "")}
     return render_template(
         "activity.html",
-        rows=rows[:PAGE_SIZE],
+        rows=_may_read(rows[:PAGE_SIZE]),
         page=page,
         has_next=len(rows) > PAGE_SIZE,
         filters=f,
@@ -189,7 +211,7 @@ def export():
     rows = g.db.execute(
         f"SELECT a.* FROM audit_log a{where} ORDER BY a.id DESC LIMIT ?", (*params, CSV_LIMIT + 1)
     ).fetchall()
-    cut, rows = len(rows) > CSV_LIMIT, rows[:CSV_LIMIT]
+    cut, rows = len(rows) > CSV_LIMIT, _may_read(rows[:CSV_LIMIT])
     names, added = _tenant_names(), _added()
     lines = [
         [

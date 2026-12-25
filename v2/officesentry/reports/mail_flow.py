@@ -17,6 +17,7 @@ from ..values import as_count
 from .data_reports import DataReport, Rows, Section, Tile
 from .mail_reports import _no_exchange
 from .registry import report
+from .set_aside import NoLicence
 
 NOT_COLLECTED = "Mail flow hasn't been collected yet. Refresh Mail flow on the client page."
 WINDOW_DAYS = KEEP_DAYS
@@ -62,7 +63,7 @@ def mail_flow_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> No
         return
     status = _status(snap, "mail_flow_status")
     if _no_exchange(snap) or status.get("reason") == "no_exchange":
-        out.unavailable = "This tenant has no Exchange Online licence."
+        out.unavailable = NoLicence("This tenant has no Exchange Online licence.")
         return
     since = (now - timedelta(days=WINDOW_DAYS)).date().isoformat()
     read_to = parse_ts(status.get("readTo"))
@@ -188,7 +189,7 @@ def mail_flow_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> No
             Rows(DOMAINS, some=("Quarantined",), by="domain"),
         ),
         counted(
-            "Failed",
+            "Messages that failed",
             totals["failed"],
             "Not delivered",
             "warn" if totals["failed"] else "ok",

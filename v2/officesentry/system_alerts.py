@@ -14,12 +14,16 @@ for these problems found by ``system_health``:
   flap around the line);
 * **collection**: most tenants failed the last scheduled collection, or nothing has
   been collected for longer than the schedule allows while the worker runs;
+* **shared**: a source stopped the same way at most clients (``shared_faults.py``), so it's
+  probably Microsoft. It's sent once for them all, in place of an alert for each client
+  (``alerts.after_run``), again when another source joins it, and repeated weekly at most:
+  there's nothing for anyone to do;
 * **erase**: what a deleted tenant left on disk couldn't be erased (``lifecycle.erase``).
 
 The worker checks all but the first once a minute (the ``system_alerts`` periodic job).
 Certificate expiry has its own warnings at 60, 30 and 7 days (``cert_lifecycle``).
 
-Each problem alerts once when it starts, again every ``REMIND`` while it lasts, and once
+Each problem alerts once when it starts, again every ``REMIND`` (``REMINDERS``) while it lasts, and once
 when it clears. An alert that reached none of the channels set up (the mail server or the
 webhook refused it) isn't counted as sent: it's tried again after ``RETRY``. Its state is a
 ``settings`` row (``system_alert.<key>``) changed in a write transaction before anything is
@@ -48,10 +52,11 @@ log = logging.getLogger(__name__)
 
 WORKER_GRACE = timedelta(minutes=10)
 REMIND = timedelta(hours=24)
+REMINDERS = {"shared": timedelta(days=7)}  # the others: ``REMIND``
 RETRY = timedelta(minutes=15)  # after an alert no channel took
 DISK_CLEAR = 80  # percent: a disk alert clears below this
 STATE_PREFIX = "system_alert."
-WORKER_KEYS = ("backup", "disk", "collection", "erase")  # checked by the worker
+WORKER_KEYS = ("backup", "disk", "collection", "shared", "erase")  # checked by the worker
 WEB_KEYS = ("worker",)  # checked by the portal
 STATUS_PATH = "/admin/status"
 
@@ -71,6 +76,7 @@ RESOLVED = {
     "backup": "Office Sentry's backups are working again",
     "disk": f"Office Sentry's disk is under {DISK_CLEAR}% full again",
     "collection": "Collection is working again",
+    "shared": "What had stopped at most clients is being read again",
     "erase": "Deleted client data is now erased from the server",
 }
 LABELS = {
@@ -78,6 +84,7 @@ LABELS = {
     "backup": "Backup failed",
     "disk": f"Disk over {system_health.DISK_WARN}% full",
     "collection": "Most clients failed to collect",
+    "shared": "Stopped at most clients",
     "erase": "Deleted client data not erased",
 }
 
@@ -144,12 +151,24 @@ def detect(key: str, health: system_health.Health, state: dict | None, now: date
         running = health.check("worker")
         if running is not None and running.status != system_health.OK:
             return None  # the worker alert already says why
+        if check.data.get("shared"):
+            return None  # so does the one about what stopped at most clients
         return Problem(
             key,
             check.summary,
             "Reports and checks show older data until collection works again.",
             check.fix,
             data=check.data,
+        )
+    if key == "shared":
+        if not check.data.get("sources"):
+            return None
+        return Problem(
+            key,
+            f"{check.data['whose']}: {check.data['what']}",
+            check.data["works"],
+            check.fix,
+            data={"sources": check.data["sources"]},
         )
     return None
 
@@ -201,13 +220,18 @@ def _decide(conn, key: str, health, now: datetime) -> tuple[str, Problem | None,
         since = parse_ts(state.get("since")) or now
         retry = parse_ts(state.get("retry_at"))
         action = None
+        news = set(problem.data.get("sources") or ()) - set(state.get("sources") or ()) if key == "shared" else set()
         if retry and now < retry:
             pass  # the last try reached nobody; wait before the next
         elif sent is None and (key != "worker" or now - since >= WORKER_GRACE):
             action = "start"
-        elif sent is not None and now - sent >= REMIND:
+        elif sent is not None and news:
+            action = "start"
+        elif sent is not None and now - sent >= REMINDERS.get(key, REMIND):
             action = "reminder"
         if action:
+            if key == "shared":
+                state["sources"] = sorted({*(state.get("sources") or ()), *problem.data["sources"]})
             state["previous_sent_at"] = state.get("sent_at")
             state["sent_at"] = stamp
             state.pop("retry_at", None)
@@ -229,10 +253,27 @@ def update(app, conn, vault, cfg, keys, now: datetime | None = None) -> list[tup
             continue
         if decided:
             action, problem, state = decided
-            if _send(app, conn, vault, cfg, key, action, problem, state, now) is False and action != "resolved":
+            told = _send(app, conn, vault, cfg, key, action, problem, state, now)
+            if told is False and action != "resolved":
                 _not_sent(conn, key, state, now)
+            elif key == "shared" and action != "resolved":
+                _went_nowhere(conn, key, told is None)
             done.append((key, action))
     return done
+
+
+def _went_nowhere(conn, key: str, nowhere: bool) -> None:
+    """Keep whether nothing that's set up takes an alert like this one."""
+    with transaction(conn, immediate=True):
+        current = _load(conn, key)
+        if current is not None and bool(current.get("nowhere")) != nowhere:
+            _save(conn, key, {**current, "nowhere": nowhere})
+
+
+def nowhere(conn, key: str) -> bool:
+    """Whether the alert about ``key`` had nothing to go through, so whoever counts on it has to tell people another
+    way."""
+    return bool((_load(conn, key) or {}).get("nowhere"))
 
 
 def _not_sent(conn, key: str, state: dict, now: datetime) -> None:
@@ -247,6 +288,27 @@ def _not_sent(conn, key: str, state: dict, now: datetime) -> None:
             _save(conn, key, current)
     except Exception:
         log.exception("Recording that a %s system alert wasn't sent failed", key)
+
+
+def channels(conn) -> dict:
+    """Who hears about these problems now: ``email`` is how many team contacts, ``webhook`` its kind or None. On the
+    System status page and in ``real_clients``."""
+    from . import delivery
+
+    s = alerts.settings(conn)
+    ready = mailer.is_configured(mailer.mail_settings(conn))
+    gets, gone = delivery.system_contacts(conn)
+    last = conn.execute("SELECT status FROM email_deliveries ORDER BY id DESC LIMIT 1").fetchone()
+    return {
+        "on": s["alerts.system"] == "1",
+        "mail_ready": ready,
+        "email": len(gets) if ready else 0,
+        "email_failed": bool(last and last["status"] == "failed"),
+        "all_gone": bool(ready and gone and not gets),
+        "webhook": alerts.FORMATS.get(s["alerts.format"])
+        if s["alerts.enabled"] == "1" and s["alerts.url_enc"]
+        else None,
+    }
 
 
 # -- Sending -------------------------------------------------------------------------------------
@@ -287,7 +349,8 @@ def _email(app, conn, vault, cfg, key: str, action: str, problem: Problem | None
     if app is None or not team or not mailer.is_configured(mailer.mail_settings(conn)):
         return "email not set up"
     look, inline = delivery.email_brand(conn)
-    subject = ("Resolved: " if action == "resolved" else "Action needed: ") + message.title
+    asks = key != "shared"  # nothing to do about that one
+    subject = ("Resolved: " if action == "resolved" else "Action needed: " if asks else "") + message.title
     html = delivery.render(
         app,
         "emails/system.html",
@@ -299,6 +362,8 @@ def _email(app, conn, vault, cfg, key: str, action: str, problem: Problem | None
         href=message.link,
         opens="Open System status" if key in LABELS else message.button,
         lasts=key in LABELS,
+        asks=asks,
+        reminds="weekly" if key in REMINDERS else "daily",
         **look,
     )
     email = mailer.Email(

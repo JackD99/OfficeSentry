@@ -1,5 +1,4 @@
 /* Every portal page. No dependencies.
- * Wide tables: a box that scrolls sideways can be focused, so keyboard users can scroll it too (WCAG 2.1.1).
  * PDF links (any link to a .pdf): a PDF can take a few seconds to build, so the link shows
  *   "Preparing your PDF…" until the file arrives, then saves it. With several asked for, it shows until the last has
  *   arrived. When other long ones are ahead of it, it says so and asks again. A page instead of a PDF (no WeasyPrint:
@@ -188,26 +187,6 @@
   });
 })();
 
-(function () {
-  function focusable() {
-    document.querySelectorAll('.scroll-x, .table-scroll, .chart-scroll').forEach(function (box) {
-      if (box.scrollWidth > box.clientWidth + 1) {
-        if (!box.hasAttribute('tabindex')) box.setAttribute('tabindex', '0');
-        if (!box.hasAttribute('role')) box.setAttribute('role', 'region');
-        if (!box.hasAttribute('aria-label')) {
-          var card = box.closest('section, .card');
-          var heading = card && card.querySelector('h1, h2, h3');
-          box.setAttribute('aria-label', heading ? heading.textContent.trim() + ' (scrolls sideways)' : 'More to the side (scrolls sideways)');
-        }
-      }
-    });
-  }
-  var timer;
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', focusable);
-  else focusable();
-  window.addEventListener('resize', function () { clearTimeout(timer); timer = setTimeout(focusable, 150); });
-})();
-
 /* Tenant pages, from 641px wide where the window is tall enough: the header's tab bar stays pinned to the top of the window as the page
  * scrolls, with the tenant's name in it (.tenant-head[data-pin], app.css). Pure CSS position: sticky with
  * a negative top, so nothing changes height and the page never jumps; this only measures. The Reports tab's
@@ -301,27 +280,35 @@
     var button = e.target.closest && e.target.closest('[data-copy], [data-copy-text], [data-copy-rows]');
     if (!button) return;
     var text = button.getAttribute('data-copy-text'), html = null, said = button.getAttribute('data-copied') || 'Copied';
+    var clip = navigator.clipboard && window.isSecureContext ? navigator.clipboard : null;
+    var rich = clip && clip.write && window.ClipboardItem, all = null;
+    function count(rows) {
+      var some = rows.total > rows.rows;
+      return 'Copied ' + rows.rows.toLocaleString('en-GB') + (some ? ' of ' + rows.total.toLocaleString('en-GB') : '') +
+        (rows.rows === 1 && !some ? ' row' : ' rows') + ', ' + rows.columns + (rows.columns === 1 ? ' column' : ' columns');
+    }
     if (button.hasAttribute('data-copy-rows')) {
-      var rows = window.officeSentryRows && window.officeSentryRows(button.getAttribute('data-copy-rows'));
+      var id = button.getAttribute('data-copy-rows');
+      var rows = window.officeSentryRows && window.officeSentryRows(id);
       if (!rows) return;
       text = rows.text;
       html = rows.html;
-      said = rows.total > rows.rows
-        ? 'Copied ' + rows.rows.toLocaleString('en-GB') + ' of ' + rows.total.toLocaleString('en-GB') + ' rows'
-        : 'Copied ' + rows.rows + (rows.rows === 1 ? ' row' : ' rows');
-      said += ', ' + rows.columns + (rows.columns === 1 ? ' column' : ' columns');
+      said = count(rows);
+      // A long table has only its first rows here. The others are fetched while the browser holds the copy for them;
+      // one that can't wait copies these and says how many.
+      all = rich && window.officeSentryAllRows(id);
     } else if (text === null) {
       var source = document.querySelector(button.getAttribute('data-copy'));
       if (!source) return;
       text = source.value !== undefined ? source.value : source.textContent;
     }
-    var clip = navigator.clipboard && window.isSecureContext ? navigator.clipboard : null;
+    function blob(part, type) {
+      return all ? all.then(function (got) { said = count(got); return new Blob([got[part]], { type: type }); })
+        : new Blob([part === 'text' ? text : html], { type: type });
+    }
     var done = !clip ? fallback(text)
-      : html && clip.write && window.ClipboardItem
-        ? clip.write([new ClipboardItem({
-          'text/plain': new Blob([text], { type: 'text/plain' }),
-          'text/html': new Blob([html], { type: 'text/html' })
-        })])
+      : html && rich
+        ? clip.write([new ClipboardItem({ 'text/plain': blob('text', 'text/plain'), 'text/html': blob('html', 'text/html') })])
         : clip.writeText(text);
     if (!labels.has(button)) labels.set(button, Array.prototype.slice.call(button.childNodes));
     var label = labels.get(button);
@@ -361,17 +348,20 @@
   });
 })();
 
-/* Account page parts (<details class="part">): open on laptops, folded to their heading and summary
- * on phones so the page reads as a list of what's there. A link to anything folded (#password) opens it. */
+/* The parts of a page about one person or thing (.folds) open one by one or all at once, and print open. A link to
+ * anything folded (#password), or to something inside it, opens it, on any page. */
 (function () {
-  if (!document.querySelector('details[id]')) return;
-  var parts = document.querySelectorAll('details.part[id]');
+  var folds = document.querySelector('.folds');
+  if (!folds && !document.querySelector('details[id]')) return;
   function reveal(hash) {
-    var target = hash && hash.length > 1 && document.getElementById(hash.slice(1));
-    if (target && target.tagName === 'DETAILS') target.open = true;
-  }
-  if (window.matchMedia && window.matchMedia('(max-width: 640px)').matches) {
-    parts.forEach(function (d) { if ('#' + d.id !== window.location.hash) d.open = false; });
+    var target = null;
+    try { target = hash && hash.length > 1 && document.getElementById(decodeURIComponent(hash.slice(1))); } catch (e) { return; }
+    if (!target) return;
+    var closed = target.closest('details:not([open]):not(.menu)');
+    for (var d = target.closest('details'); d; d = d.parentElement.closest('details')) {
+      if (!d.classList.contains('menu')) d.open = true;
+    }
+    if (closed && folds && folds.contains(target)) target.scrollIntoView();
   }
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[href^="#"]');
@@ -379,6 +369,32 @@
   });
   window.addEventListener('hashchange', function () { reveal(window.location.hash); });
   reveal(window.location.hash);
+  if (!folds) return;
+
+  var all = folds.querySelector('[data-open-all]');
+  var parts = Array.prototype.slice.call(folds.querySelectorAll('details.part'));
+  function label() {
+    var open = parts.every(function (d) { return d.open; });
+    all.textContent = open ? 'Fold all' : 'Open all';
+    all.setAttribute('aria-expanded', String(open));
+  }
+  all.hidden = false;
+  all.addEventListener('click', function () {
+    var open = !parts.every(function (d) { return d.open; });
+    parts.forEach(function (d) { d.open = open; });
+  });
+  parts.forEach(function (d) { d.addEventListener('toggle', label); });
+  label();
+
+  // Paper can't be opened: everything folded on the page prints open, and folds again after.
+  var opened = [];
+  window.addEventListener('beforeprint', function () {
+    document.querySelectorAll('main details:not([open]):not(.menu)').forEach(function (d) { d.open = true; opened.push(d); });
+  });
+  window.addEventListener('afterprint', function () {
+    opened.forEach(function (d) { d.open = false; });
+    opened = [];
+  });
 })();
 
 /* The setup wizards (App connection, Staff sign-in). Copy the sign-in code; fill a field from a button
@@ -412,6 +428,13 @@
       }, 3000);
     })();
   }
+  // "Can be read again in 5 minutes" (_last_read.html) becomes Refresh now when the time comes.
+  document.querySelectorAll('[data-again]').forEach(function (wait) {
+    setTimeout(function () {
+      wait.hidden = true;
+      wait.nextElementSibling.hidden = false;
+    }, Math.max(new Date(wait.dataset.again) - Date.now(), 0) + 1000);
+  });
   var box = document.querySelector('[data-setup-wait]');
   if (!box || !window.fetch) { return; }
   var token = document.querySelector('input[name=csrf_token]');

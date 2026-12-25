@@ -1,0 +1,37 @@
+{#- Our own checks: each one, and how many clients pass it (web/own_checks.py). -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}Our own checks · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div><h2 class="page-title">Our own checks</h2>
+  <div class="sub">Rules of your own that every client has to pass, or the clients you choose.</div></div></div>
+{% if checks %}
+<section class="card flush">
+  <table class="stack-sm">
+    <thead><tr><th>Check</th><th>Severity</th><th>For</th><th>How clients do</th><th>Told</th></tr></thead>
+    <tbody>
+    {% for c, tally in checks %}
+    <tr><td class="wrap"><a class="strong" href="{{ url_for('own_checks.one', check_id=c.id) }}">{{ c.title }}</a><span class="sub muted">{{ titles.get(c.report, 'A report this version doesn’t have') }}, {{ c.table_title }}</span></td>
+      <td data-label="Severity"><span class="sevtext {{ c.severity }}">{{ c.severity|capitalize }}</span></td>
+      <td class="wrap" data-label="For">{% if c.everyone or c.groups %}{{ c.who }}{% else %}<span class="pill warn">{{ c.who }}</span>{% endif %}</td>
+      <td data-label="How clients do">{% if tally.fail %}<span class="pill bad">{{ tally.fail }} {{ 'needs' if tally.fail == 1 else 'need' }} attention</span> {% endif %}{% if tally.unavailable %}<span class="pill warn">{{ tally.unavailable }} couldn't run</span> {% endif %}{% if tally.waiting %}<span class="pill info">{{ tally.waiting }} not checked yet</span> {% endif %}{% if tally.pass or tally.accepted %}<span class="pill ok">{{ tally.pass + tally.accepted }} passed{% if tally.accepted %} or accepted{% endif %}</span>{% endif %}{% if not tally.values()|sum %}<span class="muted">No client yet</span>{% endif %}</td>
+      <td data-label="Told">{{ 'Alerts' if c.alerts else 'No alerts' }}<span class="sub muted">{{ 'Shared with clients' if c.shared else 'Team only' }}</span></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+<p class="footnote">To make another, filter a report down to the rows that shouldn't be there, then choose <b>Views</b>, <b>Make a check of this</b>. They change no grade.{% if hidden %} {{ hidden|plural('more check') }} {{ 'is' if hidden == 1 else 'are' }} made from reports you can't open.{% endif %}</p>
+{% else %}
+<section class="card empty">
+  <h2>Turn a rule of yours into a check</h2>
+  <p>For example: nobody outside finance opens the accounts mailbox.</p>
+  <ol class="steps own-check-steps">
+    <li>Open a report for any client and filter it until only the rows that shouldn't be there are left.</li>
+    <li>Choose <b>Views</b>, then <b>Make a check of this</b>.</li>
+    <li>Name it, say what to do about it, and pick the clients.</li>
+  </ol>
+  <p class="small muted">It then runs after every collection, for each of those clients.{% if hidden %} {{ hidden|plural('check') }} {{ 'is' if hidden == 1 else 'are' }} made from reports you can't open.{% endif %}</p>
+  <a class="btn primary" href="{{ url_for('tenants.dashboard') }}">Pick a client to start from</a>
+</section>
+{% endif %}
+{% endblock %}

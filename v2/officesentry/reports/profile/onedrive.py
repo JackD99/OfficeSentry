@@ -6,7 +6,7 @@ from ...collectors.sharepoint import anyone_can_edit, org_can_edit, outside_can_
 from ...item_access import shared_items
 from ...text import plural as _plural
 from ..data_reports import Link, Section
-from .base import CLOSED, Part, Person, _day, part
+from .base import CLOSED, NOT_KNOWN, Part, Person, _day, part
 
 # Whether the people in the "Shared with" column can edit, by the widest way the item is shared.
 CAN_EDIT = {"anyone": anyone_can_edit, "external": outside_can_edit, "organization": org_can_edit}
@@ -41,7 +41,7 @@ def onedrive_part(p: Person) -> Part:
         result.facts.append(("Storage used", _size_text(used) + (f" of {_size_text(quota)}" if quota else "")))
         result.facts.append(("Files", f"{drive.get('files') or 0:,}"))
         result.facts.append(("Files active in the last 30 days", f"{drive.get('activeFiles') or 0:,}"))
-        result.facts.append(("Last activity", _day(drive.get("lastActivityDate")) or "None recorded"))
+        result.facts.append(("Last activity, by anyone", _day(drive.get("lastActivityDate")) or "None recorded"))
         result.summary = _size_text(used)
         if not p.enabled and used:
             p.flag(
@@ -49,6 +49,7 @@ def onedrive_part(p: Person) -> Part:
                 f"Sign-in is blocked and the OneDrive still holds {_size_text(used)}. Move what's needed "
                 "before the account is deleted.",
                 "onedrive",
+                "Move what's needed before the account is deleted.",
             )
 
     names = p.keys | ({p.user["displayName"].lower()} if p.user.get("displayName") else set())
@@ -89,18 +90,28 @@ def onedrive_part(p: Person) -> Part:
         anyone = sum(s.get("exposure") == "anyone" for s in mine)
         outside = sorted({e for s in mine for e in s.get("externalPeople") or []})
         if anyone:
-            p.flag("high", f"Shares {_plural(anyone, 'item')} from OneDrive with anyone who has the link.", "onedrive")
+            p.flag(
+                "high",
+                f"Shares {_plural(anyone, 'item')} from OneDrive with anyone who has the link.",
+                "onedrive",
+                "Check each still needs an open link. If not, share it with named people instead.",
+            )
         if outside:
             p.flag(
                 "medium",
                 f"Shares OneDrive files with {_plural(len(outside), 'person', 'people')} outside the "
                 f"organisation ({', '.join(outside[:3])}{' and more' if len(outside) > 3 else ''}).",
                 "onedrive",
+                "Check they should still have them.",
             )
         if anyone:
             result.summary, result.tone = "Shared with anyone", "bad"
         elif outside:
             result.summary, result.tone = "Shared outside", "warn"
     if not drive and not result.tables:
-        result.summary, result.empty = "None", "No OneDrive found for this account."
+        if drives is None or (status and status.get("concealed")):
+            result.summary, result.empty = NOT_KNOWN, "Whether this account has a OneDrive isn't known."
+        else:
+            result.summary, result.empty = "None", "No OneDrive found for this account."
+        result.partly = bool(result.note)
     return result

@@ -30,7 +30,7 @@ from officesentry.reports.monthly_review import build
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
 from officesentry.worker import execute_run
-from tests import adminroutesdata, emailthreatsdata, laptopdata, replay, weaknessdata
+from tests import adminroutesdata, baselinedata, emailthreatsdata, laptopdata, replay, weaknessdata
 from tests.conftest import had_reports, login, make_user
 
 FIXTURE = replay.load()
@@ -158,6 +158,7 @@ STAND_INS: dict[str, dict] = {
     **adminroutesdata.LIVE_STAND_INS,
     **laptopdata.LIVE_STAND_INS,
     **emailthreatsdata.LIVE_STAND_INS,
+    **baselinedata.LIVE_STAND_INS,
     # Why devices aren't compliant (collectors/compliance_reasons.py), and sync clashes (collectors/directory_sync.py).
     "/v1.0/deviceManagement/deviceCompliancePolicySettingStateSummaries": {"value": []},
     f"/v1.0/users{replay.CLASHED}": {"value": []},
@@ -169,6 +170,7 @@ NEW_FIELDS: frozenset[str] = frozenset(
         "/v1.0/deviceManagement/managedDevices",
         "/beta/auditLogs/signIns",
         "/v1.0/devices",  # with who registered each one, asked for since 2.15
+        "/v1.0/applications",  # with who can sign in to each, asked for since 2.21
         "/v1.0/servicePrincipals",  # with the secrets and certificates added in the client, asked for since 2.18
         # The members of the recording's groups: externalUserState, asked for since 2.13.
         *(f"/v1.0/groups/5e000{n}-0000-4000-8000-000000000{n}/members" for n in range(734, 739)),
@@ -396,7 +398,7 @@ def test_sharepoint_storage_on_real_data(db, live):
     libraries = next(s for s in report.sections if s.title == "Libraries")
     # Real libraries, read through SharePoint's storage figures; system lists like Events are left out.
     assert libraries.rows and not any("Events" in str(r[0]) for r in libraries.rows)
-    assert {t.label for t in report.tiles} >= {"Storage used", "Older versions", "Recycle bins"}
+    assert {t.label for t in report.tiles} >= {"Storage limit used", "Older versions", "Recycle bins"}
     assert "(estimated)" in report.tiles[0].foot
     # Every file in the recording was saved once, so none has older versions, though SharePoint counts a few bytes
     # more for each than its current version takes.

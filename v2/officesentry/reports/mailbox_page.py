@@ -230,9 +230,19 @@ def size_part(m: Mailbox) -> Part:
     return result
 
 
+def _sends_to(box: dict, rules: list[dict], domains: set[str]) -> str:
+    """Where a mailbox passes mail on to, by its own setting or by an inbox rule that's turned on: "Outside" the
+    organisation if any of it goes there, "Inside", or "" for nowhere. The Mail forwarding report counts the same."""
+    target = mailbox_forwarding(box)
+    risks = [inbox_rule_risk(r, domains) for r in rules if r.get("isEnabled", True) is not False]
+    if is_external(target, domains) or any(r.external for r in risks):
+        return "Outside"
+    return "Inside" if target or any(r.forwards_to for r in risks) else ""
+
+
 @part(KIND, 20)
 def forwarding_part(m: Mailbox) -> Part:
-    result = Part("forwarding", "Forwarding and inbox rules")
+    result = Part("forwarding", "Forwarding and inbox rules", partly=not m.in_full("inbox_rules"))
     target = mailbox_forwarding(m.box)
     if target:
         outside = is_external(target, m.domains)
@@ -273,6 +283,8 @@ def forwarding_part(m: Mailbox) -> Part:
                 flagged += 1
                 m.flag(risk.severity, f'Inbox rule "{r.get("displayName")}": {"; ".join(risk.reasons)}.', "forwarding")
         result.tables.append(table)
+        if _sends_to(m.box, mine, m.domains) == "Outside":
+            result.summary, result.tone = "Forwards outside", "bad"
     if not result.summary:
         if flagged:
             result.summary, result.tone = f"{plural(flagged, 'rule')} to check", "warn"
@@ -287,7 +299,7 @@ def forwarding_part(m: Mailbox) -> Part:
 
 @part(KIND, 30)
 def access_part(m: Mailbox) -> Part:
-    result = Part("access", "Who can open or send from it")
+    result = Part("access", "Who can open or send from it", partly=not m.in_full("mailboxes"))
     d = _Directory(mailboxes(m.snap) or [], m.users)
     into = [g for g in _grants(m.snap, d) if g[0] is not None and g[0]["_id"] == m.id]
     if not into:
@@ -324,6 +336,7 @@ def settings_part(m: Mailbox) -> Part:
             result.tone = "warn"
     else:
         result.facts.append(("Older protocols allowed", "Not read"))
+        result.partly = True
     org = (m.snap.objects("mailboxes", "mail_settings") or [{}])[0]
     audit = m.box.get("AuditEnabled")
     if audit is None:
@@ -380,6 +393,8 @@ def settings_part(m: Mailbox) -> Part:
                     "mailbox.",
                     "settings",
                 )
+    else:
+        result.partly, result.note = True, "Sign-ins with older protocols couldn't be read."
     return result
 
 
@@ -388,7 +403,7 @@ def auto_reply_part(m: Mailbox) -> Part | None:
     rows = m.snap.objects("auto_replies", "auto_reply")
     if rows is None:
         return None
-    result = Part("auto_reply", "Automatic reply")
+    result = Part("auto_reply", "Automatic reply", partly=not m.in_full("auto_replies"))
     reply = next((r for r in rows if r.get("mailboxId") == m.id), None)
     if reply is None:
         result.summary, result.empty = "Off", "No automatic reply is on or scheduled."
@@ -418,7 +433,7 @@ def devices_part(m: Mailbox) -> Part | None:
     rows = m.snap.objects("mobile_devices", "mobile_device")
     if rows is None:
         return None
-    result = Part("devices", "Phones and tablets syncing it")
+    result = Part("devices", "Phones and tablets syncing it", partly=not m.in_full("mobile_devices"))
     mine = [d for d in rows if d.get("mailboxId") == m.id or m.named(d.get("mailbox"))]
     if not mine:
         result.summary, result.empty = "None", "No phone or tablet syncs this mailbox."
@@ -474,7 +489,7 @@ def activity_part(m: Mailbox) -> Part | None:
     if row is None:
         result.summary, result.empty = "Not in the usage reports", "Microsoft's usage reports don't list this mailbox."
         if status.get("concealed"):
-            result.note = usage.CONCEALED_NOTICE
+            result.partly, result.note = True, usage.CONCEALED_NOTICE
         return result
     last = (row.get("lastActive") or {}).get("exchange")
     result.facts.append(("Last email activity", _when(last, m.now) if last else "None in the report period"))
@@ -672,9 +687,7 @@ def build(
     page.history, page.history_since = _history(m)
     page.reports = _reports(m)
     page.sources = sources_for(snap, SOURCES)
-    page.closed = m.reader.closed
-    if page.closed:
-        page.nothing = "Nothing stands out in the reports you can open."
+    page.seen_by(m.reader.closed, without)
 
     parts = {p.key: p for p in page.parts}
     page.badges = [(TYPE_WORDS.get(m.type, m.type or "Mailbox"), None)]
@@ -686,7 +699,7 @@ def build(
         page.badges.append(("Archive on", None))
     if m.box.get("HiddenFromAddressListsEnabled"):
         page.badges.append(("Hidden from the address book", None))
-    if mailbox_forwarding(m.box) and is_external(mailbox_forwarding(m.box), m.domains):
+    if parts.get("forwarding") and parts["forwarding"].summary.startswith("Forwards outside"):
         page.badges.append(("Forwards outside", "bad"))
 
     size = parts.get("size")
@@ -697,7 +710,7 @@ def build(
     else:
         foot = "Not read" if not m.sizes_collected else "Size not returned"
     page.tiles = [
-        attention_tile(page.attention, page.closed, page.outstanding),
+        attention_tile(page.attention, page.limited, page.outstanding),
         Highlight(
             "Size",
             _size(m.total) if m.total is not None else "Not checked",
@@ -784,11 +797,10 @@ def directory(
         share = round(100 * total / quota) if isinstance(total, int) and quota else None
         if share is not None and total >= NEAR_QUOTA * quota:
             near.add(m["_id"])
-        target = mailbox_forwarding(m)
-        fwd = ("Outside" if is_external(target, domains) else "Inside") if target else ""
+        mine = rules.get(m["_id"]) or rules.get(address.lower()) or []
+        fwd = _sends_to(m, mine, domains)
         if fwd == "Outside":
             outside.add(m["_id"])
-        mine = rules.get(m["_id"]) or rules.get(address.lower()) or []
         flagged = sum(inbox_rule_risk(r, domains).severity in ("high", "medium") for r in mine)
         if m.get("RecipientTypeDetails") == "SharedMailbox" and user is not None and user.get("accountEnabled"):
             shared_open.add(m["_id"])
@@ -823,7 +835,9 @@ def directory(
         Highlight(
             "Forwarding outside",
             len(outside),
-            "Mail leaves the organisation",
+            "By mailbox setting or inbox rule"
+            if snap.has("inbox_rules")
+            else "By mailbox setting: inbox rules haven't been collected",
             "bad" if outside else "ok",
             ids=frozenset(outside),
         ),

@@ -109,7 +109,7 @@ def test_report(client, db, two_tenants):
     assert next(r for r in every if r["Number"] == "+353 ••• 555")["Used for"] == "Not known"
     assert _tiles(report) == {
         "Phone numbers": 8,
-        "Nobody uses": 3,
+        "Unused phone numbers": 3,
         "Calling Plans without a number": 1,
         "Assigning failed": 1,
     }
@@ -192,7 +192,7 @@ def test_every_page_is_read_by_skip_or_by_link(db, two_tenants):
 def test_none(db, two_tenants):
     alpha, _ = two_tenants
     seed_tenant(db, alpha, phones_kw={"numbers": []})
-    assert _tiles(_report(db, alpha)) == {"Phone numbers": 0, "Nobody uses": 0}
+    assert _tiles(_report(db, alpha)) == {"Phone numbers": 0, "Unused phone numbers": 0}
 
 
 def test_waiting_and_not_licensed_are_not_zero(db, two_tenants):
@@ -237,7 +237,7 @@ def test_a_cut_list_says_at_least(db, two_tenants, monkeypatch):
     seed_tenant(db, alpha, skus=[*SKUS, pnd.CALLING_PLAN], users=_people("u3"))
     assert _run(db, alpha)["status"] == "partial"
     report = _report(db, alpha)
-    assert _tiles(report) == {"Phone numbers": "At least 4", "Nobody uses": "At least 3"}
+    assert _tiles(report) == {"Phone numbers": "At least 4", "Unused phone numbers": "At least 3"}
     assert report.notice.startswith("Microsoft's list of numbers was cut short")
     assert [s.title for s in report.sections] == [UNUSED, EVERY]  # nobody is said to have no number
     assert TenantSnapshot(db, store.get_tenant(db, alpha)).metric("phone_numbers.count") is None
@@ -260,7 +260,7 @@ def test_without_users_nobody_is_said_to_be_gone(db, two_tenants):
     seed_tenant(db, alpha)
     db.execute("DELETE FROM runs WHERE tenant_id = ? AND collector = 'users'", (alpha,))
     report = _report(db, alpha)
-    assert _tiles(report) == {"Phone numbers": 8, "Nobody uses": 1, "Assigning failed": 1}
+    assert _tiles(report) == {"Phone numbers": 8, "Unused phone numbers": 1, "Assigning failed": 1}
     assert report.notes[0].startswith("Who has each number isn't known until Users has been collected")
 
 

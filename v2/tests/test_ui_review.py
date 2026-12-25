@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from types import SimpleNamespace
 
 from officesentry.reports import data_reports
@@ -95,10 +96,10 @@ def test_findings_can_be_searched_and_downloaded(client, db, two_tenants):
     page = client.get(f"/tenants/{alpha}/findings").get_data(as_text=True)
     assert 'data-filter="tbl-open-findings"' in page and 'id="tbl-open-findings"' in page
     assert f'href="/tenants/{alpha}/findings.pdf"' in page
-    # Each check's heading carries its rows' words, so a search for a person keeps the heading.
+    # Each check's heading carries only its own words: they count for its rows, and a row's words only for that row.
     heading = page.split('<tr class="group-head" data-name="')[1].split('"')[0]
     row = page.split('class="group-head"')[1].split('<tr class="flag-')[1].split('data-name="')[1].split('"')[0]
-    assert row.split(" ")[1] in heading
+    assert heading and row and row.split(" ")[1] not in heading
     assert client.get(f"/tenants/{alpha}/findings.csv").status_code == 200
 
 
@@ -123,7 +124,9 @@ def test_changes_use_the_same_labels_on_overview_and_changes_tab(client, db, two
     login(client, "admin")
     overview = client.get(f"/tenants/{alpha}").get_data(as_text=True)
     changes = client.get(f"/tenants/{alpha}/changes").get_data(as_text=True)
-    for page in (overview, changes):
+    # Overview says it in words, and the words open that change, with the label the Changes tab has.
+    link = re.search(r'href="([^"#]+)[^"]*">[Oo]ne account deleted</a>', overview)[1]
+    for page in (changes, client.get(link).get_data(as_text=True)):
         assert '<span class="chg chg-removed">Gone</span>' in page
-        assert ">removed<" not in page
+    assert all(">removed<" not in page for page in (overview, changes))
     assert "<caption>" in changes

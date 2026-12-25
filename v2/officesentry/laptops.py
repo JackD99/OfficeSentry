@@ -241,7 +241,8 @@ def failed_checks(readiness: dict | None) -> list[str]:
     return [c for c in CHECKS if isinstance(failed, list) and c in failed]
 
 
-def _due(enrolled: date, years: int) -> date:
+def due_on(enrolled: date, years: int) -> date:
+    """The day a laptop enrolled then reaches the age it's replaced at."""
     try:
         return enrolled.replace(year=enrolled.year + years)
     except ValueError:  # 29 February
@@ -289,7 +290,7 @@ def assess(
     if enrolled is None or enrolled > now.date():
         notes.append("Intune gives no enrolment date")
     else:
-        due = _due(enrolled, years)
+        due = due_on(enrolled, years)
         left = (due - now.date()).days
         if left <= 0:
             found.when = NOW

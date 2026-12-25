@@ -34,6 +34,7 @@ def _judge(snap: TenantSnapshot, now: datetime, what: str):
 @rule(
     "admin_access_reviews",
     "Admin roles are reviewed regularly",
+    "Admin roles aren't reviewed regularly",
     "Identity",
     "Set up an access review of admin roles in the Microsoft Entra admin center (ID Governance, Privileged Identity "
     "Management, Microsoft Entra roles, Access reviews): every quarter, for Global Administrator and the other "
@@ -48,6 +49,7 @@ def admin_access_reviews(snap: TenantSnapshot, now: datetime):
 @rule(
     "guest_access_reviews",
     "Guest access is reviewed regularly",
+    "Guest access isn't reviewed regularly",
     "Identity",
     "Set up an access review of guests in the Microsoft Entra admin center (ID Governance, Access reviews): guest "
     "users across all Microsoft 365 groups, every quarter, reviewed by the group owners, removing access when nobody "

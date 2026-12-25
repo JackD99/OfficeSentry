@@ -46,7 +46,10 @@ NOT_PAGES = {
     "finding.together": "a group's sheet alone, fetched into the Findings tab (reports.findings_together is its page)",
     "email.issued_report": "a file download",
     "email.preview_file": "one of an email's files",
+    "one_off.file": "one of an email's files",
     "downloads.ready": "starts a file and moves on at once",
+    "demo_tours.go": "only on the public demo, where it goes to the stop's own page",
+    "demo_tours.leave": "only on the public demo, where it goes to the Clients page",
     "auth.setup": "only before the first admin exists",
     "new_server.storage": "only before the first admin exists",
     "new_server.copies": "only before the first admin exists",
@@ -62,6 +65,7 @@ NOT_PAGES = {
     "across.index": "redirects to the Clients page, or the report its key names",
     "reporting.index": "redirects to this month's queue",
     "trouble.client": "redirects to the settings of the client picked",
+    "reports.add_column": "opened from a table's Columns menu, by the name of a table the client's report has",
     "across.rows": "opened through across.rows_index, which shows a report's first table",
 }
 DOWNLOAD = re.compile(r"\.(pdf|xlsx|csv|cer|txt|docx|zip|json|svg|ico|<ext>)$|<ext>")
@@ -87,7 +91,7 @@ CLIENT_PAGES = [
     "/tenants/<int:tenant_id>/report-history",
     "/account",
 ]
-SIGNED_OUT_PAGES = ["/login", "/shared/<secret>/"]
+SIGNED_OUT_PAGES = ["/login", "/shared/<secret>/", "/approval/<signed>"]
 # Someone signed in is sent on from the first; the second is the same page for everyone.
 SIGNED_OUT_ONLY = {"auth.login", "share.pack"}
 # On the client with no data, a detail report and an evidence scheme stand for all of them.
@@ -114,6 +118,7 @@ def _routes() -> tuple[list, dict[str, list[str]], list[str]]:
     portal."""
     import logging
 
+    from officesentry import change_plan, deadlines
     from officesentry.config import load_config
     from officesentry.reports import data_reports, registry, rollups, schemes
     from officesentry.web import create_app
@@ -125,6 +130,8 @@ def _routes() -> tuple[list, dict[str, list[str]], list[str]]:
     # The Clients page (the monthly review for every client) is "/"; the other summary and every detail report
     # have a page of their own.
     keys = {"across.rollup": [k for k, _ in rollups.available() if k != "review"]}
+    keys["change_plan.change"] = [change_plan.slug(d.ref) for d in (*deadlines.DEADLINES, *change_plan.NOTICES)]
+    keys["one_off.compose"] = ["mfa"]  # the same form for every report, but for the name on it
     # One shown on another report's page is looked at there, which is where its address leads.
     reports = sorted(k for k in data_reports.REPORTS if registry.main_of(k) == k)
     return rules, keys | {"": reports}, sorted(schemes.SCHEMES)

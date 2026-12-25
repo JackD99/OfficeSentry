@@ -22,7 +22,7 @@ from functools import cached_property
 from hashlib import blake2s
 
 from . import views
-from .data_reports import DataReport, Many, Section
+from .data_reports import DataReport, Many, RowsLink, Section
 
 ROW = "row"  # the address's parameter
 CLIENT = "Client"  # the first column of a table of every client's rows (rollups.TENANT)
@@ -49,7 +49,7 @@ class Page:
 
     name: str
     href: str
-    kind: str = ""  # person | device | mailbox | group | site | "" (a client's report)
+    kind: str = ""  # person | device | mailbox | group | site | "" (a client's report, or one of a list)
     outside: bool = False
 
 
@@ -78,6 +78,9 @@ class Details:
     section: Section | None = None  # and the row as its table has it
     cells: list = field(default_factory=list)
     elsewhere: object = None  # which other clients have the same (``about.Elsewhere``), for whoever may compare them
+    story: object = (
+        None  # how long it's been like this, and what came before and after (``web/story.py``), for the team
+    )
 
 
 def page_kind(href: str) -> str:
@@ -118,7 +121,8 @@ def codes(section: Section) -> list[str]:
     return [
         _digest("name", name)
         if at and any(name) and seen[name] == 1
-        else _digest("row", [*row, *(h for v in row for h in _hrefs(v))])
+        # Not the strip of a policy's last 12 months, which is worked out for whoever is reading and moves every day.
+        else _digest("row", [*(v for v in row if not hasattr(v, "bar")), *(h for v in row for h in _hrefs(v))])
         for name, row in zip(named, section.rows, strict=True)
     ]
 
@@ -288,12 +292,14 @@ def _related(opener: Opener, at: int) -> list[Related]:
 def _pages(cells: list[tuple[str, object]]) -> list[Page]:
     found: dict[str, Page] = {}
     for column, v in cells:
-        inside = [(str(v), v.page_href)] if getattr(v, "page_href", "") else []
-        if isinstance(v, Many):
-            inside = [(p, v.hrefs[p]) for p in v.parts if p in v.hrefs]
-        for name, href in inside:
+        if isinstance(v, RowsLink):  # not a page: the rows it opens are among those that go with this one
+            continue
+        inside = [(str(v), v.page_href, page_kind(v.page_href))] if getattr(v, "page_href", "") else []
+        if isinstance(v, Many):  # who a policy leaves out, say: opened by name, as the row isn't about them
+            inside = [(p, v.hrefs[p], "") for p in v.parts if p in v.hrefs]
+        for name, href, kind in inside:
             if len([p for p in found.values() if not p.outside]) < MOST_PAGES:
-                found.setdefault(href, Page(name, href, page_kind(href)))
+                found.setdefault(href, Page(name, href, kind))
         if outside := getattr(v, "safe_href", None):
             found.setdefault(outside, Page(str(v) if column else "", outside, outside=True))
     return list(found.values())

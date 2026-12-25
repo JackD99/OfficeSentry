@@ -8,7 +8,7 @@ import sys
 import time
 import traceback
 import zlib
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from html import unescape
 from pathlib import Path
 
@@ -278,6 +278,13 @@ def client(app):
     return app.test_client()
 
 
+@pytest.fixture
+def nothing_unpicked(monkeypatch):
+    """No check waits for somebody to pick its report for the client, so a seeded client's month has nothing to
+    decide about before it's approved (what happens when it has: test_no_false_all_clear.py)."""
+    monkeypatch.setattr("officesentry.client_portal.CHECKS_BY_NAME", {})
+
+
 def make_user(db, username, role="admin", all_tenants=False, tenants=()):
     cur = db.execute(
         "INSERT INTO users (username, password_hash, role, all_tenants, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -288,8 +295,22 @@ def make_user(db, username, role="admin", all_tenants=False, tenants=()):
     return cur.lastrowid
 
 
+def owned(db) -> dict:
+    """The owner and review date a form accepting a severe risk sends: the first analyst, in a year."""
+    owner = db.execute("SELECT id FROM users WHERE role NOT IN ('client') ORDER BY id").fetchone()[0]
+    return {"owner": owner, "until": f"{datetime.now(UTC) + timedelta(days=365):%Y-%m-%d}"}
+
+
 def login(client, username, password=PASSWORD):
     return client.post("/login", data={"username": username, "password": password})
+
+
+def approve(client, url, data=None, **kwargs):
+    """Press Approve on a client's month-end review or on the Reviews list: opens the page the form is on, and sends
+    what it says it showed (``month_end.looked_at``) with ``data``."""
+    page = client.get(url.removesuffix("/approve")).get_data(as_text=True)
+    shown = dict(re.findall(r'name="(seen[-0-9]*)" value="([^"]+)"', page))
+    return client.post(url, data=shown | (data or {}), **kwargs)
 
 
 def confirmed(client, resp, url, data):

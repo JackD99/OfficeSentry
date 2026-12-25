@@ -92,6 +92,9 @@ REPORT = {
     "azure_open_to_internet": "azure-security",
 }
 
+# Where the same findings are listed for a client without Intune, which these reports need.
+INSTEAD = {"laptop-protection": "devices", "laptop-replacement": "devices"}
+
 
 @dataclass
 class Worst:
@@ -102,10 +105,13 @@ class Worst:
     why: str
 
 
-def worst(conn, tenant_id: int, now: datetime, *, opens, without=frozenset(), limit: int = 4) -> list[Worst]:
+def worst(
+    conn, tenant_id: int, now: datetime, *, opens, without=frozenset(), empty=frozenset(), limit: int = 4
+) -> list[Worst]:
     """The reports behind the client's worst open findings, worst first, one line each. ``opens`` says whether the
     person opens a report on this client; ``without`` is the checks a client account doesn't see
-    (``reporting.left_out_checks``). Accepted risks don't count."""
+    (``reporting.left_out_checks``), and ``empty`` the reports with nothing to show there (``set_aside``). Accepted
+    risks don't count."""
     found: dict[str, list] = {}
     for f in conn.execute(
         "SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL AND severity IN ('critical', 'high')"
@@ -113,6 +119,8 @@ def worst(conn, tenant_id: int, now: datetime, *, opens, without=frozenset(), li
         (tenant_id,),
     ):
         key = REPORT.get(f["rule_key"])
+        if key in empty:
+            key = INSTEAD.get(key, key)
         if key and f["rule_key"] not in without and not is_accepted(f, now) and opens(key):
             found.setdefault(key, []).append(f)
     out = []
