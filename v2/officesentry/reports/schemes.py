@@ -20,6 +20,10 @@ Pass with the justification on record.
 ``compare()`` judges the same scheme as the data stood on an earlier day, so a
 renewal shows which controls changed since the last submission.
 
+A scheme of settings (Microsoft's baseline) has controls judged straight from the snapshot (``Control.reads``), says
+Met rather than Pass (``Scheme.words``), names what Office Sentry can't read (``Scheme.unread``) and, for whoever opens
+the report it comes from, who turning a setting on would reach (``Reach``).
+
 Schemes are data: a module registers one with ``register()``, which refuses a
 check, topic or question set that doesn't exist, so a mistake fails at import.
 """
@@ -50,6 +54,7 @@ VERDICTS = (PASS, FAIL, PARTLY, MANUAL, UNKNOWN)
 TONE = {PASS: "ok", FAIL: "bad", PARTLY: "warn", MANUAL: "accent", UNKNOWN: ""}
 REPORT_TONE = {PASS: "ok", FAIL: "critical", PARTLY: "medium", MANUAL: "none", UNKNOWN: "none"}
 RULE_KEYS = {r.key for r in RULES}
+NOTHING_HERE = "Nothing here"  # a reading's state when the client has none of what a setting is about
 GAP_LIMIT = 5  # specific gaps listed under a control before "and N more"
 
 # Schemes are grouped on the client's Evidence page, in this order.
@@ -59,6 +64,37 @@ GROUPS = (
     ("privacy", "Data protection"),
     ("international", "Frameworks and benchmarks"),
 )
+
+
+@dataclass(frozen=True)
+class Reach:
+    """Who turning a setting on would reach, as far as the client's data says. Shown only to somebody who opens the
+    report it comes from."""
+
+    report: str  # that report's key; "" when it says nothing of the client's own data
+    said: str  # a sentence with its count, and what isn't known
+    names: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Reading:
+    """What a snapshot says of one setting."""
+
+    state: str  # PASS | FAIL | PARTLY | UNKNOWN | NOTHING_HERE
+    said: str  # what was found, or why it couldn't be read, or why it doesn't apply
+    gaps: tuple[str, ...] = ()  # what stands between it and Met, with counts rather than names
+    reach: Reach | None = None
+    missed: Reach | None = None  # who it's not on for yet
+
+
+@dataclass(frozen=True)
+class NotRead:
+    """A setting of the scheme Office Sentry can't read, so nobody takes its absence for a Pass."""
+
+    title: str
+    area: str
+    why: str
+    where: str  # where to look instead
 
 
 @dataclass(frozen=True)
@@ -82,6 +118,7 @@ class Control:
     autofail: bool = False  # the scheme fails outright on this control
     strict: bool | None = None  # any gap is a Fail; None follows the scheme
     figures: Callable | None = None  # (Context) -> [(label, value)], the exact numbers to quote
+    reads: Callable[[TenantSnapshot, datetime], Reading] | None = None  # judged from the snapshot, not from checks
 
 
 # Staff training, as every scheme asks about it. Even a strict scheme doesn't fail it on a gap in the simulations:
@@ -158,6 +195,21 @@ class Scheme:
     numbered: bool = True  # controls cite the scheme's question numbers (False where they change between versions)
     goal: str = ""  # what a strict scheme's gaps stand in the way of, when it isn't applied for ("reaching ...")
     order: int = 100  # place within its group on the Evidence page (most asked for first), then as registered
+    words: tuple[tuple[str, str], ...] = ()  # what this scheme calls a verdict, where it isn't the usual word
+    noun: str = "control"
+    unread: tuple[NotRead, ...] = ()  # its settings Office Sentry can't read, for any client
+
+    @property
+    def unread_by_reason(self) -> list[tuple[str, str, list[NotRead]]]:
+        """What can't be read as (why, where to look, the settings), since many share both."""
+        out: dict[tuple[str, str], list[NotRead]] = {}
+        for s in self.unread:
+            out.setdefault((s.why, s.where), []).append(s)
+        return [(why, where, found) for (why, where), found in out.items()]
+
+    def say(self, verdict: str) -> str:
+        """A verdict in this scheme's words."""
+        return dict(self.words).get(verdict, verdict)
 
     @property
     def controls(self) -> list[Control]:
@@ -166,6 +218,8 @@ class Scheme:
     @property
     def fix_heading(self) -> str:
         """The heading over the controls to fix: before applying for a certification, else the gaps."""
+        if self.unread:
+            return "Settings to change"
         if not self.strict:
             return "Gaps to close"
         return "Fix these first" if self.goal else "Fix before you apply"
@@ -193,7 +247,7 @@ def register(scheme: Scheme) -> Scheme:
             raise ValueError(f"scheme {scheme.key!r} control {c.key!r} names unknown checks: {', '.join(unknown)}")
         if c.topic and c.topic not in evidence_answers.KEYS:
             raise ValueError(f"scheme {scheme.key!r} control {c.key!r} names unknown topic {c.topic!r}")
-        if not c.rules and not c.topic:
+        if not c.rules and not c.topic and not c.reads:
             raise ValueError(f"scheme {scheme.key!r} control {c.key!r} has no checks and no topic")
     if scheme.questions and scheme.questions not in questionnaires.SETS:
         raise ValueError(f"scheme {scheme.key!r} names unknown question set {scheme.questions!r}")
@@ -308,6 +362,14 @@ class ControlResult:
     fix_detail: str = ""  # the full recommendation
     answer: Answer | None = None  # the topic's answer: text to paste, the engineer's saved answer
     reason: str = ""  # why it's Not collected
+    reach: Reach | None = None  # who turning it on would reach
+    missed: Reach | None = None  # who it's not on for yet
+
+    @property
+    def people(self) -> list[tuple[str, Reach]]:
+        """Who a setting is about, as (heading, who), for a reader who opens the report each comes from."""
+        both = (("Not covered yet", self.missed), ("Who would be affected", self.reach))
+        return [(heading, who) for heading, who in both if who is not None]
 
     @property
     def tone(self) -> str:
@@ -418,7 +480,36 @@ def _describe(r: RuleResult, evidence: list[str], gaps: list[str], named: set[st
             gaps.append(f"  and {len(r.findings) - GAP_LIMIT} more")
 
 
+def _judge_reading(c: Control, snap: TenantSnapshot, now: datetime) -> ControlResult:
+    """A setting judged from the snapshot. One that couldn't be worked out is never Met."""
+    try:
+        found = c.reads(snap, now)
+    except Exception:  # damaged stored data
+        log.exception("Reading %s failed", c.key)
+        found = Reading(UNKNOWN, "What was collected couldn't be understood, so this wasn't judged.")
+    out = ControlResult(c, found.state, gaps=list(found.gaps))
+    if found.state in (UNKNOWN, NOTHING_HERE):
+        out.reason = found.said
+    else:
+        out.evidence.append(_sentence(found.said))
+    if found.state in (FAIL, PARTLY):
+        out.fix = out.fix_detail = c.fix
+        out.reach, out.missed = found.reach, found.missed
+    return out
+
+
+def settings(snap: TenantSnapshot, now: datetime, scheme: Scheme) -> dict[str, ControlResult]:
+    """Every setting of a scheme judged only from the snapshot, by key. Nobody is named: there's no saying here which
+    reports the reader opens."""
+    found = {c.key: _judge_reading(c, snap, now) for c in scheme.controls}
+    for c in found.values():
+        c.reach = c.missed = None
+    return found
+
+
 def judge(c: Control, scheme: Scheme, ctx: Context) -> ControlResult:
+    if c.reads:
+        return _judge_reading(c, ctx.snap, ctx.generated_at)
     strict = scheme.strict if c.strict is None else c.strict
     answer = ctx.answers.get(c.topic) if c.topic else None
     out = ControlResult(c, MANUAL, answer=answer)
@@ -564,6 +655,19 @@ class SchemeResult:
     sheet: questionnaires.Sheet | None = None  # the form's questions answered, when the scheme has one
     since: Comparison | None = None
     all_year: story.AllYear | None = None  # whether the policies its controls rest on were on all year
+    nothing_here: list[ControlResult] = field(default_factory=list)  # about something the client doesn't have
+
+    @property
+    def not_read(self) -> list[ControlResult]:
+        """The settings Office Sentry reads elsewhere and couldn't here."""
+        return [c for c in self.controls if c.verdict == UNKNOWN]
+
+    @property
+    def tally(self) -> list[tuple[str, str, int]]:
+        """Every verdict found as (verdict, its word, count). What a scheme lists as unread is counted as that."""
+        n = self.counts
+        n[UNKNOWN] += len(self.scheme.unread)
+        return [(v, self.scheme.say(v), n[v]) for v in VERDICTS if n[v]]
 
     @property
     def controls(self) -> list[ControlResult]:
@@ -616,7 +720,31 @@ class SchemeResult:
         return Verdict("info", "Not a full copy", f"{passes}.", said)
 
     @property
+    def _settings_verdict(self) -> Verdict:
+        """For a scheme that lists what isn't read: how many are met of those that were read, and always how many
+        weren't, so that it can't be taken for the whole of it."""
+        n, name, s = self.counts, self.tenant["name"], self.scheme
+        more = f"{len(s.unread)} more"
+        where = "The settings Office Sentry can't read are listed under their own heading."
+        if not self.judged:
+            said = f"None of Microsoft's settings have been read for {name} yet, and {more} can't be read at all."
+            return Verdict("medium", "Not read yet", said, where)
+        parts = [f"{n[v]} {s.say(v).lower()}" for v in (FAIL, PARTLY) if n[v]]
+        if n[UNKNOWN]:
+            parts.append(f"{n[UNKNOWN]} couldn't be read this time")
+        parts.append(f"{more} can't be read by Office Sentry")
+        met = f"{name} meets {n[PASS]} of the {plural(len(self.controls), s.noun)} Office Sentry can check"
+        headline = f"{met}: {', '.join(parts[:-1])}, and {parts[-1]}." if parts[1:] else f"{met}, and {parts[0]}."
+        if n[FAIL]:
+            return Verdict("high", "Settings to change", headline, where)
+        if n[PARTLY]:
+            return Verdict("medium", "Partly met", headline, where)
+        return Verdict("info", "Met where read", headline, where)
+
+    @property
     def _verdict(self) -> Verdict:
+        if self.scheme.unread:
+            return self._settings_verdict
         n, name, short = self.counts, self.tenant["name"], self.scheme.short
         if n[FAIL]:
             what = plural(n[FAIL], "control")
@@ -642,8 +770,8 @@ class SchemeResult:
     @property
     def breakdown(self) -> list[tuple[str, int, str]]:
         """Every control once, for the PDF's bar: (label, count, report.css tone)."""
-        n = self.counts
-        return [(v, n[v], REPORT_TONE[v]) for v in VERDICTS if n[v] or v in (PASS, FAIL)]
+        n = {v: count for v, _, count in self.tally}
+        return [(self.scheme.say(v), n.get(v, 0), REPORT_TONE[v]) for v in VERDICTS if n.get(v) or v in (PASS, FAIL)]
 
 
 def _for_admins(policy: dict) -> bool:
@@ -682,13 +810,25 @@ def _all_year(ctx: Context, scheme: Scheme) -> story.AllYear | None:
         return None
 
 
-def _build(ctx: Context, scheme: Scheme) -> SchemeResult:
+def _build(ctx: Context, scheme: Scheme, opens: Callable[[str], bool] | None = None) -> SchemeResult:
+    """``opens`` says which reports the reader opens; without it, nobody a setting would reach is named."""
     themes = [ThemeResult(t, [judge(c, scheme, ctx) for c in t.controls]) for t in scheme.themes]
+    nothing_here = [c for t in themes for c in t.controls if c.verdict == NOTHING_HERE]
+    if nothing_here:
+        for t in themes:
+            t.controls = [c for c in t.controls if c.verdict != NOTHING_HERE]
+        themes = [t for t in themes if t.controls]
+
+    def shown(who: Reach | None) -> Reach | None:
+        return who if who and opens is not None and (not who.report or opens(who.report)) else None
+
+    for c in (c for t in themes for c in t.controls):
+        c.reach, c.missed = shown(c.reach), shown(c.missed)
     sheet = None
     if scheme.questions:
         pack = _Pack(ctx)
         sheet = questionnaires.sheet(pack, scheme.questions)
-    return SchemeResult(scheme, ctx.tenant, ctx.generated_at, ctx.oldest_data, themes, sheet)
+    return SchemeResult(scheme, ctx.tenant, ctx.generated_at, ctx.oldest_data, themes, sheet, nothing_here=nothing_here)
 
 
 @dataclass
@@ -721,11 +861,13 @@ def assess(
     now: datetime | None = None,
     since: datetime | None = None,
     held_back: Collection[str] = (),
+    opens: Callable[[str], bool] | None = None,
 ) -> SchemeResult:
-    """Scheme ``key`` judged for ``tenant`` from the latest data; with ``since``, compared with that day."""
+    """Scheme ``key`` judged for ``tenant`` from the latest data; with ``since``, compared with that day. ``opens`` is
+    ``_build``'s."""
     scheme = SCHEMES[key]
     ctx = context(conn, tenant, now, held_back=held_back)
-    result = _build(ctx, scheme)
+    result = _build(ctx, scheme, opens)
     result.all_year = _all_year(ctx, scheme)
     if since is not None:
         result.since = compare(conn, tenant, scheme, result, since, held_back)

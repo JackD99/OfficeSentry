@@ -326,6 +326,23 @@ GRAPH: tuple[Endpoint, ...] = (
     Endpoint("/policies/crossTenantAccessPolicy/default", V1, "Policy.Read.All", ("directory",)),
     Endpoint("/policies/crossTenantAccessPolicy/partners", V1, "Policy.Read.All", ("directory",)),
     Endpoint("/admin/sharepoint/settings", V1, "SharePointTenantSettings.Read.All"),
+    # Microsoft's security baseline (collectors/microsoft_baseline.py).
+    Endpoint(
+        "/policies/defaultAppManagementPolicy",
+        BETA,
+        "Policy.Read.All",
+        ("directory",),
+        fallback="The baseline shows both app settings as not read",
+        beta="v1.0 leaves out whether new apps may be open to every organisation",
+    ),
+    Endpoint(
+        "/policies/appManagementPolicies",
+        BETA,
+        "Policy.Read.All",
+        ("directory",),
+        fallback="The baseline shows both app settings as not read",
+        beta="v1.0 leaves out whether new apps may be open to every organisation",
+    ),
     # Sign-in and audit logs, and the MFA registration report: the identity and access reports limits.
     Endpoint(
         "/auditLogs/signIns",
@@ -599,6 +616,31 @@ GRAPH: tuple[Endpoint, ...] = (
             "/deviceManagement/roleDefinitions/{id}/roleAssignments",
             "/deviceManagement/roleAssignments",
         )
+    ),
+    # Microsoft's security baseline: what a second admin must approve, who's told of a new device, and how a device with
+    # no compliance policy counts. Permissions clients approved for other reports.
+    Endpoint(
+        "/deviceManagement/operationApprovalPolicies",
+        BETA,
+        "DeviceManagementRBAC.Read.All",
+        ("intune",),
+        fallback="Needs Intune; the baseline shows the setting as not read",
+        beta="Intune's approval policies are only in beta",
+    ),
+    Endpoint(
+        "/deviceManagement/deviceEnrollmentConfigurations/{id}/assignments",
+        BETA,
+        "DeviceManagementServiceConfig.Read.All",
+        ("intune",),
+        fallback="Needs Intune; the baseline shows the setting as not read",
+        beta="Enrolment notices are only in beta, and so is who gets each",
+    ),
+    Endpoint(
+        "/deviceManagement",
+        V1,
+        "DeviceManagementConfiguration.Read.All",
+        ("intune",),
+        fallback="Needs Intune; the baseline shows the setting as not read",
     ),
     # Windows Autopilot and who may enrol (permission added in 2.8; skipped while the client hasn't approved it).
     Endpoint(

@@ -1,0 +1,8 @@
+{#- The settings on ``scheme``'s list that Office Sentry can't read, together by why: evidence_scheme.html and
+    baseline_across.html. -#}
+<dl class="unread-settings">
+  {% for why, where, found in scheme.unread_by_reason %}
+  <div><dt>{{ why }}<span class="small muted">{% if where == 'Nothing to check' %}{{ where }}{% else %}Check in: {{ where }}{% endif %}</span></dt>
+    <dd><ul>{% for s in found %}<li>{{ s.title }}</li>{% endfor %}</ul></dd></div>
+  {% endfor %}
+</dl>

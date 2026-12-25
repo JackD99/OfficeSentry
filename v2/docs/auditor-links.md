@@ -19,6 +19,8 @@ You need to be staff who can open the client's security findings and download re
 
 The page carries your branding and says who it was shared with and until when. It has the whole pack and buttons to download it as a PDF, Word, Excel, CSV or text file. There's no menu and no way from it into the portal, even for someone who is signed in.
 
+Microsoft's security baseline leaves out who each setting would affect, with their names. The settings Office Sentry can't read are still listed. <!-- since 2.21.0 -->
+
 It's a copy, not a live page. Collections, answers and branding you change later don't reach it, and it never has the suggestions an answer replaced, "data changed" hints or notes for your team. The same files go in the client's **Report history**, marked *Shared with a link*, so you keep exactly what you gave out. A client's own people see them there only when their portal shows that scheme.
 
 An auditor gets the full pack, even when the client's own copy leaves out answers because nobody has [chosen the reports behind them](client-portal.md) for its portal. The Share page tells you when that's so. Until those reports are chosen, the client's people don't see the auditor's files in Report history, including files you shared before 2.14. Nothing is deleted: your team still sees them and can send one.

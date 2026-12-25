@@ -10,6 +10,7 @@ tenant's rows are kept in ``summary_cache``, one per kind:
 * ``checks``: the check matrix (``rollups.check_matrix``);
 * ``checks-before``: what each check was a month ago (``our_standard.before``), for clients held to a standard;
 * ``evidence``: the insurance evidence rollup (``rollups.evidence_rollup``);
+* ``baseline``: Microsoft's security baseline (``baseline_across.build``);
 * ``rollup:<report key>``: a detail report's rollup (``rollups.data_rollup``);
 * ``review``: the month-end queue's verdict and flags (``month_end.review_facts``), also on Clients;
 * ``projects``: recommended projects and quick fixes (``projects.pipeline``), also on Clients;
@@ -369,7 +370,15 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     several times as long as all the others together."""
     from .. import change_plan, grades, month_end, projects, renewals, search_index, seat_records, standards, upcoming
     from ..snapshot import TenantSnapshot
-    from . import about, data_reports, month_changes, monthly_review, our_standard, rollups  # they import this module
+    from . import (
+        about,
+        baseline_across,
+        data_reports,
+        month_changes,
+        monthly_review,
+        our_standard,
+        rollups,
+    )  # they import this module
     from .registry import DECLARED
 
     # One read of each collector's data as it stands, and each report built from it once: the three periods of
@@ -418,6 +427,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     if standards.of_clients(conn, [tenant["id"]]):
         our_standard.before(conn, [tenant], rebuild=rebuild)
     rollups.evidence_rollup(conn, [tenant], rebuild=rebuild)
+    baseline_across.build(conn, [tenant], rebuild=rebuild)
     monthly_review.rollup_row(conn, tenant, cached=True)  # which stores the queue's facts too, when it builds one
     month_end.review_facts(conn, [tenant], rebuild=rebuild)
     projects.pipeline(conn, [tenant], rebuild=rebuild)

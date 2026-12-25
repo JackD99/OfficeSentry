@@ -4,6 +4,7 @@
 {% block title %}{{ scheme.title }} · {{ tenant.name }}{% endblock %}
 {% set HEAD_TONE = {'ok': 'ok', 'medium': 'warn', 'high': 'bad', 'critical': 'bad', 'info': 'info'} %}
 {% set n = r.counts %}
+{% set noun = scheme.noun %}
 {% set here = {'tenant_id': tenant.id, 'scheme': scheme.key} %}
 {% set here_since = dict(here, since=since) if since else here %}
 {% block content %}
@@ -43,6 +44,7 @@
   </div>
 </div>
 
+{% if scheme.unread %}{% include "_evidence_tiles.html" %}{% else %}
 <div class="tiles">
   <a class="tile" href="#controls"><div class="label"><span class="dot ok"></span> Pass</div><div class="value">{{ n[V.PASS] }}</div><div class="foot">of {{ r.judged|plural('control') }} judged</div></a>
   {#- Links to the list of fixes only when there is one: the section isn't drawn otherwise. -#}
@@ -51,6 +53,7 @@
   <a class="tile" href="#controls"><div class="label"><span class="dot accent"></span> Your evidence</div><div class="value">{{ n[V.MANUAL] }}</div><div class="foot">{{ 'to complete' if r.left_out else 'outside Microsoft 365' }}</div></a>
   <a class="tile" href="#since"><div class="label">Since {{ since_options[since][0] if since else 'last time' }}</div><div class="value small-value">{% if r.since and r.since.available %}{{ r.since.changes|length|plural('change') }}{% elif r.since %}No data{% else %}Compare{% endif %}</div><div class="foot">{% if r.since and r.since.available and r.since.changes %}{{ r.since.improved|length }} better, {{ r.since.worsened|length }} worse{% else %}what changed since the last submission{% endif %}</div></a>
 </div>
+{% endif %}
 
 {#- The pack's sections, each with what's left in it. The button that stays at the foot of the window comes back here. -#}
 <nav class="card pack-index" id="sections" aria-labelledby="sections-h" tabindex="-1">
@@ -75,17 +78,17 @@
     </nav>
   </div>
   {% if not r.since %}
-  <p class="muted small m0">Pick a point in time to see which controls passed then and not now, or the other way round: useful before a renewal{% if scheme.renewal %}, which comes round every {{ scheme.renewal }}{% endif %}.</p>
+  <p class="muted small m0">Pick a point in time to see which {{ noun }}s {{ "were met" if scheme.unread else "passed" }} then and not now, or the other way round{% if not scheme.unread %}: useful before a renewal{% endif %}{% if scheme.renewal %}, which comes round every {{ scheme.renewal }}{% endif %}.</p>
   {% elif not r.since.available %}
   <p class="muted small m0">{{ r.since.note }}</p>
   {% elif not r.since.changes %}
-  <p class="m0">No control's verdict has changed since {{ since_options[since][0] if since else r.since.since|day }} (data from {{ r.since.data_from|day }}).</p>
+  <p class="m0">No {{ noun }}'s {{ 'result' if scheme.unread else 'verdict' }} has changed since {{ since_options[since][0] if since else r.since.since|day }} (data from {{ r.since.data_from|day }}).</p>
   {% else %}
   <table class="stack-sm changes-table">
-    <thead><tr><th>Control</th><th>Then ({{ r.since.data_from|day }})</th><th>Now</th></tr></thead>
+    <thead><tr><th>{{ noun|capitalize }}</th><th>Then ({{ r.since.data_from|day }})</th><th>Now</th></tr></thead>
     <tbody>
     {% for ch in r.since.changes %}
-    <tr><td><a href="#control-{{ ch.control.key }}"><span class="ref">{{ ch.control.ref }}</span> {{ ch.control.title }}</a></td><td data-label="Then">{{ verdict_pill(ch.before) }}</td><td data-label="Now">{{ verdict_pill(ch.after) }} {% if ch.better %}<span class="small ok-text">better</span>{% else %}<span class="small bad-text">worse</span>{% endif %}</td></tr>
+    <tr><td><a href="#control-{{ ch.control.key }}"><span class="ref">{{ ch.control.ref }}</span> {{ ch.control.title }}</a></td><td data-label="Then">{{ verdict_pill(ch.before, said=scheme.say(ch.before)) }}</td><td data-label="Now">{{ verdict_pill(ch.after, said=scheme.say(ch.after)) }} {% if ch.better %}<span class="small ok-text">better</span>{% else %}<span class="small bad-text">worse</span>{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>
@@ -103,14 +106,15 @@
 
 {% if r.to_fix or r.to_review %}
 <section class="card fix-first" id="fix" aria-labelledby="fix-h">
-  <div class="card-head"><h2 id="fix-h">{{ scheme.fix_heading }}</h2><span class="muted small">{{ (r.to_fix|length + r.to_review|length)|plural('control') }}</span></div>
+  <div class="card-head"><h2 id="fix-h">{{ scheme.fix_heading }}</h2><span class="muted small">{{ (r.to_fix|length + r.to_review|length)|plural(noun) }}</span></div>
   <ol class="fix-list">
     {% for c in r.to_fix + r.to_review %}
     <li id="fix-{{ c.control.key }}">
-      <div class="fix-head">{{ verdict_pill(c.verdict) }} <a href="#control-{{ c.control.key }}"><span class="ref">{{ c.control.ref }}</span> {{ c.control.title }}</a>{% if c.control.autofail %} <span class="pill bad autofail" title="The assessment fails outright on this">Auto-fail</span>{% endif %}</div>
+      <div class="fix-head">{{ verdict_pill(c.verdict, said=scheme.say(c.verdict)) }} <a href="#control-{{ c.control.key }}"><span class="ref">{{ c.control.ref }}</span> {{ c.control.title }}</a>{% if c.control.autofail %} <span class="pill bad autofail" title="The assessment fails outright on this">Auto-fail</span>{% endif %}</div>
       {% if c.gaps %}<p class="small m0 gap-summary">{{ c.gap_summary }}</p>{% endif %}
       {% if c.fix %}{% set rows = url_for('reports.data_report', tenant_id=tenant.id, key=c.control.report) if c.control.report else url_for('reports.tenant_findings', tenant_id=tenant.id) %}
       <p class="small m0"><strong>Fix:</strong> {{ c.fix.rstrip('.') }}.{% if can_open(rows) %} <a href="{{ rows }}">{{ 'See the rows' if c.control.report else 'See the findings' }} &rarr;</a>{% endif %}</p>{% endif %}
+      {% if c.reach %}<p class="small m0"><strong>Who would be affected:</strong> {{ c.reach.said }}</p>{% endif %}
       {% if c.set_by %}<p class="small muted m0">Decided by {{ c.set_by }}.</p>{% endif %}
     </li>
     {% endfor %}
@@ -121,12 +125,12 @@
 <div id="controls"></div>
 {% for t in r.themes %}
 <section class="card flush theme" id="section-{{ t.theme.key }}" aria-labelledby="theme-{{ t.theme.key }}">
-  <div class="card-head"><h2 id="theme-{{ t.theme.key }}">{{ t.theme.title }}</h2>{{ verdict_pill(t.verdict) }}</div>
+  <div class="card-head"><h2 id="theme-{{ t.theme.key }}">{{ t.theme.title }}</h2>{{ verdict_pill(t.verdict, said=scheme.say(t.verdict)) }}</div>
   <p class="intro">{{ t.theme.intro }}</p>
   {% for c in t.controls %}
   {% set cid = 'control-' ~ c.control.key %}
   <div class="answer-row control-row{% if c.needs_input %} needs-input{% endif %}" id="{{ cid }}">
-    {{ verdict_pill(c.verdict) }}
+    {{ verdict_pill(c.verdict, said=scheme.say(c.verdict)) }}
     <div class="answer-main">
       <div class="q"><span class="ref">{{ c.control.ref }}</span> {{ c.control.title }}{% if c.control.autofail %} <span class="pill bad autofail" title="The assessment fails outright on this">Auto-fail</span>{% endif %}{{ question_link(cid, c.control.title) }}</div>
       <p class="small muted m0 requirement">{{ c.control.requirement }}</p>
@@ -135,20 +139,23 @@
       {% if c.gaps %}<div class="gap-list"><div class="strong small">Gaps</div><ul>{% for gap in c.gaps %}<li{% if gap.startswith('  ') %} class="sub"{% endif %}>{{ gap.strip() }}</li>{% endfor %}</ul></div>{% endif %}
       {% if c.verdict == V.UNKNOWN and c.reason %}<p class="small muted m0">{{ c.reason }}</p>{% endif %}
       {% if c.fix and c.verdict in (V.FAIL, V.PARTLY) %}<p class="small m0 fix"><strong>Fix:</strong> {{ c.fix_detail or c.fix }}{% if c.control.report and can_open('reports.data_report', tenant_id=tenant.id, key=c.control.report) %} <a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key=c.control.report) }}">See the rows &rarr;</a>{% endif %}</p>{% endif %}
-      {% if c.text %}
+      {% if c.people %}{% include "_evidence_people.html" %}{% endif %}
+      {% if c.text and not scheme.unread %}
       <div class="paste">
         <p class="paste-text" id="text-{{ c.control.key }}">{% for text, blank in c.segments %}{% if blank %}<mark class="blank">{{ text }}</mark>{% else %}{{ text }}{% endif %}{% endfor %}</p>
         <button type="button" class="sm ghost copy" data-copy="#text-{{ c.control.key }}" aria-label="Copy the evidence for: {{ c.control.title }}">{{ icon('copy') }} Copy</button>
       </div>
       {% endif %}
       {% if c.set_by %}<p class="small muted m0">{{ c.answer.override.who('Answer set') }}.{% if c.answer.override.old and not staff %} {{ OLD_ANSWER }}{% endif %}{% if staff and not (c.answer.override.standard and c.answer.topic.outside and not c.answer.seen) %} Suggested from the data: <strong>{{ c.answer.suggested }}</strong>.{% endif %}</p>{% endif %}
-      <p class="small m0 still">{{ icon('alert') }} <span><strong>What Microsoft 365 can't show:</strong> {{ c.control.scope }}</span></p>
+      <p class="small m0 still">{{ icon('alert') }} <span><strong>{{ "Worth knowing:" if scheme.unread else "What Microsoft 365 can't show:" }}</strong> {{ c.control.scope }}</span></p>
       {% if staff and c.answer %}{{ answer_check(c.answer, tenant, {'scheme': scheme.key, 'show': show, 'anchor': cid}, managing) }}{{ answer_form(c.answer, tenant, {'scheme': scheme.key, 'show': show, 'anchor': cid}, answers, max_note) }}{% endif %}
     </div>
   </div>
   {% endfor %}
 </section>
 {% endfor %}
+
+{% if scheme.unread %}{% include "_evidence_unread.html" %}{% endif %}
 
 {% if scheme.audit %}
 <section class="card flush audit" aria-labelledby="audit-h">
@@ -160,7 +167,7 @@
       <div class="q">{{ a.title }}</div>
       <p class="small m0">{{ a.what }}</p>
       <p class="small muted m0"><strong>Microsoft 365 shows:</strong> {{ a.m365 }}</p>
-      {% if a.controls %}<p class="small m0 audit-verdicts">{% for k in a.controls %}{% set c = r.by_key[k] %}<a href="#control-{{ k }}">{{ verdict_pill(c.verdict) }} {{ c.control.ref or c.control.title }}</a>{% endfor %}</p>{% endif %}
+      {% if a.controls %}<p class="small m0 audit-verdicts">{% for k in a.controls %}{% set c = r.by_key[k] %}<a href="#control-{{ k }}">{{ verdict_pill(c.verdict, said=scheme.say(c.verdict)) }} {{ c.control.ref or c.control.title }}</a>{% endfor %}</p>{% endif %}
     </div>
   </div>
   {% endfor %}
@@ -201,10 +208,10 @@
 {% endif %}
 
 <section class="card about">
-  <h2>About this pack</h2>
+  <h2>About this {{ "comparison" if scheme.unread else "pack" }}</h2>
   {% for note in scheme.notes %}<p class="small">{{ note }}</p>{% endfor %}
-  <p class="small"><strong>Requirements:</strong> {{ scheme.version }}. {{ scheme.source }}{% if scheme.source_url %} <a href="{{ scheme.source_url }}" rel="noopener noreferrer" target="_blank">Source</a>{% endif %}</p>
-  <p class="footnote m0">Pass and Fail are judged from Microsoft 365 settings and accounts read with read-only access; accepted risks count as documented exceptions. Oldest data used: {{ ts(r.oldest_data, 'not collected yet') }}.</p>
+  <p class="small"><strong>{{ "List:" if scheme.unread else "Requirements:" }}</strong> {{ scheme.version }}. {{ scheme.source }}{% if scheme.source_url %} <a href="{{ scheme.source_url }}" rel="noopener noreferrer" target="_blank">Source</a>{% endif %}</p>
+  <p class="footnote m0">{{ "Results are" if scheme.unread else "Pass and Fail are" }} judged from Microsoft 365 settings and accounts read with read-only access; {% if scheme.unread %}an accepted risk doesn't change a result here{% else %}accepted risks count as documented exceptions{% endif %}. Oldest data used: {{ ts(r.oldest_data, 'not collected yet') }}.</p>
 </section>
 <p class="to-index"><a class="btn sm" href="#sections">{{ icon('up') }} Sections</a></p>
 </div>

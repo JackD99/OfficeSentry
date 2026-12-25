@@ -50,6 +50,8 @@ A figure that couldn't be worked out is `null`, never 0, with the reason in a `n
 
 When fewer than half of a client's checks could run, the `note` says how many did ("Only 2 of 85 checks could run"), and a severity nothing was found at is `null` in its open findings.
 
+The evidence scheme `microsoft-baseline` has settings nobody could read. `not_read` lists the ones Office Sentry can't read for any client, with the reason and where to look, and `not_applicable` those about something this client doesn't have. Neither is in `control_counts`, so don't take those counts for the whole of Microsoft's list. A setting that couldn't be read this time is `Not collected`, with its `reason`. Who a setting would affect is only in the portal. Both lists are empty for the other schemes. <!-- since 2.21.0 -->
+
 ### Reports that joined another one
 
 Five reports are now part of another one's page. A report's answer is the same as before, and `parts` lists the reports its page shows with it and where to ask for each. Ask for each by its own name, or add `parts=all` to have them in the same answer: then each of `parts` has its own figures and notes, and their tables come after the report's own, each naming its part in `part`.

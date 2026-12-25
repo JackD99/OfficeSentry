@@ -254,7 +254,14 @@ def test_searching_for_a_scheme_finds_the_evidence_page(typed):
 
 def test_frameworks_list_the_most_asked_for_first():
     found = dict(schemes.grouped())["Frameworks and benchmarks"]
-    assert [s.key for s in found] == ["iso-27001", "cis-m365", "nist-csf", "soc2", "essential-eight"]
+    assert [s.key for s in found] == [
+        "iso-27001",
+        "cis-m365",
+        "microsoft-baseline",
+        "nist-csf",
+        "soc2",
+        "essential-eight",
+    ]
 
 
 def test_new_schemes_judge_what_microsoft_365_shows_and_ask_for_the_rest(db, two_tenants):

@@ -20,6 +20,7 @@ from ..db import audit
 from ..findings import said, said_fixed
 from ..reports import (
     answers,
+    baseline_across,
     branding,
     data_reports,
     defaults,
@@ -107,6 +108,8 @@ def index():
         return redirect(url_for("across.standard_page"))
     if key == backups_report.KEY and can(ONE_APP_NEEDS):
         return redirect(url_for("across.backups_page"))
+    if key == "microsoft-baseline" and can("reports.security"):
+        return redirect(url_for("across.baseline_page"))
     if key in ("", "review") or key not in dict(_available()):
         return redirect(url_for("tenants.dashboard"))
     return redirect(url_for("across.rollup", key=key))
@@ -155,6 +158,7 @@ def _picker() -> dict:
             "over_time": False,
             "our_work": False,
             "our_standard": False,
+            "baseline": False,
             "one_app": False,
             "backups": False,
         }
@@ -166,6 +170,7 @@ def _picker() -> dict:
         "our_work": can(OUR_WORK_NEEDS),
         # Until there's a standard, only for whoever can make one.
         "our_standard": can(OUR_WORK_NEEDS) and (standards.any_kept(g.db) or manages_groups()),
+        "baseline": can("reports.security"),
         "one_app": can(ONE_APP_NEEDS),
         "backups": can(ONE_APP_NEEDS),
     }
@@ -546,6 +551,65 @@ def standard_download():
             scope().label,
             "Each client against the checks promised to it. A check that couldn't be read is never counted as met.",
             facts=[(our_standard.RESULTS[r], len(found.having(r)), "") for r in results],
+        ),
+    )
+    return file_response(body, name, "xlsx")
+
+
+# -- Every client against Microsoft's security baseline -------------------------------------------
+
+
+def _baseline_shown() -> tuple[str, str]:
+    """The setting and the result ``?setting=`` and ``?show=`` name, or "" for all of them."""
+    key, show = request.args.get("setting", ""), request.args.get("show", "")
+    if key not in baseline_across.SCHEME.control:
+        return "", ""
+    return key, show if show in baseline_across.SHOW else ""
+
+
+@bp.get("/across/microsoft-baseline")
+@needs("clients.compare", "reports.security")
+@group_aware
+def baseline_page():
+    found = baseline_across.build(g.db, scoped_tenants(), wait=precomputed.ROWS_WAIT)
+    key, show = _baseline_shown()
+    rows = found.rows
+    if key:
+        rows = found.having(key, baseline_across.SHOW[show]) if show else found.read
+    return render_template(
+        "baseline_across.html",
+        found=found,
+        rows=rows,
+        setting=baseline_across.SCHEME.control.get(key),
+        show=show,
+        scheme=baseline_across.SCHEME,
+        words=baseline_across.WORDS,
+        shows=baseline_across.SHOW,
+        read_dates=sorted(last_read([r.tenant for r in found.read]).values()),
+        **_picker(),
+    )
+
+
+@bp.get("/across/microsoft-baseline.xlsx")
+@needs("clients.compare", "reports.security", "export")
+@group_aware
+def baseline_download():
+    """Every client and setting, and the settings nobody read, on sheets of their own."""
+    found = baseline_across.build(g.db, scoped_tenants())
+    name = _across_name("microsoft-baseline")
+    audit(g.db, g.user["username"], "rollup_downloaded", None, f"{name}.xlsx")
+    scheme = baseline_across.SCHEME
+    body = tables.to_xlsx(
+        found.to_tables(),
+        cover=_cover(
+            scheme.title,
+            scope().label,
+            "Each client against the settings Microsoft recommends. One that couldn't be read is never counted as met.",
+            facts=[
+                ("Clients", len(found.rows), ""),
+                ("Settings compared", len(scheme.controls), ""),
+                ("Settings Office Sentry can't read", len(scheme.unread), ""),
+            ],
         ),
     )
     return file_response(body, name, "xlsx")

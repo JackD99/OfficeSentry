@@ -127,6 +127,13 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   show. The insurance evidence says what was found beside the backup question
   and leaves the answer to you. PDF, XLSX and CSV downloads.
   <!-- /since -->
+  <!-- since 2.21.0 -->
+  **Microsoft's baseline** (`/across/microsoft-baseline`, for people who see
+  findings) shows how many of Microsoft's recommended settings each client
+  meets, and how many clients meet each setting. A number under a setting opens
+  those clients. The XLSX has every client and setting, and the settings Office
+  Sentry can't read.
+  <!-- /since -->
 - **What changed** (`/changes`, and each client's *Changes* tab): a standalone
   month-over-month report for the last 7, 30 or 90 days, or, on a client's
   *Changes* tab, between any two days the kept data reaches back to. It covers
@@ -990,6 +997,21 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   *In place all year* shows an assessor that the Conditional Access policies a scheme rests on were on through the last 12
   months, not only today: a strip for each, when each was off, and how many days were read. It's in the PDF, Word, text and
   XLSX too.
+- **Microsoft's security baseline** (`/tenants/<id>/evidence/microsoft-baseline`,
+  on the same page): the settings Microsoft recommends for every plan, which it
+  calls Baseline Security Mode, as its page listed them on 25 December 2026.
+  Office Sentry reads 16 of the 46 and shows each as Met, Partly met or Not met.
+  One that couldn't be read this time says why. The other 30 (mostly policies
+  inside the Office apps, and SharePoint and Teams admin settings) are always
+  listed under **Settings not read**, with where to check each, and never count
+  as met. A setting about something the client doesn't have, such as Teams
+  Rooms, is listed as not applying.
+  For a setting that isn't fully on, **Who would be affected** says who would
+  notice if you switched it on, where the data shows it: accounts still using old
+  sign-ins, admins without a passkey, apps that sign in with a password. It says
+  so when that isn't known. Names show only to people who can open the report
+  they come from. They aren't in the API or in a link shared with an auditor.
+  Office Sentry can't switch anything on. PDF, Word, text, XLSX and CSV.
 <!-- /since -->
 - **HIPAA Security Rule** (`/tenants/<id>/evidence/hipaa`, under Data
   protection): the safeguards of 45 CFR §164.308, §164.310 and §164.312 that

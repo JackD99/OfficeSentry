@@ -248,6 +248,17 @@ From Office Sentry 2.16, three permissions you've already approved read a little
 - `Directory.Read.All`: only where accounts are synced from Active Directory, the accounts, groups and contacts whose address clashes with another's: their name, the address, and since when.
 <!-- /since -->
 
+<!-- since 2.21.0 -->
+From Office Sentry 2.21, permissions you've already approved read a little more, for *Microsoft's security baseline*. No new permission.
+
+- `Policy.Read.All`: your policies on what apps may add, such as new passwords, and which organisations an app may be open to.
+- `Application.Read.All`: with each of your own apps, whether people from other organisations can sign in to it.
+- `SharePointTenantSettings.Read.All`: whether SharePoint still accepts old sign-ins from apps.
+- `DeviceManagementRBAC.Read.All`: which Intune changes need a second admin's approval, and how many groups can approve them. **Not** the requests themselves.
+- `DeviceManagementServiceConfig.Read.All`: the notices people get when a device is enrolled in their name, and whether everyone gets them.
+- `DeviceManagementConfiguration.Read.All`: whether a device with no compliance policy counts as compliant.
+<!-- /since -->
+
 From Office Sentry 2.10, *Software weaknesses* reads four lists from Microsoft Defender for Endpoint, if you have it: your devices (name, system, when each last reported and whether it's set up with Defender), the software on each one and when support for it ends, the known weaknesses in that software, and what Microsoft recommends. Defender for Endpoint has its own Microsoft service address and its own read-only permissions, and Office Sentry can only make "GET" (read) requests to it. Defender's lists also say where each program is installed, which can include a person's name; Office Sentry **doesn't keep** that, nor your devices' network addresses.
 
 From Office Sentry 2.13, two permissions you've already approved read a little more, for *Routes to admin*, the report on who could end up with admin rights. `Application.Read.All` also reads who owns each app that holds an admin role or could give someone one, and who owns the apps among those owners (their name and sign-in name). `PrivilegedEligibilitySchedule.Read.AzureADGroup` also keeps who can make themselves an owner of a group that holds an admin role, not only a member.

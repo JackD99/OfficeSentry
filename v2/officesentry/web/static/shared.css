@@ -653,3 +653,20 @@ svg.in-place .unread { fill: var(--border); }
 .year-list dd { margin: 0; }
 .lasting { margin-bottom: var(--space-4); }
 .lasting h3 { margin: 0 0 var(--space-2); font-size: var(--fs-base); }
+
+/* The settings of a scheme nobody read (_evidence_unread.html), and who a setting is about (_evidence_people.html). */
+.card.flush.not-read h3 { margin: var(--space-3) var(--space-5) var(--space-1); font-size: var(--fs-base); }
+.unread-settings { margin: 0; }
+.unread-settings > div { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--space-2) var(--space-5); padding: var(--space-3) 0; border-top: 1px solid var(--border); }
+.card.flush .unread-settings > div { padding-inline: var(--space-5); }
+.unread-settings dt { font-weight: 500; }
+.unread-settings dt span { display: block; margin-top: var(--space-1); font-weight: 400; }
+.unread-settings dd { margin: 0; }
+.unread-settings ul { margin: 0; padding-left: 18px; }
+.affected { margin: var(--space-1-5) 0; }
+.affected ul { margin: var(--space-1) 0; padding-left: 18px; overflow-wrap: anywhere; }
+.card.flush.baseline > .show-filter { margin: 0 var(--space-5) var(--space-2-5); }
+@media (max-width: 640px) {
+  .unread-settings > div { grid-template-columns: minmax(0, 1fr); }
+  .baseline table.stack-sm td.none { display: none; }  /* a list of dashes says nothing on a phone */
+}

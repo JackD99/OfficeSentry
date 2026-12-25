@@ -85,6 +85,7 @@ from .reports import (
     schemes_hipaa,  # noqa: F401
     schemes_iasme,  # noqa: F401
     schemes_iso27001,  # noqa: F401
+    schemes_microsoft_baseline,  # noqa: F401
     schemes_nist_csf,  # noqa: F401
     schemes_soc2,  # noqa: F401
     schemes_uk_gdpr,  # noqa: F401

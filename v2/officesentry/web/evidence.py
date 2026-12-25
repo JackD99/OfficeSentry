@@ -27,13 +27,14 @@ from ..reports import (
     schemes_hipaa,  # noqa: F401
     schemes_iasme,  # noqa: F401
     schemes_iso27001,  # noqa: F401
+    schemes_microsoft_baseline,  # noqa: F401
     schemes_nist_csf,  # noqa: F401
     schemes_soc2,  # noqa: F401
     schemes_uk_gdpr,  # noqa: F401
     tables,
 )
 from ..reports.docx_writer import MIMETYPE as DOCX
-from .access import can, can_open, is_staff, needs, tenant_or_404
+from .access import can, can_open, is_staff, needs, opens_on, tenant_or_404
 from .printing import MIMETYPES, pdf_response
 from .standard_answers import manages_answers
 
@@ -71,7 +72,7 @@ def held_back(tenant) -> frozenset[str]:
 def _result(tenant, key: str) -> schemes.SchemeResult:
     scheme_or_404(key)
     since = since_day(request.args.get("since"))
-    return schemes.assess(g.db, tenant, key, since=since, held_back=held_back(tenant))
+    return schemes.assess(g.db, tenant, key, since=since, held_back=held_back(tenant), opens=opens_on(tenant["id"]))
 
 
 @dataclass
@@ -97,12 +98,13 @@ def index(r: schemes.SchemeResult) -> list[tuple[str, list[IndexEntry]]]:
     for t in r.themes:
         n = t.counts
         left = _left(
-            ("bad", n[schemes.FAIL], "to fix"),
-            ("warn", n[schemes.PARTLY], "to review"),
+            ("bad", n[schemes.FAIL], "not met" if r.scheme.unread else "to fix"),
+            ("warn", n[schemes.PARTLY], "partly met" if r.scheme.unread else "to review"),
             ("accent", n[schemes.MANUAL], "for your evidence"),
-            ("", n[schemes.UNKNOWN], "not collected"),
+            ("", n[schemes.UNKNOWN], r.scheme.say(schemes.UNKNOWN).lower()),
         )
-        entry = IndexEntry(f"section-{t.theme.key}", t.theme.title, n[schemes.PASS], len(t.controls), "pass", left)
+        word = "met" if r.scheme.unread else "pass"
+        entry = IndexEntry(f"section-{t.theme.key}", t.theme.title, n[schemes.PASS], len(t.controls), word, left)
         controls.append(entry)
     answers = []
     for part, rows in r.sheet.parts if r.sheet else ():
@@ -112,7 +114,11 @@ def index(r: schemes.SchemeResult) -> list[tuple[str, list[IndexEntry]]]:
         left = _left(("accent", waiting, "for your input"), ("warn", attention, "Partly or No"))
         entry = IndexEntry(f"part-{tables.slug(part)}", part, len(rows) - waiting, len(rows), "answered", left)
         answers.append(entry)
-    return [(title, found) for title, found in (("Controls", controls), ("Answers for the form", answers)) if found]
+    return [
+        (title, found)
+        for title, found in ((f"{r.scheme.noun.capitalize()}s", controls), ("Answers for the form", answers))
+        if found
+    ]
 
 
 def _name(tenant, key: str, ext: str) -> str:
@@ -204,7 +210,7 @@ def scheme_csv(tenant_id: int, scheme: str):
     t = tenant_or_404(tenant_id)
     r = _result(t, scheme)
     audit(g.db, g.user["username"], "report_downloaded", t["id"], f"evidence-{scheme}.csv")
-    table = tables.Table(r.scheme.title, scheme_export.COLUMNS, scheme_export.rows(r))
+    table = tables.Table(r.scheme.title, scheme_export.columns(r), scheme_export.rows(r))
     return Response(
         tables.to_csv(table),
         mimetype="text/csv",

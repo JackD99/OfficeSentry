@@ -35,6 +35,7 @@
   {% if r.all_year %}<li><a href="#all-year">Were these policies on all year?</a></li>{% endif %}
   {% if r.to_fix or r.to_review %}<li><a href="#fix">{{ r.scheme.fix_heading }}</a></li>{% endif %}
   {% for t in r.themes %}<li><a href="#theme-{{ t.theme.key }}">{{ t.theme.title }}</a></li>{% endfor %}
+  {% if r.scheme.unread %}<li><a href="#not-read">Settings not read</a></li>{% endif %}
   {% if r.scheme.audit %}<li><a href="#audit">What the assessor checks</a></li>{% endif %}
   {% if r.sheet %}<li><a href="#answers">Answers for the form</a></li>{% endif %}
   <li><a href="#about">About this evidence</a></li>
@@ -48,18 +49,18 @@
     <p>{{ r.scheme.intro }}</p>
     {% if n['Your evidence'] %}<p>{{ n['Your evidence']|plural('control') }} {{ 'needs' if n['Your evidence'] == 1 else 'need' }} evidence {% if r.left_out %}from you{% else %}Office Sentry doesn't work out from Microsoft 365 (such as firewalls, patch timing and processes){% endif %}: each has a text to complete.</p>{% endif %}
   </div>
-  {{ ui.breakdown(r.controls|length ~ ' controls', r.breakdown) }}
+  {{ ui.breakdown((r.controls|length + r.scheme.unread|length)|plural(r.scheme.noun), r.breakdown) }}
 </section>
 
 {% if r.since %}
 <section id="since" class="keep">
   <h2>What changed since {{ r.since.since.day }} {{ r.since.since.strftime('%B %Y') }}</h2>
   {% if not r.since.available %}<p class="section-intro">{{ r.since.note }}</p>
-  {% elif not r.since.changes %}<p class="section-intro">No control's verdict has changed (data from {{ r.since.data_from|day }}).</p>
+  {% elif not r.since.changes %}<p class="section-intro">No {{ r.scheme.noun }}'s {{ 'result' if r.scheme.unread else 'verdict' }} has changed (data from {{ r.since.data_from|day }}).</p>
   {% else %}
   <table class="answers-table">
-    <thead><tr><th>Control</th><th>Then</th><th>Now</th></tr></thead>
-    <tbody>{% for ch in r.since.changes %}<tr><td class="q">{{ ch.control.ref }} {{ ch.control.title }}</td><td><span class="answer answer-{{ TONE[ch.before] }}">{{ ch.before }}</span></td><td><span class="answer answer-{{ TONE[ch.after] }}">{{ ch.after }}</span></td></tr>{% endfor %}</tbody>
+    <thead><tr><th>{{ r.scheme.noun|capitalize }}</th><th>Then</th><th>Now</th></tr></thead>
+    <tbody>{% for ch in r.since.changes %}<tr><td class="q">{{ ch.control.ref }} {{ ch.control.title }}</td><td><span class="answer answer-{{ TONE[ch.before] }}">{{ r.scheme.say(ch.before) }}</span></td><td><span class="answer answer-{{ TONE[ch.after] }}">{{ r.scheme.say(ch.after) }}</span></td></tr>{% endfor %}</tbody>
   </table>
   {% endif %}
   {% if r.since.caveat %}<p class="section-intro">{{ r.since.caveat }}</p>{% endif %}
@@ -80,7 +81,7 @@
 {% if r.to_fix or r.to_review %}
 <section id="fix" class="keep">
   <h2>{{ r.scheme.fix_heading }}</h2>
-  <p class="section-intro">{% if r.scheme.strict %}An assessor won't accept a gap in these. Each one names the accounts or settings behind it and the fix.{% else %}The controls most likely to be queried, with the fix for each.{% endif %}</p>
+  <p class="section-intro">{% if r.scheme.strict %}An assessor won't accept a gap in these. Each one names the accounts or settings behind it and the fix.{% elif r.scheme.unread %}The settings that aren't met, or only partly, with what to change for each. Check who would be affected first.{% else %}The controls most likely to be queried, with the fix for each.{% endif %}</p>
   <ol class="actions">
     {% for c in r.to_fix + r.to_review %}<li>
       <div class="act-title">{{ c.control.ref }} {{ c.control.title }}{% if c.control.autofail %} (auto-fail){% endif %}</div>
@@ -92,11 +93,11 @@
 
 {% for t in r.themes %}
 <section id="theme-{{ t.theme.key }}" class="page-break">
-  <div class="check-head"><h2>{{ t.theme.title }}</h2><span class="answer answer-{{ TONE[t.verdict] }}">{{ t.verdict }}</span></div>
+  <div class="check-head"><h2>{{ t.theme.title }}</h2><span class="answer answer-{{ TONE[t.verdict] }}">{{ r.scheme.say(t.verdict) }}</span></div>
   <p class="section-intro">{{ t.theme.intro }}</p>
   {% for c in t.controls %}
   <div class="control" id="control-{{ c.control.key }}">
-    <div class="check-head"><h3>{{ c.control.ref }} {{ c.control.title }}{% if c.control.autofail %} <span class="set-by">(auto-fail)</span>{% endif %}</h3><span class="answer answer-{{ TONE[c.verdict] }}">{{ c.verdict }}</span></div>
+    <div class="check-head"><h3>{{ c.control.ref }} {{ c.control.title }}{% if c.control.autofail %} <span class="set-by">(auto-fail)</span>{% endif %}</h3><span class="answer answer-{{ TONE[c.verdict] }}">{{ r.scheme.say(c.verdict) }}</span></div>
     <p class="outside">{{ c.control.requirement }}</p>
     {% if c.evidence or c.gaps or c.figures %}
     <div class="control-cols{% if not ((c.evidence or c.figures) and c.gaps) %} single{% endif %}">
@@ -105,12 +106,16 @@
     </div>
     {% endif %}
     {% if c.fix and c.verdict in ('Fail', 'Partly') %}<p class="outside"><strong>Fix:</strong> {{ c.fix_detail or c.fix }}</p>{% endif %}
-    {% if c.text and c.text != c.evidence|join(' ') %}<p class="paste-text"><strong>Text to paste:</strong> {{ c.text }}{% if c.set_by %} <span class="set-by">{{ c.answer.override.who('Set') }}.{% if c.answer.override.old %} {{ OLD_ANSWER }}{% endif %}</span>{% endif %}</p>{% endif %}
-    <p class="outside">What Microsoft 365 can't show: {{ c.control.scope }}</p>
+    {% if c.text and not r.scheme.unread and c.text != c.evidence|join(' ') %}<p class="paste-text"><strong>Text to paste:</strong> {{ c.text }}{% if c.set_by %} <span class="set-by">{{ c.answer.override.who('Set') }}.{% if c.answer.override.old %} {{ OLD_ANSWER }}{% endif %}</span>{% endif %}</p>{% endif %}
+    {% if r.scheme.unread and c.reason %}<p class="outside">{{ c.reason }}</p>{% endif %}
+    {% for heading, who in c.people %}<p class="outside"><strong>{{ heading }}:</strong> {{ who.said }}{% if who.names %}<br>{{ who.names|join('; ') }}{% endif %}</p>{% endfor %}
+    <p class="outside">{{ "Worth knowing:" if r.scheme.unread else "What Microsoft 365 can't show:" }} {{ c.control.scope }}</p>
   </div>
   {% endfor %}
 </section>
 {% endfor %}
+
+{% if r.scheme.unread %}{% include "reports/_scheme_unread.html" %}{% endif %}
 
 {% if r.scheme.audit %}
 <section id="audit" class="page-break">
@@ -121,7 +126,7 @@
     <h3>{{ a.title }}</h3>
     <p class="outside">{{ a.what }}</p>
     <p class="outside"><strong>Microsoft 365 shows:</strong> {{ a.m365 }}</p>
-    {% if a.controls %}<p class="outside">Today: {% for k in a.controls %}{% set c = r.by_key[k] %}{{ c.control.ref or c.control.title }} <span class="answer answer-{{ TONE[c.verdict] }}">{{ c.verdict }}</span>{{ ' ' if not loop.last }}{% endfor %}</p>{% endif %}
+    {% if a.controls %}<p class="outside">Today: {% for k in a.controls %}{% set c = r.by_key[k] %}{{ c.control.ref or c.control.title }} <span class="answer answer-{{ TONE[c.verdict] }}">{{ r.scheme.say(c.verdict) }}</span>{{ ' ' if not loop.last }}{% endfor %}</p>{% endif %}
   </div>
   {% endfor %}
 </section>
@@ -156,7 +161,7 @@
 <footer class="about keep" id="about">
   <h2>About this evidence</h2>
   {% for note in r.scheme.notes %}<p>{{ note }}</p>{% endfor %}
-  <p>Requirements: {{ r.scheme.version }}. {{ r.scheme.source }}</p>
-  <p>Prepared by {{ brand.display_name }}{% if brand.contact %} ({{ brand.contact }}){% endif %}. Pass and Fail are judged from Microsoft 365 settings and accounts read with read-only access; nothing was changed. The oldest data used was collected {{ r.oldest_data|when if r.oldest_data else 'never' }}. Accepted risks are exceptions the organisation has reviewed and documented. Complete the [parts in brackets] before using a text.</p>
+  <p>{{ 'List' if r.scheme.unread else 'Requirements' }}: {{ r.scheme.version }}. {{ r.scheme.source }}</p>
+  <p>Prepared by {{ brand.display_name }}{% if brand.contact %} ({{ brand.contact }}){% endif %}. {{ 'Results' if r.scheme.unread else 'Pass and Fail' }} are judged from Microsoft 365 settings and accounts read with read-only access; nothing was changed. The oldest data used was collected {{ r.oldest_data|when if r.oldest_data else 'never' }}.{% if not r.scheme.unread %} Accepted risks are exceptions the organisation has reviewed and documented. Complete the [parts in brackets] before using a text.{% endif %}</p>
 </footer>
 {% endblock %}
