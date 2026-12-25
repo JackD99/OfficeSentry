@@ -64,6 +64,7 @@ from officesentry import (
     store,
     tenant_groups,
     upcoming,
+    year_plan,
 )
 from officesentry.certs import generate_certificate
 from officesentry.db import utcnow
@@ -203,7 +204,12 @@ RENEWS = f"{datetime.now(UTC) + timedelta(days=20):%Y-%m-%d}"  # when B's licenc
 # what its page sends, filled in with values the route accepts. A new POST route is listed here, so the
 # walk sends it a form the route would act on, not an empty one it may refuse before looking at the
 # tenant. ``ids`` is the world's: B's objects by URL argument, and its groups by name.
+PLAN_REF = "0123456789abcdef"  # a line of B's own on its year plan
 FORMS = {
+    "year_plan.save": lambda ids: {"id": f"own:{PLAN_REF}", "line": f"own:{PLAN_REF}", "title": "New firewall"},
+    "year_plan.add": lambda ids: {"title": "New firewall", "price": "1200", "quarter": "none"},
+    "year_plan.choose": lambda ids: {"entry": f'["own:{PLAN_REF}"]', "shown": f"own:{PLAN_REF}"},
+    "year_plan.clear": lambda ids: {"line": f"own:{PLAN_REF}"},
     "standards.in_review": lambda ids: {"show": "1"},
     "client_tools.needed": lambda ids: {"item": "seats", "needed": "0"},
     "renewals.clear": lambda ids: {"on": RENEWS},
@@ -441,6 +447,8 @@ def world(app, db, vault, connection_id):
     renewals.save(db, bravo, RENEWS, [agreed], B_MARK)
     decided = seats.Item("seat-of-b", f"{B_MARK} seat", "", False, "", "")
     seat_records.choose(db, bravo, decided, seats.PEOPLE, True, B_MARK, "test")
+    planned = year_plan.Said(year_plan.OWN, PLAN_REF, f"{B_MARK} firewall", shown=True)
+    year_plan.keep(db, bravo, [planned], B_MARK)
     ids = {**_objects(db, bravo, "Bravo"), "connection_id": connection_id}
     ids["alpha"] = _objects(db, alpha, "Alpha")  # A's own, for walking the pages someone granted A may open
     ids["design_id"] = designs.create(db, "Walk design", "test", designs.STARTERS["executive"][2])
@@ -591,7 +599,7 @@ def test_the_walk_opens_real_pages(app, client, db, world):
         opened += 1
     assert opened >= 40
     pages = ("users", "data/all-users", "data/groups", "data/devices", "data/distribution-lists")
-    for page in (*pages, "data/files-and-mailboxes"):
+    for page in (*pages, "data/files-and-mailboxes", "year-plan"):
         assert B_MARK.encode() in client.get(f"/tenants/{bravo}/{page}").data, page  # or a leak couldn't be seen
         assert B_MARK.encode() not in client.get(f"/tenants/{alpha}/{page}").data, page
 

@@ -315,7 +315,7 @@ def test_numbers_microsoft_doesnt_have_are_not_zero():
 
 
 def test_enrolled_on_a_leap_day():
-    assert laptops._due(date(2024, 2, 29), 3) == date(2027, 2, 28)
+    assert laptops.due_on(date(2024, 2, 29), 3) == date(2027, 2, 28)
 
 
 # -- Protection --------------------------------------------------------------------------------------

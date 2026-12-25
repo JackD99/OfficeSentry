@@ -460,6 +460,12 @@ used, who could move to a cheaper licence, how many to renew and what that costs
 and download one page without prices for the client to approve.
 <!-- /since -->
 
+<!-- since 2.24.0 -->
+**Year plan** answers what a client will need to spend next year. Laptops to replace, licences that renew, Microsoft's
+deadlines, recommended projects and your own lines are on one page, by quarter. Move them, price them, mark what's agreed, and
+download one page for the client with only the lines and prices you choose.
+<!-- /since -->
+
 **Check a prospect** does the groundwork for a company that isn't a client yet. Type its domain, and Office Sentry reads only
 what anyone on the internet can see, such as its mail records and how its people sign in. You get what to raise in the
 meeting, what's already good, and a PDF to leave behind.
@@ -727,6 +733,7 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 - [Staff sign-in with Microsoft](v2/docs/staff-sign-in.md): let your team sign in with their work account
 - [Client sign-in with Microsoft](v2/docs/client-sign-in.md): let your clients' people sign in with theirs
 - [Renewals to prepare](v2/docs/renewals.md): how many licences to renew, what that costs, and a page for the client to approve <!-- since 2.19.0 -->
+- [Year plan](v2/docs/year-plan.md): what each client needs to spend, by quarter, and a page for their yearly review <!-- since 2.24.0 -->
 - [Client portal](v2/docs/client-portal.md): what clients see when they sign in
 - [Distributors' bills](v2/docs/distributor-bills.md): compare what you're billed with what each client has <!-- since 2.18.0 -->
 - [Defaults and overrides](v2/docs/client-overrides.md): settings for one client

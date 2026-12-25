@@ -102,8 +102,8 @@ CAPABILITIES: tuple[Capability, ...] = (
         "billing.view",
         "Seats to bill",
         "How many people and computers each client has beside the number and price agreed with them, with the name of "
-        "everyone counted or left out. With tenant and licence reports, also how many licences to renew. Client users "
-        "can never hold it.",
+        "everyone counted or left out. With tenant and licence reports, also how many licences to renew and the "
+        "client's year plan. Client users can never hold it.",
         "see",
     ),
     Capability("reports.people", "People", "The People tab and each person's page.", "see", True),
@@ -162,8 +162,8 @@ CAPABILITIES: tuple[Capability, ...] = (
     Capability(
         "billing.manage",
         "Agree seats and record months",
-        "Set the number and price agreed with a client, choose who counts, record a month as billed, and save how many "
-        "licences to renew.",
+        "Set the number and price agreed with a client, choose who counts, record a month as billed, save how many "
+        "licences to renew, and change a client's year plan.",
         "work",
     ),
     Capability("designs.manage", "Design custom reports", "Create and edit report designs.", "work"),

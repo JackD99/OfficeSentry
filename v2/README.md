@@ -1188,6 +1188,16 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   or count that isn't known is said. See [Renewals to prepare](docs/renewals.md).
 <!-- /since -->
 
+<!-- since 2.24.0 -->
+- **Year plan** (on each client's reports), for the same people: laptops to
+  replace, licences that renew, Microsoft's changes, recommended projects and
+  your own lines on one page, by quarter. Move a line, type the client's price,
+  mark what they've agreed, and download a one-page PDF with only the lines and
+  prices you ticked. A line is the record it came from, so nothing counts twice.
+  What has no price says so and is never £0, and a cost worked out from your
+  own prices never reaches the client. See [Year plan](docs/year-plan.md).
+<!-- /since -->
+
 - **Check a prospect** (`/prospects`, for roles with *Update projects*; from
   the Clients and Projects pages): a domain that isn't a client yet, judged
   from public information only, with nothing read from its tenant. Whether
@@ -2356,6 +2366,7 @@ work without it.
 - [Read-only API](docs/api.md): staff tokens that read collected reports, with the owner's current role and client grants.
 - [AI assistants](docs/mcp.md): connect Claude, Copilot or another assistant to the read-only MCP server.
 - [Renewals to prepare](docs/renewals.md): how many licences to renew, what that costs, and a page for the client to approve. <!-- since 2.19.0 -->
+- [Year plan](docs/year-plan.md): what each client needs to spend, by quarter, and a page for their yearly review. <!-- since 2.24.0 -->
 - [Client portal](docs/client-portal.md): which pages, reports and evidence schemes a client's people see, and how they reply to recommendations.
 - [Standard answers](docs/standard-answers.md): write what forms ask about your own service once, and choose the clients it's true for. <!-- since 2.19.0 -->
 - [Auditor links](docs/auditor-links.md): share one evidence pack with someone who has no account.

@@ -133,6 +133,7 @@ from . import (
     trouble,
     upcoming,
     updates,
+    year_plan,
 )
 from . import (
     audit_addon as addon_pages,
@@ -714,6 +715,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(seats.bp)
     app.register_blueprint(bills.bp)
     app.register_blueprint(renewals.bp)
+    app.register_blueprint(year_plan.bp)
     app.register_blueprint(grade.bp)
     app.register_blueprint(email.bp)
     app.register_blueprint(one_off.bp)

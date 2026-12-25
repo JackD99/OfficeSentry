@@ -32,6 +32,7 @@ import demo_renewals
 import demo_score
 import demo_seats
 import demo_settings
+import demo_year_plan
 import responses
 from demo_sectors import SECTORS
 from demo_world import COPILOT_BUSINESS, PLANS, Client, World, answers, iso
@@ -902,6 +903,7 @@ def populate(db, vault, cfg=None, *, clients: list[Client] | None = None, say=la
         demo_seats.fill(db, list(ids.values()))
         for tid in list(ids.values())[1::4]:
             demo_renewals.fill(db, tid)
+            demo_year_plan.fill(db, tid)
     for tid in ids.values():
         precomputed.refresh(db, store.get_tenant(db, tid))
     return list(ids.values())

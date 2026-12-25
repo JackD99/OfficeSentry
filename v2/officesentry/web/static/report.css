@@ -574,6 +574,13 @@ body.pdf .wide .cols-6 .kpi .value.wordy, body.pdf .wide .cols-7 .kpi .value.wor
 body.pdf .cover.compact .cover-logo .msp { white-space: nowrap; }
 body.pdf .cover.compact .cover-logo .msp.long { display: block; width: 55mm; white-space: normal; text-align: right; } /* leaves room for the title */
 body.pdf table.data { font-size: 8.5pt; }
+.year-plan tr.group th { padding-top: 3mm; color: var(--text); font-weight: 600; text-align: left; }
+.year-plan tr.group { break-after: avoid; }
+.year-plan th:first-child { width: 32%; }
+/* It's meant for one page, so its cover is as low as it goes. */
+body.pdf article:has(.year-plan) .cover.compact .cover-band { padding-block: 4mm; }
+body.pdf article:has(.year-plan) .cover.compact .cover-meta { grid-template-columns: repeat(2, 1fr); padding-bottom: 2mm; }
+body.pdf .year-plan table.data td { padding-block: .9mm; }
 body.pdf .wide table.data { font-size: 8pt; }
 body.pdf table.data th, body.pdf table.data td { padding: 1.3mm 2mm; }
 body.pdf .kpi .value.wordy { font-size: 10.5pt; }
