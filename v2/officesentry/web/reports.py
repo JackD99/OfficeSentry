@@ -252,6 +252,7 @@ def overview():
         by_question=by_question,
         hrefs={e.key: e.href for e in opens},
         total=len(opens),
+        breakdown=library.breakdown(opens) if staff else "",
         settings=settings,
         custom=custom_reports(tenant["id"] if tenant else None) if tenants and not use else [],
         saved=my_views(tenant["id"] if tenant else None) if tenants and not use else [],
