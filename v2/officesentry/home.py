@@ -24,7 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
-from . import client_portal, findings, first_read, item_states, store, tenant_health, today_seen, upcoming
+from . import change_plan, client_portal, findings, first_read, item_states, store, tenant_health, today_seen, upcoming
 from .collectors import REGISTRY
 from .formatting import parse
 from .reports import precomputed
@@ -846,7 +846,10 @@ def today(
     # Hand-offs and snoozes whose line has gone (the collection works again, access was granted, the item is
     # no longer on Coming up at all), on clients and kinds of line this person sees whole: the page forgets them.
     present = {(e.tenant["id"], e.key) for e in entries if e.kind != "due"}
-    present |= {(row["tenant_id"], row["item_key"]) for item in up.items if (row := item_states.of(states, item))}
+    listed = up.items
+    if planned := change_plan.held(states):  # one of Microsoft's changes can be handed on before it's coming up
+        listed = listed + change_plan.items(conn, [by_id[i] for i in sorted(planned)], listed)
+    present |= {(row["tenant_id"], row["item_key"]) for item in listed if (row := item_states.of(states, item))}
     # A collection being read again hasn't worked yet, so whoever holds it keeps it until it has.
     present |= {(t["id"], "collection") for t in active if t["id"] in reading}
     unread = {t["id"] for t, _ in up.without}

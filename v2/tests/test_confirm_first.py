@@ -116,6 +116,8 @@ NOT_CONFIRMED = {
     "email.toggle_schedule": SENT_TO_KNOWN,
     "expected_changes.say": STAFF_WORK,
     "favourites.clear_recent": OWN_SCREEN,
+    "change_plan.mark": STAFF_WORK,
+    "change_plan.word": STAFF_WORK,
     "favourites.toggle": OWN_SCREEN,
     "finding.hand": STAFF_WORK,
     "finding.note": STAFF_WORK,

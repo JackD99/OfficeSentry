@@ -237,6 +237,7 @@ FORMS = {
     "home.hand_line": lambda ids: {"key": "collection", "to": ""},
     "home.seen_line": lambda ids: {"line": "collection", "at": ""},
     "home.snooze_line": lambda ids: {"key": "collection", "until": "tomorrow"},
+    "change_plan.mark": lambda ids: {"change": "windows-server-2016", "status": "planned"},
     "my_work.hand": lambda ids: {"key": "collection", "to": ""},
     "my_work.in_hand": lambda ids: {"key": f"due:{ids['coming_up'].type}", "item": ids["coming_up"].key},
     "my_work.set_date": lambda ids: {"key": "collection", "do_by": "", "remove": "1"},

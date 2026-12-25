@@ -316,6 +316,7 @@ thing in Microsoft's admin centres, in the right client. It's only a link: you s
   licences cut. Download it as a branded PDF, with names left out if it's for a prospect.
 - **Our standard** shows each client against the checks you promise at its service level: met, missing, slipped or agreed. <!-- since 2.18.0 -->
 - **One app, every client** takes an app's name or Microsoft app ID and lists every client that has it: what it can reach, when it last signed in, and any secrets or certificates added to it. <!-- since 2.18.0 -->
+- **Microsoft's changes** plans the work for what Microsoft is switching off: each change by date, the clients it affects, how many people or devices, who has it, and a note to copy for each client. <!-- since 2.19.0 -->
 - **Office board** puts every client on one dark screen for the office TV.
 
 <table>

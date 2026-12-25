@@ -66,6 +66,7 @@
 {% if can('month_end.review') %}{% set _ = menu_entry(MENU_MAIN, 'reporting.index', 'Reviews', 'check', go='m', under=('/reporting',), unless=('/reporting/designs',)) %}{% endif %}
 {% if menu_across and can('reports.changes') %}{% set _ = menu_entry(MENU_MORE, 'across.changes', 'What changed', 'clock', go='w', under=('/changes',), about='Two dates compared, client by client') %}{% endif %}
 {% if menu_across and can('reports.tenant') %}{% set _ = menu_entry(MENU_MORE, 'upcoming.index', 'Coming up', 'calendar', go='u', under=('/upcoming',), about='Renewals, expiries and other dates ahead') %}{% endif %}
+{% if menu_across and can('reports.tenant') %}{% set _ = menu_entry(MENU_MORE, 'change_plan.index', "Microsoft's changes", 'switch', under=('/microsoft-changes',), about='What it is switching off, and who has it') %}{% endif %}
 {% if menu_across and can('projects.view') %}{% set _ = menu_entry(MENU_MORE, 'projects.index', 'Projects', 'projects', go='p', under=('/projects',), about='Work worth proposing, and why') %}{% endif %}
 {% if menu_across and can('billing.view') %}{% set _ = menu_entry(MENU_MORE, 'seats.index', 'Seats to bill', 'price', go='b', under=('/seats',), about='People and computers, beside what was agreed') %}{% endif %}
 {% if can('bills.manage') %}{% set _ = menu_entry(MENU_MORE, 'bills.index', "Distributors' bills", 'doc', under=('/bills',), about='What you pay for, beside what clients have') %}{% endif %}

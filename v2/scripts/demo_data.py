@@ -3561,6 +3561,7 @@ def main() -> None:
                 [(visitor, name, utcnow()) for name in ("reports.calls", "billing.view")],
             )
             demo_msp.handed_on(db, visitor)
+            demo_msp.microsoft_plan(db, visitor)
             db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')", (public_demo.MARKER,))
             # Visitors only see the activity log up to here, never what other visitors did.
             db.execute(

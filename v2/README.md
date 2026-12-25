@@ -262,6 +262,24 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   date changes. When a subscription renews, the next renewal starts with nobody
   (migration 0099).
 <!-- /since -->
+<!-- since 2.19.0 -->
+- **Microsoft's changes** (`/microsoft-changes`, under *More*): the work for
+  what Microsoft is switching off, across every client you see. Each change is
+  listed by date with the clients it affects, how many people or devices, who
+  has it, and how many clients are planned or finished. The figures are the ones
+  on each client's *Microsoft deadlines* report, and Azure retirements are
+  included where Azure is connected. A client that couldn't be checked is shown
+  as *Not checked*, with why. So are five changes Office Sentry can't look for,
+  such as the end of Windows Server 2016 support, so nobody forgets to ask. Open
+  a change to mark each client as *Planned* or *Finished*, hand it to a colleague
+  (it's then on their *My work* until it's finished) and copy a short, plain note
+  for the client with their own number in it. Edit it before you copy it, or
+  change the wording for every client. Office Sentry doesn't send it. The page
+  only counts: who and what is behind a count is in the client's report.
+  Marking, handing on and changing the wording need *Accept risks and
+  annotate*; whoever was handed a client can mark that one. Everything is
+  in the XLSX and CSV downloads (migration 0104).
+<!-- /since -->
 - **Today by email**: an admin can send Today's ledger to the team every weekday
   morning (*Email reports → Today's ledger*), below.
 - **Office board** (`/board`, *Office board* on the Clients page): every client
