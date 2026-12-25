@@ -21,13 +21,270 @@ In progress. What changed is listed here when 2.19.0 is released.
 
 In progress. What changed is listed here when 2.18.0 is released.
 
-## [2.17.0] - Unreleased
+## [2.17.0] - 2026-12-25
 
-In progress. What changed is listed here when 2.17.0 is released.
+**Graphs now say what moved a figure**, and you can follow one person, device, group or site through every report. Admin
+activity has a way to say a change was expected, and sign-ins are read through the day.
 
-## [2.16.0] - Unreleased
+### Action required
 
-In progress. What changed is listed here when 2.16.0 is released.
+None. **Look at *Admin activity* after updating**: a client may have more *Changes to review*, because more approvals that let
+an app act for one person are now listed. No alerts are sent for them.
+
+### New Microsoft permissions
+
+None. No client has to approve anything again.
+
+### Database upgrade
+
+Yes, applied on start as usual, after a copy of the database is made. 2.16.0 refuses the upgraded database, so going back means
+restoring that copy. Migration 97 adds a table for the changes you've confirmed, and 98 makes one small change for reading
+sign-ins through the day. Both are quick. 96 isn't used.
+
+### Added
+
+**Graphs**
+
+- **Graphs that say what moved a figure.** Select the small line beside a figure on a report and it opens as a graph. Each
+  change names what joined the count and what left it, and why, and opens exactly those rows. If the rows kept for a day don't
+  add up to the figure, it says so instead of guessing.
+- **What's left to do.** Devices, MFA coverage, Microsoft 365 Copilot, Software weaknesses and SharePoint storage show how much
+  is still to do and how that has moved, such as "9 devices still to make compliant, up from 8 on 1 October". The graph is in
+  the PDF your team downloads too.
+- **Day by day.** Sign-in activity, Admin activity, Mail flow, and Files and mailbox access show their last 30 days. Select a
+  day to see what stood out, such as a first sign-in from a new country, and open its rows. A day with no data doesn't look like
+  a quiet one.
+- **Secure Score** marks the days Microsoft changed how many points there are to get.
+- **A date column can be filtered to one day.**
+- Clients don't see the graphs, and emailed reports don't have them.
+
+**Following one thing**
+
+- **Follow a person, device, group or site through the reports.** For your team, *Needs attention* on their page now has what
+  every report flags about them, each line with the report it comes from. Under it are the reports that were checked and don't
+  name them, and those that couldn't be checked. That's what the reports held when they were last read, not an all-clear.
+- **Only the one you're following.** A report opened from there shows only that person or thing, with links to the next report
+  that names them, back to their page, or to show everyone. PDF, XLSX and CSV downloads hold the same rows.
+- **Do your other clients have this too?** The details of an app, a guest, an inbox rule or an outside forwarding address show
+  which of your other clients have the same one. A guest's page shows where else they're a guest. Only exact matches count, and
+  only at clients and in reports you can open. Client accounts don't see it.
+- The lists appear after each client's next collection. At a client with more than 500 accounts, a page says so until then.
+
+**Admin activity and leavers**
+
+- **"We expected this" on Admin activity.** Record that somebody checked a change, and why. It moves to *Expected changes* with
+  why and when, and is no longer counted as one to review. It stays under *All admin changes* and on What changed, and alerts
+  and findings are the same as before. Anyone who can accept risks can use it, and taking it back is recorded too. It's kept as
+  long as the client's audit log. Nothing changes in the client's Microsoft 365. Your team sees who confirmed it, in the
+  change's details. Clients see why, and your company's name rather than a person's, wherever they read it.
+- **What was done for a leaver, and when.** A blocked account's page and its sign-off PDF list each step with its date: sign-in
+  blocked, password reset, signed out everywhere, licences, admin roles, sign-in methods, computers and phones removed, and the
+  mailbox made a shared one. Who did it comes from the client's audit log, for whoever can open Admin activity. It also says how
+  long things have been left open.
+- The HIPAA evidence pack counts the admin changes worth a second look in the last 30 days, and how many were confirmed.
+
+**Through the day**
+
+- **Sign-ins through the day.** For clients with Entra ID P1, new sign-ins are read about every 15 minutes, not only at night.
+  They show in **Activity history** and in *Sign-in history* on a person's page, usually within half an hour. **Sign-in
+  activity**, **Conditional Access in practice** and the check on risky sign-ins, with its alert, are worked out again every 4
+  hours, or when you press **Refresh now**. Clients set to **Nightly only** stay that way.
+- **It slows down by itself.** When Microsoft asks for fewer requests, sign-ins are read every 30 minutes, then every hour, two
+  and four, and more often again once it stops. *Settings → Data collection* shows how often they're read, and how many clients
+  are read less often.
+
+### Changed
+
+- **Admin activity has one row for each action.** Approving an app used to fill a row for every permission. Now it's one row
+  that opens to list them, so the counts are lower for the same changes.
+- An app approval that covers one person says who, and more of them are listed under *Changes to review*. A client may have more
+  to review after the update. No alerts are sent for them.
+- **Sign-ins are brought up to date.** Microsoft fills in some details later, such as how risky a sign-in was. They're now
+  filled in on the stored sign-in when it's read again, in the days' totals too. It isn't counted twice.
+- **A risky sign-in finding that goes and comes back within 20 hours**, no worse than before, keeps its owner and isn't alerted
+  again, as risky users and Defender alerts already do.
+- A finding that closes because a link or access reached its end date says so on the finding, in Resolved findings, on the
+  timeline and in What changed. It isn't counted as fixed or sent in the "fixed" messages.
+
+### Fixed
+
+- *Shared files*, its checks and the other pages that count shared files (OneDrive, a site's page, Copilot readiness, outside
+  organisations, leavers) stop listing a link, or somebody's access, once its end date has passed. Before, it stayed until the
+  file changed or the library was walked again, up to 30 days later.
+- *People outside can only view shared files* no longer flags somebody whose access has already ended.
+- The month charts in the monthly review and the quarterly report add up to the lists beside them when a check is left out of a
+  client's copy.
+- A site's or a OneDrive's page no longer says *Ready for Copilot* doesn't name it when that report lists its files.
+- A graph names what moved a figure up from none, or down to none.
+
+### Security
+
+- Without Docker on Linux (`officesentry serve`), the portal only goes by the address that was asked for, not by headers a proxy
+  passes on.
+
+## [2.16.0] - 2026-12-25
+
+**Nearly every report now opens with its answer**, and the findings about one person, device or item can be read and ticketed as
+one job. You can also compare two people, and your clients are asked fewer questions.
+
+### Action required
+
+None. Some clients' insurance and supplier questionnaire results will change after you update, as said under *Changed*.
+
+### New Microsoft permissions
+
+None. No client has to approve anything again.
+
+### Database upgrade
+
+Yes, applied on start as usual, after a copy of the database is made. 2.15.0 refuses the upgraded database, so going back means
+restoring that copy. Migration 94 adds a table for confirmed emergency accounts, and 95 rebuilds the table of client replies so
+that it can hold a yes or a no. Existing replies are kept.
+
+### Added
+
+**What reports say**
+
+- **The identity and access reports open with the answer**, as Devices, MFA coverage and Secure Score trend do: a sentence or
+  two on what matters now and what changed in the last 30 days. "Vikram (Spain) and Mia (France) signed in from a country that's
+  new for them." "Dylan still has a licence, access to other people's mailboxes and a device." Every number and name opens
+  exactly the rows it's about, and a report with nothing worth saying keeps its description. It covers Sign-in activity, Admins
+  and roles, Conditional Access coverage and Conditional Access in practice, Inactive accounts, Risky users, Passwords and
+  sign-in methods, Routes to admin, Intune admins, Administrative units, PIM role activations, Trusted organisations and
+  locations, New starters, Leavers, Guests and sharing, Outside organisations, Deleted users and groups, Access reviews, Hybrid
+  identity, Legacy sign-ins, All users, People to look at first and Azure security and access.
+- *MFA coverage* also says how many of the accounts a password alone gets into were really signed in to that way last week, for
+  staff who can open *Sign-in activity* too.
+- **The device, app, tenant and licence reports open with the answer**, as Devices, MFA coverage and Secure Score trend do.
+  - *Licences and subscriptions* says what comes up for renewal next and why the bill moved in the last 90 days: "£27.10 a month
+    more than 90 days ago: one more Business Premium and one more Domestic Calling Plan." It uses today's prices for both dates,
+    so correcting a price never looks like growth.
+  - *Software weaknesses* names the update that closes the most, and says when a device open to a known attack belongs to a
+    Global Administrator or somebody who has left.
+  - *Security alerts* says when an open alert is about one of them, or how long one has waited for somebody to pick it up.
+  - Also Laptop protection, Installed apps, Autopilot and enrolment, Intune policies, Laptop replacement plan, Apps and
+    consents, Unused apps, AI agents, Azure backup and updates, Licence waste, Licence right-sizing, Licence features, Microsoft
+    365 usage, Copilot, Cloud PCs, Teams phone numbers and calls, Tenant settings, Service health, Data protection, Microsoft
+    deadlines and Domain names.
+  - A report with nothing worth saying keeps its description. An emailed copy names no person, computer, app, policy or server,
+    and clients still see the description.
+- **The email, files and Teams reports open with the answer** too: a sentence or two on what matters now and what changed in the
+  last 30 days. "Karen has a rule that hides mail about invoices and payments." "Anyone who has the link can change the folder
+  Event photos, without signing in." Every number and name opens exactly the rows it's about, a report with nothing worth saying
+  keeps its description, and the copies you email name nobody. It covers What email protection stopped, Mail forwarding, Inbox
+  rules, mailbox access, shared mailboxes, mailbox size and holds, mail apps, quarantine, automatic replies, distribution lists,
+  phones that sync mail, email domains, phishing training, mail protection, mailbox auditing, Shared files, Teams, groups and
+  their structure, SharePoint, its sites, permissions and storage, OneDrive, file permissions, and files and mailboxes.
+
+**Findings**
+
+- **Group findings by person, device or item.** On a client's Findings page, *Group by* puts everything about one account,
+  computer, team, site or domain under one heading, so six findings on one account read as one job. Totals don't change, and
+  saved views, the PDF, the workbook and the CSV keep the grouping.
+- **One ticket for all of it.** *One ticket* on a heading gives a single text to copy, with every finding and each step of the
+  fix once.
+- **What one fix closes.** A heading says when one piece of work answers several findings, such as "A security key on this
+  account answers 3 of the 6" or "4 loose ends from one person leaving".
+- **Also on this computer.** A finding on a device, group, site or domain lists what else is open on it, as one on an account
+  already did.
+- **Who would notice.** Findings about SMTP AUTH, old sign-in methods, Anyone links, app consent and personal devices say who
+  turning the setting off would reach, from the client's own data and with the date it was read. The same line is in the ticket.
+
+**People and devices**
+
+- **Compare two people, for "it works for them but not for me".** On a person's page, *Compare with someone else, or an earlier
+  day* shows only what's different between two people at the same client: teams and groups, licences and what they include,
+  admin roles, MFA, Conditional Access policies, the mailbox, other mailboxes they can open, devices and apps. People with the
+  same job title are listed first.
+- **Compare someone with an earlier day, for "it worked last week".** Pick a day to see what's different about them since.
+- Both say what's the same and what couldn't be compared. Something that wasn't read is never shown as "No". The page's address
+  can be sent to a colleague, and *Copy* puts the comparison in a ticket. It's for your team only, and an earlier day shows only
+  what comes from reports they can open.
+- *Devices* says why each device isn't compliant: which settings of the compliance policies it fails, such as BitLocker, Secure
+  Boot or an old system version. A new table, *Why devices aren't compliant*, counts the devices behind each setting, says what
+  puts it right and opens exactly those devices. The *Managed devices meet compliance policies* finding and the device's page
+  give the same reasons, and say when a grace period ends.
+- *Devices* has the day Intune's management certificate on each device runs out (under Columns). When a device stopped checking
+  in and its certificate has run out, the finding and the device's page say it has to be enrolled again.
+- *Hybrid identity* lists sync clashes: accounts, groups and contacts whose address Microsoft left out because something else
+  already has it.
+
+None of this needs a new permission. Office Sentry makes no extra requests at a client whose devices are all compliant and whose
+accounts aren't synced, one for each failing setting plus one otherwise, and three where accounts are synced.
+
+**Your clients**
+
+- **Fewer questions for your clients.** The monthly review, its PDF and email and the client's home page now use what the
+  client's own reports already say. An app is named with when it was last used. Only devices with no check-in for more than 30
+  days are asked about, and only the Global Administrators with no change on record. The app and Global Administrator wording
+  only shows for clients whose portal includes *Unused apps* and *Admin activity*, which aren't in the suggested set. Without
+  the report, or when something is missing, the request reads as it did before.
+- **Confirm an emergency account.** On a client's month-end review, an administrator MFA doesn't cover who looks like the
+  emergency account can be confirmed, once. The client then reads that it's left out on purpose, without its name, and isn't
+  asked to decide. You can take it back at any time, and the finding stays open.
+- **Yes or no from the client's own page.** When all you need is a go-ahead, the client sees **Yes, go ahead** and **No, leave
+  it as it is**, with room for a reason. You see who said it, when and what they were asked. After a no, **Accept risk** starts
+  with their reason. An answer changes nothing in Microsoft 365, closes no finding and accepts no risk.
+
+### Changed
+
+**Evidence and reviews**
+
+- **On the cyber insurance form and the supplier questionnaire, a control no longer says Partly when its own answer says No.**
+  It says Fail, the stricter of the two, and so does *Insurance evidence* across clients. Some clients' results will change
+  after you update. Answers your team saved stay as they are and still decide the result.
+- **"Due this week" on Today, the office board and Today by email is only used for what is due this week.** It also counted
+  mailboxes that are nearly full and subscriptions that have lapsed, whose dates can be weeks away. Those are now under *Needs
+  attention now*, as on *Coming up*, or *Due or needs attention* when there are some of each.
+- The *Fixed findings* sheet in the XLSX of *What changed* has a new column, *What was found*, before *Fixed on*.
+- **The monthly review no longer lists everything a collection stopped finding as work your team did.** Actions you marked done
+  are under *What we did*. What is no longer found in Microsoft 365 is listed separately, with how many the same check still
+  finds.
+- *MFA coverage* starts with *Users with MFA*, the same figure the monthly review and the client list show.
+- A grade of A says when it rests on accepted risks or on checks that couldn't run. A change of grade names both letters:
+  "Dropped from D to E in November".
+- The monthly review says apart which checks don't apply to a client and which are missing data.
+- The accept form says the client can read the reason.
+
+**Client portal and support**
+
+- Five more requests in the client portal are written for the client instead of your team: ways to become an administrator,
+  passkeys for administrators, account syncing that has stopped, sign-ins from unmanaged devices, and rules for each kind of
+  device.
+- A support package made without client identifiers leaves out the details of more activity log entries. Tick the box to include
+  them.
+
+### Fixed
+
+- **Laptop health no longer fails with "No OData route exists".** Microsoft documents two addresses that Intune refuses. The
+  threats Defender found are now read for each computer, and Windows 11 readiness from the address Intune answers.
+- When Microsoft doesn't offer one of them, *Laptop protection* and *Laptop replacement plan* say it isn't known and where to
+  look, and the collection isn't marked as partial every night.
+- *Laptop protection* says when threats couldn't be read for some computers, instead of leaving out the ones it did find.
+- *Data collection* explains this error in a plain sentence, with Microsoft's own message under it.
+- **Shared files no longer reads as clean when the scan covered little or nothing.** It says how many libraries and OneDrives it
+  asked, and how many weren't read. On a night when nothing changed it said "0 files".
+- **A leaver's mailbox on litigation hold or with an archive is no longer said to need no licence.**
+- When Microsoft returns no mailbox sizes, the mailbox reports say so, instead of "no mailboxes" or "no mailbox grew".
+- A client nothing has been collected for no longer reads as one whose collection has started.
+- The sheet, ticket and email for an accepted or resolved finding say so, and an old finding that couldn't be checked again says
+  when it was last seen.
+- *To review* and *in 30 days* counts now match the rows they open, with a filter on too.
+- *SharePoint storage* as it was on a past day no longer draws the days after it.
+- **On a phone, *Renewals and expiry* now shows the renewal date.** It was folded away behind *More details*, under a note
+  saying "Renew it before this date".
+- **On a phone, a finding opened from Today now opens at the finding**, not at the top of the client's Findings page. So do
+  links in Today by email.
+- *Reviews* said "Nothing flagged" beside a client with a new high finding. It now says "Nothing else".
+- *What changed* and *Today* now say what a fixed finding had found, rather than the check's name. A closed route to admin
+  rights says so, instead of only giving its reference.
+- *What changed* names one start date throughout, and says so when some of the data for that day was collected earlier.
+- A person's page said "Last successful sign-in: None recorded" when Microsoft hadn't sent that date. It now says it isn't
+  known.
+- **File and folder permissions: *People outside with access* and the line showing its history now agree.** The history went on
+  counting people whose link had ended. It starts again with this release, so the line comes back after a few nights.
+- The month-end review says when a client is still asked about an emergency account you've confirmed, and why.
+- Closing a ticket for a person, device or item goes back to where it was opened, whatever the findings are grouped by.
 
 ## [2.15.0] - 2026-12-25
 
