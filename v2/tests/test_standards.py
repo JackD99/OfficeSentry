@@ -354,4 +354,4 @@ def test_accepting_a_risk_says_the_client_can_read_why(client, db, judged):
     login(client, "admin")
     r = db.execute("SELECT id FROM findings WHERE tenant_id = ? AND resolved_at IS NULL LIMIT 1", (alpha,)).fetchone()
     page = client.get(f"/tenants/{alpha}/findings/{r['id']}").get_data(as_text=True)
-    assert "The client can read this reason and your username in their monthly review." in page
+    assert "The client can read this reason and your username in their monthly review, under" in page

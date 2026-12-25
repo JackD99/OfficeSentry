@@ -72,6 +72,9 @@ def sheet_for(tenant, row) -> dict:
         and can("emails.manage", tenant["id"])
         and can_open("email.tenant_emails", tenant_id=tenant["id"]),
         "first_review_day": first_review_day(),
+        "accept_needs": findings.acceptance_needs(g.db, row) if manages else "",
+        "accept_must": row["severity"] in findings.NEEDS_OWNER,
+        "accept_until": (row["accepted_until"] or "")[:10],
         "accept_reason": row["accepted_note"] or (_kept_by_client(tenant["id"], row["rule_key"]) if manages else ""),
     }
 

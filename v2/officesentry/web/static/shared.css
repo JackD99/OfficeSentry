@@ -17,8 +17,13 @@
 }
 
 /* -- Which report this is: its name, then whose data and from when ----------------------------------------- */
-.report-scope { display: flex; flex-wrap: wrap; gap: 0 var(--space-2); margin: var(--space-1) 0 0; color: var(--text-2); font-size: var(--fs-sm); }
-.report-scope > span + span::before { content: "·"; margin-right: var(--space-2); color: var(--muted); }
+.report-scope { display: flex; flex-wrap: wrap; gap: 0 var(--space-5); margin: var(--space-1) 0 0; color: var(--text-2); font-size: var(--fs-sm); clip-path: inset(-4px); }
+/* The dot sits before its part, so where a part starts a line it's outside the box and clipped away. */
+.report-scope > span { position: relative; }
+.report-scope > span + span::before { content: "·"; position: absolute; left: calc(-1 * var(--space-5)); width: var(--space-5); text-align: center; color: var(--muted); }
+details.callout { display: block; }
+details.callout > summary { font-weight: 600; cursor: pointer; }
+details.callout > :is(p, ul) { margin: var(--space-2) 0 0; }
 .report-scope button.link { min-height: 0; padding: 0; font-size: inherit; line-height: inherit; }
 
 /* -- One client's report (data_report.html) -----------------------------------------------------------------

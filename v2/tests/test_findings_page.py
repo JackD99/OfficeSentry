@@ -11,7 +11,7 @@ from officesentry import findings, store
 from officesentry.reports import findings_report, views
 from officesentry.rules import RULES
 from officesentry.snapshot import TenantSnapshot
-from tests.conftest import login, make_user
+from tests.conftest import login, make_user, owned
 from tests.seed import seed_tenant
 
 
@@ -99,7 +99,7 @@ def test_page_filters_and_actions(client, db, two_tenants):
     assert f'data-key="{guest["id"]}"' in page  # each row carries its finding, for row actions
     check = client.get(f"/tenants/{alpha}/findings?f=open-findings/check:{quote(_title(guest))}").get_data(as_text=True)
     assert check.split('id="tbl-open-findings"')[1].count('class="group"') == 1
-    resp = client.post(f"/findings/{guest['id']}/accept", data={"note": "Known partner"})
+    resp = client.post(f"/findings/{guest['id']}/accept", data={"note": "Known partner", **owned(db)})
     assert resp.headers["Location"].endswith(f"/tenants/{alpha}/findings#t-accepted-risks")
     page = client.get(f"/tenants/{alpha}/findings").get_data(as_text=True)
     accepted = page.split('id="t-accepted-risks"')[1]
@@ -219,7 +219,7 @@ def test_an_impossible_review_date_is_refused(client, db, two_tenants):
     page = client.get(f"/tenants/{alpha}/findings").get_data(as_text=True)
     assert "isn&#39;t a real date" in page
     next_year = datetime.now(UTC).year + 1  # a review date in the past is refused too (below)
-    client.post(f"/findings/{guest['id']}/accept", data={"note": "Partner", "until": f"{next_year}-02-28"})
+    client.post(f"/findings/{guest['id']}/accept", data={"note": "Partner", **owned(db), "until": f"{next_year}-02-28"})
     assert _finding(db, alpha, "guest_admins")["accepted_by"] == "analyst1"
 
 
@@ -241,7 +241,7 @@ def test_a_review_date_of_today_or_earlier_is_refused(client, db, two_tenants):
         assert _finding(db, alpha, "guest_admins")["accepted_by"] is None
         page = client.get(resp.headers["Location"]).get_data(as_text=True)
         assert "the review date has to be after today" in page and "Risk accepted." not in page
-    resp = client.post(f"/findings/{guest['id']}/accept", data={"note": "Partner", "until": tomorrow})
+    resp = client.post(f"/findings/{guest['id']}/accept", data={"note": "Partner", **owned(db), "until": tomorrow})
     assert resp.headers["Location"].endswith("#t-accepted-risks")
     assert findings.lifecycle_map(db, alpha)[("guest_admins", guest["object_id"])].accepted
 

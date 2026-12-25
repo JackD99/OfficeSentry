@@ -42,6 +42,7 @@
 
 {% if not configured %}
 <section class="card setup wizard" id="setup" aria-labelledby="setup-title">
+  <span id="clients"></span>
   <div class="card-head"><h2 id="setup-title">Let your team sign in with Microsoft</h2>
     {% if active %}<span class="pill accent">Waiting for sign-in</span>{% endif %}</div>
   <p class="muted">Your staff sign in with the Microsoft account they already use, protected by your own Conditional Access and MFA. Office Sentry creates one small app in your tenant for it; your read-only connection to client tenants doesn't change.</p>

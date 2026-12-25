@@ -1338,6 +1338,7 @@ a.chk:hover, a.chk:focus-visible { outline: 2px solid var(--accent); outline-off
 @media (min-width: 641px) {
   .check-matrix thead th { font-size: var(--fs-xs); letter-spacing: .02em; }
   .table-scroll .check-matrix :is(td, th):not(:first-child):not(:last-child) { padding-left: var(--space-1-5); padding-right: var(--space-1-5); }
+  .table-scroll.snug .check-matrix :is(td, th):not(:first-child):not(:last-child) { padding-left: 3px; padding-right: 3px; }
 }
 /* -- Tenant tabs, their second row, and accessibility -----------------------
    Seven tenant tabs; Reports and Settings list their pages in .tab-pages. */

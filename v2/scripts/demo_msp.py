@@ -573,7 +573,7 @@ def triage(db, ids: dict[str, int], people: dict[str, int]) -> None:
             rule, object_id = row["rule_key"], row["object_id"]
             if object_id == "u4" and rule in ("mfa_enforced", "admins_ca_mfa") and c.level > 50:
                 until = (today + timedelta(days=45 + 9 * tid)).isoformat()
-                findings.accept(db, row["id"], "priya.tech", BREAK_GLASS, until)
+                findings.accept(db, row["id"], "priya.tech", BREAK_GLASS, until, people["priya.tech"])
             elif rule == "external_forwarding" and c.level > 40:
                 findings.note(
                     db, row["id"], "Asked the client whether this is still wanted. Chasing Friday.", "alex.accounts"

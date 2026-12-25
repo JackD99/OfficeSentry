@@ -101,6 +101,7 @@ class Sheet:
     fix: list[str] = field(default_factory=list)
     notice: who_would_notice.Notice | None = None  # who a fix that turns a setting off would reach
     generated_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    twins: list[int] = field(default_factory=list)  # others that read the same: open for a fixed one, else fixed
     link: str = ""  # the sheet's own address, for the ticket text
 
     @property
@@ -289,6 +290,31 @@ def _plain(value) -> str:
     if isinstance(value, list):
         return ", ".join(str(v) for v in value)
     return str(value)
+
+
+def _username(conn, user_id: int | None) -> str:
+    row = conn.execute("SELECT username FROM users WHERE id = ?", (user_id,)).fetchone() if user_id else None
+    return row["username"] if row else ""
+
+
+def _decided_before(conn, finding_id: int) -> list[tuple[str, str]]:
+    """Each acceptance that ended, newest first: who accepted the risk and why, and how that ended."""
+    out = []
+    for a in conn.execute(
+        "SELECT * FROM finding_acceptances WHERE finding_id = ? ORDER BY ended_at DESC, id DESC", (finding_id,)
+    ):
+        by = f" by {a['accepted_by']}" if a["accepted_by"] else ""
+        owner = f", looked after by {a['owner']}" if a["owner"] else ""
+        why = f": {a['accepted_note'].rstrip('.')}" if a["accepted_note"] else ""
+        ended = day(a["ended_at"])
+        if a["returned"]:
+            end = f"It was fixed and came back on {ended}, so it needs another look"
+        elif a["renewed"]:
+            end = f"Accepted again on {ended}"
+        else:
+            end = f"Withdrawn on {ended}" + (f" by {a['ended_by']}" if a["ended_by"] else "")
+        out.append(("Accepted before", f"{day(a['accepted_at'])}{by}{owner}{why}. {end}."))
+    return out
 
 
 def steps(recommendation: str) -> list[str]:
@@ -546,6 +572,15 @@ def build(
         except Exception:
             logging.getLogger(__name__).exception("Couldn't tell what else is open beside finding %s", f["id"])
 
+    sheet.twins = [
+        r["id"]
+        for r in conn.execute(
+            "SELECT id FROM findings WHERE tenant_id = ? AND rule_key = ? AND subject = ? AND id <> ?"
+            " AND (resolved_at IS NULL) = ? ORDER BY last_seen DESC, id DESC",
+            (tenant["id"], f["rule_key"], f["subject"], f["id"], int(bool(f["resolved_at"]))),
+        )
+    ]
+
     # History: the finding's own dates, then what the team did with it.
     first_note = " (in the first collection)" if _in_first_collection(conn, tenant["id"], f["first_seen"]) else ""
     if f["check_update"] == OPENED and not f["reopened_at"]:
@@ -569,11 +604,16 @@ def build(
         if f["accepted_note"]:
             text += f": {f['accepted_note']}"
         sheet.history.append(("Accepted" if accepted else "Was accepted", text))
+        owner = _username(conn, f.get("accepted_owner")) if staff else ""
+        if owner:
+            sheet.history.append(("Looked after by", owner))
+    if staff:  # what the team decided before, and when it changed its mind, is its own business
+        sheet.history += _decided_before(conn, f["id"])
     if staff and f.get("handed_to"):  # who holds it is the team's business, never a client's
-        holder = conn.execute("SELECT username FROM users WHERE id = ?", (f["handed_to"],)).fetchone()
+        holder = _username(conn, f["handed_to"])
         if holder:
-            by = f" by {f['handed_by']}" if f["handed_by"] and f["handed_by"] != holder["username"] else ""
-            sheet.history.append(("Handed to", f"{holder['username']}{by} on {day(f['handed_at'])}"))
+            by = f" by {f['handed_by']}" if f["handed_by"] and f["handed_by"] != holder else ""
+            sheet.history.append(("Handed to", f"{holder}{by} on {day(f['handed_at'])}"))
     if staff and f.get("snoozed_until") and f["snoozed_until"] > ts:
         sheet.history.append(("Snoozed", f"until {day(f['snoozed_until'])} by {f['snoozed_by']}, out of Today's list"))
 
@@ -593,8 +633,8 @@ def build(
             (tenant["id"], f["rule_key"], f["subject"]),
         )
     ]
-    for p in projects.CATALOG:
-        if f["rule_key"] in p.checks:
+    for p in projects.CATALOG:  # an accepted or fixed finding calls for no project, so its page may not have one
+        if f["rule_key"] in p.checks and sheet.status in ("open", "lapsed"):
             sheet.project = (p.title, f"/tenants/{tenant['id']}/projects#project-{p.key}")
             break
 

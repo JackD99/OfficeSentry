@@ -1299,7 +1299,7 @@ def _options(
         counts = {p: sum(n for (d, days), n in dates.items() if is_age(d, p, today, days)) for p in AGES}
         active = view.ages.get(key)
         if active and active not in counts:
-            counts[active] = sum(n for (d, days), n in dates.items() if _is_age(d, active, today, days))
+            counts[active] = sum(n for (d, days), n in dates.items() if is_age(d, active, today, days))
         return [
             Option(age_words(p), counts[p], active == p, link(path, view.toggle_age(key, p), anchor(table)))
             for p in counts

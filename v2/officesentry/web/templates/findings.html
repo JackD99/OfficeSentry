@@ -40,6 +40,13 @@
 </div>
 {% endif %}
 
+{% if needing and not resolved and not handed %}
+<details class="callout warn needs-owner">
+  <summary>{{ needing|length }} accepted {{ 'risk needs' if needing|length == 1 else 'risks need' }} an owner or a review date</summary>
+  <p class="small">{{ 'It was' if needing|length == 1 else 'They were' }} accepted before critical and high risks needed both, or whoever looked after {{ 'it' if needing|length == 1 else 'one' }} can't open this client any more. Nothing has changed: {{ 'it stays' if needing|length == 1 else 'they stay' }} accepted.</p>
+  <ul class="small">{% for f, needs in needing %}<li><span class="sevtext {{ f.severity }}">{{ f.severity|capitalize }}</span> <a href="{{ url_for('reports.finding', tenant_id=tenant.id, finding_id=f.id) }}">{{ f.subject }}</a>: needs {{ needs }}</li>{% endfor %}</ul>
+</details>
+{% endif %}
 <div class="findings-layout{{ ' with-sheet' if open_id or group }}">
 <div class="findings-tables">
 {% for tv in tables %}
