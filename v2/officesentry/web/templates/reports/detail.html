@@ -18,6 +18,14 @@
 {% if report.highlights %}
 {% call ui.figures(report.highlights|length) %}{% for h in report.highlights %}{{ ui.figure(h.label, h.value, h.foot, h.tone, h.trend) }}{% endfor %}{% endcall %}
 {% endif %}
+{% if graph is defined and graph and not part %}
+{#- What's left to do and whether it's shrinking (reports/graphs.py): on the web page it's opened from under the figures. -#}
+<section class="doc-section keep">
+  <h2>{{ graph.title }}</h2>
+  <p class="section-intro">{{ graph.words }}</p>
+  <div class="chart-card">{{ graph.wide|safe }}</div>
+</section>
+{% endif %}
 {% if report.notes %}
 <div class="callout"><strong>Not checked.</strong> {{ report.notes|join(' ') }}</div>
 {% endif %}

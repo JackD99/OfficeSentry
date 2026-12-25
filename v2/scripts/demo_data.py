@@ -41,13 +41,14 @@ sys.path.insert(0, str(V2))
 
 from werkzeug.security import generate_password_hash  # noqa: E402
 
-from officesentry import defender_app, dnscheck, projects, store  # noqa: E402
+from officesentry import defender_app, dnscheck, item_access, projects, store  # noqa: E402
 from officesentry.certs import generate_certificate  # noqa: E402
 from officesentry.collectors import phone_calls  # noqa: E402
 from officesentry.db import utcnow  # noqa: E402
 from officesentry.devices import parse_ts  # noqa: E402
 from officesentry.entra import DEFENDER_PERMISSIONS  # noqa: E402
 from officesentry.reports import designs  # noqa: E402
+from officesentry.snapshot import TenantSnapshot  # noqa: E402
 from scripts import demo_admin_routes, demo_azure, demo_domains, demo_phones, demo_score, demo_seats  # noqa: E402
 from scripts.demo_laptops import laptops  # noqa: E402
 from scripts.demo_weaknesses import weaknesses  # noqa: E402
@@ -3010,10 +3011,19 @@ def activity_history(db, tenant_id: int, t: dict, now: datetime, days: int = 120
     confirm_a_change(db, tenant_id)
 
 
+# Figures that go up and down between collections: sizes, and what a log says about its last days or weeks. The rest
+# count what a collection found, so they say the same until the next one, as each day's report does.
+DRIFTING = ("signins.", "quarantine.", "email_threats.", "audit_activity.", "admin_activity.", "secure_score.")
+
+
+def drifts(key: str) -> bool:
+    return key.startswith(DRIFTING) or key.endswith("_bytes")
+
+
 def metric_history(db, tenant_id: int, now: datetime, first_days: int = 35) -> None:
     """Weekly figures for the twelve weeks behind the two collections, so sparklines and trend lines have a
-    shape: between the two collections the figures move from one to the other, and before the first they
-    drift back a little. Whole numbers stay whole and percentages stay under 100."""
+    shape. A count stays what the first collection found until the second; sizes and logs move from one to the other
+    (``drifts``). Before the first they drift back a little. Whole numbers stay whole and percentages stay under 100."""
     rng = random.Random(f"metrics-{tenant_id}")  # noqa: S311 (demo data, not security)
     first_run = db.execute("SELECT MIN(run_id) FROM metrics WHERE tenant_id = ?", (tenant_id,)).fetchone()[0]
     keys = [r[0] for r in db.execute("SELECT DISTINCT key FROM metrics WHERE tenant_id = ?", (tenant_id,))]
@@ -3029,7 +3039,11 @@ def metric_history(db, tenant_id: int, now: datetime, first_days: int = 35) -> N
         slope = (end - start) / first_days
         for back in (84, 77, 70, 63, 56, 49, 42, 28, 21, 14, 7):
             value = start - slope * (back - first_days) * 0.5 if back > first_days else end - slope * back
-            value += (abs(start) + abs(end)) / 2 * rng.uniform(-0.04, 0.04)
+            noise = (abs(start) + abs(end)) / 2 * rng.uniform(-0.04, 0.04)
+            if drifts(key):
+                value += noise
+            elif back < first_days:
+                value = start
             value = max(value, 0)
             if key.endswith("_pct"):
                 value = min(value, 100)
@@ -3038,6 +3052,21 @@ def metric_history(db, tenant_id: int, now: datetime, first_days: int = 35) -> N
                 "INSERT INTO metrics (run_id, tenant_id, key, value, captured_at) VALUES (?, ?, ?, ?, ?)",
                 (first_run, tenant_id, key, value, _iso(now - timedelta(days=back, hours=2))),
             )
+
+
+def outside_people_each_day(db, tenant_id: int) -> None:
+    """The daily count of people outside with access, as the report has it on that day. The demo's collections all run
+    now, so the count they keep leaves out links that ended since, which people still had then."""
+    tenant = store.get_tenant(db, tenant_id)
+    for row, at in db.execute(
+        "SELECT rowid, captured_at FROM metrics WHERE tenant_id = ? AND key = ?",
+        (tenant_id, item_access.OUTSIDE_PEOPLE),
+    ).fetchall():
+        then = datetime.fromisoformat(at).replace(hour=23, minute=59, second=59)
+        snap = TenantSnapshot(db, tenant, as_of=then)
+        if "shared_files" in snap.runs:
+            people = item_access.outside_people(snap.objects("shared_files", "shared_item"), then)
+            db.execute("UPDATE metrics SET value = ? WHERE rowid = ?", (len(people), row))
 
 
 def backdate(db, tenant_id: int, days: int) -> None:
@@ -3134,6 +3163,7 @@ def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     collect(db, tid, t, now, first=False, **seed)
     metric_history(db, tid, now)
     demo_score.same_as_the_days(db, tid)
+    outside_people_each_day(db, tid)
     list_history(db, tid, now)
     return tid
 

@@ -401,7 +401,8 @@ THREATS = ("phish", "malware", "spam", "clicks_past_warning")
 
 
 def trend_figures(db, tenant_id: int, collected: list[int]) -> None:
-    """The figures between the collections, weekly for three months and monthly before, for the trend lines."""
+    """The figures between the collections, weekly for three months and monthly before, for the trend lines. A count
+    stays what the last collection found until the next, as each day's report does (``demo_data.drifts``)."""
     rng = random.Random(f"metrics-{tenant_id}")  # noqa: S311
     now = datetime.now(UTC)
     # Every collection reads the same month of mail and the same 90 days of threats.
@@ -431,9 +432,12 @@ def trend_figures(db, tenant_id: int, collected: list[int]) -> None:
             value = older[1] + (newer[1] - older[1]) * share
             if older[1] != newer[1]:
                 value += (newer[1] - older[1]) * rng.uniform(-0.12, 0.12)
+            if not dd.drifts(key):
+                value = older[1]
             rows.append((run, tenant_id, key, round(value) if whole else round(value, 1), iso(day + 0.1)))
     db.executemany("INSERT INTO metrics (run_id, tenant_id, key, value, captured_at) VALUES (?, ?, ?, ?, ?)", rows)
     demo_score.same_as_the_days(db, tenant_id)
+    dd.outside_people_each_day(db, tenant_id)
 
 
 def activity(db, tenant_id: int, client: Client) -> None:

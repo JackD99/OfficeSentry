@@ -36,7 +36,7 @@ from ..reports.monthly_review import SUMMARY_STEM, build, leave_out, seen_by
 from ..reports.rows import ByKey
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from . import as_of, expected_changes, follow, row_details, saved_views
+from . import as_of, expected_changes, follow, graphs, row_details, saved_views
 from . import evidence as evidence_pages
 from . import finding as finding_pages
 from .access import (
@@ -472,6 +472,8 @@ def data_report(tenant_id: int, key: str):
     # every row; downloads name the view shown, or that it's every row.
     off = f"{defaults.OFF}=off" if chosen.default else ""
     path = saved_views.within(base + (("&" if "?" in base else "?") + off if off else ""), on_view)
+    graph = graphs.shown(t, report, view, path, day, off)
+    path = graph.path
     shown = views.table_views(report, view, path)
     row = row_details.opened(report, shown, view, path, day.label if day.on else "")
     if row["row_asked"]:
@@ -494,6 +496,7 @@ def data_report(tenant_id: int, key: str):
         team_default=chosen,
         links=views.headline_links(report, path),
         answer=views.answer_links(report, path),
+        graph=graph,
         saved=saved,
         on_view=on_view,
         carried=carried,
@@ -637,7 +640,7 @@ def data_report_pdf(tenant_id: int, key: str):
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     name = tables.filename(key, t["name"], on=day.on)
     report, detail = _to_download(t, key, day, "pdf")
-    resp = pdf_response("reports/detail.html", name, report=report, day=day)
+    resp = pdf_response("reports/detail.html", name, report=report, graph=graphs.for_file(t, report, day), day=day)
     audit(g.db, g.user["username"], "report_downloaded", t["id"], detail)
     return resp
 
