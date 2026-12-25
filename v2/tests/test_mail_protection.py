@@ -207,8 +207,8 @@ def test_checks_flag_rules_that_skip_filtering_or_send_mail_out(db, two_tenants)
 
     assert results["spoof_protection"].status == "pass"
     assert results["malware_file_filter"].status == "pass"
-    assert (
-        results["malware_file_filter"].summary == "The common attachments filter is on in all 2 anti-malware policies"
+    assert results["malware_file_filter"].summary == (
+        "The common attachments filter is on in all 2 anti-malware policies (from the setting alone)"
     )
 
 

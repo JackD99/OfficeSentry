@@ -104,6 +104,22 @@ ASKS = {
         "Let us know you're happy for us to create the separate accounts.",
         yes_no=True,
     ),
+    # Nothing here may say who, or whether it's through a group or an app (``checks.identity.admin_routes``).
+    "admin_routes": Ask(
+        "Close a way for somebody to give themselves administrator rights",
+        "Whoever has it, or steals their password, could take over your whole Microsoft 365.",
+        "Tell us whether you or a supplier asked for this. If nobody did, we'll close it.",
+    ),
+    "admin_phishing_resistant": Ask(
+        "Give every administrator a passkey, which a fake page can't steal",
+        "A fake sign-in page can pass on a password and a code while somebody types them.",
+        "Tell us when these people can spare five minutes to set it up.",
+    ),
+    "directory_sync_running": Ask(
+        "Get your own servers and Microsoft 365 back in step",
+        "Until then, somebody you close an account for on your servers can still get into their mail and files.",
+        "Tell us whether anything on your servers has changed lately.",
+    ),
     "domain_federation_changed": Ask(
         "Confirm that a change to how people sign in was planned",
         "If nobody planned it, someone may be able to sign in as any of your people.",
@@ -210,6 +226,17 @@ ASKS = {
         "These devices can reach your mail and files without the protection you've asked for.",
         "Tell us which of them are still in use.",
         facts.failing_devices,
+    ),
+    "ca_device_required": Ask(
+        "Let only devices you trust reach your mail and files",
+        "Today people can sign in from any computer, and nobody knows whether it's safe.",
+        "Tell us who works on a device of their own.",
+    ),
+    "intune_compliance_coverage": Ask(
+        "Set security rules for every kind of device you use",
+        "Without rules, a phone or computer with no passcode or an old system counts as safe.",
+        "Let us know you're happy for us to set them.",
+        yes_no=True,
     ),
     "supported_windows": Ask(
         "Update or replace computers on an old version of Windows",

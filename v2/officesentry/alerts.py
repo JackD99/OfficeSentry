@@ -742,7 +742,7 @@ class Figures:
     """A client's key figures as a report-ready post shows them. Anything not known is left out of the post."""
 
     grade: str | None = None
-    grade_trend: str = ""  # "Up from C in October"
+    grade_trend: str = ""  # "Rose from C to B in October"
     open_findings: dict[str, int] | None = None  # by severity, accepted risks left out; None before any check ran
     new: int | None = None  # findings opened and fixed in the last 30 days; None in a client's first month
     fixed: int | None = None
@@ -836,7 +836,7 @@ def sample_report_message(base_url: str) -> Message:
         {"id": 0, "name": "Contoso (example)", "tenant_ref": None},
         datetime.now(UTC).strftime("%Y-%m"),
         ["Monthly Security & Licensing Review", "Mail forwarding: Forwarding outside"],
-        figures=Figures("B", "Up from C in October", {"high": 2, "medium": 5, "low": 9}, 3, 7, 62, 4),
+        figures=Figures("B", "Rose from C to B in October", {"high": 2, "medium": 5, "low": 9}, 3, 7, 62, 4),
     )
     message.event, message.link = "test", base_url.rstrip("/")
     return message

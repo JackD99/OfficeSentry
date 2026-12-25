@@ -463,6 +463,7 @@ def trend_figures(db, tenant_id: int, collected: list[int]) -> None:
     db.executemany("INSERT INTO metrics (run_id, tenant_id, key, value, captured_at) VALUES (?, ?, ?, ?, ?)", rows)
     demo_score.same_as_the_days(db, tenant_id)
     dd.outside_people_each_day(db, tenant_id)
+    demo_score.a_month_ago(db, tenant_id)
 
 
 def activity(db, tenant_id: int, client: Client) -> None:
@@ -511,6 +512,7 @@ def add_client(db, connection_id: int, client: Client) -> int:
         db.execute(f"DELETE FROM {table} WHERE {older}", (tid, iso(1)))
     spread_findings(db, tid, collected)
     trend_figures(db, tid, collected)
+    dd.date_scans(db, tid)
     return tid
 
 

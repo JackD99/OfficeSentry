@@ -2760,6 +2760,8 @@ class World:
                 add(at, f"breakglass@{self.c.domain}", "u4", app="Azure Portal", city=self.c.cities[0], mfa=False)
         if self.old_sign_ins:  # an app or printer still signing in the old way
             for back in range(min(days, 29), 0, -3):
+                if not self.c.has("legacy_auth", back):  # a policy blocks it by then
+                    continue
                 add(midnight - timedelta(days=back) + timedelta(hours=10), self.ann.address, "u1", mfa=False)
                 rows[-1] |= {"clientAppUsed": "Authenticated SMTP" if self.c.chance("smtp") < 0.6 else "IMAP4"}
         return rows

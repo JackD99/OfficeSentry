@@ -664,7 +664,7 @@ def review(period: str, tenant_id: int):
         undecided=[p for p in problems if not p.decided],
         stamp=_problem_stamp,
         reason_max=month_end.REASON_MAX,
-        emergency=_look_alikes(t, report) if _may_confirm(t["id"]) else [],
+        emergency=[(a, _still_asked(t["id"], a)) for a in _look_alikes(t, report)] if _may_confirm(t["id"]) else [],
         # The standard is only in the reviews it was switched on for.
         parts={k: v for k, v in month_end.PARTS.items() if k != "standard" or standards.in_review(g.db, t["id"])},
         contents=_contents(plan),
@@ -712,6 +712,15 @@ def _look_alikes(tenant, report) -> list[emergency.Candidate]:
     return emergency.candidates(g.db, TenantSnapshot(g.db, tenant), left_out)
 
 
+def _still_asked(tenant_id: int, account: emergency.Candidate) -> str:
+    """Why the client is asked about an account even once it's confirmed, or "" when it isn't (``known.py``)."""
+    if account.second_step is False:
+        return "a password alone gets into it"
+    if not client_portal.for_tenant(g.db, tenant_id).shows_report("admins"):
+        return "its portal doesn't include Admins and roles"
+    return ""
+
+
 @bp.post("/reporting/<period>/<int:tenant_id>/emergency-account")
 @needs("month_end.review", "findings.manage", "reports.identity", kind="staff")
 def emergency_account(period: str, tenant_id: int):
@@ -736,7 +745,10 @@ def emergency_account(period: str, tenant_id: int):
         with transaction(g.db):
             if emergency.confirm(g.db, t["id"], account, who):
                 audit(g.db, who, "emergency_account_confirmed", t["id"], f"{found[account].name} ({account})")
-        flash("Confirmed. The client isn't asked about this account any more.", "success")
+        if why := _still_asked(t["id"], found[account]):
+            flash(f"Confirmed. The client is still asked about this account, because {why}.", "success")
+        else:
+            flash("Confirmed. The client isn't asked about this account any more.", "success")
     else:
         abort(400)
     return _review_url(t["id"], period, "check-admins_ca_mfa")
