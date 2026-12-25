@@ -11,7 +11,7 @@ from ...text import plural as _plural
 from ...values import as_count
 from ..data_reports import Section
 from ..identity_reports import P1, Enforcement
-from .base import CLOSED, SIGNIN_HISTORY_DAYS, Part, Person, _day, _when, part
+from .base import CLOSED, SIGNIN_HISTORY_DAYS, Failed, Part, Person, _day, _when, part
 
 
 @part(90, "activity", "Sign-ins and admin changes")
@@ -134,11 +134,13 @@ def sign_ins_part(p: Person) -> Part | None:
             else f"Not checked: the sign-in log needs {P1}"
         )
         return result
+    read = p.snap.read_at("sign_ins", p.now)
     mine = lambda r: r.get("userId") == p.id or p.named(r.get("user"))  # noqa: E731
     row = signins.for_account(p.snap, p.id, p.keys) or {}
     risky = [r for r in p.snap.objects("sign_ins", "risky_sign_in") or [] if mine(r)]
     if not row and not risky:
         result.summary, result.empty = "None", f"No interactive sign-ins in the last {days} days."
+        p.failed = Failed(0, days, read)
         return result
 
     def n(key: str) -> int:
@@ -169,6 +171,8 @@ def sign_ins_part(p: Person) -> Part | None:
                 f"{signins.meaning(row.get('lastFailureCode'), row.get('lastFailureReason'))}",
             )
         )
+    why = signins.meaning(row.get("lastFailureCode"), row.get("lastFailureReason")) if row.get("lastFailure") else ""
+    p.failed = Failed(failed, days, read, row.get("lastFailure") or "", why)
     if countries:
         result.facts.append(
             ("Countries", ", ".join(c + (" (unusual for this tenant)" if c in unusual else "") for c in countries))

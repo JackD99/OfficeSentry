@@ -450,9 +450,10 @@ def build(
         page.badges.append(("Disabled", "warn"))
 
     page.closed = s.reader.closed
-    if page.closed:
+    page.cut = bool(without)
+    if page.closed or page.cut:
         page.nothing = "Nothing stands out in the reports you can open."
-    page.tiles = [attention_tile(page.attention, page.closed, page.outstanding)]
+    page.tiles = [attention_tile(page.attention, page.closed or page.cut, page.outstanding)]
     feet = {
         "intune": "Compliance, from Intune",
         "updates": "Windows security updates",

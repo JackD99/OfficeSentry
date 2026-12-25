@@ -7,13 +7,13 @@ import re
 from flask import Blueprint, Response, abort, g, render_template, request, url_for
 
 from ..db import audit
-from ..reports import branding, data_reports, everyone, ticket_text
+from ..reports import branding, data_reports, everyone, glance, problems, ticket_text
 from ..reports import profile as profiles
 from ..reports.tables import filename
 from . import follow, leaving, outages, recent, story
 from .access import current, needs, opens_on, tenant_or_404
 from .printing import file_response, pdf_response
-from .reporting import counted, findings_seen, page_seen
+from .reporting import answer_first, counted, findings_seen, page_seen
 
 bp = Blueprint("people", __name__)
 
@@ -32,6 +32,7 @@ def _profile(tenant_id: int, user_id: str, dated: bool = False):
         abort(404)
     profile.name_closed = current().is_staff
     follow.add_to(t, profile, data_reports.user_path(t["id"], user_id), (profile.upn, profile.user.get("mail") or ""))
+    problems.once(profile)
     return t, profile
 
 
@@ -92,6 +93,7 @@ def person(tenant_id: int, user_id: str):
         outages=outages.for_person(t, profile.user),
         leaving=leaving.shown(t, profile),
         lasting=story.lasting(t, "person", profile.user_id),
+        **answer_first(profile, glance.person(profile)),
         **tickets,
     )
 

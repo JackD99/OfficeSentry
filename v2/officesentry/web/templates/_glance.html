@@ -1,0 +1,178 @@
+{#- A person's page and a device's (user.html, device.html): the answer first (reports/glance.py), each problem once
+    (reports/problems.py), and everything else folded to a line that says what's inside. app.js opens a folded part when
+    something links to it, and every one of them to print. -#}
+{% from "_macros.html" import icon, ts, page_link with context %}
+{% from "_summary.html" import in_reports, nothing_found with context %}
+{% from "_report_table.html" import cell %}
+{% set PILL = {'ok': 'ok', 'warn': 'warn', 'bad': 'bad'} %}
+{% set UNSURE = ('Not known', 'Not all checked') %}
+{% set ICON = {'ok': 'check', 'warn': 'alert', 'bad': 'alert'} %}
+
+{% macro _dot(tone) %}{% if tone in PILL %}<span class="dot {{ tone }}" aria-hidden="true"></span>{% endif %}{% endmacro %}
+
+{#- The answer in a sentence, and the facts behind it. Each opens its part of the page. -#}
+{% macro answer(g, read) -%}
+<div class="callout lead-answer {{ g.tone }}" id="answer">{{ icon(ICON.get(g.tone, 'person')) }}
+  <div><strong>{{ g.lead }}</strong>
+    <ul class="answer-facts">
+      {% for f in g.facts %}<li>{{ _dot(f.tone) }}{% if f.part %}<a href="#part-{{ f.part }}">{{ f.label }}</a>{% else %}{{ f.label }}{% endif %}: {{ f.value }}</li>{% endfor %}
+      {% if read %}<li>Read {{ ts(read) }}</li>{% endif %}
+    </ul>
+  </div>
+</div>
+{%- endmacro %}
+
+{#- What's wrong, the worst first. The report or part that says it is the way to the detail, and an open finding that says
+    the same is on its line. -#}
+{% macro _problems(items, tenant) -%}
+<ul class="list attention">
+  {% for a in items %}
+  <li{% if a.href or a.part %} class="opens"{% endif %}>
+    <span class="sevtext {{ a.severity }} sevcol">{{ a.severity|capitalize }}</span>
+    <div class="grow">{{ a.text|wrappable }}
+      {% if a.says_more and not a.findings %}<div class="desc">{{ a.says_more }}</div>{% endif %}
+      {% for f in a.findings %}{{ _finding(f, tenant, a.findings|length > 1 or not (a.href or a.part)) }}{% endfor %}
+    </div>
+    {% if a.href %}<a class="small stretch from-report" href="{{ a.href }}">{{ a.report }}</a>
+    {% elif a.part %}<a class="small nowrap stretch from-report" href="#part-{{ a.part }}">Details</a>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
+{% macro _finding(f, tenant, named) -%}
+{% set to = url_for('reports.finding', tenant_id=tenant.id, finding_id=f.id) %}
+{% set said = 'Check: ' ~ f.title if named else 'Open finding' %}
+<div class="desc of-finding">{% if can_open(to) %}<a href="{{ to }}">{{ said }}</a>{% else %}{{ said }}{% endif %} · since {{ f.first_seen|day }}{% if f.accepted_at %} · risk accepted{% endif %}</div>
+{%- endmacro %}
+
+{% macro problems(page, tenant, kind, nothing, summary) -%}
+{% set first = 4 %}{% set items = page.attention %}
+<section class="card" id="attention">
+  <span id="open-findings"></span>
+  <div class="card-head"><h2>Needs attention{% if items %} <span class="count-badge">{{ items|length }}</span>{% endif %}</h2>
+    {% if page.findings and can_open('reports.tenant_findings', tenant_id=tenant.id) %}<a class="small" href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}">All findings</a>{% endif %}</div>
+  {% if items|length > first + 1 %}
+  {{ _problems(items[:first], tenant) }}
+  <details class="more-attention"><summary>{{ items|length - first }} more</summary>{{ _problems(items[first:], tenant) }}</details>
+  {% elif items %}{{ _problems(items, tenant) }}
+  {% else %}<p class="m0">{{ nothing }}</p>{% endif %}
+  {% if page.accepted %}
+  <details class="more-attention"><summary>{{ page.accepted|length|plural('accepted risk') }}</summary>
+    <ul class="list compact">{% for f in page.accepted %}<li><span class="sevtext {{ f.severity }} sevcol">{{ f.severity|capitalize }}</span><div class="grow">{{ f.detail or f.title }}{{ _finding(f, tenant, true) }}</div></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+  {% if page.findings is none %}<p class="footnote">You can't open findings for this client, so they aren't shown here.</p>{% endif %}
+  {% if summary %}<details class="checked-reports"><summary>{{ summary }}</summary>{{ in_reports(page.followed, page.name) }}</details>{% endif %}
+  {{ caller() if caller }}
+</section>
+{%- endmacro %}
+
+{% macro _value(f) %}{% if f.cells %}{% for c in f.cells %}{{ cell(c) }}{{ ', ' if not loop.last }}{% endfor %}{% if f.value %} {{ f.value }}{% endif %}{% else %}{{ cell(f.value) }}{% endif %}{% endmacro %}
+
+{% macro uses(g) -%}
+<section class="card at-hand">
+  <div class="card-head"><h2>{{ g.uses_title }}</h2></div>
+  <dl class="kv">{% for f in g.uses %}<dt>{% if f.part %}<a href="#part-{{ f.part }}">{{ f.label }}</a>{% else %}{{ f.label }}{% endif %}</dt><dd>{{ _dot(f.tone if f.tone != 'ok') }}{{ _value(f) }}</dd>{% endfor %}</dl>
+</section>
+{%- endmacro %}
+
+{% macro lately(g, more) -%}
+<section class="card at-hand" id="lately">
+  <div class="card-head"><h2>What changed lately</h2><a class="small" href="#{{ more }}">{{ 'Timeline' if more == 'part-timeline' else 'History' }}</a></div>
+  {% if g.lately %}<ul class="timeline">
+    {% for e in g.lately %}<li class="{{ 'tone-' ~ e.tone if e.tone }}"><span class="when">{{ e.day|day }}</span> <span class="what"><span class="area">{{ e.area }}</span> {{ e.text }}</span></li>{% endfor %}
+  </ul>{% endif %}
+  {% if g.lately_said %}<p class="muted small m0">{{ g.lately_said }}</p>{% endif %}
+</section>
+{%- endmacro %}
+
+{% macro _links(p, tenant) -%}
+{% if p.links %}<p class="footnote">{% for key, title in p.links %}{% set to = url_for('reports.data_report', tenant_id=tenant.id, key=key) %}{% if can_open(to) %}<a href="{{ to }}">Open {{ title }}</a>{% if not loop.last %} · {% endif %}{% endif %}{% endfor %}</p>{% endif %}
+{%- endmacro %}
+
+{#- One part of the page, folded to its name and its answer in a few words. The call is what goes above its rows. -#}
+{% macro fold(p, tenant) -%}
+<details class="part" id="part-{{ p.key }}">
+  <summary class="card-head">
+    <h2>{{ p.title }}</h2>
+    {% if p.unavailable %}<span class="pill">{{ 'Not included' if p.left_out else 'Not checked' }}</span>{% elif p.partly and not p.facts and not p.tables and p.summary not in UNSURE %}<span class="holds">Nothing in what could be read</span>{% elif p.summary %}<span class="{{ 'pill ' ~ PILL[p.tone] if p.tone in ('warn', 'bad') else 'holds' }}">{{ p.summary }}</span>{% endif %}
+  </summary>
+  <div class="part-body">
+  {{ caller() if caller }}
+  {% if p.unavailable %}
+  <p class="muted m0">{{ p.unavailable }}</p>
+  {% else %}
+    {% if p.facts %}
+    <dl class="kv">{% for label, value in p.facts %}<dt>{{ label }}</dt><dd>{{ cell(value) }}</dd>{% endfor %}</dl>
+    {% endif %}
+    {% for t in p.tables %}
+    {% if p.facts or p.tables|length > 1 %}<h3 class="part-sub">{{ t.title }} <span class="count-badge">{{ t.rows|length }}</span></h3>{% endif %}
+    {% if t.intro %}<p class="muted small part-intro">{{ t.intro }}</p>{% endif %}
+    <div class="scroll-x">
+    <table class="stack-sm part-table">
+      <thead><tr>{% for c in t.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
+      <tbody>
+      {% for row in t.rows %}{% set flag = t.flags[loop.index0] %}
+      <tr{% if flag %} class="flag-{{ flag }}"{% endif %}>
+        {% for v in row %}<td class="wrap{{ ' short' if (v|string)|length <= 32 }}"{% if not loop.first %} data-label="{{ t.columns[loop.index0] }}"{% endif %}>{{ cell(v) }}</td>{% endfor %}
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+    {% endfor %}
+    {% if not p.facts and not p.tables %}<p class="muted m0">{{ p.empty }}</p>{% endif %}
+  {% endif %}
+  {% if p.note and not p.unavailable %}<p class="footnote">{{ p.note }}</p>{% endif %}
+  {{ _links(p, tenant) }}
+  </div>
+</details>
+{%- endmacro %}
+
+{#- A fold of the page's own, not a ``Part``: the call is what's in it. -#}
+{% macro own_fold(id, title, inside) -%}
+<details class="part" id="{{ id }}">
+  <summary class="card-head"><h2>{{ title }}</h2>{% if inside %}<span class="holds">{{ inside }}</span>{% endif %}</summary>
+  <div class="part-body">{{ caller() }}</div>
+</details>
+{%- endmacro %}
+
+{% macro events(items) -%}
+<ul class="timeline">
+  {% for e in items %}
+  <li class="{{ 'tone-' ~ e.tone if e.tone }}"><span class="when">{{ e.day|day }}</span>
+    <span class="what"><span class="area">{{ e.area }}</span> {{ e.text }}</span></li>
+  {% endfor %}
+</ul>
+{%- endmacro %}
+
+{#- Everything that was read and has nothing in it, in one line at the end. What couldn't be read, or only in part, is
+    never here (``Part.nothing``). ``since``: there's no history to show either. -#}
+{% macro nothing_in(parts, tenant, no_history, since) -%}
+{% set names = [] %}
+{% for p in parts %}{% set _ = names.append(p.title) %}{% endfor %}
+{% if no_history %}{% set _ = names.append('History') %}{% endif %}
+{% if names %}
+<details class="part nothing-in">
+  <summary class="card-head"><h2>Nothing to show</h2><span class="holds">{{ names|join(', ') }}</span></summary>
+  <div class="part-body">
+    {% for p in parts %}
+    <section id="part-{{ p.key }}" tabindex="-1"><h3>{{ p.title }}</h3>
+      <p>{% if p.summary and p.summary not in ('None', p.empty) %}{{ p.summary }}. {% endif %}{{ p.empty }}</p>
+      {% if p.note %}<p class="footnote">{{ p.note }}</p>{% endif %}
+      {{ _links(p, tenant) }}
+    </section>
+    {% endfor %}
+    {% if no_history %}<section id="history" tabindex="-1"><h3>History</h3><p>No changes spotted{% if since %} since {{ since|day }}{% endif %}.</p></section>{% endif %}
+  </div>
+</details>
+{% endif %}
+{%- endmacro %}
+
+{% macro sources(items) -%}
+<details class="page-sources"><summary>Where this came from</summary>
+<p class="footnote">Data from
+{% for title, finished in items %}{{ title }} ({% if finished %}{{ ts(finished) }}{% else %}not collected yet{% endif %}){% if not loop.last %}, {% endif %}{% endfor %}.</p>
+</details>
+{%- endmacro %}

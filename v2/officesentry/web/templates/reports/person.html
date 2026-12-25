@@ -24,7 +24,7 @@
 <section class="doc-section">
   <h2>Needs attention <span class="count">{{ brief.attention|length }}</span></h2>
   {% if brief.attention %}{{ ui.todo_table(brief.attention) }}
-  {% else %}<p class="empty-note">Nothing stands out for this account in the {{ 'reports you can open' if profile.closed else 'data collected' }}.</p>{% endif %}
+  {% else %}<p class="empty-note">Nothing stands out for this account in the {{ 'reports you can open' if profile.closed or profile.cut else 'data collected' }}.</p>{% endif %}
 </section>
 
 {% if brief.lately %}

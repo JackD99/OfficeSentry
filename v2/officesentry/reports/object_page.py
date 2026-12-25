@@ -72,6 +72,8 @@ class ObjectPage:
     history: list[Happening] = field(default_factory=list)
     history_since: str | None = None
     findings: list[dict] | None = field(default_factory=list)  # None: the reader can't open findings here
+    accepted: list[dict] = field(default_factory=list)  # those of them that are only accepted risks (``problems.once``)
+    cut: bool = False  # some checks aren't shown to this reader (``without``), whether or not they say anything here
     reports: list[tuple[str, str]] = field(default_factory=list)  # (report title, href): where the facts came from
     external: tuple[str, str] | None = None  # (label, https address) to open the thing itself
     sources: list[tuple[str, str | None]] = field(default_factory=list)
@@ -103,11 +105,11 @@ class ObjectPage:
             "Needs attention",
             ["What", "Area"],
             empty=nothing_new(self.outstanding)
-            or (f"{ATTENTION_CLOSED}." if self.closed else "Nothing needs attention."),
+            or (f"{ATTENTION_CLOSED}." if self.closed or self.cut else "Nothing needs attention."),
         )
         titles = {p.key: p.title for p in self.parts}
         for a in self.attention:
-            todo.add([a.text, a.report or titles.get(a.part, self.about_title)], a.severity)
+            todo.add([a.text, a.area(titles, self.about_title)], a.severity)
         if self.followed:
             todo.intro = " ".join(self.followed.lines)
         about = Section(self.about_title, ["Detail", "Value"])
@@ -247,7 +249,7 @@ def sort_attention(items: list[Attention]) -> list[Attention]:
     return sorted(items, key=lambda a: SEVERITY_RANK.get(a.severity, 4))
 
 
-def attention_tile(items: list[Attention], left_out: Collection[str] = (), still_open: str = "") -> Highlight:
+def attention_tile(items: list[Attention], left_out: Collection[str] | bool = (), still_open: str = "") -> Highlight:
     """``left_out`` is the reports something was left out for (``Reader``) and ``still_open`` the findings that aren't
     over (``findings.outstanding``): none to see isn't then nothing to do."""
     worst = items[0].severity if items else None

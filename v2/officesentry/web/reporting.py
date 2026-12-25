@@ -19,7 +19,7 @@ from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template
 from .. import client_portal, delivery, emergency, first_reports, mailer, month_end, standards, tasks, worker
 from ..db import audit, transaction, utcnow
 from ..findings import finding_key
-from ..reports import branding, designs, monthly_review, precomputed, said_once, summary, ticket_text
+from ..reports import branding, designs, glance, monthly_review, precomputed, said_once, summary, ticket_text
 from ..reports.data_reports import grouped as report_groups
 from ..reports.data_reports import hidden
 from ..reports.month_changes import CHANGE_REPORTS, FIGURE_REPORTS
@@ -88,6 +88,12 @@ def page_seen(tenant_id: int) -> dict:
     """What a person's, mailbox's, group's or site's own page may say to the signed-in person: findings, and what it
     repeats from the logs and shared files, each only with the report it's from."""
     return {**findings_seen(tenant_id), "opens": opens_on(tenant_id)}
+
+
+def answer_first(page, at_a_glance: glance.Glance) -> dict:
+    """What a person's or a device's template needs besides the page itself."""
+    shown, empty = glance.folded(page)
+    return {"glance": at_a_glance, "shown": shown, "empty": empty, "checked": glance.checked(page.followed)}
 
 
 def ticket_for(page) -> str:

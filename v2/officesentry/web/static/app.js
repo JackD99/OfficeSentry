@@ -340,17 +340,26 @@
   });
 })();
 
-/* Account page parts (<details class="part">): open on laptops, folded to their heading and summary
- * on phones so the page reads as a list of what's there. A link to anything folded (#password) opens it. */
+/* The parts of a mailbox's, group's or site's page (<details class="part">): open on laptops, folded to their heading and
+ * summary on phones. A person's and a device's (.folds) are folded everywhere, open one by one or all at once, and print
+ * open. A link to anything folded (#password), or to something inside it, opens it. */
 (function () {
-  if (!document.querySelector('details[id]')) return;
-  var parts = document.querySelectorAll('details.part[id]');
+  var folds = document.querySelector('.folds');
+  if (!folds && !document.querySelector('details[id]')) return;
   function reveal(hash) {
-    var target = hash && hash.length > 1 && document.getElementById(hash.slice(1));
-    if (target && target.tagName === 'DETAILS') target.open = true;
+    var target = null;
+    try { target = hash && hash.length > 1 && document.getElementById(decodeURIComponent(hash.slice(1))); } catch (e) { return; }
+    if (!target) return;
+    var closed = target.closest('details:not([open]):not(.menu)');
+    for (var d = target.closest('details'); d; d = d.parentElement.closest('details')) {
+      if (!d.classList.contains('menu')) d.open = true;
+    }
+    if (closed && folds && folds.contains(target)) target.scrollIntoView();
   }
   if (window.matchMedia && window.matchMedia('(max-width: 640px)').matches) {
-    parts.forEach(function (d) { if ('#' + d.id !== window.location.hash) d.open = false; });
+    document.querySelectorAll('details.part[id]').forEach(function (d) {
+      if ('#' + d.id !== window.location.hash) d.open = false;
+    });
   }
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[href^="#"]');
@@ -358,6 +367,32 @@
   });
   window.addEventListener('hashchange', function () { reveal(window.location.hash); });
   reveal(window.location.hash);
+  if (!folds) return;
+
+  var all = folds.querySelector('[data-open-all]');
+  var parts = Array.prototype.slice.call(folds.querySelectorAll('details.part'));
+  function label() {
+    var open = parts.every(function (d) { return d.open; });
+    all.textContent = open ? 'Fold all' : 'Open all';
+    all.setAttribute('aria-expanded', String(open));
+  }
+  all.hidden = false;
+  all.addEventListener('click', function () {
+    var open = !parts.every(function (d) { return d.open; });
+    parts.forEach(function (d) { d.open = open; });
+  });
+  parts.forEach(function (d) { d.addEventListener('toggle', label); });
+  label();
+
+  // Paper can't be opened: everything folded on the page prints open, and folds again after.
+  var opened = [];
+  window.addEventListener('beforeprint', function () {
+    document.querySelectorAll('main details:not([open]):not(.menu)').forEach(function (d) { d.open = true; opened.push(d); });
+  });
+  window.addEventListener('afterprint', function () {
+    opened.forEach(function (d) { d.open = false; });
+    opened = [];
+  });
 })();
 
 /* The setup wizards (App connection, Staff sign-in). Copy the sign-in code; fill a field from a button

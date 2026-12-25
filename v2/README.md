@@ -755,6 +755,19 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Otherwise it says which two nightly reads it happened between. The PDF
   has the same record.
 <!-- /since -->
+<!-- since 2.22.0 -->
+  A person's page and a device's open with the answer for whoever is on the
+  phone: whether they can sign in (or what Intune says of the device), how many
+  things need attention and how bad the worst is, then the last sign-in, MFA
+  and failed sign-ins. *What they use* and *What changed lately* are beside
+  the problems. Each problem is there once: an open finding is on the line that
+  says the same thing, with the day it was first seen, and an accepted risk is
+  counted apart. Everything else is folded to a line that says what's inside, and
+  what was read and has nothing in it is one line at the end. Something that
+  couldn't be read is never in that line. *Open all* opens every part, a link to
+  a part opens it, and printing the page prints all of it
+  (`reports/glance.py`, `reports/problems.py`).
+<!-- /since -->
   An account's page also has what the newer reports say about that person: why
   they're one of the *People to look at first*, what a new starter still needs
   (with a one-page PDF to work through), a route to admin rights, the

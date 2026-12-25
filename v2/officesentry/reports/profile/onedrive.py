@@ -6,7 +6,7 @@ from ...collectors.sharepoint import anyone_can_edit, org_can_edit, outside_can_
 from ...item_access import shared_items
 from ...text import plural as _plural
 from ..data_reports import Link, Section
-from .base import CLOSED, Part, Person, _day, part
+from .base import CLOSED, NOT_KNOWN, Part, Person, _day, part
 
 # Whether the people in the "Shared with" column can edit, by the widest way the item is shared.
 CAN_EDIT = {"anyone": anyone_can_edit, "external": outside_can_edit, "organization": org_can_edit}
@@ -109,5 +109,9 @@ def onedrive_part(p: Person) -> Part:
         elif outside:
             result.summary, result.tone = "Shared outside", "warn"
     if not drive and not result.tables:
-        result.summary, result.empty = "None", "No OneDrive found for this account."
+        if drives is None or (status and status.get("concealed")):
+            result.summary, result.empty = NOT_KNOWN, "Whether this account has a OneDrive isn't known."
+        else:
+            result.summary, result.empty = "None", "No OneDrive found for this account."
+        result.partly = bool(result.note)
     return result

@@ -69,6 +69,7 @@ def groups_part(p: Person) -> Part:
         "For other security groups and distribution lists only owners show."
     )
     if old_snapshot:
+        result.partly = True
         result.note += " Team and group members show after the next Groups and Teams collection."
     if not rows:
         result.summary, result.empty = "None", "Not an owner or member of any team or group Office Sentry reads."

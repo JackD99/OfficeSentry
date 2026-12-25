@@ -60,24 +60,34 @@ def _title(client: str, name: str, attention: list[Attention], found: list[dict]
 
 
 def _wrong(conn, page: Profile | ObjectPage, now: datetime) -> list[str]:
-    """What the page lists as needing attention, its open findings, and how to fix those."""
+    """What the page lists as needing attention, the open findings that aren't said there, and how to fix a finding."""
     lines = []
-    if page.attention:
-        lines.append("Needs attention:")
-        lines += [f"{n}. {a.severity.capitalize()}: {_sentence(a.text)}" for n, a in enumerate(page.attention, 1)]
-    elif not page.closed:
-        lines.append("Nothing needs attention in the data collected.")
-
     accepted = [f for f in page.findings or [] if is_accepted(f, now)]
     found = [f for f in page.findings or [] if f not in accepted]
-    if found:
+    fixes = _fixes(conn, page.tenant, found, now) if found else {}
+
+    def open_since(findings: Iterable[dict]) -> str:
+        return f" Since {day(min(f['first_seen'] for f in findings))}."
+
+    def fix(findings: Iterable[dict]) -> list[str]:
+        return [f"   To fix: {fixes[f['id']]}" for f in findings if f["id"] in fixes]
+
+    if page.attention:
+        lines.append("Needs attention:")
+        for n, a in enumerate(page.attention, 1):
+            same = [f for f in a.findings if f in found]
+            lines.append(f"{n}. {a.severity.capitalize()}: {_sentence(a.text)}{open_since(same) if same else ''}")
+            lines += fix(same)
+    elif not (page.closed or page.cut):
+        lines.append("Nothing needs attention in the data collected.")
+
+    said = [f["id"] for a in page.attention for f in a.findings]
+    if rest := [f for f in found if f["id"] not in said]:
         lines.append("Open findings:")
-        fixes = _fixes(conn, page.tenant, found, now)
-        for n, f in enumerate(found, 1):
-            said = f["detail"] or f"Doesn't meet the check {f['title']}"
-            lines.append(f"{n}. {f['severity'].capitalize()}: {_sentence(said)} Since {day(f['first_seen'])}.")
-            if fix := fixes.get(f["id"]):
-                lines.append(f"   To fix: {fix}")
+        for n, f in enumerate(rest, 1):
+            detail = f["detail"] or f"Doesn't meet the check {f['title']}"
+            lines.append(f"{n}. {f['severity'].capitalize()}: {_sentence(detail)}{open_since([f])}")
+            lines += fix([f])
     if accepted:
         lines.append(f"Not listed: {plural(len(accepted), 'accepted risk')}.")
     if page.findings is None:
@@ -103,7 +113,7 @@ def _ends(
     lines = []
     if unread := [p.title for p in page.parts if p.unavailable and not p.left_out and p.key not in without]:
         lines.append(f"Not checked: {', '.join(unread)}.")
-    if page.closed:
+    if page.closed or (page.cut and not page.attention):
         lines.append(LEFT_OUT)
     lines.append(_read(times))
     if link:

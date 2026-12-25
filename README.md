@@ -288,6 +288,11 @@ who signed in without MFA meanwhile. Each policy has a strip of its last 12 mont
 the policies requiring MFA were on all year, not only on the day they looked.
 <!-- /since -->
 
+<!-- since 2.22.0 -->
+On a person's page and a device's, the first screen answers the call: can they sign in, what's wrong, what they use and what
+changed lately. Each problem is listed once, and the rest is folded to a line that says what's inside.
+<!-- /since -->
+
 ![An account page: needs attention, MFA, admin roles, licences and devices](docs/screenshots/person.png)
 
 <table>

@@ -15,10 +15,9 @@ from ... import devices, laptops
 from ...snapshot import TenantSnapshot
 from ...text import plural, verb
 from ..data_reports import DataReport, Opens, Section
-from .base import Part, Person, part
+from .base import NOT_KNOWN, Part, Person, part
 
 OLD_DAYS = 7  # collected nightly: after this long, nothing found says little about today
-NOT_KNOWN = "Not known"
 NONE_FOUND = "None found"
 
 
