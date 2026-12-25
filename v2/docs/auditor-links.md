@@ -19,7 +19,7 @@ You need to be staff who can open the client's security findings and download re
 
 The page carries your branding and says who it was shared with and until when. It has the whole pack and buttons to download it as a PDF, Word, Excel, CSV or text file. There's no menu and no way from it into the portal, even for someone who is signed in.
 
-Microsoft's security baseline leaves out who each setting would affect, with their names. The settings Office Sentry can't read are still listed. <!-- since 2.21.0 -->
+Microsoft's security baseline leaves out who each setting would affect, with their names. The settings Office Sentry can't read are still listed.
 
 It's a copy, not a live page. Collections, answers and branding you change later don't reach it, and it never has the suggestions an answer replaced, "data changed" hints or notes for your team. The same files go in the client's **Report history**, marked *Shared with a link*, so you keep exactly what you gave out. A client's own people see them there only when their portal shows that scheme.
 
@@ -39,7 +39,7 @@ Whatever the reason, the page says only that the link doesn't work. An address t
 
 ## Good to know
 
-- If you [keep the portal off the internet](deploy/private.md), an auditor can't open the link unless you let these links through. Send them the PDF instead. <!-- since 2.21.0 -->
+- If you [keep the portal off the internet](deploy/private.md), an auditor can't open the link unless you let these links through. Send them the PDF instead.
 - Anyone who has the link can open it. Send it the way you'd send the report itself.
 - Revoking stops the link, not files already downloaded.
 - The portal's address has to be reachable from where the auditor is. If yours is only on your own network or a VPN, send the PDF instead.

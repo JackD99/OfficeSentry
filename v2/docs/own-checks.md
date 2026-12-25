@@ -1,4 +1,3 @@
-<!-- since 2.24.0 -->
 # Our own checks
 
 Every MSP has rules that no product knows about, such as "only finance opens the accounts mailbox". Turn a filtered report
@@ -71,4 +70,3 @@ such as "Switched off" for "Disabled", the check can't always tell, so look at t
   A Teams, Slack or webhook post goes to the channel you chose, whoever is in it.
 - **Clients** see a check only if you tick **Share it with clients**, and only where their portal shows Findings and that
   report. They read its names, what to do and their own rows, and not your reasons for accepting a risk.
-<!-- /since -->

@@ -1,4 +1,3 @@
-<!-- since 2.19.0 -->
 # Renewals to prepare
 
 When a client's licences renew, you have a few days to get the number right. After that they pay for it until the next renewal. **Renewals to prepare** gives you one page for each renewal in the next 90 days: what's renewing and when, how many aren't used, who could move to a cheaper licence, who was given or lost one lately, and how many we'd suggest renewing, with what that costs.
@@ -50,4 +49,3 @@ Microsoft doesn't say whether a subscription renews by itself, how long for, or 
 ## Who can use it
 
 It uses the same two capabilities as [Seats to bill](seats-to-bill.md). *Seats to bill*, with the client's tenant and licence reports, opens it. *Agree seats and record months* saves numbers. Administrator, Team leader and Account manager have both to start with, and no client role can be given either. The PDF needs *Download files* too. The activity log says who saved a renewal and which date it was for, not the numbers.
-<!-- /since -->

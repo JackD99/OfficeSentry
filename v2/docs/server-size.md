@@ -90,11 +90,9 @@ quicker.
 After an upgrade or a change in *Settings* the worker makes the rows again. Until it has, the page says which clients' rows are
 older and when they're from, or how many clients are still being worked out.
 
-<!-- since 2.24.0 -->
 **What keeping them takes:** 47 MB of disk for 150 clients with about 120 accounts each, and 1.5 MB for one with 6,000. They're
 left out of backups, since the worker can make them again. Working out a client's figures takes about a tenth longer, and up to
 50 MB more memory for a client with 6,000 accounts.
-<!-- /since -->
 
 ### One client's pages
 

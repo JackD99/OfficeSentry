@@ -19,7 +19,7 @@ already have.
 | Amazon Web Services | [Amazon Web Services](aws.md) | The Docker setup it builds, yes; AWS's screens, not yet |
 | DigitalOcean, Google Cloud, Linode, Vultr, Oracle Cloud, Hetzner or another VPS | [Other clouds and VPS hosts](other-clouds.md) | The Docker setup it builds, yes; each host's screens, not yet |
 | A domain on Cloudflare | [Cloudflare](cloudflare.md) | DNS only: yes. Proxied: Caddy's side. Tunnel: not yet |
-| Any of these, kept off the internet | [Keep it off the internet](private.md) | Your own network, and a public server that only answers you: Caddy and the portal, yes. Tailscale: not yet | <!-- since 2.21.0 -->
+| Any of these, kept off the internet | [Keep it off the internet](private.md) | Your own network, and a public server that only answers you: Caddy and the portal, yes. Tailscale: not yet |
 | Windows Server without Docker | [Running on Windows without Docker](../../DEPLOY.md#running-on-windows-without-docker) | Yes |
 
 "Not yet" means the steps follow the platform's own documentation, but nobody has run them end to end for this
@@ -61,9 +61,7 @@ listed.
   Domain lookups, if you turn them on, ask each registry at the address *Settings → Domain lookups* lists.
 - **Very little incoming.** Only people using the portal need to reach it, plus a client's administrator coming
   back from Microsoft's consent page (`/consent/callback`). Microsoft never connects to it.
-<!-- since 2.21.0 -->
 - **It doesn't have to be on the internet.** [Keep it off the internet](private.md) has three ways, and what each one stops.
-<!-- /since -->
 
 **Health checks.** Use `/health` for a platform's liveness and readiness checks: it answers 200 while the portal
 runs. Use `/health/ready` for an

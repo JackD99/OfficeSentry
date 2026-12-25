@@ -7,10 +7,8 @@ same server as the data. So do three things once:
 2. **[Send a copy somewhere else](#keep-a-copy-somewhere-else)**, so losing the server doesn't lose the data.
 3. **[Check that it restores](#restore-drill).** A backup is only proven once it has been restored.
 
-<!-- since 2.19.0 -->
 *Settings → System status → Ready for real clients* keeps these three on a list until they're done, with the rest of what a
 safe server needs.
-<!-- /since -->
 
 Need to put one back? [Restoring a backup](restoring.md).
 
@@ -44,9 +42,7 @@ The database, and an `events` folder beside the copies: a compressed copy of eac
 only when it changed. Keep the two together, because a restore takes the history from that folder. If you back up the
 volume some other way, include `/data/events`.
 
-<!-- since 2.24.0 -->
 The rows the worker keeps ready for *Every row* are left out. It makes them again after a restore.
-<!-- /since -->
 
 **Room on the disk.** While a copy is being made, the uncompressed one needs room next to it. If the disk is short of
 about one and a half times the database's size, the backup stops and says so.
@@ -74,10 +70,8 @@ can't take both.
 - **[Off-site backups](#off-site-backups)**: encrypted copies sent by a job on the server, set up on the command line.
 - **[Another folder or disk](#another-folder-or-disk)**: a folder on the server or a network share, such as a NAS.
 
-<!-- since 2.19.0 -->
 *Settings → Backups* warns you while every copy is on the server. It sees cloud copies and off-site backups for itself. If
 you copy the folder yourself, say so under *Settings → System status → Ready for real clients*.
-<!-- /since -->
 
 ## Cloud copies
 

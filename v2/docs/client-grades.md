@@ -23,7 +23,6 @@ tab and in the monthly review.
 
 The Grade page lists every check in each part under *What each part checks*.
 
-<!-- since 2.22.0 -->
 **Some checks count only when it's serious.** These can't look at every client, because they need a licence, an approval
 or a role that not everyone has:
 
@@ -39,7 +38,6 @@ tab and out of the grade, so nobody is marked down for something small you could
 **What the letter can't say is written beside it.** When software or antivirus couldn't be looked at, the grade says so: *a
 problem there isn't in the grade*. When something is urgent but isn't about security, such as subscriptions about to
 lapse or a full mailbox, it's named beside the letter as not being in it.
-<!-- /since -->
 
 **A part's grade is its worst open finding.** A critical finding makes the part an **E**, a high finding
 a **D**, a medium one a **C**, only low findings a **B**, and a part whose every check passed is an
@@ -48,23 +46,19 @@ are set aside first, so a risk the client has signed off doesn't count against t
 finding is a note, not a problem, so it doesn't count either. Each finding counts at its check's
 severity, the one shown on the Findings tab.
 
-<!-- since 2.20.0 -->
 The Grade page says how many critical and high risks were accepted, so set aside, and the client's Overview says how many
 checks the letter is from.
-<!-- /since -->
 
-<!-- since 2.22.0 -->
 **A setting that isn't working isn't a pass.** When a policy says old sign-ins are blocked, and somebody still signed in
 that way in the last 30 days, the check fails and names them. An admin counts as a high finding and anyone else as medium,
 so a client's grade can drop although nobody changed a setting. It goes back up 30 days after the last time, or sooner if
-the risk is accepted. If you had clients before 2.22, this waits until you start it, like everything under
-[When you update to 2.22](#when-you-update-to-222).
+the risk is accepted. If you had clients before 2.25, this waits until you start it, like everything under
+[When you update to 2.25](#when-you-update-to-225).
 
 **Leaving something out of a client's review doesn't change the letter.** The client's grade counts every check, as your
 team's does. Some checks don't count towards a grade at all, so whenever something was left out, the client's home page says
 *It may not count everything we found.* It never says how many problems were left out, and *How you compare* then has no
 figure for open findings.
-<!-- /since -->
 
 **A part needs half its checks.** A part is only graded when at least half its checks could run. A client
 without Intune has no Devices grade, a client without Entra ID P1 may have no Sign-in grade, and nothing is
@@ -81,7 +75,6 @@ An **E** means one of two things today, because only two checks are ever critica
 directory sync has stopped for days (`directory_sync_running`). Every other check is at most high. The
 [check catalogue](checks.md) has every check's severity.
 
-<!-- since 2.22.0 -->
 ## One verdict, and the reasons behind it
 
 A client has a grade, a Secure Score, a sentence on the monthly review and, when you've made one, a result against
@@ -115,7 +108,6 @@ with its PDF and email, and the quarterly review and other reports with a verdic
 wherever they see their grade. A copy that leaves a problem out speaks only of what's in it: the fixes it shows, the parts *in what this
 report covers*, and the next step with *There may be more that isn't in this report*. It never says how many problems were
 left out, how serious they are or which part they're in.
-<!-- /since -->
 
 ## Twelve months of grades
 
@@ -127,16 +119,13 @@ An accepted risk that was renewed or withdrawn later still counts as accepted fo
 Months before the client's first collection aren't graded. Because resolved findings are kept
 (*Settings → Data retention*), the history reaches back as far as they do.
 
-<!-- since 2.23.0 -->
 **A month keeps the grade its reports went out with.** When a month's reports are approved or sent, the grade in the
 client's copy is kept, and that month is marked *sent*. Point at it to see how many checks could run then, and what the
 grade would be if it were worked out today. Months sent before this update, and months nothing was sent for, are worked out
 as above. *Rose from D to C* always compares months worked out today, so a change to the rules never reads as the client
 getting better or worse.
-<!-- /since -->
 
-<!-- since 2.22.0 -->
-## When you update to 2.22
+## When you update to 2.25
 
 Counting every serious problem gives some clients a lower grade although nothing changed at them. So if you had clients
 before the update, **nothing changes until you say so**. Every grade, review and email goes on as before.
@@ -154,7 +143,6 @@ like with like.
 
 A month you approved before you pressed Start stays as it was, on the web and in the files that were sent. A new
 install uses these rules from its first day and has nothing to start.
-<!-- /since -->
 
 ## Compared with your other clients
 
@@ -228,7 +216,5 @@ don't rule them out.
 
 The grade shows to staff roles that can see **Security findings and reviews** on the client, on the pages
 they already open; a first-line role without findings sees no grade. Clients don't see the Grade page.
-<!-- since 2.22.0 -->
 A client sees its letter on its home page, and in its monthly review, custom reports and email, unless you switch off *Their
 grade* under **Settings → Client portal** or grades in client reports under **Settings → Branding**.
-<!-- /since -->

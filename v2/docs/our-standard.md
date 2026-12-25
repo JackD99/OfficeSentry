@@ -13,10 +13,8 @@ missing, what slipped, and what you agreed to leave.
 3. Tick or untick checks until the list is what you promise, and give it a name, such as Gold.
 4. Tick the client groups it's for, and save.
 
-<!-- since 2.24.0 -->
 [Our own checks](own-checks.md) are at the end of the list, marked as yours. Somebody who can't open the report one is made
 from reads "One of our own checks" there, as not known.
-<!-- /since -->
 
 For the next service level, open the first one and choose **Copy to a new standard**.
 
@@ -43,7 +41,7 @@ Open a client for its own list. Each check there is one of these:
 | Couldn't be read | The licence or permission isn't there, Microsoft didn't answer, or the data is too old. It never counts as met |
 | Nothing to check | The client has no mailboxes, SharePoint or teams for it to look at, so it's left out of the count |
 
-A setting that looks right doesn't count as met while somebody got past it in the last 30 days: the check says who. <!-- since 2.22.0 -->
+A setting that looks right doesn't count as met while somebody got past it in the last 30 days: the check says who.
 
 **Slipped** means missing now, and met or an agreed exception 30 days ago. If the data from then can't say, nothing is
 claimed.
@@ -55,14 +53,12 @@ The XLSX download has the clients shown, every promised check and every exceptio
 There's nothing new to learn. Open the finding, choose **Accept risk**, say why, and set a date to look at it again. The
 check becomes an exception, and is missing again from that date.
 
-<!-- since 2.23.0 -->
 ## Problems outside what you promise
 
 A check that isn't in a client's standard still runs, and its findings stay open. To say you've seen them and they aren't
 yours to fix, open **Today**, choose **Old findings**, and pick **Not part of our service**. Checks that the standard
 leaves out are marked there, client by client. A check the standard does promise still reads **Missing**, whatever anybody
 says there, and only your team sees the decision.
-<!-- /since -->
 
 ## Put it in the monthly review
 
@@ -70,9 +66,7 @@ It's off until you choose it. Then the client's monthly review has a part called
 name, how many of its checks are met, and which are missing, agreed as exceptions or couldn't be read. An exception shows
 only the check and when you'll look at it again. The page, the PDF and the workbook all have it.
 
-<!-- since 2.24.0 -->
 Our own checks aren't in the review. It says how many more checks the standard has.
-<!-- /since -->
 
 - **For every client on a standard**: tick **Show each client its own result** on the standard.
 - **For one client**: open its **Our standard** page and choose **Show it**, or **Leave it out**. That beats what the

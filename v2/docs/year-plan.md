@@ -1,4 +1,3 @@
-<!-- since 2.24.0 -->
 # Year plan
 
 Clients ask what they'll need to spend next year. **Year plan** puts it on one page for each client, by quarter: laptops to replace, licences that renew, Microsoft's deadlines, the projects we recommend, and anything you add yourself. It makes a one-page PDF for the client with only the lines and prices you choose.
@@ -76,4 +75,3 @@ The plan isn't in the client portal, scheduled emails, the API or an AI assistan
 No client role can be given *Seats to bill* or *Agree seats and record months*. If your role can't open one of the reports, the page says what's left out. You can't download the PDF if it has lines you can't open.
 
 The activity log says who changed a plan and how many lines, not the prices or what they were called.
-<!-- /since -->

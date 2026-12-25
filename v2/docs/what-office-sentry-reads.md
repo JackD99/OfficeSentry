@@ -241,8 +241,7 @@ From Office Sentry 2.18, three permissions you've already approved read a little
 - `DeviceManagementManagedDevices.Read.All`: the day Intune's management certificate on each device runs out, and when a device's grace period to become compliant ends.
 - `Directory.Read.All`: only where accounts are synced from Active Directory, the accounts, groups and contacts whose address clashes with another's: their name, the address, and since when.
 
-<!-- since 2.21.0 -->
-From Office Sentry 2.21, permissions you've already approved read a little more, for *Microsoft's security baseline*. No new permission.
+From Office Sentry 2.25, permissions you've already approved read a little more, for *Microsoft's security baseline*. No new permission.
 
 - `Policy.Read.All`: your policies on what apps may add, such as new passwords, and which organisations an app may be open to.
 - `Application.Read.All`: with each of your own apps, whether people from other organisations can sign in to it.
@@ -250,26 +249,19 @@ From Office Sentry 2.21, permissions you've already approved read a little more,
 - `DeviceManagementRBAC.Read.All`: which Intune changes need a second admin's approval, and how many groups can approve them. **Not** the requests themselves.
 - `DeviceManagementServiceConfig.Read.All`: the notices people get when a device is enrolled in their name, and whether everyone gets them.
 - `DeviceManagementConfiguration.Read.All`: whether a device with no compliance policy counts as compliant.
-<!-- /since -->
 
-<!-- since 2.22.0 -->
-From Office Sentry 2.22, `AuditLog.Read.All` keeps two more things, so a setting can be compared with what happened. No new permission.
+From Office Sentry 2.25, `AuditLog.Read.All` keeps two more things, so a setting can be compared with what happened. No new permission.
 
 - With each sign-in, whether it was to your own Microsoft 365 or to another organisation's.
 - Who registered an app, made a group or invited a guest themselves in the last 30 days, how often, and the names of what they made. These come from the audit events it already keeps, and are kept as long as those are.
 
 It also keeps, for the last 30 days, who signed in without the MFA, managed device or device code policy that's meant for them.
-<!-- /since -->
 
 From Office Sentry 2.10, *Software weaknesses* reads four lists from Microsoft Defender for Endpoint, if you have it: your devices (name, system, when each last reported and whether it's set up with Defender), the software on each one and when support for it ends, the known weaknesses in that software, and what Microsoft recommends. Defender for Endpoint has its own Microsoft service address and its own read-only permissions, and Office Sentry can only make "GET" (read) requests to it. Defender's lists also say where each program is installed, which can include a person's name; Office Sentry **doesn't keep** that, nor your devices' network addresses.
 
 From Office Sentry 2.13, two permissions you've already approved read a little more, for *Routes to admin*, the report on who could end up with admin rights. `Application.Read.All` also reads who owns each app that holds an admin role or could give someone one, and who owns the apps among those owners (their name and sign-in name). `PrivilegedEligibilitySchedule.Read.AzureADGroup` also keeps who can make themselves an owner of a group that holds an admin role, not only a member.
 
-<!-- since 2.20.0 -->
-
-From Office Sentry 2.20, `DeviceManagementManagedDevices.Read.All` also reads which devices have an AI tool installed (such as ChatGPT or Ollama): each device's name and who uses it, for *AI tools and agents*. Office Sentry doesn't ask which devices have any other app. The same report uses the apps connected to your tenant and when each was last used, which it already reads. **Never** what anyone asked an AI tool, or what it answered. No new permission.
-
-<!-- /since -->
+From Office Sentry 2.25, `DeviceManagementManagedDevices.Read.All` also reads which devices have an AI tool installed (such as ChatGPT or Ollama): each device's name and who uses it, for *AI tools and agents*. Office Sentry doesn't ask which devices have any other app. The same report uses the apps connected to your tenant and when each was last used, which it already reads. **Never** what anyone asked an AI tool, or what it answered. No new permission.
 
 A few things Office Sentry checks come from the **public internet**, not from
 your tenant: the SPF, DKIM, DMARC, MTA-STS and TLS-RPT records of your email

@@ -1,4 +1,3 @@
-<!-- since 2.21.0 -->
 # Keep it off the internet
 
 Office Sentry shows every client's weak spots, so it's fair to ask why it should be on the internet at all. **It doesn't
@@ -328,4 +327,3 @@ It also needs DNS: checks on a client's domains look up public records. Clients 
 [other addresses](../../DEPLOY.md#clients-in-gcc-high-dod-or-china).
 
 A firewall that opens HTTPS traffic to inspect it breaks these. Leave Microsoft's addresses out of the inspection.
-<!-- /since -->

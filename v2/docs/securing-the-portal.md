@@ -20,16 +20,14 @@ When you set it up:
   number you really have, or visitors could pick their own address.
 - **Open only ports 80 and 443** in the firewall, and SSH from your own addresses. The portal's own port 8000 only answers
   on the server itself. Don't change that to put a proxy on another host without a private network between them.
-<!-- since 2.21.0 -->
 - **Decide whether it needs to be on the internet at all.** Most of it works from behind your VPN
   ([Keep it off the internet](deploy/private.md)).
-<!-- /since -->
 - **Save both key files** in your password manager, apart from the backups ([The two key files](keys.md)). Never give
   `tenant-keys.json` to the portal's container.
 - **Keep an encrypted copy of the backups off the server**, and check that it restores ([Backups](backups.md)).
 - **[Hear about problems](../DEPLOY.md#hear-about-problems-without-signing-in)** by email or in Teams or Slack, and add an
   uptime monitor.
-- **Work through *Settings → System status → Ready for real clients***, which checks what it can of this list. <!-- since 2.19.0 -->
+- **Work through *Settings → System status → Ready for real clients***, which checks what it can of this list.
 
 From then on:
 
@@ -88,13 +86,9 @@ whether phone numbers show in full; the activity log notes when either changes.
 changing it are two capabilities of their own. Administrator, Team leader and Account manager have both to start with. No
 client role can be given either ([Seats to bill](seats-to-bill.md)).
 
-<!-- since 2.19.0 -->
 The same two open and save [Renewals to prepare](renewals.md), which shows what a client's licences cost.
-<!-- /since -->
 
-<!-- since 2.24.0 -->
 They open and save a client's [Year plan](year-plan.md) too, which shows what it costs by your own prices.
-<!-- /since -->
 
 **Keep what you pay to fewer still.** *Distributors' bills* shows your cost prices for every client, so only administrators
 have it until you give it to another role, and it only works for someone who sees every client
@@ -212,7 +206,7 @@ The defaults are the secure ones. Nothing here needs switching on.
 | Error pages | The portal's own pages, with no stack traces, versions or server names. |
 | Containers | The portal and worker run read-only, as a non-root user, with every Linux capability dropped, `no-new-privileges` and a process limit. The compose file binds the portal to `127.0.0.1` only. |
 | Logs | The access log records the path, status and timing of each request, never the query string or the referer. |
-| What's typed in a search box | Goes to the portal in the page's address, and can be a person's name. It's left out of the access log. A reverse proxy's own log can still have it: the included Caddy keeps no access log, but it logs the full address of a request that fails while the portal is down or restarting. If you use a proxy of your own, have it leave out the query string, or treat its logs as private. | <!-- since 2.22.0 -->
+| What's typed in a search box | Goes to the portal in the page's address, and can be a person's name. It's left out of the access log. A reverse proxy's own log can still have it: the included Caddy keeps no access log, but it logs the full address of a request that fails while the portal is down or restarting. If you use a proxy of your own, have it leave out the query string, or treat its logs as private. |
 | Auditor link addresses | Left out of the access log, which says `[os_link removed]` instead. A reverse proxy's own log can still have them: the included Caddy logs the full address of a request that fails while the portal is down or restarting. Treat those logs as private until the links end. |
 | PDFs | Rendered on the server from the app's own templates, with a fetcher that loads only the app's static files: no other files, no network. |
 | Microsoft 365 | Read-only Graph permissions and `Get-` Exchange cmdlets only; the certificate's private key never leaves the server. [What Office Sentry reads](what-office-sentry-reads.md) lists every permission. Emailing reports through Microsoft 365 uses a separate app in your own tenant, with `Mail.Send` only. |

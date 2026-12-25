@@ -81,13 +81,11 @@ A check you leave out of a client's month-end report is also left out of their F
 their lists of people, mailboxes, groups and sites, and of the page for each one, with the downloads, for that month. So
 they agree with their home page and review. Your team's own pages still list it.
 
-<!-- since 2.22.0 -->
 When something your team found is kept from a client this way, or because nobody picked its report, their home page, review
 and Findings page say *This report leaves out some of what we found. Ask us about it.* They never say what it was, and
 never call things in good shape because of what they leave out. Before a month is approved, somebody decides about each
 critical or high problem the client won't see: put it in that month's review, or leave it out and say why. The reason is
 for your team only.
-<!-- /since -->
 
 Leaving a check out hides the finding, not the facts behind it. They can still show under **Needs attention** on a
 person's, mailbox's, group's or site's page, in detail reports and in evidence packs.
@@ -96,14 +94,12 @@ Leaving a check out doesn't change *Questionnaire answers* in a custom report: t
 
 For an auditor or insurer who has no account, use an [auditor link](auditor-links.md) to one evidence pack instead.
 
-<!-- since 2.25.0 -->
 ## What they read about your team
 
 Clients read that your company did something, never which of your staff: who accepted a risk, wrote a note for them,
 confirmed a change or gave an answer. It's the name under **Settings → Branding**, or *your IT provider* until you set one.
 That goes for the portal, reviews, downloads and emails. Your own pages and the activity log still say who. A contact you
 put in your branding, and anything you type yourself, is shown as you wrote it.
-<!-- /since -->
 
 ## Different choices for some clients
 

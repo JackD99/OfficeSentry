@@ -149,7 +149,7 @@ can't be sure).
   widths and on a phone with long names and empty data, and fail on a page
   that scrolls sideways, cuts text off, overlaps or pushes controls off the
   screen (`v2/tests/layout/README.md`).
-- A page that lists clients, or something every client has, opens with its first rows and *Show more* (`v2/officesentry/web/first_rows.py`), after its counts are worked out from all of them. `v2/tests/test_page_sizes.py` opens every page with 150 clients and fails on one that's too big. <!-- since 2.22.0 -->
+- A page that lists clients, or something every client has, opens with its first rows and *Show more* (`v2/officesentry/web/first_rows.py`), after its counts are worked out from all of them. `v2/tests/test_page_sizes.py` opens every page with 150 clients and fails on one that's too big.
 - When a screenshot or an example PDF changes because you meant it to, add
   the label `refresh-baselines` to the pull request: a workflow retakes the
   screenshots in the pinned browser and redraws the PDF pages (from your

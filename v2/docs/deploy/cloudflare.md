@@ -95,14 +95,12 @@ With a tunnel there's no firewall in front, so anyone can reach your sign-in pag
    | Path | Who needs it |
    |---|---|
    | `/consent/callback` | a client's administrator, back from approving access on Microsoft's consent page ([Onboarding a client](../onboarding-a-client.md)) |
-   | `/approval/` | whoever decides at a client, reading what they're asked to approve ([Sending the link to the client](../onboarding-a-client.md#sending-the-link-to-the-client)) <!-- since 2.20.0 --> |
+   | `/approval/` | whoever decides at a client, reading what they're asked to approve ([Sending the link to the client](../onboarding-a-client.md#sending-the-link-to-the-client)) |
    | `/static/`, `/brand.css`, `/brand/logo` | that page's styles and your logo (the same files as the sign-in page; nothing private) |
    | `/health/ready` | an uptime monitor outside your network ([Hear about problems without signing in](../../DEPLOY.md#hear-about-problems-without-signing-in)) |
 
-<!-- since 2.21.0 -->
 Then set `OFFICESENTRY_REACH=approvals` in `.env`, so clients aren't sent links they can't open.
 [Keep it off the internet](private.md#what-stops-working) lists what else changes.
-<!-- /since -->
 
 **Do clients sign in to your portal?** They have to pass the Access policy too. Add their addresses to it (Access's
 one-time PIN by email works for any address), or leave Access off and rely on the portal's own

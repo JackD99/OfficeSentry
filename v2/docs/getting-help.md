@@ -10,7 +10,6 @@ what happened without telling us who your clients are.
 2. **The client's Manage page**, if it's about one client. It says what's wrong with the connection and where to fix it.
 3. **[Troubleshooting](troubleshooting.md)**, for the setup and sign-in errors people meet most.
 
-<!-- since 2.20.0 -->
 ## When it's most of your clients at once
 
 If the same data stops coming in for most of your clients on the same night, it's probably Microsoft that changed
@@ -23,7 +22,6 @@ something, not your setup. Office Sentry says so in one message instead of one f
    posted until you post it there.
 
 Office Sentry collects no usage data, so nobody knows about it until somebody posts it. One report is enough for everyone.
-<!-- /since -->
 
 ## Reporting a problem
 

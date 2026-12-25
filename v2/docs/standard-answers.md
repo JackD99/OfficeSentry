@@ -1,4 +1,3 @@
-<!-- since 2.19.0 -->
 # Standard answers
 
 Insurance and supplier forms ask about things Microsoft 365 can't show: backups, remote access, your incident plan. If you
@@ -54,4 +53,3 @@ If someone else changed an answer while you were reading it, yours isn't saved o
 - Forms and downloads you already made keep the words they had. A form you open or download now has today's answer, also when you pick an earlier day.
 - Deleting a standard answer leaves the answers saved for single clients alone.
 - The activity log has who wrote, confirmed or deleted a standard answer and which clients were ticked or unticked, never the words themselves.
-<!-- /since -->

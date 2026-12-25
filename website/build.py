@@ -557,63 +557,64 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
-        "version": "2.18.0",
-        "title": "Your work, your standard, your bills",  # the band's heading
+        "version": "2.25.0",
+        "title": "Decide once, for every client",  # the band's heading
         # a sentence under it
-        "summary": "One list of what you've been handed, each client against what you promised, and the bill against "
-        "their licences. No new permissions for your clients to approve.",
-        "chip": "One list of your work",  # a few words for the link at the top of the page
+        "summary": "Old problems cleared together, what's coming planned ahead, and pages that open with the answer. "
+        "No new permissions for your clients to approve.",
+        "chip": "Old findings, decided once",  # a few words for the link at the top of the page
         "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
             {
                 "icon": "project",
-                "title": "My work",
-                "text": "Everything handed to you, at every client, until it's done. Team leaders see it by person.",
-                "href": "/docs/reference/#reports",
-                "link": "My work",
-            },
-            {
-                "icon": "shield",
-                "title": "Our own standard",
-                "text": "Choose the checks you promise at each service level, and see which clients are below them.",
-                "href": "/docs/our-standard/",
-                "link": "Our own standard",
-            },
-            {
-                "icon": "table",
-                "title": "Check the distributor's bill",
-                "text": "Upload the bill and see only where it differs from the licences each client has.",
-                "href": "/docs/distributor-bills/",
-                "link": "Distributors' bills",
-            },
-            {
-                "icon": "search",
-                "title": "One app, every client",
-                "text": "Type an app's name to see which clients have it, what it can reach and when it last "
-                "signed in.",
-                "href": "/docs/reference/#reports",
-                "link": "Reports",
-            },
-            {
-                "icon": "history",
-                "title": "See what moved a figure",
-                "text": "Open the small line beside a figure as a graph. Each change names what joined and "
-                "what left, and why.",
+                "title": "Old findings",
+                "text": "What's been open for over 90 days, by problem, across every client. Plan it, hand it on "
+                "or accept it once.",
                 "href": "/docs/reference/#reports",
                 "link": "Reports",
             },
             {
                 "icon": "review",
-                "title": "Reports that open with the answer",
-                "text": "Nearly every report starts with what matters now and what changed. Every number opens "
-                "the rows it's about.",
+                "title": "A year plan for each client",
+                "text": "Laptops, renewals, Microsoft's changes and projects by quarter, with a one-page PDF for "
+                "the client.",
+                "href": "/docs/year-plan/",
+                "link": "Year plan",
+            },
+            {
+                "icon": "table",
+                "title": "Renewals to prepare",
+                "text": "How many licences to renew, who could move to a cheaper one, and a page for the client to "
+                "approve.",
+                "href": "/docs/renewals/",
+                "link": "Renewals to prepare",
+            },
+            {
+                "icon": "shield",
+                "title": "Checks of your own",
+                "text": "Turn a filtered report into a check, and see which clients fail it after every collection.",
+                "href": "/docs/own-checks/",
+                "link": "Our own checks",
+            },
+            {
+                "icon": "search",
+                "title": "The answer first on a person",
+                "text": "Can they sign in, what's wrong, and what changed lately, on one screen for whoever picks up "
+                "the phone.",
                 "href": "/docs/reference/#reports",
                 "link": "Reports",
             },
+            {
+                "icon": "history",
+                "title": "Checks that look at what happened",
+                "text": "A policy that blocks old sign-ins fails while somebody still gets past it, and says who.",
+                "href": "/docs/our-standard/",
+                "link": "Our own standard",
+            },
         ],
         "also": [  # smaller changes, a few words each
-            "Microsoft's outages where the team works",
-            "compare two people",
-            "a client's first report is a starting point",
+            "set a leaving date",
+            "email any report once",
+            "AI tools and backup products at each client",
         ],
     },
 ]

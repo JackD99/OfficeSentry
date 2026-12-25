@@ -9,7 +9,7 @@ part in the virtual environment.
 - A failed collection: [Errors on failed runs](client-connection.md#errors-on-failed-runs).
 - Your team signing in with Microsoft: [Staff sign-in errors](staff-sign-in.md#common-errors).
 - Your clients' people signing in: [Client sign-in errors](client-sign-in.md#common-errors).
-- The same thing failing at most of your clients: [Known problems](known-problems.md). <!-- since 2.20.0 -->
+- The same thing failing at most of your clients: [Known problems](known-problems.md).
 - Anything else: [Getting help](getting-help.md).
 
 **Three commands that show what's going on**
@@ -186,11 +186,9 @@ This happens when the **Grant admin consent** link was opened in a different bro
 later. That link only works for you. To have the client approve, use **Send to client** instead, which gives them a link of
 their own ([Adding a client](onboarding-a-client.md#2-get-admin-consent)).
 
-<!-- since 2.21.0 -->
 **Nothing ever arrived?** If the client's browser couldn't open your portal, because you
 [keep it off the internet](deploy/private.md#when-a-client-approves), the approval still counts. Open the client's *Send to client* page
 and press **Check now**.
-<!-- /since -->
 
 ## Mailboxes fail: Global Reader is missing
 
