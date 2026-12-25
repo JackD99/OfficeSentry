@@ -434,6 +434,7 @@ def trend_figures(db, tenant_id: int, collected: list[int]) -> None:
             rows.append((run, tenant_id, key, round(value) if whole else round(value, 1), iso(day + 0.1)))
     db.executemany("INSERT INTO metrics (run_id, tenant_id, key, value, captured_at) VALUES (?, ?, ?, ?, ?)", rows)
     demo_score.same_as_the_days(db, tenant_id)
+    demo_score.a_month_ago(db, tenant_id)
 
 
 def activity(db, tenant_id: int, client: Client) -> None:

@@ -18,7 +18,7 @@ import pytest
 from officesentry import grades, month_end, store
 from officesentry.config import load_config
 from officesentry.db import connect
-from officesentry.reports import answers, data_reports, monthly_review, summary
+from officesentry.reports import answers, data_reports, month_changes, monthly_review, summary
 from officesentry.snapshot import TenantSnapshot
 from officesentry.web import create_app, public_demo
 
@@ -303,6 +303,19 @@ def test_what_the_reports_say_matches_their_rows(demo):
                 assert_answer_opens_its_rows(report)
                 said.append(report.answer.text)
     assert any("belong" in s for s in said) and any("because" in s for s in said) and any("All " in s for s in said)
+
+
+def test_secure_score_moved_as_much_on_every_page(demo):
+    """The report knows every day and the other pages what was kept a month ago, so the demo keeps the same score."""
+    compared = 0
+    for t in _tenants(demo):
+        moved = data_reports.build(demo, t, "secure-score", opens=data_reports.everything).facts
+        figures = {f.key: f for f in month_changes.build(demo, t, 30).figures}
+        if moved.get("pct_then") is None or (f := figures.get("secure_score.pct")) is None or f.delta is None:
+            continue
+        compared += 1
+        assert f.delta == pytest.approx(moved["pct"] - moved["pct_then"], abs=0.15), t["name"]
+    assert compared > 3
 
 
 def test_the_website_shows_what_this_client_says_here(demo):
