@@ -374,6 +374,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   leader and Administrator by default) can accept one with a reason and an
   optional review date after today, when it comes back for review; accepted
   risks leave the totals and get their own section.
+  <!-- since 2.20.0 -->
+  A critical or high risk can only be accepted with a review date and someone on the team to look after it. Only the
+  team sees who that is. Risks accepted before the upgrade stay accepted, and the page lists those that still need
+  either. When a risk that was accepted is fixed and comes back, it's open again until somebody accepts it again, and
+  it's handed to whoever looked after it. The finding's history keeps every time it was accepted, and how that ended.
+  <!-- /since -->
   When an Office Sentry update changes what a check looks for, the findings it
   opens or closes the first time it runs say so in their history. They aren't
   alerted, emailed or made into tickets, and no page or report counts them as

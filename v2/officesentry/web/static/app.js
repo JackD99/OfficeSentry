@@ -1,5 +1,4 @@
 /* Every portal page. No dependencies.
- * Wide tables: a box that scrolls sideways can be focused, so keyboard users can scroll it too (WCAG 2.1.1).
  * PDF links (any link to a .pdf): a PDF can take a few seconds to build, so the link shows
  *   "Preparing your PDF…" until the file arrives, then saves it. With several asked for, it shows until the last has
  *   arrived. When other long ones are ahead of it, it says so and asks again. A page instead of a PDF (no WeasyPrint:
@@ -186,26 +185,6 @@
       b.removeAttribute('aria-disabled');
     });
   });
-})();
-
-(function () {
-  function focusable() {
-    document.querySelectorAll('.scroll-x, .table-scroll, .chart-scroll').forEach(function (box) {
-      if (box.scrollWidth > box.clientWidth + 1) {
-        if (!box.hasAttribute('tabindex')) box.setAttribute('tabindex', '0');
-        if (!box.hasAttribute('role')) box.setAttribute('role', 'region');
-        if (!box.hasAttribute('aria-label')) {
-          var card = box.closest('section, .card');
-          var heading = card && card.querySelector('h1, h2, h3');
-          box.setAttribute('aria-label', heading ? heading.textContent.trim() + ' (scrolls sideways)' : 'More to the side (scrolls sideways)');
-        }
-      }
-    });
-  }
-  var timer;
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', focusable);
-  else focusable();
-  window.addEventListener('resize', function () { clearTimeout(timer); timer = setTimeout(focusable, 150); });
 })();
 
 /* Tenant pages, from 641px wide where the window is tall enough: the header's tab bar stays pinned to the top of the window as the page
@@ -412,6 +391,13 @@
       }, 3000);
     })();
   }
+  // "Can be read again in 5 minutes" (_last_read.html) becomes Refresh now when the time comes.
+  document.querySelectorAll('[data-again]').forEach(function (wait) {
+    setTimeout(function () {
+      wait.hidden = true;
+      wait.nextElementSibling.hidden = false;
+    }, Math.max(new Date(wait.dataset.again) - Date.now(), 0) + 1000);
+  });
   var box = document.querySelector('[data-setup-wait]');
   if (!box || !window.fetch) { return; }
   var token = document.querySelector('input[name=csrf_token]');

@@ -6,6 +6,7 @@ import pytest
 
 from officesentry import db as db_module
 from officesentry import findings, grades, lifecycle, retention, store
+from officesentry.checks import Finding, RuleResult
 from officesentry.db import connect, migrate
 from officesentry.reports import monthly_review, our_work, over_time, schemes, timeline
 from tests.conftest import login, make_user
@@ -208,3 +209,126 @@ def test_the_dashboards_line_leaves_out_risks_only_while_they_were_accepted(db, 
     assert len(weeks) >= 10
     for days, value in zip(weeks, line, strict=False):
         assert value == len(rest) + (not 60 >= days > 30) + (days > 45) + (50 >= days > 20), days
+
+
+# -- An owner and a review date (migration 0112) ----------------------------------------------------------
+
+
+@pytest.fixture
+def team(db, alpha):
+    """The admin check's finding, critical, and a team with one person who can't see the client."""
+    for name in ("ann", "ben"):
+        make_user(db, name, role="analyst", tenants=[alpha])
+    make_user(db, "away", role="analyst")
+    make_user(db, "customer", role="client", tenants=[alpha])
+    ids = {r["username"]: r["id"] for r in db.execute("SELECT id, username FROM users")}
+    return severe(db, alpha)[0], ids
+
+
+def _row(db, fid):
+    return db.execute("SELECT * FROM findings WHERE id = ?", (fid,)).fetchone()
+
+
+def _comes_back(db, monkeypatch, fid):
+    row = _row(db, fid)
+    db.execute("UPDATE findings SET resolved_at = ? WHERE id = ?", (iso(3), fid))
+    back = RuleResult(
+        row["rule_key"],
+        "A check",
+        "Admins",
+        "fail",
+        "1 thing",
+        findings=[Finding(row["severity"], row["subject"], row["detail"], row["object_id"])],
+    )
+    with monkeypatch.context() as m:
+        m.setattr(findings, "evaluate", lambda snap, now, only=None: [back])
+        return findings.sync(db, store.get_tenant(db, row["tenant_id"]))
+
+
+def test_a_severe_risk_needs_an_owner_and_a_review_date(client, db, alpha, team):
+    fid, ids = team
+    until = (NOW + timedelta(days=60)).date().isoformat()
+    login(client, "ann")
+    url = f"/findings/{fid}/accept"
+    for given, needs in (
+        ({}, "an owner and a review date"),
+        ({"owner": ids["ben"]}, "a review date"),
+        ({"until": until}, "an owner"),
+        ({"until": until, "owner": ids["away"]}, "Pick an owner who can open"),
+        ({"until": until, "owner": ids["customer"]}, "Pick an owner who can open"),
+    ):
+        page = client.post(url, data={"note": "Agreed", **given}, follow_redirects=True).text
+        assert needs in page and _row(db, fid)["accepted_at"] is None
+    client.post(url, data={"note": "Agreed", "until": until, "owner": ids["ben"]})
+    assert _row(db, fid)["accepted_owner"] == ids["ben"]
+    sheet = client.get(f"/tenants/{alpha}/findings/{fid}").text
+    assert "Looked after by" in sheet and "This accepted risk needs" not in sheet
+    # A client reads the reason, never who on the team looks after it.
+    client.post("/logout")
+    login(client, "customer")
+    page = client.get(f"/tenants/{alpha}/findings").text
+    assert "Agreed" in page and "ben" not in page
+
+
+def test_a_lesser_risk_can_be_accepted_with_neither(client, db, alpha, team):
+    db.execute("UPDATE findings SET severity = 'medium' WHERE id = ?", (team[0],))
+    login(client, "ann")
+    client.post(f"/findings/{team[0]}/accept", data={"note": "Agreed"})
+    assert _row(db, team[0])["accepted_at"]
+
+
+def test_risks_accepted_before_stay_accepted_and_say_what_they_need(client, db, alpha, team):
+    fid, ids = team
+    accept(db, [fid], 100)
+    row = _row(db, fid)
+    night = findings.sync(db, store.get_tenant(db, alpha))
+    assert night["reopened"] == 0 and _row(db, fid)["accepted_at"] == row["accepted_at"]
+    login(client, "ann")
+    page = client.get(f"/tenants/{alpha}/findings").text
+    assert "1 accepted risk needs an owner or a review date" in page
+    assert "needs an owner and a review date" in client.get(f"/tenants/{alpha}/findings/{fid}").text
+    client.post("/logout")
+    login(client, "customer")
+    assert "needs an owner" not in client.get(f"/tenants/{alpha}/findings").text
+    # An owner who can't open the client any more is no owner.
+    findings.accept(db, fid, "ann", "Agreed", "2099-01-01T00:00:00Z", ids["ben"])
+    assert findings.acceptance_needs(db, _row(db, fid)) == ""
+    db.execute("DELETE FROM user_tenants WHERE user_id = ?", (ids["ben"],))
+    assert findings.acceptance_needs(db, _row(db, fid)) == "an owner"
+
+
+@pytest.mark.parametrize("left", [False, True])
+def test_a_risk_that_was_fixed_and_came_back_needs_another_look(client, db, alpha, team, monkeypatch, left):
+    fid, ids = team
+    findings.accept(db, fid, "ann", "Agreed with the client", "2099-01-01T00:00:00Z", ids["ben"])
+    db.execute("UPDATE users SET disabled = ? WHERE id = ?", (int(left), ids["ben"]))
+    assert _comes_back(db, monkeypatch, fid)["reopened"] == 1
+    row = _row(db, fid)
+    assert row["accepted_at"] is None and row["accepted_owner"] is None and row["resolved_at"] is None
+    assert row["handed_to"] == (None if left else ids["ben"])
+    login(client, "ann")
+    sheet = client.get(f"/tenants/{alpha}/findings/{fid}").text
+    assert "It was fixed and came back on" in sheet and "looked after by ben" in sheet
+    client.post("/logout")
+    login(client, "customer")
+    page = client.get(f"/tenants/{alpha}/findings/{fid}").text
+    assert "Accepted before" not in page and "ben" not in page
+
+
+def test_the_sheet_says_who_withdrew_it(client, db, alpha, team):
+    fid, ids = team
+    findings.accept(db, fid, "ann", "Agreed", "2099-01-01T00:00:00Z", ids["ben"])
+    client.post("/logout")
+    login(client, "ben")
+    client.post(f"/findings/{fid}/unaccept", data={"from": "sheet"})
+    sheet = client.get(f"/tenants/{alpha}/findings/{fid}").text
+    assert "Accepted before" in sheet and "by ben." in sheet
+
+
+def test_the_grade_says_how_many_severe_risks_are_set_aside(client, db, alpha, team):
+    accept(db, severe(db, alpha), 5)
+    login(client, "ann")
+    graded = grades.assess(db, store.get_tenant(db, alpha))
+    assert graded.severe_aside == sum(_row(db, i)["rule_key"] in grades.PART_OF for i in severe(db, alpha)) > 0
+    assert "critical or high, set aside from the grade" in client.get(f"/tenants/{alpha}/grade").text
+    assert f"{graded.ran} of {graded.total} checks" in client.get(f"/tenants/{alpha}").text

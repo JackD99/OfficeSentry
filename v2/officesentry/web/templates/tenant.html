@@ -46,7 +46,7 @@
   <a class="tile link" href="{{ url_for('grade.page', tenant_id=tenant.id) }}">
     <div class="label">Grade{{ icon('arrow', 'go') }}</div>
     <div class="value">{{ badge(grade_row.letter) }}</div>
-    <div class="foot">{% if grade_row.trend %}{{ grade_row.trend.text }}{% elif grade_row.reason %}{{ grade_row.reason|capitalize }}{% else %}&nbsp;{% endif %}</div>
+    <div class="foot">{% if grade_row.trend %}{{ grade_row.trend.text }}{% elif grade_row.reason %}{{ grade_row.reason|capitalize }}{% endif %}{% if grade_row.letter %}{{ ', from ' if grade_row.trend else 'From ' }}{{ grade_row.ran }} of {{ grade_row.total }} checks{% endif %}&nbsp;</div>
   </a>
   {% endif %}
   {% for k in report.kpis %}{% set target = KPI_REPORT.get(k.key) %}{% if not target or can(report_capability(target[0]), tenant.id) %}

@@ -14,12 +14,14 @@ from ..collectors.sharepoint_storage import NEARLY_FULL, STALE_DAYS
 from ..snapshot import TenantSnapshot
 from ..storage import tenant_storage
 from ..text import nouns, plural, verb
-from .data_reports import Chart, DataReport, Link, Rows, Section, Tile, _date, metric_trend
+from .data_reports import Chart, DataReport, Link, PageLink, Rows, Section, Tile, _date, metric_trend
 from .registry import report
 from .sharepoint import GROWTH_DAYS, _growth, forecast, older_versions, size, storage_chart, storage_points
+from .views import slug
 
 SHOW_FOLDERS = 50
 SHOW_FILES = 100
+MOST_VERSIONS = "Files with the most version history"
 SHOW_RECYCLED = 100
 WORTH_TRIMMING = 10 * 1024**3  # older versions taking less than this aren't worth anyone's time
 
@@ -230,7 +232,10 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         key=lambda p: -p[1],
     ):
         if value:
-            parts.add([label, size(value), _percent(value, used), HOW[key]])
+            part = label
+            if key == "versions" and _top(snap, "version_file", "versions", 1):
+                part = PageLink(label, f"/tenants/{snap.tenant['id']}/data/{report.key}#t-{slug(MOST_VERSIONS)}")
+            parts.add([part, size(value), _percent(value, used), HOW[key]])
 
     by_site = Section(
         "Sites by storage",
@@ -314,9 +319,10 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         )
 
     history = Section(
-        "Files with the most version history",
+        MOST_VERSIONS,
         ["File", "Location", "Older versions", "Current size", "Version", "Last change"],
-        intro="Files saved many times, often by AutoSave or sync. A version limit on their library stops this growing.",
+        intro="Files saved many times, often by AutoSave or sync. A version limit on their library stops this growing."
+        f" Only the {SHOW_FILES} with the most are listed, so they can add up to less than all older versions.",
         empty="No file keeps older versions.",
         compare=False,
     )

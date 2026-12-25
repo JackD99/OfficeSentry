@@ -267,6 +267,7 @@
   showOpenTab();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(showOpenTab);
 </script>
+<script src="{{ url_for('static', filename='scrollers.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='app.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='menu.js') }}" nonce="{{ csp_nonce }}"></script>
 <script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>

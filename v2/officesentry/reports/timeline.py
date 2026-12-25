@@ -306,7 +306,8 @@ def _finding_entries(rows: list, past: list) -> list[Happening]:
         if a["accepted_until"]:
             parts.append(f"until {_day_text(a['accepted_until'])}")
         if a is not r and not a["renewed"]:
-            parts.append(f"withdrawn {_day_text(a['ended_at'])}")
+            how = "until it came back" if a["returned"] else "withdrawn"
+            parts.append(f"{how} {_day_text(a['ended_at'])}")
         if a["accepted_note"]:
             parts.append(_short(a["accepted_note"], 120))
         out.append(
