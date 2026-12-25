@@ -159,10 +159,11 @@ class Work:
         text = [f"{plural(n, 'job')} at {plural(self.clients, 'client')}."]
         if self.late:
             text.append(f"{self.late} {verb(self.late, 'is', 'are')} past {verb(self.late, 'its', 'their')} date.")
-        if self.next:
-            text.append(
-                f"The next is to be done by {day(self.next)}." if self.next > self.today else "One is for today."
-            )
+        if self.next and self.next > self.today:
+            text.append(f"The next is to be done by {day(self.next)}.")
+        elif self.next:
+            due = sum(j.do_by == self.today for j in self.jobs)
+            text.append(f"{due} {verb(due, 'is', 'are')} for today.")
         return " ".join(text)
 
 

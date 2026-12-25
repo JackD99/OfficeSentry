@@ -33,6 +33,7 @@ from ..db import audit, transaction, utcnow
 from ..mailer import Email, MailError
 from ..reports import data_reports, registry, schemes, views
 from ..reports.data_reports import grouped as report_groups
+from ..reports.summary import possessive
 from ..text import listed, plural
 from ..times import ISO
 from .access import (
@@ -331,7 +332,7 @@ def mark_first_report(tenant_id: int):
     said = {
         "sent": "Marked as sent. The next report shows what has improved since.",
         "before": f"{t['name']} won't get a starting point.",
-        "undo": f"{t['name']}'s next report is its first again.",
+        "undo": f"{possessive(t['name'])} next report is its first again.",
     }
     flash(said[what] if done else "Its first report has already gone.", "success" if done else "error")
     return _back(t["id"])

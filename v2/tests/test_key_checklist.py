@@ -277,6 +277,14 @@ def test_no_secret_or_key_is_stored_or_shown(client, db, vault, connection_id, t
 # -- The page -----------------------------------------------------------------------------------------------------
 
 
+def test_the_way_in_leaves_the_shortcuts_box_its_id(client, db, vault, two_tenants):
+    """keys.js finds the box "?" opens by its ID, and takes the first thing on the page that has it."""
+    make_user(db, "boss")
+    login(client, "boss")
+    page = client.get("/admin/trouble").get_data(as_text=True)
+    assert "Replace every key" in page and page.count('id="keys"') == 1
+
+
 def test_the_page_from_start_to_finish(client, db, vault, two_tenants):
     _everything(db, vault)
     make_user(db, "boss")

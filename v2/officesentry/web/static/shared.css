@@ -570,6 +570,7 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
 
 /* "Open in Microsoft" (_open_in_microsoft.html): what to search for goes under its link, never beside another button. */
 .microsoft-hint, .person-head .person-actions .microsoft-hint { word-break: normal; overflow-wrap: break-word; }
+.microsoft-hint a { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
 .person-actions .microsoft-hint { display: block; margin-top: 2px; max-width: 40ch; margin-left: auto; text-align: right; }
 .person-actions .leaving-menu { width: max-content; margin: var(--space-1-5) 0 0 auto; }
 .person-head .person-actions .leaving-menu .menu-panel :is(.small, .muted) { word-break: normal; overflow-wrap: break-word; }

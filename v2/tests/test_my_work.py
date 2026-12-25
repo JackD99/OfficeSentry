@@ -159,6 +159,16 @@ def test_past_its_date_comes_first_and_the_sentence_says_so(db, two_tenants):
     )
 
 
+def test_the_sentence_counts_every_job_for_today(db, two_tenants):
+    alpha, bravo = two_tenants
+    uid = make_user(db, "ana")
+    _finding(db, alpha, uid, do_by=TODAY.isoformat())
+    assert _work(db, uid).sentence(str) == "1 job at 1 client. 1 is for today."
+    _finding(db, bravo, uid, n=2, do_by=TODAY.isoformat())
+    _finding(db, bravo, uid, n=3, rule="mfa_registration", do_by="2099-01-01")
+    assert _work(db, uid).sentence(str) == "3 jobs at 2 clients. 2 are for today."
+
+
 def test_paused_clients_are_named_not_listed(client, db, two_tenants):
     alpha, bravo = two_tenants
     uid = make_user(db, "ana")
@@ -241,6 +251,19 @@ def test_in_hand_goes_to_whoever_says_so_unless_someone_has_it(client, db, two_t
     client.post(f"/tenants/{alpha}/work/hand", data=_form(item, to=""))
     row = db.execute("SELECT * FROM item_state").fetchone()
     assert {row[c] for c in item_states.NOBODY} == {None}
+
+
+def test_a_renewals_date_goes_with_it_to_a_colleague(client, db, two_tenants, renewal):
+    alpha, _ = two_tenants
+    make_user(db, "admin")
+    ana, bo = make_user(db, "ana"), make_user(db, "bo")
+    item, day = renewal(), (TODAY + timedelta(days=5)).isoformat()
+    login(client, "admin")
+    client.post(f"/tenants/{alpha}/work/hand", data=_form(item, to=ana))
+    client.post(f"/tenants/{alpha}/work/date", data=_form(item, do_by=day))
+    client.post(f"/tenants/{alpha}/work/hand", data=_form(item, to=bo))
+    (job,) = _work(db, bo).jobs
+    assert str(job.do_by) == day
 
 
 def test_a_hand_off_made_on_today_before_the_upgrade_still_counts(db, two_tenants, renewal):
