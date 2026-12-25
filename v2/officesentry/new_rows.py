@@ -58,6 +58,11 @@ _NOT_LICENSED = re.compile(
 )
 
 
+def without_licence(error: str) -> bool:
+    """Whether a warning or an error only says the client doesn't have what it's about, the same every night."""
+    return bool(_WITHOUT.search(error))
+
+
 # -- Rows as codes ------------------------------------------------------------------------
 
 
@@ -83,14 +88,14 @@ def _mark(key: bytes) -> str:
     return hmac.new(key, b"which key", hashlib.sha256).hexdigest()[:16]
 
 
-def _id(cell) -> str:
+def cell_id(cell) -> str:
     """What a naming cell links to (an account, a group, a file), which stays the same when it's renamed, or ""."""
     if href := getattr(cell, "page_href", ""):
         return f"page {href}"
     return f"link {cell.href}" if isinstance(cell, Link) and cell.href else ""
 
 
-def _said(cell) -> str:
+def cell_text(cell) -> str:
     return " ".join(str(cell).split()).casefold()
 
 
@@ -118,11 +123,11 @@ def _parts(mask: int) -> list[int]:
 def codes_of(key: bytes, about: tuple, cells: list, at: int = -1) -> Row:
     """A row by the cells that name it. ``about`` says which email, client and table it's in, so the same name has
     another code in each."""
-    ids = [_id(c) for c in cells]
+    ids = [cell_id(c) for c in cells]
     mask = sum(1 << i for i, found in enumerate(ids) if found)
     codes = {}
     for part in _parts(mask):
-        said = [["id", ids[i]] if part >> i & 1 else ["is", _said(c)] for i, c in enumerate(cells)]
+        said = [["id", ids[i]] if part >> i & 1 else ["is", cell_text(c)] for i, c in enumerate(cells)]
         text = json.dumps([*about, said], ensure_ascii=False, separators=(",", ":"))
         codes[part] = hmac.new(key, text.encode(), hashlib.sha256).digest()[:_CODE]
     return Row(mask, codes, at)
@@ -211,7 +216,7 @@ def _warnings(run) -> dict[str, bool]:
     for w in (run["error"] or "").split("; "):
         # A warning can have a "; " of its own: "Sign-in activity needs Entra ID P1; collected users without it".
         if _stem(w) and not (out and w[:1].islower()):
-            out[_stem(w)] = bool(_WITHOUT.search(w))
+            out[_stem(w)] = without_licence(w)
     if run["status"] == "partial" and not out:
         out["part of it"] = False
     if run["truncated"]:
@@ -246,7 +251,7 @@ def sources_of(conn, tenant, key: str, snap: TenantSnapshot, report: DataReport)
         failed = last is not None and last["status"] == "failed"
         never_here = clouds.missing(cloud, source) is not None
         if run is None:
-            plain = never_here or source not in has_it or (failed and bool(_WITHOUT.search(last["error"] or "")))
+            plain = never_here or source not in has_it or (failed and without_licence(last["error"] or ""))
             if source in needed and not plain:
                 problems.append((source, last["finished_at"] if failed else None))
             else:

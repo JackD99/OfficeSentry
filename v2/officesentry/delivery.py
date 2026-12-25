@@ -51,6 +51,8 @@ from . import (
     new_rows,
     numerals,
     once,
+    own_check_alerts,
+    own_checks,
     reach,
     schedule,
     store,
@@ -1692,6 +1694,7 @@ def alert_items(conn, tenant_id: int, finding_ids, min_severity: str) -> list[al
 
 
 CLIENT_COPY, TEAM_COPY = "client", "team"
+OWN = "own:"  # what ``AlertCopy.to`` starts with for our own checks' findings, which are numbered apart
 
 
 @dataclass(frozen=True)
@@ -1700,8 +1703,9 @@ class AlertCopy:
 
     contacts: list
     items: list[alerts.Item]
-    to: str = ""  # CLIENT_COPY or TEAM_COPY when they get an email each, "" when everyone gets the same one
+    to: str = ""  # CLIENT_COPY or TEAM_COPY when they get an email each, "" when everyone gets the same one, or OWN…
     held_back: tuple[str, ...] = ()  # the checks here that the client's own contacts aren't told about, by title
+    left: tuple[LeftOut, ...] = ()  # who isn't sent this one, where that's worked out for each email (``own_copies``)
 
 
 def alert_sides(contacts) -> tuple[list, list]:
@@ -1727,6 +1731,45 @@ def alert_copies(conn, tenant, contacts, items: list[alerts.Item], only: str = "
         AlertCopy(team, items, TEAM_COPY, tuple(sorted(left_out.values()))),
     )
     return [c for c in copies if c.contacts and c.items and only in ("", c.to)]
+
+
+def own_copies(conn, alert, tenant, finding_ids, only: str = "") -> list[AlertCopy]:
+    """The emails an alert goes out as for what our own checks found: one for each report they're made from, since not
+    everybody on it opens every report. The client's own people get one of checks shared with them, and only where
+    their portal shows them; the checks that aren't go to the team in another."""
+    items = own_check_alerts.items(conn, tenant["id"], finding_ids, alert["min_severity"])
+    checks = {c.key: c for c in own_checks.for_clients(conn, [tenant["id"]]).get(tenant["id"], [])}
+    portal = client_portal.for_tenant(conn, tenant["id"])
+    parts: dict[tuple[str, bool], list[alerts.Item]] = {}
+    for i in items:
+        check = checks[i.data["check"]]
+        parts.setdefault((check.report, own_check_alerts.client_reads(check, portal)), []).append(i)
+    everybody, about, accounts = recipients(conn, "alert", alert["id"]), About(alert_id=alert["id"]), None
+    out = []
+    for (report, theirs), found in parts.items():
+        asked = everybody if theirs else alert_sides(everybody)[1]
+        accounts = accounts or mail_access.Accounts(conn)
+        gets, left = mail_access.sort_out(conn, asked, own_check_alerts.needs(tenant, report), about, accounts)
+        out.append(AlertCopy(gets, found, f"{OWN}{report}:{'all' if theirs else TEAM_COPY}", left=tuple(left)))
+    return [c for c in out if c.contacts and only in ("", c.to)]
+
+
+def after_own_checks(app, conn, vault, tenant, finding_ids, once_key: str, run_id: int | None = None) -> int:
+    """Email whoever's alert covers this client, and who may read them, about what our own checks found. Returns how
+    many emails were attempted."""
+    tenant = alerts.alerted_tenant(conn, tenant["id"]) if finding_ids else None
+    if tenant is None:
+        return 0
+    attempted = 0
+    for a in _alerts_for(conn, tenant):
+        try:
+            copies = own_copies(conn, a, tenant, finding_ids)
+            for error in _send_copies(app, conn, vault, a, tenant, copies, f"{once_key}:alert:{a['id']}"):
+                attempted += 1
+                _say_alert(conn, run_id, error)
+        except Exception:
+            log.exception("Alert email %s about our own checks failed", a["id"])
+    return attempted
 
 
 def build_alert_email(app, conn, alert, tenant, part: AlertCopy, *, preview: bool = False) -> Built:
@@ -2293,7 +2336,10 @@ def send_alert(
         tenant["id"],
     )
     to, bcc = split_recipients(part.contacts)
-    ids = [i.data["id"] for i in part.items]
+    own = part.to.startswith(OWN)
+    ids = [i.data["own_finding" if own else "id"] for i in part.items]
+    side = TEAM_COPY if part.to == TEAM_COPY else CLIENT_COPY
+    left = part.left if own else [x for x in left if not part.to or _side(x.contact) == side]
 
     def write() -> None:
         record(
@@ -2312,7 +2358,7 @@ def send_alert(
             retry_at=None if out.unconfirmed else retry_at,
             to=to if out.unconfirmed else (),
             bcc=bcc if out.unconfirmed else (),
-            left=[x for x in left if part.to in ("", TEAM_COPY if x.contact["tenant_id"] is None else CLIENT_COPY)],
+            left=left,
         )
         if retry_of is not None:
             conn.execute("UPDATE email_deliveries SET retry_at = NULL WHERE id = ?", (retry_of,))
@@ -2322,13 +2368,17 @@ def send_alert(
     return out.error
 
 
+def _side(contact) -> str:
+    return TEAM_COPY if contact["tenant_id"] is None else CLIENT_COPY
+
+
 def _send_copies(app, conn, vault, alert, tenant, copies, key: str | None, retry_of=None, **kwargs) -> list[str | None]:
     """Send an alert's emails that haven't gone yet, and return how each went. Each has a ``once`` key of its own, so
     a worker that stops between the two sends only the other. The failed delivery they try again (``retry_of``) stops
     waiting with the last of them."""
     out = []
     for part in copies:
-        own = f"{key}:{TEAM_COPY}" if key and part.to == TEAM_COPY else key
+        own = f"{key}:{part.to}" if key and part.to not in ("", CLIENT_COPY) else key
         if once.state(conn, own) != once.DONE:
             last = retry_of if part is copies[-1] else None
             out.append(send_alert(app, conn, vault, alert, tenant, part, once_key=own, retry_of=last, **kwargs))
@@ -2351,11 +2401,7 @@ def after_sync(app, conn, vault, tenant, finding_ids, run_id: int | None = None,
     if tenant is None:
         return 0
     attempted = 0
-    rows = conn.execute(
-        "SELECT * FROM email_alerts WHERE enabled = 1 AND (tenant_id IS NULL OR tenant_id = ?) ORDER BY id",
-        (tenant["id"],),
-    ).fetchall()
-    for a in rows:
+    for a in _alerts_for(conn, tenant):
         key = f"{once_key}:alert:{a['id']}" if once_key else None
         try:
             contacts, left = who_gets_alert(conn, a, tenant)
@@ -2369,16 +2415,25 @@ def after_sync(app, conn, vault, tenant, finding_ids, run_id: int | None = None,
             copies = alert_copies(conn, tenant, contacts, items)
             for error in _send_copies(app, conn, vault, a, tenant, copies, key, left=left):
                 attempted += 1
-                if run_id is not None:
-                    store.log_event(
-                        conn,
-                        run_id,
-                        "warning" if error else "info",
-                        f"Alert email not sent: {error}"[:500] if error else "Alert email sent",
-                    )
+                _say_alert(conn, run_id, error)
         except Exception:
             log.exception("Alert email %s failed", a["id"])
     return attempted
+
+
+def _alerts_for(conn, tenant) -> list:
+    """The alert emails switched on that cover a client."""
+    return conn.execute(
+        "SELECT * FROM email_alerts WHERE enabled = 1 AND (tenant_id IS NULL OR tenant_id = ?) ORDER BY id",
+        (tenant["id"],),
+    ).fetchall()
+
+
+def _say_alert(conn, run_id: int | None, error: str | None) -> None:
+    """How one alert email went, on the log of the run it followed."""
+    if run_id is not None:
+        said = f"Alert email not sent: {error}"[:500] if error else "Alert email sent"
+        store.log_event(conn, run_id, "warning" if error else "info", said)
 
 
 def _nobody_told(conn, alert, tenant, items, left: list[LeftOut], key: str | None) -> None:
@@ -2410,6 +2465,8 @@ def _alert_resend(conn, delivery) -> tuple:
         return alert, tenant, [], []
     payload = json.loads(delivery["payload"] or "[]")
     ids, only = (payload["findings"], payload["to"]) if isinstance(payload, dict) else (payload, "")
+    if only.startswith(OWN):
+        return alert, tenant, own_copies(conn, alert, tenant, ids, only), []
     items = alerts.opened_items(conn, tenant["id"], ids, alert["min_severity"])
     contacts, left = who_gets_alert(conn, alert, tenant)
     return alert, tenant, alert_copies(conn, tenant, contacts, items, only), left
