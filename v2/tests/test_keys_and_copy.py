@@ -24,9 +24,13 @@ def test_staff_get_the_shortcuts_list_and_each_menu_entry_has_its_own_letter(cli
     page = client.get("/").get_data(as_text=True)
     assert '<dialog id="keys"' in page and "/static/keys.js" in page
     letters = re.findall(r'<a href="[^"]+" data-go="([a-z])"', _menu(page))
-    assert len(letters) == len(set(letters)) >= 8  # Home, Clients, Reports, ... and Settings
     assert {"h", "c", "r", "s"} <= set(letters)
-    assert "data-keys-go" in page  # keys.js fills "Go to" from the menu itself
+    # The pages inside the menu's places keep the letters they had when each was in the menu itself.
+    inside = dict(re.findall(r'<a href="([^"]+)" data-go="([a-z])"', page[page.index('<dialog id="keys"') :]))
+    assert inside == {"/my-work": "y", "/changes": "w", "/upcoming": "u", "/projects": "p", "/reporting": "m"}
+    letters += inside.values()
+    assert len(letters) == len(set(letters))
+    assert "data-keys-go" in page  # keys.js fills "Go to" from the menu and those
 
 
 def test_client_accounts_get_no_shortcuts(client, db, two_tenants):

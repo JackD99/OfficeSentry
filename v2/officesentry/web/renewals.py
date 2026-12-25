@@ -18,7 +18,7 @@ from ..db import audit, transaction
 from ..reports import precomputed, tables, views
 from ..reports.data_reports import DataReport
 from ..snapshot import TenantSnapshot
-from ..text import listed
+from ..text import listed, plural
 from . import my_work
 from .access import can, needs, tenant_or_404
 from .groups import group_aware, scoped_tenants
@@ -41,6 +41,17 @@ def _belongs(r: renewals.Renewal, show: str) -> bool:
     if show == "undated":
         return r.due is None
     return r.prepared if show == "done" else not r.prepared
+
+
+def waiting() -> tuple[int, str] | None:
+    """How many are still to prepare, or None while some client's are being worked out."""
+    allowance = precomputed.Allowance(0)
+    found = renewals.overview(g.db, scoped_tenants(), allowance)
+    if allowance.late:
+        precomputed.queue_missing(g.db, allowance.late)
+        return None
+    n = sum(_belongs(r, "open") for _, r in found.renewals)
+    return n, f"{plural(n, 'renewal')} to prepare"
 
 
 @bp.get("/renewals")

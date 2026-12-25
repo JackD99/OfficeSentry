@@ -96,7 +96,7 @@ def open_to(user) -> list[str]:
 
 
 def home_key(user) -> str | None:
-    """This person's home page: Today or Renewals and costs as they chose, or the other when their choice is closed
+    """This person's home page: Today or Costs by client as they chose, or the other when their choice is closed
     to them. Helpdesk for someone with neither who may search their clients, and None for anyone else."""
     pages = open_to(user)
     if not pages:
@@ -606,6 +606,7 @@ def clients():
         mine=home.home_of(g.user),
         sentence=data.sentence(lambda v: money(v, currency, 2)),
         states=month_end.STATES,
+        plans={r.tenant["id"] for r in data.rows if can_open("year_plan.client", tenant_id=r.tenant["id"])},
         get_started=(steps := get_started()),
         get_started_alone=bool(steps) and first_run.alone(g.db),
     )

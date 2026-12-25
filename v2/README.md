@@ -282,8 +282,16 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   empty it shows the reports you viewed last, then the other places you opened from it.
 - **Keyboard shortcuts** (staff): `?` on any page lists them. `j` and `k` move
   down and up the rows of a table, Enter or `o` opens the row (a finding's
-  sheet on Findings), and `g` then a letter opens an entry of the menu (`g c`
-  Clients, `g r` Reports).
+  sheet on Findings), and `g` then a letter opens an entry of the menu or a page
+  inside one (`g c` Clients, `g r` Reports, `g y` My work).
+<!-- since 2.25.0 -->
+- **One place for each kind of work** (staff): the menu has three places for work, then *Clients* and *Reports*.
+  *Today* has Today, My work, Old findings and What changed. *Coming up* has Coming up, Renewals to prepare and
+  Microsoft's changes. *Plans and reviews* has Costs by client, Projects and Reviews. The pages of a place are linked
+  at the top of each, with how many are waiting: *My work 28*, *Renewals to prepare 5*. There's no number while the
+  figures are being worked out. You only see the pages your role opens. First line's first place is *Helpdesk*. Every
+  address is the one it had.
+<!-- /since -->
 - **Home pages** (staff): **Today** (`/today`, for technicians) opens with one
   sentence saying what needs someone, and which clients' data it knows about.
   Below it are up to six parts, each with its count: *Needs review* (critical
@@ -295,13 +303,13 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   sees it on that client, or snoozes it until tomorrow morning or for a week:
   snoozed lines leave the list and the counts until the snooze ends, and a hand-off
   on a failed collection or a renewal goes once that line clears.
-  **Renewals and costs** (`/clients`, for account managers) opens with
+  **Costs by client** (`/clients`, for account managers) opens with
   subscriptions that have lapsed and need a decision, then shows each client's
   licence waste, renewals in the next 30 days, this month's reports to approve
   (when a client has a report plan) and projects to propose. Pick yours on the
-  *My account* page or with *Make this my home page*: the menu lists it
-  first, marked *Home*, the logo opens it, and signing in lands there. The other
-  one is under *More*.
+  *My account* page or with *Make this my home page*: the logo opens it, signing
+  in lands there, and the menu marks the place it's in with *Home*. A new
+  account manager starts on it.
   Someone whose role opens nothing that Today lists, such as First line, doesn't
   get Today at all: they start on Helpdesk.
   Until the first collection has
@@ -335,6 +343,13 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   not granted yet and clients' replies. Give a job a day to do it by, and
   what's past its day comes first. Paused clients' work isn't listed, but the
   page names those clients. Client accounts never see any of it.
+<!-- /since -->
+<!-- since 2.25.0 -->
+- **Client groups on your lists**: *My work*, *Coming up* and *Projects* show the client group you picked, as the pages
+  beside them do, and so do their downloads. *My work* says how many of your jobs are at clients outside it. It also
+  says when this month's reviews are given to you, with a link to them.
+<!-- /since -->
+<!-- since 2.18.0 -->
 - **Work by person** (`/my-work/team`): the same list for each person on the
   team, for anyone who can annotate findings, at the clients where they can.
   It shows how many jobs each person has, at how many clients, how many are past
@@ -354,7 +369,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   job: a lapsing subscription, a nearly full mailbox, an app's last secret, or a
   domain whose DMARC isn't enforced. Hand it on, set its date, snooze it or mark
   it as in hand on any page, and every page says the same: Today, Coming up, My
-  work, the client's Findings, *Renewals and costs*, *Renewals to prepare* and the
+  work, the client's Findings, *Costs by client*, *Renewals to prepare* and the
   client's own report, for staff. It's counted once on My work and once in
   Today's total. A finding can be marked as in hand too, from its sheet. When you
   update, a job that two people had goes to whoever was handed it last. Both see
@@ -362,7 +377,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   it (migration 0121).
 <!-- /since -->
 <!-- since 2.19.0 -->
-- **Microsoft's changes** (`/microsoft-changes`, under *More*): the work for
+- **Microsoft's changes** (`/microsoft-changes`, under *Coming up*): the work for
   what Microsoft is switching off, across every client you see. Each change is
   listed by date with the clients it affects, how many people or devices, who
   has it, and how many clients are planned or finished. The figures are the ones
@@ -424,7 +439,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
 <!-- /since -->
 - **Licence prices** (*Settings → Licence prices*): what a client pays for each
   licence a month, used to cost licence waste, right-sizing savings, renewals
-  and the Renewals and costs page. A licence's price is your own price for it when you've
+  and the Costs by client page. A licence's price is your own price for it when you've
   entered one, else Microsoft's list price, plus your margin. Microsoft's US
   list prices are built in and dated (`officesentry/list_prices.py`, updated in
   a release when Microsoft changes them); they apply when the currency is USD,
@@ -2159,7 +2174,7 @@ to the internet (*Azure security and access*).
 
 ### Reviews: checking monthly reports before they go
 
-**Reviews** in the menu (`month_end.py`, for roles that review month-end
+**Reviews**, under *Plans and reviews* in the menu (`month_end.py`, for roles that review month-end
 reports) is where each client's monthly report is checked before it goes out.
 A **report plan** (*Reviews → Report plans*, for people who manage
 settings) is one monthly recipe (which reports, the day and hour in a

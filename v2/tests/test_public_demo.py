@@ -255,7 +255,8 @@ def test_tours_are_offered_first_and_easy_to_leave(demo_app, db):
     assert {name for name in kept if kept[name] != before[name]} <= {
         "summary_cache",
         "rollup_cache",
-    }  # what any page view works out
+        "tasks",
+    }  # what any page view works out, or asks the worker to
 
 
 def test_a_tour_cookie_can_only_name_a_stop_there_is(demo_app):

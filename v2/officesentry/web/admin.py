@@ -197,8 +197,8 @@ def create_user():
         return redirect(url_for("admin.users"))
     cur = g.db.execute(
         # The admin chose this password, so they replace it at first sign-in. Microsoft sign-in has none.
-        "INSERT INTO users (username, password_hash, role, role_id, created_at, must_change_password)"
-        " VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO users (username, password_hash, role, role_id, created_at, must_change_password, home)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
         (
             username,
             sso.NO_PASSWORD if microsoft else generate_password_hash(password),
@@ -206,6 +206,7 @@ def create_user():
             role.id,
             utcnow(),
             int(not microsoft),
+            permissions.starts_on(role.key),
         ),
     )
     audit(

@@ -7,7 +7,7 @@ It's for your team. Prices, costs and the suggestion never reach a client: not i
 
 ## Every client at once
 
-Press **Prepare renewals** on the Clients page, or search for *Renewals to prepare*. Everything one client has that renews on the same day is one renewal. What has already lapsed comes first, then the soonest.
+Open **Coming up** and choose **Renewals to prepare**. Everything one client has that renews on the same day is one renewal. What has already lapsed comes first, then the soonest.
 
 - **To prepare** and **Prepared** show how far you've got.
 - **Date not known** lists licences Microsoft gives no renewal date for, or gives one that has passed.

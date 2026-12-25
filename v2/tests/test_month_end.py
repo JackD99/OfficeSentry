@@ -63,12 +63,16 @@ def _admin(client, db):
 
 
 def work(client) -> int:
-    """What the worker's task threads do: run every queued task (approvals) to the end."""
+    """What the worker's task threads do: run every queued task to the end. Says how many approvals ran, not the rows
+    a page asked for."""
     app = client.application
     cfg = app.extensions["officesentry.config"]
     conn = connect(cfg.db_path)
     try:
-        return tasks.drain(app, conn, app.extensions["officesentry.vault"], cfg)
+        waiting = conn.execute("SELECT COUNT(*) FROM tasks WHERE status = 'queued' AND kind = 'precompute'").fetchone()[
+            0
+        ]
+        return tasks.drain(app, conn, app.extensions["officesentry.vault"], cfg) - waiting
     finally:
         conn.close()
 

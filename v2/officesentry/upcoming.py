@@ -956,14 +956,15 @@ NOBODY = "Nobody"
 TABLE = "Coming up"
 
 
-def report(up: Upcoming, held: dict[str, str] | None = None) -> DataReport:
+def report(up: Upcoming, held: dict[str, str] | None = None, scope: str = "All clients") -> DataReport:
     """The items as one table for the page (``_report_table``, filters and sort) and the downloads. ``held`` says who
-    is dealing with each, by ``Item.place``, on the staff page and its downloads only."""
+    is dealing with each, by ``Item.place``, on the staff page and its downloads only. ``scope`` says
+    which clients these are."""
     data = DataReport(
         KEY,
         TITLE,
         DESCRIPTION,
-        {"id": 0, "name": "All clients", "tenant_ref": plural(up.tenants, "client")},
+        {"id": 0, "name": scope, "tenant_ref": plural(up.tenants, "client")},
         up.generated_at,
     )
     section = Section(

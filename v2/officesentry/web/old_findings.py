@@ -20,6 +20,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from .. import my_work, old_findings, projects
 from ..db import audit, transaction
 from ..old_findings import ACCEPT, HAND, NEEDS, OPENS, OUT, PROJECT, STATES, Choice, Old
+from ..reports import precomputed
 from ..text import counted, plural, verb
 from . import finding, public_demo
 from . import my_work as my_work_pages
@@ -58,6 +59,15 @@ def _staff_for(tenant_ids) -> list[tuple[dict, set[int]]]:
         if opens:
             out.append((dict(u), opens))
     return out
+
+
+def waiting() -> tuple[int, str] | None:
+    """How many still need a decision, or None while the projects some could be in are being worked out."""
+    tenants = _tenants()
+    if precomputed.ready(g.db, tenants, ("projects",), 0)[1]:
+        return None
+    n = old_findings.collect(g.db, tenants).count(NEEDS)
+    return n, f"{n:,} {verb(n, 'needs', 'need')} a decision"
 
 
 def _shown() -> str:

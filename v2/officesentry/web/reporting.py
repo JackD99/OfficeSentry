@@ -26,7 +26,7 @@ from ..reports.data_reports import hidden
 from ..reports.month_changes import CHANGE_REPORTS, FIGURE_REPORTS
 from ..reports.views import slug
 from ..snapshot import TenantSnapshot
-from ..text import plural
+from ..text import plural, verb
 from .access import (
     can,
     can_open,
@@ -417,6 +417,36 @@ def _waits_for_resume(row: month_end.QueueRow) -> bool:
     """Nothing goes out for a paused client, so a month nobody has acted on isn't one to review: it's named
     under the queue rather than listed with flags that don't matter until the client is resumed."""
     return row.paused and row.state in ("draft", "in_review") and not row.approving
+
+
+def _this_month() -> list[month_end.QueueRow]:
+    """The rows Reviews opens on, from what's stored, for the counts other pages give. Worked out once a request."""
+    if "this_month" not in g:
+        rows = month_end.queue(g.db, scoped_tenants(), _period_now(), wait=0, ask=False)
+        g.this_month = [r for r in rows if not _waits_for_resume(r)]
+    return g.this_month
+
+
+def waiting() -> tuple[int, str]:
+    """How many of this month's reviews still need a look."""
+    n = sum(map(_needs_review, _this_month()))
+    return n, f"{plural(n, 'review')} still {verb(n, 'needs', 'need')} a look"
+
+
+def handed_to_me() -> dict | None:
+    """This month's reviews the person signed in was given, for My work: how many, how many still need a look, and the
+    page that lists them. None when they all are done."""
+    mine = [r for r in _this_month() if _in_list(r, "mine")]
+    left = sum(map(_needs_review, mine))
+    if not left:
+        return None
+    period = _period_now()
+    return {
+        "all": len(mine),
+        "left": left,
+        "month": month_end.issued.period_label(period),
+        "href": url_for("reporting.queue", period=period, show="mine"),
+    }
 
 
 def _bulk_progress(period: str, rows) -> dict | None:

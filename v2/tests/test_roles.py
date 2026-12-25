@@ -349,7 +349,7 @@ def test_menus_follow_capabilities(client, db, two_tenants):
     tabs = page.split('class="tabs"')[1].split("</nav>")[0]
     assert ">Findings<" not in tabs and ">Reports<" in tabs and ">People<" in tabs and ">Settings<" not in tabs
     menu = page.split("<nav")[1].split("</nav>")[0]
-    assert 'href="/upcoming"' not in menu and ">Reviews<" not in menu and 'href="/projects"' not in menu
+    assert 'href="/upcoming"' not in menu and "Plans and reviews" not in menu
     client.post("/logout")
     role_user(db, "am", "account_manager", tenants=[alpha])
     login(client, "am")
@@ -357,7 +357,7 @@ def test_menus_follow_capabilities(client, db, two_tenants):
     tabs = page.split('class="tabs"')[1].split("</nav>")[0]
     assert ">Findings<" in tabs and ">People<" not in tabs
     menu = page.split("<nav")[1].split("</nav>")[0]
-    assert ">Reviews<" in menu and 'href="/projects"' in menu and 'href="/upcoming"' in menu
+    assert ">Plans and reviews<" in menu and 'href="/upcoming"' in menu
 
 
 # -- The user page ------------------------------------------------------------------------------------

@@ -19,7 +19,7 @@ Paused clients are left out, as on Today, and named.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
@@ -112,6 +112,16 @@ class Work:
         paused = [(t, who) for t, who in self.paused if user_id in who]
         elsewhere = [j for j in self.jobs if j.also == user_id and j.holder != user_id]
         return Work(jobs, self.today, paused, self.without, elsewhere)
+
+    def at(self, tenant_ids: Collection[int]) -> Work:
+        """The same list for some clients only."""
+        return Work(
+            [j for j in self.jobs if j.tenant["id"] in tenant_ids],
+            self.today,
+            [(t, who) for t, who in self.paused if t["id"] in tenant_ids],
+            [(t, part) for t, part in self.without if t["id"] in tenant_ids],
+            [j for j in self.elsewhere if j.tenant["id"] in tenant_ids],
+        )
 
     @property
     def stuck(self) -> Work:

@@ -63,7 +63,7 @@ check becomes an exception, and is missing again from that date.
 ## Problems outside what you promise
 
 A check that isn't in a client's standard still runs, and its findings stay open. To say you've seen them and they aren't
-yours to fix, open **Clients**, choose **Old findings**, and pick **Not part of our service**. Checks that the standard
+yours to fix, open **Today**, choose **Old findings**, and pick **Not part of our service**. Checks that the standard
 leaves out are marked there, client by client. A check the standard does promise still reads **Missing**, whatever anybody
 says there, and only your team sees the decision.
 <!-- /since -->

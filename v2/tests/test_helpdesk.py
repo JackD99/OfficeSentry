@@ -92,8 +92,8 @@ def test_my_work_is_linked_for_whoever_can_be_handed_some(client, db, two_tenant
             )
         login(client, key)
         page = _html(client)
-        head = page[page.index("<h1>Helpdesk") : page.index("data-finder")]
-        assert ('href="/my-work"' in head) is linked, key
+        assert "<h1>Helpdesk" in page
+        assert ('href="/my-work"' in page) is linked, key  # nowhere on the page, the menu's links included
         client.post("/logout")
 
 

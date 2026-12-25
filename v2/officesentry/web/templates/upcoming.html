@@ -3,6 +3,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, downloads %}
 {% from "_report_table.html" import report_table with context %}
+{% from "_groups.html" import group_picker with context %}
 {% from "_work.html" import work_menu, work_lists with context %}
 {% block title %}Coming up · Office Sentry{% endblock %}
 {% block content %}
@@ -10,15 +11,13 @@
 <div class="page-head">
   <div>
     <h1>Coming up</h1>
-    <div class="sub">What falls due in the next 90 days across {{ up.tenants|plural('client') }}, soonest first.</div>
+    <div class="sub">What falls due in the next 90 days across {{ up.tenants|plural('client') }}{{ ' in ' ~ group_scope.group.name if group_scope.group }}, soonest first.</div>
   </div>
-  {% if up.items %}
-  <div class="actions">
-    {{ downloads([('PDF', url_for('upcoming.download', ext='pdf') ~ q, 'The rows and columns shown, as a PDF'),
+  <div class="actions">{{ group_picker() }}
+    {% if up.items %}{{ downloads([('PDF', url_for('upcoming.download', ext='pdf') ~ q, 'The rows and columns shown, as a PDF'),
                   ('XLSX', url_for('upcoming.download', ext='xlsx') ~ q, 'The rows and columns shown, as a spreadsheet'),
-                  ('CSV', url_for('upcoming.download', ext='csv') ~ q, 'The rows and columns shown, as CSV')]) }}
+                  ('CSV', url_for('upcoming.download', ext='csv') ~ q, 'The rows and columns shown, as CSV')]) }}{% endif %}
   </div>
-  {% endif %}
 </div>
 
 {% if not up.tenants %}

@@ -246,7 +246,6 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
 .ledger-seen[open] > summary::before { content: "\25BE"; }
 @media (max-width: 640px) {
   .lead-row { flex-direction: column; }
-  .page-head .home-switch:not(.work-switch) { display: none; }  /* the menu has both */
   .lead-actions { justify-content: flex-start; }
   .lead-actions .btn { min-height: 44px; }
   .ledger-line, .ledger-line.plain { grid-template-columns: minmax(0, 1fr); gap: var(--space-1-5); padding: var(--space-3) var(--space-4); }
@@ -793,6 +792,17 @@ svg.in-place .unread { fill: var(--border); }
 @media print {
   .person-actions, .folds [data-open-all], .folds > details.part > summary.card-head h2::before { display: none; }
 }
+
+/* The pages of one place (web/places.py), above its page's title, each with how much is waiting on it. One line at every
+   width: where they don't fit they scroll sideways. */
+.tab-pages.places { flex-wrap: nowrap; margin-top: calc(-1 * var(--space-2)); overflow-x: auto; scrollbar-width: none; }
+.places::-webkit-scrollbar { display: none; }
+.places a { display: inline-flex; flex: none; align-items: center; gap: var(--space-1-5); min-height: 32px; white-space: nowrap; }
+.places a:focus-visible { outline-offset: -2px; } /* the box that scrolls would cut it off */
+.places .n { padding: 0 var(--space-1-5); border-radius: var(--radius-pill); background: var(--sunken); color: var(--text-2); font-size: var(--fs-2xs); font-weight: 600; line-height: 18px; font-variant-numeric: tabular-nums; }
+.places a.active .n { background: var(--surface); }
+@media (max-width: 640px) { .places a { min-height: 44px; } }
+@media print { .places { display: none; } }
 
 /* Old findings: a choice's own fields show once it's chosen. A browser that can't tell shows them all. */
 .old-decide .more { padding: var(--space-1) var(--space-2-5) var(--space-3) calc(var(--space-2-5) * 2 + 16px); }

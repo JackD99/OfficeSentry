@@ -56,21 +56,13 @@
 {% set _ = menu_entry(MENU_MAIN, 'tenants.dashboard', 'Your reports', 'doc', under=('/tenants',)) %}
 {% set _ = menu_entry(MENU_MAIN, 'reports.overview', 'All reports', 'library', under=('/reports',)) %}
 {% elif menu_staff %}
-{#- Staff: each entry needs the capability its page needs (web/access.py), so the menu only offers what opens. The
-    start page someone chose comes first (the logo and "g h" open it too) and the other one is under More. -#}
-{% if menu_across %}{% set menu_home = home_key() %}{% set menu_both = can('reports.tenant') %}
-{% if menu_home == 'helpdesk' %}{% set _ = menu_entry(MENU_MAIN, 'home.helpdesk', 'Helpdesk', 'home', go='h') %}{% endif %}
-{% if 'today' in home_pages() %}{% set _ = menu_entry(MENU_MAIN if menu_home == 'today' else MENU_MORE, 'home.today', 'Today', 'home', go='h' if menu_home == 'today' else '', about='What needs attention now', home=menu_both and menu_home == 'today') %}{% endif %}
-{% if menu_both %}{% set _ = menu_entry(MENU_MAIN if menu_home == 'clients' else MENU_MORE, 'home.clients', 'Renewals and costs', 'price', go='h' if menu_home == 'clients' else '', about='Renewals due, licence waste and reviews to approve', under=('/renewals',), home=menu_home == 'clients') %}{% endif %}
-{% endif %}
-{% if has_work() %}{% set _ = menu_entry(MENU_MAIN, 'my_work.index', 'My work', 'person', go='y', under=('/my-work',), about='What was handed to you') %}{% endif %}
-{% set _ = menu_entry(MENU_MAIN, 'tenants.dashboard', 'Clients', 'tenants', go='c', under=('/', '/across', '/tenants', '/runs', '/schedules', '/alerts', '/search')) %}
+{#- Staff: the three places work is listed (web/places.py, which holds their names, order and pages), then the clients
+    and reports, and under More what isn't a list of work. Each entry needs the capability its page needs
+    (web/access.py), so the menu only offers what opens. "g h" and the logo open the person's home page. -#}
+{% set menu_both = menu_across and can('reports.tenant') %}
+{% for p in work_places().places %}{% set _ = MENU_MAIN.append((p.endpoint, p.title, p.icon, 'h' if p.home else '', p.here is not none, '', menu_both and p.home is not none)) %}{% endfor %}
+{% set _ = menu_entry(MENU_MAIN, 'tenants.dashboard', 'Clients', 'tenants', go='c', under=('/', '/across', '/tenants', '/runs', '/schedules', '/alerts', '/search'), unless=('/across/old-findings',)) %}
 {% set _ = menu_entry(MENU_MAIN, 'reports.overview', 'Reports', 'library', go='r', under=('/reports', '/reporting/designs')) %}
-{% if can('month_end.review') %}{% set _ = menu_entry(MENU_MAIN, 'reporting.index', 'Reviews', 'check', go='m', under=('/reporting',), unless=('/reporting/designs',)) %}{% endif %}
-{% if menu_across and can('reports.changes') %}{% set _ = menu_entry(MENU_MORE, 'across.changes', 'What changed', 'clock', go='w', under=('/changes',), about='Two dates compared, client by client') %}{% endif %}
-{% if menu_across and can('reports.tenant') %}{% set _ = menu_entry(MENU_MORE, 'upcoming.index', 'Coming up', 'calendar', go='u', under=('/upcoming',), about='Renewals, expiries and other dates ahead') %}{% endif %}
-{% if menu_across and can('reports.tenant') %}{% set _ = menu_entry(MENU_MORE, 'change_plan.index', "Microsoft's changes", 'switch', under=('/microsoft-changes',), about='What it is switching off, and who has it') %}{% endif %}
-{% if menu_across and can('projects.view') %}{% set _ = menu_entry(MENU_MORE, 'projects.index', 'Projects', 'projects', go='p', under=('/projects',), about='Work worth proposing, and why') %}{% endif %}
 {% if menu_across and can('billing.view') %}{% set _ = menu_entry(MENU_MORE, 'seats.index', 'Seats to bill', 'price', go='b', under=('/seats',), about='People and computers, beside what was agreed') %}{% endif %}
 {% if can('bills.manage') %}{% set _ = menu_entry(MENU_MORE, 'bills.index', "Distributors' bills", 'doc', under=('/bills',), about='What you pay for, beside what clients have') %}{% endif %}
 {% if can('emails.view') %}{% set _ = menu_entry(MENU_MORE, 'email.overview', 'Email reports', 'send', go='e', under=('/emails',), about='Schedules, and what was sent') %}{% endif %}
@@ -119,7 +111,7 @@
     {% set mine_on = menu_on_path('auth.account', ('/account', '/two-step'))|trim == 'on' %}
     <a href="{{ url_for('auth.account') }}"{% if mine_on %} class="active" aria-current="page"{% endif %}>{{ icon('person') }}<span>My account</span></a>
     <a href="{{ url_for('auth.account') }}#appearance">{{ icon('half') }}<span>Appearance</span> <span class="about">{{ look_words }}</span></a>
-    {% if menu_across and not public_demo and can('reports.tenant') %}<a href="{{ url_for('auth.account') }}#home-page">{{ icon('home') }}<span>Home page</span> <span class="about">{{ 'Today' if home_key() == 'today' else 'Renewals and costs' }}</span></a>{% endif %}
+    {% if menu_across and not public_demo and can('reports.tenant') %}<a href="{{ url_for('auth.account') }}#home-page">{{ icon('home') }}<span>Home page</span> <span class="about">{{ view_title('home.' ~ home_key()) }}</span></a>{% endif %}
     {% if public_demo and public_demo_link %}<a class="apart" href="{{ public_demo_link }}">{{ icon('external') }}<span>Back to the website</span></a>{% endif %}
     {% if not public_demo %}<form method="post" action="{{ url_for('auth.logout') }}" class="apart">{{ csrf() }}<button class="link">{{ icon('sign-out') }}<span>Sign out</span></button></form>{% endif %}
   </div>
@@ -242,6 +234,12 @@
       </nav>
       <div class="settings-body">
       {% endif %}
+      {#- The other pages of the place that's open (web/places.py), with how much is waiting on each. -#}
+      {% if menu_staff and work_places().here %}{% with links = work_places().links() %}{% if links %}
+      <nav class="tab-pages places" aria-label="{{ work_places().here.title }}">
+        {% for v in links %}<a href="{{ v.href }}"{% if v.on %} class="active" aria-current="page"{% endif %}{% if v.count %} title="{{ v.words }}"{% endif %}>{{ v.title }}{% if v.count %} <span class="n" aria-hidden="true">{{ '{:,}'.format(v.count) }}</span><span class="sr-only">, {{ v.words }}</span>{% endif %}</a>
+        {% endfor %}
+      </nav>{% endif %}{% endwith %}{% endif %}
       {{ menu_flashes() }}
       {% block content %}{% endblock %}
       {% if setting_here %}</div></div>{% endif %}
@@ -263,7 +261,7 @@
   /* Tab bars scroll sideways on phones: show the open tab, and again once the fonts are in, since they set
      the tabs a little wider or narrower than the fallback font the page first draws in. */
   function showOpenTab() {
-    document.querySelectorAll('.tabs a.active, .report-groups-bar a.active, nav[aria-label="Settings"] a.active').forEach(function (a) {
+    document.querySelectorAll('.tabs a.active, .places a.active, .report-groups-bar a.active, nav[aria-label="Settings"] a.active').forEach(function (a) {
       var bar = a.parentNode;
       if (bar.scrollWidth > bar.clientWidth) bar.scrollLeft = a.offsetLeft - (bar.clientWidth - a.offsetWidth) / 2;
     });

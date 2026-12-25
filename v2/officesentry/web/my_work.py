@@ -24,11 +24,12 @@ from .. import findings, formatting, home, item_states, my_work, upcoming
 from ..db import audit, transaction
 from ..formatting import parse
 from ..text import plural, verb
-from . import finding, public_demo
+from . import finding, public_demo, reporting
 from . import home as home_pages
 from .access import (
     access_of,
     can,
+    can_open,
     can_see_tenant,
     current,
     needs,
@@ -36,6 +37,7 @@ from .access import (
     tenant_or_404,
     visible_tenants,
 )
+from .groups import group_aware, scope, scoped_tenants
 from .held import held_on
 
 bp = Blueprint("my_work", __name__)
@@ -66,13 +68,13 @@ def first_day() -> str:
     return _today().isoformat()
 
 
-def _work(holder: int | None = None) -> my_work.Work:
+def _work(holder: int | None = None, tenants: list | None = None) -> my_work.Work:
     """The jobs the person signed in may open: what ``holder`` holds, or everyone's, each with why its holder can't do
-    it, if they can't."""
+    it, if they can't. At every client they see, or only at ``tenants``."""
     a = current()
     work = my_work.build(
         g.db,
-        visible_tenants(g.db, g.user),
+        visible_tenants(g.db, g.user) if tenants is None else tenants,
         lambda kind, tenant_id: a.can(home_pages.LINE_NEEDS[kind], tenant_id),
         _today(),
         holder=holder,
@@ -125,11 +127,27 @@ def _date(day: date) -> str:
     return formatting.day(day.isoformat())
 
 
+def jobs_handed() -> int:
+    """How many jobs My work lists for the person signed in, in the group they chose. Worked out once a request."""
+    if "jobs_handed" not in g:
+        g.jobs_handed = len(_work(g.user["id"], scoped_tenants()).of(g.user["id"]).jobs)
+    return g.jobs_handed
+
+
+def waiting() -> tuple[int, str]:
+    n = jobs_handed()
+    return n, f"{plural(n, 'job')} handed to you"
+
+
 @bp.get("/my-work")
 @needs(kind="staff")
+@group_aware
 def index():
+    # Built for every client, so work outside the group that's chosen is still mentioned.
     everyone = _work() if can("findings.manage") else None
-    mine = (everyone or _work(g.user["id"])).of(g.user["id"])
+    all_mine = (everyone or _work(g.user["id"])).of(g.user["id"])
+    mine = all_mine.at({t["id"] for t in scoped_tenants()}) if scope().group else all_mine
+    g.jobs_handed = len(mine.jobs)
     # Someone who can hand work on hears of what's stuck where they can.
     stuck = [j for j in everyone.stuck.jobs if can("findings.manage", j.tenant["id"])] if everyone else []
     return render_template(
@@ -137,6 +155,8 @@ def index():
         work=mine,
         sentence=mine.sentence(_date),
         stuck=len(stuck),
+        outside=len(all_mine.jobs) - len(mine.jobs),
+        reviews=reporting.handed_to_me() if can_open("reporting.index") else None,
         opens=open_to(g.user),
         first_day=first_day(),
         **_forms(mine.jobs),
@@ -152,11 +172,13 @@ class Person:
 
 @bp.get("/my-work/team")
 @needs("findings.manage", kind="staff")
+@group_aware
 def team():
     """Everyone's jobs by person, with whoever could be handed some and has none; or one person's list
     (``?person=``), or what nobody can do any more (``?person=stuck``)."""
-    work = _work()
     chosen = request.args.get("person", "")
+    # What nobody can do any more is listed whatever the group: the notes that link to it count every client.
+    work = _work(tenants=None if chosen == STUCK else scoped_tenants())
     if chosen:
         person = _person(work, chosen)
         jobs = person.work.jobs
@@ -172,7 +194,7 @@ def team():
             first_day=first_day(),
             **forms,
         )
-    clients = [t for t in visible_tenants(g.db, g.user) if t["enabled"] and can("findings.manage", t["id"])]
+    clients = [t for t in scoped_tenants() if t["enabled"] and can("findings.manage", t["id"])]
     kinds = ("finding", "due", home.LEAVER, "collection")
     places = [(t["id"], k) for t in clients for k in kinds if can(home_pages.LINE_NEEDS[k], t["id"])]
     names = {u["id"]: u["username"] for people in home_pages.holders_of(places).values() for u in people}
@@ -182,7 +204,7 @@ def team():
     return render_template(
         "my_work_team.html",
         people=people,
-        stuck=work.stuck,
+        stuck=(_work() if scope().group else work).stuck,
         total=sum(len(p.work.jobs) for p in people),
         paused=work.paused,
         without=work.without,

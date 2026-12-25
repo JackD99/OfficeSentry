@@ -105,6 +105,7 @@ from . import (
     own_app,
     own_checks,
     people,
+    places,
     projects,
     prospects,
     public_demo,
@@ -505,9 +506,14 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         client_data=lambda tenant: tenants.data_state(tenant) if g.get("db") is not None else None,
         period_name=issued.period_label,
         client_grade=lambda tenant_id: grades.stored_letter(g.db, tenant_id) if g.get("db") is not None else None,
-        # Which page is this person's home page (Today, Renewals and costs or Helpdesk), for the menu's cue.
+        # Which page is this person's home page (Today, Costs by client or Helpdesk), for the menu's cue.
         home_key=lambda: home.home_key(g.user) if g.get("user") else None,
         home_pages=lambda: home.open_to(g.user) if g.get("user") else [],
+        # The three places work is listed, as this person has them (places.py), for the menu and the links between a
+        # place's pages.
+        work_places=places.mine,
+        view_title=places.title_of,
+        jobs_handed=my_work.jobs_handed,
         has_work=lambda: my_work.open_to(g.get("user")),
         # What a client's licences leave out of a report (capabilities.gap), for "Needs Intune" tags.
         licence_gap=_licence_gap,

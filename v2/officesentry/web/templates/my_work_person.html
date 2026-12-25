@@ -2,6 +2,7 @@
     Tick some to hand them on together. -#}
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf with context %}
+{% from "_groups.html" import group_picker with context %}
 {% from "_work.html" import job_list, left_off, work_lists, work_switch with context %}
 {% block title %}{{ person.name }} · My work · Office Sentry{% endblock %}
 {% block content %}
@@ -11,7 +12,7 @@
     <h1>{{ person.name }}</h1>
     <div class="sub"><a href="{{ url_for('my_work.team') }}">{{ icon('arrow', 'back') }} Everyone's work</a></div>
   </div>
-  <div class="actions">{{ work_switch('team') }}</div>
+  <div class="actions">{{ group_picker() }}{{ work_switch('team') }}</div>
 </div>
 {% if work.jobs %}
 <div class="callout lead-answer {{ 'warn' if stuck else 'bad' if work.late else '' }}" role="status">{{ icon('alert' if stuck or work.late else 'person') }}<div><strong>{{ sentence }}</strong>

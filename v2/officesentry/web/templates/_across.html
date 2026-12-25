@@ -19,7 +19,7 @@
 {% set group = group_scope.group if group_scope else none %}
 <div class="page-head report-head">
   <div>
-    {% if key != 'review' %}<div class="crumbs"><a href="{{ url_for('tenants.dashboard') }}">Clients</a><span aria-hidden="true">/</span><span>{{ report_area(key)|trim }}</span></div>{% endif %}
+    {% if key not in ('review', 'old-findings') %}<div class="crumbs"><a href="{{ url_for('tenants.dashboard') }}">Clients</a><span aria-hidden="true">/</span><span>{{ report_area(key)|trim }}</span></div>{% endif %}
     <h1>{{ title }}</h1>
     <p class="report-scope"><span>{{ group.name if group else 'All clients' }} ({{ count }})</span>
       {%- if read_dates %}<span>{% if read_dates[0]|day == read_dates[-1]|day %}Data from {{ read_dates[-1]|day }}{% else %}Latest data for each client, {{ read_dates[0]|day }} to {{ read_dates[-1]|day }}{% endif %}</span>{% endif %}

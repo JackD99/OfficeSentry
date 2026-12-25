@@ -3,18 +3,18 @@
 {% from "_macros.html" import icon, page_link with context %}
 {% from "_across.html" import still_working with context %}
 {% from "_groups.html" import group_picker with context %}
-{% from "_home.html" import home_switch, make_home with context %}
+{% from "_home.html" import make_home with context %}
 {% from "_get_started.html" import get_started as get_started_card %}
-{% block title %}Renewals and costs · Office Sentry{% endblock %}
+{% block title %}{{ view_title('home.clients') }} · Office Sentry{% endblock %}
 {% set STATE_TONE = {'draft': '', 'in_review': 'warn', 'approved': 'accent', 'sent': 'ok'} %}
 {% macro held_by(who) %}{{ 'Handed to you' if who[0] == current_user.username else 'Handed to ' ~ who[0] }}{{ who[1] }}{% endmacro %}
 {% block content %}
 <div class="page-head">
   <div class="head-title">
-    <h1>Renewals and costs</h1>
+    <h1>{{ view_title('home.clients') }}</h1>
     {{ make_home('clients') }}
   </div>
-  <div class="actions">{{ group_picker() }}{% if can_open('renewals.index') %}<a class="btn" href="{{ url_for('renewals.index') }}">Prepare renewals</a>{% endif %}{{ home_switch('clients') }}</div>
+  <div class="actions">{{ group_picker() }}{% if can_open('renewals.index') %}<a class="btn" href="{{ url_for('renewals.index') }}">Prepare renewals</a>{% endif %}</div>
 </div>
 
 {% include "_real_clients_left.html" %}
@@ -88,6 +88,7 @@
       <th aria-sort="none"><button class="sort" type="button">{{ data.period_label }} report</button></th>
       <th class="num" aria-sort="none"><button class="sort" type="button">Projects</button></th>
       <th class="num" aria-sort="none"><button class="sort" type="button">Secure Score</button></th>
+      {% if plans %}<th>Year plan</th>{% endif %}
     </tr></thead>
     <tbody>
     {% for r in data.rows %}{% set t = r.tenant %}
@@ -99,12 +100,13 @@
       <td data-label="{{ data.period_label }} report">{% if r.report_state %}{{ page_link(url_for('reporting.review', period=data.period, tenant_id=t.id), states[r.report_state], 'pill ' ~ STATE_TONE.get(r.report_state, '')) }}{% if r.report_ready %} <span class="small muted">ready</span>{% endif %}{% else %}<span class="muted">Not on a plan</span>{% endif %}</td>
       <td class="num" data-label="Projects" data-sort="{{ r.projects }}">{% if r.projects %}<a href="{{ url_for('projects.tenant', tenant_id=t.id) }}">{{ r.projects }}{% if r.proposed %} <span class="small muted">({{ r.proposed }} proposed)</span>{% endif %}</a>{% elif r.note %}<span class="muted" title="{{ r.note }}">–</span>{% else %}0{% endif %}</td>
       <td class="num" data-label="Secure Score" data-sort="{{ r.score if r.score is not none else '' }}">{{ '%g%%'|format(r.score|round(1)) if r.score is not none else '–' }}</td>
+      {% if plans %}<td data-label="Year plan">{% if t.id in plans %}<a href="{{ url_for('year_plan.client', tenant_id=t.id) }}">Open<span class="sr-only"> the plan for {{ t.name }}</span></a>{% else %}<span class="muted">–</span>{% endif %}</td>{% endif %}
     </tr>
     {% endfor %}
     {% for t in data.pending %}
     <tr data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}">
       <td><a href="{{ url_for('tenants.tenant', tenant_id=t.id) }}">{{ t.name }}</a></td>
-      <td colspan="5" class="muted" data-label="Status">Not ready yet</td>
+      <td colspan="{{ 6 if plans else 5 }}" class="muted" data-label="Status">Not ready yet</td>
     </tr>
     {% endfor %}
     </tbody>

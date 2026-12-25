@@ -252,7 +252,9 @@ PAGES: tuple[Page, ...] = (
     ),
     Page("home.helpdesk", "Helpdesk", "home look up someone caller calling first line"),
     Page(
-        "home.clients", "Renewals and costs", "accounts home account managers licence waste money approvals month-end"
+        "home.clients",
+        "Costs by client",
+        "renewals and costs accounts home account managers licence waste money approvals month-end",
     ),
     Page(
         "my_work.index", "My work", "handed to me tasks jobs to do list assigned", shown=lambda: my_work.open_to(g.user)

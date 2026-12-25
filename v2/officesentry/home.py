@@ -58,7 +58,7 @@ HOMES = {
         "that failed, anything due this week and what was fixed.",
     ),
     CLIENTS: (
-        "Renewals and costs",
+        "Costs by client",
         "Licence waste, renewals in the next 30 days, reports waiting for approval and projects to propose.",
     ),
 }

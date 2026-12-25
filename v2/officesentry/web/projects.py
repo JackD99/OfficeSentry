@@ -10,9 +10,11 @@ from .. import projects
 from ..db import audit
 from ..reports import precomputed, tables
 from ..snapshot import TenantSnapshot
+from ..text import plural
 from . import first_rows
-from .access import needs, tenant_or_404, visible_tenants
-from .across import _cover
+from .access import needs, tenant_or_404
+from .across import _across_name, _cover
+from .groups import group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
 
 bp = Blueprint("projects", __name__)
@@ -45,11 +47,21 @@ def _first(data: projects.Pipeline, project: str, statuses) -> tuple[first_rows.
     return shown, [g for g in groups if g[2]]
 
 
+def waiting() -> tuple[int, str] | None:
+    """How many are still to propose, or None while some client's are being worked out."""
+    tenants = scoped_tenants()
+    if precomputed.ready(g.db, tenants, ("projects",), 0)[1]:
+        return None
+    n = projects.pipeline(g.db, tenants).count("", "suggested")
+    return n, f"{plural(n, 'project')} to propose"
+
+
 @bp.get("/projects")
 @needs("projects.view", "clients.compare")
+@group_aware
 def index():
     project, status = _filters()
-    data = projects.pipeline(g.db, visible_tenants(g.db, g.user), wait=precomputed.ROWS_WAIT)
+    data = projects.pipeline(g.db, scoped_tenants(), wait=precomputed.ROWS_WAIT)
     shown, groups = _first(data, project, [status] if status else ORDER)
     return render_template(
         "projects.html",
@@ -68,9 +80,10 @@ def index():
 @bp.get("/projects.csv", defaults={"ext": "csv"})
 @bp.get("/projects.xlsx", defaults={"ext": "xlsx"})
 @needs("projects.view", "clients.compare", "export")
+@group_aware
 def download(ext: str):
     project, status = _filters()
-    data = projects.pipeline(g.db, visible_tenants(g.db, g.user))
+    data = projects.pipeline(g.db, scoped_tenants())
     table = projects.to_table(data.items(project, status))
     audit(g.db, g.user["username"], "projects_downloaded", None, f"projects.{ext}")
     body = (
@@ -80,13 +93,13 @@ def download(ext: str):
             [table],
             cover=_cover(
                 "Recommended projects",
-                "All clients",
+                scope().label,
                 "Projects each client's Microsoft 365 data shows they need, and where each one stands.",
                 facts=[("Clients with a recommendation", data.tenants_with, ""), ("Projects", len(table.rows), "")],
             ),
         )
     )
-    return file_response(body, tables.filename("all-clients", "projects"), ext)
+    return file_response(body, _across_name("projects"), ext)
 
 
 @bp.get("/tenants/<int:tenant_id>/projects")

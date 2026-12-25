@@ -8,7 +8,6 @@
 {% block content %}
 <div class="page-head">
   <h1>Helpdesk</h1>
-  {% if has_work() %}<div class="actions"><a class="btn" href="{{ url_for('my_work.index') }}">{{ icon('person') }} My work</a></div>{% endif %}
 </div>
 {% if not tenants %}
 <div class="card empty">

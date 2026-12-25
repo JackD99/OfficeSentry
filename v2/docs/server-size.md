@@ -69,7 +69,7 @@ size is an install of its own.
 |---|---|---|---|---|---|---|
 | Dashboard | 0.2 s | 2 s | 0.7 s | about 4 s | 1.8 s | 6 s |
 | Today | 0.1 s | 0.6 s | 0.4 s | 2 s | 1.1 s | 6 s |
-| Renewals and costs | 0.1 s | 4 s | 0.2 s | 13 s | 1 s | 6 s |
+| Costs by client | 0.1 s | 4 s | 0.2 s | 13 s | 1 s | 6 s |
 | Clients: checks | 0.1 s | 1 s | 0.2 s | 4 s | 0.5 s | 4 s |
 | Clients: insurance evidence | 0.05 s | 2 s | 0.1 s | about 4 s | 0.4 s | 5 s |
 | Clients: another report | 0.05 s | 0.4 s | 0.1 s | 1.2 s | 0.3 s | 3 s |
@@ -81,7 +81,7 @@ size is an install of its own.
 
 After an upgrade at 250 clients, the Dashboard is complete within a minute of the worker starting, the reports picked on it in
 a few minutes, and What changed in 15 to 20 minutes. Until then those pages open in a few seconds, and say which clients are
-still being worked out. Renewals and costs, Reviews, Projects and Clients: checks do the same.
+still being worked out. Costs by client, Reviews, Projects and Clients: checks do the same.
 
 **Every row of a report, for every client,** is kept ready by the worker, client by client, so it opens in under 1 second at
 150 clients for every report but file and mailbox activity. With columns added from another report, or for somebody who can't

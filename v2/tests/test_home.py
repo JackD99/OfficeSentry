@@ -270,7 +270,7 @@ def test_clients_page_with_data(client, db, two_tenants):
     resp = client.get("/clients")
     assert resp.status_code == 200
     page = resp.get_data(as_text=True)
-    assert 'aria-current="page">Renewals and costs</a>' in page and "Alpha Ltd" in page and "Bravo Inc" in page
+    assert "<h1>Costs by client</h1>" in page and "Alpha Ltd" in page and "Bravo Inc" in page
     assert "renewal" in page and 'id="client-table"' in page
 
 
@@ -379,14 +379,22 @@ def test_sidebar_home_link(client, db, two_tenants):
         return first, more.split("</details>")[0]
 
     first, more = places(page)
-    assert re.findall(r'<a href="([^"]+)"', first) == ["/today", "/my-work", "/", "/reports", "/reporting"]
+    assert re.findall(r'<a href="([^"]+)"', first) == ["/today", "/upcoming", "/clients", "/", "/reports"]
     assert re.search(r'href="/today" data-go="h".*?<span>Today</span> <span class="home-mark">Home</span></a>', first)
-    assert 'href="/clients"' in more and "home-mark" not in more
+    assert "home-mark" not in more
     client.post("/account/home", data={"home": "clients"})
     first, more = places(client.get("/today").get_data(as_text=True))
-    assert re.findall(r'<a href="([^"]+)"', first) == ["/clients", "/my-work", "/", "/reports", "/reporting"]
-    assert re.search(r'href="/clients" data-go="h".*?<span>Renewals and costs</span> <span class="home-mark">', first)
-    assert 'href="/today" class="active"' in more and "home-mark" not in more
+    assert re.findall(r'<a href="([^"]+)"', first) == [
+        "/today",
+        "/upcoming",
+        "/clients",
+        "/",
+        "/reports",
+    ]  # in the same order
+    assert 'href="/today" class="active"' in first
+    # The home page is one of the pages of the last place, so that's where the mark and the shortcut go.
+    assert re.search(r'href="/clients" data-go="h".*?<span>Plans and reviews</span> <span class="home-mark">', first)
+    assert first.count("home-mark") == 1 and "home-mark" not in more
     assert 'class="brand" href="/home"' in page
 
 

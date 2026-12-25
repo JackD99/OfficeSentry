@@ -4,7 +4,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, page_link, show_rest with context %}
 {% from "_groups.html" import group_picker with context %}
-{% from "_home.html" import home_switch, make_home with context %}
+{% from "_home.html" import make_home with context %}
 {% from "_get_started.html" import get_started as get_started_card %}
 {% from "_outages.html" import outages_across with context %}
 {% from "_shared_faults.html" import shared_across with context %}
@@ -139,7 +139,7 @@
     <h1>Today</h1>
     {{ make_home('today') }}
   </div>
-  <div class="actions">{{ group_picker() }}{{ home_switch('today') }}</div>
+  <div class="actions">{{ group_picker() }}</div>
 </div>
 
 {{ outages_across(outages) }}
@@ -181,7 +181,7 @@
 {% set mine = data.handed_to(current_user.id) %}
 {% if mine %}
 <section class="card flush ledger-card" id="handed">
-  <div class="card-head"><h2>Handed to you <span class="count-badge">{{ mine|length }}</span></h2>
+  <div class="card-head"><h2>Handed to you <span class="count-badge">{{ mine|length }}{% if jobs_handed() > mine|length %} of {{ jobs_handed() }}{% endif %}</span></h2>
     <span class="meta small muted">New first, worst first <a href="{{ url_for('my_work.index') }}">All my work</a></span></div>
   {{ ledger(mine, 'handed') }}
 </section>
