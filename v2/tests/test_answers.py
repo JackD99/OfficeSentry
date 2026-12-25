@@ -52,6 +52,28 @@ def assert_numbers_open_their_rows(report):
             )
 
 
+COUNT = re.compile(r"(?:(?:none of the|all|the) )?(\d[\d,]*)(?! (?:more|fewer))\b", re.IGNORECASE)
+
+
+def assert_answer_opens_its_rows(report):
+    """The same for any report's answer. A count opens exactly its rows. A sum of money opens the rows it's made from,
+    "2 more Business Premium" the licence's row, and a name every row that person or thing has."""
+    for part in (*report.answer.first, *report.answer.then):
+        if not part.rows:
+            continue
+        view = views.part_view(report, part)[0]
+        tables = {r.table for r in part.rows}
+        whole = sum(len(s.rows) for s in report.sections if s.title in tables)
+        opened = rows_of(report, view.query()) if view.query() else whole
+        first = part.text.split()[0].lower()
+        if counted := COUNT.match(part.text):
+            assert opened == int(counted[1].replace(",", "")), (report.key, report.answer.text, part.text)
+        elif first in ("both", "neither"):
+            assert opened == 2, (report.key, report.answer.text, part.text)
+        else:
+            assert opened, (report.key, report.answer.text, part.text)
+
+
 def device(n: int, person: str = "", **more) -> dict:
     return {
         **dd.MANAGED_DEVICES[0],

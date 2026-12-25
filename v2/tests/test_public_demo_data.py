@@ -31,7 +31,7 @@ import screenshots  # noqa: E402
 import website_example  # noqa: E402
 from demo_sectors import SECTORS  # noqa: E402
 
-from tests.test_answers import assert_numbers_open_their_rows  # noqa: E402
+from tests.test_answers import assert_answer_opens_its_rows  # noqa: E402
 
 MICROSOFTS_OWN = ("Northwind Traders", "Fabrikam Dental Group", "Contoso Legal LLP")
 # Between them: every licence the reports ask for, a copied-from-AD directory, the audit log add-on, somewhere
@@ -300,7 +300,7 @@ def test_what_the_reports_say_matches_their_rows(demo):
         for key in answers.ANSWERS:
             report = answers.build(demo, t, key, opens=data_reports.everything)
             if report.answer:
-                assert_numbers_open_their_rows(report)
+                assert_answer_opens_its_rows(report)
                 said.append(report.answer.text)
     assert any("belong" in s for s in said) and any("because" in s for s in said) and any("All " in s for s in said)
 
