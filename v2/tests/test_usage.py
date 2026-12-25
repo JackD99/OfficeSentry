@@ -239,7 +239,7 @@ def test_usage_report(db, two_tenants):
     tiles = {t.label: t for t in report.tiles}
     # Ann, Carol and Erin of four licensed: Bob's account is disabled, so he can't use anything.
     assert tiles["Active people"].value == "75%"
-    assert tiles["Email"].value == "75%" and tiles["Email"].foot == "3 of 4 licensed"
+    assert tiles["Using email"].value == "75%" and tiles["Using email"].foot == "3 of 4 licensed"
     assert tiles["Desktop Office apps"].foot == "1 of 4 with the desktop apps in their plan used them"
     assert report.notes == [
         "1 disabled account still holding licences is left out, as nobody can sign in to it. "

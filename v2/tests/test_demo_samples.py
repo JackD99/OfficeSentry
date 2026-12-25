@@ -113,7 +113,7 @@ def test_demo_reports_add_up(app, db, vault):
             continue
         storage_checked += 1
         tiles = {t.label: t for t in storage.tiles}
-        used, total = (_bytes(x) for x in tiles["Storage used"].foot.removesuffix(" (estimated)").split(" of "))
+        used, total = (_bytes(x) for x in tiles["Storage limit used"].foot.removesuffix(" (estimated)").split(" of "))
         free = _bytes(tiles["Free space"].value)
         assert _close(used + free, total, 0.01 * UNITS["TB"]), (used, free, total)
         parts = next(s for s in storage.sections if s.title == "Where the space goes")
