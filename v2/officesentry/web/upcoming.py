@@ -8,19 +8,24 @@ from __future__ import annotations
 
 from flask import Blueprint, g, render_template, request
 
-from .. import upcoming
+from .. import leaving, upcoming
 from ..db import audit
 from ..reports import branding, data_reports, tables, views
 from ..reports.data_reports import Rows
 from . import my_work
-from .access import can, needs, visible_tenants
+from .access import can, is_staff, needs, visible_tenants
 from .printing import file_response, pdf_response
 
 bp = Blueprint("upcoming", __name__)
 
 
 def _collect() -> upcoming.Upcoming:
-    return upcoming.collect(g.db, visible_tenants(g.db, g.user), ours=can("settings.manage"))
+    return upcoming.collect(
+        g.db,
+        visible_tenants(g.db, g.user),
+        ours=can("settings.manage"),
+        leavers=lambda tenant_id: is_staff() and can(leaving.NEEDS, tenant_id),
+    )
 
 
 @bp.get("/upcoming")

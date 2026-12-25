@@ -50,6 +50,11 @@ class Job:
         return self.line.handed_to
 
     @property
+    def need(self) -> str:
+        """What its reader, and whoever holds it, has to be able to open (``home.need_of``)."""
+        return self.line.need
+
+    @property
     def id(self) -> str:
         """Names the job in a form: its client and line, and who holds it, since two people can share a check."""
         return f"{self.tenant['id']}|{self.holder or ''}|{int(self.snoozed)}|{self.line.key}"
@@ -154,7 +159,7 @@ def build(
     rows = [r for r in rows if holder in (None, r["handed_to"]) and shows("finding", r["tenant_id"])]
     states = item_states.load(conn, clients)
     held = {place: row for place, row in states.items() if item_states.is_held(row)}
-    held = {(t, k): r for (t, k), r in held.items() if holder in (None, r["handed_to"]) and shows(_kind(k), t)}
+    held = {(t, k): r for (t, k), r in held.items() if holder in (None, r["handed_to"]) and shows(home.need_of(k), t)}
     paused: dict[int, set] = {}
     for r in (*rows, *held.values()):
         if not clients[r["tenant_id"]]["enabled"]:
@@ -167,7 +172,7 @@ def build(
             _say_held(line, row, now)
             jobs.append(Job(line, row["handed_at"] or "", _day(row["do_by"])))
     coming = [clients[i] for i in dict.fromkeys(t for t, k in held if _kind(k) == "due") if i not in paused]
-    up = upcoming.collect(conn, coming) if coming else None
+    up = upcoming.collect(conn, coming, leavers=lambda t: shows(home.LEAVER, t)) if coming else None
     for item in up.items if up else ():
         row = item_states.of(states, item)
         if row is None or (row["tenant_id"], row["item_key"]) not in held:

@@ -146,6 +146,8 @@ A theme's own `verdict` and `controls` haven't changed, and the parameter is sti
 | `No date` | `no_date` |
 | `Next 30 days` | Gone: add `days_0_to_7` and `days_8_to_30` |
 
+People who are leaving a client are in the portal only. `/upcoming` never lists or counts them, and neither does an AI assistant. <!-- since 2.21.0 -->
+
 **Every answer**
 
 | Was | Is now |

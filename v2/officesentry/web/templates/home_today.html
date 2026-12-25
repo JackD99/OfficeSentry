@@ -9,7 +9,7 @@
 {% from "_outages.html" import outages_across with context %}
 {% block title %}Today · Office Sentry{% endblock %}
 {% set SHOWN = 8 %}{#- lines of a part before "Show the other 12" -#}
-{% set ACTION = {'finding': 'Review', 'first': 'See findings', 'reply': 'Answer', 'collection': 'Check collection', 'access': 'Finish setup', 'due': 'See report', 'fixed': 'See fixed'} %}
+{% set ACTION = {'finding': 'Review', 'first': 'See findings', 'reply': 'Answer', 'collection': 'Check collection', 'access': 'Finish setup', 'due': 'See report', 'leaver': 'Open person', 'fixed': 'See fixed'} %}
 {% macro line_ref(e) -%}
 <input type="hidden" name="key" value="{{ e.key }}">{% for i in e.ids %}<input type="hidden" name="finding" value="{{ i }}">{% endfor %}{% for i in e.deadlines %}<input type="hidden" name="item" value="{{ i.key }}">{% endfor %}
 {%- endmacro %}
@@ -26,7 +26,7 @@
 <select name="until">{% for k, label in snoozes.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
 {%- endmacro %}
 {% macro actions(e) -%}
-{% set people = holders.get((e.tenant.id, e.kind)) if e.acts %}
+{% set people = holders.get((e.tenant.id, e.need)) if e.acts %}
 {% if marks_seen and not e.snoozed_until or people is not none and e.acts %}
 <details class="menu line-actions">
   <summary class="btn sm ghost" title="Mark as seen, hand on or snooze">More<span class="sr-only"> for {{ e.tenant.name }}: {{ e.text }}</span>{{ icon('chevron') }}</summary>
@@ -85,7 +85,7 @@
       {%- if e.snoozed_until %}{{ icon('clock') }} Snoozed until {{ e.snooze_stamp }}{% endif %}</div>{% endif %}
   </div>
   <div class="line-do">
-    {% if e.href and can_open(e.href) %}<a class="btn sm" href="{{ e.href }}" data-opens>{{ 'See dates' if e.target == 'upcoming' else ACTION[e.kind] }}<span class="sr-only">: {{ e.tenant.name }}, {{ e.text }}</span></a>{% endif %}
+    {% if e.href and can_open(e.href) %}<a class="btn sm" href="{{ e.href }}" data-opens>{{ 'See dates' if e.target == 'upcoming' else ACTION[e.need] }}<span class="sr-only">: {{ e.tenant.name }}, {{ e.text }}</span></a>{% endif %}
     {{ actions(e) }}
   </div>
 </li>

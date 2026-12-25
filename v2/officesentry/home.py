@@ -24,7 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
-from . import client_portal, findings, first_read, item_states, store, tenant_health, today_seen, upcoming
+from . import client_portal, findings, first_read, item_states, leaving, store, tenant_health, today_seen, upcoming
 from .collectors import REGISTRY
 from .formatting import parse
 from .reports import precomputed
@@ -69,7 +69,16 @@ _NOUNS = {
     upcoming.QUOTA: "mailbox",
     upcoming.DMARC: "domain",
     upcoming.RISK: "accepted risk",
+    upcoming.LEAVER: "leaver",
 }
+LEAVER = "leaver"  # what it takes to see a due line about people leaving, which is less widely shown than the rest
+
+
+def need_of(key: str) -> str:
+    """Which of the lines a reader may see a key belongs to: its kind, but for people leaving."""
+    return LEAVER if leaving.is_key(key) else key.partition(":")[0]
+
+
 KINDS = ("finding", "first", "collection", "access", "due", "fixed", "reply")  # what a line can be about
 # The page's parts, in order. A client that couldn't be read is a gap in what's known, not a new risk, so it has
 # a part of its own; what was fixed comes last.
@@ -134,6 +143,11 @@ class Entry:
     # The page can lead with the evidence and show each deadline without parsing the email's compact text.
     evidence: list[tuple[str, str]] = field(default_factory=list)  # (subject, detail) for the named findings
     deadlines: list[upcoming.Item] = field(default_factory=list)
+
+    @property
+    def need(self) -> str:
+        """What ``shows`` and the hand-off list ask for this line."""
+        return need_of(self.key) if self.kind == "due" else self.kind
 
     @property
     def due_now(self) -> int:
@@ -789,17 +803,18 @@ def today(
     """Today's ledger across ``tenants`` (paused and archived ones are left out): what happened since
     ``since`` (the last day without it) above the line, what was seen before and is still open below it.
     ``shows(kind, tenant id)`` says which kinds of line the person may see on each client; the rest aren't
-    counted. Snoozed lines are kept apart and not counted either. ``seen`` is one person's own marks: a line is
+    counted. Without it every kind is, but for people leaving (``LEAVER``). Snoozed lines are kept apart and not
+    counted either. ``seen`` is one person's own marks: a line is
     then new until they've seen it, whenever it came, and ``since`` isn't used. ``reader`` is whose page
     it is: what they've been handed stays on it, however old."""
     moment, now = now, now or datetime.now(UTC)
-    shows = shows or (lambda kind, tenant_id: True)
+    shows = shows or (lambda kind, tenant_id: kind != LEAVER)
     since = max(seen.base, now - UNSEEN_FOR) if seen else since or now - NEW_SINCE
     active = _active(tenants)
     by_id = {t["id"]: t for t in active}
     entries = [e for e in _finding_entries(conn, by_id, since, now, seen, reader) if shows("finding", e.tenant["id"])]
     entries += [e for e in _fixed_entries(conn, by_id, since, now, seen) if shows("fixed", e.tenant["id"])]
-    up = upcoming.collect(conn, active, moment)
+    up = upcoming.collect(conn, active, moment, leavers=lambda tenant_id: shows(LEAVER, tenant_id))
     states = item_states.load(conn, by_id)
     soon: dict[int, list] = {}
     current, unread_clients = 0, []
@@ -819,8 +834,9 @@ def today(
                 unread_clients.append((t, why))
             else:
                 current += 1
-        if soon.get(t["id"]) and shows("due", t["id"]):
-            entries += due_lines(t, soon[t["id"]], _collected_at(latest, now), states, now)
+        due = [i for i in soon.get(t["id"], ()) if i.type == upcoming.LEAVER or shows("due", t["id"])]
+        if due:
+            entries += due_lines(t, due, _collected_at(latest, now), states, now)
     # Questions are for the signed-in team. Do not copy them to a wallboard or scheduled ledger email.
     if include_replies:
         entries += [e for e in _reply_entries(conn, by_id) if shows("reply", e.tenant["id"])]
@@ -847,6 +863,7 @@ def today(
     # no longer on Coming up at all), on clients and kinds of line this person sees whole: the page forgets them.
     present = {(e.tenant["id"], e.key) for e in entries if e.kind != "due"}
     present |= {(row["tenant_id"], row["item_key"]) for item in up.items if (row := item_states.of(states, item))}
+    present |= leaving.keys(conn, by_id)  # a date past Coming up's 90 days keeps who looks after it
     # A collection being read again hasn't worked yet, so whoever holds it keeps it until it has.
     present |= {(t["id"], "collection") for t in active if t["id"] in reading}
     unread = {t["id"] for t, _ in up.without}
@@ -854,7 +871,7 @@ def today(
         (tenant_id, key)
         for tenant_id, key in states
         if (tenant_id, key) not in present
-        and shows(key.partition(":")[0], tenant_id)
+        and shows(need_of(key), tenant_id)
         and not (key.startswith("due") and tenant_id in unread)
     ]
     past = []
@@ -865,7 +882,7 @@ def today(
             if kind in ("finding", "first", "fixed"):  # kept while what was seen could still be listed
                 gone = row.at < old and (tenant_id, key) not in lines
             else:
-                gone = tenant_id in by_id and (tenant_id, key) not in lines and shows(kind, tenant_id)
+                gone = tenant_id in by_id and (tenant_id, key) not in lines and shows(need_of(key), tenant_id)
                 gone = gone and not (kind == "due" and tenant_id in unread)
             if gone:
                 past.append((tenant_id, key))

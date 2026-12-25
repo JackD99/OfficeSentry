@@ -9,7 +9,7 @@ from flask import Blueprint, Response, abort, g, render_template, request
 from ..db import audit
 from ..reports import branding, data_reports
 from ..reports import profile as profiles
-from . import follow, outages
+from . import follow, leaving, outages
 from .access import current, needs, opens_on, tenant_or_404
 from .printing import pdf_response
 from .reporting import counted, findings_seen, page_seen
@@ -23,8 +23,8 @@ def _slug(text: str) -> str:
 
 def _profile(tenant_id: int, user_id: str):
     t = tenant_or_404(tenant_id)
-    # ?leaver=1 shows the leaver checklist for an account whose sign-in is still allowed.
-    leaver = request.args.get("leaver") == "1"
+    # ?leaver=1 shows the leaver checklist for an account whose sign-in is still allowed, as a leaving date does.
+    leaver = request.args.get("leaver") == "1" or leaving.is_leaving(t, user_id)
     profile = profiles.build(g.db, t, user_id, leaver=leaver, **page_seen(t["id"]))
     if profile is None:
         abort(404)
@@ -46,7 +46,13 @@ def people(tenant_id: int):
 @needs("reports.people")
 def person(tenant_id: int, user_id: str):
     t, profile = _profile(tenant_id, user_id)
-    return render_template("user.html", tenant=t, profile=profile, outages=outages.for_person(t, profile.user))
+    return render_template(
+        "user.html",
+        tenant=t,
+        profile=profile,
+        outages=outages.for_person(t, profile.user),
+        leaving=leaving.shown(t, profile),
+    )
 
 
 @bp.get("/tenants/<int:tenant_id>/users/<user_id>.pdf")

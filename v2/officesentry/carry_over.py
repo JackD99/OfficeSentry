@@ -181,6 +181,7 @@ def losses(conn, made_at: str) -> list[str]:
         )
         + count("today.finding_notes WHERE created_at > :at")
         + count("today.expected_changes WHERE said_at > :at")
+        + count("today.leaving_dates WHERE said_at > :at")
         + count("today.report_actions WHERE created_at > :at OR updated_at > :at")
         + count("today.emergency_accounts WHERE confirmed_at > :at")
     )
@@ -193,8 +194,8 @@ def losses(conn, made_at: str) -> list[str]:
         (count("today.users t WHERE NOT EXISTS (SELECT 1 FROM main.users WHERE " + SAME_USER + ")"), "account", None),
         (
             notes,
-            "note, action, accepted risk or confirmed change",
-            "notes, actions, accepted risks and confirmed changes",
+            "note, action, accepted risk, confirmed change or leaving date",
+            "notes, actions, accepted risks, confirmed changes and leaving dates",
         ),
         (
             count("today.report_reviews WHERE updated_at > :at"),

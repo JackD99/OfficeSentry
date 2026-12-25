@@ -131,6 +131,7 @@ NOT_CONFIRMED = {
     "key_checklist.finish": STAFF_WORK,
     "key_checklist.mark": STAFF_WORK,
     "key_checklist.start": STAFF_WORK,
+    "leaving.save": STAFF_WORK,
     # Work goes only to a colleague who can already open it on that client, and stays in the portal.
     "my_work.hand": STAFF_WORK,
     "my_work.hand_many": STAFF_WORK,

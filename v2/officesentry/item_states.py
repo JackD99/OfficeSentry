@@ -11,9 +11,10 @@ the item gets a row of its own.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
-from . import upcoming
+from . import leaving, upcoming
+from .devices import parse_ts
 
 DUE = "due"
 WEEK = (upcoming.NOW, upcoming.DAYS_7)  # what Today lists of Coming up
@@ -53,8 +54,24 @@ def of(states: States, item: upcoming.Item) -> dict | None:
     for key in keys:
         row = states.get((item.tenant["id"], key))
         if row is not None and not _past(row, item):
-            return row
+            return _since_they_left(row, item)
     return None
+
+
+def _since_they_left(row: dict, item: upcoming.Item) -> dict:
+    """The row without what was said before somebody's last day was over. "It's in hand" on Monday is no answer to an
+    account that's still open on Saturday, so a snooze or that doesn't last beyond it. Who has it does."""
+    if item.type != upcoming.LEAVER or item.due is None:
+        return row
+    over = leaving.over_at(item.due)
+    if over > datetime.now(UTC):
+        return row
+    row = dict(row)
+    for at, *more in (("in_hand_at", "in_hand_by"), ("snoozed_at", "snoozed_by", "snoozed_until")):
+        said = parse_ts(row[at])
+        if said is not None and said < over:
+            row |= dict.fromkeys((at, *more))
+    return row
 
 
 def _past(row: dict, item: upcoming.Item) -> bool:

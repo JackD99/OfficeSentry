@@ -23,6 +23,8 @@ Each item has a date when it becomes a problem, and is sorted into a window:
 * **DMARC still at p=none**: no date of its own, so listed under "No date" with
   how long it has been monitor-only.
 * **Accepted risks** whose review date comes up, after which they count again.
+* **People leaving** (``leaving.py``), by the last day the team was told: what they leave behind, and from the day
+  after, whether they can still sign in. Only for a caller that says who may see it (``leavers``).
 
 Paused and archived tenants are left out, as in the tenant digest. Callers pass
 only the tenants the person may see (``access.visible_tenants``).
@@ -31,6 +33,7 @@ only the tenants the person may see (``access.visible_tenants``).
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
@@ -41,6 +44,7 @@ from . import (
     domain_lookups,
     domain_names,
     enrolment,
+    leaving,
     mailer,
     phone_codes,
     state_history,
@@ -51,7 +55,9 @@ from .devices import parse_ts
 from .findings import said
 from .licences import is_free, sku_name
 from .reports import auth_methods, precomputed, views
-from .reports.data_reports import DataReport, Rows, Section, Tile, UserLink
+from .reports.data_reports import DataReport, Rows, Section, Tile, UserLink, user_path
+from .reports.profile import leavers as leaver_checklist
+from .reports.profile import left_behind
 from .reports.subscriptions import WHAT_HAPPENS
 from .snapshot import TenantSnapshot
 from .text import day, plural, verb
@@ -92,9 +98,12 @@ CODES = "Text and voice codes"
 MICROSOFT = "Microsoft deadline"
 APPLE = "Apple certificate or token"
 DOMAIN = "Domain name"
+LEAVER = leaving.KIND
 APPLE_PART = "Apple certificates and tokens"
+LEAVERS_PART = "People leaving"
 TYPES = (
     OUR_CERTIFICATE,
+    LEAVER,
     DOMAIN,
     SUBSCRIPTION,
     TRIAL,
@@ -717,6 +726,49 @@ def _our_certificates(conn, now: datetime, today: date) -> list[Item]:
     return out
 
 
+def _accounts_leaving(snap: TenantSnapshot, now: datetime) -> dict[str, list]:
+    """For each person with a leaving date whose account is there: their name, whether they can sign in, and what they'd
+    leave behind if they can."""
+    rows = leaving.of_client(snap.conn, snap.tenant["id"])
+    people = {u["_id"]: u for u in snap.objects("users", "user") or []} if rows else {}
+    stored = leaver_checklist.Stored(snap)
+    out = {}
+    for user in filter(None, (people.get(w.user_id) for w in rows)):
+        enabled = user.get("accountEnabled")
+        name = user.get("displayName") or user.get("userPrincipalName") or "Somebody with no name"
+        behind = left_behind.summary(user, stored, now) if enabled is not False else ""
+        out[user["_id"]] = [name, enabled, behind]
+    return out
+
+
+def _leavers(snap: TenantSnapshot, tenant, now: datetime, accounts: dict[str, list]) -> list[Item]:
+    """People who are leaving, until their account is closed. ``accounts`` is what ``_accounts_leaving`` found."""
+    rows = leaving.of_client(snap.conn, tenant["id"])
+    if not rows:
+        return []
+    run, began, today = snap.runs.get("users"), leaving.read_began(snap), leaving.local_day(now)
+    whole = run is not None and run["status"] == "succeeded"
+    out = []
+    for w in rows:
+        name, enabled, behind = accounts.get(w.user_id) or ["Somebody", None, ""]
+        stands = leaving.state(w.last_day, enabled, w.user_id in accounts, began, whole, now)
+        days = _days(w.last_day, today)
+        if stands in (leaving.CLOSED, leaving.GONE) or days > HORIZON:
+            continue
+        severity = "medium" if days <= 7 else "low"
+        if stands == leaving.LEAVING:
+            title, detail = f"{name} leaves", behind
+        elif stands == leaving.OPEN:
+            title, severity = f"{name} has left and can still sign in", "high"
+            detail = f"Block sign-in in the Microsoft 365 admin centre. {behind}"
+        else:
+            title = f"{name} has left"
+            detail = f"Whether they can still sign in isn't known until the client's accounts are read again. {behind}"
+        href = f"{user_path(tenant['id'], w.user_id)}#leaving"
+        out.append(Item(tenant, LEAVER, title, detail.strip(), w.last_day, days, severity, href=href, ref=w.user_id))
+    return out
+
+
 # What each client's collections say, for the day it is: kept with the other precomputed rows, since the people
 # with only a text or voice code are found by reading every account.
 COLLECTED = (
@@ -754,6 +806,15 @@ def _restored(tenant: dict, rows: list[list]) -> list[Item]:
     ]
 
 
+def _read_leaving(snap: TenantSnapshot, now: datetime) -> dict[str, list] | None:
+    """``_accounts_leaving``, or None when it can't be worked out."""
+    try:
+        return _accounts_leaving(snap, now)
+    except Exception:
+        log.exception("Coming up: who is leaving tenant %s couldn't be read", snap.tenant["id"])
+        return None
+
+
 def collect(
     conn,
     tenants,
@@ -762,6 +823,7 @@ def collect(
     ours: bool = False,
     rebuild: bool = False,
     snap: TenantSnapshot | None = None,
+    leavers: Callable[[int], bool] | None = None,
 ) -> Upcoming:
     """Everything coming up for ``tenants`` (paused and archived ones are left out), soonest first.
 
@@ -770,7 +832,9 @@ def collect(
 
     Without ``now`` (the pages), what a client's collections say (``COLLECTED``) comes from its stored row
     (``precomputed``) while that's current, and is built and stored when it isn't (always, with ``rebuild``).
-    ``snap`` is the one client's snapshot, when the caller has read it.
+    ``snap`` is the one client's snapshot, when the caller has read it. ``leavers`` says on which clients, by ID,
+    whoever it's for may see that somebody is leaving (``leaving.NEEDS``): without it nobody is listed, so an email, a
+    wall screen or a client's report never names one.
     """
     stored = precomputed.stored_rows(conn, KIND, tenants, now, rebuild)
     now = now or datetime.now(UTC)
@@ -798,18 +862,25 @@ def collect(
         kept = stored.get(t, fingerprint) if stored else None
         if kept is not None:
             items += _restored(tenant, kept["items"])
-            apple, domains = kept["apple"], kept["monitor_only"]
+            apple, domains, accounts = kept["apple"], kept["monitor_only"], kept["leaving"]
         else:
             found, whole = build(COLLECTED, data)
             items += found
             apple = sorted(set((enrolment.apple_status(data) or {}).values()))
             domains, read = build(MONITOR_ONLY, data)
-            if stored and whole and read:
-                stored.save(t, fingerprint, {"items": _stored(found), "apple": apple, "monitor_only": domains})
+            accounts = _read_leaving(data, now)
+            if stored and whole and read and accounts is not None:
+                kept = {"items": _stored(found), "apple": apple, "monitor_only": domains, "leaving": accounts}
+                stored.save(t, fingerprint, kept)
         waiting += "waiting" in apple
         if "failed" in apple:
             without.append((tenant, APPLE_PART))
         items += build(LIVE, conn, domains)[0]
+        if leavers is not None and leavers(tenant["id"]):
+            if accounts is None:
+                without.append((tenant, LEAVERS_PART))
+            else:
+                items += _leavers(data, tenant, now, accounts)
     if ours:
         items += _our_certificates(conn, now, today)
     items.sort(key=lambda i: i.sort_key)
@@ -859,7 +930,7 @@ def report(up: Upcoming, held: dict[str, str] | None = None) -> DataReport:
         Tile(
             "Needs attention now",
             counts[NOW],
-            "Expired, lapsing or nearly full",
+            "Expired, lapsing, nearly full or overdue",
             "bad" if counts[NOW] else "ok",
             Rows(TABLE, {WHEN: NOW}),
         ),

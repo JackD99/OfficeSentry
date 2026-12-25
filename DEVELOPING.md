@@ -172,6 +172,8 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `installed_apps.py` | apps Intune found on managed devices, remote access tools among them |
 | `intune.py` | Intune policies in plain words: the platform, what each requires and who it's assigned to |
 | `issued.py` | the report archive: a copy of every report file a client was sent |
+| `leaver_alerts.py` | The email to whoever looks after a leaver whose account is still open | <!-- since 2.21.0 -->
+| `leaving.py` | When somebody leaves a client: their last day, and whether they can still sign in after it | <!-- since 2.21.0 -->
 | `licences.py` | licence names, the prices the MSP enters, and licence-waste maths |
 | `lifecycle.py` | a client's lifecycle: first collection, pause, archive and delete |
 | `list_prices.py` | Microsoft's published list prices, for licences the MSP hasn't priced |

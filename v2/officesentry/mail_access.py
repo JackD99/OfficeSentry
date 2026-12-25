@@ -121,6 +121,11 @@ def _missing(accounts: Accounts, user, needs: Needs) -> str:
     return ""
 
 
+def may_open(conn, user, needs: Needs) -> bool:
+    """Whether somebody on the team may still get an email about something, going by their account."""
+    return user["role"] != "client" and not user["disabled"] and not _missing(Accounts(conn), user, needs)
+
+
 def _choices(conn, contact_ids: list[int]) -> dict[int, list]:
     out: dict[int, list] = {}
     marks = ",".join("?" * len(contact_ids))

@@ -48,7 +48,7 @@
 {%- endmacro %}
 
 {#- A list of jobs (my_work.Job), in up to three parts. movable: the jobs with a tick box, for handing on several. -#}
-{% set ACTION = {'finding': 'Review', 'reply': 'Answer', 'collection': 'Check collection', 'access': 'Finish setup', 'due': 'See report'} %}
+{% set ACTION = {'finding': 'Review', 'reply': 'Answer', 'collection': 'Check collection', 'access': 'Finish setup', 'due': 'See report', 'leaver': 'Open person'} %}
 {% macro job_line(j, work, movable=none) -%}
 {% set e = j.line %}
 <li class="ledger-line {{ 'ticked' if movable is not none else 'plain' }}" data-kind="{{ e.kind }}">
@@ -69,8 +69,8 @@
     </div>
   </div>
   <div class="line-do">
-    {% if e.href and can_open(e.href) %}<a class="btn sm" href="{{ e.href }}">{{ ACTION[e.kind] }}<span class="sr-only">: {{ e.tenant.name }}, {{ e.text }}</span></a>{% endif %}
-    {% set people = holders.get((e.tenant.id, e.kind)) %}
+    {% if e.href and can_open(e.href) %}<a class="btn sm" href="{{ e.href }}">{{ ACTION[e.need] }}<span class="sr-only">: {{ e.tenant.name }}, {{ e.text }}</span></a>{% endif %}
+    {% set people = holders.get((e.tenant.id, e.need)) %}
     {% if acts and (people or j.holder == current_user.id) %}{{ work_menu({'tenant': e.tenant, 'text': e.text, 'key': e.key, 'ids': e.ids, 'item_key': j.item.key if j.item, 'holder': j.holder, 'do_by': j.do_by, 'in_hand': e.in_hand}, people, first_day, request.full_path.rstrip('?')) }}{% endif %}
   </div>
 </li>

@@ -2939,6 +2939,31 @@ def confirm_a_change(db, tenant_id: int) -> None:
         expected_changes.say(db, tenant_id, change, who, expected=True, note="Yearly renewal, ticket 4417")
 
 
+def people_leaving(db, tenant_id: int, holder: int | None = None, by: str = "sam.lead") -> None:
+    """The client told the team about two leavers: somebody who goes this week, and somebody who went two days ago and
+    whose account is still open."""
+    from officesentry import item_states, leaving
+    from officesentry.reports import precomputed
+    from officesentry.snapshot import TenantSnapshot
+
+    tenant = store.get_tenant(db, tenant_id)
+    now = datetime.now(UTC)
+    snap = TenantSnapshot(db, tenant)
+    titles = {p["_id"]: p.get("jobTitle") or "" for p in snap.objects("user_details", "person") or []}
+    staff = [u for u in snap.objects("users", "user") or [] if u.get("accountEnabled") and titles.get(u["_id"])]
+    goes = next(u for u in reversed(staff) if titles[u["_id"]].startswith("Head of"))
+    went = next(u for u in reversed(staff[: len(staff) // 2]) if not titles[u["_id"]].startswith("Head of"))
+    for user, days, note in (
+        (goes, 3, "Finance takes over the mailbox. Laptop to come back to the Leeds office, ticket 4431."),
+        (went, -2, "Left early by agreement. The manager keeps the mailbox for a month."),
+    ):
+        leaving.say(db, tenant_id, user["_id"], leaving.local_day(now) + timedelta(days=days), note, by)
+        if holder is not None:
+            handed = {"handed_to": holder, "handed_by": by, "handed_at": _iso(now - timedelta(days=4))}
+            item_states.keep(db, tenant_id, leaving.key_of(user["_id"]), **item_states.NOBODY | handed)
+    precomputed.refresh(db, tenant)
+
+
 def activity_history(db, tenant_id: int, t: dict, now: datetime, days: int = 120) -> None:
     """Four months of sign-ins and a few admin changes in the activity history, so its page, each person's
     sign-ins by month and the Admin activity report have something to show (the fixtures hold a few days)."""
@@ -3572,6 +3597,8 @@ def main() -> None:
             (args.admin, generate_password_hash(args.password or generated), utcnow()),
         )
         team(db, ids)
+        priya = db.execute("SELECT id FROM users WHERE username = 'priya.tech'").fetchone()[0]
+        people_leaving(db, ids[0], priya)
         print(f"Added {len(ids)} demo tenants to {cfg.db_path}")
         # A password the operator chose isn't echoed back (it would land in shell and CI logs); a generated
         # one has to be, since this is the only time anyone sees it.

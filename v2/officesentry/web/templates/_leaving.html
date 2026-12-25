@@ -1,0 +1,42 @@
+{#- When somebody leaves (web/leaving.py), on their page: what's known, and the form that sets it. Staff only. -#}
+{% from "_macros.html" import icon, csrf, ts with context %}
+{% macro leaving_form(tenant, user_id, about) -%}
+<details class="menu leaving-menu">
+  <summary class="btn sm">{{ 'Change' if about.row else 'Set a leaving date' }}{{ icon('chevron') }}</summary>
+  <div class="menu-panel wide line-menu">
+    <form method="post" action="{{ url_for('leaving.save', tenant_id=tenant.id, user_id=user_id) }}">{{ csrf() }}
+      <label class="small">Last day <input type="date" name="last_day" min="{{ about.first }}" max="{{ about.last }}" value="{{ about.row.last_day if about.row else '' }}" required></label>
+      <label class="small">Note, for your team only <textarea name="note" rows="2" maxlength="500" placeholder="Such as who takes over their mail">{{ about.row.note if about.row else '' }}</textarea></label>
+      {% set chosen = about.holder_id or current_user.id %}
+      <label class="small">Who looks after it
+        <select name="to" required>
+          {% if chosen not in about.holders|map(attribute='id')|list %}<option value="">Pick someone</option>{% endif %}
+          {% for u in about.holders %}<option value="{{ u.id }}"{{ ' selected' if u.id == chosen }}>{{ u.username }}{{ ' (me)' if u.id == current_user.id }}</option>{% endfor %}
+        </select></label>
+      <button class="btn sm primary">Save</button>
+      <span class="small muted">It goes on Coming up and on their My work. The day after, Office Sentry checks that the account is closed. It changes nothing at the client.</span>
+    </form>
+    {% if about.row %}
+    <form method="post" action="{{ url_for('leaving.save', tenant_id=tenant.id, user_id=user_id) }}">{{ csrf() }}
+      <button class="btn sm ghost" name="remove" value="1">They aren't leaving</button>
+    </form>
+    {% endif %}
+  </div>
+</details>
+{%- endmacro %}
+{% macro leaving_here(tenant, user_id, about) -%}
+{% set row, state = about.row, about.state %}
+{% set day = row.last_day|day %}
+<section class="callout {{ {'open': 'bad', 'closed': 'ok', 'unchecked': 'warn'}.get(state, '') }}" id="leaving" aria-label="Leaving date">{{ icon({'open': 'alert', 'closed': 'check', 'unchecked': 'alert'}.get(state, 'calendar')) }}
+  <div class="grow">
+    {% if state == 'open' %}<strong>Left {{ about.when }} and can still sign in.</strong> Their last day was {{ day }}. Block sign-in in the Microsoft 365 admin centre.
+    {% elif state == 'unchecked' %}<strong>Their last day was {{ day }}.</strong> Whether they can still sign in isn't known until this client's accounts are read again.
+    {% elif state == 'closed' %}<strong>Last day {{ day }}. Sign-in is blocked.</strong>
+    {% else %}<strong>Leaves {{ about.when }}.</strong> Their last day is {{ day }}.{% endif %}
+    <a href="#part-reclaim">See what to tidy up</a>
+    {% if row.note %}<div class="leaving-note">{{ row.note }}</div>{% endif %}
+    <div class="small">{% if about.holder %}{{ about.holder }} looks after it. {% endif %}Set by {{ row.said_by }}, {{ ts(row.said_at) }}.</div>
+  </div>
+  {% if about.holders %}{{ leaving_form(tenant, user_id, about) }}{% endif %}
+</section>
+{%- endmacro %}
