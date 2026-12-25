@@ -87,7 +87,8 @@ These steps follow Microsoft's documentation but haven't been tried on a live GD
 ## 3. Assign Global Reader (for mailbox data)
 
 Exchange Online only answers an app that holds an admin role. **Global Reader** is the one to use: it can view
-settings and can't change them.
+settings and can't change them. It can't open anyone's mailbox. It could open email held in quarantine, which Office
+Sentry [never does](what-office-sentry-reads.md#what-office-sentry-never-opens).
 
 In the **client's** tenant:
 

@@ -43,7 +43,7 @@ Ways to get space back, roughly in order of how much they free:
 Office Sentry's **SharePoint storage** report starts with how full the tenant is and, from its own history,
 the date it will fill at the current rate.
 
-![SharePoint storage: 88% used, full in about 3 months, and where the space goes](../../../docs/screenshots/sharepoint-storage.png)
+![SharePoint storage: 89% used, full in about 7 months, and where the space goes](../../../docs/screenshots/sharepoint-storage.png)
 
 - **Where the space goes**: current files, older versions, recycle bins, Preservation Hold libraries and the
   rest, so you can see straight away whether versions are the problem.

@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import pytest
 import responses
 
-from officesentry import entra, own_app, portal_alerts, store, token_ids
+from officesentry import certs, entra, own_app, portal_alerts, store, token_ids
 from officesentry.collectors.connection import GLOBAL_READER
 from officesentry.db import iso
 from officesentry.entra import DEFENDER_APP_ID
@@ -52,7 +52,7 @@ def sign_in(ip=OURS, hours=1.0, **more) -> dict:
     }
 
 
-def secret(key="s-1", **more) -> dict:
+def secret(key="s-1", /, **more) -> dict:
     return {"keyId": key, "displayName": "test", "startDateTime": when(5), "endDateTime": when(-999), **more}
 
 
@@ -84,10 +84,13 @@ class Tenant:
         for part, (status, body) in self.fails.items():
             if part in parts.path:
                 return status, {}, json.dumps(body)
+        for path, one in (("/servicePrincipals", self.sp), ("/applications", self.registration)):
+            if one and parts.path.endswith(f"{path}/{one['id']}"):
+                return 200, {}, json.dumps({k: one[k] for k in ("id", "keyCredentials")})
         if parts.path.endswith("/servicePrincipals"):
-            rows = [self.sp] if self.sp else []
+            rows = _listed(self.sp)
         elif parts.path.endswith("/applications"):
-            rows = [self.registration] if self.registration else []
+            rows = _listed(self.registration)
         elif parts.path.endswith("/federatedIdentityCredentials"):
             rows = self.federated
         elif parts.path.endswith("/owners"):
@@ -102,6 +105,11 @@ class Tenant:
             since = re.search(r"createdDateTime ge (\S+)", parse_qs(parts.query)["$filter"][0]).group(1)
             rows = [r for r in self.sign_ins if r["createdDateTime"] >= since]
         return 200, {}, json.dumps({"value": rows})
+
+
+def _listed(one) -> list[dict]:
+    """An app as Microsoft lists it: without the certificates, which it only gives for one app by its ID."""
+    return [one | {"keyCredentials": [c | {"key": None} for c in one["keyCredentials"]]}] if one else []
 
 
 @pytest.fixture
@@ -370,12 +378,12 @@ def test_a_permission_office_sentry_used_to_ask_for_isnt_a_sign(db, alpha, monke
     assert signs(db) == [("permission", "Mail.Read")]
 
 
-def test_our_own_certificate_on_the_registration_isnt_a_sign(db, alpha, ours):
+def test_our_own_certificate_on_the_registration_isnt_a_sign(db, alpha, ours, connection_id):
     t = Tenant()
     t.registration = {
         "id": "reg",
         "appId": APP,
-        "keyCredentials": [secret("k", customKeyIdentifier=ours)],
+        "keyCredentials": [secret("k", customKeyIdentifier=ours, key=_der(db, connection_id))],
         "passwordCredentials": [],
         "servicePrincipalLockConfiguration": {"isEnabled": True, "allProperties": True},
     }
@@ -385,6 +393,56 @@ def test_our_own_certificate_on_the_registration_isnt_a_sign(db, alpha, ours):
     assert status["locked"] is True and status["owners"] == ["sam@msp.example"]
     [seen] = own_app.overview(db, [store.get_tenant(db, alpha)]).registrations
     assert seen["locked"] is True
+
+
+def _der(db, connection_id) -> str:
+    pem = db.execute("SELECT cert_pem FROM app_connections WHERE id = ?", (connection_id,)).fetchone()[0]
+    return base64.b64encode(certs.cert_der(pem)).decode()
+
+
+def test_the_certificate_itself_says_whose_it_is(db, alpha, ours, connection_id):
+    mine, another = _der(db, connection_id), certs.key_credential(certs.generate_certificate("Another").cert_pem)["key"]
+    pem = base64.b64encode(certs.generate_certificate("Another").cert_pem.encode()).decode()
+    t = Tenant()
+    t.registration = {
+        "id": "reg",
+        "appId": APP,
+        "keyCredentials": [
+            secret("k-ours", key=mine, customKeyIdentifier=ours),
+            secret("k-ours-too", key=mine, customKeyIdentifier=None),
+            secret("k-1", key=another, customKeyIdentifier=ours),
+            secret("k-2", key=pem, customKeyIdentifier=ours),
+            secret("k-3", type="Symmetric", customKeyIdentifier=ours),
+        ],
+        "passwordCredentials": [],
+    }
+    t.sp["keyCredentials"] = [secret("k-4", key=another, customKeyIdentifier=ours)]
+    status = look(db, alpha, t)
+    assert signs(db) == [("certificate", f"k-{n}") for n in (1, 2, 3, 4)]
+    assert status["registration"] == status["credentials"] == "read"
+    [row] = [r for r in own_app.open_signs(db) if r["subject"] == "k-1"]
+    assert json.loads(row["detail"])["thumbprint"] == own_app.certificate_thumbprint(another) != ours
+    assert another not in row["detail"]
+
+
+@pytest.mark.parametrize("refused", [False, True])
+def test_a_certificate_microsoft_doesnt_give_is_unknown(db, alpha, ours, refused):
+    t = Tenant()
+    t.sp["keyCredentials"] = [secret("k", customKeyIdentifier=ours)]
+    t.sp["passwordCredentials"] = [secret()]
+    if refused:
+        t.fails = {"/servicePrincipals/sp-us": (403, {"error": {"code": "Authorization_RequestDenied", "message": ""}})}
+    assert look(db, alpha, t)["credentials"] == "failed"
+    assert signs(db) == [("secret", "s-1")]
+
+
+def test_a_certificate_in_every_form_microsoft_gives():
+    made = certs.generate_certificate("Test")
+    pem, der = made.cert_pem.encode(), certs.cert_der(made.cert_pem)
+    for form in (der, pem, pem.replace(b"\n", b"\r\n")):
+        assert own_app.certificate_thumbprint(base64.b64encode(form).decode()) == made.thumbprint
+    for other in (None, "", 5, "not base64!", base64.b64encode(pem + pem).decode()):
+        assert own_app.certificate_thumbprint(other) is None
 
 
 def test_no_key_is_ever_asked_for_or_stored(db, alpha):

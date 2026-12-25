@@ -795,7 +795,9 @@ CLIENT_WORDS = (
 NEVER_READS = (
     "What's inside files, emails or attachments: the audit log says that a file was downloaded and by whom, "
     "not what was in it.",
-    "Anyone's own reading of their own mail, or the files they open and edit day to day.",
+    "Email subjects, which some records carry: they're taken out before anything is kept.",
+    "Anyone's own reading of their own mail, or the files they open and edit day to day. Microsoft's log lists these, "
+    "and Office Sentry throws them away as it reads.",
     "Teams chats or channel messages.",
     "Anything it could change: the add-on can only read the audit log, and has no other permission.",
 )

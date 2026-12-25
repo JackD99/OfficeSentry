@@ -34,10 +34,10 @@
 .report-name > p { max-width: 70ch; }
 .report-name > h1 + p { margin-top: var(--space-1); }
 /* What the report says, in place of its description (reports/answers.py). Its numbers are links, told by a line. */
-.answer { margin: var(--space-1) 0 0; color: var(--text); font-size: var(--fs-md); line-height: 1.5; text-wrap: pretty; }
-.answer strong { font-weight: 600; }
-.answer a { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted); }
-.answer a:hover { text-decoration-color: currentColor; }
+.report-answer { margin: var(--space-1) 0 0; color: var(--text); font-size: var(--fs-md); line-height: 1.5; text-wrap: pretty; }
+.report-answer strong { font-weight: 600; }
+.report-answer a { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted); }
+.report-answer a:hover { text-decoration-color: currentColor; }
 /* What a cell said at the start of the period, before what it says now. */
 td del { margin-right: var(--space-0-5); color: var(--muted); }
 td .pill.accent { vertical-align: 1px; }
@@ -458,7 +458,7 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
    What's said beside a heading's name, the link to its rows together, and a sentence about all of them. */
 .group-row { display: flex; align-items: center; }
 .group-row .group-toggle { flex: 1; min-width: 0; }
-.group-toggle .group-side { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 400; overflow-wrap: anywhere; }
+.group-toggle .group-side { flex: 0 1 auto; min-width: 0; color: var(--muted); font-size: var(--fs-sm); font-weight: 400; white-space: normal; overflow-wrap: anywhere; }
 .group-link { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; padding: var(--space-2) var(--space-4) var(--space-2) var(--space-1); font-size: var(--fs-sm); font-weight: 500; white-space: nowrap; }
 .group-link .icon { width: 14px; height: 14px; }
 .group-line { margin: 0; padding: 0 var(--space-4) var(--space-2-5) calc(var(--space-4) + 16px + var(--space-2)); color: var(--text-2); font-size: var(--fs-sm); font-weight: 400; white-space: normal; }
@@ -477,3 +477,12 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
 .first-steps li > span:first-child { flex: 1 1 260px; }
 .first-steps li > span:first-child::before { content: counter(first) ". "; color: var(--muted); }
 .first-steps select { width: auto; flex: 0 1 200px; margin: 0; }
+
+/* A table in a card that shares its row: headings wrap, a long address breaks, and one link needs no room for two. */
+:is(.grid-2, .grid-3, .grid-main) table :is(th, .nowrap) { white-space: normal; }
+:is(.grid-2, .grid-3, .grid-main) td .sub { overflow-wrap: anywhere; }
+:is(.grid-2, .grid-3, .grid-main) td.row-action { min-width: 0; }
+/* Compact's menu takes its width from the page, so cards go one under another sooner. */
+@media (min-width: 961px) and (max-width: 1200px) {
+  [data-design="previous"]:not(.menu-folded) :is(.grid-2, .grid-main) { grid-template-columns: minmax(0, 1fr); }
+}

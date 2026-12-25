@@ -12,8 +12,9 @@ Application.Read.All and AuditLog.Read.All, which the app has); ``officesentry.o
   own Microsoft 365 to be a client.
 * The app's successful sign-ins since the last look, from the sign-in log (Entra ID P1).
 
-Keys and secrets are never asked for: Microsoft leaves them out of a list, and only the ID, name, type and dates of
-each are kept. What couldn't be read is said (``own_app_status``), so no page takes it for "nothing found".
+Secrets are never asked for. Where the app has a certificate, the certificate itself (its public part) is read to tell
+whether it's ours, and only the ID, name, thumbprint and dates of each are kept. What couldn't be read is said
+(``own_app_status``), so no page takes it for "nothing found".
 """
 
 from __future__ import annotations
@@ -108,7 +109,16 @@ class OwnApp(Collector):
             path, params={"$filter": f"appId eq '{app.client_id}'", "$select": CREDENTIAL_FIELDS + more}
         ).get("value")
         rows = [r for r in found or [] if isinstance(r, dict)]
-        return next((r for r in rows if str(r.get("appId") or "").lower() == app.client_id.lower()), None)
+        one = next((r for r in rows if str(r.get("appId") or "").lower() == app.client_id.lower()), None)
+        if one and one.get("keyCredentials"):  # Microsoft gives the certificates only when asked for one app by its ID
+            try:
+                whole = ctx.graph.get(f"{path}/{one['id']}", params={"$select": "id,keyCredentials"})
+            except GraphError as exc:
+                ctx.warn(f"Couldn't read the certificates on Office Sentry's app: {exc.message}")
+                return one
+            if isinstance(whole.get("keyCredentials"), list):
+                one["keyCredentials"] = whole["keyCredentials"]
+        return one
 
     def _principal(self, ctx: RunContext, app: own_app.OurApp, signs: list, looked: set) -> str:
         try:
@@ -121,10 +131,20 @@ class OwnApp(Collector):
         if not _both_listed(principal):
             ctx.warn("Microsoft didn't say who can sign in as Office Sentry's app here")
             return FAILED
-        signs += own_app.credential_signs(app, principal, "client")
-        looked |= {("secret", "client"), ("certificate", "client")}
+        whole = self._credentials(ctx, app, principal, "client", signs, looked)
         self._access(ctx, app, principal["id"], signs, looked)
-        return READ
+        return READ if whole else FAILED
+
+    @staticmethod
+    def _credentials(ctx: RunContext, app: own_app.OurApp, holder: dict, place: str, signs: list, looked: set) -> bool:
+        """What on ``holder`` isn't ours, and whether every credential there could be told."""
+        signs += own_app.credential_signs(app, holder, place)
+        looked.add(("secret", place))
+        if own_app.unread_certificates(app, holder):
+            ctx.warn("Microsoft didn't give a certificate on Office Sentry's app, so whose it is isn't known")
+            return False
+        looked.add(("certificate", place))
+        return True
 
     def _access(self, ctx: RunContext, app: own_app.OurApp, sp_id: str, signs: list, looked: set) -> None:
         """What the app was given that Office Sentry never asked for. The connection check has just read it for the
@@ -168,8 +188,7 @@ class OwnApp(Collector):
                 ctx.warn("Microsoft didn't list the credentials on Office Sentry's app registration")
                 status["registration"] = FAILED
                 return
-            signs += own_app.credential_signs(app, registration, "registration")
-            looked |= {("secret", "registration"), ("certificate", "registration")}
+            whole = self._credentials(ctx, app, registration, "registration", signs, looked)
             trusted = ctx.paged(ctx.graph.get_all(f"/applications/{registration['id']}/federatedIdentityCredentials"))
             signs += own_app.federated_signs(trusted)
             looked.add(("federated", "registration"))
@@ -182,8 +201,8 @@ class OwnApp(Collector):
             ctx.warn(f"Couldn't read all of Office Sentry's app registration: {exc.message}")
             status["registration"] = _why(exc)
             return
-        status["registration"] = READ
-        marks = [own_app.thumbprint(c.get("customKeyIdentifier")) for c in registration["keyCredentials"]]
+        status["registration"] = READ if whole else FAILED
+        marks = [own_app.certificate_mark(c) for c in registration["keyCredentials"] if isinstance(c, dict)]
         # Public, and None when one can't be read: the key checklist looks here for the old one.
         status["certificates"] = marks if all(marks) else None
         status["locked"] = _locked(registration.get("servicePrincipalLockConfiguration"))

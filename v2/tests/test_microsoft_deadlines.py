@@ -2,12 +2,14 @@
 as nothing affected. Microsoft is simulated at the HTTP level (``tests.seed``, ``tests.deadlinesdata``)."""
 
 import copy
+import io
+import zipfile
 from datetime import UTC, date, datetime
 
 import pytest
 
-from officesentry import deadlines, devices, phone_codes, store
-from officesentry.reports import data_reports, month_changes, rollups
+from officesentry import deadlines, delivery, devices, phone_codes, report_access, store
+from officesentry.reports import data_reports, month_changes, rollups, views
 from officesentry.reports import microsoft_deadlines as page
 from officesentry.snapshot import TenantSnapshot
 from tests import deadlinesdata as dld
@@ -16,10 +18,13 @@ from tests import graphdata as gd
 from tests import groupdata as grp
 from tests import hybriddata as hd
 from tests import licencedata as ld
+from tests import sharepoint_data as sd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_auth_methods import _reg, _user
 from tests.test_collectors import SKUS
+from tests.test_mail_access import _row, _schedule
+from tests.test_people_and_leavers import reader
 
 NOW = datetime(2026, 12, 23, 9, tzinfo=UTC)
 ERROR = (500, {"error": {"code": "InternalServerError", "message": "x"}})
@@ -31,8 +36,8 @@ def _check(db, tenant_id, now=NOW) -> dict[str, deadlines.Match]:
     return {r.deadline.key: r.match for r in deadlines.check(snap, now)}
 
 
-def _report(db, tenant_id, now=NOW):
-    return data_reports.build(db, store.get_tenant(db, tenant_id), "microsoft-deadlines", now)
+def _report(db, tenant_id, now=NOW, opens=None):
+    return data_reports.build(db, store.get_tenant(db, tenant_id), "microsoft-deadlines", now, opens=opens)
 
 
 def _table(report, title) -> list[dict]:
@@ -299,6 +304,167 @@ def test_standalone_plans(db, two_tenants):
     assert _check(db, alpha)["standalone-plans"].state == deadlines.CLEAR
 
 
+def _plan_sku(key, *plans):
+    return {
+        "skuId": f"sku-{key}",
+        "skuPartNumber": key.upper(),
+        "appliesTo": "User",
+        "capabilityStatus": "Enabled",
+        "prepaidUnits": {"enabled": 5},
+        "consumedUnits": 1,
+        "servicePlans": [{"servicePlanName": n, "servicePlanId": i, "provisioningStatus": "Success"} for n, i in plans],
+    }
+
+
+GB = 1024**3
+FRONTLINE = _plan_sku("f3", ("SHAREPOINTDESKLESS", "902b47e5-dcb2-4fdc-858b-c63a90a2bdb9"))
+TEAMS = _plan_sku("teams", ("ONEDRIVE_BASIC_P2", "4495894f-534f-41ca-9d3b-0ebf1220a423"))
+CLIPCHAMP = _plan_sku(
+    "clip",
+    ("ONEDRIVECLIPCHAMP", "f7e5b77d-f293-410a-bae8-f941f19fe680"),
+    ("CLIPCHAMP", "a1ace008-72f3-4ea0-8dac-33b3a23a2472"),
+)
+COPILOT = _plan_sku("copilot", ("M365_COPILOT_SHAREPOINT", "0AEDF20C-091D-420B-AADF-30C042609612"))
+SMALL_PLANS = [*SKUS, FRONTLINE, TEAMS, CLIPCHAMP, COPILOT]
+
+
+def _storage(monkeypatch, db, tenant, *people, skus=SMALL_PLANS, **drive):
+    """Seed people as (name, licences, GB stored), each with a 1 TB OneDrive unless ``drive`` says otherwise."""
+    users = [
+        _user(f"p{i}", n, f"{n}@x.com", None) | {"assignedLicenses": [{"skuId": f"sku-{s}"} for s in held]}
+        for i, (n, held, _) in enumerate(people)
+    ]
+    drives = [sd._drive(f"{n}@x.com", int(gb * GB)) | drive for n, _, gb in people]
+    monkeypatch.setattr(sd, "ONEDRIVE_USAGE", drives)
+    seed_tenant(db, tenant, users=users, skus=skus)
+    return _check(db, tenant)["onedrive-limits"]
+
+
+def test_onedrives_going_back_to_a_smaller_limit(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    found = _storage(
+        monkeypatch,
+        db,
+        alpha,
+        ("near", ["f3", "copilot"], 1.9),
+        ("over", ["f3", "copilot"], 5.5),
+        ("room", ["f3", "copilot"], 1),
+        ("teams", ["teams", "copilot"], 10.01),
+        ("clip", ["f3", "clip"], 60),  # the larger of the two small plans
+        ("full", ["bp", "copilot", "f3"], 500),  # has 1 TB by right
+        ("nothing", ["copilot"], 500),  # no plan with a OneDrive
+    )
+    assert (found.state, found.summary) == (
+        deadlines.AFFECTED,
+        "3 people: 2 over the new limit, 1 close to the new limit",
+    )
+    assert {r.name: r.why for r in found.rows} == {
+        "over@x.com": "3.5 GB over the new limit. Stores 5.5 GB, and the new limit is 2 GB",
+        "teams@x.com": "10 MB over the new limit. Stores 10 GB, and the new limit is 10 GB",
+        "near@x.com": "Close to the new limit. Stores 1.9 GB, and the new limit is 2 GB",
+    }
+
+
+def test_who_stores_too_much_needs_the_onedrive_report(client, db, two_tenants, monkeypatch, no_download_limits):
+    """Without it, the report and Coming up say how many people, but not who they are or what they store."""
+    alpha, _ = two_tenants
+    _storage(monkeypatch, db, alpha, ("over", ["f3", "copilot"], 5.5))
+    for name, denied, shown in (("files", (), True), ("no-files", ("reports.files",), False)):
+        reader(db, name, alpha, *denied)
+        login(client, name)
+        text = client.get(f"/tenants/{alpha}/data/microsoft-deadlines").get_data(as_text=True)
+        assert ("Stores 5.5 GB" in text, "over@x.com" in text) == (shown, shown), name
+        assert "1 person: 1 over the new limit" in text
+        coming = client.get("/upcoming").get_data(as_text=True)
+        assert "1 person: 1 over the new limit" in coming and "over@x.com" not in coming
+        client.post("/logout")
+    table = next(s for s in _report(db, alpha, opens=data_reports.everything).sections if s.title == page.STORAGE)
+    assert table.rows and not table.compare  # What changed is worked out once, for everyone who opens this report
+
+
+def _text(files) -> str:
+    """Everything the sent files say, workbooks unpacked."""
+    out = []
+    for name, _type, data in files:
+        if name.endswith(".xlsx"):
+            book = zipfile.ZipFile(io.BytesIO(data))
+            data = b" ".join(book.read(n) for n in book.namelist() if n.endswith(".xml"))
+        out.append(data.decode())
+    return " ".join(out)
+
+
+def test_an_email_counts_full_onedrives_without_naming_them(app, db, two_tenants, monkeypatch):
+    """Everybody who's sent it gets the same file, so no copy says who, or what they store, whoever set it up."""
+    alpha, beta = two_tenants
+    _storage(monkeypatch, db, alpha, ("over", ["f3", "copilot"], 5.5), ("near", ["f3", "copilot"], 1.9))
+    tenant, now = store.get_tenant(db, alpha), datetime.now(UTC)
+    query = f"sort={views.slug(page.STORAGE)}/person:asc&sort={views.slug(page.TABLE)}/date:asc"
+    chosen = [delivery.ScheduledView("microsoft-deadlines", "All of it", query, fmt) for fmt in ("xlsx", "csv")]
+    one = delivery._attachments(app, db, tenant, ["data:microsoft-deadlines"], True, now, chosen_views=chosen)
+    across = delivery.views_data(db, chosen, None, now)["views"]
+    texts = [_text(one), *(_text([("a.xlsx", "", data_reports.to_xlsx(v.report))]) for v in across)]
+    assert len(one) >= 3 and len(texts) == 3
+    for text in texts:
+        assert "2 people: 1 over the new limit, 1 close to the new limit" in text
+        assert not [secret for secret in ("over@x.com", "near@x.com", "Stores ", "5.5 GB", "1.9 GB") if secret in text]
+        assert page.STORAGE in text  # it says that table was left out, and where to see it
+    assert "Left out of emailed copies" in delivery.view_report(db, tenant, chosen[0], now).notes[-1]
+
+
+def test_who_can_be_emailed_it_is_as_before_onedrives(db, two_tenants):
+    """Nobody loses the email over a table that's never in it: it needs the report's own area, as in 2.14."""
+    alpha, _ = two_tenants
+    assert report_access.whole_report_capabilities("microsoft-deadlines") == {"reports.tenant"}
+    assert report_access.sent_report_capabilities(db, "data:microsoft-deadlines") == {"reports.tenant"}
+    assert report_access.sent_report_capabilities(db, "view:microsoft-deadlines") == {"reports.tenant"}
+    reader(db, "manager@msp.com", alpha, role="account_manager")  # no file reports
+    for key, gets in (("data:microsoft-deadlines", True), ("data:onedrive", False)):
+        schedule = _row(db, "email_schedules", _schedule(db, alpha, [(None, "manager@msp.com")], reports=(key,)))
+        got, left = delivery.who_gets(db, schedule)
+        assert (len(got), len(left)) == ((1, 0) if gets else (0, 1)), key
+
+
+def test_onedrives_with_room_or_already_corrected(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    found = _storage(monkeypatch, db, alpha, ("room", ["f3", "copilot"], 1))
+    assert (found.state, found.rows) == (deadlines.CLEAR, ()) and found.summary.startswith("1 OneDrive may get")
+    found = _storage(monkeypatch, db, alpha, ("done", ["f3", "copilot"], 5), storageAllocatedInBytes=2 * GB)
+    assert (found.state, found.summary) == (deadlines.CLEAR, "No OneDrive here has more than its plan allows")
+    seed_tenant(db, alpha)
+    assert _check(db, alpha)["onedrive-limits"].state == deadlines.CLEAR
+
+
+def test_onedrives_it_cant_be_sure_of(db, two_tenants, monkeypatch):
+    """At 1 TB on a small plan, with no licence known to set off the mistake: to check, never left out."""
+    alpha, _ = two_tenants
+    found = _storage(monkeypatch, db, alpha, ("odd", ["f3"], 5))
+    assert (found.state, _names(found)) == (deadlines.CHECK, ["odd@x.com"]) and "isn't clear" in found.rows[0].why
+    both = _storage(monkeypatch, db, alpha, ("odd", ["f3"], 5), ("over", ["f3", "copilot"], 5))
+    assert both.summary == "1 person: 1 over the new limit. 1 more to check" and len(both.rows) == 2
+    # A limit somebody chose isn't this mistake.
+    chosen = _storage(monkeypatch, db, alpha, ("odd", ["f3"], 5), storageAllocatedInBytes=50 * GB)
+    assert chosen.state == deadlines.CLEAR
+    unlisted = _storage(monkeypatch, db, alpha, ("who", ["gone"], 5))
+    assert unlisted.state == deadlines.UNKNOWN and unlisted.summary.startswith("1 person couldn't be checked")
+    both = _storage(monkeypatch, db, alpha, ("who", ["gone"], 5), ("over", ["f3", "copilot"], 5))
+    assert both.summary.startswith("1 person: 1 over the new limit. 1 person couldn't be checked")
+
+
+def test_onedrives_without_their_storage_are_unknown(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    hidden = {
+        "siteUrl": None,
+        "ownerPrincipalName": "E6F3956464556EB0F7E310CCFAEBE1D1",
+        "ownerDisplayName": "8815384BBDE8447FBF5C03DF8E19EBA2",
+    }
+    found = _storage(monkeypatch, db, alpha, ("over", ["f3", "copilot"], 5), **hidden)
+    assert found.state == deadlines.UNKNOWN and "hiding names" in found.summary
+    _storage(monkeypatch, db, alpha, ("over", ["f3", "copilot"], 5))
+    db.execute("UPDATE runs SET status = 'failed' WHERE tenant_id = ? AND collector = 'sharepoint_usage'", (alpha,))
+    found = _check(db, alpha)["onedrive-limits"]
+    assert (found.state, found.summary) == (deadlines.UNKNOWN, "SharePoint and OneDrive usage hasn't been read")
+
+
 def test_windows_follows_the_release_list(db, two_tenants):
     alpha, _ = two_tenants
     seed_tenant(db, alpha)
@@ -326,10 +492,10 @@ def test_a_source_not_read_is_never_clear(db, two_tenants):
     seed_tenant(db, alpha)
     reads = {
         "group_nesting": {"member-of"},
-        "tenant_profile": {"standalone-plans"},
+        "tenant_profile": {"standalone-plans", "onedrive-limits"},
         "mailboxes": {"ews"},
         "app_consents": {"ews"},
-        "users": {"text-codes", "security-questions", "text-codes-later"},
+        "users": {"text-codes", "security-questions", "text-codes-later", "onedrive-limits"},
         "mfa_registration": {"text-codes", "security-questions", "text-codes-later"},
         "conditional_access": {"custom-controls"},
         "directory_sync": {"connect-sync"},

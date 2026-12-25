@@ -1,8 +1,8 @@
 """The figures and the finding the website's front page shows, from the fictional demo data.
 
-``scripts/screenshots.py`` calls ``write()`` each time it makes the example reports, so the front page, the
-example PDFs and the public demo all come from the same data. The result is ``website/example.json``, which
-``website/build.py`` reads.
+``scripts/screenshots.py`` calls ``write()`` each time it makes the example reports, from the public demo's own
+clients (``demo_msp.py``), so the front page, the example PDFs and the public demo all say the same. The result is
+``website/example.json``, which ``website/build.py`` reads.
 
 The front page follows one finding: an administrator with no MFA at Fabrikam Dental Group. What the client
 reads comes from their monthly review, and what the engineer sees comes from the finding's own page.
@@ -15,6 +15,7 @@ import re
 from pathlib import Path
 
 CHECK = "admin_mfa"
+COMPARED = 3  # the clients the front page compares: the first ones, which its links open by number
 SEVERITIES = ("critical", "high", "medium", "low")
 # The facts of the finding's page worth showing to someone who has never seen it, and what to call them.
 FACTS = {"Admin roles": "Role", "Methods": "MFA methods", "Password last changed": "Password last changed"}
@@ -24,8 +25,7 @@ def build(db, tenant_id: int, now=None) -> dict:
     """What the front page shows, with ``tenant_id`` as the client whose review and finding it follows."""
     from officesentry.reports import branding, finding_sheet, monthly_review, summary
 
-    clients = db.execute("SELECT * FROM tenants ORDER BY id").fetchall()
-    tenant = next(t for t in clients if t["id"] == tenant_id)
+    tenant = db.execute("SELECT * FROM tenants WHERE id = ?", (tenant_id,)).fetchone()
     review = monthly_review.build(db, tenant, now)
     words = summary.monthly(review)
     step = summary.decisions(review, limit=1, anchors=False).lead[0]
@@ -64,12 +64,10 @@ def build(db, tenant_id: int, now=None) -> dict:
             # The MFA report's critical rows: the finding's own page has a number that changes with the data.
             "demo": f"/tenants/{tenant_id}/data/mfa?f=accounts-with-a-gap%2Fflag%3Acritical#t-accounts-with-a-gap",
         },
-        "clients": [_client(db, t, now) for t in clients if _collected(db, t["id"])],
+        "clients": [
+            _client(db, t, now) for t in db.execute("SELECT * FROM tenants ORDER BY id LIMIT ?", (COMPARED,)).fetchall()
+        ],
     }
-
-
-def _collected(db, tenant_id: int) -> bool:
-    return bool(db.execute("SELECT 1 FROM runs WHERE tenant_id = ? LIMIT 1", (tenant_id,)).fetchone())
 
 
 def _client(db, tenant, now) -> dict:

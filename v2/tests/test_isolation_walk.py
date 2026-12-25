@@ -322,7 +322,13 @@ def _objects(db, tenant: int, word: str) -> dict:
     ids["draft_id"] = db.execute(
         "INSERT INTO report_drafts (tenant_id, report_key, format, contacts, subject, message, about, created_by,"
         " created_at) VALUES (?, 'all-users', 'xlsx', ?, 'All users', ?, ?, 'x', ?)",
-        (tenant, json.dumps([ids["contact_id"]]), f"{word} note", json.dumps({"title": "All users", "tables": [["Accounts", 1]]}), now),
+        (
+            tenant,
+            json.dumps([ids["contact_id"]]),
+            f"{word} note",
+            json.dumps({"title": "All users", "tables": [["Accounts", 1]]}),
+            now,
+        ),
     ).lastrowid
     db.execute(
         "INSERT INTO report_draft_files (draft_id, n, filename, content_type, data) VALUES (?, 0, ?, 'text/csv', ?)",

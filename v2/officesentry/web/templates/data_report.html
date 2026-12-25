@@ -10,7 +10,7 @@
 {% macro listed_by(item, href) %}{% if href and item.rows and item.rows.by %}<span class="by">Listed by {{ item.rows.by }}</span>{% endif %}{% endmacro %}
 {#- What the report says (reports/answers.py): what matters now, then what changed. A number opens the rows it counts. -#}
 {% macro said(answer) -%}
-<p class="answer">{% for sentence in answer if sentence %}{% if not loop.first %} {% endif %}<{{ 'strong' if loop.first else 'span' }}>{% for words, href in sentence %}{% if href %}<a href="{{ href }}" data-view title="Show {{ 'this row' if words.lower().startswith('one') else 'these rows' }}">{{ words }}</a>{% else %}{{ words }}{% endif %}{% endfor %}</{{ 'strong' if loop.first else 'span' }}>{% endfor %}</p>
+<p class="report-answer">{% for sentence in answer if sentence %}{% if not loop.first %} {% endif %}<{{ 'strong' if loop.first else 'span' }}>{% for words, href in sentence %}{% if href %}<a href="{{ href }}" data-view title="Show {{ 'this row' if words.lower().startswith('one') else 'these rows' }}">{{ words }}</a>{% else %}{{ words }}{% endif %}{% endfor %}</{{ 'strong' if loop.first else 'span' }}>{% endfor %}</p>
 {%- endmacro %}
 {#- The macros draw the report itself, and again each report shown on its page (DataReport.joined). -#}
 {% macro headline(report, links) %}

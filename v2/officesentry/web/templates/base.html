@@ -121,7 +121,7 @@
 {%- endmacro %}
 {% macro menu_account_list() -%}
 <details class="menu account-menu">
-  <summary{% if menu_on_path('auth.account', ('/account', '/two-step'))|trim == 'on' %} class="active"{% endif %}>{{ icon('person') }}<span><span class="sr-only">Your account: </span>{{ 'Client viewer' if g.preview_tenant else 'Demo visitor' if public_demo else current_user.username }}</span>{{ icon('chevron', 'turns') }}</summary>
+  <summary{% if menu_on_path('auth.account', ('/account', '/two-step'))|trim == 'on' %} class="active"{% endif %}>{% set who = 'Client viewer' if g.preview_tenant else 'Demo visitor' if public_demo else current_user.username %}{{ icon('person') }}<span title="{{ who }}"><span class="sr-only">Your account: </span>{{ who }}</span>{{ icon('chevron', 'turns') }}</summary>
   <div class="menu-panel">{{ menu_account() }}{{ menu_powered_by(version=true) }}</div>
 </details>
 {%- endmacro %}
