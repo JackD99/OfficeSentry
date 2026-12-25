@@ -613,14 +613,14 @@ def _sensible(found: date) -> date | None:
 
 def _period(text: str, order: str) -> tuple[date | None, date | None]:
     """One cell's "01/12/2026 - 31/12/2026" or "December 2026"."""
-    text = text.strip()[:80]
+    text = " ".join(text.split())[:80]
     for style in _MONTH:
         try:
             first = datetime.strptime(text, style).date()
         except ValueError:
             continue
         return first, (first.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
-    parts = re.split(r"\s+(?:-|to|until|\N{EN DASH})\s+", text)
+    parts = re.split(r" (?:-|to|until|\N{EN DASH}) ", text)
     return (day(parts[0], order), day(parts[1], order)) if len(parts) == 2 else (None, None)
 
 

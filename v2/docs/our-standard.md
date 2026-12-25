@@ -1,4 +1,3 @@
-<!-- since 2.18.0 -->
 # Our own standard
 
 You promise different things to different clients. A **standard** is your list of the checks a client should pass, and
@@ -51,7 +50,6 @@ The XLSX download has the clients shown, every promised check and every exceptio
 There's nothing new to learn. Open the finding, choose **Accept risk**, say why, and set a date to look at it again. The
 check becomes an exception, and is missing again from that date.
 
-<!-- /since -->
 <!-- since 2.23.0 -->
 ## Problems outside what you promise
 
@@ -60,7 +58,6 @@ yours to fix, open **Clients**, choose **Old findings**, and pick **Not part of 
 leaves out are marked there, client by client. A check the standard does promise still reads **Missing**, whatever anybody
 says there, and only your team sees the decision.
 <!-- /since -->
-<!-- since 2.18.0 -->
 
 ## Put it in the monthly review
 
@@ -85,4 +82,3 @@ shows it. Clients don't see these pages. Each change is in the activity log, wit
 
 A standard changes no finding, alert or grade. [Client grades](client-grades.md) use the same rules for every client,
 and the Grade page says how the two fit together.
-<!-- /since -->

@@ -8,7 +8,7 @@ well, about every 15 minutes.
 | Changes admins make: roles given, Conditional Access and security defaults, sign-in methods removed | About every 15 minutes | Usually within half an hour |
 | Risky users and risk detections (Entra ID P2) | About every 15 minutes | Usually within half an hour |
 | Microsoft Defender alerts and incidents | About every 15 minutes | Usually within half an hour |
-| Microsoft's own outages | About every 15 minutes | Shows usually within half an hour. An outage isn't alerted | <!-- since 2.18.0 -->
+| Microsoft's own outages | About every 15 minutes | Shows usually within half an hour. An outage isn't alerted |
 | Files and mailbox access, with the [audit log add-on](audit-log-addon.md#alerts-through-the-day) | Every 30 minutes | Usually within about two hours |
 | New sign-ins (Entra ID P1) | About every 15 minutes | See [Sign-ins through the day](#sign-ins-through-the-day) |
 | Everything else: people, licences, mailboxes, devices, settings, sites | Every night, and when you press **Refresh now** on a report | After the next collection |
@@ -19,7 +19,6 @@ late is still found, by the next night at the latest.
 Reading by day needs no new permission and nothing from your clients. It starts for each client after its first nightly
 collection, for what its licences and permissions let Office Sentry read.
 
-<!-- since 2.17.0 -->
 ## Sign-ins through the day
 
 For clients with Entra ID P1, new sign-ins are read about every 15 minutes too. They reach you in two steps:
@@ -44,7 +43,6 @@ By a simulation with 1-second answers from Microsoft, 250 clients are each read 
 1,000 about every 40. It hasn't been measured on real clients yet.
 
 **Nightly only** covers sign-ins as well.
-<!-- /since -->
 
 ## See when a report was last read, and read it again
 
@@ -90,10 +88,8 @@ comes back within 20 hours, no worse than before, isn't alerted again.
 
 ## With many clients
 
-One round takes five requests a client, or six with Entra ID P1, whatever the client's size. *Settings → Data collection* shows how many your
+One round takes seven requests a client, or eight with Entra ID P1, whatever the client's size. *Settings → Data collection* shows how many your
 clients take and how often each one is read at the moment.
-
-Reading Microsoft's outages adds two requests a client to each round, so seven in all, or eight with Entra ID P1. By the same calculation, 250 clients take about 10 minutes a round and 1,000 about 40. <!-- since 2.18.0 -->
 
 - **The night goes first.** A client that's being collected isn't read by day, and while the night's collection is on only one
   client at a time is.
@@ -102,5 +98,5 @@ Reading Microsoft's outages adds two requests a client to each round, so seven i
 - **More clients than fit in 15 minutes?** Everyone is read a little less often, and the longest ago is always next. That
   isn't a fault, and nothing is missed.
 
-By calculation, 250 clients take about 6 minutes a round. 1,000 take about 30, so each is read about every 30 minutes. That's
+By calculation, 250 clients take about 10 minutes a round. 1,000 take about 40, so each is read about every 40 minutes. That's
 from Microsoft's published limits and a simulation, not measured on real clients yet.

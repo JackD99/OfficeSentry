@@ -547,64 +547,62 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
-        "version": "2.15.0",
-        "title": "Know sooner, and know why",  # the band's heading
+        "version": "2.18.0",
+        "title": "Your work, your standard, your bills",  # the band's heading
         # a sentence under it
-        "summary": "Security data is read through the day, and reports open with what it means. "
-        "No new permissions for your clients to approve.",
-        "chip": "Security alerts through the day",  # a few words for the link at the top of the page
+        "summary": "One list of what you've been handed, each client against what you promised, and the bill against "
+        "their licences. No new permissions for your clients to approve.",
+        "chip": "One list of your work",  # a few words for the link at the top of the page
         "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
             {
-                "icon": "mail",
-                "title": "Hear about it the same day",
-                "text": "Risky users, Defender alerts and risky admin changes show and alert usually within "
-                "half an hour, not the next morning.",
+                "icon": "project",
+                "title": "My work",
+                "text": "Everything handed to you, at every client, until it's done. Team leaders see it by person.",
+                "href": "/docs/reference/#reports",
+                "link": "My work",
+            },
+            {
+                "icon": "shield",
+                "title": "Our own standard",
+                "text": "Choose the checks you promise at each service level, and see which clients are below them.",
+                "href": "/docs/our-standard/",
+                "link": "Our own standard",
+            },
+            {
+                "icon": "table",
+                "title": "Check the distributor's bill",
+                "text": "Upload the bill and see only where it differs from the licences each client has.",
+                "href": "/docs/distributor-bills/",
+                "link": "Distributors' bills",
+            },
+            {
+                "icon": "search",
+                "title": "One app, every client",
+                "text": "Type an app's name to see which clients have it, what it can reach and when it last "
+                "signed in.",
+                "href": "/docs/reference/#reports",
+                "link": "Reports",
+            },
+            {
+                "icon": "alert",
+                "title": "When it's Microsoft's fault",
+                "text": "An open Microsoft 365 incident shows as one plain line, with the clients it affects.",
                 "href": "/docs/how-often-clients-are-read/",
                 "link": "How often clients are read",
             },
             {
                 "icon": "review",
-                "title": "Reports that open with the answer",
-                "text": "Devices, MFA coverage and Secure Score say what matters now and what changed. Every "
-                "number opens the rows it counts.",
-                "href": "/docs/reference/#reports",
-                "link": "Reports",
-            },
-            {
-                "icon": "table",
-                "title": "Last read, and refresh now",
-                "text": "Every report says how old its data is, with a button to read it again.",
-                "href": "/docs/how-often-clients-are-read/#see-when-a-report-was-last-read-and-read-it-again",
-                "link": "Read a report again",
-            },
-            {
-                "icon": "search",
-                "title": "What happened to an account",
-                "text": "Risky sign-ins, dangerous links, quarantined phishing and admin changes, in the "
-                "order they happened.",
-                "href": "/docs/reference/#reports",
-                "link": "A page for each person",
-            },
-            {
-                "icon": "shield",
-                "title": "Device code sign-in",
-                "text": "A new check for the sign-in attackers use to get past MFA, with the policy that blocks it.",
-                "href": "/docs/checks/",
-                "link": "All the checks",
-            },
-            {
-                "icon": "device",
-                "title": "OneDrives losing space in January",
-                "text": "Who is over the smaller limit Microsoft is going back to, before their OneDrive "
-                "becomes read-only.",
-                "href": "/docs/reference/#the-whole-tenant",
-                "link": "Microsoft deadlines",
+                "title": "A first report that starts things off",
+                "text": "Where things stand, three things to do first, and your plan for each. The second "
+                "shows what improved.",
+                "href": "/docs/onboarding/#the-clients-first-report",
+                "link": "The client's first report",
             },
         ],
         "also": [  # smaller changes, a few words each
-            "why Secure Score moved",
-            "whether anyone had signed in from there before",
-            "a clearer title on tickets and client emails",
+            "open the same thing in Microsoft's admin centres",
+            "search for a person and their client together",
+            "find who has a phone number",
         ],
     },
 ]

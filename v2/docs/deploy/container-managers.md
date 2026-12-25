@@ -14,7 +14,7 @@ Dockge, Komodo, Coolify and Dokploy all run the same one-file stack as [Portaine
 - **These variables:**
 
   ```text
-  OFFICESENTRY_VERSION=2.15.0
+  OFFICESENTRY_VERSION=2.18.0
   OFFICESENTRY_BASE_URL=https://sentry.yourmsp.com
   OFFICESENTRY_TIMEZONE=Europe/London
   ```

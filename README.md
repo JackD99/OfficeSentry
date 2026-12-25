@@ -45,7 +45,7 @@ plainly:
   CIPP or your RMM rather than replacing them.
 - **Nightly, not real time.** It collects every night, or when you ask, and alerts by email, Teams, Slack, a
   webhook or a ticket in Autotask, ConnectWise PSA or HaloPSA (other PSAs through the webhook).
-  The exception: admin changes, risky users and Defender alerts are also read about every 15 minutes.
+  The exception: admin changes, sign-ins, risky users, Defender alerts and Microsoft's own outages are also read about every 15 minutes.
 - **You run it.** There's no hosted version, and support is the docs and GitHub Discussions.
 
 [How it compares](website/pages/compare/reporting-tools.md) with Microsoft's admin centres, PowerShell, CIPP and
@@ -176,6 +176,38 @@ people without MFA with their last sign-in.
 | **AI tools** | which AI tools people have connected or installed, what each can reach, who approved it | <!-- since 2.20.0 -->
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
 
+New in 2.18:
+
+- **My work.** Everything handed to you, at every client, on one page until it's done. Team leaders see the same list for each
+  person, and can hand jobs on together when someone is off.
+- **Our standard.** Choose the checks you promise at each service level, and see which clients are below them.
+- **Distributors' bills.** Upload the bill, and see only where it differs from the licences each client really has.
+- **One app, every client.** Type an app's name to see who has it and what it can reach, and get an alert when an app is given
+  a new secret or powerful access.
+- **Microsoft's outages** where the team works, usually within half an hour.
+- **A client's first report is a starting point**, with three things to do first and your plan for each.
+
+New in 2.17:
+
+- **Graphs that say what moved a figure.** Select the small line beside a figure to see what joined the count and what left it,
+  and why. Every change opens its rows.
+- **Follow one person, device, group or site** through the reports that name them, and see which of your other clients have the
+  same app, guest or forwarding address.
+- **"We expected this"** on Admin activity takes a change off the list to review, with why. Clients see that your company
+  checked it, not who.
+- **What was done for a leaver, and when**, on their page and the sheet the client signs.
+- **Sign-ins through the day**, for clients with Entra ID P1.
+
+New in 2.16:
+
+- **Nearly every report opens with its answer**: what matters now and what changed, in a sentence or two. "Dylan still has a
+  licence, access to other people's mailboxes and a device." Every number and name opens the rows it's about.
+- **Findings by person, device or item.** Six findings on one account become one job, with one ticket, and it says when one
+  piece of work closes several.
+- **Compare two people**, for "it works for them but not for me", or one person with an earlier day.
+- **Why devices aren't compliant**: which settings each one fails, and what puts it right.
+- **Fewer questions for your clients.** They're asked only what Office Sentry can't tell, and answer yes or no.
+
 New in 2.15:
 
 - **Security data through the day.** Risky users, Defender alerts and risky admin changes show and alert usually within half
@@ -287,11 +319,9 @@ Everything about one account on one page: sign-in, MFA, admin roles, licences, f
 needs attention first and how it has changed over time. It's made for offboarding checks and "was this account compromised?"
 questions. Mailboxes, groups and teams, and SharePoint sites each get a page of their own too.
 
-<!-- since 2.17.0 -->
 Follow one person, device, group or site through the reports: their page says which reports name them and which were checked
 and don't, and each opens showing only them, with a link to the next. An app you're worried about shows which of your other
 clients have it too.
-<!-- /since -->
 
 <!-- since 2.21.0 -->
 Select a row to see since when it's been like this, what else happened to that person in the 3 days before
@@ -332,22 +362,18 @@ fix as numbered steps. From there you can copy a ready-made ticket, open an emai
 app, accept the risk, or hand it to a colleague with a note. Notes and hand-offs stay inside your team, and nothing is ever
 written to the client's tenant.
 
-Everything handed to you, at every client, stays on *My work* until it's done, and team leaders see the same list by person. <!-- since 2.18.0 -->
+Everything handed to you, at every client, stays on *My work* until it's done, and team leaders see the same list by person.
 
 Told that someone leaves on Friday? Set the date on their page. It goes on *Coming up* with what they'll leave behind, and the morning after, Office Sentry tells whoever looks after it if the account can still sign in. <!-- since 2.21.0 -->
 A renewal and the finding about it are one job. Hand it on anywhere, and every page names the same person. <!-- since 2.22.0 -->
 
 Findings nobody has touched for three months? *Old findings* puts them together by problem, across all your clients. Decide once: plan a project, hand them to someone with a date, accept the risk, or say it isn't part of your service. That last one stays an open problem everywhere, and never counts as fixed. <!-- since 2.23.0 -->
 
-<!-- since 2.16.0 -->
 Group the findings by person, device or item, and an account with six findings becomes one job with one ticket. Where one
 piece of work closes several, it says so: "A security key on this account answers 3 of the 6." For a setting left open, such
 as SMTP AUTH, the sheet says who used it in the last 30 days, so you know who to ask before you turn it off.
-<!-- /since -->
-<!-- since 2.18.0 -->
 **Open in Microsoft** takes your team from a finding, a person, a device, a group or a Conditional Access policy to the same
 thing in Microsoft's admin centres, in the right client. It's only a link: you sign in to Microsoft with your own access.
-<!-- /since -->
 
 ![A finding's sheet beside the Findings table: evidence, history, where else it fails, the fix and the ticket text](docs/screenshots/finding-sheet.png)
 
@@ -367,9 +393,9 @@ thing in Microsoft's admin centres, in the right client. It's only a link: you s
 - **Our work this quarter** shows what your team got done: findings fixed, risks accepted, Secure Scores raised and unused
   licences cut. Download it as a branded PDF, with names left out if it's for a prospect.
 - **Checks look at what happened, not only at settings.** If a policy blocks old sign-ins and somebody still signed in that way, the check fails and says who. <!-- since 2.22.0 -->
-- **Our standard** shows each client against the checks you promise at its service level: met, missing, slipped or agreed. <!-- since 2.18.0 -->
+- **Our standard** shows each client against the checks you promise at its service level: met, missing, slipped or agreed.
 - **Microsoft's baseline** shows which clients meet the security settings Microsoft recommends, setting by setting. A setting that couldn't be read never counts as met. <!-- since 2.21.0 -->
-- **One app, every client** takes an app's name or Microsoft app ID and lists every client that has it: what it can reach, when it last signed in, and any secrets or certificates added to it. <!-- since 2.18.0 -->
+- **One app, every client** takes an app's name or Microsoft app ID and lists every client that has it: what it can reach, when it last signed in, and any secrets or certificates added to it.
 - **Microsoft's changes** plans the work for what Microsoft is switching off: each change by date, the clients it affects, how many people or devices, who has it, and a note to copy for each client. <!-- since 2.19.0 -->
 - **Backup products** shows which backup product each client has connected to Microsoft 365, when it last signed in, and the clients with none. It can't tell you whether a backup worked. <!-- since 2.20.0 -->
 - **Copilot Business extra charges** lists every client with the licence and the most Microsoft's new pay-as-you-go charges could add in a month at its standard limit. <!-- since 2.21.0 -->
@@ -394,7 +420,7 @@ thing in Microsoft's admin centres, in the right client. It's only a link: you s
 - **Risky changes** in a client's tenant, noticed at each collection: a new Global Administrator, a Conditional Access policy
   turned off, a sign-in method removed from an admin. With the audit log add-on you also hear about forwarding rules, mass
   deletions and admins opening other people's mailboxes.
-- **Apps that gain access:** a new secret or certificate on an app, or an app given an admin role or powerful access across the organisation. <!-- since 2.18.0 -->
+- **Apps that gain access:** a new secret or certificate on an app, or an app given an admin role or powerful access across the organisation.
 - **A morning email** for your team every weekday with what happened across your clients, worst first.
 - **Only when there's something new:** email a filtered list, such as guests or files shared outside, only when something is added to it.
 - **Tickets in Autotask PSA** for the alerts you choose, one per problem, with a note added when it clears
@@ -460,11 +486,9 @@ estimate and where it stands, agreed work first, and a branded proposal PDF to s
 names everyone counted and everyone left out, with the reason, keeps each month as you billed it, and says when a number isn't
 known instead of showing a lower one. Only your team sees it.
 
-<!-- since 2.18.0 -->
 **Distributors' bills** compares the bill your distributor sends with the licences each client really has. Upload the CSV and
 see only the differences: licences you pay for that nobody has, ones that were never billed, and prices that aren't what you
 entered. It asks once what a name on the bill means and never guesses. Only the people you choose see it.
-<!-- /since -->
 
 <!-- since 2.19.0 -->
 **Renewals to prepare** gives each licence renewal in the next 90 days a page of its own: what's renewing, how many aren't
@@ -514,9 +538,7 @@ organisation, and only the pages, reports and evidence you choose. They can mark
 and nothing they do changes Microsoft 365 ([Client portal](v2/docs/client-portal.md),
 [Client sign-in](v2/docs/client-sign-in.md)).
 
-<!-- since 2.16.0 -->
 They're only asked what Office Sentry can't tell. When all you need is a go-ahead, they answer yes or no.
-<!-- /since -->
 
 ![What a client sees when they sign in](docs/screenshots/client-view.png)
 
@@ -740,10 +762,10 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 - [Client sign-in with Microsoft](v2/docs/client-sign-in.md): let your clients' people sign in with theirs
 - [Renewals to prepare](v2/docs/renewals.md): how many licences to renew, what that costs, and a page for the client to approve <!-- since 2.19.0 -->
 - [Client portal](v2/docs/client-portal.md): what clients see when they sign in
-- [Distributors' bills](v2/docs/distributor-bills.md): compare what you're billed with what each client has <!-- since 2.18.0 -->
+- [Distributors' bills](v2/docs/distributor-bills.md): compare what you're billed with what each client has
 - [Defaults and overrides](v2/docs/client-overrides.md): settings for one client
 - [How often clients are read](v2/docs/how-often-clients-are-read.md): what's read through the day, and how to change it
-- [Our own standard](v2/docs/our-standard.md): the checks you promise at each service level, and who is below them <!-- since 2.18.0 -->
+- [Our own standard](v2/docs/our-standard.md): the checks you promise at each service level, and who is below them
 - [Audit log add-on](v2/docs/audit-log-addon.md): who deleted, shared or opened what
 - [Autotask PSA](v2/docs/autotask.md): tickets in your Autotask for the alerts you choose
 - [ConnectWise PSA](v2/docs/connectwise.md) and [HaloPSA](v2/docs/halopsa.md): the same in those
