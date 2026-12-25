@@ -995,11 +995,9 @@ def example() -> dict:
     data whenever the example reports are made, so the page, the PDFs and the public demo agree."""
     text = (HERE / "example.json").read_text(encoding="utf-8")
     shown = json.loads(text.replace("'", "’").replace("Microsoft 365", "Microsoft\u00a0365"))
-    finding = shown["finding"]
     return {
         **shown,
         "date": long_date(shown["date"]),
-        "finding": {**finding, "since": long_date(finding["since"])},
         # The clients with the most severe findings first, as the page asks who needs attention first
         "clients": sorted(shown["clients"], key=lambda c: c["open"], reverse=True),
     }

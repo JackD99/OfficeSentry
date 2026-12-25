@@ -30,8 +30,13 @@
   <link rel="stylesheet" href="{{ css_href }}">
   {% if pdf %}<style>{{ brand.css|safe }}</style>
   {% else %}<link rel="stylesheet" href="{{ url_for('branding.brand_css', v=brand.version) }}">{% endif %}
+  {#- The public demo's tour (web/demo_tours.py) stops at a client's report too: never in a PDF, print or preview. -#}
+  {% set touring = demo_tour if demo_tour and not pdf and not print_view and not (preview is defined and preview) %}
+  {% if touring %}<link rel="stylesheet" href="{{ url_for('static', filename='demo-tour.css') }}">{% endif %}
 </head>
 <body class="report{% if pdf or print_view %} pdf{% endif %}{% if print_view %} print-view{% endif %}{% if preview is defined and preview %} preview{% endif %}">
+{% from "_demo_tour.html" import tour_bar, tour_words %}
+{% if touring %}{{ tour_words(touring) }}{% endif %}
 {% if print_view %}<nav class="toolbar print-bar">
   <p class="hint"><strong>Save as PDF:</strong> in the print window, choose <strong>Save as PDF</strong> as the printer.</p>
   <span class="spacer"></span>
@@ -68,6 +73,7 @@
 {% if brand.report_footer %}<footer class="report-footer" data-verbatim>{{ brand.report_footer }}</footer>{% endif %}
 </article>
 </main>
+{% if touring %}{{ tour_bar(touring) }}{% endif %}
 {% if print_view %}<script src="{{ url_for('static', filename='print.js') }}" nonce="{{ csp_nonce }}"></script>
 {% elif not pdf %}{% block page_script %}{% endblock %}{% endif %}
 </body>

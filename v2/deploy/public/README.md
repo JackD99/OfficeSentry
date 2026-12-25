@@ -44,6 +44,9 @@ Office Sentry yourself; it's how the project shows itself.
   backups, who can reach it, who can lock it down) is made up too, never read from the machine. The support
   package, certificates, consent links, the recovery key and sheet, restoring a backup and the steps for a
   break-in can't be opened. The activity log shows only what the demo was made with, never what visitors did.
+- **Tours.** The first page offers three short tours, for an owner, an engineer and someone checking it's safe. They only
+  lead to pages a visitor can open anyway, and which stop someone is at stays in their own browser's cookie
+  (`officesentry/web/demo_tours.py`).
 - **Limits.** The demo gets at most one CPU and 1 GB of memory, so a busy demo can't starve the portal or
   its worker. It works on six pages and two PDFs at a time. The rest wait in Caddy, which forgets a request
   whose sender has left and, after 15 seconds (60 for a PDF), answers with a short "The demo is busy" page.

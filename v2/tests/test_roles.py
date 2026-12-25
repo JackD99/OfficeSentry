@@ -33,6 +33,8 @@ ANYONE = {
     "auth.two_step_off",
     "auth.new_recovery_codes",
     "home.index",
+    "demo_tours.go",  # the public demo's tours: a redirect to a page that checks for itself (404 anywhere else)
+    "demo_tours.leave",
     "home.choose",
     "sso.connect",
     "sso.disconnect",

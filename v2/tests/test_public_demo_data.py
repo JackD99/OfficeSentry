@@ -1,6 +1,7 @@
 """The public demo's own clients (scripts/demo_msp.py) and the container that makes them afresh every night
 (deploy/public/demo.sh)."""
 
+import html
 import io
 import json
 import os
@@ -11,7 +12,7 @@ import sys
 import time
 from collections import Counter
 from contextlib import closing, redirect_stdout
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
@@ -22,7 +23,7 @@ from officesentry.config import load_config
 from officesentry.db import connect
 from officesentry.reports import answers, data_reports, days, graphs, monthly_review, summary, views
 from officesentry.snapshot import TenantSnapshot
-from officesentry.web import create_app, public_demo
+from officesentry.web import create_app, demo_tours, public_demo
 
 V2 = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(V2 / "scripts"))
@@ -40,6 +41,7 @@ MICROSOFTS_OWN = ("Northwind Traders", "Fabrikam Dental Group", "Contoso Legal L
 # in good shape and somewhere Exchange refuses. All thirty-two take two and a half minutes, which is the container's
 # business, not every pull request's.
 SOME = (*MICROSOFTS_OWN, "Pellbrook School Trust", "Wexmoor Wealth", "Vantrel Robotics", demo_msp.NO_EXCHANGE)
+REMAKE = "If the demo is right, run python scripts/website_example.py in v2 and commit website/example.json."
 REAL_ADDRESS = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 
 
@@ -404,12 +406,84 @@ def test_the_website_shows_what_this_client_says_here(demo):
         counts = monthly_review.build(demo, t).counts
         assert rows[t["name"]] == [counts[s] for s in ("critical", "high", "medium", "low")]
     saved = json.loads((V2.parent / "website" / "example.json").read_text(encoding="utf-8"))
-    assert {k: type(v) for k, v in saved.items()} == {k: type(v) for k, v in shown.items()}
-    assert saved["finding"].keys() == finding.keys() and saved["review"].keys() == shown["review"].keys()
+    # The whole saved file, to the figure. Only the day it was made, and how many clients this short demo has, differ.
+    assert saved.pop("managed") == len(demo_msp.CLIENTS) + 1  # and the one still to approve
+    apart = {k: (saved.get(k), shown.get(k)) for k in saved.keys() | shown.keys() if saved.get(k) != shown.get(k)}
+    apart = {k: v for k, v in apart.items() if k not in ("date", "managed")}
+    assert not apart, f"The website's front page and the demo disagree. {REMAKE} {apart}"
     # The MFA guide follows the same client, so the accounts it names have the gaps it says they have.
     guide = (V2.parent / "website/pages/how-to/mfa-report.md").read_text(encoding="utf-8")
     named = set(re.findall(r"[\w.]+@fabrikam\.example", guide))
     assert finding["account"] in named and named <= {str(r[0]) for r in gaps.rows}
+
+
+def test_the_front_pages_figures_are_on_the_demos_own_pages(demo):
+    """What a visitor reads on the website is what the demo's pages say, as printed there."""
+    saved, app = json.loads(website_example.FILE.read_text(encoding="utf-8")), _app(demo)
+    visitor = app.test_client()
+
+    def words(url):
+        page = visitor.get(url).get_data(as_text=True)
+        return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", page.split("<main", 1)[1])).split())
+
+    listed = words("/")
+    for client in saved["clients"]:
+        counts = f" {' '.join(str(n) for n in client['open'])} "
+        rows = [listed[m.start() :][:400] for m in re.finditer(re.escape(client["name"]), listed)]
+        assert any(counts in r and client["secure_score"] in r and client["mfa"] in r for r in rows), client["name"]
+    client = next(c for c in saved["clients"] if c["name"] == saved["client"])
+    review = words(f"/tenants/{client['id']}/report")
+    for said in (saved["review"]["headline"], saved["review"]["detail"], saved["review"]["next_step"]):
+        assert said in review
+    for name, figure in saved["review"]["figures"]:
+        assert figure in review, name
+    finding = demo.execute(
+        "SELECT id FROM findings WHERE tenant_id = ? AND rule_key = ? AND severity = 'critical'"
+        " AND resolved_at IS NULL",
+        (client["id"], website_example.CHECK),
+    ).fetchone()[0]
+    sheet = words(f"/tenants/{client['id']}/findings/{finding}").split("Evidence", 1)
+    assert f"open {saved['finding']['days']} days" in sheet[0]
+    for name, fact in saved["finding"]["facts"]:
+        assert fact in sheet[1], name
+
+
+@pytest.mark.parametrize("hours", [0.5, 12, 23.5])
+def test_the_figures_hold_until_the_demo_is_made_again(demo, hours):
+    """The website is read at any hour, and the demo is as old as its last night: neither may be a day out."""
+    tenant = demo.execute("SELECT id FROM tenants WHERE name = ?", (website_example.CLIENT,)).fetchone()[0]
+    made = demo.execute("SELECT MAX(finished_at) FROM runs WHERE tenant_id = ?", (tenant,)).fetchone()[0]
+    later = datetime.fromisoformat(made) + timedelta(hours=hours)
+    saved = json.loads(website_example.FILE.read_text(encoding="utf-8"))
+    shown = website_example.build(demo, tenant, later)
+    assert shown["finding"] == saved["finding"] and shown["clients"] == saved["clients"]
+
+
+def test_the_front_page_gives_no_dates_the_demo_would_outrun():
+    """The demo's dates move every night, so the website says how long ago instead."""
+    saved = json.loads(website_example.FILE.read_text(encoding="utf-8"))
+    del saved["date"]  # when the example reports were made, and said beside them only
+    assert not re.search(r"\b20\d\d\b", json.dumps(saved))
+    for name in ("_finding.html", "_client_example.html"):
+        words = (V2.parent / "website" / "templates" / name).read_text(encoding="utf-8")
+        assert "collected on" not in words
+
+
+def test_the_tours_follow_the_front_pages_client(demo):
+    assert demo_tours.CLIENT == website_example.CLIENT == screenshots.SHOWCASE
+    visitor = _app(demo).test_client()
+    for key, tour in demo_tours.TOURS.items():
+        assert 3 <= len(tour.stops) <= 4
+        for n, stop in enumerate(tour.stops, 1):
+            resp = visitor.get(f"/demo/tours/{key}/{n}", follow_redirects=True)
+            page = html.unescape(resp.get_data(as_text=True))
+            assert resp.status_code == 200 and stop.title in page and stop.text in page, (key, n)
+            assert f"{n} of {len(tour.stops)}" in page
+            if stop.jump:
+                assert f'id="{stop.jump[1]}"' in page
+    account = "breakglass@fabrikam.example"
+    for n in (2, 3):  # the problem, then the account it's about
+        assert account in visitor.get(f"/demo/tours/engineer/{n}", follow_redirects=True).get_data(as_text=True)
 
 
 def test_pictures_beside_the_example_reports_are_of_these_clients():

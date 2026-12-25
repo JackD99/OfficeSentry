@@ -69,6 +69,7 @@ from . import (
     compare_people,
     data_collection,
     data_retention,
+    demo_tours,
     designs,
     device_pages,
     documentation,
@@ -534,6 +535,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
             "group_scope": g.get("group_scope"),
             "public_demo": bool(g.get("public_demo")),
             "layouts": appearance.DESIGNS,
+            "demo_tour": demo_tours.place(),
+            "demo_tours": demo_tours.offered(),
             "public_demo_link": public_demo.link() if g.get("public_demo") else "",
             # Sign in with Microsoft (sso.py): the sign-in page's button, who it's for and whether staff may
             # still use passwords.
@@ -671,6 +674,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(key_checklist.bp)
     app.register_blueprint(tenants.bp)
     app.register_blueprint(home.bp)
+    app.register_blueprint(demo_tours.bp)
     app.register_blueprint(my_work.bp)
     app.register_blueprint(board.bp)
     app.register_blueprint(admin.bp)

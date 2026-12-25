@@ -119,6 +119,8 @@ OTHER_ARGS = {
     "view_id",
     "resolved",
     "group_id",
+    "tour",  # one of the public demo's tours and a page of it (demo_tours.py): 404 on a portal with real clients
+    "stop",
     "standard_id",  # a list of checks for client groups, for whoever manages those (test_standards.py)
     "scheme",
     "design_id",

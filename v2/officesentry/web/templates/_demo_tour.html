@@ -1,0 +1,41 @@
+{#- The public demo's short tours (web/demo_tours.py), for the portal's pages and the client's report page alike:
+    ``tour_words`` goes above the page and ``tour_bar`` after it, where it stays at the foot of the window. -#}
+{% from "_macros.html" import icon %}
+
+{% macro tour_picker(tours) -%}
+<section class="tour-picker" aria-labelledby="tour-title">
+  <h2 id="tour-title">New here? Take a short tour</h2>
+  <ul>
+    {% for key, tour in tours.items() %}
+    <li><a href="{{ url_for('demo_tours.go', tour=key, stop=1) }}">{{ icon(tour.icon) }}<span><strong>{{ tour.name }}</strong><span class="about">{{ tour.about }}</span></span></a></li>
+    {% endfor %}
+  </ul>
+  <p>Four pages each, under five minutes. Or look round on your own.</p>
+</section>
+{%- endmacro %}
+
+{% macro tour_words(place) -%}
+{% if place.here %}
+<section class="tour-words" aria-labelledby="tour-title">
+  <h2 id="tour-title">{{ place.stop.title }}</h2>
+  <p>{{ place.stop.text }}{% if place.stop.jump %} <a href="#{{ place.stop.jump[1] }}">{{ place.stop.jump[0] }}</a>{% endif %}{% if place.after %} That's the end of the tour. Next, read the <a href="{{ place.after }}">{{ place.tour.after[0]|lower }}</a>.{% endif %}</p>
+</section>
+{% endif %}
+{%- endmacro %}
+
+{% macro tour_bar(place) -%}
+<nav class="tour-bar" aria-label="Tour">
+  <p><strong>{{ place.tour.name }}</strong> <span>{{ place.number }} of {{ place.tour.stops|length }}</span></p>
+  <a class="tour-leave" href="{{ url_for('demo_tours.leave') }}">Leave<span class="long"> the tour</span></a>
+  {% if not place.here %}
+  <a class="tour-go" href="{{ url_for('demo_tours.go', tour=place.key, stop=place.number) }}">Back to the tour</a>
+  {% else %}
+  {% if place.number > 1 %}<a class="tour-back" href="{{ url_for('demo_tours.go', tour=place.key, stop=place.number - 1) }}">Back</a>{% endif %}
+  {% if place.following %}
+  <a class="tour-go" href="{{ url_for('demo_tours.go', tour=place.key, stop=place.number + 1) }}">Next<span class="long">: {{ place.following.title }}</span></a>
+  {% else %}
+  <a class="tour-go" href="{{ url_for('demo_tours.leave') }}">Finish</a>
+  {% endif %}
+  {% endif %}
+</nav>
+{%- endmacro %}
