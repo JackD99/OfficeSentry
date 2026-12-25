@@ -150,7 +150,8 @@
 {{ head(item) }}
 {% set d = item.data %}
 {% if d.nothing %}
-  {% if d.first %}<p class="muted">Collection for your organisation started in this period, so its findings are the starting point. Changes are tracked from here on.</p>
+  {% if d.never %}<p class="muted">Nothing has been collected for your organisation yet, so there is nothing to compare.</p>
+  {% elif d.first %}<p class="muted">Collection for your organisation started in this period, so its findings are the starting point. Changes are tracked from here on.</p>
   {% else %}<p class="muted">No changes recorded since {{ d.since }}.</p>{% endif %}
 {% else %}
   {% if d.resolved or d.new %}
@@ -266,7 +267,7 @@
 {% set d = item.data %}
 <p class="section-intro">{{ d.quarter.fixed_count|plural('finding') }} fixed from {{ d.quarter.label }}.</p>
 <ul class="did">
-  {% for g in d.groups %}<li>{{ ui.change_tag('fixed') }} <strong>{{ g.title }}</strong> <span class="muted">· {{ g.subjects|length|plural('item') }}{% if d.subjects and g.subjects|length <= d.subjects %}: {{ g.subjects|map('subject_label')|join(', ') }}{% endif %}</span></li>{% endfor %}
+  {% for g in d.groups %}<li>{{ ui.change_tag('fixed') }} <strong>{{ g.title }}</strong> <span class="muted">· {{ g.subjects|length|plural('item') }}{% if g.still_open %} fixed, {{ g.still_open }} still open{% endif %}{% if d.subjects and g.subjects|length <= d.subjects %}: {{ g.subjects|map('subject_label')|join(', ') }}{% endif %}</span></li>{% endfor %}
   {% if d.more %}<li class="muted">…and {{ d.more|plural('more fix', 'more fixes') }}.</li>{% endif %}
 </ul>
 {%- endmacro %}

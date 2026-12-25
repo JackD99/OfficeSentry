@@ -140,8 +140,9 @@ def mailbox_part(p: Person) -> Part:
         if not p.enabled:
             p.flag(
                 "low",
-                f"Sign-in is blocked but the account can still open or send from "
-                f"{_plural(len({g[1] for g in out}), 'other mailbox', 'other mailboxes')}.",
+                f"Sign-in is blocked, so nobody can use it now, but the account still has access to "
+                f"{_plural(len({g[1] for g in out}), 'other mailbox', 'other mailboxes')}. It works again if the "
+                "account is unblocked.",
                 "mailbox",
                 "Take the access away.",
             )

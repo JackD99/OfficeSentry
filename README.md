@@ -81,6 +81,11 @@ own ([Summary PDF](examples/monthly-review-summary.pdf)).
 out anything that client shouldn't get this month, and see the client's copy beside you as you work. Approve one client or
 many, and each report is frozen as it is, then emailed or published to the client's portal.
 
+<!-- since 2.19.0 -->
+Each review opens with what's new or worse since the client's last report, with the rest folded away, and *Next client*
+takes you to the next one. The list says which clients have nothing new, so you can approve those together.
+<!-- /since -->
+
 **Custom reports** let an account manager build a client report by dragging in blocks: a verdict, key figures, failing
 checks, licences, a table from any report, your own text. Start from an executive summary, a full review, a licensing
 review or a **Quarterly review** ([example PDF](examples/quarterly-review.pdf)).

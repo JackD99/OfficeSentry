@@ -38,7 +38,7 @@ from datetime import UTC, date, datetime, timedelta
 from statistics import median
 
 from .checks import RULES, SEVERITY_RANK, RuleResult
-from .findings import IS_FIXED, OPEN_FROM, acceptances, accepted_at, finding_key, lifecycle_map, standing
+from .findings import OPEN_FROM, WAS_OPEN, acceptances, accepted_at, finding_key, lifecycle_map, standing
 from .reports.precomputed import Rows, stored_rows
 from .snapshot import TenantSnapshot
 from .text import plural
@@ -282,6 +282,17 @@ class Grade:
     ran: int  # graded checks that could run, across every part
     total: int
     reason: str = ""  # why there's no grade
+    aside: int = 0  # graded checks that only pass because everything they found is an accepted risk
+
+    @property
+    def unsaid(self) -> str:
+        """What an A leaves out: checks passing on accepted risks, and checks that couldn't run. "" for neither."""
+        out = []
+        if self.aside:
+            out.append(f"{plural(self.aside, 'check')} found risks that have been accepted")
+        if self.ran < self.total:
+            out.append(f"{self.total - self.ran} of {self.total} couldn't run")
+        return " and ".join(out)
 
     @property
     def worst_parts(self) -> list[PartGrade]:
@@ -337,7 +348,9 @@ class Grade:
             return f"{name} isn't graded yet: {self.reason}."
         worst = self.worst_parts
         if self.letter == "A":
-            return f"{name} is an A: every check that could run passed."
+            if not self.unsaid:
+                return f"{name} is an A: every check passed."
+            return f"{name} is an A: nothing that counts is open, though {self.unsaid}."
         names = _join([p.title for p in worst])
         first = worst[0].pulls[0]
         extra = ""
@@ -427,7 +440,8 @@ def grade(results: list[RuleResult], lifecycle: dict | None = None) -> Grade:
     # One critical gap keeps a client out of A and B, even when that check's part is ungraded.
     if any(pull.severity == "critical" for p in parts for pull in p.pulls):
         letter = "E"
-    return Grade(letter, parts, ran, total)
+    aside = sum(1 for key in PART_OF if key in by_key and by_key[key].status == "accepted")
+    return Grade(letter, parts, ran, total, aside=aside)
 
 
 def assess(conn, tenant, now: datetime | None = None, results: list[RuleResult] | None = None) -> Grade:
@@ -462,19 +476,20 @@ class MonthGrade:
 
 @dataclass
 class Trend:
-    """How today's grade compares with earlier month-ends: "up from D in July"."""
+    """How today's grade compares with earlier month-ends: "Rose from D to C in July"."""
 
     direction: str  # up | down | same | new
     previous: str | None = None  # the grade before the change
     month: date | None = None  # when the current grade first showed (a month-end), or the first graded month
+    current: str | None = None  # today's grade
 
     @property
     def text(self) -> str:
         when = f"{self.month:%B}" if self.month else ""
         if self.direction == "up":
-            return f"Up from {self.previous} in {when}"
+            return f"Rose from {self.previous} to {self.current} in {when}"
         if self.direction == "down":
-            return f"Down from {self.previous} in {when}"
+            return f"Dropped from {self.previous} to {self.current} in {when}"
         if self.direction == "same":
             return f"Unchanged since {when}"
         return "First graded this month"
@@ -513,7 +528,7 @@ def history(conn, tenant_id: int, graded: Grade, now: datetime | None = None, mo
     since = datetime(starts[0].year, starts[0].month, 1, tzinfo=UTC).strftime(ISO)
     rows = conn.execute(
         f"SELECT id, rule_key, severity, {OPEN_FROM}, resolved_at FROM findings"
-        f" WHERE tenant_id = ? AND (resolved_at IS NULL OR resolved_at >= ?) AND {IS_FIXED}",
+        f" WHERE tenant_id = ? AND (resolved_at IS NULL OR resolved_at >= ?) AND {WAS_OPEN}",
         (tenant_id, since),
     ).fetchall()
     accepted = acceptances(conn, [tenant_id])
@@ -553,12 +568,12 @@ def trend(months: list[MonthGrade]) -> Trend | None:
     today = months[-1].letter
     earlier = [m for m in months[:-1] if m.letter is not None]
     if not earlier:
-        return Trend("new")
+        return Trend("new", current=today)
     changed = next((m for m in reversed(earlier) if m.letter != today), None)
     if changed is None:
-        return Trend("same", today, earlier[0].month)
+        return Trend("same", today, earlier[0].month, today)
     after = next(m for m in months if m.month > changed.month)
-    return Trend("up" if changed.letter > today else "down", changed.letter, after.month)
+    return Trend("up" if changed.letter > today else "down", changed.letter, after.month, today)
 
 
 # -- Comparison ----------------------------------------------------------------------------------
@@ -823,7 +838,7 @@ def _from_stored(tenant, data: dict) -> Summary:
         data.get("ran", 0),
         data.get("total", 0),
         data.get("reason", ""),
-        Trend(t[0], t[1], date.fromisoformat(t[2]) if t[2] else None) if t else None,
+        Trend(t[0], t[1], date.fromisoformat(t[2]) if t[2] else None, data.get("letter")) if t else None,
     )
 
 

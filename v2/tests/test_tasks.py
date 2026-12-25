@@ -9,7 +9,7 @@ from officesentry import delivery, month_end, store, tasks, worker
 from officesentry.reports import views
 from officesentry.reports.data_reports import DataReport, Section
 from officesentry.web import printing
-from tests.conftest import login, make_user
+from tests.conftest import approve, login, make_user
 from tests.seed import seed_tenant
 from tests.test_email import _schedule, _smtp_ready, fake_smtp, sends  # noqa: F401 (autouse fixture)
 from tests.test_month_end import PERIOD, _plan, work
@@ -145,7 +145,7 @@ def _planned(client, db, monkeypatch, *tenant_ids, **plan):
 def test_bulk_approval_returns_at_once_and_shows_progress(client, db, two_tenants, monkeypatch):
     alpha, bravo = two_tenants
     rendered = _planned(client, db, monkeypatch, alpha, bravo)
-    resp = client.post(f"/reporting/{PERIOD}/approve", data={"tenants": [str(alpha), str(bravo)]})
+    resp = approve(client, f"/reporting/{PERIOD}/approve", data={"tenants": [str(alpha), str(bravo)]})
     assert resp.status_code == 302 and "batch=" in resp.location
     assert rendered == [] and sends() == []  # nothing rendered or sent in the request
     page = client.get(resp.location).get_data(as_text=True)
@@ -154,7 +154,7 @@ def test_bulk_approval_returns_at_once_and_shows_progress(client, db, two_tenant
     progress = client.get(f"/reporting/{PERIOD}/progress?batch={batch}").get_json()
     assert progress == {"total": 2, "done": 0, "succeeded": 0, "failed": 0, "pending": 2, "finished": False}
     # Asking again while they wait queues nothing more.
-    client.post(f"/reporting/{PERIOD}/approve", data={"tenants": [str(alpha)]})
+    approve(client, f"/reporting/{PERIOD}/approve", data={"tenants": [str(alpha)]})
     assert db.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 2
 
     assert work(client) == 2
@@ -170,7 +170,7 @@ def test_bulk_approval_returns_at_once_and_shows_progress(client, db, two_tenant
 def test_progress_only_counts_clients_the_viewer_sees(client, db, two_tenants, monkeypatch):
     alpha, bravo = two_tenants
     _planned(client, db, monkeypatch, alpha, bravo)
-    client.post(f"/reporting/{PERIOD}/approve", data={"tenants": [str(alpha), str(bravo)]})
+    approve(client, f"/reporting/{PERIOD}/approve", data={"tenants": [str(alpha), str(bravo)]})
     batch = month_end.latest_batch(db, PERIOD)
     client.post("/logout")
     make_user(db, "analyst", role="analyst", tenants=[alpha])
@@ -183,12 +183,12 @@ def test_progress_only_counts_clients_the_viewer_sees(client, db, two_tenants, m
 def test_one_approval_per_client_and_month(client, db, two_tenants, monkeypatch):
     alpha, _ = two_tenants
     _planned(client, db, monkeypatch, alpha)
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve")
+    approve(client, f"/reporting/{PERIOD}/{alpha}/approve")
     page = client.get(f"/reporting/{PERIOD}/{alpha}").get_data(as_text=True)
     assert "Waiting for the background worker" in page and "Approve and send</button>" not in page
     # A double click, or a second admin, while it waits.
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve")
-    client.post(f"/reporting/{PERIOD}/approve", data={"tenants": [str(alpha)]})
+    approve(client, f"/reporting/{PERIOD}/{alpha}/approve")
+    approve(client, f"/reporting/{PERIOD}/approve", data={"tenants": [str(alpha)]})
     assert db.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 1
     assert work(client) == 1 and len(sends()) == 1
     # Approved now: another approval needs a reason (a re-issue), and a stale queued one does nothing.
@@ -204,7 +204,7 @@ class WorkerDied(BaseException):
 def test_a_worker_that_dies_between_freeze_and_send_sends_once(app, client, db, two_tenants, monkeypatch, vault, cfg):
     alpha, _ = two_tenants
     rendered = _planned(client, db, monkeypatch, alpha)
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve")
+    approve(client, f"/reporting/{PERIOD}/{alpha}/approve")
     real_deliver = month_end.deliver
 
     def die(*args, **kwargs):
@@ -234,7 +234,7 @@ def test_a_worker_that_dies_between_freeze_and_send_sends_once(app, client, db, 
 def test_a_worker_that_dies_after_sending_does_not_send_again(client, db, two_tenants, monkeypatch):
     alpha, _ = two_tenants
     _planned(client, db, monkeypatch, alpha)
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve")
+    approve(client, f"/reporting/{PERIOD}/{alpha}/approve")
     real_finish = tasks.finish
 
     def die(conn, task_id, status, **kwargs):
@@ -253,7 +253,7 @@ def test_a_worker_that_dies_after_sending_does_not_send_again(client, db, two_te
 def test_a_worker_that_dies_while_rendering_renders_again(client, db, two_tenants, monkeypatch):
     alpha, _ = two_tenants
     rendered = _planned(client, db, monkeypatch, alpha)
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve", data={"reason": ""})
+    approve(client, f"/reporting/{PERIOD}/{alpha}/approve", data={"reason": ""})
     real = month_end.render_files
     monkeypatch.setattr(month_end, "render_files", lambda *a, **k: (_ for _ in ()).throw(WorkerDied()))
     with pytest.raises(WorkerDied):
@@ -271,7 +271,7 @@ def test_a_failed_send_shows_and_can_be_sent_again(client, db, two_tenants, monk
 
     alpha, _ = two_tenants
     rendered = _planned(client, db, monkeypatch, alpha)
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve")
+    approve(client, f"/reporting/{PERIOD}/{alpha}/approve")
     FakeSMTP.fail_with = OSError("connection refused")
     work(client)
     page = client.get(f"/reporting/{PERIOD}/{alpha}").get_data(as_text=True)
@@ -288,7 +288,7 @@ def test_a_build_failure_is_shown_on_the_queue_and_review(client, db, two_tenant
     alpha, _ = two_tenants
     _planned(client, db, monkeypatch, alpha)
     monkeypatch.setattr(month_end, "render_files", lambda *a, **k: 1 / 0)
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve")
+    approve(client, f"/reporting/{PERIOD}/{alpha}/approve")
     work(client)
     assert month_end.state_of(db, alpha, PERIOD) == "draft"
     assert "Approval failed" in client.get(f"/reporting/{PERIOD}").get_data(as_text=True)
@@ -299,7 +299,7 @@ def test_a_build_failure_is_shown_on_the_queue_and_review(client, db, two_tenant
 def test_paused_clients_are_not_approved(client, db, two_tenants, monkeypatch):
     alpha, _ = two_tenants
     _planned(client, db, monkeypatch, alpha)
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve")
+    approve(client, f"/reporting/{PERIOD}/{alpha}/approve")
     db.execute("UPDATE tenants SET enabled = 0 WHERE id = ?", (alpha,))  # paused while it waited
     work(client)
     assert sends() == [] and month_end.state_of(db, alpha, PERIOD) == "draft"

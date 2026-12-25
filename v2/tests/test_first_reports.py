@@ -11,7 +11,7 @@ from officesentry import delivery, emergency, first_reports, month_end, store
 from officesentry.db import connect, migrate, utcnow
 from officesentry.reports import monthly_review, summary
 from officesentry.web import home as home_page
-from tests.conftest import login, make_user
+from tests.conftest import approve, login, make_user
 from tests.seed import seed_tenant
 from tests.stored import unpack
 from tests.test_email import SENT, _schedule, _smtp_ready, fake_smtp  # noqa: F401
@@ -435,7 +435,7 @@ def test_approving_waits_and_a_bulk_approval_leaves_first_ones_to_be_seen(app, c
     period = month_end.current_period("UTC")
     make_user(db, "boss")
     login(client, "boss")
-    page = client.post(f"/reporting/{period}/approve", data={"tenants": new_client}, follow_redirects=True)
+    page = approve(client, f"/reporting/{period}/approve", data={"tenants": new_client}, follow_redirects=True)
     assert "left for you to look at" in page.get_data(as_text=True)
     assert not db.execute("SELECT 1 FROM tasks WHERE kind = 'approve'").fetchone()
     page = client.get(f"/reporting/{period}/{new_client}").get_data(as_text=True)

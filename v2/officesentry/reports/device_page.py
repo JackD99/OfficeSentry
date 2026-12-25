@@ -452,7 +452,7 @@ def build(
     page.closed = s.reader.closed
     if page.closed:
         page.nothing = "Nothing stands out in the reports you can open."
-    page.tiles = [attention_tile(page.attention, page.closed)]
+    page.tiles = [attention_tile(page.attention, page.closed, page.outstanding)]
     feet = {
         "intune": "Compliance, from Intune",
         "updates": "Windows security updates",

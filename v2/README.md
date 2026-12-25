@@ -1367,6 +1367,10 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 - *Shared files*: every file and folder shared with anyone, with people
   outside the organisation or with the whole organisation. Needs
   `Sites.Read.All`.
+<!-- since 2.17.0 -->
+  A link or somebody's access goes from the list once its end date passes. Its
+  finding then closes, saying so, and isn't counted or sent as fixed.
+<!-- /since -->
 - *File and folder permissions*: who can open each shared file or folder
   in SharePoint and OneDrive and how (given access directly, sent a link,
   an anyone or organisation-wide link), who shared it and when, what was
@@ -1882,6 +1886,24 @@ minute per mailbox, waiting out Microsoft's "too many messages" answers.
 Approving a month again re-issues it, with a reason, as the next version.
 Clients never see the queue, the reviewers or staff-only notes, and nothing
 written for the month reaches them until it's approved or sent.
+
+<!-- since 2.19.0 -->
+**Going through them in order.** The queue says what's new or worse for each client since its last report, or that
+nothing is. *Nothing new* filters to the clients that are ready with nothing new, and a button ticks them all, so they
+can be approved together. A review opens with the same list, each check with why it's there: new, back again, more
+severe, no longer an accepted risk, from a new or changed check, or left out of the last report and in this one. Key
+figures that moved the wrong way are there too. Everything that's the same is folded into one line. *Next client* opens
+the next review in the queue's order, within the filter and client group you're using.
+
+What's new is compared with the last report that showed the client its findings: the monthly review, or a report on its
+plan. A client with no earlier report to compare with never counts as having nothing new, and a first report is approved
+on its own page.
+
+**Nothing goes out that changed after you looked.** Findings are read through the day, and a colleague may be writing in
+the same review. If the client's findings, the report plan, who it goes to or your team's part of the month changed
+after you opened the page, approving sends nothing and says so. The same check runs again just before the files are
+kept, for an approval that waited in the background.
+<!-- /since -->
 
 <!-- since 2.21.0 -->
 Under the commentary, *What happened* has the month's changes in sentences for the client: how many people were given

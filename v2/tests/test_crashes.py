@@ -33,7 +33,7 @@ from officesentry.config import load_config
 from officesentry.crypto import Vault
 from officesentry.db import connect, migrate
 from tests import crashing
-from tests.conftest import had_reports, login, make_user
+from tests.conftest import approve, had_reports, login, make_user
 from tests.seed import seed_tenant
 from tests.test_check_updates import _before_the_upgrade
 from tests.test_email import (  # noqa: F401 (autouse fixture)
@@ -408,7 +408,7 @@ def _month(client, db, alpha, **plan):
 
 def _interrupted_approval(client, db, alpha, dies_sending) -> str:
     period = _month(client, db, alpha, mode="approval")
-    client.post(f"/reporting/{period}/{alpha}/approve")
+    approve(client, f"/reporting/{period}/{alpha}/approve")
     with pytest.raises(Killed):
         work(client)
     dies_sending.undo()
@@ -427,7 +427,7 @@ def test_an_approved_month_interrupted_while_sending_waits_for_a_person(client, 
     queue = client.get(f"/reporting/{period}").get_data(as_text=True)
     assert "Not confirmed" in queue and f'name="tenants" value="{alpha}"' not in queue
     # Approving everything ticked doesn't send it either: it's looked at on its own page.
-    client.post(f"/reporting/{period}/approve", data={"tenants": [str(alpha)]})
+    approve(client, f"/reporting/{period}/approve", data={"tenants": [str(alpha)]})
     assert work(client) == 0 and len(sends()) == 1
 
     page = client.post(f"/reporting/{period}/{alpha}/arrived", follow_redirects=True).get_data(as_text=True)
@@ -465,7 +465,7 @@ def test_a_month_whose_email_was_refused_cant_be_marked_as_arrived(client, db, t
     alpha, _ = two_tenants
     period = _month(client, db, alpha, mode="approval")
     FakeSMTP.fail_with = OSError("connection refused")
-    client.post(f"/reporting/{period}/{alpha}/approve")
+    approve(client, f"/reporting/{period}/{alpha}/approve")
     work(client)
     page = client.get(f"/reporting/{period}/{alpha}").get_data(as_text=True)
     assert "the email didn't send" in page.replace("&#39;", "'") and "It arrived" not in page

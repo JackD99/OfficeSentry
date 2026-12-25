@@ -19,7 +19,7 @@ from officesentry import delivery, findings, mailer, month_end, store
 from officesentry.alerts import Alerting, after_sync
 from officesentry.checks import RULES
 from officesentry.reports import data_reports, designs, schemes
-from tests.conftest import login, make_user
+from tests.conftest import approve, login, make_user
 from tests.seed import seed_tenant
 from tests.test_email import _schedule, _smtp_ready, fake_smtp, sends  # noqa: F401
 from tests.test_month_end import _plan, work
@@ -124,7 +124,7 @@ def _approve(client, db, vault, tenant_id: int):
     make_user(db, "admin")
     login(client, "admin")
     _plan(client, [tenant_id])
-    client.post(f"/reporting/{PERIOD}/{tenant_id}/approve")
+    approve(client, f"/reporting/{PERIOD}/{tenant_id}/approve")
     work(client)
     return sends()
 

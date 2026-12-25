@@ -13,7 +13,7 @@ from officesentry import alerts, delivery, grades, mailer, month_end, store, ten
 from officesentry.permissions import SEE
 from officesentry.reports import data_reports, monthly_review, views
 from officesentry.reports.export import pdf_available
-from tests.conftest import login, make_user
+from tests.conftest import approve, login, make_user
 from tests.seed import seed_tenant
 from tests.test_email import SENT, FakeSMTP, _smtp_ready, sends
 from tests.test_limited_roles import _limited
@@ -338,7 +338,7 @@ def test_published_month_end_reports_post_too(client, db, two_tenants, vault):
     _hook(db, vault, fmt="generic")
     delivery.add_contact(db, alpha, "IT", "it@alpha.com")
     _plan(client, [alpha], mode="auto", delivery_="portal", include_xlsx="")
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve")
+    approve(client, f"/reporting/{PERIOD}/{alpha}/approve")
     work(client)
     assert month_end.state_of(db, alpha, PERIOD) == "sent" and sends() == []
     (call,) = responses.calls
