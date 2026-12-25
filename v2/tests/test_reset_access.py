@@ -137,6 +137,8 @@ def test_every_table_with_a_secret_or_an_account_was_thought_of(db):
     kept = {
         "api_token_tenants": "which clients a token may read, and none works",
         "backup_destinations": "where backups go: nobody gets in with it, and the guide says to look at it",
+        "bill_lines": "a distributor's bill: the code is a product's, and prices and licence costs stay too",
+        "bills": "a distributor's bill: the hashes tell the same file sent twice",
         "state_versions": "what a report said, to compare",
         "view_check_rows": "what was on an emailed list, to tell what's new",
     }
