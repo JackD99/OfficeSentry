@@ -1133,9 +1133,10 @@ def accept_finding(finding_id: int):
         # A date like 2026-02-31 would never come round, so the finding would stay hidden for good.
         flash("The review date isn't a real date. Pick one from the calendar.", "error")
     elif until and until < _first_review_day():
+        or_none = "" if row["severity"] in findings.NEEDS_OWNER else ", or leave it empty"
         flash(
             "Nothing was accepted: the review date has to be after today, since the risk comes back for review at "
-            "the start of that day. Pick a later date, or leave it empty.",
+            f"the start of that day. Pick a later date{or_none}.",
             "error",
         )
     elif needs := _still_needs(row, until, owner):
