@@ -79,7 +79,16 @@
         if (!r.ok) throw new Error('status ' + r.status);
         return r.json();
       })
-      .then(function (answer) { show(answer.left_out || []); follow(answer); redraw(); })
+      .then(function (answer) {
+        // A serious problem that's left out, or back in, changes what has to be decided at the top of the page.
+        var asked = document.getElementById('decide');
+        if ((answer.unseen || '') !== (asked ? asked.dataset.unseen : '')) {
+          location.hash = answer.unseen ? 'decide' : 'notes';
+          location.reload();
+          return;
+        }
+        show(answer.left_out || []); follow(answer); redraw();
+      })
       .catch(function () {  // the page's own way: post and come back here
         if (submitter && submitter.name) {
           var op = document.createElement('input');

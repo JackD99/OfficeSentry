@@ -18,7 +18,7 @@ from officesentry import client_portal as portal
 from officesentry import delivery, findings, mailer, month_end, store
 from officesentry.alerts import Alerting, after_sync
 from officesentry.checks import RULES
-from officesentry.reports import data_reports, designs, schemes
+from officesentry.reports import data_reports, designs, monthly_review, schemes
 from tests.conftest import approve, login, make_user
 from tests.seed import seed_tenant
 from tests.test_email import _schedule, _smtp_ready, fake_smtp, sends  # noqa: F401
@@ -124,6 +124,9 @@ def _approve(client, db, vault, tenant_id: int):
     make_user(db, "admin")
     login(client, "admin")
     _plan(client, [tenant_id])
+    review = monthly_review.build(db, store.get_tenant(db, tenant_id), period=PERIOD)
+    for problem in month_end.undecided(db, tenant_id, PERIOD, review.results):
+        month_end.decide(db, tenant_id, PERIOD, problem, "admin", include=False, reason="Fixing it on Tuesday")
     approve(client, f"/reporting/{PERIOD}/{tenant_id}/approve")
     work(client)
     return sends()

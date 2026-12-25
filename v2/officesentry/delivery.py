@@ -875,9 +875,7 @@ def _attachments(
 
     def monthly():
         if "review" not in built:
-            built["review"] = monthly_review.leave_out(
-                review or monthly_review.build(conn, tenant, now), me.get("hidden")
-            )
+            built["review"] = monthly_review.client_copy(review or monthly_review.build(conn, tenant, now), me)
         return built["review"]
 
     for key, filename in attachment_plan(tenant, keys, include_xlsx, conn):
@@ -985,9 +983,7 @@ def build_report_email(
     context = month_end.report_context(
         conn, tenant["id"], month, staff=False, approved_only=month_end.needs_approval(conn, tenant["id"])
     )
-    review = monthly_review.leave_out(
-        monthly_review.build(conn, tenant, now, period=period), context["month_end"]["hidden"]
-    )
+    review = monthly_review.client_copy(monthly_review.build(conn, tenant, now, period=period), context["month_end"])
     known = catalog_map(conn)
     plan = attachment_plan(tenant, keys, bool(schedule["include_xlsx"]), conn)
     chosen = tenant_views(conn, schedule["id"], tenant)
@@ -1044,7 +1040,7 @@ def build_report_email(
         lines += [message, ""]
     # The answer first, as the HTML has it.
     lines += [f"{verdict.label}: {numerals.text(verdict.headline)}"]
-    lines += ([numerals.text(verdict.detail)] if verdict.detail else []) + [""]
+    lines += [numerals.text(text) for text in (verdict.detail, verdict.left_out) if text] + [""]
     if improved:
         lines += [f"Since your starting point on {day(improved.since)}: {improved.headline}", *improved.lines]
         lines += [f"  - {s.title.rstrip('.')}. {s.state}." for s in improved.steps] + [""]
@@ -1061,9 +1057,11 @@ def build_report_email(
         change = f" ({k.delta:+g}{' pts' if k.unit == '%' else ''} in 30 days)" if k.delta else ""
         lines.append(numerals.text(f"  {k.label}: {value}{change}"))
     breakdown = ", ".join(f"{n} {s}" for s, n in by_check.items() if n)
-    lines += ["", f"Needs attention: {plural(len(failing), 'check')}" + (f" ({breakdown})" if breakdown else "")]
+    if failing or not review.withheld:
+        lines += ["", f"Needs attention: {plural(len(failing), 'check')}" + (f" ({breakdown})" if breakdown else "")]
     if review.new_count or review.resolved:
-        lines.append(f"New: {review.new_count} · Fixed: {len(review.resolved)}")
+        new = f"New: {review.new_count} · " if review.new_count or not review.withheld else ""
+        lines.append(f"{new}Fixed: {len(review.resolved)}")
     if files:
         lines += ["", "Attached:"] + [f"  {name} ({title})" for title, name in files]
     lines += ["", f"Sent by {msp} with Office Sentry." if msp != branding.DEFAULT_NAME else "Sent by Office Sentry."]

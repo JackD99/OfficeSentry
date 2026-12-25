@@ -777,7 +777,7 @@ def test_a_page_over_every_client_leaves_the_rows_it_has_no_time_for_to_the_work
     assert len(db.execute(missing, (bravo, *OVER_EVERY_CLIENT[page])).fetchall()) == len(OVER_EVERY_CLIENT[page])
 
 
-def test_a_review_not_worked_out_yet_is_never_ready_to_approve(client, db, history, monkeypatch):
+def test_a_review_not_worked_out_yet_is_never_ready_to_approve(client, db, history, monkeypatch, nothing_unpicked):
     """Nobody should approve a month before the page can say what needs their eyes."""
 
     alpha, bravo = history

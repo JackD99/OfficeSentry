@@ -19,6 +19,8 @@ from tests.test_email import SENT, _schedule, _smtp_ready, fake_smtp  # noqa: F4
 DEC = datetime(2026, 12, 2, 9, tzinfo=UTC)
 JAN = datetime(2027, 1, 2, 9, tzinfo=UTC)
 
+pytestmark = pytest.mark.usefixtures("nothing_unpicked")
+
 
 @pytest.fixture
 def new_client(db, two_tenants):

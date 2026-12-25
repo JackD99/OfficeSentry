@@ -30,6 +30,12 @@ are set aside first, so a risk the client has signed off doesn't count against t
 finding is a note, not a problem, so it doesn't count either. Each finding counts at its check's
 severity, the one shown on the Findings tab.
 
+<!-- since 2.22.0 -->
+**Leaving something out of a client's review doesn't change the letter.** The client's grade counts every check, as your
+team's does. If what was left out is worse than the letter says, because its check doesn't count towards a grade, the
+client's home page says *It doesn't count everything we found.*
+<!-- /since -->
+
 **A part needs half its checks.** A part is only graded when at least half its checks could run. A client
 without Intune has no Devices grade, a client without Entra ID P1 may have no Sign-in grade, and nothing is
 graded before the first collection. The part says why, and the grade comes from the parts that were graded;

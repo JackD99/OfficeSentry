@@ -48,7 +48,7 @@ from ..reports import (
     tables,
     views,
 )
-from ..reports.monthly_review import SUMMARY_STEM, build, leave_out, seen_by
+from ..reports.monthly_review import SUMMARY_STEM, build, client_copy, seen_by
 from ..reports.rows import ByKey
 from ..snapshot import TenantSnapshot
 from ..text import plural
@@ -270,7 +270,7 @@ def tenant_report(tenant_id: int):
     held_back = month_end.checks_left_out(extras["month_end"]["held_back"]) if is_staff() else ()
     return render_template(
         "reports/monthly_review.html",
-        report=seen_by(leave_out(report, extras["month_end"]["hidden"]), opens_on(t["id"])),
+        report=seen_by(client_copy(report, extras["month_end"]), opens_on(t["id"])),
         held_back=[r.title for r in report.failing if r.key in held_back],
         waits=first_reports.held(g.db, t),
         staff=is_staff(),
@@ -282,7 +282,7 @@ def tenant_report(tenant_id: int):
 
 def _client_copy(tenant, extras: dict):
     """The monthly review as the client gets it this month: less what the month-end reviewer left out."""
-    return seen_by(leave_out(build(g.db, tenant), extras["month_end"]["hidden"]), opens_on(tenant["id"]))
+    return seen_by(client_copy(build(g.db, tenant), extras["month_end"]), opens_on(tenant["id"]))
 
 
 @bp.get("/tenants/<int:tenant_id>/report.pdf")

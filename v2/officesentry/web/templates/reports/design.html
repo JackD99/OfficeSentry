@@ -34,6 +34,7 @@
 {% if notes_on and not rows %}
 <div class="block-note">This report has no blocks yet. Drag one in from the list on the left.</div>
 {% endif %}
+{% if left_out %}<p class="muted">{{ left_out }}</p>{% endif %}
 {% for row in rows %}
 {% if row|length == 2 %}
 <div class="block-row">{% for item in row %}{{ widgets.draw(item, notes_on) }}{% endfor %}</div>

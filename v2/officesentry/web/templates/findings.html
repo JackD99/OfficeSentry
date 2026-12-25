@@ -47,7 +47,7 @@
 {% if not tv.total %}
 <section class="card flush empty-section" id="t-{{ tv.slug }}">
   <h2>{{ tv.section.title }} <span class="count-badge">0</span></h2>
-  <p>{{ tv.section.empty }}</p>
+  <p>{% if tv.section.intro %}{{ tv.section.intro }} {% endif %}{{ tv.section.empty }}</p>
 </section>
 {% else %}
 {% set csv = url_for('reports.findings_download', tenant_id=tenant.id, ext='csv', resolved=resolved, section=loop.index) ~ ('&' ~ page_query if page_query) %}

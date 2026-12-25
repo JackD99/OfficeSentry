@@ -12,7 +12,7 @@
   <div class="card toolbar">
     {% if row.graded.letter %}
     <span>Your grade&ensp;<span class="grade {{ row.graded.letter|lower }}">{{ row.graded.letter }}</span></span>
-    <span class="muted">{% if row.trend %}{{ row.trend.text }}. {% endif %}A is best, E is worst.</span>
+    <span class="muted">{% if row.trend %}{{ row.trend.text }}. {% endif %}A is best, E is worst.{% if row.grade_part %} It doesn't count everything we found.{% endif %}</span>
     {% else %}<span>Your grade</span><span>{{ row.graded.reason or 'Not enough data yet' }}</span>{% endif %}
   </div>
   {% endif %}
@@ -28,6 +28,7 @@
       <span class="pill {{ VERDICT_TONE.get(v.tone, 'warn') }}">{{ v.label }}</span>
       <p class="m0 headline">{{ v.headline }}</p>
       {% if v.detail %}<p class="m0 verdict-detail">{{ v.detail }}</p>{% endif %}
+      {% if v.left_out %}<p class="m0 verdict-detail">{{ v.left_out }}</p>{% endif %}
       {% if row.commentary %}
       <div class="client-note" data-verbatim><div class="note-from">From {{ brand.display_name }}</div>{% for p in row.commentary %}<p>{{ p }}</p>{% endfor %}</div>
       {% endif %}
@@ -145,8 +146,8 @@
       <div class="foot">{% if ss.delta %}<span class="delta {{ ss.trend }}">{{ '%+g'|format(ss.delta) }} pts</span> in 30 days{% else %}&nbsp;{% endif %}</div></div>{% endif %}
     {% if can('reports.identity', t.id) %}<div class="tile"><div class="label">Users with MFA</div><div class="value">{{ '%g%%'|format(mfa.value) if mfa.value is not none else '–' }}</div>
       <div class="foot">{% if mfa.delta %}<span class="delta {{ mfa.trend }}">{{ '%+g'|format(mfa.delta) }} pts</span> in 30 days{% else %}&nbsp;{% endif %}</div></div>{% endif %}
-    {% if security %}{% set urgent = row.counts.critical + row.counts.high %}<div class="tile"><div class="label">Checks needing attention</div><div class="value">{{ row.failing if row.checked else '–' }}</div>
-      <div class="foot">{% if not row.checked %}Not checked yet{% elif urgent %}<span class="bad-text">{{ urgent }} critical or high</span>{% elif row.partly %}Most checks couldn't run yet{% else %}none critical or high{% endif %}</div></div>
+    {% if security %}{% set urgent = row.counts.critical + row.counts.high %}<div class="tile"><div class="label">Checks needing attention</div><div class="value">{{ row.failing if row.failing or (row.checked and not row.left_out) else '–' }}</div>
+      <div class="foot">{% if not row.checked %}Not checked yet{% elif urgent %}<span class="bad-text">{{ urgent }} critical or high</span>{% elif row.partly %}Most checks couldn't run yet{% elif row.left_out %}Not everything is shown{% else %}none critical or high{% endif %}</div></div>
     <div class="tile"><div class="label">Fixed in the last 30 days</div><div class="value">{{ row.resolved if row.checked or row.resolved else '–' }}</div><div class="foot">&nbsp;</div></div>{% endif %}
   </div>
 

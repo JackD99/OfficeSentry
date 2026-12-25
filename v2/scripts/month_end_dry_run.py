@@ -670,6 +670,10 @@ def month_end(cfg, *, mail_outage: float = 0.0) -> dict:
     db = connect(cfg.db_path)
     try:
         tenants = db.execute("SELECT * FROM tenants ORDER BY id").fetchall()
+        with transaction(db, immediate=True):  # as somebody does on each review
+            for t in tenants:
+                for problem in me.undecided(db, t["id"], period):
+                    me.decide(db, t["id"], period, problem, USERNAME, include=False, reason="Dry run")
         rows = me.queue(db, tenants, period)
         out["queue"] = {
             "rows": len(rows),

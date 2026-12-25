@@ -211,6 +211,7 @@ class Progress:
     same: int = 0
     unknown: int = 0  # ...and couldn't be checked this time, or aren't in this report
     slipped: int = 0  # checks that passed in it and need attention now
+    cut: bool = False  # this copy leaves something out, so a check that isn't in it may well have been made
     unseen: int = 0  # checks it couldn't make, that need attention now
     steps: list[Step] = field(default_factory=list)
     figures: list = field(default_factory=list)  # Kpi now, with ``previous`` as the first report had it
@@ -239,7 +240,8 @@ class Progress:
         if self.accepted:
             out.append(f"{self.accepted} {'is an accepted risk' if self.accepted == 1 else 'are accepted risks'} now.")
         if self.unknown:
-            out.append(f"{self.unknown} couldn't be checked this time.")
+            either = " or isn't in this report" if self.unknown == 1 else " or aren't in this report"
+            out.append(f"{self.unknown} couldn't be checked this time{either if self.cut else ''}.")
         if self.slipped:
             out.append(f"{self.slipped} that passed then {_need(self.slipped)} attention now.")
         if self.unseen:
@@ -260,7 +262,7 @@ def progress(report, actions=()) -> Progress | None:
     if not then:  # what the first one said couldn't be kept
         return None
     by_key = {r.key: r for r in report.results}
-    out = Progress(report.stage.at, len(then.get("failing", {})))
+    out = Progress(report.stage.at, len(then.get("failing", {})), cut=report.withheld is not None)
     for key, count in then.get("failing", {}).items():
         how = _now(by_key.get(key), count)
         setattr(out, how, getattr(out, how) + 1)
