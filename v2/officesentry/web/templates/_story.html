@@ -1,0 +1,52 @@
+{#- The story of one row (web/story.py), in its details: how long it's been like this, what happened while a policy was
+    off, what came before and after, and whose network an address is on. -#}
+
+{#- One thing that happened: when, what, and how serious. ``who`` adds the account it's about, on a list of everyone's. -#}
+{% macro event(h, who=false, either=false) -%}
+<li class="happened{{ (' ' ~ h.tone) if h.tone in ('bad', 'warn') }}"><span class="when">{{ h.when }}{{ (', the same minute' if h.earliest == h.latest else ', before or after this') if either }}</span><span class="what">{{ h.title|wrappable }}{% if who and h.who and h.who not in h.title and h.who not in h.detail %}, {{ h.who|wrappable }}{% endif %}{% if h.detail %} <span class="why">{{ h.detail|wrappable }}</span>{% endif %}</span></li>
+{%- endmacro %}
+
+{#- What a list was made from: what couldn't be read is in view, and the rest a click away. -#}
+{% macro looked_at(l) -%}
+{% if l.missing %}<p class="said">{{ l.missing }}</p>{% endif %}
+{% if l.checked %}<details class="checked"><summary>What was checked</summary><p class="said">{{ l.checked }}</p></details>{% endif %}
+{%- endmacro %}
+
+{% macro story(s) -%}
+{% if s.how_long %}
+<section class="story"><h3>How long it's been like this</h3>
+  <dl class="kv">{% for h in s.how_long %}<dt>{{ h.label }}</dt><dd>{{ h.words|wrappable }}{% if h.note %}<span class="said">{{ h.note }}</span>{% endif %}</dd>{% endfor %}</dl>
+  {% if s.note %}<p class="said">{{ s.note }}</p>{% endif %}
+</section>
+{% endif %}
+{% if s.off %}
+<section class="story"><h3>While {{ 'it' if s.off|length > 1 else s.policy }} was off</h3>
+  {% for o in s.off %}
+  <div class="was-off">
+    <p>{{ o.words }}{% if o.by %} {{ o.by|wrappable }}{% endif %}</p>
+    {% if o.got_in %}<p>{% if o.people %}<strong>{{ o.got_in }}</strong>{% else %}{{ o.got_in }}{% endif %}</p>{% endif %}
+    {% if o.people %}<ul class="sheet-list">{% for p in o.people %}<li>{{ p|wrappable }}</li>{% endfor %}</ul>{% endif %}
+    {% if o.note %}<p class="said">{{ o.note }}</p>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+{% if s.networks %}
+<section class="story"><h3>Whose network it came from</h3>
+  <dl class="kv">{% for ip, network in s.networks %}<dt>{{ ip }}</dt><dd>{{ network }}</dd>{% endfor %}</dl>
+</section>
+{% endif %}
+{% if s.around %}{% set a = s.around %}
+<section class="story"><h3>The 3 days before and after, for the same person</h3>
+  <ol class="around">
+    {% for h in a.before %}{{ event(h) }}{% endfor %}
+    <li class="this"><span class="when">{{ a.at }}</span><span class="what">This row</span></li>
+    {% for h in a.meanwhile %}{{ event(h, either=true) }}{% endfor %}
+    {% for h in a.after %}{{ event(h) }}{% endfor %}
+  </ol>
+  {% if not a.before and not a.meanwhile and not a.after %}<p>Nothing to list in the 3 days either side.</p>{% endif %}
+  {% if a.more %}<p>{{ a.more }} more in the 3 days either side{% if can_open(a.page) %}, on <a href="{{ a.page }}">their page</a>{% endif %}.</p>{% endif %}
+  {{ looked_at(a.looked) }}
+</section>
+{% endif %}
+{%- endmacro %}

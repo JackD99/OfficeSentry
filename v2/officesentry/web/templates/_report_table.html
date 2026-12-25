@@ -19,6 +19,7 @@
 {%- elif v.page_href is defined and v.page_href %}{{ v.text|wrappable }}
 {%- elif v.parts is defined and v.short %}<details class="more"><summary title="Show all {{ v.parts|length }}"><span>{{ v.short|wrappable }}</span></summary><ul class="more-list">{% for p in v.parts %}<li>{{ item(v, p) }}</li>{% endfor %}</ul></details>
 {%- elif v.parts is defined %}{% for p in v.parts %}{{ item(v, p) }}{{ ', ' if not loop.last }}{% endfor %}
+{%- elif v.bar is defined %}{{ v.bar|safe }}<span class="in-place-words">{{ v|wrappable }}</span>
 {%- else %}{{ v|readable|wrappable }}{% endif -%}
 {%- endmacro %}
 

@@ -62,7 +62,7 @@ from officesentry.worker import execute_run
 from tests import auditdata, seed
 
 CA_POLICIES = f"{seed.V1}/identity/conditionalAccess/policies"
-DAILY = 33  # days of daily Conditional Access collections
+DAILY = 366  # days of daily Conditional Access collections, so a policy's last 12 months are all there
 HISTORY_DAYS = 40  # days of sign-ins, enough for the 30-day reports and a little before them
 
 CLIENTS = [

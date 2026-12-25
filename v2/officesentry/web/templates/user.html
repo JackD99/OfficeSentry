@@ -123,6 +123,7 @@
 
     <section class="card" id="history">
       <div class="card-head"><h2>History</h2></div>
+      {% if lasting %}{% from "_story.html" import story %}<div class="lasting">{{ story(lasting) }}</div><h3 class="part-sub">What changed</h3>{% endif %}
       {% if profile.history_unavailable %}
       <p class="muted m0">{{ profile.history_unavailable }}</p>
       {% elif profile.history %}

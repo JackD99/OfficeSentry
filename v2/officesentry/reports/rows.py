@@ -78,6 +78,9 @@ class Details:
     section: Section | None = None  # and the row as its table has it
     cells: list = field(default_factory=list)
     elsewhere: object = None  # which other clients have the same (``about.Elsewhere``), for whoever may compare them
+    story: object = (
+        None  # how long it's been like this, and what came before and after (``web/story.py``), for the team
+    )
 
 
 def page_kind(href: str) -> str:
@@ -118,7 +121,8 @@ def codes(section: Section) -> list[str]:
     return [
         _digest("name", name)
         if at and any(name) and seen[name] == 1
-        else _digest("row", [*row, *(h for v in row for h in _hrefs(v))])
+        # Not the strip of a policy's last 12 months, which is worked out for whoever is reading and moves every day.
+        else _digest("row", [*(v for v in row if not hasattr(v, "bar")), *(h for v in row for h in _hrefs(v))])
         for name, row in zip(named, section.rows, strict=True)
     ]
 

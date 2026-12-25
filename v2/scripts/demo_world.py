@@ -17,6 +17,7 @@ Development only: it builds on the test fixtures, which aren't in the portal's D
 from __future__ import annotations
 
 import copy
+import itertools
 import json
 import random
 import re
@@ -969,7 +970,7 @@ class World:
 
     def _policy_changes(self, rows: list[dict]) -> list[dict]:
         """What changed in the last few weeks: one policy switched on, and at some clients a setting altered or a
-        policy turned off for a couple of days and back on again."""
+        policy turned off for a week and back on again."""
         n = self.c.chance("last policy")
         done = [p for p in rows if p["state"] == "enabled" and p["id"] not in ("ca-001", "ca-002")]
         if done and n < 0.75 and self.age > 3 + int(n * 36):
@@ -978,7 +979,7 @@ class World:
         for p in rows:
             if p["sessionControls"] and self.age > 12 + int(n * 14):
                 p["sessionControls"]["signInFrequency"]["value"] = 12
-            if p["id"] == "ca-002" and n > 0.6 and 17 < self.age <= 19:
+            if p["id"] == "ca-002" and n > 0.6 and 14 < self.age <= 21:
                 p["state"] = "disabled"
         return rows
 
@@ -2687,7 +2688,7 @@ class World:
         def add(when, address, uid, code=0, **extra):
             if when < self.now - timedelta(minutes=20):
                 row = graphdata._signin(len(rows), when.strftime("%Y-%m-%dT%H:%M:%SZ"), address, uid, code, **extra)
-                rows.append(row | {"id": f"{self.c.base}-{len(rows)}"})
+                rows.append(row | {"id": f"{self.c.base}-{len(rows)}", "autonomousSystemNumber": _network(row)})
 
         for back in range(days, -1, -1):
             day = midnight - timedelta(days=back)
@@ -2755,11 +2756,13 @@ class World:
             if self.c.chance("reset", p.uid) < 0.12:
                 day = 1 + self._n("reset day", p.uid, days)
                 add("UserManagement", "Reset user password", day, lead, [target("User", None, p.address)])
-        # Conditional Access policies being switched on, found by comparing one week with the next.
+        # Conditional Access policies switched on and off, found by comparing one week with the next. Each is dated
+        # by the day it happened, so the audit log and the nightly reads tell the same story.
         weeks = [min(w, self.c.since) for w in range(days, -1, -7)]
-        before = {p["id"]: p for p in World(self.c, weeks[0]).policies}
-        for week in weeks[1:]:
-            now = {p["id"]: p for p in World(self.c, week).policies}
+        states = lambda age: {p["id"]: p for p in World(self.c, age).policies}  # noqa: E731
+        before = states(weeks[0])
+        for last, week in itertools.pairwise(weeks):
+            now = states(week)
             for pid, p in now.items():
                 old = before.get(pid)
                 if old and old["state"] == p["state"]:
@@ -2777,9 +2780,9 @@ class World:
                 add(
                     "Policy",
                     f"{'Update' if old else 'Add'} conditional access policy",
-                    week + 3,
+                    next(d for d in range(int(week) + 1, int(last) + 2) if _state(states(d), pid) != p["state"]),
                     msp,
-                    [target("Policy", p["displayName"], props=props)],
+                    [target("Policy", p["displayName"], props=props, tid=pid)],
                     service="Conditional Access",
                 )
             before = now
@@ -2810,6 +2813,16 @@ class World:
             ]
             add("ApplicationManagement", "Consent to application", 6 + self._n("consent", "day", 40), lead, who)
         return sorted(rows, key=lambda r: r["activityDateTime"], reverse=True)
+
+
+def _network(signin: dict) -> int:
+    """The number of the made-up network an address is on (``networks.EXAMPLES``)."""
+    ip = signin.get("ipAddress") or ""
+    return 64498 if ip.startswith("192.0.2.") else 64497 if ip.startswith("198.51.100.") else 64496
+
+
+def _state(policies: dict[str, dict], pid: str) -> str:
+    return policies[pid]["state"] if pid in policies else ""
 
 
 def _issues(age: float) -> list[dict]:

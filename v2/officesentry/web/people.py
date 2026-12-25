@@ -10,7 +10,7 @@ from ..db import audit
 from ..reports import branding, data_reports, everyone, ticket_text
 from ..reports import profile as profiles
 from ..reports.tables import filename
-from . import follow, leaving, outages, recent
+from . import follow, leaving, outages, recent, story
 from .access import current, needs, opens_on, tenant_or_404
 from .printing import file_response, pdf_response
 from .reporting import counted, findings_seen, page_seen
@@ -91,6 +91,7 @@ def person(tenant_id: int, user_id: str):
         profile=profile,
         outages=outages.for_person(t, profile.user),
         leaving=leaving.shown(t, profile),
+        lasting=story.lasting(t, "person", profile.user_id),
         **tickets,
     )
 

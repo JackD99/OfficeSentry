@@ -162,7 +162,7 @@
 {% endif %}
 {{ headline(report, links) }}
 {{ offer(graph) }}
-{% if graph.opened and '.' not in graph.opened.name %}{{ panel(graph.opened) }}{% elif graph.days %}{{ day_panel(graph.days) }}{% endif %}
+{% if graph.opened and '.' not in graph.opened.name %}{{ panel(graph.opened, graph.others) }}{% elif graph.days %}{{ day_panel(graph.days, graph.others) }}{% endif %}
 {% if price_note %}<p class="price-note muted small">{{ price_note }}{% if can('settings.manage') %} <a href="{{ url_for('reports.prices') }}">Licence prices</a>{% endif %}</p>{% endif %}
 {{ not_checked(report) }}
 {% set own = tables|selectattr('section.part', 'equalto', '')|list %}
@@ -186,7 +186,7 @@
   {% else %}
   {% if part.notice %}<div class="callout warn">{{ icon('alert') }}<div>{{ part.notice }}</div></div>{% endif %}
   {{ headline(part, links[part.key]) }}
-  {% if graph.opened and graph.opened.name.startswith(part.key ~ '.') %}{{ panel(graph.opened) }}{% endif %}
+  {% if graph.opened and graph.opened.name.startswith(part.key ~ '.') %}{{ panel(graph.opened, graph.others) }}{% endif %}
   {{ not_checked(part) }}
   {{ its_tables(part, part.key) }}
   {% if part.footnote %}<p class="footnote">{{ part.footnote }}</p>{% endif %}

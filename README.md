@@ -281,6 +281,13 @@ and don't, and each opens showing only them, with a link to the next. An app you
 clients have it too.
 <!-- /since -->
 
+<!-- since 2.21.0 -->
+Select a row to see since when it's been like this, what else happened to that person in the 3 days before
+and after, and whose network a sign-in came from. If someone switched off a Conditional Access policy, it says for how long, and
+who signed in without MFA meanwhile. Each policy has a strip of its last 12 months, and evidence packs show an assessor that
+the policies requiring MFA were on all year, not only on the day they looked.
+<!-- /since -->
+
 ![An account page: needs attention, MFA, admin roles, licences and devices](docs/screenshots/person.png)
 
 <table>

@@ -43,6 +43,7 @@
   <section>
     <dl class="kv">{% for name, v in row.facts %}<dt>{{ name }}</dt><dd>{% if v.parts is defined %}{% for p in v.parts %}<span class="block">{% if v.hrefs.get(p) and can_open(v.hrefs[p]) %}<a href="{{ v.hrefs[p] }}">{{ p|wrappable }}</a>{% else %}{{ p|wrappable }}{% endif %}</span>{% endfor %}{% else %}{{ cell(v) }}{% endif %}</dd>{% endfor %}</dl>
   </section>
+  {% if row.story %}{% from "_story.html" import story %}{{ story(row.story) }}{% endif %}
   {% for name, v in row.notes %}
   <section><h3>{{ name }}</h3><p class="m0">{{ cell(v) }}</p></section>
   {% endfor %}

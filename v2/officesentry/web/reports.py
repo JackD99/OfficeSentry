@@ -52,7 +52,7 @@ from ..reports.monthly_review import SUMMARY_STEM, build, leave_out, seen_by
 from ..reports.rows import ByKey
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from . import as_of, expected_changes, follow, graphs, lending, row_details, saved_views, shared_faults
+from . import as_of, expected_changes, follow, graphs, lending, row_details, saved_views, shared_faults, story
 from . import evidence as evidence_pages
 from . import finding as finding_pages
 from .access import (
@@ -524,6 +524,8 @@ def data_report(tenant_id: int, key: str):
         row["tenant"] = t
     if row["row_asked"] and row["row"] and not day.on:
         row["row"].elsewhere = follow.elsewhere(t, report, row["row"])
+    if row["row_asked"]:
+        story.tell(t, row["row"], day.as_of)
     if alone := row_details.fragment(row):
         return alone
     return render_template(
@@ -733,11 +735,13 @@ def _price_note(t, key: str) -> str:
     return licences.price_book(g.db, t).note(parts)
 
 
-def _built(t, key: str, day, parts: bool) -> data_reports.DataReport:
-    """The report as the person reading opens it, with its answer for the team. A client's own people don't get one."""
+def _built(t, key: str, day, parts: bool, drawn: bool = True) -> data_reports.DataReport:
+    """The report as the person reading opens it, with its answer for the team. A client's own people don't get one.
+    ``drawn`` is for a page or a PDF, which can show a policy's last 12 months as a strip."""
     opens = opens_on(t["id"])
     if is_staff():
-        return answers.build(g.db, t, key, as_of=day.as_of, opens=opens, parts=parts)
+        report = answers.build(g.db, t, key, as_of=day.as_of, opens=opens, parts=parts)
+        return story.strips(t, report, day.as_of, drawn)
     build = data_reports.build_joined if parts else data_reports.build
     return build(g.db, t, key, as_of=day.as_of, opens=opens)
 
@@ -755,7 +759,7 @@ PARTS = "parts"  # ?parts=all: with the reports shown on this one's page, as the
 def _to_download(t, key: str, day, ext: str) -> tuple[data_reports.DataReport, str]:
     """The report as a file has it, and what the activity log says of it once the file is made. An address that doesn't
     ask for its parts gives the file it always gave, and the activity log names those that are in it."""
-    report = _built(t, key, day, parts=request.args.get(PARTS) == "all")
+    report = _built(t, key, day, parts=request.args.get(PARTS) == "all", drawn=ext == "pdf")
     inside = ", ".join(p.key for p in report.joined)
     shown = _viewed(t, follow.download(t, report, day), day)
     return shown, f"{key}.{ext}" + (f" with {inside}" if inside else "") + lending.in_a_file(shown)

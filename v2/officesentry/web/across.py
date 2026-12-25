@@ -39,7 +39,7 @@ from ..reports import client_backups as backups_report
 from ..reports.monthly_review import build as build_review
 from ..reports.monthly_review import leave_out
 from ..reports.registry import DECLARED
-from . import as_of, follow, lending, row_details
+from . import as_of, follow, lending, row_details, story
 from .access import (
     by_report,
     can,
@@ -361,6 +361,8 @@ def rows(key: str, table: str):
     tv = views.table_view(data.report, index, view, path)
     truncated = rollups.cap_view(tv)
     row = row_details.opened(data.report, [tv], view, path)
+    if row["row_asked"] and row["row"] and row["row"].tenant_id:
+        story.tell(tenant_or_404(row["row"].tenant_id), row["row"])
     if alone := row_details.fragment(row):
         return alone
     return render_template(
@@ -1077,7 +1079,7 @@ def data_report_csv(tenant_id: int, key: str):
     view = defaults.chosen(g.db, key, follow.view_args(t)).view.with_every_table()
     # The page's own rows, so a filter on who matters or what changed keeps the same ones.
     build = answers.build if is_staff() else data_reports.build
-    whole = build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
+    whole = story.strips(t, build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"])), day.as_of)
     report = views.apply(lending.added(t, follow.download(t, whole, day), view, day.as_of), view)
     report_tables = data_reports.to_tables(report)
     index = request.args.get("section", 1, type=int)
