@@ -19,7 +19,7 @@ already have.
 | Amazon Web Services | [Amazon Web Services](aws.md) | The Docker setup it builds, yes; AWS's screens, not yet |
 | DigitalOcean, Google Cloud, Linode, Vultr, Oracle Cloud, Hetzner or another VPS | [Other clouds and VPS hosts](other-clouds.md) | The Docker setup it builds, yes; each host's screens, not yet |
 | A domain on Cloudflare | [Cloudflare](cloudflare.md) | DNS only: yes. Proxied: Caddy's side. Tunnel: not yet |
-| Any of these, kept off the internet | [Keep it off the internet](private.md) | Your own network and a public server that only answers you: yes. Tailscale: not yet | <!-- since 2.21.0 -->
+| Any of these, kept off the internet | [Keep it off the internet](private.md) | Your own network, and a public server that only answers you: Caddy and the portal, yes. Tailscale: not yet | <!-- since 2.21.0 -->
 | Windows Server without Docker | [Running on Windows without Docker](../../DEPLOY.md#running-on-windows-without-docker) | Yes |
 
 "Not yet" means the steps follow the platform's own documentation, but nobody has run them end to end for this

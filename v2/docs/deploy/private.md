@@ -14,7 +14,7 @@ whole list.
 |---|---|---|---|
 | [1. Tailscale](#1-tailscale) | People signed in to your Tailscale network | A small team that works from anywhere. The quickest: no ports, DNS or certificate to look after | Not yet with a Tailscale account |
 | [2. Your own network or VPN](#2-your-own-network-or-vpn) | Anyone on your office network or VPN | An MSP that already has a VPN, or a server in the office | Caddy and the portal, yes. Getting a certificate through a real DNS provider, not yet |
-| [3. A public server that only answers you](#3-a-public-server-that-only-answers-you) | Your addresses. Everyone else gets the few pages clients need to approve | A cloud server you already have, and the smoothest approvals for clients | Yes |
+| [3. A public server that only answers you](#3-a-public-server-that-only-answers-you) | Your addresses. Everyone else gets the few pages clients need to approve | A cloud server you already have, and the smoothest approvals for clients | Yes, with a test certificate instead of Let's Encrypt's |
 
 **Already use Cloudflare?** [Cloudflare Tunnel with Access](cloudflare.md#who-may-reach-it-cloudflare-access) does the same
 job as the third way. Set `OFFICESENTRY_REACH=approvals` with it.
