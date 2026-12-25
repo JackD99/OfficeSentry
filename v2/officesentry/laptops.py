@@ -18,6 +18,8 @@ from .values import as_text
 
 COLLECTOR = "device_health"
 READ, EMPTY, UNLICENSED, FAILED = "read", "empty", "unlicensed", "failed"
+PARTIAL = "partial"  # read for some computers only: what was found is true, but there may be more
+NOT_OFFERED = "not offered"  # Microsoft doesn't answer at the addresses that should have it: nobody's to fix
 # The parts the collection reads, each on its own.
 ANTIVIRUS, THREATS, PERFORMANCE, READINESS = "antivirus", "threats", "performance", "readiness"
 

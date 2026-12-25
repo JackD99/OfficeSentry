@@ -1,9 +1,9 @@
 # Example reports
 
-Real exports from Office Sentry, made from **fictional demo data**. Harbour IT is a made-up MSP and
-its clients (Fabrikam Dental Group, Northwind Traders, Contoso Legal LLP, Kingsley Optometry) are
-made-up companies; every person, address and `.example` domain is invented. Nothing here comes from
-a real Microsoft 365 tenant. The single-client reports are for Fabrikam Dental Group.
+Real exports from Office Sentry, made from the public demo's **fictional data**. Harbour IT is a
+made-up MSP and its 32 clients are made-up companies; every person, address and `.example` domain is
+invented. Nothing here comes from a real Microsoft 365 tenant. The single-client reports are for
+Fabrikam Dental Group, unless they say otherwise.
 
 Regenerate them from `v2/` with `python scripts/screenshots.py` after report changes.
 
@@ -18,7 +18,7 @@ Regenerate them from `v2/` with `python scripts/screenshots.py` after report cha
 | [mfa-coverage.pdf](mfa-coverage.pdf) | Who has MFA registered, and who is required to use it. |
 | [mailbox-permissions.pdf](mailbox-permissions.pdf) | Full access, send as and send on behalf, with leavers and outsiders flagged. |
 | [mail-forwarding.pdf](mail-forwarding.pdf) | Every mailbox and inbox rule that forwards mail, and the policies. |
-| [licence-right-sizing.pdf](licence-right-sizing.pdf) | People who could move to a cheaper licence, with the saving. |
+| [licence-right-sizing.pdf](licence-right-sizing.pdf) | People at Marrowfield Care Homes who could move to a cheaper licence, with the saving. |
 | [conditional-access-coverage.pdf](conditional-access-coverage.pdf) | Every Conditional Access policy in plain words, and who it covers. |
 | [sign-in-activity.pdf](sign-in-activity.pdf) | Failed and successful sign-ins: password guessing, unusual countries. |
 | [passwords-and-sign-in-methods.pdf](passwords-and-sign-in-methods.pdf) | How people sign in, how strong that is, and admins without a phishing-resistant method. |

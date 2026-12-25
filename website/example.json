@@ -6,16 +6,16 @@
     "title": "Monthly Security & Licensing Review",
     "label": "Action needed",
     "headline": "Fabrikam Dental Group's Microsoft 365 has a critical security gap that should be fixed now.",
-    "detail": "Most urgent: 1 admin without MFA, and 2 whose registration isn't known.",
+    "detail": "Most urgent: 1 admin without MFA.",
     "next_step": "Give every administrator a second sign-in step (MFA)",
     "figures": [
       [
         "Users with MFA",
-        "50%"
+        "74.6%"
       ],
       [
         "Licence waste / month",
-        "£284.20"
+        "£257.40"
       ]
     ]
   },
@@ -38,61 +38,52 @@
       ]
     ],
     "meaning": [
-      "Signed in 5 times with only a password in the last 7 days."
+      "Signed in 2 times with only a password in the last 7 days, never with MFA."
     ],
-    "since": "2026-11-19",
-    "days": 35,
+    "since": "2026-11-16",
+    "days": 38,
     "sources": [
       "Admin roles",
       "MFA registration"
     ],
-    "unknown": [
-      [
-        "evelyn.shaw@fabrikam.example",
-        "Global Administrator (eligible)"
-      ],
-      [
-        "sam.carter@consultants.example (guest)",
-        "Exchange Administrator"
-      ]
-    ],
+    "unknown": [],
     "demo": "/tenants/2/data/mfa?f=accounts-with-a-gap%2Fflag%3Acritical#t-accounts-with-a-gap"
   },
   "clients": [
     {
       "name": "Northwind Traders",
       "id": 1,
-      "secure_score": "47.5%",
-      "mfa": "60.5%",
+      "secure_score": "67.9%",
+      "mfa": "84.1%",
       "open": [
-        1,
-        38,
-        78,
-        35
+        0,
+        5,
+        30,
+        28
       ]
     },
     {
       "name": "Fabrikam Dental Group",
       "id": 2,
-      "secure_score": "33%",
-      "mfa": "50%",
+      "secure_score": "50.6%",
+      "mfa": "74.6%",
       "open": [
         1,
-        39,
-        113,
-        46
+        26,
+        89,
+        60
       ]
     },
     {
       "name": "Contoso Legal LLP",
       "id": 3,
-      "secure_score": "68%",
-      "mfa": "82.6%",
+      "secure_score": "83%",
+      "mfa": "85.2%",
       "open": [
         0,
-        23,
-        50,
-        31
+        4,
+        8,
+        5
       ]
     }
   ]

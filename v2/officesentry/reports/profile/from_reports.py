@@ -249,7 +249,8 @@ def protection_part(p: Person) -> Part | None:
             notes.append("Whether antivirus is on isn't known.")
         if others := [d for d in computers if not laptops.has_antivirus(d)]:
             notes.append(f"Intune reports antivirus for Windows only, so it isn't known for {_names(others)}.")
-        if report.parts and report.parts.get(laptops.THREATS) != laptops.READ:
+        infected = any(c["Protection"] == laptops.THREAT for c, _ in rows)
+        if report.parts and report.parts.get(laptops.THREATS) != laptops.READ and not infected:
             notes.append("Whether a threat was found isn't known.")
         if any(c["Protection"] == laptops.OFF for c, _ in rows):
             notes.append("Another antivirus product may be on instead of Defender. Intune doesn't say, so check there.")

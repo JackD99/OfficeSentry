@@ -71,7 +71,7 @@
       </td>{% endfor %}
       {% set total = comes_to(r) %}
       <td class="num" data-label="Comes to a month" data-sort="{{ total if total is not none else -1 }}">{{ total|money(money_in, 2) if total is not none else '–' }}</td>
-      <td data-label="Recorded" data-sort="{{ r.recorded.at if r.recorded else '' }}">{% if r.recorded %}<span class="pill ok">Recorded</span><span class="sub">{{ r.recorded.at|day }}{% if r.recorded.version > 1 %}, version {{ r.recorded.version }}{% endif %}</span>{% elif r.unknown %}<a href="{{ url_for('seats.client', tenant_id=t.id, month=month if month != this else none) }}">See why<span class="sr-only"> {{ t.name }} can't be counted in full</span></a>{% else %}<span class="muted">Not yet</span>{% endif %}</td>
+      <td data-label="Recorded" data-sort="{{ r.recorded.at if r.recorded else '' }}">{% if r.recorded %}<span class="pill ok">Recorded</span><span class="sub">{{ r.recorded.at|day }}{% if r.recorded.version > 1 %}, version {{ r.recorded.version }}{% endif %}</span>{% if r.agreed_since %}<span class="sub">What's agreed changed since</span>{% endif %}{% elif r.unknown %}<a href="{{ url_for('seats.client', tenant_id=t.id, month=month if month != this else none) }}">See why<span class="sr-only"> {{ t.name }} can't be counted in full</span></a>{% else %}<span class="muted">Not yet</span>{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody>

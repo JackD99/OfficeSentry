@@ -19,6 +19,6 @@ It never reads:
 
 To remove it later, delete "{{ app }}" under Enterprise applications in the Microsoft Entra admin centre. Your other reports carry on.
 
-Thanks,
-{{ brand.display_name }}{% if brand.contact %}
+Thanks{% if brand.name %},
+{{ brand.name }}{% endif %}{% if brand.contact %}
 {{ brand.contact }}{% endif %}
