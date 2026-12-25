@@ -37,6 +37,7 @@
 {%- set also = 'Also worth fixing' if urgent or (asked_on and asked.heading in (summary.ATTENTION, summary.FIRST_STEPS)) else 'What needs attention' -%}
 {#- With nothing waiting on the client, the MSP's next steps are what the review opens with; the rest of them are
     in the appendix. With something waiting, the others come under "This month". -#}
+{%- set passed = 'What passed' if report.withheld else 'In good shape' -%}
 {%- set starting = asked.heading == summary.FIRST_STEPS -%}
 {%- set next_on = asked_on and asked.rest and asked.heading == summary.ASKED -%}
 {%- set all_on = asked_on and planned|length > 3 and with_appendix -%}
@@ -114,7 +115,7 @@
   {% if other %}<li><a href="#also">{{ also }}</a></li>{% endif %}
   {% if all_on %}<li><a href="#all-recommendations">Every recommendation</a></li>{% endif %}
   {% if paid and 'part:licences' not in off %}<li><a href="#licences">Licences</a></li>{% endif %}
-  {% if report.passing and 'part:passing' not in off %}<li><a href="#passing">In good shape</a></li>{% endif %}
+  {% if report.passing and 'part:passing' not in off %}<li><a href="#passing">{{ passed }}</a></li>{% endif %}
   {% if report.accepted and 'part:accepted' not in off %}<li><a href="#accepted">Accepted risks</a></li>{% endif %}
   {% if report.unavailable and 'part:not_checked' not in off %}<li><a href="#not-checked">Not checked</a></li>{% endif %}
   {% endif %}
@@ -281,7 +282,7 @@
   {% set new = report.new_findings %}
   {% if report.resolved or new %}
   <h3 class="changes-head">Findings</h3>
-  <p class="section-intro">{{ report.resolved|length }} fixed and {{ new|length }} new or returning{% if new %}. New ones are also marked <span class="new">New</span> in the checks below{% endif %}.</p>
+  <p class="section-intro">{{ report.resolved|length }} fixed{% if new or not report.withheld %} and {{ new|length }} new or returning{% endif %}{% if new %}. New ones are also marked <span class="new">New</span> in the checks below{% endif %}.</p>
   <ul class="changes">
     {% for f in report.resolved[:15] %}<li>{{ ui.change_tag("fixed") }} {{ change_subject(f.subject|subject_label) }}: {{ f.detail }}</li>{% endfor %}
     {% if report.resolved|length > 15 %}<li class="muted">…and {{ report.resolved|length - 15 }} more fixed</li>{% endif %}
@@ -396,7 +397,7 @@
 
 {% if report.passing and 'part:passing' not in off %}
 <section class="keep" id="passing">
-  <h2>In good shape <span class="count">{{ report.passing|length }}</span></h2>
+  <h2>{{ passed }} <span class="count">{{ report.passing|length }}</span></h2>
   <ul class="passing">
     {% for r in report.passing %}<li>{{ r.title }}</li>{% endfor %}
   </ul>

@@ -633,6 +633,13 @@ def microsoft_plan(db, visitor: int) -> None:
                 item_states.keep_item(db, states, line.item, **given)
 
 
+def decided(db, tid: int, period: str) -> None:
+    """The serious problems the client's review leaves out, with why: no month is approved without."""
+    for problem in month_end.undecided(db, tid, period):
+        why = "On this month's update visit. We'll tell them when it's done."
+        month_end.decide(db, tid, period, problem, "alex.accounts", include=False, reason=why)
+
+
 def month_end_reviews(db, ids: dict[str, int]) -> None:
     """A monthly report for every client, waiting for approval, with this month's queue part-way through."""
     db.executemany(
@@ -672,6 +679,8 @@ def month_end_reviews(db, ids: dict[str, int]) -> None:
             month_end.add_action(db, tid, title, detail, "alex.accounts", status="planned", target_month=month)
             action = month_end.actions(db, tid)[-1]
             month_end.update_action(db, action, status, month)
+        if c.name in QUIET:
+            decided(db, tid, period)
         if n % 3 != 2:  # the rest are still drafts nobody has opened
             who = ("priya.tech", "alex.accounts")[n % 2]
             said = COMMENTARY[0 if c.level > 78 else 1 if c.level > 50 else 2]
@@ -691,6 +700,7 @@ def issued_reports(db, cfg, ids: dict[str, int]) -> None:
         tid = ids[c.name]
         month_end.start_review(db, tid, period, "alex.accounts")
         month_end.update_review(db, tid, period, "alex.accounts", reviewer="alex.accounts", commentary=COMMENTARY[0])
+        decided(db, tid, period)
         files = month_end.freeze(app, db, store.get_tenant(db, tid), period, "sam.lead")
         if n >= len(done) - 2:
             continue
@@ -723,6 +733,7 @@ def last_months(db, app, ids: dict[str, int], now: datetime) -> None:
         if c.since < days + 5:
             continue
         at, to = datetime.now(UTC) - timedelta(days=days), [p.address for p in contacts(c)]
+        decided(db, tid, period)
         files = month_end.freeze(app, db, store.get_tenant(db, tid), period, "sam.lead", now=at)
         marks = ", ".join("?" * len(files))
         db.execute(f"UPDATE issued_reports SET recipients = ? WHERE id IN ({marks})", (", ".join(to), *files))

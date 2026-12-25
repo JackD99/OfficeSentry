@@ -14,6 +14,8 @@ from tests.seed import seed_tenant
 from tests.test_email import _schedule, _smtp_ready, fake_smtp, sends  # noqa: F401 (autouse fixture)
 from tests.test_month_end import PERIOD, _plan, work
 
+pytestmark = pytest.mark.usefixtures("nothing_unpicked")
+
 
 @pytest.fixture(autouse=True)
 def _handlers():

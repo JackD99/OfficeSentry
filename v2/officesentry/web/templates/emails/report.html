@@ -23,6 +23,7 @@
   <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:{{ tone[1] }};">{{ es.verdict.label }}</div>
   <div style="font-weight:600;font-size:15px;line-height:1.4;margin-top:2px;">{{ es.verdict.headline }}</div>
   {% if es.verdict.detail %}<div style="font-size:14px;color:#34383b;margin-top:4px;">{{ es.verdict.detail }}</div>{% endif %}
+  {% if es.verdict.left_out %}<div style="font-size:14px;color:#34383b;margin-top:4px;">{{ es.verdict.left_out }}</div>{% endif %}
   {% if total %}
   {%- set parts = [] %}{% for s in ('critical', 'high', 'medium', 'low') %}{% if by_check[s] %}{% set _ = parts.append(by_check[s] ~ ' ' ~ s) %}{% endif %}{% endfor %}
   <div style="font-size:13px;color:#34383b;margin-top:4px;">{{ total|plural('check') }} need{{ 's' if total == 1 }} attention{% if parts %} ({{ parts|join(', ') }}){% endif %}.</div>

@@ -232,6 +232,7 @@ FORMS = {
     "reporting.add_note": lambda ids: {"rule_key": "admin_mfa", "body": "Spoke to the client", "visibility": "staff"},
     "reporting.approve": lambda ids: {"reason": ""},
     "reporting.assign": lambda ids: {"reviewer": "me"},
+    "reporting.decide": lambda ids: {"do-admin_routes": "out", "reason-admin_routes": "Fixing it on Tuesday"},
     "reporting.emergency_account": lambda ids: {"op": "confirm", "account": "u4"},
     "reporting.leave_out": lambda ids: {"op": "out", "item": "part:licences"},
     "reporting.plan_first_steps": lambda ids: {"period": "2026-08", "when-admin_mfa": ""},

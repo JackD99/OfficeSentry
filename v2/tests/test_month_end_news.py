@@ -21,6 +21,8 @@ SENT = f"{BEFORE}-03T09:00:00Z"
 LATER = f"{BEFORE}-20T03:00:00Z"
 OLD = "2020-01-01T00:00:00Z"
 
+pytestmark = pytest.mark.usefixtures("nothing_unpicked")
+
 
 def _sent(db, tenant_id, kind="review", period=BEFORE, at=SENT):
     f = IssuedFile(kind, kind, f"{kind}.pdf", "application/pdf", b"%PDF")

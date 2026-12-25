@@ -338,6 +338,8 @@ def test_published_month_end_reports_post_too(client, db, two_tenants, vault):
     _hook(db, vault, fmt="generic")
     delivery.add_contact(db, alpha, "IT", "it@alpha.com")
     _plan(client, [alpha], mode="auto", delivery_="portal", include_xlsx="")
+    for problem in month_end.undecided(db, alpha, PERIOD):
+        month_end.decide(db, alpha, PERIOD, problem, "admin", include=False, reason="Fixing it on Tuesday")
     client.post(f"/reporting/{PERIOD}/{alpha}/approve")
     work(client)
     assert month_end.state_of(db, alpha, PERIOD) == "sent" and sends() == []
