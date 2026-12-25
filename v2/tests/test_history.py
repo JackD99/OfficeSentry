@@ -4,7 +4,7 @@ from officesentry import findings, store
 from officesentry.changes import all_changes
 from officesentry.reports.monthly_review import build
 from tests import graphdata as gd
-from tests.conftest import login, make_user
+from tests.conftest import login, make_user, owned
 from tests.seed import seed_tenant
 from tests.test_collectors import USERS
 
@@ -120,7 +120,7 @@ def test_findings_page_and_accept_flow(client, db, two_tenants):
     ).fetchone()[0]
     assert client.post(f"/findings/{other}/accept", data={"note": "x"}).status_code == 404
     until = f"{datetime.now(UTC) + timedelta(days=30):%Y-%m-%d}"
-    client.post(f"/findings/{mine}/accept", data={"note": "Known partner", "until": until})
+    client.post(f"/findings/{mine}/accept", data={"note": "Known partner", **owned(db), "until": until})
     row = db.execute("SELECT * FROM findings WHERE id = ?", (mine,)).fetchone()
     assert row["accepted_by"] == "analyst" and row["accepted_until"] == f"{until}T00:00:00Z"
     client.post(f"/findings/{mine}/unaccept")

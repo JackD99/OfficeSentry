@@ -36,6 +36,11 @@ team's does. If what was left out is worse than the letter says, because its che
 client's home page says *It doesn't count everything we found.*
 <!-- /since -->
 
+<!-- since 2.20.0 -->
+The Grade page says how many critical and high risks were accepted, so set aside, and the client's Overview says how many
+checks the letter is from.
+<!-- /since -->
+
 **A part needs half its checks.** A part is only graded when at least half its checks could run. A client
 without Intune has no Devices grade, a client without Entra ID P1 may have no Sign-in grade, and nothing is
 graded before the first collection. The part says why, and the grade comes from the parts that were graded;

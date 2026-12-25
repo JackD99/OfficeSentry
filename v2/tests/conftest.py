@@ -8,7 +8,7 @@ import sys
 import time
 import traceback
 import zlib
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from html import unescape
 from pathlib import Path
 
@@ -293,6 +293,12 @@ def make_user(db, username, role="admin", all_tenants=False, tenants=()):
     for t in tenants:
         db.execute("INSERT INTO user_tenants (user_id, tenant_id) VALUES (?, ?)", (cur.lastrowid, t))
     return cur.lastrowid
+
+
+def owned(db) -> dict:
+    """The owner and review date a form accepting a severe risk sends: the first analyst, in a year."""
+    owner = db.execute("SELECT id FROM users WHERE role NOT IN ('client') ORDER BY id").fetchone()[0]
+    return {"owner": owner, "until": f"{datetime.now(UTC) + timedelta(days=365):%Y-%m-%d}"}
 
 
 def login(client, username, password=PASSWORD):

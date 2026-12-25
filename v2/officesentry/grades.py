@@ -283,6 +283,7 @@ class Grade:
     total: int
     reason: str = ""  # why there's no grade
     aside: int = 0  # graded checks that only pass because everything they found is an accepted risk
+    severe_aside: int = 0  # accepted critical and high risks among the graded checks: found, and not in the letter
 
     @property
     def unsaid(self) -> str:
@@ -441,7 +442,13 @@ def grade(results: list[RuleResult], lifecycle: dict | None = None) -> Grade:
     if any(pull.severity == "critical" for p in parts for pull in p.pulls):
         letter = "E"
     aside = sum(1 for key in PART_OF if key in by_key and by_key[key].status == "accepted")
-    return Grade(letter, parts, ran, total, aside=aside)
+    return Grade(letter, parts, ran, total, aside=aside, severe_aside=_severe_aside(results, lifecycle))
+
+
+def _severe_aside(results: list[RuleResult], lifecycle: dict | None) -> int:
+    """How many accepted critical and high risks the graded checks found."""
+    found = [(r.key, f) for r in results if r.key in PART_OF for f in r.findings if f.severity in ("critical", "high")]
+    return sum(1 for key, f in found if (life := (lifecycle or {}).get((key, finding_key(f)))) and life.accepted)
 
 
 def misses(graded: Grade, severity: str) -> bool:

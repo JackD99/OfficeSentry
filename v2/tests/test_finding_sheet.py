@@ -14,7 +14,7 @@ from officesentry import findings, store
 from officesentry.checks import RULES, Finding, RuleResult
 from officesentry.reports import finding_sheet
 from officesentry.text import WHOLE_ORGANISATION, day
-from tests.conftest import login, make_user
+from tests.conftest import login, make_user, owned
 from tests.seed import seed_tenant
 
 
@@ -449,12 +449,29 @@ def test_accept_from_the_sheet_stays_on_the_sheet(client, db, world):
     alpha, _ = world
     row = _finding(db, alpha, "admin_mfa")
     login(client, "analyst")
-    resp = client.post(f"/findings/{row['id']}/accept", data={"note": "Break-glass", "from": "sheet"})
+    resp = client.post(f"/findings/{row['id']}/accept", data={"note": "Break-glass", "from": "sheet", **owned(db)})
     assert resp.headers["Location"].endswith(f"/tenants/{alpha}/findings/{row['id']}")
     page = client.get(f"/tenants/{alpha}/findings/{row['id']}").get_data(as_text=True)
     assert "accepted risk" in page and "Undo accept" in page and 'id="t-accepted-risks"' in page
     resp = client.post(f"/findings/{row['id']}/unaccept", data={"from": "sheet"})
     assert resp.headers["Location"].endswith(f"/tenants/{alpha}/findings/{row['id']}")
     # Without the flag, the forms go back to the table as before.
-    resp = client.post(f"/findings/{row['id']}/accept", data={"note": "Break-glass"})
+    resp = client.post(f"/findings/{row['id']}/accept", data={"note": "Break-glass", **owned(db)})
     assert resp.headers["Location"].endswith(f"/tenants/{alpha}/findings#t-accepted-risks")
+
+
+def test_a_fixed_finding_says_another_of_the_same_name_is_still_open(client, db, world):
+    alpha, _ = world
+    row = _finding(db, alpha, "admin_mfa")
+    db.execute(
+        "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail, first_seen, last_seen,"
+        " resolved_at) VALUES (?, 'admin_mfa', 'other', 'high', ?, 'd', '2026-01-01T00:00:00Z',"
+        " '2026-02-01T00:00:00Z', '2026-02-02T00:00:00Z')",
+        (alpha, row["subject"]),
+    )
+    fixed = db.execute("SELECT id FROM findings WHERE object_id = 'other'").fetchone()[0]
+    login(client, "analyst")
+    page = client.get(f"/tenants/{alpha}/findings/{fixed}").text
+    assert "This one is fixed, but" in page and f"/findings/{row['id']}" in page and "still open" in page
+    page = client.get(f"/tenants/{alpha}/findings/{row['id']}").text
+    assert "This one is still open" in page and f"/findings/{fixed}" in page

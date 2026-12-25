@@ -7,13 +7,40 @@ from datetime import datetime
 from ..collectors.exchange import SYSTEM_MAILBOX_TYPES
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from .data_reports import DataReport, Highlight, Rows, Section
+from .data_reports import DataReport, Highlight, PageLink, Rows, Section
 from .data_reports import _type as mailbox_type
+from .mailbox_page import mailbox_path
 from .registry import report
 
 
 def _state(value):
     return "On" if value is True else "Off" if value is False else "Unknown"
+
+
+def _meanings(default: str) -> dict[str, str]:
+    """What each mailbox flag says beside this organisation default, for the row's details."""
+    proof = " These settings alone can't show which actions were logged."
+    if default == "On":
+        applies = "The organisation default applies, so the mailbox is audited."
+        found = {
+            "On": "The mailbox flag agrees with the organisation default.",
+            "Off": f"{applies} It overrides the mailbox's own flag, which is off.",
+            "Unknown": f"{applies} Exchange didn't give this mailbox's own flag.",
+        }
+    elif default == "Off":
+        found = {
+            "On": "Auditing is off for the organisation, but this mailbox's own flag is on, so it's audited.",
+            "Off": "Auditing is off for the organisation and for this mailbox, so it isn't audited.",
+            "Unknown": "Auditing is off for the organisation, and Exchange didn't give this mailbox's own flag.",
+        }
+    else:
+        unsaid = "Exchange didn't give the organisation default"
+        found = {
+            "On": f"{unsaid}. This mailbox's own flag is on.",
+            "Off": f"{unsaid}. This mailbox's own flag is off, which an organisation default of On would override.",
+            "Unknown": f"{unsaid} or this mailbox's own flag, so nobody can say whether it's audited.",
+        }
+    return {state: text + proof for state, text in found.items()}
 
 
 @report(
@@ -57,12 +84,13 @@ def auditing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         empty="No mailboxes returned.",
         optional_across=("Type",),
         about=("Address",),
+        meanings={"Mailbox flag": _meanings(default)},
     )
     for box in sorted(boxes, key=lambda b: (b.get("AuditEnabled") is not False, str(b.get("DisplayName")).casefold())):
         address = box.get("PrimarySmtpAddress") or box.get("UserPrincipalName")
         table.add(
-            [
-                box.get("DisplayName") or address or box["_id"],
+            [  # the mailbox's own page comes before the person's: the question here is about the mailbox
+                PageLink(box.get("DisplayName") or address or box["_id"], mailbox_path(snap.tenant["id"], box["_id"])),
                 address,
                 mailbox_type(box.get("RecipientTypeDetails")),
                 default,

@@ -61,3 +61,13 @@ def test_exchanges_own_mailboxes_are_left_out_and_types_are_in_words(db, two_ten
     assert "1 mailbox Exchange keeps for itself, such as the Discovery Search Mailbox, is left out" in (
         report.sections[1].intro
     )
+
+
+def test_a_rows_details_say_what_the_two_settings_mean_together():
+    from officesentry.reports.mailbox_auditing import _meanings
+
+    assert "agrees with the organisation default" in _meanings("On")["On"]
+    assert "Exchange didn't give this mailbox's own flag" in _meanings("On")["Unknown"]
+    assert "isn't audited" in _meanings("Off")["Off"]
+    assert "nobody can say" in _meanings("Unknown")["Unknown"]
+    assert all("can't show which actions" in text for d in ("On", "Off", "Unknown") for text in _meanings(d).values())

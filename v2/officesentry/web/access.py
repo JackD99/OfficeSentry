@@ -336,12 +336,7 @@ def sees_all_tenants(user, conn=None) -> bool:
 
 # Tenant ids granted to user :uid. Staff also get every tenant in a group they were granted;
 # clients never do, so a tenant added to a group can't reach a client account by accident.
-_GRANTED = (
-    "SELECT tenant_id FROM user_tenants WHERE user_id = :uid"
-    " UNION SELECT m.tenant_id FROM user_tenant_groups ug"
-    " JOIN tenant_group_members m ON m.group_id = ug.group_id"
-    " WHERE ug.user_id = :uid AND :kind <> 'client'"
-)
+_GRANTED = roles.GRANTED
 
 
 def _params(user, a: roles.Access) -> dict:
