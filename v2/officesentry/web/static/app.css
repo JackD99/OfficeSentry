@@ -155,6 +155,7 @@ a.grade:hover, a.grade:focus-visible { filter: brightness(.96); }
 .grade-row .cell small { font-size: var(--fs-2xs); color: var(--muted); }
 .grade-row .cell .sent { display: block; text-align: center; }
 .grade-row .cell.now small { color: var(--text-2); font-weight: 600; }
+.client-grade > p { flex: 1 0 100%; max-width: 90ch; }
 .part-checks { margin-top: var(--space-2); }
 .part-checks summary { cursor: pointer; }
 .part-checks ul { margin: var(--space-1) 0 0; }

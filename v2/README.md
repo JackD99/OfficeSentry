@@ -496,6 +496,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   findings table, nothing extra stored) and the comparison with the other
   clients the person sees of about the same size, none of them named. The
   rules are in [docs/client-grades.md](docs/client-grades.md).
+<!-- since 2.22.0 -->
+  The review's words come from the letter, and what was fixed is said beside it.
+  An install with clients from before 2.22 looks at which grades change
+  (`/grades/change`) and starts the new rules itself.
+<!-- /since -->
 - **Peer comparison**: a client's grade, Secure Score, MFA coverage, privileged
   accounts, open critical and high findings and licence waste per user beside
   the usual range (the middle half) of your other clients. Your team sees it on
@@ -2013,6 +2018,23 @@ checked with the reason, rather than passing or failing. [The check
 catalogue](docs/checks.md) lists every check with the data it reads, what it
 needs and its recommendation.
 
+<!-- since 2.22.0 -->
+A setting can look right while the thing it should stop still happens. Where Office
+Sentry also has a record of what happened, the check compares the two over the last
+30 days: old sign-in methods, MFA for everyone and for admins, managed devices, device
+codes, SMTP AUTH, shared mailbox sign-in, app consent, app registration, group
+creation, guest invitations and personal devices. When they disagree, the check fails,
+says both facts and names who it was. It isn't a pass in the grade, your standard, the
+monthly review or an evidence pack.
+
+- A sign-in that was stopped doesn't count, nor does anything from before the setting
+  was in place, or in the 24 hours after.
+- Sign-ins as a guest at another organisation don't count, since that one's rules apply.
+- When there's no record to compare with, a passing check ends *from the setting alone*
+  and says why, for example because the sign-in log needs Entra ID P1.
+- The finding closes 30 days after the last time it happened.
+<!-- /since -->
+
 Six checks look at what the newer reports read: antivirus on Windows computers
 (*Laptop protection*), software with a known attack and an update waiting,
 software past its support date (*Software weaknesses*), data loss policies left
@@ -2023,8 +2045,9 @@ to the internet (*Azure security and access*).
 - They go out of date. When what they need wasn't read in the last two days,
   they show as not checked, not as passed, and findings already open stay open.
   The same goes for a subscription or a list that couldn't be read in full.
-- They don't count towards a client's grade, since they need licences, an
-  approval or a role that not every client has.
+- They count towards a client's grade only when what they find is critical or
+  high, since they need licences, an approval or a role that not every client
+  has. Data loss policies and Azure backup don't count.
 - Updating Office Sentry sends no alerts or tickets about problems that were
   there before. Nor does approving Defender for Endpoint or switching on Azure
   for a client: what's found the first time is listed, and only what comes after

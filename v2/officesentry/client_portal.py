@@ -50,7 +50,11 @@ PAGES: tuple[Page, ...] = (
         "Monthly review",
         "This month's review on the web and as a PDF, with your note and recommendations once the month is approved.",
     ),
-    Page("grade", "Their grade", "Their grade, A to E, and how it moved, at the top of their home page."),
+    Page(
+        "grade",
+        "Their grade",
+        "Their grade, A to E, how it moved and what was fixed: on their home page, in reports and in emails.",
+    ),
     Page(
         "compare",
         "How they compare",

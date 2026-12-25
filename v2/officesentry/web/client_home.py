@@ -211,9 +211,9 @@ def row(tenant) -> dict:
     rest = [r for r in recs if not r.lead]
     graded = months = trend = None
     if _grade_shown(portal, tid):
-        graded = grades.grade(report.judged)
+        graded = report.graded
         months = grades.history(g.db, tid, graded)
-        trend = grades.trend(months)
+        trend = grades.trend(months, graded)
     collected = [f.finished_at for f in report.freshness if f.finished_at]
     replies = security and portal.shows_page("replies")
     history = can_open("email.report_history", tenant=tid, tenant_id=tid)

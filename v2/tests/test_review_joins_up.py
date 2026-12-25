@@ -218,7 +218,7 @@ def test_a_month_keeps_the_grade_its_reports_went_out_with(client, db, alpha, no
     for problem in month_end.undecided(db, alpha, period):
         month_end.decide(db, alpha, period, problem, "admin", include=False, reason="Being worked on")
     month = month_end.report_context(db, alpha, period, staff=False)["month_end"]
-    theirs = grades.grade(monthly_review.client_copy(_report(db, alpha), month).judged)
+    theirs = monthly_review.client_copy(_report(db, alpha), month).graded
     approve(client, f"/reporting/{period}/{alpha}/approve")
     work(client)
     row = db.execute("SELECT * FROM sent_grades").fetchone()

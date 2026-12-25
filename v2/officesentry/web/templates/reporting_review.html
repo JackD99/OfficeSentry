@@ -221,6 +221,8 @@
   <section class="card" id="commentary">
     <div class="card-head"><h2>Verdict and commentary</h2><span class="pill {{ TONES.get(verdict.tone, '') }}">{{ verdict.label }}</span></div>
     <p class="small">{{ verdict.headline }}</p>
+    {% if story %}<p class="small"><a href="{{ url_for('grade.page', tenant_id=tenant.id) }}">Grade</a>: {{ story }}</p>{% endif %}
+    {% for line in verdict.said %}<p class="small">{{ line }}</p>{% endfor %}
     <form method="post" action="{{ url_for('reporting.save_commentary', period=period, tenant_id=tenant.id) }}">
       {{ form_start() }}
       <label>Your commentary {{ seen_by('client') }} <span class="muted">printed under the verdict on the report and PDF</span>

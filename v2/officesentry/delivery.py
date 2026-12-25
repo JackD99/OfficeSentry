@@ -1040,8 +1040,9 @@ def build_report_email(
     if message:
         lines += [message, ""]
     # The answer first, as the HTML has it.
-    lines += [f"{verdict.label}: {numerals.text(verdict.headline)}"]
-    lines += [numerals.text(text) for text in (verdict.detail, verdict.left_out) if text] + [""]
+    lettered = f"Grade {verdict.grade}. " if verdict.grade else ""
+    lines += [f"{lettered}{verdict.label}: {numerals.text(verdict.headline)}"]
+    lines += [numerals.text(text) for text in (verdict.detail, *verdict.said, verdict.left_out) if text] + [""]
     if improved:
         lines += [f"Since your starting point on {day(improved.since)}: {improved.headline}", *improved.lines]
         lines += [f"  - {s.title.rstrip('.')}. {s.state}." for s in improved.steps] + [""]
@@ -1089,7 +1090,7 @@ def build_report_email(
         [name for _, name in files],
         list(dict.fromkeys(title for title, _ in files)),
         first_reports.facts(review, asked),
-        grades.grade(review.judged),
+        review.graded,
     )
 
 

@@ -184,6 +184,7 @@
 {% if outages is defined %}{{ outages_across(outages) }}{{ shared_across(shared, shared_links) }}{% endif %}{#- for someone who has no Today -#}
 {% if get_started %}{{ get_started_card(get_started) }}{% endif %}
 {{ still_working(rollup.pending) }}
+{% if review %}{% include "_grades_waiting.html" %}{% endif %}
 
 {% if not rollup.rows %}
 {% if not review %}{{ across_bar(key, main, 'tenants' if rollup.tenant_link == 'data' else '') }}{% endif %}

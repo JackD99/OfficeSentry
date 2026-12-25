@@ -1150,9 +1150,12 @@ def _month(conn, tenant_id: int, period: str, *, staff: bool, approved_only: boo
                 "says_left_out": True,
             }
         if (copy := approved_copy(r)) is not None:
-            return copy
+            return copy | {"approved_at": r["approved_at"]}
         if r is not None and r["approved_at"]:  # approved before the copy was kept
-            return _month_parts(conn, tenant_id, period, r, staff) | {"says_left_out": False}
+            return _month_parts(conn, tenant_id, period, r, staff) | {
+                "says_left_out": False,
+                "approved_at": r["approved_at"],
+            }
     return _month_parts(conn, tenant_id, period, r, staff)
 
 
@@ -1409,7 +1412,7 @@ def freeze(
         error=None,
     )
     if report is not None:
-        graded = grades.grade(monthly_review.client_copy(report, month).judged)
+        graded = monthly_review.client_copy(report, month).graded
         grades.keep_sent(conn, tenant["id"], period, graded, stamp)
     return ids
 

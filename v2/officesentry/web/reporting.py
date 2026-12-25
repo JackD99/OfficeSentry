@@ -40,6 +40,7 @@ from .access import (
 )
 from .current import app_config
 from .designs import PREVIEW_CSP
+from .grade import story
 from .groups import group_aware, scoped_tenants
 
 bp = Blueprint("reporting", __name__)
@@ -617,6 +618,7 @@ def review(period: str, tenant_id: int):
         label=month_end.issued.period_label(period),
         report=report,
         verdict=summary.monthly(report, framed=False).verdict,
+        story=story(t, report),
         steps=month_end.steps(g.db, t, period, state=state),
         going=month_end.going(g.db, t, app_config().timezone),
         review=r,
@@ -707,7 +709,10 @@ def _may_confirm(tenant_id: int) -> bool:
 
 def _look_alikes(tenant, report) -> list[emergency.Candidate]:
     uncovered = next((r for r in report.failing if r.key == "admins_ca_mfa" and not r.unconfirmed), None)
-    return emergency.candidates(g.db, TenantSnapshot(g.db, tenant), uncovered.findings) if uncovered else []
+    if uncovered is None:
+        return []
+    left_out = [f for f in uncovered.findings if not f.seen]
+    return emergency.candidates(g.db, TenantSnapshot(g.db, tenant), left_out)
 
 
 @bp.post("/reporting/<period>/<int:tenant_id>/emergency-account")

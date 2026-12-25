@@ -151,6 +151,7 @@ SOURCES = {
             "risky_sign_in",
             "sign_in_policy",
             "sign_in_policy_person",
+            "past_policy_sign_in",
         ),
         lambda kinds: {"log"} if _first(kinds, "sign_in_status").get("available") else set(),
     ),

@@ -217,7 +217,9 @@ def test_group_checks(db, two_tenants):
     ]
     assert ownerless.summary == "3 teams and groups without an owner"
     assert r["group_creation"].status == "pass"
-    assert r["group_creation"].summary == "Only admins and members of Group creators can create teams and groups"
+    assert r["group_creation"].summary.startswith(
+        "Only admins and members of Group creators can create teams and groups (from the setting alone"
+    )
     assert r["group_expiration"].status == "pass"
     assert r["group_expiration"].summary == "Unused teams and groups expire after 365 days"
 
@@ -255,7 +257,7 @@ def test_creation_limited_to_admins(db, two_tenants, monkeypatch):
         [{"displayName": "Group.Unified", "values": [{"name": "EnableGroupCreation", "value": "False"}]}],
     )
     seed_tenant(db, alpha)
-    assert _results(db, alpha)["group_creation"].summary == "Only admins can create teams and groups"
+    assert _results(db, alpha)["group_creation"].summary.startswith("Only admins can create teams and groups")
 
 
 def test_expiration_for_selected_groups(db, two_tenants, monkeypatch):

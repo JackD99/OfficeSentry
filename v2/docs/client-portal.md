@@ -15,7 +15,7 @@ These settings only decide what's shown. They never give anyone a role or access
 | Page | What the client sees | On from the start |
 |---|---|---|
 | Monthly review | This month's review on the web and as a PDF, with your note and recommendations once the month is approved | Yes |
-| Their grade | Their grade, A to E, and how it moved | Yes |
+| Their grade | Their grade, A to E, how it moved, what was fixed and what stands before the next letter, also in their reports and emails | Yes |
 | Findings | Every open finding and what was fixed, with downloads | Yes |
 | Mark done or ask | Replying to your recommendations | Yes |
 | Report history | Every report you've sent them, exactly as it was sent | Yes |

@@ -90,7 +90,7 @@
   {% else %}<p class="empty compact">{{ {'slipped': 'No client is missing a check it had on ' ~ since ~ '.', 'below': 'No client is known to be below its standard.', 'meets': 'No client meets its standard yet.'}.get(show, 'No clients here.') }}</p>{% endif %}
 </div>
 {% set without = found.having('without')|length %}
-<p class="footnote">{% if without and show != 'without' %}<a href="{{ url_for('across.standard_page', show='without') }}#clients">{{ without|plural('client') }}</a> {{ 'has' if without == 1 else 'have' }} no standard, so {{ "it isn't" if without == 1 else "they aren't" }} counted above. {% endif %}A check that couldn't be read never counts as met. An exception is an accepted risk, until its review date. Grades are worked out separately.</p>
+<p class="footnote">{% if without and show != 'without' %}<a href="{{ url_for('across.standard_page', show='without') }}#clients">{{ without|plural('client') }}</a> {{ 'has' if without == 1 else 'have' }} no standard, so {{ "it isn't" if without == 1 else "they aren't" }} counted above. {% endif %}A check that couldn't be read never counts as met. An exception is an accepted risk, until its review date. A client's grade says how serious what was found is, whatever it was promised.</p>
 {% endif %}
 {% endblock %}
 {% block scripts %}

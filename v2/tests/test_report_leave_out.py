@@ -161,7 +161,7 @@ def test_left_out_items_stay_out_of_everything_the_client_gets(client, db, two_t
     assert "is left out of Alpha Ltd's copy this month" in unescape(editor)
 
     # Approving freezes and sends files and an email without them, once somebody said why the problem stays out.
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve", data={})
+    approve(client, f"/reporting/{PERIOD}/{alpha}/approve", data={})
     assert work(client) == 0 and pdfs == [] and sends() == []
     assert [p for p in month_end.undecided(db, alpha, PERIOD) if p.key == rule.key]
     for p in month_end.undecided(db, alpha, PERIOD):

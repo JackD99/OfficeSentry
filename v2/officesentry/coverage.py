@@ -618,7 +618,8 @@ def policy_name(p: dict) -> str:
     return p.get("displayName") or p.get("id") or p.get("_id") or "Unnamed policy"
 
 
-def directory(snap) -> Directory | None:
+def directory(snap, names: bool = True) -> Directory | None:
+    """``names``: False for matching alone, without reading every account for what to call it."""
     policies = snap.objects("conditional_access", "ca_policy")
     if policies is None:
         return None
@@ -632,10 +633,10 @@ def directory(snap) -> Directory | None:
             continue
         template = (definitions.get(a.get("roleDefinitionId")) or {}).get("templateId") or a.get("roleDefinitionId")
         user_roles.setdefault(a["principalId"], set()).add(template)
-    names = {}
-    for u in snap.objects("users", "user") or []:
-        names[u["_id"]] = u.get("userPrincipalName") or u.get("displayName") or u["_id"]
-    return Directory(groups, user_roles, role_names, names)
+    called = {}
+    for u in (snap.objects("users", "user") or []) if names else []:
+        called[u["_id"]] = u.get("userPrincipalName") or u.get("displayName") or u["_id"]
+    return Directory(groups, user_roles, role_names, called)
 
 
 def coverage_for(uid: str, label: str, user_type: str, policies: list[dict], d: Directory) -> UserCoverage:

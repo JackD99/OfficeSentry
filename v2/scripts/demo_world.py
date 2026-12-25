@@ -923,6 +923,7 @@ class World:
                     2,
                     "All users: block legacy authentication",
                     0,
+                    {"includeUsers": ["All"], "excludeUsers": ["u4", "u1"]} if self.left_out else None,
                     grant=("block",),
                     state=on("legacy_auth"),
                     clientAppTypes=["exchangeActiveSync", "other"],
@@ -1911,8 +1912,9 @@ class World:
     @cached_property
     def software(self) -> dict:
         """What Defender for Endpoint says about the software on its Windows computers."""
-        t = {**self.t, "mfa": (0, self.c.level_at(self.age) / 100)}
-        return demo_weaknesses.weaknesses(t, self.devices["MANAGED_DEVICES"], False)
+        level = self.c.level_at(self.age)
+        t = {**self.t, "mfa": (0, level / 100)}
+        return demo_weaknesses.weaknesses(t, self.devices["MANAGED_DEVICES"], False, kept=level > 90)
 
     @cached_property
     def purview(self) -> dict:
@@ -2043,11 +2045,16 @@ class World:
             for p in self.staff
             if p.uid in self.licences and p.uid != "u2"
         ]
+        answers = dd.one_onedrive(answers, self.usage["kw"]["active"], self.ann.address)
         return {"groups": groups, "answers": answers}
 
     def _drive_size(self, p: Person) -> float:
         """How much someone keeps in OneDrive, in GB: usually a few, and now and then nearly all of the 1 TB."""
         chance = self.c.chance("drive", p.uid)
+        if (
+            p.uid == "u1" and chance < 0.2
+        ):  # the one drive with its folders read, so the storage report says what fills it
+            return 890
         return 940 + (chance - 0.996) * 15_000 if chance > 0.996 else 0.4 + 90 * chance**3
 
     def _site_owners(self, groups: dict, access: dict) -> None:
@@ -2682,6 +2689,16 @@ class World:
 
     # -- Activity ----------------------------------------------------------------------------
 
+    @cached_property
+    def old_sign_ins(self) -> bool:
+        """Whether something still signs in to the IT lead's account the old way: where old sign-ins aren't blocked,
+        and at a few clients where that account was left out of the policy so it would go on working."""
+        return self.c.level < 70 and (not self.c.p1 or self.has("legacy_auth") or self.left_out)
+
+    @cached_property
+    def left_out(self) -> bool:
+        return self.c.base == "northwindtraders" or self.c.chance("left out") < 0.2
+
     def sign_ins(self, days: int) -> list[dict]:
         """``days`` days of sign-ins up to now: office hours, a few from abroad, and people guessing passwords."""
         rng = random.Random(f"{self.c.name} sign-ins")  # noqa: S311
@@ -2735,7 +2752,7 @@ class World:
             for back, hour in ((2, 14), (5, 10)):
                 at = midnight - timedelta(days=back) + timedelta(hours=hour, minutes=20)
                 add(at, f"breakglass@{self.c.domain}", "u4", app="Azure Portal", city=self.c.cities[0], mfa=False)
-        if self.c.level < 70:  # an app or printer still signing in the old way
+        if self.old_sign_ins:  # an app or printer still signing in the old way
             for back in range(min(days, 29), 0, -3):
                 add(midnight - timedelta(days=back) + timedelta(hours=10), self.ann.address, "u1", mfa=False)
                 rows[-1] |= {"clientAppUsed": "Authenticated SMTP" if self.c.chance("smtp") < 0.6 else "IMAP4"}

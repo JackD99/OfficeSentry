@@ -14,7 +14,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import accumulate
 
-from .. import client_portal, day_pictures, first_read, first_reports
+from .. import client_portal, day_pictures, first_read, first_reports, grades
 from ..changes import Change, all_changes
 from ..checks import SEVERITY_RANK, Finding, RuleResult, evaluate
 from ..codeversion import code_version as _code_version
@@ -200,6 +200,11 @@ class Report:
     # Against what the client was promised (``our_standard.InReview``), when its review is to say so.
     standard: object | None = None
     withheld: Withheld | None = None  # the client's copy only: open problems it leaves out
+    # The client's one verdict, from everything that was found, and what was done about it (``grades.py``). A copy that
+    # leaves something out has the same ones, and only names what it shows.
+    graded: grades.Grade | None = None
+    progress: grades.Progress | None = None
+    grade_shown: bool = False  # whether this client's copies say its grade
 
     @property
     def judged(self) -> list[RuleResult]:
@@ -492,6 +497,8 @@ def build(
             new_count += f.new
 
     resolved = list(resolved_since(conn, tenant["id"], since))
+    graded = grades.of(conn, results)
+    portal = client_portal.for_tenant(conn, tenant["id"])
     return Report(
         title=TITLE,
         tenant=dict(tenant),
@@ -515,8 +522,11 @@ def build(
         fixed=fixed_groups(resolved, results),
         read_at=lambda key: _read_at(snap, key, judged_at(conn, tenant["id"], now)),
         # Only the reports picked for the client, so that every copy asks the same.
-        known=Known(snap, now, client_portal.for_tenant(conn, tenant["id"]).shows_report),
+        known=Known(snap, now, portal.shows_report),
         standard=our_standard.for_review(conn, snap, results, accepted, now),
+        graded=graded,
+        progress=grades.progress(conn, tenant["id"], graded, now),
+        grade_shown=portal.shows_page("grade") and grades.shown_to_clients(conn),
     )
 
 
@@ -543,8 +553,11 @@ def worst_open(r: RuleResult) -> str | None:
 
 def client_copy(report: Report, month: dict) -> Report:
     """The report as the client gets it, for a month from ``month_end.report_context``: less what's left out, and saying
-    so, except in a month approved before copies said it, which stays as it was approved."""
+    so, except in a month approved before copies said it, which stays as it was approved. One approved before grades
+    counted more keeps the grade it had by the rules then."""
     out = leave_out(report, month.get("hidden"))
+    if out.graded and out.graded.other and (month.get("approved_at") or "~") < out.graded.since:
+        out = replace(out, graded=out.graded.other)
     return out if month.get("says_left_out", True) else replace(out, withheld=None)
 
 

@@ -150,6 +150,51 @@ def kind_of(event: dict) -> str | None:
     return ACTIVITIES.get(((event.get("category") or "").lower(), _norm(event.get("activityDisplayName"))))
 
 
+# What people do for themselves that a setting can keep to admins: not a change worth a line of its own in the report,
+# so only who did it, how often and when is kept, for the checks on those settings (``happened.py``).
+REGISTERED_APP, MADE_GROUP, INVITED_GUEST = "app", "group", "guest"
+SELF_SERVICE = {
+    ("applicationmanagement", "add application"): REGISTERED_APP,
+    ("groupmanagement", "add group"): MADE_GROUP,
+    ("usermanagement", "invite external user"): INVITED_GUEST,
+}
+SELF_SERVICE_KEPT = 2000
+
+
+def self_service(events: Iterable[dict]) -> list[tuple[str, dict]]:
+    """Who registered apps, made teams or Microsoft 365 groups and invited guests: a row for each person and thing."""
+    rows: dict[str, dict] = {}
+    for e in events:
+        what = SELF_SERVICE.get(((e.get("category") or "").lower(), _norm(e.get("activityDisplayName"))))
+        when = e.get("activityDateTime")
+        if what is None or e.get("result") != "success" or not isinstance(when, str):
+            continue
+        actor, actor_type, _ = _actor(e)
+        actor_id = _actor_id(e, actor_type)
+        if actor_type != "user" or not actor_id or (what == MADE_GROUP and not _is_unified(e)):
+            continue
+        row = rows.setdefault(
+            f"{what}|{actor_id}", {"what": what, "user": actor, "userId": actor_id, "times": 0, "last": "", "made": []}
+        )
+        row["times"] += 1
+        row["last"] = max(row["last"], when)
+        target = next((t for t in e.get("targetResources") or [] if isinstance(t, dict)), {})
+        name = _text(target.get("displayName")) or _text(target.get("userPrincipalName"))
+        if name and name not in row["made"] and len(row["made"]) < MAX_TARGETS:
+            row["made"].append(name)
+    latest = sorted(rows.items(), key=lambda kv: kv[1]["last"], reverse=True)
+    return latest[:SELF_SERVICE_KEPT]
+
+
+def _is_unified(event: dict) -> bool:
+    """Whether a group that was made is a team or Microsoft 365 group: those are what the setting is about."""
+    targets = [t for t in event.get("targetResources") or [] if isinstance(t, dict)]
+    return any(str(t.get("groupType") or "").lower() == "unifiedgroups" for t in targets) or any(
+        name.lower().startswith("grouptype") and "unified" in str(new).lower()
+        for name, (_, new) in _props(event).items()
+    )
+
+
 def _value(raw):
     """Modified property values are JSON-encoded strings; decode them when possible."""
     if not isinstance(raw, str):

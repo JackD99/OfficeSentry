@@ -179,7 +179,10 @@ def test_unknown_guest_invite_setting_is_unavailable(db, two_tenants):
         db, bravo, auth_policy={**gd.AUTHORIZATION_POLICY, "allowInvitesFrom": "adminsGuestInvitersAndAllMembers"}
     )
     result = _results(db, bravo)["guest_invites"]
-    assert (result.status, result.summary) == ("pass", "Members and admins can invite guests")
+    assert (result.status, result.summary) == (
+        "pass",
+        "Members and admins can invite guests, and nobody else has invited one in the last 30 days",
+    )
 
 
 # -- Devices ------------------------------------------------------------------------------------

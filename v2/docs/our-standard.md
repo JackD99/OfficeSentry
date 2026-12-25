@@ -39,6 +39,8 @@ Open a client for its own list. Each check there is one of these:
 | Couldn't be read | The licence or permission isn't there, Microsoft didn't answer, or the data is too old. It never counts as met |
 | Nothing to check | The client has no mailboxes, SharePoint or teams for it to look at, so it's left out of the count |
 
+A setting that looks right doesn't count as met while somebody got past it in the last 30 days: the check says who. <!-- since 2.22.0 -->
+
 **Slipped** means missing now, and met or an agreed exception 30 days ago. If the data from then can't say, nothing is
 claimed.
 
@@ -70,5 +72,6 @@ Administrators and team leaders make, change and delete standards. Everybody on 
 sees how that client stands, for the clients they're given. Whoever reviews a client's month chooses whether its review
 shows it. Clients don't see these pages. Each change is in the activity log, with the checks added and taken out.
 
-A standard changes no finding, alert or grade. [Client grades](client-grades.md) use the same rules for every client.
+A standard changes no finding, alert or grade. [Client grades](client-grades.md) use the same rules for every client,
+and the Grade page says how the two fit together.
 <!-- /since -->

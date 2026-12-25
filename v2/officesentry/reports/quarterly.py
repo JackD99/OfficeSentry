@@ -147,8 +147,9 @@ def _spend(lines: list[SkuLine]) -> list[SpendLine]:
 
 def build(conn, tenant, review: Report, now: datetime | None = None, without: Collection[str] = ()) -> Quarter:
     """The tenant's quarter, from stored data and the monthly review already built for it. ``without`` is the checks
-    left out of the client's copy of the month: what was fixed, projects and accepted risks don't name them, and the months don't count them. What's
-    coming up leaves out what staff still have to check."""
+    left out of the client's copy of the month: what was fixed, projects and accepted risks don't name them, and the
+    months don't count them.
+    What's coming up leaves out what staff still have to check."""
     now = now or datetime.now(UTC)
     starts = _month_starts(now, MONTHS)
     since = start(now).strftime(ISO)

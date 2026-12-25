@@ -175,9 +175,9 @@ def test_one_approval_waits_for_the_decision(client, db, seeded, period):
     _ready(client, db, seeded)
     page = client.get(f"/reporting/{period}/{seeded}").text
     assert 'id="decide"' in page and "Decide first" in page and 'form="approve-form"' not in page
-    # A form left open since before there was anything to decide.
-    seen = {"seen": month_end.looked_at(db, store.get_tenant(db, seeded), period)}
-    said = client.post(f"/reporting/{period}/{seeded}/approve", data=seen, follow_redirects=True).text
+    # The form isn't on the page, so this is one left open from before, with everything else as it is now.
+    seen = month_end.looked_at(db, month_end.store.get_tenant(db, seeded), period)
+    said = client.post(f"/reporting/{period}/{seeded}/approve", data={"seen": seen}, follow_redirects=True).text
     assert unescape(month_end.DECIDE) in unescape(said)
     assert work(client) == 0 and sends() == []
     # Leaving it out takes a reason. The page shows it to the team, the log only says which check.
