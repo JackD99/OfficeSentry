@@ -586,6 +586,12 @@ class World:
             boss = self.ann
         plans = self.licences.get(p.uid, [])
         changed = p.joined if self.c.chance("password", p.uid) < 0.15 else min(p.joined, 25 + self._n("pw", p.uid, 380))
+        gone = self.c.since + 25 if p.uid == "u2" else p.left  # nobody signs in or changes a password after that
+        changed = max(changed, gone + 1)
+        # The same minute whenever it's read, so the history doesn't take it for a new one each time.
+        changed_at = (
+            f"{iso(changed)[:10]}T{8 + self._n('pw hour', p.uid, 9):02d}:{self._n('pw minute', p.uid, 60):02d}:00Z"
+        )
         row = {
             "id": p.uid,
             "displayName": p.name,
@@ -599,8 +605,8 @@ class World:
             "jobTitle": p.title,
             "department": p.department,
             "createdDateTime": iso(p.joined),
-            "lastPasswordChangeDateTime": iso(changed),
-            "signInActivity": {"lastSignInDateTime": iso(140 if p.uid == "u2" else self.last_seen(p) + 0.2)},
+            "lastPasswordChangeDateTime": changed_at,
+            "signInActivity": {"lastSignInDateTime": iso(gone if p.uid == "u2" else self.last_seen(p) + 0.2)},
         }
         if p.uid != "u1":
             row["manager"] = {

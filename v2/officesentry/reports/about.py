@@ -44,12 +44,13 @@ from .. import capabilities, devices, store
 from ..severity import SEVERITY_RANK
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from . import data_reports, registry
+from . import data_reports, registry, site_page
 from .data_reports import LIST_WHOLE, DataReport, Many, Opens, Section
 from .month_changes import _accounts
 from .object_page import attention_tile
 from .precomputed import Rows
 from .profile.base import Attention
+from .sharepoint import site_name, site_names
 
 KIND = "about"  # the summary_cache kind: which reports name what
 MARKS = "about:marks"  # and the one with what other clients could have too
@@ -274,7 +275,7 @@ _PLAIN = re.compile(
     r"^(Every|All|Who|What|By|Needs attention|Changes to review|Accounts with a gap|Still open|Lists that)\b"
 )
 _WHEN = re.compile(r"^(When|Detected|Received|Created|Last updated|Last success|Last failure)\b.*\(UTC\)$|^When$")
-_WORDS = re.compile(r"\s*(?:[,;()<>]|: )\s*")
+_WORDS = re.compile(r"\s*(?:[,;()<>]|: | / |^onedrive of )\s*")  # and "Finance / Documents", a file's place
 _ISO = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 _ADDRESS = re.compile(r"[^\s<>()\[\],;:\"']+@[^\s<>()\[\],;:\"']+")
 _REVIEW = ("critical", "high", "medium")
@@ -430,7 +431,7 @@ class Index:
         self.things: dict[str, list] = {}  # what: [its name, {report: [rows, flagged, severity, reason]}, {in words}]
         self.marks: dict[str, set[str]] = {}
         self._people = {u["_id"]: u.get("displayName") for u in snap.objects("users", "user") or []}
-        self._words: dict[str, str] | None = None
+        self._words: dict[str, set[str]] | None = None
         self._apps = _app_ids(snap)
 
     def add(self, report: DataReport) -> None:
@@ -448,8 +449,10 @@ class Index:
         if kind not in KINDS:
             return None
         if about not in self.things:
-            self.things[about] = [str(self._people.get(page) or name) if kind == "users" else name, {}, []]
-        return self.things[about]
+            self.things[about] = ["", {}, []]
+        thing = self.things[about]
+        thing[0] = thing[0] or (str(self._people.get(page) or name) if kind == "users" else name)
+        return thing
 
     def _add(self, report: DataReport) -> None:
         if report.unavailable:
@@ -482,25 +485,34 @@ class Index:
                     self.marks.setdefault(mark, set()).add(report.key)
 
     def _mentioned(self, key: str, row: list, named: set[str]) -> None:
-        """Remember who a row mentions without a link, so that nobody is said not to be in it."""
+        """Remember who a row mentions without a link, so that nobody is said not to be in it. The cell isn't what the
+        thing is called: it can hold more than the name."""
         for v in row:
             if type(v) is not str or len(v) < 2 or v.isdigit():
                 continue
             low = v.lower()
             for word in {low, *_WORDS.split(low), *_ADDRESS.findall(low)}:
-                href = self.words.get(word)
-                if href and href not in named and (thing := self._thing(href, v)) and key not in thing[2]:
-                    thing[2].append(key)
+                for href in self.words.get(word, ()):
+                    if href not in named and (thing := self._thing(href, "")) and key not in thing[2]:
+                        thing[2].append(key)
 
     @property
-    def words(self) -> dict[str, str]:
-        """Every name something goes by: lower case, to its page."""
+    def words(self) -> dict[str, set[str]]:
+        """Every name something goes by: lower case, to the page of each thing called that. A site, its group and a
+        shared mailbox are often all "Finance", and which of them a report means can't be told."""
         if self._words is None:
             tid = self.snap.tenant["id"]
-            found = {n.lower(): data_reports.user_path(tid, uid) for uid, n in self._people.items() if n}
+            found: dict[str, set[str]] = {}
+            pairs = [(n.lower(), data_reports.user_path(tid, uid)) for uid, n in self._people.items() if n]
             for names, _where in data_reports.page_index(self.snap):
-                found |= {n: h for n, h in names.items() if kind_of(about_of(h)) in KINDS}
-            found |= {n: data_reports.user_path(tid, uid) for n, uid in data_reports.people_index(self.snap).items()}
+                pairs += [(n, h) for n, h in names.items() if kind_of(about_of(h)) in KINDS]
+            pairs += [(n, data_reports.user_path(tid, uid)) for n, uid in data_reports.people_index(self.snap).items()]
+            called = site_names(self.snap)
+            for s in site_page.sites(self.snap) or []:  # reports link a site by its address, which isn't its name
+                pairs.append((site_name(s, called).lower(), site_page.site_path(tid, site_page.site_key(s))))
+            for name, href in pairs:
+                if name:
+                    found.setdefault(name, set()).add(href)
             self._words = found
         return self._words
 
