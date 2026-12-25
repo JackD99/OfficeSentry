@@ -33,13 +33,21 @@ MAX_CHANGED = 0.0005  # of the pixels: a few stray anti-aliased edges, not a mov
 # Differs on every run or every release, so painted over.
 ALWAYS_MASK = (".powered-by:visible",)
 MASK_COLOUR = "#0f172a"  # the sidebar's, where the version sits
-# Chromium draws a dropdown's text a pixel up or down from one run to the next when the field starts part-way
-# through a pixel. In a layer of its own it always lands on the same one. Set from script, as the portal's
-# content security policy refuses an added <style>.
+# Two things move a dropdown's text by a pixel from one run to the next. A field that starts part-way through a
+# pixel is rounded either way, but in a layer of its own always lands on the same one. And Chromium keeps the
+# text where the fallback font put it when the page's own font arrives after the first layout, so each dropdown
+# is laid out again once the fonts are in. Set from script, as the portal's content security policy refuses an
+# added <style>.
 STEADY = """() => {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync("select { will-change: transform; }");
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  for (const field of document.querySelectorAll("select")) {
+    const display = field.style.display;
+    field.style.display = "none";
+    field.getBoundingClientRect();
+    field.style.display = display;
+  }
 }"""
 AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]
 
