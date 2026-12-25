@@ -514,6 +514,7 @@ body.pdf .doc-section .section-intro { break-after: avoid; }
 body.pdf .empty-note { break-before: avoid; }
 body.pdf .chart-card svg.chart { height: 52mm; }
 body.pdf .cover.compact .cover-logo .msp { white-space: nowrap; }
+body.pdf .cover.compact .cover-logo .msp.long { display: block; width: 55mm; white-space: normal; text-align: right; } /* leaves room for the title */
 body.pdf table.data { font-size: 8.5pt; }
 body.pdf .wide table.data { font-size: 8pt; }
 body.pdf table.data th, body.pdf table.data td { padding: 1.3mm 2mm; }
@@ -625,6 +626,43 @@ body.pdf .cover.compact .cover-status:not(:empty) { padding: 0 0 3mm; }
 .pack-steps { margin: var(--space-2) 0 var(--space-3); padding-left: var(--space-5); display: grid; gap: var(--space-2); }
 .pack-list { margin: var(--space-2) 0 var(--space-3); padding-left: var(--space-5); }
 .pack-link { margin: var(--space-1-5) 0 0; font-family: var(--mono); font-size: var(--fs-xs); word-break: break-all; }
+
+/* Its first page, for whoever decides: questions they'd ask, in larger words, on one sheet of paper. */
+.cover-meta:empty { display: none; }
+.plain-page { font-size: 1.0625rem; }
+.plain-page h2 { margin: var(--space-6) 0 var(--space-1-5); padding: 0; border: 0; }
+.plain-page p, .plain-page ul { margin: 0 0 var(--space-2); }
+.plain-page ul { padding-left: var(--space-5); }
+.plain-page li { margin-bottom: var(--space-1); }
+.can-cannot { display: grid; grid-template-columns: 1.4fr 1fr; gap: 0 var(--space-8); }
+.know { margin-top: var(--space-5); padding: var(--space-4) var(--space-5) var(--space-2); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); }
+.know h2 { margin-top: 0; }
+.plain-page .cta a, .plain-page .cta .contact { color: inherit; }
+.plain-page .cta .contact { margin-top: 0; }
+details.it-part { margin-top: var(--space-6); }
+details.it-part > summary { cursor: pointer; padding: var(--space-3) 0; font-weight: 600; color: var(--brand-ink); }
+.it-part .facts { display: grid; gap: var(--space-2); margin: var(--space-4) 0; }
+.it-part .facts dt { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.it-part .facts dd { margin: 0; }
+@media (max-width: 720px) { body.report:not(.pdf) .can-cannot { grid-template-columns: 1fr; } }
+div.it-part { break-before: page; }
+body.pdf div.it-part > h2.part-name { margin-top: 0; }
+/* On one sheet even with long names: test_client_page.py lays it out. */
+body.pdf .plain-page { font-size: 10pt; line-height: 1.36; padding-top: 4mm; }
+body.pdf .plain-page .lede { font-size: 11pt; margin-bottom: 3mm; }
+body.pdf .plain-page h2 { font-size: 12pt; margin: 3mm 0 .6mm; padding: 0; }
+body.pdf .plain-page p, body.pdf .plain-page ul { margin-bottom: 1mm; }
+body.pdf .plain-page li { margin-bottom: 0; }
+body.pdf .plain-page .know { margin-top: 2.5mm; padding: 2.5mm 4mm 1.5mm; }
+body.pdf .plain-page .know h2 { margin-top: 0; }
+body.pdf .plain-page .cta { margin-top: 3.5mm; padding: 2mm 5mm 2.5mm; }
+body.pdf .plain-page .cta h3 { margin: 0; }
+body.pdf .plain-page .cta .contact { margin: 0; font-size: 10.5pt; }
+@media screen and (max-width: 720px) {
+  /* The name and what's being asked have the phone's whole width, under the logo. */
+  body.report:not(.pdf) article:has(.plain-page) .cover.compact .cover-band { display: block; }
+  body.report:not(.pdf) article:has(.plain-page) .cover.compact .cover-logo { margin: 0 0 var(--space-4); }
+}
 
 /* Evidence packs by scheme (reports/scheme_pack.html). */
 .control .paste-text { margin: var(--space-2) 0 0; padding: 8px 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: .92em; }

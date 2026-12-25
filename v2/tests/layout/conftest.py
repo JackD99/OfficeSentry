@@ -135,6 +135,15 @@ def _shared_link(site, browser, page, tenant):
     return site.link
 
 
+def _client_page(site, browser, page, tenant):
+    """The signed end of the address of the page a client reads before approving."""
+    staff = site.context(browser, screenshots.ADMIN, False).new_page()
+    staff.goto(f"{site.server.url}/admin/onboarding/{tenant}")
+    link = staff.get_attribute('a[href*="/approval/"]', "href")
+    staff.close()
+    return link.rsplit("/", 1)[1]
+
+
 def _backup(site, browser, page, tenant):
     """The copy that ``stress.backups`` made, and ``stress.restore`` says the worker looked into."""
     return next((site.server.cfg.data_dir / "backups").glob("*.db.gz")).name
@@ -191,6 +200,7 @@ RESOLVERS = {
     "period": _period,
     "bill_id": lambda site, browser, page, tenant: site.query("SELECT MAX(id) FROM bills WHERE state = 'kept'"),
     "secret": _shared_link,
+    "signed": _client_page,
     "code": _stop_code,
     "name": _backup,
     # The team's connection for AI assistants (stress.assistants), which has the longest name one may have.

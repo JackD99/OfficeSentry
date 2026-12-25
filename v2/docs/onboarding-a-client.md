@@ -54,6 +54,19 @@ one, and don't forward it: the client has a link of their own.
 2. Email both to someone at the client who is, or can reach, a Global Administrator.
 3. Press **Mark as sent**.
 
+<!-- since 2.20.0 -->
+The person who decides at a client is often the owner, not somebody technical. The message starts with a link to one
+plain page for them, made to be read on a phone in two minutes: what Office Sentry is, what it can and can't do, where
+the information is kept, who sees it, how to switch it off and who to ring. The steps and every permission are folded
+away underneath for their IT person. The PDF opens with the same page.
+
+- **See the page they read** shows it to you first. Anyone with its address can open it without signing in, and it
+  shows nothing collected from the client. It works until you archive or delete the client.
+- The number to ring comes from *Settings → Branding*, *Who clients should contact*, or the client's own contact if it
+  has one. The page tells you if there's nobody there yet.
+- If your portal can't be reached from outside your network, the link won't open for the client. Send the PDF instead.
+<!-- /since -->
+
 The client's link never expires. Once they approve, Office Sentry signs in to their tenant to make sure, then starts
 the first collection. That's usually within minutes. **Check now** on the same page checks straight away.
 

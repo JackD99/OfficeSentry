@@ -30,6 +30,7 @@ from ..db import audit_counted
 PATHS = ("/api/",)
 MCP_PATH = "/mcp"
 LINK_PATH = "/shared/"  # links for auditors (web/share.py), which open on the secret in the address and nothing else
+APPROVAL_PATH = "/approval/"  # the page a client reads before approving (web/onboarding.py), on a signed address
 _PORTS = {"http": 80, "https": 443}
 
 
@@ -63,12 +64,13 @@ def foreign_origin() -> bool:
 
 
 def is_link_path(path: str) -> bool:
-    return path.startswith(LINK_PATH)
+    """A page sent to somebody without an account: an auditor's pack, or what a client is asked to approve."""
+    return path.startswith((LINK_PATH, APPROVAL_PATH))
 
 
 def ignores_session(path: str) -> bool:
-    """Whether requests to this path never read or set the session cookie: the API, the MCP server and links for
-    auditors."""
+    """Whether requests to this path never read or set the session cookie: the API, the MCP server, links for
+    auditors and the page a client reads before approving."""
     return is_token_path(path) or is_link_path(path)
 
 

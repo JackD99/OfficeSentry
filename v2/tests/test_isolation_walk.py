@@ -129,6 +129,7 @@ OTHER_ARGS = {
     "code",  # stops a change to cloud backups, and names nothing (test_cloud_backup_pages.py)
     "name",  # a backup of the whole install, for Administrators
     "secret",  # a link for an auditor opens on this alone (test_share_links.py)
+    "signed",  # the page a client reads before approving opens on this alone (test_client_page.py)
     "check_id",
     # A connection for AI assistants: a person's own, or the team's, which only an Administrator opens. What one
     # reads is walked with every tool in test_assistant_connections.py.
