@@ -672,6 +672,7 @@ def test_the_client_page_says_whether_assistants_may_read_it(admin, db, two_tena
 # client, and checks that something is set up at all.
 FOR_ALL_CLIENTS = {
     ("alerts.py", "destinations"),
+    ("alerts.py", "_their_own"),  # whether the alert that tells of every client at once is on
     ("alerts.py", "send"),
     ("auditlog/day.py", "_due"),  # reads every client's own beside it, in one go
     ("autotask.py", "check"),
