@@ -135,9 +135,10 @@ def _choices(conn, contact_ids: list[int]) -> dict[int, list]:
 
 
 def sort_out(
-    conn, contacts: Iterable, needs: Needs, about: About, accounts: Accounts | None = None
+    conn, contacts: Iterable, needs: Needs, about: About, accounts: Accounts | None = None, keeping: bool = True
 ) -> tuple[list, list[LeftOut]]:
-    """The contacts who get an email now, and those left out."""
+    """The contacts who get an email now, and those left out. Without ``keeping``, somebody kept on it though their
+    account can't open it is left out too: they were kept for what it held then, and this holds something else."""
     contacts = list(contacts)
     if not contacts:
         return [], []
@@ -156,7 +157,7 @@ def sort_out(
             if r["reason"] == reason
             and (reason == GONE or (r["schedule_id"], r["alert_id"]) == (about.schedule_id, about.alert_id))
         }
-        if KEEP in chosen:
+        if keeping and KEEP in chosen:
             gets.append(c)
         else:
             left.append(LeftOut(dict(c), reason, why, user_id, LEAVE in chosen))

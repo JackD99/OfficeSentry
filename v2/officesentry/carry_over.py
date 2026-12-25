@@ -523,10 +523,13 @@ def _client_portal_as_today(conn) -> None:
         " WHERE (tenant_id IS NULL OR tenant_id IN (SELECT id FROM main.tenants))"
         f" AND (group_id IS NULL OR group_id IN ({SAME_GROUPS}))"
     )
-    # One of our own checks is only shared with them if it still is.
+    # One of our own checks is only shared with them if it still is, and is for no more clients than it is today.
     conn.execute(
         "UPDATE main.own_checks SET shared = 0 WHERE NOT EXISTS (SELECT 1 FROM today.own_checks t"
-        " WHERE t.id = main.own_checks.id AND t.created_at = main.own_checks.created_at AND t.shared = 1)"
+        " WHERE t.id = main.own_checks.id AND t.created_at = main.own_checks.created_at AND t.shared = 1"
+        " AND (t.everyone = 1 OR (main.own_checks.everyone = 0 AND NOT EXISTS (SELECT 1 FROM main.own_check_groups m"
+        " WHERE m.check_id = main.own_checks.id AND NOT EXISTS (SELECT 1 FROM today.own_check_groups g"
+        f" WHERE g.check_id = m.check_id AND g.group_id = m.group_id AND g.group_id IN ({SAME_GROUPS}))))))"
     )
 
 

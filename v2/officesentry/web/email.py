@@ -22,6 +22,8 @@ from .. import (
     month_end,
     new_lists,
     new_rows,
+    own_check_alerts,
+    own_checks,
     portal_alerts,
     report_access,
     share_links,
@@ -40,6 +42,7 @@ from ..times import ISO
 from .access import (
     can,
     can_open,
+    current,
     is_staff,
     needs,
     opens_on,
@@ -485,6 +488,37 @@ def _chosen_contacts(tenant_id: int | None) -> tuple[list[int], list[str]]:
 def _new_address_typed() -> bool:
     """A schedule or alert form with a new contact typed in: someone who isn't getting emails yet."""
     return bool(request.form.get("new_email", "").strip())
+
+
+OWN_CHECK_CONTACTS = (
+    "These alerts also send what your own checks find in reports you can't open, so only someone who can open them all"
+    " can add an address without an account here."
+)
+
+
+def _alert_sends_more(tenant_id: int | None, added: list[int]) -> bool:
+    """Whether an alert would send somebody added to it more than the signed-in person can open. Everyone with an
+    account gets only what it opens (``delivery.own_copies``). An address without one gets all of it, so adding one
+    would hand those reports to whoever reads it. The client's own people are only sent checks shared with them."""
+    accounts = mail_access.Accounts(g.db)
+    marks = ",".join("?" * len(added))
+    contacts = g.db.execute(f"SELECT * FROM contacts WHERE id IN ({marks})", added).fetchall()
+    unknown = [c for c in contacts if not accounts.of(c["email"])]
+    if not unknown:
+        return False
+    checks = (
+        own_checks.every(g.db) if tenant_id is None else own_checks.for_clients(g.db, [tenant_id]).get(tenant_id, [])
+    )
+    held, team = current().everywhere(), any(c["tenant_id"] is None for c in unknown)
+    return any(
+        not (
+            own_check_alerts.capabilities(c.report) <= held
+            if tenant_id is None
+            else current().can_all(own_check_alerts.capabilities(c.report), tenant_id)
+        )
+        for c in checks
+        if c.alerts and (team or c.shared)
+    )
 
 
 def _my_views(across: bool, tenant_id: int | None = None) -> dict[int, dict]:
@@ -1235,13 +1269,16 @@ def _save_alert(tenant_id: int | None):
         ids, errors = _chosen_contacts(tenant_id)
         if not ids:
             errors.append("Choose at least one person to alert.")
+        existing = g.db.execute(
+            "SELECT * FROM email_alerts WHERE IFNULL(tenant_id, 0) = ?", (tenant_id or 0,)
+        ).fetchone()
+        on_it = {c["id"] for c in delivery.recipients(g.db, "alert", existing["id"])} if existing else set()
+        if _alert_sends_more(tenant_id, [i for i in ids if i not in on_it]):
+            errors.append(OWN_CHECK_CONTACTS)
         for e in errors:
             flash(e, "error")
         if errors:
             return _back(tenant_id)
-        existing = g.db.execute(
-            "SELECT * FROM email_alerts WHERE IFNULL(tenant_id, 0) = ?", (tenant_id or 0,)
-        ).fetchone()
         if existing:
             alert_id = existing["id"]
             g.db.execute("UPDATE email_alerts SET min_severity = ?, enabled = 1 WHERE id = ?", (severity, alert_id))
