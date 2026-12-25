@@ -1085,7 +1085,7 @@ def looked_at(conn, tenant, period: str, now: datetime | None = None) -> str:
     no longer the same: findings are read through the day, and a colleague may be writing in the same review."""
     now = (now or datetime.now(UTC)).strftime(ISO)
     found = conn.execute(
-        "SELECT id, severity FROM findings WHERE tenant_id = ? AND resolved_at IS NULL"
+        "SELECT id, severity, subject, detail FROM findings WHERE tenant_id = ? AND resolved_at IS NULL"
         " AND (accepted_at IS NULL OR (accepted_until IS NOT NULL AND accepted_until <= ?)) ORDER BY id",
         (tenant["id"], now),
     ).fetchall()
@@ -1093,15 +1093,18 @@ def looked_at(conn, tenant, period: str, now: datetime | None = None) -> str:
     schedule = None
     if link is not None and link["schedule_id"]:
         schedule = conn.execute("SELECT * FROM email_schedules WHERE id = ?", (link["schedule_id"],)).fetchone()
-    going_to = sorted(c["id"] for c in delivery.who_gets(conn, schedule)[0]) if schedule is not None else []
+    gets = delivery.who_gets(conn, schedule)[0] if schedule is not None else []
+    going_to = sorted([c["id"], c["email"]] for c in gets)  # an address can be changed on the same contact
     sends = [plan[k] for k in PLAN_COLUMNS] if plan is not None else []
-    return f"{_stamp([list(f) for f in found], sends, going_to)}.{copy_seen(conn, tenant, period)}"
+    custom = [i for r in json.loads(plan["reports"] or "[]") if (i := designs.id_of(r))] if plan is not None else []
+    drawn = [[d["id"], d["name"], d["settings"], d["blocks"]] for i in custom if (d := designs.get(conn, i))]
+    return f"{_stamp([list(f) for f in found], sends, going_to, drawn)}.{copy_seen(conn, tenant, period)}"
 
 
 def changed_since_seen(conn, tenant, period: str, seen: str | None) -> bool:
-    """Whether the month isn't what the person approving it saw. Nothing to go by (a page from before the update, or
-    an approval that was already queued) isn't a change."""
-    return bool(seen) and seen != looked_at(conn, tenant, period)
+    """Whether the month isn't what the person approving it saw. A page that doesn't say what it showed (one opened
+    before an update) counts as changed, so the person looks at it as it is now."""
+    return not seen or seen != looked_at(conn, tenant, period)
 
 
 def frozen_files(conn, tenant_id: int, period: str) -> list:
@@ -1425,7 +1428,8 @@ def queue_approval(
 ) -> int:
     """Queue approving (freeze, then send or publish) a client's month, or with ``send_only`` sending the
     approved files again. Asking while one is queued or running returns that one, so it happens once. ``seen`` is what
-    the person approving saw (``looked_at``): the worker stops if it has changed by the time it gets there."""
+    the person approving saw (``looked_at``): the worker stops if it has changed by the time it gets there.
+    Without it (an approval already queued when the portal was updated) the worker has nothing to compare."""
     return tasks.enqueue(
         conn,
         "approve",
@@ -1490,7 +1494,7 @@ def _approve_task(ctx: tasks.TaskContext) -> dict:
             return {"state": state_of(conn, tenant["id"], period), "skipped": "already issued"}
         if _timer_sending(conn, ctx.cfg, tenant["id"]):
             raise tasks.TaskFailed(delivery.BEING_SENT)
-        if changed_since_seen(conn, tenant, period, p.get("seen")):
+        if p.get("seen") and changed_since_seen(conn, tenant, period, p["seen"]):
             raise tasks.TaskFailed(LOOK_AGAIN)
         ctx.progress("Building the reports")
         began = datetime.now(UTC)  # what comes in while the files are built is news for the next report
@@ -1508,7 +1512,7 @@ def _approve_task(ctx: tasks.TaskContext) -> dict:
             # Checked again inside the write lock: someone may have approved it while the files were built.
             if state_of(conn, tenant["id"], period) in ("approved", "sent") and not reason:
                 return {"state": state_of(conn, tenant["id"], period), "skipped": "already issued"}
-            if changed_since_seen(conn, tenant, period, p.get("seen")):
+            if p.get("seen") and changed_since_seen(conn, tenant, period, p["seen"]):
                 raise tasks.TaskFailed(LOOK_AGAIN)
             freeze(ctx.app, conn, tenant, period, user, reason=reason, files=files, month=month, now=began)
             audit(

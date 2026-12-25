@@ -11,7 +11,7 @@ import pytest
 
 from officesentry import delivery, lifecycle, month_end, store
 from officesentry.reports import designs, export, monthly_review
-from tests.conftest import login, make_user
+from tests.conftest import approve, login, make_user
 from tests.seed import seed_tenant
 from tests.test_email import _smtp_ready, fake_smtp, sends  # noqa: F401 (autouse fixture)
 from tests.test_month_end import PERIOD, _plan, this_month, work
@@ -128,7 +128,7 @@ def test_left_out_items_stay_out_of_everything_the_client_gets(client, db, two_t
     assert "<script" not in _text(preview)  # it would only be blocked
 
     resp = _out(client, alpha, f"check:{rule.key}", "kpi:waste", f"block:{board}:{contact}")
-    assert resp.get_json() == {"left_out": sorted([f"check:{rule.key}", "kpi:waste", f"block:{board}:{contact}"])}
+    assert resp.get_json()["left_out"] == sorted([f"check:{rule.key}", "kpi:waste", f"block:{board}:{contact}"])
     # The ticks: every part of the monthly review in scope, Licences no longer shown.
     scope = [f"part:{k}" for k in month_end.PARTS]
     resp = client.post(
@@ -161,7 +161,7 @@ def test_left_out_items_stay_out_of_everything_the_client_gets(client, db, two_t
     assert "is left out of Alpha Ltd's copy this month" in unescape(editor)
 
     # Approving freezes and sends files and an email without them.
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve", data={})
+    approve(client, f"/reporting/{PERIOD}/{alpha}/approve", data={})
     assert work(client) == 1
     review_html, design_html = pdfs
     assert f'id="check-{rule.key}"' not in review_html and 'id="licences"' not in review_html
@@ -174,7 +174,7 @@ def test_left_out_items_stay_out_of_everything_the_client_gets(client, db, two_t
     assert rule.summary.rstrip(".") not in body and "Licence waste" not in body
 
     # Putting everything back is one button, and each change is audited by its item, never its words.
-    assert _out(client, alpha, op="all").get_json() == {"left_out": []}
+    assert _out(client, alpha, op="all").get_json()["left_out"] == []
     audit = [
         (r["action"], r["detail"])
         for r in db.execute("SELECT * FROM audit_log WHERE action LIKE 'report_item_%' ORDER BY id")

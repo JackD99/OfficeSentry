@@ -520,6 +520,8 @@ def _approve(tenant, period: str, reason: str | None = None) -> str | None:
         plan, _ = month_end.plan_for(g.db, tenant["id"])
         if plan is not None and (why := month_end.nothing_to_send(g.db, tenant, plan)):
             return why
+        if not _seen():
+            return "Nothing was sent: this page was opened before an update. This is how it is now."
         if month_end.changed_since_seen(g.db, tenant, period, _seen()):
             return "Nothing was sent: something changed after you opened this page. This is how it is now."
         month_end.queue_approval(g.db, tenant, period, g.user["username"], reason=reason, seen=_seen())

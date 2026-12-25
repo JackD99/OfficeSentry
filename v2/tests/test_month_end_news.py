@@ -1,6 +1,7 @@
 """Going through month end: what's new since each client's last report, Next client, and nothing sent that somebody
 hasn't seen."""
 
+import json
 import re
 import time
 from datetime import UTC, datetime, timedelta
@@ -9,6 +10,7 @@ import pytest
 
 from officesentry import delivery, emergency, findings, month_end, store
 from officesentry.issued import IssuedFile, archive
+from officesentry.reports import designs
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_email import _smtp_ready, fake_smtp, sends  # noqa: F401 (autouse fixture)
@@ -265,13 +267,17 @@ def test_nothing_goes_if_something_came_in_after_the_page_was_opened(client, db,
     assert month_end.state_of(db, alpha, PERIOD) == "sent" and len(sends()) == 2
 
 
-@pytest.mark.parametrize("what", ["finding", "contact", "commentary", "emergency", "plan"])
+@pytest.mark.parametrize("what", ["finding", "wording", "contact", "address", "commentary", "emergency", "plan"])
 def test_the_worker_stops_if_it_changed_while_the_approval_waited(client, db, clients, what):
     alpha, _ = clients
     page = client.get(f"/reporting/{PERIOD}/{alpha}").get_data(as_text=True)
     client.post(f"/reporting/{PERIOD}/{alpha}/approve", data={"seen": _seen(page)})
     if what == "finding":
         _new_finding(db, alpha)
+    elif what == "wording":
+        db.execute("UPDATE findings SET detail = 'Something else' WHERE id = ?", (_one(db, alpha)["id"],))
+    elif what == "address":
+        db.execute("UPDATE contacts SET email = 'someone@elsewhere.com' WHERE tenant_id = ?", (alpha,))
     elif what == "contact":
         month_end.contact_added(db, alpha, delivery.add_contact(db, alpha, "New", "new@elsewhere.com"))
     elif what == "commentary":
@@ -284,6 +290,27 @@ def test_the_worker_stops_if_it_changed_while_the_approval_waited(client, db, cl
     assert sends() == [] and month_end.state_of(db, alpha, PERIOD) in ("draft", "in_review")
     assert not db.execute("SELECT 1 FROM issued_reports WHERE period = ?", (PERIOD,)).fetchone()
     assert "so nothing was sent" in client.get(f"/reporting/{PERIOD}/{alpha}").get_data(as_text=True)
+
+
+def test_a_page_that_doesnt_say_what_it_showed_sends_nothing(client, db, clients):
+    """One opened before an update."""
+    alpha, _ = clients
+    page = client.post(f"/reporting/{PERIOD}/{alpha}/approve", follow_redirects=True).get_data(as_text=True)
+    assert "Nothing was sent: this page was opened before an update" in page
+    page = client.post(f"/reporting/{PERIOD}/approve", data={"tenants": [str(alpha)]}, follow_redirects=True)
+    assert "Not sent, because something changed" in page.get_data(as_text=True)
+    work(client)
+    assert sends() == [] and month_end.state_of(db, alpha, PERIOD) == "draft"
+
+
+def test_a_custom_report_changed_since_is_a_change(client, db, clients):
+    alpha, _ = clients
+    tenant, design = store.get_tenant(db, alpha), designs.create(db, "Ours", "admin")
+    db.execute("UPDATE report_plans SET reports = ?", (json.dumps([designs.key_of(design)]),))
+    seen = month_end.looked_at(db, tenant, PERIOD)
+    assert not month_end.changed_since_seen(db, tenant, PERIOD, seen)
+    db.execute("UPDATE report_designs SET name = 'Theirs' WHERE id = ?", (design,))
+    assert month_end.changed_since_seen(db, tenant, PERIOD, seen)
 
 
 def test_leaving_something_out_on_the_page_doesnt_stop_its_own_approval(client, db, clients):
@@ -302,7 +329,8 @@ def test_leaving_something_out_on_the_page_doesnt_stop_its_own_approval(client, 
 
 
 def test_what_arrives_while_the_files_are_built_is_news_next_month(client, db, clients, monkeypatch):
-    """The report is dated from before it was built, so nothing falls between two of them."""
+    """The report is dated from before it was built, so nothing falls between two of them. Only an approval that was
+    queued before an update gets this far: any other stops, since its page didn't show what arrived."""
     alpha, _ = clients
     render = month_end.render_files
 
@@ -313,7 +341,7 @@ def test_what_arrives_while_the_files_are_built_is_news_next_month(client, db, c
         return files
 
     monkeypatch.setattr(month_end, "render_files", slow)
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve")
+    month_end.queue_approval(db, store.get_tenant(db, alpha), PERIOD, "admin")
     work(client)
     assert month_end.state_of(db, alpha, PERIOD) == "sent"
     tenant, now = store.get_tenant(db, alpha), datetime.now(UTC)
