@@ -45,7 +45,7 @@ import json
 import logging
 import re
 from collections import Counter
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Iterable, Iterator
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from statistics import median
@@ -482,7 +482,7 @@ def grade(results: list[RuleResult], lifecycle: dict | None = None, rules: str =
     """Grade a tenant from its check results, accepted risks set aside (``lifecycle``, from
     ``findings.lifecycle_map``, or already applied)."""
     later: set[tuple[str, str]] = set()
-    results = active(results, lifecycle)
+    everything, results = results, active(results, lifecycle)
     if rules == BEFORE:
         results, later = _before_seen(results)
     by_key = {r.key: r for r in results}
@@ -536,7 +536,7 @@ def grade(results: list[RuleResult], lifecycle: dict | None = None, rules: str =
         unlooked,
         rules,
         later,
-        severe_aside=_severe_aside(results, lifecycle),
+        severe_aside=severe_aside(_accepted(everything, lifecycle), rules),
     )
 
 
@@ -560,10 +560,17 @@ def held_down_by(now: Grade, before: Grade) -> list[Pull]:
     return new or now.to_fix
 
 
-def _severe_aside(results: list[RuleResult], lifecycle: dict | None) -> int:
-    """How many accepted critical and high risks the graded checks found."""
-    found = [(r.key, f) for r in results if r.key in PART_OF for f in r.findings if f.severity in ("critical", "high")]
-    return sum(1 for key, f in found if (life := (lifecycle or {}).get((key, finding_key(f)))) and life.accepted)
+def severe_aside(accepted: Iterable[tuple[str, str]], rules: str = NOW) -> int:
+    """How many of the ``accepted`` risks, as (check, severity), are critical or high and would count by these rules."""
+    judged = {**PART_OF, **SERIOUS_OF} if rules == NOW else PART_OF
+    return sum(1 for key, severity in accepted if key in judged and severity in SERIOUS)
+
+
+def _accepted(results: list[RuleResult], lifecycle: dict | None) -> Iterator[tuple[str, str]]:
+    for r in results:
+        for f in r.findings:
+            if (life := (lifecycle or {}).get((r.key, finding_key(f)))) and life.accepted:
+                yield r.key, f.severity
 
 
 def assess(conn, tenant, now: datetime | None = None, results: list[RuleResult] | None = None) -> Grade:

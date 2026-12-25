@@ -498,6 +498,7 @@ def build(
 
     resolved = list(resolved_since(conn, tenant["id"], since))
     graded = grades.of(conn, results)
+    graded.severe_aside = grades.severe_aside(((r.key, f.severity) for r, f, _ in accepted), graded.rules)
     portal = client_portal.for_tenant(conn, tenant["id"])
     return Report(
         title=TITLE,

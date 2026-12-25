@@ -329,6 +329,7 @@ def test_the_grade_says_how_many_severe_risks_are_set_aside(client, db, alpha, t
     accept(db, severe(db, alpha), 5)
     login(client, "ann")
     graded = grades.assess(db, store.get_tenant(db, alpha))
-    assert graded.severe_aside == sum(_row(db, i)["rule_key"] in grades.PART_OF for i in severe(db, alpha)) > 0
+    judged = {**grades.PART_OF, **grades.SERIOUS_OF}
+    assert graded.severe_aside == sum(_row(db, i)["rule_key"] in judged for i in severe(db, alpha)) > 0
     assert "critical or high, set aside from the grade" in client.get(f"/tenants/{alpha}/grade").text
     assert f"{graded.ran} of {graded.total} checks" in client.get(f"/tenants/{alpha}").text
