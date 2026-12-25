@@ -138,7 +138,7 @@ def test_a_row_the_filter_leaves_is_a_finding_and_none_is_a_pass(db, two_tenants
         (built(table(title="Members away")), "no table called"),
         (built(table(columns=("Account", "Is admin"))), "no column called “Admin”"),
         (built(table(CAT, unread=("Admin",))), "couldn't be read"),
-        (built(table(CAT, needs=("signins",))), "read"),
+        (built(table(CAT, needs=("sign_ins",))), "been read"),
         (built(table(CAT), missing="Part of its report couldn't be read"), "Part of its report"),
         (built(table(("cat", "")), lacking=True), "licences or data"),
         (built(table(), lacking=True, partly=True), "licences lack"),
@@ -239,7 +239,7 @@ def test_the_same_thing_stays_one_finding_and_coming_back_needs_accepting_again(
     assert result(db, alpha).state == "accepted"
     read.says(ANN, ANN)  # a second Ann is somebody else
     run(db, alpha)
-    assert len(result(db, alpha).open) == 1
+    assert (len(result(db, alpha).open), len(result(db, alpha).accepted)) == (1, 1)
     read.says(CAT)
     run(db, alpha)
     read.says(ANN)
@@ -371,7 +371,8 @@ def test_the_grade_and_the_findings_never_see_one(db, two_tenants):
     tenant = store.get_tenant(db, alpha)
     before = grades.assess(db, tenant)
     count = db.execute("SELECT COUNT(*) FROM findings").fetchone()[0]
-    make(db, severity="critical", query="x=inactive-members/account:nobody")
+    slug = "disabled-accounts-still-holding-licences-or-roles"
+    make(db, severity="critical", table=slug, query=f"x={slug}/account:nobody")
     own_check_runs.after_collection(db, tenant)
     assert result(db, alpha).open
     after = grades.assess(db, tenant)
@@ -399,7 +400,7 @@ def test_in_our_standard_only_a_known_pass_is_met(db, two_tenants, read, monkeyp
     held(db, check, [alpha])
     db.execute(
         "INSERT INTO runs (tenant_id, collector, status, trigger, created_at, finished_at)"
-        " VALUES (?, 'users', 'succeeded', 'x', ?, ?)",
+        " VALUES (?, 'users', 'succeeded', 'manual', ?, ?)",
         (alpha, utcnow(), utcnow()),
     )
 
@@ -613,9 +614,11 @@ def test_what_was_there_first_is_quiet_and_whats_new_is_posted_once(db, vault, t
     alpha, _ = two_tenants
     tenant = store.get_tenant(db, alpha)
 
+    days = iter(range(9))
+
     def night(*people):
         read.says(*people)
-        run(db, alpha, alert=True)
+        run(db, alpha, NOW + timedelta(days=next(days)), alert=True)
         worker._send_own(alerting, db, tenant)
 
     night(ANN)
@@ -680,8 +683,8 @@ def test_an_email_goes_only_to_those_who_can_open_the_report(app, db, vault, two
     assert "not@msp.com" in sent["left_out"]
     # Sending it again looks among our own findings, never a built-in one with the same number.
     db.execute(
-        "INSERT INTO findings (id, tenant_id, rule_key, object_id, severity, subject, first_seen, last_seen)"
-        " VALUES (?, ?, 'admin_mfa', 'x', 'critical', 'WRONG', ?, ?)",
+        "INSERT INTO findings (id, tenant_id, rule_key, object_id, severity, subject, detail, first_seen, last_seen)"
+        " VALUES (?, ?, 'admin_mfa', 'x', 'critical', 'WRONG', '', ?, ?)",
         (json.loads(sent["payload"])["findings"][0], alpha, utcnow(), utcnow()),
     )
     _, _, (copy,), _ = delivery._alert_resend(db, sent)

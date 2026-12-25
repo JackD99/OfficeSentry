@@ -49,7 +49,8 @@ CREATE TABLE own_findings (
     check_id       INTEGER NOT NULL REFERENCES own_checks(id) ON DELETE CASCADE,
     tenant_id      INTEGER NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
     version        INTEGER NOT NULL,          -- of the check that found it last: an earlier one's isn't shown
-    item           TEXT NOT NULL,             -- what the row is about: [[id, name], ...] for each column naming it (JSON)
+    item           TEXT NOT NULL,             -- what the row is about: [[id, name], ...] for each column naming it (JSON).
+                                              -- Not unique: two people can have one name
     subject        TEXT NOT NULL,
     detail         TEXT NOT NULL DEFAULT '',
     first_seen     TEXT NOT NULL,
@@ -62,8 +63,7 @@ CREATE TABLE own_findings (
     accepted_until TEXT,
     accepted_owner INTEGER REFERENCES users(id) ON DELETE SET NULL,
     post_due       INTEGER NOT NULL DEFAULT 0, -- Teams, Slack or a webhook is still to be told
-    mail_due       INTEGER NOT NULL DEFAULT 0, -- and the people with alert emails
-    UNIQUE (check_id, tenant_id, item)
+    mail_due       INTEGER NOT NULL DEFAULT 0  -- and the people with alert emails
 );
 CREATE INDEX own_findings_check ON own_findings (check_id, tenant_id);
 CREATE INDEX own_findings_tenant ON own_findings (tenant_id, resolved_at);
