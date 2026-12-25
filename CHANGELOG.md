@@ -9,6 +9,10 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.25.0] - Unreleased
+
+In progress. What changed is listed here when 2.25.0 is released.
+
 ## [2.24.0] - Unreleased
 
 In progress. What changed is listed here when 2.24.0 is released.
