@@ -31,7 +31,7 @@ from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
 from officesentry.worker import execute_run
 from tests import adminroutesdata, emailthreatsdata, laptopdata, replay, weaknessdata
-from tests.conftest import login, make_user
+from tests.conftest import had_reports, login, make_user
 
 FIXTURE = replay.load()
 # When the recording was made; checks that depend on dates (inactive accounts) use it.
@@ -413,6 +413,7 @@ def test_monthly_review_and_evidence_export(db, live):
 
 
 def test_pages_and_downloads(client, db, live):
+    had_reports(db)  # a first report's downloads wait for the MSP's name (tests/test_first_reports.py)
     make_user(db, "boss", all_tenants=True)
     login(client, "boss")
     t = f"/tenants/{live['id']}"

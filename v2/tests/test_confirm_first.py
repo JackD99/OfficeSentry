@@ -199,6 +199,11 @@ NOT_CONFIRMED = {
     "support.package": STAFF_WORK,
     # The monitoring token only reads whether Office Sentry is healthy.
     "system.create_token": STAFF_WORK,
+    # What the team holds its clients to. A client's review only ever says how that client stands.
+    "standards.delete": STAFF_WORK,
+    "standards.edit": STAFF_WORK,
+    "standards.in_review": STAFF_WORK,
+    "standards.new": STAFF_WORK,
     "system.remove_token": STOPS_ACCESS,
     "tenant_admin.archive": STAFF_WORK,
     "tenant_admin.check_connection": NOTHING_SAVED,

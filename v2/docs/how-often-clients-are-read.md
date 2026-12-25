@@ -97,7 +97,7 @@ comes back within 20 hours, no worse than before, isn't alerted again.
 One round takes five requests a client, or six with Entra ID P1, whatever the client's size. *Settings → Data collection* shows how many your
 clients take and how often each one is read at the moment.
 
-Reading Microsoft's outages adds two requests a client to each round, so seven in all. <!-- since 2.18.0 -->
+Reading Microsoft's outages adds two requests a client to each round, so seven in all, or eight with Entra ID P1. By the same calculation, 250 clients take about 10 minutes a round and 1,000 about 40. <!-- since 2.18.0 -->
 
 - **The night goes first.** A client that's being collected isn't read by day, and while the night's collection is on only one
   client at a time is.
