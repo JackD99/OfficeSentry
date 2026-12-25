@@ -252,6 +252,7 @@ FORMS = {
     "my_work.hand": lambda ids: {"key": "collection", "to": ""},
     "my_work.in_hand": lambda ids: {"key": f"due:{ids['coming_up'].type}", "item": ids["coming_up"].key},
     "my_work.set_date": lambda ids: {"key": "collection", "do_by": "", "remove": "1"},
+    "reports.allow_ai_tool": lambda ids: {"op": "undo", "tool": "ChatGPT"},
     "reports.accept_finding": lambda ids: {"note": "Accepted: the account is a break-glass account", "until": ""},
     "reports.evidence_answer": lambda ids: {"answer": next(iter(evidence_answers.ANSWERS)), "note": "Checked"},
     "tenant_admin.delete": lambda ids: {"confirm_name": "Bravo Inc"},
@@ -366,6 +367,10 @@ def _objects(db, tenant: int, word: str) -> dict:
         " VALUES (?, 'cyber-essentials', 'Cyber Essentials', ?, ?, '', 'x', ?, '2999-01-01T00:00:00Z')",
         (tenant, f"{word} auditor", secret_tokens.issue("link").digest, now),
     ).lastrowid
+    db.execute(
+        "INSERT INTO allowed_ai_tools (tenant_id, tool, allowed_by, allowed_at) VALUES (?, 'ChatGPT', 'admin', ?)",
+        (tenant, now),
+    )
     ids["sign_id"] = db.execute(
         "INSERT INTO own_app_signs (tenant_id, client_id, kind, subject, detail, first_seen, last_seen)"
         " VALUES (?, 'app', 'secret', 's-1', ?, ?, ?)",

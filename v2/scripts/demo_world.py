@@ -27,6 +27,7 @@ from datetime import UTC, datetime, timedelta
 from functools import cached_property
 
 import demo_admin_routes
+import demo_ai
 import demo_backups
 import demo_data as dd
 import demo_phones
@@ -1971,6 +1972,12 @@ class World:
             rows.append(app("app10", "TeamViewer", "15.58.4", 1 + n // 40, "TeamViewer Germany GmbH"))
         return rows
 
+    @property
+    def ai_tools(self) -> int:
+        """How many AI tools people use: more each month, and more where nobody keeps an eye on it."""
+        most = 5 if self.c.level < 50 else 4 if self.c.level < 62 else 3 if self.c.level < 78 else 2
+        return max(1, most - int(self.age // 45))
+
     # -- Groups, sites and apps --------------------------------------------------------------
 
     @cached_property
@@ -3028,6 +3035,7 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
     if heads and w.has("left_over_app"):
         demo_admin_routes.left_over_app(swaps, heads[0])
     demo_admin_routes.apps_with_roles(swaps)
+    ai = demo_ai.add(swaps, client.base, [w.user(p) for p in w.staff], w.devices["MANAGED_DEVICES"], w.ai_tools)
     partners = [trustdata.PARTNERS[0]] + ([trustdata.PARTNERS[1]] if client.chance("partner") < 0.3 else [])
     office, wide, uk, lab = trustdata.NAMED_LOCATIONS
     phones = {**w.t, "phones": w.phones}
@@ -3051,7 +3059,8 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
         "locations": [office, uk] + ([wide, lab] if client.level < 55 else []) if client.p1 else [],
         "cross_tenant": {**trustdata.CROSS_TENANT_DEFAULT, "isServiceDefault": client.level < 60},
         "partners": partners,
-        "detected_apps": w.detected_apps,
+        "detected_apps": w.detected_apps + (ai["detected_apps"] if client.p1 else []),
+        "on_devices": ai["on_devices"],
         "agents_kw": {"agents": w.agents},
         "inbox_rules": w.inbox_rules,
         "auto_replies": w.auto_replies,

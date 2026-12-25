@@ -191,6 +191,7 @@ NOT_CONFIRMED = {
     "reporting.send_again": SENT_TO_KNOWN,
     "reporting.set_state": STAFF_WORK,
     "reporting.update_action": STAFF_WORK,
+    "reports.allow_ai_tool": STAFF_WORK,
     "reports.accept_finding": STAFF_WORK,
     "reports.evidence_answer": STAFF_WORK,
     "reports.import_prices": STAFF_WORK,

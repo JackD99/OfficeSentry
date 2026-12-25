@@ -11,6 +11,7 @@ from urllib.parse import urlencode
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from .. import (
+    ai_tools,
     delivery,
     findings,
     first_reports,
@@ -30,6 +31,7 @@ from ..db import audit, transaction, utcnow
 from ..licences import sku_name
 from ..onboarding import decode
 from ..permissions import SUMMARY_CAPABILITY
+from ..reports import ai_tools as ai_report
 from ..reports import (
     answers,
     behind,
@@ -541,8 +543,62 @@ def data_report(tenant_id: int, key: str):
         strip=strip,
         stays=stays,
         price_note=_price_note(t, key),
+        ai_choices=_ai_choices(t, report) if key == ai_report.KEY and not day.on else {},
         refresh=None if day.on else _refresh(t, key),
     )
+
+
+def _allows_ai(tenant_id: int) -> bool:
+    """Whether the signed-in person says which AI tools are allowed for a client: like accepting a risk, and only for
+    whoever opens the report that lists them."""
+    return is_staff() and can("findings.manage", tenant_id) and opens_on(tenant_id)(ai_report.KEY)
+
+
+def _ai_choices(tenant, report) -> dict[str, tuple[str, ai_tools.Allowed | None]]:
+    """What the signed-in person can say of each AI tool in the report ("allow" or "undo"), and who allowed it. Empty
+    for whoever can't: a client's own people aren't told who did."""
+    if not _allows_ai(tenant["id"]):
+        return {}
+    table = next((s for s in report.sections if s.title == ai_report.TOOLS), None)
+    said = ai_tools.allowed(g.db, tenant["id"])
+    out = {}
+    for name, row in zip(table.keys, table.rows, strict=True) if table else ():
+        if decided := row[table.columns.index("Decision")]:
+            out[name] = ("undo" if decided == ai_report.ALLOWED else "allow", said.get(name))
+    return out
+
+
+@bp.post("/tenants/<int:tenant_id>/ai-tools")
+@needs("findings.manage", "reports.devices", kind="staff")
+def allow_ai_tool(tenant_id: int):
+    """Mark an AI tool as allowed for a client, with what it can reach now, or take that back. Only a note here:
+    nothing changes at Microsoft."""
+    t = tenant_or_404(tenant_id)
+    if not _allows_ai(t["id"]):
+        abort(403)
+    name, op = request.form.get("tool", ""), request.form.get("op", "")
+    who = g.user["username"]
+    if op == "undo":
+        with transaction(g.db):
+            if not ai_tools.undo(g.db, t["id"], name):
+                abort(404)
+            audit(g.db, who, "ai_tool_not_allowed", t["id"], name)
+        flash(f"{name} is no longer marked as allowed for {t['name']}.", "success")
+    elif op == "allow":
+        tool = next((x for x in ai_tools.tools(TenantSnapshot(g.db, t)) if x.name == name), None)
+        if tool is None:
+            abort(404)
+        covers = "; ".join(sorted(tool.covers))
+        with transaction(g.db):
+            ai_tools.allow(g.db, t["id"], tool, who)
+            audit(g.db, who, "ai_tool_allowed", t["id"], f"{tool.name}: {covers or 'reaches no data'}")
+        what = f" It can reach: {covers}." if covers else ""  # as it is now, which can be newer than the page was
+        flash(f"{tool.name} is marked as allowed for {t['name']}.{what} It's flagged again if that grows.", "success")
+    else:
+        abort(400)
+    query = f"?{request.query_string.decode()}" if request.query_string else ""
+    page = url_for("reports.data_report", tenant_id=t["id"], key=ai_report.KEY)
+    return redirect(f"{page}{query}#t-{views.slug(ai_report.TOOLS)}")
 
 
 def _collectors(key: str, tenant_id: int) -> list[str]:

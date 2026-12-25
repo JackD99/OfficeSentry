@@ -128,7 +128,7 @@ SECTIONS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "mobile-devices",
         ),
     ),
-    ("apps", "Apps and Copilot", ("apps", "unused-apps", "agents", "copilot-ready", "copilot")),
+    ("apps", "Apps and Copilot", ("apps", "unused-apps", "ai-tools", "copilot-ready", "copilot")),
     (
         "licences",
         "Licences and usage",
@@ -358,9 +358,9 @@ def with_parts(description: str, keys) -> str:
     names = [DECLARED[k].heading for k in keys]
     if not names:
         return description
-    names = [names[0], *(n[:1].lower() + n[1:] for n in names[1:])]
+    names = [n if n[1:2].isupper() else n[:1].lower() + n[1:] for n in names]  # "AI agents" keeps its capitals
     listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
-    return f"{description} Also here: {listed[:1].lower()}{listed[1:]}."
+    return f"{description} Also here: {listed}."
 
 
 def check_parts() -> None:

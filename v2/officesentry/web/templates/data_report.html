@@ -56,7 +56,18 @@
 {% if tv.folded %}<details class="folded" id="fold-{{ tv.slug }}"><summary><h2>{{ tv.section.title }} <span class="count-badge">{{ tv.total }}</span></h2>{{ icon('chevron', 'chev') }}</summary>{% endif %}
 {% set csv = url_for('across.data_report_csv', tenant_id=tenant.id, key=key, section=number, **stays) ~ ('&' ~ download_query if download_query) %}
 {% if expects and tv.rows and tv.slug == 'changes-to-review' %}{% call(change) report_table(tv, csv, action='Expected?') %}{% if change in expects %}<a class="btn sm row-open" href="{{ expects[change] }}" data-row>We expected this</a>{% endif %}{% endcall %}
-{% else %}{{ report_table(tv, csv, **({'compare': key == 'mfa' and tv.section.columns and tv.section.columns[0] in ('Account', 'Guest')} if look.design != 'previous' else {})) }}{% endif %}
+{% elif ai_choices and tv.slug == 'ai-tools' %}
+{#- Marking a tool as allowed is a note in Office Sentry (reports.allow_ai_tool): nothing changes at Microsoft. -#}
+{% call(name) report_table(tv, csv, action='Allow') %}
+{%- if name in ai_choices %}{% set op, said = ai_choices[name] %}
+<form method="post" action="{{ url_for('reports.allow_ai_tool', tenant_id=tenant.id) }}{{ ('?' ~ view_query) if view_query }}" class="inline">{{ csrf() }}<input type="hidden" name="tool" value="{{ name }}"><input type="hidden" name="op" value="{{ op }}">
+{%- if op == 'allow' %}<button class="sm" title="Mark it as allowed for {{ tenant.name }}. Nothing changes at Microsoft">Allow<span class="sr-only"> {{ name }}</span></button>
+{%- else %}<button class="link small" title="Flag it again">Undo<span class="sr-only"> allowing {{ name }}</span></button>{% endif %}</form>
+{%- if op == 'undo' and said %}<span class="sub">By {{ said.by }}, {{ said.at|day }}</span>{% endif %}
+{%- endif %}
+{% endcall %}
+{% else %}{{ report_table(tv, csv, **({'compare': key == 'mfa' and tv.section.columns and tv.section.columns[0] in ('Account', 'Guest')} if look.design != 'previous' else {})) }}
+{% endif %}
 {% if tv.folded %}</details>{% endif %}
 {% endif %}
 {% endmacro %}

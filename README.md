@@ -168,6 +168,7 @@ default.
 | **Devices** | Windows support dates, compliance, encryption and LAPS, installed apps, Intune admins, Autopilot and enrolment, Windows 365 Cloud PCs |
 | **Licences and use** | cost and renewals, right-sizing, changes month by month, what each licence covers, Microsoft 365 usage, Copilot |
 | **Apps and AI** | apps and consents, unused apps, AI agents |
+| **AI tools** | which AI tools people have connected or installed, what each can reach, who approved it | <!-- since 2.20.0 -->
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
 
 New in 2.14:
