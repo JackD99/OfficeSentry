@@ -392,7 +392,7 @@ def spread_findings(db, tenant_id: int, collected: list[int]) -> None:
     rng = random.Random(f"findings-{tenant_id}")  # noqa: S311 (demo data, not security)
     gaps = list(zip(collected[1:], collected, strict=False))
     rows = db.execute(
-        "SELECT id, severity, first_seen, resolved_at FROM findings WHERE tenant_id = ?", (tenant_id,)
+        "SELECT id, rule_key, severity, first_seen, resolved_at FROM findings WHERE tenant_id = ?", (tenant_id,)
     ).fetchall()
     now = datetime.now(UTC)
 
@@ -411,6 +411,9 @@ def spread_findings(db, tenant_id: int, collected: list[int]) -> None:
 
     for row in rows:
         first, day = spread(row["first_seen"], 10_000, row["severity"] in ("critical", "high"))
+        if row["rule_key"] == "admin_mfa" and day > 1:
+            # Whole days, so the one on the website's front page is as many days old all day as it says there.
+            first, day = iso(int(day)), int(day)
         resolved, _ = spread(row["resolved_at"], day)
         db.execute("UPDATE findings SET first_seen = ?, resolved_at = ? WHERE id = ?", (first, resolved, row["id"]))
     db.execute(

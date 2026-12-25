@@ -2,6 +2,7 @@
   "date": "2026-12-24",
   "msp": "Harbour IT",
   "client": "Fabrikam Dental Group",
+  "managed": 33,
   "review": {
     "title": "Monthly Security & Licensing Review",
     "label": "Action needed",
@@ -34,13 +35,12 @@
       ],
       [
         "Password last changed",
-        "16 Aug 2026"
+        "130 days ago"
       ]
     ],
     "meaning": [
       "Signed in 2 times with only a password in the last 7 days, never with MFA."
     ],
-    "since": "2026-11-16",
     "days": 38,
     "sources": [
       "Admin roles",

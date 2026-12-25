@@ -1,4 +1,5 @@
 {% from "_macros.html" import icon, csrf with context %}
+{% from "_demo_tour.html" import tour_bar, tour_picker, tour_words %}
 <!doctype html>
 {#- The person's own light or dark and colour theme (Account, Appearance; web/appearance.py). -#}
 <html lang="en" data-design="{{ look.design }}"{% if look.theme %} data-theme="{{ look.theme }}"{% endif %}{% if look.accent %} data-accent="{{ look.accent }}"{% endif %}>
@@ -16,7 +17,8 @@
   {% if current_user and current_user.role != 'client' %}<link rel="stylesheet" href="{{ url_for('static', filename='layouts.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='graphs.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='settings.css') }}">{% endif %}
-  {% if public_demo %}<link rel="stylesheet" href="{{ url_for('static', filename='public-demo.css') }}">{% endif %}
+  {% if public_demo %}<link rel="stylesheet" href="{{ url_for('static', filename='public-demo.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='demo-tour.css') }}">{% endif %}
   {#- Compact's menu folded to its icons stays folded (menu.js), set before the page draws so it doesn't jump. -#}
   {% if look.design == 'previous' %}<script nonce="{{ csp_nonce }}">try { if (localStorage.getItem('menu') === 'folded') document.documentElement.classList.add('menu-folded'); } catch (e) {}</script>{% endif %}
   {% block head %}{% endblock %}
@@ -196,6 +198,7 @@
   {% endif %}
   <div class="content">
     {% if public_demo %}{% include "_demo_bar.html" %}{% endif %}
+    {% if demo_tour %}{{ tour_words(demo_tour) }}{% elif demo_tours %}{{ tour_picker(demo_tours) }}{% endif %}
     {% if g.preview_tenant %}
     <div class="callout" role="status">
       <span class="grow">Read-only preview &middot; {{ g.preview_tenant.name }} &middot; Client viewer</span>
@@ -243,6 +246,7 @@
       {% block content %}{% endblock %}
       {% if setting_here %}</div></div>{% endif %}
     </main>
+    {% if demo_tour %}{{ tour_bar(demo_tour) }}{% endif %}
   </div>
 </div>
 {% else %}
