@@ -274,7 +274,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   who sees that client (`findings.note`, `hand` and `snooze`; migration 0048).
   Notes and hand-offs stay with the team: never on a client's pages, in a
   report or in an email. Nothing is ever written to the client's tenant.
-<!-- since 2.16.0 -->
 - **One thing, many findings**: *Group by* on the open findings puts them under the check, as before, or under the
   person, device or item they're about (`by=open-findings:thing`), so an account that six checks flag reads as one job.
   The totals stay the same: how many people, devices and items the findings are about is a figure of its own.
@@ -292,7 +291,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Anyone link, the apps people let in themselves, and the personal devices enrolled now. It names the date it was read
   and what happens to what's already there. It never says a setting is safe to turn off, says nothing when the data
   couldn't be read, and needs the report it comes from on that client.
-<!-- /since -->
 - **Client grades** (`/tenants/<id>/grade`, staff with *Security findings and
   reviews*): every client's grade from A to E, the worst of five parts (admin
   accounts, sign-in and accounts, mail, devices, sharing and apps), each part
@@ -525,7 +523,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   roles. A change that only a nightly read noticed is dated "Between 22 and
   23 Dec 2026". It says what it looked at and what hasn't been read, and
   leaves out what comes from a report you can't open.
-  <!-- since 2.16.0 -->
   *Compare with someone else, or an earlier day* on an account's page is for "it
   works for them but not for me" and "it worked last week". It shows only what's
   different between two people at the same client, or about one person since a
@@ -535,7 +532,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   be compared: something that wasn't read is never shown as "No". The address
   holds both people, or the day, so you can send it to a colleague. It's for
   your team only. An earlier day shows what comes from the reports you can open.
-  <!-- /since -->
 - **A page for each device** (`/tenants/<id>/devices/<id>`, by its Intune or Entra
   ID; also as PDF and XLSX): who uses it, whether it's compliant and encrypted,
   whether its recovery key and local admin password are saved, its updates,
@@ -602,7 +598,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   The row under the chart names the day picked and its value, steps to the day
   before or after (or press the arrow keys), and opens it; a storage chart shows its history on its own or
   with the forecast.
-- **What a report says**: *Devices*, *MFA coverage* and *Secure Score trend* open with a sentence or two in place of their
+- **What a report says**: nearly every report opens with a sentence or two in place of its
   description: what matters now, then what changed in the last 30 days. "Of the 23 devices that need attention, 2 belong
   to Global Administrators. Since 24 November, 2 have been fixed." Every number opens exactly the rows it counts.
   - It says only what the client's data proves. A device that has gone from the list isn't called fixed, something that
@@ -615,15 +611,13 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   - The PDF, the workbook, the API and assistants have the same sentences. A file of only some of the rows, or with a
     column hidden, keeps the description instead, and an emailed copy names nobody. A view filtered on *Who* or *Since* can be saved but not
     emailed. Clients see the description.
-<!-- since 2.16.0 -->
-  - Nearly every report opens this way: sign-ins and identity, devices and apps, email, files and Teams, the tenant's
+  - That covers sign-ins and identity, devices and apps, email, files and Teams, the tenant's
     settings and licences. *Sign-in activity* names who signed in from a country that's new for them, *Inbox rules* a rule that
     hides mail about invoices, *Software weaknesses* the update that closes the most, and *Licences and subscriptions* why the
     bill moved in 90 days, counted at today's prices so correcting a price never looks like growth. A report with nothing
     worth saying keeps its description.
   - When a sentence uses something from another report, such as who is a Global Administrator, only someone who can open
     that report for the client sees it.
-<!-- /since -->
 <!-- since 2.17.0 -->
 - **Graphs that say what moved a figure**: select the small line beside a figure to open it as a graph. Each change on it
   names the rows that joined the count and the ones that left, and why, such as "Compliance: Not compliant, now
@@ -967,11 +961,9 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   Directory, when directory sync and password hash sync last ran, which
   domains are federated, admin accounts synced from AD, and synced versus
   cloud-only account counts. Cloud-only tenants are labelled as such.
-  <!-- since 2.16.0 -->
   Its *Sync clashes* table lists the accounts, groups and contacts whose
   address Microsoft left out because something else already has it, and which
   account has it, where Office Sentry knows.
-  <!-- /since -->
 
 #### Admin rights
 
@@ -1370,7 +1362,6 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   checked for encryption, and a device Intune calls compliant with no
   compliance policy behind it isn't counted as compliant.
   Also which computers back up their local admin password with Windows LAPS (never the password), with its own check.
-  <!-- since 2.16.0 -->
   For each device that isn't compliant it says which settings it fails, such as
   BitLocker or an old system version. *Why devices aren't compliant* counts the
   devices behind each setting and says what puts it right. The findings and the
@@ -1378,7 +1369,6 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   certificate on each device runs out: once it has, the device can't check in
   until it's enrolled again. Where Microsoft won't say why, the report just says
   *Not compliant*.
-  <!-- /since -->
 - *Laptop protection*: whether Microsoft Defender Antivirus is on, up to date
   and scanning on every Windows laptop and desktop Intune manages, and each
   threat it found with what happened to it, the ones that still need someone
@@ -1738,10 +1728,8 @@ mailboxes, groups and sites and the page for each one, and their downloads, for 
 list it. The same facts can still show in a page's *Needs attention* list, in detail reports and in evidence packs, which
 follow the data.
 
-<!-- since 2.16.0 -->
 Under a check that found an administrator MFA doesn't cover, an account that looks like the client's emergency account can be
 confirmed as that, and the client is no longer asked to decide about it ([Client portal](docs/client-portal.md)).
-<!-- /since -->
 
 Leaving a check out doesn't change *Questionnaire answers* in a custom report: those rest on every check, or they wouldn't be true.
 

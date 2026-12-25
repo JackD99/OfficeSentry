@@ -165,6 +165,16 @@ default.
 | **Apps and AI** | apps and consents, unused apps, AI agents |
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
 
+New in 2.16:
+
+- **Nearly every report opens with its answer**: what matters now and what changed, in a sentence or two. "Dylan still has a
+  licence, access to other people's mailboxes and a device." Every number and name opens the rows it's about.
+- **Findings by person, device or item.** Six findings on one account become one job, with one ticket, and it says when one
+  piece of work closes several.
+- **Compare two people**, for "it works for them but not for me", or one person with an earlier day.
+- **Why devices aren't compliant**: which settings each one fails, and what puts it right.
+- **Fewer questions for your clients.** They're asked only what Office Sentry can't tell, and answer yes or no.
+
 New in 2.15:
 
 - **Security data through the day.** Risky users, Defender alerts and risky admin changes show and alert usually within half
@@ -304,11 +314,9 @@ fix as numbered steps. From there you can copy a ready-made ticket, open an emai
 app, accept the risk, or hand it to a colleague with a note. Notes and hand-offs stay inside your team, and nothing is ever
 written to the client's tenant.
 
-<!-- since 2.16.0 -->
 Group the findings by person, device or item, and an account with six findings becomes one job with one ticket. Where one
 piece of work closes several, it says so: "A security key on this account answers 3 of the 6." For a setting left open, such
 as SMTP AUTH, the sheet says who used it in the last 30 days, so you know who to ask before you turn it off.
-<!-- /since -->
 
 ![A finding's sheet beside the Findings table: evidence, history, where else it fails, the fix and the ticket text](docs/screenshots/finding-sheet.png)
 
@@ -437,9 +445,7 @@ organisation, and only the pages, reports and evidence you choose. They can mark
 and nothing they do changes Microsoft 365 ([Client portal](v2/docs/client-portal.md),
 [Client sign-in](v2/docs/client-sign-in.md)).
 
-<!-- since 2.16.0 -->
 They're only asked what Office Sentry can't tell. When all you need is a go-ahead, they answer yes or no.
-<!-- /since -->
 
 ![What a client sees when they sign in](docs/screenshots/client-view.png)
 

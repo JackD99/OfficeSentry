@@ -7,17 +7,19 @@ Ideas and questions are welcome in
 
 What has already shipped is in the [changelog](CHANGELOG.md).
 
-## Now: 2.15
+## Now: 2.16
 
-2.15 is the current release. It tells you sooner, and says what a report means:
+2.16 is the current release. It turns what's found into what to do:
 
-- **Security data through the day.** Risky users, Defender alerts and risky admin changes show and alert usually within
-  half an hour, instead of the next morning.
-- **Reports that open with their answer**, starting with Devices, MFA coverage and Secure Score trend.
-- **Last read and Refresh now** on every report.
-- **More history kept** from what Microsoft deletes after 30 to 90 days, for later reports to use.
+- **Nearly every report opens with its answer**, and every number and name opens the rows it's about.
+- **Findings by person, device or item**, with one ticket for all of it.
+- **Compare two people**, or one person with an earlier day.
+- **Fewer questions for your clients**, who can answer yes or no.
 
-2.14, just before it, made reports easier to find and opened whatever you select, with a page for each device. It
+2.15, just before it, reads security data through the day, so you hear about a risky user or a Defender alert
+usually within half an hour. It says when each report was last read, and keeps more of the history Microsoft deletes.
+
+2.14 made reports easier to find and opened whatever you select, with a page for each device. It
 emails a list only when there's something new on it.
 
 2.13 added five reports on who can get in, new starters and domain names, and *Seats to bill*. It

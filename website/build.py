@@ -517,64 +517,63 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
-        "version": "2.15.0",
-        "title": "Know sooner, and know why",  # the band's heading
+        "version": "2.16.0",
+        "title": "From what is wrong to what to do",  # the band's heading
         # a sentence under it
-        "summary": "Security data is read through the day, and reports open with what it means. "
+        "summary": "Reports open with their answer, and everything about one person or device becomes one job. "
         "No new permissions for your clients to approve.",
-        "chip": "Security alerts through the day",  # a few words for the link at the top of the page
+        "chip": "Reports that open with the answer",  # a few words for the link at the top of the page
         "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
-            {
-                "icon": "mail",
-                "title": "Hear about it the same day",
-                "text": "Risky users, Defender alerts and risky admin changes show and alert usually within "
-                "half an hour, not the next morning.",
-                "href": "/docs/how-often-clients-are-read/",
-                "link": "How often clients are read",
-            },
             {
                 "icon": "review",
                 "title": "Reports that open with the answer",
-                "text": "Devices, MFA coverage and Secure Score say what matters now and what changed. Every "
-                "number opens the rows it counts.",
+                "text": "Nearly every report says what matters now and what changed. Every number and name "
+                "opens the rows behind it.",
                 "href": "/docs/reference/#reports",
                 "link": "Reports",
             },
             {
                 "icon": "table",
-                "title": "Last read, and refresh now",
-                "text": "Every report says how old its data is, with a button to read it again.",
-                "href": "/docs/how-often-clients-are-read/#see-when-a-report-was-last-read-and-read-it-again",
-                "link": "Read a report again",
+                "title": "One person, one job, one ticket",
+                "text": "Group findings by person, device or item, and see when one piece of work closes "
+                "several of them.",
+                "href": "/docs/reference/#reports",
+                "link": "Findings",
             },
             {
                 "icon": "search",
-                "title": "What happened to an account",
-                "text": "Risky sign-ins, dangerous links, quarantined phishing and admin changes, in the "
-                "order they happened.",
+                "title": "Compare two people",
+                "text": "For when it works for them but not for me. See only what is different, or what "
+                "changed since a day you pick.",
                 "href": "/docs/reference/#reports",
                 "link": "A page for each person",
             },
             {
-                "icon": "shield",
-                "title": "Device code sign-in",
-                "text": "A new check for the sign-in attackers use to get past MFA, with the policy that blocks it.",
-                "href": "/docs/checks/",
-                "link": "All the checks",
+                "icon": "device",
+                "title": "Why a device is not compliant",
+                "text": "Which settings each one fails, how many devices share the cause, and what puts it right.",
+                "href": "/docs/reference/#computers-and-phones",
+                "link": "Computers and phones",
             },
             {
-                "icon": "device",
-                "title": "OneDrives losing space in January",
-                "text": "Who is over the smaller limit Microsoft is going back to, before their OneDrive "
-                "becomes read-only.",
-                "href": "/docs/reference/#the-whole-tenant",
-                "link": "Microsoft deadlines",
+                "icon": "mail",
+                "title": "Fewer questions for clients",
+                "text": "They are asked only what the data cannot say, and can answer yes or no from their own page.",
+                "href": "/docs/client-portal/#yes-or-no",
+                "link": "Yes or no",
+            },
+            {
+                "icon": "shield",
+                "title": "Who would notice",
+                "text": "Before you turn off an old sign-in method or open links, see who used it and when.",
+                "href": "/docs/reference/#checks",
+                "link": "Checks",
             },
         ],
         "also": [  # smaller changes, a few words each
-            "why Secure Score moved",
-            "whether anyone had signed in from there before",
-            "a clearer title on tickets and client emails",
+            "confirm a client's emergency account",
+            "why the licence bill moved",
+            "sync clashes from Active Directory",
         ],
     },
 ]
