@@ -344,6 +344,20 @@ def test_without_advice_it_names_the_update(db, alpha):
     assert any("Defender's own advice" in n for n in report.notes)
 
 
+def test_a_weakness_isnt_an_update_to_install(db, alpha):
+    """Microsoft sometimes gives a weakness's own number where the update's name should be."""
+    rows = [
+        wkd.weakness("m-ann", "contoso", "viewer", "CVE-2026-1001", update="CVE-2026-1001"),
+        wkd.weakness("m-ann", "contoso", "viewer", "CVE-2026-1002", update="CVE-2026-1001"),
+        wkd.weakness("m-ann", "contoso", "viewer", "CVE-2026-1003", update="Viewer 5"),
+        wkd.weakness("m-ann", "contoso", "reader", "CVE-2026-1004", update="CVE-2026-1004"),
+    ]
+    seed_tenant(db, alpha, weaknesses_kw={"weaknesses": rows, "advice": []})
+    updates = table(_report(db, alpha), UPDATES)
+    assert updates["Contoso Viewer"]["What to do"] == "Install Viewer 5"
+    assert updates["Contoso Reader"]["What to do"] == "Update it"
+
+
 def test_software_that_is_part_of_other_programs(db, alpha):
     """Microsoft has no instruction for these, only "Attention Required: vulnerabilities in Openssl"."""
     seed_tenant(
@@ -398,6 +412,9 @@ def test_software_that_is_part_of_other_programs(db, alpha):
         (("videolan", "vlc_media_player"), "VideoLAN VLC Media Player"),
         (("7-zip", "7-zip"), "7-Zip"),
         (("notepad++", "notepad++"), "Notepad++"),
+        (("notepad_plus_plus", "notepad++"), "Notepad++"),
+        (("git-scm", "git"), "Git"),
+        (("goto", "go"), "Goto Go"),
         (("contoso", "visionsql"), "Contoso Visionsql"),
         (("", "", "Openssl"), "OpenSSL"),
         (("", ""), "Not named"),
