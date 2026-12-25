@@ -19,7 +19,6 @@ late is still found, by the next night at the latest.
 Reading by day needs no new permission and nothing from your clients. It starts for each client after its first nightly
 collection, for what its licences and permissions let Office Sentry read.
 
-<!-- since 2.17.0 -->
 ## Sign-ins through the day
 
 For clients with Entra ID P1, new sign-ins are read about every 15 minutes too. They reach you in two steps:
@@ -44,7 +43,6 @@ By a simulation with 1-second answers from Microsoft, 250 clients are each read 
 1,000 about every 40. It hasn't been measured on real clients yet.
 
 **Nightly only** covers sign-ins as well.
-<!-- /since -->
 
 ## See when a report was last read, and read it again
 

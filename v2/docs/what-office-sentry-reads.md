@@ -38,10 +38,8 @@ Through the day, about every 15 minutes, it also reads what your MSP should hear
 risky users and risk detections, and Microsoft Defender alerts. It's the same read-only access, and your MSP can choose to
 read at night only.
 
-<!-- since 2.17.0 -->
 If you have Entra ID P1, it reads new sign-ins about as often. They're the same sign-ins it has always read at night, kept for
 the same time.
-<!-- /since -->
 
 It reads which Microsoft 365 services Microsoft says are having trouble at the same times. <!-- since 2.18.0 -->
 
@@ -237,13 +235,11 @@ From Office Sentry 2.15, four permissions you've already approved keep a little 
 
 Office Sentry also keeps each time a problem it found was fixed and came back, not only the last time, and whether it was put right, went away with the account or device, or is no longer checked.
 
-<!-- since 2.16.0 -->
 From Office Sentry 2.16, three permissions you've already approved read a little more, for *Devices* and *Hybrid identity*. No new permission.
 
 - `DeviceManagementConfiguration.Read.All`: which compliance settings each device fails, only when a device isn't compliant. Microsoft's answer also names the person signed in to the device; that's **not** kept.
 - `DeviceManagementManagedDevices.Read.All`: the day Intune's management certificate on each device runs out, and when a device's grace period to become compliant ends.
 - `Directory.Read.All`: only where accounts are synced from Active Directory, the accounts, groups and contacts whose address clashes with another's: their name, the address, and since when.
-<!-- /since -->
 
 <!-- since 2.21.0 -->
 From Office Sentry 2.21, permissions you've already approved read a little more, for *Microsoft's security baseline*. No new permission.

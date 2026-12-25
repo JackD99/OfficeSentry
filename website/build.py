@@ -547,64 +547,62 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
-        "version": "2.15.0",
-        "title": "Know sooner, and know why",  # the band's heading
+        "version": "2.17.0",
+        "title": "See what changed, and why",  # the band's heading
         # a sentence under it
-        "summary": "Security data is read through the day, and reports open with what it means. "
+        "summary": "Graphs name what moved a figure, and one person or device can be followed through every report. "
         "No new permissions for your clients to approve.",
-        "chip": "Security alerts through the day",  # a few words for the link at the top of the page
+        "chip": "Graphs that say what changed",  # a few words for the link at the top of the page
         "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
             {
-                "icon": "mail",
-                "title": "Hear about it the same day",
-                "text": "Risky users, Defender alerts and risky admin changes show and alert usually within "
-                "half an hour, not the next morning.",
-                "href": "/docs/how-often-clients-are-read/",
-                "link": "How often clients are read",
-            },
-            {
-                "icon": "review",
-                "title": "Reports that open with the answer",
-                "text": "Devices, MFA coverage and Secure Score say what matters now and what changed. Every "
-                "number opens the rows it counts.",
+                "icon": "history",
+                "title": "See what moved a figure",
+                "text": "Open the small line beside a figure as a graph. Each change names what joined and "
+                "what left, and why.",
                 "href": "/docs/reference/#reports",
                 "link": "Reports",
             },
             {
-                "icon": "table",
-                "title": "Last read, and refresh now",
-                "text": "Every report says how old its data is, with a button to read it again.",
-                "href": "/docs/how-often-clients-are-read/#see-when-a-report-was-last-read-and-read-it-again",
-                "link": "Read a report again",
-            },
-            {
                 "icon": "search",
-                "title": "What happened to an account",
-                "text": "Risky sign-ins, dangerous links, quarantined phishing and admin changes, in the "
-                "order they happened.",
+                "title": "Follow one person or device",
+                "text": "Every report that names them, one after the other, showing only their rows.",
                 "href": "/docs/reference/#reports",
-                "link": "A page for each person",
+                "link": "Following one thing",
             },
             {
                 "icon": "shield",
-                "title": "Device code sign-in",
-                "text": "A new check for the sign-in attackers use to get past MFA, with the policy that blocks it.",
-                "href": "/docs/checks/",
-                "link": "All the checks",
+                "title": "We expected this",
+                "text": "Mark an admin change as checked, and say why, so the list to review holds only what is new.",
+                "href": "/docs/reference/#alerts-and-activity",
+                "link": "Admin activity",
             },
             {
-                "icon": "device",
-                "title": "OneDrives losing space in January",
-                "text": "Who is over the smaller limit Microsoft is going back to, before their OneDrive "
-                "becomes read-only.",
-                "href": "/docs/reference/#the-whole-tenant",
-                "link": "Microsoft deadlines",
+                "icon": "review",
+                "title": "What was done for a leaver",
+                "text": "Each step with its date and who did it, on a sheet the client can sign.",
+                "href": "/docs/reference/#reports",
+                "link": "Leavers",
+            },
+            {
+                "icon": "mail",
+                "title": "Sign-ins through the day",
+                "text": "New sign-ins are read about every 15 minutes for clients with Entra ID P1.",
+                "href": "/docs/how-often-clients-are-read/#sign-ins-through-the-day",
+                "link": "How often clients are read",
+            },
+            {
+                "icon": "table",
+                "title": "Do other clients have this too?",
+                "text": "For an app, a guest, an inbox rule or a forwarding address, see which other clients "
+                "have the same one.",
+                "href": "/docs/reference/#reports",
+                "link": "Your other clients",
             },
         ],
         "also": [  # smaller changes, a few words each
-            "why Secure Score moved",
-            "whether anyone had signed in from there before",
-            "a clearer title on tickets and client emails",
+            "one row for each admin action",
+            "shared links leave the list when they end",
+            "filter a date column to one day",
         ],
     },
 ]

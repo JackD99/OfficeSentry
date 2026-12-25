@@ -7,17 +7,22 @@ Ideas and questions are welcome in
 
 What has already shipped is in the [changelog](CHANGELOG.md).
 
-## Now: 2.15
+## Now: 2.17
 
-2.15 is the current release. It tells you sooner, and says what a report means:
+2.17 is the current release. It shows why something changed, and where else to look:
 
-- **Security data through the day.** Risky users, Defender alerts and risky admin changes show and alert usually within
-  half an hour, instead of the next morning.
-- **Reports that open with their answer**, starting with Devices, MFA coverage and Secure Score trend.
-- **Last read and Refresh now** on every report.
-- **More history kept** from what Microsoft deletes after 30 to 90 days, for later reports to use.
+- **Graphs that say what moved a figure**, with the rows behind each change.
+- **Follow one person, device, group or site** through every report that names them.
+- **"We expected this"** on Admin activity, and a dated record of what was done for a leaver.
+- **Sign-ins through the day**, for clients with Entra ID P1.
 
-2.14, just before it, made reports easier to find and opened whatever you select, with a page for each device. It
+2.16, just before it, has nearly every report open with its answer, puts the findings about one person or device
+under one heading with one ticket, and compares two people.
+
+2.15 reads security data through the day, so you hear about a risky user or a Defender alert
+usually within half an hour. It says when each report was last read, and keeps more of the history Microsoft deletes.
+
+2.14 made reports easier to find and opened whatever you select, with a page for each device. It
 emails a list only when there's something new on it.
 
 2.13 added five reports on who can get in, new starters and domain names, and *Seats to bill*. It

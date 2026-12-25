@@ -140,7 +140,6 @@ recommendation while it's on the client's home page.
 - While a month waits for your approval, the client reads *What needs attention* and isn't asked for anything. Once you approve it, they see *What needs a decision*, with what you need from them.
 - A question can be up to 2,000 characters. Each client account can ask 20 a day, and mark 100 recommendations done.
 
-<!-- since 2.16.0 -->
 ### Yes or no
 
 When all you need is a go-ahead, the client sees **Yes, go ahead** and **No, leave it as it is**, with room for a reason.
@@ -174,7 +173,6 @@ like one, with when each was created and last used. Attackers use names like *br
 up. The finding stays open, and what the client reads doesn't name the account. An account with no second sign-in step is
 still asked about, because a password alone gets into it, and so is any account while the client can't see *Admins and
 roles*. The review says which it is.
-<!-- /since -->
 
 ## Who can change it
 
@@ -184,4 +182,4 @@ roles*. The review says which it is.
 | Set one client's choice | *Manage clients* and *Security findings and reviews* on that client |
 | See as this client | *Security findings and reviews* on that client |
 | Answer a reply | *Review month-end reports* and *Security findings and reviews* on that client |
-| Confirm an emergency account <!-- since 2.16.0 --> | *Review month-end reports*, *Accept risks and annotate* and *Identity and access reports* on that client |
+| Confirm an emergency account | *Review month-end reports*, *Accept risks and annotate* and *Identity and access reports* on that client |
