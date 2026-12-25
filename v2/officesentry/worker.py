@@ -312,7 +312,7 @@ def _send_own(alerting: alerts.Alerting, conn, tenant, run_id: int | None = None
     """The same for what our own checks found (``own_check_alerts``)."""
     now = now or datetime.now(UTC)
     with _alerting_on[tenant["id"]]:
-        own_check_alerts.post(conn, alerting, tenant, run_id, now)
+        own_check_alerts.announce(conn, alerting, tenant, run_id, now)
         due = own_check_alerts.waiting(conn, tenant["id"], "mail_due", now)
         if not due or gate.quiet(conn):
             return

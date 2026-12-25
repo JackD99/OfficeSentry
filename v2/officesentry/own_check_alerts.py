@@ -76,7 +76,7 @@ def once_key(conn, finding_ids: list[int]) -> str:
     return "own:" + hashlib.sha256(said.encode()).hexdigest()[:24]
 
 
-def post(conn, alerting: alerts.Alerting, tenant, run_id: int | None = None, now: datetime | None = None) -> None:
+def announce(conn, alerting: alerts.Alerting, tenant, run_id: int | None = None, now: datetime | None = None) -> None:
     """Post what's new at one client to Teams, Slack or a webhook. What no destination took goes on waiting."""
     due = waiting(conn, tenant["id"], "post_due", now or datetime.now(UTC))
     if not due or gate.quiet(conn):
