@@ -72,6 +72,7 @@ class ObjectPage:
     history: list[Happening] = field(default_factory=list)
     history_since: str | None = None
     findings: list[dict] | None = field(default_factory=list)  # None: the reader can't open findings here
+    accepted: list[dict] = field(default_factory=list)  # those of them that are only accepted risks (``problems.once``)
     reports: list[tuple[str, str]] = field(default_factory=list)  # (report title, href): where the facts came from
     external: tuple[str, str] | None = None  # (label, https address) to open the thing itself
     sources: list[tuple[str, str | None]] = field(default_factory=list)
@@ -107,7 +108,7 @@ class ObjectPage:
         )
         titles = {p.key: p.title for p in self.parts}
         for a in self.attention:
-            todo.add([a.text, a.report or titles.get(a.part, self.about_title)], a.severity)
+            todo.add([a.text, a.area(titles, self.about_title)], a.severity)
         if self.followed:
             todo.intro = " ".join(self.followed.lines)
         about = Section(self.about_title, ["Detail", "Value"])

@@ -156,7 +156,7 @@ def test_nobody_copies_what_they_cant_open(client, db, alpha):
     login(client, "analyst")
     whole = "\n".join(_tickets(client, path))
     client.post("/logout")
-    assert "Open findings:" in whole and ticket_text.LEFT_OUT not in whole
+    assert "To fix:" in whole and ticket_text.LEFT_OUT not in whole
     shared = re.findall(r"^- \[ \] Shared files: .*$", whole, re.M)
     assert shared
 

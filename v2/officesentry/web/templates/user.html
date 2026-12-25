@@ -1,141 +1,80 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ts, tenant_header, downloads, copy_ticket with context %}
-{% from "_summary.html" import summary_tiles, attention_list, in_reports, nothing_found, finding_list with context %}
+{% from "_macros.html" import icon, tenant_header, downloads, copy_ticket with context %}
+{% from "_glance.html" import answer, problems, uses, lately, fold, own_fold, events, nothing_in, sources with context %}
 {% from "_outages.html" import outages_here with context %}
 {% block title %}{{ profile.name }} · {{ tenant.name }}{% endblock %}
-{% set PILL = {'ok': 'ok', 'warn': 'warn', 'bad': 'bad'} %}
-{#- Cells as report tables draw them: links, long lists folded to a summary that opens in place, long addresses
-    that wrap. -#}
-{% from "_report_table.html" import cell %}
 {% from "_open_in_microsoft.html" import open_in_microsoft %}
 {% block content %}
-{{ tenant_header(tenant, 'users') }}
+{{ tenant_header(tenant, 'users', slim=true) }}
 
 <div class="person-head">
   <div class="avatar" aria-hidden="true">{{ (profile.name or '?')|first|upper }}</div>
   <div class="person-id">
-    <div class="crumbs"><a href="{{ url_for('people.people', tenant_id=tenant.id) }}">&larr; People</a></div>
-    <h2>{{ profile.name }}</h2>
+    <div class="crumbs hide-sm"><a href="{{ url_for('people.people', tenant_id=tenant.id) }}">&larr; People</a></div>
+    <h1>{{ profile.name }}</h1>
     {% if profile.upn and profile.upn != profile.name %}<div class="muted">{{ profile.upn }}</div>{% endif %}
-    <div class="badges">{% for text, tone in profile.badges %}<span class="pill {{ PILL.get(tone, '') }}">{{ text }}</span>{% endfor %}</div>
+    <div class="badges">{% for text, tone in profile.badges %}{% if not text.startswith('Sign-in ') %}<span class="pill {{ {'ok': 'ok', 'warn': 'warn', 'bad': 'bad'}.get(tone, '') }}">{{ text }}</span>{% endif %}{% endfor %}</div>
   </div>
   <div class="person-actions">
     {% call copy_ticket(ticket) %}{{ downloads([('PDF', url_for('people.person_pdf', tenant_id=tenant.id, user_id=profile.user_id), 'This page as a PDF'),
                   ('XLSX', url_for('people.person_xlsx', tenant_id=tenant.id, user_id=profile.user_id), 'Every table, one sheet each')]) }}{% endcall %}
+    <details class="menu person-more">
+      <summary class="btn sm">More{{ icon('chevron', 'chev') }}</summary>
+      <div class="menu-panel">
+    {{ open_in_microsoft(tenant, profile) }}
     {% if can_open('compare_people.compare', tenant_id=tenant.id, user_id=profile.user_id) %}
     <a class="small leaver-link" href="{{ url_for('compare_people.compare', tenant_id=tenant.id, user_id=profile.user_id) }}">Compare with someone else, or an earlier day</a>
     {% endif %}
     {% if profile.parts|selectattr('key', 'equalto', 'reclaim')|list|length == 0 %}
     <a class="small leaver-link" href="{{ url_for('people.person', tenant_id=tenant.id, user_id=profile.user_id, leaver=1) }}#part-reclaim">Leaving? Show what to tidy up</a>
     {% endif %}
-    {{ open_in_microsoft(tenant, profile) }}
+      </div>
+    </details>
   </div>
 </div>
 
-{{ outages_here(outages, tenant) }}
-{{ summary_tiles(profile.tiles) }}
+{{ answer(glance, profile.sources[0][1]) }}
+{{ outages_here(outages, tenant, brief=true) }}
 
-<div class="grid-main">
-  <div>
-    <section class="card" id="attention">
-      <div class="card-head"><h2>Needs attention</h2>{% if profile.attention %}<span class="count-badge">{{ profile.attention|length }}</span>{% endif %}</div>
-      {% if profile.attention %}
-      {{ attention_list(profile.attention) }}
-      {% elif profile.outstanding %}
-      <p class="m0">Nothing new stands out in the data last read, but <a href="#open-findings">{{ profile.outstanding }}</a>.</p>
-      {% else %}
-      {{ nothing_found(profile.followed, 'Nothing stands out for this account in the ' ~ ('reports you can open' if profile.closed or (profile.followed and profile.followed.closed) else 'data collected') ~ '.') }}
-      {% endif %}
-      {{ in_reports(profile.followed, profile.name) }}
-      {% if profile.left_out %}<p class="footnote">{{ profile.left_out }}</p>{% endif %}
-    </section>
-  </div>
-
-  <aside aria-label="Account summary">
-    <section class="card">
-      <div class="card-head"><h2>Account</h2></div>
-      <dl class="kv stacked">{% for label, value in profile.account %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
-    </section>
-    <section class="card" id="open-findings">
-      <div class="card-head"><h2>Open findings</h2>
-        {% if profile.findings and can_open('reports.tenant_findings', tenant_id=tenant.id) %}<a class="small" href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}">All findings</a>{% endif %}</div>
-      {% if profile.findings %}
-      {{ finding_list(profile.findings, tenant) }}
-      {% elif profile.findings is none %}
-      <p class="muted small m0">You can't open findings for this client, so they aren't shown here.</p>
-      {% else %}
-      <p class="muted small m0">No open findings name this account.</p>
-      {% endif %}
-    </section>
+<div class="grid-main glance">
+  {% set where = 'reports you can open' if profile.closed or (profile.followed and profile.followed.closed) else 'data collected' %}
+  {% call problems(profile, tenant, 'account', 'Nothing stands out for this account in the ' ~ where ~ '.', checked) %}
+  {% if profile.left_out %}<p class="footnote">{{ profile.left_out }}</p>{% endif %}
+  {% endcall %}
+  <aside aria-label="At hand">
+    {{ uses(glance) }}
+    {{ lately(glance, 'part-timeline' if profile.parts|selectattr('key', 'equalto', 'timeline')|list else 'history') }}
   </aside>
 </div>
 
-<nav class="jump hide-sm" aria-label="Sections">
-  {% for p in profile.parts %}<a href="#part-{{ p.key }}">{{ p.title }}</a>{% endfor %}
-  <a href="#history">History</a>
-</nav>
+{#- Everything else, a line each. A line's own page is a click away and nothing here is only in the answer above. -#}
+<section class="card flush parts folds" aria-label="Everything else">
+  <div class="folds-head"><h2>Everything else</h2><button type="button" class="link small" data-open-all aria-expanded="false" hidden>Open all</button></div>
+  {% call own_fold('account', 'Account', profile.badges|map(attribute=0)|reject('in', ['Sign-in allowed', 'Sign-in blocked', 'Admin'])|join(', ')) %}
+  <dl class="kv">{% for label, value in profile.account %}<dt>{{ label }}</dt><dd>{{ value }}</dd>{% endfor %}</dl>
+  {% endcall %}
+  {% for p in shown %}
+  {% call fold(p, tenant) %}
+  {% if p.key == 'reclaim' and leaver_ticket %}
+  <div class="part-downloads">{% call copy_ticket(leaver_ticket, 'Copy checklist for a ticket') %}{{ downloads([('PDF', url_for('people.leaver_pdf', tenant_id=tenant.id, user_id=profile.user_id), 'This checklist, with a line for the client to sign')]) }}{% endcall %}</div>
+  {% endif %}
+  {% if p.key == 'starter' and not p.unavailable %}
+  <div class="part-downloads">{{ downloads([('PDF', url_for('people.starter_pdf', tenant_id=tenant.id, user_id=profile.user_id), "What's left to do, on a page to print")]) }}</div>
+  {% endif %}
+  {% endcall %}
+  {% endfor %}
+  {% if profile.history or profile.history_unavailable %}
+  {% call own_fold('history', 'History', 'Not checked' if profile.history_unavailable else profile.history|length|plural('change')) %}
+  {% if profile.history_unavailable %}
+  <p class="muted m0">{{ profile.history_unavailable }}</p>
+  {% else %}
+  {{ events(profile.history) }}
+  <p class="footnote">{% if profile.history_since %}Since {{ profile.history_since|day }}. {% endif %}Dated by the collection that first saw each change.</p>
+  {% endif %}
+  {% endcall %}
+  {% endif %}
+  {{ nothing_in(empty, tenant, not (profile.history or profile.history_unavailable), profile.history_since) }}
+</section>
 
-{#- Below the summary every part takes the page's width, so no table is squeezed into a narrow column.
-    Each part folds to its heading and summary: open on laptops, folded on phones (app.js). -#}
-<div class="parts">
-    {% for p in profile.parts %}
-    <details class="card part" id="part-{{ p.key }}" open>
-      <summary class="card-head">
-        <h2>{{ p.title }}</h2>
-        {% if p.unavailable %}<span class="pill">{{ 'Not included' if p.left_out else 'Not checked' }}</span>{% elif p.summary %}<span class="pill {{ PILL.get(p.tone, '') }}">{{ p.summary }}</span>{% endif %}
-      </summary>
-      {% if p.key == 'reclaim' and leaver_ticket %}
-      <div class="part-downloads">{% call copy_ticket(leaver_ticket, 'Copy checklist for a ticket') %}{{ downloads([('PDF', url_for('people.leaver_pdf', tenant_id=tenant.id, user_id=profile.user_id), 'This checklist, with a line for the client to sign')]) }}{% endcall %}</div>
-      {% endif %}
-      {% if p.key == 'starter' and not p.unavailable %}
-      <div class="part-downloads">{{ downloads([('PDF', url_for('people.starter_pdf', tenant_id=tenant.id, user_id=profile.user_id), "What's left to do, on a page to print")]) }}</div>
-      {% endif %}
-      {% if p.unavailable %}
-      <p class="muted m0">{{ p.unavailable }}</p>
-      {% else %}
-        {% if p.facts %}
-        <dl class="kv">{% for label, value in p.facts %}<dt>{{ label }}</dt><dd>{{ cell(value) }}</dd>{% endfor %}</dl>
-        {% endif %}
-        {% for t in p.tables %}
-        {% if p.facts or p.tables|length > 1 %}<h3 class="part-sub">{{ t.title }} <span class="count-badge">{{ t.rows|length }}</span></h3>{% endif %}
-        <div class="scroll-x">
-        <table class="stack-sm part-table">
-          <thead><tr>{% for c in t.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
-          <tbody>
-          {% for row in t.rows %}{% set flag = t.flags[loop.index0] %}
-          <tr{% if flag %} class="flag-{{ flag }}"{% endif %}>
-            {% for v in row %}<td class="wrap{{ ' short' if (v|string)|length <= 32 }}"{% if not loop.first %} data-label="{{ t.columns[loop.index0] }}"{% endif %}>{{ cell(v) }}</td>{% endfor %}
-          </tr>
-          {% endfor %}
-          </tbody>
-        </table>
-        </div>
-        {% endfor %}
-        {% if not p.facts and not p.tables %}<p class="muted m0">{{ p.empty }}</p>{% endif %}
-      {% endif %}
-      {% if p.note and not p.unavailable %}<p class="footnote">{{ p.note }}</p>{% endif %}
-      {% if p.links %}<p class="footnote">{% for key, title in p.links %}<a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key=key) }}">Open {{ title }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</p>{% endif %}
-    </details>
-    {% endfor %}
-
-    <section class="card" id="history">
-      <div class="card-head"><h2>History</h2></div>
-      {% if profile.history_unavailable %}
-      <p class="muted m0">{{ profile.history_unavailable }}</p>
-      {% elif profile.history %}
-      <ul class="timeline">
-        {% for e in profile.history %}
-        <li class="{{ 'tone-' ~ e.tone if e.tone }}"><span class="when">{{ e.day|day }}</span>
-          <span class="what"><span class="area">{{ e.area }}</span> {{ e.text }}</span></li>
-        {% endfor %}
-      </ul>
-      {% else %}
-      <p class="muted small m0">No changes spotted{% if profile.history_since %} since {{ profile.history_since|day }}{% endif %}.</p>
-      {% endif %}
-      {% if not profile.history_unavailable %}<p class="footnote">{% if profile.history_since %}Since {{ profile.history_since|day }}. {% endif %}Dated by the collection that first saw each change.</p>{% endif %}
-    </section>
-</div>
-
-<p class="footnote">Data from
-{% for title, finished in profile.sources %}{{ title }} ({% if finished %}{{ ts(finished) }}{% else %}not collected yet{% endif %}){% if not loop.last %}, {% endif %}{% endfor %}.</p>
+{{ sources(profile.sources) }}
 {% endblock %}

@@ -49,6 +49,8 @@ def nothing_new(still_open: str) -> str:
 
 
 INACTIVE_DAYS = 90
+NOT_KNOWN = "Not known"
+UNSURE = (NOT_KNOWN, "Not all checked")  # summaries that don't mean there's nothing
 HISTORY_LIMIT = 60
 SIGNIN_HISTORY_DAYS = 365  # months shown under Sign-in history
 
@@ -61,6 +63,12 @@ class Attention:
     todo: str = ""  # what to do about it: often the last words of ``text`` already
     report: str = ""  # the report that says it, by title, and its page with only what's about this (``about.py``)
     href: str = ""
+    findings: tuple[dict, ...] = ()  # the open findings that say the same (``reports/problems.py``)
+
+    def area(self, titles: dict[str, str], otherwise: str) -> str:
+        """Where it's from, for a copy: a report, a part of the page (``titles``) or a check."""
+        said = self.report or titles.get(self.part)
+        return said or (self.findings[0]["title"] if self.findings else otherwise)
 
     @property
     def found(self) -> str:
@@ -83,15 +91,33 @@ class Part:
     tables: list[Section] = field(default_factory=list)
     empty: str = ""  # shown when there are no facts or table rows
     unavailable: str = ""  # why this couldn't be checked; replaces everything else
+    partly: bool = False  # nothing was found, but not everything it reads could be looked at
     left_out: bool = False  # unavailable to this reader (``CLOSED``), not unchecked
     note: str = ""  # what's partial or left out, in small print
     chart: str = ""  # a server-side SVG drawn above the tables (``reports/charts.py``)
     reports: tuple[str, ...] = ()  # the detail reports it comes from, for whoever can open them
 
     @property
+    def nothing(self) -> bool:
+        """Read, with nothing to show. Never for what couldn't be read, or only in part, or isn't known."""
+        has = self.facts or self.chart or any(t.rows for t in self.tables)
+        return not (self.unavailable or self.partly or has or self.tone in ("warn", "bad") or self.summary in UNSURE)
+
+    @property
     def links(self) -> list[tuple[str, str]]:
         """Those reports by key and title, to open in full."""
         return [(key, data_reports.REPORTS[key][0]) for key in self.reports]
+
+
+@dataclass(frozen=True)
+class Failed:
+    """Sign-ins that failed in the days before the sign-in log was last read."""
+
+    count: int
+    days: int
+    until: datetime
+    last: str = ""  # when the last one was
+    why: str = ""  # and what Microsoft said of it
 
 
 @dataclass
@@ -111,6 +137,10 @@ class Profile:
     history_since: str | None = None
     history_unavailable: str = ""  # why the history couldn't be worked out; shown in its place
     findings: list[dict] | None = field(default_factory=list)  # None: the reader can't open findings here
+    accepted: list[dict] = field(default_factory=list)  # those of them that are only accepted risks (``problems.once``)
+    read_at: datetime | None = None  # when the accounts were read
+    failed: Failed | None = None  # sign-ins that failed lately; None: not known, or the reader can't open them
+    happened: list[Happening] | None = None  # what the timeline lists; None: it couldn't be built
     sources: list[tuple[str, str | None]] = field(default_factory=list)
     closed: list[str] = field(default_factory=list)  # reports left out because the reader can't open them, by title
     name_closed: bool = True  # False for a client's own people, who aren't told which reports there are
@@ -151,7 +181,7 @@ class Profile:
         )
         titles = {p.key: p.title for p in self.parts}
         for a in self.attention:
-            todo.add([a.text, a.report or titles.get(a.part, "Account")], a.severity)
+            todo.add([a.text, a.area(titles, "Account")], a.severity)
         if self.followed:
             todo.intro = " ".join(self.followed.lines)
         account = Section("Account", ["Detail", "Value"])
@@ -253,6 +283,8 @@ class Person:
         # Exchange, SharePoint and Intune name people by sign-in name or address.
         self.keys = {k.lower() for k in (self.upn, user.get("mail")) if isinstance(k, str) and k}
         self.attention: list[Attention] = []
+        self.failed: Failed | None = None  # set by Recent sign-ins, for whoever can open them
+        self.happened: list[Happening] | None = None  # set by Timeline
         self.password_only: tuple[int, int] | None = None  # sign-ins flagged for it lately, of how many that succeeded
         self._everyones_roles = roles
         self._index: dict[str, str] | None = None

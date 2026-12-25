@@ -275,6 +275,11 @@ and don't, and each opens showing only them, with a link to the next. An app you
 clients have it too.
 <!-- /since -->
 
+<!-- since 2.22.0 -->
+On a person's page and a device's, the first screen answers the call: can they sign in, what's wrong, what they use and what
+changed lately. Each problem is listed once, and the rest is folded to a line that says what's inside.
+<!-- /since -->
+
 ![An account page: needs attention, MFA, admin roles, licences and devices](docs/screenshots/person.png)
 
 <table>

@@ -417,6 +417,7 @@ def test_only_pages_for_the_screen_ask_for_links():
         "_finding_sheet.html",
         "_open_in_microsoft.html",
         "_row.html",
+        "device.html",
         "object_page.html",
         "user.html",
     ]

@@ -29,7 +29,8 @@ def timeline(p: Person) -> list[Happening]:
 def timeline_part(p: Person) -> Part:
     result = Part("timeline", "Timeline")
     got = found(p)
-    events = got.events[-TIMELINE_LIMIT:]
+    events = p.happened = got.events[-TIMELINE_LIMIT:]
+    result.partly = bool(got.unread or got.left_out)
     if not events and got.left_out:
         result.summary, result.empty = "Nothing to show", "Nothing dated in the reports you can open."
     elif not events:
