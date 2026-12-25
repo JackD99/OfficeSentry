@@ -445,6 +445,11 @@ The grade's page also shows the last twelve month-ends and how the client compar
 look after. You can show clients that comparison too. It's off until you choose it, and it never names or counts another
 client. Nothing about a client leaves your install.
 
+<!-- since 2.22.0 -->
+Beside the letter it says how many problems were fixed, which parts got better and what stands between the client and the
+next letter, so a client that's still a D can see what was done for it.
+<!-- /since -->
+
 ### Links for auditors
 
 Give an auditor or insurer one client's evidence pack without an account. The link opens a copy with your branding, lasts 30
