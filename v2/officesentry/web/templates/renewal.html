@@ -1,0 +1,88 @@
+{#- One client's renewal (web/renewals.client): the answer, how many of each licence to renew with what that costs and why,
+    then who it's about. Staff only: the client gets reports/renewal.html, which has no prices. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon, tenant_header with context %}
+{% from "_report_table.html" import report_table with context %}
+{% from "_renewals.html" import missing, difference, due_words %}
+{% block title %}Renewals to prepare · {{ tenant.name }}{% endblock %}
+{% block content %}
+{{ tenant_header(tenant, 'renewals', title='Renewals to prepare', back=('All clients', url_for('renewals.index')) if can_open('renewals.index') else none) }}
+{% if found.problem %}
+<div class="card empty"><h2>Renewals not known</h2><p>{{ found.problem }}</p>
+  {% if can('collect', tenant.id) %}<a class="btn" href="{{ url_for('tenants.collection', tenant_id=tenant.id) }}">See its collections</a>{% endif %}</div>
+{% elif not this %}
+<div class="card empty"><h2>Nothing renews in the next {{ horizon }} days</h2><p>Trials and free licences aren't listed here.{% if can_open('reports.data_report', tenant_id=tenant.id, key='subscriptions') %} <a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key='subscriptions') }}">See every subscription</a>.{% endif %}</p></div>
+{% else %}
+{% set c = this.cost %}
+{% if every|length > 1 %}
+<nav class="subtabs" aria-label="Renewals">
+  {% for r in every %}<a href="{{ url_for('renewals.client', tenant_id=tenant.id, on=r.key) }}"{% if r.key == this.key %} class="active" aria-current="page"{% endif %}>{{ r.key|day if r.due else 'Date not known' }}{% if r.lapsed %} <span class="sevtext high">Lapsed</span>{% endif %}</a>{% endfor %}
+</nav>
+{% endif %}
+<div class="callout lead-answer {{ 'bad' if this.lapsed else ('ok' if this.prepared and not changed else 'warn') }}" role="status">{{ icon('calendar') }}
+  <div><strong>{{ lead }}</strong> {{ due_words(this) }}{{ ', ' ~ this.when if this.when }}{% if c.saving is not none and this.was != this.quantity %}. That's {{ difference(c, currency) }}{% endif %}.
+    <div class="small">Read from Microsoft on {{ found.read|day }}. {% if not kept %}Nobody has saved a number yet.{% elif start == 'saved' %}Saved by {{ kept.by }} on {{ kept.at|day }}.{% else %}These aren't saved. {{ kept.by }} saved others on {{ kept.at|day }}: <a href="{{ url_for('renewals.client', tenant_id=tenant.id, on=this.key) }}">go back to those</a>.{% endif %}</div></div>
+</div>
+{% if changed %}<div class="callout warn">{{ icon('alert') }}<div><strong>Something has changed since these were saved:</strong> {{ changed|join('; ') }}. <a href="{{ url_for('renewals.client', tenant_id=tenant.id, on=this.key, numbers='suggested') }}">Start again from the suggestion</a></div></div>{% endif %}
+{% for x in this.lines if x.passed %}<div class="callout warn">{{ icon('alert') }}<div>Microsoft still says {{ x.name }} renews on {{ x.passed|day }}, which has passed, so its next date isn't known.</div></div>{% endfor %}
+{% for note in found.notes %}<div class="callout warn">{{ icon('alert') }}<div>{{ note }}</div></div>{% endfor %}
+
+<form method="post" action="{{ url_for('renewals.save', tenant_id=tenant.id) }}" class="card flush renewal" id="numbers" data-busy="Saving…">
+  {{ csrf() }}<input type="hidden" name="on" value="{{ this.key }}"><input type="hidden" name="numbers" value="{{ start }}">
+  <div class="card-head toolbar"><h2>How many to renew</h2>
+    <div class="toolbar-actions">{% if this.prepared and start == 'saved' and can_open('renewals.download', tenant_id=tenant.id) %}<a class="btn" href="{{ url_for('renewals.download', tenant_id=tenant.id, on=this.key) }}" title="One page with the numbers and reasons, without prices">{{ icon('download') }} PDF for the client to approve</a>{% endif %}</div></div>
+  <div class="table-scroll">
+  <table class="stack-sm">
+    <thead><tr><th>Licence</th><th class="num">Has now</th><th class="num">Not used</th><th class="num">Renew</th><th class="num">Costs a month now</th><th class="num">Would cost</th><th>Why{{ ', for the client to read' if manage }}</th></tr></thead>
+    <tbody>
+    {% for x in this.lines %}{% set mine = typed.get(x.key) %}{% set sku = x.sku %}
+    <tr><td class="wrap"><span class="strong">{{ x.name }}</span><span class="sub">{% if x.lapsed %}<span class="sevtext high">{{ x.lapsed }}</span>. {% endif %}{% if x.added %}To add. {% endif %}{{ x.price.monthly|money(currency, 2) ~ ' each' if x.price else 'Not priced' }}</span></td>
+      <td class="num" data-label="Has now">{{ '{:,}'.format(x.was) if x.was is not none else 'Not known' }}</td>
+      <td class="num" data-label="Not used">{% if x.added %}–{% elif not sku or sku.unused is none %}Not known{% else %}{{ '{:,}'.format(sku.unused) }}{% if sku.paid != x.was %}<span class="sub">of {{ '{:,}'.format(sku.paid) }} in all</span>{% endif %}{% endif %}</td>
+      <td class="num" data-label="Renew">{% if manage %}<input class="count" name="q:{{ x.key }}" inputmode="numeric" maxlength="9" required aria-label="How many {{ x.name }} to renew" value="{{ mine[0] if mine else x.quantity if x.quantity is not none else '' }}">{% else %}<span class="strong">{{ '{:,}'.format(x.quantity) if x.quantity is not none else 'Not known' }}</span>{% endif %}
+        <span class="sub">{{ '{:,} suggested'.format(x.suggested) if x.suggested is not none else 'No suggestion' }}</span></td>
+      <td class="num" data-label="Costs a month now">{{ x.cost_now|money(currency, 2) if x.cost_now is not none else '–' }}</td>
+      <td class="num" data-label="Would cost">{{ x.cost_then|money(currency, 2) if x.cost_then is not none else '–' }}</td>
+      <td class="wrap why" data-label="Why{{ ', for the client to read' if manage }}">{% if manage %}<textarea name="why:{{ x.key }}" rows="4" maxlength="{{ reason_max }}" aria-label="Why, for {{ x.name }}">{{ mine[1] if mine else x.reason }}</textarea>{% else %}{{ x.reason }}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr class="total-row"><td>Together</td><td class="num" data-label="Has now">{{ '{:,}'.format(this.was) if this.was is not none else '–' }}</td><td></td><td class="num" data-label="Renew">{{ '{:,}'.format(this.quantity) if this.quantity is not none else '–' }}</td>
+      <td class="num" data-label="Costs a month now">{{ c.now|money(currency, 2) if c.now is not none else '–' }}{% if c.now is not none %}<span class="sub">{{ (c.now * 12)|money(currency, 2) }} a year</span>{% endif %}</td>
+      <td class="num" data-label="Would cost">{{ c.then|money(currency, 2) if c.then is not none else '–' }}{% if c.then is not none %}<span class="sub">{{ (c.then * 12)|money(currency, 2) }} a year</span>{% endif %}</td>
+      <td class="wrap small" data-label="Note">{% if not c.whole %}{{ 'The cost leaves something out. ' if c.now is not none }}{{ missing(c)|trim }}{% endif %}</td></tr></tfoot>
+  </table>
+  </div>
+  {% if manage %}
+  <div class="action-row"><button class="primary">Save these numbers</button>
+    <span class="muted small grow">The cost is worked out again when you save, and the PDF is made from what's saved. {{ tenant.name }} reads the reasons, so leave prices out of them. Nothing is changed at Microsoft or your distributor.</span></div>
+  {% endif %}
+</form>
+{% if manage and start == 'saved' %}
+<form method="post" action="{{ url_for('renewals.clear', tenant_id=tenant.id) }}" class="renewal-clear">{{ csrf() }}<input type="hidden" name="on" value="{{ this.key }}"><button class="link small">Forget these and go back to the suggestion</button></form>
+{% endif %}
+
+{% if with_moves %}
+<div class="callout">{{ icon('price') }}<div><strong>{{ moving|plural('person', 'people') }} could move to a cheaper licence or do without.</strong>
+  {% set m = with_moves.cost %}{% if m.then is not none and m.whole %}With those moves it would cost {{ m.then|money(currency, 2) }} a month.{% else %}What that would cost isn't known in full. {{ missing(m)|trim }}{% endif %}
+  They're listed below. Ask them first: the numbers here don't count on it.
+  <a href="{{ url_for('renewals.client', tenant_id=tenant.id, on=this.key, numbers='moves') }}#numbers">Start from the numbers with those moves</a></div></div>
+{% elif plain %}
+<div class="callout">{{ icon('info') }}<div>These numbers count on {{ moving|plural('person', 'people') }} moving to a cheaper licence or doing without. Move them before it renews.
+  <a href="{{ url_for('renewals.client', tenant_id=tenant.id, on=this.key, numbers='suggested') }}#numbers">Leave the moves out</a></div></div>
+{% endif %}
+{% if people.hidden %}<div class="callout">{{ icon('info') }}<div>Microsoft hides names in this client's usage reports, so moves to a cheaper licence can't be worked into the numbers.</div></div>{% endif %}
+{% for why in people.not_checked %}<div class="callout">{{ icon('info') }}<div>{{ why }}</div></div>{% endfor %}
+
+{% if people.given or people.taken %}<p class="renewal-lately">In the last {{ lately }} days, {{ '{:,}'.format(people.given) if people.given else 'none' }} of these licences {{ 'was' if people.given == 1 else 'were' }} given to somebody and {{ '{:,}'.format(people.taken) if people.taken else 'none' }} {{ 'was' if people.taken == 1 else 'were' }} taken away.</p>{% endif %}
+{% for tv in tables %}
+{% if not tv.total %}
+<section class="card flush empty-section" id="t-{{ tv.slug }}"><h2>{{ tv.section.title }} <span class="count-badge">0</span></h2><p>{{ tv.section.empty }}</p></section>
+{% else %}{{ report_table(tv) }}{% endif %}
+{% endfor %}
+<p class="footnote">{% if price_note %}{{ price_note }} {% endif %}Microsoft doesn't say whether a subscription renews by itself, for how long, or what it will cost then: check that where you buy it. Licences can be taken off for 7 days after they renew, then not until the next renewal.
+  The numbers come from {% for key, name in [('subscriptions', 'Licences and subscriptions'), ('licences', 'Licence waste'), ('licence-rightsizing', 'Licence right-sizing'), ('licence-changes', 'Licence changes')] %}<a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key=key) }}">{{ name }}</a>{{ ', ' if loop.revindex > 2 else ' and ' if loop.revindex == 2 else '.' }}{% endfor %}</p>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endblock %}

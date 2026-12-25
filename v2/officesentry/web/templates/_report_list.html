@@ -98,6 +98,8 @@
       <span class="title">Recommended projects {{ icon('arrow') }}</span><span class="desc">Work the findings call for, to propose to the client.</span></a>
     {% endif %}
     {% if seats %}
+    {% if can('reports.tenant', tenant.id) %}<a class="report-link" href="{{ url_for('renewals.client', tenant_id=tenant.id) }}" data-name="renewals to prepare renew subscriptions licences quantity how many cost term approve">
+      <span class="title">Renewals to prepare {{ icon('arrow') }}</span><span class="desc">How many licences to renew, and what that costs. Only your team sees it.</span></a>{% endif %}
     <a class="report-link" href="{{ url_for('seats.client', tenant_id=tenant.id) }}" data-name="seats to bill billing count people computers users agreed contract invoice">
       <span class="title">Seats to bill {{ icon('arrow') }}</span><span class="desc">People and computers, beside what was agreed. Only your team sees it.</span></a>
     {% endif %}

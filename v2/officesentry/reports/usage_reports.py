@@ -261,6 +261,7 @@ def usage_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
 
 # -- Right-sizing ---------------------------------------------------------------------------
 
+MOVES = "Could move to a cheaper licence"
 # What tells a licence someone doesn't need from one they do: without these, more people look able to move.
 RELIES_ON = ("users", "tenant_profile", "mailbox_usage", "devices", "admin_roles")
 
@@ -313,7 +314,7 @@ def rightsizing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         )
 
     moves = Section(
-        "Could move to a cheaper licence",
+        MOVES,
         ["Person", "Has", f"Used in the last {ACTIVE_DAYS} days", "Could move to", "Saving / month", "Why"],
         intro="People whose use of Microsoft 365 fits a cheaper licence. Accounts that are disabled or "
         "haven't signed in for 90 days are in Licence waste instead, so they aren't counted twice. Someone with "
@@ -378,16 +379,23 @@ def rightsizing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
                         why,
                     ],
                     "medium" if saving or s.target == "" else "low",
+                    (upn, s.current, s.target),
                 )
             )
         if usage.any_activity(r):
             missing = [name for key, name in SERVICES if _licensed(r, key) and not (r.get("active") or {}).get(key)]
             if missing:
                 unused.add([who, [sku_name(p) for p in holder.parts], missing, uses])
-    for _, _, row, flag in sorted(found, key=lambda x: (x[0], x[1].lower())):
+    found.sort(key=lambda x: (x[0], x[1].lower()))
+    for _, _, row, flag, _ in found:
         moves.add(row, flag)
     report.sections = [moves, unused]
-    report.facts = {"withheld": withheld}
+    # "moves": (who, the licence held, the one to move to) for each row of the first table, in its order (renewals.py).
+    report.facts = {
+        "moves": [move for *_, move in found],
+        "hidden": bool(status.get("concealed")),
+        "withheld": withheld,
+    }
 
     if withheld:
         report.notes.append(
@@ -401,7 +409,7 @@ def rightsizing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
             f"for {', '.join(sorted(sku_name(p) for p in unpriced))} on the Licence prices page."
         )
     total = round(sum(-x[0] for x in found), 2)
-    priced = any(isinstance(row[4], Money) for _, _, row, _ in found)
+    priced = any(isinstance(row[4], Money) for _, _, row, *_ in found)
     report.highlights = [
         Highlight(
             "Saving / month",

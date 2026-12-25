@@ -1,0 +1,10 @@
+{#- What a renewal costs, the same on the list and on its own page. c: renewals.Cost. -#}
+{% macro missing(c) -%}
+{% if c.unpriced %}No price for {{ c.unpriced|join(', ') }}.{% endif %}{% if c.uncounted %} {{ c.uncounted|join(', ') }} not counted: no number yet.{% endif -%}
+{%- endmacro %}
+{% macro difference(c, currency) -%}
+{% if c.saving is none %}{% elif c.saving > 0 %}{{ c.saving|money(currency, 2) }} a month less{% elif c.saving < 0 %}{{ (-c.saving)|money(currency, 2) }} a month more{% else %}the same cost{% endif -%}
+{%- endmacro %}
+{% macro due_words(r) -%}
+{% if not r.due %}Date not known{% elif r.lapsed %}Decide by {{ r.key|day }}{% else %}Renews {{ r.key|day }}{% endif -%}
+{%- endmacro %}

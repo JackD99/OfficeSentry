@@ -28,6 +28,7 @@ MENU = (
     ("Email reports", ("emails.view",)),
     ("Reviews", ("month_end.review",)),
     ("Projects", ("projects.view", "clients.compare")),
+    ("Renewals to prepare", ("billing.view", "clients.compare", "reports.tenant")),
     ("Seats to bill", ("billing.view", "clients.compare")),
     ("Distributors' bills", ("bills.manage",)),
     ("Client settings and connection health", ()),

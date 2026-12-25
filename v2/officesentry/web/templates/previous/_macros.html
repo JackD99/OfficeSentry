@@ -128,7 +128,7 @@
 {# Tab that each tenant page key highlights. Keys not listed are tabs themselves. #}
 {% set TAB_OF = {
   'data': 'reports', 'evidence': 'reports', 'review': 'reports', 'history': 'reports', 'designs': 'reports',
-  'schedules': 'emails', 'projects': 'findings', 'grade': 'overview', 'seats': 'overview', 'collection': 'settings', 'manage': 'settings',
+  'schedules': 'emails', 'projects': 'findings', 'grade': 'overview', 'seats': 'overview', 'renewals': 'overview', 'collection': 'settings', 'manage': 'settings',
   'client_sign_in': 'settings', 'audit_addon': 'settings', 'defender_app': 'settings', 'azure': 'settings', 'documentation': 'settings', 'client_portal': 'settings', 'overrides': 'settings', 'client_home': 'overview',
   'activity': 'changes', 'timeline': 'changes', 'mailboxes': 'users', 'group_pages': 'users', 'site_pages': 'users',
 } %}
@@ -281,6 +281,12 @@
 </details>
 {% endif %}
 {%- endif %}
+{%- endmacro %}
+
+{# Copies a page's summary, written for whoever is reading it (reports/ticket_text.py), to paste into a ticket. The
+   page's downloads go beside it, in the call. #}
+{% macro copy_ticket(text, label='Copy for a ticket') -%}
+<div class="copy-beside"><button type="button" class="btn sm copy-ticket" data-copy-text="{{ text }}" data-copied="Copied">{{ icon('copy') }} {{ label }}</button>{{ caller() if caller }}</div>
 {%- endmacro %}
 
 {# The Reports tab's one report picker: every report the tenant has, grouped, with a search box. On

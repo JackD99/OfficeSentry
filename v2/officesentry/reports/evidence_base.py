@@ -6,11 +6,13 @@ rest) both build on this module.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .. import coverage, outsiders, phishing
+from .. import coverage, formatting, outsiders, phishing
 from ..checks import RuleResult
 from ..checks.base import _names
 from ..checks.identity import _ca_data, _privileged_users, mfa_for_all_policies, role_gaps
@@ -21,7 +23,15 @@ from .views import anchor, slug
 YES, PARTLY, NO, NOT_KNOWN = "Yes", "Partly", "No", "Not known"
 ANSWERS = (YES, PARTLY, NO, NOT_KNOWN)
 MAX_NOTE = 1000
+OLD = "Over a year old, so check it's still right before anyone signs."
 BLANK = re.compile(r"\[[^\[\]]+\]")  # a [part to fill in] in a template or a saved answer
+
+
+NONE_SAVED = "none"
+
+
+def saved_version(*parts) -> str:
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:24]
 
 
 @dataclass(frozen=True)
@@ -45,6 +55,63 @@ class Override:
     set_by: str
     set_at: str
     suggested: str  # what Office Sentry suggested when it was set
+    confirmed_by: str = ""  # who last said it's still right, and when
+    confirmed_at: str = ""
+    standard: bool = False  # the MSP's standard answer (standard_answers.py), not one saved for this client
+    old: bool = False  # nobody has written or confirmed it for over a year
+
+    def who(self, verb: str, day: Callable[[str], str] = formatting.day) -> str:
+        """Who gave the answer and when: "Set by ann on 3 Mar 2026, confirmed by bob on 1 Apr 2027"."""
+        said = f"{'Standard answer, written' if self.standard else verb} by {self.set_by} on {day(self.set_at)}"
+        return said + (f", confirmed by {self.confirmed_by} on {day(self.confirmed_at)}" if self.confirmed_by else "")
+
+    def cell(self, day: Callable[[str], str]) -> str:
+        """The same for a spreadsheet's column."""
+        said = f"{self.set_by}, {day(self.set_at)}" + (" (standard answer)" if self.standard else "")
+        if self.confirmed_by:
+            said += f"; confirmed by {self.confirmed_by}, {day(self.confirmed_at)}"
+        return said + (f". {OLD}" if self.old else "")
+
+
+@dataclass(frozen=True)
+class Standard:
+    """One of the MSP's standard answers (``standard_answers.py``)."""
+
+    key: str
+    answer: str
+    note: str
+    new_clients: bool
+    written_by: str
+    written_at: str
+    confirmed_by: str
+    confirmed_at: str
+    old: bool
+    used: bool = False  # for the client it was loaded for
+
+    def as_override(self, suggested: str) -> Override:
+        """This answer standing in for one saved for the client, marked as the standard one."""
+        return Override(
+            self.answer,
+            self.note,
+            self.written_by,
+            self.written_at,
+            suggested,
+            self.confirmed_by,
+            self.confirmed_at,
+            standard=True,
+        )
+
+    @property
+    def said(self) -> str:
+        """Who wrote it and when, and who confirmed it."""
+        return self.as_override("").who("")
+
+    @property
+    def version(self) -> str:
+        """The words and who stands by them: what somebody confirming it was looking at."""
+        return saved_version(
+            self.answer, self.note, self.written_by, self.written_at, self.confirmed_by, self.confirmed_at
+        )
 
 
 @dataclass(frozen=True)
@@ -68,10 +135,35 @@ class Answer:
     as_of: str | None = None  # when the data behind the suggestion was collected (the oldest run it uses)
     seen: Seen | None = None  # the part the data does show, when the rest is the engineer's to answer
     left_out: bool = False  # this copy doesn't have what the data shows (evidence_devices.leave_out)
+    standard: Standard | None = None  # the MSP's standard answer to this, whether or not this client's forms use it
 
     @property
     def answer(self) -> str:
         return self.override.answer if self.override else self.suggested
+
+    @property
+    def own(self) -> Override | None:
+        """The answer somebody saved for this client."""
+        return self.override if self.override and not self.override.standard else None
+
+    @property
+    def own_version(self) -> str:
+        """Which saved answer a page showed, "none" without one, so a later save can't replace one nobody saw."""
+        o = self.own
+        return saved_version(o.answer, o.note, o.set_by, o.set_at, o.confirmed_at) if o else NONE_SAVED
+
+    @property
+    def standard_waits(self) -> str:
+        """Why the standard answer chosen for this client isn't filled in: "old" or "data" (what Microsoft 365 shows
+        argues against it). "" when it's used, or wouldn't be anyway."""
+        if self.standard is None or not self.standard.used or self.override or not self.needs_input or self.left_out:
+            return ""
+        return "data" if self.seen and self.seen.worry else "old" if self.standard.old else ""
+
+    @property
+    def needs_confirming(self) -> bool:
+        """An answer over a year old is on this form, or kept off it until somebody confirms it."""
+        return bool(self.override and self.override.old) or self.standard_waits == "old"
 
     @property
     def data_changed(self) -> bool:

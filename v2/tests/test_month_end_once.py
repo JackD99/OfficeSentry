@@ -3,6 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 from officesentry import delivery, month_end, tasks
+from tests.conftest import approve
 from tests.test_email import (  # noqa: F401 (autouse fixture)
     FakeSMTP,
     _collected,
@@ -38,7 +39,7 @@ def test_a_month_the_timer_sent_while_someone_reviewed_it_isnt_approved_again(cl
     assert month_end.state_of(db, alpha, "2026-10") == "sent"
     page = client.get("/reporting/2026-10").get_data(as_text=True)
     assert f'name="tenants" value="{alpha}"' not in page
-    client.post("/reporting/2026-10/approve", data={"tenants": [str(alpha)]})
+    approve(client, "/reporting/2026-10/approve", data={"tenants": [str(alpha)]})
     work(client)
     assert len(sends()) == 1
 
@@ -78,7 +79,7 @@ def test_retry_on_a_failed_approval_email_sends_the_approved_files_from_month_en
     s = _automatic(client, db, alpha)
     period = month_end.current_period("UTC")
     FakeSMTP.fail_with = OSError("down")
-    client.post(f"/reporting/{period}/{alpha}/approve")
+    approve(client, f"/reporting/{period}/{alpha}/approve")
     work(client)
     FakeSMTP.fail_with = None
     assert month_end.state_of(db, alpha, period) == "approved"
@@ -101,7 +102,7 @@ def test_retry_on_a_month_approved_before_its_send_time_points_to_reviews(client
     this = month_end.current_period("UTC")
     nxt = month_end.shift_period(this, 1)
     FakeSMTP.fail_with = OSError("down")
-    client.post(f"/reporting/{nxt}/{alpha}/approve")
+    approve(client, f"/reporting/{nxt}/{alpha}/approve")
     work(client)
     FakeSMTP.fail_with = None
     failed = db.execute("SELECT * FROM email_deliveries WHERE status = 'failed'").fetchone()
@@ -134,7 +135,7 @@ def test_a_plan_made_again_remembers_the_months_it_sent(client, app, db, two_ten
     client.post(f"/reporting/plans/{plan_id}/delete")
     assert _plan(client, [alpha], mode="approval").status_code == 302
     assert month_end.state_of(db, alpha, period) == "sent"
-    client.post(f"/reporting/{period}/approve", data={"tenants": [str(alpha)]})
+    approve(client, f"/reporting/{period}/approve", data={"tenants": [str(alpha)]})
     work(client)
     assert len(sends()) == 1
 
@@ -143,7 +144,7 @@ def test_resuming_or_retiming_a_schedule_never_unsends_a_month_approved_early(cl
     alpha, _ = two_tenants
     s = _automatic(client, db, alpha)
     nxt = month_end.shift_period(month_end.current_period("UTC"), 1)
-    client.post(f"/reporting/{nxt}/{alpha}/approve")  # next month approved and sent early
+    approve(client, f"/reporting/{nxt}/{alpha}/approve")  # next month approved and sent early
     work(client)
     assert len(sends()) == 1 and _row(db, "email_schedules", s["id"])["last_period"] == nxt
     client.post(f"/schedules/{s['id']}/toggle")
@@ -160,7 +161,7 @@ def test_approving_waits_while_the_timer_is_sending_the_month(client, app, db, t
     period = month_end.current_period("UTC")
     tasks.enqueue(db, "send_schedule", key=delivery.send_key(s, period), payload={"schedule_id": s["id"]})
     db.execute("UPDATE tasks SET status = 'running' WHERE kind = 'send_schedule'")  # the timer's, mid-send
-    client.post(f"/reporting/{period}/{alpha}/approve")
+    approve(client, f"/reporting/{period}/{alpha}/approve")
     work(client)
     assert month_end.approval_task(db, alpha, period)["error"] == delivery.BEING_SENT
     assert len(sends()) == 0 and month_end.state_of(db, alpha, period) == "draft"

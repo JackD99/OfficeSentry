@@ -42,6 +42,10 @@
 <p class="scope">{{ icon('tenants') }}<span><strong>{{ clients_failing|plural('client') }} had something fail to collect in the last two days.</strong> That's about {{ 'that client' if clients_failing == 1 else 'those clients' }}, not this server, which can be healthy all the same. See <a href="{{ url_for('tenant_admin.clients') }}">Client settings</a>.</span></p>
 {% endif %}
 
+{% if can_open('real_clients.index') and not public_demo %}
+<p class="scope">{{ icon('shield') }}<span>These checks say whether it's working now. <a href="{{ url_for('real_clients.index') }}">Ready for real clients</a> says whether you'd lose anything if this server went.</span></p>
+{% endif %}
+
 <div class="grid-main">
 <section class="card flush">
   <div class="card-head"><h2>Every check</h2>{% if not public_demo %}<a class="meta" href="{{ url_for('health_ready') }}">As JSON</a>{% endif %}</div>

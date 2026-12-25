@@ -249,6 +249,27 @@ def _not_sent(conn, key: str, state: dict, now: datetime) -> None:
         log.exception("Recording that a %s system alert wasn't sent failed", key)
 
 
+def channels(conn) -> dict:
+    """Who hears about these problems now: ``email`` is how many team contacts, ``webhook`` its kind or None. On the
+    System status page and in ``real_clients``."""
+    from . import delivery
+
+    s = alerts.settings(conn)
+    ready = mailer.is_configured(mailer.mail_settings(conn))
+    gets, gone = delivery.system_contacts(conn)
+    last = conn.execute("SELECT status FROM email_deliveries ORDER BY id DESC LIMIT 1").fetchone()
+    return {
+        "on": s["alerts.system"] == "1",
+        "mail_ready": ready,
+        "email": len(gets) if ready else 0,
+        "email_failed": bool(last and last["status"] == "failed"),
+        "all_gone": bool(ready and gone and not gets),
+        "webhook": alerts.FORMATS.get(s["alerts.format"])
+        if s["alerts.enabled"] == "1" and s["alerts.url_enc"]
+        else None,
+    }
+
+
 # -- Sending -------------------------------------------------------------------------------------
 
 

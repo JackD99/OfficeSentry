@@ -63,6 +63,7 @@
     {% if j.stuck %}<div class="held small">{{ icon('alert') }} {{ j.stuck }}.</div>{% endif %}
     <div class="held small">
       {% if j.do_by %}<span class="pill {{ 'bad' if j.late(work.today) else 'neutral' }}">{{ 'Was to be done by' if j.late(work.today) else 'Do by' }} {{ j.do_by|day }}</span>{% endif %}
+      {% if j.planned %}<span class="pill info">Planned</span>{% endif %}
       {% if e.in_hand %}<span class="pill ok">{{ icon('check') }} In hand</span>{% endif %}
       <span>Handed on{% if e.handed_by and e.handed_by != e.holder %} by {{ e.handed_by }}{% endif %} {{ j.held_at|ago }}</span>
       {% if e.snoozed_until %}<span>{{ icon('clock') }} Snoozed on Today until {{ e.snooze_stamp }}</span>{% endif %}

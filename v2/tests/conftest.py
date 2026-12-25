@@ -298,6 +298,14 @@ def login(client, username, password=PASSWORD):
     return client.post("/login", data={"username": username, "password": password})
 
 
+def approve(client, url, data=None, **kwargs):
+    """Press Approve on a client's month-end review or on the Reviews list: opens the page the form is on, and sends
+    what it says it showed (``month_end.looked_at``) with ``data``."""
+    page = client.get(url.removesuffix("/approve")).get_data(as_text=True)
+    shown = dict(re.findall(r'name="(seen[-0-9]*)" value="([^"]+)"', page))
+    return client.post(url, data=shown | (data or {}), **kwargs)
+
+
 def confirmed(client, resp, url, data):
     """Send a change again the way the page that asks does: every hidden field it drew."""
     html = resp.get_data(as_text=True)

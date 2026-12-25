@@ -94,9 +94,10 @@
 </div>
 {%- endmacro %}
 
-{# Row of `count` figures (call block): up to five per row, and balanced rows beyond that (six as 3 + 3). #}
-{% macro figures(count) -%}
-{%- set cols = count if count <= 5 else [((count + 1) // 2), 5]|min -%}
+{# Row of `count` figures (call block): up to five per row, and balanced rows beyond that (six as 3 + 3) unless a
+   landscape page wants them in one_row. #}
+{% macro figures(count, one_row=false) -%}
+{%- set cols = count if count <= 5 or one_row else [((count + 1) // 2), 5]|min -%}
 <div class="kpis cols-{{ cols }}">{{ caller() }}</div>
 {%- endmacro %}
 
@@ -114,6 +115,14 @@
     {% for v in row %}<td{% if loop.index0 in numeric %} class="num"{% elif v is string and v|length <= 16 %} class="nw"{% endif %}>{% if v.safe_href is defined and v.safe_href %}<a href="{{ v.safe_href }}">{{ v.text|breakable }}</a>{% elif v is none or v == '' %}<span class="muted">–</span>{% else %}{{ v|pdf_cell }}{% endif %}</td>{% endfor %}</tr>
   {% endfor %}
   </tbody>
+</table></div>
+{%- endmacro %}
+
+{# What needs attention on one person's report (profile.base.Attention): what was found, and what to do about it. #}
+{% macro todo_table(items) -%}
+<div class="table-wrap"><table class="data todo">
+  <thead><tr><th class="flag">Flag</th><th>What was found</th><th>What to do</th></tr></thead>
+  <tbody>{% for a in items %}<tr><td class="flag">{{ sev(a.severity) }}</td><td class="found">{{ a.found|breakable }}</td><td>{{ a.todo or '–' }}</td></tr>{% endfor %}</tbody>
 </table></div>
 {%- endmacro %}
 

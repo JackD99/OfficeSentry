@@ -91,6 +91,7 @@ SERVERS_OWN = (
     "backup.left_out",
     "portal_alerts.",
     "system_alert.",
+    "real_clients.",  # what was said and seen of this server: a new one is asked about again
 )
 # Who gets in and how, and where backups go: closed or tightened since, so they stay so.
 MFA = "require_mfa"

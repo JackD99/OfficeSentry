@@ -16,10 +16,13 @@ tenant's rows are kept in ``summary_cache``, one per kind:
 * ``grade``: the client's A to E grade, its parts and how it moved (``grades.rows``), on Clients and in
   every client header;
 * ``upcoming``: what its collections say is coming up (``upcoming.COLLECTED``), on Today, Accounts and Coming up;
+* ``microsoft``: what each change Microsoft has dated affects there (``change_plan.py``), on Microsoft's changes;
 * ``seats:<month>``: how many people and computers it has to bill for (``seat_records.overview``);
 * ``about``: which reports name each person, device, group and site (``about.Index``), for their pages; and
   ``about:marks``, what other clients could have too. They say what every report holds, so a page narrows them to
   what its reader opens before it counts anything;
+* ``renewals``: how many of each licence renews soon and how many are in use (``renewals.facts``), never what anybody
+  decided to renew;
 * ``search``: the fingerprint of the tenant's rows in ``search_index`` (``search_index.py``).
 
 ``peers`` rows share the table but not these rules: the range of a client's others for the month (``benchmark.py``).
@@ -82,6 +85,7 @@ from .. import (
 )
 from ..codeversion import code_version as _code_version
 from ..db import is_locked, try_write, utcnow
+from . import standard_answers
 
 log = logging.getLogger(__name__)
 
@@ -119,14 +123,15 @@ DAY_KINDS = ("rollup:files-and-mailboxes", "about", "about:marks")
 CONFIRMED_KINDS = ("rollup:admin-activity", "about", "about:marks")
 
 
-def _saved_answers(conn, tenant_id: int) -> list:
-    """The engineer's saved answers to the forms' questions, which decide what the insurance evidence says."""
+def _saved_answers(conn, tenant_id: int, now: datetime) -> list:
+    """The engineer's saved answers to the forms' questions and the standard ones used for the client, which decide
+    what the insurance evidence says."""
     rows = conn.execute(
         "SELECT question_key, answer, note != '', set_at FROM evidence_answer_overrides WHERE tenant_id = ?"
         " ORDER BY question_key",
         (tenant_id,),
     )
-    return [list(r) for r in rows]
+    return [[list(r) for r in rows], standard_answers.cache_facts(conn, tenant_id, now)]
 
 
 def _last_found(conn, tenant_id: int) -> str | None:
@@ -213,10 +218,11 @@ class Allowance:
             self.left -= monotonic() - started
 
 
-def ready(conn, tenants, kinds: tuple[str, ...], wait: float) -> tuple[list, list]:
+def ready(conn, tenants, kinds: tuple[str, ...], wait: float, ask: bool = True) -> tuple[list, list]:
     """``tenants`` in two lists: those whose rows of every one of ``kinds`` are current, and those left for the
     worker, which is asked for them. It builds what's missing for ``wait`` seconds, a whole client at a time, so a
-    page that needs several kinds has some clients to show and not half of each."""
+    page that needs several kinds has some clients to show and not half of each. Without ``ask`` the worker isn't
+    asked: for a page that can do without them."""
     behind: dict[int, list[str]] = {}
     now, facts = datetime.now(UTC), {}
     for kind in kinds:
@@ -229,13 +235,14 @@ def ready(conn, tenants, kinds: tuple[str, ...], wait: float) -> tuple[list, lis
         if t["id"] in behind:
             allowance.build(t, lambda t=t: [_build(conn, t, kind) for kind in behind[t["id"]]])
     late = set(allowance.late)
-    queue_missing(conn, allowance.late)
+    if ask:
+        queue_missing(conn, allowance.late)
     return [t for t in tenants if t["id"] not in late], [t for t in tenants if t["id"] in late]
 
 
 def _build(conn, tenant, kind: str) -> None:
     """Build and store one tenant's row of a kind the pages over every client read."""
-    from .. import month_end, projects, upcoming
+    from .. import change_plan, month_end, projects, upcoming
     from . import our_standard, rollups  # they import this module
 
     make = {
@@ -244,6 +251,7 @@ def _build(conn, tenant, kind: str) -> None:
         "projects": projects.pipeline,
         "review": month_end.review_facts,  # and the monthly review's rollup row with it
         "upcoming": upcoming.collect,
+        "microsoft": change_plan.found,
     }
     make[kind](conn, [tenant])
 
@@ -302,8 +310,8 @@ class Rows:
         if self.kind in FINDINGS_KINDS:
             parts.append(self._fact(tenant, _open_findings, self.now))
         if self.kind == "evidence":
-            parts.append(_saved_answers(self.conn, tenant["id"]))
-        if self.kind == "upcoming":  # what's switched off in Azure goes with Azure
+            parts.append(_saved_answers(self.conn, tenant["id"], self.now))
+        if self.kind in ("upcoming", "microsoft"):  # what's switched off in Azure goes with Azure
             parts.append(azure.shown(self.conn, tenant))
         if self.kind == "projects":
             parts.append(_project_statuses(self.conn, tenant["id"]))
@@ -347,7 +355,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     """Build the tenant's rows that are out of date (every row with ``rebuild``), and its search index.
     ``quick`` leaves out What changed and the reports' rollups: they need every detail report built, which takes
     several times as long as all the others together."""
-    from .. import grades, month_end, projects, search_index, seat_records, standards, upcoming
+    from .. import change_plan, grades, month_end, projects, renewals, search_index, seat_records, standards, upcoming
     from ..snapshot import TenantSnapshot
     from . import about, data_reports, month_changes, monthly_review, our_standard, rollups  # they import this module
     from .registry import DECLARED
@@ -403,7 +411,9 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     projects.pipeline(conn, [tenant], rebuild=rebuild)
     grades.rows(conn, [tenant], rebuild=rebuild)
     upcoming.collect(conn, [tenant], rebuild=rebuild, snap=current.snap)
+    change_plan.found(conn, [tenant], rebuild=rebuild, snap=current.snap)
     seat_records.refresh(conn, tenant, rebuild=rebuild)
+    renewals.read(conn, [tenant], rebuild=rebuild)
     for key in () if quick else data_reports.REPORTS:
         if key not in logs:
             read_names(key)

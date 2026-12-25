@@ -15,6 +15,7 @@ from ...text import plural as _plural
 from ..data_reports import Highlight
 from ..identity_reports import Enforcement, Registration, _roles
 from .base import INACTIVE_DAYS, _day
+from .mfa import wrong_kind
 
 
 @dataclass
@@ -81,6 +82,8 @@ def directory(
                 if required
                 else (("Not required", "warn") if required is False else ("Unknown", None))
             )
+        elif registered and required and wrong_kind(reg, enf, uid, label, "Member"):
+            mfa, tone = "Not the kind required", "warn"
         elif registered and required:
             mfa, tone = "Protected", "ok"
         elif required is False and registered is False:
@@ -121,7 +124,7 @@ def directory(
         Highlight(
             "No MFA at all",
             len(no_mfa) if enf.known and not reg.note else "Not checked",
-            "Enabled members who aren't asked for it",
+            "Not set up and not required",
             "bad" if no_mfa else None,
             ids=frozenset(no_mfa) if enf.known and not reg.note else None,
         ),

@@ -25,7 +25,7 @@ from datetime import UTC, date, datetime, timedelta
 from .. import adminactivity, issued, store
 from ..checks import RULES
 from ..collectors import REGISTRY
-from ..findings import CLOSED, OPENED, acceptances, past_acceptances, said
+from ..findings import CLOSED, ENDED, OPENED, acceptances, past_acceptances, said
 from ..formatting import parse
 from ..happenings import Happening, admin_change
 from ..permission_batch import BATCHES
@@ -259,18 +259,21 @@ def _finding_entries(rows: list, past: list) -> list[Happening]:
         if r["reopened_at"] and r["reopened_at"] > r["first_seen"]:
             groups.setdefault(("reopened", r["reopened_at"][:10], r["rule_key"]), []).append(r)
         if r["resolved_at"] and r["check_update"] != CLOSED:
-            groups.setdefault(("fixed", r["resolved_at"][:10], r["rule_key"]), []).append(r)
-    stamp = {"finding": "first_seen", "reopened": "reopened_at", "fixed": "resolved_at"}
+            kind = "ended" if r["check_update"] == ENDED else "fixed"
+            groups.setdefault((kind, r["resolved_at"][:10], r["rule_key"]), []).append(r)
+    stamp = {"finding": "first_seen", "reopened": "reopened_at", "fixed": "resolved_at", "ended": "resolved_at"}
     for (kind, _, rule_key), found in groups.items():
         worst = min(found, key=lambda r: SEV_RANK.get(r["severity"], 9))["severity"]
         at = _at(min(r[stamp[kind]] for r in found))
         title, detail = RULE_TITLES.get(rule_key, rule_key), _names([r["subject"] for r in found])
-        if kind == "fixed":
+        if kind in ("fixed", "ended"):
             days = sorted((_at(r["resolved_at"]) - _at(r["first_seen"])).days for r in found if _at(r["first_seen"]))
             if days:
                 span = f"{days[0]}" if days[0] == days[-1] else f"{days[0]} to {days[-1]}"
                 detail += f" · open {span} days" if days[-1] != 1 else " · open 1 day"
-            level, word = "ok", "fixed"
+            level, word = "ok", kind
+            if kind == "ended":
+                detail += ". Nobody fixed it: a link or access reached its end date"
         else:
             level, word = worst, worst
             # What was found first: the check's title is how things should be.
@@ -288,7 +291,7 @@ def _finding_entries(rows: list, past: list) -> list[Happening]:
                 detail,
                 level,
                 word,
-                target="resolved" if kind == "fixed" else "findings",
+                target="resolved" if kind in ("fixed", "ended") else "findings",
                 count=len(found),
             )
         )

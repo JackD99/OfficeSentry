@@ -12,7 +12,9 @@ stored findings stay as they are, then why there's nothing to check
 (``RuleResult.absent``), then whether part of the data was looked at
 (``RuleResult.looked``), then the ids in ``keep`` that are no problem after
 all (``RuleResult.closed``). ``_unavailable``, ``_absent``, ``_nothing`` and
-``_nothing_in_part`` build the unavailable ones. Checks never call Graph; they only read stored
+``_nothing_in_part`` build the unavailable ones. Last come the ids that are
+no problem any more only because their access reached its end date
+(``RuleResult.ended``). Checks never call Graph; they only read stored
 snapshots.
 """
 
@@ -75,6 +77,8 @@ class RuleResult:
     looked: bool = False
     # Object ids that were checked after all and aren't a problem, though ``keep`` would leave them: closed.
     closed: list[str] = field(default_factory=list)
+    # Object ids that aren't a problem any more only because the access reached its end date: nobody fixed them.
+    ended: list[str] = field(default_factory=list)
     # The data sources the check read, or asked about (``findings.sync``).
     read: frozenset[str] = frozenset()
     # Set by ``findings.standing``: none of the findings could be checked again lately, so pages rank it below
@@ -185,6 +189,11 @@ def _nothing_in_part(reason: str, keep: list[str], closed: list[str]) -> tuple:
     return ("unavailable", reason, [], None, keep, "", True, closed)
 
 
+def _with_ended(result: tuple, ended: list[str]) -> tuple:
+    """A pass or fail, with the ids that are only no problem because their access has ended."""
+    return (*result, None, [], "", False, [], ended)
+
+
 READ_LATELY = timedelta(days=2)  # after two missed nights, what was fine may not be any more
 
 
@@ -266,6 +275,7 @@ def evaluate(snap: TenantSnapshot, now: datetime | None = None, only: set[str] |
                 extra[2] if len(extra) > 2 and status == "unavailable" else "",
                 bool(len(extra) > 3 and extra[3] and status == "unavailable"),
                 list(extra[4]) if len(extra) > 4 else [],
+                list(extra[5]) if len(extra) > 5 else [],
                 read=read,
             )
         )

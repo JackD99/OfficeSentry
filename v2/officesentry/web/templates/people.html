@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, tenant_header with context %}
+{% from "_macros.html" import icon, tenant_header, downloads with context %}
 {% from "_summary.html" import list_tiles, only_these with context %}
 {% block title %}Users · {{ tenant.name }}{% endblock %}
 {% set PILL = {'ok': 'ok', 'warn': 'warn', 'bad': 'bad'} %}
@@ -17,6 +17,8 @@
     <h2 id="list">{{ chosen.label if chosen else 'Every account' }} <span class="count-badge">{{ rows|length }}</span></h2>
     <div class="toolbar-actions">
       <input class="search sm" type="search" data-filter="people" placeholder="Find a person…" aria-label="Find a person">
+      {{ downloads([('PDF', url_for('people.everyone_pdf', tenant_id=tenant.id), 'Who needs attention, and a line for each person'),
+                    ('XLSX', url_for('people.everyone_xlsx', tenant_id=tenant.id), 'Every account and every column')]) }}
     </div>
   </div>
   {{ only_these(chosen, all_rows) }}

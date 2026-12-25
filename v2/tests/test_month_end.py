@@ -8,7 +8,7 @@ import responses
 from officesentry import delivery, lifecycle, mailer, month_end, store, tasks
 from officesentry.db import connect
 from officesentry.reports import monthly_review
-from tests.conftest import login, make_user
+from tests.conftest import approve, login, make_user
 from tests.seed import seed_tenant
 from tests.test_email import (  # noqa: F401 (autouse fixture)
     GRAPH_SEND,
@@ -425,7 +425,7 @@ def test_approve_freezes_sends_and_reissue_increments_version(client, db, two_te
         client.post(
             f"/tenants/{alpha}/finding-notes", data={"rule_key": rule.key, "body": body, "visibility": visibility}
         )
-    client.post(f"/reporting/{PERIOD}/approve", data={"tenants": [str(alpha)]})
+    approve(client, f"/reporting/{PERIOD}/approve", data={"tenants": [str(alpha)]})
     assert pdf_html == [] and sends() == []  # the request only queues it
     assert work(client) == 1
     (html,) = pdf_html  # the PDF has the commentary and client notes, never staff-only ones
@@ -449,9 +449,9 @@ def test_approve_freezes_sends_and_reissue_increments_version(client, db, two_te
     assert schedule["last_period"] == PERIOD and schedule["last_status"] == "sent"
 
     # Approving again needs a reason, and makes version 2.
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve", data={})
+    approve(client, f"/reporting/{PERIOD}/{alpha}/approve", data={})
     assert work(client) == 0 and len(sends()) == 1
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve", data={"reason": "Corrected the licence figures"})
+    approve(client, f"/reporting/{PERIOD}/{alpha}/approve", data={"reason": "Corrected the licence figures"})
     assert work(client) == 1 and len(sends()) == 2
     latest = month_end.frozen_files(db, alpha, PERIOD)
     assert [f["version"] for f in latest] == [2] * len(latest)
@@ -476,7 +476,7 @@ def test_bulk_approval_waits_out_microsofts_sending_limit(client, db, two_tenant
     responses.post(GRAPH_SEND, status=202)
     _admin(client, db)
     _plan(client, two_tenants, include_xlsx="")
-    client.post(f"/reporting/{PERIOD}/approve", data={"tenants": [str(t) for t in two_tenants]})
+    approve(client, f"/reporting/{PERIOD}/approve", data={"tenants": [str(t) for t in two_tenants]})
     assert work(client) == 2
     assert [month_end.state_of(db, t, PERIOD) for t in two_tenants] == ["sent", "sent"]
     assert len(responses.calls) == 3 and fake.slept == [45]
@@ -490,7 +490,7 @@ def test_portal_plan_publishes_without_email(client, db, two_tenants):
     delivery.add_contact(db, alpha, "IT", "it@alpha.com")
     _plan(client, [alpha], mode="auto", delivery_="portal", include_xlsx="")
     assert db.execute("SELECT on_approval FROM email_schedules").fetchone()[0] == 1
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve")
+    approve(client, f"/reporting/{PERIOD}/{alpha}/approve")
     work(client)
     assert sends() == []
     assert month_end.state_of(db, alpha, PERIOD) == "sent"
@@ -785,7 +785,7 @@ def test_approving_with_nobody_to_email_is_not_called_sent(client, db, two_tenan
     assert "nobody to email yet" in review_page and "Add a contact" in review_page
     assert "Nobody to email" in client.get(f"/reporting/{PERIOD}").get_data(as_text=True)
 
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve")
+    approve(client, f"/reporting/{PERIOD}/{alpha}/approve")
     work(client)
     assert sends() == []
     # Approved and kept in the report history, but not Sent: nobody got it.
@@ -824,7 +824,7 @@ def test_failed_sends_go_again_from_the_queue_in_one_go(client, db, two_tenants,
     _smtp_ready(db)
     _admin(client, db)
     _plan(client, [alpha, bravo], include_xlsx="")
-    client.post(f"/reporting/{PERIOD}/approve", data={"tenants": [str(alpha), str(bravo)]})
+    approve(client, f"/reporting/{PERIOD}/approve", data={"tenants": [str(alpha), str(bravo)]})
     work(client)
     assert sends() == [] and len(pdfs) == 2  # nobody to email yet: both Approved, Send failed
     queue = client.get(f"/reporting/{PERIOD}").get_data(as_text=True)
@@ -832,14 +832,14 @@ def test_failed_sends_go_again_from_the_queue_in_one_go(client, db, two_tenants,
 
     for t, email in ((alpha, "it@alpha.com"), (bravo, "it@bravo.com")):
         client.post(f"/tenants/{t}/contacts", data={"name": "IT", "email": email})
-    client.post(f"/reporting/{PERIOD}/approve", data={"tenants": [str(alpha), str(bravo)]})
+    approve(client, f"/reporting/{PERIOD}/approve", data={"tenants": [str(alpha), str(bravo)]})
     work(client)
     assert sorted(to[0] for _, _, _, to in sends()) == ["it@alpha.com", "it@bravo.com"]
     assert len(pdfs) == 2  # the frozen files, not new ones
     assert all(month_end.state_of(db, t, PERIOD) == "sent" for t in (alpha, bravo))
     assert 'name="tenants"' not in client.get(f"/reporting/{PERIOD}").get_data(as_text=True)
     # A month that went out isn't sent again by ticking it (that's a re-issue, with a reason, one at a time).
-    client.post(f"/reporting/{PERIOD}/approve", data={"tenants": [str(alpha)]})
+    approve(client, f"/reporting/{PERIOD}/approve", data={"tenants": [str(alpha)]})
     assert work(client) == 0 and len(sends()) == 2
 
 
@@ -851,12 +851,12 @@ def test_reissue_form_says_the_client_sees_the_reason(client, db, two_tenants, m
     _admin(client, db)
     delivery.add_contact(db, alpha, "IT", "it@alpha.com")
     _plan(client, [alpha], include_xlsx="")
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve")
+    approve(client, f"/reporting/{PERIOD}/{alpha}/approve")
     work(client)
     page = client.get(f"/reporting/{PERIOD}/{alpha}").get_data(as_text=True)
     assert "The client sees this next to the new version in their report history" in page
     db.execute("UPDATE issued_reports SET issued_at = '2026-10-01T08:00:00Z'")  # the first version, earlier
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve", data={"reason": "Corrected the licence count"})
+    approve(client, f"/reporting/{PERIOD}/{alpha}/approve", data={"reason": "Corrected the licence count"})
     work(client)
     make_user(db, "client", role="client", tenants=[alpha])
     client.post("/logout")
@@ -888,7 +888,7 @@ def test_changes_after_approval_wait_for_a_new_version(client, db, two_tenants, 
     delivery.add_contact(db, alpha, "IT", "it@alpha.com")
     _plan(client, [alpha], include_xlsx="")
     client.post(f"/reporting/{PERIOD}/{alpha}/commentary", data={"commentary": "Signed off."})
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve")
+    approve(client, f"/reporting/{PERIOD}/{alpha}/approve")
     assert work(client) == 1
     assert not month_end.changed_since_approval(db, alpha, PERIOD)
     assert "Signed off." in _client_report(client, db, alpha)
@@ -913,7 +913,7 @@ def test_changes_after_approval_wait_for_a_new_version(client, db, two_tenants, 
     context = month_end.report_context(db, alpha, PERIOD, staff=False, approved_only=True)["month_end"]
     assert context["commentary"] == "Signed off."
 
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve", data={"reason": "Updated our commentary"})
+    approve(client, f"/reporting/{PERIOD}/{alpha}/approve", data={"reason": "Updated our commentary"})
     assert work(client) == 1
     assert not month_end.changed_since_approval(db, alpha, PERIOD)
     assert "Changed since it was approved." not in client.get(f"/reporting/{PERIOD}/{alpha}").get_data(as_text=True)
@@ -942,7 +942,8 @@ def test_the_approved_copy_is_what_the_files_were_built_from(client, db, two_ten
         return files
 
     monkeypatch.setattr(month_end, "render_files", edited_meanwhile)
-    client.post(f"/reporting/{PERIOD}/{alpha}/approve")
+    # Without what the page showed, as one queued before an update: with it, the edit would stop the approval.
+    month_end.queue_approval(db, store.get_tenant(db, alpha), PERIOD, "admin")
     assert work(client) == 1
     (html,) = pdf_html
     assert "As approved." in html and "Typed while it was building." not in html

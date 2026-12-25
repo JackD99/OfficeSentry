@@ -52,7 +52,7 @@
             </select></label>
             <label class="small">Review on{{ '' if accept_must else ' (optional)' }} <input type="date" name="until" min="{{ first_review_day }}"{% if accept_until >= first_review_day %} value="{{ accept_until }}"{% endif %}{% if accept_must %} required{% endif %}></label>
             <button class="btn sm primary">{{ 'Save' if s.status == 'accepted' else 'Accept risk' }}</button>
-            <p class="menu-note">The client can read this reason and your username in their monthly review, under Accepted risks. Keep anything private in Note. The finding leaves the totals and the monthly review's findings, and comes back on its review date. If it's fixed and comes back, it needs accepting again. Only the team sees who looks after it.</p>
+            <p class="menu-note">It leaves the totals and the monthly review's findings. The review still lists it under Accepted risks, with this reason and your username, and it comes back on its review date. Keep anything private in Note. If it's fixed and comes back, it needs accepting again. Only the team sees who looks after it.</p>
           </form>
         </div>
       </details>

@@ -42,6 +42,7 @@ def mailbox_part(p: Person) -> Part:
                     "medium",
                     f"The mailbox is {100 * s['totalBytes'] / quota:.0f}% full and stops sending at {_size(quota)}.",
                     "mailbox",
+                    "Clear some space, or turn on the archive if their licence has one.",
                 )
             result.summary = _size(s["totalBytes"])
         result.facts.append(("Archive", "On" if box.get("ArchiveStatus") not in (None, "", "None") else "Off"))
@@ -57,7 +58,12 @@ def mailbox_part(p: Person) -> Part:
                 )
             )
             if outside:
-                p.flag("high", f"The mailbox forwards all mail to {target}, outside the organisation.", "mailbox")
+                p.flag(
+                    "high",
+                    f"The mailbox forwards all mail to {target}, outside the organisation.",
+                    "mailbox",
+                    "Ask whether they set it up. If they didn't, turn it off and treat the account as stolen.",
+                )
                 result.summary, result.tone = "Forwards outside", "bad"
         else:
             result.facts.append(("Forwarding", "None"))
@@ -96,7 +102,12 @@ def mailbox_part(p: Person) -> Part:
                 risk.severity,
             )
             if risk.severity in ("high", "medium"):
-                p.flag(risk.severity, f'Inbox rule "{r.get("displayName")}": {"; ".join(risk.reasons)}.', "mailbox")
+                p.flag(
+                    risk.severity,
+                    f'Inbox rule "{r.get("displayName")}": {"; ".join(risk.reasons)}.',
+                    "mailbox",
+                    "Ask whether they made the rule. If they didn't, delete it and treat the account as stolen.",
+                )
         result.tables.append(table)
 
     grants = _grants(p.snap, d)
@@ -107,7 +118,12 @@ def mailbox_part(p: Person) -> Part:
             words, flag = _account(user, person, domains)
             table.add([person, right, words], flag)
             if flag == "high":
-                p.flag("high", f"{person} ({words.lower()}) has {right.lower()} to this mailbox.", "mailbox")
+                p.flag(
+                    "high",
+                    f"{person} ({words.lower()}) has {right.lower()} to this mailbox.",
+                    "mailbox",
+                    "Take the access away unless they still need it.",
+                )
         result.tables.append(table)
     out = [g for g in grants if (g[3] or {}).get("_id") == p.id or (g[3] is None and p.named(g[2]))]
     out = [g for g in out if box is None or g[0] is None or g[0]["_id"] != box["_id"]]
@@ -128,6 +144,7 @@ def mailbox_part(p: Person) -> Part:
                 f"{_plural(len({g[1] for g in out}), 'other mailbox', 'other mailboxes')}. It works again if the "
                 "account is unblocked.",
                 "mailbox",
+                "Take the access away.",
             )
     if box is None and not result.tables:
         result.summary, result.empty = "None", "No mailbox, and no access to anyone else's."
