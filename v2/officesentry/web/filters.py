@@ -7,6 +7,7 @@ import math
 import re
 from datetime import UTC, datetime
 
+from ..coverage import apart
 from ..formatting import capability, day, money, parse, strftime, when
 from ..mail_text import mail_detail, mail_name
 from ..reports import since
@@ -180,6 +181,7 @@ def register(app) -> None:
         breakable=breakable,
         wrappable=wrappable,
         subject_label=subject_label,
+        set_apart=apart,
         mail_name=mail_name,
         mail_detail=mail_detail,
         slug=slug,

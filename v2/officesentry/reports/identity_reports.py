@@ -986,7 +986,8 @@ def licences(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "Waste / year",
         ],
         intro="Paid licences nobody is using: unassigned, or assigned to disabled or inactive accounts. "
-        "Free and trial licences are left out.",
+        "Free and trial licences are left out. Unassigned ones can go when the subscription renews. "
+        "Check who holds the others before taking them back.",
         empty="No paid subscriptions.",
     )
     subs.chart = Chart("Licence", ("Unassigned", "On disabled accounts", "On inactive accounts"))
@@ -1073,7 +1074,8 @@ def licences(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 if not summary.trials_known
                 else f"{plural(unpriced, 'unpriced licence')} not included"
                 if unpriced and priced
-                else "Unused paid licences"
+                else ", ".join(f"{Money(p.monthly, currency)} {p.label}" for p in summary.waste_parts)
+                or "Unused paid licences"
             ),
             "warn" if summary.monthly_waste else None,
             WASTE_ROWS,

@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 from . import outsiders
 from .licences import is_free
-from .text import plural
+from .text import listed, plural, verb
 
 STATE_NAMES = {"enabled": "On", "disabled": "Off", "enabledForReportingButNotEnforced": "Report-only"}
 CLIENT_APPS = {
@@ -290,6 +290,32 @@ def care(user: dict, advice: str) -> str:
         if any(pattern.search(n) for n in names):
             return f". {CARE[kind][advice]}"
     return ""
+
+
+APART = {
+    "emergency": ("an emergency account", "emergency accounts"),
+    "sync": ("the account directory sync uses", "accounts directory sync uses"),
+    "service": ("a service account", "service accounts"),
+}
+
+
+def apart(findings) -> str:
+    """ "1 of these looks like an emergency account. Decide about it on its own first: ..." when what suits everyone
+    else a check found could lock an account out or stop something (``care``). It goes before the advice for the rest,
+    and they stay in the count. "" when there are none."""
+    kinds, total = [], 0
+    for kind, advice in CARE.items():
+        n = sum(1 for f in findings if any(text in (f.detail or "") for text in advice.values()))
+        if n:
+            kinds.append(f"{n}{'' if kinds else ' of these'} {verb(n, 'looks', 'look')} like {verb(n, *APART[kind])}")
+            total += n
+    if not kinds:
+        return ""
+    them = verb(total, "it", "each of them")
+    return (
+        f"{listed(kinds)}. Decide about {them} separately first: what's right for the others could lock "
+        f"{verb(total, 'it', 'them')} out or stop something that uses {verb(total, 'it', 'them')}."
+    )
 
 
 def global_admins(snap) -> set[str]:

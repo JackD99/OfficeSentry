@@ -929,6 +929,7 @@ class Built:
     attachment_names: list[str]
     titles: list[str] = field(default_factory=list)  # what the attachments are, once each
     facts: dict = field(default_factory=dict)  # what the review in it says (``first_reports.facts``)
+    graded: grades.Grade | None = None  # the client's grade in it
 
 
 def _asked_lines(asked: summary.Decisions) -> list[str]:
@@ -1088,6 +1089,7 @@ def build_report_email(
         [name for _, name in files],
         list(dict.fromkeys(title for title, _ in files)),
         first_reports.facts(review, asked),
+        grades.grade(review.judged),
     )
 
 
@@ -1999,6 +2001,8 @@ def send_schedule(
         )
         if schedule["kind"] == "report":
             _first_or_second(conn, tenant, contacts, out, period, facts, now)
+            if out.error is None and built and any(c["tenant_id"] is not None for c in contacts):
+                grades.keep_sent(conn, tenant["id"], period, built[-1].graded, now.strftime(ISO))
         once.forget(conn, key)
         if out.error is None and on_sent is not None:
             on_sent()

@@ -67,6 +67,21 @@
 </ol>
 {%- endmacro %}
 
+{# The accounts a check's advice doesn't suit, before the advice (summary.apart). #}
+{% macro look_first(r) -%}
+{% set first = r.findings|set_apart %}{% if first %}<p class="look-first"><strong>Read this first:</strong> {{ first }}</p>{% endif %}
+{%- endmacro %}
+
+{# What unused licences cost a month, by reason (licences.LicenceSummary.waste_parts): what can simply go, and what
+   needs somebody to look first. #}
+{% macro waste(total, parts, cur) -%}
+<div class="callout keep">
+  <div class="big">{{ total|money(cur, 2) }} a month</div>
+  <div>goes on licences that are unassigned or held by disabled or inactive accounts. That's {{ (total * 12)|money(cur, 2) }} a year.
+    {% if parts %}<ul class="waste-parts">{% for p in parts %}<li><strong>{{ p.monthly|money(cur, 2) }}</strong> {{ p.label }}: {{ 'check who holds them before taking them back' if p.check_first else 'can go when the subscription renews' }}</li>{% endfor %}</ul>{% endif %}</div>
+</div>
+{%- endmacro %}
+
 {# What the client would have been asked, and why it needn't be (summary.Decisions.notes). #}
 {% macro no_need(notes) -%}
 {% for note in notes %}<p class="muted small">{{ note }}</p>{% endfor %}

@@ -38,6 +38,7 @@ from . import (
     emergency,
     first_read,
     first_reports,
+    grades,
     issued,
     mail_access,
     mailer,
@@ -1290,12 +1291,13 @@ def frozen_files(conn, tenant_id: int, period: str) -> list:
 
 
 def render_files(
-    app, conn, tenant, period: str, now: datetime | None = None, *, month: dict | None = None
+    app, conn, tenant, period: str, now: datetime | None = None, *, month: dict | None = None, report=None
 ) -> list[tuple[str, str, bytes]]:
     """Build the plan's files for the month (the slow part of approving). Reads only, so it runs outside
     the write transaction and the worker's collections aren't held up while PDFs render. ``month`` is the
-    client's copy of the month to print (``report_context``), read now when not given. Refused while a serious problem
-    it leaves out hasn't been decided about: every approval comes through here, one at a time or many."""
+    client's copy of the month to print (``report_context``) and ``report`` the review, both read now when not given.
+    Refused while a serious problem it leaves out hasn't been decided about: every approval comes through here, one at
+    a time or many."""
     now = now or datetime.now(UTC)
     if month is None:
         month = report_context(conn, tenant["id"], period, staff=False)["month_end"]
@@ -1305,7 +1307,7 @@ def render_files(
     if reason := nothing_to_send(conn, tenant, plan):
         raise ApprovalError(reason)
     keys = json.loads(plan["reports"] or "[]")
-    report = monthly_review.build(conn, tenant, now, period=period)
+    report = report or monthly_review.build(conn, tenant, now, period=period)
     if undecided(conn, tenant["id"], period, report.results, month):
         raise ApprovalError(DECIDE)
     return delivery._attachments(
@@ -1349,11 +1351,13 @@ def freeze(
     now: datetime | None = None,
     files: list[tuple[str, str, bytes]] | None = None,
     month: dict | None = None,
+    report=None,
 ) -> list[int]:
     """Store the plan's files for the month, with the month's commentary and client-visible notes, in
     issued_reports and mark the month approved. ``files`` from ``render_files`` (built here when not given),
     with ``month``, the client's copy they were built from: it's kept as the approved copy the client's live
-    report shows (``approved_copy``)."""
+    report shows (``approved_copy``). The client's grade in it is kept as well, from ``report``, the review the files
+    were built from (``grades.keep_sent``)."""
     now = now or datetime.now(UTC)
     plan, link = plan_for(conn, tenant["id"])
     if plan is None:
@@ -1363,7 +1367,8 @@ def freeze(
             raise ValueError("files need the month they were built from")
         month = report_context(conn, tenant["id"], period, staff=False)["month_end"]
     if files is None:
-        files = render_files(app, conn, tenant, period, now, month=month)
+        report = report or monthly_review.build(conn, tenant, now, period=period)
+        files = render_files(app, conn, tenant, period, now, month=month, report=report)
     keys = json.loads(plan["reports"] or "[]")
     by_name = {name: key for key, name in delivery.attachment_plan(tenant, keys, bool(plan["include_xlsx"]), conn)}
     known = delivery.catalog_map(conn)
@@ -1403,6 +1408,9 @@ def freeze(
         approved_copy=json.dumps(json.loads(_copy_json(month)) | {"says_left_out": True}, sort_keys=True),
         error=None,
     )
+    if report is not None:
+        graded = grades.grade(monthly_review.client_copy(report, month).judged)
+        grades.keep_sent(conn, tenant["id"], period, graded, stamp)
     return ids
 
 
@@ -1668,7 +1676,8 @@ def _approve_task(ctx: tasks.TaskContext) -> dict:
         # if someone edits the commentary while the files are built.
         month = report_context(conn, tenant["id"], period, staff=False)["month_end"]
         try:
-            files = render_files(ctx.app, conn, tenant, period, month=month)
+            report = monthly_review.build(conn, tenant, began, period=period)
+            files = render_files(ctx.app, conn, tenant, period, month=month, report=report)
         except ApprovalError as exc:
             raise tasks.TaskFailed(str(exc)) from exc
         except Exception as exc:
@@ -1680,7 +1689,8 @@ def _approve_task(ctx: tasks.TaskContext) -> dict:
                 return {"state": state_of(conn, tenant["id"], period), "skipped": "already issued"}
             if p.get("seen") and changed_since_seen(conn, tenant, period, p["seen"]):
                 raise tasks.TaskFailed(LOOK_AGAIN)
-            freeze(ctx.app, conn, tenant, period, user, reason=reason, files=files, month=month, now=began)
+            built = {"files": files, "month": month, "report": report}
+            freeze(ctx.app, conn, tenant, period, user, reason=reason, now=began, **built)
             audit(
                 conn,
                 user,

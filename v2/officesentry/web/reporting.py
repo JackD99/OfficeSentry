@@ -661,7 +661,16 @@ def review(period: str, tenant_id: int):
         parts={k: v for k, v in month_end.PARTS.items() if k != "standard" or standards.in_review(g.db, t["id"])},
         contents=_contents(plan),
         happened=_happened(t, report, period),
+        fixes_out=_fixes_left_out(t, report, period),
     )
+
+
+def _fixes_left_out(tenant, report, period: str) -> list:
+    """What was fixed that the client's copy doesn't say, by check, so that its number of fixes can be told from the
+    one on What changed and the timeline. For the team: the client is never told."""
+    month = month_end.report_context(g.db, tenant["id"], period, staff=False)["month_end"]
+    theirs = {group.key for group in monthly_review.client_copy(report, month).fixed}
+    return [group for group in report.fixed if group.key not in theirs]
 
 
 def _happened(tenant, report, period: str) -> list[str]:

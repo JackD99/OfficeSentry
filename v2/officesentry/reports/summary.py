@@ -9,10 +9,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
+from .. import coverage
 from ..first_reports import FIRST
 from ..severity import PROBLEMS
 from .asks import ASKS, GO_AHEAD
-from .branding import money
+from .branding import DEFAULT_NAME, money
 from .known import Answer
 
 STARTING_POINT = "Starting point"  # the verdict of a client's first report
@@ -91,6 +92,36 @@ def tally(report) -> tuple[str, str]:
         left.append(f"{absent} {'doesn' if absent == 1 else 'don'}'t apply")
     scope = "in this report" if report.withheld else "assessed"
     return f"{ran} {scope}: {', '.join(parts)}", ", ".join(left)
+
+
+def joined(report) -> str:
+    """How the review's checks and its findings go together, and what neither count has in it."""
+    found = sum(len(r.findings) for r in report.failing)
+    n = len(report.failing)
+    here = " in this report" if report.withheld else ""
+    need = "needs" if n == 1 else "need"
+    out = f"The {plural(n, 'check')} that {need} attention{here} found {plural(found, 'thing')}"
+    out += ", because one check can find several accounts or settings." if found > n else "."
+    aside = []
+    if report.accepted:
+        aside.append(plural(len(report.accepted), "accepted risk"))
+    if earlier := sum(len(r.findings) for r in report.unavailable):
+        aside.append(f"{plural(earlier, 'earlier finding')} from checks that couldn't run this time")
+    return out + (f" That leaves out {_join(aside)}." if aside else "")
+
+
+def owners(actions, msp: str, client: str) -> dict[str, str]:
+    """Who has each check the month's recommendations are about, and by when if that's been said. One nobody has
+    planned anything for isn't here: its owner is still to be confirmed, and no date is made up."""
+    us = "Your IT provider" if msp == DEFAULT_NAME else msp
+    out = {}
+    for a in actions:
+        if a["status"] == "done" or not a.get("rule_key") or a["rule_key"] in out:
+            continue
+        target = f", for {a['target_label']}" if a.get("target_label") else ""
+        waiting = a["status"] == "waiting"
+        out[a["rule_key"]] = f"{client}, to decide{target}" if waiting else f"{us}, {a['status_label'].lower()}{target}"
+    return out
 
 
 def not_applying(report) -> int:
@@ -450,13 +481,21 @@ def _first_steps(report, open_actions: list, failing: dict, limit: int, anchors:
     )
 
 
+def apart(r) -> str:
+    """What has to be read before a check's advice: which of what it found needs a decision of its own."""
+    return coverage.apart(getattr(r, "findings", ()))
+
+
 def _asked(r, report, anchors: bool) -> Decision:
     ask = ASKS.get(r.key)
     answer = _answer(r, report) or Answer()
+    found = answer.found or _sentence(r.summary)
+    if special := apart(r):
+        found = f"{_sentence(found)} {special}"
     return Decision(
         f"check:{r.key}",
         answer.title or (ask.title if ask else r.action),
-        answer.found or _sentence(r.summary),
+        found,
         answer.matters or (ask.matters if ask else ""),
         answer.request or (ask.request if ask else GO_AHEAD),
         severity=r.severity or "info",
@@ -471,7 +510,8 @@ def _asked(r, report, anchors: bool) -> Decision:
 def _found(r, report, anchors: bool) -> Decision:
     """A failing check as what was found, before the MSP has approved asking the client for anything."""
     asked = _asked(r, report, anchors)
-    return replace(asked, title=r.summary.rstrip("."), found=_sentence(r.action), request="", marked=None, yes_no=False)
+    found = " ".join(t for t in (apart(r), _sentence(r.action)) if t)
+    return replace(asked, title=r.summary.rstrip("."), found=found, request="", marked=None, yes_no=False)
 
 
 def _planned(a: dict, report, failing: dict, anchors: bool) -> Decision:

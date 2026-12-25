@@ -160,6 +160,9 @@ svg.bar .track { fill: var(--chart-track); }
 .check-summary { margin: var(--space-1-5) 0 var(--space-2-5); color: var(--text-2); }
 .recommendation { margin: 0 0 var(--space-3); padding: var(--space-2-5) var(--space-3); border-radius: 8px; background: var(--surface-2); color: var(--text-2); font-size: .94em; }
 .recommendation strong { color: var(--text); }
+/* The accounts a check's advice doesn't suit, before the advice. */
+.look-first { margin: 0 0 var(--space-2); padding: var(--space-2-5) var(--space-3); border-left: 3px solid var(--sev-high-fill); border-radius: 0 8px 8px 0; background: var(--sev-high-soft); color: var(--text); font-size: .94em; break-inside: avoid; break-after: avoid; }
+.waste-parts { margin: var(--space-1-5) 0 0; padding-left: 1.1em; }
 
 /* -- Tables ------------------------------------------------------------------- */
 .table-wrap { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }

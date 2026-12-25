@@ -5,6 +5,7 @@
 {% block title %}Activity history · {{ tenant.name }}{% endblock %}
 {% block content %}
 {{ tenant_header(tenant, 'activity') }}
+{% if span and span.note %}<div class="callout">{{ icon('clock') }}<div>{{ span.note }}</div></div>{% endif %}
 {% set s, a = page.signins, page.audits %}
 
 {% if not page.collected %}
@@ -26,7 +27,8 @@
 {% endfor %}
 
 {% if page.tiles %}
-<h2 class="section-title">Last 30 days</h2>
+<h2 class="section-title">{% if span %}{{ span.words[:1]|upper }}{{ span.words[1:] }}{% else %}Last 30 days{% endif %}</h2>
+{% if span %}<p class="muted small m0">The dates you chose on What changed. The chart and the lists under it cover longer. <a href="{{ url_for('history.activity', tenant_id=tenant.id) }}">Show the last 30 days</a></p>{% endif %}
 <div class="tiles">
   {% for t in page.tiles %}
   <div class="tile{% if t.tone %} tone-{{ t.tone }}{% endif %}"><div class="label">{{ t.label }}</div><div class="value">{{ t.value }}</div><div class="foot">{{ t.foot }}</div></div>

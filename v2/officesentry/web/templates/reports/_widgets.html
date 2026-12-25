@@ -97,6 +97,7 @@
     {% if named and d.rows %}<p class="tidy-found"><span class="muted">Affects {% for f in named[:d.rows] %}{{ f.subject|breakable }}{% if f.new %}<span class="new">New</span>{% endif %}{{ ', ' if not loop.last }}{% endfor %}{% if named|length > d.rows %} and {{ named|length - d.rows }} more{% endif %}.</span></p>
     {% elif named %}<p class="tidy-found"><span class="muted">Affects {{ named|length|plural('account or item', 'accounts or items') }}.</span></p>
     {% elif r.findings %}<p class="tidy-found"><span class="muted">Applies to the whole organisation.</span>{% if r.findings|selectattr('new')|list %}<span class="new">New</span>{% endif %}</p>{% endif %}
+    {{ ui.look_first(r) }}
     <p class="tidy-rec">{{ r.recommendation }}</p>
   </div>
   {% endfor %}
@@ -105,6 +106,7 @@
 {% for r in d.results %}
 <div class="check s-{{ r.severity }}" id="{{ item.anchor }}-{{ r.key }}">
   <div class="check-head">{{ ui.sev(r.severity) }}<h3>{{ r.summary|trim('.') }}</h3><span class="category">{{ r.category }}</span></div>
+  {{ ui.look_first(r) }}
   <p class="recommendation"><strong>What to do:</strong> {{ r.recommendation }}</p>
   {% set ns = d.notes.get(r.key, []) %}
   {% if ns %}<ul class="tl-notes">{% for n in ns %}<li>{% if n.subject %}<span class="who">{{ n.subject|subject_label }}:</span> {% endif %}{{ n.body }}</li>{% endfor %}</ul>{% endif %}
@@ -179,10 +181,7 @@
 {% set d = item.data %}
 {% macro money(v) %}{{ v|money(d.currency, 2) }}{% endmacro %}
 {% if d.waste %}
-<div class="callout keep">
-  <div class="big">{{ money(d.waste) }} a month</div>
-  <div>could be saved: that's {{ money(d.waste * 12) }} a year on licences that are unassigned or held by disabled or inactive accounts.</div>
-</div>
+{{ ui.waste(d.waste, d.waste_parts, d.currency) }}
 {% endif %}
 <div class="table-wrap"><table class="licences">
   <thead><tr><th>Licence</th><th class="num">Purchased</th><th class="num">Assigned</th><th class="num">Unassigned</th>

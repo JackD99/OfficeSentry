@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
@@ -471,11 +472,62 @@ def assess(conn, tenant, now: datetime | None = None, results: list[RuleResult] 
 # -- History -------------------------------------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class SentGrade:
+    """The grade in the client's copy when a month's reports were approved or sent."""
+
+    letter: str
+    ran: int
+    total: int
+
+
+def keep_sent(conn, tenant_id: int, period: str, graded: Grade | None, at: str) -> None:
+    """Keep the client's grade as it is in the copy of ``period`` that's going out, in the transaction that records it.
+    Only a calendar month's: a weekly report isn't on any month-end."""
+    if graded is None or graded.letter is None or not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", period):
+        return
+    conn.execute(
+        "INSERT INTO sent_grades (tenant_id, period, letter, ran, total, sent_at) VALUES (?, ?, ?, ?, ?, ?)"
+        " ON CONFLICT (tenant_id, period) DO UPDATE SET letter = excluded.letter, ran = excluded.ran,"
+        " total = excluded.total, sent_at = excluded.sent_at",
+        (tenant_id, period, graded.letter, graded.ran, graded.total, at),
+    )
+
+
+def _with_sent(conn, tenant_id: int, months: list[MonthGrade]) -> list[MonthGrade]:
+    kept = {
+        r["period"]: SentGrade(r["letter"], r["ran"], r["total"])
+        for r in conn.execute("SELECT * FROM sent_grades WHERE tenant_id = ?", (tenant_id,))
+    }
+    for m in months:
+        if not m.current:
+            m.sent = kept.get(f"{m.month:%Y-%m}")
+    return months
+
+
 @dataclass
 class MonthGrade:
     month: date  # the first day of the month
     letter: str | None  # None before the first collection
     current: bool = False  # this month, so far
+    sent: SentGrade | None = None  # what it was when the month's reports went out, if that was kept
+
+    @property
+    def shown(self) -> str | None:
+        """The letter for the month: the one that went out, where there is one. ``trend`` compares ``letter``, so a
+        change in how grades are worked out never reads as the client getting better or worse."""
+        return self.sent.letter if self.sent else self.letter
+
+    @property
+    def text(self) -> str:
+        """ "November 2026: C, when its reports went out (40 of 52 checks could run). Worked out today: D"."""
+        if self.current:
+            return f"{self.name}, so far: {self.letter or 'not graded'}"
+        if not self.sent:
+            return f"{self.name}: {f'{self.letter}, worked out today' if self.letter else 'not graded'}"
+        out = f"{self.name}: {self.sent.letter} when its reports went out ({self.sent.ran} of {self.sent.total} checks"
+        out += " could run)"
+        return out + (f". Worked out today: {self.letter}" if self.letter not in (None, self.sent.letter) else "")
 
     @property
     def label(self) -> str:
@@ -525,7 +577,8 @@ def month_end(month: date) -> str:
 def history(conn, tenant_id: int, graded: Grade, now: datetime | None = None, months: int = MONTHS):
     """The grade on each of the last ``months`` month-ends (this month so far), from the findings open then.
     Parts not graded today aren't graded then either, and months before the first collection have no grade.
-    ``graded`` is today's grade, whose current month the last entry repeats."""
+    ``graded`` is today's grade, whose current month the last entry repeats. A month whose reports went out also has
+    the grade they went out with (``MonthGrade.sent``)."""
     now = now or datetime.now(UTC)
     starts = _month_starts(now, months)
     first = conn.execute(
@@ -536,7 +589,7 @@ def history(conn, tenant_id: int, graded: Grade, now: datetime | None = None, mo
     if first is None or not keys:
         if out:
             out[-1] = MonthGrade(starts[-1], graded.letter, current=True)
-        return out
+        return _with_sent(conn, tenant_id, out)
     since = datetime(starts[0].year, starts[0].month, 1, tzinfo=UTC).strftime(ISO)
     rows = conn.execute(
         f"SELECT id, rule_key, severity, {OPEN_FROM}, resolved_at FROM findings"
@@ -570,7 +623,7 @@ def history(conn, tenant_id: int, graded: Grade, now: datetime | None = None, mo
         letters = [SEVERITY_GRADE[worst[k]] if k in worst else "A" for k in keys]
         out[i] = MonthGrade(month, max(letters))
     out[-1] = MonthGrade(starts[-1], graded.letter, current=True)
-    return out
+    return _with_sent(conn, tenant_id, out)
 
 
 def trend(months: list[MonthGrade]) -> Trend | None:

@@ -102,7 +102,7 @@
   <section class="card" id="history">
     <div class="card-head"><h2>Twelve months of grades</h2></div>
     {{ history_row(months) }}
-    <p class="footnote">The grade on each month-end, worked out today from the findings open then and the parts graded today, with this month so far at the end.{% if trend %} {{ trend.text }}.{% endif %} Months before the first collection aren't graded.{% if caveat %} {{ caveat }}{% endif %}</p>
+    <p class="footnote">{% if months|selectattr('sent')|list %}A month marked “sent” has the grade the client's reports went out with. The others are the grade on each month-end, worked out again today from the findings open then and the parts graded today.{% else %}The grade on each month-end, worked out today from the findings open then and the parts graded today.{% endif %} This month so far is at the end.{% if trend %} {{ trend.text }}{{ ', with every month worked out today' if months|selectattr('sent')|list }}.{% endif %} Months before the first collection aren't graded.{% if caveat %} {{ caveat }}{% endif %}</p>
   </section>
   <section class="card" id="comparison">
     <div class="card-head"><h2>{{ 'Compared with your clients of a similar size' if comparison and comparison.band else 'Compared with your other clients' }}</h2>{% if comparison %}<span class="meta">{{ comparison.peers|plural('client') }}{% if comparison.band %} of {{ comparison.band }}{% endif %}</span>{% endif %}</div>
@@ -134,7 +134,7 @@
     <li><b>A part is its worst open finding.</b> A critical finding makes it an E, a high finding a D, a medium a C, only low findings a B, and a part whose every check passed is an A. Accepted risks are set aside first, and info findings are notes, not problems.</li>
     <li><b>A part needs half its checks.</b> It's only graded when at least half its checks could run (no Intune, no Entra ID P1, nothing collected yet); otherwise it says why, and the grade comes from the parts that were.</li>
     <li><b>The grade is the worst part.</b> One critical gap keeps a client out of A and B. Fix the checks at a part's worst level and it takes its next grade.</li>
-    <li><b>History</b> is the grade on each month-end for the last twelve months, from the findings open then (first seen by then, not fixed, not an accepted risk), with each finding's current level and the parts graded today.</li>
+    <li><b>History</b> is the grade on each month-end for the last twelve months, from the findings open then (first seen by then, not fixed, not an accepted risk), with each finding's current level and the parts graded today. Once a month's reports are approved or sent, it keeps the grade they went out with, marked “sent”.</li>
     <li><b>The comparison</b> sets a client beside the others of about the same size by licensed users, or every other client when fewer than {{ min_peers }} are that size: the median grade and figures, and how many it is better than. No client is named, and nothing leaves this install.</li>
   </ol>
   <h3 class="col-title">What each part checks</h3>
