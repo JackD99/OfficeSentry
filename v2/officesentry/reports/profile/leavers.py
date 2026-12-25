@@ -14,9 +14,10 @@ from datetime import UTC, datetime
 from functools import cached_property
 
 from ... import azure, azure_facts, devices, usage
-from ...licences import SHARED_FREE_BYTES, assignments, load_prices, shared_needing_licence
+from ...licences import assignments, load_prices, shared_needing_licence, why_licensed
 from ...mailflow import inbox_rule_risk, is_external, mailbox_forwarding, tenant_domains
 from ...snapshot import TenantSnapshot
+from ...text import listed
 from ...text import plural as _plural
 from ..data_reports import Opens, Section, _type, everything
 from ..distribution_lists import _Owners
@@ -528,25 +529,29 @@ def _reclaim_mailbox(stored: Stored, p: Person, box: dict, held, add, may: Calla
         found.append(f"still receiving mail ({received:,} in the last {stored.usage_days} days)")
     elif received == 0:
         found.append("no mail received recently")
-    hold = bool(box.get("LitigationHoldEnabled")) and may("mailbox-holds")
+    # Whether it's on hold is another report's: someone who can't open that is told to check, not what it says.
+    sees_hold = may("mailbox-holds")
+    why = why_licensed(box if sees_hold else {**box, "LitigationHoldEnabled": None}, stored.sizes.get(box["_id"]))
+    check = "" if sees_hold else " Check first that it isn't on litigation hold, which needs a licence too."
     if kind == "SharedMailbox":
         todo = "Already a shared mailbox."
-        if total is not None and total >= SHARED_FREE_BYTES:
-            todo += " Over 50 GB it still needs a licence, or move older mail to an archive."
-    elif total is not None and total >= SHARED_FREE_BYTES:
+        if why:
+            todo += f" It still needs a licence: {listed(why)}."
+        else:
+            todo += check
+    elif why:
         todo = (
-            f"At {_size(total)} it's over the 50 GB a shared mailbox can hold without a licence: it needs a "
-            "licence (Exchange Online Plan 2) or an archive for older mail before you remove this licence."
+            f"Keep a licence on it for now: {listed(why)}, and a shared mailbox like that needs one too (Exchange "
+            "Online Plan 2, or Plan 1 with Exchange Online Archiving). You can still convert it to a shared mailbox so "
+            "colleagues can keep using it, and move it to that licence if this one costs more."
         )
     else:
         todo = (
             "Convert it to a shared mailbox so colleagues can keep using it, then remove the licence. Shared "
-            "mailboxes under 50 GB need no licence."
+            f"mailboxes under 50 GB need no licence, unless they have an archive or are on hold.{check}"
         )
         if total is None:
             todo += " Its size hasn't been collected, so check it's under 50 GB first."
-    if hold:
-        todo += " Litigation hold is on, so it still needs a licence that includes hold."
     if received:
         todo += " Decide who gets new mail: give someone access, forward it or set an automatic reply."
     severity = "medium" if held and kind != "SharedMailbox" else None

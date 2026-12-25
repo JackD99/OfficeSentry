@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+from ..checks.storage import no_sizes
 from ..licences import last_sign_in, never_signed_in
 from ..mailflow import inbox_rule_risk, is_external, tenant_domains
 from ..outsiders import OUTSIDE_MEMBER, signs_in_elsewhere
@@ -465,6 +466,9 @@ def mailbox_size(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         return
     if _no_exchange(snap):
         report.unavailable = "This tenant has no Exchange Online licence."
+        return
+    if why := no_sizes(snap):
+        report.unavailable = f"{why}, so how full they are isn't known. The next collection asks again."
         return
 
     def used(s: dict) -> float | None:

@@ -231,7 +231,7 @@ def test_leaver_mailbox_advice(db, two_tenants):
     _set_mailbox_size(db, alpha, "u1", 60 * 1024**3)
     items = _reclaim(user_profile.build(db, _tenant(db, alpha), "u1"))
     mailbox = next(todo for (area, _), todo in items.items() if area == "Mailbox")
-    assert "over the 50 GB" in mailbox and "Convert it" not in mailbox
+    assert "it's over 50 GB" in mailbox and "Keep a licence" in mailbox and "Convert it" not in mailbox
 
 
 def test_leaver_pdf_is_tenant_scoped(client, db, two_tenants):

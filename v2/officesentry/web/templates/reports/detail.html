@@ -55,7 +55,7 @@
 
 {% block body %}
 <p class="lede">{{ report.summary }}</p>
-{% if day is defined and day.on %}<div class="callout"><strong>As it was on {{ day.label }}.</strong> {{ day.note or 'This is the data Office Sentry held at the end of that day.' }}</div>{% endif %}
+{% if day is defined and day.on %}<div class="callout"><strong>As it was on {{ day.label }}.</strong> {{ day.note or 'This is the data Office Sentry held at the end of that day.' }}{% set held = report.sources|map(attribute=1)|select|sort %}{% if held and held[-1][:10] < day.on.isoformat() %} It was last read on {{ held[-1]|day }}, so today's charts, which also have what Microsoft sent since, can show another figure for this day.{% endif %}</div>{% endif %}
 {% if report.unavailable %}
 <div class="callout"><strong>Not available.</strong> {{ report.unavailable }}</div>
 {% else %}

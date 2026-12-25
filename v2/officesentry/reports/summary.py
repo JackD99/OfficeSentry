@@ -79,7 +79,16 @@ def tally(report) -> tuple[str, str]:
         parts.append(f"{passed} passed")
     if accepted:
         parts.append(plural(accepted, "accepted risk"))
-    return f"{ran} assessed: {', '.join(parts)}", f"{missing} more couldn't be assessed" if missing else ""
+    absent = not_applying(report)
+    left = [f"{missing - absent} more couldn't be assessed"] if missing > absent else []
+    if absent:
+        left.append(f"{absent} {'doesn' if absent == 1 else 'don'}'t apply")
+    return f"{ran} assessed: {', '.join(parts)}", ", ".join(left)
+
+
+def not_applying(report) -> int:
+    """How many checks couldn't run because the client has none of what they're about, not because of missing data."""
+    return sum(1 for r in report.unavailable if getattr(r, "absent", ""))
 
 
 def monthly(report) -> ExecSummary:
@@ -150,8 +159,15 @@ def monthly(report) -> ExecSummary:
             outcomes.append(f"{len(accepted)} {'is an accepted risk' if len(accepted) == 1 else 'are accepted risks'}")
         paragraphs.append(f"We assessed {plural(ran, 'security check')}: {_join(outcomes)}.")
     if report.unavailable:
-        more = f"{len(report.unavailable)} more" if ran else plural(len(report.unavailable), "check")
-        paragraphs.append(f"{more} couldn't be assessed, because the data or a licence they need is missing.")
+        absent = not_applying(report)
+        missing = len(report.unavailable) - absent
+        if missing:
+            more = f"{missing} more" if ran else plural(missing, "check")
+            it = "it needs" if missing == 1 else "they need"
+            paragraphs.append(f"{more} couldn't be assessed, because the data or a licence {it} is missing.")
+        if absent:
+            does = "doesn't" if absent == 1 else "don't"
+            paragraphs.append(f"{plural(absent, 'check')} {does} apply, because of the licences and setup {name} has.")
     if failing:
         parts = [f"{len(by_sev[s])} {s}" for s in PROBLEMS if by_sev[s]]
         paragraphs.append(f"Of the checks that need attention, by priority: {_join(parts)}.")
@@ -174,7 +190,7 @@ def monthly(report) -> ExecSummary:
     since = f"{start.day} {start:%B}" if start else "last month"
     if progress:
         paragraphs.append(f"Since {since}, {_join(progress)}.")
-    elif not report.changes and report.first_report:
+    elif not report.changes and report.first_report and not getattr(report, "never_read", False):
         paragraphs.append(
             "This is the first report with this data, so there's nothing to compare yet. "
             "From next month it shows what changed."
