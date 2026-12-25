@@ -235,6 +235,11 @@ The same gates apply to every change, whoever wrote it:
   Microsoft 365 Business Premium test tenant (names, emails, domains and IDs
   scrubbed), so collectors are checked against what Microsoft actually
   returns.
+- One name means one number. `test_one_name_gives_one_number` in
+  `tests/test_public_demo_data.py` builds the demo clients' pages, PDFs,
+  emails and API answers, and fails when a figure's name gives two answers.
+  Give a figure that counts something else a name of its own, and put its old
+  name in `officesentry/reports/names.py` so links and the API keep working.
 - Rules that matter for safety are enforced by tests, not just by review:
   every page requires a login, every page is opened as every built-in role
   and refuses the roles that lack what it needs, client pages go through the

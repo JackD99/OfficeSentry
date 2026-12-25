@@ -35,7 +35,7 @@
   {% if summaries %}
   <div class="table-wrap"><table class="data">
     <thead><tr><th>Client</th><th class="num">Changes</th><th class="num">New findings</th><th class="num">Fixed in {{ days }} days</th>
-      <th class="num">Secure Score change</th><th class="num">MFA change</th><th>What changed</th></tr></thead>
+      <th class="num">Secure Score</th><th class="num">Users with MFA</th><th>What changed</th></tr></thead>
     <tbody>
     {% for s in summaries %}{% set score = s.figures.get('secure_score.pct') %}{% set mfa = s.figures.get('mfa.registered_pct') %}
     <tr><td><strong>{{ s.tenant.name }}</strong>
