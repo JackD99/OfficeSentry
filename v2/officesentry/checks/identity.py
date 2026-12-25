@@ -362,7 +362,9 @@ def admin_mfa(snap: TenantSnapshot, now: datetime):
     if not reg:
         return _unavailable("Microsoft returned no MFA registration data yet")
     registered = {r["_id"]: mfa_set_up(r) for r in reg}
-    people = {u["_id"]: u for u in snap.objects("users", "user") or [] if u.get("_id")}
+    people = {r["_id"]: r for r in reg}  # the names an account goes by, which say what kind it looks like
+    for u in snap.objects("users", "user") or []:
+        people[u["_id"]] = {**people.get(u["_id"], {}), **u}
     findings, seen, eligible = [], set(), 0
     for pid, held in _by_principal(admins).items():
         a = held[0]
@@ -370,7 +372,7 @@ def admin_mfa(snap: TenantSnapshot, now: datetime):
             continue
         seen.add(pid)
         if registered.get(pid) is False:
-            care = coverage.care(people.get(pid) or {"userPrincipalName": _label(a)}, "mfa")
+            care = coverage.care(people[pid], "mfa")
             detail = f"{_roles_text(held)} with no MFA method registered{care}"
             findings.append(Finding("critical", _label(a), detail, pid))
             eligible += all(h.get("assignment") == "eligible" for h in held)
