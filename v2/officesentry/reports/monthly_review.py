@@ -12,7 +12,6 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import accumulate
-from typing import TYPE_CHECKING
 
 from .. import client_portal, day_pictures, first_read, first_reports
 from ..changes import Change, all_changes
@@ -47,9 +46,6 @@ from ..snapshot import TenantSnapshot, Watching
 from ..text import plural
 from .charts import line_chart, month_columns
 from .known import Known
-
-if TYPE_CHECKING:
-    from .our_standard import InReview
 
 TITLE = "Monthly Security & Licensing Review"
 # The review without its appendix: the two summary pages, as its own report a plan or schedule can send.
@@ -169,7 +165,8 @@ class Report:
     fixed: list[FixedGroup] = field(default_factory=list)  # most fixed first
     read_at: Callable[[str], str | None] | None = None  # a check's key -> when the data behind it was collected
     known: Known | None = None  # what the client's reports already say about what it would be asked (``asks``)
-    standard: InReview | None = None  # against what the client was promised, when its review is to say so
+    # Against what the client was promised (``our_standard.InReview``), when its review is to say so.
+    standard: object | None = None
 
     @property
     def months_chart(self) -> str:
