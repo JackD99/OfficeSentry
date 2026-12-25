@@ -174,8 +174,10 @@ def _removes(check: Check) -> str:
         " SUM(resolved_at IS NULL AND accepted_at IS NOT NULL) AS accepted FROM own_findings WHERE check_id = ?",
         (check.id,),
     ).fetchone()
-    parts = [plural(n["open"] or 0, "open finding"), plural(n["fixed"] or 0, "fixed one")]
-    said = f"Its {parts[0]} and {parts[1]} go with it"
+    if not (n["open"] or n["fixed"]):
+        said = "It has found nothing"
+    else:
+        said = f"What it found goes with it: {n['open']:,} open and {n['fixed']:,} fixed"
     if n["accepted"]:
         said += f", with the reasons given for {plural(n['accepted'], 'accepted risk')}"
     if held := [s.name for s in standards.every(g.db) if check.key in s.checks]:
@@ -404,11 +406,11 @@ def _to(row):
     return redirect(url_for("own_checks.client", tenant_id=row["tenant_id"]) + f"#check-{row['check_id']}")
 
 
-@bp.post("/own-findings/<int:finding_id>/accept")
+@bp.post("/own-findings/<int:own_finding_id>/accept")
 @needs("findings.manage", kind="staff")
-def accept(finding_id: int):
+def accept(own_finding_id: int):
     """Accept a risk, as for a built-in check: a reason always, and an owner and a review date for a serious one."""
-    row, check = _finding_or_404(finding_id)
+    row, check = _finding_or_404(own_finding_id)
     note = plain(request.form.get("note", ""), own_checks.NOTE_MAX).replace("\n", " ")
     until, asked = request.form.get("until", "").strip(), request.form.get("owner", "").strip()
     owner = next((u for u in holders(row["tenant_id"], check.report) if str(u["id"]) == asked), None)
@@ -439,10 +441,10 @@ def _later(day: str) -> bool:
         return False
 
 
-@bp.post("/own-findings/<int:finding_id>/unaccept")
+@bp.post("/own-findings/<int:own_finding_id>/unaccept")
 @needs("findings.manage", kind="staff")
-def unaccept(finding_id: int):
-    row, check = _finding_or_404(finding_id)
+def unaccept(own_finding_id: int):
+    row, check = _finding_or_404(own_finding_id)
     with transaction(g.db):
         own_checks.unaccept(g.db, row["id"])
         audit(g.db, g.user["username"], "own_finding_unaccepted", row["tenant_id"], f"{check.title}: {row['subject']}")

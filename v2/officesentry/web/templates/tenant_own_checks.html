@@ -43,7 +43,7 @@
       {% if accepts %}{% set must = c.severity in must_have %}<td>
         <details class="menu"><summary class="btn sm">Accept risk<span class="sr-only"> for {{ f.subject }}</span></summary>
           <div class="menu-panel right wide"><div class="menu-head"><strong>Accept this risk</strong></div>
-          <form method="post" action="{{ url_for('own_checks.accept', finding_id=f.id) }}" class="sheet-form">{{ csrf() }}
+          <form method="post" action="{{ url_for('own_checks.accept', own_finding_id=f.id) }}" class="sheet-form">{{ csrf() }}
             <label class="small">Reason, for the team <input name="note" maxlength="500" required placeholder="e.g. Agreed with the finance manager"></label>
             <label class="small">Looked after by{{ '' if must else ' (optional)' }} <select name="owner"{% if must %} required{% endif %}><option value="">{{ 'Pick someone' if must else 'Nobody' }}</option>{% for u in holders.get(c.report, []) %}<option value="{{ u.id }}">{{ u.username }}{% if u.id == current_user.id %} (me){% endif %}</option>{% endfor %}</select></label>
             <label class="small">Review on{{ '' if must else ' (optional)' }} <input type="date" name="until" min="{{ first_review_day }}"{% if must %} required{% endif %}></label>
@@ -53,7 +53,7 @@
     {% for f in r.accepted[:rows] %}
     <tr class="muted"><td class="wrap">{{ f.subject }}</td><td class="wrap" data-label="Detail">{{ f.detail or '–' }}<span class="sub">Accepted risk{% if staff %} by {{ f.accepted_by }}: {{ f.accepted_note }}{% endif %}{% if f.accepted_until %}, until {{ f.accepted_until|day }}{% endif %}</span></td>
       <td class="nowrap" data-label="Since">{{ f.first_seen|day }}</td>
-      {% if accepts %}<td><form method="post" action="{{ url_for('own_checks.unaccept', finding_id=f.id) }}" class="inline">{{ csrf() }}<button class="link small" title="Move it back to the open findings">Undo<span class="sr-only"> accepting {{ f.subject }}</span></button></form></td>{% endif %}</tr>
+      {% if accepts %}<td><form method="post" action="{{ url_for('own_checks.unaccept', own_finding_id=f.id) }}" class="inline">{{ csrf() }}<button class="link small" title="Move it back to the open findings">Undo<span class="sr-only"> accepting {{ f.subject }}</span></button></form></td>{% endif %}</tr>
     {% endfor %}
     </tbody>
   </table>

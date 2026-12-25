@@ -1544,7 +1544,7 @@ td .group-chips { margin-top: var(--space-1); }
 /* Our own checks (own_check_edit.html, tenant_own_checks.html). */
 .own-check-form .check .sub { display: block; }
 .own-check-groups { margin: 0 0 var(--space-3) var(--space-5); }
-.own-check-advice { padding: 0 var(--space-4) var(--space-3); font-size: var(--fs-sm); max-width: 760px; }
+.own-check-advice { padding: 0 var(--space-5) var(--space-3); font-size: var(--fs-sm); max-width: 760px; }
 .group-help { margin: 0; padding-left: 18px; color: var(--text-2); }
 .group-help li + li { margin-top: var(--space-1-5); }
 /* -- Coming up (upcoming.html) ---------------------------------------------------- */

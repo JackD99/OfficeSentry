@@ -51,6 +51,7 @@ from officesentry import (
     issued,
     leaving,
     month_end,
+    own_checks,
     permissions,
     projects,
     renewals,
@@ -97,6 +98,7 @@ TENANT_ARGS = {
     "link_id",
     "sign_id",
     "task_id",
+    "own_finding_id",
 }
 # URL arguments that don't: names (report keys, table slugs, a month, a file extension, a static file),
 # a person's account or a mailbox inside a tenant (only ever with tenant_id), and objects that belong to Office
@@ -205,6 +207,7 @@ RENEWS = f"{datetime.now(UTC) + timedelta(days=20):%Y-%m-%d}"  # when B's licenc
 # tenant. ``ids`` is the world's: B's objects by URL argument, and its groups by name.
 FORMS = {
     "standards.in_review": lambda ids: {"show": "1"},
+    "own_checks.accept": lambda ids: {"note": "Agreed", "owner": "1", "until": RENEWS},
     "client_tools.needed": lambda ids: {"item": "seats", "needed": "0"},
     "renewals.clear": lambda ids: {"on": RENEWS},
     "renewals.save": lambda ids: {"on": RENEWS, "numbers": "suggested", "q:sub-of-b": "3", "why:sub-of-b": "Fewer"},
@@ -378,6 +381,23 @@ def _objects(db, tenant: int, word: str) -> dict:
         "INSERT INTO allowed_ai_tools (tenant_id, tool, allowed_by, allowed_at) VALUES (?, 'ChatGPT', 'admin', ?)",
         (tenant, now),
     )
+    held = tenant_groups.create(db, {"name": f"{word} own", "category": "", "description": ""}, "test")
+    tenant_groups.set_members(db, held, [tenant])
+    rule = own_checks.Draft(
+        f"{word} rule", f"{word} breaks it", "high", "Look", "inactive", "inactive-members", "Inactive members"
+    )
+    rule.query, rule.groups, rule.shared = "f=inactive-members/account:x", {held}, True
+    own = own_checks.save(db, rule, "test")[0]
+    db.execute(
+        "INSERT INTO own_check_results (check_id, tenant_id, version, status, judged_at, read_at)"
+        " VALUES (?, ?, 1, 'fail', ?, ?)",
+        (own, tenant, now, now),
+    )
+    ids["own_finding_id"] = db.execute(
+        "INSERT INTO own_findings (check_id, tenant_id, version, item, subject, first_seen, last_seen)"
+        " VALUES (?, ?, 1, '[]', ?, ?, ?)",
+        (own, tenant, f"{word} person", now, now),
+    ).lastrowid
     ids["sign_id"] = db.execute(
         "INSERT INTO own_app_signs (tenant_id, client_id, kind, subject, detail, first_seen, last_seen)"
         " VALUES (?, 'app', 'secret', 's-1', ?, ?, ?)",

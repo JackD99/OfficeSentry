@@ -35,7 +35,7 @@
       {% else %}<p class="muted small">At {{ source.tenant.name }} no row matches now, so it would pass.</p>{% endif %}
       {% endif %}
       {% if check and source %}<p class="small"><b>This is a new filter for it.</b> What it found before and doesn't find now is removed, and isn't counted as fixed.</p>
-      {% elif check and again %}<p class="small"><a href="{{ again }}">Open the report with this filter</a> to change it, then choose Views, Make a check of this.</p>{% endif %}
+      {% elif check and again %}<p class="small"><a href="{{ again }}">Open the report with this filter</a> to change it. Then choose Views, Make a check of this, and pick this one under “Use this filter for a check you have”.</p>{% endif %}
       {% if instead %}<details><summary class="small">Use this filter for a check you have</summary>
         <ul class="small">{% for c in instead %}<li><a href="{{ url_for('own_checks.edit', check_id=c.id, **source.args) }}">{{ c.title }}</a></li>{% endfor %}</ul></details>{% endif %}
     </section>

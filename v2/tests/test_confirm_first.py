@@ -224,6 +224,13 @@ NOT_CONFIRMED = {
     # The monitoring token only reads whether Office Sentry is healthy.
     "system.create_token": STAFF_WORK,
     # What the team holds its clients to. A client's review only ever says how that client stands.
+    # A check of our own is only ever a look at what was collected. Sharing one shows clients their own rows of a report
+    # their portal already has.
+    "own_checks.accept": STAFF_WORK,
+    "own_checks.delete": STAFF_WORK,
+    "own_checks.edit": STAFF_WORK,
+    "own_checks.new": STAFF_WORK,
+    "own_checks.unaccept": STAFF_WORK,
     "standards.delete": STAFF_WORK,
     "standards.edit": STAFF_WORK,
     "standards.in_review": STAFF_WORK,

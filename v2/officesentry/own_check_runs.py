@@ -46,7 +46,7 @@ _NOT_KNOWN = re.compile(
 # A note under a report that says part of it wasn't looked at.
 _MISSING = re.compile(
     r"\b(couldn't|can't|wasn't|weren't|hasn't|haven't|isn't known|aren't known|not known|not checked|not read"
-    r"|until .* (collected|read|approve[sd]?)|cut short|are missing|may be missing)\b",
+    r"|until .* (collected|read|approve[sd]?)|the first \d[\d,]*|cut short|are missing|may be missing)\b",
     re.IGNORECASE,
 )
 _NOT_HAD = frozenset({"unlicensed", "not_offered"})  # what a report's part says when the client doesn't have it
@@ -254,6 +254,8 @@ def look(check: Check, built: Built, snap_has: Callable[[str], bool]) -> Look:
     view = only_filter(check.query, check.table)
     slugs = views.column_slugs(section)
     at = {c: slugs.index(c) for c in _reads(view) if c in slugs}
+    if none := [c for c in section.absent if views.slug(c) in _reads(view) and views.slug(c) not in at]:
+        return cannot(f"This client has nothing to put in {listed(none)}, which the filter looks at")
     if gone := [check.columns.get(c) or views.column_words(c) for c in _reads(view) if c != views.FLAG and c not in at]:
         return cannot(
             f"{section.title} has no column called {listed([f'“{c}”' for c in gone])} here any more. Open the check "
