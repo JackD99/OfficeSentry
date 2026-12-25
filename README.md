@@ -293,6 +293,11 @@ On a person's page and a device's, the first screen answers the call: can they s
 changed lately. Each problem is listed once, and the rest is folded to a line that says what's inside.
 <!-- /since -->
 
+<!-- since 2.23.0 -->
+A mailbox's, a group's and a site's page do the same: how full the mailbox is, whether anyone active owns the group, and
+who outside can open something on the site.
+<!-- /since -->
+
 ![An account page: needs attention, MFA, admin roles, licences and devices](docs/screenshots/person.png)
 
 <table>

@@ -768,6 +768,15 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   a part opens it, and printing the page prints all of it
   (`reports/glance.py`, `reports/problems.py`).
 <!-- /since -->
+<!-- since 2.23.0 -->
+  A mailbox's, a group's and a site's page are laid out the same way. A mailbox
+  opens with how full it is, where its mail is forwarded, its automatic reply and
+  who else can use it. A group opens with whether anyone active owns it and how
+  many members it has. A site opens with whether anyone with a link, or people
+  outside, can open something on it. "Nothing needs attention" is only said when
+  everything the page looks at was read and nothing is left out for whoever is
+  reading, including a check you left out of a client's portal.
+<!-- /since -->
   An account's page also has what the newer reports say about that person: why
   they're one of the *People to look at first*, what a new starter still needs
   (with a one-page PDF to work through), a route to admin rights, the
