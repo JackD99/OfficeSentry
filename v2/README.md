@@ -454,6 +454,23 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   date, and ranks below the ones that were. For an account that looks like an
   emergency, directory sync or service account, the finding says what to do
   instead when the usual advice would lock someone out or stop something.
+<!-- since 2.23.0 -->
+- **Old findings** (`/across/old-findings`, for staff who compare clients and see findings): everything open for over 90
+  days at the clients you see, by check, worst first and then oldest. It's the same count as *Open over 90 days* on each
+  client's Findings page. Tick the clients and decide once (`findings.manage`):
+  - **Hand to someone**, with a date to do it by. It goes on their My work.
+  - **Plan as a project**: marks the recommended project behind the check as proposed at each client
+    (`projects.manage` too). It's offered where there's enough work for one.
+  - **Accept the risk**, always with a reason and a review date, and with an owner when any of them is critical or high.
+  - **Not part of our service**, with a note for the team. The findings stay open and count exactly as before: in the
+    grade, our standard, reviews, insurance answers, the API and emails. Clients aren't told. A finding's own sheet has
+    it too. *Not in the standard* marks the clients whose standard leaves the check out, as a start.
+
+  A page then says how many findings at which clients it covers, and which clients it leaves out and why. Nothing is saved
+  until you say so, and if anything has changed since, it asks again. *Decided lately* undoes a decision, for the findings
+  nobody has changed since. A finding is back on the list when whoever has it leaves or loses the client, its project is
+  declined, or the risk reaches its review date (`old_findings.py`; migration 0124).
+<!-- /since -->
 - **A finding's sheet** (`/tenants/<id>/findings/<finding id>`, or Open on any
   row of the Findings tab, in place beside the table): the evidence behind the
   finding (for an account, the facts from its page), its history, where else

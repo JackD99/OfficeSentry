@@ -46,6 +46,7 @@ from officesentry import (
     item_states,
     jobs,
     month_end,
+    old_findings,
     projects,
     roles,
     standards,
@@ -55,6 +56,7 @@ from officesentry import (
     worker,
 )
 from officesentry.collectors import core, phone_calls
+from officesentry.db import transaction
 from officesentry.defender_api import DefenderAccessDenied
 from officesentry.exchange import ExchangeClient
 from officesentry.graph import GraphClient
@@ -658,6 +660,21 @@ def decided(db, tid: int, period: str, at: datetime | None = None) -> None:
     for problem in month_end.undecided(db, tid, period, review.results):
         why = "On this month's update visit. We'll tell them when it's done."
         month_end.decide(db, tid, period, problem, "alex.accounts", include=False, reason=why)
+
+
+def old_decisions(db) -> None:
+    """Some of what's been open for months is decided, so Old findings has more than a list to show."""
+    tenants = db.execute("SELECT * FROM tenants WHERE enabled = 1 AND archived_at IS NULL").fetchall()
+    people = {r["username"]: dict(r) for r in db.execute("SELECT * FROM users WHERE role <> 'client'")}
+    until = (datetime.now(UTC).date() + timedelta(days=40)).isoformat()
+    for by, key, choice in (
+        ("sam.lead", "tenant_creation", old_findings.Choice(old_findings.OUT, "Tenant settings aren't in this plan")),
+        ("priya.tech", "pending_guests", old_findings.Choice(old_findings.OUT, "They look after their own guests")),
+        ("sam.lead", "stale_devices", old_findings.Choice(old_findings.HAND, who=people["priya.tech"], until=until)),
+    ):
+        found = old_findings.collect(db, tenants, rule_key=key).having(old_findings.NEEDS)
+        with transaction(db):
+            old_findings.decide(db, choice, [o for o in found if o.tenant["id"] % 3], by)
 
 
 def month_end_reviews(db, ids: dict[str, int]) -> None:

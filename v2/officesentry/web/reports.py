@@ -1023,6 +1023,7 @@ def _findings_page(t, resolved: bool, open_finding=None, group=None):
         lapsed=lapsed,
         needing=_needing(unresolved, report.generated_at),
         held=_held(unresolved) if is_staff() else {},
+        outside={f["id"] for f in current if f["outside_at"]} if is_staff() else set(),  # never a client's business
         has_standard=is_staff() and bool(standards.of_clients(g.db, [t["id"]])),
         links=views.headline_links(report, path),
         counts=counts,

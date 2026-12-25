@@ -99,6 +99,7 @@ from . import (
     microsoft,
     my_work,
     new_server_pages,
+    old_findings,
     onboarding,
     one_off,
     own_app,
@@ -704,6 +705,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(reports.bp)
     app.register_blueprint(expected_changes.bp)
     app.register_blueprint(finding.bp)
+    app.register_blueprint(old_findings.bp)
     app.register_blueprint(projects.bp)
     app.register_blueprint(prospects.bp)
     app.register_blueprint(seats.bp)

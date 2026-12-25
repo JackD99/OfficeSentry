@@ -1,0 +1,75 @@
+{#- What's been open for over 90 days at every client, by check (old_findings.py): what still needs a decision, worst and
+    oldest first, then what was decided, which can be undone here. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf with context %}
+{% from "_across.html" import across_head with context %}
+{% block title %}Old findings · Office Sentry{% endblock %}
+{% set feet = {'needs': 'nobody has said what happens to these', 'held': 'handed to somebody on the team', 'planned': 'proposed or agreed', 'outside': 'still open, and still counted everywhere'} %}
+{% block content %}
+{{ across_head('old-findings', main, 'Old findings', count=clients, order='Worst first, then oldest') }}
+
+{% if not clients %}
+<div class="card empty"><h2>No clients to show</h2>
+  <p>{% if can('clients.manage') %}Add a client to see it here.{% else %}You haven't been given access to any clients yet. Ask an admin to grant access.{% endif %}</p></div>
+{% else %}
+<div class="callout lead-answer {{ 'warn' if backlog.severe else 'ok' if not backlog.count('needs') }}" role="status">{{ icon('clock') }}
+  <div><strong>{{ summary }}</strong>
+    <div class="small">Decide once for a problem, for as many clients as you like.{% if backlog.accepted %} Another {{ backlog.accepted|counted('old finding') }} {{ 'is an accepted risk' if backlog.accepted == 1 else 'are accepted risks' }}, so {{ "it isn't" if backlog.accepted == 1 else "they aren't" }} counted here until {{ 'its' if backlog.accepted == 1 else 'their' }} review date.{% endif %}</div></div>
+</div>
+{% if backlog.found %}
+<div class="tiles">
+  {% for key, label in states.items() %}{% set n = backlog.count(key) %}
+  <a class="tile link{% if key == 'needs' and n %} tone-warn{% endif %}" href="{{ url_for('old_findings.index', show=none if key == 'needs' else key) }}#problems"{% if key == show %} aria-current="true"{% endif %}>
+    <div class="label"><span>{{ label }}</span>{{ icon('arrow', 'go') }}</div><div class="value">{{ '{:,}'.format(n) }}</div><div class="foot">{{ feet[key] }}</div></a>
+  {% endfor %}
+</div>
+<section class="card flush" id="problems">
+  <div class="card-head toolbar"><div><h2>{{ states[show] }} <span class="count-badge">{{ groups|length|plural('check') }}</span></h2>
+    {% if show == 'outside' %}<p class="muted small m0">These are still problems. They count in the grade, the standard, reviews and insurance answers as before, and clients aren't told.</p>{% endif %}</div>
+    {% if groups|length > 8 %}<div class="toolbar-actions"><input class="search sm" type="search" data-filter="old-findings" placeholder="Filter…" aria-label="Filter by check"></div>{% endif %}</div>
+  {% if groups %}
+  <div class="table-scroll">
+  <table class="stack-sm" id="old-findings">
+    <thead><tr><th>Check</th><th>Severity</th><th class="num">Findings</th><th class="num">Clients</th><th>Oldest</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>
+    {% for grp in groups %}{% set n, at, beyond = grp.found|length, grp.clients|length, grp.beyond|length %}
+    {% set href = url_for('old_findings.check', key=grp.key, show=none if show == 'needs' else show) %}
+    <tr data-name="{{ (grp.title ~ ' ' ~ grp.category)|lower }}">
+      <td class="wrap"><a class="strong" href="{{ href }}">{{ grp.title }}</a><span class="sub muted">{{ grp.category }}</span>
+        {% if show == 'needs' and beyond %}<span class="sub"><a href="{{ url_for('old_findings.check', key=grp.key, pick='beyond') }}">Not in the standard at {{ beyond|plural('client') }}</a></span>{% endif %}</td>
+      <td data-label="Severity"><span class="sevtext {{ grp.severity }}">{{ grp.severity|capitalize }}</span></td>
+      <td class="num" data-label="Findings">{{ '{:,}'.format(n) }}</td>
+      <td class="num" data-label="Clients">{{ at }}</td>
+      <td class="nowrap" data-label="Oldest">{{ grp.oldest|day }}</td>
+      <td class="row-action"><a class="btn sm" href="{{ href }}">{{ 'Decide' if show == 'needs' and can('findings.manage') and not public_demo else 'See them' }}<span class="sr-only">: {{ grp.title }}</span></a></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="empty compact">{{ {'needs': 'Every old finding has a decision.', 'held': 'Nobody has been handed an old finding.', 'planned': 'No old finding is in a project that has been proposed or agreed.', 'outside': 'Nothing old is marked as outside your service.'}[show] }}</p>{% endif %}
+</section>
+{% endif %}
+
+{% if decisions %}
+<section class="card flush" id="decided">
+  <div class="card-head"><h2>Decided lately</h2></div>
+  <table class="stack-sm">
+    <thead><tr><th>Decision</th><th>Covers</th><th>By</th><th><span class="sr-only">Undo</span></th></tr></thead>
+    <tbody>
+    {% for d in decisions %}
+    <tr><td class="wrap"><strong>{{ d.row.said }}</strong><span class="sub muted">{{ d.title }}</span>{% if d.row.note %}<span class="sub">{{ d.row.note }}</span>{% endif %}</td>
+      <td data-label="Covers">{{ d.standing|counted('finding') }}<span class="sub muted">at {{ d.clients|plural('client') }}</span></td>
+      <td data-label="By">{{ d.row.made_by }}<span class="sub muted">{{ d.row.made_at|day }}</span></td>
+      <td class="row-action">{% if d.undoable and not public_demo %}<form method="post" action="{{ url_for('old_findings.undo') }}" class="inline" data-confirm="Undo this for {{ d.undoable|counted('finding') }}? They may need a decision again." data-confirm-action="Undo">{{ csrf() }}<input type="hidden" name="decision" value="{{ d.row.id }}"><button class="btn sm">{{ icon('undo') }} Undo<span class="sr-only">: {{ d.row.said }}, {{ d.title }}</span></button></form>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+<p class="footnote">Old means open for over 90 days, as on each client's Findings page. A decision lasts while it's true: a finding comes back here if whoever has it leaves, the project is declined, or an accepted risk reaches its review date.</p>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endblock %}

@@ -185,3 +185,27 @@ def hand(finding_id: int):
         audit(g.db, g.user["username"], "finding_handed", tenant["id"], f"{row['rule_key']}:{row['subject']} to {name}")
     flash(f"Handed to {name}." if who else "Handed back: nobody holds it now.", "success")
     return _back(row)
+
+
+@bp.post("/findings/<int:finding_id>/outside")
+@needs("findings.manage")
+def outside(finding_id: int):
+    """Say that the finding isn't part of what the client pays for, or that it is after all: a note for the team, which
+    leaves it open and counted as before (``old_findings.py``)."""
+    _, row = finding_or_404(finding_id)
+    if row["resolved_at"]:
+        flash("That finding has been fixed, so nothing was changed.", "error")
+        return _back(row)
+    undo = bool(request.form.get("undo"))
+    note = " ".join(request.form.get("note", "").split())[:500]
+    with transaction(g.db):
+        findings.outside(g.db, row["id"], None if undo else g.user["username"], note)
+        action = "finding_in_service" if undo else "finding_outside_service"
+        audit(g.db, g.user["username"], action, row["tenant_id"], f"{row['rule_key']}:{row['subject']}")
+    flash(
+        "No longer marked as outside your service."
+        if undo
+        else "Marked as not part of your service. It stays open, and the client isn't told.",
+        "success",
+    )
+    return _back(row)

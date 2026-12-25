@@ -623,6 +623,9 @@ def build(
         sheet.history.append(("Do by", day(f["do_by"])))
     if staff and f.get("in_hand_at"):
         sheet.history.append(("In hand", f"since {day(f['in_hand_at'])}, says {f['in_hand_by']}"))
+    if staff and f.get("outside_at"):  # a client is never told by us
+        why = f": {f['outside_note']}" if f["outside_note"] else ""
+        sheet.history.append(("Not part of our service", f"says {f['outside_by']}, {day(f['outside_at'])}{why}"))
     if staff and f.get("snoozed_until") and f["snoozed_until"] > ts:
         sheet.history.append(("Snoozed", f"until {day(f['snoozed_until'])} by {f['snoozed_by']}, out of Today's list"))
 

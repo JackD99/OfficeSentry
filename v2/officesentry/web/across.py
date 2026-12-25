@@ -108,6 +108,8 @@ def index():
         return redirect(url_for("across.standard_page"))
     if key == backups_report.KEY and can(ONE_APP_NEEDS):
         return redirect(url_for("across.backups_page"))
+    if key == "old-findings" and can("reports.security"):
+        return redirect(url_for("old_findings.index"))
     if key == "microsoft-baseline" and can("reports.security"):
         return redirect(url_for("across.baseline_page"))
     if key in ("", "review") or key not in dict(_available()):
@@ -164,6 +166,7 @@ def _picker() -> dict:
             "baseline": False,
             "one_app": False,
             "backups": False,
+            "old_findings": False,
         }
     main = [(k, title) for k, title in rollups.available()[:2] if k == "review" or can(_rollup_capability(k))]
     return {
@@ -176,6 +179,7 @@ def _picker() -> dict:
         "baseline": can("reports.security"),
         "one_app": can(ONE_APP_NEEDS),
         "backups": can(ONE_APP_NEEDS),
+        "old_findings": can("reports.security"),
     }
 
 

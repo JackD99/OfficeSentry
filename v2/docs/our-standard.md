@@ -51,6 +51,15 @@ The XLSX download has the clients shown, every promised check and every exceptio
 There's nothing new to learn. Open the finding, choose **Accept risk**, say why, and set a date to look at it again. The
 check becomes an exception, and is missing again from that date.
 
+<!-- since 2.23.0 -->
+## Problems outside what you promise
+
+A check that isn't in a client's standard still runs, and its findings stay open. To say you've seen them and they aren't
+yours to fix, open **Clients**, choose **Old findings**, and pick **Not part of our service**. Checks that the standard
+leaves out are marked there, client by client. A check the standard does promise still reads **Missing**, whatever anybody
+says there, and only your team sees the decision.
+<!-- /since -->
+
 ## Put it in the monthly review
 
 It's off until you choose it. Then the client's monthly review has a part called **What we promised**: the standard's

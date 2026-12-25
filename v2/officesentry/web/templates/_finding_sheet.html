@@ -84,6 +84,24 @@
           </form>
         </div>
       </details>
+      {% if s.status in ('open', 'lapsed') %}
+      {% if finding.outside_at %}
+      <form method="post" action="{{ url_for('finding.outside', finding_id=finding.id) }}" class="inline">{{ csrf() }}<button class="btn sm" name="undo" value="1">{{ icon('undo') }} It's part of our service</button></form>
+      {% else %}
+      <details class="menu">
+        <summary class="btn sm">Not our service</summary>
+        <div class="menu-panel wide">
+          <div class="menu-head"><strong>Not part of our service</strong></div>
+          <form method="post" action="{{ url_for('finding.outside', finding_id=finding.id) }}" class="sheet-form">
+            {{ csrf() }}
+            <label class="small">Note for the team (optional) <input name="note" maxlength="500" autocomplete="off" placeholder="e.g. Email only, no devices"></label>
+            <button class="btn sm primary">Save</button>
+            <p class="menu-note">It stays open and still counts everywhere, such as in the grade and reviews. The client isn't told.</p>
+          </form>
+        </div>
+      </details>
+      {% endif %}
+      {% endif %}
       {% endif %}
       {% if may_date and s.status in ('open', 'lapsed') %}
       {% macro job() %}{{ csrf() }}<input type="hidden" name="key" value="finding:{{ s.key }}"><input type="hidden" name="finding" value="{{ finding.id }}"><input type="hidden" name="next" value="{{ url_for('reports.finding', tenant_id=tenant.id, finding_id=finding.id) }}">{% endmacro %}

@@ -249,6 +249,7 @@ FORMS = {
     "expected_changes.say": lambda ids: {"change": "0" * 32, "note": "Yearly renewal", "say": "expected"},
     "finding.hand": lambda ids: {"to": ""},
     "finding.note": lambda ids: {"note": "Waiting on the client"},
+    "finding.outside": lambda ids: {"note": "Email only"},
     "home.hand_line": lambda ids: {"key": "collection", "to": ""},
     "home.seen_line": lambda ids: {"line": "collection", "at": ""},
     "home.snooze_line": lambda ids: {"key": "collection", "until": "tomorrow"},

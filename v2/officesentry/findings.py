@@ -276,12 +276,12 @@ def sync(
                         (f.severity, f.subject, f.detail, ts, worse_at, int(reopened and not quiet), ts, row["id"]),
                     )
                     if reopened:
-                        # A problem that came back is a fresh one: nobody holds it and it isn't snoozed. The
-                        # note stays, since why it wasn't fixed is still worth knowing. A risk accepted before it was
-                        # fixed was another look at another time, so it needs a new one, unless it only seems to be
-                        # back because the check changed.
+                        # A problem that came back is a fresh one: nobody holds it, it isn't snoozed, and whether it's
+                        # part of the service is asked again. The note stays, since why it wasn't fixed is still worth
+                        # knowing. A risk accepted before it was fixed was another look at another time, so it needs a
+                        # new one, unless it only seems to be back because the check changed.
                         conn.execute(
-                            f"UPDATE findings SET {UNHAND}, {UNSNOOZE}, check_update = ?, opened_at = ?,"
+                            f"UPDATE findings SET {UNHAND}, {UNSNOOZE}, {UNOUTSIDE}, check_update = ?, opened_at = ?,"
                             " opened_after = ?, resolved_after = NULL, resolved_how = NULL WHERE id = ?",
                             (OPENED if quiet else None, ts, after, row["id"]),
                         )
@@ -559,14 +559,19 @@ def _accept_again(conn, row, now: str) -> None:
 def accept(conn, finding_id: int, username: str, note: str, until: str | None, owner: int | None = None) -> None:
     """Accept the risk. ``owner`` (a user's id) looks after it. Whether one is needed, and may see the client, is the
     caller's check (``NEEDS_OWNER``, ``web/finding.holders``)."""
-    now = datetime.now(UTC).strftime(ISO)
     with transaction(conn):
-        _end_acceptance(conn, finding_id, now, renewed=True)
-        conn.execute(
-            "UPDATE findings SET accepted_by = ?, accepted_at = ?, accepted_note = ?, accepted_until = ?,"
-            " accepted_owner = ? WHERE id = ?",
-            (username, now, note, until, owner, finding_id),
-        )
+        accept_within(conn, finding_id, username, note, until, owner)
+
+
+def accept_within(conn, finding_id: int, username: str, note: str, until: str | None, owner: int | None) -> None:
+    """``accept``, in the caller's transaction."""
+    now = datetime.now(UTC).strftime(ISO)
+    _end_acceptance(conn, finding_id, now, renewed=True)
+    conn.execute(
+        "UPDATE findings SET accepted_by = ?, accepted_at = ?, accepted_note = ?, accepted_until = ?,"
+        " accepted_owner = ? WHERE id = ?",
+        (username, now, note, until, owner, finding_id),
+    )
 
 
 UNACCEPT = "accepted_by = NULL, accepted_at = NULL, accepted_note = NULL, accepted_until = NULL, accepted_owner = NULL"
@@ -574,8 +579,13 @@ UNACCEPT = "accepted_by = NULL, accepted_at = NULL, accepted_note = NULL, accept
 
 def unaccept(conn, finding_id: int, by: str | None = None) -> None:
     with transaction(conn):
-        _end_acceptance(conn, finding_id, datetime.now(UTC).strftime(ISO), renewed=False, by=by)
-        conn.execute(f"UPDATE findings SET {UNACCEPT} WHERE id = ?", (finding_id,))
+        unaccept_within(conn, finding_id, by)
+
+
+def unaccept_within(conn, finding_id: int, by: str | None = None) -> None:
+    """``unaccept``, in the caller's transaction."""
+    _end_acceptance(conn, finding_id, datetime.now(UTC).strftime(ISO), renewed=False, by=by)
+    conn.execute(f"UPDATE findings SET {UNACCEPT} WHERE id = ?", (finding_id,))
 
 
 # -- Past acceptances (migration 0079) ----------------------------------------------------------------
@@ -657,6 +667,7 @@ TEAM = frozenset(
     + ["snoozed_until", "snoozed_by", "snoozed_at"]
 )
 UNSNOOZE = "snoozed_until = NULL, snoozed_by = NULL, snoozed_at = NULL"
+UNOUTSIDE = "outside_by = NULL, outside_at = NULL, outside_note = NULL"
 
 
 def note(conn, finding_id: int, text: str | None, by: str) -> None:
@@ -699,6 +710,18 @@ def in_hand(conn, finding_id: int, by: str | None) -> None:
     """Say that ``by`` says it's being dealt with, or (None) that it isn't after all."""
     at = datetime.now(UTC).strftime(ISO) if by else None
     conn.execute("UPDATE findings SET in_hand_by = ?, in_hand_at = ? WHERE id = ?", (by, at, finding_id))
+
+
+def outside(conn, finding_id: int, by: str | None, note: str = "") -> None:
+    """Say it isn't part of what the client pays for, or (None) that it is after all. It's a note for the team and no
+    more: the finding stays open, and everything that counts findings, or judges a check, does so as before."""
+    if by is None:
+        conn.execute(f"UPDATE findings SET {UNOUTSIDE} WHERE id = ?", (finding_id,))
+        return
+    conn.execute(
+        "UPDATE findings SET outside_by = ?, outside_at = ?, outside_note = ? WHERE id = ?",
+        (by, datetime.now(UTC).strftime(ISO), note, finding_id),
+    )
 
 
 def snooze(conn, finding_id: int, until: str | None, by: str) -> None:

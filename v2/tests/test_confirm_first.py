@@ -126,6 +126,7 @@ NOT_CONFIRMED = {
     "finding.note": STAFF_WORK,
     # Grades count more for every client. It's one way, so the page asks once more, but shows nobody anything new.
     "grade.start": STAFF_WORK,
+    "finding.outside": STAFF_WORK,
     "groups.create": STAFF_WORK,
     "home.choose": OWN_SCREEN,
     "home.hand_line": STAFF_WORK,
@@ -144,6 +145,9 @@ NOT_CONFIRMED = {
     "my_work.hand_many": STAFF_WORK,
     "my_work.in_hand": STAFF_WORK,
     "my_work.set_date": STAFF_WORK,
+    # What the finding's own page does, for more of them. The page before saving says how many, and it can be undone.
+    "old_findings.decide": STAFF_WORK,
+    "old_findings.undo": STAFF_WORK,
     "real_clients.answer": STAFF_WORK,
     # A page to look at, then an email to people already on the client's or the team's list.
     "one_off.compose": STAFF_WORK,

@@ -325,6 +325,8 @@ Everything handed to you, at every client, stays on *My work* until it's done, a
 Told that someone leaves on Friday? Set the date on their page. It goes on *Coming up* with what they'll leave behind, and the morning after, Office Sentry tells whoever looks after it if the account can still sign in. <!-- since 2.21.0 -->
 A renewal and the finding about it are one job. Hand it on anywhere, and every page names the same person. <!-- since 2.22.0 -->
 
+Findings nobody has touched for three months? *Old findings* puts them together by problem, across all your clients. Decide once: plan a project, hand them to someone with a date, accept the risk, or say it isn't part of your service. That last one stays an open problem everywhere, and never counts as fixed. <!-- since 2.23.0 -->
+
 <!-- since 2.16.0 -->
 Group the findings by person, device or item, and an account with six findings becomes one job with one ticket. Where one
 piece of work closes several, it says so: "A security key on this account answers 3 of the 6." For a setting left open, such
