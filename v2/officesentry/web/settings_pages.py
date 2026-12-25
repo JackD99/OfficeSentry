@@ -8,13 +8,14 @@ pages by the same words. A page is only named to someone who may open it.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from flask import Blueprint, g, render_template, request, url_for
 
-from .. import home
+from .. import autotask, connectwise, home, standards, tenant_groups, ticketing
 from .access import can, can_open, current, manages_groups, needs
 from .home import open_to
+from .one_company import one_company
 from .standard_answers import manages_answers
 
 bp = Blueprint("settings", __name__)
@@ -33,6 +34,10 @@ WHO = {
 }
 
 
+# The same where the only tenant is their own company.
+ONE = {k: ("Your company", "Applies to your company.") for k in ("default", "clients", "chosen", "one")}
+
+
 @dataclass(frozen=True)
 class Setting:
     """One settings page: its endpoint and name, the question it answers, who a change there affects (a key of
@@ -49,9 +54,18 @@ class Setting:
     under: str = ""  # listed in the directory, but not beside the pages: the endpoint of the page it's under
     anchor: str = ""
     shown: Callable[[], bool] | None = None  # beyond what the route itself needs
+    # Left out for one company's own use (``setup_guide.py``), unless it's open or something is set there (``in_use``):
+    # what still lets somebody in or sends something out can always be found.
+    for_clients: bool = False
+    in_use: Callable[[], bool] | None = None
+    ours: tuple[str, str] | None = None  # its name and question for one company
 
     def opens(self) -> bool:
-        return can_open(self.endpoint) and (self.shown is None or self.shown())
+        if not can_open(self.endpoint) or not (self.shown is None or self.shown()):
+            return False
+        if self.for_clients and one_company() and request.endpoint not in (self.endpoint, *self.also):
+            return self.in_use is not None and self.in_use()
+        return True
 
     def found_by(self, q: str) -> bool:
         """Whether every word typed is in its name, its question or its keywords."""
@@ -68,11 +82,25 @@ class Setting:
     @property
     def scope(self) -> tuple[str, str, str]:
         """What the page says above its form: who, what that means here, and an icon."""
+        if self.who in ONE and one_company():
+            return ONE[self.who][1], "", WHO[self.who][2]
         return WHO[self.who][1], self.effect, WHO[self.who][2]
 
     @property
     def who_label(self) -> str:
-        return WHO[self.who][0]
+        return (ONE if self.who in ONE and one_company() else WHO)[self.who][0]
+
+
+def _any_client_sign_in() -> bool:
+    return g.db.execute("SELECT 1 FROM users WHERE role = 'client' LIMIT 1").fetchone() is not None
+
+
+def _any_group() -> bool:
+    return bool(tenant_groups.all_groups(g.db))
+
+
+def _connected(desk: ticketing.Desk) -> Callable[[], bool]:
+    return lambda: desk.credentials_saved(desk.settings(g.db))
 
 
 SETTINGS: tuple[Setting, ...] = (
@@ -83,6 +111,7 @@ SETTINGS: tuple[Setting, ...] = (
         "Which clients need something from me?",
         "one",
         keywords="connection health onboarding paused add new client",
+        ours=("Connection", "Is our Microsoft 365 connected?"),
     ),
     Setting(
         CLIENTS,
@@ -93,6 +122,7 @@ SETTINGS: tuple[Setting, ...] = (
         keywords="consent pack tracker import csv approval",
         also=("onboarding.import_tenants", "onboarding.send", "onboarding.approve", "onboarding.partner_customers"),
         under="tenant_admin.clients",
+        for_clients=True,
     ),
     Setting(
         CLIENTS,
@@ -104,6 +134,8 @@ SETTINGS: tuple[Setting, ...] = (
         keywords="tier region category",
         also=("groups.edit",),
         shown=manages_groups,
+        for_clients=True,
+        in_use=_any_group,
     ),
     Setting(
         CLIENTS,
@@ -115,6 +147,8 @@ SETTINGS: tuple[Setting, ...] = (
         keywords="baseline service level tier promise checks minimum sla",
         also=("standards.new", "standards.edit"),
         shown=manages_groups,
+        for_clients=True,
+        in_use=lambda: standards.any_kept(g.db),
     ),
     Setting(
         CLIENTS,
@@ -126,6 +160,7 @@ SETTINGS: tuple[Setting, ...] = (
         keywords="custom check rule policy write make filter finding alert",
         also=("own_checks.new", "own_checks.edit", "own_checks.one"),
         shown=manages_groups,
+        ours=("Our own checks", "Which rules of our own do we have to pass?"),
     ),
     Setting(
         CLIENTS,
@@ -135,6 +170,8 @@ SETTINGS: tuple[Setting, ...] = (
         "default",
         "Groups and clients with a choice of their own keep it.",
         keywords="client pages reports replies",
+        for_clients=True,
+        in_use=_any_client_sign_in,
     ),
     Setting(
         CLIENTS,
@@ -144,6 +181,7 @@ SETTINGS: tuple[Setting, ...] = (
         "clients",
         keywords="share evidence pack insurer link expiry revoke",
         under="client_portal.settings",
+        ours=("Auditor links", "Who outside has a link to our evidence?"),
     ),
     Setting(
         CLIENTS,
@@ -162,6 +200,7 @@ SETTINGS: tuple[Setting, ...] = (
         "default",
         "A client with a choice of its own keeps it.",
         keywords="nightly daytime real time live refresh every 15 minutes schedule requests throttling",
+        ours=("Data collection", "How often is our Microsoft 365 read?"),
     ),
     Setting(
         CLIENTS,
@@ -171,6 +210,7 @@ SETTINGS: tuple[Setting, ...] = (
         "clients",
         "Off until you turn it on, then chosen client by client.",
         keywords="unified audit log feed activity",
+        ours=("Audit log add-on", "Should we keep our Microsoft 365 activity?"),
     ),
     Setting(
         CLIENTS,
@@ -180,6 +220,7 @@ SETTINGS: tuple[Setting, ...] = (
         "clients",
         "Each client approves it for itself.",
         keywords="software weaknesses vulnerabilities app mde",
+        ours=("Defender for Endpoint", "Do we check our devices for software weaknesses?"),
     ),
     Setting(
         CLIENTS,
@@ -189,6 +230,7 @@ SETTINGS: tuple[Setting, ...] = (
         "clients",
         "Off until you turn it on. A client can be left out.",
         keywords="domain names renewal expiry registrar registry rdap whois nameservers",
+        ours=("Domain lookups", "When do our domain names run out?"),
     ),
     Setting(
         EMAIL,
@@ -217,6 +259,7 @@ SETTINGS: tuple[Setting, ...] = (
         "default",
         "A client with rules of its own keeps them.",
         keywords="seats to bill count people computers guests shared mailboxes service accounts stale billing",
+        for_clients=True,
     ),
     Setting(
         EMAIL,
@@ -264,6 +307,8 @@ SETTINGS: tuple[Setting, ...] = (
         "default",
         "A client with choices of its own keeps them.",
         keywords="tickets ticketing psa datto kaseya companies",
+        for_clients=True,
+        in_use=_connected(autotask.DESK),
     ),
     Setting(
         EMAIL,
@@ -273,6 +318,8 @@ SETTINGS: tuple[Setting, ...] = (
         "default",
         "A client with choices of its own keeps them.",
         keywords="tickets ticketing psa manage connectwise companies",
+        for_clients=True,
+        in_use=_connected(connectwise.DESK),
     ),
     Setting(
         EMAIL,
@@ -291,6 +338,7 @@ SETTINGS: tuple[Setting, ...] = (
         "clients",
         "Nothing is sent until a client is matched and switched on.",
         keywords="documentation hudu it glue itglue kaseya assets companies organisations records",
+        ours=("Hudu and IT Glue", "Do we keep our documentation up to date?"),
     ),
     Setting(
         TEAM,
@@ -348,6 +396,15 @@ SETTINGS: tuple[Setting, ...] = (
     ),
     Setting(
         SYSTEM,
+        "setup_guide.index",
+        "Setup guide",
+        "How do we use Office Sentry, and what's left to set up?",
+        "team",
+        "It decides which pages the menu and Settings offer. Nothing is deleted.",
+        keywords="first time walkthrough tour wizard get started msp internal single tenant company partner gdap",
+    ),
+    Setting(
+        SYSTEM,
         "system.status",
         "System status",
         "Is Office Sentry running as it should?",
@@ -362,6 +419,7 @@ SETTINGS: tuple[Setting, ...] = (
         "server",
         keywords="checklist safe setup ready keys saved encryption second admin monitor go live production",
         under="system.status",
+        ours=("Ready to rely on", "Would we lose anything if this server went?"),
     ),
     Setting(
         SYSTEM,
@@ -509,7 +567,10 @@ def _areas(settings: tuple[Setting, ...]) -> list[Area]:
     found: dict[str, list[Setting]] = {}
     for s in settings:
         if s.opens():
-            found.setdefault(s.area, []).append(s)
+            if s.ours and one_company():
+                s = replace(s, title=s.ours[0], question=s.ours[1])
+            area = "Your Microsoft 365" if s.area == CLIENTS and one_company() else s.area
+            found.setdefault(area, []).append(replace(s, area=area))
     return [Area(name, pages) for name, pages in found.items()]
 
 

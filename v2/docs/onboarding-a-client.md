@@ -8,6 +8,11 @@ run. A checklist on the client's page ticks each one off as it happens, so you c
 
 Adding a whole customer list? See [Adding many clients](onboarding-many-clients.md).
 
+<!-- since 2.26.0 -->
+Using Office Sentry for **your own company**? The same four steps apply, and you're the client: add your own tenant and
+approve it yourself. Choose *For our own company* in *Settings → Setup guide* and the pages say so.
+<!-- /since -->
+
 ## Before you start
 
 - **Office Sentry is set up.** *Settings → App connection* says **Ready**. If it doesn't, finish the

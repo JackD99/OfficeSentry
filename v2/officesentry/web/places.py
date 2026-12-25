@@ -25,6 +25,7 @@ from .. import home
 from . import home as home_pages
 from . import my_work, old_findings, projects, renewals, reporting
 from .access import can_open, is_staff
+from .one_company import one_company
 
 
 @dataclass(frozen=True)
@@ -58,6 +59,11 @@ class Place:
 
 def _opens_on(key: str) -> Callable[[], bool]:
     return lambda: home_pages.home_key(g.user) == key
+
+
+def _for_clients() -> bool:
+    """Pages for selling work to several clients. For one company, its own page has the work that's worth doing."""
+    return not one_company()
 
 
 PLACES = (
@@ -97,8 +103,8 @@ PLACES = (
         "Plans and reviews",
         "projects",
         (
-            View("home.clients", home.HOMES[home.CLIENTS][0], ("/clients",)),
-            View("projects.index", "Projects", ("/projects",), "p", waiting=projects.waiting),
+            View("home.clients", home.HOMES[home.CLIENTS][0], ("/clients",), shown=_for_clients),
+            View("projects.index", "Projects", ("/projects",), "p", _for_clients, projects.waiting),
             View(
                 "reporting.index",
                 "Reviews",

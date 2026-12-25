@@ -6,11 +6,13 @@
 {% from "_scope.html" import scope_here with context %}
 {% block title %}App connection · Office Sentry{% endblock %}
 {% block content %}
+{% set ours = setup_choice().company and one_company() %}
+{% set own = "your company's" if ours else "your own (the MSP's)" %}
 {% set ready = connections|selectattr('client_id')|list %}
 {% set status = sign_in.status if sign_in else none %}
 {% set active = status in ('waiting', 'working') %}
 <div class="page-head"><div><h2 class="page-title">App connection</h2>
-  <div class="sub">Office Sentry signs in to every client tenant as one multi-tenant, <strong>read-only</strong> Entra app. You set it up once (once per Microsoft cloud, if you have clients in GCC High, DoD or China).</div></div>
+  <div class="sub">{% if ours %}Office Sentry reads your Microsoft 365 as one <strong>read-only</strong> Entra app. You set it up once.{% else %}Office Sentry signs in to every client tenant as one multi-tenant, <strong>read-only</strong> Entra app. You set it up once (once per Microsoft cloud, if you have clients in GCC High, DoD or China).{% endif %}</div></div>
   {% if ready and not sign_in and can_open('tenants.new_tenant') %}<div class="actions"><a class="btn primary" href="{{ url_for('tenants.new_tenant') }}">{{ icon('plus') }} Add a client</a></div>{% endif %}</div>
 
 {{ scope_here() }}
@@ -77,12 +79,12 @@
       {% if status == 'done' %}Signed in{% if sign_in.home_tenant %} to tenant <span class="mono small">{{ sign_in.home_tenant }}</span>{% endif %}.
       {% elif active %}
         {{ device_code(sign_in, url_for('admin.check_setup'), url_for('admin.cancel_setup'), seconds_left,
-            "Sign in as someone in your own (the MSP's) tenant who can create app registrations: a Global Administrator, Application Administrator or Cloud Application Administrator. Microsoft may ask you to let Microsoft Graph Command Line Tools (Microsoft's own app) create apps for you. Office Sentry uses this sign-in once, to create its app, and doesn't keep it.") }}
+            "Sign in as someone in " ~ own ~ " tenant who can create app registrations: a Global Administrator, Application Administrator or Cloud Application Administrator. Microsoft may ask you to let Microsoft Graph Command Line Tools (Microsoft's own app) create apps for you. Office Sentry uses this sign-in once, to create its app, and doesn't keep it.") }}
       {% else %}
         {% if status == 'failed' %}
         <div class="callout bad" role="alert">{{ icon('alert') }}<div><strong>The app wasn't created.</strong> {{ sign_in.error }}</div></div>
         {% endif %}
-        Office Sentry shows you a code; you sign in on Microsoft's page in another tab, with an account in your own (the MSP's) tenant that can create app registrations. Your password and the sign-in itself never pass through Office Sentry.
+        Office Sentry shows you a code; you sign in on Microsoft's page in another tab, with an account in {{ own }} tenant that can create app registrations. Your password and the sign-in itself never pass through Office Sentry.
         {{ start_form() }}
       {% endif %}
       </div>
@@ -98,25 +100,25 @@
       </div>
     </li>
     <li class="{{ 'current' if status == 'done' else '' }}">
-      <div class="step-title">Add your first client</div>
+      <div class="step-title">{{ "Add your company" if ours else "Add your first client" }}</div>
       <div class="step-body">
       {% if status == 'done' %}
-        Its Global Administrator then approves the app with a consent link from the client's page. Microsoft can take a minute or two to make a new app available for consent.
+        {{ 'A Global Administrator then approves the app from the next page.' if ours else "Its Global Administrator then approves the app with a consent link from the client's page." }} Microsoft can take a minute or two to make a new app available for consent.
         <form method="post" action="{{ url_for('tenants.new_tenant') }}" class="step-form first-tenant">
           {{ csrf() }}
           <input type="hidden" name="connection_id" value="{{ sign_in.connection_id }}">
           <input type="hidden" name="cloud" value="{{ sign_in.cloud }}">
           <div class="form-row">
-            <label>Client name <input name="name" maxlength="200" required placeholder="Contoso Ltd"></label>
-            <label>Tenant ID or domain <input name="tenant_ref" id="first-tenant-ref" required autocomplete="off" placeholder="contoso.onmicrosoft.com" class="mono"></label>
+            <label>{{ "Your company's name" if ours else "Client name" }} <input name="name" maxlength="200" required placeholder="Contoso Ltd"></label>
+            <label>Tenant ID or domain <input name="tenant_ref" id="first-tenant-ref" required autocomplete="off" placeholder="contoso.onmicrosoft.com" class="mono"{% if ours and sign_in.home_tenant %} value="{{ sign_in.home_tenant }}"{% endif %}></label>
           </div>
-          {% if sign_in.home_tenant %}<p class="hint m0">To start with your own tenant, its ID is <span class="mono">{{ sign_in.home_tenant }}</span>. <button type="button" class="link" data-fill="#first-tenant-ref" data-value="{{ sign_in.home_tenant }}">Use it</button></p>{% endif %}
-          <div class="form-actions"><button class="primary">{{ icon('plus') }} Add client</button>
-            <button class="ghost" form="setup-later" formnovalidate>I'll add clients later</button></div>
+          {% if ours and sign_in.home_tenant %}<p class="hint m0">That's the tenant you signed in to.</p>{% elif sign_in.home_tenant %}<p class="hint m0">To start with your own tenant, its ID is <span class="mono">{{ sign_in.home_tenant }}</span>. <button type="button" class="link" data-fill="#first-tenant-ref" data-value="{{ sign_in.home_tenant }}">Use it</button></p>{% endif %}
+          <div class="form-actions"><button class="primary">{{ icon('plus') }} {{ 'Add your company' if ours else 'Add client' }}</button>
+            <button class="ghost" form="setup-later" formnovalidate>{{ "I'll do this later" if ours else "I'll add clients later" }}</button></div>
         </form>
         <form method="post" action="{{ url_for('admin.cancel_setup') }}" id="setup-later">{{ csrf() }}</form>
       {% else %}
-        Each client's Global Administrator approves the app with a consent link. Mailbox reports also need the read-only <em>Global Reader</em> role.
+        {{ 'One of your Global Administrators approves the app once.' if ours else "Each client's Global Administrator approves the app with a consent link." }} Mailbox reports also need the read-only <em>Global Reader</em> role.
       {% endif %}
       </div>
     </li>

@@ -21,6 +21,8 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='demo-tour.css') }}">{% endif %}
   {#- Compact's menu folded to its icons stays folded (menu.js), set before the page draws so it doesn't jump. -#}
   {% if look.design == 'previous' %}<script nonce="{{ csp_nonce }}">try { if (localStorage.getItem('menu') === 'folded') document.documentElement.classList.add('menu-folded'); } catch (e) {}</script>{% endif %}
+  {% set layout_guide = setup_guide() if current_user else none %}
+  {% if layout_guide %}<link rel="stylesheet" href="{{ url_for('static', filename='setup-guide.css') }}">{% endif %}
   {% block head %}{% endblock %}
 </head>
 <body{% if not brand.is_default %} class="branded"{% endif %}>
@@ -61,10 +63,10 @@
     (web/access.py), so the menu only offers what opens. "g h" and the logo open the person's home page. -#}
 {% set menu_both = menu_across and can('reports.tenant') %}
 {% for p in work_places().places %}{% set _ = MENU_MAIN.append((p.endpoint, p.title, p.icon, 'h' if p.home else '', p.here is not none, '', menu_both and p.home is not none)) %}{% endfor %}
-{% set _ = menu_entry(MENU_MAIN, 'tenants.dashboard', 'Clients', 'tenants', go='c', under=('/', '/across', '/tenants', '/runs', '/schedules', '/alerts', '/search'), unless=('/across/old-findings',)) %}
+{% set _ = menu_entry(MENU_MAIN, 'tenants.dashboard', 'Your company' if one_company() else 'Clients', 'tenants', go='c', under=('/', '/across', '/tenants', '/runs', '/schedules', '/alerts', '/search'), unless=('/across/old-findings',)) %}
 {% set _ = menu_entry(MENU_MAIN, 'reports.overview', 'Reports', 'library', go='r', under=('/reports', '/reporting/designs')) %}
-{% if menu_across and can('billing.view') %}{% set _ = menu_entry(MENU_MORE, 'seats.index', 'Seats to bill', 'price', go='b', under=('/seats',), about='People and computers, beside what was agreed') %}{% endif %}
-{% if can('bills.manage') %}{% set _ = menu_entry(MENU_MORE, 'bills.index', "Distributors' bills", 'doc', under=('/bills',), about='What you pay for, beside what clients have') %}{% endif %}
+{% if menu_across and can('billing.view') and not one_company() %}{% set _ = menu_entry(MENU_MORE, 'seats.index', 'Seats to bill', 'price', go='b', under=('/seats',), about='People and computers, beside what was agreed') %}{% endif %}
+{% if can('bills.manage') and not one_company() %}{% set _ = menu_entry(MENU_MORE, 'bills.index', "Distributors' bills", 'doc', under=('/bills',), about='What you pay for, beside what clients have') %}{% endif %}
 {% if can('emails.view') %}{% set _ = menu_entry(MENU_MORE, 'email.overview', 'Email reports', 'send', go='e', under=('/emails',), about='Schedules, and what was sent') %}{% endif %}
 {% endif %}
 {% set menu_settings_on = MENU_SETTINGS and menu_on_path('settings.index', ('/admin',))|trim == 'on' %}
@@ -91,7 +93,7 @@
 {% macro menu_places() -%}
 {% for e in MENU_MAIN %}
 {{ menu_nav_link(e) }}
-{%- if open_client and menu_staff and e[0] == 'tenants.dashboard' %}
+{%- if open_client and menu_staff and not one_company() and e[0] == 'tenants.dashboard' %}
 <a class="nav-client" href="{{ url_for('tenants.tenant', tenant_id=open_client.id) }}">{{ icon('arrow') }}<span><span class="sr-only">Open now: </span>{{ open_client.name }}</span></a>
 {%- endif %}
 {% endfor %}
@@ -282,6 +284,9 @@
 <script src="{{ url_for('static', filename='jump.js') }}" nonce="{{ csp_nonce }}"></script>
 {% include "_keys.html" %}
 <script src="{{ url_for('static', filename='keys.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endif %}
+{% if layout_guide %}{% with guide = layout_guide %}{% include "_setup_guide.html" %}{% endwith %}
+<script src="{{ url_for('static', filename='setup-guide.js') }}" nonce="{{ csp_nonce }}"></script>
 {% endif %}
 {% block scripts %}{% endblock %}
 </body>
