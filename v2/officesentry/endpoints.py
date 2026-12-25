@@ -723,6 +723,14 @@ GRAPH: tuple[Endpoint, ...] = (
         cost=SP_MANY,
         fallback="Listed once a night; the second SharePoint collector reuses it (sharepoint_lookup)",
     ),
+    Endpoint(
+        "/sites/{site}/sites",
+        V1,
+        "Sites.Read.All",
+        ("sharepoint",),
+        cost=SP_MANY,
+        fallback="A site whose subsites can't be listed is named in the Site permissions report as not read",
+    ),
     Endpoint("/sites/{site}/drive", V1, "Sites.Read.All", ("sharepoint",), cost=SP_ONE),
     Endpoint("/sites/{site}/drives", V1, "Sites.Read.All", ("sharepoint",), cost=SP_MANY),
     Endpoint("/sites/{site}/drive/root/permissions", V1, "Sites.Read.All", ("sharepoint",), cost=SP_PERMISSIONS),
@@ -909,7 +917,8 @@ EXCHANGE += tuple(
 # SharePoint's own REST API (``sharepoint_api.py``), for what Graph doesn't expose: SharePoint group members and
 # inheritance. Paths are what follows a site's ``/_api``. Microsoft counts these against the same tenant
 # SharePoint limits as Graph's SharePoint calls. ``/roleassignments`` (permission levels) isn't here on purpose:
-# SharePoint refuses it to anyone without Full Control, so to every app with Sites.Read.All.
+# SharePoint refuses it to anyone without Full Control, so to every app with Sites.Read.All. It refuses such an app
+# ``/web/webs`` (a site's subsites) too, so Graph lists those.
 _SP_PERMISSION = label(SHAREPOINT_APP_ID, "Sites.Read.All")  # "SharePoint Sites.Read.All", not Graph's
 SHAREPOINT: tuple[Endpoint, ...] = tuple(
     Endpoint(path, ("rest",), _SP_PERMISSION, ("sharepoint",), cost=cost, api="sharepoint", fallback=fallback)
@@ -927,7 +936,6 @@ SHAREPOINT: tuple[Endpoint, ...] = tuple(
             "report says which can't be read",
         ),
         ("/web/lists", SP_MANY, ""),
-        ("/web/webs", SP_MANY, ""),
     )
 )
 

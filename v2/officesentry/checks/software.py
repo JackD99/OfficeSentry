@@ -169,10 +169,11 @@ def ended(snap: TenantSnapshot, now: datetime) -> list[Finding]:
         status, day = as_text(e.get("status")), devices.parse_day(e.get("date"))
         if not weaknesses.support_ended(status, day, today):
             continue
-        one = found.setdefault(software_name(e), {"on": set(), "versions": set(), "all": False})
+        one = found.setdefault(software_name(e), {"on": set(), "versions": set(), "all": False, "former": ""})
         one["on"].update(_names(e.get("devices")))
         one["versions"].update(_names(e.get("versions")))
         one["all"] |= "software" in status.lower()  # not only some of its versions
+        one["former"] = one["former"] or weaknesses.former_name(as_text(e.get("vendor")), as_text(e.get("name")))
     findings = []
     for name, one in found.items():
         on = f"On {counted(len(one['on']), 'device')}"
@@ -184,7 +185,8 @@ def ended(snap: TenantSnapshot, now: datetime) -> list[Finding]:
             n = len(one["versions"])
             old = f"{counted(n, 'version')} there {verb(n, 'is', 'are')}" if n else "Versions there are"
             severity, detail = "medium", f"{on}. {old} no longer supported; newer ones are"
-        findings.append(Finding(severity, name, detail, f"{ENDED}|{name.lower()}"))
+        former = f"{ENDED}|{one['former'].lower()}" if one["former"] else ""
+        findings.append(Finding(severity, name, detail, f"{ENDED}|{name.lower()}", former=former))
     return findings
 
 

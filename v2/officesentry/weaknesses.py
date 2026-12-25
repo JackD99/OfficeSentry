@@ -47,13 +47,40 @@ def proper(text: str) -> str:
     return _PROPER.sub(lambda m: PROPER[m[1].lower()], text)
 
 
+CVE = re.compile(r"CVE-\d{4}-\d{4,}", re.I)
+
+
+def update_name(text: str) -> str:
+    """The update Microsoft names for a weakness, or "" when it only gives the weakness's own number."""
+    return "" if CVE.fullmatch(text.strip()) else text
+
+
+def _says_maker(vendor: str, name: str) -> bool:
+    """Whether a product's name already says who makes it: "openssl" by "openssl", "notepad++" by "notepad plus plus",
+    "git" by "git-scm"."""
+    vendor, name = vendor.lower(), name.lower()
+    return name.startswith((vendor, vendor.replace(" plus", "+"))) or re.split(r"[ -]", vendor)[0] == name
+
+
 def software_name(vendor: str, name: str, title: str = "") -> str:
     """How people know it, made from Defender's codes ("google", "chrome"), so the same software has one name in every
     table. ``title`` is Defender's own, often without the maker ("Chrome"): only for something with no code."""
     vendor, name = (v.replace("_", " ").strip() for v in (vendor, name))
     if not name:
         return proper(title) or proper(vendor) or "Not named"
-    whole = name if name.lower().startswith(vendor.lower()) else f"{vendor} {name}"
+    return _titled(name if _says_maker(vendor, name) else f"{vendor} {name}")
+
+
+def former_name(vendor: str, name: str) -> str:
+    """What ``software_name`` called it before 2.25, if that was something else: the maker's name was only left out
+    when the product's started with it. A finding stored under that name is still the same one."""
+    vendor, name = (v.replace("_", " ").strip() for v in (vendor, name))
+    if not name or name.lower().startswith(vendor.lower()) or not _says_maker(vendor, name):
+        return ""
+    return _titled(f"{vendor} {name}")
+
+
+def _titled(whole: str) -> str:
     return proper(" ".join(word[:1].upper() + word[1:] for word in whole.split()))
 
 

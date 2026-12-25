@@ -294,7 +294,7 @@ class SoftwareWeaknesses(Collector):
         software.cves.add(cve)
         software.devices.add(r["deviceId"])
         software.attack = w.worse(software.attack, attack)
-        if update := trimmed(r.get("recommendedSecurityUpdate")):
+        if update := w.update_name(trimmed(r.get("recommendedSecurityUpdate"))):
             software.updates[update] += 1
         first = trimmed(r.get("firstSeenTimestamp"))[:10]
         if first and (not software.first or first < software.first):

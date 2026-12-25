@@ -136,6 +136,17 @@ def _not_open_as_worse(found: dict, open_ids: Collection[str]) -> dict:
     return {k: f for k, f in found.items() if k in open_ids or not any(w in open_ids for w in f.worse)}
 
 
+def _as_stored(found: dict, known: Collection[str]) -> dict:
+    """``by_key`` with what's still stored under its former id (``Finding.former``) under that one. The next ``sync``
+    moves it; until then its accepted risk and dates are found there, not lost for a day after an upgrade."""
+    out = {}
+    for key, f in found.items():
+        if f.former in known and f.former not in found and key not in known:
+            key, f = f.former, replace(f, object_id=f.former)
+        out[key] = f
+    return out
+
+
 def _keep_unread(snap: TenantSnapshot, results: list[RuleResult], again) -> None:
     """Add to ``keep`` the open findings that are gone only because Microsoft didn't answer for part of a source: those
     ``again`` (the check, given a snapshot and the keys to run) still finds with the last data read in full in its
@@ -439,7 +450,8 @@ def standing(snap: TenantSnapshot, now: datetime | None = None) -> list[RuleResu
     for row in conn.execute("SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL", (tenant_id,)):
         stored.setdefault(row["rule_key"], []).append(row)
     for r in results:
-        found = _not_open_as_worse(by_key(r.findings), {row["object_id"] for row in stored.get(r.key, ())})
+        open_ids = {row["object_id"] for row in stored.get(r.key, ())}
+        found = _as_stored(_not_open_as_worse(by_key(r.findings), open_ids), open_ids)
         waiting = [
             Finding(
                 row["severity"],
