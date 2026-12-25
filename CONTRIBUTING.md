@@ -121,8 +121,7 @@ After the merge, `main` doesn't repeat what the pull request passed on exactly
 the same files. That needs a branch that was up to date with `main`, so merge
 `main` into yours last; otherwise `main` tests everything again
 (`.github/scripts/tested_already.py` decides, and tests in full whenever it
-can't be sure). A branch built on the last release's own may lack the commit that
-merged it, as that one changed no file.
+can't be sure).
 
 - Keep changes small and finished end to end. When behaviour changes, update
   the docs it affects in the same pull request (`README.md`, `v2/README.md`,

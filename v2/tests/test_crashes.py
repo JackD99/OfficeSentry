@@ -7,8 +7,10 @@ second half is about an email nobody can say arrived."""
 import json
 import shutil
 import signal
+import time
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 import requests
@@ -574,7 +576,8 @@ def test_a_sent_email_waits_out_a_busy_database_to_be_recorded(cfg, app, db, two
         other.execute("BEGIN IMMEDIATE")
 
     monkeypatch.setattr(FakeSMTP, "send_message", lock_then_send)
-    monkeypatch.setattr(database.time, "sleep", lambda seconds: other.rollback())
+    patient = SimpleNamespace(sleep=lambda seconds: other.rollback(), monotonic=time.monotonic)
+    monkeypatch.setattr(database, "time", patient)
     db.execute("PRAGMA busy_timeout = 20")
     with mailer.patient():
         assert delivery.send_schedule(app, db, vault, _row(db, "email_schedules", sid)) is None
