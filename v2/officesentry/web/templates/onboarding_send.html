@@ -40,6 +40,7 @@
         <a class="btn" href="mailto:{{ row.contact_email if row else '' }}?subject={{ subject|urlencode }}&amp;body={{ body|urlencode }}">{{ icon('mail') }} Open in your email app</a>
         <a class="btn" href="{{ url_for('onboarding.pack', tenant_id=tenant.id) }}">{{ icon('download') }} Consent pack PDF</a>
       </div>
+      <p class="small muted m0">The page opens without signing in, for {{ page_days }} days from today. To send it later, copy the message again.</p>
       {% if not (contact.has_support or brand.contact) %}
       <p class="small m0">{{ icon('alert') }} The page has nobody for the client to ring yet.{% if can('settings.manage') %} Add a contact under <a href="{{ url_for('branding.settings') }}">Branding</a>.{% else %} An Administrator can add one under Branding.{% endif %}</p>
       {% endif %}

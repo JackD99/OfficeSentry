@@ -17,7 +17,7 @@ and changes are kept, and who to contact: nothing collected from the client.
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from flask import (
     Blueprint,
@@ -49,6 +49,7 @@ from .tenants import _consent_link, cloud_mismatch
 bp = Blueprint("onboarding", __name__, url_prefix="/admin/onboarding")
 approval_bp = Blueprint("approval", __name__)  # what the client opens, without signing in
 
+PAGE_DAYS = 90  # how long the address of the page a client reads works, from the day it was shown
 MAX_UPLOAD = 2 * onboarding.MAX_BYTES  # a UTF-16 file takes two bytes a character; parse() checks the text's size
 FILTERS = {"waiting": "Still to do", "all": "All clients"}
 ON_CLIENT = {"sent", "approved"}  # the tracker's "Waiting on client" tile, as the filter ?state=client
@@ -94,17 +95,19 @@ def _page_signer(created_at: str) -> Signer:
 
 
 def page_link(t) -> str:
-    """The address of the page to read before approving, the same every time it's shown."""
-    signed = _page_signer(t["created_at"]).sign(str(t["id"])).decode()
+    """The address of the page to read before approving, with the last day it works in it (``PAGE_DAYS``)."""
+    last = datetime.now(UTC) + timedelta(days=PAGE_DAYS)
+    signed = _page_signer(t["created_at"]).sign(f"{t['id']}-{last:%Y%m%d}").decode()
     return app_config().base_url.rstrip("/") + url_for("approval.page", signed=signed)
 
 
 def page_tenant(signed: str):
-    """The client whose page this address opens, or None: not one of ours, or the client is deleted or archived."""
-    number = signed.partition(".")[0]
-    if not re.fullmatch(r"[0-9]{1,12}", number):
+    """The client whose page this address opens, or None: not one of ours, past its last day, or the client is
+    deleted or archived."""
+    named = re.match(r"([0-9]{1,12})-([0-9]{8})\.", signed)
+    if named is None or named[2] < f"{datetime.now(UTC):%Y%m%d}":
         return None
-    tenant = store.get_tenant(g.db, int(number))
+    tenant = store.get_tenant(g.db, int(named[1]))
     if tenant is None or tenant["archived_at"] or not _page_signer(tenant["created_at"]).validate(signed):
         return None
     return tenant
@@ -625,6 +628,7 @@ def _send_context(t):
         "state": onboarding.state(t, row, result, request_row),
         "link": client_link(t, connection),
         "page_link": page_link(t),
+        "page_days": PAGE_DAYS,
         "contact": branding.load(g.db, t["id"]),  # who the client rings: its own support contact, if it has one
         "app": onboarding.app_name(connection, result),
         "cloud": clouds.of(t),
@@ -736,7 +740,7 @@ def _pack_context(t) -> dict:
         "never_opened": onboarding.NEVER_OPENED,
         "kept": {
             key: retention.describe(key, getattr(policy, key))
-            for key in ("history_signin_days", "history_daily_months", "history_audit_years")
+            for key in ("history_signin_days", "keep_monthly", "history_daily_months", "history_audit_years")
         },
     }
 

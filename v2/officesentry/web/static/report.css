@@ -681,9 +681,9 @@ details.it-part > summary { cursor: pointer; padding: var(--space-3) 0; font-wei
 div.it-part { break-before: page; }
 body.pdf div.it-part > h2.part-name { margin-top: 0; }
 /* On one sheet even with long names: test_client_page.py lays it out. */
-body.pdf .plain-page { font-size: 10pt; line-height: 1.36; padding-top: 4mm; }
+body.pdf .plain-page { font-size: 10pt; line-height: 1.32; padding-top: 3mm; }
 body.pdf .plain-page .lede { font-size: 11pt; margin-bottom: 3mm; }
-body.pdf .plain-page h2 { font-size: 12pt; margin: 3mm 0 .6mm; padding: 0; }
+body.pdf .plain-page h2 { font-size: 12pt; margin: 2.6mm 0 .5mm; padding: 0; }
 body.pdf .plain-page p, body.pdf .plain-page ul { margin-bottom: 1mm; }
 body.pdf .plain-page li { margin-bottom: 0; }
 body.pdf .plain-page .know { margin-top: 2.5mm; padding: 2.5mm 4mm 1.5mm; }

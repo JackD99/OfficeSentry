@@ -3,10 +3,12 @@ and, without signing in, on a signed address of its own (``web/onboarding.page``
 
 import html
 import re
+from datetime import datetime, timedelta
 
 import pytest
 
-from officesentry import client_settings, gate, lifecycle, onboarding, retention, store
+from officesentry import client_settings, gate, lifecycle, onboarding, retention, secret_tokens, store
+from officesentry.web import onboarding as pages
 from tests.conftest import login, make_user
 
 QUESTIONS = [
@@ -135,13 +137,13 @@ def test_who_to_ring(app, staff, db, two_tenants):
 def test_how_long_is_what_the_settings_say(app, cfg, staff, db, two_tenants):
     path = _path(staff, two_tenants[0])
     said = _words(app.test_client().get(path).text)
-    assert "Each sign-in is kept for 180 days, a daily summary for 25 months" in said
+    assert "Every sign-in is kept for 180 days, monthly copies of what it reads for 12 months" in said
     assert "changes to accounts and settings for 7 years" in said
     _set(db, **{"retention.history_signin_days": "90", "retention.history_audit_years": "forever"})
     policy = retention.load(db, cfg, two_tenants[0])
     assert (policy.history_signin_days, policy.history_audit_years) == (90, None)
     said = _words(app.test_client().get(path).text)
-    assert "Each sign-in is kept for 90 days" in said and "changes to accounts and settings forever" in said
+    assert "Every sign-in is kept for 90 days" in said and "changes to accounts and settings forever" in said
 
 
 def test_each_address_opens_one_client_and_nothing_of_the_portal(app, staff, db, two_tenants):
@@ -165,18 +167,22 @@ def test_each_address_opens_one_client_and_nothing_of_the_portal(app, staff, db,
 def test_an_address_that_isnt_ours_opens_nothing(app, staff, db, two_tenants):
     alpha, bravo = two_tenants
     path = _path(staff, alpha)
-    signature = path.split(".", 1)[1]
+    signed = path.rsplit("/", 1)[1]
+    signature = signed.split(".", 1)[1]
+    last = signed.split(".", 1)[0].split("-")[1]
     state = re.search(r"state=([\w.%-]+)", staff.get(f"/admin/onboarding/{alpha}").text)[1]
     stranger = app.test_client()
     tries = [
-        f"/approval/{bravo}.{signature}",  # another client's number
-        f"/approval/{alpha}",
-        f"/approval/{alpha}.",
+        f"/approval/{bravo}-{last}.{signature}",  # another client's number
+        f"/approval/{alpha}-{int(last) + 10000}.{signature}",  # a later last day
+        f"/approval/{alpha}.{signature}",
+        f"/approval/{alpha}-{last}",
+        f"/approval/{alpha}-{last}.",
         path[:-1],
         path + "x",
         f"/approval/{state}",  # the consent link's own state
-        f"/approval/{'9' * 40}.{signature}",
-        f"/approval/\u0661.{signature}",
+        f"/approval/{'9' * 40}-{last}.{signature}",
+        f"/approval/\u0661-{last}.{signature}",
         "/approval/x",
     ]
     answers = [stranger.get(url) for url in tries]
@@ -187,6 +193,27 @@ def test_an_address_that_isnt_ours_opens_nothing(app, staff, db, two_tenants):
     back = stranger.get(f"/consent/callback?admin_consent=True&state={path.rsplit('/', 1)[1]}")
     assert "Thank you" not in back.text
     assert db.execute("SELECT COUNT(*) FROM onboarding WHERE approved_at IS NOT NULL").fetchone()[0] == 0
+
+
+def test_it_stops_after_its_last_day(app, staff, two_tenants, monkeypatch):
+    path = _path(staff, two_tenants[0])
+    real = datetime
+
+    def on(days):
+        class Clock(real):
+            @classmethod
+            def now(cls, tz=None):
+                return real.now(tz) + timedelta(days=days)
+
+        monkeypatch.setattr(pages, "datetime", Clock)
+        return app.test_client().get(path).status_code
+
+    assert [on(0), on(pages.PAGE_DAYS), on(pages.PAGE_DAYS + 1)] == [200, 200, 404]
+
+
+def test_no_log_or_support_package_has_its_address(staff, two_tenants):
+    path = _path(staff, two_tenants[0])
+    assert secret_tokens.redact(f"GET {path} HTTP/1.1") == "GET /approval/[address removed] HTTP/1.1"
 
 
 def test_it_stops_with_the_client(app, staff, db, two_tenants):

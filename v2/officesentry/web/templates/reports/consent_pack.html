@@ -44,7 +44,7 @@
       <li>Who your people are, and when and where they sign in</li>
       <li>How much they use email, Teams and phone calls</li>
       <li>The names of your files, and who they're shared with</li>
-      <li>Settings, such as email forwarding and out-of-office replies</li>
+      <li>Email settings and out-of-office replies, and who was sent suspicious emails or clicked dangerous links</li>
       <li>Your devices, apps and licences</li>
     </ul>
   </div>
@@ -52,7 +52,7 @@
     <h2>What can't it do?</h2>
     <ul>
       <li>Change, delete or send anything</li>
-      <li>Open anyone's mailbox</li>
+      <li>Read the email in anyone's mailbox</li>
       <li>Read Teams chats</li>
       <li>See passwords</li>
     </ul>
@@ -62,12 +62,12 @@
 <section class="know">
   <h2>What should I know before I say yes?</h2>
   <p>To list your files, Office Sentry needs a Microsoft permission that would also allow opening them. Its access would allow opening emails Microsoft has held back as suspicious too. <strong>Office Sentry is built never to open either.</strong></p>
-  <p>{{ brand.sender_first }} holds the digital key that lets it in, usually one key for all its clients. A thief with that key could open your files until the key was replaced or you switched the access off. It's fair to ask how it's kept safe.</p>
+  <p>{{ brand.sender_first }} holds the digital key that lets it in, usually one key for all its clients. A thief with it could see all this, and could open your files until the key was replaced or you switched the access off. It's fair to ask how it's kept safe.</p>
 </section>
 
 <section>
   <h2>Where is the information kept?</h2>
-  <p>On a server {{ brand.sender }} chooses. The makers of Office Sentry never see it. Each sign-in is kept {{ for_how_long(kept.history_signin_days) }}, a daily summary {{ for_how_long(kept.history_daily_months) }}, and changes to accounts and settings {{ for_how_long(kept.history_audit_years) }}. They can change these.</p>
+  <p>On a server {{ brand.sender }} chooses, and in its backups. It isn't sent to the makers of Office Sentry. Every sign-in is kept {{ for_how_long(kept.history_signin_days) }}, monthly copies of what it reads {{ for_how_long(kept.keep_monthly) }}, daily summaries {{ for_how_long(kept.history_daily_months) }}, and changes to accounts and settings {{ for_how_long(kept.history_audit_years) }}. Reports may be kept longer. They can change these.</p>
 </section>
 
 <section>
@@ -143,7 +143,7 @@
 
 <section class="doc-section keep">
   <h2>Removing the access</h2>
-  <p class="section-intro">You can take it away at any time, and it stops straight away. In the Microsoft Entra admin centre:</p>
+  <p class="section-intro">You can take it away at any time. Office Sentry can't sign in again from then on, and a sign-in it already has runs out by itself, usually within 90 minutes. An add-on you approved separately is an app of its own, so delete that one too. In the Microsoft Entra admin centre:</p>
   <ol class="pack-steps">
     <li><strong>Roles and admins</strong> → <strong>Global Reader</strong>: select {{ app }} and choose <strong>Remove assignments</strong>.</li>
     <li><strong>Enterprise applications</strong>: open {{ app }}, choose <strong>Properties</strong>, then <strong>Delete</strong>.</li>
