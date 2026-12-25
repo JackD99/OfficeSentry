@@ -59,7 +59,7 @@ def der_thumbprint(der: bytes) -> str | None:
     """The thumbprint of a certificate given as DER bytes, or None when they aren't exactly one certificate."""
     try:
         return _thumbprint(x509.load_der_x509_certificate(der))
-    except ValueError:
+    except (ValueError, x509.InvalidVersion):  # the second isn't one of the first
         return None
 
 
