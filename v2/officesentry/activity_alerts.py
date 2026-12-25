@@ -138,8 +138,8 @@ def _audit_read(conn, run_id: int) -> bool:
 
 def _named(conn, tenant_id: int, rows: list[dict]) -> list[dict]:
     """``rows`` with Office Sentry's own approvals marked and apps named, as the report has them."""
+    adminactivity._know_apps(conn, tenant_id, rows)
     adminactivity.mark_own(rows, own_app_ids(conn))
-    adminactivity._name_apps(conn, tenant_id, rows)
     return rows
 
 

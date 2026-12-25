@@ -544,6 +544,8 @@
     var filter = was.card && document.getElementById(was.card.replace(/^t-/, 'filter-'));
     var el = pick(function (x) { return named(x) === was.name; }) ||
       (column && pick(function (x) { var n = x.getAttribute('data-focus'); return n && n.slice(n.indexOf(':')) === column; })) ||
+      // The first or last change on a graph has only the other way to go.
+      (/^graph-(earlier|later)$/.test(was.name) && pick(function (x) { return /^graph-(earlier|later)$/.test(named(x)); })) ||
       (was.menu && document.querySelector('#' + CSS.escape(was.menu) + ' > summary')) ||
       (filter && filter.querySelector('summary')) ||
       heading(was.card && document.getElementById(was.card));
@@ -558,7 +560,7 @@
   }
   function state() {
     var s = { scroll: window.scrollY, menus: {}, searches: {}, inner: {}, caps: {}, focus: returning || document.activeElement === document.body ? popped : place(document.activeElement) };
-    main.querySelectorAll('details.menu[open][id]').forEach(function (d) {
+    main.querySelectorAll('details.menu[open][id], details.graph-steps[open][id]').forEach(function (d) {
       var panel = d.querySelector('.menu-panel');
       s.menus[d.id] = panel ? panel.scrollTop : 0;
     });
@@ -692,8 +694,11 @@
     // A headline figure jumps to its table and a group's "more" to that group; everything else stays where it is.
     // Back comes to this link again, where the page was.
     history.replaceState(Object.assign({ view: true }, history.state, { used: place(a), scroll: window.scrollY }), '');
-    var jump = (a.classList.contains('tile') || a.closest('tr.row-note, .report-answer')) && url.hash;
+    var jump = (a.matches('.tile, .tile-rows, .graph-rows') || a.closest('tr.row-note, .report-answer')) && url.hash;
     load(url.href, true, !jump, a.closest('.table-card[id]'), words(a), a.getAttribute('data-done')).then(function (loaded) {
+      // What a control opened somewhere else on the page (data-place) comes into sight; the control keeps the focus.
+      var opened = loaded && a.dataset.place && document.getElementById(a.dataset.place);
+      if (opened) opened.scrollIntoView({ block: opened.offsetHeight > window.innerHeight ? 'start' : 'nearest' });
       var target = loaded && jump && document.getElementById(url.hash.slice(1));
       if (!target) return;
       unfold(target);

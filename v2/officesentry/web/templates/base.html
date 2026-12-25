@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='menu.css') }}">
   {% if not brand.is_default %}<link rel="stylesheet" href="{{ url_for('branding.brand_css', v=brand.version) }}">{% endif %}
   {% if current_user and current_user.role != 'client' %}<link rel="stylesheet" href="{{ url_for('static', filename='layouts.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='graphs.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='settings.css') }}">{% endif %}
   {% if public_demo %}<link rel="stylesheet" href="{{ url_for('static', filename='public-demo.css') }}">{% endif %}
   {#- Compact's menu folded to its icons stays folded (menu.js), set before the page draws so it doesn't jump. -#}

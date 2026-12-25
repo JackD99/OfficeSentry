@@ -726,6 +726,23 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   - When a sentence uses something from another report, such as who is a Global Administrator, only someone who can open
     that report for the client sees it.
 <!-- /since -->
+<!-- since 2.17.0 -->
+- **Graphs that say what moved a figure**: select the small line beside a figure to open it as a graph. Each change on it
+  names the rows that joined the count and the ones that left, and why, such as "Compliance: Not compliant, now
+  Compliant". *Show the 9 rows* opens exactly those, as they were that day.
+  - A device that has gone from the list is said to have gone, not to be fixed. When the rows kept for a day don't add
+    up to the figure, or Microsoft answered only in part, the graph says so.
+  - *What's left*: Devices, MFA coverage, Microsoft 365 Copilot, Software weaknesses and SharePoint storage have a
+    line under their figures, such as "9 devices still to make compliant, up from 8 on 1 October". It opens as a graph of
+    the two counts and the gap between them. The graph is in the PDF your team downloads too, and not in emailed copies.
+  - *Day by day*: Sign-in activity, Admin activity, Mail flow, and Files and mailbox access show their last 30 days
+    as bars. Select a day to see what stood out on it and open its rows. A day with no data is drawn differently from a
+    day when nothing happened. Who failed to sign in, and each sign-in, are only for those who can open
+    *Activity history*: anyone else sees how many.
+  - The Secure Score chart marks the days Microsoft changed how many points there are to get.
+  - Every graph works from a keyboard, has its changes as a list under it, and has an address you can share. Clients don't
+    see them.
+<!-- /since -->
 - **Trimming a report**: the eye beside a value in a table's *Filter* leaves its
   rows out (`x=`), *Rows* keeps the first 10, 25, 50 or 100 in the table's order
   (`top=`), and *Columns → Leave this table out* drops a table (`omit=`; the last

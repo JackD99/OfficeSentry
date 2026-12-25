@@ -226,7 +226,10 @@ Rules:
 - **Small charts**: only where a shape says more than the figure alone. A headline figure with 90 days of
   history carries a sparkline beside it (a muted line, the latest point in the accent; never coloured good
   or bad). How a client's findings split by severity is one thin bar in the levels' fill colours, with
-  the counts in words under it (`sev_split()`). No pies, no gauges, nothing drawn for decoration.
+  the counts in words under it (`sev_split()`). Staff open a sparkline into a graph under the figures (`_graph.html`,
+  `charts.history`): from zero, at most two lines, each named at its end and not in a key, with a ring on each day the
+  rows behind it changed. A stretch nothing was read in is dotted, and a day without data is a dash, never an empty bar.
+  Every day that can be selected is also a link in the list under the graph. No pies, no gauges, nothing drawn for decoration.
 - **Grades**: a bold letter in a tinted square in the colour of what holds it there (A and B green, C
   medium, D high, E critical); a client without one gets a dashed square.
 - **Pills and tags**: each has one job and one look. Counts are plain tabular figures beside their label;

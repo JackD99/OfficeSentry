@@ -1503,6 +1503,32 @@ def totals(conn, tenant_id: int, first_day: str, last_day: str) -> tuple[list[To
     return days, by_month
 
 
+def countries_by_day(conn, tenant_id: int, first_day: str, last_day: str) -> list[tuple[str, str]]:
+    """(day, country) for each country somebody signed in from on each day, oldest first."""
+    where = _where(conn, tenant_id)
+    if where is None:
+        return []
+    base, key = where
+    out: list[tuple[str, str]] = []
+    start = int(datetime.fromisoformat(first_day).replace(tzinfo=UTC).timestamp())
+    end = int(datetime.fromisoformat(last_day).replace(tzinfo=UTC).timestamp())
+    for month in reversed(_months(start, end)):
+        with _open(_path(base, "daily", month), "daily") as db:
+            if db is None:
+                continue
+            names = _names(db, key)
+            out += [
+                (day, names[country])
+                for day, country in db.execute(
+                    "SELECT DISTINCT day, country FROM daily WHERE tenant = ? AND day BETWEEN ? AND ?"
+                    " AND succeeded > 0 ORDER BY day",
+                    (key, first_day, last_day),
+                )
+                if names.get(country)
+            ]
+    return out
+
+
 def months_with_signins(conn, tenant_id: int) -> list[str]:
     """Months holding stored sign-ins for the tenant, newest first."""
     where = _where(conn, tenant_id)

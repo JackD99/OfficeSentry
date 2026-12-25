@@ -53,6 +53,22 @@ AGES = {
     "future": "After today",
     "none": "Never or blank",
 }
+
+
+def age_words(preset: str) -> str | None:
+    """What an age filter says, or None for one there isn't: one of ``AGES``, or a day ("2026-12-21"), as a graph's
+    day opens its rows."""
+    if preset in AGES:
+        return AGES[preset]
+    d = as_date(preset) if len(preset) == 10 else None
+    return f"On {d.day} {d:%B %Y}" if d else None
+
+
+def _age_said(preset: str) -> str:
+    words = age_words(preset) or ""
+    return words[:1].lower() + words[1:]
+
+
 MAX_VALUES = 30  # a column with more distinct values than this gets no value filter
 # Columns that explain a row rather than describe it. On the page, a table this wide draws them as a line
 # under their row, so the facts stay side by side; downloads keep them as columns.
@@ -180,7 +196,7 @@ class View:
                     values = mine.setdefault(key, [])
                     if wanted not in values:
                         values.append(wanted)
-            elif name == "age" and value in AGES:
+            elif name == "age" and age_words(value):
                 view.ages[key] = value
             elif name == "hide" and key not in view.hidden:
                 view.hidden.append(key)
@@ -468,6 +484,8 @@ def _is_age(d: date | None, preset: str, today: date, days: int | None = None) -
         return d is None
     if d is None:
         return False
+    if preset not in AGES:
+        return d.isoformat() == preset
     days = (today - d).days if days is None else days
     if preset == "future":
         return days < 0
@@ -642,7 +660,7 @@ def describe(report: DataReport, view: View) -> list[str]:
                 parts.append(f"{names[c]} is not {' or '.join(shown)}")
         for (t, c), preset in view.ages.items():
             if t == table and c in names:
-                parts.append(f"{names[c]}: {AGES[preset].lower()}")
+                parts.append(f"{names[c]}: {_age_said(preset)}")
         if table in view.tops:
             parts.append(f"the first {view.tops[table]} rows")
         if grouping := _grouping(section, table, view):
@@ -700,7 +718,7 @@ def filter_words(view: View) -> list[str]:
     out += [
         f"{column_words(c)}: not {' or '.join(said(c, v) for v in values)}" for (_t, c), values in view.excluded.items()
     ]
-    out += [f"{column_words(c)}: {AGES[preset].lower()}" for (_t, c), preset in view.ages.items()]
+    out += [f"{column_words(c)}: {_age_said(preset)}" for (_t, c), preset in view.ages.items()]
     return out
 
 
@@ -1270,9 +1288,11 @@ def _options(
         dates = Counter((as_date(c), getattr(c, "days", None)) for c in cells)
         counts = {p: sum(n for (d, days), n in dates.items() if _is_age(d, p, today, days)) for p in AGES}
         active = view.ages.get(key)
+        if active and active not in counts:
+            counts[active] = sum(n for (d, days), n in dates.items() if _is_age(d, active, today, days))
         return [
-            Option(label, counts[p], active == p, link(path, view.toggle_age(key, p), anchor(table)))
-            for p, label in AGES.items()
+            Option(age_words(p), counts[p], active == p, link(path, view.toggle_age(key, p), anchor(table)))
+            for p in counts
             if counts[p] or active == p
         ]
     wanted = view.filters.get(key, [])
@@ -1395,7 +1415,7 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
                 chips.append(Chip(f"{names[c]}: not {label}", link(path, view.toggle_out((t, c), v), anchor(table))))
     for (t, c), preset in view.ages.items():
         if t == table and c in names:
-            chips.append(Chip(f"{names[c]}: {AGES[preset].lower()}", link(path, view.without((t, c)), anchor(table))))
+            chips.append(Chip(f"{names[c]}: {_age_said(preset)}", link(path, view.without((t, c)), anchor(table))))
     if table in view.tops:
         n = view.tops[table]
         chips.append(Chip(f"First {n} rows", link(path, view.with_top(table, None), anchor(table))))
@@ -1524,7 +1544,7 @@ def rows_view(report: DataReport, rows: Rows) -> tuple[View, str]:
             view.filters[(table, names[column])] = list(value) if isinstance(value, (list, tuple)) else [str(value)]
     if rows.flagged:  # nothing to review still filters, so the table shows none rather than everything
         view.filters[(table, FLAG)] = [f for f in REVIEW if f in section.flags] or list(REVIEW)
-    if rows.age and rows.age[0] in names and rows.age[1] in AGES:
+    if rows.age and rows.age[0] in names and age_words(rows.age[1]):
         view.ages[(table, names[rows.age[0]])] = rows.age[1]
     for column in rows.some:
         if column in section.columns:
