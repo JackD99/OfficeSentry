@@ -65,10 +65,8 @@ is still there after Microsoft deletes its copy.
 - Selecting a day in Activity history's chart opens **Sign-in activity** for the week to that day.
 - **Admin activity** lists 12 months of admin changes, riskiest first: roles granted, Conditional Access
   changed or switched off, app credentials added, powerful permissions approved for an app, federation changes.
-<!-- since 2.17.0 -->
   Select **We expected this** beside a change you've checked and say why. It moves to **Expected changes**, with your
-  name and the date, and is no longer counted as one to review. Nothing changes in the client's Microsoft 365.
-<!-- /since -->
+  reason and the date, and is no longer counted as one to review. Nothing changes in the client's Microsoft 365.
 - **Sign-in activity** summarises the last week: password guessing, sign-ins from unusual countries, and
   sign-ins that needed only a password.
   Beside each unusual country it says whether anyone at the client had signed in from there before.

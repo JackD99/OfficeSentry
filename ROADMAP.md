@@ -7,17 +7,26 @@ Ideas and questions are welcome in
 
 What has already shipped is in the [changelog](CHANGELOG.md).
 
-## Now: 2.15
+## Now: 2.18
 
-2.15 is the current release. It tells you sooner, and says what a report means:
+2.18 is the current release. It's about running the work, not only reading the reports:
 
-- **Security data through the day.** Risky users, Defender alerts and risky admin changes show and alert usually within
-  half an hour, instead of the next morning.
-- **Reports that open with their answer**, starting with Devices, MFA coverage and Secure Score trend.
-- **Last read and Refresh now** on every report.
-- **More history kept** from what Microsoft deletes after 30 to 90 days, for later reports to use.
+- **My work**, one list of everything handed to you, and the same list by person for team leaders.
+- **Our standard**: every client against the checks you promise at its service level.
+- **Distributors' bills**, compared with the licences each client really has.
+- **One app, every client**, and an alert when an app is given a new secret or powerful access.
+- **Microsoft's outages** where the team works, and a first report that's a starting point.
 
-2.14, just before it, made reports easier to find and opened whatever you select, with a page for each device. It
+2.17, just before it, has graphs that say what moved a figure, follows one person or device through every report,
+and reads sign-ins through the day.
+
+2.16 opens nearly every report with its answer, puts the findings about one person or device
+under one heading with one ticket, and compares two people.
+
+2.15 reads security data through the day, so you hear about a risky user or a Defender alert
+usually within half an hour. It says when each report was last read, and keeps more of the history Microsoft deletes.
+
+2.14 made reports easier to find and opened whatever you select, with a page for each device. It
 emails a list only when there's something new on it.
 
 2.13 added five reports on who can get in, new starters and domain names, and *Seats to bill*. It

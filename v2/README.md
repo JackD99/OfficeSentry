@@ -105,7 +105,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   and CSV. It's blank for a client whose data couldn't be compared, and while
   the worker is still working out a client's changes after an update.
   <!-- /since -->
-  <!-- since 2.18.0 -->
   **One app, every client** (`/across/one-app`, for people who see app
   reports) looks an app up by part of its name or by its Microsoft app ID, for
   the day a supplier says its app was broken into. It lists every client that
@@ -124,7 +123,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Our standards* and give each to client groups. If you choose to, the
   client's monthly review says what you promised and how it stands
   ([Our own standard](docs/our-standard.md)).
-  <!-- /since -->
   <!-- since 2.24.0 -->
   **Our own checks** (`/admin/own-checks`, for people who manage client groups)
   turn a filtered report into a check: *Views → Make a check of this* on any
@@ -258,7 +256,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   It finds licences too, by name ("Visio") or Microsoft's product code
   (`VISIOCLIENT`): each opens on the people who have it, for someone who can open
   *Licences and subscriptions* on that client.
-<!-- since 2.18.0 -->
   It finds reports, pages and settings as well, the same ones as the jump box
   below. Type what you'd say. "Alfie from Contoso" finds the Alfies at Contoso, in
   either order, and part of a licence's name is enough ("business premium").
@@ -270,7 +267,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   its country code, for someone who can open *Teams phone numbers* on that
   client. That needs numbers shown in full (*Settings → Data retention*): while
   they're part-hidden, no search finds them.
-<!-- /since -->
   Press `/` (or Ctrl+K, ⌘K on a Mac), or click *Search*, to open the **jump
   box** over any page: type a few letters to land on a client, a report for
   a client ("north mfa"), a report across every client, a custom report, one
@@ -336,20 +332,17 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   findings handed to you there, which keeps the sheet, filters and downloads,
   and every finding row tells staff who holds it. Client accounts never see who
   holds what.
-<!-- since 2.18.0 -->
 - **My work** (`/my-work`, `g y`): everything handed to you, at every client you
   see, whatever its age or severity, until it's done: findings (one line for
   each check at each client), things on Coming up, failed collections, access
   not granted yet and clients' replies. Give a job a day to do it by, and
   what's past its day comes first. Paused clients' work isn't listed, but the
   page names those clients. Client accounts never see any of it.
-<!-- /since -->
 <!-- since 2.25.0 -->
 - **Client groups on your lists**: *My work*, *Coming up* and *Projects* show the client group you picked, as the pages
   beside them do, and so do their downloads. *My work* says how many of your jobs are at clients outside it. It also
   says when this month's reviews are given to you, with a link to them.
 <!-- /since -->
-<!-- since 2.18.0 -->
 - **Work by person** (`/my-work/team`): the same list for each person on the
   team, for anyone who can annotate findings, at the clients where they can.
   It shows how many jobs each person has, at how many clients, how many are past
@@ -363,7 +356,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   puts it on your list if nobody has it. It stays with them when its title or
   date changes. When a subscription renews, the next renewal starts with nobody
   (migration 0099).
-<!-- /since -->
 <!-- since 2.22.0 -->
 - **One job, one owner**: something on Coming up and the finding about it are one
   job: a lapsing subscription, a nearly full mailbox, an app's last secret, or a
@@ -415,7 +407,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   you set it), so the TV is signed in again each morning.
   A client you've just added says *New client* for a day. What its first read
   found isn't counted as new.
-<!-- since 2.18.0 -->
 - **When it's Microsoft's fault**: an open Microsoft 365 incident shows as one line, such as *Microsoft is having trouble
   delivering mail, since 23 December*, at the top of Today and the office board, on each affected client's Overview, and
   on a person's page when it's about something their licences or mailbox use. One incident at 30 clients is one line that
@@ -423,7 +414,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   report, at the top of Clients because they have no Today, and only for the clients they're granted. A client's own
   people don't see it. It's read about every 15 minutes (`outages.py`). While an incident is open, the line also
   counts the clients whose outages weren't read in the last 36 hours. With none open, nothing shows.
-<!-- /since -->
 <!-- since 2.20.0 -->
 - **When it stops at most clients at once**: Microsoft changes something, and the same data source stops at every client on
   the same night. Instead of a line and an alert for each, there's one message, *This is probably Microsoft, not your
@@ -504,7 +494,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   who sees that client (`findings.note`, `hand` and `snooze`; migration 0048).
   Notes and hand-offs stay with the team: never on a client's pages, in a
   report or in an email. Nothing is ever written to the client's tenant.
-<!-- since 2.16.0 -->
 - **One thing, many findings**: *Group by* on the open findings puts them under the check, as before, or under the
   person, device or item they're about (`by=open-findings:thing`), so an account that six checks flag reads as one job.
   The totals stay the same: how many people, devices and items the findings are about is a figure of its own.
@@ -522,8 +511,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Anyone link, the apps people let in themselves, and the personal devices enrolled now. It names the date it was read
   and what happens to what's already there. It never says a setting is safe to turn off, says nothing when the data
   couldn't be read, and needs the report it comes from on that client.
-<!-- /since -->
-<!-- since 2.18.0 -->
 - **Open in Microsoft**: a person's, device's, mailbox's, group's and site's
   page, a finding's sheet and a Conditional Access policy's details link to
   the same thing in Microsoft's admin centres, in that client. Where Microsoft
@@ -535,7 +522,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   ticket's text. Every address, with where it comes from, is in
   `officesentry/microsoft_links.py`: Microsoft doesn't document some of them,
   so if one stops opening the right page, please report it.
-<!-- /since -->
 <!-- since 2.19.0 -->
 - **Copy anything into a ticket**: *Copy for a ticket* is also on the page of
   every person, device, mailbox, group and site. It copies a short summary:
@@ -635,7 +621,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     They name the findings, so choosing who gets them needs security findings.
   - Preview (desktop and phone width), Send now, pause, and a delivery history
     with failures, automatic retries (5 min, 30 min, 2 h) and a Retry button.
-<!-- since 2.18.0 -->
     Send now on a client's report opens its preview: who it goes to, the email and each attached file. Nothing goes
     until you press Send now there. It also says when your company name is missing.
   - A client's **first report** is set out as a starting point: where things stand today, the three things to do first,
@@ -643,7 +628,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     The first one waits, with the reason on the client's *Emails* tab and on Today, until you've added your company name and the
     first collection has finished, then a scheduled one goes by itself, once. Its PDF and Excel files wait too. Clients
     that have already had a report don't get one.
-<!-- /since -->
 <!-- since 2.20.0 -->
   - **Email this**, on every report and on Findings, sends it once to the client's contacts or your team, with the
     filters and columns you have on the page. Choose PDF, Excel or both, and add a note.
@@ -686,7 +670,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   client's Admin activity report; tick the ones you want. A client's first
   collection doesn't alert on what happened before it, and nothing new is
   needed from the client.
-  <!-- since 2.18.0 -->
   Two of them are about apps: a secret or certificate added to an app ("Contoso:
   Secret added to the app Mail Sync Pro"), and an app given an admin role or
   powerful access across the whole organisation, such as reading everyone's
@@ -694,7 +677,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   the certificates Office Sentry signs in with isn't an alert, but a secret or
   anyone else's certificate added to Office Sentry's own app still is. If you've ever saved this page, tick the
   two to start them.
-  <!-- /since -->
 - **Audit log alerts** (Settings → Alerts, "Files and mailboxes", while the
   [audit log add-on](docs/audit-log-addon.md) is on): the same webhook when its
   records show mail forwarding set or an inbox or mail flow rule that forwards,
@@ -819,7 +801,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   accounts never see it. The date is forgotten 90 days after the last day,
   once the account is closed.
 <!-- /since -->
-<!-- since 2.17.0 -->
   Below it, **What was done, and when** is a dated record: the last sign-in,
   sign-in blocked, password reset, signed out everywhere, licences, admin
   roles, sign-in methods, computers and phones removed, and the mailbox
@@ -829,7 +810,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   one event there can be the one, for whoever can open Admin activity.
   Otherwise it says which two nightly reads it happened between. The PDF
   has the same record.
-<!-- /since -->
 <!-- since 2.22.0 -->
   A person's page and a device's open with the answer for whoever is on the
   phone: whether they can sign in (or what Intune says of the device), how many
@@ -877,7 +857,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   roles. A change that only a nightly read noticed is dated "Between 22 and
   23 Dec 2026". It says what it looked at and what hasn't been read, and
   leaves out what comes from a report you can't open.
-  <!-- since 2.16.0 -->
   *Compare with someone else, or an earlier day* on an account's page is for "it
   works for them but not for me" and "it worked last week". It shows only what's
   different between two people at the same client, or about one person since a
@@ -887,7 +866,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   be compared: something that wasn't read is never shown as "No". The address
   holds both people, or the day, so you can send it to a colleague. It's for
   your team only. An earlier day shows what comes from the reports you can open.
-  <!-- /since -->
 - **A page for each device** (`/tenants/<id>/devices/<id>`, by its Intune or Entra
   ID; also as PDF and XLSX): who uses it, whether it's compliant and encrypted,
   whether its recovery key and local admin password are saved, its updates,
@@ -897,7 +875,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   means, and in search. It needs *Devices*, and says only what the reports the
   reader can open say. Where two devices share a name, a table that has only the
   name doesn't link to either.
-<!-- since 2.17.0 -->
 - **Following one person, device, group or site.** For your team, *Needs
   attention* on their page also has the lines reports flag about them, worst
   first, each with the report it comes from. Under it, *Checked, and not named
@@ -914,7 +891,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   same one. A guest's own page shows it too. Only exact matches count (an app's
   ID, a whole address, a rule with the same name that does the same), and only at
   clients, and in reports, you can open. Client accounts never see it.
-<!-- /since -->
 - **Selecting a row** opens what the row is about. A row about a person, mailbox,
   group, site or device opens its page. A row about something that happened, or
   a setting, opens its details beside the table: every column, what its result
@@ -969,7 +945,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   The row under the chart names the day picked and its value, steps to the day
   before or after (or press the arrow keys), and opens it; a storage chart shows its history on its own or
   with the forecast.
-- **What a report says**: *Devices*, *MFA coverage* and *Secure Score trend* open with a sentence or two in place of their
+- **What a report says**: nearly every report opens with a sentence or two in place of its
   description: what matters now, then what changed in the last 30 days. "Of the 23 devices that need attention, 2 belong
   to Global Administrators. Since 24 November, 2 have been fixed." Every number opens exactly the rows it counts.
   - It says only what the client's data proves. A device that has gone from the list isn't called fixed, something that
@@ -982,16 +958,13 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   - The PDF, the workbook, the API and assistants have the same sentences. A file of only some of the rows, or with a
     column hidden, keeps the description instead, and an emailed copy names nobody. A view filtered on *Who* or *Since* can be saved but not
     emailed. Clients see the description.
-<!-- since 2.16.0 -->
-  - Nearly every report opens this way: sign-ins and identity, devices and apps, email, files and Teams, the tenant's
+  - That covers sign-ins and identity, devices and apps, email, files and Teams, the tenant's
     settings and licences. *Sign-in activity* names who signed in from a country that's new for them, *Inbox rules* a rule that
     hides mail about invoices, *Software weaknesses* the update that closes the most, and *Licences and subscriptions* why the
     bill moved in 90 days, counted at today's prices so correcting a price never looks like growth. A report with nothing
     worth saying keeps its description.
   - When a sentence uses something from another report, such as who is a Global Administrator, only someone who can open
     that report for the client sees it.
-<!-- /since -->
-<!-- since 2.17.0 -->
 - **Graphs that say what moved a figure**: select the small line beside a figure to open it as a graph. Each change on it
   names the rows that joined the count and the ones that left, and why, such as "Compliance: Not compliant, now
   Compliant". *Show the 9 rows* opens exactly those, as they were that day.
@@ -1009,7 +982,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     you can open, and names what couldn't be checked. <!-- since 2.21.0 -->
   - Every graph works from a keyboard, has its changes as a list under it, and has an address you can share. Clients don't
     see them.
-<!-- /since -->
 - **Trimming a report**: the eye beside a value in a table's *Filter* leaves its
   rows out (`x=`), *Rows* keeps the first 10, 25, 50 or 100 in the table's order
   (`top=`), and *Columns → Leave this table out* drops a table (`omit=`; the last
@@ -1190,7 +1162,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Clients never see any of it. The file for one client (PDF, XLSX, CSV) has
   names and counts but not what you agreed, so you can send it to them. See
   [Seats to bill](docs/seats-to-bill.md).
-  <!-- since 2.18.0 -->
 - **Distributors' bills** (`/bills`), for administrators until it's given to
   another role: upload a distributor's bill as a CSV and see where it differs
   from the licences each client has, in number or in price, with the bill's own
@@ -1198,7 +1169,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   part-month charges, credits and currencies are kept apart, and what can't be
   known says so. Bills are kept for 25 months, and can be deleted
   ([Distributors' bills](docs/distributor-bills.md)).
-  <!-- /since -->
 
 <!-- since 2.19.0 -->
 - **Renewals to prepare** (`/renewals`, and on each client's reports), for the
@@ -1304,12 +1274,10 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   the next one, and history, trends and What changed only compare nights. One that fails or is cut short changes nothing.
   Each alert goes once, whichever finds it first (`change_ledger.py`, and the findings table). It can be nightly only,
   for all clients or for one.
-<!-- since 2.17.0 -->
 - **Sign-ins through the day**: for clients with Entra ID P1 the sign-in log is read about every 15 minutes into the
   activity history, and the week is summarised again every 4 hours for the reports and the risky sign-in check
   (`daytime.py`, `FOLLOWED`). It waits for what alerts and for the night, and slows down by itself when Microsoft answers
   that there were too many requests.
-<!-- /since -->
 - **Last read and Refresh now** on each report: when its data was last read, by night or by day
   (`TenantSnapshot.last_read`), and a way to read that report's own sources again (`refreshing.py`) for people with
   *Refresh data*. Each source waits 5 minutes for each client, or an hour when it takes many requests.
@@ -1430,11 +1398,9 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   Directory, when directory sync and password hash sync last ran, which
   domains are federated, admin accounts synced from AD, and synced versus
   cloud-only account counts. Cloud-only tenants are labelled as such.
-  <!-- since 2.16.0 -->
   Its *Sync clashes* table lists the accounts, groups and contacts whose
   address Microsoft left out because something else already has it, and which
   account has it, where Office Sentry knows.
-  <!-- /since -->
 
 #### Admin rights
 
@@ -1558,7 +1524,6 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   across the whole organisation (Office Sentry's own aside), role grants,
   Conditional Access policies deleted or switched off and security defaults
   turned off are listed first, then every change and who made them.
-<!-- since 2.17.0 -->
   Each row is one thing somebody did, though Microsoft logs one event for each
   permission or role. Those made by the same person, to the same thing, within a
   minute are one row, such as "Admin consent for everyone: 14 permissions,
@@ -1583,7 +1548,6 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   Sentry: nothing changes in the client's Microsoft 365. The HIPAA evidence pack
   counts how many changes there were in the last 30 days, and how many were
   confirmed.
-<!-- /since -->
 - *Files and mailbox access*, for clients with the [audit log add-on](docs/audit-log-addon.md): who deleted, downloaded and shared files, who opened someone else's mailbox, and the inbox rules, forwarding and mailbox permissions set up, from the client's Microsoft 365 audit log.
 
 #### Sharing and outside access
@@ -1619,10 +1583,8 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 - *Shared files*: every file and folder shared with anyone, with people
   outside the organisation or with the whole organisation. Needs
   `Sites.Read.All`.
-<!-- since 2.17.0 -->
   A link or somebody's access goes from the list once its end date passes. Its
   finding then closes, saying so, and isn't counted or sent as fixed.
-<!-- /since -->
 - *File and folder permissions*: who can open each shared file or folder
   in SharePoint and OneDrive and how (given access directly, sent a link,
   an anyone or organisation-wide link), who shared it and when, what was
@@ -1834,7 +1796,6 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   checked for encryption, and a device Intune calls compliant with no
   compliance policy behind it isn't counted as compliant.
   Also which computers back up their local admin password with Windows LAPS (never the password), with its own check.
-  <!-- since 2.16.0 -->
   For each device that isn't compliant it says which settings it fails, such as
   BitLocker or an old system version. *Why devices aren't compliant* counts the
   devices behind each setting and says what puts it right. The findings and the
@@ -1842,7 +1803,6 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   certificate on each device runs out: once it has, the device can't check in
   until it's enrolled again. Where Microsoft won't say why, the report just says
   *Not compliant*.
-  <!-- /since -->
 - *Laptop protection*: whether Microsoft Defender Antivirus is on, up to date
   and scanning on every Windows laptop and desktop Intune manages, and each
   threat it found with what happened to it, the ones that still need someone
@@ -1901,11 +1861,9 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 - *Apps and consents*: third-party apps with what they were granted
   (application permissions, tenant-wide and per-user consent), and app
   registration secrets or certificates expiring.
-  <!-- since 2.18.0 -->
   It also has the secrets and certificates added to each app inside the client
   (their dates and IDs, never the secrets), each app's ID, which opens every
   client that has it, and a table of the apps that hold no permissions.
-  <!-- /since -->
 - *Unused apps*: every app from outside Microsoft with when it last signed
   in (signing people in, on its own, or called as an API), from Entra ID's
   app sign-in activity (needs Entra ID P1). Apps unused for 90 days that
@@ -2319,10 +2277,8 @@ mailboxes, groups and sites and the page for each one, and their downloads, for 
 list it. The same facts can still show in a page's *Needs attention* list, in detail reports and in evidence packs, which
 follow the data.
 
-<!-- since 2.16.0 -->
 Under a check that found an administrator MFA doesn't cover, an account that looks like the client's emergency account can be
 confirmed as that, and the client is no longer asked to decide about it ([Client portal](docs/client-portal.md)).
-<!-- /since -->
 
 Leaving a check out doesn't change *Questionnaire answers* in a custom report: those rest on every check, or they wouldn't be true.
 
@@ -2373,7 +2329,7 @@ work without it.
 - [Azure](docs/azure.md): three reports on a client's subscriptions, for the clients you switch it on for. New, and not yet tried on a real Azure.
 - [Domain names and renewals](docs/domain-names.md): when each client's domain names run out, from the public registries. Off until you turn it on.
 - [How often clients are read](docs/how-often-clients-are-read.md): what's read through the day and what waits for the night, and how to change it.
-- [Our own standard](docs/our-standard.md): choose the checks you promise at each service level, and see which clients are below them. <!-- since 2.18.0 -->
+- [Our own standard](docs/our-standard.md): choose the checks you promise at each service level, and see which clients are below them.
 - [Our own checks](docs/own-checks.md): turn a filtered report into a check of your own, for the clients you choose. <!-- since 2.24.0 -->
 - [Autotask PSA](docs/autotask.md): a ticket in your Autotask, in the client's company, for the alerts you choose.
 - [ConnectWise PSA](docs/connectwise.md) and [HaloPSA](docs/halopsa.md): the same in those.
@@ -2385,7 +2341,7 @@ work without it.
 - [Client portal](docs/client-portal.md): which pages, reports and evidence schemes a client's people see, and how they reply to recommendations.
 - [Standard answers](docs/standard-answers.md): write what forms ask about your own service once, and choose the clients it's true for. <!-- since 2.19.0 -->
 - [Auditor links](docs/auditor-links.md): share one evidence pack with someone who has no account.
-- [Distributors' bills](docs/distributor-bills.md): comparing what your distributor charges with the licences each client has. <!-- since 2.18.0 -->
+- [Distributors' bills](docs/distributor-bills.md): comparing what your distributor charges with the licences each client has.
 - [Defaults and overrides](docs/client-overrides.md): giving one client its own value for a setting that applies to all clients.
 
 ## Sign-in security
