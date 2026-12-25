@@ -2820,6 +2820,13 @@ TRIED = {"met": "reportOnlySuccess", "asked": "reportOnlyInterrupted", "refused"
 OLD_APPS = {"Authenticated SMTP": "other", "IMAP4": "other", "Exchange ActiveSync": "exchangeActiveSync"}
 
 
+def on_ready_computer(signin: dict, managed: set[str] | None) -> bool:
+    """Whether somebody signs in from a compliant computer."""
+    if managed is None:
+        return random.Random(f"{signin['userId']} laptop").random() < 0.88  # noqa: S311 (demo data, not security)
+    return signin["userPrincipalName"] in managed
+
+
 def policies_applied(policies: list[dict], signin: dict, managed: set[str] | None = None) -> list[dict]:
     """How each of the client's Conditional Access policies came out at a sign-in, as Microsoft lists them.
     ``managed`` is the sign-in names of people with a compliant computer; without it, most people do."""
@@ -2827,10 +2834,7 @@ def policies_applied(policies: list[dict], signin: dict, managed: set[str] | Non
     mfa = signin.get("authenticationRequirement") == "multiFactorAuthentication"
     admin = uid == "u1"  # Ann, the fixtures' Global Administrator
     guest, abroad = "#EXT#" in signin["userPrincipalName"], signin["location"]["countryOrRegion"] != "GB"
-    if managed is None:
-        ready = random.Random(f"{uid} laptop").random() < 0.88  # noqa: S311 (demo data, not security)
-    else:
-        ready = signin["userPrincipalName"] in managed
+    ready = on_ready_computer(signin, managed)
     if code not in (0, 50074, 50140, 53003):  # a wrong password: no policy was reached
         return []
 
@@ -2875,9 +2879,11 @@ def judged(signins: list[dict], policies: list[dict], managed: set[str] | None =
         {
             **s,
             "crossTenantAccessType": "none",
+            "deviceDetail": s.get("deviceDetail", {}) | dict.fromkeys(("isManaged", "isCompliant"), ready),
             "appliedConditionalAccessPolicies": policies_applied(policies, s, managed),
         }
         for s in signins
+        for ready in (on_ready_computer(s, managed),)
     ]
 
 

@@ -248,6 +248,15 @@ From Office Sentry 2.16, three permissions you've already approved read a little
 - `Directory.Read.All`: only where accounts are synced from Active Directory, the accounts, groups and contacts whose address clashes with another's: their name, the address, and since when.
 <!-- /since -->
 
+<!-- since 2.22.0 -->
+From Office Sentry 2.22, `AuditLog.Read.All` keeps two more things, so a setting can be compared with what happened. No new permission.
+
+- With each sign-in, whether it was to your own Microsoft 365 or to another organisation's.
+- For 30 days, who registered an app, made a group or invited a guest themselves, how often, and the names of what they made. These come from the audit events it already keeps.
+
+It also keeps, for the last 30 days, who signed in without the MFA, managed device or device code policy that's meant for them.
+<!-- /since -->
+
 From Office Sentry 2.10, *Software weaknesses* reads four lists from Microsoft Defender for Endpoint, if you have it: your devices (name, system, when each last reported and whether it's set up with Defender), the software on each one and when support for it ends, the known weaknesses in that software, and what Microsoft recommends. Defender for Endpoint has its own Microsoft service address and its own read-only permissions, and Office Sentry can only make "GET" (read) requests to it. Defender's lists also say where each program is installed, which can include a person's name; Office Sentry **doesn't keep** that, nor your devices' network addresses.
 
 From Office Sentry 2.13, two permissions you've already approved read a little more, for *Routes to admin*, the report on who could end up with admin rights. `Application.Read.All` also reads who owns each app that holds an admin role or could give someone one, and who owns the apps among those owners (their name and sign-in name). `PrivilegedEligibilitySchedule.Read.AzureADGroup` also keeps who can make themselves an owner of a group that holds an admin role, not only a member.

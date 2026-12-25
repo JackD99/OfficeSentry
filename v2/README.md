@@ -1732,6 +1732,23 @@ checked with the reason, rather than passing or failing. [The check
 catalogue](docs/checks.md) lists every check with the data it reads, what it
 needs and its recommendation.
 
+<!-- since 2.22.0 -->
+A setting can look right while the thing it should stop still happens. Where Office
+Sentry also has a record of what happened, the check compares the two over the last
+30 days: old sign-in methods, MFA for everyone and for admins, managed devices, device
+codes, SMTP AUTH, shared mailbox sign-in, app consent, app registration, group
+creation, guest invitations and personal devices. When they disagree, the check fails,
+says both facts and names who it was. It isn't a pass in the grade, your standard, the
+monthly review or an evidence pack.
+
+- A sign-in that was stopped doesn't count, nor does anything from before the setting
+  was in place, or in the 24 hours after.
+- Sign-ins as a guest at another organisation don't count, since that one's rules apply.
+- When there's no record to compare with, a passing check ends *from the setting alone*
+  and says why, for example because the sign-in log needs Entra ID P1.
+- The finding closes 30 days after the last time it happened.
+<!-- /since -->
+
 Six checks look at what the newer reports read: antivirus on Windows computers
 (*Laptop protection*), software with a known attack and an update waiting,
 software past its support date (*Software weaknesses*), data loss policies left
