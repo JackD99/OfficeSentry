@@ -247,6 +247,7 @@ def test_every_step_of_a_graph_names_its_rows(demo):
                     g = opened(step.day)
                     steps += 1
                     if g.note:
+                        assert key != "file-permissions" or g.note != graphs.UNEVEN  # its daily count is its table's
                         assert not g.came and not g.went
                         continue
                     named += 1

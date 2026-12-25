@@ -41,13 +41,14 @@ sys.path.insert(0, str(V2))
 
 from werkzeug.security import generate_password_hash  # noqa: E402
 
-from officesentry import defender_app, dnscheck, projects, store  # noqa: E402
+from officesentry import defender_app, dnscheck, item_access, projects, store  # noqa: E402
 from officesentry.certs import generate_certificate  # noqa: E402
 from officesentry.collectors import phone_calls  # noqa: E402
 from officesentry.db import utcnow  # noqa: E402
 from officesentry.devices import parse_ts  # noqa: E402
 from officesentry.entra import DEFENDER_PERMISSIONS  # noqa: E402
 from officesentry.reports import designs  # noqa: E402
+from officesentry.snapshot import TenantSnapshot  # noqa: E402
 from scripts import demo_admin_routes, demo_azure, demo_domains, demo_phones, demo_score, demo_seats  # noqa: E402
 from scripts.demo_laptops import laptops  # noqa: E402
 from scripts.demo_weaknesses import weaknesses  # noqa: E402
@@ -3053,6 +3054,21 @@ def metric_history(db, tenant_id: int, now: datetime, first_days: int = 35) -> N
             )
 
 
+def outside_people_each_day(db, tenant_id: int) -> None:
+    """The daily count of people outside with access, as the report has it on that day. The demo's collections all run
+    now, so the count they keep leaves out links that ended since, which people still had then."""
+    tenant = store.get_tenant(db, tenant_id)
+    for row, at in db.execute(
+        "SELECT rowid, captured_at FROM metrics WHERE tenant_id = ? AND key = ?",
+        (tenant_id, item_access.OUTSIDE_PEOPLE),
+    ).fetchall():
+        then = datetime.fromisoformat(at).replace(hour=23, minute=59, second=59)
+        snap = TenantSnapshot(db, tenant, as_of=then)
+        if "shared_files" in snap.runs:
+            people = item_access.outside_people(snap.objects("shared_files", "shared_item"), then)
+            db.execute("UPDATE metrics SET value = ? WHERE rowid = ?", (len(people), row))
+
+
 def backdate(db, tenant_id: int, days: int) -> None:
     for table, cols in (
         ("runs", ("created_at", "started_at", "finished_at")),
@@ -3147,6 +3163,7 @@ def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     collect(db, tid, t, now, first=False, **seed)
     metric_history(db, tid, now)
     demo_score.same_as_the_days(db, tid)
+    outside_people_each_day(db, tid)
     list_history(db, tid, now)
     return tid
 
