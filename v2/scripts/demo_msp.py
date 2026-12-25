@@ -32,7 +32,7 @@ import demo_seats
 import demo_settings
 import responses
 from demo_sectors import SECTORS
-from demo_world import PLANS, Client, World, answers, iso
+from demo_world import COPILOT_BUSINESS, PLANS, Client, World, answers, iso
 from requests.utils import requote_uri
 from werkzeug.security import generate_password_hash
 
@@ -86,7 +86,7 @@ CLIENTS = [
     ),
     Client(
         "Quillhaven Publishing", "quillhaven", "Creative", 24, "premium", 72, 40, 330, ("Bath", "Bristol"),
-        add_ons={"Microsoft_365_Copilot": 6, dd.CLOUD_PC: 3}, storage=(0.5, 0.66),
+        add_ons={COPILOT_BUSINESS: 6, dd.CLOUD_PC: 3}, storage=(0.5, 0.66),
     ),
     Client(
         "Ottersby Veterinary Group", "ottersby", "Healthcare", 56, "premium", 57, 33, 300, ("York", "Harrogate"),
@@ -118,7 +118,7 @@ CLIENTS = [
     Client(
         "Wexmoor Wealth", "wexmoor", "Finance", 22, "all-premium", 97, 62, 358, ("Bath",),
         tier="Managed+", audit_log=True,
-        add_ons={"AAD_PREMIUM_P2": 22, "THREAT_INTELLIGENCE": 22, "Microsoft_365_Copilot": 5},
+        add_ons={"AAD_PREMIUM_P2": 22, "THREAT_INTELLIGENCE": 22, COPILOT_BUSINESS: 5},
     ),
     Client(
         "Hobblestone Brewery", "hobblestone", "Food and drink", 26, "standard", 46, 20, 240, ("Burton upon Trent",),

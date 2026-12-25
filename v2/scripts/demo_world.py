@@ -160,6 +160,8 @@ METHOD_KINDS = {  # the registration report's name for a sign-in method: the kin
     "fido2": "fido2",
 }
 
+COPILOT_BUSINESS = "MICROSOFT_365_COPILOT_BUSINESS"
+COPILOTS = {"Microsoft_365_Copilot", COPILOT_BUSINESS}
 PLANS = {  # product: sku id, name in Microsoft's usage reports, price, service plans
     "O365_BUSINESS_ESSENTIALS": ("sku-basic", 4.90, ("EXCHANGE_S_STANDARD", "SHAREPOINTSTANDARD")),
     "O365_BUSINESS_PREMIUM": ("sku-standard", 10.30, ("EXCHANGE_S_STANDARD", "SHAREPOINTSTANDARD")),
@@ -191,6 +193,7 @@ PLANS = {  # product: sku id, name in Microsoft's usage reports, price, service 
     ),
     "AAD_PREMIUM_P2": ("sku-p2", 7.40, ("AAD_PREMIUM_P2",)),
     "Microsoft_365_Copilot": ("sku-copilot", 24.70, ("M365_COPILOT_APPS",)),
+    COPILOT_BUSINESS: ("sku-copilot-business", 17.30, ("M365_COPILOT_APPS",)),
     "VISIOCLIENT": ("sku-visio", 12.30, ("VISIO_CLIENT_SUBSCRIPTION",)),
     "PROJECTPROFESSIONAL": ("sku-project", 24.60, ("PROJECT_CLIENT_SUBSCRIPTION",)),
     "POWER_BI_PRO": ("sku-pbi", 11.50, ("BI_AZURE_P2",)),
@@ -457,6 +460,10 @@ class World:
             "people": {k: p.name for k, p in client.roles.items()},
             "storage": (self._storage(age + 35), self._storage(age)),
         }
+
+    @property
+    def has_copilot(self) -> bool:
+        return bool(COPILOTS & set(self.c.add_ons))
 
     def has(self, problem: str) -> bool:
         return self.c.has(problem, self.age)
@@ -1922,7 +1929,7 @@ class World:
             )
         ]
         rules = [{**d.DLP_RULES[0], "ParentPolicyName": name}]
-        if all_in and "Microsoft_365_Copilot" in self.c.add_ons:
+        if all_in and self.has_copilot:
             policies.append(d.COPILOT_POLICY)
             rules.append(d.COPILOT_RULE)
         finance = [{"DisplayName": "Finance", "Name": f"finance@{self.c.domain}"}]
@@ -2327,7 +2334,7 @@ class World:
             "APPLICATIONS": registrations,
             "APP_SIGN_INS": used,
         }
-        if "Microsoft_365_Copilot" in self.c.add_ons:
+        if self.has_copilot:
             out["SERVICE_PRINCIPALS"] = principals + agentdata.SERVICE_PRINCIPALS
         # The line-of-business app's setup guide has a secret added at the client; SignRight signs people in with a
         # certificate, which Microsoft lists twice; and someone added one to Mail Sync Pro lately.
@@ -2344,7 +2351,7 @@ class World:
     @cached_property
     def agents(self) -> list[dict]:
         """AI agents, at the clients that use Copilot."""
-        if "Microsoft_365_Copilot" not in self.c.add_ons:
+        if not self.has_copilot:
             return []
         made = {"ag-mail": 120, "ag-flagged": 60, "ag-off": 300, "ag-new": 5}
         keep = {"ag-mail", "ag-off", "ag-new"} if self.c.level > 50 else set(made)
@@ -2615,7 +2622,7 @@ class World:
                 row |= {"userPrincipalName": p.address, "displayName": p.name}
                 row["userActivationCounts"][0] |= {"windows": 0 if mac else 1, "mac": 1 if mac else 0, "ios": n % 2}
                 activations.append(row)
-            if "Microsoft_365_Copilot" in plans:
+            if COPILOTS & set(plans):
                 idle = n % 5 == 0
                 copilot.append(
                     usagedata.copilot_user(p.address, 61)

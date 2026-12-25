@@ -23,7 +23,7 @@ from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import date, datetime
 
-from . import azure, azure_facts, clouds, devices, hybrid, onedrive_limits, phone_codes
+from . import azure, azure_facts, clouds, copilot_charges, devices, hybrid, onedrive_limits, phone_codes
 from .authmethods import RESET_ONLY, strength
 from .coverage import policy_name
 from .licences import sku_name
@@ -455,6 +455,21 @@ def _onedrive_limits(snap: TenantSnapshot, now: datetime) -> Match:
     return Match(CLEAR, "No OneDrive here has more than its plan allows")
 
 
+def _copilot_charges(snap: TenantSnapshot, now: datetime) -> Match:
+    """Clients with Copilot Business. Whether its extra charges are on is something only Microsoft shows, so older
+    licences are to check, and ones bought since the change are taken as affected."""
+    found = copilot_charges.of(snap)
+    if found is None:
+        return _unknown("Tenant profile hasn't been collected yet")
+    if not found.licences:
+        return Match(CLEAR, "No paid Copilot Business licences")
+    rows = []
+    for x in found.licences:
+        when = f"Newest bought on {day(x.bought)}" if x.bought else "When they were bought isn't known"
+        rows.append(Affected(x.name, "Licence", f"{counted(x.paid, 'licence')}. {when}"))
+    return Match(AFFECTED if found.new else CHECK, found.summary, tuple(rows), found.paid, "licence")
+
+
 # -- The list ------------------------------------------------------------------------------------------------
 
 ONEDRIVE_LIMITS = "onedrive-limits"
@@ -497,6 +512,21 @@ DEADLINES: tuple[Deadline, ...] = (
         "https://learn.microsoft.com/sharepoint/site-storage-overquota-enforcement-faq",
         _onedrive_limits,
         said="From early January 2027",
+    ),
+    Deadline(
+        "copilot-charges",
+        "Copilot Business extra charges on by default",
+        copilot_charges.STARTS,
+        "When a partner buys a new Copilot Business subscription, Microsoft switches on pay-as-you-go charges for "
+        "features such as Cowork, for the client's older Copilot Business licences too. The standard limit is 4,000 "
+        "credits, $40 (US), a person a month. Microsoft hasn't given the day.",
+        "Office Sentry can't see what's been spent, or whether the limit was changed. In the client's Microsoft 365 "
+        "admin center, open Copilot, then Cost Management, to see both, and lower the limit or turn the charges off. "
+        "Tell the client before buying more licences.",
+        copilot_charges.ANNOUNCED,
+        _copilot_charges,
+        said="Between January and March 2027",
+        checked=date(2026, 12, 25),
     ),
     Deadline(
         "smtp-auth",
