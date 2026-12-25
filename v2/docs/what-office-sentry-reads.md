@@ -34,11 +34,10 @@ reports: a monthly security and licensing review, lists of things to fix, and
 detail reports on mailboxes, apps, sign-in policies, email domains, guests and
 devices.
 
-<!-- since 2.15.0 -->
 Through the day, about every 15 minutes, it also reads what your MSP should hear about soon: changes your admins make,
 risky users and risk detections, and Microsoft Defender alerts. It's the same read-only access, and your MSP can choose to
 read at night only.
-<!-- /since -->
+
 <!-- since 2.17.0 -->
 If you have Entra ID P1, it reads new sign-ins about as often. They're the same sign-ins it has always read at night, kept for
 the same time.
@@ -229,7 +228,6 @@ From Office Sentry 2.10, four permissions you've already approved read a little 
 
 From Office Sentry 2.13, `AuditLog.Read.All` and `Policy.Read.All` together also read which Conditional Access policies applied to each sign-in and how each came out (met, asked for more, or stopped), including policies you're only trying out. It's kept with the sign-in, for as long as the sign-in is, and counted into *Conditional Access in practice*: what each policy did, and who it stopped or would stop. No new permission.
 
-<!-- since 2.15.0 -->
 From Office Sentry 2.15, four permissions you've already approved keep a little more, mostly because Microsoft deletes it after 30 to 90 days. No new permission.
 
 - `AuditLog.Read.All`: with each sign-in, the session it belongs to, Microsoft's number for the request and for the token it gave (**not** the token itself, which can't be worked out from it), the device's ID and whether your organisation manages it and it meets your rules, the browser and system it said it was (its user agent), the network provider's number, and how the person proved who they are (such as a code typed on another device). It's kept for as long as the sign-in is. With each admin change, it also keeps Microsoft's ID for the person who made the change and for what was changed, so a renamed account can still be recognised.
@@ -238,7 +236,6 @@ From Office Sentry 2.15, four permissions you've already approved keep a little 
 - `DeviceManagementManagedDevices.Read.All`: Microsoft's ID for the person who uses each device, beside the name it already keeps, so a device still belongs to the same person when their name changes.
 
 Office Sentry also keeps each time a problem it found was fixed and came back, not only the last time, and whether it was put right, went away with the account or device, or is no longer checked.
-<!-- /since -->
 
 <!-- since 2.16.0 -->
 From Office Sentry 2.16, three permissions you've already approved read a little more, for *Devices* and *Hybrid identity*. No new permission.
@@ -502,11 +499,9 @@ your contract.
   kind is always kept, however old. **Daily history**, a compact record of
   how each of those items changed so any earlier day can be shown again, is
   kept for **25 months**.
-<!-- since 2.15.0 -->
 - **What's read through the day** (changes your admins make, risky users, risk detections and Defender alerts) replaces
   itself each time and goes with the next night's collection. A risky change your MSP was alerted to is remembered for
   **45 days**, so nobody is told twice.
-<!-- /since -->
 - **Microsoft's outages**, also read through the day, replace themselves each time in the same way. <!-- since 2.18.0 -->
 - **Phone calls** are never stored one by one, only as monthly totals: how many
   calls each person made and took, for how long, how many went abroad and what
@@ -525,11 +520,9 @@ your contract.
   and the **activity log** (who in the MSP did what, including report
   downloads, with the address it came from) are kept until your MSP removes
   them; failed sign-ins in the activity log are removed after 90 days.
-<!-- since 2.15.0 -->
 - **What's kept with each sign-in** (its session, device, browser and network) goes when the sign-in does, after
   **180 days**. **Secure Score changes**, **who set up each device** and **Microsoft's IDs with each admin change** are
   kept as long as the daily history, **25 months**.
-<!-- /since -->
 - **When your MSP stops working with you** and deletes your organisation in Office
   Sentry, everything collected from it is deleted and overwritten, including
   the activity history; activity log entries keep who did what and when,
