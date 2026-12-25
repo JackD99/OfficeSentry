@@ -718,6 +718,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(favourites.bp)
     app.register_blueprint(tenant_admin.bp)
     app.register_blueprint(onboarding.bp)
+    app.register_blueprint(onboarding.approval_bp)
     app.register_blueprint(addon_pages.bp)
     app.register_blueprint(defender_pages.bp)
     app.register_blueprint(azure_client.bp)

@@ -2,7 +2,7 @@
 
 Staff make and revoke links on the client's Share page (``/tenants/<id>/evidence/<scheme>/share``), and an admin turns
 the feature on and sees every link in Settings, Auditor links. The auditor's side is two routes under
-``bearer.LINK_PATH``: the pack's page and its downloads. They are the only pages that open on a secret in the address:
+``bearer.LINK_PATH``: the pack's page and its downloads, which open on a secret in the address:
 
 * The secret says which client, scheme and files; nothing else in the address does.
 * They never read or set the session cookie, so everyone gets the same page (``bearer.ignores_session``).

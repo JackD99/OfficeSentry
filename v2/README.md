@@ -2231,6 +2231,7 @@ and follows it through consent, Global Reader and its first collection.
   Global Reader missing, Connected), with its consent link, an email to send,
   a consent pack PDF and a CSV of every link for a mail merge
   ([Onboarding a client](docs/onboarding-a-client.md#onboarding-many-clients)).
+- **One page for whoever decides at the client** (*Send to client*): what they're approving, in plain words, to read on a phone in two minutes. It opens without an account, and the consent pack PDF starts with it. The technical list is behind it for their IT person. <!-- since 2.20.0 -->
 - **Add from Partner Center** (*Onboarding*): for Microsoft partners with GDAP, one sign-in in your own tenant
   lists every GDAP customer with whether your roles let you approve Office Sentry for it; tick the ones to add.
   Read-only, in your own tenant only, and nothing is kept but the list, for a day

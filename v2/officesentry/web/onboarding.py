@@ -7,10 +7,16 @@ a copied link match), and coming back through it records nothing on its own. Mic
 client's admin to ``/consent/callback``, which hands the visit to ``client_returned``: a public thank-you
 page that queues a sign-in check (``onboarding.confirm``). Only that check sets ``consented_at``, so a
 forged return can at most make the tracker say "Approved, confirming" until the check says otherwise.
+
+The page a client reads before approving (``approval``, no sign-in) is the consent pack as a web page: one plain page
+for whoever decides, with the steps and the permissions folded away behind it. It opens on a signed address
+(``page_link``) that names one client, and shows only the client's name, its app and consent link, how long sign-ins
+and changes are kept, and who to contact: nothing collected from the client.
 """
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 
 from flask import (
@@ -26,14 +32,14 @@ from flask import (
     request,
     url_for,
 )
-from itsdangerous import BadSignature, URLSafeSerializer
+from itsdangerous import BadSignature, Signer, URLSafeSerializer
 
-from .. import app_setup, clouds, entra, onboarding, partner, permission_batch, store, tenant_health
+from .. import app_setup, clouds, entra, onboarding, partner, permission_batch, retention, store, tenant_health
 from ..auditlog import addon
 from ..db import audit, audit_counted
 from ..entra import GRAPH_APP_ID, PERMISSIONS, admin_consent_url
-from ..reports import tables
-from . import public_demo
+from ..reports import branding, tables
+from . import bearer, public_demo
 from .access import can, current, manages_groups, needs, tenant_or_404, visible_tenants
 from .branding import current_brand
 from .current import app_config
@@ -41,6 +47,7 @@ from .printing import pdf_response
 from .tenants import _consent_link, cloud_mismatch
 
 bp = Blueprint("onboarding", __name__, url_prefix="/admin/onboarding")
+approval_bp = Blueprint("approval", __name__)  # what the client opens, without signing in
 
 MAX_UPLOAD = 2 * onboarding.MAX_BYTES  # a UTF-16 file takes two bytes a character; parse() checks the text's size
 FILTERS = {"waiting": "Still to do", "all": "All clients"}
@@ -78,6 +85,46 @@ def client_link_tenant(state: str):
         return None
     tenant = store.get_tenant(g.db, data["t"])
     return tenant if tenant is not None and tenant["created_at"] == data["c"] else None
+
+
+def _page_signer(created_at: str) -> Signer:
+    """Signs a client's number for its page. A salt of its own, so a page's address is never a consent link's state
+    (``client_link``), and when the client was added, so it never opens a later client that reuses the number."""
+    return Signer(current_app.config["SECRET_KEY"], salt=f"client-page:{created_at}")
+
+
+def page_link(t) -> str:
+    """The address of the page to read before approving, the same every time it's shown."""
+    signed = _page_signer(t["created_at"]).sign(str(t["id"])).decode()
+    return app_config().base_url.rstrip("/") + url_for("approval.page", signed=signed)
+
+
+def page_tenant(signed: str):
+    """The client whose page this address opens, or None: not one of ours, or the client is deleted or archived."""
+    number = signed.partition(".")[0]
+    if not re.fullmatch(r"[0-9]{1,12}", number):
+        return None
+    tenant = store.get_tenant(g.db, int(number))
+    if tenant is None or tenant["archived_at"] or not _page_signer(tenant["created_at"]).validate(signed):
+        return None
+    return tenant
+
+
+@approval_bp.get(f"{bearer.APPROVAL_PATH}<signed>")
+def page(signed: str):
+    """The consent pack as a page, for the client. Public: see the module docstring for what it may show."""
+    t = None if g.public_demo else page_tenant(signed)
+    if t is None:
+        abort(404)  # the page every link that doesn't open gets (share.closed)
+    return render_template(
+        "reports/consent_pack.html",
+        public=True,
+        pdf=False,
+        print_view=False,
+        css_href=url_for("static", filename="report.css"),
+        look=None,
+        **_pack_context(t),
+    )
 
 
 def client_returned(t):
@@ -225,11 +272,21 @@ def export():
                 e.state.label,
                 client_link(e.tenant, e.connection) or "",
                 e.app,
+                page_link(e.tenant),
             ]
         )
     table = tables.Table(
         "Consent links",
-        ["Client", "Tenant", "Contact name", "Contact email", "State", "Consent link", "App name"],
+        [
+            "Client",
+            "Tenant",
+            "Contact name",
+            "Contact email",
+            "State",
+            "Consent link",
+            "App name",
+            "Page to read first",
+        ],
         rows,
     )
     audit(g.db, g.user["username"], "report_downloaded", detail="onboarding consent links (CSV)")
@@ -567,6 +624,8 @@ def _send_context(t):
         "ask": request_row,
         "state": onboarding.state(t, row, result, request_row),
         "link": client_link(t, connection),
+        "page_link": page_link(t),
+        "contact": branding.load(g.db, t["id"]),  # who the client rings: its own support contact, if it has one
         "app": onboarding.app_name(connection, result),
         "cloud": clouds.of(t),
         "today": datetime.now(UTC),
@@ -657,19 +716,29 @@ def check(tenant_id: int):
 @bp.get("/<int:tenant_id>/pack.pdf")
 @needs("clients.manage")
 def pack(tenant_id: int):
-    """The "send this to your client" pack: how to approve, what Office Sentry reads, and what it never opens."""
+    """The "send this to your client" pack: one page for whoever decides, then how to approve, what Office Sentry
+    reads, and what it never opens."""
     t = tenant_or_404(tenant_id)
-    ctx = _send_context(t)
     resp = pdf_response(
-        "reports/consent_pack.html",
-        f"approve-office-sentry-{tables.slug(t['name'])}",
-        permissions=_permission_rows(),
-        no_permission=onboarding.NO_PERMISSION,
-        never_opened=onboarding.NEVER_OPENED,
-        **ctx,
+        "reports/consent_pack.html", f"approve-office-sentry-{tables.slug(t['name'])}", public=False, **_pack_context(t)
     )
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "consent pack.pdf")
     return resp
+
+
+def _pack_context(t) -> dict:
+    """What ``reports/consent_pack.html`` needs, for the PDF and for the page the client opens."""
+    policy = retention.load(g.db, app_config(), t["id"])
+    return {
+        **_send_context(t),
+        "permissions": _permission_rows(),
+        "no_permission": onboarding.NO_PERMISSION,
+        "never_opened": onboarding.NEVER_OPENED,
+        "kept": {
+            key: retention.describe(key, getattr(policy, key))
+            for key in ("history_signin_days", "history_daily_months", "history_audit_years")
+        },
+    }
 
 
 def _permission_rows() -> list[tuple[str, str, str]]:

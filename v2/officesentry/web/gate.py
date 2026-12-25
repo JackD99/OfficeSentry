@@ -47,7 +47,7 @@ def check():
         from . import api
 
         return api.problem(503, "closed", "Office Sentry is closed for now. Ask an admin.", {"Retry-After": "600"})
-    if bearer.is_link_path(request.path):  # an auditor's link: their page, which says to try later
+    if bearer.is_link_path(request.path):  # sent to an auditor or a client: a page that says to try later
         from . import share
 
         return share.closed(503, {"Retry-After": "600"})
