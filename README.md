@@ -315,6 +315,7 @@ thing in Microsoft's admin centres, in the right client. It's only a link: you s
 - **Our work this quarter** shows what your team got done: findings fixed, risks accepted, Secure Scores raised and unused
   licences cut. Download it as a branded PDF, with names left out if it's for a prospect.
 - **Our standard** shows each client against the checks you promise at its service level: met, missing, slipped or agreed. <!-- since 2.18.0 -->
+- **Microsoft's baseline** shows which clients meet the security settings Microsoft recommends, setting by setting. A setting that couldn't be read never counts as met. <!-- since 2.21.0 -->
 - **One app, every client** takes an app's name or Microsoft app ID and lists every client that has it: what it can reach, when it last signed in, and any secrets or certificates added to it. <!-- since 2.18.0 -->
 - **Office board** puts every client on one dark screen for the office TV.
 
@@ -371,6 +372,7 @@ paste. A control is never a Pass while something it rests on couldn't be checked
 | Insurance and suppliers | **Cyber insurance proposal**, **supplier security questionnaire** |
 | Data protection | **UK GDPR**, **HIPAA Security Rule** for US healthcare clients and their business associates |
 | Frameworks | **ISO/IEC 27001 Annex A**, **CIS Microsoft 365 benchmark**, **NIST CSF 2.0**, **SOC 2**, Australia's **Essential Eight** |
+| Microsoft | **Microsoft's security baseline**: the settings Microsoft recommends for every plan (Baseline Security Mode), who each one would affect, and the ones Office Sentry can't read | <!-- since 2.21.0 -->
 
 An answer you write once fills every pack that asks for it. Download a pack as PDF, Word, text, XLSX or CSV.
 

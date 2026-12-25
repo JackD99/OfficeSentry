@@ -48,7 +48,7 @@ def _files(r: schemes.SchemeResult) -> dict[str, IssuedFile]:
     """The pack's downloads as they are now, by extension. No PDF where the server can't make one (WeasyPrint)."""
     brand = branding.load(g.db)
     stem = f"evidence-{tables.slug(r.tenant['name'])}-{r.scheme.key}"
-    table = tables.Table(r.scheme.title, scheme_export.COLUMNS, scheme_export.rows(r))
+    table = tables.Table(r.scheme.title, scheme_export.columns(r), scheme_export.rows(r))
     built: dict[str, tuple[str, bytes]] = {
         "docx": (DOCX, scheme_export.to_docx(r, brand.display_name)),
         "xlsx": (MIMETYPES["xlsx"], scheme_export.to_xlsx(r, brand=brand)),

@@ -1,14 +1,14 @@
 {#- The top of the Clients page and of each report compared across clients (across.rollup, Every row,
     Checks): which report this is, whose data and from when, then the report picker and, for a detail report,
     the choice between one row per client and every row. key is the page's report key: 'review' (the Clients
-    page itself), 'evidence', 'checks', 'over-time', 'our-work', 'standard', 'one-app' or a detail report's. -#}
+    page itself), 'evidence', 'checks', 'over-time', 'our-work', 'standard', 'microsoft-baseline', 'one-app' or a detail report's. -#}
 {% from "_macros.html" import icon %}
 {% from "_groups.html" import group_picker with context %}
 {% from "_client_tools.html" import client_tools with context %}
 
 {#- The picker's heading a report is under, for the line above its name. -#}
 {% macro report_area(key) -%}
-{% if key in ('review', 'evidence', 'checks', 'over-time', 'our-work', 'standard', 'one-app') %}Summaries
+{% if key in ('review', 'evidence', 'checks', 'over-time', 'our-work', 'standard', 'microsoft-baseline', 'one-app') %}Summaries
 {%- else %}{% for area in report_catalogue() if area.key != 'summaries' %}{% for e in area.entries if e.kind == 'data' and e.key == main_report(key) %}{{ area.title }}{% endfor %}{% endfor %}{% endif %}
 {%- endmacro %}
 
@@ -69,11 +69,13 @@
                'over-time': 'Findings, Secure Score, MFA or unused licences month by month for every client, those slipping first',
                'our-work': "What the team got done this quarter: findings fixed, risks accepted, and how each client's figures moved",
                'standard': "Each client against the checks you promised it: what's met, missing, slipped or agreed",
+               'microsoft-baseline': "Which clients meet the security settings Microsoft recommends, setting by setting",
                'one-app': 'Look up an app by name or app ID: every client that has it, what it can reach there and when it last signed in'} %}
 {% set summaries = [] %}
 {% for k, title in main %}{% set _ = summaries.append((k, title, url_for('tenants.dashboard') if k == 'review' else url_for('across.rollup', key=k), tips[k])) %}{% endfor %}
 {% if can('reports.security') %}{% set _ = summaries.append(('checks', 'Checks', url_for('across.checks'), tips['checks'])) %}{% endif %}
 {% if our_standard %}{% set _ = summaries.append(('standard', 'Our standard', url_for('across.standard_page'), tips['standard'])) %}{% endif %}
+{% if baseline %}{% set _ = summaries.append(('microsoft-baseline', "Microsoft's baseline", url_for('across.baseline_page'), tips['microsoft-baseline'])) %}{% endif %}
 {% if over_time %}{% set _ = summaries.append(('over-time', 'Over time', url_for('across.over_time_page'), tips['over-time'])) %}{% endif %}
 {% if our_work %}{% set _ = summaries.append(('our-work', 'Our work this quarter', url_for('across.our_work_page'), tips['our-work'])) %}{% endif %}
 {% if one_app %}{% set _ = summaries.append(('one-app', 'One app, every client', url_for('across.one_app_page'), tips['one-app'])) %}{% endif %}

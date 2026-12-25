@@ -148,7 +148,7 @@ class AppConsents(Collector):
             ctx.graph.get_all(
                 "/applications",
                 params={
-                    "$select": "id,appId,displayName,createdDateTime,passwordCredentials,keyCredentials",
+                    "$select": "id,appId,displayName,createdDateTime,signInAudience,passwordCredentials,keyCredentials",
                     "$top": "999",
                 },
             )
@@ -162,6 +162,7 @@ class AppConsents(Collector):
                         "appId": a.get("appId"),
                         "displayName": a.get("displayName"),
                         "createdDateTime": a.get("createdDateTime"),
+                        "audience": a.get("signInAudience"),  # who may sign in to it: this organisation or others
                         "credentials": _credentials(a),
                     },
                 )

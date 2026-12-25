@@ -39,6 +39,7 @@ PAGES = {
     "Client tenants": "/admin/tenants",
     "All tenants: Monthly review": "/across/review",
     "All tenants: Our standard": "/across/standard",
+    "All tenants: Microsoft baseline": "/across/microsoft-baseline",
     "All tenants: Insurance evidence": "/across/evidence",
     "All tenants: Checks": "/across/checks",
     "All tenants: MFA (rollup)": "/across/mfa",

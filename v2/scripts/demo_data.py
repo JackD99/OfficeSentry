@@ -52,6 +52,7 @@ from officesentry.snapshot import TenantSnapshot  # noqa: E402
 from scripts import (  # noqa: E402
     demo_admin_routes,
     demo_azure,
+    demo_baseline,
     demo_bills,
     demo_domains,
     demo_phones,
@@ -64,6 +65,7 @@ from tests import (  # noqa: E402
     adminactivitydata,
     auditdata,
     autopilotdata,
+    baselinedata,
     cloudpcdata,
     deadlinesdata,
     devicedata,
@@ -2759,6 +2761,10 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
             phone_calls: {"_now": lambda: now - timedelta(days=35 if first else 0)},
             answers: {"PAGE": 1000},  # as many to a page as Microsoft sends, not the tests' two
             autopilotdata: autopilot(t, managed),
+            baselinedata: demo_baseline.answers(
+                t["score"][0 if first else 1] + 20,
+                lambda what: zlib.crc32(f"{t['base']}|{what}".encode()) / 0xFFFFFFFF,
+            ),
             laptopdata: health,
             weaknessdata: weaknesses(t, managed, first),
             cloudpcdata: {"CLOUD_PCS": cloud_pcs(remote)},

@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-85 checks, 60 data sources (collectors) and 79 detail reports.
+85 checks, 61 data sources (collectors) and 79 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -221,6 +221,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `mailbox_usage` | Mailbox size | Size and item count of every mailbox, against its quota (needs Global Reader). | `Exchange.ManageAsApp` |
 | `mailboxes` | Mailboxes | Mailboxes, forwarding, delegated access and organisation mail settings (needs Global Reader). | `Exchange.ManageAsApp` |
 | `mfa_registration` | MFA registration | Which users have registered a second factor. | `AuditLog.Read.All`, `UserAuthenticationMethod.Read.All` |
+| `microsoft_baseline` | Microsoft's security baseline | Settings only Microsoft's security baseline asks about: what apps may add, old SharePoint sign-ins, Intune approvals, enrolment notices, and devices with no compliance policy. | `Policy.Read.All`, `SharePointTenantSettings.Read.All`, `DeviceManagementRBAC.Read.All`, `DeviceManagementServiceConfig.Read.All`, `DeviceManagementConfiguration.Read.All` |
 | `mobile_devices` | Mobile devices | Phones and tablets that sync mail, and when each last synced (needs Global Reader). | `Exchange.ManageAsApp` |
 | `own_app` | Office Sentry's own app | Whether anyone else can sign in as Office Sentry's app, and whether every sign-in by it was Office Sentry's (sign-ins need Entra ID P1). | `Application.Read.All`, `AuditLog.Read.All`, `RoleManagement.Read.Directory` |
 | `per_user_mfa` | Per-user MFA | The per-user MFA setting on each member, for tenants without Entra ID P1. | `Policy.Read.All` |
@@ -354,17 +355,17 @@ Every application permission the app requests (all read-only) and the collectors
 | `Vulnerability.Read.All` | Defender for Endpoint (the Defender app) | Known weaknesses in that software | `software_weaknesses` |
 | `DeviceLocalCredential.ReadBasic.All` | Microsoft Graph | Whether a computer's local admin password is backed up (never the password) | `devices` |
 | `DeviceManagementApps.Read.All` | Microsoft Graph | Intune app protection policies and managed apps | `intune_policies` |
-| `DeviceManagementConfiguration.Read.All` | Microsoft Graph | Intune configuration and compliance policies | `devices`, `intune_policies` |
+| `DeviceManagementConfiguration.Read.All` | Microsoft Graph | Intune configuration and compliance policies | `devices`, `intune_policies`, `microsoft_baseline` |
 | `DeviceManagementManagedDevices.Read.All` | Microsoft Graph | Intune device compliance | `detected_apps`, `device_health`, `devices` |
-| `DeviceManagementRBAC.Read.All` | Microsoft Graph | Intune admin roles and the groups that hold them | `intune_roles` |
-| `DeviceManagementServiceConfig.Read.All` | Microsoft Graph | Windows Autopilot devices and Intune enrolment settings | `apple_tokens`, `autopilot` |
+| `DeviceManagementRBAC.Read.All` | Microsoft Graph | Intune admin roles and the groups that hold them | `intune_roles`, `microsoft_baseline` |
+| `DeviceManagementServiceConfig.Read.All` | Microsoft Graph | Windows Autopilot devices and Intune enrolment settings | `apple_tokens`, `autopilot`, `microsoft_baseline` |
 | `Directory.Read.All` | Microsoft Graph | Groups, roles, guests, domains | `admin_units`, `app_consents`, `auth_methods_policy`, `deleted_items`, `devices`, `directory_sync`, `group_nesting`, `groups`, `intune_roles`, `teams`, `tenant_profile` |
 | `Exchange.ManageAsApp` | Exchange Online | Mailbox forwarding, permissions and mail settings (read-only cmdlets) | `distribution_lists`, `email_threats`, `mail_flow`, `mail_protection`, `mailbox_usage`, `mailboxes`, `mobile_devices`, `quarantine` |
 | `IdentityRiskEvent.Read.All` | Microsoft Graph | Risk detections: why Entra ID Protection flagged a sign-in or an account | `risk_detections` |
 | `IdentityRiskyUser.Read.All` | Microsoft Graph | Risky users (Entra ID P2) | `risky_users` |
 | `MailboxSettings.Read` | Microsoft Graph | Inbox rules | `auto_replies`, `inbox_rules` |
 | `Organization.Read.All` | Microsoft Graph | Tenant details and subscriptions | `directory_sync`, `tenant_profile` |
-| `Policy.Read.All` | Microsoft Graph | Conditional Access and authorization policies | `auth_methods_policy`, `conditional_access`, `per_user_mfa`, `sign_ins`, `tenant_policies` |
+| `Policy.Read.All` | Microsoft Graph | Conditional Access and authorization policies | `auth_methods_policy`, `conditional_access`, `microsoft_baseline`, `per_user_mfa`, `sign_ins`, `tenant_policies` |
 | `PrivilegedAssignmentSchedule.Read.AzureADGroup` | Microsoft Graph | Whether membership of a privileged group is permanent or time-limited (PIM) | `admin_roles` |
 | `PrivilegedEligibilitySchedule.Read.AzureADGroup` | Microsoft Graph | Who can activate membership of a privileged group (PIM) | `admin_roles` |
 | `Exchange.ManageAsApp` | Microsoft Exchange Online Protection | Data loss, sensitivity label, retention and alert rules in Microsoft Purview (read-only commands) | `data_protection` |
@@ -377,7 +378,7 @@ Every application permission the app requests (all read-only) and the collectors
 | `ServiceHealth.Read.All` | Microsoft Graph | Microsoft 365 service health: outages and advisories | `service_health` |
 | `ServiceMessage.Read.All` | Microsoft Graph | Microsoft 365 message centre: upcoming changes | `service_health` |
 | `Sites.Read.All` | SharePoint Online | Who is in each SharePoint site's own groups, and which lists have permissions of their own. It would allow opening files too; Office Sentry never does | `site_permissions` |
-| `SharePointTenantSettings.Read.All` | Microsoft Graph | SharePoint sharing settings | `tenant_policies` |
+| `SharePointTenantSettings.Read.All` | Microsoft Graph | SharePoint sharing settings | `microsoft_baseline`, `tenant_policies` |
 | `Sites.Read.All` | Microsoft Graph | Which files are shared, and with whom, and what fills the storage. It would allow opening files too; Office Sentry never does | `shared_files`, `sharepoint_storage`, `site_access` |
 | `TeamsAppInstallation.ReadForTeam.All` | Microsoft Graph | Apps added to each team | `teams` |
 | `TeamsTelephoneNumber.Read.All` | Microsoft Graph | Teams phone numbers and who has each one | `phone_numbers` |

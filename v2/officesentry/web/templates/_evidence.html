@@ -29,8 +29,9 @@
 <a class="q-link" href="#{{ anchor }}" title="Link to this" aria-label="Link to: {{ title }}">#</a>
 {%- endmacro %}
 
-{% macro verdict_pill(verdict, cls='') -%}
-<span class="pill {{ VERDICT_TONE.get(verdict, '') }} answer {{ cls }}">{{ verdict }}</span>
+{#- ``said`` is the scheme's own word for the verdict (schemes.Scheme.say), where it has one. -#}
+{% macro verdict_pill(verdict, cls='', said='') -%}
+<span class="pill {{ VERDICT_TONE.get(verdict, '') }} answer {{ cls }}">{{ said or verdict }}</span>
 {%- endmacro %}
 
 {#- One questionnaire answer (questionnaires.Row): the answer, the text to paste with its Copy button, what

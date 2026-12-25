@@ -1,0 +1,9 @@
+{#- The counts at the top of a scheme that lists what it doesn't read (evidence_scheme.html): every setting is in one
+    of them, or doesn't apply to this client. -#}
+<div class="tiles">
+  <a class="tile" href="#controls"><div class="label"><span class="dot ok"></span> Met</div><div class="value">{{ n[V.PASS] if r.judged else '–' }}</div><div class="foot">of {{ r.judged|plural('setting') }} read</div></a>
+  {% for v, tone, foot in ((V.FAIL, 'bad', 'to change'), (V.PARTLY, 'warn', 'on for some, or in part')) %}
+  <{{ 'a' if n[v] else 'div' }} class="tile"{% if n[v] %} href="#fix"{% endif %}><div class="label"><span class="dot{{ ' ' ~ tone if n[v] else '' }}"></span> {{ scheme.say(v) }}</div><div class="value">{{ n[v] if r.judged else '–' }}</div><div class="foot">{{ foot if n[v] else ('none found' if r.judged else 'nothing read yet') }}</div></{{ 'a' if n[v] else 'div' }}>
+  {% endfor %}
+  <a class="tile" href="#not-read"><div class="label"><span class="dot"></span> Not read</div><div class="value">{{ r.not_read|length + scheme.unread|length }}</div><div class="foot">{% if r.nothing_here %}{{ r.nothing_here|length }} more {{ "doesn't" if r.nothing_here|length == 1 else "don't" }} apply here{% else %}not checked, so not counted as met{% endif %}</div></a>
+</div>

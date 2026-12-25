@@ -24,6 +24,7 @@ from . import device_health  # noqa: F401  (its reports join the devices snapsho
 from . import software_weaknesses  # noqa: F401  (its report joins the devices snapshot)
 from . import autopilot  # noqa: F401  (its report names computers by the devices snapshot)
 from . import apple_tokens  # noqa: F401
+from . import microsoft_baseline  # noqa: F401  (judged with nearly everything above)
 from . import directory_sync  # noqa: F401
 from . import sharepoint  # noqa: F401  (shared files reuse the users and tenant profile snapshots)
 from . import sharepoint_storage  # noqa: F401

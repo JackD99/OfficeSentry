@@ -27,6 +27,7 @@ from datetime import UTC, datetime, timedelta
 from functools import cached_property
 
 import demo_admin_routes
+import demo_baseline
 import demo_data as dd
 import demo_phones
 import demo_score
@@ -42,6 +43,7 @@ from tests import (
     adminactivitydata,
     agentdata,
     autopilotdata,
+    baselinedata,
     cloudpcdata,
     deadlinesdata,
     devicedata,
@@ -2320,6 +2322,9 @@ class World:
                     "keyCredentials": [],
                 }
             )
+        for app in registrations:
+            wide = app["id"] == "reg2"
+            app["signInAudience"] = "AzureADMultipleOrgs" if wide else "AzureADMyOrg"
         out = {
             "SERVICE_PRINCIPALS": principals,
             "APP_ROLE_ASSIGNMENTS": roles,
@@ -2988,6 +2993,7 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
         phone_calls: {"_now": lambda: w.now - timedelta(days=age)},  # it asks for the months up to then
         deadlinesdata: w.deadlines,
         autopilotdata: w.autopilot,
+        baselinedata: demo_baseline.answers(client.level_at(age), client.chance),
         cloudpcdata: {"CLOUD_PCS": w.cloud_pcs},
         phishingdata: w.phishing,
         identitydata: w.intune_roles,

@@ -1,0 +1,9 @@
+{#- Who a setting is about, inside evidence_scheme.html: a count, then the names behind a toggle. Only what this
+    person's reports show (schemes._build). -#}
+{% for heading, who in c.people %}
+{% set source = url_for('reports.data_report', tenant_id=tenant.id, key=who.report) if who.report and who.report != c.control.report else '' %}
+<div class="affected">
+  <p class="small m0"><strong>{{ heading }}:</strong> {{ who.said }}{% if source and can_open(source) %} <a href="{{ source }}">See the report &rarr;</a>{% endif %}</p>
+  {% if who.names %}<details><summary class="small">Show {{ 'the name' if who.names|length == 1 else 'names' }}</summary><ul class="small">{% for name in who.names %}<li>{{ name }}</li>{% endfor %}</ul></details>{% endif %}
+</div>
+{% endfor %}

@@ -2718,6 +2718,54 @@
                             ]
                           }
                         },
+                        "not_read": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "title": {
+                                "type": "string"
+                              },
+                              "area": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "type": "string"
+                              },
+                              "where": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "title",
+                              "area",
+                              "reason",
+                              "where"
+                            ]
+                          }
+                        },
+                        "not_applicable": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "key": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "key",
+                              "title",
+                              "reason"
+                            ]
+                          }
+                        },
                         "portal_url": {
                           "type": "string"
                         },
@@ -2782,6 +2830,8 @@
                         "overall",
                         "control_counts",
                         "themes",
+                        "not_read",
+                        "not_applicable",
                         "portal_url"
                       ]
                     }

@@ -34,7 +34,7 @@ class Notice:
 
 
 @dataclass(frozen=True)
-class _Source:
+class Source:
     snap: TenantSnapshot
     now: datetime
     collector: str
@@ -59,7 +59,7 @@ class _Source:
         return rows[0] if rows and isinstance(rows[0], dict) else {}
 
 
-def _signed_in(source: _Source, wanted: Callable[[str], bool]) -> dict[str, set[str]] | None:
+def signed_in(source: Source, wanted: Callable[[str], bool]) -> dict[str, set[str]] | None:
     """Who got in with an old protocol, with the ones they used. None when the sign-in log couldn't be read."""
     if source.state("legacy_signin_status").get("available") is not True:
         return None
@@ -75,10 +75,10 @@ def _names(found: Iterable[str]) -> str:
     return listed(sorted(found, key=str.lower))
 
 
-def _smtp_auth(source: _Source) -> str:
+def _smtp_auth(source: Source) -> str:
     # Microsoft: a mailbox's own setting takes precedence over the organisation's.
     # https://learn.microsoft.com/exchange/clients-and-mobile-in-exchange-online/authenticated-client-smtp-submission
-    found = _signed_in(source, lambda client: client == SMTP)
+    found = signed_in(source, lambda client: client == SMTP)
     if found is None or not (found or source.whole):
         return ""
     said = (
@@ -92,8 +92,8 @@ def _smtp_auth(source: _Source) -> str:
     )
 
 
-def _old_sign_ins(source: _Source) -> str:
-    found = _signed_in(source, bool)
+def _old_sign_ins(source: Source) -> str:
+    found = signed_in(source, bool)
     if found is None or not (found or source.whole):
         return ""
     said = (
@@ -108,7 +108,7 @@ def _old_sign_ins(source: _Source) -> str:
     )
 
 
-def _anyone_links(source: _Source) -> str:
+def _anyone_links(source: Source) -> str:
     # Microsoft: turning Anyone links off stops sharing with whoever has one.
     # https://learn.microsoft.com/sharepoint/external-sharing-overview
     status = source.state("scan_status")
@@ -127,7 +127,7 @@ def _anyone_links(source: _Source) -> str:
     )
 
 
-def _own_consent(source: _Source) -> str:
+def _own_consent(source: Source) -> str:
     # Microsoft: "Existing consent grants remain unchanged".
     # https://learn.microsoft.com/entra/identity/enterprise-apps/configure-user-consent
     risks = app_risks(source.snap)
@@ -144,7 +144,7 @@ def _own_consent(source: _Source) -> str:
     return f"On {source.read}, {said}. Once this is turned off, somebody who wants a new app has to ask."
 
 
-def _personal_devices(source: _Source) -> str:
+def _personal_devices(source: Source) -> str:
     # Microsoft: edits "apply to new enrollments and don't affect devices that are already enrolled".
     # https://learn.microsoft.com/intune/device-enrollment/create-platform-restrictions
     if source.state("intune_status").get("available") is not True:
@@ -163,7 +163,7 @@ def _personal_devices(source: _Source) -> str:
 
 
 # The check, the report its answer comes from, the data that report reads it from, and how it's told.
-ANSWERS: dict[str, tuple[str, str, Callable[[_Source], str]]] = {
+ANSWERS: dict[str, tuple[str, str, Callable[[Source], str]]] = {
     "smtp_auth": ("legacy-auth", "legacy_signins", _smtp_auth),
     "legacy_auth_blocked": ("legacy-auth", "legacy_signins", _old_sign_ins),
     "sharepoint_sharing": ("shared-files", "shared_files", _anyone_links),
@@ -178,6 +178,6 @@ def of(snap: TenantSnapshot, rule: str, now: datetime, opens: Opens) -> Notice |
     if rule not in ANSWERS:
         return None
     key, collector, told = ANSWERS[rule]
-    if not opens(key) or not (text := told(_Source(snap, now, collector))):
+    if not opens(key) or not (text := told(Source(snap, now, collector))):
         return None
     return Notice(text, REPORTS[key][0], f"/tenants/{snap.tenant['id']}/data/{key}")

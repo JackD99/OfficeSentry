@@ -1161,6 +1161,11 @@ def evidence_scheme(tenant_id: int, scheme: str):
             }
             for th in r.themes
         ],
+        # What the scheme asks for and nobody checked, so that the counts above aren't taken for all of it.
+        "not_read": [{"title": s.title, "area": s.area, "reason": s.why, "where": s.where} for s in r.scheme.unread],
+        "not_applicable": [
+            {"key": c.control.key, "title": c.control.title, "reason": c.reason} for c in r.nothing_here
+        ],
         "portal_url": _portal("evidence.scheme_page", tenant_id=t["id"], scheme=scheme),
     }
     if r.since is not None:
