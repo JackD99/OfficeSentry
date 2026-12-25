@@ -364,7 +364,7 @@ def _date_back(db, tenant_id: int, age: int, before: int, began: str) -> None:
     shift("runs", ("created_at", "started_at", "finished_at"), "id > ?", before)
     shift("metrics", ("captured_at",), "run_id > ?", before)
     shift("state_runs", ("finished_at",), "run_id > ?", before)
-    for column in ("first_seen", "last_seen", "resolved_at", "reopened_at"):
+    for column in ("first_seen", "last_seen", "resolved_at", "reopened_at", "opened_at", "worse_at"):
         shift("findings", (column,), f"{column} >= ?", began)
 
 
@@ -394,6 +394,9 @@ def spread_findings(db, tenant_id: int, collected: list[int]) -> None:
         first, day = spread(row["first_seen"], 10_000, row["severity"] in ("critical", "high"))
         resolved, _ = spread(row["resolved_at"], day)
         db.execute("UPDATE findings SET first_seen = ?, resolved_at = ? WHERE id = ?", (first, resolved, row["id"]))
+    db.execute(
+        "UPDATE findings SET opened_at = MAX(first_seen, IFNULL(reopened_at, '')) WHERE tenant_id = ?", (tenant_id,)
+    )
 
 
 THREATS = ("phish", "malware", "spam", "clicks_past_warning")
@@ -612,6 +615,7 @@ def issued_reports(db, cfg, ids: dict[str, int]) -> None:
     from officesentry.web import create_app
 
     app, period, now = create_app(cfg), month_end.current_period("Europe/London"), datetime.now(UTC)
+    last_months(db, app, ids, now)
     done = [c for c in CLIENTS if c.level > 70 and c.name != NO_EXCHANGE]
     for n, c in enumerate(done):
         tid = ids[c.name]
@@ -639,6 +643,20 @@ def issued_reports(db, cfg, ids: dict[str, int]) -> None:
             "UPDATE email_schedules SET last_status = 'sent', last_sent_at = ?, last_period = ? WHERE id = ?",
             (at, period, link["schedule_id"]),
         )
+
+
+def last_months(db, app, ids: dict[str, int], now: datetime) -> None:
+    """Last month's report for every client taken on before it, for this month's reviews to compare with."""
+    period = month_end.shift_period(month_end.current_period("Europe/London"), -1)
+    for n, c in enumerate(CLIENTS):
+        tid, days = ids[c.name], now.day + 21 + n % 4
+        if c.since < days + 5:
+            continue
+        at, to = datetime.now(UTC) - timedelta(days=days), [p.address for p in contacts(c)]
+        files = month_end.freeze(app, db, store.get_tenant(db, tid), period, "sam.lead", now=at)
+        marks = ", ".join("?" * len(files))
+        db.execute(f"UPDATE issued_reports SET recipients = ? WHERE id IN ({marks})", (", ".join(to), *files))
+        month_end.update_review(db, tid, period, "sam.lead", state="sent", sent_at=iso(days))
 
 
 def contacts(client: Client) -> list:

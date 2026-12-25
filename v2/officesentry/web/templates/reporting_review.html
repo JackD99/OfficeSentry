@@ -103,7 +103,7 @@
     {{ next_link() }}
   </div>
 </div>
-{% if plan %}<p class="intro-line" id="next-client">{% if next_client %}Next is {{ next_client.tenant.name }}. {{ next_client.left|plural('more client') }} to review{% if show %} under “{{ filters[show] }}”{% endif %}.{% else %}No more clients to review{% if show %} under “{{ filters[show] }}”{% endif %}. <a href="{{ url_for('reporting.queue', period=period) }}">Back to the list</a>{% endif %}</p>{% endif %}
+{% if plan %}<p class="intro-line" id="next-client">{% if next_client %}{% if next_client.at %}Client {{ next_client.at }} of {{ next_client.of }}{% else %}{{ next_client.of|plural('client') }}{% endif %} still to review{% if show %} under “{{ filters[show] }}”{% endif %}. {% if next_client.at and next_client.at == next_client.of %}Back at the top, {{ next_client.tenant.name }} is next.{% else %}Next is {{ next_client.tenant.name }}.{% endif %}{% else %}No more clients to review{% if show %} under “{{ filters[show] }}”{% endif %}. <a href="{{ url_for('reporting.queue', period=period) }}">Back to the list</a>{% endif %}</p>{% endif %}
 
 {% if review and review.error and not approving %}
 {% set unsure = not_confirmed(review.error) %}

@@ -342,18 +342,20 @@ def _in_list(row: month_end.QueueRow, show: str) -> bool:
 
 
 def _next_client(period: str, tenant_id: int, show: str) -> dict | None:
-    """The review to open after this one, in the order of the list the person came from, and how many are left to do
-    besides this one. Those already on their way out are done."""
-    rows = [
-        r
-        for r in month_end.queue(g.db, scoped_tenants(), period, wait=0, whats_new=True)
-        if r.tenant["id"] == tenant_id
-        or (_needs_review(r) and not _waits_for_resume(r) and not r.approving and _in_list(r, show))
-    ]
+    """The review to open after this one, in the order of the list the person came from, and where this one is among
+    those still to do (``at`` of ``of``; 0 when it's done). Those already on their way out are done."""
+
+    def to_do(r) -> bool:
+        return _needs_review(r) and not _waits_for_resume(r) and not r.approving and _in_list(r, show)
+
+    rows = month_end.queue(g.db, scoped_tenants(), period, wait=0, whats_new=True)
+    rows = sorted((r for r in rows if r.tenant["id"] == tenant_id or to_do(r)), key=lambda r: r.place)
     after = month_end.next_to_review(rows, tenant_id)
     if after is None:
         return None
-    return {"tenant": after.tenant, "left": sum(r.tenant["id"] != tenant_id for r in rows)}
+    left = [r for r in rows if to_do(r)]
+    at = next((n for n, r in enumerate(left, 1) if r.tenant["id"] == tenant_id), 0)
+    return {"tenant": after.tenant, "at": at, "of": len(left)}
 
 
 def _lead(rows, period: str) -> str:
