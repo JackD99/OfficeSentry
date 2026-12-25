@@ -7,16 +7,19 @@ who may answer a client's forms still sees the answer there, and can give that c
 
 from __future__ import annotations
 
+import re
+
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from ..reports import evidence_answers, questionnaires, schemes, standard_answers
 from ..reports.evidence_base import MAX_NOTE
-from ..text import plural
+from ..text import listed, plural
 from .access import current, needs, refused, tenant_or_404
 
 bp = Blueprint("standard_answers", __name__)
 
 CHANGED = "Somebody changed this answer while you had it open, so yours wasn't saved. This is how it is now."
+COMPANY = re.compile(r"[\s,]+(?:ltd|limited|plc|llp|llc|inc)\.?$", re.I)  # often left off when a client is named
 FORMS = ("insurance", "supplier")  # the forms whose questions are offered first
 
 
@@ -108,6 +111,12 @@ def _draw(q, form=None):
     )
 
 
+def _named(note: str) -> list[str]:
+    """The clients an answer's words name. Everybody it's used for would read that, so whoever saves it is told."""
+    names = {t["name"]: COMPANY.sub("", t["name"].strip()) for t in _tenants()}
+    return [n for n, short in names.items() if short and re.search(rf"(?<!\w){re.escape(short)}(?!\w)", note, re.I)]
+
+
 def _ids(name: str) -> set[int]:
     return {int(x) for x in request.form.getlist(name) if x.isdigit()}
 
@@ -148,6 +157,12 @@ def edit(topic: str):
         return redirect(url_for("standard_answers.edit", topic=topic))
     n = len(standard_answers.clients(g.db, topic) - standard_answers.with_own(g.db, topic))
     flash(f"Saved. It's used for {plural(n, 'client')}." if n else "Saved. No client uses it yet.", "success")
+    if named := _named(typed["note"]):
+        flash(
+            f"The words name {listed(named)}. Every client this is used for reads them, so take the name out if they "
+            "shouldn't see it.",
+            "warning",
+        )
     return redirect(url_for("standard_answers.index"))
 
 

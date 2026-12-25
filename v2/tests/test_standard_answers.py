@@ -100,6 +100,17 @@ def test_an_answer_for_one_client_wins_and_never_travels(client, db, two_tenants
     assert _answer(db, alpha).text == "Alpha uses Veeam." and _answer(db, bravo).text == WORDS
 
 
+def test_naming_a_client_is_pointed_out(client, db, two_tenants):
+    """Everybody it's used for reads the words. It's still saved: the MSP can be one of its own clients."""
+    alpha, bravo = two_tenants
+    db.execute("UPDATE tenants SET name = 'Harbour (Dental) Ltd' WHERE id = ?", (bravo,))
+    _lead(client, db)
+    for note, named in ((WORDS, False), ("As we do for harbour (dental), daily.", True), ("Harbour (Dental)s", False)):
+        client.post(f"{PAGE}/backups", data=_form(db, note=note, tenants=[str(alpha)]))
+        assert ("The words name Harbour (Dental) Ltd." in _text(client.get(PAGE))) is named, note
+        assert _answer(db, alpha).text == note
+
+
 def test_nobody_replaces_an_answer_they_didnt_see(client, db, two_tenants):
     alpha, _ = two_tenants
     _lead(client, db)
