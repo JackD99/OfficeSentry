@@ -1,0 +1,98 @@
+{#- Every client against the checks it was promised (reports/our_standard.py): who is below its standard, what slipped
+    in the last month, and what can't be judged. A number opens those checks on the client's own page. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, downloads with context %}
+{% from "_across.html" import across_head, still_working with context %}
+{% block title %}Our standard · Clients · Office Sentry{% endblock %}
+{% set since = found.since|day %}
+{% set tone = {'below': 'bad', 'unsure': 'warn', 'meets': 'ok'} %}
+{% macro tile(key, label, foot, tone='') -%}
+{% set n = found.having(key)|length %}
+<a class="tile link{% if n and tone %} tone-{{ tone }}{% endif %}" href="{{ url_for('across.standard_page', show=key) }}#clients"{% if show == key %} aria-current="true"{% endif %}>
+  <div class="label"><span>{{ label }}</span>{{ icon('arrow', 'go') }}</div><div class="value">{{ n }}</div><div class="foot">{{ foot }}</div></a>
+{%- endmacro %}
+{% macro figure(row, items, part, label) -%}
+<td class="num" data-label="{{ label }}" data-sort="{{ items|length }}">{% if items %}<a class="figure-link" href="{{ url_for('standards.client', tenant_id=row.tenant.id) }}#{{ part }}" title="{{ items|map(attribute='title')|join('; ') }}">{{ items|length }}</a>{% else %}<span class="faint">–</span>{% endif %}</td>
+{%- endmacro %}
+{% block content %}
+{{ across_head('standard', main, 'Our standard', count=found.rows|length, order='Most missing first') }}
+{{ still_working(found.having('waiting')|length) }}
+
+{% if not found.rows %}
+<div class="card empty">
+  <h2>No clients to show</h2>
+  <p>{% if can('clients.manage') %}Add a client to see it here.{% else %}You haven't been given access to any clients yet. Ask an admin to grant access.{% endif %}</p>
+</div>
+{% elif not found.held %}
+<div class="card empty">
+  {% if not kept %}
+  <h2>Say what you promise your clients</h2>
+  <p>Choose the checks that make up your standard, and give it to a client group. This page then shows which clients are below it.</p>
+  {% if manages %}<a class="btn primary" href="{{ url_for('standards.new') }}">Set up our standard</a>{% endif %}
+  {% else %}
+  <h2>None of these clients has a standard yet</h2>
+  <p>A client is held to a standard once it's in a client group the standard is for.</p>
+  {% if manages %}<a class="btn" href="{{ url_for('standards.index') }}">Choose who each standard is for</a>{% endif %}
+  {% endif %}
+</div>
+{% else %}
+<p class="intro-line">{{ found.sentence }}</p>
+<div class="tiles">
+  {{ tile('below', 'Below standard', 'missing at least one promised check', 'bad') }}
+  {{ tile('slipped', 'Slipped since ' ~ since, 'missing a check they had then', 'warn') }}
+  {{ tile('unsure', "Can't tell yet", "something couldn't be read", 'warn') }}
+  {{ tile('meets', 'Meets it', 'met, or agreed as an exception', 'ok') }}
+</div>
+
+<div class="card flush" id="clients">
+  <div class="card-head toolbar">
+    <div>
+      <h2>{{ {'below': 'Below standard', 'slipped': 'Slipped since ' ~ since, 'unsure': "Can't tell yet", 'meets': 'Meets it', 'without': 'No standard'}.get(show, 'Every client') }} <span class="count-badge">{{ rows|length }}</span></h2>
+      {% if show %}<p class="small"><a href="{{ url_for('across.standard_page') }}#clients">Show every client</a></p>{% endif %}
+    </div>
+    <div class="toolbar-actions">
+      {% if rows|length > 5 %}<input class="search sm" type="search" data-filter="our-standard" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}
+      {% if manages %}<a class="small" href="{{ url_for('standards.index') }}">Change our standards</a>{% endif %}
+      {% if can('export') and rows %}{{ downloads([('XLSX', url_for('across.standard_download', show=show or none), 'These clients, with every promised check and agreed exception')]) }}{% endif %}
+    </div>
+  </div>
+  {% if rows %}
+  <div class="table-scroll{{ ' tall' if rows|length > 12 }}">
+  <table class="stack-sm sortable" id="our-standard">
+    <thead><tr>
+      <th aria-sort="none"><button type="button" class="sort">Client</button></th>
+      <th aria-sort="none"><button type="button" class="sort">Result</button></th>
+      <th class="num" aria-sort="none"><button type="button" class="sort">Met</button></th>
+      <th class="num" aria-sort="none"><button type="button" class="sort">Missing</button></th>
+      <th class="num" aria-sort="none" title="Missing now, and not on {{ since }}"><button type="button" class="sort">Slipped</button></th>
+      <th class="num" aria-sort="none" title="Not met, and agreed as an accepted risk"><button type="button" class="sort">Exceptions</button></th>
+      <th class="num" aria-sort="none" title="Never counted as met"><button type="button" class="sort">Couldn't be read</button></th>
+    </tr></thead>
+    <tbody>
+    {% for r in rows %}{% set t = r.tenant %}
+    <tr data-name="{{ t.name|lower }} {{ (t.tenant_ref or '')|lower }} {{ r.standard|lower }}">
+      <td class="tenant-col" data-sort="{{ t.name|lower }}">{% if r.held_to %}<a class="strong" href="{{ url_for('standards.client', tenant_id=t.id) }}">{{ t.name }}</a><span class="sub muted">{{ r.standard }}</span>{% else %}<span class="strong">{{ t.name }}</span>{% endif %}</td>
+      <td data-label="Result" data-sort="{{ loop.index }}"><span class="pill {{ tone.get(r.result, '') }}">{{ r.label }}</span>{% if r.note and r.result != 'waiting' %}<span class="sub muted">{{ r.note }}</span>{% endif %}</td>
+      {% if r.items %}
+      <td class="num nowrap" data-label="Met" data-sort="{{ r.having('met')|length }}">{% if r.having('met') %}<a class="figure-link" href="{{ url_for('standards.client', tenant_id=t.id) }}#met">{{ r.having('met')|length }}</a>{% else %}0{% endif %} <span class="faint">of {{ r.total }}</span></td>
+      {{ figure(r, r.having('missing'), 'missing', 'Missing') }}
+      {{ figure(r, r.slipped, 'missing', 'Slipped') }}
+      {{ figure(r, r.having('exception'), 'exceptions', 'Exceptions') }}
+      {{ figure(r, r.having('unread'), 'unread', "Couldn't be read") }}
+      {% else %}
+      {% for label in ('Met', 'Missing', 'Slipped', 'Exceptions', "Couldn't be read") %}<td class="num" data-label="{{ label }}" data-sort=""><span class="faint">–</span></td>{% endfor %}
+      {% endif %}
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="empty compact">{{ {'slipped': 'No client is missing a check it had on ' ~ since ~ '.', 'below': 'No client is known to be below its standard.', 'meets': 'No client meets its standard yet.'}.get(show, 'No clients here.') }}</p>{% endif %}
+</div>
+{% set without = found.having('without')|length %}
+<p class="footnote">{% if without and show != 'without' %}<a href="{{ url_for('across.standard_page', show='without') }}#clients">{{ without|plural('client') }}</a> {{ 'has' if without == 1 else 'have' }} no standard, so {{ "it isn't" if without == 1 else "they aren't" }} counted above. {% endif %}A check that couldn't be read never counts as met. An exception is an accepted risk, until its review date. Grades are worked out separately.</p>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endblock %}

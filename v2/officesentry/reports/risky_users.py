@@ -83,6 +83,8 @@ def risky_users_report(snap: TenantSnapshot, now: datetime, report: DataReport) 
                 to_the_minute(r.get("updated")),
             ],
             "low" if r.get("deleted") is True else ip.severity(r),
+            key=r["_id"],
+            person=r["_id"],
         )
 
     resolved = Section(
@@ -104,7 +106,9 @@ def risky_users_report(snap: TenantSnapshot, now: datetime, report: DataReport) 
                 ip.state(r),
                 ip.detail(r),
                 to_the_minute(r.get("updated")),
-            ]
+            ],
+            key=r["_id"],
+            person=r["_id"],
         )
     report.sections = [at_risk, resolved]
 

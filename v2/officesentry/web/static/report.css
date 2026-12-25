@@ -195,6 +195,7 @@ ul.passing li { break-inside: avoid; padding: 5px 0 5px 24px; position: relative
 ul.passing li::before { content: "\2713"; position: absolute; left: 0; top: 4px; width: 16px; height: 16px; border-radius: 50%; background: var(--ok-soft); color: var(--ok); font-size: .7rem; font-weight: 700; text-align: center; line-height: 16px; }
 ul.unavailable li { padding: var(--space-1-5) 0; border-bottom: 1px solid var(--border); }
 ul.unavailable li:last-child { border-bottom: 0; }
+#standard h3 { margin-top: var(--space-4); }
 .ok-mark { display: none; }
 .stale { color: var(--sev-high); font-weight: 600; font-size: .8rem; }
 .callout { border-radius: var(--radius); background: var(--brand-soft); padding: 14px 18px; margin: var(--space-3-5) 0; }

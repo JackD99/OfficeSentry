@@ -18,7 +18,19 @@ from .. import weaknesses as w
 from ..snapshot import TenantSnapshot
 from ..text import counted, verb
 from ..values import as_text, positive
-from .data_reports import Chart, DataReport, Link, Many, Rows, Section, Tile, device_link, metric_trend
+from .data_reports import (
+    Chart,
+    DataReport,
+    Link,
+    Many,
+    Rows,
+    Section,
+    Tile,
+    device_link,
+    metric_trend,
+    people_index,
+)
+from .laptop_protection import person_of
 from .registry import report
 
 SUMMARY = "In short"
@@ -142,6 +154,20 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     attacks = _attacks(snap if known else None, software, attacks_empty)
     table = _device_table(software, seen, parts)
 
+    out.facts = {
+        "software": {
+            as_text(s.get("_id")): {
+                "name": _name(s),
+                "fixes": w.fixes(s),
+                "attack": as_text(s.get("attack")) in LEVELS,
+                "component": w.component(s),
+            }
+            for s in software
+        },
+        "total": sum(positive(s.get("weaknesses")) for s in software) if known else None,
+        "cut": bool(_names(status.get("cut"))),
+        "devices": {id_: _state(d, known) for id_, d in seen.items()},
+    }
     _tiles(snap, now, out, parts, updates, ended, table)
     different = 0 if "attacks" in _names(status.get("cut")) else len(attacks.rows)  # with some left out, not known
     summary = _summary(software, updates, ended, table, parts, different)
@@ -174,14 +200,19 @@ def _devices(snap: TenantSnapshot) -> dict[str, dict]:
         for d in devices.objects(snap, "managed_device") or []
         if d.get("azureADDeviceId")
     }
-    out = {}
+    out, people = {}, people_index(snap)
     for d in _objects(snap, "weakness_device"):
         joined = as_text(d.get("onboarding")).lower() in ("", "onboarded")
         if joined or positive(d.get("software")) or positive(d.get("weaknesses")):
             known = managed.get(as_text(d.get("entraId")).lower(), {})
             name = known.get("deviceName") or as_text(d.get("name")).split(".")[0]  # without Defender's domain
             name = device_link(snap, {"_id": d.get("entraId"), "deviceName": name})
-            out[as_text(d.get("_id"))] = {**d, "name": name, "user": known.get("userPrincipalName") or ""}
+            out[as_text(d.get("_id"))] = {
+                **d,
+                "name": name,
+                "user": known.get("userPrincipalName") or "",
+                "person": person_of(known, people),
+            }
     return out
 
 
@@ -284,6 +315,7 @@ def _updates(software: list[dict], unsupported: set[str]) -> Section:
                 as_text(s.get("first")),
             ],
             None if s.get("excepted") is True else flag,
+            key=as_text(s.get("_id")),
         )
     return table
 
@@ -449,8 +481,8 @@ def _device_table(software: list[dict], seen: dict[str, dict], parts: dict) -> S
                 {FIRST: "high", SOME: "low", NOT_KNOWN: "low"}.get(state),
             )
         )
-    for _, row, flag in sorted(rows, key=lambda r: r[0]):
-        table.add(row, flag)
+    for (*_, id_), row, flag in sorted(rows, key=lambda r: r[0]):
+        table.add(row, flag, key=id_, person=seen[id_]["person"])
     return table
 
 

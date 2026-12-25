@@ -66,6 +66,8 @@ LIMITS: dict[str, Limit] = {
         # Every directory call counts against this one as well (``ratelimit.claims``).
         Limit("directory_app", 150_000, 20, "app", "Users, groups and directory, all clients", resource_units=True),
         Limit("signin_activity", 10, 60, "app", "Last sign-in times"),
+        # https://learn.microsoft.com/graph/api/serviceprincipal-list, "Optional query parameters".
+        Limit("app_keys", 150, 60, "tenant", "Secrets and certificates on apps"),
         Limit("identity_reports", 122, 10, "app", "Sign-in and audit logs"),
         Limit("identity_reports_tenant", 5, 10, "tenant", "Sign-in and audit logs"),
         # Microsoft counts every app the tenant uses together here, and doesn't say how long to wait.
@@ -195,6 +197,13 @@ GRAPH: tuple[Endpoint, ...] = (
         beta="Only for dynamicMembershipPriority (whether a memberOf group moved to its replacement), which v1.0 lacks",
     ),
     Endpoint("/groups", V1, "Directory.Read.All", ("directory",)),
+    Endpoint(
+        "/contacts",
+        V1,
+        "Directory.Read.All",
+        ("directory",),
+        fallback="Only asked for sync clashes, at a client that syncs; the report says they haven't been read",
+    ),
     Endpoint("/groups/{id}", V1, "Directory.Read.All", ("directory",)),
     Endpoint("/groups/{id}/members", V1, "Directory.Read.All", ("directory",), cost=3),
     Endpoint("/groups/{id}/owners", V1, "Directory.Read.All", ("directory",)),
@@ -217,8 +226,10 @@ GRAPH: tuple[Endpoint, ...] = (
     Endpoint("/directory/administrativeUnits", V1, "Directory.Read.All", ("directory",)),
     Endpoint("/directory/administrativeUnits/{id}/members", V1, "Directory.Read.All", ("directory",), cost=3),
     Endpoint("/applications", V1, "Application.Read.All", ("directory",), cost=2),
+    Endpoint("/applications/{id}", V1, "Application.Read.All", ("directory", "app_keys")),
     Endpoint("/applications/{id}/federatedIdentityCredentials", V1, "Application.Read.All", ("directory",)),
     Endpoint("/applications/{id}/owners", V1, "Application.Read.All", ("directory",)),
+    Endpoint("/servicePrincipals", V1, "Application.Read.All", ("directory", "app_keys"), select="keyCredentials"),
     Endpoint("/servicePrincipals", V1, "Application.Read.All", ("directory",)),
     # AI agents (permission added in 2.6; skipped while the client hasn't approved it). Before the entry below,
     # which its path would match too.
@@ -517,6 +528,20 @@ GRAPH: tuple[Endpoint, ...] = (
                     "/deviceManagement/userExperienceAnalyticsWorkFromAnywhereMetrics/{id}/metricDevices",
                 )
             ),
+        )
+    ),
+    # Why devices aren't compliant: the settings, then who fails each one (collectors/compliance_reasons.py).
+    *(
+        Endpoint(
+            path,
+            V1,
+            "DeviceManagementConfiguration.Read.All",
+            ("intune",),
+            fallback="The reports say a device isn't compliant without saying why",
+        )
+        for path in (
+            "/deviceManagement/deviceCompliancePolicySettingStateSummaries",
+            "/deviceManagement/deviceCompliancePolicySettingStateSummaries/{id}/deviceComplianceSettingStates",
         )
     ),
     # Intune policies (permissions added in 2.2; skipped while the client hasn't approved them).

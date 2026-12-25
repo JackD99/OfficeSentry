@@ -1,0 +1,32 @@
+{#- The lines of a bill, as they were read. shown: (line, whose it is, which licence), the last two None while a bill is
+    checked. -#}
+{% macro line_dates(x) %}{% if x.starts %}{{ x.starts|day }}<span class="sub">to {{ x.ends|day }}</span>{% else %}–{% endif %}{% endmacro %}
+{% macro bill_lines(shown, names, kinds, money_of, fallback='') -%}
+{% set matched = names is not none %}
+<div class="table-scroll">
+<table class="stack-sm sortable" id="bill-lines">
+  <thead><tr><th class="num" aria-sort="none"><button type="button" class="sort">Row</button></th>
+    <th aria-sort="none"><button type="button" class="sort">Client</button></th>
+    <th aria-sort="none"><button type="button" class="sort">Product</button></th>
+    <th class="num" aria-sort="none"><button type="button" class="sort">How many</button></th>
+    <th class="num" aria-sort="none"><button type="button" class="sort">Amount</button></th>
+    <th aria-sort="none"><button type="button" class="sort">For</button></th>
+    <th aria-sort="none"><button type="button" class="sort">Read as</button></th></tr></thead>
+  <tbody>
+  {% for x, who, what in shown %}
+  <tr>
+    <td class="num muted" data-sort="{{ x.row }}">{{ x.row }}</td>
+    <td data-label="Client" class="wrap">{{ x.customer or 'No client named' }}
+      {%- if matched %}<span class="sub">{% if who.tenant_id %}{% if names[who.tenant_id] != x.customer %}{{ names[who.tenant_id] }}, by {% else %}By {% endif %}{{ who.how }}{% elif who.left_out %}Left out: {{ who.how }}{% else %}<span class="warn-text">Not matched yet</span>{% endif %}</span>{% endif %}</td>
+    <td data-label="Product" class="wrap">{{ x.product }}
+      {%- if matched %}<span class="sub">{% if what.licence %}{% if what.licence != x.product %}{{ what.licence }}, by {% else %}By {% endif %}{{ what.how }}{% elif what.left_out %}Left out: {{ what.how }}{% else %}<span class="warn-text">Not matched yet</span>{% endif %}</span>{% endif %}</td>
+    <td class="num" data-label="How many" data-sort="{{ x.quantity }}">{{ '{:,g}'.format(x.quantity) }}</td>
+    <td class="num" data-label="Amount" data-sort="{{ x.amount if x.amount is not none else 0 }}">{{ money_of(x.amount, x.currency or fallback) if x.amount is not none else '–' }}</td>
+    <td data-label="For" data-sort="{{ x.starts }}">{{ line_dates(x) }}</td>
+    <td data-label="Read as" class="wrap">{{ kinds[x.kind] }}{% if x.charge or x.term %}<span class="sub">{{ [x.charge, x.term]|select|join(', ') }}</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{%- endmacro %}

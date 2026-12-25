@@ -4,6 +4,7 @@ Notes, hand-offs and snoozes live on the ``findings`` row (migration 0048), are 
 client. A finding can only be handed to someone who opens that client's findings.
 """
 
+import re
 from datetime import UTC, datetime, timedelta
 from urllib.parse import quote, unquote
 
@@ -12,7 +13,7 @@ import pytest
 from officesentry import findings, store
 from officesentry.checks import RULES, Finding, RuleResult
 from officesentry.reports import finding_sheet
-from officesentry.text import WHOLE_ORGANISATION
+from officesentry.text import WHOLE_ORGANISATION, day
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 
@@ -242,6 +243,51 @@ def test_what_changed_names_what_was_found_before_the_check(client, db, world):
     line = page.split("zoe@alpha.example")[1].split("</li>")[0]
     assert line.startswith(": High risk since Monday") and f"Check: {title}" in line
     assert title not in page.split("zoe@alpha.example")[0].rsplit("<li", 1)[1]
+
+
+def test_what_changed_says_what_was_fixed_not_a_code(client, db, world):
+    alpha, _ = world
+    now = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    detail = "An account could give itself admin rights. Routes to admin has the details under this reference"
+    for key, subject, why in (("admin_routes", "Route ABCDEFGH", detail), ("risky_users", "zoe@x.com", "High risk")):
+        db.execute(
+            "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail, first_seen, last_seen,"
+            " resolved_at) VALUES (?, ?, 'u9', 'high', ?, ?, '2026-01-02T00:00:00Z', ?, ?)",
+            (alpha, key, subject, why, now, now),
+        )
+    login(client, "analyst")
+    page = client.get(f"/tenants/{alpha}/changes").get_data(as_text=True)
+    fixed = re.findall(r'<a class="stretch" href="[^"]+/findings/\d+">([^<]+)', page)
+    assert any(
+        f.startswith("A way for an account to give itself admin rights was closed (Route ABCDEFGH)") for f in fixed
+    )
+    assert any(f.startswith("zoe@x.com: High risk") for f in fixed)
+    assert findings.said("admin_routes", "Route ABCDEFGH", detail) == (
+        "An account could give itself admin rights. Routes to admin has the details under Route ABCDEFGH"
+    )
+
+
+def test_what_changed_names_one_start_date_and_explains_older_data(client, db, world):
+    alpha, _ = world
+    since = datetime.now(UTC) - timedelta(days=7)
+    login(client, "analyst")
+
+    def said(collected):
+        db.execute("DELETE FROM runs WHERE tenant_id = ? AND finished_at < ?", (alpha, since.strftime("%Y-%m-%d")))
+        db.execute(
+            "INSERT INTO runs (tenant_id, collector, status, trigger, created_at, finished_at)"
+            " VALUES (?, 'users', 'succeeded', 'schedule', ?, ?)",
+            (alpha, *[collected.strftime("%Y-%m-%dT%H:%M:%SZ")] * 2),
+        )
+        page = client.get(f"/tenants/{alpha}/changes?days=7").get_data(as_text=True)
+        return re.sub("<[^>]+>", "", page)
+
+    start, older = day(since.isoformat()), since - timedelta(days=3)
+    page = said(older)
+    assert f"Compares {start} with" in page
+    assert f"The oldest data used for {start} was collected on {day(older.isoformat())}." in page
+    page = said(since.replace(hour=0, minute=0, second=0))
+    assert f"Compares {start} with" in page and "oldest data" not in page
 
 
 def test_note_is_kept_and_never_logged(client, db, world):

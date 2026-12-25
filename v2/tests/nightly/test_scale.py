@@ -41,6 +41,8 @@ PAGES = {
     "/reporting/{period}": (20, 2),
     "/search?q=adele": (5, 2),
     "/search?q=203.0.113": (5, 2),
+    "/search?q=adele+contoso": (5, 2),
+    "/search?q=samual+wiliams": (5, 2),
     "/upcoming": (5, 2),
     "/tenants/{t}": (5, 2),
     "/tenants/{t}/findings": (5, 2),

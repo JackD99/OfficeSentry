@@ -8,13 +8,15 @@ from __future__ import annotations
 
 import logging
 import re
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from operator import attrgetter
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
-from .. import adminactivity, clouds, coverage, devices, dnscheck, hybrid, outsiders
+from .. import adminactivity, clouds, compliance, coverage, devices, dnscheck, hybrid, outsiders
+from ..app_access import keys_text
 from ..checks.apps import app_risks, custom_consent_policies, user_consent_level
 from ..checks.groups import group_owner_problem, group_type, m365_groups
 from ..checks.sharing import SHARING_LEVELS
@@ -72,6 +74,42 @@ class Chart:
 
 
 @dataclass
+class Heading:
+    """One heading of a ``Grouping``, with what's said beside its name."""
+
+    label: str
+    value: str = ""  # what a download calls it in the column the headings stand in for; "" for the label
+    side: str = ""  # who or what it is, or whose
+    line: str = ""  # a sentence about its rows, said only while every one of them is shown
+    anchor: str = ""  # its place on the page
+    href: str = ""  # a page about its rows together, with what the link to it says
+    action: str = ""
+
+
+@dataclass
+class Grouping:
+    """Another way to put a table's rows under headings (``Section.groupings``), chosen with ``by=<table>:<its key>``.
+
+    The headings stand in for one column (``covers``), which the page leaves out while they show. Every row is under
+    exactly one, so the table counts the same whichever way it's grouped."""
+
+    name: str  # what they're grouped by, in the menu: "person, device or item"
+    covers: str
+    headings: list[Heading]  # in the order they show
+    of: list[int]  # each row's heading, by its place in ``headings``
+    cells: dict[int, dict[str, object]] = field(default_factory=dict)  # {row: {column: what it says under its heading}}
+    intro: str = ""  # said above the table while every row is shown
+
+    def cell(self, section: Section, row: int, column: int, download: bool = False) -> object:
+        """What a cell says while the rows are grouped this way."""
+        name = section.columns[column]
+        if download and name == self.covers:
+            heading = self.headings[self.of[row]]
+            return heading.value or heading.label
+        return self.cells.get(row, {}).get(name, section.rows[row][column])
+
+
+@dataclass
 class Section:
     title: str
     columns: list[str]
@@ -90,6 +128,8 @@ class Section:
     flag_name: str = "Flag"
     group: str = ""
     group_ids: dict[str, str] = field(default_factory=dict)
+    # Other ways to group its rows than ``group``, by the key ``by=`` names them with (``views.View.by``).
+    groupings: dict[str, Grouping] = field(default_factory=dict)
     filter_columns: tuple[str, ...] = ()
     # Columns the page leaves out until someone shows them (Columns), so a wide table fits a laptop with the
     # columns that answer its question. Downloads keep them (views._visible).
@@ -425,11 +465,18 @@ TREND_DAYS = 90
 
 
 def metric_trend(
-    snap: TenantSnapshot, key: str, now: datetime, fmt: Callable[[float], str] | None = None, days: int = TREND_DAYS
+    snap: TenantSnapshot,
+    key: str,
+    now: datetime,
+    fmt: Callable[[float], str] | None = None,
+    days: int = TREND_DAYS,
+    latest: float | None = None,
 ) -> Trend | None:
     """The last ``days`` of a metric (``ctx.metric`` keys), the day's last value each day, for a sparkline.
 
     None with fewer than three days of history: a line through two points says nothing a delta doesn't.
+    ``latest`` is the figure beside it when that's worked out for this moment (a link can expire after the last
+    collection), so the line ends on it.
     """
     since = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
     daily: dict[str, float] = {}
@@ -437,6 +484,8 @@ def metric_trend(
         daily[captured[:10]] = value
     if len(daily) < 3:
         return None
+    if latest is not None:
+        daily[now.strftime("%Y-%m-%d")] = latest
     fmt = fmt or (lambda v: f"{v:,.0f}" if float(v).is_integer() else f"{v:,.1f}")
     first = min(daily)
     values = [daily[d] for d in sorted(daily)]
@@ -783,6 +832,11 @@ def _describe_actions(r: dict) -> str:
 
 
 ONE_EXPIRING = "One expiring soon"  # and another that lasts
+THIRD_PARTY = "Third-party apps with access"
+REGISTERED = "App registrations and their credentials"
+OTHER_APPS = "Other apps"
+APP_ID = "App ID"  # each table's column for it, so a link can open one app's row
+KEYS_ADDED = "Secrets and certificates added here"
 
 
 @report(
@@ -800,12 +854,25 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         report.unavailable = "App data hasn't been collected yet. Refresh Apps and consents on the client page."
         return
     third = Section(
-        "Third-party apps with access",
-        ["App", "Publisher", "Application permissions", "Consented for everyone", "Consented by users", "Risk"],
+        THIRD_PARTY,
+        [
+            "App",
+            "Publisher",
+            "Application permissions",
+            "Consented for everyone",
+            "Consented by users",
+            "Risk",
+            KEYS_ADDED,
+            APP_ID,
+        ],
         intro="Apps from outside Microsoft that hold permissions in this tenant. Application permissions "
         "work without anyone signed in.",
         empty="No third-party app holds permissions.",
+        drifts=(KEYS_ADDED,),  # not read before 2.18, so its first reading isn't a change
+        optional=(KEYS_ADDED, APP_ID),
     )
+    principals = {sp["_id"]: sp for sp in snap.objects("app_consents", "service_principal") or []}
+    read = snap.read_at("app_consents", now)
     for a in risks:
         publisher = a["publisher"] + (
             " (verified)" if a["verified"] else (" (unverified)" if a["publisher"] else "Unverified")
@@ -813,18 +880,33 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         users = f"{plural(a['users'], 'user')}: {', '.join(a['user_scopes'])}" if a["user_scopes"] else ""
         # The level first, then what earns it ("High: Mail.Read"), so every value in the column is a level.
         risk = f"{(a['severity'] or 'low').title()}: {', '.join(a['risky'])}" if a["risky"] else "Low"
-        third.add([a["name"], publisher, a["app_permissions"], a["tenant_scopes"], users, risk], a["severity"])
+        sp = principals[a["id"]]
+        third.add(
+            [
+                a["name"],
+                publisher,
+                a["app_permissions"],
+                a["tenant_scopes"],
+                users,
+                risk,
+                keys_text(sp.get("credentials"), read),
+                _app_page(sp),
+            ],
+            a["severity"],
+        )
 
     regs = Section(
-        "App registrations and their credentials",
-        ["App", "Created", "Credentials", "Next expiry", "Another lasts until", "Status"],
+        REGISTERED,
+        ["App", "Created", "Credentials", "Next expiry", "Another lasts until", "Status", APP_ID],
         intro="Apps registered in this tenant. Expired secrets usually mean an integration has stopped "
         "working, or the app is no longer used. Where one is about to expire and another lasts, check that "
         "whatever uses the first has moved to the other: it stops working on that day if it hasn't.",
         empty="No app registrations.",
+        optional=(APP_ID,),
     )
     soon = now.timestamp() + 30 * 86400
     registrations = snap.objects("app_consents", "application") or []
+    statuses = []
     for a in sorted(registrations, key=lambda a: (a.get("displayName") or "").lower()):
         creds = a.get("credentials") or []
         ends = sorted(c["endDateTime"] for c in creds if devices.parse_ts(c.get("endDateTime")))
@@ -852,11 +934,12 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 _date(future[0]) if future else (_date(ends[-1]) + " (expired)" if ends else ""),
                 _date(future[-1]) if status == ONE_EXPIRING else "",
                 status,
+                _app_page(a),
             ],
             flag,
         )
-    report.sections = [third, regs]
-    statuses = [row[-1] for row in regs.rows]
+        statuses.append(status)
+    report.sections = [third, regs, _other_apps(snap, {a["id"] for a in risks}, read)]
     covered = statuses.count(ONE_EXPIRING)
     expiring, expired = statuses.count("Expiring soon") + covered, statuses.count("All expired")
     report.tiles = [
@@ -890,6 +973,55 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             Rows(regs.title, {"Status": "All expired"}),
         ),
     ]
+
+
+def _app_page(app: dict) -> str:
+    """An app's ID, opening every client that has it (reports/one_app.py) for whoever compares clients."""
+    app_id = app.get("appId")
+    if not isinstance(app_id, str) or not app_id:
+        return ""
+    return PageLink(app_id, f"/across/one-app?{urlencode({'app': app_id.lower()})}")
+
+
+def _other_apps(snap: TenantSnapshot, listed: set[str], read: datetime) -> Section:
+    """The apps not in the first table, so each one in the tenant has a row to open. Of Microsoft's own, which every
+    tenant has hundreds of, only those someone added a secret or certificate to."""
+    section = Section(
+        OTHER_APPS,
+        ["App", "Made by", "Switched on", "Permissions", KEYS_ADDED, APP_ID],
+        intro="Apps from outside Microsoft that hold no permissions here or whose permissions couldn't be read, and "
+        "Microsoft's own apps that have had a secret or certificate added here.",
+        empty="No other apps.",
+        compare=False,
+        folded=True,
+        optional=(APP_ID,),
+    )
+    for sp in sorted(
+        snap.objects("app_consents", "service_principal") or [], key=lambda sp: (sp.get("displayName") or "").lower()
+    ):
+        microsoft = sp.get("microsoft") is True
+        if sp["_id"] in listed or (sp.get("appId") or "").lower() in snap.own_app_ids:
+            continue
+        if microsoft and not sp.get("credentials"):
+            continue
+        if microsoft:
+            maker = "Microsoft"
+        elif sp.get("ownTenant") is True:
+            maker = "This organisation"
+        else:
+            maker = sp.get("verifiedPublisher") or sp.get("publisherName") or "Unknown publisher"
+        unread = microsoft or sp.get("permissionsUnread") or sp.get("type") != "Application"
+        section.add(
+            [
+                sp.get("displayName") or sp["_id"],
+                maker,
+                sp.get("accountEnabled") is not False,
+                "Not read" if unread else "None",
+                keys_text(sp.get("credentials"), read),
+                _app_page(sp),
+            ]
+        )
+    return section
 
 
 def _ts(iso: str) -> float:
@@ -1110,6 +1242,7 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
                 row.grant,
             ],
             "medium" if row.warning else None,
+            key=p["_id"],
         )
     report.sections.append(pol)
 
@@ -1140,6 +1273,8 @@ def conditional_access(snap: TenantSnapshot, now: datetime, report: DataReport) 
                 c.excluded_from,
             ],
             flag,
+            key=c.id,
+            person=c.id,
         )
     report.sections.append(accounts)
     _, required, reason = coverage.device_requirements(snap, cov)
@@ -1318,6 +1453,8 @@ def guests(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                     u.get("accountEnabled"),
                 ],
                 "low" if stale or pending else None,
+                key=u["_id"],
+                person=u["_id"],
             )
         sections.append(guest)
         members = sum(outsiders.is_outside_member(u) for u in rows)
@@ -1868,12 +2005,62 @@ def _device_problems(
     return found
 
 
+def _device_why(snap: TenantSnapshot, d: dict, read: datetime) -> list[str]:
+    """Why a managed device isn't compliant or has stopped checking in, as far as Microsoft says."""
+    return compliance.why(snap, d) + ([compliance.CERTIFICATE_OUT] if compliance.certificate_out(d, read) else [])
+
+
+WHY = "Why devices aren't compliant"
+
+
+def _why_section(snap: TenantSnapshot, managed: list[dict], every: Section) -> Section | None:
+    """Each setting that devices fail, with how many do and what puts it right, or None when Microsoft wasn't asked
+    or didn't answer."""
+    state = compliance.state(snap)
+    if state not in (compliance.READ, compliance.PART):
+        return None
+    failing = [d for d in managed if d.get("complianceState") in compliance.NOT_MET]
+    counts: Counter[str] = Counter()
+    fixes: dict[str, str] = {}
+    for d in failing:
+        counts.update(compliance.why(snap, d))
+        for f in compliance.reasons(snap).get(d["_id"], []):
+            fixes.setdefault(compliance.says(f), compliance.fix(f))
+    unsaid = sum(not compliance.why(snap, d) for d in failing)
+    table = Section(
+        WHY,
+        ["Setting", "Devices", "What to do"],
+        intro="The settings in the compliance policies that devices fail, most common first. A device can fail several."
+        + (f" Microsoft gave no reason for {plural(unsaid, 'device')}." if unsaid else "")
+        + (" Some couldn't be read, so a count may be low." if state == compliance.PART else ""),
+        empty="Microsoft gave no reasons.",
+        compare=False,
+        about=(),
+    )
+    for name, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
+        table.add([name, n, fixes[name]])
+        table.behind[name] = Rows(every.title, {"Why": name})
+    return table
+
+
 def _support_advice(support: devices.OsSupport) -> str:
     """What a Windows release's support state means, without the release's name (the row already has it)."""
     if support.status == "supported" or support.release == "Windows":  # nothing to say, or no version to name
         return ""
     text = support.detail.removeprefix(support.release).lstrip(": ")
     return text[:1].upper() + text[1:]
+
+
+def _leave_out_empty(table: Section, *columns: str) -> None:
+    """Take out those of a table's columns that no row has anything in."""
+    for name in columns:
+        if name not in table.columns or any(row[table.columns.index(name)] for row in table.rows):
+            continue
+        at = table.columns.index(name)
+        table.columns.pop(at)
+        table.absent += (name,)
+        for row in table.rows:
+            row.pop(at)
 
 
 def _seen(value: str | None, read: datetime, now: datetime) -> str:
@@ -1891,8 +2078,8 @@ def _seen(value: str | None, read: datetime, now: datetime) -> str:
 @report(
     "devices",
     "Devices",
-    "Intune compliance, encryption and Windows support, BitLocker recovery keys saved in Entra ID, and every "
-    "Entra ID device record.",
+    "Intune compliance and why devices fail it, encryption and Windows support, BitLocker recovery keys saved in "
+    "Entra ID, and every Entra ID device record.",
     ("devices",),
     group="devices",
     order=10,
@@ -1944,12 +2131,14 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
     if intune:
         attention = Section(
             "Needs attention",
-            ["Device", "User", "Operating system", "Problems"],
+            ["Device", "User", "Operating system", "Problems", "Why"],
             intro="Managed devices that aren't compliant, aren't encrypted, run an unsupported "
             "Windows release or have stopped checking in.",
             empty="Every managed device is compliant, encrypted, supported and checking in.",
             # A client that approves the permission for recovery keys hasn't got new problems.
             unread=() if key_state == "read" else ("Problems",),
+            # Extra to the problems, and not always readable, so a reason that comes or goes isn't a change.
+            drifts=("Why",),
         )
         every = Section(
             "Managed devices",
@@ -1963,19 +2152,24 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
                 "Last check-in",
                 "Enrolled",
                 "Model",
+                "Why",
+                "Certificate runs out",
             ],
             empty="No devices are enrolled in Intune.",
-            optional=("Enrolled", "Model"),
+            optional=("Enrolled", "Model", "Why", "Certificate runs out"),
+            drifts=("Why", "Certificate runs out"),
         )
         every.chart = Chart("Compliance")
         people = people_index(snap)
         joins = {(e.get("deviceId") or "").lower(): e.get("trustType") for e in entra if e.get("deviceId")}
         for d in sorted(managed, key=lambda d: (d.get("deviceName") or "").lower()):
             issues, flag = _device_issues(d, now, keys, joins, read)
+            why = _device_why(snap, d, read) or ""
+            ends = compliance.certificate_ends(d)
             person = d.get("userId") or people.get((d.get("userPrincipalName") or "").lower())
             if issues:  # a list cell: the page shows each problem on its own, and a filter offers each
                 attention.add(
-                    [device_link(snap, d), d.get("userPrincipalName"), devices.os_label(d), issues],
+                    [device_link(snap, d), d.get("userPrincipalName"), devices.os_label(d), issues, why],
                     flag,
                     key=d["_id"],
                     person=person,
@@ -1991,13 +2185,17 @@ def device_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
                     _seen(d.get("lastSyncDateTime"), read, now),
                     _date(d.get("enrolledDateTime")),
                     " ".join(p for p in (d.get("manufacturer"), d.get("model")) if p),
+                    why,
+                    ends.isoformat() if ends else "",
                 ],
                 flag,
                 key=d["_id"],
                 person=person,
             )
         attention.worst_first()
-        sections += [attention, every]
+        for table in (attention, every):  # a client with nothing to say in them does without the columns
+            _leave_out_empty(table, "Why", "Certificate runs out")
+        sections += [attention, *filter(None, [_why_section(snap, managed, every)]), every]
         report.facts = {
             d["_id"]: {
                 "compliance": d.get("complianceState"),
@@ -2285,15 +2483,51 @@ def _sync_word(problem: tuple[str, str] | None, last: str | None, lately: bool) 
     return word if problem or lately else Lapsed("Not known", word)
 
 
+SYNC_CLASHES = "Sync clashes"
+CLASH_TYPES = {"user": "Account", "group": "Group", "contact": "Contact"}
+
+
+def _clash_section(snap: TenantSnapshot, clashes: list[hybrid.Clash] | None) -> Section:
+    columns = ["Name", "Type", "What clashes", "Address", "Already used by", "Since"]
+    table = Section(
+        SYNC_CLASHES,
+        columns,
+        intro="Accounts, groups and contacts synced with an address that another already has. Microsoft leaves the "
+        "address out: mail to it doesn't reach them, and an account whose sign-in name clashes gets a made-up one. "
+        "Give one of the two a different address in Active Directory, and Microsoft puts it right in about an hour.",
+        empty="No synced address clashes with another."
+        if clashes is not None
+        else "Sync clashes haven't been read from Microsoft.",
+        unread=() if clashes is not None else tuple(columns),
+    )
+    known = {u["_id"] for u in snap.objects("users", "user") or []}
+    for c in clashes or []:
+        person = c.object_id if c.object_id in known else None
+        table.add(
+            [
+                UserLink(c.name, user_path(snap.tenant["id"], c.object_id)) if person else c.name,
+                CLASH_TYPES.get(c.type, c.type),
+                "Sign-in name" if c.sign_in else "Email address",
+                c.address,
+                c.holder or "Not an account's main address",
+                _date(c.since),
+            ],
+            "medium",
+            key=f"{c.object_id} {'upn' if c.sign_in else 'mail'} {c.address.lower()}",
+            person=person,
+        )
+    return table
+
+
 @report(
     "hybrid",
     "Hybrid identity",
-    "Directory sync from on-premises AD, password hash sync, how each domain signs in, "
+    "Directory sync from on-premises AD, password hash sync, sync clashes, how each domain signs in, "
     "and admin accounts synced from AD.",
     ("directory_sync", "users", "admin_roles"),
     group="identity",
     order=110,
-    keywords="ad connect entra connect sync on-premises password hash",
+    keywords="ad connect entra connect sync on-premises password hash duplicate address clash conflict",
 )
 def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     status = hybrid.sync_status(snap)
@@ -2376,6 +2610,10 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
             admins.add([a["label"], a["roles"], a["accountEnabled"]], "high" if a["accountEnabled"] else "medium")
         sections.append(admins)
 
+    clashes = hybrid.clashes(snap) if enabled else None
+    if enabled:
+        sections.append(_clash_section(snap, clashes))
+
     source = Section(
         "Accounts by source",
         ["Accounts", "Synced from AD", "Cloud-only", "Total"],
@@ -2412,6 +2650,16 @@ def hybrid_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
                 ("bad" if "high" in admin_rows.flags else "warn") if admin_rows.rows else "ok",
                 Rows(admin_rows.title),
                 needs=admin_rows.needs,
+            )
+        )
+    if clashes is not None:
+        report.tiles.append(
+            Tile(
+                SYNC_CLASHES,
+                len(clashes),
+                "Addresses left out because something else has them" if clashes else "No address clashes with another",
+                "warn" if clashes else "ok",
+                Rows(SYNC_CLASHES),
             )
         )
     report.tiles.append(

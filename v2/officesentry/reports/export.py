@@ -285,6 +285,15 @@ def to_xlsx(report: Report, brand=None) -> bytes:
         ],
         description="One row per account or setting to fix",
     )
+    if report.standard and report.standard.items:
+        from .our_standard import STATES  # it imports the pages over every client
+
+        book.table(
+            "What we promised",
+            ["Check", "Result", "What was found", "Look again"],
+            [(i.title, STATES[i.state], i.summary, (i.until or "")[:10] or None) for i in report.standard.items],
+            description=f"The checks in {report.standard.standard}, and whether each is met",
+        )
     book.table(
         "Licences",
         [

@@ -1,0 +1,103 @@
+{#- One app, every client (reports/one_app.py): look an app up by name or ID, then every client that has it, those
+    that couldn't be checked and those without it, on the shared report table. -#}
+{% extends "base.html" %}
+{% from "_across.html" import across_head with context %}
+{% from "_macros.html" import icon, downloads %}
+{% from "_report_table.html" import report_table with context %}
+{% block title %}{{ one.name ~ ' · ' if one and one.name }}One app, every client · Office Sentry{% endblock %}
+{% macro unchecked_list(items) -%}
+{% if items %}
+<details class="folded" open><summary><h2>Clients we couldn't check <span class="count-badge">{{ items|length }}</span></h2>{{ icon('chevron', 'chev') }}</summary>
+<section class="card">
+  <ul class="list">{% for u in items %}<li><div class="grow"><a class="title" href="{{ url_for('tenants.tenant', tenant_id=u.tenant.id) }}">{{ u.tenant.name }}</a>
+    <div class="desc">{{ u.reason }}{% if u.read %}, last on {{ u.read|day }}{% endif %}</div></div></li>{% endfor %}</ul>
+</section></details>
+{% endif %}
+{%- endmacro %}
+{% block content %}
+{{ across_head('one-app', main, 'One app, every client') }}
+
+<form method="get" action="{{ url_for('across.one_app_page') }}" class="library-bar" role="search">
+  <label class="library-search">{{ icon('search') }}<span class="sr-only">App name or app ID</span>
+    <input type="search" name="q" value="{{ one.app_id if one else q }}" placeholder="App name, or its Microsoft app ID" autocomplete="off" maxlength="200"{% if not one and not q %} autofocus{% endif %}></label>
+  <button class="btn primary">Look up</button>
+</form>
+
+{% if one %}
+{% set q = '?' ~ {'app': one.app_id}|urlencode ~ ('&' ~ view_query if view_query else '') %}
+<div class="page-head one-app-head">
+  <div>
+    <h2>{{ one.name or 'App not found' }}</h2>
+    <div class="sub">{% if one.made_by %}Made by {{ 'the client itself' if one.made_by == "The client's own" else one.made_by }}. {% endif %}App ID <code>{{ one.app_id|breakable }}</code></div>
+    {% if one.names %}<div class="sub">Also called {{ one.names[:3]|join(', ') }}{% if one.names|length > 3 %} and {{ one.names|length - 3 }} more{% endif %}.</div>{% endif %}
+  </div>
+  {% if one.clients %}
+  <div class="actions">
+    {{ downloads([('PDF', url_for('across.one_app_download', ext='pdf') ~ q, 'The rows and columns shown, as a PDF'),
+                  ('XLSX', url_for('across.one_app_download', ext='xlsx') ~ q, 'The rows and columns shown, as a spreadsheet'),
+                  ('CSV', url_for('across.one_app_download', ext='csv') ~ q, 'The clients with this app, as CSV')]) }}
+  </div>
+  {% endif %}
+</div>
+{% if not one.clients %}
+<div class="card empty"><h2>No clients to show</h2>
+  <p>{% if can('clients.manage') %}Add a client to look its apps up here.{% else %}You haven't been given access to any clients yet. Ask an admin to grant access.{% endif %}</p></div>
+{% else %}
+<div class="callout lead-answer{{ ' warn' if one.unchecked }}">{{ icon('alert' if one.unchecked else 'info') }}
+  <div><strong>{{ one.answer }}</strong>
+    {% if one.unchecked %}{{ one.unchecked|plural('client') }} couldn't be checked and may have it too: they're listed below.{% endif %}
+    {% if not one.have and not one.unchecked %}If you expected it, check the ID: one letter out finds nothing.{% endif %}
+    {% if one.ours %}<div class="small">This is Office Sentry's own app.</div>{% endif %}
+  </div>
+</div>
+{% if one.have %}
+<nav class="jump jump-counts" aria-label="Show some of the clients">
+  {% for t in report.tiles if t.value %}{% set href = links.tiles[report.tiles.index(t)] %}{% if href %}<a href="{{ href }}" data-view>{{ t.label }} <strong>{{ t.value }}</strong></a>{% else %}<span class="muted">{{ t.label }} <strong>{{ t.value }}</strong></span>{% endif %}{% endfor %}
+</nav>
+{% endif %}
+{% for note in report.notes %}<div class="callout warn">{{ icon('alert') }}<div>{{ note }}</div></div>{% endfor %}
+{% for tv in tables %}{% if tv.total or loop.first and one.unchecked < one.clients %}
+{% if not tv.total %}
+<section class="card flush empty-section" id="t-{{ tv.slug }}"><h2>{{ tv.section.title }} <span class="count-badge">0</span></h2><p>{{ tv.section.empty }}</p></section>
+{% else %}
+{% if tv.folded %}<details class="folded" id="fold-{{ tv.slug }}"><summary><h2>{{ tv.section.title }} <span class="count-badge">{{ tv.total }}</span></h2>{{ icon('chevron', 'chev') }}</summary>{% endif %}
+{{ report_table(tv, url_for('across.one_app_download', ext='csv') ~ q ~ '&section=' ~ loop.index) }}
+{% if tv.folded %}</details>{% endif %}
+{% endif %}
+{% endif %}{% endfor %}
+<p class="footnote">{{ report.footnote }}</p>
+{% endif %}
+
+{% elif not q %}
+<div class="card empty">
+  <h2>Look up an app</h2>
+  <p>Type part of an app's name, or paste the app ID a supplier or Microsoft gave you (also called the client ID). You'll see which of your clients have it, what it can reach at each and when it last signed in.</p>
+</div>
+{% elif found is none %}
+<p class="muted">Type at least {{ min_length }} characters.</p>
+{% else %}
+{% if found.matches %}
+{% if found.more %}<div class="callout warn" role="status">{{ icon('alert') }}<span>{{ found.more|plural('more app') }} {{ 'matches' if found.more == 1 else 'match' }}. Type more of the name.</span></div>{% endif %}
+<section class="card flush table-card">
+  <div class="card-head"><h2>Apps matching “{{ q }}” <span class="count-badge">{{ found.matches|length }}{{ '+' if found.more }}</span></h2></div>
+  <p class="intro">Pick one. Apps can share a name, so check who made it and its app ID.</p>
+  <div class="table-scroll"><table class="stack-sm">
+    <thead><tr><th>App</th><th>Made by</th><th>Clients</th><th>App ID</th></tr></thead>
+    <tbody>{% for m in found.matches %}
+    <tr><td data-label="App"><a href="{{ url_for('across.one_app_page', app=m.app_id) }}">{{ m.name }}</a></td>
+      <td data-label="Made by">{{ m.made_by }}</td><td data-label="Clients">{{ m.only or m.clients|length|plural('client') }}</td>
+      <td data-label="App ID"><code>{{ m.app_id|breakable }}</code></td></tr>
+    {% endfor %}</tbody></table></div>
+</section>
+{% else %}
+<div class="card empty">
+  <h2>No app found</h2>
+  <p>{% if found.clients %}No app at {{ 'the clients we could check' if found.unchecked else found.clients|plural('client') }} has “{{ q }}” in its name.{% else %}There are no clients to look at.{% endif %}</p>
+</div>
+{% endif %}
+{{ unchecked_list(found.unchecked) }}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endblock %}

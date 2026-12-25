@@ -13,6 +13,7 @@ from datetime import datetime
 
 from .. import clouds
 from .. import defender as d
+from ..devices import parse_day
 from ..permission_batch import waiting_text
 from ..snapshot import TenantSnapshot
 from ..times import to_the_minute
@@ -152,6 +153,7 @@ def security_alerts_report(snap: TenantSnapshot, now: datetime, out: DataReport)
                 _link(a.get("url")),
             ],
             flag,
+            key=a["_id"],
         )
 
     resolved = Section(
@@ -177,6 +179,14 @@ def security_alerts_report(snap: TenantSnapshot, now: datetime, out: DataReport)
             ]
         )
     out.sections = [incident_table, alert_table, resolved]
+    out.facts = {
+        a["_id"]: {
+            "users": [u for u in a.get("users") or [] if isinstance(u, str)],
+            "waiting": not _picked_up(a),
+            "created": parse_day(a.get("created")),
+        }
+        for a in open_alerts
+    }
 
     if parts.get("alerts") == "read":
         high = sum(a.get("severity") == "high" for a in open_alerts)

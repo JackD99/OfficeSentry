@@ -42,6 +42,17 @@ def note(conn, tenant_id: int, changes, now: datetime) -> int:
         return conn.total_changes - before
 
 
+def known(conn, tenant_id: int) -> set[str]:
+    """Microsoft's number for each change kept here, and for those told as part of another."""
+    out: set[str] = set()
+    for r in conn.execute(
+        "SELECT event_id, json_extract(event, '$.told_with') AS others FROM change_alerts WHERE tenant_id = ?",
+        (tenant_id,),
+    ):
+        out.update((r["event_id"], *json.loads(r["others"] or "[]")))
+    return out
+
+
 def waiting(conn, tenant_id: int, due: datetime | None = None) -> list:
     """The client's changes still to be sent, oldest first: all of them, or those ``due`` by then."""
     return conn.execute(

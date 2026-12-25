@@ -11,6 +11,9 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from ..devices import parse_ts
+from ..item_access import OUTSIDE_PEOPLE, outside_people
+from ..item_access import expired as _expired
+from ..item_access import grants as _grants
 from ..snapshot import TenantSnapshot
 from ..text import nouns
 from ..times import ISO
@@ -31,19 +34,10 @@ KINDS = {
 }
 
 
-def _grants(item: dict) -> list[dict]:
-    return [g for g in item.get("grants") or [] if isinstance(g, dict) and g.get("who")]
-
-
 def _days_left(expires: str | None, now: datetime) -> int | None:
     """Calendar days until the expiry date, as people count them: a link ending tomorrow morning has 1."""
     when = parse_ts(expires)
     return None if when is None else (when.date() - now.date()).days
-
-
-def _expired(g: dict, now: datetime) -> bool:
-    when = parse_ts(g.get("expires"))
-    return when is not None and when < now
 
 
 def _shared_with(item: dict) -> list[str]:
@@ -105,12 +99,7 @@ def file_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
             f"{'shows' if outdated == 1 else 'show'} what an earlier version read, which can list files that only "
             "inherit their site's permissions. The next Shared files collections read them again."
         )
-    outside_people = {
-        g["who"]
-        for i in items
-        for g in _grants(i)
-        if g.get("outside") and g.get("kind") == "guest" and not _expired(g, now)
-    }
+    outside = outside_people(items, now)
     new_since = (now - timedelta(days=NEW_DAYS)).strftime(ISO)
 
     def shared_on(i: dict) -> str | None:
@@ -137,11 +126,11 @@ def file_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
         ),
         Tile(
             "People outside with access",
-            len(outside_people),
+            len(outside),
             "Guests and outside addresses",
-            "warn" if outside_people else None,
+            "warn" if outside else None,
             Rows("Access by person", {"Type": KINDS["guest"]}),
-            metric_trend(snap, "sharing.external_people", now),
+            metric_trend(snap, OUTSIDE_PEOPLE, now, latest=len(outside)),
         ),
         Tile(
             f"Newly shared in {NEW_DAYS} days",
@@ -278,6 +267,8 @@ def file_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
                 g["who"].lower(),
                 {"who": g["who"], "kind": g.get("kind"), "items": set(), "edit": set(), "places": set()},
             )
+            if g.get("kind") == "guest":
+                p["kind"] = "guest"  # let in as a guest anywhere, so they're outside
             p["items"].add(i.get("_id") or i.get("webUrl") or i.get("path"))
             if g.get("can") in ("Edit", "Full control"):
                 p["edit"].add(i.get("_id") or i.get("webUrl") or i.get("path"))

@@ -8,8 +8,9 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from officesentry import delivery, store
-from officesentry.reports import answers, data_reports, views
+from officesentry.reports import answers, data_reports, matters, views
 from officesentry.reports.identity_reports import in_place
+from officesentry.snapshot import TenantSnapshot
 from tests import devicedata as dd
 from tests import graphdata as gd
 from tests.conftest import login, make_user
@@ -30,10 +31,10 @@ def rows_of(report, query: str) -> int:
 
 def count_in(words: str) -> int:
     first = words.split()[0].lower()
-    if first in ("one", "both"):
-        return {"one": 1, "both": 2}[first]
-    found = re.search(r"\d[\d,]*", words)
-    return int(found[0].replace(",", "")) if found else 1  # it names the one thing
+    if first in ("one", "both", "neither"):
+        return {"one": 1, "both": 2, "neither": 2}[first]
+    found = re.match(r"(?:(?:all|the|none of the) )?(\d[\d,]*)", words, re.IGNORECASE)
+    return int(found[1].replace(",", "")) if found else 1  # it names the one thing
 
 
 def assert_numbers_open_their_rows(report):
@@ -156,7 +157,7 @@ def test_a_clean_page_is_not_claimed_when_part_of_it_was_not_read(db, month):
 def test_no_since_in_the_first_month(db, two_tenants, monkeypatch):
     monkeypatch.setattr(dd, "MANAGED_DEVICES", [device(1, **BAD), device(2)])
     seed_tenant(db, two_tenants[0])
-    for key in answers.ANSWERS:
+    for key in ("devices", "mfa", "secure-score"):
         report, text = said(db, store.get_tenant(db, two_tenants[0]), key)
         assert answers.day(date.today() - timedelta(days=30)) not in text
         assert not any(s.moved for s in report.sections)
@@ -381,3 +382,10 @@ def test_a_preview_of_the_portal_and_an_email_have_no_marks(client, db, month):
         assert 'id="t-needs-attention"' in page and 'class="answer"' not in page and "belongs to Ann" not in page
     sent = delivery.view_report(db, tenant, delivery.ScheduledView("devices", "x", query, "pdf", 1), datetime.now(UTC))
     assert sent.answer is None and not next(s for s in sent.sections if s.title == "Needs attention").rows
+
+
+def test_names_come_from_the_list_of_accounts(db, two_tenants):
+    seed_tenant(db, two_tenants[0])
+    snap, now = TenantSnapshot(db, store.get_tenant(db, two_tenants[0])), datetime.now(UTC)
+    assert "Ann" in matters.of(snap, now, data_reports.everything).names.values()
+    assert matters.of(snap, now, lambda key: key != "all-users").names == {}

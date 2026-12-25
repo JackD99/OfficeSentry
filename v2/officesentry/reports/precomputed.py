@@ -8,6 +8,7 @@ tenant's rows are kept in ``summary_cache``, one per kind:
 * ``changes:7``, ``changes:30``, ``changes:90``: What changed (``month_changes.across``);
 * ``changes-detail:7``, ``:30``, ``:90``: one client's What changed page (``month_changes.report_for``);
 * ``checks``: the check matrix (``rollups.check_matrix``);
+* ``checks-before``: what each check was a month ago (``our_standard.before``), for clients held to a standard;
 * ``evidence``: the insurance evidence rollup (``rollups.evidence_rollup``);
 * ``rollup:<report key>``: a detail report's rollup (``rollups.data_rollup``);
 * ``review``: the month-end queue's verdict and flags (``month_end.review_facts``), also on Clients;
@@ -31,7 +32,7 @@ A stored row is used only while its fingerprint matches what the row would be bu
   run and what reads by day found since (``day_pictures.py``), licence flags and cloud, licence prices,
   currency, the laptop price and age, and Office Sentry's own app IDs;
 * ``changes:<days>`` and ``changes-detail:<days>``: the tenant's latest run finished by the
-  start of the period, the data the period is compared with;
+  start of the period, the data the period is compared with; ``checks-before`` the same, a month ago;
 * ``checks``, ``evidence``, ``review``, ``projects`` and ``grade``: the tenant's open findings and which
   of them are accepted risks now; ``projects`` also what the account manager set on each project,
   and ``evidence`` the answers an engineer saved on the client's forms;
@@ -59,10 +60,20 @@ import logging
 import sqlite3
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from time import monotonic
 
-from .. import azure, day_pictures, formatting, laptops, licences, phone_numbers, tasks
+from .. import (
+    azure,
+    client_portal,
+    day_pictures,
+    emergency,
+    formatting,
+    laptops,
+    licences,
+    phone_numbers,
+    tasks,
+)
 from ..codeversion import code_version as _code_version
 from ..db import is_locked, try_write, utcnow
 
@@ -120,6 +131,10 @@ def _last_found(conn, tenant_id: int) -> str | None:
 FINDINGS_KINDS = ("checks", "evidence", "review", "projects", "grade")
 
 
+MONTH_AGO = "checks-before"
+MONTH = timedelta(days=30)  # how far back that is: the period of the monthly review
+
+
 def _project_statuses(conn, tenant_id: int) -> list:
     """What the account manager set on the tenant's projects, as ``projects.statuses`` reads it."""
     row = conn.execute(
@@ -128,6 +143,12 @@ def _project_statuses(conn, tenant_id: int) -> list:
         (tenant_id,),
     ).fetchone()
     return list(row)
+
+
+def _emergency_accounts(conn, tenant_id: int) -> list:
+    """What decides whether an admin without MFA is named as the client's most urgent item (``known.py``)."""
+    said = sorted(emergency.confirmed(conn, tenant_id))
+    return [said, client_portal.for_tenant(conn, tenant_id).shows_report("admins")] if said else []
 
 
 SEATS = "seats:"  # and the month
@@ -209,10 +230,11 @@ def ready(conn, tenants, kinds: tuple[str, ...], wait: float, ask: bool = True) 
 def _build(conn, tenant, kind: str) -> None:
     """Build and store one tenant's row of a kind the pages over every client read."""
     from .. import month_end, projects, upcoming
-    from . import rollups  # they import this module
+    from . import our_standard, rollups  # they import this module
 
     make = {
         "checks": rollups.check_matrix,
+        MONTH_AGO: our_standard.before,
         "projects": projects.pipeline,
         "review": month_end.review_facts,  # and the monthly review's rollup row with it
         "upcoming": upcoming.collect,
@@ -265,6 +287,8 @@ class Rows:
         parts.append(self._fact(tenant, day_pictures.stamp))
         if since is not None:
             parts.append(_last_run(self.conn, tenant["id"], since.strftime(ISO)))
+        if self.kind == MONTH_AGO:
+            parts.append(_last_run(self.conn, tenant["id"], (self.now - MONTH).strftime(ISO)))
         if self.kind in DAY_KINDS:
             parts.append(_last_found(self.conn, tenant["id"]))
         if self.kind in FINDINGS_KINDS:
@@ -275,6 +299,8 @@ class Rows:
             parts.append(azure.shown(self.conn, tenant))
         if self.kind == "projects":
             parts.append(_project_statuses(self.conn, tenant["id"]))
+        if self.kind == "review":
+            parts.append(_emergency_accounts(self.conn, tenant["id"]))
         if self.kind.startswith(SEATS):
             parts.append(_seat_inputs(self.conn, tenant["id"], self.kind.removeprefix(SEATS)))
         return json.dumps(parts)
@@ -313,9 +339,9 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     """Build the tenant's rows that are out of date (every row with ``rebuild``), and its search index.
     ``quick`` leaves out What changed and the reports' rollups: they need every detail report built, which takes
     several times as long as all the others together."""
-    from .. import grades, month_end, projects, search_index, seat_records, upcoming
+    from .. import grades, month_end, projects, search_index, seat_records, standards, upcoming
     from ..snapshot import TenantSnapshot
-    from . import data_reports, month_changes, monthly_review, rollups  # they import this module
+    from . import data_reports, month_changes, monthly_review, our_standard, rollups  # they import this module
     from .registry import DECLARED
 
     # One read of each collector's data as it stands, and each report built from it once: the three periods of
@@ -347,6 +373,8 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     for days in () if quick else month_changes.PERIODS:
         month_changes.across(conn, [tenant], days, rebuild=rebuild, current=current)
     rollups.check_matrix(conn, [tenant], rebuild=rebuild)
+    if standards.of_clients(conn, [tenant["id"]]):
+        our_standard.before(conn, [tenant], rebuild=rebuild)
     rollups.evidence_rollup(conn, [tenant], rebuild=rebuild)
     monthly_review.rollup_row(conn, tenant, cached=True)  # which stores the queue's facts too, when it builds one
     month_end.review_facts(conn, [tenant], rebuild=rebuild)

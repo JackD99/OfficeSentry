@@ -43,7 +43,11 @@ def test_a_device_page_says_what_every_report_does(db, two_tenants):
 
     bob = _page(db, alpha, "md2")
     said = " ".join(a.text for a in bob.attention)
-    assert "Not compliant." in said and "Not encrypted." in said and "Windows 10 past support." in said
+    assert (
+        "Not compliant: BitLocker isn't on, System is older than the policy allows." in said
+        and "Not encrypted." in said
+        and "Windows 10 past support." in said
+    )
     assert bob.findings and all(f["object_id"] in ("md2", "ed2") for f in bob.findings)
     assert all(t.part == "attention" or t.part in _parts(bob) for t in bob.tiles)  # each figure opens its part
     assert copy.deepcopy(bob.as_report()).sections

@@ -153,7 +153,7 @@ class Context:
         if self._review is None:
             since = quarterly.start(self.now) if self.by_quarter else None
             built = monthly_review.build(self.conn, self.tenant, self.now, since=since)
-            self._review = monthly_review.leave_out(built, self.hidden)
+            self._review = monthly_review.seen_by(monthly_review.leave_out(built, self.hidden), self.opens)
         return self._review
 
     @property
@@ -295,9 +295,9 @@ def b_actions(ctx: Context, s: dict) -> dict:
     found = summary.decisions(ctx.review, curated, limit=limit, anchors=False)
     # Those waiting on the client first, then the rest of the account team's list, up to the number asked for.
     items = (found.lead + found.rest)[:limit]
-    if not items:
+    if not items and not found.notes:
         return {"empty": "Nothing to recommend: every check that could run passed."}
-    return {"decisions": items}
+    return {"decisions": items, "notes": found.notes}
 
 
 def b_findings(ctx: Context, s: dict) -> dict:

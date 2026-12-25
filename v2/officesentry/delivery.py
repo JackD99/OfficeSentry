@@ -898,6 +898,7 @@ def _asked_lines(asked: summary.Decisions) -> list[str]:
             lines.append(f"     What we need from you: {d.request}")
         if d.status_label:
             lines.append(f"     {d.status_label}{f' (target: {d.target})' if d.target else ''}")
+    lines += [f"  {note}" for note in asked.notes]
     after = asked.rest[:3] if asked.heading in (summary.ASKED, summary.FIRST_STEPS) else []
     if after:
         lines += ["", f"{summary.RECOMMENDED if asked.heading == summary.ASKED else summary.PLANNED}:"]
@@ -956,7 +957,9 @@ def build_report_email(
     asked = summary.Decisions("")
     if "part:next" not in me["hidden"]:
         asked = summary.decisions(review, me["actions"], waiting=me.get("waiting", False))
-    improved = first_reports.progress(review, me["actions"])
+    improved = None if "part:did" in me["hidden"] else first_reports.progress(review, me["actions"])
+    if improved and "part:next" in me["hidden"]:
+        improved.steps = []
     kpis = [] if "part:kpis" in me["hidden"] else [k for k in review.kpis if k.value is not None]
     # Severities by check, as the attached report counts them (not the accounts each one affects).
     by_check = {s: sum(1 for r in failing if r.severity == s) for s in PROBLEMS}

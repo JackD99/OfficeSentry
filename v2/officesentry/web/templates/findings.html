@@ -18,6 +18,7 @@
     <a href="{{ url_for('reports.resolved_findings', tenant_id=tenant.id) }}"{% if resolved %} class="active" aria-current="page"{% endif %}>Resolved <span class="n">{{ counts.resolved }}</span></a>
   </nav>
   <div class="toolbar-actions">
+    {% if has_standard and not resolved %}<a class="small" href="{{ url_for('standards.client', tenant_id=tenant.id) }}">Our standard</a>{% endif %}
     {% if can('projects.view', tenant.id) and not resolved %}<a class="small" href="{{ url_for('projects.tenant', tenant_id=tenant.id) }}">Recommended projects</a>{% endif %}
     {{ saved_views(saved, view_query, report.key, on_view, tenant, 'e.g. Critical and high', base=url_for(page, tenant_id=tenant.id, mine=1 if handed else none)) }}
     {{ downloads([('PDF', url_for('reports.findings_download', tenant_id=tenant.id, ext='pdf', resolved=resolved) ~ q, 'The rows and columns shown, as a PDF' if q else 'Every table, as a PDF'),
@@ -39,7 +40,7 @@
 </div>
 {% endif %}
 
-<div class="findings-layout{{ ' with-sheet' if open_id }}">
+<div class="findings-layout{{ ' with-sheet' if open_id or group }}">
 <div class="findings-tables">
 {% for tv in tables %}
 {% if not tv.total %}
@@ -61,7 +62,7 @@
 {% endif %}
 {% endfor %}
 </div>
-{% if open_id %}{% include "_finding_sheet.html" %}{% endif %}
+{% if open_id %}{% include "_finding_sheet.html" %}{% elif group %}{% include "_group_sheet.html" %}{% endif %}
 </div>
 
 {% if report.sources[0][1] %}<p class="footnote">Latest collection {{ report.sources[0][1]|when }}.</p>{% endif %}

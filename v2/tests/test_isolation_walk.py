@@ -61,6 +61,7 @@ from officesentry import (
     sso,
     store,
     tenant_groups,
+    upcoming,
 )
 from officesentry.certs import generate_certificate
 from officesentry.db import utcnow
@@ -108,6 +109,7 @@ OTHER_ARGS = {
     "user_id",
     "mailbox_id",
     "gid",
+    "bill_id",  # a distributor's bill, about every client at once: only for staff who see them all (test_bills.py)
     "leftover_id",  # a record in Hudu or IT Glue nobody keeps now: only for whoever manages every client's settings
     "site_id",
     "device_id",
@@ -117,6 +119,7 @@ OTHER_ARGS = {
     "view_id",
     "resolved",
     "group_id",
+    "standard_id",  # a list of checks for client groups, for whoever manages those (test_standards.py)
     "scheme",
     "design_id",
     "role_id",
@@ -191,6 +194,7 @@ NOT_POSTED = NO_NETWORK | {
 # walk sends it a form the route would act on, not an empty one it may refuse before looking at the
 # tenant. ``ids`` is the world's: B's objects by URL argument, and its groups by name.
 FORMS = {
+    "standards.in_review": lambda ids: {"show": "1"},
     "client_tools.needed": lambda ids: {"item": "seats", "needed": "0"},
     "seats.agreed": lambda ids: {"from_month": f"{datetime.now(UTC):%Y-%m}", "agreed-people": "5", "price-people": "9"},
     "seats.client_rules": lambda ids: {"guests": "1", "stale_days": "60"},
@@ -221,6 +225,7 @@ FORMS = {
     "reporting.add_note": lambda ids: {"rule_key": "admin_mfa", "body": "Spoke to the client", "visibility": "staff"},
     "reporting.approve": lambda ids: {"reason": ""},
     "reporting.assign": lambda ids: {"reviewer": "me"},
+    "reporting.emergency_account": lambda ids: {"op": "confirm", "account": "u4"},
     "reporting.leave_out": lambda ids: {"op": "out", "item": "part:licences"},
     "reporting.plan_first_steps": lambda ids: {"period": "2026-08", "when-admin_mfa": ""},
     "reporting.save_commentary": lambda ids: {"commentary": "A quiet month."},
@@ -231,6 +236,9 @@ FORMS = {
     "home.hand_line": lambda ids: {"key": "collection", "to": ""},
     "home.seen_line": lambda ids: {"line": "collection", "at": ""},
     "home.snooze_line": lambda ids: {"key": "collection", "until": "tomorrow"},
+    "my_work.hand": lambda ids: {"key": "collection", "to": ""},
+    "my_work.in_hand": lambda ids: {"key": f"due:{ids['coming_up'].type}", "item": ids["coming_up"].key},
+    "my_work.set_date": lambda ids: {"key": "collection", "do_by": "", "remove": "1"},
     "reports.accept_finding": lambda ids: {"note": "Accepted: the account is a break-glass account", "until": ""},
     "reports.evidence_answer": lambda ids: {"answer": next(iter(evidence_answers.ANSWERS)), "note": "Checked"},
     "tenant_admin.delete": lambda ids: {"confirm_name": "Bravo Inc"},
@@ -293,6 +301,7 @@ def _objects(db, tenant: int, word: str) -> dict:
     connection = store.get_connection(db, store.get_tenant(db, tenant)["connection_id"])
     ids["task_id"] = signin_checks.queue_client(db, store.get_tenant(db, tenant), connection, "test")
     ids["finding_id"] = db.execute("SELECT MAX(id) FROM findings WHERE tenant_id = ?", (tenant,)).fetchone()[0]
+    ids["coming_up"] = upcoming.collect(db, [store.get_tenant(db, tenant)]).items[0]
     ids["schedule_id"] = db.execute(
         "INSERT INTO email_schedules (kind, tenant_id, reports, frequency, hour, timezone, created_at)"
         " VALUES ('report', ?, '[\"review\"]', 'monthly', 8, 'UTC', ?)",

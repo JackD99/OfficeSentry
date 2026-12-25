@@ -29,6 +29,8 @@
     figures they left out are already gone from report (monthly_review.leave_out). -#}
 {%- set off = me.hidden if me and me.hidden else [] -%}
 {%- set glance = 'part:summary' not in off or 'part:kpis' not in off or ('part:breakdown' not in off and report.failing) -%}
+{#- The client against its standard (our_standard.InReview), when its review is to say so. -#}
+{%- set promised = report.standard if report.standard and report.standard.items else none -%}
 {%- set did_on = 'part:did' not in off -%}
 {%- set asked_on = 'part:next' not in off and (asked.lead or asked.intro) -%}
 {#- What the lower-risk checks are called, once something else has had the first word. -#}
@@ -46,6 +48,11 @@
 {%- macro back_to(key) -%}
 {%- set n = asked.keys.get('check-' ~ key) if asked_on and fold else none -%}
 {%- if n %}<p class="back-ref"><a href="#decision-{{ n }}">Back to {{ 'the decision' if asked.heading == summary.ASKED else ('the summary' if asked.heading in (summary.ATTENTION, summary.FIRST_STEPS) else 'the recommendation') }}</a></p>{% endif %}
+{%- endmacro -%}
+{#- Which of a check's findings the client is asked about, when it isn't all of them. -#}
+{%- macro asked_about(key) -%}
+{%- set about = asked.marked.get('check-' ~ key) if asked_on else none -%}
+{%- if about %}<p class="tidy-found"><strong>{{ about[0] }}:</strong> {% for name in about[1][:30] %}{{ name|breakable }}{{ ', ' if not loop.last }}{% endfor %}{% if about[1]|length > 30 %} and {{ about[1]|length - 30 }} more{% endif %}.</p>{% endif %}
 {%- endmacro -%}
 {%- macro tl_notes(key) -%}
 {%- set ns = me.notes.get(key, []) if me else [] -%}
@@ -101,6 +108,7 @@
   {% if glance %}<li><a href="#summary">At a glance</a></li>{% endif %}
   {% if this_month %}<li><a href="#month">{{ 'This month, and what we recommend next' if next_on else 'This month' }}</a></li>{% endif %}
   <li class="toc-group">Appendix: the detail</li>
+  {% if promised %}<li><a href="#standard">What we promised</a></li>{% endif %}
   {% if 'part:changes' not in off %}<li><a href="#changes">What changed since {{ since }}</a></li>{% endif %}
   {% if urgent %}<li><a href="#fix-first">Fix first</a></li>{% endif %}
   {% if other %}<li><a href="#also">{{ also }}</a></li>{% endif %}
@@ -133,6 +141,7 @@
   <h2>{{ asked.heading }}</h2>
   {% if asked.intro %}<p class="section-intro">{{ asked.intro }}</p>{% endif %}
   {% if asked.lead %}{{ ui.decisions(asked.lead) }}{% endif %}
+  {{ ui.no_need(asked.notes) }}
   {% if starting and asked.rest %}<h3 class="sub-head">{{ summary.PLANNED }}</h3>
   {{ ui.decisions(asked.rest, lead=false) }}{% endif %}
   {% if asked.rest and not next_on and not starting and with_appendix %}<p class="muted small">{{ asked.rest|length|plural('more recommendation') }}{% if all_on %} in <a href="#all-recommendations">the appendix</a>{% endif %}.</p>{% endif %}
@@ -148,11 +157,11 @@
   <p class="section-intro">Compared with your first report, on {{ improved.since|day }}.</p>
   <p><strong>{{ improved.headline }}</strong></p>
   {% if improved.lines %}<ul>{% for line in improved.lines %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
-  {% if improved.steps %}
+  {% if improved.steps and 'part:next' not in off %}
   <h3 class="sub-head">What we said to do first</h3>
   <ul class="did">{% for s in improved.steps %}<li><span class="chg chg-{{ 'resolved' if s.tone == 'ok' else 'changed' }}">{{ s.state }}</span> <strong>{{ s.title }}</strong></li>{% endfor %}</ul>
   {% endif %}
-  {% if improved.figures %}
+  {% if improved.figures and 'part:kpis' not in off %}
   <div class="table-wrap"><table class="licences since">
     <thead><tr><th>Figure</th><th>Then</th><th>Now</th></tr></thead>
     <tbody>{% for k in improved.figures %}<tr><td>{{ k.label }}</td>{% for v in (k.previous, k.value) %}<td>{{ money(v) if k.unit == 'currency' else '%g'|format(v) ~ k.unit }}</td>{% endfor %}</tr>{% endfor %}</tbody>
@@ -236,6 +245,31 @@
   <p class="section-intro">Everything behind the summary: what changed, each finding with the accounts or settings it affects, and licences line by line. The XLSX export has every row.</p>
 </div>
 
+{% if promised %}
+{%- set missing = promised.having('missing') -%}{%- set agreed = promised.having('exception') -%}
+{%- set unread = promised.having('unread') -%}{%- set met = promised.having('met') %}
+<section id="standard">
+  <h2>What we promised <span class="count">{{ promised.standard }}</span></h2>
+  <p class="section-intro">{% if promised.total %}Our standard for you has {{ promised.total|plural('check') }}: {{ promised.counted }}.{% else %}There's nothing to check here for your standard yet.{% endif %}{% if promised.left_out %} {{ promised.left_out|plural('more check') }} in it {{ "isn't" if promised.left_out == 1 else "aren't" }} covered by this report.{% endif %}</p>
+  {% if missing %}
+  <h3>Missing</h3>
+  <ul class="unavailable">{% for i in missing %}<li><strong>{{ i.title }}.</strong> <span class="muted">{{ i.summary }}</span></li>{% endfor %}</ul>
+  {% endif %}
+  {% if agreed %}
+  <h3>Agreed exceptions</h3>
+  <ul class="unavailable">{% for i in agreed %}<li><strong>{{ i.title }}.</strong>{% if i.until %} <span class="muted">To look at again on {{ i.until[:10]|day }}</span>{% endif %}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if unread %}
+  <h3>Couldn't be read</h3>
+  <ul class="unavailable">{% for i in unread %}<li><strong>{{ i.title }}.</strong> <span class="muted">{{ i.summary }}</span></li>{% endfor %}</ul>
+  {% endif %}
+  {% if met %}
+  <h3>Met</h3>
+  <ul class="passing">{% for i in met %}<li>{{ i.title }}</li>{% endfor %}</ul>
+  {% endif %}
+</section>
+{% endif %}
+
 {% if 'part:changes' not in off %}
 <section id="changes">
   <h2>What changed since {{ since }}</h2>
@@ -281,6 +315,7 @@
   <{{ 'details open' if fold else 'div' }} class="check s-{{ r.severity }}" id="check-{{ r.key }}">
     <{{ 'summary' if fold else 'div' }} class="check-head">{{ ui.sev(r.severity) }}<h3>{{ r.summary|trim('.') }}</h3><span class="category">{{ r.category }}</span></{{ 'summary' if fold else 'div' }}>
     <p class="recommendation"><strong>What to do:</strong> {{ r.recommendation }}</p>
+    {{ asked_about(r.key) }}
     {{ tl_notes(r.key) }}
     {% if r.findings %}
     <div class="table-wrap"><table class="findings">
@@ -308,6 +343,7 @@
     {% set named = r.findings|rejectattr('subject', 'in', whole_org)|list %}
     {% if named %}<p class="tidy-found"><span class="muted">Affects {% for f in named[:4] %}{{ f.subject|breakable }}{% if f.new %}<span class="new">New</span>{% endif %}{{ ', ' if not loop.last }}{% endfor %}{% if named|length > 4 %} and {{ named|length - 4 }} more{% endif %}.</span></p>
     {% elif r.findings %}<p class="tidy-found"><span class="muted">Applies to the whole organisation.</span>{% if r.findings|selectattr('new')|list %}<span class="new">New</span>{% endif %}</p>{% endif %}
+    {{ asked_about(r.key) }}
     <p class="tidy-rec">{{ r.recommendation }}</p>
     {{ tl_notes(r.key) }}
     {{ back_to(r.key) }}

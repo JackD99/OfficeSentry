@@ -181,6 +181,7 @@ def losses(conn, made_at: str) -> list[str]:
         )
         + count("today.finding_notes WHERE created_at > :at")
         + count("today.report_actions WHERE created_at > :at OR updated_at > :at")
+        + count("today.emergency_accounts WHERE confirmed_at > :at")
     )
     nights = conn.execute(
         "SELECT COUNT(DISTINCT substr(finished_at, 1, 10)) FROM today.runs WHERE status IN ('succeeded', 'partial')"

@@ -11,6 +11,7 @@ collected nightly, so by the afternoon the last sync Office Sentry knows of is a
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from .devices import parse_ts
@@ -21,6 +22,8 @@ SYNC_STOPPED_HOURS = 24  # a day without sync: accounts disabled in AD stay acti
 PASSWORD_SYNC_GAP_HOURS = 24  # password sync this far behind directory sync has stopped
 READ_LATELY = timedelta(hours=48)  # after two missed nights, a sync that was running may not be any more
 COLLECTOR = "directory_sync"
+CLASH = "sync_clash"  # an account, group or contact with an address left out because something else has it
+CLASHES_STATUS = "sync_clash_status"
 
 
 def hours_since(value: str | None, now: datetime) -> float | None:
@@ -90,6 +93,43 @@ def password_sync_problem(status: dict, read: datetime, now: datetime) -> tuple[
             "password hash sync has stopped or been turned off"
         )
     return None
+
+
+@dataclass(frozen=True)
+class Clash:
+    """One address Microsoft left out of an account, group or contact, because another already has it."""
+
+    object_id: str
+    type: str  # user | group | contact
+    name: str
+    sign_in: bool  # its sign-in name clashes, so it signs in with a made-up one; else one of its email addresses
+    address: str
+    since: str | None
+    holder: str  # the sign-in name of the account that has it, "" when it isn't an account's own
+
+
+def clashes(snap: TenantSnapshot) -> list[Clash] | None:
+    """The sync clashes, by name, or None when they weren't read."""
+    status = snap.objects(COLLECTOR, CLASHES_STATUS)
+    if not status or status[0].get("state") != "read":
+        return None
+    holders: dict[str, dict[str, str]] = {}
+    for u in snap.objects("users", "user") or []:
+        for field in ("userPrincipalName", "mail"):
+            if isinstance(u.get(field), str) and u[field]:
+                holders.setdefault(u[field].lower(), {})[u["_id"]] = u.get("userPrincipalName") or u[field]
+    out = []
+    for o in snap.objects(COLLECTOR, CLASH) or []:
+        errors = o.get("errors") if isinstance(o.get("errors"), list) else []
+        for e in (e for e in errors if isinstance(e, dict) and isinstance(e.get("value"), str)):
+            value = e["value"]
+            address = value[5:] if value.lower().startswith("smtp:") else value
+            others = [upn for uid, upn in holders.get(address.lower(), {}).items() if uid != o["_id"]]
+            name = o.get("displayName") or o.get("userPrincipalName") or o.get("mail") or "No name"
+            sign_in = e.get("propertyCausingError") == "UserPrincipalName"
+            since = e.get("occurredDateTime")
+            out.append(Clash(o["_id"], o.get("type"), name, sign_in, address, since, others[0] if others else ""))
+    return sorted(out, key=lambda c: (str(c.name).lower(), c.object_id, not c.sign_in, c.address.lower()))
 
 
 def federated_domains(snap: TenantSnapshot) -> list[str]:

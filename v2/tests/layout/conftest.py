@@ -178,6 +178,7 @@ RESOLVERS = {
     "group_id": lambda site, browser, page, tenant: site.query(
         "SELECT id FROM tenant_groups ORDER BY length(name) DESC LIMIT 1"
     ),
+    "standard_id": lambda site, browser, page, tenant: site.query("SELECT id FROM standards ORDER BY id LIMIT 1"),
     "role_id": lambda site, browser, page, tenant: site.query("SELECT id FROM roles WHERE key = 'first_line'"),
     "plan_id": lambda site, browser, page, tenant: site.query(
         "SELECT id FROM report_plans ORDER BY length(name) DESC LIMIT 1"
@@ -188,6 +189,7 @@ RESOLVERS = {
     ),
     "sign_id": lambda site, browser, page, tenant: site.query("SELECT id FROM own_app_signs ORDER BY id LIMIT 1"),
     "period": _period,
+    "bill_id": lambda site, browser, page, tenant: site.query("SELECT MAX(id) FROM bills WHERE state = 'kept'"),
     "secret": _shared_link,
     "code": _stop_code,
     "name": _backup,

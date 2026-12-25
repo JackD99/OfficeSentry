@@ -857,7 +857,7 @@ def _check_view(report) -> None:
         part = views.View.parse([(name, raw)])
         if not part:
             fail(400, "bad_view", f"That {name} can't be read. Copy one from the report's page in the portal.")
-        if report.unavailable or name in ("hide", "show", "omit", "order"):
+        if report.unavailable or name in ("hide", "show", "omit", "order", "by"):
             continue
         named = [*part.filters, *part.excluded, *part.ages, *((table, c) for table, (c, _) in part.sorts.items())]
         for table in part.tables():

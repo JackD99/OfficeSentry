@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import ipaddress
 import json
 import logging
@@ -97,6 +98,31 @@ def apps_for(conn, tenant) -> list[OurApp]:
     return [_app(c) for c in found if c and c["client_id"]]
 
 
+# The apps kept in settings: (kind, its ID, the thumbprints of its certificates).
+OTHER_APPS = (
+    ("email", "graph_client_id", ("graph_thumbprint",)),
+    ("sign-in", "sso_client_id", ("sso_thumbprint", "sso_next_thumbprint")),
+)
+
+
+def every_app(conn) -> list[OurApp]:
+    """Every app this Office Sentry signs in as with a certificate, whichever clients use it: its app connections, the
+    one it sends email as and the one staff sign in with. Their registrations are in the MSP's own directory."""
+    found = [_app(c) for c in store.list_connections(conn, None) if c["client_id"]]
+    names = [k for _, app_id, marks in OTHER_APPS for k in (app_id, *marks)]
+    kept = {
+        r["key"]: r["value"]
+        for r in conn.execute(
+            f"SELECT key, value FROM settings WHERE key IN ({','.join('?' * len(names))})", names
+        ).fetchall()
+    }
+    for kind, app_id, marks in OTHER_APPS:
+        held = {kept[m].upper(): None for m in marks if kept.get(m)}
+        if kept.get(app_id) and held:
+            found.append(OurApp(kept[app_id], kind, held))
+    return found
+
+
 def thumbprint(value) -> str | None:
     """A certificate's SHA-1 thumbprint in our own form (upper-case hex), or None for anything else. Microsoft gives
     it as hex, or as base64 of the bytes or of the hex."""
@@ -112,6 +138,43 @@ def thumbprint(value) -> str | None:
         return raw.hex().upper()
     text = raw.decode("ascii", "replace")
     return text.upper() if re.fullmatch(r"[0-9A-Fa-f]{40}", text) else None
+
+
+def certificate_thumbprint(key) -> str | None:
+    """The thumbprint of a certificate as Microsoft gives it (``key``: base64 of the certificate, or of a PEM file with
+    one in it), worked out from the certificate. None when there isn't one that can be read."""
+    if not isinstance(key, str) or not key:
+        return None
+    try:
+        raw = base64.b64decode(key, validate=True)
+        if raw.startswith(b"-----BEGIN"):
+            pem = _PEM.fullmatch(raw)
+            raw = base64.b64decode(b"".join(pem[1].split()), validate=True) if pem else b""
+    except (binascii.Error, ValueError):
+        return None
+    return hashlib.sha1(raw, usedforsecurity=False).hexdigest().upper() if raw else None
+
+
+_PEM = re.compile(rb"-----BEGIN CERTIFICATE-----\s([A-Za-z0-9+/=\s]+)-----END CERTIFICATE-----\s*")
+
+
+def certificate_mark(credential: dict) -> str | None:
+    """The thumbprint of the certificate a ``keyCredential`` holds, or the identifier beside it where Microsoft didn't
+    give the certificate."""
+    return certificate_thumbprint(credential.get("key")) or thumbprint(credential.get("customKeyIdentifier"))
+
+
+def unread_certificates(app: OurApp, holder: dict) -> bool:
+    """Whether a certificate on ``holder`` is listed as ours and Microsoft didn't give the certificate to tell by."""
+    return any(_unread(app, c) for c in holder.get("keyCredentials") or [] if isinstance(c, dict))
+
+
+def _unread(app: OurApp, credential: dict) -> bool:
+    return (
+        credential.get("key") is None
+        and credential.get("type") in (None, "AsymmetricX509Cert")
+        and thumbprint(credential.get("customKeyIdentifier")) in app.certificates
+    )
 
 
 # -- What isn't ours ------------------------------------------------------------------------------------------------
@@ -132,14 +195,15 @@ def _text(value, limit: int = 200) -> str:
 def credential_signs(app: OurApp, holder: dict, place: str) -> list[Sign]:
     """What on ``holder`` can sign in as the app and isn't ours. ``holder`` is the app's service principal in a
     client (``place`` "client"), where we never put anything, or the app registration itself ("registration").
-    A certificate whose thumbprint Microsoft didn't give in a form we know is a sign too: ours always has one."""
+    A certificate is ours by what's in it. One that can't be read is a sign too, unless Microsoft gave no certificate
+    for one listed as ours (``unread_certificates``), which is unknown."""
     found = []
     for kind, key in (("secret", "passwordCredentials"), ("certificate", "keyCredentials")):
         for c in holder.get(key) or []:
             if not isinstance(c, dict):
                 continue
-            mark = thumbprint(c.get("customKeyIdentifier")) if kind == "certificate" else None
-            if mark and mark in app.certificates:
+            mark = certificate_mark(c) if kind == "certificate" else None
+            if kind == "certificate" and (certificate_thumbprint(c.get("key")) in app.certificates or _unread(app, c)):
                 continue
             detail = {
                 "place": place,

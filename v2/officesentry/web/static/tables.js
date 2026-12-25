@@ -163,9 +163,9 @@
    * type for a report ("ca sessions") before its description. One or two letters inside a word only count in a
    * title, or "ca" would find every report about locations. The jump box ranks the same way (web/jump.py). */
   var FIELDS = [1, 0.75, 0.25];
-  var LINKING = ("a an and any are at been being can do does find for has hasn't have haven't how in is isn't many " +
-    "much need needs no not of on our show still that the their there they this to what what's when where " +
-    "which who who's whose with without").split(' ');  // web/jump.py has the same
+  var LINKING = ("a an and any are at been being can do does find for from has hasn't have haven't how i'm in is " +
+    "isn't it it's many much need needs no not of on our show still that the their there they this to what what's " +
+    "when where which who who's whose with without").split(' ');  // typed.py has the same
   /* The words typed, without those that only join the others ("malware on laptops") or ask the question ("who
    * hasn't"). The last stays: it may be the start of a longer one. */
   function typedWords(text) {

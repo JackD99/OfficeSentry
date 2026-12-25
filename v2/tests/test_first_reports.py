@@ -1,16 +1,19 @@
 """A client's first report is a starting point: when it may go, what it says, and what the second one compares with."""
 
 import json
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from officesentry import db as db_module
-from officesentry import delivery, first_reports, month_end, store
+from officesentry import delivery, emergency, first_reports, month_end, store
 from officesentry.db import connect, migrate, utcnow
 from officesentry.reports import monthly_review, summary
+from officesentry.web import home as home_page
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
+from tests.stored import unpack
 from tests.test_email import SENT, _schedule, _smtp_ready, fake_smtp  # noqa: F401
 
 DEC = datetime(2026, 12, 2, 9, tzinfo=UTC)
@@ -75,7 +78,9 @@ def test_a_first_report_waits_for_the_msps_name_and_then_goes_once(app, db, vaul
     assert len(_emails()) == 1
 
 
-def test_today_says_a_first_report_is_waiting_to_whoever_sees_the_client(client, db, two_tenants, new_client):
+def test_today_says_a_first_report_is_waiting_to_whoever_sees_the_client(
+    client, db, two_tenants, new_client, monkeypatch
+):
     _to_client(db, new_client, last_period="2020-01")
     make_user(db, "boss")
     make_user(db, "other", role="analyst", tenants=[two_tenants[1]])
@@ -86,6 +91,12 @@ def test_today_says_a_first_report_is_waiting_to_whoever_sees_the_client(client,
     assert "first report is waiting to go" in page and "Your company name is missing" in page
     client.post("/logout")
     login(client, "other")
+    assert 'id="held"' not in client.get("/today").get_data(as_text=True)
+    # Somebody whose role sees the emails, but not this client's.
+    client.post("/logout")
+    make_user(db, "partly")
+    monkeypatch.setattr(home_page, "can", lambda cap, tid=None: not (cap == "emails.view" and tid == new_client))
+    login(client, "partly")
     assert 'id="held"' not in client.get("/today").get_data(as_text=True)
 
 
@@ -203,7 +214,20 @@ def test_the_files_can_be_opened_before_they_go(client, db, new_client):
         resp = client.get(f"/schedules/{sid}/preview/files/{n}")
         assert resp.status_code == 200 and name in resp.headers["Content-Disposition"]
     assert client.get(f"/schedules/{sid}/preview/files/{len(names)}").status_code == 404
+    kept = db.execute("SELECT detail FROM audit_log WHERE action = 'report_downloaded' ORDER BY id").fetchall()
+    assert [r["detail"] for r in kept] == names
     assert not _emails()
+
+
+def test_it_only_goes_to_the_people_its_page_showed(client, db, new_client):
+    sid = _to_client(db, new_client)
+    make_user(db, "boss")
+    login(client, "boss")
+    page = client.get(f"/schedules/{sid}/preview").get_data(as_text=True)
+    shown = re.search(r'name="to" value="([^"]*)"', page).group(1)
+    db.execute("UPDATE contacts SET email = 'new@alpha.example' WHERE tenant_id = ?", (new_client,))
+    page = client.post(f"/schedules/{sid}/send", data={"from": "preview", "to": shown}, follow_redirects=True)
+    assert "Who it goes to has changed" in page.get_data(as_text=True) and not _emails()
 
 
 # -- What it says -------------------------------------------------------------------------------------------
@@ -261,6 +285,47 @@ def test_the_worst_three_lead_with_whats_planned_beside_them(client, db, new_cli
     assert "What else we plan to do" in page and "New firewall" in page and "Starting point" in page
 
 
+def test_an_emergency_account_isnt_one_of_the_first_steps(app, client, db, new_client):
+    """The three to do first leave out what's that way on purpose, and every copy says why (``summary.on_purpose``)."""
+
+    def asked():
+        report = monthly_review.build(db, _tenant(db, new_client))
+        return summary.decisions(monthly_review.leave_out(report, hidden))
+
+    unpack(db)
+    db.execute(
+        "UPDATE objects SET data = json_set(data, '$.isMfaCapable', json('true'), '$.methodsRegistered',"
+        " json('[\"fido2SecurityKey\"]')) WHERE kind = 'mfa_registration' AND object_id = 'u4'"
+    )
+    failing = [r.key for r in monthly_review.build(db, _tenant(db, new_client)).failing]
+    keep = ["admins_ca_mfa", *[k for k in failing if k != "admins_ca_mfa"][:3]]
+    hidden = {f"check:{k}" for k in failing if k not in keep}
+    before = [d.check for d in asked().lead]
+    assert "admins_ca_mfa" in before and len(before) == 3
+
+    emergency.confirm(db, new_client, "u4", "boss")
+    after = asked()
+    assert {d.check for d in after.lead} == set(keep[1:])  # and the next worst takes its place
+    assert len(after.notes) == 1 and "on purpose" in after.notes[0]
+    s = db.execute("SELECT * FROM email_schedules WHERE id = ?", (_to_client(db, new_client),)).fetchone()
+    built = delivery.build_report_email(app, db, s, _tenant(db, new_client), [], attach=False).email
+    make_user(db, "pat", role="client", tenants=[new_client])
+    login(client, "pat")
+    page = client.get(f"/tenants/{new_client}/report").get_data(as_text=True)
+    for copy in (built.html, built.text, page):
+        assert "out of the second sign-in step on purpose" in copy
+
+
+def test_a_planned_first_step_is_on_the_clients_home_once(client, db, new_client):
+    worst = monthly_review.build(db, _tenant(db, new_client)).failing[0]
+    month_end.add_action(db, new_client, "Turn that on", "", "boss", rule_key=worst.key)
+    month_end.update_review(db, new_client, month_end.current_period("UTC"), "boss", state="approved")
+    make_user(db, "pat", role="client", tenants=[new_client])
+    login(client, "pat")
+    page = client.get("/").get_data(as_text=True)
+    assert "Turn that on" in page and f"check:{worst.key}" not in page
+
+
 # -- The second one -------------------------------------------------------------------------------------------
 
 
@@ -299,6 +364,30 @@ def test_whats_left_out_of_a_report_isnt_named_in_what_improved(db, new_client):
     later = monthly_review.leave_out(monthly_review.build(db, _tenant(db, new_client), JAN), {f"check:{hidden}"})
     done = first_reports.progress(later)
     assert asked.lead[0].title not in [s.title for s in done.steps] and done.unknown >= 1
+
+
+def test_the_email_leaves_out_the_parts_its_report_does(app, db, new_client, monkeypatch):
+    report = monthly_review.build(db, _tenant(db, new_client), DEC)
+    first_reports.given(db, new_client, "2026-12", first_reports.facts(report, summary.decisions(report)), DEC)
+    sid = _to_client(db, new_client)
+    s = db.execute("SELECT * FROM email_schedules WHERE id = ?", (sid,)).fetchone()
+    context = month_end.report_context
+
+    def email(*parts):
+        def without(*args, **kwargs):
+            out = context(*args, **kwargs)
+            out["month_end"]["hidden"] = {*out["month_end"]["hidden"], *parts}
+            return out
+
+        monkeypatch.setattr(month_end, "report_context", without)
+        with app.test_request_context():
+            built = delivery.build_report_email(app, db, s, _tenant(db, new_client), [], now=JAN, attach=False)
+        return built.email.text + built.email.html
+
+    step = f"{summary.decisions(report).lead[0].title}: <strong>Still to do"
+    assert "Since your starting point" in email() and step in email()
+    assert "Since your starting point" in email("part:next") and step not in email("part:next")
+    assert "Since your starting point" not in email("part:did")
 
 
 def test_a_copy_for_the_team_isnt_the_clients_first(app, db, vault, cfg, new_client, fresh_enough):

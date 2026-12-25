@@ -14,7 +14,7 @@ from .. import laptops
 from ..devices import iso_day
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
-from .data_reports import Chart, DataReport, Rows, Section, Tile, device_link
+from .data_reports import Chart, DataReport, Rows, Section, Tile, device_link, people_index
 from .registry import report
 
 EVERY = "Every computer"
@@ -25,6 +25,12 @@ NOT_READ = "Office Sentry couldn't read antivirus state from Intune; see the Lap
 OPEN = [words for words, needed in laptops.THREAT_STATES.values() if needed] + ["Not known"]
 ATTENTION = [s for s in laptops.STATES if s not in (laptops.PROTECTED, laptops.SILENT)]
 SEVERITIES = {"severe": "Severe", "high": "High", "moderate": "Moderate", "low": "Low"}
+
+
+def _off(antivirus: dict) -> bool | None:
+    """Whether antivirus or its real-time protection is off; None unless Intune answered for both."""
+    on = antivirus.get("enabled"), antivirus.get("realTime")
+    return True if False in on else False if on == (True, True) else None
 
 
 def _scan(antivirus: dict, field: str) -> str:
@@ -88,6 +94,11 @@ def _threats(snap: TenantSnapshot, rows: list[dict], names: dict[str, dict]) -> 
 def _reversed(day: str) -> int:
     """Sorts the newest day first."""
     return -int(day.replace("-", "") or 0)
+
+
+def person_of(device: dict, people: dict[str, str]) -> str | None:
+    """The id of the account a device in Intune belongs to."""
+    return device.get("userId") or people.get((device.get("userPrincipalName") or "").lower())
 
 
 def _id(value) -> str:
@@ -162,7 +173,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         filter_columns=("Protection", "Why", "Full scan overdue"),
         chart=Chart("Protection"),
     )
-    rows, read = [], snap.read_at(laptops.COLLECTOR, now)
+    rows, read, people = [], snap.read_at(laptops.COLLECTOR, now), people_index(snap)
     for d in pcs:
         key = _id(d.get("_id"))
         a = reports.get(key, {})
@@ -188,12 +199,15 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                     (d.get("managedDeviceOwnerType") or "").capitalize(),
                 ],
                 laptops.FLAGS[state],
+                d["_id"],
+                person_of(d, people),
             )
         )
-    for _, row, flag in sorted(rows, key=lambda r: r[0]):
-        table.add(row, flag)
+        out.facts[d["_id"]] = {"state": state, "off": _off(a)}
+    for _, row, flag, key, person in sorted(rows, key=lambda r: r[0]):
+        table.add(row, flag, key=key, person=person)
 
-    counts = Counter(row[2] for _, row, _ in rows)
+    counts = Counter(row[2] for _, row, *_ in rows)
     good, silent, open_threats = (
         counts[laptops.PROTECTED],
         counts[laptops.SILENT],

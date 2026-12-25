@@ -31,6 +31,7 @@ import demo_data as dd
 import demo_phones
 import demo_score
 import demo_weaknesses
+from demo_admin_routes import app_id
 from demo_sectors import FIRST_NAMES, LAST_NAMES, SECTORS
 
 from officesentry import defender_app
@@ -1120,7 +1121,8 @@ class World:
         list of apps allowed to use it when asked for that by name."""
         level = self.c.level_at(self.age)
         row = {"AuditDisabled": False, "InPlaceHolds": [], "EwsEnabled": level < 78}
-        apps = ["app-sp-main"] * (self.c.chance("old calendar link") < 0.6) + ["app-sp-mail"] * self.has("risky_app")
+        apps = [app_id(self.sector.app)] * (self.c.chance("old calendar link") < 0.6)
+        apps += [app_id("Mail Sync Pro")] * self.has("risky_app")
         return [row | {"EwsAllowedAppIDs": ",".join(apps)} if asked else row]
 
     @cached_property
@@ -1569,7 +1571,7 @@ class World:
     def devices(self) -> dict:
         """A computer for everyone at a desk, and the phones some people enrol. Clients without Intune have the
         records Entra ID keeps and nothing more."""
-        entra, managed, keys, laps = [], [], [], []
+        entra, managed, keys, laps, fails = [], [], [], [], {}
         newest = device_rules.WINDOWS_RELEASES[0].min_build
         makes = (  # and, for the ones still on Windows 10, a model too old for Windows 11
             (("Dell", "Latitude 7450"), ("Dell", "Latitude 7480")),
@@ -1583,6 +1585,8 @@ class World:
         def add(p, key, name, system, version, make, model, joined, seen, owner="company", **state):
             compliant, encrypted = state.get("compliant", True), state.get("encrypted", True)
             space, spare = (256, 512, 512, 1024)[self._n("disk", key, 4)] * GB, self.c.chance("space", key)
+            if not compliant:
+                fails[f"md-{key}"] = dd.compliance_fails(system, version, encrypted, seen, self._n("fails", key, 3))
             entra.append(
                 {
                     "id": f"ed-{key}",
@@ -1608,6 +1612,7 @@ class World:
                         "complianceState": "compliant" if compliant else "noncompliant",
                         "isEncrypted": encrypted,
                         "lastSyncDateTime": iso(seen),
+                        "managementCertificateExpirationDate": iso(dd.certificate_age(seen, self._n("mdm", key, 300))),
                         "enrolledDateTime": iso(joined),
                         "userPrincipalName": p.address,
                         "managedDeviceOwnerType": owner,
@@ -1704,7 +1709,26 @@ class World:
                         "registrationDateTime": iso(1500 + n),
                     }
                 )
-        return {"ENTRA_DEVICES": entra, "MANAGED_DEVICES": managed, "RECOVERY_KEYS": keys, "LAPS_BACKUPS": laps}
+        return {
+            "ENTRA_DEVICES": entra,
+            "MANAGED_DEVICES": managed,
+            "COMPLIANCE_FAILS": fails,
+            "RECOVERY_KEYS": keys,
+            "LAPS_BACKUPS": laps,
+        }
+
+    @cached_property
+    def sync_clashes(self) -> dict[str, list[dict]]:
+        """Addresses Active Directory has twice, at a client that syncs and hasn't tidied them up."""
+        if not self.c.hybrid or self.c.level_at(self.age) > 80:
+            return {"users": [], "groups": [], "contacts": []}
+        clash = lambda *a, days, **more: hybriddata.clash(*a, since=iso(days + self.age), **more)  # noqa: E731
+        first, second, third = self.staff[1], self.staff[2], self.staff[3]
+        return {
+            "users": [clash(first.uid, first.name, f"smtp:{second.address}", days=74)],
+            "groups": [clash("ad-accounts", "Accounts (old)", f"smtp:accounts@{self.c.domain}", days=310)],
+            "contacts": [clash("ad-contact", f"{third.name} (home)", f"smtp:{third.address}", days=128)],
+        }
 
     @cached_property
     def laptops(self) -> dict:
@@ -2202,10 +2226,19 @@ class World:
     def apps(self) -> dict:
         """Third-party apps the client signs in to, what they may read, and its own registrations."""
 
+        def secret(app, days, until):
+            """What Microsoft lists for a secret added to an app inside the client."""
+            return {
+                "keyId": app_id(f"{app} {self.c.name} {days}"),
+                "displayName": None,
+                "startDateTime": iso(days),
+                "endDateTime": iso(-until),
+            }
+
         def principal(sid, name, publisher, verified):
             row = {
                 "id": sid,
-                "appId": f"app-{sid}",
+                "appId": app_id(name),
                 "displayName": name,
                 "appOwnerOrganizationId": f"org-{sid}",
                 "publisherName": publisher,
@@ -2227,6 +2260,10 @@ class World:
             kind = {"consentType": "Principal", "principalId": who} if who else {"consentType": "AllPrincipals"}
             return {"id": f"grant-{sid}-{who}", "clientId": sid, "resourceId": "sp-graph", "scope": scope, **kind}
 
+        def own_id(name):
+            """An app registered in the client: its ID is found nowhere else."""
+            return app_id(f"{self.c.name} {name}")
+
         activity = graphdata._activity
         principals = [
             graphdata.SERVICE_PRINCIPALS[0],
@@ -2242,24 +2279,24 @@ class World:
             grant("sp-expense", "openid User.Read", "u1"),
         ]
         used = [
-            activity("app-sp-zoom", delegatedClient=2),
-            activity("app-sp-main", delegatedClient=0, applicationAuthenticationClient=0),
-            activity("app-sp-expense", delegatedClient=9 if self.c.level > 60 else 210),
+            activity(app_id("Zoom"), delegatedClient=2),
+            activity(app_id(self.sector.app), delegatedClient=0, applicationAuthenticationClient=0),
+            activity(app_id("Expense Pal"), delegatedClient=9 if self.c.level > 60 else 210),
             activity("00000003-0000-0000-c000-000000000000", delegatedResource=0, applicationAuthenticationResource=0),
         ]
         if not self.has("forgotten_app"):  # otherwise its secret still works and nobody uses it
-            used.append(activity("reg-1", applicationAuthenticationClient=1))
+            used.append(activity(own_id("reg-1"), applicationAuthenticationClient=1))
         if self.has("risky_app"):
             principals.append(principal("sp-mail", "Mail Sync Pro", "Unknown publisher", False))
             roles["sp-mail"] = [role("sp-mail", "Mail.Read", 500)]
             grants.append(grant("sp-mail", "Mail.Read offline_access", "u1"))
-            used.append(activity("app-sp-mail", applicationAuthenticationClient=200))
+            used.append(activity(app_id("Mail Sync Pro"), applicationAuthenticationClient=200))
         if self.c.level < 84:
             principals.append(principal("sp-survey", "Survey Tool", "Survey Tool", False))
         registrations = [
             {
                 "id": "reg1",
-                "appId": "reg-1",
+                "appId": own_id("reg-1"),
                 "displayName": "Website contact form",
                 "createdDateTime": iso(800),
                 "passwordCredentials": [{"displayName": "secret", "endDateTime": iso(-300)}],
@@ -2267,7 +2304,7 @@ class World:
             }
         ]
         if self.c.hybrid and self.c.level > 65:  # the sync server signs in as an app, as Microsoft now asks
-            server = {"id": "reg3", "appId": "reg-3", "displayName": "ConnectSyncProvisioning_SYNC01_5f2c"}
+            server = {"id": "reg3", "appId": own_id("reg-3"), "displayName": "ConnectSyncProvisioning_SYNC01_5f2c"}
             key = {"displayName": "CN=Entra Connect", "endDateTime": iso(-80)}
             registrations.append(
                 server | {"createdDateTime": iso(140), "passwordCredentials": [], "keyCredentials": [key]}
@@ -2276,7 +2313,7 @@ class World:
             registrations.append(
                 {
                     "id": "reg2",
-                    "appId": "reg-2",
+                    "appId": own_id("reg-2"),
                     "displayName": "Old CRM connector",
                     "createdDateTime": iso(1300),
                     "passwordCredentials": [{"displayName": "secret", "endDateTime": iso(210)}],
@@ -2292,6 +2329,16 @@ class World:
         }
         if "Microsoft_365_Copilot" in self.c.add_ons:
             out["SERVICE_PRINCIPALS"] = principals + agentdata.SERVICE_PRINCIPALS
+        # The line-of-business app's setup guide has a secret added at the client; SignRight signs people in with a
+        # certificate, which Microsoft lists twice; and someone added one to Mail Sync Pro lately.
+        added = {"sp-main": {"passwordCredentials": [secret("main", 400, 330)]}}
+        if self.c.level > 60:
+            signing = secret("sign", 200, 895)
+            added["sp-sign"] = {"keyCredentials": [signing | {"usage": u} for u in ("Sign", "Verify")]}
+        if self.has("risky_app"):
+            added["sp-mail"] = {"passwordCredentials": [secret("mail", 500, -135), secret("mail", 6, 724)]}
+        listed = {"passwordCredentials": [], "keyCredentials": []}
+        out["SERVICE_PRINCIPALS"] = [sp | listed | added.get(sp["id"], {}) for sp in out["SERVICE_PRINCIPALS"]]
         return out
 
     @cached_property
@@ -2741,9 +2788,10 @@ def _issues(age: float) -> list[dict]:
         done = end is not None and end >= age
         status = "serviceRestored" if done else "serviceDegradation" if kind == "incident" else "investigating"
         text = f"Some users may see delays or errors ({impact})."
-        rows.append(
-            securitydata._issue(id_, title, service, kind, status, iso(start), iso(end) if done else None, impact=text)
+        row = securitydata._issue(
+            id_, title, service, kind, status, iso(start), iso(end) if done else None, impact=text
         )
+        rows.append(row | ({"feature": "E-Mail timely delivery"} if id_ == "EX1301" else {}))
     return rows
 
 
@@ -2929,7 +2977,8 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
             "DOMAINS": [
                 hybriddata._domain(n, default=i == 0, services=("Email",) if i != 1 else ())
                 for i, n in enumerate(names)
-            ]
+            ],
+            "CLASHES": w.sync_clashes,
         },
         tenantsettingsdata: {"ADMIN_CONSENT_POLICY": w.consent_requests},
         devicedata: w.devices,

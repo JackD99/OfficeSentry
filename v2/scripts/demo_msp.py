@@ -35,7 +35,20 @@ from demo_world import PLANS, Client, World, answers, iso
 from requests.utils import requote_uri
 from werkzeug.security import generate_password_hash
 
-from officesentry import delivery, events, findings, month_end, projects, roles, store, tenant_groups, worker
+from officesentry import (
+    delivery,
+    events,
+    findings,
+    item_states,
+    month_end,
+    projects,
+    roles,
+    standards,
+    store,
+    tenant_groups,
+    upcoming,
+    worker,
+)
 from officesentry.collectors import core, phone_calls
 from officesentry.defender_api import DefenderAccessDenied
 from officesentry.exchange import ExchangeClient
@@ -519,7 +532,11 @@ def client_groups(db, ids: dict[str, int]) -> None:
     for category, groups in (("Tier", tiers), ("Sector", sectors)):
         for name, members in sorted(groups.items()):
             values = {"name": name, "category": category, "description": about.get(name, "")}
-            tenant_groups.set_members(db, tenant_groups.create(db, values, "sam.lead"), members)
+            gid = tenant_groups.create(db, values, "sam.lead")
+            tenant_groups.set_members(db, gid, members)
+            if category == "Tier":
+                promised = {*standards.STARTER, *(dd.MORE_PROMISED if name == "Managed+" else ())}
+                standards.save(db, None, name, promised, [gid], "sam.lead", in_reviews=name == "Managed+")
 
 
 GROUPED = {  # sectors small enough to share a group
@@ -557,12 +574,38 @@ def triage(db, ids: dict[str, int], people: dict[str, int]) -> None:
                 findings.accept(db, row["id"], "priya.tech", BREAK_GLASS, until)
             elif rule == "external_forwarding" and c.level > 40:
                 findings.note(
-                    db, row["id"], "Asked the client whether this is still wanted. Chasing Friday.", "jordan.desk"
+                    db, row["id"], "Asked the client whether this is still wanted. Chasing Friday.", "alex.accounts"
                 )
-                findings.hand(db, row["id"], people["jordan.desk"], "sam.lead")
+                findings.hand(db, row["id"], people["alex.accounts"], "sam.lead")
         urgent = [r for r in rows if r["severity"] in ("critical", "high") and r["object_id"] != "u4"]
         if urgent and tid % 3 == 0:
             findings.hand(db, urgent[0]["id"], people["priya.tech"], "sam.lead")
+
+
+def handed_on(db, visitor: int) -> None:
+    """Work at different clients handed to the visitor and to Harbour IT's own people, some with a date and some in
+    hand, so My work, Work by person and Coming up have something to show."""
+    now = datetime.now(UTC)
+    today = now.date()
+    due = [(today + timedelta(days=n)).isoformat() for n in (-1, 2, 6)]
+    rows = db.execute(
+        "SELECT * FROM findings WHERE resolved_at IS NULL AND accepted_at IS NULL AND handed_to IS NULL"
+        " AND severity <> 'info' ORDER BY rule_key, tenant_id"
+    ).fetchall()
+    found = {r["tenant_id"]: r for r in rows if r["tenant_id"] % 4 == 1}
+    for n, row in enumerate(list(found.values())[:6]):
+        findings.hand(db, row["id"], visitor, "sam.lead")
+        db.execute("UPDATE findings SET handed_at = ? WHERE id = ?", (iso(4 + 9 * n), row["id"]))
+        findings.do_by(db, row["id"], due[n] if n < len(due) else None)
+    accounts = db.execute("SELECT id FROM users WHERE username = 'alex.accounts'").fetchone()[0]
+    tenants = db.execute("SELECT * FROM tenants WHERE enabled = 1 AND archived_at IS NULL").fetchall()
+    items = {i.tenant["id"]: i for i in upcoming.collect(db, tenants).items if i.tenant and i.due and not i.now}
+    states = item_states.load(db, items)
+    for n, item in enumerate(list(items.values())[:8]):
+        given = {"handed_to": (visitor, accounts)[n % 2], "handed_by": "sam.lead", "handed_at": iso(1 + n)}
+        if n in (2, 3):
+            given |= {"in_hand_by": ("demo", "alex.accounts")[n % 2], "in_hand_at": iso(0.5)}
+        item_states.keep_item(db, states, item, **given)
 
 
 def month_end_reviews(db, ids: dict[str, int]) -> None:

@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import delivery, findings, month_end, store
+from officesentry import delivery, emergency, findings, month_end, store
 from officesentry.issued import IssuedFile, archive
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
@@ -265,7 +265,7 @@ def test_nothing_goes_if_something_came_in_after_the_page_was_opened(client, db,
     assert month_end.state_of(db, alpha, PERIOD) == "sent" and len(sends()) == 2
 
 
-@pytest.mark.parametrize("what", ["finding", "contact", "commentary", "plan"])
+@pytest.mark.parametrize("what", ["finding", "contact", "commentary", "emergency", "plan"])
 def test_the_worker_stops_if_it_changed_while_the_approval_waited(client, db, clients, what):
     alpha, _ = clients
     page = client.get(f"/reporting/{PERIOD}/{alpha}").get_data(as_text=True)
@@ -276,6 +276,8 @@ def test_the_worker_stops_if_it_changed_while_the_approval_waited(client, db, cl
         month_end.contact_added(db, alpha, delivery.add_contact(db, alpha, "New", "new@elsewhere.com"))
     elif what == "commentary":
         month_end.update_review(db, alpha, PERIOD, "colleague", commentary="Half a sente")
+    elif what == "emergency":
+        emergency.confirm(db, alpha, "u-1", "colleague")
     else:
         db.execute("UPDATE report_plans SET message = 'Something else'")
     work(client)

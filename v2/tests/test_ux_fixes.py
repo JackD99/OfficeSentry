@@ -21,6 +21,7 @@ SETTINGS_AREAS = {
     "Clients": (
         "/admin/tenants",
         "/admin/groups",
+        "/admin/standards",
         "/admin/client-portal",
         "/admin/connections",
         "/admin/data-collection",

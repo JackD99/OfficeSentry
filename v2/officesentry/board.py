@@ -127,7 +127,7 @@ def _word(stamp: Stamp, entries: list[home.Entry], stale: bool) -> None:
         stamp.word, stamp.tone, stamp.rank = "New client", "warn", OTHER
     elif due:
         first = due[0]
-        stamp.word = {"Now": "Due now", "This week": "Due this week"}.get(first.word, first.word)  # Due today, ...
+        stamp.word = {"Now": "Act now", "This week": "Due this week"}.get(first.word, first.word)  # Due today, ...
         stamp.tone, stamp.rank = ("now" if first.level == "now" else "warn"), OTHER
     elif stale:
         # Nothing read lately and no line says why (the person doesn't see collections, or the first is to come).
@@ -183,7 +183,7 @@ def _tiles(
                 kinds[kind] = kinds.get(kind, 0) + e.count
         parts = [plural(n, _DUE_NOUNS.get(k, "item")) for k, n in sorted(kinds.items(), key=lambda kv: -kv[1])]
         tiles.append(
-            Tile("Due this week", str(day.due), home.join(parts) if parts else "nothing", "warn" if day.due else "")
+            Tile(day.due_title, str(day.due), home.join(parts) if parts else "nothing", "warn" if day.due else "")
         )
     open_lines = [e for e in day.entries if e.acts]
     if open_lines:

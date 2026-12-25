@@ -35,6 +35,7 @@ from zoneinfo import ZoneInfo
 from . import (
     client_portal,
     delivery,
+    emergency,
     first_read,
     first_reports,
     issued,
@@ -42,6 +43,7 @@ from . import (
     mailer,
     month_end_news,
     projects,
+    standards,
     store,
     tasks,
 )
@@ -633,6 +635,7 @@ def queue(
     *,
     cached: bool | None = None,
     wait: float | None = None,
+    ask: bool = True,
     whats_new: bool = False,
 ) -> list[QueueRow]:
     """One row per visible tenant on a plan, for ``period``. ``whats_new`` adds what's new for each since its last
@@ -640,15 +643,15 @@ def queue(
 
     ``cached`` (by default, when ``now`` isn't given: the pages, which show the present) reads each tenant's
     review facts from the stored rows while those are current. ``wait`` is how many seconds a page may spend
-    building those (``precomputed.ready``), 0 to use only what's there: the rest are listed, ``pending``, with
-    what's known without them.
+    building those (``precomputed.ready``): the rest are listed, ``pending``, with what's known without them, and
+    are left to the worker unless ``ask`` is False.
     """
     cached = now is None if cached is None else cached
     now = now or datetime.now(UTC)
     rows = []
     jobs = approval_tasks(conn, period)
     planned = [t for t in tenants if not t["archived_at"] and plan_for(conn, t["id"])[0] is not None]
-    built = precomputed.ready(conn, planned, ("review",), wait, ask=wait > 0)[0] if wait is not None else planned
+    built = precomputed.ready(conn, planned, ("review",), wait, ask=ask)[0] if wait is not None else planned
     facts = review_facts(conn, built, None if cached else now)
     for t in planned:
         plan, _ = plan_for(conn, t["id"])
@@ -890,6 +893,7 @@ PARTS = {
     "breakdown": "Checks by severity",
     "month_chart": "Findings found and fixed each month",
     "did": "What we did",
+    "standard": "What we promised: the client against its standard",
     "changes": "What changed",
     "secure_score": "Secure Score chart",
     "licences": "Licences",
@@ -1065,9 +1069,14 @@ def _stamp(*parts) -> str:
 
 def copy_seen(conn, tenant, period: str) -> str:
     """The half of ``looked_at`` the team decides: the client's copy of the month (commentary, recommendations, notes
-    and what's left out)."""
+    and what's left out), which accounts they said are its emergency ones, and the standards it shows."""
     parts = _month_parts(conn, tenant["id"], period, review(conn, tenant["id"], period), staff=False)
-    return _stamp(_copy_json(parts), sorted(client_portal.checks_held_back(conn, tenant["id"])))
+    return _stamp(
+        _copy_json(parts),
+        sorted(client_portal.checks_held_back(conn, tenant["id"])),
+        sorted(emergency.confirmed(conn, tenant["id"])),
+        [[s.id, s.name, sorted(s.checks)] for s in standards.in_review(conn, tenant["id"])],
+    )
 
 
 def looked_at(conn, tenant, period: str, now: datetime | None = None) -> str:

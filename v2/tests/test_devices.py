@@ -362,6 +362,7 @@ def test_devices_report(db, two_tenants):
     assert list(sections) == [
         "Operating systems",
         "Needs attention",
+        "Why devices aren't compliant",
         "Managed devices",
         "BitLocker recovery keys",
         "Local admin passwords",
@@ -382,6 +383,7 @@ def test_devices_report(db, two_tenants):
     problems = attention.rows[0][3]
     assert isinstance(problems, data_reports.Many)  # a list cell: short items, each offered by the filter
     assert problems.parts == ("Not compliant", "Not encrypted", "Windows 10 past support", "No check-in for 45 days")
+    assert attention.rows[0][4].parts == ("BitLocker isn't on", "System is older than the policy allows")
     records = sections["Entra ID device records"]
     assert records.rows[0][0] == "OLD-PC" and records.flags[0] == "low"  # least recently seen first
     assert dict(zip(records.columns, records.rows[-1], strict=True))["Join type"] == "Entra registered"
@@ -408,7 +410,7 @@ def test_figures_about_lost_devices_open_as_many_rows_once_the_data_is_days_old(
     assert tile.value == len(rows) == len(_results(db, alpha)["device_checkin"].findings) == 1
     assert rows[0][0] == "LAPTOP-BOB" and rows[0][6].endswith("(50d)")  # and how long ago it was is still true
     every = rollups.all_rows(db, [tenant], "devices").report  # across clients too
-    assert [r[1] for r in views.apply(every, views.rows_view(every, tile.rows)[0]).sections[2].rows] == ["LAPTOP-BOB"]
+    assert [r[1] for r in views.apply(every, views.rows_view(every, tile.rows)[0]).sections[3].rows] == ["LAPTOP-BOB"]
 
 
 def test_devices_report_without_data(db, two_tenants):
@@ -433,6 +435,7 @@ def test_devices_page_and_xlsx(client, db, two_tenants):
         "Summary",
         "Operating systems",
         "Needs attention",
+        "Why devices aren't compliant",
         "Managed devices",
         "BitLocker recovery keys",
         "Local admin passwords",

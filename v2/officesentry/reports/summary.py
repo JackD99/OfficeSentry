@@ -13,6 +13,7 @@ from ..first_reports import FIRST
 from ..severity import PROBLEMS
 from .asks import ASKS, GO_AHEAD
 from .branding import money
+from .known import Answer
 
 STARTING_POINT = "Starting point"  # the verdict of a client's first report
 NOT_CHECKED = "Not checked yet"  # the verdict when no check could run (the month-end queue flags it)
@@ -160,8 +161,9 @@ def monthly(report, framed: bool = True) -> ExecSummary:
     if first:
         verdict = _starting_point(report, whose, by_sev)
 
-    # The verdict names the most urgent item, so the summary under it doesn't repeat it.
-    top = failing[0] if failing else None
+    # The verdict names the most urgent item, so the summary under it doesn't repeat it. What's that way on purpose
+    # isn't one.
+    top = next((r for r in failing if not on_purpose(r, report)), None)
     if ran and top is not None and top.severity in ("critical", "high"):
         verdict.detail = f"Most urgent: {_sentence(top.summary)}"
 
@@ -261,6 +263,8 @@ class Decision:
     checked: str | None = None  # when that evidence was collected
     check: str | None = None  # the check behind it
     added: str | None = None  # when the MSP added it, for one with no check behind it
+    marked: tuple[str, tuple[str, ...]] | None = None  # which of the check's findings it's about, and why
+    yes_no: bool = False  # the client can answer the request with a yes or a no
 
 
 @dataclass
@@ -272,11 +276,17 @@ class Decisions:
     lead: list[Decision] = field(default_factory=list)
     rest: list[Decision] = field(default_factory=list)  # the MSP's other recommendations, not in ``lead``
     from_msp: bool = False  # the MSP's own list, not what the checks found
+    notes: list[str] = field(default_factory=list)  # what would have been asked, and why it needn't be
 
     @property
     def keys(self) -> dict[str, int]:
         """The section of the review each decision's evidence is in, and the decision's number."""
         return {d.anchor: n for n, d in enumerate(self.lead, 1) if d.anchor}
+
+    @property
+    def marked(self) -> dict[str, tuple[str, tuple[str, ...]]]:
+        """For each of those sections, which of the findings in it the decision is about, and why."""
+        return {d.anchor: d.marked for d in self.lead if d.anchor and d.marked}
 
 
 ASKED = "What needs a decision"
@@ -313,29 +323,73 @@ def decisions(report, actions=(), limit: int = LEAD, anchors: bool = True, waiti
             from_msp=True,
         )
     if report.failing:
-        urgent = [r for r in report.failing if r.severity in ("critical", "high")]
-        point = _found if waiting else _asked
-        return Decisions(heading, lead=[point(r, report, anchors) for r in (urgent or report.failing)[:limit]])
+        return _from_checks(heading, report, limit, anchors, waiting)
+    return Decisions(heading, _nothing(report))
+
+
+def _nothing(report) -> str:
+    """What's said in place of a list when there's nothing to decide."""
     if not report.ran:
-        return Decisions(heading)
+        return ""
     if report.unavailable:
-        return Decisions(
-            heading,
-            f"Nothing so far. {plural(len(report.unavailable), 'check')} couldn't run, so this isn't the full picture.",
+        return (
+            f"Nothing so far. {plural(len(report.unavailable), 'check')} couldn't run, so this isn't the full picture."
         )
-    return Decisions(heading, "Nothing this month.")
+    return "Nothing this month."
+
+
+def _answer(r, report):
+    """What the client's other reports already say about what a failing check asks (``known.Answer``), or None."""
+    ask = ASKS.get(r.key)
+    return report.known.about(r, ask.known) if ask and report.known else None
+
+
+def on_purpose(r, report) -> bool:
+    """Whether what a check found is meant to be that way, so no copy for the client calls it a problem to fix."""
+    ask = ASKS.get(r.key)
+    answer = _answer(r, report) if ask and ask.by_design else None
+    return bool(answer and answer.on_purpose)
+
+
+def _from_checks(heading: str, report, limit: int, anchors: bool, waiting: bool) -> Decisions:
+    """The worst of what the checks found. One with nothing left to ask gives its place to the next, and a line
+    under the list says why (``Decisions.notes``)."""
+    wanted, notes = [], []
+    for r in report.failing:
+        if on_purpose(r, report):
+            notes.append(_answer(r, report).nothing)
+        else:
+            wanted.append(r)
+    lead: list[Decision] = []
+    for urgent in (True, False):  # the smaller ones only when there's nothing to say about a critical or high one
+        for r in wanted if not lead else ():
+            if (r.severity in ("critical", "high")) != urgent or len(lead) == limit:
+                continue
+            answer = None if waiting else _answer(r, report)
+            if answer and answer.nothing:
+                notes.append(answer.nothing)
+            else:
+                lead.append((_found if waiting else _asked)(r, report, anchors))
+    return Decisions(heading, "" if lead else _nothing(report), lead, notes=notes)
 
 
 def _first_steps(report, open_actions: list, failing: dict, limit: int, anchors: bool) -> Decisions:
     """What a client's first report opens with: its worst findings, each with what the MSP plans to do about it and by
     when, then the rest of what the MSP plans. The findings lead whatever is planned, so nothing serious is left for
-    the reader to come across."""
+    the reader to come across. What's that way on purpose isn't one of them, and a line under the list says why."""
     plans: dict[str, dict] = {}
     for a in open_actions:
         plans.setdefault(a.get("rule_key") or "", a)
-    lead, used = [], set()
-    for r in report.failing[:limit]:
+    lead, used, notes = [], set(), []
+    for r in report.failing:
+        if on_purpose(r, report):
+            notes.append(_answer(r, report).nothing)
+            continue
+        if len(lead) == limit:
+            continue
         d = _asked(r, report, anchors)
+        if (answer := _answer(r, report)) and answer.nothing:  # still something to do, with nothing to ask
+            d = replace(d, request="", yes_no=False)
         if a := plans.get(r.key):
             used.add(a["id"])
             # What the client is asked for stays only while it's waiting on them: planned work needs no go-ahead.
@@ -344,6 +398,8 @@ def _first_steps(report, open_actions: list, failing: dict, limit: int, anchors:
                 item=f"action:{a['id']}",
                 title=a["title"],
                 request=d.request if a["status"] == "waiting" else "",
+                marked=d.marked if a["status"] == "waiting" else None,
+                yes_no=False,
                 status=a["status"],
                 status_label=a["status_label"],
                 target=a.get("target_label") or "",
@@ -351,29 +407,32 @@ def _first_steps(report, open_actions: list, failing: dict, limit: int, anchors:
         lead.append(d)
     rest = [_planned(a, report, failing, anchors) for a in open_actions if a["id"] not in used]
     if lead:
-        return Decisions(FIRST_STEPS, "The most serious first.", lead, rest)
-    return Decisions(FIRST_STEPS, "" if rest else "Nothing needs doing.", rest[:limit], rest[limit:])
+        return Decisions(FIRST_STEPS, "The most serious first.", lead, rest, notes=notes)
+    return Decisions(FIRST_STEPS, "" if rest else "Nothing needs doing.", rest[:limit], rest[limit:], notes=notes)
 
 
 def _asked(r, report, anchors: bool) -> Decision:
     ask = ASKS.get(r.key)
+    answer = _answer(r, report) or Answer()
     return Decision(
         f"check:{r.key}",
-        ask.title if ask else r.action,
-        _sentence(r.summary),
-        ask.matters if ask else "",
-        ask.request if ask else GO_AHEAD,
+        answer.title or (ask.title if ask else r.action),
+        answer.found or _sentence(r.summary),
+        answer.matters or (ask.matters if ask else ""),
+        answer.request or (ask.request if ask else GO_AHEAD),
         severity=r.severity or "info",
         anchor=f"check-{r.key}" if anchors else "",
         checked=report.checked_on(r),
         check=r.key,
+        marked=answer.marked,
+        yes_no=answer.yes_no if answer.request else not ask or ask.yes_no,
     )
 
 
 def _found(r, report, anchors: bool) -> Decision:
     """A failing check as what was found, before the MSP has approved asking the client for anything."""
     asked = _asked(r, report, anchors)
-    return replace(asked, title=r.summary.rstrip("."), found=_sentence(r.action), request="")
+    return replace(asked, title=r.summary.rstrip("."), found=_sentence(r.action), request="", marked=None, yes_no=False)
 
 
 def _planned(a: dict, report, failing: dict, anchors: bool) -> Decision:

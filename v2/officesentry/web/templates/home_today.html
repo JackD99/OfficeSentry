@@ -6,11 +6,12 @@
 {% from "_groups.html" import group_picker with context %}
 {% from "_home.html" import home_switch, make_home with context %}
 {% from "_get_started.html" import get_started as get_started_card %}
+{% from "_outages.html" import outages_across with context %}
 {% block title %}Today · Office Sentry{% endblock %}
 {% set SHOWN = 8 %}{#- lines of a part before "Show the other 12" -#}
 {% set ACTION = {'finding': 'Review', 'first': 'See findings', 'reply': 'Answer', 'collection': 'Check collection', 'access': 'Finish setup', 'due': 'See report', 'fixed': 'See fixed'} %}
 {% macro line_ref(e) -%}
-<input type="hidden" name="key" value="{{ e.key }}">{% for i in e.ids %}<input type="hidden" name="finding" value="{{ i }}">{% endfor %}
+<input type="hidden" name="key" value="{{ e.key }}">{% for i in e.ids %}<input type="hidden" name="finding" value="{{ i }}">{% endfor %}{% for i in e.deadlines %}<input type="hidden" name="item" value="{{ i.key }}">{% endfor %}
 {%- endmacro %}
 {#- A drop-down list in every line's menu makes a browser take a minute over a thousand lines, so each list is on the
     page once and today.js puts a copy in the menu that's opened. Without script every menu has its own. -#}
@@ -55,7 +56,7 @@
 {% endif %}
 {%- endmacro %}
 {% macro key(e) -%}
-{% if e.kind == 'due' %}<span class="pill info">{{ icon('calendar') }} {{ {'Now': 'Due now', 'This week': 'Due this week'}.get(e.word, e.word) }}</span>
+{% if e.kind == 'due' %}<span class="pill info">{{ icon('calendar') }} {{ {'Now': 'Act now', 'This week': 'Due this week'}.get(e.word, e.word) }}</span>
 {%- else %}<span class="sevtext {{ e.level }}">{{ e.word }}</span>{% endif %}
 {%- endmacro %}
 {% macro deadline(item) -%}
@@ -78,6 +79,7 @@
     </div>
     {% elif e.detail %}<div class="detail">{{ e.detail }}</div>{% endif %}
     {% if e.holder or e.snoozed_until %}<div class="held small">
+      {%- if e.in_hand %}<span class="pill ok">{{ icon('check') }} In hand</span>{% endif %}
       {%- if e.holder %}{{ icon('person') }} {% if e.handed_to == current_user.id %}Handed to you{% if e.handed_by and e.handed_by != current_user.username %} by {{ e.handed_by }}{% endif %}{% else %}Handed to {{ e.holder }}{% endif %}{% endif %}
       {%- if e.holder and e.snoozed_until %} · {% endif %}
       {%- if e.snoozed_until %}{{ icon('clock') }} Snoozed until {{ e.snooze_stamp }}{% endif %}</div>{% endif %}
@@ -140,6 +142,7 @@
   <div class="actions">{{ group_picker() }}{{ home_switch('today') }}</div>
 </div>
 
+{{ outages_across(outages) }}
 {% if get_started %}{{ get_started_card(get_started) }}{% endif %}
 {% if get_started_alone or not data.tenants %}
 {% if not get_started %}
@@ -176,14 +179,14 @@
 {% if mine %}
 <section class="card flush ledger-card" id="handed">
   <div class="card-head"><h2>Handed to you <span class="count-badge">{{ mine|length }}</span></h2>
-    <span class="meta small muted">New first, worst first</span></div>
+    <span class="meta small muted">New first, worst first <a href="{{ url_for('my_work.index') }}">All my work</a></span></div>
   {{ ledger(mine) }}
 </section>
 {% endif %}
 {% set but = current_user.id %}
 {% set review, due, waiting, fixed = data.part('review', but), data.part('due', but), data.part('waiting', but), data.part('fixed', but) %}
 {% if review %}{{ part('review', 'Needs review', review, 'item', 'Worst first') }}{% endif %}
-{% if due %}{{ part('due', 'Due this week', due, 'item', '', due_href if can_open(due_href), 'Open in Coming up') }}{% endif %}
+{% if due %}{{ part('due', due_title(due), due, 'item', '', due_href if can_open(due_href), 'Open in Coming up') }}{% endif %}
 {% if waiting %}{{ part('waiting', 'Waiting for data', waiting, 'client', "What we can't tell you about yet") }}{% endif %}
 {% if not (mine or review or due or waiting) %}
 <div class="card empty"><h3>{{ 'All clear' if data.sees else 'Nothing to show' }}</h3>

@@ -128,6 +128,17 @@ class Item:
     now: bool = False  # needs attention now whatever the date (lapsing, nearly full)
     href: str = ""  # a path in the portal to see or fix it
     check: str = ""  # the check it's about, by key, so a client's copy can leave it out
+    ref: str = ""  # Microsoft's id for it, or whatever else stays the same while its title and date move
+
+    @property
+    def key(self) -> str:
+        """What a hand-off, a date or a snooze is kept under (``item_states.py``)."""
+        return f"due:{self.type}:{self.ref or self.title}"
+
+    @property
+    def place(self) -> str:
+        """Its client and key together; empty for Office Sentry's own certificates, which nobody is handed."""
+        return f"{self.tenant['id']}|{self.key}" if self.tenant else ""
 
     @property
     def for_staff(self) -> bool:
@@ -236,6 +247,7 @@ def _subscriptions(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
         if not lapsing and days < 0:
             continue  # a renewal date Microsoft hasn't moved on yet; the next collection will
         name = sku_name(s.get("skuPartNumber") or sku.get("skuPartNumber"))
+        ref = str(s.get("_id") or "")
         total = s.get("totalLicenses")
         used = sku.get("consumedUnits") if isinstance(sku.get("consumedUnits"), int) else 0
         licences = f"{plural(total, 'licence')}. " if isinstance(total, int) and total else ""
@@ -251,6 +263,7 @@ def _subscriptions(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
                     "high",
                     now=True,
                     href=href,
+                    ref=ref,
                 )
             )
         elif s.get("isTrial") is True:
@@ -258,7 +271,15 @@ def _subscriptions(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
             severity = ("high" if days <= 30 else "medium") if used else "low"
             out.append(
                 Item(
-                    tenant, TRIAL, f"{name} trial ends", in_use + WHAT_HAPPENS["Trial"], due, days, severity, href=href
+                    tenant,
+                    TRIAL,
+                    f"{name} trial ends",
+                    in_use + WHAT_HAPPENS["Trial"],
+                    due,
+                    days,
+                    severity,
+                    href=href,
+                    ref=ref,
                 )
             )
         else:
@@ -272,6 +293,7 @@ def _subscriptions(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
                     days,
                     "medium" if days <= 30 else "low",
                     href=href,
+                    ref=ref,
                 )
             )
     return out
@@ -323,7 +345,11 @@ def _app_credentials(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
                     "registration in Entra and update whatever uses it."
                 )
                 severity = "high" if days <= 30 else "medium"
-            out.append(Item(tenant, kind, f"{app}: {label}{noun}", detail, end.date(), days, severity, href=href))
+            # Microsoft's key ID isn't collected; the app, the name and the date tell one from its replacement.
+            ref = f"{a.get('appId') or app}:{c.get('displayName') or ''}:{end.date().isoformat()}"
+            out.append(
+                Item(tenant, kind, f"{app}: {label}{noun}", detail, end.date(), days, severity, href=href, ref=ref)
+            )
     return out
 
 
@@ -341,7 +367,8 @@ def _apple(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
         what = enrolment.APPLE[link["kind"]] + (f" “{link['name']}”" if link.get("name") else "")
         detail = f"{enrolment.APPLE_ENDS[link['kind']]}. {enrolment.renew(link)}"
         severity = "high" if days <= 30 else "medium"
-        out.append(Item(tenant, APPLE, what, detail, end.date(), days, severity, href=href))
+        ref = str(link.get("_id") or "")
+        out.append(Item(tenant, APPLE, what, detail, end.date(), days, severity, href=href, ref=ref))
     return out
 
 
@@ -376,6 +403,7 @@ def _domains(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
                 r.flag,
                 now=r.state != domain_names.ENDS,
                 href=href,
+                ref=str(row["_id"]),
             )
         )
     return out
@@ -412,7 +440,8 @@ def _group_expiry(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
             severity = "medium" if days <= 30 else "low"
         detail = f"{kind}{size}. {who}; otherwise it's deleted, and can be restored for 30 days."
         name = g.get("displayName") or str(g.get("_id"))
-        out.append(Item(tenant, GROUP, f"{name} expires", detail, due, days, severity, now=days < 0, href=href))
+        ref = str(g.get("_id") or "")
+        out.append(Item(tenant, GROUP, f"{name} expires", detail, due, days, severity, days < 0, href, ref=ref))
     return out
 
 
@@ -436,7 +465,8 @@ def _phone_codes(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
         href = views.link(  # the report's own table, on the same people
             f"/tenants/{tenant['id']}/data/auth-methods", view, views.anchor(views.slug(auth_methods.CODES))
         )
-        out.append(Item(tenant, CODES, title, detail, when, days, "high" if days <= 30 else "medium", href=href))
+        severity = "high" if days <= 30 else "medium"
+        out.append(Item(tenant, CODES, title, detail, when, days, severity, href=href, ref=when.isoformat()))
     return out
 
 
@@ -453,7 +483,7 @@ def _deadlines(snap: TenantSnapshot, tenant, now: datetime, today: date) -> list
         said = f" Microsoft's date: {ends.said}." if ends.said else ""
         detail = f"{here}. {ends.stops}{said}"
         severity = deadlines.severity(r.state, days)
-        out.append(Item(tenant, MICROSOFT, ends.title, detail, ends.when, days, severity, href=href))
+        out.append(Item(tenant, MICROSOFT, ends.title, detail, ends.when, days, severity, href=href, ref=ends.key))
     return out
 
 
@@ -510,6 +540,7 @@ def _mailboxes(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
                     "high",
                     now=True,
                     href=href,
+                    ref=str(m["_id"]),
                 )
             )
             continue
@@ -536,6 +567,7 @@ def _mailboxes(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
                     "high" if due and full <= 30 else "medium",
                     now=True,
                     href=href,
+                    ref=str(m["_id"]),
                 )
             )
         elif full is not None and full <= HORIZON:
@@ -551,6 +583,7 @@ def _mailboxes(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
                     full,
                     "medium" if full <= 30 else "low",
                     href=href,
+                    ref=str(m["_id"]),
                 )
             )
     return out
@@ -618,6 +651,7 @@ def _dmarc(conn, tenant, now: datetime, domains) -> list[Item]:
                 None,
                 "medium",
                 href=href,
+                ref=domain,
             )
         )
     return out
@@ -649,6 +683,7 @@ def _accepted_risks(conn, tenant, now: datetime, today: date) -> list[Item]:
                 "medium" if days <= 30 else "low",
                 href=href,
                 check=f["rule_key"],
+                ref=str(f["id"]),
             )
         )
     return out
@@ -706,13 +741,16 @@ LIVE = (
 
 def _stored(items: list[Item]) -> list[list]:
     """``items`` as ``summary_cache`` keeps them: without the client, whose row it is."""
-    return [[i.type, i.title, i.detail, i.due and i.due.isoformat(), i.days, i.severity, i.now, i.href] for i in items]
+    return [
+        [i.type, i.title, i.detail, i.due and i.due.isoformat(), i.days, i.severity, i.now, i.href, i.ref]
+        for i in items
+    ]
 
 
 def _restored(tenant: dict, rows: list[list]) -> list[Item]:
     return [
-        Item(tenant, kind, title, detail, due and date.fromisoformat(due), days, severity, at_once, href)
-        for kind, title, detail, due, days, severity, at_once, href in rows
+        Item(tenant, kind, title, detail, due and date.fromisoformat(due), days, severity, at_once, href, ref=ref)
+        for kind, title, detail, due, days, severity, at_once, href, ref in rows
     ]
 
 
@@ -782,11 +820,14 @@ def collect(
 
 WHEN = "When"
 DUE = "Due"
+WHO = "With"  # who's dealing with it
+NOBODY = "Nobody"
 TABLE = "Coming up"
 
 
-def report(up: Upcoming) -> DataReport:
-    """The items as one table for the page (``_report_table``, filters and sort) and the downloads."""
+def report(up: Upcoming, held: dict[str, str] | None = None) -> DataReport:
+    """The items as one table for the page (``_report_table``, filters and sort) and the downloads. ``held`` says who
+    is dealing with each, by ``Item.place``, on the staff page and its downloads only."""
     data = DataReport(
         KEY,
         TITLE,
@@ -796,19 +837,22 @@ def report(up: Upcoming) -> DataReport:
     )
     section = Section(
         TABLE,
-        [WHEN, DUE, "In", "Client", "Type", "What", "Details"],
+        [WHEN, DUE, "In", "Client", "Type", "What", "Details", *([WHO] if held is not None else [])],
         intro="Everything due in the next 90 days, soonest first, then what has no date.",
         empty="Nothing is due in the next 90 days.",
         compare=False,
         flag_name="Priority",
         group=WHEN,
-        filter_columns=(WHEN, "Client", "Type"),
+        filter_columns=(WHEN, "Client", "Type", *([WHO] if held is not None else [])),
         review=False,
     )
     for i in up.items:
         tenant = UserLink(i.tenant["name"], f"/tenants/{i.tenant['id']}") if i.tenant else "Office Sentry"
         what = UserLink(i.title, i.href) if i.href else i.title
-        section.add([i.window, i.due.isoformat() if i.due else "", i.when, tenant, i.type, what, i.detail], i.severity)
+        row = [i.window, i.due.isoformat() if i.due else "", i.when, tenant, i.type, what, i.detail]
+        if held is not None:
+            row.append(held.get(i.place, NOBODY) if i.place else "")
+        section.add(row, i.severity, key=None if held is None else i.place)
     data.sections = [section]
     counts = up.counts()
     data.tiles = [

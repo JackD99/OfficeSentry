@@ -80,6 +80,18 @@ def paged(rsps, url: str, items: list, **extra) -> None:
     rsps.add_callback(responses.GET, url, callback=callback, content_type="application/json")
 
 
+def listed(rsps, kind: str, items: list) -> None:
+    """``/users``, ``/groups`` or ``/contacts``: all of them, or those with a sync clash when that's the ``$filter``."""
+    items = list(items)
+
+    def callback(request):
+        asked = parse_qs(urlsplit(request.url).query).get("$filter", [""])[0]
+        found = hd.CLASHES[kind] if "onPremisesProvisioningErrors" in asked else items
+        return 200, {}, json.dumps(page_of(request.url, found, _page(request)))
+
+    rsps.add_callback(responses.GET, f"{V1}/{kind}", callback=callback, content_type="application/json")
+
+
 def exchange_callback(data):
     def callback(request):
         body = json.loads(request.body)["CmdletInput"]
@@ -256,7 +268,8 @@ def mock_tenant(
     paged(rsps, f"{V1}/organization", [gd.ORGANIZATION])
     paged(rsps, f"{V1}/subscribedSkus", skus)
     paged(rsps, f"{V1}/directory/subscriptions", ld.SUBSCRIPTIONS if subscriptions is None else subscriptions)
-    paged(rsps, f"{V1}/users", users)
+    listed(rsps, "users", users)
+    listed(rsps, "contacts", [])
     paged(rsps, f"{V1}/roleManagement/directory/roleDefinitions", gd.ROLE_DEFINITIONS)
     paged(rsps, f"{V1}/roleManagement/directory/roleEligibilitySchedules", gd.ROLE_ELIGIBILITY)
     rsps.get(f"{V1}/policies/identitySecurityDefaultsEnforcementPolicy", json={"isEnabled": defaults})
@@ -309,6 +322,7 @@ def mock_tenant(
     )
     paged(rsps, f"{V1}/devices", dd.ENTRA_DEVICES)
     paged(rsps, f"{V1}/deviceManagement/managedDevices", dd.MANAGED_DEVICES)
+    mock_compliance_reasons(rsps)
     paged(rsps, f"{V1}/deviceManagement/detectedApps", trust.DETECTED_APPS if detected_apps is None else detected_apps)
     paged(
         rsps,
@@ -322,7 +336,7 @@ def mock_tenant(
     mock_group_eligibility(rsps, gd.GROUP_ASSIGNMENTS, "assignmentScheduleInstances")
     mock_intune_roles(rsps)
     mock_access_reviews(rsps, **(access_reviews or {}))
-    paged(rsps, f"{V1}/groups", grp.GROUPS if groups is None else groups)
+    listed(rsps, "groups", grp.GROUPS if groups is None else groups)
 
     def people(request):  # /v1.0/groups/<id>/owners or /members
         gid, kind = request.path_url.split("?")[0].split("/")[3:5]
@@ -506,6 +520,40 @@ def mock_phishing(rsps, *, simulations=None, repeat=None, training=None, status=
             rsps.get(url, status=status[url][0], json=status[url][1])
         else:
             paged(rsps, url, items)
+
+
+SETTING_STATES = f"{V1}/deviceManagement/deviceCompliancePolicySettingStateSummaries"
+
+
+def mock_compliance_reasons(rsps, fails=None, managed=None, status=None, settings_status=None, filters=True) -> None:
+    """Which compliance settings devices fail (``devicedata.COMPLIANCE_FAILS``). ``status`` is an (HTTP status, body)
+    answer to the list of settings, ``settings_status`` one for each setting, by its ID; without ``filters``
+    Microsoft refuses the filter on a setting's devices."""
+    fails = dd.COMPLIANCE_FAILS if fails is None else fails
+    managed = dd.MANAGED_DEVICES if managed is None else managed
+    if status:
+        rsps.get(SETTING_STATES, status=status[0], json=status[1])
+        return
+    paged(rsps, SETTING_STATES, dd.compliance_settings(fails))
+
+    def callback(request):
+        parts = urlsplit(request.url)
+        setting = unquote(parts.path.split("/")[-2])
+        if setting in (settings_status or {}):
+            code, body = settings_status[setting]
+            return code, {}, json.dumps(body)
+        asked = parse_qs(parts.query).get("$filter")
+        if asked and not filters:
+            return 400, {}, json.dumps({"error": {"code": "BadRequest", "message": "Filter isn't supported"}})
+        rows = [s for s in dd.compliance_states(setting, fails, managed) if not asked or s["state"] != "compliant"]
+        return 200, {}, json.dumps(page_of(request.url, rows, _page(request)))
+
+    rsps.add_callback(
+        responses.GET,
+        re.compile(re.escape(SETTING_STATES) + r"/[^/?]+/deviceComplianceSettingStates(\?.*)?$"),
+        callback=callback,
+        content_type="application/json",
+    )
 
 
 def mock_intune(rsps, *, compliance=None, configurations=None, settings=None, ios=None, android=None, status=None):

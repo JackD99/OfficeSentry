@@ -31,6 +31,7 @@ from officesentry.recording import TIMESTAMP, request_key
 
 FIXTURES = Path(__file__).parent / "fixtures"
 PAGED = "?$skiptoken"  # on a stand-in path: the later pages of a recorded call
+CLASHED = "?$filter=onPremisesProvisioningErrors"  # and a recorded list asked only for its sync clashes
 
 
 def load(name: str = "live_tenant.json") -> dict:
@@ -100,11 +101,12 @@ def mock(
             re.compile(
                 "".join("[^/]+" if part == "{id}" else re.escape(part) for part in re.split(r"(\{id\})", path)) + r"\Z"
             ),
-            paged,
+            asks,
             body,
         )
-        for path, paged, body in (
-            (path.removesuffix(PAGED), path.endswith(PAGED), body) for path, body in stand_ins.items()
+        for path, asks, body in (
+            (path.partition("?")[0], path[path.find("?") :] if "?" in path else "", body)
+            for path, body in stand_ins.items()
         )
         if path.startswith("/")
     ]
@@ -117,9 +119,12 @@ def mock(
             if entries:
                 graph[key] = entries
         if key not in graph:
-            later_page = any(k == "$skiptoken" for k, _ in query)
-            for pattern, paged, body in patterns:
-                if pattern.match(path) and paged == later_page:
+            asked = "".join(
+                [PAGED] * any(k == "$skiptoken" for k, _ in query)
+                + [CLASHED] * any(k == "$filter" and "onPremisesProvisioningErrors" in v for k, v in query)
+            )
+            for pattern, asks, body in patterns:
+                if pattern.match(path) and asks == asked:
                     return 200, {}, json.dumps(body)
         return serve(graph, key, request.url)
 

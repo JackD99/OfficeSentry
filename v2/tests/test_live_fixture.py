@@ -158,12 +158,18 @@ STAND_INS: dict[str, dict] = {
     **adminroutesdata.LIVE_STAND_INS,
     **laptopdata.LIVE_STAND_INS,
     **emailthreatsdata.LIVE_STAND_INS,
+    # Why devices aren't compliant (collectors/compliance_reasons.py), and sync clashes (collectors/directory_sync.py).
+    "/v1.0/deviceManagement/deviceCompliancePolicySettingStateSummaries": {"value": []},
+    f"/v1.0/users{replay.CLASHED}": {"value": []},
+    f"/v1.0/groups{replay.CLASHED}": {"value": []},
+    f"/v1.0/contacts{replay.CLASHED}": {"value": []},
 }
 NEW_FIELDS: frozenset[str] = frozenset(
     {
         "/v1.0/deviceManagement/managedDevices",
         "/beta/auditLogs/signIns",
         "/v1.0/devices",  # with who registered each one, asked for since 2.15
+        "/v1.0/servicePrincipals",  # with the secrets and certificates added in the client, asked for since 2.18
         # The members of the recording's groups: externalUserState, asked for since 2.13.
         *(f"/v1.0/groups/5e000{n}-0000-4000-8000-000000000{n}/members" for n in range(734, 739)),
     }

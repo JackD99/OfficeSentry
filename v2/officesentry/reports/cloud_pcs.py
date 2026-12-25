@@ -140,6 +140,15 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     for _, row, flag in sorted(rows, key=lambda r: r[0]):
         every.add(row, flag)
     out.sections = [unused, every]
+    out.facts = {
+        "known": known,
+        "never": never,
+        "idle": [
+            {"id": pc.id, "name": pc.name, "why": why, "cost": None if pc.shared else cpc.price(pc, skus, prices)}
+            for pc in idle
+            if (why := pc.unused(read))
+        ],
+    }
 
     people = len({pc.user.lower() for pc in pcs if pc.user})
     out.tiles = [

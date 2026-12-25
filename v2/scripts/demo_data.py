@@ -48,7 +48,15 @@ from officesentry.db import utcnow  # noqa: E402
 from officesentry.devices import parse_ts  # noqa: E402
 from officesentry.entra import DEFENDER_PERMISSIONS  # noqa: E402
 from officesentry.reports import designs  # noqa: E402
-from scripts import demo_admin_routes, demo_azure, demo_domains, demo_phones, demo_score, demo_seats  # noqa: E402
+from scripts import (  # noqa: E402
+    demo_admin_routes,
+    demo_azure,
+    demo_bills,
+    demo_domains,
+    demo_phones,
+    demo_score,
+    demo_seats,
+)
 from scripts.demo_laptops import laptops  # noqa: E402
 from scripts.demo_weaknesses import weaknesses  # noqa: E402
 from tests import (  # noqa: E402
@@ -473,7 +481,7 @@ def staff(t: dict, rng: random.Random, now: datetime, mfa_share: float, joined_r
                 "manager": manager,
                 "createdDateTime": _iso(created),
                 "lastPasswordChangeDateTime": _iso(changed),
-                "signInActivity": {"lastSignInDateTime": _iso(last)},
+                "signInActivity": {"lastSignInDateTime": _iso(last), "lastSuccessfulSignInDateTime": _iso(last)},
             }
         )
         registered = rng.random() < mfa_share and not inactive
@@ -659,7 +667,8 @@ def guests(t: dict, now: datetime) -> list[dict]:
         }
         if last is not None:
             row["externalUserStateChangeDateTime"] = _iso(now - timedelta(days=invited - 1))
-            row["signInActivity"] = {"lastSignInDateTime": _iso(now - timedelta(days=last, hours=3))}
+            seen = _iso(now - timedelta(days=last, hours=3))
+            row["signInActivity"] = {"lastSignInDateTime": seen, "lastSuccessfulSignInDateTime": seen}
         rows.append(row)
     return rows
 
@@ -1510,6 +1519,37 @@ def laps_backups(entra: list[dict]) -> list[dict]:
     return backups
 
 
+def compliance_fails(system: str, version: str, encrypted: bool, seen: float, n: int) -> list[tuple[str, str]]:
+    """Which compliance settings a device that isn't compliant fails: what's plainly wrong, else one of a few."""
+    policy = {"Windows": "Windows10CompliancePolicy", "macOS": "macOSCompliancePolicy"}.get(
+        system, "IosCompliancePolicy"
+    )
+    found = []
+    if not encrypted:
+        found.append(f"{policy}.{'BitLockerEnabled' if system == 'Windows' else 'StorageRequireEncryption'}")
+    if version.startswith("10.0.19045"):
+        found.append(f"{policy}.OsMinimumVersion")
+    if seen > 30:
+        found.append("DefaultDeviceCompliancePolicy.RequireRemainContact")
+    others = ("SecureBootEnabled", "ActiveFirewallRequired", "PasswordMinimumLength")
+    return [(s, "nonCompliant") for s in found or [f"{policy}.{others[n % 3]}"]]
+
+
+def failing(managed: list[dict], now: datetime) -> dict[str, list[tuple[str, str]]]:
+    """``compliance_fails`` of the devices ``devices`` made that aren't compliant."""
+    out = {}
+    for d in managed:
+        if d["id"].startswith("md-d") and d["complianceState"] == "noncompliant":
+            seen = (now - datetime.fromisoformat(d["lastSyncDateTime"].replace("Z", "+00:00"))).days
+            out[d["id"]] = compliance_fails(d["operatingSystem"], d["osVersion"], d["isEncrypted"], seen, 0)
+    return out
+
+
+def certificate_age(seen: float, n: int) -> float:
+    """How long ago a device's management certificate ran out: ahead, unless it stopped checking in as it was due."""
+    return seen - 21 if seen > 30 and n % 2 else -(45 + n)
+
+
 def devices(users: list[dict], rng: random.Random) -> tuple[list[dict], list[dict]]:
     """A Windows PC per person: mostly current builds, a few on Windows 10, some not checking in or unencrypted."""
     entra, managed = list(devicedata.ENTRA_DEVICES), list(devicedata.MANAGED_DEVICES)
@@ -1551,6 +1591,7 @@ def devices(users: list[dict], rng: random.Random) -> tuple[list[dict], list[dic
                 "complianceState": "compliant" if healthy and not sync else "noncompliant",
                 "isEncrypted": healthy,
                 "lastSyncDateTime": devicedata.days_ago(sync),
+                "managementCertificateExpirationDate": devicedata.days_ago(round(certificate_age(sync, 7 * i))),
                 "enrolledDateTime": devicedata.days_ago(200 + 30 * i),
                 "userPrincipalName": u["userPrincipalName"],
                 "managedDeviceOwnerType": "company",
@@ -2509,7 +2550,9 @@ def breakglass(t: dict, now: datetime) -> dict:
         "usageLocation": "GB",
         "createdDateTime": "2024-03-04T09:00:00Z",
         "lastPasswordChangeDateTime": _iso(now - timedelta(days=130)),
-        "signInActivity": {"lastSignInDateTime": _iso(now - timedelta(days=12))},
+        "signInActivity": dict.fromkeys(
+            ("lastSignInDateTime", "lastSuccessfulSignInDateTime"), _iso(now - timedelta(days=12))
+        ),
     }
 
 
@@ -2707,6 +2750,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
             devicedata: {
                 "ENTRA_DEVICES": entra,
                 "MANAGED_DEVICES": managed,
+                "COMPLIANCE_FAILS": devicedata.COMPLIANCE_FAILS | failing(managed, now),
                 "RECOVERY_KEYS": keys,
                 "LAPS_BACKUPS": laps_backups(entra),
             },
@@ -2957,7 +3001,7 @@ def logo_png(name: str, accent: str) -> bytes | None:
 
 def groups(db, ids: list[int]) -> None:
     """A few tenant groups, so the group picker and the Tenant groups page have something to show."""
-    from officesentry import tenant_groups
+    from officesentry import standards, tenant_groups
 
     north, fabrikam, contoso = ids[:3]
     for name, category, description, members in (
@@ -2967,6 +3011,12 @@ def groups(db, ids: list[int]) -> None:
     ):
         gid = tenant_groups.create(db, {"name": name, "category": category, "description": description}, "demo")
         tenant_groups.set_members(db, gid, members)
+        if name == "Managed+":
+            standards.save(db, None, "Managed+", {*standards.STARTER, *MORE_PROMISED}, [gid], "demo")
+
+
+# What the dearer service level promises on top of the suggested standard.
+MORE_PROMISED = ("device_encryption", "device_compliance", "unassigned_licences", "pending_guests")
 
 
 SHOWCASE = "Fabrikam Dental Group"  # the client most screenshots show; its engineer has written some answers
@@ -3069,6 +3119,7 @@ def populate(
         projects.set_status(db, ids[0], rec.project.key, status, "Discussed on the quarterly call", "demo")
     prospect(db, now)
     demo_seats.fill(db, ids, now=now)
+    demo_bills.fill(db, ids, now=now)
     return ids
 
 
@@ -3394,6 +3445,7 @@ def main() -> None:
                 " VALUES (?, ?, 1, ?, 'demo')",
                 [(visitor, name, utcnow()) for name in ("reports.calls", "billing.view")],
             )
+            demo_msp.handed_on(db, visitor)
             db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')", (public_demo.MARKER,))
             # Visitors only see the activity log up to here, never what other visitors did.
             db.execute(

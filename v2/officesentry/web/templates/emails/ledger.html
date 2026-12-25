@@ -37,7 +37,7 @@
 {{ tiles([
   ('New critical and high', data.new_severe, 'findings since ' ~ data.since_label, '#b42318' if data.new_critical else ('#b54708' if data.new_severe else '#5a5f64')),
   ('Collections failing', data.failing, (data.stale ~ ' more out of date') if data.stale else "clients that couldn't be read", '#b42318' if data.failing else '#5a5f64'),
-  ('Due this week', data.due, (data.overdue ~ ' already expired or nearly full') if data.overdue else 'renewals, expiring secrets, full mailboxes', '#b54708' if data.due else '#5a5f64'),
+  (data.due_title, data.due, 'expired, lapsing or nearly full' if data.overdue == data.due and data.due else ((data.overdue ~ (' needs' if data.overdue == 1 else ' need') ~ ' attention now') if data.overdue else 'renewals, expiring secrets, full mailboxes'), '#b54708' if data.due else '#5a5f64'),
 ]) }}
 {% endif %}
 

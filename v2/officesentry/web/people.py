@@ -9,6 +9,7 @@ from flask import Blueprint, Response, abort, g, render_template, request
 from ..db import audit
 from ..reports import branding, data_reports
 from ..reports import profile as profiles
+from . import outages
 from .access import current, needs, opens_on, tenant_or_404
 from .printing import pdf_response
 from .reporting import counted, findings_seen, page_seen
@@ -44,7 +45,7 @@ def people(tenant_id: int):
 @needs("reports.people")
 def person(tenant_id: int, user_id: str):
     t, profile = _profile(tenant_id, user_id)
-    return render_template("user.html", tenant=t, profile=profile)
+    return render_template("user.html", tenant=t, profile=profile, outages=outages.for_person(t, profile.user))
 
 
 @bp.get("/tenants/<int:tenant_id>/users/<user_id>.pdf")

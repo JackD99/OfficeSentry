@@ -90,9 +90,15 @@ def test_today_keeps_what_is_due_apart_from_what_needs_someone_now():
     mixed.deadlines = items
     both = home.Today([mixed, _entry("collection", "warn", "Retrying", "B")], 2, since, due=2)
     assert both.sentence() == (
-        "1 expired or nearly full item needs attention. 1 thing is due this week. 1 collection is being tried again."
+        "1 expired, lapsing or nearly full item needs attention. 1 thing is due this week."
+        " 1 collection is being tried again."
     )
     assert both.needing == [mixed] and both.overdue == 1
+    # "Due this week" is only said of what is: something that needs attention now can be weeks from its date.
+    urgent = _entry("due", "now", "Act now")
+    urgent.deadlines = [upcoming.Item(None, upcoming.QUOTA, "Info", "", None, 84, "medium", now=True)]
+    assert both.due_title == "Due or needs attention" and later.due_title == home.due_title([]) == "Due this week"
+    assert home.due_title([urgent]) == "Needs attention now"  # as Coming up calls it
 
 
 def test_a_deadline_still_to_come_is_never_called_due_now():
@@ -104,7 +110,7 @@ def test_a_deadline_still_to_come_is_never_called_due_now():
             upcoming.Item({"id": 1}, upcoming.SUBSCRIPTION, f"Plan {n}", "", None, days, "high", now=urgent)
             for n, (days, urgent) in enumerate(items)
         ]
-        return [e.word for e in home._due({"id": 1, "name": "A"}, due, now)]
+        return [e.word for e in home.due_lines({"id": 1, "name": "A"}, due, now)]
 
     assert words((20, True)) == words((20, True), (3, False)) == ["Act now"]
     assert words((None, True)) == words((-2, False)) == words((20, True), (-2, False)) == words((0, True)) == ["Now"]
@@ -192,7 +198,7 @@ def test_today_lists_fixed_findings_and_failed_collections_with_their_times(db, 
     failed, fixed = data.entries
     assert failed.text == "1 collection failed" and failed.detail == "Users"
     assert failed.when == now - timedelta(hours=1) and failed.key == "collection"
-    assert fixed.text == "1 finding no longer seen" and fixed.detail == "Every admin has MFA registered (someone)"
+    assert fixed.text == "1 finding no longer seen" and fixed.detail == "someone"
     assert fixed.when == now - timedelta(hours=2)
     assert data.fixed == 1 and data.failing == 1 and data.clients == 1
     assert data.sentence() == "1 failed collection needs attention. 1 finding was fixed."
@@ -209,12 +215,12 @@ def test_today_page_shows_only_granted_tenants(client, db, two_tenants):
     assert "1 new high finding needs attention." in page
     assert "Bravo Inc" in page and "Alpha Ltd" not in page
     # One finding opens on itself; several of one check open the list of them.
-    assert f'href="/tenants/{bravo}/findings/{only}"' in page and "#check-mfa_registration" not in page
+    assert f'href="/tenants/{bravo}/findings/{only}#finding-sheet"' in page and "#check-mfa_registration" not in page
     assert page.count('data-kind="finding"') == 1 and "already seen" not in page
     assert client.get(f"/tenants/{bravo}/findings/{only}").status_code == 200
     _finding(db, bravo, age=timedelta(hours=3))
     page = client.get("/today").get_data(as_text=True)
-    assert f'href="/tenants/{bravo}/findings#check-mfa_registration"' in page and f'/findings/{only}"' not in page
+    assert f'href="/tenants/{bravo}/findings#check-mfa_registration"' in page and f"/findings/{only}#" not in page
 
 
 def test_today_page_draws_the_line_between_new_and_seen(client, db, two_tenants):
@@ -369,12 +375,12 @@ def test_sidebar_home_link(client, db, two_tenants):
         return first, more.split("</details>")[0]
 
     first, more = places(page)
-    assert re.findall(r'<a href="([^"]+)"', first) == ["/today", "/", "/reports", "/reporting"]
+    assert re.findall(r'<a href="([^"]+)"', first) == ["/today", "/my-work", "/", "/reports", "/reporting"]
     assert re.search(r'href="/today" data-go="h".*?<span>Today</span> <span class="home-mark">Home</span></a>', first)
     assert 'href="/clients"' in more and "home-mark" not in more
     client.post("/account/home", data={"home": "clients"})
     first, more = places(client.get("/today").get_data(as_text=True))
-    assert re.findall(r'<a href="([^"]+)"', first) == ["/clients", "/", "/reports", "/reporting"]
+    assert re.findall(r'<a href="([^"]+)"', first) == ["/clients", "/my-work", "/", "/reports", "/reporting"]
     assert re.search(r'href="/clients" data-go="h".*?<span>Renewals and costs</span> <span class="home-mark">', first)
     assert 'href="/today" class="active"' in more and "home-mark" not in more
     assert 'class="brand" href="/home"' in page

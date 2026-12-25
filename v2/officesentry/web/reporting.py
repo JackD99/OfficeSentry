@@ -16,13 +16,14 @@ from datetime import UTC, datetime
 
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
-from .. import client_portal, delivery, first_reports, mailer, month_end, tasks, worker
+from .. import client_portal, delivery, emergency, first_reports, mailer, month_end, standards, tasks, worker
 from ..db import audit, transaction, utcnow
 from ..findings import finding_key
 from ..reports import branding, designs, monthly_review, precomputed, summary
 from ..reports.data_reports import grouped as report_groups
 from ..reports.data_reports import hidden
 from ..reports.views import slug
+from ..snapshot import TenantSnapshot
 from ..text import plural
 from .access import (
     can,
@@ -348,7 +349,7 @@ def _next_client(period: str, tenant_id: int, show: str) -> dict | None:
     def to_do(r) -> bool:
         return _needs_review(r) and not _waits_for_resume(r) and not r.approving and _in_list(r, show)
 
-    rows = month_end.queue(g.db, scoped_tenants(), period, wait=0, whats_new=True)
+    rows = month_end.queue(g.db, scoped_tenants(), period, wait=0, ask=False, whats_new=True)
     rows = sorted((r for r in rows if r.tenant["id"] == tenant_id or to_do(r)), key=lambda r: r.place)
     after = month_end.next_to_review(rows, tenant_id)
     if after is None:
@@ -573,7 +574,7 @@ def review(period: str, tenant_id: int):
     period = _period_or_404(period)
     t, plan = _planned_tenant(tenant_id)
     seen = month_end.looked_at(g.db, t, period)  # before anything the page shows is read
-    report = monthly_review.build(g.db, t, period=period)
+    report = monthly_review.seen_by(monthly_review.build(g.db, t, period=period), opens_on(t["id"]))
     r = month_end.review(g.db, t["id"], period)
     state = month_end.state_of(g.db, t["id"], period, r)
     facts, now = month_end.facts_of(report), datetime.now(UTC)
@@ -627,7 +628,9 @@ def review(period: str, tenant_id: int):
         first=first_reports.is_first(g.db, t["id"]),
         first_plan=month_end.first_plan(g.db, t, period) if first_reports.is_first(g.db, t["id"]) else [],
         held_back=client_portal.checks_held_back(g.db, t["id"]),
-        parts=month_end.PARTS,
+        emergency=_look_alikes(t, report) if _may_confirm(t["id"]) else [],
+        # The standard is only in the reviews it was switched on for.
+        parts={k: v for k, v in month_end.PARTS.items() if k != "standard" or standards.in_review(g.db, t["id"])},
         contents=_contents(plan),
     )
 
@@ -644,6 +647,47 @@ def _evidence(result, item=None) -> list[tuple]:
     marks = item.marks if item else {}
     found = [(f, marks.get(finding_key(f))) for f in result.findings]
     return [x for x in found if x[1]] + [x for x in found if not x[1]]
+
+
+def _may_confirm(tenant_id: int) -> bool:
+    """Whether the signed-in person says which of a client's accounts are its emergency accounts: like accepting a
+    risk, and only for whoever opens the report that lists them."""
+    return is_staff() and can("findings.manage", tenant_id) and opens_on(tenant_id)("admins")
+
+
+def _look_alikes(tenant, report) -> list[emergency.Candidate]:
+    uncovered = next((r for r in report.failing if r.key == "admins_ca_mfa" and not r.unconfirmed), None)
+    return emergency.candidates(g.db, TenantSnapshot(g.db, tenant), uncovered.findings) if uncovered else []
+
+
+@bp.post("/reporting/<period>/<int:tenant_id>/emergency-account")
+@needs("month_end.review", "findings.manage", "reports.identity", kind="staff")
+def emergency_account(period: str, tenant_id: int):
+    """Say that an account is the client's emergency account, or take that back. Only one that looks like it now can
+    be confirmed. Nothing changes at Microsoft, and the finding stays open."""
+    period = _period_or_404(period)
+    t = tenant_or_404(tenant_id)
+    if not _may_confirm(t["id"]):
+        abort(403)
+    account, op = request.form.get("account", ""), request.form.get("op", "")
+    who = g.user["username"]
+    if op == "undo":
+        with transaction(g.db):
+            if not emergency.undo(g.db, t["id"], account):
+                abort(404)
+            audit(g.db, who, "emergency_account_unconfirmed", t["id"], account)
+        flash("Taken back. The client is asked about this account again.", "success")
+    elif op == "confirm":
+        found = {c.object_id: c for c in _look_alikes(t, monthly_review.build(g.db, t))}
+        if account not in found:
+            abort(404)
+        with transaction(g.db):
+            if emergency.confirm(g.db, t["id"], account, who):
+                audit(g.db, who, "emergency_account_confirmed", t["id"], f"{found[account].name} ({account})")
+        flash("Confirmed. The client isn't asked about this account any more.", "success")
+    else:
+        abort(400)
+    return _review_url(t["id"], period, "check-admins_ca_mfa")
 
 
 def _contents(plan) -> list[dict]:
@@ -727,6 +771,7 @@ def preview(period: str, tenant_id: int):
     g.csp_override = PREVIEW_CSP
     if key in ("review", monthly_review.SUMMARY_KEY):
         report = monthly_review.leave_out(monthly_review.build(g.db, t, period=period), me["hidden"])
+        report = monthly_review.seen_by(report, opens_on(t["id"]))
         return render_template(
             "reports/monthly_review.html", report=report, appendix=key == "review", preview=True, month_end=me, **page
         )

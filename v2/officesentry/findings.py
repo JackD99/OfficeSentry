@@ -77,9 +77,19 @@ def said(rule_key: str, subject: str, detail: str | None) -> str:
     if rule_key == "anyone_links" and detail in ("Anyone can edit", "Anyone can edit, link never expires"):
         expires = " (link never expires)" if detail.endswith("never expires") else ""
         return f"Anyone with the link can edit {subject}{expires}"
+    if rule_key == "admin_routes" and detail:  # its subject is only a reference, so it goes where that's looked up
+        return detail.replace("under this reference", f"under {subject}")
     if detail and subject in WHOLE_ORGANISATION:
         return detail
     return f"{subject_label(subject)}: {detail}" if detail else subject_label(subject)
+
+
+def said_fixed(rule_key: str, subject: str, detail: str | None) -> str:
+    """What a finding that's no longer there had found (``said``). A route to admin leaves its report once it's
+    closed, so there's nothing left to look up: its reference only says which one it was."""
+    if rule_key == "admin_routes":
+        return f"A way for an account to give itself admin rights was closed ({subject})"
+    return said(rule_key, subject, detail)
 
 
 def finding_key(f) -> str:
@@ -574,7 +584,7 @@ def may_miss(conn, at: str) -> str:
 NOTE_LENGTH = 2000
 
 
-UNHAND = "handed_to = NULL, handed_by = NULL, handed_at = NULL"
+UNHAND = "handed_to = NULL, handed_by = NULL, handed_at = NULL, do_by = NULL"
 UNSNOOZE = "snoozed_until = NULL, snoozed_by = NULL, snoozed_at = NULL"
 
 
@@ -606,6 +616,11 @@ def hand(conn, finding_id: int, to_user_id: int | None, by: str) -> None:
         "UPDATE findings SET handed_to = ?, handed_by = ?, handed_at = ? WHERE id = ?",
         (to_user_id, by, datetime.now(UTC).strftime(ISO), finding_id),
     )
+
+
+def do_by(conn, finding_id: int, day: str | None) -> None:
+    """The day whoever holds the finding should have it done by (YYYY-MM-DD), or no day (None)."""
+    conn.execute("UPDATE findings SET do_by = ? WHERE id = ?", (day, finding_id))
 
 
 def snooze(conn, finding_id: int, until: str | None, by: str) -> None:

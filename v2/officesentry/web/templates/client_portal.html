@@ -32,7 +32,11 @@
   <article class="wrap" id="reply-{{ r.id }}">
     <h3>{{ r.title }}</h3>
     <p class="small muted">{{ r.username }} &middot; {{ ts(r.created_at) }}{% if r.withdrawn_at %} &middot; Withdrawn{% endif %}</p>
-    <p>{{ r.message if r.kind == 'question' else 'Done on their side' }}</p>
+    {% if r.kind in ('yes', 'no') %}
+    <p><strong>{{ reply_kinds[r.kind] }}</strong>{% if r.message %}<br>{{ r.message }}{% endif %}</p>
+    <p class="small muted">They were asked: {{ r.asked }}</p>
+    {% if r.item.startswith('check:') and not r.withdrawn_at and can_open('reports.tenant_findings', tenant_id=tenant.id) %}<p class="small"><a href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}#check-{{ r.item[6:] }}">{{ 'Open in Findings' if r.kind == 'yes' else 'Open in Findings to accept the risk' }}</a></p>{% endif %}
+    {% else %}<p>{{ r.message if r.kind == 'question' else 'Done on their side' }}</p>{% endif %}
     {% if r.answered_at %}<p><strong>{{ r.answered_by }}</strong> &middot; {{ ts(r.answered_at) }}<br>{{ r.answer or 'Noted' }}</p>
     {% elif not r.withdrawn_at and can('month_end.review', tenant.id) and not public_demo %}
     <form method="post" action="{{ url_for('client_portal.answer', tenant_id=tenant.id) }}">

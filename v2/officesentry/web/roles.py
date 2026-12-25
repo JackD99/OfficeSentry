@@ -29,6 +29,7 @@ MENU = (
     ("Reviews", ("month_end.review",)),
     ("Projects", ("projects.view", "clients.compare")),
     ("Seats to bill", ("billing.view", "clients.compare")),
+    ("Distributors' bills", ("bills.manage",)),
     ("Client settings and connection health", ()),
     ("Onboarding", ("clients.manage",)),
     ("Client groups", ("clients.manage", EVERY)),

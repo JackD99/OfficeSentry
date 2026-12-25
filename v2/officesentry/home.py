@@ -24,7 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
-from . import client_portal, findings, first_read, store, tenant_health, today_seen, upcoming
+from . import client_portal, findings, first_read, item_states, store, tenant_health, today_seen, upcoming
 from .collectors import REGISTRY
 from .formatting import parse
 from .reports import precomputed
@@ -130,6 +130,7 @@ class Entry:
     handed_by: str = ""  # who handed it to them (a username)
     snoozed_until: str = ""  # out of the list until then (ISO, UTC)
     snooze_stamp: str = ""  # that time as the page shows it (set by the page)
+    in_hand: bool = False  # somebody said it's being dealt with (Coming up)
     # The page can lead with the evidence and show each deadline without parsing the email's compact text.
     evidence: list[tuple[str, str]] = field(default_factory=list)  # (subject, detail) for the named findings
     deadlines: list[upcoming.Item] = field(default_factory=list)
@@ -245,6 +246,11 @@ class Today:
         return sum(e.due_now for e in self.entries)
 
     @property
+    def due_title(self) -> str:
+        """What the lines about Coming up items are called together."""
+        return due_title(self.entries)
+
+    @property
     def due_later(self) -> int:
         """New things due this week that aren't needed yet."""
         return sum(e.count - e.due_now for e in self.new if e.kind == "due")
@@ -310,7 +316,7 @@ class Today:
             parts.append((waiting, "client waiting for access", "clients waiting for access"))
         due = sum(e.due_now for e in needing)
         if due:
-            parts.append((due, "expired or nearly full item", "expired or nearly full items"))
+            parts.append((due, "expired, lapsing or nearly full item", "expired, lapsing or nearly full items"))
         replies = sum(e.kind == "reply" for e in needing)
         if replies:
             parts.append((replies, "client reply", "client replies"))
@@ -498,7 +504,7 @@ def _fixed_entries(
         return []
     marks = ",".join("?" * len(tenants))
     rows = conn.execute(
-        f"SELECT tenant_id, rule_key, subject, resolved_at FROM findings WHERE tenant_id IN ({marks})"
+        f"SELECT tenant_id, rule_key, subject, detail, resolved_at FROM findings WHERE tenant_id IN ({marks})"
         f" AND resolved_at >= ? AND severity IN ('critical', 'high') AND {findings.IS_FIXED}"
         " ORDER BY resolved_at DESC, rule_key",
         (*tenants, since.strftime(_ISO)),
@@ -509,7 +515,7 @@ def _fixed_entries(
             by_tenant.setdefault(r["tenant_id"], []).append(r)
     out = []
     for tenant_id, fixed in by_tenant.items():
-        names = [f"{_RULE_TITLES.get(r['rule_key'], r['rule_key'])} ({subject_label(r['subject'])})" for r in fixed]
+        names = [findings.said_fixed(r["rule_key"], r["subject"], r["detail"]) for r in fixed]
         out.append(
             Entry(
                 "fixed",
@@ -624,6 +630,16 @@ def _unread(state: Entry | None, latest: dict) -> str:
     return ""
 
 
+def due_title(entries: list[Entry]) -> str:
+    """What to call these lines' Coming up items. Something that needs attention now can have a date weeks away (a
+    mailbox filling up, a suspended subscription), so it's only "Due this week" when nothing does."""
+    due = [e for e in entries if e.kind == "due"]
+    urgent = sum(e.due_now for e in due)
+    if not urgent:
+        return "Due this week"
+    return "Needs attention now" if urgent == sum(e.count for e in due) else "Due or needs attention"
+
+
 def _due_word(items: list) -> str:
     """The key's word for a line of Coming up items: Now for what has expired or is nearly full, Act now when what
     needs attention has a date still to come (a suspended subscription), else when it's due."""
@@ -635,14 +651,21 @@ def _due_word(items: list) -> str:
     return f"Due {items[0].when}" if items[0].when else "Due"
 
 
-def _due(tenant: dict, items: list, when: datetime) -> list[Entry]:
-    """Coming up items for one client: one line each, or one line per type when there are several. They
-    carry the time of the collection that found them."""
-    by_type: dict[str, list] = {}
+def due_lines(
+    tenant: dict, items: list, when: datetime, states: item_states.States | None = None, now: datetime | None = None
+) -> list[Entry]:
+    """Coming up items for one client: one line each, or one line per type when there are several, apart by who holds
+    them and whether they're snoozed (``states``). They carry the time of the collection that found them."""
+    lines: dict[tuple, list] = {}
+    stamp = (now or datetime.now(UTC)).strftime(_ISO)
     for item in items:
-        by_type.setdefault(item.type, []).append(item)
+        row = item_states.of(states or {}, item) or {}
+        snoozed = (row.get("snoozed_until") or "") > stamp
+        lines.setdefault((item.type, row.get("handed_to"), snoozed), []).append((item, row))
+    kinds = [kind for kind, _, _ in lines]
     out = []
-    for kind, group in by_type.items():
+    for (kind, holder, snoozed), found in lines.items():
+        group, rows = [item for item, _ in found], [row for _, row in found]
         level = "now" if any(i.window == upcoming.NOW for i in group) else "warn"
         if len(group) == 1:
             item = group[0]
@@ -676,39 +699,51 @@ def _due(tenant: dict, items: list, when: datetime) -> list[Entry]:
                     _named([i.title for i in group]),
                     target=href or "upcoming",
                     count=len(group),
-                    key=f"due:{kind}",
+                    # Named apart from the kind's other line, so that seeing one doesn't mark the other.
+                    key=f"due:{kind}" + (f":@{holder or ''}{'z' if snoozed else ''}" if kinds.count(kind) > 1 else ""),
                     deadlines=group,
                 )
             )
+        line, until = out[-1], max((r.get("snoozed_until") or "" for r in rows), default="")
+        line.handed_to = holder
+        line.handed_by = next((r["handed_by"] for r in rows if r.get("handed_by")), "")
+        line.in_hand = all(r.get("in_hand_at") for r in rows)
+        line.snoozed_until, line.woke = (until, "") if snoozed else ("", until)
     return out
 
 
 def _reply_entries(conn, by_id: dict) -> list[Entry]:
     """What clients' people said about a recommendation in their portal and nobody has answered yet: a question,
-    or that they've done it on their side. Each is a line until the team answers it on the client's Client
-    portal page."""
+    a yes or a no, or that they've done it on their side. Each is a line until the team answers it on the client's
+    Client portal page."""
     out = []
     for r in client_portal.waiting(conn, list(by_id)):
-        question = r["kind"] == client_portal.QUESTION
-        text = (
-            f"{r['username']} asked about “{r['title']}”"
-            if question
-            else f"{r['username']} marked “{r['title']}” done on their side"
-        )
+        label, text = {
+            client_portal.QUESTION: ("Question", "{} asked about “{}”"),
+            client_portal.YES: ("Yes", "{} said yes to “{}”"),
+            client_portal.NO: ("No", "{} said no to “{}”"),
+        }.get(r["kind"], ("Done", "{} marked “{}” done on their side"))
         out.append(
             Entry(
                 "reply",
                 "warn",
-                "Question" if question else "Done",
+                label,
                 parse(r["created_at"]) or datetime.now(UTC),
                 by_id[r["tenant_id"]],
-                text,
+                text.format(r["username"], r["title"]),
                 r["message"] or "",
                 target="client_portal",
                 key=f"reply:{r['id']}",
             )
         )
     return out
+
+
+def other_lines(conn, tenants, now: datetime) -> list[Entry]:
+    """The lines of Today that aren't findings or deadlines, on these active clients, for My work: a collection that
+    needs someone, access not granted yet and clients' replies."""
+    states = (_collection(t, tenant_health.latest_runs(conn, t["id"]), now) for t in tenants)
+    return [e for e in states if e] + _reply_entries(conn, {t["id"]: t for t in tenants})
 
 
 def since_for(user, now: datetime) -> tuple[datetime, str, tuple[str, str]]:
@@ -739,15 +774,6 @@ def _get(row, key: str):
         return None
 
 
-def _states(conn, tenant_ids) -> dict[tuple[int, str], dict]:
-    """The hand-offs and snoozes on lines that aren't findings, by (tenant, item key)."""
-    if not tenant_ids:
-        return {}
-    marks = ",".join("?" * len(tenant_ids))
-    rows = conn.execute(f"SELECT * FROM item_state WHERE tenant_id IN ({marks})", tuple(tenant_ids)).fetchall()
-    return {(r["tenant_id"], r["item_key"]): dict(r) for r in rows}
-
-
 def today(
     conn,
     tenants,
@@ -774,14 +800,18 @@ def today(
     entries = [e for e in _finding_entries(conn, by_id, since, now, seen, reader) if shows("finding", e.tenant["id"])]
     entries += [e for e in _fixed_entries(conn, by_id, since, now, seen) if shows("fixed", e.tenant["id"])]
     up = upcoming.collect(conn, active, moment)
+    states = item_states.load(conn, by_id)
     soon: dict[int, list] = {}
     current, unread_clients = 0, []
+    reading: set[int] = set()
     for item in up.items:
         if item.tenant and (item.window == upcoming.NOW or (item.days is not None and item.days <= DUE_WITHIN)):
             soon.setdefault(item.tenant["id"], []).append(item)
     for t in active:
         latest = tenant_health.latest_runs(conn, t["id"])
         state = _collection(t, latest, now)
+        if any(r["status"] in ("queued", "running") for r in latest.values()):
+            reading.add(t["id"])
         if state is not None and shows(state.kind, t["id"]):
             entries.append(state)
         if shows("access" if state is not None and state.kind == "access" else "collection", t["id"]):
@@ -790,13 +820,12 @@ def today(
             else:
                 current += 1
         if soon.get(t["id"]) and shows("due", t["id"]):
-            entries += _due(t, soon[t["id"]], _collected_at(latest, now))
+            entries += due_lines(t, soon[t["id"]], _collected_at(latest, now), states, now)
     # Questions are for the signed-in team. Do not copy them to a wallboard or scheduled ledger email.
     if include_replies:
         entries += [e for e in _reply_entries(conn, by_id) if shows("reply", e.tenant["id"])]
-    states = _states(conn, list(by_id))
     for e in entries:
-        state = states.get((e.tenant["id"], e.key)) if e.kind != "finding" else None
+        state = states.get((e.tenant["id"], e.key)) if e.kind not in ("finding", "due") else None
         if state:
             e.handed_to = state["handed_to"]
             e.handed_by = state["handed_by"] or ""
@@ -811,12 +840,15 @@ def today(
             e.marked = (e.tenant["id"], e.seen_key) in seen.rows
             if e.kind != "finding":
                 e.new = _is_new(conn, e, seen)
-    names = _names(conn, {e.handed_to for e in entries if e.handed_to})
+    names = usernames(conn, {e.handed_to for e in entries if e.handed_to})
     for e in entries:
         e.holder = names.get(e.handed_to, "")
     # Hand-offs and snoozes whose line has gone (the collection works again, access was granted, the item is
-    # no longer due), on clients and kinds of line this person sees whole: the page forgets them.
-    present = {(e.tenant["id"], e.key) for e in entries}
+    # no longer on Coming up at all), on clients and kinds of line this person sees whole: the page forgets them.
+    present = {(e.tenant["id"], e.key) for e in entries if e.kind != "due"}
+    present |= {(row["tenant_id"], row["item_key"]) for item in up.items if (row := item_states.of(states, item))}
+    # A collection being read again hasn't worked yet, so whoever holds it keeps it until it has.
+    present |= {(t["id"], "collection") for t in active if t["id"] in reading}
     unread = {t["id"] for t, _ in up.without}
     cleared = [
         (tenant_id, key)
@@ -886,7 +918,7 @@ def _is_new(conn, e: Entry, seen: today_seen.Seen) -> bool:
     return worked is not None
 
 
-def _names(conn, user_ids: set[int]) -> dict[int, str]:
+def usernames(conn, user_ids: set[int]) -> dict[int, str]:
     if not user_ids:
         return {}
     marks = ",".join("?" * len(user_ids))

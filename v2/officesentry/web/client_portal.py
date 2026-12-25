@@ -125,6 +125,7 @@ def _editor(tenant=None, group=None):
         schemes=schemes.grouped(),
         by_name={key: data_reports.DECLARED[key].title for key in sorted(portal.BY_NAME)},
         limit=portal.MESSAGE_MAX,
+        reply_kinds=portal.REPLY_KINDS,
         replies=portal.recent(g.db, tid) if tid else [],
     )
 
@@ -208,10 +209,18 @@ def reply(tenant_id):
     rec = next((r for r in home["lead"] + home["recommendations"] if r.item == item), None)
     if rec is None:
         abort(404)
+    if kind in portal.DECISIONS:
+        if not rec.yes_no:
+            abort(400)
+        if request.form.get("version") != rec.version:
+            flash("What we're asking changed since you opened this page, so nothing was sent. Read it again.", "error")
+            return redirect(url_for("tenants.tenant", tenant_id=tenant_id, _anchor=rec.item))
     with transaction(g.db):
         if portal.over_limit(g.db, g.user["id"], kind):
             abort(429)
-        rid = portal.reply(g.db, tenant_id, item, rec.title, kind, message, g.user)
+        rid = portal.reply(
+            g.db, tenant_id, item, rec.title, kind, message, g.user, rec.asked if kind in portal.DECISIONS else ""
+        )
         audit(g.db, g.user["username"], "client_reply", tenant_id, f"{kind} {rid}")
     flash("Sent to your IT provider.", "success")
     return redirect(url_for("tenants.tenant", tenant_id=tenant_id, _anchor=rec.item))

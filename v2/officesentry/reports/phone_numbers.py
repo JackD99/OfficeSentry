@@ -99,6 +99,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     # A list that was cut says nothing about who has no number.
     without = None if cut else phones.without_a_number(snap, held)
     out.sections = [unused, every]
+    out.facts = {"cut": cut, "users": snap.objects("users", "user") is not None}
     money, unpriced = 0.0, 0
     if without is not None:
         prices, code = load_prices(snap.conn, snap.tenant), currency(snap.conn)

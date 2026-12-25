@@ -151,7 +151,7 @@ This covers assistants that connect at `/mcp`. A script or tool that uses the [r
 | `get_evidence` | One scheme, control by control |
 | `compare_clients` | One report's headline figures for every client |
 | `list_upcoming` | Renewals, expiring secrets and the rest of Coming up |
-| `search` | A person, licence, mailbox, group, site, app, device or domain, in every client or one |
+| `search` | A person, licence, mailbox, group, site, app, device or domain, in every client or one. A client's name can go beside it. Phone numbers too, if they're shown in full |
 
 Answers are kept short enough for an assistant to read: up to 200 rows a page and 64 KB an answer, with long text cut. An answer says when something was left out, and the assistant can ask for the next page. For a complete export, download the report from its page.
 

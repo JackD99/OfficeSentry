@@ -200,16 +200,17 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                     enabled,
                 ],
                 flag,
+                sp["_id"],
             )
         )
-    for _, row, flag in sorted(rows, key=lambda r: r[0]):
-        section.add(row, flag)
+    for _, row, flag, key in sorted(rows, key=lambda r: r[0]):
+        section.add(row, flag, key=key)
     registered = _registrations(registrations, activity, by_app, snap.own_app_ids, read, now)
     report.sections = [section, registered]
 
-    live = [r for _, r, _ in rows if r[-1] is True]
+    live = [r for _, r, *_ in rows if r[-1] is True]
     unused = sum(r[3] in UNUSED for r in live)
-    holding = sum(f == "medium" for _, _, f in rows)
+    holding = sum(f == "medium" for _, _, f, _ in rows)
     forgotten = sum(f is not None for f in registered.flags)
     never = sum(r[3] == NONE for r in live)
     report.tiles = [

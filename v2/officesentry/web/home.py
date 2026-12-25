@@ -15,12 +15,24 @@ Each line on Today is new to its reader until they open it (today.js) or mark it
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from flask import Blueprint, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import delivery, findings, first_run, formatting, home, left_out, month_end, today_seen, upcoming
+from .. import (
+    delivery,
+    findings,
+    first_run,
+    formatting,
+    home,
+    item_states,
+    left_out,
+    month_end,
+    today_seen,
+    upcoming,
+)
 from ..db import audit, transaction, try_write
 from ..formatting import parse
 from ..issued import period_label
@@ -28,7 +40,7 @@ from ..reports import precomputed, views
 from ..reports.data_reports import Rows
 from ..reports.monthly_review import setting
 from ..text import plural
-from . import finding, public_demo
+from . import finding, outages, public_demo
 from .access import (
     access_of,
     can,
@@ -92,7 +104,8 @@ def line_href(entry: home.Entry) -> str:
     that shows or fixes it."""
     tenant_id = entry.tenant["id"]
     if entry.target == "findings" and len(entry.ids) == 1:  # one finding: its own sheet, not a list to find it in
-        return url_for("reports.finding", tenant_id=tenant_id, finding_id=entry.ids[0])
+        # On a phone the sheet starts well below the client's tabs and figures, so open the page at it.
+        return url_for("reports.finding", tenant_id=tenant_id, finding_id=entry.ids[0], _anchor="finding-sheet")
     if entry.target == "findings":
         return url_for("reports.tenant_findings", tenant_id=tenant_id) + entry.anchor
     if entry.target == "fixed":
@@ -212,7 +225,8 @@ def today():
     now = datetime.now(UTC)
     demo = public_demo.active(g.db)  # every visitor is one account: the line stays the last day for all
     last, _, keep = home.since_for({} if demo else g.user, now)
-    data = _today(scoped_tenants(), None if demo else now)
+    tenants = scoped_tenants()
+    data = _today(tenants, None if demo else now)
     if not demo:
         try_write(
             g.db,
@@ -234,23 +248,29 @@ def today():
         home.lead_with_what_was_found(entry)
         if entry.snoozed_until:
             entry.snooze_stamp = stamp(parse(entry.snoozed_until) or now, now, zone)[1]
-    lines = [e for e in data.entries + data.snoozed if e.acts and can("findings.manage", e.tenant["id"])]
+    lines = [
+        (e.tenant["id"], e.kind)
+        for e in data.entries + data.snoozed
+        if e.acts and can("findings.manage", e.tenant["id"])
+    ]
     return render_template(
         "home_today.html",
         data=data,
+        outages=outages.across(tenants),
         first_visit=not demo and g.user["today_opened_at"] is None,
         # Findings that came in since the last visit, when some new ones are older than that.
         arrived=sum(e.count for e in data.new if e.kind == "finding" and e.when >= last),
         last_visit=stamp(last, now, zone)[1],
         marks_seen=not demo,
         made_at=now.strftime(findings.ISO),
+        due_title=home.due_title,
         due_href=_due_soon(data) if data.due else "",
         homes=_homes(),
         mine=home.home_of(g.user),
         get_started=(steps := get_started()),
         get_started_alone=bool(steps) and first_run.alone(g.db),
         ledger_groups=_ledger_groups,
-        holders={} if demo else _holders(lines),
+        holders={} if demo else holders_of(lines),
         # The addresses that no longer get some emails, for whoever can do something about it.
         left_out=(
             left_out.everything(g.db, visible_tenants(g.db, g.user), across=can("settings.manage")).to_look_at
@@ -259,7 +279,9 @@ def today():
         ),
         # First reports that should have gone and are held: nobody would know to look for them.
         held=(
-            delivery.first_reports_waiting(g.db, app_config(), {t["id"] for t in visible_tenants(g.db, g.user)})
+            delivery.first_reports_waiting(
+                g.db, app_config(), {t["id"] for t in visible_tenants(g.db, g.user) if can("emails.view", t["id"])}
+            )
             if not demo and can("emails.view") and can_open("email.overview")
             else []
         ),
@@ -274,15 +296,23 @@ MORNING = time(6)  # a line snoozed until tomorrow comes back at this hour, in t
 KEY_LENGTH = 300
 
 
-def _holders(lines) -> dict[tuple[int, str], list]:
-    """For each client and kind of line the person can act on: the colleagues it can be handed to (those who
-    see that client and that kind of line there), as ``finding.holders`` gives them."""
+def can_hold(user, tenant_id: int, kind: str) -> bool:
+    """Whether this kind of line on this client can be handed to someone, or is still theirs to do: they're on the
+    team, their account works, and they see the client and that kind of line there."""
+    if user["role"] == "client" or user["disabled"] or not can_see_tenant(g.db, user, tenant_id):
+        return False
+    return access_of(user, g.db).can(LINE_NEEDS[kind], tenant_id)
+
+
+def holders_of(lines) -> dict[tuple[int, str], list]:
+    """For each client and kind of line in ``lines``: the colleagues it can be handed to, as ``finding.holders``
+    gives them."""
     staff = g.db.execute(
         "SELECT * FROM users WHERE role <> 'client' AND disabled = 0 ORDER BY username COLLATE NOCASE"
     ).fetchall()
     rights = [(u, access_of(u, g.db)) for u in staff]
     out = {}
-    for tenant_id, kind in {(e.tenant["id"], e.kind) for e in lines}:
+    for tenant_id, kind in set(lines):
         out[(tenant_id, kind)] = [
             u for u, r in rights if can_see_tenant(g.db, u, tenant_id) and r.can(LINE_NEEDS[kind], tenant_id)
         ]
@@ -300,39 +330,71 @@ def snooze_until(choice: str, now: datetime, zone: ZoneInfo) -> str | None:
     return None
 
 
-def _line(tenant_id: int) -> tuple[str, str, list[int]]:
-    """The line the form names on this client: its kind, its key and, for a finding line, the open findings
-    behind it (only this client's, of that check). The person must see that kind of line there."""
+@dataclass
+class Picked:
+    """The line a form names on a client, as it is now."""
+
+    tenant: dict
+    kind: str
+    key: str
+    ids: list[int] = field(default_factory=list)  # the open findings behind a finding line
+    items: list[upcoming.Item] = field(default_factory=list)  # what's coming up behind a due line
+    states: item_states.States = field(default_factory=dict)
+
+    @property
+    def said(self) -> str:
+        """The line in the activity log."""
+        if self.ids:
+            return f"{self.key} ({len(self.ids)} findings)"
+        return "; ".join(f"due:{i.type}:{i.title}" for i in self.items) or self.key
+
+
+def picked(tenant) -> Picked:
+    """The line the form names on this client: its kind, its key and what's behind it now (only this client's: a
+    finding line's open findings of that check, a due line's things coming up). The person must see that kind of line
+    there."""
+    tenant_id = tenant["id"]
     key = request.form.get("key", "")[:KEY_LENGTH]
     kind, _, rest = key.partition(":")
-    if kind not in LINE_NEEDS or kind in ("first", "fixed"):
+    if kind not in LINE_NEEDS or kind in ("first", "fixed") or (rest and kind in ("collection", "access")):
         abort(400)
     require(LINE_NEEDS[kind], tenant_id=tenant_id)
-    if kind != "finding":
-        return kind, key, []
-    wanted = [int(i) for i in request.form.getlist("finding") if i.isdigit()]
-    marks = ",".join("?" * len(wanted))
-    ids = [
-        r["id"]
-        for r in g.db.execute(
+    line = Picked(dict(tenant), kind, key, states=item_states.load(g.db, [tenant_id]))
+    if kind == "due":
+        wanted = set(request.form.getlist("item")) or {key}
+        line.items = [i for i in upcoming.collect(g.db, [tenant]).items if i.key in wanted]
+    elif kind == "finding":
+        wanted = [int(i) for i in request.form.getlist("finding") if i.isdigit()]
+        marks = ",".join("?" * len(wanted))
+        rows = g.db.execute(
             f"SELECT id FROM findings WHERE id IN ({marks}) AND tenant_id = ? AND rule_key = ? AND resolved_at IS NULL",
             (*wanted, tenant_id, rest),
         )
-    ]
-    if not ids:
+        line.ids = [r["id"] for r in rows]
+    if kind in ("due", "finding") and not (line.items or line.ids):
         abort(404)
-    return kind, key, ids
+    return line
 
 
-def _keep_item(tenant_id: int, key: str, column: str, values: tuple) -> None:
-    """Set a non-finding line's hand-off or snooze (``column`` is handed or snoozed)."""
-    cols = {"handed": ("handed_to", "handed_by", "handed_at"), "snoozed": ("snoozed_until", "snoozed_by", "snoozed_at")}
-    names = cols[column]
-    g.db.execute(
-        f"INSERT INTO item_state (tenant_id, item_key, {', '.join(names)}) VALUES (?, ?, ?, ?, ?)"
-        f" ON CONFLICT (tenant_id, item_key) DO UPDATE SET {', '.join(f'{n} = excluded.{n}' for n in names)}",
-        (tenant_id, key, *values),
-    )
+def keep(line: Picked, **values) -> None:
+    """Set a line's hand-off, snooze or date where it isn't about findings (``item_states``)."""
+    for item in line.items:
+        item_states.keep_item(g.db, line.states, item, **values)
+    if not line.items:
+        item_states.keep(g.db, line.tenant["id"], line.key, **values)
+
+
+def hand_to(line: Picked, who) -> None:
+    """Hand the line to a colleague (their user row, who the caller has checked may hold it), or back to nobody.
+    Whatever was in hand is for the new holder to say again."""
+    by, now, tenant_id = g.user["username"], datetime.now(UTC).strftime(findings.ISO), line.tenant["id"]
+    for finding_id in line.ids:
+        findings.hand(g.db, finding_id, who["id"] if who else None, by)
+    if not line.ids:
+        given = {"handed_to": who["id"], "handed_by": by, "handed_at": now} if who else {}
+        keep(line, **item_states.NOBODY | {"in_hand_by": None, "in_hand_at": None} | given)
+    action = "finding_handed" if line.ids else "item_handed"
+    audit(g.db, by, action, tenant_id, f"{line.said} to {who['username'] if who else 'nobody'}")
 
 
 def _back():
@@ -343,35 +405,19 @@ def _back():
 @needs("findings.manage", kind="staff")
 def hand_line(tenant_id: int):
     """Hand a line on Today to a colleague who sees it on this client, or back to nobody."""
-    tenant_or_404(tenant_id)
-    kind, key, ids = _line(tenant_id)
+    line = picked(tenant_or_404(tenant_id))
     to = request.form.get("to", "").strip()
     who = None
     if "to" not in request.form:  # sent without its list (today.js fills it in): never "nobody" by accident
         flash("Pick who to hand it to.", "error")
         return _back()
     if to:
-        who = next((u for u in finding.holders(tenant_id, LINE_NEEDS[kind]) if str(u["id"]) == to), None)
+        who = next((u for u in finding.holders(tenant_id, LINE_NEEDS[line.kind]) if str(u["id"]) == to), None)
         if who is None:
             flash("Pick someone who can see this on the client.", "error")
             return _back()
-    by, now = g.user["username"], datetime.now(UTC).strftime(findings.ISO)
     with transaction(g.db):
-        if ids:
-            for finding_id in ids:
-                findings.hand(g.db, finding_id, who["id"] if who else None, by)
-        elif who:
-            _keep_item(tenant_id, key, "handed", (who["id"], by, now))
-        else:
-            _keep_item(tenant_id, key, "handed", (None, None, None))
-        what = f"{key} ({len(ids)} findings)" if ids else key
-        audit(
-            g.db,
-            by,
-            "finding_handed" if ids else "item_handed",
-            tenant_id,
-            f"{what} to {who['username'] if who else 'nobody'}",
-        )
+        hand_to(line, who)
     flash(f"Handed to {who['username']}." if who else "Handed back: nobody holds it now.", "success")
     return _back()
 
@@ -380,18 +426,17 @@ def hand_line(tenant_id: int):
 @needs("findings.manage", kind="staff")
 def snooze_line(tenant_id: int):
     """Keep a line out of Today's list until tomorrow morning or for a week, or bring it back now."""
-    tenant_or_404(tenant_id)
-    _, key, ids = _line(tenant_id)
+    line = picked(tenant_or_404(tenant_id))
     until = snooze_until(request.form.get("until", ""), datetime.now(UTC), _zone())
     by, now = g.user["username"], datetime.now(UTC).strftime(findings.ISO)
     with transaction(g.db):
-        if ids:
-            for finding_id in ids:
-                findings.snooze(g.db, finding_id, until, by)
-        else:
-            _keep_item(tenant_id, key, "snoozed", (until, by, now) if until else (None, None, None))
-        what = f"{key} ({len(ids)} findings)" if ids else key
-        audit(g.db, by, "finding_snoozed" if ids else "item_snoozed", tenant_id, f"{what} until {until or 'now'}")
+        for finding_id in line.ids:
+            findings.snooze(g.db, finding_id, until, by)
+        if not line.ids:
+            snoozed = (until, by, now) if until else (None, None, None)
+            keep(line, **dict(zip(("snoozed_until", "snoozed_by", "snoozed_at"), snoozed, strict=True)))
+        action = "finding_snoozed" if line.ids else "item_snoozed"
+        audit(g.db, by, action, tenant_id, f"{line.said} until {until or 'now'}")
     flash("Snoozed: it's back in the list when the snooze ends." if until else "Back in the list.", "success")
     return _back()
 

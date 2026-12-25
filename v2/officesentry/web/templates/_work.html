@@ -1,0 +1,102 @@
+{#- What staff do with a job from My work and Coming up (web/my_work.py): hand it on, say when it should be done by, or
+    mark it as in hand. The lists of colleagues are on the page once and today.js fills them in as a menu opens; without
+    script every menu has its own. Import with context: it uses can, icon's sprite and the signed-in person. -#}
+{% from "_macros.html" import icon, csrf with context %}
+{% set lists = {} %}
+{% macro hand_list(people, chosen=none) -%}
+<select name="to">
+  <option value=""{{ ' selected' if not chosen }}>Nobody</option>
+  {% for u in people %}<option value="{{ u.id }}"{{ ' selected' if chosen == u.id }}>{{ u.username }}{{ ' (me)' if u.id == current_user.id }}</option>{% endfor %}
+</select>
+{%- endmacro %}
+{#- job: tenant, text, key, ids (findings), item_key (Coming up), holder (a user id), do_by, in_hand.
+    people: who it can go to, or nothing for someone who doesn't hand work on here. -#}
+{% macro work_menu(job, people, first_day, next) -%}
+{% macro ref() %}{{ csrf() }}<input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="key" value="{{ job.key }}">
+  {%- for i in job.ids %}<input type="hidden" name="finding" value="{{ i }}">{% endfor %}
+  {%- if job.item_key %}<input type="hidden" name="item" value="{{ job.item_key }}">{% endif %}{% endmacro %}
+<details class="menu line-actions">
+  <summary class="btn sm ghost" title="{{ 'Hand on, set a date' if people else 'Set a date' }}{{ ' or mark as in hand' if job.item_key }}">More<span class="sr-only"> for {{ job.tenant.name }}: {{ job.text }}</span>{{ icon('chevron') }}</summary>
+  <div class="menu-panel line-menu">
+    <p class="line-menu-what small"><strong>{{ job.tenant.name }}</strong> {{ job.text }}</p>
+    {% if job.item_key %}
+    <form method="post" action="{{ url_for('my_work.in_hand', tenant_id=job.tenant.id) }}">{{ ref() }}
+      {% if job.in_hand %}<button class="btn sm" name="undo" value="1">{{ icon('undo') }} Not in hand</button>
+      {% else %}<button class="btn sm">{{ icon('check') }} Mark as in hand</button><span class="small muted">Someone is dealing with it.{{ ' It goes on your list.' if not job.holder }}</span>{% endif %}
+    </form>
+    {% endif %}
+    {% if people %}
+    <form method="post" action="{{ url_for('my_work.hand', tenant_id=job.tenant.id) }}">{{ ref() }}
+      {% set list = 'hand-' ~ people|map(attribute='id')|join('-') %}{% set _ = lists.update({list: people}) %}
+      <label class="small">Hand to <noscript data-list="{{ list }}" data-chosen="{{ job.holder or '' }}">{{ hand_list(people, job.holder) }}</noscript></label>
+      <button class="btn sm">Hand on</button>
+    </form>
+    {% endif %}
+    {% if job.holder %}
+    <form method="post" action="{{ url_for('my_work.set_date', tenant_id=job.tenant.id) }}">{{ ref() }}
+      <label class="small">Do it by <input type="date" name="do_by" min="{{ first_day }}" value="{{ job.do_by or '' }}" required></label>
+      <span class="line-menu-row"><button class="btn sm">{{ icon('calendar') }} Set date</button>
+      {% if job.do_by %}<button class="btn sm ghost" name="remove" value="1" formnovalidate>Take it off</button>{% endif %}</span>
+    </form>
+    {% endif %}
+  </div>
+</details>
+{%- endmacro %}
+{#- Once at the end of the page. -#}
+{% macro work_lists() -%}
+{% for id, people in lists.items() %}<template id="{{ id }}">{{ hand_list(people) }}</template>{% endfor %}
+{%- endmacro %}
+
+{#- A list of jobs (my_work.Job), in up to three parts. movable: the jobs with a tick box, for handing on several. -#}
+{% set ACTION = {'finding': 'Review', 'reply': 'Answer', 'collection': 'Check collection', 'access': 'Finish setup', 'due': 'See report'} %}
+{% macro job_line(j, work, movable=none) -%}
+{% set e = j.line %}
+<li class="ledger-line {{ 'ticked' if movable is not none else 'plain' }}" data-kind="{{ e.kind }}">
+  {% if movable is not none %}<span class="tick">{% if j.id in movable %}<input type="checkbox" name="job" value="{{ j.id }}" form="hand-many" aria-label="{{ e.tenant.name }}: {{ e.text }}">{% endif %}</span>{% endif %}
+  <div class="what">
+    <div class="line">{% if e.kind == 'due' %}<span class="pill info">{{ icon('calendar') }} {{ e.word }}</span>{% else %}<span class="sevtext {{ e.level }}">{{ e.word }}</span>{% endif %}
+      <a class="client" href="{{ url_for('tenants.tenant', tenant_id=e.tenant.id) }}">{{ e.tenant.name }}</a>
+      <span class="said">{{ e.text }}</span>
+      {% if j.item and j.item.due %}<time datetime="{{ j.item.due.isoformat() }}">{{ j.item.due|day }}</time>{% endif %}
+    </div>
+    {% if e.detail %}<div class="detail">{{ e.detail }}</div>{% endif %}
+    {% if j.stuck %}<div class="held small">{{ icon('alert') }} {{ j.stuck }}.</div>{% endif %}
+    <div class="held small">
+      {% if j.do_by %}<span class="pill {{ 'bad' if j.late(work.today) else 'neutral' }}">{{ 'Was to be done by' if j.late(work.today) else 'Do by' }} {{ j.do_by|day }}</span>{% endif %}
+      {% if e.in_hand %}<span class="pill ok">{{ icon('check') }} In hand</span>{% endif %}
+      <span>Handed on{% if e.handed_by and e.handed_by != e.holder %} by {{ e.handed_by }}{% endif %} {{ j.held_at|ago }}</span>
+      {% if e.snoozed_until %}<span>{{ icon('clock') }} Snoozed on Today until {{ e.snooze_stamp }}</span>{% endif %}
+    </div>
+  </div>
+  <div class="line-do">
+    {% if e.href and can_open(e.href) %}<a class="btn sm" href="{{ e.href }}">{{ ACTION[e.kind] }}<span class="sr-only">: {{ e.tenant.name }}, {{ e.text }}</span></a>{% endif %}
+    {% set people = holders.get((e.tenant.id, e.kind)) %}
+    {% if acts and (people or j.holder == current_user.id) %}{{ work_menu({'tenant': e.tenant, 'text': e.text, 'key': e.key, 'ids': e.ids, 'item_key': j.item.key if j.item, 'holder': j.holder, 'do_by': j.do_by, 'in_hand': e.in_hand}, people, first_day, request.full_path.rstrip('?')) }}{% endif %}
+  </div>
+</li>
+{%- endmacro %}
+{% macro job_list(work, movable=none) -%}
+{% set parts = [('to-do', 'To do', work.to_do, 'Past their date first, then this week’s, then the worst'),
+                ('in-hand', 'In hand', work.in_hand, 'Being dealt with, and here until it’s done'),
+                ('snoozed', 'Snoozed', work.snoozed, 'Out of Today until the snooze ends')] %}
+{% for id, title, jobs, note in parts if jobs %}
+<section class="card flush ledger-card" id="{{ id }}">
+  <div class="card-head"><h2>{{ title }} <span class="count-badge">{{ jobs|length }}</span></h2>
+    <span class="meta small muted">{{ note }}</span></div>
+  <ul class="ledger">{% for j in jobs %}{{ job_line(j, work, movable) }}{% endfor %}</ul>
+</section>
+{% endfor %}
+{%- endmacro %}
+{#- What isn't on the page, and why. -#}
+{% macro left_off(work) -%}
+{% if work.paused %}<p class="footnote">{{ work.paused|length|plural('paused client') }} {{ 'has' if work.paused|length == 1 else 'have' }} work handed on that isn't listed: {% for t, _ in work.paused %}{{ t.name }}{{ ', ' if not loop.last }}{% endfor %}. It's back when the client is resumed.</p>{% endif %}
+{% if work.without %}<p class="footnote">Couldn't read: {% for t, part in work.without %}{{ part }} for {{ t.name }}{{ ', ' if not loop.last }}{% endfor %}. Anything handed on from there may be missing.</p>{% endif %}
+{%- endmacro %}
+{% macro work_switch(current) -%}
+{% if can('findings.manage') %}
+<nav class="seg sm home-switch work-switch" aria-label="Whose work">
+  <a href="{{ url_for('my_work.index') }}"{% if current == 'mine' %} aria-current="page"{% endif %}>Mine</a>
+  <a href="{{ url_for('my_work.team') }}"{% if current == 'team' %} aria-current="page"{% endif %}>By person</a>
+</nav>
+{% endif %}
+{%- endmacro %}

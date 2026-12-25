@@ -1,0 +1,45 @@
+{#- Everything open about one person, device or item, as one job (finding_sheet.GroupSheet): what was found, the steps
+    once each, and one ticket's text. Drawn beside the Findings table like a finding's own sheet (_finding_sheet.html),
+    and alone when findings.js fetches it in place. -#}
+{% from "_macros.html" import icon %}
+{% from "_report_table.html" import cell %}
+{% set about = group.about %}
+{% set q = ('?' ~ page_query) if page_query is defined and page_query else '' %}
+<aside class="sheet card flush" id="finding-sheet" aria-labelledby="sheet-title">
+  <div class="sheet-head">
+    <div class="sheet-top">
+      <span class="sevtext {{ group.severity }}">{{ group.severity|capitalize }}</span>
+      <span class="muted small">{{ group.parts|length|plural('finding') }} on one {{ about.noun }}</span>
+      <a class="sheet-close" href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}{{ q }}#{{ about.anchor if 'by=' in q else 't-open-findings' }}" title="Close"><span class="lg">{{ icon('close') }}<span class="sr-only">Close</span></span><span class="sm">{{ icon('undo') }} Back to findings</span></a>
+    </div>
+    <h2 id="sheet-title" tabindex="-1">{% if group.href and can_open(group.href) %}<a href="{{ group.href }}">{{ about.label|wrappable }}</a>{% else %}{{ about.label|wrappable }}{% endif %}</h2>
+    {% if about.side %}<p class="muted small m0">{{ about.side|wrappable }}</p>{% endif %}
+    <div class="sheet-actions">
+      <button type="button" class="btn sm primary" data-copy="#ticket-text" data-copied="Copied">{{ icon('copy') }} Copy for one ticket</button>
+    </div>
+  </div>
+
+  <section>
+    <h3>What was found</h3>
+    {% if group.line %}<p class="small"><strong>{{ group.line }}</strong></p>{% endif %}
+    <ul class="sheet-list">{% for p in group.parts %}<li><span class="sevtext {{ p.severity }}">{{ p.severity|capitalize }}</span> <span><a data-beside href="{{ url_for('reports.finding', tenant_id=tenant.id, finding_id=p.id) }}{{ q }}">{{ p.title }}</a><span class="block muted small">{{ p.detail|wrappable }}</span></span></li>{% endfor %}</ul>
+  </section>
+
+  {% if group.evidence %}
+  <section>
+    <h3>Evidence</h3>
+    <dl class="kv">{% for label, value in group.evidence %}<dt>{{ label }}</dt><dd>{{ cell(value) }}</dd>{% endfor %}</dl>
+  </section>
+  {% endif %}
+
+  <section>
+    <h3>Fix</h3>
+    {% for title, told in group.fix %}<h4>{{ title }}</h4><ol class="steps">{% for step in told %}<li>{{ step }}</li>{% endfor %}</ol>{% endfor %}
+    <p class="muted small mt m0">Office Sentry changes nothing at the client. Accept a risk, or hand one on, from its own finding above.</p>
+  </section>
+
+  <section>
+    <h3>Ticket text</h3>
+    <pre class="ticket" id="ticket-text">{{ group.ticket }}</pre>
+  </section>
+</aside>
