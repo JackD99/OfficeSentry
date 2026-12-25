@@ -62,8 +62,8 @@
   {% if use %}
   <div class="use-head">
     {% if use.key != 'new' %}<a class="small" href="{{ tenant_query({'by': 'question'}) }}">All questions</a>{% endif %}
-    <h2>{{ use.title }}</h2>
-    <p>{{ use.description }}</p>
+    <h2>{{ use.title|ours }}</h2>
+    <p>{{ use.description|ours }}</p>
   </div>
   {% endif %}
   {#- A question's reports are numbered in its own order, best first. On a phone static/library.js folds each group to
@@ -78,7 +78,7 @@
     {% if menu %}{{ set_aside(menu, tenant) }}{% endif %}
     <section class="report-group lib-area" id="area-questions"{% if not by_question %} data-search-only hidden{% endif %}>
       <h2>Questions<span class="n">{{ questions|length }}</span></h2>
-      <ul>{% for u, n in questions %}{{ other_item(u.key, tenant_query({'use': u.key}), u.title, u.description ~ ' ' ~ n|plural('report') ~ '.', (u.title ~ ' | ' ~ u.also ~ ' | ' ~ u.description)|lower) }}{% endfor %}</ul>
+      <ul>{% for u, n in questions %}{{ other_item(u.key, tenant_query({'use': u.key}), u.title|ours, u.description|ours ~ ' ' ~ n|plural('report') ~ '.', (u.title ~ ' | ' ~ u.also ~ ' | ' ~ u.description)|lower) }}{% endfor %}</ul>
     </section>
     {% if staff %}
     <section class="report-group lib-area" data-search-only hidden>
@@ -89,7 +89,7 @@
     {% if settings %}
     <section class="report-group lib-area" data-search-only hidden>
       <h2>Settings</h2>
-      <ul>{% for href, title, words in settings %}{{ other_item('setting-' ~ loop.index, href, title, 'Settings', (title ~ ' | ' ~ words ~ ' settings')|lower) }}{% endfor %}</ul>
+      <ul>{% for href, title, words in settings %}{{ other_item('setting-' ~ loop.index, href, title|ours, 'Settings', (title ~ ' | ' ~ words ~ ' settings')|lower) }}{% endfor %}</ul>
     </section>
     {% endif %}
   </div>

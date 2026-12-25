@@ -78,6 +78,6 @@
 {% endif %}
 
 <div style="margin-top:24px;">{{ button(link('tenants.dashboard'), 'Open Office Sentry') }}</div>
-{% if files %}<div style="margin-top:16px;font-size:13px;color:#5a5f64;">Attached: {% for title, name in files %}{{ name }} ({{ title|lower }}){% endfor %}</div>{% endif %}
+{% if files %}<div style="margin-top:16px;font-size:13px;color:#5a5f64;">Attached: {% for title, name in files %}{{ name }} ({{ title|ours|lower }}){% endfor %}</div>{% endif %}
 {% endblock %}
 {% block footer %}Your {{ frequency }} digest from Office Sentry, sent to {{ msp_name }}'s team only.{% endblock %}

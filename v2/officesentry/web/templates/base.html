@@ -31,7 +31,7 @@
     menu's entry shows once there's a page beyond the client list. -#}
 {% set MENU_SETTINGS = settings_areas|length > 0 %}
 {% macro menu_setting_link(s) -%}
-<a href="{{ s.href }}"{% if s == setting_here %} class="active" aria-current="page"{% endif %}>{{ s.title }}</a>
+<a href="{{ s.href }}"{% if s == setting_here %} class="active" aria-current="page"{% endif %}>{{ s.title|ours }}</a>
 {%- endmacro %}
 {#- A menu entry is highlighted on its own page and on every page under the paths it owns ("/tenants" owns each
     client's pages, "/admin" every settings page), so a page added under one later is highlighted without being
@@ -129,7 +129,7 @@
 {% macro menu_flashes() -%}
 {% with messages = get_flashed_messages(with_categories=true) %}
 {#- An icon as well as the colour says which kind of message it is. -#}
-{% for category, message in messages %}<div class="flash {{ category }}" role="status">{{ icon({'success': 'check', 'error': 'alert', 'warning': 'alert'}.get(category, 'info')) }}<span>{{ message }}</span></div>{% endfor %}
+{% for category, message in messages %}<div class="flash {{ category }}" role="status">{{ icon({'success': 'check', 'error': 'alert', 'warning': 'alert'}.get(category, 'info')) }}<span>{{ message|ours }}</span></div>{% endfor %}
 {% endwith %}
 {%- endmacro %}
 {#- The MSP's logo, or the shield and its name (Office Sentry until branding is set up). Where a logo or a name is too

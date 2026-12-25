@@ -19,17 +19,17 @@
   {{ csrf() }}
   {% for title, names in groups %}
   <section class="card">
-    <h2>{{ title }}</h2>
+    <h2>{{ title|ours }}</h2>
     {% for name in names %}
     {% if name == 'names' %}
     {% if tenant %}<label>{{ labels[name] }} <select name="names_from"><option value="same"{% if values[name] == 'same' %} selected{% endif %}>Same as all clients ({{ defaults[name] }})</option><option value="own"{% if values[name] != 'same' %} selected{% endif %}>Only the ones below</option></select></label>{% endif %}
     <label>{{ labels[name] if not tenant else 'This client\'s own' }} <input name="names" maxlength="{{ names_max }}" value="{{ values[name] if values[name] != 'same' else '' }}" placeholder="None">
-      <span class="hint">{{ hints[name] }}</span></label>
+      <span class="hint">{{ hints[name]|ours }}</span></label>
     {% else %}
     <label>{{ labels[name] }} <select name="{{ name }}">
       {% if tenant %}<option value="same"{% if values[name] == 'same' %} selected{% endif %}>Same as all clients ({{ defaults[name] }})</option>{% endif %}
       {% for value, label in options[name] %}<option value="{{ value }}"{% if value == values[name] %} selected{% endif %}>{{ label }}</option>{% endfor %}
-    </select>{% if hints[name] %}<span class="hint">{{ hints[name] }}</span>{% endif %}</label>
+    </select>{% if hints[name] %}<span class="hint">{{ hints[name]|ours }}</span>{% endif %}</label>
     {% endif %}
     {% endfor %}
   </section>

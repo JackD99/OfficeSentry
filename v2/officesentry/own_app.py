@@ -642,7 +642,8 @@ class Overview:
         if not self.clients:
             return "There are no clients to look at yet."
         if self.count(CLEAR) == len(self.clients):
-            return f"Nothing unexpected in {_all(len(self.clients))}."
+            many = len(self.clients) > 1
+            return f"Nothing unexpected in any of your {len(self.clients)} clients." if many else CLEAR_ONE
         if self.count(UNKNOWN) == len(self.clients):
             return "No client has been checked yet."
         return (
@@ -651,10 +652,7 @@ class Overview:
         )
 
 
-def _all(n: int) -> str:
-    return "your client" if n == 1 else f"any of your {n} clients"
-
-
+CLEAR_ONE = "Nothing unexpected in your client."
 _WHO = {
     READ: "Only Office Sentry",
     ABSENT: "The app isn't in this tenant",

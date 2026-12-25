@@ -13,7 +13,7 @@
     <thead><tr><th>Place</th><th>Now</th><th>What it's sent</th></tr></thead>
     <tbody>
     {% for p in destinations %}
-    <tr><td><a class="strong" href="{{ p.href }}">{{ p.name }}</a><span class="sub">{{ p.where }}</span></td>
+    <tr><td><a class="strong" href="{{ p.href }}">{{ p.name }}</a><span class="sub">{{ p.where|ours }}</span></td>
       <td data-label="Now">{% if p.on and p.gets %}<span class="pill ok">On</span>{% else %}<span class="pill">Off</span>{% endif %}{% if p.waiting %} <a class="pill warn" href="{{ p.href }}">{{ p.waiting|plural('ticket') }} waiting for you</a>{% endif %}</td>
       <td class="wrap" data-label="What it's sent">{% if p.gets %}{{ p.sent }}{% if not p.on %} <span class="muted">(once it's set up)</span>{% endif %}{% else %}<span class="muted">Nothing chosen</span>{% endif %}</td></tr>
     {% endfor %}
@@ -27,7 +27,7 @@
   <h2 id="webhook">Webhook</h2>
   <label class="check"><input type="checkbox" name="enabled" value="1" {% if s['alerts.enabled'] == '1' %}checked{% endif %}> Post alerts to this webhook</label>
   <label>Format <select name="format">
-    {% for v, label in formats.items() %}<option value="{{ v }}" {% if s['alerts.format'] == v %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    {% for v, label in formats.items() %}<option value="{{ v }}" {% if s['alerts.format'] == v %}selected{% endif %}>{{ label|ours }}</option>{% endfor %}
   </select>
     <span class="hint">Teams: create a "Post to a channel when a webhook request is received" workflow in the channel and paste its URL. Slack: an incoming webhook URL.</span></label>
   <label>Webhook URL <input name="url" type="url" autocomplete="off" placeholder="{{ ('Saved: ' ~ url_hint ~ ' Leave blank to keep') if url_hint else 'https://…' }}">
@@ -55,7 +55,7 @@
   <h2>Files and mailboxes</h2>
   <p class="muted small">“Contoso: Mail forwarding changed on finance@contoso.com”. From the audit log add-on, for the clients it's on for. Each one is posted once, with who did it and when.</p>
   <label>Check for them <select name="audit_when">
-    {% for v, label in audit_when.items() %}<option value="{{ v }}" {% if s['alerts.audit_when'] == v %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    {% for v, label in audit_when.items() %}<option value="{{ v }}" {% if s['alerts.audit_when'] == v %}selected{% endif %}>{{ label|ours }}</option>{% endfor %}
   </select>
     <span class="hint">Through the day, you usually hear within about two hours. Microsoft itself takes 60 to 90 minutes to list most activity, and sometimes longer.</span></label>
   <p class="small"><strong>Can't wait</strong></p>

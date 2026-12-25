@@ -36,8 +36,11 @@ No.
 - **Office Sentry for one company.** Choose *For our own company* in *Settings → Setup guide*, and with one tenant the menu
   says *Your company*, opens straight on it, and leaves out Costs by client and Projects. Settings leaves out onboarding,
   client groups, standards, the client portal, seats to bill, Autotask and ConnectWise. One that still has something set, such
-  as a client who can sign in or a saved connection, stays listed. The digest, Today, Coming up and saved view emails to your
-  team say *your company* too. Some reports, downloads and the docs still say *client*.
+  as a client who can sign in or a saved connection, stays listed. Pages, PDFs and your team's
+  emails then say *your company* (a PDF or shared page says *the company*, as someone outside may read it), and the client
+  portal is called the *report portal*. Names from Microsoft 365, notes your team typed and shared evidence never change.
+  Spreadsheets and other downloads, some notes on reports, the API and the docs still say *client*. On an install for
+  clients, every word stays as it was.
 - Nothing is deleted and nobody approves anything again: change the answer back, or add a second tenant, and everything
   is in the menu again.
 - **How old each source is, in the API.** A client's summary has a `last_read_at` for each data source: when it was last read

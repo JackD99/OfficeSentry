@@ -23,7 +23,7 @@
 <div class="report-top">
   <div class="report-name">
     <h1>{{ scheme.title }}</h1>
-    <p class="muted small m0">{{ scheme.intro }}</p>
+    <p class="muted small m0">{{ scheme.intro|ours }}</p>
   </div>
   <div class="report-side"><div class="toolbar-actions">
   {% if sharing %}<a class="btn" href="{{ url_for('share.manage', **here) }}">Share with an auditor</a>{% endif %}
@@ -180,7 +180,7 @@
 {% set total = sheet.rows|length %}
 <section class="card flush answers form-answers" aria-labelledby="form-h" id="answers">
   <div class="card-head"><h2 id="form-h">Answers for the form</h2><span class="muted small">{{ sheet.qset.title }}</span></div>
-  <p class="intro">{{ sheet.qset.intro }}</p>
+  <p class="intro">{{ sheet.qset.intro|ours }}</p>
   <div class="copy-bar">
     <div>
       <strong>{% if sn.input %}Fill in the {{ sn.input|plural('answer') }} marked Your input{% if staff %}, then copy{% endif %}.{% else %}Every question has an answer.{% endif %}</strong>

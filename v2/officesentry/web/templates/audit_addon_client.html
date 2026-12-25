@@ -25,7 +25,7 @@
 </div>
 
 {% if problem and not row %}
-<div class="callout warn" role="status">{{ icon('alert') }}<div>{{ problem }}{% if 'App connection' in problem and can('settings.manage') %} <a href="{{ url_for('audit_addon.settings', client=tenant.id) }}">Set it up</a>.{% endif %}</div></div>
+<div class="callout warn" role="status">{{ icon('alert') }}<div>{{ problem|ours }}{% if 'App connection' in problem and can('settings.manage') %} <a href="{{ url_for('audit_addon.settings', client=tenant.id) }}">Set it up</a>.{% endif %}</div></div>
 {% endif %}
 
 <div class="grid-2">
@@ -70,7 +70,7 @@
       {% if no_way_back and not (row and row.sent_at) %}{{ mark_as_sent() }}{% endif %}
       {% endif %}
       {% elif problem %}
-      <p class="m0 muted">No link yet: {{ problem }}</p>
+      <p class="m0 muted">No link yet: {{ problem|ours }}</p>
       {% endif %}
     </div>
   </li>

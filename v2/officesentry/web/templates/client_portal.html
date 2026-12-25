@@ -62,7 +62,7 @@
 {% endif %}
 {% if editable %}<form method="post" action="{{ url_for('client_portal.save_client', tenant_id=tenant.id) if tenant else url_for('client_portal.save_settings', group=group.id if group else none) }}" class="card" id="portal-form" data-changes>
   {{ csrf() }}{% else %}<section class="card" id="portal-form">{% endif %}
-  <h2>What {{ tenant.name if tenant else group.name if group else 'clients' }} can see</h2>
+  <h2>{% if tenant or group %}What {{ (tenant or group).name }} can see{% else %}What clients can see{% endif %}</h2>
   {% if tenant %}{{ scope(tenant.name ~ ' only.', 'Its own choice replaces the one for its groups or for every client, and can show more or less than they do. Nothing changes for your other clients.') }}
   {% elif group %}{{ scope('Clients in ' ~ group.name ~ '.', 'A client with its own settings keeps them. A client in several groups with settings sees only what all of them show.') }}
   {% else %}{{ scope_here() }}{% endif %}
@@ -80,7 +80,7 @@
     <legend>Pages and actions <span class="muted" data-count>{{ choice.pages|length }} of {{ pages|length }} shown</span></legend>
     {% for p in pages %}{% set on, usual = p.key in choice.pages, p.key in base.pages %}
     <label class="choice"><input type="checkbox" name="pages" value="{{ p.key }}"{% if on %} checked{% endif %} data-usual="{{ usual|int }}">
-      <span><span class="choice-title">{{ p.title }}</span><span class="hint">{{ p.help }}</span>{{ mark(on, usual) }}</span></label>
+      <span><span class="choice-title">{{ p.title }}</span><span class="hint">{{ p.help|ours }}</span>{{ mark(on, usual) }}</span></label>
     {% endfor %}
   </fieldset>
   {% for name, label, selected, usual_set, sections in [('reports','Detail reports',choice.reports,base.reports,areas), ('schemes','Evidence schemes',choice.schemes,base.schemes,schemes)] %}

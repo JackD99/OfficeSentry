@@ -7,6 +7,7 @@ import logging
 import secrets
 import sqlite3
 import time
+from dataclasses import replace
 from datetime import timedelta
 from urllib.parse import urlencode
 
@@ -22,6 +23,7 @@ from .. import (
     address_check,
     azure,
     capabilities,
+    company_words,
     first_reports,
     formatting,
     grades,
@@ -279,6 +281,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app = Flask(__name__)
     app.session_interface = _Sessions()
     app.url_map.converters["int"] = _Id  # before any route is added
+    app.jinja_environment = company_words.Words  # before jinja_env is made
     app.jinja_loader = _DesignLoader(app.jinja_loader)
     app.jinja_env.cache = _DesignCache(app.jinja_env.cache)
     _use_previous_templates(app)
@@ -364,7 +367,12 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
             tenant=(request.view_args or {}).get("tenant_id"),
         )
         # Times on the page, and in the PDFs and emails it makes, in the install's zone and style (formatting.py).
-        g.display_token = formatting.set_display(formatting.display_for(g.db, cfg.timezone))
+        display = formatting.display_for(g.db, cfg.timezone)
+        if g.public_demo:
+            display = replace(display, company=False)
+        elif bearer.is_link_path(request.path):  # read outside the company, whoever's it is
+            display = replace(display, outside=True)
+        g.display_token = formatting.set_display(display)
 
     # Locked down, or closed for a restore: before anything else decides what this request gets.
     app.before_request(gate.check)

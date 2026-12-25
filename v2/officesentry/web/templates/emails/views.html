@@ -5,7 +5,7 @@
 {% block preheader %}{{ d.views|length|plural('saved view') }}{% if not ours %} across {{ d.tenants|plural('client') }}{% endif %} · {{ total.rows|plural('row') }}.{% endblock %}
 {% block kicker %}{{ frequency|capitalize }} saved views{% endblock %}
 {% block body %}
-<h1 style="margin:0 0 4px;font-size:22px;line-height:1.3;color:#1c1e20;">Saved views: {{ 'your company' if ours else d.label }}</h1>
+<h1 style="margin:0 0 4px;font-size:22px;line-height:1.3;color:#1c1e20;">Saved views: {{ d.label }}</h1>
 <div style="color:#5a5f64;margin-bottom:18px;">{{ label[:1]|upper ~ label[1:] }}{% if not ours %} · {{ d.tenants|plural('client') }}{% endif %}</div>
 
 {% if message %}

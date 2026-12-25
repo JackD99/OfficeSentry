@@ -117,7 +117,7 @@
           {{ form_start() }}<input type="hidden" name="period" value="{{ period }}"><input type="hidden" name="rule_key" value="{{ r.key }}">
           <div class="form-row">
             <label>About <select name="subject"><option value="">The whole check</option>{% for f in r.findings[:50] %}<option value="{{ f.subject }}">{{ f.subject }}</option>{% endfor %}</select></label>
-            <label>Who sees it <select name="visibility">{% for k, v in visibility.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
+            <label>Who sees it <select name="visibility">{% for k, v in visibility.items() %}<option value="{{ k }}">{{ v|ours }}</option>{% endfor %}</select></label>
           </div>
           <label>Note <textarea name="body" rows="2" maxlength="2000"></textarea></label>
           <button class="sm">Add note</button>

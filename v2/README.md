@@ -2431,8 +2431,8 @@ Creating the first admin account opens a walkthrough of those steps on that pers
 `web/setup_guide.py`): a pop-up on the home page, and a small one on each page where a step is done, which rings the
 button to press. It asks how Office Sentry will be used:
 
-- **For my own company**: one Microsoft 365. The tenant they signed in to is already filled in.
-- **For clients I look after**, reached *through Microsoft partner access* (GDAP), which picks them from Partner Center,
+- **For our own company**: one Microsoft 365. The tenant they signed in to is already filled in.
+- **For clients we look after**, reached *through Microsoft partner access* (GDAP), which picks them from Partner Center,
   or *each client on its own*, by name and domain.
 
 It signs in to nothing and approves nothing itself: its buttons open the pages that do. *Finish later* or Escape puts
@@ -2442,12 +2442,19 @@ started card has the same steps.
 
 ### For one company
 
-With *For my own company* chosen and one tenant, the menu says *Your company* and opens straight on it, and leaves out
+With *For our own company* chosen and one tenant, the menu says *Your company* and opens straight on it, and leaves out
 Costs by client and Projects. Settings leaves out onboarding, client groups, standards, the client portal, seats to
 bill and the Autotask and ConnectWise connections, unless something is set there: a client sign-in, a group, a standard
 or a saved connection keeps its page listed. Their pages still work from a saved link. Nothing is deleted, no
 permission changes and nobody approves anything again: *Settings → Setup guide → For clients we look after* brings
-everything back, and so does adding a second tenant. Reports, emails and these docs still say *client* in places.
+everything back, and so does adding a second tenant.
+
+Pages, PDFs and the team's emails then say *your company* where they'd say *client*, and the client portal is called the
+*report portal*. A PDF or shared page says *the company*, as someone outside may read it. Only text written in Office
+Sentry's own code changes: names from Microsoft 365, anything your team typed, and evidence already shared stay as they
+are. Spreadsheets and other downloads, some notes on reports, the API and these docs still say *client*. The words are in
+`officesentry/company_words.json`, each sentence beside its version for a company: reword one in the code and the tests
+ask for it to be changed there too.
 
 ## Managing clients
 

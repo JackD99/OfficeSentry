@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf %}
 {% from "_scope.html" import scope_here with context %}
-{% block title %}{{ role.name }} · Roles{% endblock %}
+{% block title %}{{ role|role_words('name') }} · Roles{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('roles.index') }}">&larr; Roles</a></div>
-<div class="page-head"><div><h2 class="page-title">{{ role.name }}</h2>
+<div class="page-head"><div><h2 class="page-title">{{ role|role_words('name') }}</h2>
   <div class="sub">{{ 'Built-in' if role.built_in else 'Custom' }} role for {{ 'everyone who runs Office Sentry' if role.kind == 'admin' else 'staff' if role.kind == 'staff' else "a client's people" }}
     · {{ holders|length|plural('person', 'people') }} hold{{ 's' if holders|length == 1 else '' }} it{% if role.changed_from_template %} · changed from its default{% endif %}</div></div></div>
 
@@ -26,12 +26,12 @@
       {% if editable and grantable|length < capabilities|length and capabilities|rejectattr('key', 'in', grantable)|list %}<p class="muted small">Greyed-out capabilities are ones you don't hold yourself, so they stay as they are.</p>{% endif %}
       {% for key, title, help in groups %}{% set caps = capabilities|selectattr('group', 'equalto', key)|list %}{% if caps %}
       <fieldset>
-        <legend>{{ title }}</legend>
-        <p class="muted small m0">{{ help }}</p>
+        <legend>{{ title|ours }}</legend>
+        <p class="muted small m0">{{ help|ours }}</p>
         <div class="check-grid">
         {% for c in caps %}
-        <label class="check" title="{{ c.help }}"><input type="checkbox" data-title="{{ c.title }}" name="capabilities" value="{{ c.key }}" data-cap="{{ c.key }}"{% if c.key in role.capabilities %} checked{% endif %}{% if not editable or c.key not in grantable %} disabled{% endif %}>
-          <span>{{ c.title }}{% if template and (c.key in template.capabilities) != (c.key in role.capabilities) %} <span class="faint small">({{ 'on' if c.key in template.capabilities else 'off' }} by default)</span>{% endif %}<span class="sub faint small">{{ c.help }}</span></span></label>
+        <label class="check" title="{{ c.help|ours }}"><input type="checkbox" data-title="{{ c.title|ours }}" name="capabilities" value="{{ c.key }}" data-cap="{{ c.key }}"{% if c.key in role.capabilities %} checked{% endif %}{% if not editable or c.key not in grantable %} disabled{% endif %}>
+          <span>{{ c.title|ours }}{% if template and (c.key in template.capabilities) != (c.key in role.capabilities) %} <span class="faint small">({{ 'on' if c.key in template.capabilities else 'off' }} by default)</span>{% endif %}<span class="sub faint small">{{ c.help|ours }}</span></span></label>
         {% endfor %}
         </div>
       </fieldset>
@@ -49,7 +49,7 @@
       <fieldset class="choices">
         <legend>Clients</legend>
         {% for value, label in scopes %}
-        <label class="choice"><input type="radio" name="scope" value="{{ value }}"{% if role.scope == value %} checked{% endif %}{% if scope_fixed %} disabled{% endif %}> <span>{{ label }}</span></label>
+        <label class="choice"><input type="radio" name="scope" value="{{ value }}"{% if role.scope == value %} checked{% endif %}{% if scope_fixed %} disabled{% endif %}> <span>{{ label|ours }}</span></label>
         {% endfor %}
         {% if scope_fixed %}<p class="footnote m0">Only someone who sees every client can change this.</p>{% endif %}
       </fieldset>
@@ -62,8 +62,8 @@
     <section class="card" id="compare" hidden>
       <h2>Compared with</h2>
       <label><span class="sr-only">Role to compare with</span><select id="compare-with">
-        <option value="{{ role.capabilities|sort|join(' ') }}" data-saved>{{ role.name }}, as it's saved now</option>
-        {% if role.template %}<option value="{{ role.template.capabilities|sort|join(' ') }}">{{ role.name }}, as it ships</option>{% endif %}
+        <option value="{{ role.capabilities|sort|join(' ') }}" data-saved>{{ role|role_words('name') }}, as it's saved now</option>
+        {% if role.template %}<option value="{{ role.template.capabilities|sort|join(' ') }}">{{ role|role_words('name') }}, as it ships</option>{% endif %}
         {% for r in others %}<option value="{{ r.capabilities|sort|join(' ') }}">{{ r.name }}</option>{% endfor %}</select></label>
       <div role="status"><p id="compare-same">The same capabilities.</p>
         <dl class="kv stacked" id="compare-lists"><dt>Can also</dt><dd id="compare-more"></dd><dt>Can't</dt><dd id="compare-less"></dd></dl></div>
@@ -75,9 +75,9 @@
       <h2>At a glance</h2>
       <p class="muted small">What someone with this role sees, updated as you tick.</p>
       {% if menu %}<h3>Menu</h3>
-      <ul class="preview-list">{% for label, needs in menu %}<li data-needs="{{ needs|join(' ') }}">{{ icon('check', 'ok') }}<span>{{ label }}</span></li>{% endfor %}</ul>{% endif %}
+      <ul class="preview-list">{% for label, needs in menu %}<li data-needs="{{ needs|join(' ') }}">{{ icon('check', 'ok') }}<span>{{ label|ours }}</span></li>{% endfor %}</ul>{% endif %}
       <h3>On a client</h3>
-      <ul class="preview-list">{% for label, needs in tabs %}<li data-needs="{{ needs|join(' ') }}">{{ icon('check', 'ok') }}<span>{{ label }}</span></li>{% endfor %}</ul>
+      <ul class="preview-list">{% for label, needs in tabs %}<li data-needs="{{ needs|join(' ') }}">{{ icon('check', 'ok') }}<span>{{ label|ours }}</span></li>{% endfor %}</ul>
       <p class="small" id="preview-files" hidden></p>
       <p class="footnote m0">Opening a report and taking a copy away are separate: PDFs, spreadsheets and CSV files need <strong>Download files</strong>.{% if role.kind == 'staff' %} <span id="preview-every"{% if role.scope == 'all' %} hidden{% endif %}>Client groups, settings, system status and updates cover every client, so this role opens them only for someone given every client on their own page.</span>{% endif %}</p>
     </section>
@@ -97,7 +97,7 @@
   {% if role.built_in %}
   <h2>Back to default</h2>
   <p class="muted small">Put {{ role.name }} back to what it ships with{% if not role.changed_from_template %} (it's there now){% endif %}.</p>
-  <form method="post" action="{{ url_for('roles.reset', role_id=role.id) }}">{{ csrf() }}<button{% if not role.changed_from_template %} disabled{% endif %} data-confirm="Put {{ role.name }} back to its default? Everyone holding it will sign in again." data-danger>Reset to default</button></form>
+  <form method="post" action="{{ url_for('roles.reset', role_id=role.id) }}">{{ csrf() }}<button{% if not role.changed_from_template %} disabled{% endif %} data-confirm="Put {{ role|role_words('name') }} back to its default? Everyone holding it will sign in again." data-danger>Reset to default</button></form>
   {% else %}
   <h2>Delete role</h2>
   <p class="muted small">Only a role nobody holds can be deleted. Move people to another role first.</p>

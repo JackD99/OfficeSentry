@@ -11,7 +11,7 @@
 {% elif r.kind == 'severity' %}
 <label>New findings rated <select name="value">{% for v, label in r.options.items() %}<option value="{{ v }}"{% if v == r.value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
 {% elif r.kind == 'choice' %}
-<label>{{ r.title }} <select name="value">{% for v, label in r.options.items() %}<option value="{{ v }}"{% if v == r.value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>{{ r.title|ours }} <select name="value">{% for v, label in r.options.items() %}<option value="{{ v }}"{% if v == r.value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
 {% elif r.kind == 'ticks' %}
 {% for v, label in r.options.items() %}<label class="check"><input type="checkbox" name="value" value="{{ v }}"{% if v in r.value %} checked{% endif %}> {{ label }}</label>
 {% endfor %}
@@ -31,14 +31,14 @@
 <p class="sub lead">{% if own %}<strong>{{ own|plural('setting') }} {{ 'is' if own == 1 else 'are' }} set for {{ tenant.name }} only.</strong> Everything else follows the settings for all clients.{% else %}<strong>{{ tenant.name }} follows the settings for all clients.</strong> Give it a value of its own below when it needs one.{% endif %}</p>
 {% for a in areas if a.rows %}
 <section class="card flush overrides">
-  <div class="card-head"><h2>{{ a.title }}</h2></div>
-  <p class="about">{{ a.about }}</p>
+  <div class="card-head"><h2>{{ a.title|ours }}</h2></div>
+  <p class="about">{{ a.about|ours }}</p>
   <table class="stack-sm">
     <thead><tr><th>Setting</th><th>This client</th><th>All clients</th><th><span class="sr-only">Change</span></th></tr></thead>
     <tbody>
     {% for r in a.rows %}
     <tr id="{{ anchor(r.key) }}">
-      <td><strong>{{ r.title }}</strong>{% if r.help %}<span class="sub">{{ r.help }}</span>{% endif %}</td>
+      <td><strong>{{ r.title|ours }}</strong>{% if r.help %}<span class="sub">{{ r.help|ours }}</span>{% endif %}</td>
       <td class="wrap" data-label="This client"><span class="value">{{ r.now }}</span> {% if r.own %}<span class="pill accent">This client only</span>{% elif r.each %}<span class="pill">Set for each client</span>{% else %}<span class="pill">Default</span>{% endif %}
         {%- if r.own and r.at %}<span class="sub">{% if r.by %}{{ r.by }}, {% endif %}{{ ts(r.at) }}</span>{% endif %}</td>
       <td class="wrap muted{% if not r.own %} same{% endif %}" data-label="All clients">{{ r.default }}</td>

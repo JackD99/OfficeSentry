@@ -8,7 +8,7 @@
 {% macro report_item(e, href, tenant=none, across='', group='', words='') -%}
 {% set needs = licence_gap(tenant, e.key)[0] if tenant and e.kind == 'data' else [] %}
 <li data-name="{{ e.search }}"{% if needs and not e.why %} class="without"{% endif %}><a href="{{ href }}" aria-describedby="about-{{ e.key }}"><span class="title">{{ e.title }}</span>{% if e.why %}<span class="why">{{ e.why }}</span>{% elif needs %}{{ icon('lock', 'locked') }}{% elif e.mark %}{{ report_mark(e) }}{% endif %}</a>
-  <span class="desc" id="about-{{ e.key }}">{% if needs %}<strong>Needs {{ needs|join(' and ') }}</strong>, which {{ tenant.name|possessive }} licences don't include. {% elif e.mark %}<strong>{{ e.about_mark }}</strong> {% endif %}{{ e.description }}</span>
+  <span class="desc" id="about-{{ e.key }}">{% if needs %}<strong>Needs {{ needs|join(' and ') }}</strong>, which {{ tenant.name|possessive }} licences don't include. {% elif e.mark %}<strong>{{ e.about_mark }}</strong> {% endif %}{{ e.description|ours }}</span>
   {%- if across %}<a class="lib-across" href="{{ across }}" title="Compare {{ e.title }} across {{ 'the clients in ' ~ group if group else 'every client' }}">{{ icon('grid') }} {{ group or 'All clients' }}</a>{% endif %}</li>
 {%- endmacro %}
 
@@ -46,13 +46,13 @@
   {% if favs %}
   <div class="report-group">
     <h3>Your favourites</h3>
-    <div class="opts">{% for e in favs %}<a class="opt" href="{{ hrefs[e.key] if clients else picker_href(tenant, e, none) }}" data-name="{{ e.search }} favourite" title="{{ e.description }}">{{ e.title }}</a>{% endfor %}</div>
+    <div class="opts">{% for e in favs %}<a class="opt" href="{{ hrefs[e.key] if clients else picker_href(tenant, e, none) }}" data-name="{{ e.search }} favourite" title="{{ e.description|ours }}">{{ e.title }}</a>{% endfor %}</div>
   </div>
   {% endif %}
   {% if recents %}
   <div class="report-group">
     <h3>Recently viewed</h3>
-    <div class="opts">{% for r in recents %}<a class="opt" href="{{ r.href }}" data-name="{{ r.search }}{% if clients %} {{ r.where|lower }}{% endif %} recent" title="{{ r.description }}">{{ r.title }}{% if clients and r.where != tenant.name %}<span class="n">{{ r.where }}</span>{% endif %}</a>{% endfor %}
+    <div class="opts">{% for r in recents %}<a class="opt" href="{{ r.href }}" data-name="{{ r.search }}{% if clients %} {{ r.where|lower }}{% endif %} recent" title="{{ r.description if r.kind == 'design' else r.description|ours }}">{{ r.title }}{% if clients and r.where != tenant.name %}<span class="n">{{ r.where }}</span>{% endif %}</a>{% endfor %}
       {%- if clients %}<form method="post" action="{{ url_for('favourites.clear_recent') }}" class="inline lib-clear">{{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}"><button class="link small" title="Forget what you opened. Only you see this list">Clear</button></form>{% endif %}</div>
   </div>
   {% endif %}
@@ -61,8 +61,8 @@
     <h3>Custom reports</h3>
     <div class="opts">
       {% for c in custom %}{% set about = ('Sent by ' ~ c.sent_by|plural('plan or schedule', 'plans and schedules') if c.sent_by else 'Not sent yet') ~ ('. ' ~ c.description if c.description else '') %}
-      {%- if clients and c.edit %}<span class="opt-pair" data-name="{{ c.search }}"><a class="opt" href="{{ c.href }}" title="{{ about }}">{{ c.name }}{% if c.apart %}<span class="n">{{ c.apart }}</span>{% endif %}</a><a class="opt-out" href="{{ c.edit }}" aria-label="Edit {{ c.name }}{% if c.apart %}, {{ c.apart }}{% endif %}" title="Edit">{{ icon('edit') }}</a></span>
-      {%- else %}<a class="opt" href="{{ c.href }}" data-name="{{ c.search }}" title="{{ about }}">{{ c.name }}{% if c.apart %}<span class="n">{{ c.apart }}</span>{% endif %}</a>{% endif %}
+      {%- if clients and c.edit %}<span class="opt-pair" data-name="{{ c.search }}"><a class="opt" href="{{ c.href }}" title="{{ about|ours }}">{{ c.name }}{% if c.apart %}<span class="n">{{ c.apart }}</span>{% endif %}</a><a class="opt-out" href="{{ c.edit }}" aria-label="Edit {{ c.name }}{% if c.apart %}, {{ c.apart }}{% endif %}" title="Edit">{{ icon('edit') }}</a></span>
+      {%- else %}<a class="opt" href="{{ c.href }}" data-name="{{ c.search }}" title="{{ about|ours }}">{{ c.name }}{% if c.apart %}<span class="n">{{ c.apart }}</span>{% endif %}</a>{% endif %}
       {% endfor %}
       {%- if not clients %}<a class="opt" href="{{ url_for('designs.tenant_designs', tenant_id=tenant.id) }}" data-name="custom reports designs blocks all" title="Every custom report, on {{ tenant.name|possessive }} data{% if not custom %}: none yet{% endif %}">{{ 'All custom reports' if custom else 'Custom reports' }}</a>{% endif %}
       {% if makes %}<a class="opt new" href="{{ url_for('designs.index') }}" data-name="new custom report design blocks make build" title="Build a client report from blocks; it then works for every client">{{ icon('plus') }} New custom report</a>{% endif %}
@@ -101,7 +101,7 @@
   <div class="report-group report-links featured">
     {% for e in featured %}
     <a class="report-link{% if loop.first %} primary{% endif %}" href="{{ picker_href(tenant, e, none) }}" data-name="{{ e.search }}">
-      <span class="title">{{ e.title }} {{ icon('arrow') }}</span><span class="desc">{{ e.description }}</span></a>
+      <span class="title">{{ e.title }} {{ icon('arrow') }}</span><span class="desc">{{ e.description|ours }}</span></a>
     {% endfor %}
     {% if projects %}
     <a class="report-link" href="{{ url_for('projects.tenant', tenant_id=tenant.id) }}" data-name="recommended projects proposal quote work the findings call for">

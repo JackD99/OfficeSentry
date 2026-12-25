@@ -28,7 +28,7 @@
 {% endblock %}
 
 {% block body %}
-<p class="lede">{{ rollup.description }}</p>
+<p class="lede">{{ rollup.description|ours }}</p>
 {% call ui.figures(3) %}
   {{ ui.figure('Clients', whole.rows|length, 'in this report') }}
   {{ ui.figure('Clients to review', whole.with_attention,

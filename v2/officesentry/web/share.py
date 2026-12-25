@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from flask import Blueprint, Response, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import client_portal, reach, roles, share_links
+from .. import client_portal, company_words, reach, roles, share_links
 from ..db import audit_counted
 from ..issued import IssuedFile
 from ..reports import branding, export, scheme_export, schemes, tables
@@ -74,20 +74,21 @@ def _files(r: schemes.SchemeResult) -> dict[str, IssuedFile]:
 def _page(r: schemes.SchemeResult, name: str, expires_at: str, files) -> str:
     """The page the link opens, drawn once. Its downloads are relative addresses, so the secret isn't in it, and
     ``look`` is empty so it doesn't take on the colours of whoever shared it."""
-    return render_template(
-        "reports/scheme_pack.html",
-        r=r,
-        V=schemes,
-        pdf=False,
-        print_view=False,
-        css_href=url_for("static", filename="report.css"),
-        look=None,
-        shared={
-            "name": name,
-            "expires_at": expires_at,
-            "files": [(f"pack.{ext}", label) for ext, label in FORMATS.items() if ext in files],
-        },
-    )
+    with company_words.for_outside():
+        return render_template(
+            "reports/scheme_pack.html",
+            r=r,
+            V=schemes,
+            pdf=False,
+            print_view=False,
+            css_href=url_for("static", filename="report.css"),
+            look=None,
+            shared={
+                "name": name,
+                "expires_at": expires_at,
+                "files": [(f"pack.{ext}", label) for ext, label in FORMATS.items() if ext in files],
+            },
+        )
 
 
 def _still_allowed(link: share_links.Link) -> bool:

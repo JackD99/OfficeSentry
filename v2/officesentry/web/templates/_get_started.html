@@ -11,9 +11,9 @@
     {% set is_current = not s.done and not ns.current %}
     {% if is_current %}{% set ns.current = true %}{% endif %}
     <li class="{{ 'done' if s.done else ('current' if is_current else '') }}">
-      <div class="step-title">{{ s.title }}</div>
-      <div class="step-body">{{ s.text }}
-        {% if is_current and s.href %}<div class="form-actions"><a class="btn primary" href="{{ s.href }}">{{ s.action }}</a></div>{% endif %}
+      <div class="step-title">{{ s.title|ours }}</div>
+      <div class="step-body">{{ s.text|ours }}
+        {% if is_current and s.href %}<div class="form-actions"><a class="btn primary" href="{{ s.href }}">{{ s.action|ours }}</a></div>{% endif %}
       </div>
     </li>
     {% endfor %}

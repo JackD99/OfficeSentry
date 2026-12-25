@@ -34,7 +34,7 @@
   <div class="card-head"><h2>What's the problem?</h2></div>
   <ul class="problems">
     {% for title, detail, href in problems %}
-    <li><a href="{{ href }}"><strong>{{ title }}</strong><span>{{ detail }}</span>{{ icon('chevron') }}</a></li>
+    <li><a href="{{ href }}"><strong>{{ title|ours }}</strong><span>{{ detail|ours }}</span>{{ icon('chevron') }}</a></li>
     {% endfor %}
   </ul>
 </section>
@@ -55,7 +55,7 @@
   <details class="inside"><summary>What's in it: {{ parts|length }} parts</summary>
   <ul class="list compact package-parts">
     {% for title, holds in parts %}
-    <li><span class="grow"><div class="title">{{ title }}</div><div class="desc">{{ holds }}</div></span></li>
+    <li><span class="grow"><div class="title">{{ title|ours }}</div><div class="desc">{{ holds|ours }}</div></span></li>
     {% endfor %}
   </ul>
   </details>

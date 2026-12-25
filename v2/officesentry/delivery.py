@@ -64,6 +64,7 @@ from . import (
 from .checks import PROBLEM_NAMES
 from .db import utcnow, while_locked
 from .findings import IS_FIXED, IS_NEWS
+from .formatting import current as display
 from .formatting import money
 from .mail_access import About, LeftOut, Needs
 from .mail_text import mail_detail, mail_name
@@ -1228,6 +1229,7 @@ def _read_before(conn, tenant_id: int, since: str) -> bool:
 
 def digest_xlsx(data: dict, brand=None, now: datetime | None = None) -> bytes:
     book = workbook.Book(brand.accent if brand else "")
+    ours = display().company
     header = [
         "Client",
         "Critical",
@@ -1265,16 +1267,20 @@ def digest_xlsx(data: dict, brand=None, now: datetime | None = None) -> bytes:
                 said_once.text(r["said"]),
             ]
         )
-    book.table("Clients", header, rows, description="Every client, worst first")
+    if ours:
+        header[0] = "Company"
+        book.table("Your company", header, rows)
+    else:
+        book.table("Clients", header, rows, description="Every client, worst first")
     cover = workbook.Cover(
-        "Client digest",
-        data.get("group") or "All clients",
+        "Digest" if ours else "Client digest",
+        data.get("group") or ("Your company" if ours else "All clients"),
         now or datetime.now(UTC),
         brand.display_name if brand else "",
         accent=brand.accent if brand else "",
         intro=f"Since {day(data['since'])}.",
         facts=[
-            ("Clients", data["tenants"], ""),
+            *([] if ours else [("Clients", data["tenants"], "")]),
             ("Need urgent attention", data["urgent"], "critical or high findings"),
             ("New critical or high findings", data["new_severe"], ""),
             ("Fixed", data["fixed"], ""),
@@ -1292,8 +1298,9 @@ def build_digest_email(app, conn, schedule, contacts, *, now: datetime | None = 
     look, inline = email_brand(conn)
     name = "Digest" if look["ours"] else "Client digest"
     subject = f"{name} · {data['group']} · {label}" if data["group"] else f"{name} · {label}"
+    file = "digest-" if look["ours"] else "client-digest-"
     filename = (
-        f"client-digest-{tables.slug(data['group'])}-" if data["group"] else "client-digest-"
+        f"{file}{tables.slug(data['group'])}-" if data["group"] else file
     ) + f"{local.strftime('%Y-%m-%d')}.xlsx"
     html = render(
         app,
@@ -1591,11 +1598,16 @@ class ViewResult:
     without: int  # tenants with no data for the report
 
 
+def everybody(conn) -> str:
+    """What an email or file across every client covers, in words."""
+    return "Your company" if setup_guide.one_company(conn) else "All clients"
+
+
 def views_data(conn, chosen: list[ScheduledView], group_id: int | None, now: datetime) -> dict:
     """Each view over every active tenant, or one group's, stacked like the All tenants "every row" page."""
     group = tenant_groups.get(conn, group_id)
     tenants = covered(conn, group_id)
-    label = group["name"] if group else "All clients"
+    label = group["name"] if group else everybody(conn)
     results = []
     for v in chosen:
         if not can_schedule_view(v.report_key, across=True):
@@ -1653,8 +1665,7 @@ def build_views_email(app, conn, schedule, contacts, *, now: datetime | None = N
         else "Saved views"
     )
     look, inline = email_brand(conn)
-    scope = "Your company" if look["ours"] else data["label"]
-    subject = f"{lead} · {scope} · {label}"
+    subject = f"{lead} · {data['label']} · {label}"
     brand = branding.load(conn)
     files, attachments = [], []
     for r in data["views"]:
@@ -1673,7 +1684,7 @@ def build_views_email(app, conn, schedule, contacts, *, now: datetime | None = N
         files=files,
         **look,
     )
-    lines = [f"Saved views for {label}: {scope}", ""]
+    lines = [f"Saved views for {label}: {data['label']}", ""]
     if schedule["message"]:
         lines += [schedule["message"], ""]
     for r in data["views"]:

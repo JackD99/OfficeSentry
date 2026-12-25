@@ -96,7 +96,7 @@
     <h1>{{ report.title }}</h1>
     {% set read = report.sources|map(attribute=1)|select|sort %}
     {% if day.on or read or refresh %}<div class="report-scope"><span>{% if day.on %}As it was on {{ day.label }}{% else %}{{ last_read(read) }}{% endif %}</span>{{ refresh_now(refresh, tenant.id, report.key, [strip.query|urlencode if strip else '', view_query]|select|join('&')) }}{% if report.logs_events %}<span>Times are when it happened, in UTC</span>{% endif %}</div>{% endif %}
-    {% if answer %}{{ said(answer) }}{% else %}<p class="muted small m0">{{ report.description }}</p>{% endif %}
+    {% if answer %}{{ said(answer) }}{% else %}<p class="muted small m0">{{ report.description|ours }}</p>{% endif %}
   </div>
   <div class="report-side">
   {% if day.earliest %}
@@ -184,7 +184,7 @@
 <section class="report-part" id="part-{{ part.key }}" aria-labelledby="part-{{ part.key }}-name">
   <div class="part-head">
     <h2 id="part-{{ part.key }}-name">{{ part.heading }}</h2>
-    <p class="muted small m0">{{ part.description }}</p>
+    <p class="muted small m0">{{ part.description|ours }}</p>
   </div>
   {% if part.unavailable %}
   <div class="callout">{{ icon('info') }}<div><strong>Not available</strong><p class="m0">{{ part.unavailable }}</p></div></div>

@@ -102,7 +102,7 @@
   <div class="card-head toolbar compare-head">
     <div>
       <h2>{{ rollup.title if review else 'Compare clients' }} <span class="count-badge">{{ rollup.rows|length }}</span></h2>
-      <p class="muted small m0">{{ rollup.description }}</p>
+      <p class="muted small m0">{{ rollup.description|ours }}</p>
       {% if columns|selectattr('kind', 'equalto', 'sev')|first %}{{ sev_legend('Severity' if overview else 'Coloured counts') }}{% endif %}
     </div>
     <div class="toolbar-actions">

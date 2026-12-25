@@ -3,8 +3,8 @@
 {% block title %}Settings · Office Sentry{% endblock %}
 {% macro listed(s) -%}
 <li{% if not s.found_by(q) %} hidden{% endif %} data-find="{{ s.words }}"><a href="{{ s.href }}">
-  <span class="setting-name">{{ s.title }}</span>
-  <span class="setting-question">{{ s.question }}</span>
+  <span class="setting-name">{{ s.title|ours }}</span>
+  <span class="setting-question">{{ s.question|ours }}</span>
   <span class="setting-who">{{ s.who_label }}</span></a></li>
 {%- endmacro %}
 {% block content %}

@@ -238,7 +238,7 @@
 {% set row = rollup.rows[0] %}{% set t = row.tenant %}
 <section class="card solo">
   <div class="solo-head">{{ client_name(t) }}<div class="toolbar-actions">{{ table_downloads() }}</div></div>
-  <p class="muted small m0">{{ rollup.description }}</p>
+  <p class="muted small m0">{{ rollup.description|ours }}</p>
   {% if not row.note %}
   <div class="tiles">
     {% for c in columns if c.kind not in ('sev', 'status') and can(cell_capability[c.key], t.id) %}
@@ -256,7 +256,7 @@
   <div class="card-head toolbar compare-head">
     <div>
       <h2>Compare clients <span class="count-badge">{{ rollup.rows|length }}</span></h2>
-      <p class="muted small m0">{{ rollup.description }}</p>
+      <p class="muted small m0">{{ rollup.description|ours }}</p>
     </div>
     <div class="toolbar-actions">
       {% if rollup.rows|length > 5 %}<input class="search sm" type="search" data-filter="compare-table{{ '' if detail else ' rollup-table' }}" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}

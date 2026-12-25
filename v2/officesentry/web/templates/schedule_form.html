@@ -16,7 +16,7 @@
 <label class="choice{{ ' of-page' if page != key }}"><input type="checkbox" name="reports" value="{{ o.key }}" {% if o.key in s.reports %}checked{% endif %}>
   <span class="grow"><span class="choice-title">{{ o.title }}
     {% if o.pdf and pdf_available %}<span class="fmt">PDF</span>{% endif %}{% if o.xlsx and (not o.pdf or not pdf_available) %}<span class="fmt">XLSX</span>{% endif %}</span>
-    <span class="hint">{{ o.description }}</span></span></label>
+    <span class="hint">{{ o.description|ours }}</span></span></label>
 {%- endmacro %}
 {#- The saved views a schedule can send (email._view_options), each with its format. -#}
 {% macro view_choices(options) -%}

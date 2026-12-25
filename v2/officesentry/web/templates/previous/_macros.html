@@ -297,7 +297,7 @@
 {% macro picker_href(tenant, e, on, carry=none) %}{% if e.kind == 'review' %}{{ url_for('reports.tenant_report', tenant_id=tenant.id) }}{% elif e.kind == 'evidence' %}{{ url_for('reports.evidence_pack', tenant_id=tenant.id) }}{% else %}{{ url_for('reports.data_report', tenant_id=tenant.id, key=e.key, on=on, was=carry) }}{% endif %}{% endmacro %}
 {#- One report in the menu below. A licence the client doesn't have is said as a lock, or in the line at the end. -#}
 {% macro picker_item(tenant, e, current, on, carry) -%}
-{% set needs = licence_gap(tenant, e.key)[0] if e.kind == 'data' else [] %}<li data-name="{{ e.search }}"><a href="{{ picker_href(tenant, e, on, carry) }}" title="{% if needs %}Needs {{ needs|join(' and ') }}, which {{ tenant.name|possessive }} licences don't include. {% elif e.mark %}{{ e.about_mark }} {% endif %}{{ e.description }}"{% if e.key == current %} aria-current="page"{% endif %}{% if needs and not e.why %} class="without"{% endif %}>{{ e.title }}{% if e.why %} <span class="picker-sub">{{ e.why }}</span>{% elif needs %} {{ icon('lock', 'locked') }}<span class="sr-only">needs {{ needs|join(' and ') }}</span>{% elif e.mark %}{{ report_mark(e) }}{% endif %}</a></li>
+{% set needs = licence_gap(tenant, e.key)[0] if e.kind == 'data' else [] %}<li data-name="{{ e.search }}"><a href="{{ picker_href(tenant, e, on, carry) }}" title="{% if needs %}Needs {{ needs|join(' and ') }}, which {{ tenant.name|possessive }} licences don't include. {% elif e.mark %}{{ e.about_mark }} {% endif %}{{ e.description|ours }}"{% if e.key == current %} aria-current="page"{% endif %}{% if needs and not e.why %} class="without"{% endif %}>{{ e.title }}{% if e.why %} <span class="picker-sub">{{ e.why }}</span>{% elif needs %} {{ icon('lock', 'locked') }}<span class="sr-only">needs {{ needs|join(' and ') }}</span>{% elif e.mark %}{{ report_mark(e) }}{% endif %}</a></li>
 {%- endmacro %}
 {#- On a report that couldn't be read, or that has just got something to show (web/report_menu.py). -#}
 {% macro report_mark(e) %} <span class="{{ 'new-tag' if e.mark == 'New' else 'unread-tag' }}">{{ e.mark }}</span>{% endmacro %}
@@ -328,7 +328,7 @@
         <div class="report-group lead">
           <p class="picker-label" id="picker-favourites">Your favourites</p>
           <ul aria-labelledby="picker-favourites">
-            {% for e in favs %}<li data-name="{{ e.search }} favourite"><a href="{{ picker_href(tenant, e, on, carry) }}" title="{{ e.description }}">{{ e.title }}</a></li>
+            {% for e in favs %}<li data-name="{{ e.search }} favourite"><a href="{{ picker_href(tenant, e, on, carry) }}" title="{{ e.description|ours }}">{{ e.title }}</a></li>
             {% endfor %}
           </ul>
         </div>
@@ -337,7 +337,7 @@
         <div class="report-group lead">
           <p class="picker-label" id="picker-recent">Recently viewed</p>
           <ul aria-labelledby="picker-recent">
-            {% for r in recents %}<li data-name="{{ r.search }} recent"><a href="{{ r.href if r.kind == 'design' else picker_href(tenant, r, on, carry) }}" title="{{ r.description }}">{{ r.title }}</a></li>
+            {% for r in recents %}<li data-name="{{ r.search }} recent"><a href="{{ r.href if r.kind == 'design' else picker_href(tenant, r, on, carry) }}" title="{{ r.description if r.kind == 'design' else r.description|ours }}">{{ r.title }}</a></li>
             {% endfor %}
           </ul>
         </div>

@@ -40,10 +40,10 @@
       <div class="palette-group">
         <div class="palette-group-title">{{ group.group }}</div>
         {% for w in group.widgets %}
-        <div class="palette-item" draggable="true" data-kind="{{ w.key }}" title="{{ w.description }}">
+        <div class="palette-item" draggable="true" data-kind="{{ w.key }}" title="{{ w.description|ours }}">
           <span class="palette-grip" aria-hidden="true">{{ icon('grip') }}</span>
-          <span class="palette-text"><span class="palette-title">{{ w.title }}</span><span class="palette-desc">{{ w.description }}</span></span>
-          <button type="button" class="sm ghost palette-add" data-add="{{ w.key }}" aria-label="Add {{ w.title }}">Add</button>
+          <span class="palette-text"><span class="palette-title">{{ w.title|ours }}</span><span class="palette-desc">{{ w.description|ours }}</span></span>
+          <button type="button" class="sm ghost palette-add" data-add="{{ w.key }}" aria-label="Add {{ w.title|ours }}">Add</button>
         </div>
         {% endfor %}
       </div>

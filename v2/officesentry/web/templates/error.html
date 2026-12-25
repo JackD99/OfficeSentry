@@ -4,8 +4,8 @@
 {% macro body() %}
 <div class="empty error-page">
   <div class="error-code">{{ code }}</div>
-  <h3>{{ message }}</h3>
-  {% if detail %}<p>{{ detail }}</p>{% endif %}
+  <h3>{{ message|ours }}</h3>
+  {% if detail %}<p>{{ detail|ours }}</p>{% endif %}
   {% if reference %}<p class="error-reference">Reference <span class="mono">{{ reference }}</span></p>
   {% if current_user and can('system.manage') %}<p class="small">The portal log has the full error under this reference. <a href="{{ url_for('support.index') }}">Support</a> makes a package to attach to a bug report.</p>{% endif %}{% endif %}
   <div class="form-actions center-actions">

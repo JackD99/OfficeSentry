@@ -28,7 +28,7 @@
     {% if from_entra %}<p class="muted small m0">{{ user.username }} signs in with Microsoft, so their role is the app role assigned to them in Entra at each sign-in. Change it there{% if can('settings.manage') %}; <a href="{{ url_for('sso.settings_page') }}#roles">Microsoft sign-in</a> says which app role gives which role{% endif %}.</p>{% endif %}
     {% for r in roles %}
     <label class="choice"><input type="radio" name="role" value="{{ r.id }}" data-kind="{{ r.kind }}" data-scope="{{ r.scope }}" {% if r.id == role.id %}checked{% endif %}{% if (user.id == current_user.id and r.kind != 'admin') or (r.id != role.id and r.id not in givable) or (from_entra and r.id != role.id) or (user.entra_oid and r.kind != 'client' and role.kind == 'client') %} disabled{% endif %}>
-      <span><span class="strong">{{ r.name }}{% if r.kind == 'client' %} <span class="faint small">client role</span>{% endif %}</span><span class="hint">{{ r.description }}</span></span></label>
+      <span><span class="strong">{{ r|role_words('name') }}{% if r.kind == 'client' %} <span class="faint small">client role</span>{% endif %}</span><span class="hint">{{ r|role_words('description') }}</span></span></label>
     {% endfor %}
     <p class="footnote m0">{% if can('users.manage') %}Roles are built-in sets of capabilities. What each one opens is listed under <strong>What {{ user.username }} can do</strong>.{% endif %}{% if not actor.is_admin and givable|length < roles|length %} Roles that hold more than yours can only be given by an Administrator.{% endif %}</p>
   </fieldset>
@@ -58,15 +58,15 @@
 {% endif %}
 <section class="card narrow-lg">
   <h2>What {{ user.username }} can do</h2>
-  <p class="muted small">As {{ role.name }}{% if access.sees_all %}, on every client{% elif granted or granted_groups %}, on the clients ticked above{% else %}, on the clients you tick above. <strong>None yet, so {{ user.username }} sees nothing</strong>{% endif %}.{% if overrides %} {{ overrides|length|plural('capability', 'capabilities') }} added or taken away for this person{% if overrides|selectattr('tenant_id')|list %}, some on one client only{% endif %}.{% endif %}</p>
+  <p class="muted small">As {{ role|role_words('name') }}{% if access.sees_all %}, on every client{% elif granted or granted_groups %}, on the clients ticked above{% else %}, on the clients you tick above. <strong>None yet, so {{ user.username }} sees nothing</strong>{% endif %}.{% if overrides %} {{ overrides|length|plural('capability', 'capabilities') }} added or taken away for this person{% if overrides|selectattr('tenant_id')|list %}, some on one client only{% endif %}.{% endif %}</p>
   {% for key, title, help in groups_of_capabilities %}
   {% set held = capabilities|selectattr('group', 'equalto', key)|selectattr('key', 'in', access.anywhere())|list %}
   {% set missing = capabilities|selectattr('group', 'equalto', key)|rejectattr('key', 'in', access.anywhere())|list %}
   {% if held or (missing and role.kind != 'client') %}
-  <h3>{{ title }}</h3>
+  <h3>{{ title|ours }}</h3>
   <ul class="cap-list">
-    {% for c in held %}<li title="{{ c.help }}">{{ c.title }}{% set only = overrides|selectattr('capability', 'equalto', c.key)|list %}{% if only %} <span class="faint small">{{ 'everywhere' if only|map(attribute='tenant_id')|select('none')|list else 'on some clients' }}{% if not only|selectattr('allow')|list %}, taken away{% elif c.key not in role.capabilities %}, added{% endif %}</span>{% endif %}</li>{% endfor %}
-    {% for c in missing if role.kind != 'client' %}<li class="faint" title="{{ c.help }}"><s>{{ c.title }}</s></li>{% endfor %}
+    {% for c in held %}<li title="{{ c.help|ours }}">{{ c.title|ours }}{% set only = overrides|selectattr('capability', 'equalto', c.key)|list %}{% if only %} <span class="faint small">{{ 'everywhere' if only|map(attribute='tenant_id')|select('none')|list else 'on some clients' }}{% if not only|selectattr('allow')|list %}, taken away{% elif c.key not in role.capabilities %}, added{% endif %}</span>{% endif %}</li>{% endfor %}
+    {% for c in missing if role.kind != 'client' %}<li class="faint" title="{{ c.help|ours }}"><s>{{ c.title|ours }}</s></li>{% endfor %}
   </ul>
   {% endif %}
   {% endfor %}
@@ -86,7 +86,7 @@
         <thead><tr><th>Capability</th><th>Role gives it</th><th>For {{ user.username }}</th></tr></thead>
         <tbody>
         {% for c in capabilities if c.key in allowed_capabilities %}
-        <tr><td title="{{ c.help }}">{{ c.title }}</td>
+        <tr><td title="{{ c.help|ours }}">{{ c.title|ours }}</td>
           <td>{{ 'Yes' if c.key in role.capabilities else '–' }}</td>
           <td><span class="radios">
             <label><input type="radio" name="g_{{ c.key }}" value=""{% if c.key not in everywhere %} checked{% endif %}> As the role</label>
@@ -110,7 +110,7 @@
       {% else %}<p class="muted small">Nothing yet.</p>{% endif %}
       <div class="inline-fields">
         <label>Add on <select name="add_tenant"><option value="">Choose a client…</option>{% for t in tenants if not t.archived_at %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select></label>
-        <label>Capability <select name="add_capability"><option value="">Choose…</option>{% for c in capabilities if c.key in allowed_capabilities %}<option value="{{ c.key }}">{{ c.title }}</option>{% endfor %}</select></label>
+        <label>Capability <select name="add_capability"><option value="">Choose…</option>{% for c in capabilities if c.key in allowed_capabilities %}<option value="{{ c.key }}">{{ c.title|ours }}</option>{% endfor %}</select></label>
         <label>Which <select name="add_allow"><option value="allow">Allowed</option><option value="deny">Taken away</option></select></label>
       </div>
     </fieldset>
