@@ -138,6 +138,26 @@ def test_somebody_mentioned_in_words_is_not_said_to_be_left_out(db, alpha):
         assert (report.title in found.checked) == (said == "Somebody else") and not found.named
 
 
+def test_a_site_or_onedrive_named_as_where_a_file_is_counts_as_mentioned(db, alpha):
+    tenant = store.get_tenant(db, alpha)
+    snap = TenantSnapshot(db, tenant)
+    index = about.Index(snap, datetime.now(UTC))
+    name, site = next((n, h) for n, hrefs in index.words.items() for h in hrefs if "/sites/" in h)
+    who = next(u for u in snap.objects("users", "user") if u["_id"] == "u1")
+    index.words[name].add(data_reports.user_path(alpha, "u1"))  # and a mailbox goes by the same name
+    for key, table, place, what in (
+        ("copilot-ready", "Files shared with everyone", f"{name.title()} / Documents", about.about_of(site)),
+        ("file-permissions", "Who can access what", f"OneDrive of {who['displayName']}", ANN),
+    ):
+        report = data_reports.build(db, tenant, key, snap=snap, opens=data_reports.everything)
+        report.sections = [
+            Section(table, ["File or folder", "Location"], rows=[["Budget.xlsx", place]], flags=["high"])
+        ]
+        index.add(report)
+        found = _seen(index.data(), alpha, what)
+        assert report.title not in found.checked and not found.named
+
+
 # -- Who learns what ------------------------------------------------------------------------
 
 
