@@ -1,0 +1,53 @@
+{#- One device (reports/device_page.py), laid out as a person's page is: page is an ObjectPage. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, tenant_header, downloads, page_link, copy_ticket with context %}
+{% from "_glance.html" import answer, problems, uses, lately, fold, own_fold, history, nothing_in, sources with context %}
+{% block title %}{{ page.name }} · {{ tenant.name }}{% endblock %}
+{% from "_open_in_microsoft.html" import open_in_microsoft %}
+{% block content %}
+{{ tenant_header(tenant, 'data', slim=true) }}
+
+<div class="person-head object-head">
+  <div class="avatar" aria-hidden="true">{{ page.initial }}</div>
+  <div class="person-id">
+    <div class="crumbs"><a href="{{ page.list_path }}">&larr; {{ page.list_title }}</a></div>
+    <h1>{{ page.name }}</h1>
+    {% if page.subtitle %}<div class="muted">{{ page.subtitle }}</div>{% endif %}
+    <div class="badges">{% for text, tone in page.badges %}<span class="pill {{ {'ok': 'ok', 'warn': 'warn', 'bad': 'bad'}.get(tone, '') }}">{{ text }}</span>{% endfor %}</div>
+  </div>
+  <div class="person-actions">
+    {% call copy_ticket(ticket) %}{% if can('export', tenant.id) %}{{ downloads([('PDF', page.path ~ '.pdf', 'This page as a PDF'), ('XLSX', page.path ~ '.xlsx', 'Every table, one sheet each')]) }}{% endif %}{% endcall %}
+    {% set ways = open_in_microsoft(tenant, page)|trim %}
+    {% if ways %}
+    <details class="menu person-more">
+      <summary class="btn sm">More{{ icon('chevron', 'chev') }}</summary>
+      <div class="menu-panel">{{ ways }}</div>
+    </details>
+    {% endif %}
+  </div>
+</div>
+
+{{ answer(glance, page.sources[0][1] if page.sources) }}
+
+<div class="grid-main glance">
+  {{ problems(page, tenant, 'device', page.nothing, checked) }}
+  <aside aria-label="At hand">
+    {{ uses(glance) }}
+    {{ lately(glance, 'history') }}
+  </aside>
+</div>
+
+<section class="card flush parts folds" aria-label="Everything else">
+  <div class="folds-head"><h2>Everything else</h2><button type="button" class="link small" data-open-all aria-expanded="false" hidden>Open all</button></div>
+  {% for p in shown %}{{ fold(p, tenant) }}{% endfor %}
+  {% if page.reports %}
+  {% call own_fold('in-reports', 'In the reports', page.reports|map(attribute=0)|join(', ')) %}
+  <ul class="link-list">{% for title, href in page.reports %}<li>{{ page_link(href, title) }}</li>{% endfor %}</ul>
+  {% endcall %}
+  {% endif %}
+  {{ history(page, lasting) }}
+  {{ nothing_in(empty, tenant, not (page.history or lasting), page.history_since) }}
+</section>
+
+{{ sources(page.sources) }}
+{% endblock %}

@@ -213,6 +213,13 @@ Rules:
   in the row keeps its own link. Never send someone to a person's page when they selected something that
   happened to that person. A key figure and a line under *Needs attention* go to the part of the page they
   count.
+<!-- since 2.22.0 -->
+- **A page about one person or device** (`_glance.html`): the answer in a sentence and the facts behind it, then what's
+  wrong beside what they use and what changed lately. All of that has to fit a phone's first screen as far as the
+  first problem, so nothing goes above it without something leaving. The rest is one card of folded parts (`.folds`), each
+  line saying what's inside. A part that was read and is empty goes in the last line; one that couldn't be read never does.
+  Each problem is said once, on the line of whatever says it best.
+<!-- /since -->
 - **Lists of what happened** (Today's ledger): one line per thing, its time in a narrow column on the left,
   shown once for a run of lines at the same time, so the column reads as a timeline rather than repeating.
 - **A page with nothing to show** leaves out its figures and filters, and says what to do in its empty

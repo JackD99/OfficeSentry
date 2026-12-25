@@ -696,3 +696,47 @@ svg.in-place .unread { fill: var(--border); }
 .decide-form legend + * { clear: both; }
 .decide-form label.check { margin: var(--space-1-5) 0; }
 .decide-form label:not(.check) { margin: var(--space-2) 0 0; }
+/* -- A person's page and a device's: the answer first, and the rest folded to a line each. -------------------- */
+.person-head h1 { font-size: var(--fs-xl); line-height: 1.3; word-break: break-word; }
+.lead-answer { margin-bottom: var(--space-4); }
+.answer-facts { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-0-5) var(--space-5); font-size: var(--fs-sm); }
+.answer-facts .dot, .at-hand dd > .dot { margin-right: var(--space-1-5); vertical-align: 1px; }
+.grid-main.glance { align-items: start; }
+.at-hand dd { overflow-wrap: anywhere; }
+.of-finding a { position: relative; z-index: 1; }  /* over the line's own link */
+.more-attention > summary, .checked-reports > summary { padding: var(--space-2) 0; font-size: var(--fs-sm); }
+.folds-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-5); }
+.folds-head h2 { margin: 0; }
+.folds > details.part { margin: 0; border-top: 1px solid var(--border); scroll-margin-top: 72px; }
+.folds > details.part > summary.card-head { display: flex; flex-wrap: nowrap; align-items: baseline; justify-content: flex-start; gap: var(--space-3); margin: 0; padding: var(--space-2-5) var(--space-5); }
+.folds > details.part > summary.card-head:hover { background: var(--surface-2); }
+.folds > details.part > summary.card-head h2 { flex: 0 0 220px; font-size: var(--fs-base); }
+.folds .holds { min-width: 0; color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+.part-body { padding: var(--space-1) var(--space-5) var(--space-4); }
+.nothing-in section { padding: var(--space-2) 0; scroll-margin-top: 72px; }
+.nothing-in section h3, .nothing-in section p { margin: 0; }
+.glance > aside > :last-child { margin-bottom: 0; }
+.person-actions:has(> .person-more) { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-2); }
+.person-more > summary.btn { min-height: 0; height: 100%; }
+.person-more > .menu-panel { width: 300px; }
+.page-sources { color: var(--muted); font-size: var(--fs-sm); }
+.person-more > .menu-panel > * { text-align: left; }
+@media (max-width: 640px) {
+  .person-head:has(.person-more) { gap: var(--space-2) var(--space-3); margin-bottom: var(--space-3); }
+  .person-head:has(.person-more) .avatar { display: none; }
+  .lead-answer { margin-bottom: var(--space-3); }
+  .answer-facts { gap: var(--space-1) var(--space-4); }
+  .lead-answer + .outages { padding: var(--space-2) var(--space-3); margin-bottom: var(--space-3); font-size: var(--fs-sm); }
+  .glance #attention { padding-top: var(--space-3); }
+  .folds-head { padding: var(--space-1) var(--space-4); }
+  .folds [data-open-all] { min-height: 44px; }
+  .folds > details.part > summary.card-head { flex-wrap: wrap; gap: 0 var(--space-3); min-height: 44px; padding: var(--space-2-5) var(--space-4); }
+  .folds > details.part > summary.card-head h2 { flex: 1 1 100%; }
+  .folds > details.part > summary.card-head > :not(h2) { margin-left: 18px; }
+  .part-body { padding: var(--space-1) var(--space-4) var(--space-4); }
+  .part-body .kv { grid-template-columns: 1fr; gap: 0; }
+  .part-body .kv dt { margin-top: var(--space-2); font-size: var(--fs-xs); }
+}
+@media print {
+  .person-actions, .folds [data-open-all], .folds > details.part > summary.card-head h2::before { display: none; }
+}

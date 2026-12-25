@@ -20,10 +20,7 @@ def test_person_and_mailbox_pages_link_back_to_their_list(client, db, two_tenant
     make_user(db, "admin")
     login(client, "admin")
     person = client.get(f"/tenants/{alpha}/users/u1").get_data(as_text=True)
-    assert f'<div class="crumbs"><a href="/tenants/{alpha}/users">&larr; People</a></div>' in person
-    # Open findings sit under the account's facts, beside Needs attention rather than below it.
-    side = person[person.index('<aside aria-label="Account summary">') :]
-    assert "<h2>Account</h2>" in side and "<h2>Open findings</h2>" in side[: side.index("</aside>")]
+    assert f'<div class="crumbs hide-sm"><a href="/tenants/{alpha}/users">&larr; People</a></div>' in person
     mailbox = client.get(f"/tenants/{alpha}/mailboxes/u1").get_data(as_text=True)
     assert f'<div class="crumbs"><a href="/tenants/{alpha}/mailboxes">&larr; Mailboxes</a></div>' in mailbox
 

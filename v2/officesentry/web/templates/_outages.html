@@ -45,13 +45,20 @@
 {% endif %}
 {%- endmacro %}
 
-{#- At one client, or for one of its people. -#}
-{% macro outages_here(outages, tenant) -%}
+{#- At one client, or for one of its people. brief: what's wrong in a line, and the rest a click away. -#}
+{% macro outages_here(outages, tenant, brief=false) -%}
 {% if outages %}
 {% macro read(o) -%}
 <div class="small muted">{{ o.id }}{% if o.updated %} · Microsoft's last update {{ ts(o.updated.isoformat()) }}{% endif %} · Checked {{ ts(o.clients[0].read_at.isoformat()) }}
   {%- if can_open('reports.data_report', tenant_id=tenant.id, key='service-health') %} · <a href="{{ url_for('reports.data_report', tenant_id=tenant.id, key='service-health') }}">Service health</a>{% endif %}</div>
 {%- endmacro %}
-{{ _callout(outages, read) }}
+{% if brief %}
+<section class="callout warn outages" aria-label="Microsoft outages">{{ icon('alert') }}
+  <div class="grow">
+    {% for o in outages %}<details><summary><strong>{{ o.sentence() }}</strong> <span class="small">Details</span></summary>
+      {% if o.impact or o.title %}<div class="small">{{ o.impact or o.title }}</div>{% endif %}{{ read(o) }}</details>{% endfor %}
+  </div>
+</section>
+{% else %}{{ _callout(outages, read) }}{% endif %}
 {% endif %}
 {%- endmacro %}
