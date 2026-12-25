@@ -47,7 +47,10 @@ def admin_units_part(p: Person) -> Part:
     if administers and not p.enabled:
         held = ", ".join(sorted(names[uid] for uid in administers))
         p.flag(
-            "medium", f"Sign-in is blocked but the account still administers {held}. Remove the roles.", "admin_units"
+            "medium",
+            f"Sign-in is blocked but the account still administers {held}. Remove the roles.",
+            "admin_units",
+            "Remove the roles.",
         )
     return result
 

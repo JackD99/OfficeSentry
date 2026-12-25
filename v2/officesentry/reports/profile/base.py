@@ -37,6 +37,8 @@ FINDINGS_CLOSED = "Whoever downloaded this can't open findings for this client, 
 # log or from a scan of files (sign-ins, admin changes, the audit log, shared files) also takes the report it's from.
 # Said whether there was anything or not, and without naming the report: a client's people read it too.
 CLOSED = "Left out here: what comes from a report that whoever opened this can't open for this client."
+# What a licence costs is only for whoever can open a report of what licences cost.
+COSTS_IN = ("licences", "subscriptions")
 ATTENTION_CLOSED = "None in what you can open"
 INACTIVE_DAYS = 90
 HISTORY_LIMIT = 60
@@ -48,8 +50,19 @@ class Attention:
     severity: str  # critical | high | medium | low
     text: str
     part: str = ""  # key of the part with the detail, for the page's anchor link
+    todo: str = ""  # what to do about it: often the last words of ``text`` already
     report: str = ""  # the report that says it, by title, and its page with only what's about this (``about.py``)
     href: str = ""
+
+    @property
+    def found(self) -> str:
+        """What was found, without what to do about it."""
+        return self.text.removesuffix(self.todo).rstrip()
+
+    @property
+    def says_more(self) -> str:
+        """What to do, when ``text`` doesn't say it."""
+        return "" if self.text.endswith(self.todo) else self.todo
 
 
 @dataclass
@@ -226,6 +239,7 @@ class Person:
         # Exchange, SharePoint and Intune name people by sign-in name or address.
         self.keys = {k.lower() for k in (self.upn, user.get("mail")) if isinstance(k, str) and k}
         self.attention: list[Attention] = []
+        self.password_only: tuple[int, int] | None = None  # sign-ins flagged for it lately, of how many that succeeded
         self._everyones_roles = roles
         self._index: dict[str, str] | None = None
         self._pages: list = []
@@ -247,8 +261,9 @@ class Person:
         """No sign-in for ``INACTIVE_DAYS`` when Users was read, or None when sign-in dates aren't known."""
         return is_stale(self.user, self.snap.read_at("users", self.now), INACTIVE_DAYS)
 
-    def flag(self, severity: str, text: str, part: str = "") -> None:
-        self.attention.append(Attention(severity, text, part))
+    def flag(self, severity: str, text: str, part: str = "", todo: str = "") -> None:
+        """Something for "Needs attention". ``todo`` is what to do about it, whether or not ``text`` ends with it."""
+        self.attention.append(Attention(severity, text, part, todo))
 
     def opens(self, key: str) -> bool:
         """Whether whoever is reading can open a detail report. One they can't is named under ``closed``."""
@@ -263,6 +278,11 @@ class Person:
         """Whether the page may repeat what this report says from a log or from shared files (``CLOSED``). Every page
         and download says who is reading (``web/reporting.py``, ``page_seen``)."""
         return self._opens is None or self.opens(key)
+
+    @cached_property
+    def costs(self) -> bool:
+        """Whether the page may say what licences cost: either report of it will do (``COSTS_IN``)."""
+        return self._opens is None or any(self._opens(key) for key in COSTS_IN) or self.opens(COSTS_IN[0])
 
     def report(self, key: str) -> DataReport | None:
         """A detail report as whoever is reading would see it, or None when they can't open it."""

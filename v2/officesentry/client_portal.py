@@ -418,6 +418,8 @@ PAGE_ENDPOINTS: dict[str, str] = {
     "across.tenant_changes_download": "changes",
     "across.tenant_changes_pdf": "changes",
     "people.people": "users",
+    "people.everyone_pdf": "users",
+    "people.everyone_xlsx": "users",
     "people.person": "users",
     "people.person_pdf": "users",
     "people.person_xlsx": "users",

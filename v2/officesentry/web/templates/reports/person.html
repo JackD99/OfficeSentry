@@ -1,0 +1,71 @@
+{#- One person's page as a short document (profile/brief.py): what needs attention first, then everything else in as
+    little room as it takes. The spreadsheet has every row. -#}
+{% extends "reports/_layout.html" %}
+{% import "reports/_components.html" as ui with context %}
+{% set compact_cover = true %}
+{% set document = true %}
+{% set wide = true %}
+{% set collected = profile.sources|map(attribute=1)|select|list %}
+
+{% block doc_title %}{{ profile.tenant.name }}{% endblock %}
+{% block client %}{{ profile.name }}{% endblock %}
+{% block footer_note %}Prepared for {{ profile.tenant.name }}{% endblock %}
+{% block cover_subtitle %}{% if profile.upn and profile.upn != profile.name %}<p class="cover-sub">{{ profile.upn }}</p>{% endif %}{% endblock %}
+{% block cover_meta %}
+  {{ ui.meta('Prepared by', brand.display_name) }}
+  {{ ui.meta('Date', profile.generated_at|day) }}
+  {{ ui.meta('Data collected', (collected|max)|when if collected else 'Not collected yet') }}
+  {{ ui.meta('Account', profile.badges|map(attribute=0)|join(', ')) }}
+{% endblock %}
+
+{% block body %}
+{% call ui.figures(profile.tiles|length, one_row=true) %}{% for h in profile.tiles %}{{ ui.figure(h.label, h.value, h.foot, h.tone) }}{% endfor %}{% endcall %}
+
+<section class="doc-section">
+  <h2>Needs attention <span class="count">{{ brief.attention|length }}</span></h2>
+  {% if brief.attention %}{{ ui.todo_table(brief.attention) }}
+  {% else %}<p class="empty-note">Nothing stands out for this account in the {{ 'reports you can open' if profile.closed else 'data collected' }}.</p>{% endif %}
+</section>
+
+{% if brief.lately %}
+<section class="doc-section lately">
+  <h2>What happened lately</h2>
+  {{ ui.data_table(brief.lately) }}
+  {% if brief.lately.cut %}<p class="cut">{{ brief.lately.cut }}</p>{% endif %}
+</section>
+{% endif %}
+
+<section class="doc-section">
+  <h2>Everything else about them</h2>
+  <div class="blocks">
+  {% for b in brief.blocks %}
+  <div class="block{{ ' keep' if b.tables|map(attribute='rows')|map('length')|sum + b.facts|length <= 6 }}">
+    <h3>{{ b.title }}{% if b.summary %} <span class="pill {{ b.tone or '' }}">{{ b.summary }}</span>{% endif %}</h3>
+    {% if b.facts %}<table class="kv"><tbody>{% for label, value in b.facts %}<tr><th scope="row">{{ label }}</th><td>{{ value|pdf_cell }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+    {% for t in b.tables %}
+    {% if b.facts or b.tables|length > 1 %}<h4>{{ t.title }}</h4>{% endif %}
+    {{ ui.data_table(t) }}
+    {% if t.cut %}<p class="cut">{{ t.cut }}</p>{% endif %}
+    {% endfor %}
+    {% if b.note %}<p class="cut">{{ b.note }}</p>{% endif %}
+  </div>
+  {% endfor %}
+  </div>
+</section>
+
+{% for t in brief.wide %}
+<section class="doc-section tight">
+  <h3>{{ t.title }}{% if t.uncut.flagged %} <span class="pill warn">{{ t.uncut.flagged }} to review</span>{% endif %}</h3>
+  {{ ui.data_table(t) }}
+  {% if t.cut %}<p class="cut">{{ t.cut }}</p>{% endif %}
+</section>
+{% endfor %}
+
+<footer class="about keep">
+  {% if brief.nothing %}<p><strong>Looked at, with nothing to list.</strong> {% for title, said in brief.nothing %}{{ title }}: {{ said }}{% if not loop.last %} {% endif %}{% endfor %}</p>{% endif %}
+  {% if brief.unchecked %}<p><strong>Not checked.</strong> {% for title, why in brief.unchecked %}{{ title }}: {{ why }}{% if not loop.last %} {% endif %}{% endfor %}</p>{% endif %}
+  <p><strong>Every row.</strong> {% if brief.shortened %}Shortened here: {{ brief.shortened|join(', ') }}. {% endif %}The spreadsheet (XLSX) has every table in full. Download it from this person's page in Office Sentry.</p>
+  <p>Prepared by {{ brand.display_name }}{% if brand.contact %} ({{ brand.contact }}){% endif %}. Read from Microsoft 365 with read-only access; nothing was changed.
+  {{ ui.collected(profile.sources) }}</p>
+</footer>
+{% endblock %}

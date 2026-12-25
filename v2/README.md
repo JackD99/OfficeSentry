@@ -652,6 +652,16 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   the page and in its downloads. Someone on your team who can't open one is
   told which reports are left out. Data that's missing or more than a week old
   reads *Not known*.
+  <!-- since 2.19.0 -->
+  A person's PDF is short: what needs attention, what to do about each thing
+  and what happened lately come first, then the rest in brief. Repeats are
+  joined, and a table that's cut says how many rows there were; the XLSX has
+  every row. *Download* on *People* itself is the same for everybody at the
+  client: the overall picture, who needs attention and why, what to do about
+  each reason, and a line for each person. Above 150 accounts the PDF lists
+  the 100 to look at first and says how many it left out, and the XLSX has
+  everybody. Both say only what whoever downloads them can open.
+  <!-- /since -->
   <!-- since 2.15.0 -->
   An account's *Timeline* is what happened to it in the last 90 days, oldest
   first: admin changes, failed, risky and unusual sign-ins, risk detections,

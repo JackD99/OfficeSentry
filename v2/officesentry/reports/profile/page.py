@@ -70,13 +70,20 @@ def _account_attention(p: Person) -> None:
             "medium" if u.get("licensed") else "low",
             f"No sign-in for {(read - last).days} days. If they've left, block sign-in and reclaim the licences.",
             "activity",
+            "If they've left, block sign-in and reclaim the licences.",
         )
     elif stale:
-        p.flag("low", f"Has never signed in (created {_day(u.get('createdDateTime')) or 'a while ago'}).", "activity")
+        p.flag(
+            "low",
+            f"Has never signed in (created {_day(u.get('createdDateTime')) or 'a while ago'}).",
+            "activity",
+            "Block sign-in if nobody needs the account.",
+        )
     if p.outside and u.get("externalUserState") == "PendingAcceptance":
         created = devices.parse_ts(u.get("createdDateTime"))
         if created and (read - created).days > 30:
-            p.flag("low", f"Invited {_day(created)} and never accepted. Remove the invitation if it's not needed.")
+            todo = "Remove the invitation if it's not needed."
+            p.flag("low", f"Invited {_day(created)} and never accepted. {todo}", todo=todo)
 
 
 def build(
@@ -164,7 +171,10 @@ def build(
         elif key == "roles" and not x.unavailable and x.summary != "None":
             n = len(x.tables[0].rows) if x.tables else 0
             value, foot = str(n), x.summary
-        profile.tiles.append(Highlight(label, value, foot, x.tone, part=key))
+        elif key == "mfa" and p.password_only:  # said here too, or "Protected" would argue with Needs attention
+            foot = "Not asked for at {} of {:,} sign-ins".format(*p.password_only)
+        tone = "warn" if key == "mfa" and p.password_only and x.tone == "ok" else x.tone
+        profile.tiles.append(Highlight(label, value, foot, tone, part=key))
     sources = (
         "users",
         "mfa_registration",
