@@ -38,7 +38,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import __version__, azure, defender_app, logs, secret_text, secret_tokens, system_health, tenant_keys
+from . import __version__, azure, defender_app, lifecycle, logs, secret_text, secret_tokens, system_health, tenant_keys
 from .auditlog import addon
 from .config import ENV_PREFIX, Config
 from .db import latest_version, migration_files, schema_version, stored_app_version
@@ -800,6 +800,23 @@ def _connections(conn, include_identifiers: bool) -> list[dict]:
     return out
 
 
+# Entries whose detail can name somebody who isn't in ``names_to_hide``: what a deleted client's entries lose
+# (``lifecycle.PERSONAL_DETAIL``), but for what went wrong with an alert, and what was handed on, snoozed or shared.
+NAMES_SOMEBODY = (
+    *(a for a in lifecycle.PERSONAL_DETAIL if a not in ("alert_sent", "alert_failed")),
+    "finding_handed",
+    "finding_snoozed",
+    "item_handed",
+    "item_snoozed",
+    "item_in_hand",
+    "item_not_in_hand",
+    "work_dated",
+    "share_link_created",
+    "share_link_revoked",
+)
+LEFT_OUT = "[left out: it can name somebody]"
+
+
 def _activity(conn, redact: Redactor, include_identifiers: bool) -> list[dict]:
     if conn is None:
         raise RuntimeError("the database couldn't be opened")
@@ -810,6 +827,8 @@ def _activity(conn, redact: Redactor, include_identifiers: bool) -> list[dict]:
         entry = {"ts": a["ts"], "action": a["action"], "tenant": a["tenant_id"], "detail": redact(a["detail"])}
         if include_identifiers:
             entry["user"] = a["username"]
+        elif a["detail"] and a["action"] in NAMES_SOMEBODY:
+            entry["detail"] = LEFT_OUT
         out.append(entry)
     return out
 
