@@ -295,6 +295,23 @@ def test_a_data_source_never_collected_is_flagged(client, db, two_tenants):
     assert rows[bravo].flags == ["No checks could run"] and not rows[bravo].ready and rows[alpha].ready
 
 
+def test_reviews_counts_itself_from_the_list_it_shows(client, db, two_tenants, monkeypatch):
+    alpha, bravo = two_tenants
+    seed_tenant(db, alpha)
+    _admin(client, db)
+    _plan(client, [alpha, bravo])
+    built, real = [], month_end.queue
+    monkeypatch.setattr(month_end, "queue", lambda *a, **k: built.append(a[2]) or real(*a, **k))
+    now = datetime.now(UTC).strftime("%Y-%m")
+    assert "2 reviews still need a look" in client.get(f"/reporting/{now}").get_data(as_text=True)
+    assert built == [now]
+    # Another month's page still counts this month's.
+    month_end.update_review(db, alpha, now, "admin", state="approved")
+    assert "1 review still needs a look" in client.get(f"/reporting/{month_end.shift_period(now, -1)}").get_data(
+        as_text=True
+    )
+
+
 def test_a_paused_clients_month_is_named_under_the_queue_not_listed(client, db, two_tenants):
     alpha, bravo = two_tenants
     seed_tenant(db, alpha)

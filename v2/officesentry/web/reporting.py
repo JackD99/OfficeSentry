@@ -315,6 +315,8 @@ def queue(period: str):
         r.going = month_end.going(g.db, r.tenant, app_config().timezone)
     paused = [r for r in every if _waits_for_resume(r)]
     rows = [r for r in every if not _waits_for_resume(r)]
+    if period == _period_now():
+        g.this_month = rows  # for the link to this page
     counts = {key: sum(_in_list(r, key) for r in rows) for key in FILTERS}
     shown = [r for r in rows if _in_list(r, show)]
     return render_template(
