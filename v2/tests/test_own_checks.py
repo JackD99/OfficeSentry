@@ -4,16 +4,22 @@ they can't open, and leaves nothing behind that reads as fixed when it's changed
 from __future__ import annotations
 
 import json
+import sqlite3
 from datetime import UTC, datetime, timedelta
+from html import unescape
 from types import SimpleNamespace
 
 import pytest
 
 from officesentry import (
     alerts,
+    azure,
+    carry_over,
     delivery,
     grades,
     home,
+    lifecycle,
+    mail_access,
     own_check_alerts,
     own_check_runs,
     own_checks,
@@ -25,7 +31,8 @@ from officesentry import (
     tenant_groups,
     worker,
 )
-from officesentry.db import utcnow
+from officesentry.auditlog import reading
+from officesentry.db import connect, utcnow
 from officesentry.own_check_runs import Built
 from officesentry.reports import our_standard
 from officesentry.reports.data_reports import DataReport, Section
@@ -732,3 +739,106 @@ def test_a_collection_runs_them(db, two_tenants):
     make(db)
     seed_tenant(db, alpha)
     assert result(db, alpha).state in ("pass", "fail", "unavailable")
+
+
+# -- What goes with it, and who may add an address -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("deleted", ["azure", "audit log"])
+def test_deleting_what_was_read_takes_what_was_found_in_it(db, two_tenants, read, deleted):
+    alpha, bravo = two_tenants
+    gone = make(db, report="azure-overview" if deleted == "azure" else "files-and-mailboxes")
+    stays = make(db, title="Another")
+    read.says(ANN)
+    for t in two_tenants:
+        run(db, t)
+    if deleted == "azure":
+        azure.forget(db, alpha)
+    else:
+        reading.delete_all(db, alpha)
+    left = {(r["check_id"], r["tenant_id"]) for r in db.execute("SELECT check_id, tenant_id FROM own_findings")}
+    assert left == {(gone.id, bravo), (stays.id, alpha), (stays.id, bravo)}
+
+
+def test_removing_a_client_takes_who_and_why_out_of_the_activity_log(app, db, failing):
+    _, alpha, _ = failing
+    boss = signed_in(app, db, "boss")
+    finding = db.execute("SELECT id FROM own_findings WHERE tenant_id = ?", (alpha,)).fetchone()[0]
+    owner = user_of(db, "boss")["id"]
+    form = {"note": "agreed", "owner": owner, "until": (NOW + timedelta(days=30)).date().isoformat()}
+    boss.post(f"/own-findings/{finding}/accept", data=form)
+    boss.post(f"/own-findings/{finding}/unaccept")
+    said = "SELECT detail FROM audit_log WHERE action LIKE 'own_finding_%'"
+    assert [r["detail"] for r in db.execute(said)] == [f"{TITLE}: ann"] * 2
+    lifecycle.delete_tenant(db, store.get_tenant(db, alpha), "boss")
+    assert not [r for r in db.execute(said) if "ann" in r["detail"]]
+
+
+@pytest.mark.parametrize("word", ["Hidden", "Needs a permission", "Needs Entra ID P1", "Not in Microsoft's report yet"])
+def test_a_cell_nobody_could_read_never_passes(db, two_tenants, read, word):
+    make(db)
+    read.says(("ann", word), CAT)
+    run(db, two_tenants[0])
+    assert result(db, two_tenants[0]).state == "unavailable"
+
+
+def test_a_restored_check_is_not_shared_with_more_clients_than_today(db, two_tenants, tmp_path):
+    group = {"name": "Gold", "category": "", "description": ""}
+    gold = tenant_groups.create(db, group, "sam")
+    wide, narrow = make(db, shared=True), make(db, title="Another", shared=True, everyone=False, groups={gold})
+    db.commit()
+    copy = sqlite3.connect(tmp_path / "copy.db")
+    db.backup(copy)
+    copy.close()
+    change(db, wide, everyone=False, groups={gold})
+    db.commit()
+    today = sqlite3.connect(tmp_path / "today.db")
+    db.backup(today)
+    today.close()
+    back = connect(tmp_path / "copy.db")
+    back.execute("ATTACH ? AS today", (str(tmp_path / "today.db"),))
+    carry_over._client_portal_as_today(back)
+    assert {r["id"]: r["shared"] for r in back.execute("SELECT id, shared FROM own_checks")} == {
+        wide.id: 0,
+        narrow.id: 1,
+    }
+    back.close()
+
+
+def test_only_who_opens_the_report_can_add_an_address_nobody_can_check(app, db, two_tenants):
+    alpha, _ = two_tenants
+    make(db)
+    sam = signed_in(app, db, "sam", role="analyst", tenants=[alpha])
+    allowed = [roles.Override("emails.manage", None, True), roles.Override("reports.identity", None, False)]
+    roles.set_overrides(db, "boss", user_of(db, "sam"), allowed)
+    login(sam, "sam")
+    form = {"min_severity": "high", "contacts": [delivery.add_contact(db, None, "", "box@elsewhere.example")]}
+
+    def on_it():
+        return [r["contact_id"] for r in db.execute("SELECT contact_id FROM email_alert_recipients")]
+
+    page = sam.post(f"/tenants/{alpha}/alert", data=form, follow_redirects=True)
+    assert "reports you can't open" in unescape(page.text) and not on_it()
+    signed_in(app, db, "boss").post(f"/tenants/{alpha}/alert", data=form)
+    assert on_it() == form["contacts"]
+    sam.post(f"/tenants/{alpha}/alert", data=form | {"min_severity": "critical"})  # who's on it stays as it was
+    assert db.execute("SELECT min_severity FROM email_alerts").fetchone()[0] == "critical"
+
+
+def test_somebody_kept_on_an_alert_is_not_kept_for_what_our_own_checks_find(db, failing):
+    _, alpha, _ = failing
+    make_user(db, "not@msp.com", role="analyst", tenants=[alpha])
+    roles.set_overrides(db, "boss", user_of(db, "not@msp.com"), [roles.Override("reports.identity", None, False)])
+    alert = db.execute(
+        "INSERT INTO email_alerts (tenant_id, min_severity, created_at) VALUES (NULL, 'high', ?)", (utcnow(),)
+    ).lastrowid
+    contact = delivery.add_contact(db, None, "", "not@msp.com")
+    delivery.set_recipients(db, "alert", alert, [contact])
+    db.execute(
+        "INSERT INTO contact_choices (contact_id, reason, alert_id, choice, decided_by, decided_at)"
+        " VALUES (?, ?, ?, ?, 'boss', ?)",
+        (contact, mail_access.ACCESS, alert, mail_access.KEEP, utcnow()),
+    )
+    found = [r["id"] for r in db.execute("SELECT id FROM own_findings")]
+    alert = db.execute("SELECT * FROM email_alerts").fetchone()
+    assert not delivery.own_copies(db, alert, store.get_tenant(db, alpha), found)

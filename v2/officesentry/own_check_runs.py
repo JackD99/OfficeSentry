@@ -40,7 +40,8 @@ SAID_LENGTH = 300
 # What a cell says when it couldn't be told, not that there's nothing.
 _NOT_KNOWN = re.compile(
     r"^(unknown|not (known|collected|read|checked|reported|available|compared|assessed|worked out|looked at|listed|sure"
-    r"|all checked|everything)|couldn't)\b",
+    r"|all checked|everything)|couldn't)\b"
+    r"|^(hidden|not given|not in microsoft's report yet|needs (a permission|entra id p[12]))$",
     re.IGNORECASE,
 )
 # A note under a report that says part of it wasn't looked at.

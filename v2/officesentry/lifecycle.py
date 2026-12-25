@@ -238,6 +238,8 @@ PERSONAL_DETAIL = (
     "finding_unaccepted",
     "finding_outside_service",
     "finding_in_service",
+    "own_finding_accepted",
+    "own_finding_unaccepted",
     "change_expected",
     "change_expected_undone",
     "contact_added",

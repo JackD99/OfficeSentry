@@ -327,9 +327,7 @@ def _own_item(check: own_checks.Check, found: own_checks.Result | None, opens: C
     if not registry.opens_all(check.report, opens):
         return Item("", "One of our own checks", OWN_AREA, UNREAD, "You can't open the report it's made from")
     if found is None:
-        return Item(
-            check.key, check.title, OWN_AREA, UNREAD, f"This check isn't for this client. It's for: {check.who}"
-        )
+        return Item(check.key, check.title, OWN_AREA, UNREAD, "This check isn't for this client")
     agreed = [
         Agreed(f["subject"], f["accepted_by"] or "", f["accepted_note"] or "", f["accepted_at"], f["accepted_until"])
         for f in sorted(found.accepted, key=lambda f: f["accepted_until"] or "9999")
