@@ -50,7 +50,7 @@ from datetime import UTC, date, datetime, timedelta
 from statistics import median
 
 from . import client_settings, first_read, grade_rules
-from .checks import RULES, SEVERITY_RANK, RuleResult
+from .checks import RULES, SEVERITY_RANK, Finding, RuleResult
 from .findings import (
     IS_FIXED,
     OPEN_FROM,
@@ -471,6 +471,9 @@ def _pull(r: RuleResult, severities: Collection[str]) -> Pull | None:
     return Pull(r.key, r.title, r.summary, r.action, worst, len(counted))
 
 
+Accepted = Collection[tuple[str, Finding]]  # accepted risks, each with its check's key
+
+
 def _before_seen(results: list[RuleResult]) -> tuple[list[RuleResult], set[tuple[str, str]]]:
     """The results without what checks found by looking at what happened (``Finding.seen``), and what that was."""
     out, later = [], set()
@@ -483,11 +486,11 @@ def _before_seen(results: list[RuleResult]) -> tuple[list[RuleResult], set[tuple
     return out, later
 
 
-def grade(results: list[RuleResult], lifecycle: dict | None = None, rules: str = NOW) -> Grade:
+def grade(results: list[RuleResult], lifecycle: dict | None = None, rules: str = NOW, accepted: Accepted = ()) -> Grade:
     """Grade a tenant from its check results, accepted risks set aside (``lifecycle``, from
-    ``findings.lifecycle_map``, or already applied)."""
+    ``findings.lifecycle_map``, or already applied: ``accepted`` then has them)."""
     later: set[tuple[str, str]] = set()
-    found = _before_seen(results)[0] if rules == BEFORE else results  # accepted risks still in it
+    accepted = [*accepted, *_accepted(results, lifecycle or {})]
     results = active(results, lifecycle)
     if rules == BEFORE:
         results, later = _before_seen(results)
@@ -537,7 +540,7 @@ def grade(results: list[RuleResult], lifecycle: dict | None = None, rules: str =
         ran,
         total,
         aside=aside,
-        severe_aside=_severe_aside(found, lifecycle, judged),
+        severe_aside=_severe_aside(accepted, judged, rules),
         outside=outside,
         unlooked=unlooked,
         rules=rules,
@@ -545,19 +548,27 @@ def grade(results: list[RuleResult], lifecycle: dict | None = None, rules: str =
     )
 
 
-def _severe_aside(results: list[RuleResult], lifecycle: dict | None, judged: Collection[str]) -> int:
+def _accepted(results: list[RuleResult], lifecycle: dict) -> Accepted:
+    return [
+        (r.key, f)
+        for r in results
+        for f in r.findings
+        if (life := lifecycle.get((r.key, finding_key(f)))) and life.accepted
+    ]
+
+
+def _severe_aside(accepted: Accepted, judged: Collection[str], rules: str) -> int:
     """How many accepted critical and high risks the checks that count in the letter found."""
-    found = [(r.key, f) for r in results if r.key in judged for f in r.findings if f.severity in ("critical", "high")]
-    return sum(1 for key, f in found if (life := (lifecycle or {}).get((key, finding_key(f)))) and life.accepted)
+    return sum(1 for key, f in accepted if key in judged and f.severity in SERIOUS and not (rules == BEFORE and f.seen))
 
 
-def of(conn, results: list[RuleResult], lifecycle: dict | None = None) -> Grade:
+def of(conn, results: list[RuleResult], lifecycle: dict | None = None, accepted: Accepted = ()) -> Grade:
     """``grade`` by the rules in force on this install, with the grade by the other rules beside it (``Grade.other``)
     when it has had both."""
     since = grade_rules.since(conn)
     if since is None:
-        return grade(results, lifecycle)
-    before, now = grade(results, lifecycle, BEFORE), grade(results, lifecycle)
+        return grade(results, lifecycle, accepted=accepted)
+    before, now = (grade(results, lifecycle, rules, accepted) for rules in (BEFORE, NOW))
     before.since = now.since = since
     out, other = (now, before) if since else (before, now)
     out.other = other

@@ -38,7 +38,7 @@
       {% elif page.outstanding %}
       <p class="m0">Nothing new stands out in the data last read, but <a href="#open-findings">{{ page.outstanding }}</a>.</p>
       {% else %}
-      {{ nothing_found(page.followed, page.nothing) }}
+      {{ nothing_found(page.followed, page.nothing, page.cut) }}
       {% endif %}
       {{ in_reports(page.followed, page.name) }}
     </section>

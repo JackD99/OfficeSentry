@@ -124,6 +124,7 @@ NOT_CONFIRMED = {
     "favourites.toggle": OWN_SCREEN,
     "finding.hand": STAFF_WORK,
     "finding.note": STAFF_WORK,
+    "grade.start": STAFF_WORK,
     "groups.create": STAFF_WORK,
     "home.choose": OWN_SCREEN,
     "home.hand_line": STAFF_WORK,

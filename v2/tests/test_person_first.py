@@ -9,7 +9,7 @@ import pytest
 
 from officesentry import client_portal, month_end, store
 from officesentry.checks import RULES
-from officesentry.reports import data_reports, device_page, glance, problems, ticket_text
+from officesentry.reports import data_reports, device_page, glance, group_page, mailbox_page, problems, ticket_text
 from officesentry.reports import profile as profiles
 from officesentry.reports.profile.base import CLOSED, Attention, Part
 from tests.conftest import login, make_user
@@ -179,6 +179,25 @@ def test_a_client_is_never_told_all_is_well_when_a_check_is_left_out(client, db,
         assert "Nothing needs attention" not in say(db, page)
     for path in ("users/u1", "devices/md1"):
         assert "Nothing needs attention" not in client.get(f"/tenants/{alpha}/{path}").text
+
+
+@pytest.mark.parametrize("path, page_of", [("mailboxes/u7", mailbox_page), ("groups/s1", group_page)])
+def test_nor_on_the_other_pages_about_one_thing(client, db, alpha, monkeypatch, path, page_of):
+    make_user(db, "jo", role="client", tenants=[alpha])
+    make_user(db, "admin")
+    client_portal.save(db, client_portal.EVERYTHING, "test")  # which still keeps one check's report back
+    whole = page_of.build
+
+    def quiet(*args, **kwargs):
+        page = whole(*args, **kwargs)
+        page.attention, page.findings, page.followed = [], [], None
+        return page
+
+    monkeypatch.setattr(page_of, "build", quiet)
+    for who, all_is_well in (("admin", True), ("jo", False)):
+        login(client, who)
+        assert ("Nothing needs attention" in client.get(f"/tenants/{alpha}/{path}").text) is all_is_well
+        client.post("/logout")
 
 
 def test_the_count_at_the_top_is_the_length_of_the_list(client, db, alpha):

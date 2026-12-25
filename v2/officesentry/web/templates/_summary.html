@@ -79,8 +79,8 @@
 {%- endmacro %}
 
 {#- Nothing in the list: only fine where everything was read. -#}
-{% macro nothing_found(found, said) -%}
-{% if found and (found.waiting or found.unchecked) %}
+{% macro nothing_found(found, said, cut=false) -%}
+{% if cut or (found and (found.waiting or found.unchecked)) %}
 <div class="empty compact"><h3>Nothing found in what was checked</h3><p>{{ said }}</p></div>
 {% else %}
 <div class="empty compact">{{ icon('check', 'big ok') }}<h3>Nothing needs attention</h3><p>{{ said }}</p></div>

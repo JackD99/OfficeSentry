@@ -479,7 +479,7 @@ def build(
             new_count += f.new
 
     resolved = list(resolved_since(conn, tenant["id"], since))
-    graded = grades.of(conn, results)
+    graded = grades.of(conn, results, accepted=[(r.key, f) for r, f, _ in accepted])
     portal = client_portal.for_tenant(conn, tenant["id"])
     return Report(
         title=TITLE,

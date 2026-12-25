@@ -636,7 +636,8 @@ def build(
     page.reports = _reports(s)
     page.sources = sources_for(snap, SOURCES)
     page.closed = s.reader.closed
-    if page.closed:
+    page.cut = bool(without)
+    if page.closed or page.cut:
         page.nothing = "Nothing stands out in the reports you can open."
 
     page.badges = [(s.type, None)]
@@ -649,7 +650,7 @@ def build(
     storage = parts["storage"]
     foot = f"{_percent(s.used, s.limit)} of {size(s.limit)}" if s.limit else "No limit of its own"
     page.tiles = [
-        attention_tile(page.attention, page.closed, page.outstanding),
+        attention_tile(page.attention, page.closed or page.cut, page.outstanding),
         Highlight("Storage", size(s.used), foot, storage.tone, part=storage.key),
     ]
     sharing = parts["sharing"]

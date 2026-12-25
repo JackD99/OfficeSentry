@@ -45,7 +45,7 @@
   {% if starts %}
   <form method="post" action="{{ url_for('grade.start') }}" class="form-actions">
     {{ csrf() }}<button class="primary">Start for every client</button>
-    <span class="muted small">This can't be switched back. It's for every client, also any you can't see here.</span>
+    <span class="muted small">{% if shown %}Clients whose review this month isn't approved yet see their new letter in the portal straight away, also those on a plan that sends by itself. {% endif %}This can't be switched back. It's for every client, also any you can't see here.</span>
   </form>
   {% else %}<p class="muted">Someone who can change settings starts it, for every client at once.</p>{% endif %}
   {% endif %}

@@ -998,7 +998,8 @@ def build(
     page.reports = _reports(m)
     page.sources = sources_for(snap, SOURCES)
     page.closed = m.reader.closed
-    if page.closed:
+    page.cut = bool(without)
+    if page.closed or page.cut:
         page.nothing = "Nothing stands out in the reports you can open."
 
     page.badges = [(m.type, None)]
@@ -1012,7 +1013,7 @@ def build(
         page.badges.append(("No active owner", "bad"))
 
     parts = {p.key: p for p in page.parts}
-    page.tiles = [attention_tile(page.attention, page.closed, page.outstanding)]
+    page.tiles = [attention_tile(page.attention, page.closed or page.cut, page.outstanding)]
     owners = parts.get("owners")
     if owners is not None:
         page.tiles.append(Highlight("Owners", owners.summary, "", owners.tone, part=owners.key))

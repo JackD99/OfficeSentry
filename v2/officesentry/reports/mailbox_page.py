@@ -673,7 +673,8 @@ def build(
     page.reports = _reports(m)
     page.sources = sources_for(snap, SOURCES)
     page.closed = m.reader.closed
-    if page.closed:
+    page.cut = bool(without)
+    if page.closed or page.cut:
         page.nothing = "Nothing stands out in the reports you can open."
 
     parts = {p.key: p for p in page.parts}
@@ -697,7 +698,7 @@ def build(
     else:
         foot = "Not read" if not m.sizes_collected else "Size not returned"
     page.tiles = [
-        attention_tile(page.attention, page.closed, page.outstanding),
+        attention_tile(page.attention, page.closed or page.cut, page.outstanding),
         Highlight(
             "Size",
             _size(m.total) if m.total is not None else "Not checked",
