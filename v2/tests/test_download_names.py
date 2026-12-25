@@ -4,12 +4,13 @@ name is quoted in the header whatever the format."""
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 
 import pytest
 
 from officesentry import tenant_groups
-from officesentry.reports import data_reports, export, tables
+from officesentry.reports import data_reports, export, registry, tables
 from officesentry.reports.data_reports import Section
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
@@ -37,8 +38,10 @@ def reports(monkeypatch):
     def gadgets(snap, now, report):
         report.sections = [Section("Gadgets", ["Gadget"], rows=[["g1"]], flags=[None])]
 
-    monkeypatch.setitem(data_reports.REPORTS, "widgets", ("Widgets", "Test widgets", (), widgets))
-    monkeypatch.setitem(data_reports.REPORTS, "gadgets", ("Gadgets", "Test gadgets", (), gadgets))
+    for key, builder in (("widgets", widgets), ("gadgets", gadgets)):
+        monkeypatch.setitem(data_reports.REPORTS, key, (key.title(), f"Test {key}", (), builder))
+        declared = replace(registry.DECLARED["mfa"], key=key, title=key.title(), builder=builder, draws_on=())
+        monkeypatch.setitem(registry.DECLARED, key, declared)
 
 
 def test_filename_joins_the_parts_it_is_given_and_names_the_day():
