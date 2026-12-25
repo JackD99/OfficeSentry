@@ -252,6 +252,16 @@ def test_package_carries_the_facts_and_none_of_the_secrets(cfg, db, two_tenants,
     assert "CLIENT IDENTIFIERS INCLUDED" not in pkg.files["README.txt"].decode()
 
 
+@pytest.mark.parametrize(
+    "action", ["emergency_account_confirmed", "finding_accepted", "item_handed", "share_link_created"]
+)
+def test_details_that_can_name_somebody_need_identifiers(cfg, db, two_tenants, action):
+    audit(db, "jack", action, tenant_id=two_tenants[0], detail="Lee Marsh")
+    for asked, said in ((False, support.LEFT_OUT), (True, "Lee Marsh")):
+        entry = json.loads(support.build(db, cfg, include_identifiers=asked).files["activity.json"])[0]
+        assert (entry["action"], entry["detail"]) == (action, said)
+
+
 def test_package_keeps_identifiers_only_when_asked(cfg, db, two_tenants):
     _world(db, cfg, two_tenants)
     alpha, _ = two_tenants
