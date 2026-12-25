@@ -20,6 +20,7 @@ from officesentry.reports import (
 )
 from officesentry.reports.problems import SAME
 from officesentry.reports.profile.base import Attention, Part
+from tests import sharepoint_data as sd
 from tests.conftest import login, make_user
 from tests.test_group_page import SALES_SITE, _seed
 from tests.test_site_page import FINANCE
@@ -190,3 +191,15 @@ def test_the_first_sentence_says_what_matters(db, alpha):
     assert lead("groups").startswith("Nobody active owns it. It has 3 members, 2 guests.")
     assert lead("groups", "s1").startswith("Its owners aren't known.")
     assert lead("sites").startswith("Anyone with a link can open something on it without signing in.")
+
+
+def test_a_shared_file_isnt_inside_only(db, two_tenants):
+    """Microsoft's counts of a site's links can be behind the scan that found the file."""
+    behind = [
+        s | {"anonymousLinkCount": 0, "secureLinkForGuestCount": 0, "externalSharing": False} for s in sd.SITE_USAGE
+    ]
+    _seed(db, two_tenants[0], sharepoint_kw={"sites": behind})
+    page = _page(db, two_tenants[0], "sites")
+    sharing = next(p for p in page.parts if p.key == "sharing")
+    assert (sharing.summary, sharing.tone) == ("Shared with anyone", "bad")
+    assert glance.site(page).lead.startswith("Anyone with a link can open something on it")
