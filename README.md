@@ -376,6 +376,12 @@ estimate and where it stands, agreed work first, and a branded proposal PDF to s
 names everyone counted and everyone left out, with the reason, keeps each month as you billed it, and says when a number isn't
 known instead of showing a lower one. Only your team sees it.
 
+<!-- since 2.19.0 -->
+**Renewals to prepare** gives each licence renewal in the next 90 days a page of its own: what's renewing, how many aren't
+used, who could move to a cheaper licence, how many to renew and what that costs at your prices. Change the number, say why,
+and download one page without prices for the client to approve.
+<!-- /since -->
+
 **Check a prospect** does the groundwork for a company that isn't a client yet. Type its domain, and Office Sentry reads only
 what anyone on the internet can see, such as its mail records and how its people sign in. You get what to raise in the
 meeting, what's already good, and a PDF to leave behind.
@@ -627,6 +633,7 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 
 - [Staff sign-in with Microsoft](v2/docs/staff-sign-in.md): let your team sign in with their work account
 - [Client sign-in with Microsoft](v2/docs/client-sign-in.md): let your clients' people sign in with theirs
+- [Renewals to prepare](v2/docs/renewals.md): how many licences to renew, what that costs, and a page for the client to approve <!-- since 2.19.0 -->
 - [Client portal](v2/docs/client-portal.md): what clients see when they sign in
 - [Defaults and overrides](v2/docs/client-overrides.md): settings for one client
 - [How often clients are read](v2/docs/how-often-clients-are-read.md): what's read through the day, and how to change it <!-- since 2.15.0 -->

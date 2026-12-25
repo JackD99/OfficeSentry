@@ -13,7 +13,7 @@
     <h1>Renewals and costs</h1>
     {{ make_home('clients') }}
   </div>
-  <div class="actions">{{ group_picker() }}{{ home_switch('clients') }}</div>
+  <div class="actions">{{ group_picker() }}{% if can_open('renewals.index') %}<a class="btn" href="{{ url_for('renewals.index') }}">Prepare renewals</a>{% endif %}{{ home_switch('clients') }}</div>
 </div>
 
 {% if get_started_alone or not (data.rows or data.pending) %}

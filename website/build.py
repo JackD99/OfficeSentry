@@ -135,6 +135,11 @@ SECTIONS = [
                 blurb="Count the people and computers at each client, beside the number you agreed.",
             ),
             Doc(
+                "v2/docs/renewals.md",
+                "renewals",
+                blurb="Decide how many licences to renew, see what that costs, and get the client's approval.",
+            ),
+            Doc(
                 "v2/docs/client-overrides.md",
                 "client-overrides",
                 blurb="Give one client its own value for a setting that applies to all clients, and see who differs.",

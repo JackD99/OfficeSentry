@@ -48,7 +48,15 @@ from officesentry.db import utcnow  # noqa: E402
 from officesentry.devices import parse_ts  # noqa: E402
 from officesentry.entra import DEFENDER_PERMISSIONS  # noqa: E402
 from officesentry.reports import designs  # noqa: E402
-from scripts import demo_admin_routes, demo_azure, demo_domains, demo_phones, demo_score, demo_seats  # noqa: E402
+from scripts import (  # noqa: E402
+    demo_admin_routes,
+    demo_azure,
+    demo_domains,
+    demo_phones,
+    demo_renewals,
+    demo_score,
+    demo_seats,
+)
 from scripts.demo_laptops import laptops  # noqa: E402
 from scripts.demo_weaknesses import weaknesses  # noqa: E402
 from tests import (  # noqa: E402
@@ -2744,6 +2752,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 deleted_users=deleted_people(t, now),
                 ca=policies,
                 skus=tenant_skus,
+                subscriptions=demo_renewals.subscriptions(t["base"], tenant_skus),
                 registration=mfa_registration(t, everyone, security_questions(registration, t)),
                 secure_scores=secure_scores(t, managed, now, first),
                 usage_kw={
@@ -3063,6 +3072,7 @@ def populate(
         projects.set_status(db, ids[0], rec.project.key, status, "Discussed on the quarterly call", "demo")
     prospect(db, now)
     demo_seats.fill(db, ids, now=now)
+    demo_renewals.fill(db, ids[1], now=now)
     return ids
 
 

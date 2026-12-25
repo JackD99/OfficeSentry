@@ -199,6 +199,7 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `rdap.py` | asking a registry about one domain name, slowly enough for its limits |
 | `recording.py` | recording a live run's Microsoft responses as a scrubbed test fixture |
 | `release_lines.py` | which versions are long-term, and the branch their fixes come from; the release workflow reads it too |
+| `renewals.py` | Renewals to prepare: what each client has renewing, the suggested number and its cost, and the copy a client gets |
 | `retention.py` | how long personal data is kept, and the worker's daily prune |
 | `roles.py` | roles in the database, and what one person can do once their role and overrides are added up |
 | `rules.py` | old imports only: the checks moved to `checks/` |

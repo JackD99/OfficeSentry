@@ -16,6 +16,8 @@ tenant's rows are kept in ``summary_cache``, one per kind:
   every client header;
 * ``upcoming``: what its collections say is coming up (``upcoming.COLLECTED``), on Today, Accounts and Coming up;
 * ``seats:<month>``: how many people and computers it has to bill for (``seat_records.overview``);
+* ``renewals``: how many of each licence renews soon and how many are in use (``renewals.facts``), never what anybody
+  decided to renew;
 * ``search``: the fingerprint of the tenant's rows in ``search_index`` (``search_index.py``).
 
 ``peers`` rows share the table but not these rules: the range of a client's others for the month (``benchmark.py``).
@@ -311,7 +313,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     """Build the tenant's rows that are out of date (every row with ``rebuild``), and its search index.
     ``quick`` leaves out What changed and the reports' rollups: they need every detail report built, which takes
     several times as long as all the others together."""
-    from .. import grades, month_end, projects, search_index, seat_records, upcoming
+    from .. import grades, month_end, projects, renewals, search_index, seat_records, upcoming
     from ..snapshot import TenantSnapshot
     from . import data_reports, month_changes, monthly_review, rollups  # they import this module
     from .registry import DECLARED
@@ -352,6 +354,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     grades.rows(conn, [tenant], rebuild=rebuild)
     upcoming.collect(conn, [tenant], rebuild=rebuild, snap=current.snap)
     seat_records.refresh(conn, tenant, rebuild=rebuild)
+    renewals.read(conn, [tenant], rebuild=rebuild)
     for key in () if quick else data_reports.REPORTS:
         if key not in logs:
             rollup(key)

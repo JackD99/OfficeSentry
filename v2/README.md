@@ -684,6 +684,18 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Clients never see any of it. The file for one client (PDF, XLSX, CSV) has
   names and counts but not what you agreed, so you can send it to them. See
   [Seats to bill](docs/seats-to-bill.md).
+
+<!-- since 2.19.0 -->
+- **Renewals to prepare** (`/renewals`, and on each client's reports), for the
+  same people: a page for each renewal in the next 90 days, with the licences
+  in it, how many aren't used, who could move to a cheaper one, who was given or
+  lost one lately, a suggested number and what it costs now and would cost.
+  Someone with *Agree seats and record months* can change the number with a
+  reason and save it, then download a one-page PDF for the client to sign. That
+  PDF has no prices, and nothing else about it reaches a client. A price, date
+  or count that isn't known is said. See [Renewals to prepare](docs/renewals.md).
+<!-- /since -->
+
 - **Check a prospect** (`/prospects`, for roles with *Update projects*; from
   the Clients and Projects pages): a domain that isn't a client yet, judged
   from public information only, with nothing read from its tenant. Whether
@@ -1671,6 +1683,7 @@ work without it.
 - [Hudu and IT Glue](docs/hudu-and-it-glue.md): a record of each client's Microsoft 365 in your documentation tool. New, and not yet tried on a real account.
 - [Read-only API](docs/api.md): staff tokens that read collected reports, with the owner's current role and client grants.
 - [AI assistants](docs/mcp.md): connect Claude, Copilot or another assistant to the read-only MCP server.
+- [Renewals to prepare](docs/renewals.md): how many licences to renew, what that costs, and a page for the client to approve. <!-- since 2.19.0 -->
 - [Client portal](docs/client-portal.md): which pages, reports and evidence schemes a client's people see, and how they reply to recommendations.
 - [Auditor links](docs/auditor-links.md): share one evidence pack with someone who has no account.
 - [Defaults and overrides](docs/client-overrides.md): giving one client its own value for a setting that applies to all clients.

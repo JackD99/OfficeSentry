@@ -63,7 +63,7 @@
 {{ report_table(tv, url_for('upcoming.download', ext='csv') ~ q) }}
 {% endif %}
 {% endfor %}
-<p class="footnote">From each client's latest collection, paused clients left out{% if can('settings.manage') %}, with Office Sentry's own certificates{% endif %}. Microsoft doesn't say whether a paid subscription renews automatically. Microsoft's dates are listed where they affect a client; the client's Microsoft deadlines report says which couldn't be checked. Mailboxes are forecast from their growth over the last two to eight weeks.{% if can('settings.manage') %} <a href="{{ url_for('email.overview') }}#coming-up">Email this to your team every week</a>.{% endif %}</p>
+<p class="footnote">{% if can_open('renewals.index') %}<a href="{{ url_for('renewals.index') }}">Prepare the renewals</a>: how many licences to renew, and what that costs. {% endif %}From each client's latest collection, paused clients left out{% if can('settings.manage') %}, with Office Sentry's own certificates{% endif %}. Microsoft doesn't say whether a paid subscription renews automatically. Microsoft's dates are listed where they affect a client; the client's Microsoft deadlines report says which couldn't be checked. Mailboxes are forecast from their growth over the last two to eight weeks.{% if can('settings.manage') %} <a href="{{ url_for('email.overview') }}#coming-up">Email this to your team every week</a>.{% endif %}</p>
 {% endif %}
 {% endblock %}
 {% block scripts %}

@@ -248,7 +248,7 @@ def test_sqlites_own_statistics_are_kept(db, mallory):
 
 
 def false_version(conn):
-    conn.execute("PRAGMA user_version = 99")
+    conn.execute("PRAGMA user_version = 9999")
 
 
 def test_the_statistics_on_the_accounts_page_are_refused(db, mallory):

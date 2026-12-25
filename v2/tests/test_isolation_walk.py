@@ -52,6 +52,7 @@ from officesentry import (
     month_end,
     permissions,
     projects,
+    renewals,
     roles,
     seat_records,
     seats,
@@ -70,6 +71,7 @@ from officesentry.reports.data_reports import REPORTS
 from officesentry.reports.evidence_answers import QUESTIONS
 from officesentry.web import saved_views
 from tests import auditdata
+from tests import licencedata as ld
 from tests import sharepoint_data as sd
 from tests import test_client_sign_in as csi
 from tests.conftest import login, make_user
@@ -185,12 +187,16 @@ NOT_POSTED = NO_NETWORK | {
     "auth.end_other_sessions",
 }
 
+RENEWS = f"{datetime.now(UTC) + timedelta(days=20):%Y-%m-%d}"  # when B's licence does
+
 # The form an authorised person submits to each POST route that names a tenant or one of its objects:
 # what its page sends, filled in with values the route accepts. A new POST route is listed here, so the
 # walk sends it a form the route would act on, not an empty one it may refuse before looking at the
 # tenant. ``ids`` is the world's: B's objects by URL argument, and its groups by name.
 FORMS = {
     "client_tools.needed": lambda ids: {"item": "seats", "needed": "0"},
+    "renewals.clear": lambda ids: {"on": RENEWS},
+    "renewals.save": lambda ids: {"on": RENEWS, "numbers": "suggested", "q:sub-of-b": "3", "why:sub-of-b": "Fewer"},
     "seats.agreed": lambda ids: {"from_month": f"{datetime.now(UTC):%Y-%m}", "agreed-people": "5", "price-people": "9"},
     "seats.client_rules": lambda ids: {"guests": "1", "stale_days": "60"},
     "seats.item": lambda ids: {"line": "people", "key": "seat-of-b", "counts": "never", "note": "Left"},
@@ -373,7 +379,8 @@ def world(app, db, vault, connection_id):
     joined = (datetime.now(UTC) - timedelta(days=20)).strftime("%Y-%m-%dT%H:%M:%SZ")
     people = [{**USERS[0], "createdDateTime": joined}, *USERS[1:]]
     seed_tenant(db, alpha, users=people)
-    seed_tenant(db, bravo, mark=B_MARK, users=people)
+    renewing = [ld.subscription("sub-of-b", "sku-bp", "SPB", ends_in=20)]
+    seed_tenant(db, bravo, mark=B_MARK, users=people, subscriptions=renewing)
     # The audit log add-on on for both, B's audit log naming B's mark (its report and pages are walked too).
     now = datetime.now(UTC)
     auditdata.addon_on(db, vault, [alpha, bravo], started_at=auditdata.iso(now - timedelta(hours=3)))
@@ -383,6 +390,8 @@ def world(app, db, vault, connection_id):
     cert = generate_certificate("defender")
     store.create_connection(db, vault, defender_app.NAME, cert, client_id="defender", kind=store.DEFENDER)
     share_links.switch(db, True, "test")
+    agreed = renewals.Plan("sub-of-b", "SPB", 5, 4, 4, f"{B_MARK} reason")
+    renewals.save(db, bravo, RENEWS, [agreed], B_MARK)
     decided = seats.Item("seat-of-b", f"{B_MARK} seat", "", False, "", "")
     seat_records.choose(db, bravo, decided, seats.PEOPLE, True, B_MARK, "test")
     ids = {**_objects(db, bravo, "Bravo"), "connection_id": connection_id}
