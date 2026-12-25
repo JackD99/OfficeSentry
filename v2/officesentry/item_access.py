@@ -13,7 +13,7 @@ from datetime import datetime
 from .devices import parse_ts
 from .snapshot import TenantSnapshot
 
-# The daily count's metric. It was sharing.external_people before 2.16, which went on counting people whose link had
+# The daily count's metric. It was sharing.external_people before 2.18, which went on counting people whose link had
 # expired until the file was next read. The new key starts a new line, so the difference never reads as a change.
 OUTSIDE_PEOPLE = "sharing.outside_people"
 

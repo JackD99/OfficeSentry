@@ -110,7 +110,7 @@ def test_the_daily_count_of_people_outside_ends_on_the_figure_beside_it(db, two_
     seed_tenant(db, alpha)
     now = datetime.now(UTC)
     days = [(now - timedelta(days=n)).strftime("%Y-%m-%dT%H:%M:%SZ") for n in (4, 3, 2)]
-    for key, value in ((OUTSIDE_PEOPLE, 1), ("sharing.external_people", 9)):  # 9: how it was counted before 2.16
+    for key, value in ((OUTSIDE_PEOPLE, 1), ("sharing.external_people", 9)):  # 9: how it was counted before 2.18
         db.executemany(
             "INSERT INTO metrics (tenant_id, key, value, captured_at) VALUES (?, ?, ?, ?)",
             [(alpha, key, value, d) for d in days],

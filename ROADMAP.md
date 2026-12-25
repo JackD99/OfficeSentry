@@ -17,13 +17,11 @@ What has already shipped is in the [changelog](CHANGELOG.md).
 - **One app, every client**, and an alert when an app is given a new secret or powerful access.
 - **Microsoft's outages** where the team works, and a first report that's a starting point.
 
-2.17, just before it, has graphs that say what moved a figure, follows one person or device through every report,
-and reads sign-ins through the day.
+It also holds everything planned for 2.16 and 2.17, which weren't released by themselves: nearly every report opens
+with its answer, graphs say what moved a figure, one person or device can be followed through every report, and the
+findings about them sit under one heading with one ticket.
 
-2.16 opens nearly every report with its answer, puts the findings about one person or device
-under one heading with one ticket, and compares two people.
-
-2.15 reads security data through the day, so you hear about a risky user or a Defender alert
+2.15, just before it, reads security data through the day, so you hear about a risky user or a Defender alert
 usually within half an hour. It says when each report was last read, and keeps more of the history Microsoft deletes.
 
 2.14 made reports easier to find and opened whatever you select, with a page for each device. It
