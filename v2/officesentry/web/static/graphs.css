@@ -11,7 +11,7 @@ a.tile-rows { color: inherit; text-decoration: none; }
 a.tile-rows::after { content: ""; position: absolute; inset: 0; }
 a.tile-rows:focus-visible { outline: none; }
 a.tile-rows:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -3px; }
-a.spark-open { position: relative; z-index: 1; display: inline-flex; flex: none; align-items: center; margin: -6px -6px -6px 0; padding: 6px; border-radius: var(--radius-sm); }
+a.spark-open { position: relative; z-index: 1; display: inline-flex; flex: none; align-items: center; margin: -6px -6px 0 0; padding: 6px; border-radius: var(--radius-sm); }
 a.spark-open::after { content: ""; position: absolute; inset: -6px -8px; }
 a.spark-open:hover, a.spark-open[aria-expanded="true"] { background: var(--accent-soft); }
 a.spark-open:hover svg.spark .spark-line, a.spark-open[aria-expanded="true"] svg.spark .spark-line { stroke: var(--accent); }
