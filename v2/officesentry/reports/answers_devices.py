@@ -20,6 +20,7 @@ from ..snapshot import TenantSnapshot
 from ..text import verb
 from . import (
     agents,
+    ai_tools,
     autopilot,
     azure_backup,
     installed_apps,
@@ -606,6 +607,49 @@ def ai_agents(asked: Asked, snap: TenantSnapshot) -> Answer | None:
     return Answer(_sentence(rows, _s(" has an admin role, or can reach mail or files by itself")), then)
 
 
+# -- AI tools ---------------------------------------------------------------------------------------------------------
+
+
+def ai_reach(asked: Asked, snap: TenantSnapshot) -> Answer | None:
+    """Which AI tools can reach the client's data. A tool's name is its maker's, so a copy that's sent has it too."""
+    table = asked.section(ai_tools.TOOLS)
+    if table is None:
+        return None
+    follow(asked)
+    then: tuple[Part, ...] = ()
+    if new := places(table, NEW):
+        what = things(table, new, "Tool", ("AI tool", "AI tools"), Rows(table.title, moved=(NEW,)))
+        then = _sentence(what, _s(f" {verb(len(new), 'has', 'have')} appeared{since(asked)}"))
+    reach = [i for i, r in enumerate(table.rows) if cell(table, r, "Access") == ai_tools.DATA]
+    if not reach:
+        if (
+            not asked.whole
+            or asked.report.facts["unread"]
+            or asked.report.facts["state"] not in ("read", "unavailable")
+        ):
+            return Answer((), then)
+        said = "No AI tool Office Sentry recognises can reach the organisation's data"
+        if not table.rows:
+            said += ". It can't see one used in a browser without connecting an account"
+        return Answer(_sentence(_s(said)), then)
+    what = things(table, reach, "Tool", ("AI tool", "AI tools"), Rows(table.title, {"Access": ai_tools.DATA}))
+    left = [i for i in reach if cell(table, table.rows[i], "Decision") != ai_tools.ALLOWED]
+    if len(left) == len(reach):
+        tail = _s(f", and {verb(len(left), 'is', 'are')}n't marked as allowed")
+        return Answer(_sentence(what, _s(" can reach the organisation's data"), tail), then)
+    if not left:
+        return Answer(
+            _sentence(
+                what, _s(f" can reach the organisation's data, and {verb(len(reach), 'is', 'are')} marked as allowed")
+            ),
+            then,
+        )
+    where = Rows(table.title, {"Access": ai_tools.DATA, "Decision": [ai_tools.UNDECIDED, ai_tools.MORE]})
+    others = things(table, left, "Tool", ("of them", "of them"), where)
+    isnt = f" {verb(len(left), 'is', 'are')}n't marked as allowed"
+    return Answer(_sentence(what, _s(" can reach the organisation's data. "), others, _s(isnt)), then)
+
+
 # -- Azure servers and backup ---------------------------------------------------------------------------------------
 
 STOPPED = "Backup stopped"
@@ -661,6 +705,7 @@ ANSWERS |= {
     "apps": apps,
     "unused-apps": unused,
     "agents": ai_agents,
+    "ai-tools": ai_reach,
     "azure-backup": backups,
 }
 CHECKS |= {

@@ -674,7 +674,7 @@
     "admin-activity",
     "admin-units",
     "admins",
-    "agents",
+    "ai-tools",
     "all-users",
     "apps",
     "auth-methods",
@@ -751,6 +751,7 @@
     "usage"
   ],
   "reports_joined": [
+    "agents",
     "ca-history",
     "ca-sessions",
     "mailbox-trend",

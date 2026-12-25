@@ -24,6 +24,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
+import demo_ai
 import demo_data as dd
 import demo_domains
 import demo_score
@@ -559,6 +560,8 @@ def triage(db, ids: dict[str, int], people: dict[str, int]) -> None:
         urgent = [r for r in rows if r["severity"] in ("critical", "high") and r["object_id"] != "u4"]
         if urgent and tid % 3 == 0:
             findings.hand(db, urgent[0]["id"], people["priya.tech"], "sam.lead")
+        if c.level > 50:
+            demo_ai.allow(db, tid, "ChatGPT", "priya.tech")
 
 
 def month_end_reviews(db, ids: dict[str, int]) -> None:

@@ -253,6 +253,7 @@ def mock_tenant(
     cross_tenant=None,
     partners=None,
     detected_apps=None,
+    on_devices=None,
     agents_kw=None,
     autopilot_kw=None,
     cloud_pcs_kw=None,
@@ -324,6 +325,12 @@ def mock_tenant(
     paged(rsps, f"{V1}/deviceManagement/managedDevices", dd.MANAGED_DEVICES)
     mock_compliance_reasons(rsps)
     paged(rsps, f"{V1}/deviceManagement/detectedApps", trust.DETECTED_APPS if detected_apps is None else detected_apps)
+    for app, found in (on_devices or {}).items():  # which devices have it, asked for AI tools; a number: an error
+        url = f"{V1}/deviceManagement/detectedApps/{app}/managedDevices"
+        if isinstance(found, int):
+            rsps.add(responses.GET, url, status=found, json={"error": {"code": "Forbidden", "message": "No"}})
+        else:
+            paged(rsps, url, found)
     paged(
         rsps,
         f"{V1}/informationProtection/bitlocker/recoveryKeys",

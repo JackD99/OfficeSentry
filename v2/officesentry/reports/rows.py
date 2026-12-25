@@ -22,7 +22,7 @@ from functools import cached_property
 from hashlib import blake2s
 
 from . import views
-from .data_reports import DataReport, Many, Section
+from .data_reports import DataReport, Many, RowsLink, Section
 
 ROW = "row"  # the address's parameter
 CLIENT = "Client"  # the first column of a table of every client's rows (rollups.TENANT)
@@ -282,6 +282,8 @@ def _related(opener: Opener, at: int) -> list[Related]:
 def _pages(cells: list[tuple[str, object]]) -> list[Page]:
     found: dict[str, Page] = {}
     for column, v in cells:
+        if isinstance(v, RowsLink):  # not a page: the rows it opens are among those that go with this one
+            continue
         inside = [(str(v), v.page_href)] if getattr(v, "page_href", "") else []
         if isinstance(v, Many):
             inside = [(p, v.hrefs[p]) for p in v.parts if p in v.hrefs]

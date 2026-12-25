@@ -4,6 +4,7 @@ from . import (  # noqa: F401
     access_reviews,
     admin_units,
     agents,
+    ai_tools,
     all_users,
     answers_devices,
     answers_email,

@@ -22,6 +22,7 @@ from tests.test_risky_users import P2_SKUS
 from tests.test_roles import role_user, store_user
 
 PARTS = {
+    "agents": "ai-tools",
     "ca-sessions": "conditional-access",
     "ca-history": "conditional-access",
     "risk-detections": "risky-users",

@@ -1404,6 +1404,20 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   Each app also shows the delegated permissions people or an admin gave it,
   and the apps registered in the tenant have their own table: registrations
   unused for 90 days whose secret or certificate still works are flagged.
+<!-- since 2.20.0 -->
+- *AI tools and agents*: the AI tools people have connected to their work
+  account or have on a managed device, such as ChatGPT or Otter.ai: who has
+  each, what it can reach (email, files, meetings), when it was last used
+  and whether an admin approved it. Every number opens the people or devices
+  behind it. Mark the ones a client is happy with as allowed and only the
+  others stay flagged; one that can reach more later is flagged again.
+  That's a note in Office Sentry and changes nothing at Microsoft.
+  Connected tools are recognised by their app ID and installed ones by their
+  whole name (`officesentry/known_apps.py`, `officesentry/ai_tools.py`),
+  never by a word in a name. A tool used in a browser without connecting an
+  account can't be seen. Last used needs Entra ID P1, and devices need
+  Intune. *AI agents*, below, is on the same page.
+<!-- /since -->
 - *AI agents*: the AI agents with their own identity in Entra ID
   (Microsoft Entra Agent ID, from tools such as Copilot Studio): which app
   made each and from which blueprint, whether it's switched on, what it can

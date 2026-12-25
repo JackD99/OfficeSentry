@@ -239,6 +239,12 @@ From Office Sentry 2.10, *Software weaknesses* reads four lists from Microsoft D
 
 From Office Sentry 2.13, two permissions you've already approved read a little more, for *Routes to admin*, the report on who could end up with admin rights. `Application.Read.All` also reads who owns each app that holds an admin role or could give someone one, and who owns the apps among those owners (their name and sign-in name). `PrivilegedEligibilitySchedule.Read.AzureADGroup` also keeps who can make themselves an owner of a group that holds an admin role, not only a member.
 
+<!-- since 2.20.0 -->
+
+From Office Sentry 2.20, `DeviceManagementManagedDevices.Read.All` also reads which devices have an AI tool installed (such as ChatGPT or Ollama): each device's name and who uses it, for *AI tools and agents*. Office Sentry doesn't ask which devices have any other app. The same report uses the apps connected to your tenant and when each was last used, which it already reads. **Never** what anyone asked an AI tool, or what it answered. No new permission.
+
+<!-- /since -->
+
 A few things Office Sentry checks come from the **public internet**, not from
 your tenant: the SPF, DKIM, DMARC, MTA-STS and TLS-RPT records of your email
 domains in public DNS, and, for a domain that publishes an MTA-STS record, its

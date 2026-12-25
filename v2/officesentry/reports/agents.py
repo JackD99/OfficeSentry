@@ -68,6 +68,9 @@ def _consented(grants: list[dict]) -> str:
     order=35,
     keywords="agent id entra agent identity identities copilot studio foundry ai agents bots automation service "
     "principals blueprint permissions agent 365 autonomous",
+    part_of="ai-tools",
+    heading="AI agents",
+    tables=(AGENTS, ACCESS),
 )
 def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     status = _status(snap)
