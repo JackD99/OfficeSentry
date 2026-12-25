@@ -49,7 +49,7 @@ from .object_page import (
     sort_attention,
     sources_for,
 )
-from .profile.base import HISTORY_LIMIT, Part
+from .profile.base import HISTORY_LIMIT, NOT_ALL, Part
 from .sharepoint import (
     CONCEALED_NOTICE,
     INACTIVE_DAYS,
@@ -312,6 +312,7 @@ def storage_part(s: Site) -> Part:
             )
         result.tables.append(table)
     if st is not None and not st.get("complete", True):
+        result.partly = True
         result.note = (
             result.note + " " if result.note else ""
         ) + "The site was too large to read in full, so its figures are partial."
@@ -337,7 +338,7 @@ def _shared_with(i: dict) -> list[str]:
 
 @part(KIND, 20)
 def sharing_part(s: Site) -> Part:
-    result = Part("sharing", "Sharing")
+    result = Part("sharing", "Sharing", partly=not s.in_full("shared_files"))
     site = s.site
     anyone, guest = as_count(site.get("anyoneLinks")), as_count(site.get("guestLinks"))
     company, member = as_count(site.get("companyLinks")), as_count(site.get("memberLinks"))
@@ -381,7 +382,9 @@ def sharing_part(s: Site) -> Part:
 
     items = _shared_items(s)
     if not s.opens("shared-files"):
-        result.note = CLOSED
+        result.note, result.partly = CLOSED, True
+        if result.summary == "Inside only":  # by Microsoft's counts, which can be behind the scan
+            result.summary = NOT_ALL
     elif items is None:
         result.note = "The files behind these links show once Shared files is scanned."
     elif items := [i for i in items if i.get("exposure")]:  # not those shared only with colleagues
@@ -410,6 +413,12 @@ def sharing_part(s: Site) -> Part:
         result.tables.append(table)
         if len(items) > SHARED_ROWS:
             result.note = f"The first {SHARED_ROWS} of {len(items):,} shared items; the Shared files report has all."
+        # The scan can name a share that Microsoft's own counts don't have yet.
+        exposed = {as_text(i.get("exposure")) for i in items}
+        if result.summary == "Inside only" and "anyone" in exposed:
+            result.summary, result.tone = "Shared with anyone", "bad"
+        elif result.summary == "Inside only" and "external" in exposed:
+            result.summary, result.tone = "Shared outside", "warn"
         editable = [i for i in items if anyone_can_edit(i)]
         if editable:
             s.flag(
@@ -435,7 +444,7 @@ def team_part(s: Site) -> Part:
         result = Part("owner", "Owner")
         owner = as_text(s.site.get("ownerPrincipalName")) or as_text(s.site.get("owner"))
         if s.type == "Group or Team site":
-            result.summary = "Group not found"
+            result.partly, result.summary = True, "Group not found"
             result.empty = "No Microsoft 365 group in the last Groups and Teams collection matches this team site."
         else:
             result.summary = "No group"
@@ -635,10 +644,7 @@ def build(
     page.history, page.history_since = _history(s)
     page.reports = _reports(s)
     page.sources = sources_for(snap, SOURCES)
-    page.closed = s.reader.closed
-    page.cut = bool(without)
-    if page.closed or page.cut:
-        page.nothing = "Nothing stands out in the reports you can open."
+    page.seen_by(s.reader.closed, without)
 
     page.badges = [(s.type, None)]
     if site.get("externalSharing"):
@@ -650,7 +656,7 @@ def build(
     storage = parts["storage"]
     foot = f"{_percent(s.used, s.limit)} of {size(s.limit)}" if s.limit else "No limit of its own"
     page.tiles = [
-        attention_tile(page.attention, page.closed or page.cut, page.outstanding),
+        attention_tile(page.attention, page.limited, page.outstanding),
         Highlight("Storage", size(s.used), foot, storage.tone, part=storage.key),
     ]
     sharing = parts["sharing"]

@@ -220,6 +220,10 @@ Rules:
   line saying what's inside. A part that was read and is empty goes in the last line; one that couldn't be read never does.
   Each problem is said once, on the line of whatever says it best.
 <!-- /since -->
+<!-- since 2.23.0 -->
+- **A page about one mailbox, group or site** follows the same pattern and shares `object_page.html` with a device's. Its
+  first sentence says what people ring about: how full it is, who owns it, who outside can open it.
+<!-- /since -->
 - **Lists of what happened** (Today's ledger): one line per thing, its time in a narrow column on the left,
   shown once for a run of lines at the same time, so the column reads as a timeline rather than repeating.
 - **A page with nothing to show** leaves out its figures and filters, and says what to do in its empty

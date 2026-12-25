@@ -62,7 +62,7 @@ def _give(db, tenant_id, object_id):
 
 
 def _card(page: str) -> str:
-    """The card with the open findings: on a person's page that's *Needs attention*, with what else is wrong."""
+    """*Needs attention*, which has the open findings with what else is wrong."""
     return page.split('id="open-findings"')[1].split("</section>")[0]
 
 
@@ -79,7 +79,7 @@ def test_with_findings_the_pages_list_them(client, pages):
     for listed, one in pages(closed=False).items():
         page = client.get(listed).text
         assert "Open findings" in page and "open findings" in page
-        assert 'class="sevtext' in _card(client.get(one).text), one
+        assert "of-finding" in _card(client.get(one).text), one
         assert ("Check", "Detail", "First seen") in [r[-3:] for r in _cells(client, one)], one
 
 
@@ -88,7 +88,7 @@ def test_without_findings_the_pages_say_so(client, pages):
         page = client.get(listed)
         assert page.status_code == 200 and "findings" not in _table(page.text).lower(), listed
         assert SAYS in (card := _card(client.get(one).text)) and "All findings" not in card
-        assert ("of-finding" if "/users/" in one else "sevtext") not in card
+        assert "of-finding" not in card and "Canary" not in card
         said = [c for r in _cells(client, one) for c in r if isinstance(c, str) and "findings" in c.lower()]
         assert any("aren't included" in c for c in said), one
 

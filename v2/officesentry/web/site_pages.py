@@ -7,11 +7,11 @@ import re
 from flask import Blueprint, Response, abort, g, render_template
 
 from ..db import audit
-from ..reports import branding, data_reports, site_page
+from ..reports import branding, data_reports, glance, problems, site_page
 from . import follow
 from .access import needs, tenant_or_404
 from .printing import pdf_response
-from .reporting import counted, findings_seen, page_seen, ticket_for
+from .reporting import answer_first, counted, findings_seen, page_seen, ticket_for
 
 bp = Blueprint("site_pages", __name__)
 
@@ -26,6 +26,7 @@ def _page(tenant_id: int, site_id: str):
     if page is None:
         abort(404)
     follow.add_to(t, page, page.path)
+    problems.once(page)
     return t, page
 
 
@@ -44,7 +45,14 @@ def sites(tenant_id: int):
 @needs("reports.files")
 def site(tenant_id: int, site_id: str):
     t, page = _page(tenant_id, site_id)
-    return render_template("object_page.html", tenant=t, page=page, tab="site_pages", ticket=ticket_for(page))
+    return render_template(
+        "object_page.html",
+        tenant=t,
+        page=page,
+        tab="site_pages",
+        ticket=ticket_for(page),
+        **answer_first(page, glance.site(page)),
+    )
 
 
 @bp.get("/tenants/<int:tenant_id>/sites/<site_id>.pdf")

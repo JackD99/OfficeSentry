@@ -572,13 +572,11 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
 /* "Open in Microsoft" (_open_in_microsoft.html): what to search for goes under its link, never beside another button. */
 .microsoft-hint, .person-head .person-actions .microsoft-hint { word-break: normal; overflow-wrap: break-word; }
 .person-actions .microsoft-hint { display: block; margin-top: 2px; max-width: 40ch; margin-left: auto; text-align: right; }
-.person-actions .leaving-menu { width: max-content; margin: var(--space-1-5) 0 0 auto; }
 .person-head .person-actions .leaving-menu .menu-panel :is(.small, .muted) { word-break: normal; overflow-wrap: break-word; }
 .leaving-note { white-space: pre-line; overflow-wrap: anywhere; }
 .sheet-actions .microsoft-hint { flex-basis: 100%; overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .person-actions .leaver-link { text-align: left; }
-  .person-actions .leaving-menu { margin-left: 0; }
   .person-actions .external-link { display: flex; align-items: center; gap: var(--space-1); min-height: 44px; margin-top: 0; }
   .person-actions .microsoft-hint { max-width: none; margin-left: 0; text-align: left; }
 }
@@ -713,11 +711,13 @@ svg.in-place .unread { fill: var(--border); }
 .folds > details.part > summary.card-head h2 { flex: 0 0 220px; font-size: var(--fs-base); }
 .folds .holds { min-width: 0; color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .part-body { padding: var(--space-1) var(--space-5) var(--space-4); }
+.part-body .part-chart { padding: var(--space-2) 0 var(--space-3); border-bottom: 0; }
+.same-findings { position: relative; z-index: 1; }
 .nothing-in section { padding: var(--space-2) 0; scroll-margin-top: 72px; }
 .nothing-in section h3, .nothing-in section p { margin: 0; }
 .glance > aside > :last-child { margin-bottom: 0; }
 .person-actions:has(> .person-more) { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-2); }
-.person-more > summary.btn { min-height: 0; height: 100%; }
+:is(.person-more, .person-actions > .leaving-menu) > summary.btn { min-height: 0; height: 100%; }
 .person-more > .menu-panel { width: 300px; }
 .page-sources { color: var(--muted); font-size: var(--fs-sm); }
 .person-more > .menu-panel > * { text-align: left; }

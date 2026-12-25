@@ -32,6 +32,7 @@
     {% endif %}
       </div>
     </details>
+    {% if leaving and not leaving.row %}{{ leaving_form(tenant, profile.user_id, leaving) }}{% endif %}
   </div>
 </div>
 
@@ -41,7 +42,7 @@
 
 <div class="grid-main glance">
   {% set where = 'reports you can open' if profile.closed or profile.cut or (profile.followed and profile.followed.closed) else 'data collected' %}
-  {% call problems(profile, tenant, 'account', 'Nothing stands out for this account in the ' ~ where ~ '.', checked) %}
+  {% call problems(profile, tenant, 'Nothing stands out for this account in the ' ~ where ~ '.', checked) %}
   {% if profile.left_out %}<p class="footnote">{{ profile.left_out }}</p>{% endif %}
   {% endcall %}
   <aside aria-label="At hand">

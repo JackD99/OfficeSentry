@@ -36,9 +36,10 @@ def device(tenant_id: int, device_id: str):
     t, page = _page(tenant_id, device_id)
     recent.looked_up("device", page.object_id)
     return render_template(
-        "device.html",
+        "object_page.html",
         tenant=t,
         page=page,
+        tab="data",
         ticket=ticket_for(page),
         lasting=story.lasting(t, "device", page.object_id),
         **answer_first(page, glance.device(page)),

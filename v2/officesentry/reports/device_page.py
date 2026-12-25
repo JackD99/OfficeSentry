@@ -449,11 +449,8 @@ def build(
     if s.entra is not None and s.entra.get("accountEnabled") is False:
         page.badges.append(("Disabled", "warn"))
 
-    page.closed = s.reader.closed
-    page.cut = bool(without)
-    if page.closed or page.cut:
-        page.nothing = "Nothing stands out in the reports you can open."
-    page.tiles = [attention_tile(page.attention, page.closed or page.cut, page.outstanding)]
+    page.seen_by(s.reader.closed, without)
+    page.tiles = [attention_tile(page.attention, page.limited, page.outstanding)]
     feet = {
         "intune": "Compliance, from Intune",
         "updates": "Windows security updates",

@@ -1,5 +1,5 @@
-"""The answer at the top of a person's or a device's page, for whoever has them on the phone: can they sign in, is
-anything wrong, what do they use, and what changed lately.
+"""The answer at the top of a page about one person or thing, for whoever has them on the phone: can they sign in (or
+is the mailbox full, who looks after the group, who can reach the site), is anything wrong, and what changed lately.
 
 It's read out of the finished page (``Profile``, ``ObjectPage``), so it says nothing the page doesn't, and a part the
 reader can't open or that couldn't be read is said to be that. "Nothing needs attention" is only said when everything
@@ -8,13 +8,14 @@ the page looks at was read.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from ..happenings import Happening
 from ..text import day, listed, plural
 from .object_page import ObjectPage
-from .profile.base import NOT_KNOWN, Part, Profile
+from .profile.base import NOT_KNOWN, UNSURE, Part, Profile
 from .profile.timeline import TIMELINE_DAYS
 
 LATELY = 3  # changes shown at the top; the rest are under History and Timeline
@@ -54,7 +55,7 @@ def _unsure(page: Profile | ObjectPage) -> bool:
         or page.cut
         or page.findings is None
         or (found and (found.waiting or found.unchecked or found.closed))
-        or any(p.unavailable or p.partly or p.summary == NOT_KNOWN for p in page.parts)
+        or any(p.unavailable or p.partly or p.summary in UNSURE for p in page.parts)
     )
 
 
@@ -69,14 +70,19 @@ def _wrong(page: Profile | ObjectPage) -> tuple[str, str]:
     return "Nothing needs attention.", "ok"
 
 
-def _lately(events: list[Happening], now: datetime, gaps: bool) -> tuple[list[Happening], str]:
-    """The newest changes, each said once, and what to say of the rest."""
+def _lately(events: list[Happening], now: datetime, gaps: bool, since: str | None = "") -> tuple[list[Happening], str]:
+    """The newest changes, each said once, and what to say of the rest. ``since`` is the first reading there is to
+    compare with, or None before there's one, for what's only known from comparing them."""
     first, seen, out = now - timedelta(days=TIMELINE_DAYS), set(), []
     for e in sorted(events, key=lambda e: e.at, reverse=True):
         if e.at >= first and e.area not in NOT_THEIRS and (key := (e.day, e.area, e.text)) not in seen:
             seen.add(key)
             out.append(e)
     said = "" if out else f"Nothing recorded in the last {TIMELINE_DAYS} days."
+    if not out and since is None:
+        said = "Changes show once it's been read twice."
+    elif not out and since and since > first.isoformat():
+        said = f"No changes since {day(since)}, when it was first read."
     if gaps:
         said = f"{said} Not everything could be looked at.".strip()
     return out[:LATELY], said
@@ -204,8 +210,110 @@ def device(page: ObjectPage) -> Glance:
     out.uses = [Fact(label, value) for label, value in page.about]
     if "keys" in parts:
         out.uses.append(Fact("If it's locked", parts["keys"].summary, "keys", parts["keys"].tone))
-    out.lately, out.lately_said = _lately(page.history, page.generated_at, False)
+    out.lately, out.lately_said = _lately(page.history, page.generated_at, False, page.history_since)
     return out
+
+
+# -- A mailbox, a group and a site ---------------------------------------------------------
+
+
+def _of(page: ObjectPage, lead: str, uses_title: str, facts: tuple, uses: tuple = (), gaps: bool = False) -> Glance:
+    """``facts`` go straight under the answer, and ``uses`` and what the page is about beside the problems."""
+    wrong, tone = _wrong(page)
+    out = Glance(f"{lead} {wrong}".strip(), tone, [f for f in facts if f], uses_title)
+    about = [Fact(label, value) for label, value in page.about if value != page.subtitle]
+    out.uses = [*(f for f in uses if f), *about]
+    out.lately, out.lately_said = _lately(page.history, page.generated_at, gaps, page.history_since)
+    return out
+
+
+def _part(parts: dict[str, Part], key: str, label: str) -> Fact | None:
+    """A part's folded line, under the answer."""
+    part = parts.get(key)
+    return part and Fact(label, _short(part) if part.unavailable else part.holds or NOT_KNOWN, key, part.tone)
+
+
+def _named(parts: dict[str, Part], key: str, label: str, title: str) -> Fact | None:
+    """The first few names in a part's table, or what the part says when it has none."""
+    part = parts.get(key)
+    if part is None or not (names := list(dict.fromkeys(_first_cells(part, title)))):
+        return _part(parts, key, label)
+    more = f"and {len(names) - NAMED} more" if len(names) > NAMED else ""
+    return Fact(label, more, key, part.tone, tuple(names[:NAMED]))
+
+
+def _full(size: Part) -> str:
+    """How full a mailbox is, from the size its page gives."""
+    said = str(dict(size.facts).get("Size", ""))
+    if not said:
+        return "How full it is isn't known."
+    if size.tone == "bad":
+        return "It's full, so it can't send."
+    share = re.search(r"\((\d+)%\)$", said)
+    return f"It's {share[1]}% full." if share else f"It holds {said}."
+
+
+def mailbox(page: ObjectPage) -> Glance:
+    parts = {p.key: p for p in page.parts}
+    facts = (
+        _part(parts, "forwarding", "Forwarding and rules"),
+        _part(parts, "auto_reply", "Automatic reply"),
+        _part(parts, "devices", "Phones and tablets"),
+    )
+    uses = (
+        _named(parts, "access", "Who else can use it", "People with access"),
+        _used(parts, "size", "Size", "Size"),
+    )
+    return _of(page, _full(parts["size"]), "This mailbox", facts, uses)
+
+
+def group(page: ObjectPage) -> Glance:
+    parts = {p.key: p for p in page.parts}
+    owners, members = parts["owners"], parts["members"]
+    count = "" if members.summary in UNSURE else members.summary
+    if owners.summary in UNSURE:
+        lead = "Its owners aren't known."
+    elif owners.tone in ("warn", "bad"):
+        lead = "Nobody owns it." if owners.summary == "None" else "Nobody active owns it."
+    else:
+        lead = f"It has {', '.join(filter(None, (owners.summary, count)))}."
+        count = ""
+    if count:
+        lead += f" It has {count}."
+    facts = (
+        _part(parts, "access", "Gives its members"),
+        _part(parts, "mail", "Email")
+        if "Accepts mail from outside" in dict(getattr(parts.get("mail"), "facts", ()))
+        else None,
+        _part(parts, "files", "Files"),
+    )
+    return _of(page, lead, "This group", facts, (_named(parts, "owners", "Owners", "Owners"),))
+
+
+def site(page: ObjectPage) -> Glance:
+    parts = {p.key: p for p in page.parts}
+    sharing = parts["sharing"]
+    team = next((parts[k] for k in ("team", "owner") if k in parts), None)
+    guests = dict(team.facts).get("Guests", "0") if team else "0"
+    if sharing.tone == "bad":
+        lead = "Anyone with a link can open something on it without signing in."
+    elif sharing.summary == "Shared outside" and not any(t.rows for t in sharing.tables):
+        lead = "Sharing with people outside is allowed on it."
+    elif sharing.tone == "warn":
+        lead = "It's shared with people outside."
+    elif sharing.summary in UNSURE:
+        lead = "Whether anything on it is shared outside can't all be seen here."
+    else:
+        lead = "Nothing on it was found shared outside."
+        if guests != "0":
+            of_them = plural(int(guests.replace(",", "")), "guest")
+            lead = f"Nothing on it was found shared outside, but {of_them} can open it."
+    facts = (_part(parts, "activity", "Used"), _part(parts, "sharing", "Sharing"))
+    looked_after = None
+    if team:
+        looked_after = Fact(team.title, dict(team.facts).get("Group") or team.holds, team.key, team.tone)
+    uses = (looked_after, _used(parts, "storage", "Storage", "Storage used"))
+    return _of(page, lead, "This site", facts, uses, bool(page.closed))
 
 
 def folded(page: Profile | ObjectPage) -> tuple[list[Part], list[Part]]:

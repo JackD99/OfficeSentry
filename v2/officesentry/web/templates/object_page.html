@@ -1,138 +1,57 @@
-{#- One page per mailbox, group or site (reports/object_page.py): the same shape as a person's page.
-    page is an ObjectPage; tab is the tenant header key of the list the page belongs to. -#}
+{#- One page per device, mailbox, group or site (reports/object_page.py), laid out as a person's page is: page is an
+    ObjectPage; tab is the tenant header key of the list the page belongs to. -#}
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ts, tenant_header, downloads, page_link, copy_ticket with context %}
-{% from "_summary.html" import summary_tiles, attention_list, in_reports, nothing_found, finding_list with context %}
+{% from "_macros.html" import icon, tenant_header, downloads, page_link, copy_ticket with context %}
+{% from "_glance.html" import answer, problems, uses, lately, fold, own_fold, history, nothing_in, sources with context %}
 {% block title %}{{ page.name }} · {{ tenant.name }}{% endblock %}
-{% set PILL = {'ok': 'ok', 'warn': 'warn', 'bad': 'bad'} %}
-{#- Cells as report tables draw them: links, long lists folded to a summary that opens in place, long addresses
-    that wrap. -#}
-{% from "_report_table.html" import cell %}
 {% from "_open_in_microsoft.html" import open_in_microsoft %}
 {% block content %}
-{{ tenant_header(tenant, tab) }}
+{{ tenant_header(tenant, tab, slim=true) }}
 
 <div class="person-head object-head">
   <div class="avatar" aria-hidden="true">{{ page.initial }}</div>
   <div class="person-id">
     <div class="crumbs"><a href="{{ page.list_path }}">&larr; {{ page.list_title }}</a></div>
-    <h2>{{ page.name }}</h2>
+    <h1>{{ page.name }}</h1>
     {% if page.subtitle %}<div class="muted">{{ page.subtitle }}</div>{% endif %}
-    <div class="badges">{% for text, tone in page.badges %}<span class="pill {{ PILL.get(tone, '') }}">{{ text }}</span>{% endfor %}</div>
+    <div class="badges">{% for text, tone in page.badges %}<span class="pill {{ {'ok': 'ok', 'warn': 'warn', 'bad': 'bad'}.get(tone, '') }}">{{ text }}</span>{% endfor %}</div>
   </div>
   <div class="person-actions">
     {% call copy_ticket(ticket) %}{% if can('export', tenant.id) %}{{ downloads([('PDF', page.path ~ '.pdf', 'This page as a PDF'), ('XLSX', page.path ~ '.xlsx', 'Every table, one sheet each')]) }}{% endif %}{% endcall %}
-    {% if page.external %}<a class="small external-link" href="{{ page.external[1] }}" target="_blank" rel="noopener noreferrer">{{ page.external[0] }} {{ icon('external') }}</a>{% endif %}
-    {{ open_in_microsoft(tenant, page) }}
+    {% set ways = open_in_microsoft(tenant, page)|trim %}
+    {% if ways or page.external %}
+    <details class="menu person-more">
+      <summary class="btn sm">More{{ icon('chevron', 'chev') }}</summary>
+      <div class="menu-panel">
+        {% if page.external %}<a class="small external-link" href="{{ page.external[1] }}" target="_blank" rel="noopener noreferrer">{{ page.external[0] }} {{ icon('external') }}</a>{% endif %}
+        {{ ways }}
+      </div>
+    </details>
+    {% endif %}
   </div>
 </div>
 
-{{ summary_tiles(page.tiles) }}
+{{ answer(glance, page.sources[0][1] if page.sources) }}
 
-<div class="grid-main">
-  <div>
-    <section class="card" id="attention">
-      <div class="card-head"><h2>Needs attention</h2>{% if page.attention %}<span class="count-badge">{{ page.attention|length }}</span>{% endif %}</div>
-      {% if page.attention %}
-      {{ attention_list(page.attention) }}
-      {% elif page.outstanding %}
-      <p class="m0">Nothing new stands out in the data last read, but <a href="#open-findings">{{ page.outstanding }}</a>.</p>
-      {% else %}
-      {{ nothing_found(page.followed, page.nothing, page.cut) }}
-      {% endif %}
-      {{ in_reports(page.followed, page.name) }}
-    </section>
-
-    <section class="card" id="open-findings">
-      <div class="card-head"><h2>Open findings</h2>
-        {% if page.findings and can_open('reports.tenant_findings', tenant_id=tenant.id) %}<a class="small" href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}">All findings</a>{% endif %}</div>
-      {% if page.findings %}
-      {{ finding_list(page.findings, tenant) }}
-      {% elif page.findings is none %}
-      <p class="muted small m0">You can't open findings for this client, so they aren't shown here.</p>
-      {% else %}
-      <p class="muted small m0">No open findings name this {{ page.kind }}.</p>
-      {% endif %}
-    </section>
-  </div>
-
-  <aside aria-label="{{ page.about_title }} summary">
-    <section class="card">
-      <div class="card-head"><h2>{{ page.about_title }}</h2></div>
-      <dl class="kv stacked">{% for label, value in page.about %}<dt>{{ label }}</dt><dd>{{ cell(value) }}</dd>{% endfor %}</dl>
-    </section>
-
-    {% if page.reports %}
-    <section class="card">
-      <div class="card-head"><h2>In the reports</h2></div>
-      <ul class="link-list">
-        {% for title, href in page.reports %}<li>{{ page_link(href, title) }}</li>{% endfor %}
-      </ul>
-    </section>
-    {% endif %}
+<div class="grid-main glance">
+  {{ problems(page, tenant, page.nothing, checked) }}
+  <aside aria-label="At hand">
+    {{ uses(glance) }}
+    {{ lately(glance, 'history') }}
   </aside>
 </div>
 
-<nav class="jump hide-sm" aria-label="Sections">
-  {% for p in page.parts %}<a href="#part-{{ p.key }}">{{ p.title }}</a>{% endfor %}
-  <a href="#history">History</a>
-</nav>
+<section class="card flush parts folds" aria-label="Everything else">
+  <div class="folds-head"><h2>Everything else</h2><button type="button" class="link small" data-open-all aria-expanded="false" hidden>Open all</button></div>
+  {% for p in shown %}{{ fold(p, tenant) }}{% endfor %}
+  {% if page.reports %}
+  {% call own_fold('in-reports', 'In the reports', page.reports|map(attribute=0)|join(', ')) %}
+  <ul class="link-list">{% for title, href in page.reports %}<li>{{ page_link(href, title) }}</li>{% endfor %}</ul>
+  {% endcall %}
+  {% endif %}
+  {{ history(page, lasting) }}
+  {{ nothing_in(empty, tenant, not (page.history or lasting), page.history_since) }}
+</section>
 
-{#- As on a person's page: below the summary every part takes the page's width and folds to its heading
-    (open on laptops, folded on phones by app.js). -#}
-<div class="parts">
-    {% for p in page.parts %}
-    <details class="card part" id="part-{{ p.key }}" open>
-      <summary class="card-head">
-        <h2>{{ p.title }}</h2>
-        {% if p.unavailable %}<span class="pill">{{ 'Not included' if p.left_out else 'Not checked' }}</span>{% elif p.summary %}<span class="pill {{ PILL.get(p.tone, '') }}">{{ p.summary }}</span>{% endif %}
-      </summary>
-      {% if p.unavailable %}
-      <p class="muted m0">{{ p.unavailable }}</p>
-      {% else %}
-        {% if p.facts %}
-        <dl class="kv">{% for label, value in p.facts %}<dt>{{ label }}</dt><dd>{{ cell(value) }}</dd>{% endfor %}</dl>
-        {% endif %}
-        {% if p.chart %}<div class="chart-wrap part-chart">{{ p.chart|safe }}</div>{% endif %}
-        {% for t in p.tables %}
-        {% if p.facts or p.tables|length > 1 %}<h3 class="part-sub">{{ t.title }} <span class="count-badge">{{ t.rows|length }}</span></h3>{% endif %}
-        {% if t.intro %}<p class="muted small part-intro">{{ t.intro }}</p>{% endif %}
-        <div class="scroll-x">
-        <table class="stack-sm part-table">
-          <thead><tr>{% for c in t.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead>
-          <tbody>
-          {% for row in t.rows %}{% set flag = t.flags[loop.index0] %}
-          <tr{% if flag %} class="flag-{{ flag }}"{% endif %}>
-            {% for v in row %}<td class="wrap{{ ' short' if (v|string)|length <= 32 }}"{% if not loop.first %} data-label="{{ t.columns[loop.index0] }}"{% endif %}>{{ cell(v) }}</td>{% endfor %}
-          </tr>
-          {% endfor %}
-          </tbody>
-        </table>
-        </div>
-        {% endfor %}
-        {% if not p.facts and not p.tables and not p.chart %}<p class="muted m0">{{ p.empty }}</p>{% endif %}
-      {% endif %}
-      {% if p.note and not p.unavailable %}<p class="footnote">{{ p.note }}</p>{% endif %}
-    </details>
-    {% endfor %}
-
-    <section class="card" id="history">
-      <div class="card-head"><h2>History</h2></div>
-      {% if lasting %}{% from "_story.html" import story %}<div class="lasting">{{ story(lasting) }}</div><h3 class="part-sub">What changed</h3>{% endif %}
-      {% if page.history %}
-      <ul class="timeline">
-        {% for e in page.history %}
-        <li class="{{ 'tone-' ~ e.tone if e.tone }}"><span class="when">{{ e.day|day }}</span>
-          <span class="what"><span class="area">{{ e.area }}</span> {{ e.text }}</span></li>
-        {% endfor %}
-      </ul>
-      {% else %}
-      <p class="muted small m0">No changes spotted{% if page.history_since %} since {{ page.history_since|day }}{% endif %}.</p>
-      {% endif %}
-      <p class="footnote">{% if page.history_since %}Since {{ page.history_since|day }}. {% endif %}Dated by the collection that first saw each change.</p>
-    </section>
-</div>
-
-<p class="footnote">Data from
-{% for title, finished in page.sources %}{{ title }} ({% if finished %}{{ ts(finished) }}{% else %}not collected yet{% endif %}){% if not loop.last %}, {% endif %}{% endfor %}.</p>
+{{ sources(page.sources) }}
 {% endblock %}
