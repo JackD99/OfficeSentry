@@ -339,6 +339,7 @@ def approved_apps(snap: TenantSnapshot, powerful: bool) -> tuple[list[Person], s
             or e.get("result") != "success"
             or e.get("actor_type") != "user"
             or not uid
+            or str(e.get("consent") or "").startswith("Admin consent")  # given with an admin role, though only for one
             or str(e.get("for_id") or "").lower() != str(uid).lower()
             or (powerful and not e.get("personal"))
             or {str(a).lower() for a in e.get("app_ids") or []} & snap.own_app_ids

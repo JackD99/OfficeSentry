@@ -468,7 +468,13 @@ def test_an_app_somebody_approved_although_consent_is_off(client):
     audited(client, approval())
     r = client.results()["user_consent"]
     assert r.status == "fail" and "PDF Maker" in r.findings[0].detail and r.findings[0].subject == "bob@x.com"
-    for harmless in (approval(ANN, "ann@x.com"), approval(for_id=ANN), approval(result="failure"), approval(days=25)):
+    for harmless in (
+        approval(ANN, "ann@x.com"),
+        approval(for_id=ANN),
+        approval(result="failure"),
+        approval(days=25),
+        approval(consent="Admin consent"),
+    ):
         audited(client, harmless)
         assert client.results()["user_consent"].status == "pass", harmless
 
