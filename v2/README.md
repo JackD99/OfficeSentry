@@ -1871,6 +1871,23 @@ after you opened the page, approving sends nothing and says so. The same check r
 kept, for an approval that waited in the background.
 <!-- /since -->
 
+<!-- since 2.22.0 -->
+**Deciding about what the client won't see.** A critical or high problem can be missing from the client's copy because
+nobody picked its report for them, or because somebody left it out. The review lists each one first, and the month can't
+be approved until somebody decides: **Put it in this review**, or **Leave it out** and say why. The reason is for your
+team only. Last month's answer is filled in, and still has to be saved. If more of it turns up, or it gets more serious,
+the review asks again. Putting in a problem whose report nobody picked takes the right to approve, and shows it in that
+month's review and on their Findings page, for that month only. On the queue, *Needs your eyes* counts these problems, and the client can't be ticked to approve with
+others until they're decided.
+
+**The client is told that something was left out.** If their copy leaves out a problem you found, whatever its severity,
+it says so beside the verdict: *We left some of what we found out of this report. Ask us about it.* It never says what. The
+review and its PDFs, the email, the spreadsheet, custom reports, their home page and their Findings page all say it. If
+what's left out is more serious than anything in the copy, the verdict is never *In good shape*. Leaving a problem out
+doesn't improve their grade either. A plan that sends by itself asks nobody, but the client's copy still says it. Months
+approved before this update stay as they were.
+<!-- /since -->
+
 When nobody can say whether a month's email arrived (the server stopped, or the
 mail server didn't answer, just as it was handed over), the month stays Approved
 and says *Not confirmed*. Its review has two buttons: **It arrived**, which marks

@@ -83,6 +83,14 @@ A check you leave out of a client's month-end report is also left out of their F
 their lists of people, mailboxes, groups and sites, and of the page for each one, with the downloads, for that month. So
 they agree with their home page and review. Your team's own pages still list it.
 
+<!-- since 2.22.0 -->
+When something your team found is kept from a client this way, or because nobody picked its report, their home page, review
+and Findings page say *We left some of what we found out of this report. Ask us about it.* They never say what it was, and
+never call things in good shape because of what they leave out. Before a month is approved, somebody decides about each
+critical or high problem the client won't see: put it in that month's review, or leave it out and say why. The reason is
+for your team only.
+<!-- /since -->
+
 Leaving a check out hides the finding, not the facts behind it. They can still show under **Needs attention** on a
 person's, mailbox's, group's or site's page, in detail reports and in evidence packs.
 

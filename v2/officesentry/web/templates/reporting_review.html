@@ -166,7 +166,7 @@
 <div>
   {% if problems %}
   <section class="card" id="decide" data-unseen="{{ problems|map(attribute='key')|join(' ') }}">
-    <h2>{{ 'Decide what ' ~ tenant.name ~ ' is told' if undecided else 'Serious problems you decided about' }}</h2>
+    <h2>{{ 'Decide what ' ~ tenant.name ~ ' is told' if undecided else 'Serious problems your team decided about' }}</h2>
     {% if undecided %}
     <p>{{ undecided|length|plural('serious problem') }} {{ "isn't" if undecided|length == 1 else "aren't" }} in {{ tenant.name|possessive }} copy. Put each one in, or leave it out and say why. If you leave any out, their copy says that something was left out, but not what.</p>
     {{ decide_form() }}
