@@ -161,6 +161,7 @@ NOT_CONFIRMED = {
     "reporting.delete_note": STAFF_WORK,
     "reporting.delete_plan": STAFF_WORK,
     "reporting.edit_plan": SENT_TO_KNOWN,
+    "reporting.emergency_account": STAFF_WORK,
     "reporting.leave_out": STAFF_WORK,
     "reporting.new_plan": SENT_TO_KNOWN,
     "reporting.save_commentary": STAFF_WORK,

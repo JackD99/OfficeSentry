@@ -22,7 +22,7 @@ import json
 import re
 import zlib
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 
@@ -215,6 +215,15 @@ def with_agreed(figures: dict[str, Figure], found: list[Agreement], month: str) 
         a = in_force(found, line, month)
         f.agreed, f.price_minor = (a.agreed, a.price_minor) if a else (None, None)
     return figures
+
+
+def agreed_since(kept: dict[str, Figure], found: list[Agreement], month: str) -> dict[str, Figure]:
+    """The lines of a recorded month whose agreed number or price is another one now, with the recorded count beside
+    what's agreed now. The recorded figures stay as they are."""
+    now = with_agreed({line: replace(f) for line, f in kept.items()}, found, month)
+    return {
+        line: f for line, f in now.items() if (f.agreed, f.price_minor) != (kept[line].agreed, kept[line].price_minor)
+    }
 
 
 # -- Recorded months ------------------------------------------------------------------------------------
@@ -426,6 +435,7 @@ class Row:
     recorded: Recorded | None = None
     digest: str = ""  # not recorded yet: what recording it agrees to
     late: bool = False  # still being worked out by the worker
+    agreed_since: bool = False  # recorded, and what's agreed for the month was changed afterwards
 
     @property
     def unknown(self) -> bool:
@@ -461,7 +471,9 @@ def overview(
     out = []
     for t in tenants:
         if t["id"] in done:
-            out.append(Row(t, done[t["id"]].figures, done[t["id"]]))
+            kept = done[t["id"]]
+            changed = bool(agreed_since(kept.figures, agreed[t["id"]], month))
+            out.append(Row(t, kept.figures, kept, agreed_since=changed))
             continue
         fingerprint = stored.fingerprint(t) if stored else ""
         data = stored.get(t, fingerprint) if stored else None

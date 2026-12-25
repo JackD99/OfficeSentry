@@ -10,8 +10,8 @@ What's new:
 To approve, a Global Administrator of your Microsoft 365 opens this link, signs in and presses Accept. It takes a minute:
 {{ link }}
 
-Microsoft lists every permission the app has, old and new, all of them read-only. The attached PDF says what each new one reads and why. Office Sentry still can't change anything in your tenant, and it never reads email, files or chats.
+Microsoft lists every permission the app has, old and new. Two are called "Manage Exchange As Application", but Office Sentry only reads with them. The attached PDF says what each new one reads and why. Office Sentry still can't change anything in your tenant, and it never opens email, files or chats. To list your files and who they're shared with, it needs Microsoft's permission to read everything in SharePoint and OneDrive. That would allow opening the files too, but Office Sentry only reads their names, sizes and sharing.
 
-Thanks,
-{{ brand.display_name }}{% if brand.contact %}
+Thanks{% if brand.name %},
+{{ brand.name }}{% endif %}{% if brand.contact %}
 {{ brand.contact }}{% endif %}

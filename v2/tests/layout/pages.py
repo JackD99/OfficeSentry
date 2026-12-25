@@ -43,6 +43,7 @@ NOT_PAGES = {
     "halopsa.progress": "JSON polled by the HaloPSA page",
     "jump.index": "JSON for the jump box's typeahead",
     "finding.sheet": "the finding sheet alone, fetched into the Findings tab (reports.finding is its page)",
+    "finding.together": "a group's sheet alone, fetched into the Findings tab (reports.findings_together is its page)",
     "email.issued_report": "a file download",
     "downloads.ready": "starts a file and moves on at once",
     "auth.setup": "only before the first admin exists",

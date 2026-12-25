@@ -23,6 +23,9 @@ Not everyone who opens it can open all of those, so its builder asks ``report.ma
 anything that report shows (``data_reports.build``). Someone who can open none of them is refused, unless the
 report is ``alone``: it has an answer of its own, and only adds to it from the others.
 
+``unsent`` names those of ``draws_on`` whose content is only in tables no email has (``Section(private=True)``).
+The page and its downloads still ask for them, but nobody needs their areas to be sent the report.
+
 ``quietly`` is for a report whose content is added only for somebody who can open it and everything it draws on
 (Routes to admin, in People to look at first). For anybody else it's as if this version didn't have it: nothing says
 it was left out, and nobody needs its area to open the report or be sent it. An email is one file for everybody who
@@ -211,6 +214,7 @@ class Declaration:
     # The capability (permissions.py) it needs instead of its menu group's, for a report fewer people should open.
     capability: str = ""
     draws_on: tuple[str, ...] = ()  # the reports whose content this one repeats; see the module docstring
+    unsent: tuple[str, ...] = ()  # those of draws_on no emailed copy shows; see the module docstring
     quietly: tuple[str, ...] = ()  # those it says nothing about to whoever can't open them; see the module docstring
     compared: bool = True  # False: none of its tables is compared in What changed; see the module docstring
     # With ``shown``: what has to be on for the report to be there, as it reads in the middle of a sentence.
@@ -248,6 +252,7 @@ def report(
     shown: Callable | None = None,
     capability: str = "",
     draws_on: tuple[str, ...] = (),
+    unsent: tuple[str, ...] = (),
     quietly: tuple[str, ...] = (),
     compared: bool = True,
     comes_from: str = "",
@@ -261,6 +266,8 @@ def report(
         raise ValueError(f"Report {key!r} names an unknown menu group {group!r}")
     if alone and not draws_on:
         raise ValueError(f"Report {key!r} is alone, but draws on no other report")
+    if not set(unsent) <= set(draws_on):
+        raise ValueError(f"Report {key!r} leaves out of emails what it doesn't draw on")
     if bool(part_of) != bool(heading and tables):
         raise ValueError(f"Report {key!r} needs part_of, heading and tables together, or none of them")
 
@@ -280,6 +287,7 @@ def report(
             shown,
             capability,
             tuple(draws_on),
+            tuple(unsent),
             tuple(quietly),
             compared,
             comes_from,
@@ -364,7 +372,7 @@ def check_parts() -> None:
         main = DECLARED.get(d.part_of)
         if main is None or main.part_of:
             raise ValueError(f"Report {d.key!r} is part of {d.part_of!r}, which isn't a report of its own")
-        for name in ("group", "capability", "shown", "draws_on", "quietly"):
+        for name in ("group", "capability", "shown", "draws_on", "unsent", "quietly"):
             if getattr(d, name) != getattr(main, name):
                 raise ValueError(f"Report {d.key!r} is part of {main.key!r}, but differs from it in {name}")
 

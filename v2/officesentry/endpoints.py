@@ -224,6 +224,7 @@ GRAPH: tuple[Endpoint, ...] = (
     Endpoint("/directory/administrativeUnits", V1, "Directory.Read.All", ("directory",)),
     Endpoint("/directory/administrativeUnits/{id}/members", V1, "Directory.Read.All", ("directory",), cost=3),
     Endpoint("/applications", V1, "Application.Read.All", ("directory",), cost=2),
+    Endpoint("/applications/{id}", V1, "Application.Read.All", ("directory",)),
     Endpoint("/applications/{id}/federatedIdentityCredentials", V1, "Application.Read.All", ("directory",)),
     Endpoint("/applications/{id}/owners", V1, "Application.Read.All", ("directory",)),
     Endpoint("/servicePrincipals", V1, "Application.Read.All", ("directory",)),
@@ -511,18 +512,34 @@ GRAPH: tuple[Endpoint, ...] = (
                 "/deviceManagement/managedDevices/{id}/windowsProtectionState",
                 "; a computer it can't be read for is shown as not known",
             ),
-            ("/deviceManagement/windowsMalwareInformation", "; the report says what was found couldn't be read"),
             (
-                "/deviceManagement/windowsMalwareInformation/{id}/deviceMalwareStates",
-                "; the report says what was found couldn't be read",
+                "/deviceManagement/userExperienceAnalyticsDevicePerformance",
+                " with Endpoint analytics collecting; shown as not known without it",
             ),
-            *(
-                (path, " with Endpoint analytics collecting; shown as not known without it")
-                for path in (
-                    "/deviceManagement/userExperienceAnalyticsDevicePerformance",
-                    "/deviceManagement/userExperienceAnalyticsWorkFromAnywhereMetrics",
-                    "/deviceManagement/userExperienceAnalyticsWorkFromAnywhereMetrics/{id}/metricDevices",
-                )
+        )
+    ),
+    # Intune refuses the documented lists of these two (windowsMalwareInformation/{id}/deviceMalwareStates and
+    # userExperienceAnalyticsWorkFromAnywhereMetrics) with "No OData route exists", so they aren't asked for.
+    *(
+        Endpoint(
+            path,
+            BOTH,
+            "DeviceManagementManagedDevices.Read.All",
+            ("intune",),
+            fallback=f"Needs Intune{fallback}",
+            beta=beta,
+        )
+        for path, fallback, beta in (
+            (
+                "/deviceManagement/managedDevices/{id}/windowsProtectionState/detectedMalwareState",
+                "; the report says what was found isn't known",
+                "Only asked if v1.0 says it has no such address",
+            ),
+            (
+                "/deviceManagement/userExperienceAnalyticsWorkFromAnywhereMetrics/{id}/metricDevices",
+                " with Endpoint analytics collecting; read from v1.0 if beta has no such address, and shown as not "
+                "known without either",
+                "Documented in v1.0, but known to answer only in beta",
             ),
         )
     ),
