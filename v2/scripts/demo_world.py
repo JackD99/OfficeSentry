@@ -2784,7 +2784,7 @@ class World:
                 add("UserManagement", done, p.left, msp, [target("User", None, p.address, tid=p.uid)])
             if self.c.chance("reset", p.uid) < 0.12:
                 day = 1 + self._n("reset day", p.uid, days)
-                add("UserManagement", "Reset user password", day, lead, [target("User", None, p.address)])
+                add("UserManagement", "Reset user password", day, lead, [target("User", None, p.address, tid=p.uid)])
         # Conditional Access policies switched on and off, found by comparing one week with the next. Each is dated
         # by the day it happened, so the audit log and the nightly reads tell the same story.
         weeks = [min(w, self.c.since) for w in range(days, -1, -7)]
@@ -2830,7 +2830,9 @@ class World:
         if "new_admin" in self.c.open:
             who = self.c.named("mallory")
             roles = [prop("Role.DisplayName", "Global Administrator")]
-            add("RoleManagement", "Add member to role", 9, lead, [target("User", None, who.address, roles)])
+            add(
+                "RoleManagement", "Add member to role", 9, lead, [target("User", None, who.address, roles, tid=who.uid)]
+            )
         if "federation" in self.c.open:
             props = [prop("LiveType", "Federated", "Managed")]
             who = [target("Domain", self.c.domain, props=props)]
