@@ -198,6 +198,8 @@ CLIENTS = [
 ]  # fmt: skip
 WAITING = ("Netherquill Solicitors", "netherquill")  # added this week, and hasn't approved access yet
 NO_EXCHANGE = "Dunmorrow Estates"  # so new that nobody has given the app its directory role
+# Well looked after, with nothing new this month: still to approve, to show the quiet reviews that go out together.
+QUIET = ("Wexmoor Wealth", "Fennimoor Housing Association", "Greywether Insurance Brokers")
 PRICES = {part: price for part, (_, price, _) in PLANS.items()}
 
 
@@ -659,7 +661,7 @@ def issued_reports(db, cfg, ids: dict[str, int]) -> None:
 
     app, period, now = create_app(cfg), month_end.current_period("Europe/London"), datetime.now(UTC)
     last_months(db, app, ids, now)
-    done = [c for c in CLIENTS if c.level > 70 and c.name != NO_EXCHANGE]
+    done = [c for c in CLIENTS if c.level > 70 and c.name not in (NO_EXCHANGE, *QUIET)]
     for n, c in enumerate(done):
         tid = ids[c.name]
         month_end.start_review(db, tid, period, "alex.accounts")
