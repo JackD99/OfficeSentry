@@ -37,6 +37,8 @@ FINDINGS_CLOSED = "Whoever downloaded this can't open findings for this client, 
 # log or from a scan of files (sign-ins, admin changes, the audit log, shared files) also takes the report it's from.
 # Said whether there was anything or not, and without naming the report: a client's people read it too.
 CLOSED = "Left out here: what comes from a report that whoever opened this can't open for this client."
+# What a licence costs is only for whoever can open a report of what licences cost.
+COSTS_IN = ("licences", "subscriptions")
 ATTENTION_CLOSED = "None in what you can open"
 INACTIVE_DAYS = 90
 HISTORY_LIMIT = 60
@@ -271,6 +273,11 @@ class Person:
         """Whether the page may repeat what this report says from a log or from shared files (``CLOSED``). Every page
         and download says who is reading (``web/reporting.py``, ``page_seen``)."""
         return self._opens is None or self.opens(key)
+
+    @cached_property
+    def costs(self) -> bool:
+        """Whether the page may say what licences cost: either report of it will do (``COSTS_IN``)."""
+        return self._opens is None or any(self._opens(key) for key in COSTS_IN) or self.opens(COSTS_IN[0])
 
     def report(self, key: str) -> DataReport | None:
         """A detail report as whoever is reading would see it, or None when they can't open it."""

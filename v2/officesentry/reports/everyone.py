@@ -26,6 +26,7 @@ from .data_reports import DataReport, Highlight, Many, Opens, Section, _device_i
 from .identity_reports import Money
 from .monthly_review import setting
 from .profile import directory
+from .profile.base import COSTS_IN
 from .profile.directory import DirectoryRow
 from .profile.licences import _held, _skus
 
@@ -35,8 +36,7 @@ FIRST = 25  # people to look at first that the PDF names
 FIRST_FIGURE = "People to look at first"
 RECENT_DAYS = (7, 30, 90)
 SOURCES = ("users", "mfa_registration", "conditional_access", "admin_roles", "devices")
-# What isn't on People for everybody already comes only with a report that has it for everybody.
-COSTS_IN = ("licences", "subscriptions")
+# What isn't on People for everybody already comes only with a report that has it for everybody, as costs do.
 DEVICES_IN = "devices"
 SHARED = "This covers the reports that are shared with you."
 

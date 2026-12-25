@@ -107,15 +107,17 @@ def usage_part(p: Person) -> Part | None:
     currency = _currency(p.snap)
     suggestions = _suggestions(p, row, held, box, prices)
     if suggestions:
-        table = Section("Cheaper licence options", ["Licence", "Option", "Why", "Saving / month"])
+        table = Section(
+            "Cheaper licence options", ["Licence", "Option", "Why", *(["Saving / month"] if p.costs else [])]
+        )
         for sg in suggestions:
-            saving = sg.saving(prices)
+            saving = sg.saving(prices) if p.costs else None
             table.add(
                 [
                     sku_name(sg.current),
                     sg.action,
                     sg.why + (f". {sg.caution}" if sg.caution else ""),
-                    Money(saving, currency) if saving else "",
+                    *([Money(saving, currency) if saving else ""] if p.costs else []),
                 ],
                 "low",
             )

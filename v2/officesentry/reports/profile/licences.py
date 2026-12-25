@@ -68,7 +68,7 @@ def licences_part(p: Person) -> Part:
         "Licences",
         ["Licence"]
         + (["Assigned"] if paths is not None else [])
-        + ["Cost / month"]
+        + (["Cost / month"] if p.costs else [])
         + (["Problem"] if problems else []),
     )
     names = {sid: name for sid, name, _ in held}
@@ -85,7 +85,10 @@ def licences_part(p: Person) -> Part:
         price = prices.get(sid)
         cost = "Not assigned" if sid in failed else ("Not priced" if price is None else Money(price, currency))
         table.add(
-            [name] + ([_assigned(a, groups)] if paths is not None else []) + [cost] + ([problem] if problems else []),
+            [name]
+            + ([_assigned(a, groups)] if paths is not None else [])
+            + ([cost] if p.costs else [])
+            + ([problem] if problems else []),
             "medium" if sid in failed else ("low" if problem else None),
         )
         for e in a.errors if a else []:
@@ -116,10 +119,10 @@ def licences_part(p: Person) -> Part:
     if failed:
         result.tone = "warn"
     priced = [price for _, _, price in held if price is not None]
-    total = sum(priced)
+    total = sum(priced) if p.costs else 0
     result.tables = [table]
     result.summary = _plural(len(held), "licence") + (f", {Money(total, currency)} a month" if total else "")
-    if len(priced) < len(held):
+    if p.costs and len(priced) < len(held):
         result.note = "Some licences have no price yet. An admin can add them on the Licence prices page."
 
     paid = [(sid, name) for sid, name, price in held if price != 0.0]

@@ -33,7 +33,7 @@ from ..times import ISO
 from . import finding_groups, one_fix, rollups, who_would_notice
 from .data_reports import Many, Opens, Section, everything, link_pages, page_index, people_index, user_path
 from .profile import page as profile
-from .profile.base import Attention
+from .profile.base import COSTS_IN, Attention
 from .profile.timeline import SOURCES
 
 # The person page's parts whose facts are the evidence for a check of this category (a part that only has a
@@ -254,8 +254,9 @@ def steps(recommendation: str) -> list[str]:
 
 def _account_evidence(conn, tenant, user_id: str, category: str, now: datetime, opens: Opens) -> tuple[list, list, str]:
     """Facts about the account from its page, the other things flagged on it, and its display name."""
-    # Only what the page repeats from a log or shared files: the reports it's joined with are built whole, for its page.
-    p = profile.build(conn, tenant, user_id, now, opens=lambda key: key in REPEATED and opens(key))
+    # Only what the page repeats from a log or shared files, and what licences cost: the reports it's joined with are
+    # built whole, for its page.
+    p = profile.build(conn, tenant, user_id, now, opens=lambda key: key in REPEATED | set(COSTS_IN) and opens(key))
     if p is None:
         return [], [], ""
     wanted = {"Account type", "Sign-in", "Source", "Created", "Password last changed", "Password expires"}

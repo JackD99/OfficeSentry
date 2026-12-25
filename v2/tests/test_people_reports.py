@@ -4,6 +4,7 @@ own page has, and neither may tell a reader what they can't open."""
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from dataclasses import replace
 from datetime import UTC, datetime
@@ -281,6 +282,62 @@ def test_costs_and_devices_come_only_with_a_report_that_has_them(client, db, alp
     amounts = {str(line.cost) for line in everybody.lines if line.cost}
     assert any(amount in text["pdf"] for amount in amounts) is costs
     assert all(t.count("shared with you") >= 1 and "left out, because" not in t for t in text.values())
+
+
+@pytest.fixture
+def priced(db, alpha):
+    """The licence Priya and Sam have, at £18.40 a month."""
+    db.execute("INSERT INTO sku_prices (sku_part_number, monthly_price, updated_at) VALUES ('SPB', 18.4, '2026')")
+    db.commit()
+    return alpha
+
+
+def _about_one_person(client, db, tenant_id: int) -> dict[str, str]:
+    """Everywhere one person's licences are listed: their page and its copies, the leaver checklist, a finding."""
+    page = f"/tenants/{tenant_id}/users/p1"
+    seen = {}
+    urls = {"page": page, "leaver": f"{page}?leaver=1", "pdf": f"{page}.pdf", "signoff": f"{page}/leaver.pdf"}
+    for name, url in urls.items():
+        answer = client.get(url)
+        assert answer.status_code == 200, name
+        seen[name] = answer.get_data(as_text=True).replace("<wbr>", "")
+    seen["xlsx"] = _xlsx_text(client.get(f"{page}.xlsx").data)
+    found = db.execute(
+        "SELECT id FROM findings WHERE tenant_id = ? AND rule_key = 'phishing_training' AND object_id = 'p4'",
+        (tenant_id,),
+    ).fetchone()
+    answer = client.get(f"/tenants/{tenant_id}/findings/{found['id']}")
+    assert answer.status_code == 200
+    seen["finding"] = answer.get_data(as_text=True)
+    return seen
+
+
+def _says_costs(text: str) -> bool:
+    """The spreadsheet holds an amount as a number, so it's looked for without its sign too."""
+    found = re.search(r"\b18\.40?\b|£|Cost / month|no price yet", text)
+    return bool(found)
+
+
+@pytest.mark.parametrize(("shared", "costs"), [((), False), (("licences",), True), (("subscriptions",), True)])
+def test_one_persons_costs_come_only_with_a_report_that_has_them(client, db, priced, as_html, shared, costs):
+    make_user(db, "clare", role="client", tenants=(priced,))
+    choice = client_portal.Choice(frozenset({"users", "findings"}), frozenset(shared), frozenset())
+    client_portal.save(db, choice, "admin", tenant_id=priced)
+    login(client, "clare")
+    for name, text in _about_one_person(client, db, priced).items():
+        assert "1 licence" in text or "Business Premium" in text, name  # which licence it is stays
+        assert _says_costs(text) is costs, name
+
+
+def test_staff_who_cannot_open_the_licence_reports_see_no_costs(client, db, priced, as_html):
+    reader(db, "all", priced, role="team_leader")
+    reader(db, "nolicences", priced, "reports.tenant", role="team_leader")
+    for who, sees in (("all", True), ("nolicences", False)):
+        login(client, who)
+        texts = _about_one_person(client, db, priced)
+        assert {name: _says_costs(text) for name, text in texts.items()} == dict.fromkeys(texts, sees), who
+        client.post("/logout")
+    assert "you can&#39;t open" in texts["page"] and "Left out here" in texts["signoff"]
 
 
 def test_staff_are_told_which_columns_are_left_out(db, alpha):
