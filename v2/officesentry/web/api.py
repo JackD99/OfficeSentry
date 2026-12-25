@@ -72,6 +72,7 @@ from ..reports import (
     month_changes,
     registry,
     rollups,
+    said_once,
     schemes,
     since,
     views,
@@ -1075,6 +1076,7 @@ def changes(tenant_id: int):
         "baseline": tc.baseline,
         "notes": list(tc.notes) + ([period.note] if period and period.note else []),
         "total": tc.total,
+        "summary": said_once.text(said_once.sentences(tc.key_changes)) or None,
         "figures": [
             {
                 "key": FIGURES.get(f.key, f.key),
@@ -1093,9 +1095,10 @@ def changes(tenant_id: int):
         "reports": reports_out,
     }
     if tc.findings_shown:
+        new = said_once.on_new_things(g.db, t["id"], tc.new_findings, tc.since.strftime(month_changes.ISO))
         data["findings"] = {
-            "new": [_brief(f) for f in tc.new_findings],
-            "fixed": [_brief(f) for f in tc.fixed_findings],
+            "new": [{**_brief(f), "on_something_new": f["id"] in new} for f in tc.new_findings],
+            "fixed": [{**_brief(f), "how": f["resolved_how"]} for f in tc.fixed_findings],
         }
     return _json({"data": data})
 

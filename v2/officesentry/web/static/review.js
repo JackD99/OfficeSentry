@@ -101,3 +101,25 @@
     });
   }
 })();
+
+/* "What happened": Add puts a sentence at the end of the commentary, which is only kept once it's saved. */
+(function () {
+  var box = document.querySelector('textarea[name=commentary]');
+  var said = document.querySelector('[data-added]');
+  if (!box) return;
+  document.querySelectorAll('[data-add-sentence]').forEach(function (button) {
+    button.hidden = false;
+    var text = button.getAttribute('data-add-sentence'), word = button.querySelector('[data-word]');
+    function mark(there) { button.disabled = there; word.textContent = there ? 'Added' : 'Add'; }
+    mark(box.value.indexOf(text) !== -1);
+    box.addEventListener('input', function () { mark(box.value.indexOf(text) !== -1); });
+    button.addEventListener('click', function () {
+      var before = box.value.replace(/[ \t]+$/, '');
+      var next = before + (before && !/\n$/.test(before) ? ' ' : '') + text;
+      if (next.length > box.maxLength) { said.textContent = "There's no room left in your commentary for that."; return; }
+      box.value = next;
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+      said.textContent = 'Added. Save the commentary to keep it.';
+    });
+  });
+})();

@@ -102,6 +102,18 @@
         <span class="hint">Leave a blank line between paragraphs.</span></label>
       <button class="primary sm">Save commentary</button>
     </form>
+    {% if happened %}
+    {% set since = report.period_start|day %}
+    <div class="happened" id="happened">
+      <div class="card-head"><h3>What happened since {{ since }}</h3>
+        <button type="button" class="sm" data-copy-text="What happened in your Microsoft 365 since {{ since }}:
+{% for text in happened %}
+- {{ text }}{% endfor %}">{{ icon('copy') }} Copy for an email</button></div>
+      <p class="small muted">In words you can send to {{ tenant.name }}: how many, and no names or settings.{% if editable %} Add puts a sentence in your commentary, to change and save.{% endif %}</p>
+      <ul class="suggest-list">{% for text in happened %}<li><span class="grow">{{ text }}</span>{% if editable %}<button type="button" class="sm" data-add-sentence="{{ text }}" aria-label="Add: {{ text }}" hidden>{{ icon('plus') }} <span data-word>Add</span></button>{% endif %}</li>{% endfor %}</ul>
+      <p class="small m0" role="status" data-added></p>
+    </div>
+    {% endif %}
   </section>
 
   <section class="card flush" id="actions">

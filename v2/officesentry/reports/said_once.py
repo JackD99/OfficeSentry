@@ -30,6 +30,7 @@ from ..changes import Change
 from ..formatting import local
 from ..text import listed, plural, verb
 
+SEVERE = ("critical", "high")
 NAMED = 2  # as many as this are named in a sentence, and more are counted
 MOST = 3  # subjects a client's line covers before the rest are counted
 REST = "rest"  # the key of that count, followed by what was said before it
@@ -344,6 +345,23 @@ def for_client(said: list[list[Said]]) -> list[str]:
     return [clause.client for sentence in said for clause in sentence if clause.client]
 
 
+def month(report, changes: Iterable[Change], findings: bool, figures: bool) -> list[str]:
+    """What happened at a client in a month's review, ready to send to them: ``for_client``, then what was fixed and
+    where MFA stands. ``report`` is already without what's left out of their copy (``monthly_review.leave_out``)."""
+    out = for_client(sentences(changes, None))
+    if findings and report.resolved:
+        n, severe = len(report.resolved), sum(f["severity"] in SEVERE for f in report.resolved)
+        of = "" if not severe else ", and it was urgent" if n == 1 else f", {severe:,} of them urgent"
+        out.append(f"{_capital(_n(n, 'security issue'))} {verb(n, 'was', 'were')} fixed{of}.")
+    mfa = next((k for k in report.kpis if figures and k.key == "mfa.registered_pct"), None)
+    if mfa is not None and mfa.value is not None:
+        was, moved = mfa.previous, ""
+        if was is not None and was != mfa.value:
+            moved = f", {'up' if mfa.value > was else 'down'} from {was:g}%"
+        out.append(f"{mfa.value:g}% of people have a second step at sign-in{moved}.")
+    return out
+
+
 def chosen(found: list[Thing], key: str) -> list[Thing]:
     """The things a clause counts, by its key. Of an unknown one, all of them."""
     first, *others = key.split(",")
@@ -472,7 +490,7 @@ def _placed(conn, tenant_id: int, changes: list[Change], before: str, until: str
 
 # -- Findings -----------------------------------------------------------------------------------------
 
-HOW = {closing.PUT_RIGHT: "Put right", closing.REMOVED: "Removed", closing.NOT_APPLICABLE: "No longer applies"}
+HOW = {closing.PUT_RIGHT: "Put right", closing.REMOVED: "Removed", closing.NOT_APPLICABLE: "No longer relevant"}
 UNTOLD = "Not known how"
 
 
@@ -486,18 +504,23 @@ def how_fixed(findings: Iterable) -> list[tuple[str, int]]:
     return [(way, n[way]) for way in (*HOW.values(), UNTOLD) if n[way]]
 
 
+# The lists of what can be new in itself. A forwarding rule or an app's permission somebody added is a change to what
+# was there, and so is a policy, so a finding on one isn't "only on something new".
+ARRIVES = frozenset({"user", "managed_device", "entra_device", "group", "domain", "site", "cloud_pc"})
+
+
 def on_new_things(conn, tenant_id: int, findings: Iterable, before: str) -> set[int]:
     """The ids of the findings about something that wasn't there at the start of the period: a computer, an account or a
     domain that isn't set up yet, not one that got worse. Only where the check's things are in a list that was read by
     then (``closing.WAYS``); of the rest nobody can say, so they aren't in it."""
     asked: dict[tuple[str, str], dict[str, list[int]]] = {}
-    ways: dict[int, int] = Counter()
     for f in findings:
         way = closing.WAYS.get(f["rule_key"])
         thing = way and f["object_id"] and (way.thing(f["object_id"]) or f["object_id"])
         if not thing or (f["rule_key"], f["object_id"]) in closing.TENANT:
             continue
-        ways[f["id"]] = len(way.lists)
+        if any(kind not in ARRIVES for _collector, kind in way.lists):
+            continue
         for listed_in in way.lists:
             asked.setdefault(listed_in, {}).setdefault(thing, []).append(f["id"])
     new, old = set(), set()
