@@ -262,6 +262,34 @@ def test_a_clients_own_people_get_only_what_is_shared(client, db, alpha, as_html
         assert "shared with you" in text, kind
 
 
+@pytest.mark.parametrize(
+    ("shared", "costs", "devices"),
+    [((), False, False), (("licences",), True, False), (("subscriptions",), True, False), (("devices",), False, True)],
+)
+def test_costs_and_devices_come_only_with_a_report_that_has_them(client, db, alpha, as_html, shared, costs, devices):
+    db.execute("INSERT INTO sku_prices (sku_part_number, monthly_price, updated_at) VALUES ('SPB', 18.4, '2026')")
+    db.commit()
+    everybody = whole(db, alpha)
+    assert any(line.cost for line in everybody.lines) and any(line.devices for line in everybody.lines)
+    make_user(db, "clare", role="client", tenants=(alpha,))
+    login(client, "clare")
+    choice = client_portal.Choice(frozenset({"users"}), frozenset(shared), frozenset())
+    client_portal.save(db, choice, "admin", tenant_id=alpha)
+    text = _documents(client, alpha)
+    assert ("A month</th>" in text["pdf"], "Licences / month" in text["xlsx"]) == (costs, costs)
+    assert ("Devices</th>" in text["pdf"], "Devices with problems" in text["xlsx"]) == (devices, devices)
+    amounts = {str(line.cost) for line in everybody.lines if line.cost}
+    assert any(amount in text["pdf"] for amount in amounts) is costs
+    assert all(t.count("shared with you") >= 1 and "left out, because" not in t for t in text.values())
+
+
+def test_staff_are_told_which_columns_are_left_out(db, alpha):
+    report = whole(db, alpha, opens=lambda key: key not in ("licences", "subscriptions", "devices", "people-first"))
+    assert not any(line.cost or line.devices for line in report.lines)
+    assert report.notes[0].startswith("Who needs attention is left out")  # the PDF says this one in the list's place
+    assert any(n.startswith("Licence costs and devices are left out") for n in report.notes)
+
+
 def test_other_clients_and_people_without_downloads_get_nothing(client, db, two_tenants, alpha):
     _, bravo = two_tenants
     reader(db, "onlyalpha", alpha, role="team_leader")

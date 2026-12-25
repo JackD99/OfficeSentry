@@ -35,6 +35,10 @@ FIRST = 25  # people to look at first that the PDF names
 FIRST_FIGURE = "People to look at first"
 RECENT_DAYS = (7, 30, 90)
 SOURCES = ("users", "mfa_registration", "conditional_access", "admin_roles", "devices")
+# What isn't on People for everybody already comes only with a report that has it for everybody.
+COSTS_IN = ("licences", "subscriptions")
+DEVICES_IN = "devices"
+SHARED = "This covers the reports that are shared with you."
 
 # How each thing the MFA column says is drawn in the picture, best first.
 MFA_STATES = (
@@ -94,6 +98,7 @@ class Everyone:
     notes: list[str] = field(default_factory=list)  # what couldn't be looked at
     sources: list[tuple[str, str | None]] = field(default_factory=list)
     shows_findings: bool = True
+    shows_costs: bool = True
 
     @property
     def can_sign_in(self) -> int:
@@ -147,7 +152,8 @@ class Everyone:
         )
         known = any(line.devices is not None for line in self.lines)
         columns = ["Name", "Sign-in name", "Department", "Type", "Sign-in", "Last sign-in", "MFA", "Admin roles"]
-        columns += ["Licences", "Licences / month", *(("Devices", "Devices with problems") if known else ())]
+        columns += ["Licences", *(("Licences / month",) if self.shows_costs else ())]
+        columns += [*(("Devices", "Devices with problems") if known else ())]
         columns += [*(("Open findings",) if self.shows_findings else ()), "Why look first"]
         if not any(line.department for line in self.lines):
             columns.remove("Department")
@@ -222,16 +228,14 @@ def _devices(snap: TenantSnapshot, now: datetime) -> dict[str, list[bool]] | Non
 def _look_first(everyone: Everyone, snap: TenantSnapshot, now: datetime, opens: Opens, staff: bool) -> Highlight:
     """Adds who needs attention, as People to look at first says it, and gives its figure."""
     if not opens("people-first"):
-        everyone.notes.append(
-            f"Who needs attention is left out, because you can't open {FIRST_FIGURE}."
-            if staff
-            else "This covers the reports that are shared with you."
-        )
+        # First, because the PDF says it where the list would be.
+        why = f"Who needs attention is left out, because you can't open {FIRST_FIGURE}."
+        everyone.notes.insert(0, why if staff else SHARED)
         return Highlight(FIRST_FIGURE, "Not included")
     report = data_reports.build(snap.conn, snap.tenant, "people-first", now, snap=snap, opens=opens, links=False)
     everyone.sources += [s for s in report.sources if s not in everyone.sources]
     if report.unavailable:
-        everyone.notes.append(report.unavailable)
+        everyone.notes.insert(0, report.unavailable)
         return Highlight(FIRST_FIGURE, "Not checked")
     tables = {s.title: s for s in report.sections}
     people, todo, looked = (tables[t] for t in (people_first.PEOPLE, people_first.TODO, people_first.LOOKED))
@@ -253,7 +257,7 @@ def _look_first(everyone: Everyone, snap: TenantSnapshot, now: datetime, opens: 
         people_first.TODO, ["Reason", "People", "What to do"], rows, [None] * len(rows), compare=False
     )
     if not staff and not report.sees_all:  # they aren't told which reports there are (``Profile.left_out``)
-        everyone.notes.append("This covers the reports that are shared with you.")
+        everyone.notes.append(SHARED)
     else:
         looks = zip(looked.rows, looked.flags, strict=True)
         if gaps := [f"{what} ({how[:1].lower()}{how[1:]})" for (what, how, _), flag in looks if flag]:
@@ -282,7 +286,8 @@ def build(
     snap = TenantSnapshot(conn, tenant)
     users = {u["_id"]: u for u in snap.objects("users", "user") or []}
     skus, prices, currency = _skus(snap), load_prices(conn, snap.tenant), setting(conn, "currency", "GBP")
-    owned = _devices(snap, now)
+    costs, sees_devices = any(opens(key) for key in COSTS_IN), opens(DEVICES_IN)
+    owned = _devices(snap, now) if sees_devices else None
     departments = {}
     if opens("all-users"):  # only that report says where people work
         departments = {d["_id"]: d.get("department") for d in snap.objects("user_details", "person") or []}
@@ -291,7 +296,7 @@ def build(
     for r in sorted(rows, key=lambda r: (not r.enabled, fold(r.name))):
         user = users[r.id]
         held = _held(user, skus, prices)
-        cost = sum(price for _, _, price in held if price)
+        cost = sum(price for _, _, price in held if price) if costs else 0
         names = {v.lower() for v in (user.get("userPrincipalName"), user.get("mail")) if isinstance(v, str) and v}
         mine = None if owned is None else [bad for name in names for bad in owned.get(name, ())]
         department = departments.get(r.id)
@@ -307,7 +312,7 @@ def build(
             )
         )
     asked = Counter(r.mfa for r in rows if r.enabled and r.kind != outsiders.GUEST)
-    sources = [(REGISTRY[c].title, snap.last_read(c)) for c in SOURCES]
+    sources = [(REGISTRY[c].title, snap.last_read(c)) for c in SOURCES if sees_devices or c != "devices"]
     out = Everyone(
         dict(tenant),
         now,
@@ -317,13 +322,21 @@ def build(
         _seen(rows, snap.read_at("users", now)),
         sources=sources,
         shows_findings=findings,
+        shows_costs=costs,
     )
     if set(asked) <= {"Unknown"}:
         out.mfa = []
         out.notes.append("Whether people are asked for MFA isn't known.")
-    if owned is None:
+    if sees_devices and owned is None:
         out.notes.append("Which device is whose isn't known, because this client has no Intune data.")
     out.tiles = [_look_first(out, snap, now, opens, staff), *tiles]
+    left = [what for what, seen in (("Licence costs", costs), ("Devices", sees_devices)) if not seen]
+    if left and staff:
+        out.notes.append(
+            f"{' and '.join(left).capitalize()} are left out, because you can't open the reports they're from."
+        )
+    elif left and SHARED not in out.notes:
+        out.notes.append(SHARED)
     return out
 
 

@@ -52,14 +52,14 @@
   {% if report.listed_note %}<p class="section-intro">{{ report.listed_note }}</p>{% endif %}
   {% if lines %}
   <div class="table-wrap"><table class="data lines">
-    <thead><tr><th>Name</th><th>Last sign-in</th><th>MFA</th><th>Admin roles</th><th>Licences</th><th class="num">A month</th>{% if known %}<th>Devices</th>{% endif %}{% if report.shows_findings %}<th class="num">Findings</th>{% endif %}<th>Look first</th></tr></thead>
+    <thead><tr><th>Name</th><th>Last sign-in</th><th>MFA</th><th>Admin roles</th><th>Licences</th>{% if report.shows_costs %}<th class="num">A month</th>{% endif %}{% if known %}<th>Devices</th>{% endif %}{% if report.shows_findings %}<th class="num">Findings</th>{% endif %}<th>Look first</th></tr></thead>
     <tbody>{% for line in lines %}{% set r = line.row %}
     <tr{% if not r.enabled %} class="off"{% endif %}><td><strong>{{ r.name }}</strong>{% if r.kind != 'Member' %} <span class="pill">{{ r.kind }}</span>{% endif %}{% if line.address and line.address != r.name %}<span class="sub">{{ line.address|breakable }}</span>{% endif %}</td>
       <td class="nw">{{ r.last_sign_in }}{% if not r.enabled %}<span class="sub">Sign-in blocked</span>{% endif %}</td>
       <td>{% if r.mfa_tone %}<span class="pill {{ r.mfa_tone }}">{{ r.mfa }}</span>{% else %}{{ r.mfa }}{% endif %}</td>
       <td>{{ few(r.roles) or '–' }}</td>
       <td>{{ few(line.licences.parts) or '–' }}</td>
-      <td class="num">{{ line.cost or '–' }}</td>
+      {% if report.shows_costs %}<td class="num">{{ line.cost or '–' }}</td>{% endif %}
       {% if known %}<td class="nw">{% if line.devices is none %}Not known{% elif line.device_problems %}{{ line.devices }} <span class="pill warn">{{ line.device_problems }} to fix</span>{% else %}{{ line.devices or '–' }}{% endif %}</td>{% endif %}
       {% if report.shows_findings %}<td class="num">{{ r.findings or '–' }}</td>{% endif %}
       <td class="nw">{% if line.flag %}{{ ui.sev(line.flag) }}{% else %}–{% endif %}</td></tr>{% endfor %}
