@@ -113,8 +113,8 @@ Markdown, `docs/`, `examples/` or `website/` skip the tests, and the **CI
 passed** check sums it all up. The Python 3.14 run measures coverage, which
 costs almost nothing there and doubles the time on 3.12, and fails under 90%;
 `pytest -n auto --cov=officesentry` shows it locally. To finish in minutes,
-each Python's tests run in three parts on separate machines at once
-(`pytest --shard 2/3` runs the second, and every test is in exactly one), and
+each Python's tests run in four parts on separate machines at once
+(`pytest --shard 2/4` runs the second, and every test is in exactly one), and
 a final check fails unless the parts together ran every test.
 
 After the merge, `main` doesn't repeat what the pull request passed on exactly
