@@ -344,8 +344,14 @@ def test_the_second_report_says_what_improved_and_the_third_doesnt(app, db, vaul
     report = monthly_review.build(db, _tenant(db, new_client), JAN)
     done = first_reports.progress(report)
     assert done.was == len(kept["failing"]) and done.passed >= 1
-    assert done.passed + done.accepted + done.better + done.same + done.unknown == done.was
+    assert done.passed + done.accepted + done.better + done.same + done.worse + done.unknown == done.was
     assert (done.steps[0].title, done.steps[0].state) == ("Put this right", "Done")
+
+    # A check that now finds more than it did isn't said to need the same attention.
+    key, found = next((r.key, len(r.findings)) for r in report.failing if r.key in kept["failing"])
+    for was, line in ((found - 1, "with more accounts"), (found, "the same attention"), (found + 1, "with fewer")):
+        report.stage.facts["failing"] = {key: was}
+        assert line in " ".join(first_reports.progress(report).lines), line
 
     _tick(app, db, vault, cfg, JAN)
     text = _emails()[-1][2].get_body(("plain",)).get_content()
