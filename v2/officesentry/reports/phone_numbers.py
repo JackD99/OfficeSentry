@@ -19,12 +19,13 @@ from ..text import plural, verb
 from .data_reports import Chart, DataReport, Rows, Section, Tile, metric_trend
 from .identity_reports import Money
 from .registry import report
+from .set_aside import NoLicence
 
 UNUSED = "Numbers nobody uses"
 NO_NUMBER = "Calling Plans without a number"
 EVERY = "Phone numbers"
 NOT_COLLECTED = 'Phone numbers haven\'t been collected yet. Refresh "Teams phone numbers" on the client page.'
-NO_PHONE = "This tenant doesn't have Teams Phone, so there are no phone numbers to show."
+NO_PHONE = NoLicence("This tenant doesn't have Teams Phone, so there are no phone numbers to show.")
 REFUSED = (
     "Microsoft refused to list this client's phone numbers, although the permission is approved. See the Teams phone "
     "numbers collection's log."

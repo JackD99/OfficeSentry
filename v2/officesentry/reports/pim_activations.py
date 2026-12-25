@@ -43,6 +43,7 @@ def activations(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
             report.notes.append("Admin activity covers " + adminactivity.window_text(window) + ".")
         if first < through and coverage.missing(int(first.timestamp()), int(through.timestamp())):
             report.notes.append("There are gaps in activity history. Some activations may be missing.")
+            report.parts["history"] = "partial"
     else:
         report.notes.append("Admin activity covers " + adminactivity.window_text(window) + ".")
 

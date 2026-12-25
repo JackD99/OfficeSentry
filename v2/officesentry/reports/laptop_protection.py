@@ -16,11 +16,12 @@ from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from .data_reports import Chart, DataReport, Rows, Section, Tile, device_link, people_index
 from .registry import report
+from .set_aside import NoLicence
 
 EVERY = "Every computer"
 FOUND = "Threats found"
 NOT_COLLECTED = "Laptop protection hasn't been collected yet. Refresh Devices and Laptop health on the client page."
-NO_INTUNE = "Laptop protection comes from Intune, which this tenant doesn't have (or hasn't set up)."
+NO_INTUNE = NoLicence("Laptop protection comes from Intune, which this tenant doesn't have (or hasn't set up).")
 NOT_READ = "Office Sentry couldn't read antivirus state from Intune; see the Laptop health collection's log."
 OPEN = [words for words, needed in laptops.THREAT_STATES.values() if needed] + ["Not known"]
 ATTENTION = [s for s in laptops.STATES if s not in (laptops.PROTECTED, laptops.SILENT)]

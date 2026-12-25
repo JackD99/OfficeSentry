@@ -15,6 +15,7 @@ from ..text import plural
 from ..usage_sites import finder
 from .data_reports import Chart, DataReport, Link, Rows, Section, Tile, _date, metric_trend
 from .registry import report
+from .set_aside import NoLicence
 from .sharepoint import site_type
 
 LISTED = 20  # sites named in a person's row before "and N more"
@@ -148,7 +149,7 @@ def site_access(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         return
     if not status.get("available"):
         report.unavailable = (
-            "This tenant has no SharePoint licence."
+            NoLicence("This tenant has no SharePoint licence.")
             if status.get("reason") == "no_sharepoint"
             else "Office Sentry can't read this tenant's sites yet. It needs the Sites.Read.All permission: "
             "open the client page, send the consent link to the client's Global Admin again and ask them "

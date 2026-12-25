@@ -15,9 +15,10 @@ from ..snapshot import TenantSnapshot
 from . import batch_states
 from .data_reports import DataReport, Highlight, Rows, Section
 from .registry import report
+from .set_aside import NoLicence
 
 DAYS = 90
-NO_P2 = (
+NO_P2 = NoLicence(
     "Risk detections come from Entra ID Protection, which needs Entra ID P2 (included in Microsoft 365 E5, or as an "
     "add-on to Business Premium or E3). This tenant doesn't have it. The Sign-in activity report still shows failed "
     "sign-ins, unusual countries and sign-ins without MFA."

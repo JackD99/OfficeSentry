@@ -18,9 +18,10 @@ from ..text import plural
 from ..values import as_text
 from .data_reports import DataReport, Rows, Section, Tile
 from .registry import report
+from .set_aside import NoLicence
 
 NOT_COLLECTED = "Intune policies haven't been collected yet. Refresh Intune policies on the client page."
-NO_INTUNE = "This client has no Intune licence, so there are no Intune policies to report."
+NO_INTUNE = NoLicence("This client has no Intune licence, so there are no Intune policies to report.")
 
 COVERAGE = "Coverage by platform"
 ATTENTION = "Needs attention"

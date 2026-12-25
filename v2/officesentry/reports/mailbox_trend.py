@@ -19,6 +19,7 @@ from ..text import plural, verb
 from .data_reports import DataReport, Rows, Section, Tile, _type
 from .mail_reports import _no_exchange, _size
 from .registry import report
+from .set_aside import NoLicence
 from .sharepoint import storage_chart
 
 NOT_COLLECTED = "Mailbox sizes haven't been collected yet. Refresh Mailbox size on the client page."
@@ -113,7 +114,7 @@ def trend_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         out.unavailable = NOT_COLLECTED
         return
     if _no_exchange(snap):
-        out.unavailable = "This tenant has no Exchange Online licence."
+        out.unavailable = NoLicence("This tenant has no Exchange Online licence.")
         return
     if why := no_sizes(snap):
         out.unavailable = f"{why}, so how they've grown isn't known. The next collection asks again."

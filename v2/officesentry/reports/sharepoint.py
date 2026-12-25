@@ -24,6 +24,7 @@ from ..usage_sites import hidden, usage_sites
 from .charts import chart_views, line_chart
 from .data_reports import Chart, DataReport, Link, Rows, Section, Tile, _date, metric_trend
 from .registry import report
+from .set_aside import NoLicence
 
 INACTIVE_DAYS = 90
 GROWTH_DAYS = 30
@@ -257,7 +258,7 @@ def _usage(snap: TenantSnapshot, report: DataReport) -> dict | None:
         )
         return None
     if not status.get("available"):
-        report.unavailable = "This tenant has no SharePoint licence."
+        report.unavailable = NoLicence("This tenant has no SharePoint licence.")
         return None
     report.parts |= names_part(status)
     if status.get("concealed"):
@@ -681,7 +682,7 @@ def shared_files(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         return
     if not status.get("available"):
         report.unavailable = (
-            "This tenant has no SharePoint licence."
+            NoLicence("This tenant has no SharePoint licence.")
             if status.get("reason") == "no_sharepoint"
             else DENIED_TEXT
             if status.get("reason") == "denied"

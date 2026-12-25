@@ -2,14 +2,24 @@
     Reports tab and the Reports card on its overview. What each one shows is one quiet line under the list, about the
     report the pointer or the keyboard is on (data-about, static/tables.js); a search shows it beside each name, and
     a phone under it. The styles are in static/shared.css, "Lists of reports". -#}
-{% from "_macros.html" import icon, csrf, picker_href with context %}
+{% from "_macros.html" import icon, csrf, picker_href, report_mark with context %}
 
 {#- One report. needs: what the client's licences lack for it, so it keeps its place on every client, marked. -#}
 {% macro report_item(e, href, tenant=none, across='', group='', words='') -%}
 {% set needs = licence_gap(tenant, e.key)[0] if tenant and e.kind == 'data' else [] %}
-<li data-name="{{ e.search }}"{% if needs %} class="without"{% endif %}><a href="{{ href }}" aria-describedby="about-{{ e.key }}"><span class="title">{{ e.title }}</span>{% if needs %}{{ icon('lock', 'locked') }}{% endif %}</a>
-  <span class="desc" id="about-{{ e.key }}">{% if needs %}<strong>Needs {{ needs|join(' and ') }}</strong>, which {{ tenant.name|possessive }} licences don't include. {% endif %}{{ e.description }}</span>
+<li data-name="{{ e.search }}"{% if needs and not e.why %} class="without"{% endif %}><a href="{{ href }}" aria-describedby="about-{{ e.key }}"><span class="title">{{ e.title }}</span>{% if e.why %}<span class="why">{{ e.why }}</span>{% elif needs %}{{ icon('lock', 'locked') }}{% elif e.mark %}{{ report_mark(e) }}{% endif %}</a>
+  <span class="desc" id="about-{{ e.key }}">{% if needs %}<strong>Needs {{ needs|join(' and ') }}</strong>, which {{ tenant.name|possessive }} licences don't include. {% elif e.mark %}<strong>{{ e.about_mark }}</strong> {% endif %}{{ e.description }}</span>
   {%- if across %}<a class="lib-across" href="{{ across }}" title="Compare {{ e.title }} across {{ 'the clients in ' ~ group if group else 'every client' }}">{{ icon('grid') }} {{ group or 'All clients' }}</a>{% endif %}</li>
+{%- endmacro %}
+
+{#- The reports with nothing to say for this client (web/report_menu.py): one closed line, which a search opens. -#}
+{% macro set_aside(menu, tenant) -%}
+{% if menu.aside %}
+<details class="report-group set-aside">
+  <summary>{{ icon('chevron', 'chev') }}<span class="all"><strong>{{ menu.title }}</strong>{% if menu.why %} <span class="why">{{ menu.why }}</span>{% endif %}</span><strong class="found">Nothing to show for this client</strong></summary>
+  <ul>{% for e in menu.aside %}{{ report_item(e, e.href or url_for('reports.data_report', tenant_id=tenant.id, key=e.key), tenant, e.across) }}{% endfor %}</ul>
+</details>
+{% endif %}
 {%- endmacro %}
 
 {#- Something else the search finds: a question, a client, a settings page. -#}
@@ -76,7 +86,7 @@
     detail report by group; the same entries as report_picker. Each item carries data-name for the card's
     search box (data-report-search="report-directory"), whose no-match line sits beside this. -#}
 {% set staff = current_user.role != 'client' and can('reports.security', tenant.id) %}
-{% set areas = report_catalogue(tenant.id) %}
+{% set menu = report_menu(tenant.id) %}{% set areas = menu.areas %}
 {% set custom = custom_reports(tenant.id) if staff else [] %}
 {% set mine = my_views(tenant.id) %}
 {% set favs = favourite_reports(tenant.id) %}
@@ -114,6 +124,7 @@
       <ul>{% for e in entries %}{{ report_item(e, url_for('reports.data_report', tenant_id=tenant.id, key=e.key), tenant) }}{% endfor %}</ul>
     </section>
     {% endif %}{% endfor %}
+    {{ set_aside(menu, tenant) }}
   </div>
   {{ about_line('report-directory') }}
   </div>

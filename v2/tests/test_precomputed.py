@@ -251,7 +251,7 @@ def test_one_clients_own_margin_rebuilds_only_its_rows(db, history):
     alpha, bravo = history
     for tenant in _tenants(db):
         precomputed.refresh(db, tenant)
-    kinds = {r[0] for r in db.execute("SELECT kind FROM summary_cache WHERE kind NOT IN ('search', 'peers')")}
+    kinds = {r[0] for r in db.execute("SELECT kind FROM summary_cache WHERE kind NOT IN ('search', 'peers', 'places')")}
     assert kinds >= {"changes:30", "changes-detail:30", "projects", "upcoming", "rollup:licences"}
     db.execute("UPDATE tenants SET price_margin = 40 WHERE id = ?", (alpha,))
     for kind in kinds:
@@ -568,7 +568,7 @@ def test_refresh_builds_every_kind_and_the_search_index(db, history):
     expected = {"changes:7", "changes:30", "changes:90", "checks", "evidence", "review", "projects", "grade", "search"}
     expected |= {f"rollup:{key}" for key in data_reports.REPORTS}
     this = seats.month_of(datetime.now(UTC))
-    expected |= {"about", "about:marks", "baseline", "upcoming", "microsoft", "renewals"}
+    expected |= {"about", "about:marks", "baseline", "upcoming", "microsoft", "places", "renewals"}
     expected |= {f"seats:{this}", f"seats:{seats.shift(this, -1)}"}
     expected |= {f"changes-detail:{days}" for days in month_changes.PERIODS}
     assert kinds == expected
