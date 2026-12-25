@@ -1395,11 +1395,6 @@ class TableView:
         return Drawn(rows[:n], groups, keys[:n], len(rows))
 
     @property
-    def long(self) -> bool:
-        """Whether the page draws only some of the rows until asked for them all."""
-        return len(self.rows) > PAGE_ROWS
-
-    @property
     def review(self) -> int:
         """How many of the rows shown are to review: with a filter on, what it leaves, as the count beside it is."""
         return sum(1 for _, flag in self.rows if flag in REVIEW)

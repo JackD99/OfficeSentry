@@ -10,6 +10,7 @@ from html import unescape
 
 import pytest
 
+from officesentry.reports import precomputed
 from officesentry.web import first_rows
 from tests import many
 from tests.conftest import login, make_user
@@ -64,8 +65,9 @@ def test_the_first_clients_then_as_many_as_asked_for(client, db, ids, layout):
             assert len(_clients(page, table)) == size, (address, junk)
 
 
-def test_figures_are_the_same_however_much_is_drawn(client, db, ids):
+def test_figures_are_the_same_however_much_is_drawn(client, db, ids, monkeypatch):
     """Every tile, status bar and count over the rows."""
+    monkeypatch.setattr(precomputed, "ROWS_WAIT", 600)  # a slow machine would leave some to the worker the first time
     make_user(db, "admin")
     login(client, "admin")
 

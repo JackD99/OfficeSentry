@@ -159,7 +159,6 @@
   {#- A note column that says the same thing under every row is said once here instead (tv.repeated). -#}
   {% for name, v in tv.said_once %}<p class="intro note-once"><strong>{{ name }}:</strong> {{ cell(v) }}</p>{% endfor %}
   {% if tv.chart %}<div class="chart-wrap">{% if tv.counts %}{{ count_menu(tv) }}{% endif %}{{ tv.chart|safe }}</div>{% endif %}
-  {% if tv.long and request.args.get('rows') != 'all' %}<p class="intro">Only the first rows are drawn. <a href="{{ all_rows_href() }}" data-view>Show all {{ '{:,}'.format(tv.rows|length) }}</a></p>{% endif %}
   {% if not tv.rows %}
   <p class="no-rows">No rows match {{ 'this filter' if tv.chips|length == 1 else 'these filters' }}. <a href="{{ tv.clear_href }}" data-view>Show all {{ tv.total }}</a></p>
   {% else %}
