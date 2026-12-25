@@ -96,11 +96,9 @@ The same two open and save [Renewals to prepare](renewals.md), which shows what 
 They open and save a client's [Year plan](year-plan.md) too, which shows what it costs by your own prices.
 <!-- /since -->
 
-<!-- since 2.18.0 -->
 **Keep what you pay to fewer still.** *Distributors' bills* shows your cost prices for every client, so only administrators
 have it until you give it to another role, and it only works for someone who sees every client
 ([Distributors' bills](distributor-bills.md)).
-<!-- /since -->
 
 ## Behind a reverse proxy
 
