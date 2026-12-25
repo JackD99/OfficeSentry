@@ -10,6 +10,7 @@
     <span class="status-pill">{{ v.label }}</span>
     <p class="headline">{{ v.headline }}</p>
     {% if v.detail %}<p class="detail">{{ v.detail }}</p>{% endif %}
+    {% if v.left_out %}<p class="detail">{{ v.left_out }}</p>{% endif %}
   </div>
 </div>
 {%- endmacro %}

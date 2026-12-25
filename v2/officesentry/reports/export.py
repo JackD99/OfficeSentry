@@ -19,7 +19,7 @@ from urllib.request import url2pathname
 from .. import memory, numerals
 from ..text import subject_label
 from .monthly_review import Report
-from .summary import NOT_CHECKED
+from .summary import LEFT_OUT, NOT_CHECKED
 from .workbook import Book, Cover
 
 
@@ -352,12 +352,14 @@ def to_xlsx(report: Report, brand=None) -> bytes:
     facts += [
         (
             "Checks needing attention",
-            len(report.failing) or (NOT_CHECKED if report.checks_note else 0),
+            len(report.failing) or (NOT_CHECKED if report.checks_note else "" if report.withheld else 0),
             ". ".join(x for x in (", ".join(by_sev) + " findings" if by_sev else "", report.checks_note) if x),
         ),
         ("Checks passed", len(report.passing), ""),
         ("Not checked", len(report.unavailable), ""),
     ]
+    if report.withheld:
+        facts.append(("Left out", "", LEFT_OUT))
     cover = Cover(
         report.title,
         report.tenant["name"],

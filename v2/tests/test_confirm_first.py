@@ -175,6 +175,7 @@ NOT_CONFIRMED = {
     "reporting.approve_many": SENT_TO_KNOWN,
     "reporting.arrived": STAFF_WORK,
     "reporting.assign": STAFF_WORK,
+    "reporting.decide": STAFF_WORK,
     "reporting.delete_note": STAFF_WORK,
     "reporting.delete_plan": STAFF_WORK,
     "reporting.edit_plan": SENT_TO_KNOWN,

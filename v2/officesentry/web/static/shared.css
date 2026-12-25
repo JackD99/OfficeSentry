@@ -594,3 +594,10 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
   .renewal td.why { min-width: 0; }
   .renewal tfoot .total-row td { border-top: 0; background: none; }
 }
+
+/* A review's serious problems the client won't see (reporting_review.html): each one's two choices and why. */
+.decide-form fieldset { border: 0; border-top: 1px solid var(--border); border-radius: 0; margin: 0; padding: var(--space-3-5) 0; min-width: 0; }
+.decide-form legend { float: left; width: 100%; padding: 0; margin-bottom: var(--space-1); font-weight: 600; overflow-wrap: anywhere; }
+.decide-form legend + * { clear: both; }
+.decide-form label.check { margin: var(--space-1-5) 0; }
+.decide-form label:not(.check) { margin: var(--space-2) 0 0; }
