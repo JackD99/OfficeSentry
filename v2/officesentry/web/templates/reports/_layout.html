@@ -61,7 +61,7 @@
   <div class="cover-status">{% block cover_status %}{% endblock %}</div>
   {#- A long contents list goes in two columns, so it stays clear of the cover's foot (report.css). -#}
   {% set toc = self.contents()|trim %}
-  {% if toc %}<nav class="toc{{ ' long' if toc.count('<li') > 12 }}" aria-label="Contents"><div class="col-title">In this report</div><ol>{% block contents %}{% endblock %}</ol></nav>{% endif %}
+  {% if toc %}<nav class="toc{{ ' long' if toc.count('<li') > 10 }}" aria-label="Contents"><div class="col-title">In this report</div><ol>{% block contents %}{% endblock %}</ol></nav>{% endif %}
   <div class="cover-foot">
     {% if brand.contact %}<div class="contact">{{ brand.display_name }} · {{ brand.contact }}</div>{% endif %}
     Confidential. This report describes security settings for {{ self.client() }}; share it only with people who need it.
