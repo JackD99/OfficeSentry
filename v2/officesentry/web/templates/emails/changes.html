@@ -18,4 +18,4 @@
 </table>
 <div style="margin-top:18px;">{{ button(message.link, message.button) }}</div>
 {% endblock %}
-{% block footer %}Office Sentry emails {{ msp_name }}'s team contacts about risky changes in a client's tenant, and what the audit log add-on reads that needs a look, once each. Choose which under Settings → Alerts.{% endblock %}
+{% block footer %}Office Sentry emails {{ msp_name }}'s team contacts about risky changes in {{ 'your' if ours else "a client's" }} tenant, and what the audit log add-on reads that needs a look, once each. Choose which under Settings → Alerts.{% endblock %}

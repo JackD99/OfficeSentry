@@ -33,7 +33,7 @@
     <div class="label-sm">{{ tenant.name }}</div>
     {{ contact_checks(contacts, form.contacts, 'No contacts yet.') }}
     {% if can_open('email.tenant_emails', tenant_id=tenant.id) %}<p class="small m0"><a href="{{ url_for('email.tenant_emails', tenant_id=tenant.id) }}#contacts">Add a contact</a></p>{% endif %}
-    <div class="label-sm">Your team <span class="muted">· a hidden copy when it goes to the client</span></div>
+    <div class="label-sm">Your team <span class="muted">· a hidden copy when it goes to {{ 'your contacts' if one_company() else 'the client' }}</span></div>
     {{ contact_checks(team, form.contacts, 'No team contacts yet.') }}
   </section>
   <section class="card">

@@ -357,7 +357,11 @@ class Today:
             parts.append((failed, "failed collection"))
         stale = sum(e.word == "Out of date" for e in collections)
         if stale:
-            parts.append((stale, "client out of date", "clients out of date"))
+            parts.append(
+                (stale, "reading out of date", "readings out of date")
+                if self.one_company
+                else (stale, "client out of date", "clients out of date")
+            )
         waiting = sum(e.kind == "access" for e in needing)
         if waiting:
             parts.append((waiting, "client waiting for access", "clients waiting for access"))

@@ -10,6 +10,7 @@ from officesentry.db import utcnow
 from officesentry.web import create_app, public_demo
 from tests import psadata
 from tests.conftest import PASSWORD, login, make_user
+from tests.seed import seed_tenant
 
 GUIDE = "/admin/setup-guide"
 DIALOG, HINT = 'id="setup-guide"', 'id="setup-hint"'
@@ -270,3 +271,37 @@ def test_a_pages_own_guide_is_left_alone_while_it_is_open(admin, db, layout):
     _open_for(db, "admin")
     page = _page(admin, "/admin/reach")
     assert HINT in page and f'href="{reach.GUIDE}"' in page
+
+
+def _team_email(db, app, reports, frequency="weekly", build=None):
+    from officesentry import delivery
+
+    cur = db.execute(
+        "INSERT INTO email_schedules (tenant_id, kind, reports, frequency, day_of_week, day_of_month, hour, timezone,"
+        " enabled, include_xlsx, created_at) VALUES (NULL, 'digest', ?, ?, 0, 1, 7, 'UTC', 1, 0, ?)",
+        (reports, frequency, utcnow()),
+    )
+    schedule = dict(db.execute("SELECT * FROM email_schedules WHERE id = ?", (cur.lastrowid,)).fetchone())
+    mail = getattr(delivery, build)(app, db, schedule, []).email
+    shown = re.sub(r"<style.*?</style>|<!--.*?-->|<[^>]+>", " ", mail.html, flags=re.S)
+    return " ".join([mail.subject, mail.text, shown])
+
+
+@pytest.mark.parametrize(
+    "build", ["build_digest_email", "build_ledger_email", "build_upcoming_email", "build_views_email"]
+)
+def test_the_teams_emails_call_one_company_a_company(app, db, connection_id, build):
+    """The worker sends these with no page open, so they can't ask the page whose install it is."""
+    own = store.create_tenant(db, "Northwind Traders", "northwind.onmicrosoft.com", connection_id)
+    _collected(db, own)
+    assert "client" in _team_email(db, app, "[]", build=build).lower()
+    setup_guide.choose(db, "company")
+    assert "client" not in _team_email(db, app, "[]", build=build).lower()
+
+
+def test_a_report_offers_a_comparison_only_with_clients_to_compare(admin, db, company):
+    seed_tenant(db, company)
+    path = f"/tenants/{company}/data/mailboxes"
+    assert "Compare all clients" not in _page(admin, path)
+    setup_guide.choose(db, "msp", "each")
+    assert "Compare all clients" in _page(admin, path)

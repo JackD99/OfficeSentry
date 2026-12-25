@@ -55,6 +55,7 @@ from . import (
     own_checks,
     reach,
     schedule,
+    setup_guide,
     store,
     tasks,
     tenant_groups,
@@ -811,6 +812,7 @@ def email_brand(conn) -> tuple[dict, list[tuple[str, str, bytes]]]:
         "on_accent": brand.on_accent,
         "contact": brand.contact,
         "logo": None,
+        "ours": setup_guide.one_company(conn),  # it's their own company's install: no email calls it a client
     }
     image = branding.logo_image(brand)
     size = branding.fit(branding.image_size(image[1]), 32, 200) if image else None
@@ -1288,7 +1290,8 @@ def build_digest_email(app, conn, schedule, contacts, *, now: datetime | None = 
     label = period_label(email_period(schedule, _cfg(app).timezone, now)[0])
     data = digest_data(conn, schedule["frequency"], now, schedule["group_id"])
     look, inline = email_brand(conn)
-    subject = f"Client digest · {data['group']} · {label}" if data["group"] else f"Client digest · {label}"
+    name = "Digest" if look["ours"] else "Client digest"
+    subject = f"{name} · {data['group']} · {label}" if data["group"] else f"{name} · {label}"
     filename = (
         f"client-digest-{tables.slug(data['group'])}-" if data["group"] else "client-digest-"
     ) + f"{local.strftime('%Y-%m-%d')}.xlsx"
@@ -1306,9 +1309,9 @@ def build_digest_email(app, conn, schedule, contacts, *, now: datetime | None = 
         files=[("Every client's numbers", filename)] if schedule["include_xlsx"] else [],
     )
     lines = [
-        f"Client digest for {label}" + (f": {data['group']}" if data["group"] else ""),
+        f"{name} for {label}" + (f": {data['group']}" if data["group"] else ""),
         "",
-        f"Clients: {data['tenants']}",
+        *([] if look["ours"] else [f"Clients: {data['tenants']}"]),
         f"Needing attention (critical or high): {data['urgent']}",
         f"New critical or high findings: {data['new_severe']}",
         f"Fixed: {data['fixed']}",
@@ -1336,9 +1339,9 @@ def build_digest_email(app, conn, schedule, contacts, *, now: datetime | None = 
     if data["quiet"]:
         lines.append(f"Nothing new at {listed(data['quiet'])}.")
     if data["first_reads"]:
-        lines += ["", "New clients, not counted as new findings:"]
+        lines += ["", f"{'First read' if look['ours'] else 'New clients'}, not counted as new findings:"]
         lines += [f"  {r.client}: {r.text}" for r in data["first_reads"]]
-    lines += ["", "Clients needing attention:"]
+    lines += ["", "Open now:" if look["ours"] else "Clients needing attention:"]
     for r in data["rows"]:
         if r["counts"]["critical"] or r["counts"]["high"]:
             found = [f"{r['open'][s]} {s}" for s in ("critical", "high") if s in r["open"]]
@@ -1496,7 +1499,9 @@ def ledger_data(conn, schedule, default_tz: str, now: datetime) -> tuple[home.To
     local = since.astimezone(zone)
     label = "yesterday" if days <= 1 else local.strftime("%A") if days < 7 else f"{local.day} {local.strftime('%b')}"
     group = tenant_groups.get(conn, schedule["group_id"])
-    return home.today(conn, covered(conn, schedule["group_id"]), now, since=since, since_label=label), group
+    data = home.today(conn, covered(conn, schedule["group_id"]), now, since=since, since_label=label)
+    data.one_company = setup_guide.one_company(conn)
+    return data, group
 
 
 def ledger_subject(data: home.Today, when: date, group: str | None = None) -> str:
@@ -1647,7 +1652,9 @@ def build_views_email(app, conn, schedule, contacts, *, now: datetime | None = N
         if names
         else "Saved views"
     )
-    subject = f"{lead} · {data['label']} · {label}"
+    look, inline = email_brand(conn)
+    scope = "Your company" if look["ours"] else data["label"]
+    subject = f"{lead} · {scope} · {label}"
     brand = branding.load(conn)
     files, attachments = [], []
     for r in data["views"]:
@@ -1655,7 +1662,6 @@ def build_views_email(app, conn, schedule, contacts, *, now: datetime | None = N
         files += [(r.view.title, name) for _, name in view_plan(r.view, stem)]
         if attach:
             attachments += view_files(app, conn, r.report, r.view, stem, brand)
-    look, inline = email_brand(conn)
     html = render(
         app,
         "emails/views.html",
@@ -1667,7 +1673,7 @@ def build_views_email(app, conn, schedule, contacts, *, now: datetime | None = N
         files=files,
         **look,
     )
-    lines = [f"Saved views for {label}: {data['label']}", ""]
+    lines = [f"Saved views for {label}: {scope}", ""]
     if schedule["message"]:
         lines += [schedule["message"], ""]
     for r in data["views"]:

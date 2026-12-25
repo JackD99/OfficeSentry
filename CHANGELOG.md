@@ -9,6 +9,50 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.26.0] - 2026-12-25
+
+**From a new install to the first reports, with a guide beside you.** A pop-up walkthrough takes a new install through setup, for
+your own company or for clients you look after. Used for one company, Office Sentry leaves out what's only for several clients.
+
+### Action required
+
+None. Installs already in use see no difference: the guide never opens by itself on them, and the menu stays as it is unless an
+administrator changes the new setting.
+
+### New Microsoft permissions
+
+None. No client has to approve anything again.
+
+### Database upgrade
+
+No.
+
+### Added
+
+- **A setup guide for new installs.** Creating the first admin account opens a walkthrough that goes from nothing to the
+  first reports. It asks whether Office Sentry is for your own company or for clients you look after, and whether you reach
+  those clients through Microsoft partner access (GDAP) or one by one. Then it goes with you to each page and points at
+  the button to press. *Finish later* puts it away, and *Walk me through it* on **Get started** opens it again.
+- **Office Sentry for one company.** Choose *For our own company* in *Settings → Setup guide*, and with one tenant the menu
+  says *Your company*, opens straight on it, and leaves out Costs by client and Projects. Settings leaves out onboarding,
+  client groups, standards, the client portal, seats to bill, Autotask and ConnectWise. One that still has something set, such
+  as a client who can sign in or a saved connection, stays listed. The digest, Today, Coming up and saved view emails to your
+  team say *your company* too. Some reports, downloads and the docs still say *client*.
+- Nothing is deleted and nobody approves anything again: change the answer back, or add a second tenant, and everything
+  is in the menu again.
+- **How old each source is, in the API.** A client's summary has a `last_read_at` for each data source: when it was last read
+  with success, by night or through the day. `finished_at` hasn't changed: it's when the last full collection ended.
+
+### Changed
+
+- The **Get started** steps follow how you said you'll use Office Sentry: for a partner they open Partner Center's customer
+  list.
+
+### Fixed
+
+- AI assistants no longer take data that was read this afternoon for last night's. The client summary they read only gave the
+  last full collection.
+
 ## [2.25.0] - 2026-12-25
 
 **Decide once for every client, and see what's coming before it arrives.** The lists of work are now three places in the menu,
@@ -4690,6 +4734,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
+[2.26.0]: https://github.com/JackD99/OfficeSentry/compare/v2.25.0...v2.26.0
 [2.25.0]: https://github.com/JackD99/OfficeSentry/compare/v2.18.0...v2.25.0
 [2.18.0]: https://github.com/JackD99/OfficeSentry/compare/v2.15.0...v2.18.0
 [2.15.0]: https://github.com/JackD99/OfficeSentry/compare/v2.14.0...v2.15.0

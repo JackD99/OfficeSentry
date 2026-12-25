@@ -7,9 +7,15 @@ Ideas and questions are welcome in
 
 What has already shipped is in the [changelog](CHANGELOG.md).
 
-## Now: 2.25
+## Now: 2.26
 
-2.25 is the current release. It's about deciding once, and seeing what's coming before it arrives:
+2.26 is the current release. It makes starting easier:
+
+- **A setup guide for new installs**, from the first sign-in to the first reports, for your own company or for clients you look
+  after.
+- **Office Sentry for one company**, without the pages that compare clients.
+
+2.25, just before it, is about deciding once, and seeing what's coming before it arrives:
 
 - **Three places for what there is to do**, each saying how much is waiting, with one owner for each job.
 - **Old findings**, decided once for every client they're at.
@@ -19,7 +25,7 @@ What has already shipped is in the [changelog](CHANGELOG.md).
 
 It also holds everything planned for 2.19 to 2.24, which weren't released by themselves.
 
-2.18, just before it, is about running the work: one list of everything handed to you, every client against the checks you
+2.18 is about running the work: one list of everything handed to you, every client against the checks you
 promise, and distributors' bills compared with the licences each client really has. Nearly every report opens with its
 answer, and graphs say what moved a figure.
 

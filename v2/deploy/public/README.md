@@ -76,7 +76,9 @@ The steps for the project's server, in order. Each takes a minute or two.
      officesentry.co.uk it's `hello@officesentry.co.uk` unless this is set.
 3. **GitHub secrets** (same page, *Secrets* tab): `OFFICESENTRY_DOMAIN`, the portal's name
    (`reports.yourmsp.example`), a secret so it stays out of the public run logs, and `PORTAL_ALLOWED_IPS`,
-   the addresses that may open the portal, separated by commas (`203.0.113.7, 198.51.100.0/24`). Without
+   the addresses that may open the portal, separated by commas (`203.0.113.7, 198.51.100.0/24`). Someone
+   whose address isn't on that list gets a bare "Not found" on every page. If that's you, a VPN or iCloud Private Relay is
+   probably giving you another address: turn it off for the portal, or add the address you have now and deploy. Without
    `PORTAL_ALLOWED_IPS` anyone can reach the portal's sign-in page (two-step sign-in still protects it). The old `DEMO_PASSWORD` secret isn't used any more;
    delete it.
 4. **Microsoft Entra**, only if the portal's name changed: in the Entra admin centre, *App registrations →*

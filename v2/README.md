@@ -2425,7 +2425,6 @@ through creating it by hand ([Troubleshooting](docs/troubleshooting.md#creating-
 Then [Onboarding a client](docs/onboarding-a-client.md) adds the first client
 and follows it through consent, Global Reader and its first collection.
 
-<!-- since 2.26.0 -->
 ### The setup guide
 
 Creating the first admin account opens a walkthrough of those steps on that person's screen (`setup_guide.py`,
@@ -2449,7 +2448,6 @@ bill and the Autotask and ConnectWise connections, unless something is set there
 or a saved connection keeps its page listed. Their pages still work from a saved link. Nothing is deleted, no
 permission changes and nobody approves anything again: *Settings → Setup guide → For clients we look after* brings
 everything back, and so does adding a second tenant. Reports, emails and these docs still say *client* in places.
-<!-- /since -->
 
 ## Managing clients
 

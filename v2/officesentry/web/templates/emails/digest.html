@@ -1,9 +1,9 @@
 {% extends "emails/_layout.html" %}
 {% from "emails/_parts.html" import sev, button, heading, tiles with context %}
-{% block preheader %}{{ d.urgent }} of {{ d.tenants }} clients need attention · {{ d.new_severe }} new critical or high, {{ d.fixed }} fixed.{% endblock %}
+{% block preheader %}{% if ours %}{{ 'Critical or high findings are open' if d.urgent else 'No critical or high finding is open' }}{% else %}{{ d.urgent }} of {{ d.tenants }} clients need attention{% endif %} · {{ d.new_severe }} new critical or high, {{ d.fixed }} fixed.{% endblock %}
 {% block kicker %}{{ frequency|capitalize }} digest{% endblock %}
 {% block body %}
-<h1 style="margin:0 0 4px;font-size:22px;line-height:1.3;color:#1c1e20;">Client digest{% if d.group %}: {{ d.group }}{% endif %}</h1>
+<h1 style="margin:0 0 4px;font-size:22px;line-height:1.3;color:#1c1e20;">{{ 'Digest' if ours else 'Client digest' }}{% if d.group %}: {{ d.group }}{% endif %}</h1>
 <div style="color:#5a5f64;margin-bottom:18px;">{{ label[:1]|upper ~ label[1:] }} · since {{ d.since|day }}</div>
 
 {% if message %}
@@ -15,7 +15,7 @@
   ('New critical or high', d.new_severe, 'since ' ~ (d.since|day), '#b91c1c' if d.new_severe else '#5a5f64'),
   ('Fixed', d.fixed, 'since ' ~ (d.since|day), '#15803d' if d.fixed else '#5a5f64'),
   ('Average Secure Score', ('{:g}%'.format(d.avg_score)) if d.avg_score is not none else '–', '', ''),
-  ('Out-of-date data', d.stale, 'clients with data over 36 hours old' if d.stale else 'all clients up to date', '#b45309' if d.stale else '#15803d'),
+  ('Out-of-date data', d.stale, ('' if ours else 'clients with ') ~ 'data over 36 hours old' if d.stale else ('up to date' if ours else 'all clients up to date'), '#b45309' if d.stale else '#15803d'),
 ]) }}
 
 {% if d.first %}
@@ -33,7 +33,7 @@
   {% if e.said %}<tr><td colspan="2" style="padding:2px 0 10px;font-size:13px;color:#34383b;">{{ e.said|mail_detail }}</td></tr>{% endif %}
 </table>
 {% endfor %}
-{% if d.new_severe > d.new_findings|length %}<div style="font-size:13px;color:#5a5f64;margin-top:4px;">And {{ d.new_severe - d.new_findings|length }} more new findings. Each client's findings are in Office Sentry.</div>{% endif %}
+{% if d.new_severe > d.new_findings|length %}<div style="font-size:13px;color:#5a5f64;margin-top:4px;">And {{ d.new_severe - d.new_findings|length }} more new findings. {{ 'They are all' if ours else "Each client's findings are" }} in Office Sentry.</div>{% endif %}
 {% if d.more_changed %}<div style="font-size:13px;color:#5a5f64;margin-top:4px;">And changes at {{ d.more_changed|plural('more client') }}.</div>{% endif %}
 {% endif %}
 {% if d.small %}
@@ -44,17 +44,17 @@
 {% endif %}
 
 {% if d.first_reads %}
-{{ heading('New clients') }}
+{{ heading('First read' if ours else 'New clients') }}
 {% for r in d.first_reads %}
-<div style="padding:9px 0;border-top:1px solid #e0e1df;"><a href="{{ link('reports.tenant_findings', tenant_id=r.tenant_id) }}" style="color:#1c1e20;font-weight:600;text-decoration:none;">{{ r.client }}</a><div style="font-size:13px;color:#5a5f64;">{{ r.text }}. They were there before you added the client, so they aren't counted as new.</div></div>
+<div style="padding:9px 0;border-top:1px solid #e0e1df;"><a href="{{ link('reports.tenant_findings', tenant_id=r.tenant_id) }}" style="color:#1c1e20;font-weight:600;text-decoration:none;">{{ r.client }}</a><div style="font-size:13px;color:#5a5f64;">{{ r.text }}. They were there before you added {{ 'your company' if ours else 'the client' }}, so they aren't counted as new.</div></div>
 {% endfor %}
 {% endif %}
 
-{{ heading('Clients, worst first') }}
+{{ heading('Your company' if ours else 'Clients, worst first') }}
 {% if d.rows %}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:13px;">
   <tr style="color:#5a5f64;font-size:12px;">
-    <td style="padding:6px 0;">Client</td>
+    <td style="padding:6px 0;">{{ 'Company' if ours else 'Client' }}</td>
     <td align="right" style="padding:6px 6px;">Critical</td>
     <td align="right" style="padding:6px 6px;">High</td>
     <td align="right" style="padding:6px 6px;">New</td>
@@ -74,7 +74,7 @@
   {% endfor %}
 </table>
 {% else %}
-<p style="color:#5a5f64;">No clients yet.</p>
+<p style="color:#5a5f64;">{{ 'Your company is not added yet.' if ours else 'No clients yet.' }}</p>
 {% endif %}
 
 <div style="margin-top:24px;">{{ button(link('tenants.dashboard'), 'Open Office Sentry') }}</div>
