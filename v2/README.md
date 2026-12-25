@@ -876,6 +876,24 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   there are, with *Show them all* under it. A search, the filters, sorting, the
   counts and every download still cover all the rows: typing in the search box
   loads the rest first.
+<!-- since 2.21.0 -->
+- **Count by any column**: the title over a table's chart is a menu, *By operating system*, with the columns worth
+  counting. A table without a chart has *Count by* in *Columns*. Builds of one Windows version are one bar, and a bar
+  opens exactly the rows it counts. The choice is in the address (`count=`), so saved views, the PDF and the team
+  default keep it.
+- **Add a column from another report**: *Columns → Add a column from another report* lists what your other reports know
+  about the same people, devices, groups or sites, such as each device's owner's department. It filters, sorts, moves,
+  saves and downloads like the table's own columns (`with=`), up to 6 on a page.
+  - Rows are matched on Microsoft's id, never on a name. *Not listed* means the other report was read and doesn't have
+    that row; *Not known* means it couldn't be read, or not in full.
+  - You only see a column from a report you can open on that client. If somebody opens your link without that access, the
+    column is left out, the page says why, and a filter on it shows no rows rather than all of them. A row for every
+    client says *Not known* for the clients where you can't open the other report.
+  - For an email with such a column, the check on who may get it asks about both reports, and so does its copy in Report
+    history. Only somebody who can open both can send one. When a scheduled email goes to a client's own people, a
+    column is only in it if their portal shows the report it's from. If not, saving the email and its preview say so.
+  - A team default leaves them out, and they can't be in an email that goes only when there's something new.
+<!-- /since -->
 - **Team default views**: someone who can manage settings can make the view on
   screen a report's default for the whole team with *Views → Make this the team's
   default*. The report then opens on it for every client, and its downloads,

@@ -64,9 +64,10 @@ from .formatting import money
 from .mail_access import About, LeftOut, Needs
 from .mail_text import mail_detail, mail_name
 from .mailer import Email, MailError
-from .report_access import sent_report_capabilities, whole_report_capabilities
+from .report_access import sent_report_capabilities, view_kind, whole_report_capabilities
 from .reports import (
     answers,
+    borrowed,
     branding,
     data_reports,
     defaults,
@@ -282,6 +283,15 @@ class ScheduledView:
     def view(self) -> views.View:
         return views.View.parse(self.query)
 
+    @property
+    def others(self) -> list[str]:
+        """The other reports it has columns from. Whoever it goes to needs what they need as well."""
+        return self.view().reports
+
+    @property
+    def kind(self) -> str:
+        return view_kind(self.report_key, self.others)
+
 
 def view_report_title(key: str) -> str:
     if key in findings_report.TITLES:
@@ -384,10 +394,30 @@ def view_attachments(who: str, chosen: list[ScheduledView]) -> list[tuple[Schedu
     return [(v, name) for v in chosen for _, name in view_plan(v, view_stem(v, who))]
 
 
-def view_report(conn, tenant, v: ScheduledView, now: datetime, left_out=()) -> data_reports.DataReport:
+def shared_with(conn, tenant, contacts) -> data_reports.Opens | None:
+    """What lends columns to an email these contacts get: what the client's portal shows, when one of them is the
+    client's own (``borrowed.for_email``), else None."""
+    if any(c["tenant_id"] is not None for c in contacts):
+        return client_portal.for_tenant(conn, tenant["id"]).shows_report
+    return None
+
+
+def not_shared(conn, tenant, schedule) -> list[str]:
+    """The reports whose columns are left out of a client's email, by title, since its own people don't see them."""
+    if tenant is None or (shared := shared_with(conn, tenant, recipients(conn, "schedule", schedule["id"]))) is None:
+        return []
+    others = {
+        key for v in tenant_views(conn, schedule["id"], tenant) for key in v.others if key in data_reports.REPORTS
+    }
+    return sorted(data_reports.REPORTS[k][0] for k in others if not (shared(k) and data_reports.whole(k, shared)))
+
+
+def view_report(
+    conn, tenant, v: ScheduledView, now: datetime, left_out=(), shared: data_reports.Opens | None = None
+) -> data_reports.DataReport:
     """One tenant's report with the view applied, as its page, PDF and downloads show it, less what isn't emailed.
     ``left_out`` is what's left out of the client's copy of the month: those checks aren't in a view of the
-    findings."""
+    findings. ``shared`` is ``shared_with``'s."""
     from .month_end import checks_left_out  # imports this module
 
     if v.report_key in findings_report.TITLES:
@@ -400,6 +430,7 @@ def view_report(conn, tenant, v: ScheduledView, now: datetime, left_out=()) -> d
         )
     else:
         report = data_reports.to_send(answers.build(conn, tenant, v.report_key, now))
+        report = borrowed.for_email(conn, tenant, now, shared=shared).add(report, v.view())
     return views.apply(report, v.view())
 
 
@@ -677,14 +708,15 @@ def schedule_needs(conn, schedule) -> Needs:
     its reports needs. Across clients also what the page with the same figures asks for."""
     if schedule["kind"] == "report":
         tenant = store.get_tenant(conn, schedule["tenant_id"])
-        sent = {f"view:{v.report_key}" for v in tenant_views(conn, schedule["id"], tenant)}
+        sent = {v.kind for v in tenant_views(conn, schedule["id"], tenant)}
         # Every report email opens with the security summary, but one that only sends what's new in a list.
         caps = set() if _field(schedule, "only_new", 0) else {"reports.security"}
         for key in sent | set(json.loads(schedule["reports"] or "[]")):
             caps |= sent_report_capabilities(conn, key)
         return Needs({tenant["id"]: frozenset(caps)}, {tenant["id"]: tenant["name"]})
     if is_views(schedule):
-        caps = {c for v in schedule_views(conn, schedule["id"]) for c in whole_report_capabilities(v.report_key)}
+        reports = {key for v in schedule_views(conn, schedule["id"]) for key in (v.report_key, *v.others)}
+        caps = {c for key in reports for c in whole_report_capabilities(key)}
     elif is_upcoming(schedule):
         caps = {"reports.tenant"}
     else:
@@ -811,17 +843,29 @@ def client_file(app, conn, schedule, tenant, n: int, now: datetime | None = None
         view, name = every[n - len(plan)]
         keys, views_ = [], [view]
     review = monthly_review.build(conn, tenant, now, period=period)
-    files = _attachments(app, conn, tenant, keys, xlsx, now, review, review_context=context, chosen_views=views_)
+    shared = shared_with(conn, tenant, who_gets(conn, schedule)[0])
+    files = _attachments(
+        app, conn, tenant, keys, xlsx, now, review, review_context=context, chosen_views=views_, shared=shared
+    )
     return next((f for f in files if f[0] == name), None)
 
 
 def _attachments(
-    app, conn, tenant, keys, include_xlsx, now, review=None, review_context: dict | None = None, chosen_views=()
+    app,
+    conn,
+    tenant,
+    keys,
+    include_xlsx,
+    now,
+    review=None,
+    review_context: dict | None = None,
+    chosen_views=(),
+    shared: data_reports.Opens | None = None,
 ) -> list[tuple[str, str, bytes]]:
     """Build every file a bundle attaches. ``review_context`` is extra template context for the review PDF
     (the month-end commentary, recommendations and notes, see ``month_end.report_context``), and what the
     reviewer left out of this client's month is left out of every file. Saved views (``chosen_views``) come
-    after the reports."""
+    after the reports, with the columns ``shared`` allows (``shared_with``)."""
     files, built = [], {}
     brand = branding.load(conn)
     me = (review_context or {}).get("month_end") or {}
@@ -863,9 +907,8 @@ def _attachments(
             data = data_reports.to_xlsx(report, brand=brand)
         files.append((filename, "application/pdf" if filename.endswith(".pdf") else XLSX, data))
     for v in chosen_views:
-        files += view_files(
-            app, conn, view_report(conn, tenant, v, now, me.get("hidden") or ()), v, view_stem(v, tenant["name"]), brand
-        )
+        report = view_report(conn, tenant, v, now, me.get("hidden") or (), shared)
+        files += view_files(app, conn, report, v, view_stem(v, tenant["name"]), brand)
     return files
 
 
@@ -1035,6 +1078,7 @@ def build_report_email(
             review,
             review_context=context,
             chosen_views=chosen,
+            shared=shared_with(conn, tenant, contacts),
         )
     return Built(
         Email(
@@ -1482,7 +1526,14 @@ def views_data(conn, chosen: list[ScheduledView], group_id: int | None, now: dat
         if not shown:
             continue  # an add-on's report while the add-on is off
         rows = rollups.all_rows(
-            conn, shown, v.report_key, now, label=label, opens=lambda _tenant_id: data_reports.emailed
+            conn,
+            shown,
+            v.report_key,
+            now,
+            label=label,
+            opens=lambda _tenant_id: data_reports.emailed,
+            view=v.view(),
+            lends=lambda t, snap: borrowed.for_email(conn, t, now, snap=snap),
         )
         report = views.apply(data_reports.to_send(rows.report), v.view())
         touched = set(view_tables(v))
@@ -2115,7 +2166,7 @@ def _archive(conn, schedule, tenant, email: Email, *, period: str, trigger: str,
             )
         }
         plan |= {
-            name: (f"view:{v.report_key}", v.title)
+            name: (v.kind, v.title)
             for v, name in view_attachments(tenant["name"], tenant_views(conn, schedule["id"], tenant))
         }
         files = [

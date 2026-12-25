@@ -69,7 +69,7 @@ from ..reports.identity_reports import Money
 from ..reports.monthly_review import checks_note, mostly_unchecked, open_counts, rollup_row
 from ..reports.registry import DECLARED
 from ..times import ISO
-from . import across, as_of, bearer, shared_faults
+from . import across, as_of, bearer, lending, shared_faults
 from .access import (
     by_report,
     can,
@@ -843,6 +843,9 @@ def _table(section: data_reports.Section, key: str, number: int, limit: int, sta
     }
 
 
+CAN_ADD = "It has to be in a report you can open for this client, about the same people or things as the table's rows."
+
+
 def _check_view(report) -> None:
     """Refuse a filter, sort or other part of a view that can't be read, or that keeps rows by a table or column this
     report doesn't have. The page passes over one, and a tool would take every row for the rows it asked for. Which
@@ -857,12 +860,15 @@ def _check_view(report) -> None:
         part = views.View.parse([(name, raw)])
         if not part:
             fail(400, "bad_view", f"That {name} can't be read. Copy one from the report's page in the portal.")
-        if report.unavailable or name in ("hide", "show", "omit", "order", "by"):
+        if report.unavailable or name in ("hide", "show", "omit", "order", "by", "count"):
             continue
         named = [*part.filters, *part.excluded, *part.ages, *((table, c) for table, (c, _) in part.sorts.items())]
         for table in part.tables():
             if table not in columns:
                 fail(400, "bad_view", f"{name} names a table this report doesn't have. It has {', '.join(columns)}.")
+        for table, asked in part.borrowed.items():
+            if any(views.borrowed_slug(*b) not in columns[table] for b in asked):
+                fail(400, "bad_view", "with names a column that can't be added. " + CAN_ADD)
         for table, column in named:
             if column not in columns[table]:
                 has = ", ".join(sorted(columns[table]))
@@ -966,8 +972,9 @@ def report(tenant_id: int, key: str):
     if asked not in (None, "all"):
         fail(400, "bad_parts", "parts is all, to have a report's parts in its answer.")
     built = answers.build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]), parts=bool(asked))
-    _check_view(built)
     chosen = defaults.chosen(g.db, key, _args(), [p.key for p in built.joined])
+    built = lending.added(t, built, chosen.view, day.as_of)
+    _check_view(built)
     return _report(
         built,
         chosen.view,

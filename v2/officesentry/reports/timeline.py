@@ -22,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 
-from .. import adminactivity, issued, store
+from .. import adminactivity, issued, report_access, store
 from ..checks import RULES
 from ..collectors import REGISTRY
 from ..findings import CLOSED, ENDED, OPENED, acceptances, past_acceptances, said
@@ -344,16 +344,15 @@ def _admin_entries(conn, tenant_id: int, since: datetime, now: datetime) -> list
 
 def _file_opens(conn, kind: str, opens: Callable[[str], bool]) -> bool:
     """Whether someone who opens ``opens(<report key>)`` may see an issued file of this kind: a detail report or
-    a saved view needs its report and those it draws on, the reviews, evidence and Findings need findings, and a
-    design those and the same for each detail report it shows (as ``web/email._needs`` decides for the Report
-    history page)."""
-    report = kind.removeprefix("view:").removeprefix("data:")
+    a saved view needs its report and those it draws on, and each other report it has a column from; the reviews,
+    evidence and Findings need findings, and a design those and the same for each detail report it shows (as
+    ``web/email._needs`` decides for the Report history page)."""
 
     def whole(key: str) -> bool:
         return opens(key) and data_reports.whole(key, opens)
 
-    if report != kind and report not in findings_report.TITLES:
-        return whole(report)
+    if reports := report_access.kind_reports(kind):
+        return all(opens(FINDINGS) if r in findings_report.TITLES else whole(r) for r in reports)
     if not opens(FINDINGS):
         return False
     if (design_id := designs.id_of(kind)) is not None and (row := designs.get(conn, design_id)) is not None:

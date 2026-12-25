@@ -15,7 +15,7 @@ from .. import client_portal, delivery, first_reports, mailer, one_off
 from ..db import audit
 from ..reports import data_reports, defaults, findings_report, registry, views
 from . import as_of
-from .access import can_open, needs, require, tenant_or_404
+from .access import can, can_open, needs, require, tenant_or_404
 from .current import app_vault
 from .email import EMAIL_CSP
 from .reports import exists
@@ -23,13 +23,13 @@ from .reports import exists
 bp = Blueprint("one_off", __name__)
 
 
-def _by_report(key: str, **_) -> tuple[str, ...]:
-    return tuple(sorted(one_off.capabilities(g.db, key))) if one_off.exists(key) else ()
+def _by_report(key: str, others=(), **_) -> tuple[str, ...]:
+    return tuple(sorted(one_off.capabilities(g.db, key, others))) if one_off.exists(key) else ()
 
 
 def _by_draft(tenant_id: int, draft_id: int, **_) -> tuple[str, ...]:
     row = one_off.row_of(g.db, tenant_id, draft_id)
-    return _by_report(row["report_key"]) if row else ()
+    return _by_report(row["report_key"], views.View.parse(row["query"]).reports) if row else ()
 
 
 def _here(key: str, tenant_id: int) -> bool:
@@ -73,6 +73,8 @@ def compose(tenant_id: int, key: str):
         abort(404)
     require(*_by_report(key), tenant_id=t["id"])
     view = _view(key)
+    # A column from another report is sent only by somebody who opens that report too.
+    not_yours = "" if all(can(c, t["id"]) for c in _by_report(key, view.reports)) else one_off.NOT_YOURS
     day = as_of.day(g.db, t["id"], request.args.get("on")) if key in data_reports.REPORTS else None
     earlier = one_off.row_of(g.db, t["id"], request.args.get("draft", 0, type=int))
     if earlier is not None and earlier["report_key"] != key:
@@ -85,6 +87,8 @@ def compose(tenant_id: int, key: str):
             "message": request.form.get("message", ""),
         }
         try:
+            if not_yours:
+                raise one_off.Refused(not_yours)
             draft_id = one_off.make(
                 current_app,
                 g.db,
@@ -128,7 +132,7 @@ def compose(tenant_id: int, key: str):
         title=one_off.title_of(key),
         words=views.in_words(view),
         day=day if day and day.on else None,
-        refused=delivery.not_sending_to(t) or (one_off.NOT_EMAILED if view.asks_about_rows else ""),
+        refused=delivery.not_sending_to(t) or not_yours or (one_off.NOT_EMAILED if view.asks_about_rows else ""),
         without=f"{url_for('one_off.compose', tenant_id=t['id'], key=key)}?{_query(view.lasting(), day)}"
         if view.asks_about_rows
         else "",

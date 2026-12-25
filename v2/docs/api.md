@@ -36,6 +36,10 @@ Every address starts with `/api/v1` and only answers `GET`.
 
 A detail report opens on your team's default view, if it has one; `default=off` shows every row. To get a filtered view, set it up on the report's page in the portal and copy the filter part of its address.
 
+<!-- since 2.21.0 -->
+`with=<table>:<report>/<column>` adds a column from another report to a table, as *Add a column from another report* does on the page. The owner of the token has to be able to open that report for the client.
+<!-- /since -->
+
 ## Reading the answers
 
 List responses include `data`, `total` and a relative `next` URL. Follow it on the same origin until it is null. Reports page each table separately. The default limit is 100 rows, up to 500. Use `on=YYYY-MM-DD` for a historical report. Check availability and source dates before interpreting empty results.

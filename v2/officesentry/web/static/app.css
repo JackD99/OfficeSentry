@@ -1056,6 +1056,16 @@ details.menu[open] > summary { margin: 0; background: var(--sunken); }
 .check.disabled { opacity: .6; cursor: default; }
 .check.disabled:hover { background: none; }
 .menu-acts { display: flex; gap: var(--space-3); }
+/* What a chart's bars count: its title opens the choice. */
+.count-menu { width: fit-content; margin-bottom: var(--space-1-5); }
+.count-menu > summary { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-0-5) var(--space-1-5); margin-left: calc(-1 * var(--space-1-5)); border-radius: var(--radius-sm); font-size: var(--fs-xs); font-weight: 600; color: var(--muted); cursor: pointer; }
+.count-menu > summary:hover { background: var(--sunken); color: var(--text); }
+@media (min-width: 641px) { .count-menu > .menu-panel { left: 0; right: auto; } }
+.menu-link + .menu-group { margin-top: var(--space-2); }
+/* Where a column added from another report is from. */
+.from { color: var(--muted); font-size: var(--fs-xs); font-weight: 400; }
+th .from { display: block; text-transform: none; letter-spacing: 0; }
+
 /* A column in the Columns menu: show or hide it, and move it one place. */
 .col-row { display: grid; grid-template-columns: minmax(0, 1fr) 28px 28px; align-items: center; }
 .col-row .check > span { min-width: 0; overflow-wrap: anywhere; }

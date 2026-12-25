@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 from markupsafe import Markup
 
-from .. import delivery
+from .. import delivery, mail_access
 from ..db import transaction, utcnow
 from ..reports import data_reports, defaults, findings_report, registry, views
 from ..text import plural
@@ -106,15 +106,16 @@ def page_url(key: str, tenant_id: int) -> str:
 
 def _emails(conn, view_id: int) -> tuple[list[int], int]:
     """The scheduled emails that follow a view of the signed-in person's, and how many others send it: those keep the
-    copy they have, since this person could no longer change them."""
-    from .email import may_change  # it imports the report pages, which import this
+    copy they have, since this person could no longer change them, or can't open a report it has a column from now."""
+    from .email import may_change, may_send_view  # it imports the report pages, which import this
 
     rows = conn.execute(
         "SELECT * FROM email_schedules WHERE id IN"
         " (SELECT schedule_id FROM email_schedule_views WHERE saved_view_id = ?)",
         (view_id,),
     ).fetchall()
-    follow = [s["id"] for s in rows if may_change(s)]
+    now = conn.execute("SELECT report_key, query FROM saved_views WHERE id = ?", (view_id,)).fetchone()
+    follow = [s["id"] for s in rows if may_change(s) and may_send_view(now["report_key"], now["query"], s)]
     return follow, len(rows) - len(follow)
 
 
@@ -131,10 +132,15 @@ def store(conn, user_id: int, key: str, name: str, query: str) -> int:
             "SELECT id FROM saved_views WHERE user_id = ? AND report_key = ? AND name = ?", (user_id, key, name)
         ).fetchone()[0]
         if delivery.can_email_view(query):
-            conn.executemany(
-                "UPDATE email_schedule_views SET query = ? WHERE saved_view_id = ? AND schedule_id = ?",
-                [(query, view_id, s) for s in _emails(conn, view_id)[0]],
-            )
+            others = set(views.View.parse(query).reports)
+            for s in _emails(conn, view_id)[0]:
+                had = {k for v in delivery.schedule_views(conn, s) if v.saved_view_id == view_id for k in v.others}
+                conn.execute(
+                    "UPDATE email_schedule_views SET query = ? WHERE saved_view_id = ? AND schedule_id = ?",
+                    (query, view_id, s),
+                )
+                if others - had:  # it sends more than it did
+                    mail_access.forget_access(conn, s)
     return view_id
 
 
@@ -283,7 +289,10 @@ def set_default(key: str):
         query = defaults.store(g.db, key, request.form.get("query", ""), g.user["username"], parts)
     title = data_reports.REPORTS[key][0]
     if query:
-        flash(f"{title} now opens on this view for the whole team, on every client.", "success")
+        text = f"{title} now opens on this view for the whole team, on every client."
+        if views.View.parse(request.form.get("query", "")).borrowed:
+            text += " Columns from other reports aren't in it, since not everyone may open those."
+        flash(text, "success")
     else:
         flash("Filter, sort, hide or move a column first, then make it the team's default.", "error")
     return redirect(back)

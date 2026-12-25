@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from . import permissions
 from .reports import data_reports, designs, findings_report
 from .reports.registry import DECLARED
@@ -26,17 +28,35 @@ def whole_report_capabilities(key: str) -> set[str]:
     return {report_capability(k) for k in (key, *shown)}
 
 
+def view_kind(key: str, others: Iterable[str] = ()) -> str:
+    """What a saved view is to ``sent_report_capabilities``, and what a file of one is kept as: "view:<report key>",
+    with "+<key>" for each other report it has a column from."""
+    return "+".join((f"view:{key}", *(k for k in dict.fromkeys(others) if k != key)))
+
+
+def kind_reports(kind: str) -> list[str]:
+    """The reports in a file of this kind: a saved view's own, which is first, and those its columns are from. None
+    for what isn't one of a detail report or the Findings."""
+    bare = kind.removeprefix("view:").removeprefix("data:")
+    return bare.split("+") if bare != kind else []
+
+
 def sent_report_capabilities(conn, key: str) -> set[str]:
     """What sending, getting or downloading a report needs on its client. ``key`` is a report a schedule sends
-    (``delivery.catalog``), an issued file's kind, or ``view:<report key>`` for a saved view: a detail
+    (``delivery.catalog``), an issued file's kind, or ``view_kind`` for a saved view: a detail
     report needs its area's capability, and those of the reports it draws on; the reviews, evidence and Findings
     need security findings, and a design those and what each detail report it shows needs."""
-    report = key.removeprefix("view:").removeprefix("data:")
-    if report != key and report not in findings_report.TITLES:
-        # A report this version doesn't have (a newer one's file, after going back) could hold anything, so its files
-        # wait for someone who sees everything.
-        return whole_report_capabilities(report) if report in data_reports.REPORTS else set(permissions.KEYS)
+    if reports := kind_reports(key):
+        return set().union(*(_file_capabilities(r) for r in reports))
     needs = {"reports.security"}
     if (design_id := designs.id_of(key)) is not None and (row := designs.get(conn, design_id)) is not None:
         needs |= {cap for k in designs.detail_reports(row) for cap in whole_report_capabilities(k)}
     return needs
+
+
+def _file_capabilities(report: str) -> set[str]:
+    if report in findings_report.TITLES:
+        return {"reports.security"}
+    # A report this version doesn't have (a newer one's file, after going back) could hold anything, so its files
+    # wait for someone who sees everything.
+    return whole_report_capabilities(report) if report in data_reports.REPORTS else set(permissions.KEYS)

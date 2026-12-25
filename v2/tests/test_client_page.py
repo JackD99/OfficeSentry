@@ -75,7 +75,7 @@ def test_it_says_what_the_permissions_would_allow_and_what_one_key_opens(app, st
 
 
 def test_a_portal_closed_to_the_client_sends_them_to_the_pdf(staff, two_tenants, monkeypatch, cfg):
-    """docs/deploy/private.md: with the approval pages let through, the link stays; with nothing let through, it goes."""
+    """docs/deploy/private.md: with the approval pages let through, the link stays; with nothing let in, it goes."""
     url = f"/admin/onboarding/{two_tenants[0]}"
     for setting, linked in (("internet", True), ("approvals", True), ("private", False)):
         monkeypatch.setattr(cfg, "reach", setting)

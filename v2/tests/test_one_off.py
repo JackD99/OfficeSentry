@@ -8,11 +8,13 @@ import pytest
 from openpyxl import load_workbook
 
 from officesentry import client_portal, delivery, issued, mailer, one_off, store
+from officesentry.permissions import SEE
 from officesentry.reports.export import pdf_available
 from officesentry.snapshot import TenantSnapshot
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 from tests.test_email import SENT, FakeSMTP, _smtp_ready, fake_smtp, sends  # noqa: F401
+from tests.test_limited_roles import _limited
 
 
 @pytest.fixture
@@ -291,3 +293,37 @@ def test_a_pdf_and_both(staff, db, alpha, pat, monkeypatch):
     assert 'id="cut"' not in staff.get(url).get_data(as_text=True)
     _send(staff, url)
     assert [name.rsplit(".", 1)[1] for name in _files()] == ["pdf", "xlsx"]
+
+
+def test_a_column_from_another_report_goes_only_between_people_who_open_both(client, db, alpha, pat):
+    query = "?with=forwarding:all-users/department&f=forwarding/department-from-all-users:Sales"
+    choice = client_portal.Choice(frozenset({"history"}), frozenset({"mailboxes"}), frozenset())
+    client_portal.save(db, choice, "admin", tenant_id=alpha)
+    mail_only = [c for c in SEE if c != "reports.identity"]
+    _limited(db, "mail-only@msp.example", [*mail_only, "emails.manage"], [alpha])
+    make_user(db, "admin")
+    both, one = (delivery.add_contact(db, None, "", a) for a in ("admin", "mail-only@msp.example"))
+    db.execute("UPDATE contacts SET email = 'admin@msp.example' WHERE id = ?", (both,))
+    login(client, "admin")
+    url = _make(client, alpha, [pat, both, one], key="mailboxes", query=query)
+    page = client.get(url).get_data(as_text=True)
+    assert "Left out: mail-only@msp.example" in page and "portal" in page  # the client's portal doesn't show All users
+    looked_at = client.get(url + "/files/0").data
+    assert any(
+        "Sales" in row for title in load_workbook(BytesIO(looked_at)).sheetnames for row in _rows(looked_at, title)
+    )
+    client.post("/logout")
+    login(client, "mail-only@msp.example")
+    for path in ("", "/body", "/files/0"):
+        assert client.get(url + path).status_code == 403, path
+    assert client.post(url + "/send").status_code == 403
+    form = f"/tenants/{alpha}/email-this/mailboxes{query}"
+    assert "Take that column out first" in client.get(form).get_data(as_text=True).replace("&#39;", "'")
+    before = db.execute("SELECT COUNT(*) FROM report_drafts").fetchone()[0]
+    client.post(form, data={"contacts": [pat], "format": "xlsx", "subject": "", "message": ""})
+    assert db.execute("SELECT COUNT(*) FROM report_drafts").fetchone()[0] == before
+    client.post("/logout")
+    login(client, "admin")
+    _send(client, url)
+    assert "mail-only@msp.example" not in sends()[-1][3]
+    assert {r[0] for r in db.execute("SELECT kind FROM issued_reports")} == {"view:mailboxes+all-users"}

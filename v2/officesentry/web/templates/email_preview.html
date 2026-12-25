@@ -78,6 +78,7 @@
 </section>
 {% endif %}
 {% endif %}
+{% if not_shared %}<div class="callout warn">{{ icon('alert') }}<div><strong>Columns from {{ not_shared|join(', ') }} are left out.</strong> This goes to {{ tenant.name|possessive }} own people, and their client portal doesn't show that.{% if can('reports.security', tenant.id) %} <a href="{{ url_for('client_portal.client', tenant_id=tenant.id) }}">Choose what they see</a>{% endif %}</div></div>{% endif %}
 {% if draft %}{{ once_card() }}{% endif %}
 {% if first is defined and first and not s.on_approval %}
 <section class="card" id="first-report">

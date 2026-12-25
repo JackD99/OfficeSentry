@@ -28,8 +28,8 @@ from datetime import UTC, datetime, timedelta
 from . import client_portal, delivery, issued, mail_access, mailer, once, store
 from .checks import RULES
 from .mailer import Email, MailError
-from .report_access import sent_report_capabilities
-from .reports import answers, branding, data_reports, findings_report, views
+from .report_access import sent_report_capabilities, view_kind
+from .reports import answers, borrowed, branding, data_reports, findings_report, views
 from .snapshot import TenantSnapshot
 from .text import plural
 from .times import ISO
@@ -96,9 +96,15 @@ class Draft:
         return self.row["sending_at"] is not None
 
 
-def capabilities(conn, key: str) -> set[str]:
-    """What sending the report ``key``, or getting it as a member of staff, needs on its client."""
-    return sent_report_capabilities(conn, f"view:{key}")
+def capabilities(conn, key: str, others=()) -> set[str]:
+    """What sending the report ``key``, or getting it as a member of staff, needs on its client. ``others`` are the
+    reports it has columns from (``views.View.reports``)."""
+    return sent_report_capabilities(conn, view_kind(key, others))
+
+
+def _others(row) -> list[str]:
+    """The reports a draft has columns from."""
+    return views.View.parse(row["query"]).reports
 
 
 def exists(key: str) -> bool:
@@ -127,9 +133,10 @@ def contacts_for(conn, tenant_id: int, ids) -> list:
     return [c for c in (*delivery.tenant_contacts(conn, tenant_id), *delivery.team_contacts(conn)) if c["id"] in wanted]
 
 
-def who_gets(conn, tenant, key: str, contacts) -> tuple[list, list[mail_access.LeftOut]]:
+def who_gets(conn, tenant, key: str, contacts, others=()) -> tuple[list, list[mail_access.LeftOut]]:
     """The people it goes to now, and those who may no longer get it (``mail_access``)."""
-    needs = mail_access.Needs({tenant["id"]: frozenset(capabilities(conn, key))}, {tenant["id"]: tenant["name"]})
+    asked = frozenset(capabilities(conn, key, others))
+    needs = mail_access.Needs({tenant["id"]: asked}, {tenant["id"]: tenant["name"]})
     return mail_access.sort_out(conn, contacts, needs, _NEW_EMAIL)
 
 
@@ -154,7 +161,8 @@ def _report(conn, app, tenant, key: str, view: views.View, on, to_client: bool, 
     report = answers.build(conn, tenant, key, now, as_of=on.as_of if on else None)
     if report.unavailable:
         raise Refused(f"There's nothing to send: {report.unavailable}")
-    return views.apply(data_reports.to_send(report), view), []
+    lender = borrowed.for_email(conn, tenant, now, as_of=on.as_of if on else None)
+    return views.apply(lender.add(data_reports.to_send(report), view), view), []
 
 
 def _check_titles(conn, tenant_id: int, without, resolved: bool) -> list[str]:
@@ -272,6 +280,7 @@ def make(
     return draft_id
 
 
+NOT_YOURS = "It has a column from a report you can't open. Take that column out first."
 NOT_EMAILED = (
     "This is filtered on who each row is about or on what changed, which can come from other reports, so it isn't"
     " emailed. Take that filter off, or download it."
@@ -301,7 +310,7 @@ def load(app, conn, tenant, draft_id: int) -> Draft | None:
     raw = json.loads(row["about"])
     about = About(**{**raw, "tables": [tuple(t) for t in raw["tables"]]})
     contacts, left = who_gets(
-        conn, tenant, row["report_key"], contacts_for(conn, tenant["id"], json.loads(row["contacts"]))
+        conn, tenant, row["report_key"], contacts_for(conn, tenant["id"], json.loads(row["contacts"])), _others(row)
     )
     files = [
         (f["filename"], f["content_type"], bytes(f["data"]))
@@ -354,11 +363,11 @@ def too_big(conn, draft: Draft) -> bool:
 
 
 def unusual(conn, draft: Draft) -> bool:
-    """Whether the client's people don't see this report in their portal."""
+    """Whether the client's people don't see this report in their portal, or one it has a column from."""
     portal, key = client_portal.for_tenant(conn, draft.tenant["id"]), draft.row["report_key"]
     if key in findings_report.TITLES:
         return not portal.shows_page("findings")
-    return not portal.shows_report(key)
+    return not all(portal.shows_report(k) for k in (key, *_others(draft.row)))
 
 
 OUT_SINCE = "A check has been left out of the client's copy since this was made. Press Change, then look at it again."
@@ -418,7 +427,7 @@ def _keep(conn, draft: Draft, user: str) -> None:
         issued.archive(
             conn,
             draft.tenant["id"],
-            [issued.IssuedFile(f"view:{draft.row['report_key']}", title, *f) for f in draft.files],
+            [issued.IssuedFile(view_kind(draft.row["report_key"], _others(draft.row)), title, *f) for f in draft.files],
             period=None,
             trigger="manual",
             user=user,

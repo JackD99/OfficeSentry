@@ -69,6 +69,21 @@
 </details>
 {%- endmacro %}
 
+{#- What the bars count (count=): the menu on the chart's own title, and in Columns while there's no chart. -#}
+{% macro count_by(tv) -%}
+<div class="opts ask-opts">{% for o in tv.counts %}<a class="opt{{ ' on' if o.active }}" href="{{ o.href }}" data-view data-focus="count:{{ o.label }}" data-done="{{ 'Counted by ' ~ o.label if o.label != "Don't count" else 'Not counted' }}"{% if o.active %} aria-current="true"{% endif %}>{{ o.label }}</a>{% endfor %}</div>
+{%- endmacro %}
+{% macro count_menu(tv) -%}
+<details class="menu count-menu" id="count-{{ tv.slug }}">
+  <summary title="Count the rows by another column">{{ tv.count_title }}{{ icon('chevron', 'chev') }}</summary>
+  <div class="menu-panel" role="group" aria-label="Count {{ tv.section.title }} by">
+    <div class="menu-head"><strong>Count by</strong></div>
+    {{ count_by(tv) }}
+    <p class="menu-note">Select a bar to see its rows.</p>
+  </div>
+</details>
+{%- endmacro %}
+
 {#- A wide report starts without its optional columns (Section.optional), so the button shows how many are
     shown; it's highlighted only once the view picks the columns itself. The arrows move a shown column one
     place (order=), and the list is in the table's order. -#}
@@ -81,12 +96,15 @@
     {% for c in tv.columns %}
     <div class="col-row">
       {% if only and not c.hidden %}<span class="check on disabled" title="At least one column stays">{{ icon('check') }}<span>{{ c.name }}</span></span>
+      {% elif c.lent %}<a class="check on" href="{{ c.toggle_href }}" data-view data-focus="add:{{ tv.slug }}" data-done="{{ c.lent.name }} taken out">{{ icon('check') }}<span>{{ c.lent.name }} <span class="from">from {{ c.lent.title }}</span><span class="sr-only">. Take this column out</span></span></a>
       {% else %}<a class="check{{ ' on' if not c.hidden }}" href="{{ c.toggle_href }}" data-view data-focus="col:{{ c.slug }}" data-done="{{ c.name }} {{ 'shown' if c.hidden else 'hidden' }}">{{ icon('check') }}<span>{{ c.name }}<span class="sr-only">, {{ 'hidden. Show this column' if c.hidden else 'shown. Hide this column' }}</span></span></a>{% endif %}
       {% if c.earlier_href %}<a class="move" href="{{ c.earlier_href }}" data-view data-focus="up:{{ c.slug }}" data-done="{{ c.name }} moved to position {{ c.place - 1 }} of {{ tv.visible|length }}" title="Move earlier" aria-label="Move {{ c.name }} earlier">{{ icon('up') }}</a>{% endif %}
       {% if c.later_href %}<a class="move later" href="{{ c.later_href }}" data-view data-focus="down:{{ c.slug }}" data-done="{{ c.name }} moved to position {{ c.place + 1 }} of {{ tv.visible|length }}" title="Move later" aria-label="Move {{ c.name }} later">{{ icon('down') }}</a>{% endif %}
     </div>
     {% endfor %}
     <p class="menu-note">A saved view and the downloads keep these columns and this order.{% if tv.columns|selectattr('optional')|selectattr('hidden')|list %} Downloads also include the columns hidden to fit the page.{% endif %}</p>
+    {% if tv.add_href %}<a class="menu-link small" href="{{ tv.add_href }}" data-focus="add:{{ tv.slug }}">{{ icon('plus') }} Add a column from another report</a>{% endif %}
+    {% if tv.counts and not tv.chart %}<div class="menu-group"><div class="menu-label">Count by</div>{{ count_by(tv) }}</div>{% endif %}
     {% if tv.omit_href %}<a class="menu-link small" href="{{ tv.omit_href }}" data-view title="Leave this table out of the page and its PDF and XLSX">{{ icon('hide') }} Leave this table out</a>{% endif %}
   </div>
 </details>
@@ -121,7 +139,7 @@
       {% if tv.ways %}{{ ways_menu(tv) }}{% endif %}
       {% if tv.ask %}{{ ask_menu(tv) }}{% endif %}
       {% if tv.filters or tv.tops %}{{ filter_menu(tv) }}{% endif %}
-      {% if (tv.columns|length > 2 and (tv.total > 1 or tv.hidden_count)) or tv.omit_href %}{{ column_menu(tv) }}{% endif %}
+      {% if (tv.columns|length > 2 and (tv.total > 1 or tv.hidden_count)) or tv.omit_href or tv.add_href or tv.counts %}{{ column_menu(tv) }}{% endif %}
       {% if tv.rows %}<button type="button" class="btn sm ghost" data-copy-rows="tbl-{{ tv.slug }}" title="Copy the rows shown, to paste into a ticket, an email or a spreadsheet">{{ icon('copy') }} Copy</button>{% endif %}
       {% if csv_href and (csv_href.startswith('#') or can_open(csv_href)) %}<a class="btn sm ghost" href="{{ csv_href }}" title="Download {{ 'the rows and columns shown' if filtered or tv.chosen else 'this table' }} as CSV">{{ icon('download') }} CSV</a>{% endif %}
     </div>
@@ -132,11 +150,14 @@
     <a class="small" href="{{ tv.clear_href }}" data-view>Show all {{ tv.total }}</a>
   </div>
   {% endif %}
+  {% if tv.missing %}
+  <div class="chips" aria-label="Columns left out">{% for chip in tv.missing %}<a class="chip" href="{{ chip.href }}" data-view title="Stop asking for this column">Left out: {{ chip.label }}<span aria-hidden="true">×</span><span class="sr-only">Remove</span></a>{% endfor %}</div>
+  {% endif %}
   {% if section.intro %}<p class="intro">{{ section.intro }}</p>{% endif %}
   {% if tv.intro %}<p class="intro">{{ tv.intro }}</p>{% endif %}
   {#- A note column that says the same thing under every row is said once here instead (tv.repeated). -#}
   {% for name, v in tv.said_once %}<p class="intro note-once"><strong>{{ name }}:</strong> {{ cell(v) }}</p>{% endfor %}
-  {% if tv.chart %}<div class="chart-wrap">{{ tv.chart|safe }}</div>{% endif %}
+  {% if tv.chart %}<div class="chart-wrap">{% if tv.counts %}{{ count_menu(tv) }}{% endif %}{{ tv.chart|safe }}</div>{% endif %}
   {% if tv.long and request.args.get('rows') != 'all' %}<p class="intro">Only the first rows are drawn. <a href="{{ all_rows_href() }}" data-view>Show all {{ '{:,}'.format(tv.rows|length) }}</a></p>{% endif %}
   {% if not tv.rows %}
   <p class="no-rows">No rows match {{ 'this filter' if tv.chips|length == 1 else 'these filters' }}. <a href="{{ tv.clear_href }}" data-view>Show all {{ tv.total }}</a></p>
@@ -158,7 +179,7 @@
   <table class="stack-sm{{ ' grouped' if tv.groups }}{{ ' compare-table' if compare }}" id="tbl-{{ tv.slug }}"{% if tv.groups %} data-group-name="{{ tv.group_column.name }}"{% endif %}{% if cut %} data-rest data-total="{{ tv.rows|length }}"{% endif %}>
     <thead><tr>
       {% if flagcol %}<th class="flagcol" aria-sort="{{ {'asc': 'ascending', 'desc': 'descending'}.get(tv.flag.sort, 'none') }}">{% if sortable %}<a class="sort" href="{{ tv.flag.sort_href }}" data-view data-focus="sort:flag" title="Sort by {{ tv.flag.name|lower }}">{{ tv.flag.name }}</a>{% else %}{{ tv.flag.name }}{% endif %}{% if tv.flag.filtered %}<span class="filter-dot" title="Filtered"></span>{% endif %}</th>{% endif %}
-      {% for c in tv.shown %}{% if loop.index0 not in notes %}<th class="{{ 'num' if c.kind == 'num' }}" aria-sort="{{ {'asc': 'ascending', 'desc': 'descending'}.get(c.sort, 'none') }}">{% if sortable %}<a class="sort" href="{{ c.sort_href }}" data-view data-focus="sort:{{ c.slug }}">{{ c.heading }}</a>{% else %}{{ c.heading }}{% endif %}{% if c.filtered %}<span class="filter-dot" title="Filtered"></span>{% endif %}</th>{% endif %}{% endfor %}
+      {% for c in tv.shown %}{% if loop.index0 not in notes %}<th class="{{ 'num' if c.kind == 'num' }}" aria-sort="{{ {'asc': 'ascending', 'desc': 'descending'}.get(c.sort, 'none') }}">{% if sortable %}<a class="sort" href="{{ c.sort_href }}" data-view data-focus="sort:{{ c.slug }}">{{ c.heading }}</a>{% else %}{{ c.heading }}{% endif %}{% if c.filtered %}<span class="filter-dot" title="Filtered"></span>{% endif %}{% if c.lent %}<span class="from">from {{ c.lent.title }}</span>{% endif %}</th>{% endif %}{% endfor %}
       {% if acts %}<th class="row-action">{{ action }}</th>{% endif %}
       {% if compare %}<th><span class="sr-only">Inspect</span></th>{% endif %}
     </tr></thead>

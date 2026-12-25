@@ -109,6 +109,17 @@ class Grouping:
         return self.cells.get(row, {}).get(name, section.rows[row][column])
 
 
+@dataclass(frozen=True)
+class Lent:
+    """Where a column added from another report came from (``borrowed.py``)."""
+
+    slug: str  # what the view calls the column
+    report: str  # the key of the report it's from
+    title: str  # and its title
+    name: str  # what that report calls the column
+    by: str = ""  # the column here that says whose or what's row was looked up
+
+
 @dataclass
 class Section:
     title: str
@@ -180,6 +191,9 @@ class Section:
     moved: list[tuple[str, ...]] = field(default_factory=list)
     was: list[dict[int, object]] = field(default_factory=list)  # what the row's changed cells said then, by column
     since: str = ""  # "24 Nov"
+    # The columns at its end that come from other reports, by name (``borrowed.Lender.add``). Only that puts them there,
+    # for somebody who opens the report they're from.
+    borrowed: dict[str, Lent] = field(default_factory=dict)
 
     @property
     def named_by(self) -> tuple[str, ...]:

@@ -29,7 +29,7 @@ from ..collectors.base import UNANSWERED
 from ..findings import finding_key, lifecycle_map, standing
 from ..snapshot import TenantSnapshot
 from ..text import day, plural
-from . import data_reports, evidence, precomputed, views
+from . import borrowed, data_reports, evidence, precomputed, views
 from .data_reports import DataReport, Section, UserLink
 from .identity_reports import Money
 from .monthly_review import checks_note, mostly_unchecked, open_counts, rollup_row, setting
@@ -594,6 +594,7 @@ class AllRows:
     totals: dict[str, int]  # table title -> rows across tenants before the cap, or left out by ``table``
     without: list[tuple[dict, str]]  # tenants with no data for this report, and why
     left_out: str = ""  # said when the person reading can't open every report this one draws on
+    lending: list[str] = field(default_factory=list)  # what's to say about the columns from other reports
 
     def truncated(self, title: str) -> int:
         """How many rows a table had before the cap, or 0 when nothing was left out."""
@@ -628,6 +629,8 @@ def all_rows(
     opens: OpensOn | None = None,
     table: str | None = None,
     each: Callable[[dict, TenantSnapshot, DataReport], None] | None = None,
+    view: views.View | None = None,
+    lends: Callable[[dict, TenantSnapshot | None], borrowed.Lender] | None = None,
 ) -> AllRows:
     """Build the report for each tenant (with the same builders as its own page) and stack the rows.
 
@@ -636,6 +639,9 @@ def all_rows(
     ``data_rollup``'s. With ``table`` (a table's slug), only that table's rows are kept: the others keep their
     columns, and ``totals`` still counts their rows. ``each`` is called with every tenant's own report before its rows
     are stacked, and then each stacked row's key is its tenant's id.
+
+    ``view`` is only read for the columns it asks other reports for, which ``lends`` gives, for one tenant at a time:
+    whoever reads this may open the other report at some of them and not the rest, whose rows then say "Not known".
     """
     now = now or datetime.now(UTC)
     title, description, _collectors, _builder = data_reports.REPORTS[key]
@@ -653,6 +659,9 @@ def all_rows(
     totals: Counter = Counter()
     latest: dict[str, str | None] = {}
     without = []
+    asked = view if view is not None and lends is not None and view.borrowed else None
+    fill = borrowed.everywhere(tenants, asked, lends) if asked else frozenset()
+    said: dict[str, list[str]] = {}  # what's to say about those columns -> the tenants it's true of
     for t in tenants:
         snap = TenantSnapshot(conn, t)
         report = data_reports.build(
@@ -665,6 +674,12 @@ def all_rows(
         if report.unavailable:
             without.append((dict(t), report.unavailable))
             continue
+        if fill:
+            data_reports.link(snap, report.sections)
+            noted = len(report.notes)
+            report = lends(t, snap).add(report, asked, fill)
+            for note in report.notes[noted:]:
+                said.setdefault(note, []).append(t["name"])
         for s, slug in zip(report.sections, views.table_slugs(report), strict=True):
             out = sections.get(s.title)
             if out is None:
@@ -681,6 +696,9 @@ def all_rows(
                 )
                 combined.sections = list(sections.values())
                 slugs = dict(zip(sections, views.table_slugs(combined), strict=True))
+            for column, lent in s.borrowed.items():
+                if column not in out.borrowed or not out.borrowed[column].name:
+                    out.borrowed[column] = lent
             totals[s.title] += len(s.rows) + s.unmade
             if table is not None and slugs[s.title] != table:
                 if s.rows or s.unmade:
@@ -697,14 +715,23 @@ def all_rows(
     for s in sections.values():  # rows placed before a later tenant added a column
         for line in s.rows:
             line.extend([""] * (len(s.columns) - len(line)))
+        borrowed.name_columns(s)
     combined.sections = list(sections.values())
     combined.sources = list(latest.items())
     combined.notes = [f"{t['name']}: {reason}" for t, reason in without]
     left_out = _left_out(tenants, key, opens)
     combined.notes += [left_out] if left_out else []
+    lending = [f"{_some(names)}: {note}" for note, names in said.items()]
+    lending += borrowed.lent_nowhere(asked, fill) if asked else []
+    combined.notes += lending
     if not combined.sections:
         combined.unavailable = "No client has data for this report yet." if tenants else "No clients to show."
-    return AllRows(combined, dict(totals), without, left_out)
+    return AllRows(combined, dict(totals), without, left_out, lending)
+
+
+def _some(names: list[str]) -> str:
+    """Whose it is, by name for the first three."""
+    return ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
 
 
 def opening_table(conn, tenants, key: str, asked: str = "", opens: OpensOn | None = None) -> str:
