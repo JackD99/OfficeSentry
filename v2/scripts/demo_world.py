@@ -27,6 +27,7 @@ from datetime import UTC, datetime, timedelta
 from functools import cached_property
 
 import demo_admin_routes
+import demo_backups
 import demo_data as dd
 import demo_phones
 import demo_score
@@ -2223,6 +2224,21 @@ class World:
         return {"channels": channels, "members": members, "apps": apps, "activity": activity}
 
     @cached_property
+    def backup_product(self) -> tuple[str, str, str, int]:
+        """The client's backup product: its name, who makes it, whether it's on, and days since it signed in."""
+        barracuda, avepoint = ((name, maker) for name, (_, maker) in demo_backups.APPS.items())
+        if self.c.base == "fabrikam":
+            return *barracuda, "on", 0
+        if self.c.has("risky_app", 0):
+            return "BackupRight 365", "BackupRight Ltd", "on", 1
+        pick = self.c.chance("backup product")
+        if pick < 0.15:
+            return "", "", "", 0
+        if pick < 0.25:
+            return *barracuda, "off", 140
+        return *(barracuda if pick < 0.7 else avepoint), "on", 38 if 0.4 < pick < 0.5 else 0
+
+    @cached_property
     def apps(self) -> dict:
         """Third-party apps the client signs in to, what they may read, and its own registrations."""
 
@@ -2293,6 +2309,15 @@ class World:
             used.append(activity(app_id("Mail Sync Pro"), applicationAuthenticationClient=200))
         if self.c.level < 84:
             principals.append(principal("sp-survey", "Survey Tool", "Survey Tool", False))
+        # Most clients have a backup product. At one it stopped signing in weeks ago, some had theirs switched off or
+        # never had one, and one kind isn't among those Office Sentry recognises.
+        backup, maker, state, days = self.backup_product
+        if backup:
+            known = demo_backups.APPS.get(backup, ("",))[0]
+            sp = principal("sp-backup", backup, maker, True)
+            principals.append(sp | {"appId": known or app_id(backup), "accountEnabled": state != "off"})
+            roles["sp-backup"] = [role("sp-backup", "User.Read.All" if known else "Mail.Read", 600)]
+            used.append(activity(known or app_id(backup), applicationAuthenticationClient=days))
         registrations = [
             {
                 "id": "reg1",

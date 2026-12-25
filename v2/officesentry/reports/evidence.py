@@ -45,7 +45,7 @@ CONTROLS = (
     Control(
         "backups",
         "Are backups of Microsoft 365 data taken and kept separately?",
-        "Backups are outside what Microsoft 365 reports. Provide evidence from the backup product.",
+        "Microsoft 365 doesn't show whether backups work. Provide evidence from the backup product.",
     ),
     Control(
         "training",
@@ -117,6 +117,11 @@ def _extra_evidence(key: str, snap: TenantSnapshot, now: datetime | None = None)
     return []
 
 
+def _found(judged: schemes.ControlResult) -> list[str]:
+    """What the data does show for a control that's the engineer's to answer, such as the backup product connected."""
+    return [] if judged.answer is None or judged.answer.seen is None else judged.evidence
+
+
 def build(conn, tenant, now: datetime | None = None, held_back: Collection[str] = ()) -> EvidencePack:
     """``held_back`` checks don't reach the answers: those a client's own people aren't shown."""
     ctx = schemes.context(conn, tenant, now, held_back=held_back)
@@ -125,7 +130,7 @@ def build(conn, tenant, now: datetime | None = None, held_back: Collection[str] 
         found = schemes.judge(INSURANCE.control[c.key], INSURANCE, ctx)
         status = _STATUS.get(found.verdict, NOT_ASSESSED)
         if c.outside_scope and status == NOT_ASSESSED:
-            controls.append(ControlResult(c, status, [c.outside_scope]))
+            controls.append(ControlResult(c, status, [c.outside_scope, *_found(found)]))
             continue
         extra = _extra_evidence(c.key, ctx.snap, ctx.generated_at)
         controls.append(ControlResult(c, status, found.evidence + extra, found.gaps))

@@ -121,7 +121,7 @@ def test_answers_from_seeded_data(db, two_tenants):
     assert mfa.answer.as_of and mfa.based_on == ""  # the text already carries the evidence
     backups = ins["backups"]
     assert backups.state == INPUT and backups.tone == "input" and "[backup product or provider]" in backups.answer.text
-    assert backups.answer.blanks and backups.based_on.startswith("Backups aren't visible")
+    assert backups.answer.blanks and backups.based_on.startswith("No backup product that Office Sentry recognises")
     assert (
         any(blank for _, blank in backups.segments) and "".join(t for t, _ in backups.segments) == backups.answer.text
     )

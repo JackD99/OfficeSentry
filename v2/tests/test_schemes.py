@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from officesentry import checks, store
-from officesentry.reports import data_reports, evidence_answers, evidence_devices, schemes
+from officesentry.reports import data_reports, evidence_answers, evidence_backups, evidence_devices, schemes
 from officesentry.reports import schemes_cyber_essentials as ce
 from officesentry.reports import schemes_forms as forms
 from officesentry.reports import schemes_iasme as iasme
@@ -370,7 +370,8 @@ def test_a_pack_never_says_something_isnt_read_when_a_report_shows_it():
     """Antivirus, app versions, Defender for Endpoint, Intune profiles and retention policies each have a report. Where
     the pack has no answer from them, it says where to look, and that not every client has them."""
     unanswered = [q for q in evidence_answers.QUESTIONS if q.outside or q in evidence_devices.QUESTIONS]
-    told = {q.key: q.answer(None, {})[1] for q in unanswered}
+    told = {q.key: q.answer(None, {})[1] for q in unanswered if q.key != "backups"}
+    told["backups"] = evidence_backups.UNREAD
     told.update((f"{s.key}:{c.key}", c.scope) for s in schemes.SCHEMES.values() for c in s.controls)
     for where, text in told.items():
         for wrong in (

@@ -112,6 +112,21 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   client's monthly review says what you promised and how it stands
   ([Our own standard](docs/our-standard.md)).
   <!-- /since -->
+  <!-- since 2.20.0 -->
+  **Backup products** (`/across/client-backups`, for people who see app
+  reports) says which backup product each client has connected to Microsoft
+  365, whether its app is switched on and when it last signed in, for when an
+  insurer asks. Clients with none, or whose product hasn't signed in for over
+  7 days, come first. It shows a product is connected, **not** that a backup
+  worked or can be restored. A product is recognised by its app ID, and only
+  where its maker or Microsoft publishes that: AvePoint, Barracuda,
+  ConnectWise (SkyKick), IBM, NetBackup and Alcion. Others, such as Datto and
+  Veeam, are suggested when an app is named like one, and anyone who manages
+  every client can add one with a click or by its app ID. Microsoft's own
+  Microsoft 365 Backup and products that sign in with a user account don't
+  show. The insurance evidence says what was found beside the backup question
+  and leaves the answer to you. PDF, XLSX and CSV downloads.
+  <!-- /since -->
 - **What changed** (`/changes`, and each client's *Changes* tab): a standalone
   month-over-month report for the last 7, 30 or 90 days, or, on a client's
   *Changes* tab, between any two days the kept data reaches back to. It covers
