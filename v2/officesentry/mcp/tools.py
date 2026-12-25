@@ -225,6 +225,7 @@ TOOLS = (
         ("client_id",),
         untrusted=(
             "data.client.name",
+            "data.summary",
             "data.key_changes[].subject",
             "data.key_changes[].detail",
             "data.findings.new[].subject",

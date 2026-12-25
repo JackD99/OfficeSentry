@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, downloads %}
 {% from "_groups.html" import group_picker with context %}
+{% from "_said.html" import said with context %}
 {% block title %}What changed · Office Sentry{% endblock %}
 {% macro period_tabs(endpoint) -%}
 <nav class="subtabs m0" aria-label="Period">
@@ -66,7 +67,7 @@
       <td class="num" data-label="Fixed" data-sort="{{ s.fixed }}">{% if s.fixed %}<span class="pill ok">{{ s.fixed }}</span>{% else %}–{% endif %}</td>
       <td class="num" data-label="Secure Score" data-sort="{{ score.delta if score and score.delta is not none else '' }}">{{ delta(score) }}</td>
       <td class="num" data-label="Users with MFA" data-sort="{{ mfa.delta if mfa and mfa.delta is not none else '' }}">{{ delta(mfa) }}</td>
-      <td class="wrap" data-label="What changed">{% if s.areas %}{{ s.areas[:3]|join(', ') }}{% if s.areas|length > 3 %} and {{ s.areas|length - 3 }} more{% endif %}{% elif s.gap %}<span class="muted">Not compared: {{ s.gap|replace('has no ', 'no ', 1)|replace('is still ', 'still ', 1) }}</span>{% else %}<span class="faint">No net change</span>{% endif %}</td>
+      <td class="wrap" data-label="What changed">{% if s.lines %}{{ said(s.lines, t.id, {"days": days}) }}{% elif s.areas %}Only in detail reports: {{ s.areas[:3]|join(', ') }}{% if s.areas|length > 3 %} and {{ s.areas|length - 3 }} more{% endif %}{% elif s.gap %}<span class="muted">Not compared: {{ s.gap|replace('has no ', 'no ', 1)|replace('is still ', 'still ', 1) }}</span>{% else %}<span class="faint">No net change</span>{% endif %}</td>
     </tr>
     {% endfor %}
     </tbody>

@@ -39,6 +39,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError, available_timezones
 
 from . import (
     alerts,
+    changes,
     client_portal,
     first_read,
     first_reports,
@@ -76,6 +77,7 @@ from .reports import (
     findings_report,
     monthly_review,
     rollups,
+    said_once,
     scheme_export,
     schemes,
     schemes_cis,  # noqa: F401  (registers the schemes)
@@ -95,7 +97,7 @@ from .reports import (
     workbook,
 )
 from .severity import PROBLEMS
-from .text import day, plural, subject_label
+from .text import day, listed, plural, subject_label
 from .times import ISO
 
 log = logging.getLogger(__name__)
@@ -1092,6 +1094,7 @@ def build_report_email(
 
 
 DIGEST_FINDINGS = 10  # new findings the digest names before "and N more"
+DIGEST_CLIENTS = 20  # clients whose changes it says before the same
 
 
 @dataclass(frozen=True)
@@ -1144,6 +1147,7 @@ def digest_data(conn, frequency: str, now: datetime, group_id: int | None = None
         row["new_severe"] = len(new)
         row["first_read"] = day(began) if first else ""
         row["fixed"] = counts["fixed"] or 0
+        row["said"] = _digest_changes(conn, t["id"], since)
         rows.append(row)
     rows.sort(
         key=lambda r: (-r["counts"]["critical"], -r["counts"]["high"], -r["new_severe"], r["tenant"]["name"].lower())
@@ -1164,8 +1168,58 @@ def digest_data(conn, frequency: str, now: datetime, group_id: int | None = None
         "stale": sum(r["stale_data"] for r in rows),
         "new_findings": new_findings[:DIGEST_FINDINGS],
         "first_reads": first_reads,
+        **_digest_first(conn, rows, new_findings[:DIGEST_FINDINGS], since),
         "currency": monthly_review.setting(conn, "currency", "GBP"),
     }
+
+
+def _digest_changes(conn, tenant_id: int, since: str) -> list:
+    """What changed at one client since the last digest, in words (``said_once``)."""
+    try:
+        return said_once.sentences(changes.all_changes(conn, tenant_id, since))
+    except Exception:  # odd data in one client's changes mustn't stop everyone's email
+        log.exception("Change feeds failed for tenant %s", tenant_id)
+        return []
+
+
+def _digest_first(conn, rows: list[dict], findings: list[dict], since: str) -> dict:
+    """The digest's first part: each client with something new, its findings and what changed there together, the most
+    pressing first, and the names of those with neither. A client whose data is old, or that has none from before the
+    period, is in neither: nobody knows that nothing changed there."""
+    mine: dict[int, list] = {}
+    for f in findings:
+        mine.setdefault(f["tenant_id"], []).append(f)
+    first, small, quiet = [], [], []
+    for row in rows:
+        tenant_id = row["tenant"]["id"]
+        if not row["new_severe"] and said_once.only_rest(row["said"]):
+            small.append(row["tenant"]["name"])
+        elif row["new_severe"] or row["said"]:
+            first.append({"row": row, "findings": mine.get(tenant_id, []), "said": said_once.text(row["said"])})
+        elif not row["stale_data"] and not row["first_read"] and _read_before(conn, tenant_id, since):
+            quiet.append(row["tenant"]["name"])
+
+    def pressing(entry: dict) -> tuple:
+        urgent = any(clause.urgent for sentence in entry["row"]["said"] for clause in sentence)
+        return (
+            not any(f["severity"] == "critical" for f in entry["findings"]),
+            not entry["row"]["new_severe"],
+            not urgent,
+        )
+
+    first.sort(key=pressing)  # else as the table has them
+    shown = [e for i, e in enumerate(first) if i < DIGEST_CLIENTS or e["findings"]]
+    return {"first": shown, "more_changed": len(first) - len(shown), "small": small, "quiet": quiet}
+
+
+def _read_before(conn, tenant_id: int, since: str) -> bool:
+    return (
+        conn.execute(
+            "SELECT 1 FROM runs WHERE tenant_id = ? AND status = 'succeeded' AND finished_at <= ? LIMIT 1",
+            (tenant_id, since),
+        ).fetchone()
+        is not None
+    )
 
 
 def digest_xlsx(data: dict, brand=None, now: datetime | None = None) -> bytes:
@@ -1184,6 +1238,7 @@ def digest_xlsx(data: dict, brand=None, now: datetime | None = None) -> bytes:
         "Users with MFA",
         f"Licence waste / month ({data['currency']})",
         "Data up to date",
+        "What changed",
     ]
     rows = []
     for r in data["rows"]:
@@ -1203,6 +1258,7 @@ def digest_xlsx(data: dict, brand=None, now: datetime | None = None) -> bytes:
                 None if mfa.value is None else f"{mfa.value:g}%",
                 waste.value,
                 "No" if r["stale_data"] else "Yes",
+                said_once.text(r["said"]),
             ]
         )
     book.table("Clients", header, rows, description="Every client, worst first")
@@ -1244,6 +1300,7 @@ def build_digest_email(app, conn, schedule, contacts, *, now: datetime | None = 
         message=schedule["message"],
         titles=RULE_TITLES,
         frequency=schedule["frequency"],
+        days=min(DIGEST_LOOKBACK[schedule["frequency"]].days, 90),  # the longest What changed looks back
         files=[("Every client's numbers", filename)] if schedule["include_xlsx"] else [],
     )
     lines = [
@@ -1256,15 +1313,26 @@ def build_digest_email(app, conn, schedule, contacts, *, now: datetime | None = 
     ]
     if data["avg_score"] is not None:
         lines.append(f"Average Secure Score: {data['avg_score']:g}%")
-    if data["new_findings"]:
-        lines += ["", "New critical and high findings:"]
-        for f in data["new_findings"]:
-            what, detail = mail_name(subject_label(f["subject"])), mail_detail(f["detail"])
-            check = RULE_TITLES.get(f["rule_key"], f["rule_key"])
-            said = f"{f['tenant_name']}: {what}" + (f". {detail.rstrip('.')}" if detail else "")
-            lines.append(f"  {f['severity'].capitalize()}  {said}. Check: {check}")
+    if data["first"]:
+        lines += ["", "Look at these first:"]
+        for entry in data["first"]:
+            lines.append(f"  {entry['row']['tenant']['name']}")
+            for f in entry["findings"]:
+                what, detail = mail_name(subject_label(f["subject"])), mail_detail(f["detail"])
+                check = RULE_TITLES.get(f["rule_key"], f["rule_key"])
+                said = what + (f". {detail.rstrip('.')}" if detail else "")
+                lines.append(f"    New, {f['severity']}: {said}. Check: {check}")
+            if entry["said"]:
+                lines.append(f"    Changed: {mail_detail(entry['said'])}")
         if data["new_severe"] > len(data["new_findings"]):
-            lines.append(f"  And {data['new_severe'] - len(data['new_findings'])} more.")
+            lines.append(f"  And {data['new_severe'] - len(data['new_findings'])} more new findings.")
+        if data["more_changed"]:
+            lines.append(f"  And changes at {plural(data['more_changed'], 'more client', 'more clients')}.")
+    lines += [""] if data["small"] or data["quiet"] else []
+    if data["small"]:
+        lines.append(f"Other changes at {listed(data['small'])}.")
+    if data["quiet"]:
+        lines.append(f"Nothing new at {listed(data['quiet'])}.")
     if data["first_reads"]:
         lines += ["", "New clients, not counted as new findings:"]
         lines += [f"  {r.client}: {r.text}" for r in data["first_reads"]]

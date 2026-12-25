@@ -96,6 +96,7 @@ h3 { font-size: var(--fs-lg); font-weight: 600; margin: 0; }
 
 /* -- KPI tiles ---------------------------------------------------------------- */
 .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); }
+.kpis + p { margin-top: var(--space-4); }
 .kpi { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3-5) var(--space-4) var(--space-3); background: var(--surface); }
 .kpi .label { font-size: .8rem; color: var(--muted); font-weight: 500; }
 .kpi .value { font-size: var(--fs-3xl); font-weight: 700; letter-spacing: -.02em; line-height: 1.2; margin-top: var(--space-0-5); }

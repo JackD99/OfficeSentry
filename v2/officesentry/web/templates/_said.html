@@ -1,0 +1,5 @@
+{#- What changed at a client, in words (reports/said_once.py), with each count or name opening exactly the changes it's
+    about on that client's What changed page. ``lines`` is ``said_once.parts``; ``period`` is the page's query. -#}
+{% macro said(lines, tenant_id, period) -%}
+{% for line in lines %}{% for words, clause in line %}{% if clause %}<a class="said{{ ' said-urgent' if clause.urgent }}" href="{{ url_for('across.tenant_changes', tenant_id=tenant_id, only=clause.key, **period) }}#key-changes">{{ words }}</a>{% else %}{{ words }}{% endif %}{% endfor %}{{ ' ' if not loop.last }}{% endfor %}
+{%- endmacro %}

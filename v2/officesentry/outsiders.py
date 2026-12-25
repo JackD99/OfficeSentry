@@ -43,6 +43,13 @@ def kind(user: dict) -> str:
     return GUEST if is_guest(user) else OUTSIDE_MEMBER if signs_in_elsewhere(user) else MEMBER
 
 
+def address(user: dict) -> str:
+    """The address somebody from outside is known by: "ann@theirs.com" for ann_theirs.com#EXT#@ours.com."""
+    given = str(user.get("mail") or user.get("userPrincipalName") or "")
+    at, _, domain = given.partition("#EXT#")[0].rpartition("_")
+    return f"{at}@{domain}" if "#EXT#" in given and at and "." in domain else given
+
+
 def outside_members(snap) -> set[str]:
     """The ids of the accounts set up as members that are from outside. A role or a group doesn't say as much about
     its people as the account does, so check the account too."""

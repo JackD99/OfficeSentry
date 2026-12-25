@@ -1,0 +1,11 @@
+{#- The line above a report for every client (reports/since.py): the few clients with most of what's to review and how
+    many have fewer or more than 30 days ago, each count opening the table with only those clients. -#}
+{% macro part(which, words) -%}
+<a href="{{ url_for('across.rollup', key=rollup.key, show=which) }}"{% if since.shown == which %} aria-current="true"{% endif %}>{{ words }}</a>
+{%- endmacro %}
+{% if since %}
+<p class="report-answer since-line">
+  {%- if since.shown %}<strong>{{ rollup.rows|length }} of {{ since.of|plural('client') }}</strong>, {{ since.heading }}. <a href="{{ url_for('across.rollup', key=rollup.key) }}">Show every client</a>
+  {%- else %}{% if since.most %}{{ part('most', since.most_words) }} to review: {{ since.names }}. {% endif %}
+  {%- if since.moves %}Since {{ since.since|day }}, {% for which, words in since.moves %}{{ part(which, words) }}{{ ', ' if not loop.last }}{% endfor %}{% if since.cant %}, and {{ since.cant }}{% endif %}.{% endif %}{% endif %}</p>
+{% endif %}

@@ -55,7 +55,7 @@
 <section class="doc-section" id="fixed">
 <h2>What was fixed <span class="count">{{ work.checks|length }}</span></h2>
 {% if work.checks %}
-<p class="section-intro">Each check whose findings were fixed, most fixed first, with how many clients it was fixed for.</p>
+<p class="section-intro">Each check whose findings were fixed, most fixed first, with how many clients it was fixed for. Of the {{ work.fixed }}: {% for way, n in work.how %}{{ n }} {{ way|lower }}{{ ', ' if not loop.last }}{% endfor %}.</p>
 <div class="table-wrap"><table class="data">
   <thead><tr><th>Check</th><th>Worst severity</th><th class="num">Fixed</th><th class="num">Clients</th></tr></thead>
   <tbody>

@@ -280,6 +280,7 @@
       "data.baseline": "time|null",
       "data.notes": "list of string",
       "data.total": "integer",
+      "data.summary": "string|null",
       "data.figures": "list",
       "data.figures[].key": "string",
       "data.figures[].label": "string",
@@ -317,6 +318,7 @@
       "data.findings.new[].subject": "string",
       "data.findings.new[].first_seen": "time",
       "data.findings.new[].resolved_at": "time|null",
+      "data.findings.new[].on_something_new": "boolean",
       "data.findings.fixed": "list",
       "data.findings.fixed[].id": "integer",
       "data.findings.fixed[].check": "string",
@@ -324,7 +326,8 @@
       "data.findings.fixed[].severity": "string",
       "data.findings.fixed[].subject": "string",
       "data.findings.fixed[].first_seen": "time",
-      "data.findings.fixed[].resolved_at": "time|null"
+      "data.findings.fixed[].resolved_at": "time|null",
+      "data.findings.fixed[].how": "string|null"
     },
     "/clients/{client_id}/evidence": {
       "data": "list",

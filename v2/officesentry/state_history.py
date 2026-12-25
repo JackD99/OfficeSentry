@@ -39,7 +39,7 @@ import logging
 import random
 import time
 import zlib
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -501,6 +501,59 @@ def first_held(conn, tenant_id: int, collector: str, kind: str, object_id: str) 
         return None
     runs = _runs(conn, tenant_id, collector)
     return copies[0][0], not runs or copies[0][0] <= runs[0][1]
+
+
+def came_between(
+    conn, tenant_id: int, collector: str, kind: str, wanted: dict[str, list], after_run: int, by_run: int
+) -> dict[tuple[str, int], tuple[str, str]]:
+    """Between which two reads each of some changes came: {(object id, its place in the list): (the read before, the
+    read that has it)}, for changes the reads ``after_run`` and ``by_run`` show between them. ``wanted`` has, for each
+    object, pairs of a test of its data (None when it isn't there) and whether the first read that passes counts, not
+    the last that didn't: something new was new once, however often it was missing since. One that can't be placed is
+    left out. The fast-changing fields (``VOLATILE``) aren't in what's tested."""
+    runs = [r for r in _runs(conn, tenant_id, collector) if after_run <= r[0] <= by_run]
+    series_id = None if kind in _skipped() else _series(conn, tenant_id, collector).get(kind)
+    if len(runs) < 2 or series_id is None:
+        return {}
+    versions: dict[str, list] = {}
+    for v in conn.execute(
+        "SELECT object_id, from_run, to_run, pack_id FROM state_versions WHERE series_id = ? AND from_run <= ?"
+        " AND (to_run IS NULL OR to_run > ?) AND object_id IN (SELECT value FROM json_each(?)) ORDER BY from_run",
+        (series_id, by_run, after_run, json.dumps(list(wanted))),
+    ):
+        versions.setdefault(v["object_id"], []).append(v)
+    reader, out = _Reader(conn), {}
+    for object_id, tests in wanted.items():
+        mine = versions.get(object_id, [])
+        data = {v["pack_id"]: json.loads(reader._pack(v["pack_id"])[object_id])[1] for v in mine}
+        for n, (test, first) in enumerate(tests):
+            passed = {pack_id: test(d) for pack_id, d in data.items()} | {None: test(None)}
+            has = []
+            for run_id, _at, is_recorded in runs:
+                held = (
+                    v["pack_id"] for v in mine if v["from_run"] <= run_id and not (v["to_run"] or by_run + 1) <= run_id
+                )
+                # The newest read may not be in the history yet, and it's the one that shows the change.
+                has.append(passed[next(held, None)] if is_recorded else run_id == by_run)
+            places = [i for i in range(1, len(has)) if has[i] and not has[i - 1]]
+            if places and has[-1]:
+                i = places[0] if first else places[-1]
+                out[object_id, n] = runs[i - 1][1], runs[i][1]
+    return out
+
+
+def first_runs(conn, tenant_id: int, collector: str, kind: str, object_ids: Collection[str]) -> dict[str, int]:
+    """The first run known to hold each of these objects, for those the history has."""
+    series_id = _series(conn, tenant_id, collector).get(kind)
+    if series_id is None:
+        return {}
+    return dict(
+        conn.execute(
+            "SELECT object_id, MIN(from_run) FROM state_versions WHERE series_id = ?"
+            " AND object_id IN (SELECT value FROM json_each(?)) GROUP BY object_id",
+            (series_id, json.dumps(list(object_ids))),
+        ).fetchall()
+    )
 
 
 def matching_objects(

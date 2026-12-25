@@ -38,6 +38,20 @@
 .report-answer strong { font-weight: 600; }
 .report-answer a { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted); }
 .report-answer a:hover { text-decoration-color: currentColor; }
+/* What changed at a client in words (_said.html), whose names and numbers open those changes the same way. */
+p.since-line { margin: 0 0 var(--space-4); }
+a.said { color: inherit; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted); }
+a.said:hover { text-decoration-color: currentColor; }
+a.said-urgent { font-weight: 600; }
+/* What happened in a month, a sentence each to add to the commentary (reporting_review.html). */
+.happened { margin-top: var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.happened h3 { margin: 0; }
+.happened .suggest-list li { display: flex; gap: var(--space-2-5); align-items: center; padding: 7px 0; }
+/* Several changes to one person, device or setting, under its name (_changes_together.html). */
+.change-list .also { list-style: none; margin: var(--space-0-5) 0 0; padding: 0; font-size: var(--fs-sm); color: var(--text-2); }
+.change-list .also li { display: block; padding: 2px 0; border: 0; }
+.change-day { margin: 0; padding: var(--space-4) 20px var(--space-1); font-size: var(--fs-md); }
+.change-day .muted { display: block; font-size: var(--fs-sm); font-weight: 400; }
 /* What a cell said at the start of the period, before what it says now. */
 td del { margin-right: var(--space-0-5); color: var(--muted); }
 td .pill.accent { vertical-align: 1px; }

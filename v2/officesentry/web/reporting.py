@@ -19,9 +19,10 @@ from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template
 from .. import client_portal, delivery, emergency, first_reports, mailer, month_end, standards, tasks, worker
 from ..db import audit, transaction, utcnow
 from ..findings import finding_key
-from ..reports import branding, designs, monthly_review, precomputed, summary, ticket_text
+from ..reports import branding, designs, monthly_review, precomputed, said_once, summary, ticket_text
 from ..reports.data_reports import grouped as report_groups
 from ..reports.data_reports import hidden
+from ..reports.month_changes import CHANGE_REPORTS, FIGURE_REPORTS
 from ..reports.views import slug
 from ..snapshot import TenantSnapshot
 from ..text import plural
@@ -640,7 +641,20 @@ def review(period: str, tenant_id: int):
         # The standard is only in the reviews it was switched on for.
         parts={k: v for k, v in month_end.PARTS.items() if k != "standard" or standards.in_review(g.db, t["id"])},
         contents=_contents(plan),
+        happened=_happened(t, report, period),
     )
+
+
+def _happened(tenant, report, period: str) -> list[str]:
+    """What happened there in the last month, in the client's words, to add to the commentary or send to them. Only from
+    what the reviewer opens, and without the checks and figures left out of the client's copy."""
+    opens = opens_on(tenant["id"])
+    if not can("reports.changes", tenant["id"]):
+        return []
+    held = {f"check:{key}" for key in client_portal.checks_held_back(g.db, tenant["id"])}
+    theirs = monthly_review.leave_out(report, held | set(month_end.hidden(g.db, tenant["id"], period)))
+    seen = [c for c in report.changes if c.area in CHANGE_REPORTS and opens(CHANGE_REPORTS[c.area])]
+    return said_once.month(theirs, seen, opens("findings"), opens(FIGURE_REPORTS["mfa.registered_pct"]))
 
 
 def _checks_with_news(report, news) -> list:

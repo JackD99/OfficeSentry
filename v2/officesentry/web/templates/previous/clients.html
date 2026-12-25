@@ -25,6 +25,7 @@
 {% elif c.kind == 'status' %}<span class="pill {{ row.tones.get(c.key, '') }}">{{ v }}</span>
 {% elif c.kind == 'money' %}{% if v is string %}{{ v }}{% else %}{{ v|money(rollup.currency, 2) }}{% endif %}
 {% elif c.kind == 'pct' %}{{ '%g'|format(v) }}%
+{% elif c.kind == 'change' %}<span class="delta {{ 'better' if v < 0 else ('worse' if v else 'flat') }}">{{ v|change }}</span>
 {% elif c.kind == 'num' %}{{ '%g'|format(v) }}
 {% else %}{% if row.tones.get(c.key) %}<span class="dot {{ row.tones[c.key] }}"></span><span class="sr-only">{{ TONE_WORDS.get(row.tones[c.key], '') }}</span> {% endif %}{{ v }}{% endif %}
 {% set d = row.deltas.get(c.key) %}{% if d %} <span class="delta {{ 'flat' if not c.better else ('better' if (d > 0) == (c.better == 'up') else 'worse') }} tiny">{{ '%+g'|format(d) }}{{ ' pts' if c.kind == 'pct' }}</span>{% endif %}
@@ -48,7 +49,7 @@
 {% set order = '' if rollup.rows|length < 2 else ('Most gaps first' if rollup.key == 'evidence' else ('Most to review first' if rollup.with_attention else 'By name')) %}
 {% set overview = review and rollup.rows %}
 {% if overview %}{% include "_clients_header.html" %}
-{% else %}{{ clients_head(rollup.rows|length, 'Clients' if review else rollup.title, key, order) }}{% endif %}
+{% else %}{{ clients_head(since.of if since else rollup.rows|length, 'Clients' if review else rollup.title, key, order) }}{% endif %}
 {% if outages is defined %}{{ outages_across(outages) }}{{ shared_across(shared, shared_links) }}{% endif %}{#- for someone who has no Today -#}
 {% if get_started %}{{ get_started_card(get_started) }}{% endif %}
 {{ still_working(rollup.pending) }}
@@ -92,6 +93,7 @@
 {% else %}
 {{ across_counts(rollup) }}
 {% endif %}
+{% include "_since.html" %}
 
 {#- The monthly review column: each client's review to open or download, for someone who reads findings. -#}
 {% set reviews = review and sec %}
@@ -104,9 +106,9 @@
     </div>
     <div class="toolbar-actions">
       {% if rollup.rows|length > 5 %}<input class="search sm" type="search" data-filter="rollup-table" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}
-      {{ downloads([('PDF', url_for('across.rollup_pdf', key=rollup.key), 'This comparison for every client listed'),
-                        ('XLSX', url_for('across.rollup_download', key=rollup.key, ext='xlsx'), 'This comparison for every client listed'),
-                        ('CSV', url_for('across.rollup_download', key=rollup.key, ext='csv'), 'This comparison for every client listed')]) }}
+      {{ downloads([('PDF', url_for('across.rollup_pdf', key=rollup.key, show=since.shown or none if since else none), 'This comparison for every client listed'),
+                        ('XLSX', url_for('across.rollup_download', key=rollup.key, show=since.shown or none if since else none, ext='xlsx'), 'This comparison for every client listed'),
+                        ('CSV', url_for('across.rollup_download', key=rollup.key, show=since.shown or none if since else none, ext='csv'), 'This comparison for every client listed')]) }}
     </div>
   </div>
   <div class="table-scroll{{ ' tall' if rollup.rows|length > 12 }}{{ ' fit-' ~ (64 if review else columns|table_fit(rollup)) if not rollup.scrolls }}"{% if rollup.scrolls %} data-scrolls="{{ rollup.scrolls }}"{% endif %}>

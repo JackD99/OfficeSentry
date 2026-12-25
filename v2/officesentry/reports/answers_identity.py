@@ -62,13 +62,6 @@ NO_MFA = "No MFA"
 PASSWORD_ONLY = "Signed in on a password alone"  # noqa: S105
 
 
-def _address(user: dict) -> str:
-    """The address somebody from outside is known by: "ann@theirs.com" for ann_theirs.com#EXT#@ours.com."""
-    given = str(user.get("mail") or user.get("userPrincipalName") or "")
-    at, _, domain = given.partition("#EXT#")[0].rpartition("_")
-    return f"{at}@{domain}" if "#EXT#" in given and at and "." in domain else given
-
-
 class People:
     """What a sentence calls the people it's about: their name, or the whole address of someone from outside. Nothing
     in a copy that's sent."""
@@ -78,7 +71,8 @@ class People:
         self.names = asked.matters.names if asked.matters else {}
         self.marks = asked.matters.marks if asked.matters else {}
         users = snap.objects("users", "user") or []
-        self.outside = {u["_id"]: _address(u) for u in users if outsiders.from_outside(u)} if self.named else {}
+        outside = users if self.named else []
+        self.outside = {u["_id"]: outsiders.address(u) for u in outside if outsiders.from_outside(u)}
         # Kept for a day somebody is locked out, so nobody signing in with one, or its having no MFA, isn't news.
         self.emergency = {
             u["_id"]

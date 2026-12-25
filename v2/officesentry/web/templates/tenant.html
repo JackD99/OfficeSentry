@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ts, tenant_header, change_tag, sev_split with context %}
+{% from "_macros.html" import icon, ts, tenant_header, sev_split with context %}
 {% from "_report_list.html" import report_directory with context %}
 {% from "_tenant_health.html" import checklist, tools_card with context %}
 {% from "_grade.html" import badge %}
@@ -8,6 +8,7 @@
 {% from "_progress.html" import progress_script with context %}
 {% from "_outages.html" import outages_here with context %}
 {% from "_shared_faults.html" import shared_here with context %}
+{% from "_said.html" import said with context %}
 {% block title %}{{ tenant.name }} · Office Sentry{% endblock %}
 {% macro kpi_value(k) -%}
 {% if k.value is none and k.key == 'waste' and k.note %}{{ k.note }}{% elif k.value is none %}<span class="faint">–</span>{% elif k.unit == 'currency' %}{{ k.value|money(report.currency, 2) }}{% else %}{{ '%g'|format(k.value) }}{{ k.unit }}{% endif %}
@@ -136,11 +137,9 @@
     {% endif %}
     {% if key_changes %}
     <ul class="list compact">
-      {% for c in key_changes[:5] %}
-      <li>{{ change_tag(c.kind) }}<div class="grow"><span class="title">{{ c.area }}</span> <span class="desc">{{ c.subject }}: {{ c.detail }}</span></div></li>
+      {% for line in said_lines %}<li><div class="grow">{{ said([line], tenant.id, {}) }}</div></li>
       {% endfor %}
     </ul>
-    {% if key_changes|length > 5 %}<p class="footnote">{{ key_changes|length - 5 }} more on the <a href="{{ url_for('across.tenant_changes', tenant_id=tenant.id, **{'from': report.period_start.date().isoformat()}) }}">Changes</a> tab.</p>{% endif %}
     {% elif not report.first_report %}
     <p class="muted small">No configuration changes spotted. Change tracking needs two collections at least 30 days apart.</p>
     {% endif %}

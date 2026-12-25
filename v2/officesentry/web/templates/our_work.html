@@ -114,6 +114,7 @@
 <section class="card" id="fixed">
   <h2>What was fixed</h2>
   {% if work.checks %}
+  <p class="muted small">{{ work.fixed }} in all: {% for way, n in work.how %}{{ n }} {{ way|lower }}{{ ', ' if not loop.last }}{% endfor %}. Removed means the account, device or app it was about has gone.</p>
   <table class="stack-sm">
     <thead><tr><th>Check</th><th>Severity</th><th class="num">Fixed</th><th class="num">Clients</th></tr></thead>
     <tbody>

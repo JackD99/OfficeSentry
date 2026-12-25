@@ -18,18 +18,29 @@
   ('Out-of-date data', d.stale, 'clients with data over 36 hours old' if d.stale else 'all clients up to date', '#b45309' if d.stale else '#15803d'),
 ]) }}
 
-{% if d.new_findings %}
-{{ heading('New critical and high findings') }}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-  {% for f in d.new_findings %}
-  <tr><td valign="top" width="78" style="padding:9px 0;border-top:1px solid #e0e1df;">{{ sev(f.severity) }}</td>
-    <td valign="top" style="padding:9px 0 9px 8px;border-top:1px solid #e0e1df;">
-      <div style="font-weight:600;color:#1c1e20;">{{ f.tenant_name }}: {{ f.subject|subject_label|mail_name }}</div>
+{% if d.first %}
+{{ heading('Look at these first') }}
+{% for e in d.first %}{% set t = e.row.tenant %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #e0e1df;">
+  <tr><td colspan="2" style="padding:10px 0 4px;"><a href="{{ link('across.tenant_changes', tenant_id=t.id, days=days) }}" style="color:#1c1e20;font-weight:600;text-decoration:none;">{{ t.name }}</a></td></tr>
+  {% for f in e.findings %}
+  <tr><td valign="top" width="78" style="padding:4px 0;">{{ sev(f.severity) }}</td>
+    <td valign="top" style="padding:4px 0 4px 8px;">
+      <div style="color:#1c1e20;">{{ f.subject|subject_label|mail_name }}</div>
       <div style="font-size:13px;color:#5a5f64;">{% if f.detail %}{{ f.detail|mail_detail }} · {% endif %}Check: {{ titles.get(f.rule_key, f.rule_key) }}</div>
     </td></tr>
   {% endfor %}
+  {% if e.said %}<tr><td colspan="2" style="padding:2px 0 10px;font-size:13px;color:#34383b;">{{ e.said|mail_detail }}</td></tr>{% endif %}
 </table>
-{% if d.new_severe > d.new_findings|length %}<div style="font-size:13px;color:#5a5f64;margin-top:4px;">And {{ d.new_severe - d.new_findings|length }} more. Each client's findings are in Office Sentry.</div>{% endif %}
+{% endfor %}
+{% if d.new_severe > d.new_findings|length %}<div style="font-size:13px;color:#5a5f64;margin-top:4px;">And {{ d.new_severe - d.new_findings|length }} more new findings. Each client's findings are in Office Sentry.</div>{% endif %}
+{% if d.more_changed %}<div style="font-size:13px;color:#5a5f64;margin-top:4px;">And changes at {{ d.more_changed|plural('more client') }}.</div>{% endif %}
+{% endif %}
+{% if d.small %}
+<div style="font-size:13px;color:#5a5f64;margin-top:10px;">Other changes at {{ d.small|listed }}.</div>
+{% endif %}
+{% if d.quiet %}
+<div style="font-size:13px;color:#5a5f64;margin-top:10px;">Nothing new at {{ d.quiet|listed }}.</div>
 {% endif %}
 
 {% if d.first_reads %}
