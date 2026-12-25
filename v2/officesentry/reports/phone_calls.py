@@ -20,6 +20,7 @@ from ..text import counted, day
 from .data_reports import Chart, DataReport, Rows, Section, Tile
 from .identity_reports import Money
 from .registry import report
+from .set_aside import NoLicence
 
 MONTHS = "Month by month"
 PEOPLE = "Who made the calls"
@@ -29,7 +30,7 @@ COSTS = ("Cost last month", "Cost this month", "Cost in all")  # each person's, 
 SILENT = "Numbers with no calls"
 RUNG = "Unassigned numbers people still ring"
 NOT_COLLECTED = 'Phone calls haven\'t been collected yet. Refresh "Teams phone calls" on the client page.'
-NO_PHONE = "This tenant doesn't have Teams Phone, so there are no phone calls to show."
+NO_PHONE = NoLicence("This tenant doesn't have Teams Phone, so there are no phone calls to show.")
 REFUSED = (
     "Microsoft refused to list this client's phone calls, although the permission is approved. See the Teams phone "
     "calls collection's log."

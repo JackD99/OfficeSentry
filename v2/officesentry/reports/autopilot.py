@@ -18,6 +18,7 @@ from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from .data_reports import Chart, DataReport, Rows, Section, Tile, device_link, metric_trend
 from .registry import report
+from .set_aside import NoLicence
 
 COMPUTERS = "Autopilot computers"
 WHO = "Who may enrol"
@@ -28,7 +29,7 @@ EVERYONE = "Everyone else"  # whom the default policy applies to
 NOT_COLLECTED = (
     'Autopilot and enrolment haven\'t been collected yet. Refresh "Autopilot and enrolment" on the client page.'
 )
-NO_INTUNE = "Autopilot and enrolment come from Intune, which this tenant doesn't have (or hasn't set up)."
+NO_INTUNE = NoLicence("Autopilot and enrolment come from Intune, which this tenant doesn't have (or hasn't set up).")
 FAILED = "Autopilot and enrolment couldn't be read; see the Autopilot and enrolment collection's log."
 # What needs doing first, and how much it matters.
 FLAGS = {

@@ -14,9 +14,10 @@ from .. import installed_apps as ia
 from ..snapshot import TenantSnapshot
 from .data_reports import DataReport, Rows, Section, Tile, metric_trend
 from .registry import report
+from .set_aside import NoLicence
 
 NOT_COLLECTED = 'Installed apps haven\'t been collected yet. Refresh "Installed apps" on the client page.'
-NO_INTUNE = "Installed apps come from Intune, which this tenant doesn't have (or hasn't set up)."
+NO_INTUNE = NoLicence("Installed apps come from Intune, which this tenant doesn't have (or hasn't set up).")
 REMOTE = "Remote access tools"
 APPS = "Apps"
 VERSIONS = "Every version"

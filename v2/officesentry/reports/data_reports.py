@@ -47,6 +47,7 @@ from .registry import (  # noqa: F401  (read from here)
     report,
     with_parts,
 )
+from .set_aside import NoLicence
 from .tables import Table
 
 
@@ -692,7 +693,7 @@ def mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         return
     status = snap.objects("mailboxes", "exchange_status")
     if status and not status[0].get("available"):
-        report.unavailable = "This tenant has no Exchange Online licence."
+        report.unavailable = NoLicence("This tenant has no Exchange Online licence.")
         return
     domains = tenant_domains(snap) or set()
 

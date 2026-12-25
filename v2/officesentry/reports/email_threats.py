@@ -41,6 +41,7 @@ from . import charts
 from .data_reports import DataReport, Rows, Section, Tile, metric_trend
 from .mail_reports import _no_exchange
 from .registry import report
+from .set_aside import NoLicence
 
 COLLECTOR = "email_threats"
 NOT_COLLECTED = (
@@ -202,7 +203,7 @@ def email_threats(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         out.unavailable = NOT_COLLECTED
         return
     if status.get("available") is False or _no_exchange(snap):
-        out.unavailable = "This client has no Exchange Online, so there's no email protection to report."
+        out.unavailable = NoLicence("This client has no Exchange Online, so there's no email protection to report.")
         return
     parts = {k: v for k, v in (status.get("parts") or {}).items() if isinstance(v, str)}
     if parts and all(v != READ for v in parts.values()) and not _objects(snap, "threat_day"):

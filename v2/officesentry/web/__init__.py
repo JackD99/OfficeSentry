@@ -110,6 +110,7 @@ from . import (
     reach_pages,
     recent,
     renewals,
+    report_menu,
     reporting,
     reports,
     restore_pages,
@@ -452,6 +453,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         report_catalogue=lambda tenant_id=None: library.catalogue(
             reports.hidden_reports(tenant_id) if g.get("db") is not None else frozenset()
         ),
+        # One client's report menu: those with nothing to say apart, and which are new or couldn't be read.
+        report_menu=report_menu.of,
         # A report with those shown on its page, as [(key, name)], for All clients, where each has a page of its own.
         report_family=reports.family,
         main_report=registry.main_of,

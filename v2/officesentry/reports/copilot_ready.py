@@ -24,6 +24,7 @@ from .copilot import _holders
 from .data_protection import labels_in_use
 from .data_reports import Chart, DataReport, Rows, Section, Tile, _date, metric_trend
 from .registry import report
+from .set_aside import NoLicence
 from .sharepoint import _item_cell, _location, site_type
 from .site_access import _names, _owners, _site_cell
 
@@ -321,7 +322,9 @@ def copilot_ready(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     sites_read, files_read = site_state == "read", file_state == "read"
     if not sites_read and not files_read:
         if site_state == file_state == "none":
-            out.unavailable = "This tenant has no SharePoint licence, so there are no files for Copilot to find."
+            out.unavailable = NoLicence(
+                "This tenant has no SharePoint licence, so there are no files for Copilot to find."
+            )
         else:
             out.unavailable = f"Office Sentry hasn't read this client's sites and files yet: {site_todo or file_todo}."
         return

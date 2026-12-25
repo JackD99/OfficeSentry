@@ -32,7 +32,6 @@ from ..collectors import REGISTRY
 from ..db import audit, transaction, utcnow
 from ..licences import sku_name
 from ..onboarding import decode
-from ..permissions import SUMMARY_CAPABILITY
 from ..reports import ai_tools as ai_report
 from ..reports import (
     answers,
@@ -47,6 +46,7 @@ from ..reports import (
     library,
     registry,
     schemes,
+    set_aside,
     tables,
     views,
 )
@@ -79,6 +79,7 @@ from .first_report import not_ready
 from .groups import group_aware
 from .held import held_here
 from .printing import file_response, pdf_response
+from .report_menu import arrange, entry_capability
 from .reporting import left_out_checks, report_extras
 from .saved_views import page_url
 from .tenants import not_connected
@@ -102,10 +103,6 @@ SETTINGS_PAGES = (  # what the library's search finds besides reports and tenant
     ("branding.settings", "Branding", "logo colours msp name report footer support contact favicon"),
     ("admin.users", "Users", "people access roles accounts sign-in"),
 )
-
-
-def entry_capability(entry: library.Entry) -> str:
-    return SUMMARY_CAPABILITY.get(entry.kind) or report_capability(entry.key)
 
 
 def exists(key: str, tenant_id: int | None = None) -> bool:
@@ -245,8 +242,13 @@ def overview():
             e.href = _library_href(e, tenant["id"] if tenant else None) if tenants else ""
             e.across = _library_href(e, None) if compares and tenant else ""
     settings = [(url_for(ep), title, words) for ep, title, words in SETTINGS_PAGES] if can("settings.manage") else []
+    # A question's own list keeps every report in its order, which says where to start.
+    menu = arrange(tenant["id"], areas, hidden) if tenant and not use and not by_question else None
+    if menu:
+        areas = menu.areas
     return render_template(
         "library.html",
+        menu=menu,
         areas=[a for a in areas if a.entries],
         tenants=tenants,
         tenant=tenant,
@@ -466,7 +468,10 @@ def _worst(tenant) -> list[tuple]:
     if not can("reports.security", tid):
         return []
     titles = {key: title for group in report_groups(tid) for key, title, _ in group.reports}
-    found = behind.worst(g.db, tid, datetime.now(UTC), opens=titles.__contains__, without=left_out_checks(tid))
+    empty = {key for key, place in set_aside.places(g.db, tid).items() if place.state in set_aside.ASIDE}
+    found = behind.worst(
+        g.db, tid, datetime.now(UTC), opens=titles.__contains__, without=left_out_checks(tid), empty=empty
+    )
     return [(w, titles[w.key]) for w in found]
 
 

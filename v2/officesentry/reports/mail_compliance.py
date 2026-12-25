@@ -19,6 +19,7 @@ from ..values import as_text
 from .data_reports import DataReport, Rows, Section, Tile, _type
 from .mail_reports import NOT_COLLECTED, _no_exchange, _size
 from .registry import report
+from .set_aside import NoLicence
 
 GB = 1024**3
 # A mailbox without an archive is "large" at 80% of what it may send (40 GB of a 50 GB quota), or at
@@ -86,7 +87,7 @@ def holds(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         report.unavailable = NOT_COLLECTED
         return
     if _no_exchange(snap):
-        report.unavailable = "This tenant has no Exchange Online licence."
+        report.unavailable = NoLicence("This tenant has no Exchange Online licence.")
         return
     boxes = [m for m in boxes if m.get("RecipientTypeDetails") not in SYSTEM_MAILBOX_TYPES]
     users = {u["_id"]: u for u in snap.objects("users", "user") or []}
