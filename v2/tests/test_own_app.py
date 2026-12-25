@@ -441,7 +441,7 @@ def test_a_certificate_in_every_form_microsoft_gives():
     pem, der = made.cert_pem.encode(), certs.cert_der(made.cert_pem)
     for form in (der, pem, pem.replace(b"\n", b"\r\n")):
         assert own_app.certificate_thumbprint(base64.b64encode(form).decode()) == made.thumbprint
-    for other in (None, "", 5, "not base64!", base64.b64encode(pem + pem).decode()):
+    for other in (None, "", 5, "not base64!", *(base64.b64encode(b).decode() for b in (pem + pem, der + b"x", b"x"))):
         assert own_app.certificate_thumbprint(other) is None
 
 

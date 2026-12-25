@@ -45,10 +45,22 @@ def generate_certificate(common_name: str = "Office Sentry", years: int = 2) -> 
             serialization.PrivateFormat.PKCS8,
             serialization.NoEncryption(),
         ).decode(),
-        thumbprint=cert.fingerprint(hashes.SHA1()).hex().upper(),  # noqa: S303 - required by Entra
+        thumbprint=_thumbprint(cert),
         not_before=cert.not_valid_before_utc,
         not_after=cert.not_valid_after_utc,
     )
+
+
+def _thumbprint(cert: x509.Certificate) -> str:
+    return cert.fingerprint(hashes.SHA1()).hex().upper()  # noqa: S303 - required by Entra
+
+
+def der_thumbprint(der: bytes) -> str | None:
+    """The thumbprint of a certificate given as DER bytes, or None when they aren't exactly one certificate."""
+    try:
+        return _thumbprint(x509.load_der_x509_certificate(der))
+    except ValueError:
+        return None
 
 
 def cert_der(cert_pem: str) -> bytes:
