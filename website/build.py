@@ -552,8 +552,7 @@ WHATS_NEW = [
             {
                 "icon": "shield",
                 "title": "We expected this",
-                "text": "Mark an admin change as checked, with who and why, so the list to review holds only "
-                "what is new.",
+                "text": "Mark an admin change as checked, and say why, so the list to review holds only what is new.",
                 "href": "/docs/reference/#alerts-and-activity",
                 "link": "Admin activity",
             },

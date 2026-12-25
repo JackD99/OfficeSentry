@@ -65,10 +65,10 @@ sign-ins through the day. Both are quick. 96 isn't used.
 **Admin activity and leavers**
 
 - **"We expected this" on Admin activity.** Record that somebody checked a change, and why. It moves to *Expected changes* with
-  why and when, and is no longer counted as one to review. It stays under *All admin changes* and on What changed,
-  and alerts and findings are the same as before. Anyone who can accept risks can use it, and taking it back is recorded too.
-  It's kept as long as the client's audit log. Nothing changes in the client's Microsoft 365. Your team sees who
-  confirmed it, in the change's details. Clients see why, and your company's name rather than a person's, wherever they read it.
+  why and when, and is no longer counted as one to review. It stays under *All admin changes* and on What changed, and alerts
+  and findings are the same as before. Anyone who can accept risks can use it, and taking it back is recorded too. It's kept as
+  long as the client's audit log. Nothing changes in the client's Microsoft 365. Your team sees who confirmed it, in the
+  change's details. Clients see why, and your company's name rather than a person's, wherever they read it.
 - **What was done for a leaver, and when.** A blocked account's page and its sign-off PDF list each step with its date: sign-in
   blocked, password reset, signed out everywhere, licences, admin roles, sign-in methods, computers and phones removed, and the
   mailbox made a shared one. Who did it comes from the client's audit log, for whoever can open Admin activity. It also says how
