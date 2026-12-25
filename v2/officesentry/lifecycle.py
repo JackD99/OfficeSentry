@@ -109,6 +109,8 @@ def resume(conn, tenant, user: str, default_tz: str) -> None:
 
 
 def archive(conn, tenant, user: str) -> None:
+    from .reports import kept_rows  # the reports import this module's callers
+
     with transaction(conn, immediate=True):
         now = utcnow()
         conn.execute(
@@ -116,6 +118,7 @@ def archive(conn, tenant, user: str) -> None:
             (now, now, tenant["id"]),
         )
         _drop_queued(conn, tenant["id"])
+        kept_rows.forget(conn, tenant["id"])
         audit(conn, user, "tenant_archived", tenant["id"], tenant["name"])
 
 

@@ -723,9 +723,13 @@ def all_rows(
                 if s.rows or s.unmade:
                     out.columns += [name for name in s.columns if name not in out.columns]
                 continue
-            if s.kept:
-                kept.fill(s)
-            else:
+            if s.kept and not kept.fill(s):  # made again since this page began: what's there now may be another table
+                now_is = next((x for x in build().sections if x.title == s.title), None)
+                totals[s.title] += (len(now_is.rows) if now_is else 0) - s.unmade
+                if now_is is None:
+                    continue
+                s = now_is
+            if not s.kept:
                 data_reports.link(snap, [s])
             cell = UserLink(t["name"], f"{href(t)}#{views.anchor(slug)}") if href else t["name"]
             flags = s.flags or [None] * len(s.rows)

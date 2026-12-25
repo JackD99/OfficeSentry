@@ -23,6 +23,7 @@ database for, and fails on something that's in neither.
 **What isn't kept**: file and mailbox activity (``NOT_KEPT``), which somebody opted in to keep in one place for a time
 they chose, and a report over ``MOST`` bytes, so that one large client can't fill a small server's disk. Those are built
 when they're asked for, as before. A backup leaves the rows out (``backups.py``): the worker makes them again.
+They go with the client, when it's archived, and once they're too old to show (``forget_old``).
 """
 
 from __future__ import annotations
@@ -200,18 +201,25 @@ class Kept:
             report.sections.append(section)
         return report
 
-    def fill(self, section: Section) -> None:
-        """Read the rows of a table ``report`` gave. Until then it only says how many there are (``unmade``)."""
+    def fill(self, section: Section) -> bool:
+        """Read the rows of a table ``report`` gave. Until then it only says how many there are (``unmade``). False when
+        they've been made again or deleted since: the rows there now may have other columns, so it has to be built."""
         if section.kept is None or not section.unmade:
-            return
+            return True
         tenant_id, place = section.kept
+        hit = self._stored[tenant_id]
         row = self.conn.execute(
-            "SELECT data FROM kept_tables WHERE tenant_id = ? AND report = ? AND place = ?",
-            (tenant_id, self.key, place),
+            "SELECT t.data FROM kept_tables t JOIN kept_reports r ON r.tenant_id = t.tenant_id AND r.report = t.report"
+            " WHERE t.tenant_id = ? AND t.report = ? AND t.place = ? AND r.head = ? AND r.fixed = ?"
+            " AND r.fingerprint = ? AND r.built_at = ?",
+            (tenant_id, self.key, place, hit["head"], hit["fixed"], hit["fingerprint"], hit["built_at"]),
         ).fetchone()
+        if row is None:
+            return False
         section.flags, rows = json.loads(zlib.decompress(row["data"]))
         section.rows = [[_unpack(v) for v in cells] for cells in rows]
         section.unmade = 0
+        return True
 
 
 # -- Worker ---------------------------------------------------------------------------------------
@@ -292,3 +300,10 @@ def forget(conn, tenant_id: int | None = None) -> None:
     """Drop every kept row of a client, or of all of them: what they were built from has been deleted."""
     where, args = ("", ()) if tenant_id is None else (" WHERE tenant_id = ?", (tenant_id,))
     conn.execute(f"DELETE FROM kept_reports{where}", args)
+
+
+def forget_old(conn) -> None:
+    """Drop rows from before ``OLD``, which are never shown: of an archived client, say, which the worker leaves alone.
+    Kept any longer, they'd outlive what they were made from."""
+    edge = (datetime.now(UTC) - OLD).strftime("%Y-%m-%dT%H:%M:%SZ")
+    conn.execute("DELETE FROM kept_reports WHERE built_at < ?", (edge,))

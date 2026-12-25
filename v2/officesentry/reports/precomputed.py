@@ -529,7 +529,11 @@ def queue_missing(conn, tenant_ids: list[int]) -> None:
 
 
 def queue_all(conn, rebuild: bool = False) -> int:
-    """Queue a refresh for every tenant that isn't archived (archived tenants are on no list)."""
+    """Queue a refresh for every tenant that isn't archived (archived tenants are on no list), and drop kept rows too
+    old to show, which are mostly those tenants'."""
+    from . import kept_rows  # it imports this module
+
+    kept_rows.forget_old(conn)
     ids = [r["id"] for r in conn.execute("SELECT id FROM tenants WHERE archived_at IS NULL ORDER BY id")]
     for tenant_id in ids:
         queue(conn, tenant_id, rebuild)

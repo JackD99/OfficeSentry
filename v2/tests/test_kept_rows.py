@@ -313,6 +313,30 @@ def test_a_removed_client_takes_its_kept_rows_with_it(db, clients):
     assert _held(db, alpha) == (0, 0) and _held(db, bravo) == before
 
 
+def test_an_archived_client_keeps_none_and_nobody_keeps_any_too_old_to_show(db, clients):
+    alpha, bravo = clients
+    lifecycle.archive(db, store.get_tenant(db, alpha), "admin")
+    assert _held(db, alpha) == (0, 0) and all(_held(db, bravo))
+    db.execute("UPDATE kept_reports SET built_at = ? WHERE report = 'mfa'", (_ago(days=3),))
+    before = _held(db, bravo)
+    precomputed.queue_all(db)
+    assert _held(db, bravo)[0] == before[0] - 1
+
+
+@pytest.mark.parametrize("since", ["deleted", "made again"])
+def test_rows_that_change_while_a_page_is_made_are_built_for_it(db, clients, since):
+    tenants = _tenants(db, clients)
+    kept = kept_rows.Kept(db, "all-users", tenants, wait=0)
+    if since == "deleted":
+        kept_rows.forget(db, clients[0])
+    else:
+        db.execute(
+            "UPDATE kept_reports SET built_at = ?, head = x'00' WHERE tenant_id = ?", (_ago(hours=1), clients[0])
+        )
+    got, live = _stacked(db, tenants, "all-users", None, kept), _stacked(db, tenants, "all-users", None)
+    assert got.totals == live.totals and got.report.sections[0].rows == live.report.sections[0].rows
+
+
 def test_switching_azure_off_and_deleting_its_data_drops_them(db, clients):
     alpha, bravo = clients
     azure.forget(db, alpha)
