@@ -236,8 +236,9 @@ def monthly(report, framed: bool = True) -> ExecSummary:
     if lettered and report.grade_shown:
         shown = {r.key for r in report.results}
         verdict.grade = report.graded.letter
-        told = report.progress.text("you" if framed else name, shown) if report.progress else ""
-        verdict.said = [text for text in (told, *report.graded.beside(shown)) if text]
+        less = report.withheld is not None
+        told = report.progress.text("you" if framed else name, shown, less) if report.progress else ""
+        verdict.said = [text for text in (told, *report.graded.beside(shown, less)) if text]
 
     paragraphs = []
     # The counts first, so they add up at a glance; the checks that couldn't be assessed are directly under them.

@@ -394,12 +394,14 @@ class Grade:
             )
         return f"{name} is {article(self.letter)} {self.letter} because of {names}: {_lower(first.summary)}.{extra}"
 
-    def beside(self, shown: Collection[str] | None = None) -> list[str]:
+    def beside(self, shown: Collection[str] | None = None, less: bool = False) -> list[str]:
         """What the letter doesn't say by itself: what couldn't be looked at, and what's serious but isn't security.
-        ``shown``: the checks a copy for the client has, so nothing else is named."""
+        ``shown``: the checks a copy for the client has, so nothing else is named, and ``less``: whether it leaves an
+        open problem out, which what couldn't be looked at would narrow down."""
         out, outside = [], [p for p in self.outside if shown is None or p.key in shown]
-        if self.unlooked:
-            what = listed(self.unlooked)
+        told = {what for key, what in LOOKED_FOR.items() if not less or key in shown}
+        if unlooked := [what for what in self.unlooked if what in told]:
+            what = listed(unlooked)
             out.append(f"{what[0].upper()}{what[1:]} couldn't be looked at, so a problem there isn't in the grade.")
         if outside:
             out.append(f"Urgent, but not in the grade because it isn't about security: {_named(outside)}.")
@@ -716,18 +718,31 @@ def trend(months: list[MonthGrade], graded: Grade | None = None, now: datetime |
 
 @dataclass
 class Progress:
-    """What a year's work did to a client's grade: said beside a letter that one problem can hold where it is."""
+    """What a year's work did to a client's grade: said beside a letter that one problem can hold where it is.
+
+    A client's copy only says what follows from what's in it. ``shown`` is the checks it has, and ``less`` whether it
+    leaves an open problem out. Then nothing here may depend on that problem, or the reader could work out where it is,
+    how bad it is or how many there are: the words are the same whatever was left out."""
 
     graded: Grade
     since: str  # the day it's counted from: ``MONTHS`` ago, the first read, or as far back as findings are kept
     fixed: Counter  # problems fixed since then, by check
     accepted: Counter  # and those agreed as a risk instead, which makes a part better too
-    better: list[tuple[str, str, str]] = field(default_factory=list)  # (part, its grade then, its grade now)
-    worse: list[tuple[str, str, str]] = field(default_factory=list)
+    held: list[_Held] = field(default_factory=list)  # what was open at some time since then
     young: bool = False  # nothing was there to compare with yet
 
-    def done(self, shown: Collection[str] | None = None) -> str:
-        """What was fixed, and which parts moved. ``shown``: only count what these checks found."""
+    def moved(self, shown: Collection[str] | None = None) -> list[tuple[str, str, str]]:
+        """(part, its grade then, its grade now) for each graded part that moved, by ``shown``'s findings alone."""
+        _, then = _parts_at([f for f in self.held if shown is None or f.key in shown], self.graded, self.since)
+        out = []
+        for p in self.graded.graded:
+            now = next((pull.grade for pull in p.counting if shown is None or pull.key in shown), "A")
+            if now != then[p.key]:
+                out.append((p.title, then[p.key], now))
+        return out
+
+    def done(self, shown: Collection[str] | None = None, less: bool = False) -> str:
+        """What was fixed, and which parts moved."""
         n, agreed = (
             sum(count for key, count in counted.items() if shown is None or key in shown)
             for counted in (self.fixed, self.accepted)
@@ -735,35 +750,35 @@ class Progress:
         fixed = f"{plural(n, 'problem')} {verb(n, 'was', 'were')} fixed" if n else "nothing was fixed"
         if agreed:
             fixed += f" and {plural(agreed, 'problem')} {verb(agreed, 'was', 'were')} accepted as a risk"
-        out = [f"Since {day(self.since)}, {fixed}"]
+        text = f"Since {day(self.since)}, {fixed}"
         if self.young:
-            return f"{out[0]}."
-        moved = [f"{title} went from {a} to {b}" for title, a, b in self.better]
-        if moved:
-            out.append(f"{'and' if n or agreed else 'but'} {_join(moved)}")
+            return f"{text}."
+        moved = self.moved(shown)
+        better = [f"{title} went from {then} to {now}" for title, then, now in moved if now < then]
+        worse = [f"{title} went down from {then} to {now}" for title, then, now in moved if now > then]
+        covered = "in what this report covers, " if less else ""
+        if better:
+            text += f", {'and' if n or agreed else 'but'} {covered}{_join(better)}."
         else:
-            out.append(f"{'but' if n else 'and'} no part of the grade is better than it was then")
-        text = ", ".join(out) + "."
-        # A part that got worse for something the copy leaves out isn't named: that would say where it is.
-        whole = {p.title for p in self.graded.parts if shown is None or all(pull.key in shown for pull in p.moves)}
-        if worse := [f"{title} went down from {a} to {b}" for title, a, b in self.worse if title in whole]:
-            text += f" {_join(worse)}."
-        return text
+            text += f", {'but' if n else 'and'} {covered}no part of the grade is better than it was then."
+        return f"{text} {_join(worse)}." if worse else text
 
-    def next(self, whom: str, shown: Collection[str] | None = None) -> str:
+    def next(self, whom: str, shown: Collection[str] | None = None, less: bool = False) -> str:
         """Exactly what's between the client and its next grade. ``whom``: "you", or the client's name."""
         nxt = self.graded.next_letter
+        if less:
+            away = f"between {whom} and a better grade"
+            level = GRADE_SEVERITY.get(self.graded.letter)
+            named = [p for part in self.graded.parts for p in part.counting if p.severity == level and p.key in shown]
+            if not named:
+                return f"Ask us what stands {away}."
+            return f"What stands {away}: {_named(named)}. There may be more that isn't in this report."
         if nxt is None:
             return "Nothing that counts is left to fix." if self.graded.letter == "A" else ""
-        named = [p for p in self.graded.to_fix if shown is None or p.key in shown]
-        away = f"between {whom} and {article(nxt)} {nxt}"
-        if not named:
-            return f"What stands {away} isn't in this report."
-        part = "" if len(named) == len(self.graded.to_fix) else ". Not all of it is in this report"
-        return f"What stands {away}: {_named(named)}{part}."
+        return f"What stands between {whom} and {article(nxt)} {nxt}: {_named(self.graded.to_fix)}."
 
-    def text(self, whom: str, shown: Collection[str] | None = None) -> str:
-        return " ".join(t for t in (self.done(shown), self.next(whom, shown)) if t)
+    def text(self, whom: str, shown: Collection[str] | None = None, less: bool = False) -> str:
+        return " ".join(t for t in (self.done(shown, less), self.next(whom, shown, less)) if t)
 
 
 def _kept_from(conn, tenant_id: int, now: datetime) -> str:
@@ -805,10 +820,7 @@ def progress(conn, tenant_id: int, graded: Grade, now: datetime | None = None) -
     if since[:10] == now.strftime(ISO)[:10]:
         out.young = True
         return out
-    _, then = _parts_at(_held(conn, tenant_id, graded, since), graded, since)
-    for p in graded.parts:
-        if p.grade is not None and p.grade != then[p.key]:
-            (out.better if p.grade < then[p.key] else out.worse).append((p.title, then[p.key], p.grade))
+    out.held = _held(conn, tenant_id, graded, since)
     return out
 
 
