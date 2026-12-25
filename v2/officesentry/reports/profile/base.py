@@ -138,6 +138,7 @@ class Profile:
     history_unavailable: str = ""  # why the history couldn't be worked out; shown in its place
     findings: list[dict] | None = field(default_factory=list)  # None: the reader can't open findings here
     accepted: list[dict] = field(default_factory=list)  # those of them that are only accepted risks (``problems.once``)
+    cut: bool = False  # some checks aren't shown to this reader (``without``), whether or not they say anything here
     read_at: datetime | None = None  # when the accounts were read
     failed: Failed | None = None  # sign-ins that failed lately; None: not known, or the reader can't open them
     happened: list[Happening] | None = None  # what the timeline lists; None: it couldn't be built
@@ -177,7 +178,7 @@ class Profile:
             "Needs attention",
             ["What", "Area"],
             empty=nothing_new(self.outstanding)
-            or (f"{ATTENTION_CLOSED}." if self.closed else "Nothing needs attention."),
+            or (f"{ATTENTION_CLOSED}." if self.closed or self.cut else "Nothing needs attention."),
         )
         titles = {p.key: p.title for p in self.parts}
         for a in self.attention:

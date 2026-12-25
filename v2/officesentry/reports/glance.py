@@ -51,6 +51,7 @@ def _unsure(page: Profile | ObjectPage) -> bool:
     found = page.followed
     return bool(
         page.closed
+        or page.cut
         or page.findings is None
         or (found and (found.waiting or found.unchecked or found.closed))
         or any(p.unavailable or p.partly or p.summary == NOT_KNOWN for p in page.parts)
