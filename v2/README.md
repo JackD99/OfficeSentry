@@ -2160,7 +2160,7 @@ month's review and on their Findings page, for that month only. On the queue, *N
 others until they're decided.
 
 **The client is told that something was left out.** If their copy leaves out a problem you found, whatever its severity,
-it says so beside the verdict: *We left some of what we found out of this report. Ask us about it.* It never says what. The
+it says so beside the verdict: *This report leaves out some of what we found. Ask us about it.* It never says what. The
 review and its PDFs, the email, the spreadsheet, custom reports, their home page and their Findings page all say it. If
 what's left out is more serious than anything in the copy, the verdict is never *In good shape*. Leaving a problem out
 doesn't improve their grade either. A plan that sends by itself asks nobody, but the client's copy still says it. Months

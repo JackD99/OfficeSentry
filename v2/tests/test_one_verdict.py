@@ -378,7 +378,7 @@ def test_a_client_isnt_told_that_what_was_left_out_began_to_count(client, db, at
     make_user(db, "pat", role="client", tenants=[attacked])
     login(client, "pat")
     home = unescape(_page(client, f"/tenants/{attacked}"))
-    assert 'class="grade d"' in home and "We left some of what we found out" in home
+    assert 'class="grade d"' in home and "This report leaves out some of what we found" in home
     assert "began to count more" not in home and "oftware" not in home
 
 
