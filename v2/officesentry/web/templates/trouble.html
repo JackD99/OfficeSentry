@@ -80,7 +80,7 @@
   {% if to_explain %}<p><span class="pill bad">{{ to_explain|plural('thing') }} to explain</span></p>{% endif %}
   <a class="btn{% if to_explain %} primary{% endif %}" href="{{ url_for('own_app.index') }}">Open Our app</a>
 </section>
-<section class="card" id="replace-keys">
+<section class="card" id="every-key">
   <h2>{{ icon('refresh') }} Replace every key</h2>
   <p>A checklist of every key and password Office Sentry holds, in the order to replace them. For after a break-in, or once a year.</p>
   {% if replacing %}<p><span class="pill warn">Under way</span> Started by {{ replacing.started_by }} {{ ts(replacing.started_at) }}.</p>{% endif %}

@@ -71,6 +71,8 @@ def named(conn) -> bool:
 
 def held(conn, tenant) -> Held | None:
     """Why the client's first report can't go out yet, or None: it can, or the client has had one."""
+    from .reports.summary import possessive  # which imports this module
+
     if _row(conn, tenant["id"]) is not None:
         return None
     name = tenant["name"]
@@ -92,7 +94,7 @@ def held(conn, tenant) -> Held | None:
     if not named(conn):
         return Held(
             NAME,
-            f"Your company name is missing, so {name}'s first report would say it's from Office Sentry."
+            f"Your company name is missing, so {possessive(name)} first report would say it's from Office Sentry."
             " Add it under Settings, Branding.",
         )
     return None
@@ -209,6 +211,7 @@ class Progress:
     accepted: int = 0
     better: int = 0  # ...and still do, for fewer accounts or settings
     same: int = 0
+    worse: int = 0  # ...and for more of them
     unknown: int = 0  # ...and couldn't be checked this time, or aren't in this report
     slipped: int = 0  # checks that passed in it and need attention now
     unseen: int = 0  # checks it couldn't make, that need attention now
@@ -236,6 +239,8 @@ class Progress:
             out.append(f"{self.better} still {_need(self.better)} attention, with fewer accounts or settings affected.")
         if self.same:
             out.append(f"{self.same} {_need(self.same)} the same attention as before.")
+        if self.worse:
+            out.append(f"{self.worse} still {_need(self.worse)} attention, with more accounts or settings affected.")
         if self.accepted:
             out.append(f"{self.accepted} {'is an accepted risk' if self.accepted == 1 else 'are accepted risks'} now.")
         if self.unknown:
@@ -284,7 +289,8 @@ def _now(r, was: int) -> str:
     if r is None or r.status == "unavailable":
         return "unknown"
     if r.status == "fail":
-        return "better" if len(r.findings) < was else "same"
+        found = len(r.findings)
+        return "better" if found < was else "worse" if found > was else "same"
     return "accepted" if r.status == "accepted" else "passed"
 
 
