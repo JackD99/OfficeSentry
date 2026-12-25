@@ -84,6 +84,10 @@ whether phone numbers show in full; the activity log notes when either changes.
 changing it are two capabilities of their own. Administrator, Team leader and Account manager have both to start with. No
 client role can be given either ([Seats to bill](seats-to-bill.md)).
 
+<!-- since 2.19.0 -->
+The same two open and save [Renewals to prepare](renewals.md), which shows what a client's licences cost.
+<!-- /since -->
+
 <!-- since 2.18.0 -->
 **Keep what you pay to fewer still.** *Distributors' bills* shows your cost prices for every client, so only administrators
 have it until you give it to another role, and it only works for someone who sees every client

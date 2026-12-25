@@ -157,6 +157,8 @@ NOT_CONFIRMED = {
     "bills.keep": STAFF_WORK,
     "bills.names": STAFF_WORK,
     "bills.upload": STAFF_WORK,
+    "renewals.clear": STAFF_WORK,
+    "renewals.save": STAFF_WORK,
     "seats.agreed": STAFF_WORK,
     "seats.client_rules": STAFF_WORK,
     "seats.item": STAFF_WORK,

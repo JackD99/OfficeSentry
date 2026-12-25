@@ -55,6 +55,7 @@ from scripts import (  # noqa: E402
     demo_bills,
     demo_domains,
     demo_phones,
+    demo_renewals,
     demo_score,
     demo_seats,
 )
@@ -2789,6 +2790,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 deleted_users=deleted_people(t, now),
                 ca=policies,
                 skus=tenant_skus,
+                subscriptions=demo_renewals.subscriptions(t["base"], tenant_skus),
                 registration=mfa_registration(t, everyone, security_questions(registration, t)),
                 secure_scores=secure_scores(t, managed, now, first),
                 usage_kw={
@@ -3235,6 +3237,7 @@ def populate(
     prospect(db, now)
     demo_seats.fill(db, ids, now=now)
     demo_bills.fill(db, ids, now=now)
+    demo_renewals.fill(db, ids[1], now=now)
     return ids
 
 

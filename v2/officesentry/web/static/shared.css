@@ -569,3 +569,15 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
   .person-actions .copy-beside { justify-content: flex-start; }
   .copy-ticket { min-height: 44px; }
 }
+
+/* -- Renewals to prepare (renewal.html): a number and a reason to type on each line. ------------------------- */
+.renewal input.count { width: 5.5em; margin: 0 0 0 auto; text-align: right; font-variant-numeric: tabular-nums; }
+.renewal td.why { min-width: 260px; }
+.renewal td.why textarea { margin: 0; resize: vertical; }
+.renewal tfoot td:first-child { background: var(--surface-2); }
+.renewal-clear { margin: calc(-1 * var(--space-2)) 0 var(--space-4); }
+.renewal-lately { margin: 0 0 var(--space-3); }
+@media (max-width: 640px) {
+  .renewal td.why { min-width: 0; }
+  .renewal tfoot .total-row td { border-top: 0; background: none; }
+}

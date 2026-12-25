@@ -27,6 +27,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import demo_data as dd
 import demo_domains
+import demo_renewals
 import demo_score
 import demo_seats
 import demo_settings
@@ -831,6 +832,8 @@ def populate(db, vault, cfg=None, *, clients: list[Client] | None = None, say=la
         dd.prospect(db, datetime.now(UTC))
         demo_settings.fill(db, vault, ids)
         demo_seats.fill(db, list(ids.values()))
+        for tid in list(ids.values())[1::4]:
+            demo_renewals.fill(db, tid)
     for tid in ids.values():
         precomputed.refresh(db, store.get_tenant(db, tid))
     return list(ids.values())

@@ -145,6 +145,11 @@ SECTIONS = [
                 blurb="Choose the checks you promise at each service level, and see which clients are below them.",
             ),
             Doc(
+                "v2/docs/renewals.md",
+                "renewals",
+                blurb="Decide how many licences to renew, see what that costs, and get the client's approval.",
+            ),
+            Doc(
                 "v2/docs/client-overrides.md",
                 "client-overrides",
                 blurb="Give one client its own value for a setting that applies to all clients, and see who differs.",

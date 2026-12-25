@@ -58,7 +58,7 @@
     start page someone chose comes first (the logo and "g h" open it too) and the other one is under More. -#}
 {% if menu_across %}{% set menu_home = home_key() %}{% set menu_both = can('reports.tenant') %}
 {% if 'today' in home_pages() %}{% set _ = menu_entry(MENU_MAIN if menu_home == 'today' else MENU_MORE, 'home.today', 'Today', 'home', go='h' if menu_home == 'today' else '', about='What needs attention now', home=menu_both and menu_home == 'today') %}{% endif %}
-{% if menu_both %}{% set _ = menu_entry(MENU_MAIN if menu_home == 'clients' else MENU_MORE, 'home.clients', 'Renewals and costs', 'price', go='h' if menu_home == 'clients' else '', about='Renewals due, licence waste and reviews to approve', home=menu_home == 'clients') %}{% endif %}
+{% if menu_both %}{% set _ = menu_entry(MENU_MAIN if menu_home == 'clients' else MENU_MORE, 'home.clients', 'Renewals and costs', 'price', go='h' if menu_home == 'clients' else '', about='Renewals due, licence waste and reviews to approve', under=('/renewals',), home=menu_home == 'clients') %}{% endif %}
 {% endif %}
 {% if has_work() %}{% set _ = menu_entry(MENU_MAIN, 'my_work.index', 'My work', 'person', go='y', under=('/my-work',), about='What was handed to you') %}{% endif %}
 {% set _ = menu_entry(MENU_MAIN, 'tenants.dashboard', 'Clients', 'tenants', go='c', under=('/', '/across', '/tenants', '/runs', '/schedules', '/alerts', '/search')) %}

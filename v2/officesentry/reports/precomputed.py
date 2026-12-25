@@ -21,6 +21,8 @@ tenant's rows are kept in ``summary_cache``, one per kind:
 * ``about``: which reports name each person, device, group and site (``about.Index``), for their pages; and
   ``about:marks``, what other clients could have too. They say what every report holds, so a page narrows them to
   what its reader opens before it counts anything;
+* ``renewals``: how many of each licence renews soon and how many are in use (``renewals.facts``), never what anybody
+  decided to renew;
 * ``search``: the fingerprint of the tenant's rows in ``search_index`` (``search_index.py``).
 
 ``peers`` rows share the table but not these rules: the range of a client's others for the month (``benchmark.py``).
@@ -349,7 +351,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     """Build the tenant's rows that are out of date (every row with ``rebuild``), and its search index.
     ``quick`` leaves out What changed and the reports' rollups: they need every detail report built, which takes
     several times as long as all the others together."""
-    from .. import change_plan, grades, month_end, projects, search_index, seat_records, standards, upcoming
+    from .. import change_plan, grades, month_end, projects, renewals, search_index, seat_records, standards, upcoming
     from ..snapshot import TenantSnapshot
     from . import about, data_reports, month_changes, monthly_review, our_standard, rollups  # they import this module
     from .registry import DECLARED
@@ -407,6 +409,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     upcoming.collect(conn, [tenant], rebuild=rebuild, snap=current.snap)
     change_plan.found(conn, [tenant], rebuild=rebuild, snap=current.snap)
     seat_records.refresh(conn, tenant, rebuild=rebuild)
+    renewals.read(conn, [tenant], rebuild=rebuild)
     for key in () if quick else data_reports.REPORTS:
         if key not in logs:
             read_names(key)
