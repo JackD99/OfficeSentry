@@ -23,6 +23,7 @@ def _sync_on(snap: TenantSnapshot):
 @rule(
     "directory_sync_running",
     "Directory sync is running",
+    "Directory sync isn't running",
     "Hybrid identity",
     "Check the Entra Connect server: that it is up, the Microsoft Azure AD Sync service is running and "
     "Synchronization Service Manager shows no errors. Until sync runs, accounts disabled or removed in Active "
@@ -51,6 +52,7 @@ def directory_sync_running(snap: TenantSnapshot, now: datetime):
 @rule(
     "password_hash_sync",
     "Password hash sync is on",
+    "Password hash sync is off or has stopped",
     "Hybrid identity",
     "Turn on password hash synchronization in Entra Connect (Optional features), even when users sign in "
     "through federation or pass-through authentication. Entra ID can then detect leaked passwords, and "
@@ -85,6 +87,7 @@ def password_hash_sync(snap: TenantSnapshot, now: datetime):
 @rule(
     "cloud_only_admins",
     "Admin accounts are cloud-only",
+    "Admin accounts are synced from on-premises AD",
     "Hybrid identity",
     "Give each admin a separate cloud-only account (for example on the .onmicrosoft.com domain) for their admin "
     "roles, and remove the roles from accounts synced from Active Directory. Otherwise anyone who takes over "

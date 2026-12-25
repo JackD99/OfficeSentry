@@ -52,6 +52,10 @@ When fewer than half of a client's checks could run, the `note` says how many di
 
 The evidence scheme `microsoft-baseline` has settings nobody could read. `not_read` lists the ones Office Sentry can't read for any client, with the reason and where to look, and `not_applicable` those about something this client doesn't have. Neither is in `control_counts`, so don't take those counts for the whole of Microsoft's list. A setting that couldn't be read this time is `Not collected`, with its `reason`. Who a setting would affect is only in the portal. Both lists are empty for the other schemes. <!-- since 2.21.0 -->
 
+<!-- since 2.23.0 -->
+A finding has two names for its check. `problem` says what's wrong ("Admins haven't set up MFA"), so show that in a list of findings. `title` is how things should be ("Every admin has MFA registered") and stays as it was. Match on `check`, which never changes: either name may be reworded.
+<!-- /since -->
+
 ### Reports that joined another one
 
 Five reports are now part of another one's page. A report's answer is the same as before, and `parts` lists the reports its page shows with it and where to ask for each. Ask for each by its own name, or add `parts=all` to have them in the same answer: then each of `parts` has its own figures and notes, and their tables come after the report's own, each naming its part in `part`.

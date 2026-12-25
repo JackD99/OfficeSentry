@@ -19,7 +19,7 @@ from datetime import datetime
 from urllib.parse import quote, urlencode
 
 from .. import devices
-from ..checks import RULES
+from ..checks import PROBLEM_NAMES
 from ..collectors import REGISTRY
 from ..findings import judged_at, not_rechecked, open_findings, outstanding, with_note
 from ..happenings import Happening
@@ -224,12 +224,11 @@ def object_path(tenant_id: int, kind: str, object_id: str) -> str:
 def findings_for(snap: TenantSnapshot, ids: set[str], names: set[str], without: Collection[str] = ()) -> list[dict]:
     """Open findings whose object is one of ``ids`` or whose subject is one of ``names`` (lower case), without
     the checks in ``without`` (``findings.open_findings``)."""
-    titles = {r.key: r.title for r in RULES}
     judged = judged_at(snap.conn, snap.tenant["id"])
     out = [
         dict(
             r,
-            title=titles.get(r["rule_key"], r["rule_key"]),
+            title=PROBLEM_NAMES.get(r["rule_key"], r["rule_key"]),
             detail=with_note(r["detail"], not_rechecked(r["last_seen"], judged)),
         )
         for r in open_findings(snap.conn, snap.tenant["id"], without)

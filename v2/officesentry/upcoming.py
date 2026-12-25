@@ -50,7 +50,7 @@ from . import (
     state_history,
     store,
 )
-from .checks import RULES
+from .checks import PROBLEM_NAMES
 from .devices import parse_ts
 from .findings import said
 from .licences import is_free, sku_name
@@ -120,7 +120,6 @@ TYPES = (
 
 SEVERITY_RANK = {"high": 0, "medium": 1, "low": 2}
 TO_CHECK = "Check this one: "  # how a deadline only a person can check starts
-RULE_TITLES = {r.key: r.title for r in RULES}
 LAPSING = {"Warning": "Grace period", "Suspended": "Suspended", "LockedOut": "Locked out"}
 _ISO = "%Y-%m-%dT%H:%M:%SZ"
 
@@ -685,7 +684,7 @@ def _accepted_risks(conn, tenant, now: datetime, today: date) -> list[Item]:
                 tenant,
                 RISK,
                 # What was found is for who opens findings, and not everyone who sees this list does.
-                f"{said(f['rule_key'], f['subject'], None)} (check: {RULE_TITLES.get(f['rule_key'], f['rule_key'])})",
+                f"{said(f['rule_key'], f['subject'], None)} (check: {PROBLEM_NAMES.get(f['rule_key'], f['rule_key'])})",
                 f"Accepted{who}. Review it by then: after that it counts as an open finding again.",
                 due.date(),
                 days,

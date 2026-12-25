@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
 from .. import client_backups, permissions, standards
-from ..checks import RULES
+from ..checks import PROBLEM_NAMES
 from ..collectors import REGISTRY
 from ..db import audit
 from ..findings import said, said_fixed
@@ -63,8 +63,6 @@ from .saved_views import MAX_VIEWS, OPENED, full, mine, opened, saved_note, save
 from .saved_views import store as store_view
 
 bp = Blueprint("across", __name__)
-
-RULE_TITLES = {r.key: r.title for r in RULES}
 
 
 def _across_name(*parts) -> str:
@@ -1058,7 +1056,7 @@ def _tenant_changes(t) -> dict:
         "earliest": as_of.earliest(g.db, t["id"]),
         "today": datetime.now(UTC).date(),
         "unchanged": unchanged,
-        "titles": RULE_TITLES,
+        "titles": PROBLEM_NAMES,
         "found": said,
         "found_fixed": said_fixed,
         "areas": _change_areas(report),
@@ -1214,7 +1212,7 @@ def review_csv(tenant_id: int):
         "Findings",
         ["Severity", "Category", "Check", "Subject", "Detail", "New", "Recommendation"],
         [
-            [f.severity, r.category, r.title, f.subject, f.detail, getattr(f, "new", False), r.recommendation]
+            [f.severity, r.category, r.problem, f.subject, f.detail, getattr(f, "new", False), r.recommendation]
             for r in [*report.failing, *report.unavailable]
             for f in r.findings
         ],

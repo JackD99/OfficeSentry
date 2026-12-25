@@ -36,6 +36,7 @@ def _device_label(d: dict) -> str:
 @rule(
     "ca_device_required",
     "Conditional Access requires a compliant or hybrid-joined device",
+    "People can sign in from devices the organisation doesn't manage",
     "Devices",
     "Review exclusions and test a Conditional Access policy for all apps in report-only mode. "
     "Require a compliant or hybrid-joined device, protect emergency access and check the results before enforcing it.",
@@ -82,6 +83,7 @@ def _why_not(snap: TenantSnapshot, device: dict) -> str:
 @rule(
     "device_compliance",
     "Managed devices meet compliance policies",
+    "Managed devices don't meet compliance policies",
     "Devices",
     "Fix the settings each device fails, or retire the device. The Devices report says what puts each one right. "
     "Where Microsoft gave no reason, open the device in Intune (Devices > Monitor > Noncompliant devices). Then "
@@ -133,6 +135,7 @@ def device_compliance(snap: TenantSnapshot, now: datetime):
 @rule(
     "device_encryption",
     "Company computers are encrypted",
+    "Company computers aren't encrypted",
     "Devices",
     "Turn on BitLocker (Windows) and FileVault (macOS) with an Intune disk encryption policy, with recovery "
     "keys escrowed to Entra ID, so a lost or stolen laptop doesn't expose the organisation's data.",
@@ -167,6 +170,7 @@ def device_encryption(snap: TenantSnapshot, now: datetime):
 @rule(
     "supported_windows",
     "Windows computers still get security updates",
+    "Windows computers have lost security updates, or soon will",
     "Devices",
     "Upgrade computers on Windows 10 or an old Windows 11 release to the current Windows 11 release "
     "(Intune: Windows feature updates policy). Replace hardware that can't run Windows 11, or buy "
@@ -222,6 +226,7 @@ def supported_windows(snap: TenantSnapshot, now: datetime):
 @rule(
     "intune_enrolled",
     "Joined computers are managed by Intune",
+    "Joined computers aren't managed by Intune",
     "Devices",
     "Enrol Entra-joined and hybrid-joined computers in Intune (automatic enrolment under Devices > "
     "Enrollment > Windows) so compliance, encryption and updates can be enforced on them.",
@@ -265,6 +270,7 @@ def intune_enrolled(snap: TenantSnapshot, now: datetime):
 @rule(
     "device_checkin",
     "Managed devices check in with Intune",
+    "Managed devices have stopped checking in with Intune",
     "Devices",
     "Find out whether each device is lost, replaced or broken. Retire devices that are gone; for "
     "devices still in use, restart the Intune Management Extension or re-enrol. One whose management certificate "
@@ -301,6 +307,7 @@ def device_checkin(snap: TenantSnapshot, now: datetime):
 @rule(
     "stale_devices",
     "No old devices left in Entra ID",
+    "Old devices are still listed in Entra ID",
     "Devices",
     "Disable, then after 30 days delete, device records that haven't signed in for 90 days (Entra admin "
     "center > Devices > All devices, filter by activity). Old records can still hold BitLocker keys and "
@@ -340,6 +347,7 @@ HYBRID_NO_KEY = "Encrypted, no recovery key in Entra ID: check it's saved in on-
 @rule(
     "bitlocker_keys",
     "Windows computers have their BitLocker recovery key saved",
+    "Windows computers have no saved BitLocker recovery key",
     "Devices",
     "Require the recovery key to be saved in Entra ID before BitLocker turns on, in Intune's disk encryption policy "
     "(Endpoint security > Disk encryption), and on computers already encrypted run "
@@ -409,6 +417,7 @@ def bitlocker_keys(snap: TenantSnapshot, now: datetime):
 @rule(
     "laps_backups",
     "Windows computers back up their local admin password with LAPS",
+    "Windows computers don't back up their local admin password with LAPS",
     "Devices",
     "Turn on Local Administrator Password Solution (LAPS) in Entra ID (Devices > Device settings), "
     "then in Intune (Endpoint security > Account protection) create a Local admin password solution policy that "
@@ -451,6 +460,7 @@ def laps_backups(snap: TenantSnapshot, now: datetime):
 @rule(
     "intune_compliance_coverage",
     "Every platform in use has a compliance policy",
+    "Platforms in use have no compliance policy",
     "Devices",
     "Create and assign a compliance policy for each platform with enrolled devices, in Intune (Devices > "
     "Compliance), requiring at least encryption, a screen lock and a minimum OS version, and set devices with no "
@@ -504,6 +514,7 @@ def intune_compliance_coverage(snap: TenantSnapshot, now: datetime):
 @rule(
     "personal_enrolment",
     "Personal devices can't enrol by default",
+    "Anyone can enrol a personal device",
     "Devices",
     "Block personally owned devices for every platform in Intune's default policy (Devices > Enrollment > Device "
     "platform restriction). If some people should enrol their own phone, give their group a policy that "

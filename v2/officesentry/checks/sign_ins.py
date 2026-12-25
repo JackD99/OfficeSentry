@@ -14,6 +14,7 @@ from .base import Finding, _unavailable, rule
 @rule(
     "risky_sign_ins",
     "No risky sign-ins succeeded",
+    "Risky sign-ins succeeded",
     "Identity",
     "Check each sign-in with the person. If they don't recognise it, reset their password, sign them out "
     "everywhere (revoke sessions), and check their MFA methods, inbox rules and app consents; then confirm the "

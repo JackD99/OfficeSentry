@@ -15,6 +15,7 @@ from .base import Finding, _unavailable, rule
 @rule(
     "risky_users",
     "No accounts are at risk in Entra ID Protection",
+    "Accounts are at risk in Entra ID Protection",
     "Identity",
     "Check each account with the person. If they don't recognise recent sign-ins, reset the password, sign them "
     "out everywhere (revoke sessions), and check their MFA methods, inbox rules and app consents; then confirm "

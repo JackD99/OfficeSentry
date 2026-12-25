@@ -87,7 +87,7 @@ def _from_checks(report) -> list[Recommendation]:
     accepted: dict[str, Recommendation] = {}
     for r, _f, _life in report.accepted:
         if r.key not in accepted and r.status == "accepted":
-            accepted[r.key] = Recommendation(f"check:{r.key}", r.title, status="Accepted risk")
+            accepted[r.key] = Recommendation(f"check:{r.key}", r.problem, status="Accepted risk")
     return recs + list(accepted.values())
 
 

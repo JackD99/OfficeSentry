@@ -58,7 +58,7 @@ from . import (
     tenant_groups,
     upcoming,
 )
-from .checks import RULES
+from .checks import PROBLEM_NAMES
 from .db import utcnow, while_locked
 from .findings import IS_FIXED, IS_NEWS
 from .formatting import money
@@ -108,7 +108,6 @@ ALERT_LEVELS = {"critical": ("critical",), "high": ("critical", "high")}
 RETRY_DELAYS = (timedelta(minutes=5), timedelta(minutes=30), timedelta(hours=2))
 MAX_ATTEMPTS = len(RETRY_DELAYS) + 1
 DIGEST_LOOKBACK = {"weekly": timedelta(days=7), "monthly": timedelta(days=30), "quarterly": timedelta(days=91)}
-RULE_TITLES = {r.key: r.title for r in RULES}
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 CSV = "text/csv; charset=utf-8"
 VIEW_FORMATS = {"pdf": "PDF", "xlsx": "XLSX", "csv": "CSV"}
@@ -1298,7 +1297,7 @@ def build_digest_email(app, conn, schedule, contacts, *, now: datetime | None = 
         label=label,
         **look,
         message=schedule["message"],
-        titles=RULE_TITLES,
+        titles=PROBLEM_NAMES,
         frequency=schedule["frequency"],
         days=min(DIGEST_LOOKBACK[schedule["frequency"]].days, 90),  # the longest What changed looks back
         files=[("Every client's numbers", filename)] if schedule["include_xlsx"] else [],
@@ -1319,7 +1318,7 @@ def build_digest_email(app, conn, schedule, contacts, *, now: datetime | None = 
             lines.append(f"  {entry['row']['tenant']['name']}")
             for f in entry["findings"]:
                 what, detail = mail_name(subject_label(f["subject"])), mail_detail(f["detail"])
-                check = RULE_TITLES.get(f["rule_key"], f["rule_key"])
+                check = PROBLEM_NAMES.get(f["rule_key"], f["rule_key"])
                 said = what + (f". {detail.rstrip('.')}" if detail else "")
                 lines.append(f"    New, {f['severity']}: {said}. Check: {check}")
             if entry["said"]:

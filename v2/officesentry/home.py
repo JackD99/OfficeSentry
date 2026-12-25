@@ -40,11 +40,11 @@ from . import (
     today_seen,
     upcoming,
 )
+from .checks import PROBLEM_NAMES
 from .collectors import REGISTRY
 from .formatting import parse
 from .reports import precomputed
 from .reports.monthly_review import STALE_AFTER
-from .rules import RULES
 from .text import day, listed, plural, subject_label, verb
 
 TODAY, CLIENTS = "today", "clients"
@@ -70,7 +70,6 @@ RENEWAL_WITHIN = 30  # days: renewals on Clients
 RENEWAL_TYPES = (upcoming.SUBSCRIPTION, upcoming.TRIAL)
 NAMED = 3  # accounts or items named on a line before "and N more"
 _ISO = "%Y-%m-%dT%H:%M:%SZ"
-_RULE_TITLES = {r.key: r.title for r in RULES}
 # A line's level, worst first: a collection that failed sits between critical and high; something that needs
 # attention now (a lapsing subscription, a mailbox nearly full, a renewal due today) comes after high.
 LEVELS = ("critical", "bad", "high", "now", "warn", "ok")
@@ -486,7 +485,7 @@ def _finding_entries(
                 severity.capitalize(),
                 _at(found[0][0], now),
                 tenants[tenant_id],
-                _RULE_TITLES.get(rule_key, rule_key),
+                PROBLEM_NAMES.get(rule_key, rule_key),
                 detail,
                 target="findings",
                 anchor=f"#check-{rule_key}",
@@ -504,7 +503,7 @@ def _finding_entries(
 
 
 def lead_with_what_was_found(entry: Entry) -> None:
-    """Swap a finding line's check for what was found, for the page and the email: a check's title is its goal."""
+    """Swap a finding line's check for what was found, for the page and the email: it names nobody."""
     if entry.kind != "finding":
         return
     rule_key = entry.key.partition(":")[2]

@@ -28,6 +28,7 @@ INVITE_LEVELS = {
 @rule(
     "sharepoint_sharing",
     "Files can't be shared with anonymous links",
+    "Sharing files with anonymous links is allowed",
     "Sharing",
     'Change SharePoint external sharing to "New and existing guests" so every external person signs in. '
     "Where Anyone links are needed, set them to expire and to view-only.",
@@ -53,6 +54,7 @@ def sharepoint_sharing(snap: TenantSnapshot, now: datetime):
 @rule(
     "guest_invites",
     "Only admins and members can invite guests",
+    "Guests can invite other guests",
     "Guests",
     "Restrict guest invitations to admins and the Guest Inviter role, or at least to members, under "
     "External collaboration settings.",
@@ -78,6 +80,7 @@ def guest_invites(snap: TenantSnapshot, now: datetime):
 @rule(
     "pending_guests",
     "No old, unaccepted guest invitations",
+    "Old guest invitations were never accepted",
     "Guests",
     "Delete guest accounts whose invitation has gone unaccepted for 30 days; re-invite if still needed.",
     revised="2.13",

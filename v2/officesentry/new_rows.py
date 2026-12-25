@@ -327,6 +327,18 @@ def why_not(view: views.View) -> str:
     return ""
 
 
+def same_filter(kept: str, now: str) -> bool:
+    """Whether a filter kept by an earlier version (``filter_of``) is this one, once what it names is called what it is
+    now (``views.RENAMED_VALUES``)."""
+    if kept == now:
+        return True
+    try:
+        report_key, pairs = json.loads(kept)
+        return filter_of(report_key, views.View.parse([(name, value) for name, value in pairs])) == now
+    except (TypeError, ValueError):
+        return False
+
+
 def filter_of(report_key: str, view: views.View) -> str:
     """The part of a view that decides which rows are on it. Changing that takes a new starting point; hiding, moving
     or sorting columns doesn't."""
@@ -447,7 +459,7 @@ def compare(
     settled = False  # what's missing has been for long enough that the list starts again without it
     maybe = ""  # why a row that wasn't known may have been there all along
     was_missing: set[tuple[str, str]] = set()
-    if good and prior["filter"] != filtered:
+    if good and not same_filter(prior["filter"], filtered):
         good, out.to_say = False, "Its filter changed, so what's on it now is the new starting point."
     elif good and prior["key_mark"] != out.mark:
         good = False

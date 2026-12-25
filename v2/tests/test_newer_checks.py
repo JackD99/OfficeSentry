@@ -587,7 +587,7 @@ def test_a_client_only_reads_the_findings_of_the_reports_it_was_given(client, db
     sync(db, cloud)
     make_user(db, "jo", role="client", tenants=[cloud])
     login(client, "jo")
-    titles = {r.key: r.title for r in RULES if r.key in KEYS}
+    titles = {r.key: r.problem for r in RULES if r.key in KEYS}
 
     def shown(path: str) -> set[str]:
         page = client.get(f"/tenants/{cloud}{path}").text

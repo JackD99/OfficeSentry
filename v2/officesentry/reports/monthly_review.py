@@ -344,13 +344,13 @@ def found_and_fixed(conn, tenant_id: int, now: datetime, baseline_end: str, mont
 
 def fixed_groups(resolved, results: list[RuleResult]) -> list[FixedGroup]:
     """The period's resolved findings by check, most fixed first, then most severe."""
-    titles = {r.key: r.title for r in results}
+    names = {r.key: r.problem for r in results}
     left = {r.key: len(getattr(r, "findings", ())) for r in results}
     groups: dict[str, FixedGroup] = {}
     for row in resolved:
         g = groups.get(row["rule_key"])
         if g is None:
-            title = titles.get(row["rule_key"], row["rule_key"].replace("_", " ").capitalize())
+            title = names.get(row["rule_key"], row["rule_key"].replace("_", " ").capitalize())
             g = groups[row["rule_key"]] = FixedGroup(
                 row["rule_key"], title, row["severity"], [], left.get(row["rule_key"], 0)
             )

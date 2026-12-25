@@ -209,13 +209,13 @@ def render() -> str:
         out += [
             f"### {category}",
             "",
-            "| Check | Reads data from | Licence note | Recommendation |",
-            "|---|---|---|---|",
+            "| Check | When it finds something | Reads data from | Licence note | Recommendation |",
+            "|---|---|---|---|---|",
         ]
         for r in sorted(categories[category], key=lambda r: r.key):
             notes = "; ".join(licence_notes(r.check))
             out.append(
-                f"| **{_cell(r.title)}**<br>`{r.key}` | {_sources(r.check)} "
+                f"| **{_cell(r.title)}**<br>`{r.key}` | {_cell(r.problem)} | {_sources(r.check)} "
                 f"| {_cell(notes)} | {_cell(r.recommendation)} |"
             )
         out.append("")

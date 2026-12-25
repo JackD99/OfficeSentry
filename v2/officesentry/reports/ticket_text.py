@@ -74,7 +74,7 @@ def _wrong(conn, page: Profile | ObjectPage, now: datetime) -> list[str]:
         lines.append("Open findings:")
         fixes = _fixes(conn, page.tenant, found, now)
         for n, f in enumerate(found, 1):
-            said = f["detail"] or f"Doesn't meet the check {f['title']}"
+            said = f["detail"] or f["title"]
             lines.append(f"{n}. {f['severity'].capitalize()}: {_sentence(said)} Since {day(f['first_seen'])}.")
             if fix := fixes.get(f["id"]):
                 lines.append(f"   To fix: {fix}")
@@ -87,7 +87,7 @@ def _wrong(conn, page: Profile | ObjectPage, now: datetime) -> list[str]:
 
 def _fixes(conn, tenant, found: list[dict], now: datetime) -> dict[int, str]:
     """What each check recommends, as its finding's sheet gives it, by finding: under the last of those with the same
-    check, so it's said once. The check's title isn't, because it's how things should be."""
+    check, so it's said once."""
     rules = {r.key: r for r in RULES}
     last = {f["rule_key"]: f["id"] for f in found if f["rule_key"] in rules}
     snap = TenantSnapshot(conn, tenant)

@@ -62,6 +62,7 @@ def _ca_data(snap: TenantSnapshot):
 @rule(
     "mfa_enforced",
     "MFA is enforced for all users",
+    "MFA isn't required for everyone",
     "Identity",
     "Create a Conditional Access policy requiring MFA for all users and all cloud apps, or turn on "
     "Security Defaults if the tenant has no Entra ID P1. Keep exclusions to break-glass accounts.",
@@ -185,6 +186,7 @@ def role_gaps(snap: TenantSnapshot, covering: list[dict], policies: list[dict], 
 @rule(
     "legacy_auth_blocked",
     "Legacy authentication is blocked",
+    "Old ways of signing in that skip MFA still work",
     "Identity",
     "Block legacy authentication (Exchange ActiveSync and other clients) with a Conditional Access policy "
     "for all users. Legacy protocols can't do MFA and are the most common password-spray target.",
@@ -218,6 +220,7 @@ def legacy_auth_blocked(snap: TenantSnapshot, now: datetime):
 @rule(
     "device_code_blocked",
     "Signing in with a device code is blocked",
+    "Signing in with a device code is allowed",
     "Identity",
     "Create a Conditional Access policy for all users and all resources that blocks the Device code flow (Conditions > "
     "Authentication flows). Run it in report-only mode first. Leave out break-glass accounts, and the accounts of any "
@@ -347,6 +350,7 @@ def _roles_text(assignments: list[dict]) -> str:
 @rule(
     "admin_mfa",
     "Every admin has MFA registered",
+    "Admins haven't set up MFA",
     "Admins",
     "Have every admin without MFA register a strong method (Authenticator or a FIDO2 key), or remove their role. "
     "Break-glass accounts should use FIDO2 keys kept offline.",
@@ -391,6 +395,7 @@ def admin_mfa(snap: TenantSnapshot, now: datetime):
 @rule(
     "global_admin_count",
     "Between 2 and 4 Global Administrators",
+    "Too few or too many Global Administrators",
     "Admins",
     "Keep two to four Global Administrators: enough for a break-glass account, few enough to protect. "
     "Move day-to-day work to narrower roles such as User or Exchange Administrator.",
@@ -437,6 +442,7 @@ def global_admin_count(snap: TenantSnapshot, now: datetime):
 @rule(
     "guest_admins",
     "No guests or members from outside hold admin roles",
+    "People from outside the organisation hold admin roles",
     "Admins",
     "Remove admin roles from accounts that belong to another organisation, whether they're guests or set up as "
     "members. If an external partner needs access, use GDAP or an account of this tenant's own, protected by MFA. If "
@@ -479,6 +485,7 @@ def _outside_members(n: int) -> str:
 @rule(
     "service_principal_admins",
     "Apps with admin roles are reviewed",
+    "Apps hold admin roles and need reviewing",
     "Admins",
     "Check each app that holds a privileged directory role still needs it. A compromised app secret "
     "with an admin role bypasses MFA entirely.",
@@ -520,6 +527,7 @@ def _routes_read_in_full(snap: TenantSnapshot) -> bool:
 @rule(
     "admin_routes",
     "Nobody can give themselves admin rights",
+    "Accounts can give themselves admin rights",
     "Admins",
     "Open Routes to admin and look for the reference: it says who, how, and how to close it. If it was planned, accept "
     "the risk. If nobody knows why it's there, find out who set it up before closing it.",
@@ -575,6 +583,7 @@ def admin_routes(snap: TenantSnapshot, now: datetime):
 @rule(
     "users_mfa_registered",
     "Every active user has MFA registered",
+    "People haven't set up MFA",
     "Identity",
     "Ask these users to register the Microsoft Authenticator app. Until they do, anyone with their "
     "password can register MFA in their place.",
@@ -630,6 +639,7 @@ def users_mfa_registered(snap: TenantSnapshot, now: datetime):
 @rule(
     "stale_users",
     "No inactive accounts",
+    "Accounts nobody uses are still switched on",
     "Accounts",
     "Disable accounts that haven't signed in for 90 days, or were created over 30 days ago and never used "
     "(after checking with their manager), then remove their licences. Inactive accounts are a common foothold "
@@ -667,6 +677,7 @@ def stale_users(snap: TenantSnapshot, now: datetime):
 @rule(
     "licensed_disabled",
     "No licences on disabled accounts",
+    "Disabled accounts still hold licences",
     "Licences",
     "Remove licences from disabled accounts, or convert leavers' mailboxes to shared mailboxes "
     "(free up to 50 GB, without an archive or litigation hold) before removing the licence.",
@@ -697,6 +708,7 @@ def licensed_disabled(snap: TenantSnapshot, now: datetime):
 @rule(
     "unassigned_licences",
     "No paid licences sit unassigned",
+    "Paid licences aren't assigned to anyone",
     "Licences",
     "Reduce the subscription quantity at the next renewal, or assign the spare licences.",
 )
@@ -733,6 +745,7 @@ def unassigned_licences(snap: TenantSnapshot, now: datetime):
 @rule(
     "admins_ca_mfa",
     "Every admin is covered by an MFA policy",
+    "Admins aren't covered by an MFA policy",
     "Admins",
     "Make sure each admin is included in an enabled Conditional Access policy that requires MFA for all "
     "apps, and isn't excluded from it directly or through a group. Use a separate policy for break-glass accounts.",

@@ -262,6 +262,7 @@ With *Generic JSON* chosen under *Settings → Alerts*, each alert is a `POST` w
       "id": 4821,
       "check": "admin_mfa",
       "check_title": "Every admin has MFA registered",
+      "problem": "Admins haven't set up MFA",
       "severity": "critical",
       "subject": "ann@contoso.com",
       "detail": "Global Administrator with no MFA method registered.",
@@ -283,6 +284,8 @@ With *Generic JSON* chosen under *Settings → Alerts*, each alert is a `POST` w
 
 - **`key`** is the same each time an alert is about the same problem, and when one is sent twice. **`resolves`** is true when
   the alert says that problem is over, so a ticket tool can close what the same `key` opened.
+- **`problem`** says what's wrong, for a list people read. **`check_title`** is the same check's good name, how things
+  should be, and stays as it was. <!-- since 2.23.0 -->
 - **`tenant`** is `null` when the alert is about Office Sentry itself, such as a failed backup. Those events start `system.`, and
   the test message from *Settings → Alerts* is `test`.
 - An alert lists 100 items at most. `findings_total` says how many there are, and `findings_more` how many aren't shown.

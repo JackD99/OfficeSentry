@@ -17,6 +17,7 @@ TRIAL_DAYS = 30
 @rule(
     "licence_assignment_errors",
     "Every licence assignment works",
+    "Licence assignments have failed",
     "Licences",
     "Fix each failed licence from the group's Licenses page in the Entra admin center: buy more licences when "
     "there aren't enough, remove licences that conflict, and correct usage locations. The Licences and "
@@ -55,6 +56,7 @@ def licence_assignment_errors(snap: TenantSnapshot, now: datetime):
 @rule(
     "subscriptions_lapsing",
     "No subscriptions are about to lapse",
+    "Subscriptions are about to lapse, or already have",
     "Licences",
     "Renew subscriptions in their grace period, buy or cancel trials people use before they end, and move people "
     "off suspended subscriptions. Billing > Your products in the Microsoft 365 admin center (or Partner Center for "
@@ -119,6 +121,7 @@ def subscriptions_lapsing(snap: TenantSnapshot, now: datetime):
 @rule(
     "cloud_pcs_unused",
     "Every Cloud PC is being used",
+    "Cloud PCs aren't being used",
     "Licences",
     "Ask whether each Cloud PC nobody uses is still needed, and copy off anything saved on it. Then take the Windows "
     "365 licence back (Microsoft 365 admin center > Users, or the group that gives it), and drop the spare licence at "

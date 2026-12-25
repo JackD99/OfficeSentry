@@ -33,6 +33,7 @@ from datetime import date
 from functools import cached_property, lru_cache
 from urllib.parse import urlencode
 
+from ..checks import RULES
 from ..text import fold
 from . import charts
 from .data_reports import FLAG_ORDER, Chart, DataReport, Grouping, Heading, Lent, Many, Part, Rows, Section
@@ -127,6 +128,12 @@ Key = tuple[str, str]  # (table slug, column slug)
 RENAMED = {"tenant": "client"}
 # Values that were renamed or split, by table, column and old value: the same for links and views kept from before.
 RENAMED_VALUES = {("coming-up", "when", "Next 30 days"): ("This week", "8 to 30 days")}
+# Findings were listed under their check's good name before 2.23, and are now under its problem name.
+RENAMED_VALUES |= {
+    (table, "check", r.title): (r.problem,)
+    for table in ("open-findings", "accepted-risks", "resolved-findings")
+    for r in RULES
+}
 
 
 def slug(text: str) -> str:

@@ -27,7 +27,7 @@ from tests.test_new_admin_routes import KEY, routes
 from tests.test_report_designs import _block, _doc
 from tests.test_routes_to_admin import world  # noqa: F401
 
-TITLE = next(r.title for r in RULES if r.key == KEY)
+TITLE = next(r.problem for r in RULES if r.key == KEY)
 PERIOD = month_end.current_period("UTC")
 PICKED = portal.Choice(portal.EVERYTHING.pages, frozenset({"mfa", *portal.CHECKS_BY_NAME.values()}))
 CHOICES = {"suggested": None, "everything": portal.EVERYTHING}

@@ -422,7 +422,7 @@ def grade(results: list[RuleResult], lifecycle: dict | None = None) -> Grade:
             if not counted:
                 continue
             worst = min((f.severity for f in counted), key=SEVERITY_RANK.__getitem__)
-            pulls.append(Pull(r.key, r.title, r.summary, r.action, worst, len(counted)))
+            pulls.append(Pull(r.key, r.problem, r.summary, r.action, worst, len(counted)))
         pulls.sort(key=lambda p: (SEVERITY_RANK[p.severity], -p.count, p.title))
         total = len(part.checks)
         if ran * 2 < total:

@@ -69,6 +69,7 @@ def _backups_read_in_full(snap: TenantSnapshot) -> bool:
 @rule(
     "azure_server_backup",
     "Every Azure server is backed up",
+    "Azure servers aren't backed up properly",
     "Azure",
     "Turn on Azure Backup for each server that has none (Azure portal > the server > Backup), and find out why the "
     "others stopped or failed (Recovery Services vault > Backup jobs). If another product backs a server up, check "
@@ -130,6 +131,7 @@ def _addresses_read_in_full(snap: TenantSnapshot) -> bool:
 @rule(
     "azure_open_to_internet",
     "No Azure server has remote control or a database open to the internet",
+    "Azure servers have remote control or a database open to the internet",
     "Azure",
     "Close the port in the network security group named in Azure security and access (Azure portal > Network security "
     "groups > Inbound security rules). Reach the server through Azure Bastion or a VPN instead, or limit the rule to "

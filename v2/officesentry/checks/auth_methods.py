@@ -57,6 +57,7 @@ def _privileged_people(snap: TenantSnapshot) -> dict[str, tuple[str, list[str]]]
 @rule(
     "admin_phishing_resistant",
     "Admins use phishing-resistant sign-in methods",
+    "Admins sign in with methods that can be phished",
     "Admins",
     "Have every admin register a passkey (in Microsoft Authenticator or on a security key) or Windows Hello "
     "for Business, then require the Phishing-resistant MFA authentication strength for admin roles in "
@@ -101,6 +102,7 @@ def admin_phishing_resistant(snap: TenantSnapshot, now: datetime):
 @rule(
     "phone_only_mfa",
     "Nobody relies on a text or call as their only second factor",
+    "People rely on a text or call as their only second factor",
     "Identity",
     "Ask these people to set up the Microsoft Authenticator app (the registration campaign in the authentication "
     "methods policy prompts them at sign-in), then turn off text message and voice call sign-in, or keep them "

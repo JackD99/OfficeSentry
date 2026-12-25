@@ -114,7 +114,7 @@ def test_page_downloads_and_a_pdf_without_names(client, db, two_tenants, monkeyp
         and "1 finding fixed, 1 of them critical or high, and 1 risk accepted with the client, across both clients"
         in page
     )
-    assert "Every admin has MFA registered" in page and 'href="/across/our-work.pdf?names=0"' in page
+    assert "Admins haven&#39;t set up MFA" in page and 'href="/across/our-work.pdf?names=0"' in page
     assert client.get("/across?key=our-work").headers["Location"].endswith("/across/our-work")
     assert "The quarter before" in client.get("/across/our-work?back=1").get_data(as_text=True)
 
