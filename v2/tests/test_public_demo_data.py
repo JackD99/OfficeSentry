@@ -45,6 +45,9 @@ SOME = (*MICROSOFTS_OWN, "Pellbrook School Trust", "Wexmoor Wealth", "Vantrel Ro
 REMAKE = "If the demo is right, run python scripts/website_example.py in v2 and commit website/example.json."
 REAL_ADDRESS = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 
+# The first test to ask for the demo waits while its clients are made, which takes most of the usual two minutes.
+pytestmark = pytest.mark.timeout(400)
+
 
 @pytest.fixture(scope="module")
 def demo(tmp_path_factory):
