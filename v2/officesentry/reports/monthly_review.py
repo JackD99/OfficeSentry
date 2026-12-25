@@ -147,12 +147,11 @@ class FixedGroup:
 @dataclass
 class Withheld:
     """What the client's copy leaves out of what was found (``leave_out``). A copy says that something was left out
-    (``summary.LEFT_OUT``) and is never called clear on the strength of it, but never says what. ``results`` and
-    ``counts`` are for figures that must stay true whatever is left out, such as the grade."""
+    (``summary.LEFT_OUT``) and is never called clear on the strength of it, but never says what. ``results`` is
+    for the grade, which must stay true whatever is left out. Anything that counts them would say how many were."""
 
     worst: str  # the severity of the most serious open problem left out
     results: list[RuleResult] = field(repr=False)  # every check, as the team sees them
-    counts: dict = field(repr=False)
 
     def worse_than(self, severity: str | None) -> bool:
         """Whether something left out is more serious than ``severity``, the worst that's shown (None: nothing is)."""
@@ -197,10 +196,6 @@ class Report:
     def judged(self) -> list[RuleResult]:
         """The results a grade is worked out from: every check, so leaving a problem out never improves it."""
         return self.withheld.results if self.withheld else self.results
-
-    @property
-    def judged_counts(self) -> dict:
-        return self.withheld.counts if self.withheld else self.counts
 
     @property
     def months_chart(self) -> str:
@@ -565,7 +560,7 @@ def leave_out(report: Report, hidden) -> Report:
     withheld = report.withheld  # a copy that's cut twice still leaves out what it did the first time
     if gone:
         worst = min(gone + ([withheld.worst] if withheld else []), key=lambda s: SEVERITY_RANK.get(s, 9))
-        withheld = Withheld(worst, report.judged, report.judged_counts)
+        withheld = Withheld(worst, report.judged)
     counts = {s: 0 for s in report.counts} if report.counts else {s: 0 for s in SEVERITY_RANK}
     new_count = 0
     for r in results:

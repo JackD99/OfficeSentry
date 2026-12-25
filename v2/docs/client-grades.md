@@ -56,8 +56,9 @@ the risk is accepted. If you had clients before 2.22, this waits until you start
 [When you update to 2.22](#when-you-update-to-222).
 
 **Leaving something out of a client's review doesn't change the letter.** The client's grade counts every check, as your
-team's does. If what was left out is worse than the letter says, because its check doesn't count towards a grade, the
-client's home page says *It doesn't count everything we found.*
+team's does. Some checks don't count towards a grade at all, so whenever something was left out, the client's home page says
+*It may not count everything we found.* It never says how many problems were left out, and *How you compare* then has no
+figure for open findings.
 <!-- /since -->
 
 **A part needs half its checks.** A part is only graded when at least half its checks could run. A client

@@ -246,19 +246,13 @@ def _from_checks(results: dict[str, RuleResult], keys: tuple[str, ...]) -> tuple
 
 
 def got_past(r: RuleResult) -> str:
-    """What happened although the setting a check reads should stop it (``Finding.seen``): both facts and who it was,
-    as a sentence, or "" when nothing did."""
-    who = [f"{f.subject}: {f.detail[:1].lower() + f.detail[1:]}" for f in r.findings if f.seen]
-    if r.status != "fail" or not who:
+    """What happened although the setting a check reads should stop it (``Finding.seen``), as a sentence that counts who
+    it was ("But 2 accounts still signed in with ..."), or "" when nothing did. An answer goes to auditors and insurers,
+    who don't open the client's sign-ins, so who it was stays in the check's findings."""
+    if r.status != "fail" or not any(f.seen for f in r.findings):
         return ""
-    return (
-        f"But it didn't stop everyone. {'; '.join(who[:NAMED])}"
-        + (f"; and {len(who) - NAMED:,} more" if len(who) > NAMED else "")
-        + "."
-    )
-
-
-NAMED = 5  # people listed in an answer; the check's findings have them all
+    _, _, happened_all_the_same = r.summary.rpartition(", but ")
+    return f"But {happened_all_the_same.rstrip('.')}."
 
 
 def _users(snap: TenantSnapshot) -> dict[str, dict]:
@@ -383,14 +377,13 @@ def _legacy(snap: TenantSnapshot, results: dict[str, RuleResult]):
     r, smtp = results.get("legacy_auth_blocked"), results.get("smtp_auth")
     if r is None or r.status == "unavailable":
         return NOT_KNOWN, _sentence(r.summary if r else "Conditional Access data hasn't been collected yet")
-    if past := got_past(r):
-        used = f" {got_past(smtp)}" if smtp and got_past(smtp) and got_past(smtp) != past else ""
-        return PARTLY, f"{_sentence(r.summary)} {past}{used}"
+    if got_past(r):  # the summary has it
+        return PARTLY, _sentence(r.summary) + (f" {_sentence(smtp.summary)}" if smtp and got_past(smtp) else "")
     if r.status == "fail":
         return NO, _sentence(r.summary) + " No enabled policy blocks legacy sign-in for all users."
     why = _sentence(r.summary)
-    if smtp and (past := got_past(smtp)):
-        return PARTLY, f"{why} {_sentence(smtp.summary)} {past}"
+    if smtp and got_past(smtp):
+        return PARTLY, f"{why} {_sentence(smtp.summary)}"
     if smtp and smtp.status == "fail":
         return PARTLY, f"{why} SMTP AUTH (password-only mail sending) is still allowed: {smtp.summary.rstrip('.')}."
     if smtp and smtp.status == "accepted":

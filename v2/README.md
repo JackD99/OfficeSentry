@@ -1811,7 +1811,8 @@ Sentry also has a record of what happened, the check compares the two over the l
 codes, SMTP AUTH, shared mailbox sign-in, app consent, app registration, group
 creation, guest invitations and personal devices. When they disagree, the check fails,
 says both facts and names who it was. It isn't a pass in the grade, your standard, the
-monthly review or an evidence pack.
+monthly review or an evidence pack. Evidence packs, answers for insurers and auditor
+links say how many, not who.
 
 - A sign-in that was stopped doesn't count, nor does anything from before the setting
   was in place, or in the 24 hours after.

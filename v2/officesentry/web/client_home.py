@@ -227,8 +227,6 @@ def row(tenant) -> dict:
         "from_msp": asked.from_msp,
         "asked": asked,
         "graded": graded,
-        # What's left out can be worse than the letter says: some checks don't count towards a grade.
-        "grade_part": bool(graded and report.withheld and grades.misses(graded, report.withheld.worst)),
         "months": months,
         "trend": trend,
         "benchmark": _benchmark(portal, report, tid),

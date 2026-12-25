@@ -532,7 +532,7 @@ def _personal_since(snap: TenantSnapshot, now: datetime):
         return ("pass", summary + happened.alone("no enrolled devices to compare it with"), [])
     other = [p for p in enrolment.policies(snap) if not p.get("default")]
     may = {label for p in other for label in enrolment.personal_allowed(p["platforms"])}
-    found, findings = happened.Compared(), []
+    found, findings = happened.Compared(noun="device"), []
     for d in managed:
         platform = PERSONAL.get(str(d.get("operatingSystem") or "").lower())
         enrolled = devices.parse_ts(d.get("enrolledDateTime"))
@@ -552,10 +552,10 @@ def _personal_since(snap: TenantSnapshot, now: datetime):
             detail = f"Enrolled on {day(device.last)} and shown as personal, though the default policy blocks them"
             findings.append(Finding("low", device.label, detail, device.uid, seen=True))
     if findings:
-        names = listed(sorted(f.subject for f in findings), 2)
+        n = len(findings)
         return (
             "fail",
-            f"{summary}, but {names} enrolled since and {verb(len(findings), 'is', 'are')} shown as personal",
+            f"{summary}, but {plural(n, 'device')} enrolled since and {verb(n, 'is', 'are')} shown as personal",
             findings,
             "Open each device in Intune (Devices > All devices > Properties). If it belongs to the organisation, "
             "change its ownership to Corporate. If it's somebody's own, find out how it was enrolled, then retire it."

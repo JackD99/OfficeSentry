@@ -339,9 +339,6 @@ class ControlResult:
         if len(self.gaps) < 2 or not self.gaps[1].startswith("  "):
             return first
         detail = self.gaps[1].strip().rstrip(".")
-        who, _, about = detail.partition(": ")
-        if about and who in first:
-            return f"{first} {_sentence(about)}"
         return f"{first} For example {detail}." if self.gaps[1] in self.named else f"{first} {_sentence(detail)}"
 
     @property
@@ -411,14 +408,16 @@ def _describe(r: RuleResult, evidence: list[str], gaps: list[str], named: set[st
         evidence.append(_not_checked(r))
     else:
         gaps.append(_sentence(r.summary))
-        for f in r.findings[:GAP_LIMIT]:
+        # Who got past a setting that's on is counted in the summary: what they did is the client's own sign-ins.
+        findings = [f for f in r.findings if not f.seen]
+        for f in findings[:GAP_LIMIT]:
             if f.subject in WHOLE_ORGANISATION:
                 gaps.append(f"  {f.detail}")
             else:
                 gaps.append(f"  {f.subject}: {f.detail}")
                 named.add(gaps[-1])
-        if len(r.findings) > GAP_LIMIT:
-            gaps.append(f"  and {len(r.findings) - GAP_LIMIT} more")
+        if len(findings) > GAP_LIMIT:
+            gaps.append(f"  and {len(findings) - GAP_LIMIT} more")
 
 
 def judge(c: Control, scheme: Scheme, ctx: Context) -> ControlResult:
