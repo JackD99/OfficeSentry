@@ -27,10 +27,11 @@ from officesentry import (
 )
 from officesentry.db import utcnow
 from officesentry.own_check_runs import Built
-from officesentry.reports import our_standard
+from officesentry.reports import kept_rows, our_standard, precomputed
 from officesentry.reports.data_reports import DataReport, Section
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
+from tests.stored import unpack
 from tests.test_alerts import configure
 from tests.test_email import SENT, _smtp_ready, fake_smtp, sends  # noqa: F401
 
@@ -732,3 +733,29 @@ def test_a_collection_runs_them(db, two_tenants):
     make(db)
     seed_tenant(db, alpha)
     assert result(db, alpha).state in ("pass", "fail", "unavailable")
+
+
+def test_a_look_reads_what_was_collected_and_not_the_rows_kept_for_every_row(db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    disabled = "disabled-accounts-still-holding-licences-or-roles"
+    make(
+        db,
+        table=disabled,
+        table_title="Disabled accounts still holding licences or roles",
+        query=f"f={disabled}/account:bob@x.com",
+        columns={"account": "Account"},
+    )
+    precomputed.refresh(db, store.get_tenant(db, alpha))
+    run(db, alpha)
+    assert names(result(db, alpha).open) == ["bob@x.com"]
+    unpack(db, "user")
+    # Switched on since. The kept rows don't know: nothing they're stamped with has changed.
+    changed = db.execute(
+        "UPDATE objects SET data = json_set(data, '$.accountEnabled', json('true')) WHERE kind = 'user'"
+        " AND json_extract(data, '$.userPrincipalName') = 'bob@x.com'"
+    ).rowcount
+    tenant = store.get_tenant(db, alpha)
+    assert changed and kept_rows.Kept(db, "inactive", [tenant]).current(tenant)
+    assert run(db, alpha)["fixed"] == 1
+    assert result(db, alpha).state == "pass"
