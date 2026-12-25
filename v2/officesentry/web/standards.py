@@ -13,6 +13,7 @@ from flask import Blueprint, abort, flash, g, redirect, render_template, request
 from .. import capabilities, standards, tenant_groups
 from ..db import audit, transaction
 from ..reports import our_standard
+from ..reports.summary import possessive
 from ..text import plural
 from .access import manages_groups, needs, refused, tenant_or_404
 
@@ -162,9 +163,9 @@ def in_review(tenant_id: int):
             said = "shown" if show else "not shown"
             audit(g.db, g.user["username"], "client_standard_in_review", tenant_id, f"Our standard: {said}")
     flash(
-        f"{tenant['name']}'s monthly review now says how it stands against what you promised."
+        f"{possessive(tenant['name'])} monthly review now says how it stands against what you promised."
         if show
-        else f"{tenant['name']}'s monthly review doesn't mention its standard.",
+        else f"{possessive(tenant['name'])} monthly review doesn't mention its standard.",
         "success",
     )
     return redirect(url_for("standards.client", tenant_id=tenant_id))
