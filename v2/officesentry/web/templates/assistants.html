@@ -151,6 +151,12 @@
   {{ clients_form('Save') }}
 </section>
 
+{% if closed and not reach.limited %}
+<section class="card" id="reach">
+  <h2>Who can reach this server</h2>
+  <p class="m0"><strong>Your Office Sentry is closed to the internet</strong>, so an assistant that connects from its provider's servers, such as Claude on the web, can't reach it. Assistants on your own computers, such as Claude Code, connect from your network and work.</p>
+</section>
+{% endif %}
 {% if reach.limited %}
 <section class="card" id="reach">
   <h2>Who can reach this server</h2>

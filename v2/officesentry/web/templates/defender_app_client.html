@@ -1,6 +1,7 @@
 {#- The Defender app for one client (web/defender_app.client): send the link, and check. -#}
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, csrf, tenant_header with context %}
+{% from "_reach.html" import mark_as_sent %}
 {% block title %}Defender for Endpoint · {{ tenant.name }}{% endblock %}
 {% block content %}
 {{ tenant_header(tenant, 'defender_app', title='Defender for Endpoint') }}
@@ -44,6 +45,7 @@
           <input type="hidden" name="sent" value="0"><button class="sm ghost">Mark as not sent</button>
         {% else %}<input type="hidden" name="sent" value="1"><button class="sm">{{ icon('send') }} Mark as sent</button>{% endif %}
       </form>
+      {% if no_way_back and not (row and row.sent_at) %}{{ mark_as_sent() }}{% endif %}
       {% endif %}
       {% endif %}
     </div>

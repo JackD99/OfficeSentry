@@ -390,6 +390,7 @@ def test_every_settings_page_is_opened_or_kept_shut_on_purpose(demo_app):
         "key_checklist.index",  # for an Administrator, which a visitor never is
         "onboarding.index",  # links that approve a client's consent
         "own_app.index",  # for an Administrator
+        "reach.index",  # what this server can reach, and its address
         "share.settings",  # links that open a client's evidence
     }
     listed = {s.endpoint for s in settings_pages.SETTINGS}

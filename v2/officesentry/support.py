@@ -488,6 +488,7 @@ def _environment(cfg, redact: Redactor) -> dict:
             "require_mfa": cfg.require_mfa,
             "require_mfa_explicit": cfg.require_mfa_explicit,
             "trusted_proxies": cfg.trusted_proxies,
+            "reach": cfg.reach,
             "session_idle_minutes": cfg.session_idle_minutes,
             "session_hours": cfg.session_hours,
             "public_demo": cfg.public_demo,

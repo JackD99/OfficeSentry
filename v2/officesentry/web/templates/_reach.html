@@ -1,0 +1,10 @@
+{#- Beside something made for somebody outside, when the portal is closed to them (web/reach_pages.py). `reach` is
+    officesentry.reach.Reach: not_from_outside(reach, 'an auditor can\'t open the link', 'Send the PDF instead.'). -#}
+{% from "_macros.html" import icon %}
+{% macro not_from_outside(reach, what, instead='') -%}
+{% if reach.closed %}<div class="callout warn">{{ icon('alert') }}<div><strong>{{ 'Your Office Sentry is closed to the internet' if reach.told else 'Your Office Sentry looks closed to the internet' }}, so {{ what }}.</strong> {{ instead }}</div></div>{% endif %}
+{%- endmacro %}
+{#- Under "Mark as sent", where that's the only thing that makes Office Sentry look for an approval. -#}
+{% macro mark_as_sent() -%}
+<p class="small">{{ icon('alert') }} <strong>Don't skip Mark as sent.</strong> Your Office Sentry is closed to the internet, so the client can't come back to it after approving. It only looks for their approval once this is marked.</p>
+{%- endmacro %}

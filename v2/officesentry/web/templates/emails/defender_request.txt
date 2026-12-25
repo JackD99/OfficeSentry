@@ -7,7 +7,7 @@ We'd like to add a report on which updates your computers need most to {{ tenant
 1. Open this link and sign in with a Global Administrator account:
 {{ link }}
 
-2. Microsoft shows {{ permissions|length }} permissions, all of them to read. Press Accept.
+2. Microsoft shows {{ permissions|length }} permissions, all of them to read. Press Accept.{% include "emails/_no_way_back.txt" %}
 
 That's all; there's no role to assign. It reads:
 {% for line in words %}

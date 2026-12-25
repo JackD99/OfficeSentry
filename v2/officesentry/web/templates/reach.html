@@ -1,0 +1,69 @@
+{#- Who can open the portal, whether that setup works, and what it stops (web/reach_pages.py). -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, ts %}
+{% from "_scope.html" import scope_here with context %}
+{% block title %}Who can reach it · Office Sentry{% endblock %}
+{% set TONE = {'ok': 'ok', 'warn': 'warn', 'unknown': ''} %}
+{% set WORD = {'ok': 'Working', 'warn': 'Needs a look', 'unknown': "Can't tell from here"} %}
+{% macro features(items) %}<dl class="reach-features">{% for title, text in items %}<div><dt>{{ title }}</dt><dd>{{ text }}</dd></div>{% endfor %}</dl>{% endmacro %}
+{% block content %}
+<div class="page-head"><div><h2 class="page-title">Who can reach it</h2>
+  <div class="sub">Office Sentry doesn't have to be on the internet. This page says how yours is reached, and what that stops.</div></div></div>
+{{ scope_here() }}
+
+{% if reach.key == 'private' and reach.told %}
+<div class="callout ok" role="status">{{ icon('shield') }}<div><strong>Set up for your own network or VPN only.</strong> Collecting, emails, alerts and updates carry on. What somebody outside would open doesn't work: it's listed below.</div></div>
+{% elif reach.key == 'approvals' %}
+<div class="callout ok" role="status">{{ icon('shield') }}<div><strong>Set up for your own network, with the approval pages let through.</strong> Clients can approve and come back to a thank-you page. Nothing else is meant to open for a stranger.</div></div>
+{% elif reach.closed %}
+<div class="callout" role="status">{{ icon('shield') }}<div><strong>This looks closed to the internet:</strong> {{ reach.why }}. If that's right, add <code>OFFICESENTRY_REACH=private</code> to <code>.env</code> and run <code>docker compose up -d</code>. Messages and emails to clients then stop pointing at pages they can't open.</div></div>
+{% elif reach.key == 'internet' %}
+<div class="callout" role="status">{{ icon('connection') }}<div><strong>Set up to be open to the internet.</strong> Everything works, and anyone can reach the sign-in page. You can close it: below is what that would stop.</div></div>
+{% else %}
+<div class="callout" role="status">{{ icon('connection') }}<div><strong>Office Sentry can't tell who can open it.</strong> A server can't see its own firewall. If only your network or VPN can, say so with <code>OFFICESENTRY_REACH=private</code> in <code>.env</code>. If anyone can, below is what closing it would stop.</div></div>
+{% endif %}
+
+<div class="grid-main">
+<div class="stack">
+<section class="card" id="stops">
+  <h2>{{ "What doesn't work" if reach.closed else 'What closing it would stop' }}</h2>
+  {% if affected.accounts or affected.links %}<p>Here that's {% if affected.accounts %}<strong>{{ affected.accounts|plural('client account') }}</strong>{% endif %}{{ ' and ' if affected.accounts and affected.links }}{% if affected.links %}<strong>{{ affected.links|plural('auditor link') }}</strong> that still {{ 'works' if affected.links == 1 else 'work' }}{% endif %}.</p>{% endif %}
+  {{ features(fares.stops) }}
+</section>
+<section class="card" id="changes">
+  <h2>What works differently</h2>
+  {{ features(fares.changes) }}
+</section>
+<section class="card" id="works">
+  <h2>What works as usual</h2>
+  {{ features(fares.works) }}
+</section>
+</div>
+
+<div class="stack">
+<section class="card" id="check">
+  <h2>Checked from this server</h2>
+  {% if checking %}
+  <p role="status">Checking now. This page updates by itself.</p>
+  {% elif last %}
+  <ul class="plain-list reach-found">
+    {% for f in last.found %}<li><span class="pill {{ TONE[f.status] }}">{{ WORD[f.status] }}</span> <strong>{{ f.title }}</strong><div class="small muted">{{ f.text }}</div></li>{% endfor %}
+  </ul>
+  <p class="small muted">Checked {{ ts(last.at) }}.</p>
+  {% else %}
+  <p>Not checked yet. It looks up <strong>{{ address }}</strong>, tries to open it, and tries each service Office Sentry needs. Nothing about your clients is sent.</p>
+  {% endif %}
+  {% if not checking %}<form method="post" action="{{ url_for('reach.check') }}">{{ csrf() }}<button class="{{ 'primary' if not last }}">{{ icon('refresh') }} {{ 'Check again' if last else 'Check now' }}</button></form>{% endif %}
+</section>
+<section class="card" id="stranger">
+  <h2>Try it as a stranger</h2>
+  <p>Only somebody outside can prove it's closed. On a phone, turn Wi-Fi and any VPN off and open <strong>{{ address }}</strong>. The sign-in page mustn't open.</p>
+</section>
+<section class="card" id="how">
+  <h2>How to close it</h2>
+  <p>Three ways: Tailscale, your own network or VPN, or a public server that only answers your addresses.</p>
+  <a class="btn sm" href="{{ guide }}" target="_blank" rel="noopener">Open the guide</a>
+</section>
+</div>
+</div>
+{% endblock %}

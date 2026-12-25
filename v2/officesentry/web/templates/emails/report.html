@@ -58,8 +58,8 @@
       <div style="font-weight:600;color:#1c1e20;">{{ d.title }}</div>
       {% if d.found or d.matters %}<div style="font-size:14px;color:#34383b;margin-top:2px;">{{ d.found }}{{ ' ' if d.found and d.matters }}{{ d.matters }}</div>{% endif %}
       {% if d.request %}<div style="font-size:14px;color:#1c1e20;margin-top:4px;"><strong>What we need from you:</strong> {{ d.request }}</div>{% endif %}
-      <div style="font-size:12px;color:#5a5f64;margin-top:4px;">{% if d.status_label %}{{ d.status_label }}{% if d.target %} · Target: {{ d.target }}{% endif %}{% if d.anchor %} · {% endif %}{% endif %}
-        {%- if d.anchor %}<a href="{{ link('reports.tenant_report', tenant_id=tenant.id, _anchor=d.anchor) }}" style="color:#34383b;">See the evidence</a>{% if d.checked %}, checked {{ d.checked[:10]|day }}{% endif %}{% endif %}</div>
+      <div style="font-size:12px;color:#5a5f64;margin-top:4px;">{% if d.status_label %}{{ d.status_label }}{% if d.target %} · Target: {{ d.target }}{% endif %}{% if links and d.anchor %} · {% endif %}{% endif %}
+        {%- if links and d.anchor %}<a href="{{ link('reports.tenant_report', tenant_id=tenant.id, _anchor=d.anchor) }}" style="color:#34383b;">See the evidence</a>{% if d.checked %}, checked {{ d.checked[:10]|day }}{% endif %}{% endif %}</div>
     </td></tr>
   {% endfor %}
 </table>
@@ -91,7 +91,7 @@
 <div style="margin-top:18px;padding:10px 14px;border-radius:6px;background:#fff7ed;color:#b45309;font-size:13px;">Some of your organisation's data is more than 36 hours old, so a few figures may be out of date.</div>
 {% endif %}
 
-<div style="margin-top:24px;">{{ button(link('reports.tenant_report', tenant_id=tenant.id), 'Open the full report') }}</div>
+{% if links %}<div style="margin-top:24px;">{{ button(link('reports.tenant_report', tenant_id=tenant.id), 'Open the full report') }}</div>{% endif %}
 
 {% if files %}
 {{ heading('Attached') }}

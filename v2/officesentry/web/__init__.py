@@ -30,6 +30,7 @@ from .. import (
     mailer,
     memory,
     numerals,
+    reach,
     store,
     system_alerts,
     system_health,
@@ -99,6 +100,7 @@ from . import (
     projects,
     prospects,
     public_demo,
+    reach_pages,
     recent,
     reporting,
     reports,
@@ -524,6 +526,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
             "look": appearance.look(user),
             "look_words": appearance.described(user) if user else "",
             "open_client": g.get("open_client"),
+            # Whether a client who approves can't come back to the thank-you page (the messages and packs say so).
+            "no_way_back": reach.no_way_back(cfg),
             "settings_areas": settings_pages.areas() if a else [],
             "setting_here": settings_pages.here() if a else None,
             "csp_nonce": g.get("csp_nonce", ""),
@@ -715,6 +719,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(standards.bp)
     app.register_blueprint(upcoming.bp)
     app.register_blueprint(system.bp)
+    app.register_blueprint(reach_pages.bp)
     app.register_blueprint(backup_pages.bp)
     app.register_blueprint(restore_pages.bp)
     app.register_blueprint(new_server_pages.bp)

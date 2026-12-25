@@ -13,7 +13,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
-from . import client_portal, delivery, month_end, new_rows, numerals, once, store, tenant_groups
+from . import client_portal, delivery, month_end, new_rows, numerals, once, reach, store, tenant_groups
 from .findings import OPENED
 from .mail_text import mail_name
 from .mailer import Email, MailError
@@ -501,6 +501,7 @@ def build(app, conn, schedule, contacts, look: Look, *, attach: bool = True) -> 
         message = delivery.fill_placeholders(message, look.who, "")
     look_, inline = delivery.email_brand(conn)
     often = delivery.describe(schedule)
+    links = reach.links_open(delivery._cfg(app), contacts)
     html = delivery.render(
         app,
         "emails/new_rows.html",
@@ -509,6 +510,7 @@ def build(app, conn, schedule, contacts, look: Look, *, attach: bool = True) -> 
         lists=lists,
         message=message,
         files=files,
+        links=links,
         often=often[:1].lower() + often[1:],
         base_url=base,
         **look_,
@@ -528,7 +530,7 @@ def build(app, conn, schedule, contacts, look: Look, *, attach: bool = True) -> 
             if table.more:
                 lines.append(f"  And {table.more:,} more in the attached file.")
         lines += [f"  {note}" for note in one.notes]
-        lines += [f"  {one.url}", ""]
+        lines += [f"  {one.url}", ""] if links else [""]
     if files:
         lines += ["Attached:"] + [f"  {name} ({title})" for title, name in files]
     to, bcc = delivery.split_recipients(contacts)
