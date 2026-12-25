@@ -706,6 +706,7 @@ def seed_tenant(db, tenant_id, dns=None, precompute=False, mark: str | None = No
     named "<name> <mark>" (``mark_names``), so this tenant's data can be told from another's seeded from the
     same ``graphdata``."""
     session = _marking_session(mark) if mark else requests.Session()
+    session.trust_env = False  # don't look for a proxy before each request: none of them leaves the test
 
     def factory(tenant, connection):  # can also sign in to SharePoint and Purview, as one made from a certificate can
         return GraphClient(

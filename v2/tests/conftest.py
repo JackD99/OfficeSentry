@@ -21,6 +21,9 @@ from officesentry.config import ENV_PREFIX, load_config
 from officesentry.crypto import Vault
 from officesentry.db import connect, migrate, utcnow
 from officesentry.web import create_app
+from tests import quicker
+
+quicker.install()
 
 PASSWORD = "correct horse battery"
 # Hashed once, cheaply: the portal's scrypt costs ~0.1 s per hash and per sign-in, hundreds of times a run.
@@ -243,8 +246,16 @@ def storage_kind():
     return "s3"
 
 
+@pytest.fixture(scope="session")
+def empty_database(tmp_path_factory):
+    """Where this process keeps the new database each test's is a copy of."""
+    return tmp_path_factory.mktemp("empty") / "empty.db"
+
+
 @pytest.fixture
-def db(cfg):
+def db(cfg, empty_database):
+    if not cfg.db_path.exists():
+        quicker.new_database(cfg.db_path, empty_database)
     conn = connect(cfg.db_path)
     migrate(conn)
     yield conn
