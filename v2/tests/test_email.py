@@ -1,5 +1,6 @@
 import base64
 import json
+import re
 import smtplib
 import socket
 import threading
@@ -629,8 +630,8 @@ def test_a_client_is_never_sent_a_link_they_cannot_open(
     client.post(f"/schedules/{_schedule(db, alpha, people)}/send", data={"from": "preview"})
     ((_, _, msg, _),) = sends()
     page, plain = (msg.get_body((kind,)).get_content() for kind in ("html", "plain"))
-    assert ("https://sentry.msp.example/" in page) == linked and "Alpha Ltd" in page
-    assert "https://sentry.msp.example/" not in plain
+    assert bool(re.search(r'href="https://sentry\.msp\.example/', page)) == linked and "Alpha Ltd" in page
+    assert not re.search(r"https://sentry\.msp\.example/", plain)
     assert [p.get_filename() for p in msg.iter_attachments()]  # what they'd have opened is attached
 
 

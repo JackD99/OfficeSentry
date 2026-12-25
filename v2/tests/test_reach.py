@@ -124,7 +124,7 @@ def test_the_check_names_the_service_a_firewall_blocks(db, at, connection_id):
     )
     assert found["Microsoft sign-in"].status == "ok"
     graph = found["Microsoft Graph, for most reports"]
-    assert graph.status == "warn" and "graph.microsoft.com" in graph.text and "port 443" in graph.text
+    assert graph.status == "warn" and re.search(r"\bgraph\.microsoft\.com\b.*port 443", graph.text, re.S)
     assert "inspect" in found["Exchange Online, for mailbox reports"].text
     assert "The list of releases" in found
     updates.set_checking(db, False)
@@ -170,7 +170,11 @@ def test_the_page_leads_with_what_stops(app, client, db, at, two_tenants):
     with patch.object(reach, "check", return_value=result):
         assert reach._run(TickContext(app, db, None, at("private"), datetime.now(UTC))) == {"problems": 1}
     done = client.get("/admin/reach")
-    assert "Needs a look" in done.text and "graph.microsoft.com" in done.text and "Refresh" not in done.headers
+    assert (
+        "Needs a look" in done.text
+        and re.search(r"\bgraph\.microsoft\.com\b", done.text)
+        and "Refresh" not in done.headers
+    )
     assert json.loads(db.execute("SELECT value FROM settings WHERE key = ?", (reach.STORED,)).fetchone()[0])
 
 
