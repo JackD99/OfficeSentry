@@ -38,7 +38,7 @@ from ..reports import (
 from ..reports.monthly_review import build as build_review
 from ..reports.monthly_review import leave_out
 from ..reports.registry import DECLARED
-from . import as_of, follow, row_details
+from . import as_of, follow, lending, row_details
 from .access import by_report, can, is_staff, manages_groups, need_also, needs, opens_on, require, tenant_or_404
 from .groups import group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
@@ -269,8 +269,9 @@ def rollup(key: str):
 # -- Every row of a detail report, across tenants ---------------------------------------
 
 
-def _all_rows(key: str, table: str) -> rollups.AllRows:
-    """Every client's rows of one table ("" for none), and how many the report's other tables have."""
+def _all_rows(key: str, table: str, view: views.View | None = None) -> rollups.AllRows:
+    """Every client's rows of one table ("" for none), and how many the report's other tables have. With the columns
+    ``view`` asks other reports for, at the clients where this person opens them."""
     if not exists(key):
         abort(404)
     need_also(*by_report(key))
@@ -282,6 +283,8 @@ def _all_rows(key: str, table: str) -> rollups.AllRows:
         label=scope().label,
         opens=opens_on,
         table=table,
+        view=view.only_table(table) if view else None,
+        lends=lending.lender_with,
     )
 
 
@@ -331,10 +334,10 @@ def rows(key: str, table: str):
     if (part := registry.owner_of(key, table)) != key and exists(part):  # in a report that this one's page shows
         query = request.query_string.decode()
         return redirect(url_for("across.rows", key=part, table=table) + (f"?{query}" if query else ""))
-    data = _all_rows(key, table)
-    index = _table_or_404(data, table)
     chosen = defaults.chosen(g.db, key, request.args)
     view = defaults.across_rows(chosen.view)  # the report's team default, without its first-rows limit
+    data = _all_rows(key, table, view)
+    index = _table_or_404(data, table)
     path = request.path + (f"?{defaults.OFF}=off" if chosen.default else "")
     saved = mine(g.db, g.user["id"], key)
     on_view = opened(saved, view, request.args)
@@ -365,9 +368,10 @@ def rows(key: str, table: str):
 
 
 def _rows_report(key: str, table: str):
-    data = _all_rows(key, table)
+    view = defaults.across_rows(defaults.chosen(g.db, key, request.args).view)
+    data = _all_rows(key, table, view)
     title = data.report.sections[_table_or_404(data, table)].title
-    return rollups.one_table(data, title, defaults.across_rows(defaults.chosen(g.db, key, request.args).view))
+    return rollups.one_table(data, title, view)
 
 
 @bp.get("/across/<key>/rows/<table>.csv", defaults={"ext": "csv"})
@@ -376,7 +380,7 @@ def _rows_report(key: str, table: str):
 @group_aware
 def rows_download(key: str, table: str, ext: str):
     report = _rows_report(key, table)
-    audit(g.db, g.user["username"], "rollup_downloaded", None, f"{key}-rows-{table}.{ext}")
+    audit(g.db, g.user["username"], "rollup_downloaded", None, f"{key}-rows-{table}.{ext}{lending.in_a_file(report)}")
     filename = _across_name(key, table)
     if ext == "csv":
         body = tables.to_csv(data_reports.section_table(report.sections[0]), notice=report.notice or "")
@@ -390,7 +394,7 @@ def rows_download(key: str, table: str, ext: str):
 def rows_pdf(key: str, table: str):
     report = _rows_report(key, table)
     resp = pdf_response("reports/detail.html", _across_name(key, table), report=report)
-    audit(g.db, g.user["username"], "rollup_downloaded", None, f"{key}-rows-{table}.pdf")
+    audit(g.db, g.user["username"], "rollup_downloaded", None, f"{key}-rows-{table}.pdf{lending.in_a_file(report)}")
     return resp
 
 
@@ -971,13 +975,13 @@ def data_report_csv(tenant_id: int, key: str):
     # The page's own rows, so a filter on who matters or what changed keeps the same ones.
     build = answers.build if is_staff() else data_reports.build
     whole = build(g.db, t, key, as_of=day.as_of, opens=opens_on(t["id"]))
-    report = views.apply(follow.download(t, whole, day), view)
+    report = views.apply(lending.added(t, follow.download(t, whole, day), view, day.as_of), view)
     report_tables = data_reports.to_tables(report)
     index = request.args.get("section", 1, type=int)
     if not 1 <= index <= len(report_tables):
         abort(404)
     table = report_tables[index - 1]
-    audit(g.db, g.user["username"], "report_downloaded", t["id"], f"{key}.csv")
+    audit(g.db, g.user["username"], "report_downloaded", t["id"], f"{key}.csv{lending.in_a_file(report)}")
     # The table is named only when the report has several; a past day is named, as the PDF and workbook are.
     name = tables.filename(key, table.title if len(report_tables) > 1 else "", t["name"], on=day.on)
     return file_response(tables.to_csv(table), name, "csv")

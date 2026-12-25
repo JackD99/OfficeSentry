@@ -55,8 +55,9 @@ def _together(conn, report_key: str, parts) -> str:
 def store(conn, report_key: str, raw: str, actor: str, parts=()) -> str:
     """Make the view in ``raw`` (a query string) the team default for ``report_key``, and for ``parts``: the keys of
     those on the page it was set from. Returns the cleaned query, or "" when ``raw`` names no view (nothing is stored
-    then). A default is for every client on every day, so a filter on who matters or what changed isn't in it."""
-    view = views.View.parse(raw[:MAX_QUERY]).lasting()
+    then). A default is for every client on every day, so a filter on who matters or what changed isn't in it. It's for
+    everyone who opens the report too, so neither is a column from another one, which some of them may not open."""
+    view = views.View.parse(raw[:MAX_QUERY]).for_everyone()
     whose = view.split(lambda table: registry.owner_of(report_key, table))
     if not whose.keys() & {report_key, *parts}:
         return ""
@@ -140,4 +141,6 @@ def summary(raw: str) -> str:
         parts.append("columns moved")
     if v.by:
         parts.append("grouped another way")
+    if v.counts:
+        parts.append("counted by a column")
     return ", ".join(parts) or "No changes"

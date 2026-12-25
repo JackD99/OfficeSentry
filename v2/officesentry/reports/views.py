@@ -9,12 +9,18 @@ A view lives in the query string, so it can be linked to, saved and exported:
     sort=<table>/<column>:asc|desc  sort a table
     order=<table>:<column>.<column>  the order of a table's columns, by slug (``arranged``)
     by=<table>:<grouping>           put a table's rows under other headings, one of its ``Section.groupings``
+    count=<table>:<column>          draw how many rows have each value of a column, in place of the table's own chart
+    with=<table>:<report>/<column>  add a column from another report, by its key and the column's slug there
 
 ``<table>`` and ``<column>`` are slugs of the section title and column name.
 The flag column is ``flag``, with values critical, high, medium, low and none.
 The page, PDF, XLSX and CSV all apply the same view, so a download matches
 what's on screen, except that downloads keep a section's ``optional`` columns unless the view hides
 them. A headline figure points at its rows with ``data_reports.Rows``.
+
+``with=`` only asks. ``borrowed.Lender`` adds the column, for somebody who opens the report it's from, and whatever
+draws or sends a report calls it before the view is applied. Where nothing did, or it refused, the column isn't there
+and a filter on it keeps no rows: showing every row would be a wrong answer.
 """
 
 from __future__ import annotations
@@ -29,9 +35,10 @@ from urllib.parse import urlencode
 
 from ..text import fold
 from . import charts
-from .data_reports import FLAG_ORDER, DataReport, Grouping, Heading, Many, Part, Rows, Section
+from .data_reports import FLAG_ORDER, Chart, DataReport, Grouping, Heading, Lent, Many, Part, Rows, Section
+from .registry import REPORTS
 
-PARAMS = ("f", "x", "age", "hide", "show", "sort", "top", "omit", "order", "by")
+PARAMS = ("f", "x", "age", "hide", "show", "sort", "top", "omit", "order", "by", "count", "with")
 # The rows of a table a page draws before "Show all" (?rows=all): thousands more make a page of tens of megabytes
 # that a browser is slow to open. Filters, sorting, counts and downloads always cover every row.
 PAGE_ROWS = 1_000
@@ -87,6 +94,8 @@ NOTE_COLUMNS = frozenset(
 )
 NOTES_FROM = 6  # columns shown before the notes move under their rows
 MAX_PARAMS = 60
+MOST_BORROWED = 6  # columns a view adds from other reports: each report is built to read it
+FROM = "-from-"  # what a borrowed column's slug has between its own and its report's key
 MAX_COLUMNS = 80  # columns an ``order=`` names; one it leaves out keeps its place beside its usual neighbour
 _SLUG = re.compile(r"^[a-z0-9-]{1,80}$")
 _DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})")
@@ -105,7 +114,10 @@ NO_CHANGE = "No change"  # what a change column says for zero
 NEVER = "Never"  # what a date column says for something that hasn't happened: it counts with the blanks
 # What a cell says when there's no value to put in order: sorted after every value, whichever way the column goes, so
 # something nobody could read never looks like the smallest or the newest.
-NO_VALUE = frozenset({"", "–", "-", NEVER, "Unknown", "Not known", "Not collected", "Not read", "Not checked"})
+NOT_LISTED = "Not listed"  # what a column from another report says about somebody or something that isn't in it
+NO_VALUE = frozenset(
+    {"", "–", "-", NEVER, NOT_LISTED, "Unknown", "Not known", "Not collected", "Not read", "Not checked"}
+)
 # What a note column says when it has nothing to say: the page leaves the line out (and never repeats it).
 EMPTY_NOTES = frozenset({"", "Nothing", "None", "-", "\u2013", "\u2014"})
 _SIZES = {"bytes": 1, "KB": 1024, "MB": 1024**2, "GB": 1024**3, "TB": 1024**4}
@@ -136,7 +148,17 @@ def table_slugs(report: DataReport) -> list[str]:
 
 
 def column_slugs(section: Section) -> list[str]:
-    return _unique(section.columns)
+    """A slug for each column. One from another report has its own kind and never changes what the rest are called."""
+    if not section.borrowed:
+        return _unique(section.columns)
+    own = iter(_unique([c for c in section.columns if c not in section.borrowed]))
+    return [section.borrowed[c].slug if c in section.borrowed else next(own) for c in section.columns]
+
+
+def borrowed_slug(report: str, column: str) -> str:
+    """What a view calls the column ``column`` of another report: "last-sign-in-from-inactive"."""
+    end = f"{FROM}{report}"
+    return column[: 80 - len(end)].strip("-") + end
 
 
 # -- The view itself ----------------------------------------------------------------
@@ -156,6 +178,9 @@ class View:
     omitted: list[str] = field(default_factory=list)
     orders: dict[str, list[str]] = field(default_factory=dict)  # table -> its column slugs, in the order shown
     by: dict[str, str] = field(default_factory=dict)  # table -> the grouping its rows are under
+    counts: dict[str, str] = field(default_factory=dict)  # table -> the column its rows are counted by
+    # Columns asked for from other reports: table -> (report key, column slug there). See ``borrowed.py``.
+    borrowed: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
 
     @classmethod
     def parse(cls, args) -> View:
@@ -167,7 +192,7 @@ class View:
         pairs = list(args.items(multi=True)) if hasattr(args, "items") and hasattr(args, "getlist") else list(args)
         view = cls()
         for name, raw in [p for p in pairs if p[0] in PARAMS][:MAX_PARAMS]:
-            if name in ("top", "omit", "order", "by"):  # a whole table: no column
+            if name in ("top", "omit", "order", "by", "count", "with"):  # a whole table: no column
                 table, _, value = str(raw).partition(":")
                 if not _SLUG.match(table):
                     continue
@@ -177,6 +202,15 @@ class View:
                     view.tops[table] = int(value)
                 elif name == "by" and _SLUG.match(value):
                     view.by[table] = value
+                elif name == "count" and _SLUG.match(value):
+                    view.counts[table] = value
+                elif name == "with":
+                    report, _, column = value.partition("/")
+                    found = view.borrowed.get(table, [])
+                    if not (_SLUG.match(report) and _SLUG.match(column)) or (report, column) in found:
+                        continue
+                    if sum(map(len, view.borrowed.values())) < MOST_BORROWED:
+                        view.borrowed[table] = [*found, (report, column)]
                 elif name == "order":
                     slugs = [RENAMED.get(c, c) for c in value.split(".")[:MAX_COLUMNS] if _SLUG.match(c)]
                     if slugs:
@@ -217,6 +251,8 @@ class View:
         out += [("omit", t) for t in self.omitted]
         out += [("order", f"{t}:{'.'.join(slugs)}") for t, slugs in self.orders.items()]
         out += [("by", f"{t}:{grouping}") for t, grouping in self.by.items()]
+        out += [("count", f"{t}:{c}") for t, c in self.counts.items()]
+        out += [("with", f"{t}:{report}/{c}") for t, asked in self.borrowed.items() for report, c in asked]
         return out
 
     def query(self) -> str:
@@ -225,7 +261,7 @@ class View:
     def __bool__(self) -> bool:
         return bool(
             self.filters or self.ages or self.hidden or self.sorts or self.shown or self.excluded or self.tops
-        ) or bool(self.omitted or self.orders or self.by)
+        ) or bool(self.omitted or self.orders or self.by or self.counts or self.borrowed)
 
     def split(self, owner) -> dict[str, View]:
         """The view cut by whose tables it shapes: ``owner(<table's slug>)`` names whose each is."""
@@ -243,18 +279,44 @@ class View:
             | set(self.omitted)
             | set(self.orders)
             | set(self.by)
+            | set(self.counts)
+            | set(self.borrowed)
         )
 
     # Each edit returns a new view, so the page can build a link for every option.
 
     def lasting(self) -> View:
-        """The view without what's only true of one client in one period (``WHO`` and ``MOVED``): what can be kept as
-        a team default, or applied to every client."""
+        """The view without what's only true of one client in one period (``WHO`` and ``MOVED``): what can be applied to
+        every client."""
         v = self._copy()
         for found in (v.filters, v.excluded):
             for key in [k for k in found if k[1] in (WHO, MOVED)]:
                 del found[key]
         return v
+
+    def for_everyone(self) -> View:
+        """The view as a team default can hold it: ``lasting``, and without columns from other reports, since not
+        everybody who opens this report opens those."""
+        v = self.lasting()
+        for table, asked in self.borrowed.items():
+            for report, column in asked:
+                v = v.without_borrowed(table, report, column)
+        return v
+
+    @property
+    def reports(self) -> list[str]:
+        """The keys of the other reports it adds columns from."""
+        return list(dict.fromkeys(report for asked in self.borrowed.values() for report, _ in asked))
+
+    def only_table(self, table: str) -> View:
+        """The view without what it asks other reports for in the other tables."""
+        v = self._copy()
+        v.borrowed = {t: asked for t, asked in v.borrowed.items() if t == table}
+        return v
+
+    def lent(self, table: str) -> list[str]:
+        """The slugs of the columns it adds to ``table`` from other reports."""
+        return [borrowed_slug(report, column) for report, column in self.borrowed.get(table, ())]
 
     @property
     def asks_about_rows(self) -> bool:
@@ -278,6 +340,8 @@ class View:
             list(self.omitted),
             {t: list(slugs) for t, slugs in self.orders.items()},
             dict(self.by),
+            dict(self.counts),
+            {t: list(asked) for t, asked in self.borrowed.items()},
         )
 
     @staticmethod
@@ -383,6 +447,50 @@ class View:
             v.by.pop(table, None)
         return v
 
+    def counted_by(self, table: str, column: str | None) -> View:
+        """``table``'s rows counted by ``column``, or its own chart, if it has one (None)."""
+        v = self._copy()
+        if column:
+            v.counts[table] = column
+        else:
+            v.counts.pop(table, None)
+        return v
+
+    def with_borrowed(self, table: str, report: str, column: str) -> View:
+        """The view with one more column in ``table``, from another report, unless it has ``MOST_BORROWED``."""
+        v = self._copy()
+        if (report, column) not in v.borrowed.get(table, []) and sum(map(len, v.borrowed.values())) < MOST_BORROWED:
+            v.borrowed.setdefault(table, []).append((report, column))
+        return v
+
+    def without_borrowed(self, table: str, report: str, column: str) -> View:
+        """The view without a column from another report, nor anything it does with that column."""
+        key = (table, borrowed_slug(report, column))
+        v = self.without(key)
+        v.borrowed[table] = [b for b in v.borrowed.get(table, []) if b != (report, column)]
+        if not v.borrowed[table]:
+            del v.borrowed[table]
+        v.hidden = [k for k in v.hidden if k != key]
+        v.shown = [k for k in v.shown if k != key]
+        if v.sorts.get(table, ("",))[0] == key[1]:
+            del v.sorts[table]
+        if v.counts.get(table) == key[1]:
+            del v.counts[table]
+        if table in v.orders and not (left := [c for c in v.orders[table] if c != key[1]]):
+            del v.orders[table]
+        elif table in v.orders:
+            v.orders[table] = left
+        return v
+
+    def only_values(self, key: Key, values: list[str]) -> View:
+        """Only the rows with one of these values, whichever were chosen or left out before."""
+        v = self.without_values(key)
+        out = [x for x in v.excluded.pop(key, []) if x not in values]
+        if out:
+            v.excluded[key] = out
+        v.filters[key] = list(values)
+        return v
+
     def without(self, key: Key) -> View:
         v = self._copy()
         v.filters.pop(key, None)
@@ -474,6 +582,8 @@ def sort_key(cell):
 
 
 def _age_matches(cell, preset: str, today: date) -> bool:
+    if preset == "none" and str(cell) == NOT_LISTED:  # nothing says it never happened
+        return False
     return _is_age(as_date(cell), preset, today, getattr(cell, "days", None))
 
 
@@ -508,7 +618,7 @@ def _is_measure(cell) -> bool:
 def _kind(cells: list) -> str:
     """num when every filled cell is a measure, date when most dated cells are dates ("Never" counts with the
     blanks, so a last sign-in column keeps its presets however many people never signed in), else text."""
-    filled = [c for c in cells if str(c).strip() not in ("", "–")]
+    filled = [c for c in cells if str(c).strip() not in ("", "–", NOT_LISTED)]
     if filled and all(_is_measure(c) for c in filled):
         return "num"
     dated = [c for c in filled if str(c).strip() != NEVER]
@@ -543,6 +653,9 @@ def _matching_rows(section: Section, table: str, view: View, today: date) -> lis
     rows = list(range(len(section.rows)))
     flags = section.flags or [None] * len(section.rows)
     said = _about_rows(section)
+    if missing := set(view.lent(table)) - set(cols):  # a filter on a column that isn't here can't be answered
+        if any(t == table and c in missing for t, c in (*view.filters, *view.excluded, *view.ages)):
+            return []
     for (t, c), wanted in view.filters.items():
         if t != table:
             continue
@@ -629,6 +742,12 @@ def _visible(section: Section, table: str, view: View, page: bool = False) -> li
     return shown or [0]  # never hide every column
 
 
+def _names(section: Section, table: str, view: View) -> dict[str, str]:
+    """What each column is called, by slug: the table's, and those the view asks other reports for that aren't here."""
+    missing = {c: column_words(c) for c in view.lent(table)}
+    return missing | dict(zip(column_slugs(section), section.columns, strict=True))
+
+
 def describe(report: DataReport, view: View) -> list[str]:
     """The view in words, for a filtered PDF or XLSX."""
     out = []
@@ -636,7 +755,7 @@ def describe(report: DataReport, view: View) -> list[str]:
     for table, section in zip(table_slugs(report), report.sections, strict=True):
         if table not in view.tables() or table in omitted:
             continue
-        names = dict(zip(column_slugs(section), section.columns, strict=True))
+        names = _names(section, table, view)
         names[FLAG] = section.flag_name
         parts = []
         for name, found, word in (
@@ -665,6 +784,8 @@ def describe(report: DataReport, view: View) -> list[str]:
             parts.append(f"the first {view.tops[table]} rows")
         if grouping := _grouping(section, table, view):
             parts.append(f"grouped by {grouping.name}")
+        there = set(column_slugs(section))
+        parts += [f"without {column_words(c)}" for c in view.lent(table) if c not in there]
         hidden = sum(1 for t, c in view.hidden if t == table and c in names)
         if hidden:
             parts.append(f"{hidden} column{'s' if hidden > 1 else ''} hidden")
@@ -698,6 +819,9 @@ def column_words(column: str) -> str:
     """A column by its slug, in words, where the report itself isn't at hand ("last-sign-in": "Last sign-in")."""
     if column in (WHO, MOVED):
         return _WORDS[column]
+    own, _, report = column.rpartition(FROM)
+    if own and report in REPORTS:  # a column from another report (``borrowed_slug``)
+        return f"{column_words(own)} ({REPORTS[report][0]})"
     words = [_WORDS.get(w, w) for w in column.split("-")]
     text = " ".join(words)
     return text[:1].upper() + text[1:]
@@ -738,6 +862,8 @@ def in_words(view: View) -> list[str]:
         out.append("columns moved")
     if view.by:
         out.append("grouped another way")
+    out += [f"counted by {'flag' if c == FLAG else column_words(c)}" for c in view.counts.values()]
+    out += [f"with {column_words(c)}" for table in view.borrowed for c in view.lent(table)]
     return out
 
 
@@ -813,9 +939,10 @@ def apply(report: DataReport, view: View) -> DataReport:
                 keys=[section.keys[r] for r in rows] if section.keys else [],
                 review=section.review,
                 chart=section.chart,
-                figure=chart(section, table, rows),
+                figure=chart(section, table, rows, by=view.counts.get(table, "")),
                 part=section.part,
                 about=section.about,
+                borrowed={k: v for k, v in section.borrowed.items() if section.columns.index(k) in cols},
             )
         )
     out.filtered = describe(report, view)
@@ -892,22 +1019,51 @@ def _shown(value: float, kind: str, like=None) -> str:
     return f"{value:,.0f}" if float(value).is_integer() else f"{value:,.1f}"
 
 
-def chart(section: Section, table: str, rows: list[int], view: View | None = None, path: str = "") -> str:
-    """The section's chart (``Section.chart``) of the given rows, which are the ones the view leaves.
+COUNTED = 12  # bars when rows are counted by a column somebody picked; the rest are added up as "Other"
+MOST_FILTERED = 25  # values one bar's link may filter on
+_BUILD = re.compile(r"^(.*\S)\s*\(\d+(?:\.\d+){2,}\)$")  # "Windows 11 24H2 (10.0.26100.7019)"
+
+
+def _without_build(value: str) -> str:
+    """A version without its build number, so a count of them has a bar for each version, not for each update."""
+    m = _BUILD.match(value)
+    return m[1] if m else value
+
+
+def _counts_by(section: Section, table: str, view: View | None, by: str = "") -> str:
+    """The column somebody picked to count this table's rows by, if it's here, or ""."""
+    by = view.counts.get(table, "") if view is not None else by
+    return by if by == FLAG and any(section.flags) or by in column_slugs(section) else ""
+
+
+def chart(
+    section: Section,
+    table: str,
+    rows: list[int],
+    view: View | None = None,
+    path: str = "",
+    by: str = "",
+    titled: bool = True,
+) -> str:
+    """The section's chart (``Section.chart``) of the given rows, which are the ones the view leaves, or how many of
+    them have each value of the column somebody picked (``View.counts``; ``by`` for a download).
 
     With a ``view`` (the page), each bar links to the table filtered to its value, or back to every row
-    when it's the filter already; without one (a PDF) the bars are plain.
+    when it's the filter already; without one (a PDF) the bars are plain. ``titled`` is False where the page says what
+    is counted itself.
     """
-    spec = section.chart
+    spec, picked = section.chart, _counts_by(section, table, view, by)
+    slugs = column_slugs(section)
+    if picked:
+        spec = Chart(FLAG if picked == FLAG else section.columns[slugs.index(picked)], top=COUNTED)
     if spec is None or not rows:
         return ""
-    slugs = column_slugs(section)
     flags = section.flags or [None] * len(section.rows)
     if spec.by == FLAG:
-        column, name = FLAG, section.flag_name
+        column = FLAG
     elif spec.by in section.columns:
         at = section.columns.index(spec.by)
-        column, name = slugs[at], spec.by
+        column = slugs[at]
     else:
         return ""
     measures = [section.columns.index(c) for c in spec.series if c in section.columns]
@@ -915,8 +1071,15 @@ def chart(section: Section, table: str, rows: list[int], view: View | None = Non
     sums: dict[str, list[float]] = {}
     shown_totals: dict[str, float] = {}
     kind, like = "count", None
+    behind: dict[str, dict[str, None]] = {}  # the values each bar is for: its own, or every build of a version
+    several = False  # whether a row can have more than one value, and so be in more than one bar
     for r in rows:
         keys = [flags[r] or "none"] if column == FLAG else values_of(section.rows[r][at])
+        several = several or len(keys) > 1
+        if picked and column != FLAG:
+            for i, value in enumerate(keys):
+                keys[i] = _without_build(value)
+                behind.setdefault(keys[i], {})[value] = None
         amounts = []
         for i in measures:
             got = _amount(section.rows[r][i])
@@ -963,17 +1126,30 @@ def chart(section: Section, table: str, rows: list[int], view: View | None = Non
                 sums[k] = [*sums[k], left[k]]
             series.append((spec.rest, "muted"))
 
+    def opens(values: list[str]) -> str:
+        """The table with exactly the rows a bar counts, or "" where no address says that."""
+        if set(wanted) == set(values):  # it's what the table is filtered to: back to every row
+            return link(path, view.without_values((table, column)), anchor(table))
+        if (
+            table in view.tops
+            or (several and wanted)
+            or len(values) > MOST_FILTERED
+            or any(len(v) > 200 for v in values)
+        ):
+            return ""
+        return link(path, view.only_values((table, column), values), anchor(table))
+
     items = []
     for key in shown:
         label = FLAGS.get(key, key) if column == FLAG else (key or "Blank")
-        href = link(path, view.toggle_value((table, column), key), anchor(table)) if view is not None else ""
+        values = list(behind.get(key, [key]))
         items.append(
             charts.Bar(
                 label,
                 sums[key],
                 _shown(value([key], sums[key]), kind, like),
-                href,
-                key in wanted,
+                opens(values) if view is not None else "",
+                bool(wanted) and set(wanted) == set(values),
                 detail(label, [key], sums[key]),
             )
         )
@@ -983,15 +1159,25 @@ def chart(section: Section, table: str, rows: list[int], view: View | None = Non
         items.append(
             charts.Bar(label, totals, _shown(value(rest, totals), kind, like), detail=detail(label, rest, totals))
         )
-    title = spec.title or f"By {name.lower() if name != name.upper() else name}"
+    title = _chart_title(spec, section)
     if not spec.title and title.lower() in section.title.lower():  # "Sign-ins by country" says it already
         title = ""
     return charts.bars(
         items,
         label=f"{section.title}: {title}" if title else section.title,
         series=series if len(series) > 1 else None,
-        title=title,
+        title=title if titled else "",
     )
+
+
+def _chart_title(spec: Chart, section: Section) -> str:
+    return spec.title or f"By {_lower(section.flag_name if spec.by == FLAG else spec.by)}"
+
+
+def _lower(name: str) -> str:
+    """A column's name in the middle of a sentence: "operating system", but "MFA status" and "IP address"."""
+    first = name.split(" ", 1)[0]
+    return name if first != first.capitalize() or len(first) == 1 else name[:1].lower() + name[1:]
 
 
 def plural_rows(n: int) -> str:
@@ -1028,11 +1214,12 @@ class Column:
     options: list[Option] = field(default_factory=list)  # values, or date presets
     filtered: bool = False
     width: str = "m"  # s | m | l, from its longest value (``_width``): how wide the page lets it be
+    lent: Lent | None = None  # where it's from, when that's another report. ``toggle_href`` then takes it out
 
     @property
     def heading(self) -> str:
         """The name for a heading that may wrap: never at a hyphen ("Sign-in" stays whole)."""
-        return self.name.replace("-", "\N{NON-BREAKING HYPHEN}")
+        return (self.lent.name if self.lent else self.name).replace("-", "\N{NON-BREAKING HYPHEN}")
 
 
 SHORT_TEXT = 16  # a column whose values are all this short never wraps
@@ -1137,6 +1324,12 @@ class TableView:
     grouping: Grouping | None = None  # which of the section's ``groupings`` they're under; None for its own
     ways: list[Option] = field(default_factory=list)  # what the rows can be grouped by, when there's a choice
     chart: str = ""  # the section's chart of the rows shown, each bar opening its rows
+    # What its rows can be counted by, for the menu on the chart or, without one, in Columns. When the table has a chart
+    # of its own, or one is picked, the first goes back to that.
+    counts: list[Option] = field(default_factory=list)
+    count_title: str = ""  # what the chart shows: "By operating system"
+    missing: list[Chip] = field(default_factory=list)  # columns asked for from other reports that aren't here
+    add_href: str = ""  # the page to add one from (web/lending.py), "" where none can be
     marks: list[Column] = field(default_factory=list)  # filters on what the rows' cells don't say (WHO, MOVED)
     opener: object = None  # what selecting a row opens (rows.Opener); None on a page whose rows open nothing
 
@@ -1285,7 +1478,7 @@ def _options(
     cells: list, key: Key, view: View, path: str, table: str, kind: str, today: date, always: bool = False
 ) -> list[Option]:
     if kind == "date":
-        dates = Counter((as_date(c), getattr(c, "days", None)) for c in cells)
+        dates = Counter((as_date(c), getattr(c, "days", None)) for c in cells if str(c) != NOT_LISTED)
         counts = {p: sum(n for (d, days), n in dates.items() if _is_age(d, p, today, days)) for p in AGES}
         active = view.ages.get(key)
         if active and active not in counts:
@@ -1322,6 +1515,39 @@ def _options(
     ]
 
 
+def _count_options(
+    section: Section, table: str, columns: list[Column], flag: Column | None, view: View, path: str
+) -> list[Option]:
+    """The columns worth counting rows by: words, where some rows share a value. Numbers and dates aren't, nor what's
+    different on nearly every row."""
+    if len(section.rows) < 2:
+        return []
+
+    def option(label: str, column: str | None, on: bool) -> Option:
+        return Option(label, 0, on, link(path, view.counted_by(table, column), anchor(table)))
+
+    picked = _counts_by(section, table, view)
+    out = []
+    if flag and len(set(section.flags)) > 1:
+        out.append(option(flag.name, FLAG, picked == FLAG))
+    for c in columns:
+        if c.kind != "text" and c.slug != picked:
+            continue
+        values = {_without_build(v) for row in section.rows for v in values_of(row[c.index])}
+        shared = len(values) < len(section.rows) and (len(values) <= MAX_VALUES or 2 * len(values) <= len(section.rows))
+        if c.slug == picked or (len(values) > 1 and shared and c.name not in NOTE_COLUMNS):
+            out.append(option(c.name, c.slug, c.slug == picked))
+    own = section.chart
+    if own and (own.by == FLAG or own.by in section.columns):
+        name = section.flag_name if own.by == FLAG else own.by
+        if not own.series:  # it counts rows by one of these already
+            out = [o for o in out if o.label != name or o.active]
+        out.insert(0, option(own.title or name, None, not picked))
+    elif picked:
+        out.insert(0, option("Don't count", None, False))
+    return out
+
+
 def table_view(report: DataReport, index: int, view: View, path: str) -> TableView:
     section = report.sections[index]
     table = table_slugs(report)[index]
@@ -1340,6 +1566,10 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
         col.optional = name in section.optional
         col.width = _width(cells, kind)
         col.toggle_href = link(path, view.toggle_hidden(key, col.optional), anchor(table))
+        col.lent = section.borrowed.get(name)
+        if col.lent:
+            asked = next(b for b in view.borrowed.get(table, []) if borrowed_slug(*b) == s)
+            col.toggle_href = link(path, view.without_borrowed(table, *asked), anchor(table))
         col.sort = ("desc" if sort[1] else "asc") if sort and sort[0] == s else None
         # First click: text A to Z, numbers largest first; then flip.
         descending = col.sort == "asc" if col.sort else (kind == "num" and i > 0)
@@ -1396,7 +1626,12 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
             if v in wanted or v in out or counts[v] < len(section.rows) or c == WHO
         ]
         marks.append(col)
-    names = {c.slug: c.name for c in columns} | {FLAG: section.flag_name, WHO: "Who", MOVED: "What changed"}
+    missing = [
+        Chip(column_words(borrowed_slug(*b)), link(path, view.without_borrowed(table, *b), anchor(table)))
+        for b in view.borrowed.get(table, [])
+        if borrowed_slug(*b) not in slugs
+    ]
+    names = _names(section, table, view) | {FLAG: section.flag_name, WHO: "Who", MOVED: "What changed"}
     names |= {c.slug: c.name for c in marks}
     chips = []
     for (t, c), values in view.filters.items():
@@ -1422,6 +1657,9 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
     flags = section.flags or [None] * len(section.rows)
     keys = [section.keys[r] for r in rows] if len(section.keys) == len(section.rows) else []
     arrangement = arranged(section, table, view)
+    counts = _count_options(section, table, [columns[i] for i in arrangement], flag, view, path)
+    picked = _counts_by(section, table, view)
+    spec = Chart(FLAG if picked == FLAG else section.columns[slugs.index(picked)]) if picked else section.chart
     tv = TableView(
         section,
         table,
@@ -1437,7 +1675,10 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
         if visible != sorted(visible)
         else "",
         keys=keys,
-        chart=chart(section, table, rows, view, path),
+        chart=chart(section, table, rows, view, path, titled=not counts),
+        counts=counts,
+        count_title=_chart_title(spec, section) if spec else "",
+        missing=missing,
         marks=marks,
     )
     if len(section.rows) > TOPS[0] or table in view.tops:

@@ -154,6 +154,11 @@ There are 79 detail reports. Filter, sort and hide columns in any table, and the
 the rows you see. Every headline figure opens the rows behind it. Save a view to use it on any client, or make it the team's
 default.
 
+<!-- since 2.21.0 -->
+Count any table by any of its columns, and add a column from another report: devices with their owner's department, say, or
+people without MFA with their last sign-in.
+<!-- /since -->
+
 | Area | Some of what's there |
 |---|---|
 | **Sign-in and accounts** | MFA coverage, passwords and sign-in methods, sign-in activity, legacy sign-ins, risk detections, guests, access reviews, hybrid identity |

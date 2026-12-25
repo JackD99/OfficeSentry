@@ -63,9 +63,10 @@ from .formatting import money
 from .mail_access import About, LeftOut, Needs
 from .mail_text import mail_detail, mail_name
 from .mailer import Email, MailError
-from .report_access import sent_report_capabilities, whole_report_capabilities
+from .report_access import sent_report_capabilities, view_kind, whole_report_capabilities
 from .reports import (
     answers,
+    borrowed,
     branding,
     data_reports,
     defaults,
@@ -281,6 +282,15 @@ class ScheduledView:
     def view(self) -> views.View:
         return views.View.parse(self.query)
 
+    @property
+    def others(self) -> list[str]:
+        """The other reports it has columns from. Whoever it goes to needs what they need as well."""
+        return self.view().reports
+
+    @property
+    def kind(self) -> str:
+        return view_kind(self.report_key, self.others)
+
 
 def view_report_title(key: str) -> str:
     if key in findings_report.TITLES:
@@ -399,6 +409,7 @@ def view_report(conn, tenant, v: ScheduledView, now: datetime, left_out=()) -> d
         )
     else:
         report = data_reports.to_send(answers.build(conn, tenant, v.report_key, now))
+        report = borrowed.for_email(conn, tenant, now).add(report, v.view())
     return views.apply(report, v.view())
 
 
@@ -676,14 +687,15 @@ def schedule_needs(conn, schedule) -> Needs:
     its reports needs. Across clients also what the page with the same figures asks for."""
     if schedule["kind"] == "report":
         tenant = store.get_tenant(conn, schedule["tenant_id"])
-        sent = {f"view:{v.report_key}" for v in tenant_views(conn, schedule["id"], tenant)}
+        sent = {v.kind for v in tenant_views(conn, schedule["id"], tenant)}
         # Every report email opens with the security summary, but one that only sends what's new in a list.
         caps = set() if _field(schedule, "only_new", 0) else {"reports.security"}
         for key in sent | set(json.loads(schedule["reports"] or "[]")):
             caps |= sent_report_capabilities(conn, key)
         return Needs({tenant["id"]: frozenset(caps)}, {tenant["id"]: tenant["name"]})
     if is_views(schedule):
-        caps = {c for v in schedule_views(conn, schedule["id"]) for c in whole_report_capabilities(v.report_key)}
+        reports = {key for v in schedule_views(conn, schedule["id"]) for key in (v.report_key, *v.others)}
+        caps = {c for key in reports for c in whole_report_capabilities(key)}
     elif is_upcoming(schedule):
         caps = {"reports.tenant"}
     else:
@@ -1479,7 +1491,14 @@ def views_data(conn, chosen: list[ScheduledView], group_id: int | None, now: dat
         if not shown:
             continue  # an add-on's report while the add-on is off
         rows = rollups.all_rows(
-            conn, shown, v.report_key, now, label=label, opens=lambda _tenant_id: data_reports.emailed
+            conn,
+            shown,
+            v.report_key,
+            now,
+            label=label,
+            opens=lambda _tenant_id: data_reports.emailed,
+            view=v.view(),
+            lends=lambda t, snap: borrowed.for_email(conn, t, now, snap=snap),
         )
         report = views.apply(data_reports.to_send(rows.report), v.view())
         touched = set(view_tables(v))
@@ -2112,7 +2131,7 @@ def _archive(conn, schedule, tenant, email: Email, *, period: str, trigger: str,
             )
         }
         plan |= {
-            name: (f"view:{v.report_key}", v.title)
+            name: (v.kind, v.title)
             for v, name in view_attachments(tenant["name"], tenant_views(conn, schedule["id"], tenant))
         }
         files = [

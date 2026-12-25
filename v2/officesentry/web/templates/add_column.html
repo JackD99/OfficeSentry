@@ -1,0 +1,50 @@
+{#- Choose a column from another report to add to a table (web/reports.add_column, reports/borrowed.py). -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, tenant_header with context %}
+{% block title %}Add a column · {{ report.title }} · {{ tenant.name }}{% endblock %}
+{% block content %}
+{{ tenant_header(tenant, 'reports') }}
+
+<div class="toolbar report-title">
+  <div>
+    <div class="crumbs"><a href="{{ back }}">&larr; {{ report.title }}</a></div>
+    <h2 class="section-title">Add a column to {{ section.title }}</h2>
+    <p class="muted m0">Each one comes from another report you can open, matched to the same person or thing.{% if day.on %} As of {{ day.label }}.{% endif %}</p>
+  </div>
+</div>
+
+{% if full %}
+<div class="callout">{{ icon('info') }}<div>This page has {{ most }} columns from other reports, which is the most it can have. Take one out in the table's Columns menu to add another.</div></div>
+{% endif %}
+<section class="card flush">
+  <div class="card-head toolbar">
+    <h2>Columns to add <span class="count-badge">{{ offered|map(attribute='columns')|map('length')|sum }}</span></h2>
+    {% if offered %}<div class="toolbar-actions">
+      <input class="search sm" type="search" data-filter="add-columns" placeholder="Find a column…" aria-label="Find a column">
+    </div>{% endif %}
+  </div>
+  {% if offered %}
+  {% set ways = offered|map(attribute='by')|unique|list|length %}
+  <div class="table-scroll" data-key="add-columns">
+  <table class="stack-sm" id="add-columns">
+    <thead><tr><th scope="col">Column</th><th scope="col">From</th><th scope="col">For example</th><th scope="col" class="num">Rows it covers</th></tr></thead>
+    <tbody>
+    {% for source in offered %}{% for c in source.columns %}
+    <tr data-name="{{ (c.name ~ ' ' ~ source.title ~ ' ' ~ source.group)|lower }}">
+      <td class="wrap">{% if c.added %}<span class="strong">{{ c.name }}</span> <span class="pill accent">Added</span>{% elif full %}{{ c.name }}{% else %}<a class="strong" href="{{ add(c) }}">{{ c.name }}</a>{% endif %}</td>
+      <td class="wrap" data-label="From">{{ source.title }}{% if ways > 1 %} <span class="muted">by {{ source.by|lower }}</span>{% endif %}</td>
+      <td class="wrap muted" data-label="For example">{{ c.example|truncate(60)|wrappable }}</td>
+      <td class="num" data-label="Rows it covers">{{ '{:,}'.format(c.rows) }} of {{ '{:,}'.format(section.rows|length) }}</td>
+    </tr>
+    {% endfor %}{% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <div class="empty compact"><p>No other report you can open says more about these rows.</p></div>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endblock %}

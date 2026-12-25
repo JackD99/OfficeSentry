@@ -50,7 +50,7 @@ from ..reports.monthly_review import SUMMARY_STEM, build, leave_out, seen_by
 from ..reports.rows import ByKey
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from . import as_of, expected_changes, follow, graphs, row_details, saved_views
+from . import as_of, expected_changes, follow, graphs, lending, row_details, saved_views
 from . import evidence as evidence_pages
 from . import finding as finding_pages
 from .access import (
@@ -495,7 +495,11 @@ def data_report(tenant_id: int, key: str):
     path = saved_views.within(base + (("&" if "?" in base else "?") + off if off else ""), on_view)
     graph = graphs.shown(t, report, view, path, day, off)
     path = graph.path
+    # After the graph, which compares the report with itself on other days, and after the rows someone follows.
+    report = lending.added(t, report, view, day.as_of)
     shown = views.table_views(report, view, path)
+    if not report.unavailable:
+        lending.offer(t, key, shown, view, path, day.as_of)
     row = row_details.opened(report, shown, view, path, day.label if day.on else "")
     if row["row_asked"]:
         row["row_change"] = expected_changes.shown(t, key, row["row"], bool(day.on))
@@ -527,6 +531,38 @@ def data_report(tenant_id: int, key: str):
         stays=stays,
         price_note=_price_note(t, key),
         refresh=None if day.on else _refresh(t, key),
+    )
+
+
+@bp.get("/tenants/<int:tenant_id>/data/<key>/columns/<table>")
+@needs(kind="staff", also=by_report)
+def add_column(tenant_id: int, key: str, table: str):
+    """Choose a column from another report to add to one of this one's tables. The address is the report page's own,
+    so the page it goes back to is the one it came from with a column more."""
+    t = tenant_or_404(tenant_id)
+    if not exists(key, t["id"]):
+        abort(404)
+    require(*by_report(key), tenant_id=t["id"])
+    day = as_of.day(g.db, t["id"], request.args.get("on"))
+    report = _built(t, key, day, parts=True)
+    if following := follow.asked(t):
+        report = follow.only(t, report, following, day)
+    view = views.View.parse(request.args)
+    back = url_for("reports.data_report", tenant_id=t["id"], key=key) + lending.rest_of_address()
+    if report.unavailable or table not in (slugs := views.table_slugs(report)):  # nothing to add one to now
+        return redirect(views.link(back, view))
+    section = report.sections[slugs.index(table)]
+    return render_template(
+        "add_column.html",
+        tenant=t,
+        report=report,
+        section=section,
+        day=day,
+        offered=lending.lender(t, day.as_of).offers(report, table, view),
+        full=sum(map(len, view.borrowed.values())) >= views.MOST_BORROWED,
+        most=views.MOST_BORROWED,
+        back=views.link(back, view, views.anchor(table)),
+        add=lambda o: views.link(back, view.with_borrowed(table, o.report, o.column), views.anchor(table)),
     )
 
 
@@ -632,12 +668,11 @@ def _built(t, key: str, day, parts: bool) -> data_reports.DataReport:
     return build(g.db, t, key, as_of=day.as_of, opens=opens)
 
 
-def _viewed(t, report):
+def _viewed(t, report, day):
     """The report with the view the page shows applied (the link's own, else the team default), for a download
     that matches the page."""
-    return views.apply(
-        report, defaults.chosen(g.db, report.key, follow.view_args(t), [p.key for p in report.joined]).view
-    )
+    view = defaults.chosen(g.db, report.key, follow.view_args(t), [p.key for p in report.joined]).view
+    return views.apply(lending.added(t, report, view, day.as_of), view)
 
 
 PARTS = "parts"  # ?parts=all: with the reports shown on this one's page, as the page's own download buttons ask
@@ -648,7 +683,8 @@ def _to_download(t, key: str, day, ext: str) -> tuple[data_reports.DataReport, s
     ask for its parts gives the file it always gave, and the activity log names those that are in it."""
     report = _built(t, key, day, parts=request.args.get(PARTS) == "all")
     inside = ", ".join(p.key for p in report.joined)
-    return _viewed(t, follow.download(t, report, day)), f"{key}.{ext}" + (f" with {inside}" if inside else "")
+    shown = _viewed(t, follow.download(t, report, day), day)
+    return shown, f"{key}.{ext}" + (f" with {inside}" if inside else "") + lending.in_a_file(shown)
 
 
 @bp.get("/tenants/<int:tenant_id>/data/<key>.pdf")

@@ -322,6 +322,8 @@ def why_not(view: views.View) -> str:
     """Why a saved view can't be sent only when it has something new, or ""."""
     if any(t not in view.omitted for t in view.tops):
         return "it shows only the first rows, and a row can move in or out of those because another one changed"
+    if view.borrowed:
+        return "it has a column from another report, and that report can change without this list changing"
     return ""
 
 
