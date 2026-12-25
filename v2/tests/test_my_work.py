@@ -87,7 +87,7 @@ def renewal(db, two_tenants, monkeypatch):
             TODAY + timedelta(days=days),
             days,
             "medium",
-            now=status != "Enabled",
+            lapsing=status != "Enabled",
             href=f"/tenants/{alpha}/data/subscriptions",
             ref=sub,
         )

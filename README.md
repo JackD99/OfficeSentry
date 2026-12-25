@@ -294,6 +294,8 @@ written to the client's tenant.
 
 Everything handed to you, at every client, stays on *My work* until it's done, and team leaders see the same list by person. <!-- since 2.18.0 -->
 
+A renewal and the finding about it are one job. Hand it on anywhere, and every page names the same person. <!-- since 2.22.0 -->
+
 <!-- since 2.16.0 -->
 Group the findings by person, device or item, and an account with six findings becomes one job with one ticket. Where one
 piece of work closes several, it says so: "A security key on this account answers 3 of the 6." For a setting left open, such

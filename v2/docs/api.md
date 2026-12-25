@@ -146,6 +146,11 @@ A theme's own `verdict` and `controls` haven't changed, and the parameter is sti
 | `No date` | `no_date` |
 | `Next 30 days` | Gone: add `days_0_to_7` and `days_8_to_30` |
 
+<!-- since 2.22.0 -->
+The rows' `When` has the page's own words: Act now, This week, This month, Later or No date. The counts still go by the
+day: `now` is what the page says to act on now, the rest go by the days left, and what has no date is in `no_date`.
+<!-- /since -->
+
 **Every answer**
 
 | Was | Is now |

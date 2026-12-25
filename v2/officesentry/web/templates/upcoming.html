@@ -1,5 +1,5 @@
 {#- Coming up (upcoming.py): what falls due in the next 90 days across the tenants this person can see, the
-    answer first (what needs attention now, what's next), then every item on the shared report table. -#}
+    answer first (what to act on now, what's next), then every item on the shared report table. -#}
 {% extends "base.html" %}
 {% from "_macros.html" import icon, downloads %}
 {% from "_report_table.html" import report_table with context %}
@@ -30,7 +30,7 @@
 {% if first %}
 <div class="callout lead-answer {{ 'bad' if first.window == w.NOW else ('warn' if first.window in (w.DAYS_7, w.DAYS_30) else '') }}">{{ icon('calendar') }}
   <div>
-    <strong>{% if now_n %}{{ now_n|plural('item') }} {{ 'needs' if now_n == 1 else 'need' }} attention now.{% else %}Next up {{ first.when }}, on {{ first.due.isoformat()|day }}.{% endif %}</strong>
+    <strong>{% if now_n %}{{ now_n|plural('item') }} to act on now.{% else %}Next up {{ first.when }}, on {{ first.due.isoformat()|day }}.{% endif %}</strong>
     {% if first.href and can_open(first.href) %}<a href="{{ first.href }}">{{ first.tenant_name }}: {{ first.title }}</a>{% else %}{{ first.tenant_name }}: {{ first.title }}{% endif %}{% if now_n and first.due %} ({{ first.when }}){% endif %}.
     <div class="small">{{ first.detail }}</div>
   </div>
@@ -64,7 +64,7 @@
 {% if work.rows %}
 {% call(place) report_table(tv, url_for('upcoming.download', ext='csv') ~ q, action='Do') %}
 {% if place in work.rows %}{% set item, row = work.rows[place] %}
-{{ work_menu({'tenant': item.tenant, 'text': item.title, 'key': 'due:' ~ item.type, 'ids': [], 'item_key': item.key, 'holder': row.handed_to, 'do_by': row.do_by, 'in_hand': row.in_hand_at}, work.holders.get((item.tenant.id, 'due')), first_day, request.full_path.rstrip('?')) }}
+{{ work_menu({'tenant': item.tenant, 'text': item.title, 'key': 'due:' ~ item.type, 'ids': [], 'item_keys': [item.key], 'holder': row.handed_to, 'do_by': row.do_by, 'in_hand': row.in_hand_at}, work.holders.get((item.tenant.id, 'due')), first_day, request.full_path.rstrip('?')) }}
 {% endif %}
 {% endcall %}
 {% else %}

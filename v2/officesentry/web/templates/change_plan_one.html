@@ -73,7 +73,7 @@
       <td data-label="With">{% if who %}{{ who }}{% else %}<span class="muted">Nobody</span>{% endif %}{% if place in dated %}<span class="sub muted">Do by {{ dated[place]|day }}</span>{% endif %}</td>
       <td data-label="Work">{{ status(line) }}</td>
       <td class="row-action"><div class="line-do"><a class="btn sm" href="{{ url_for('change_plan.change', key=change.slug, client=t.id) }}#note">Note<span class="sr-only"> for {{ t.name }}</span></a>
-        {% if place in work.rows %}{% set item, row = work.rows[place] %}{{ work_menu({'tenant': t, 'text': item.title, 'key': 'due:' ~ item.type, 'ids': [], 'item_key': item.key, 'holder': row.handed_to, 'do_by': row.do_by, 'in_hand': row.in_hand_at}, work.holders.get((t.id, 'due')), first_day, url_for('change_plan.change', key=change.slug)) }}{% endif %}</div></td>
+        {% if place in work.rows %}{% set item, row = work.rows[place] %}{{ work_menu({'tenant': t, 'text': item.title, 'key': 'due:' ~ item.type, 'ids': [], 'item_keys': [item.key], 'holder': row.handed_to, 'do_by': row.do_by, 'in_hand': row.in_hand_at}, work.holders.get((t.id, 'due')), first_day, url_for('change_plan.change', key=change.slug)) }}{% endif %}</div></td>
     </tr>
     {% endfor %}
     </tbody>

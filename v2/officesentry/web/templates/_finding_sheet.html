@@ -71,6 +71,7 @@
           <form method="post" action="{{ url_for('finding.hand', finding_id=finding.id) }}" class="sheet-form">
             {{ csrf() }}
             <label class="small"><span class="sr-only">Hand to</span><select name="to">
+              {% if finding.handed_to and finding.handed_to not in holders|map(attribute='id') %}<option disabled selected>{{ holder or 'Deleted account' }}</option>{% endif %}
               <option value=""{% if not finding.handed_to %} selected{% endif %}>Nobody</option>
               {% for u in holders %}<option value="{{ u.id }}"{% if finding.handed_to == u.id %} selected{% endif %}>{{ u.username }}{% if u.id == current_user.id %} (me){% endif %}</option>{% endfor %}
             </select></label>
@@ -79,6 +80,24 @@
           </form>
         </div>
       </details>
+      {% endif %}
+      {% if may_date and s.status in ('open', 'lapsed') %}
+      {% macro job() %}{{ csrf() }}<input type="hidden" name="key" value="finding:{{ s.key }}"><input type="hidden" name="finding" value="{{ finding.id }}"><input type="hidden" name="next" value="{{ url_for('reports.finding', tenant_id=tenant.id, finding_id=finding.id) }}">{% endmacro %}
+      <form method="post" action="{{ url_for('my_work.in_hand', tenant_id=tenant.id) }}" class="inline">{{ job() }}
+        {% if finding.in_hand_at %}<button class="btn sm" name="undo" value="1">{{ icon('undo') }} Not in hand</button>
+        {% else %}<button class="btn sm" title="Someone is dealing with it.{{ ' It goes on your My work.' if not finding.handed_to }}">{{ icon('check') }} Mark as in hand</button>{% endif %}</form>
+      {% if finding.handed_to %}
+      <details class="menu">
+        <summary class="btn sm">{{ icon('calendar') }} {{ 'Do by ' ~ finding.do_by|day if finding.do_by else 'Set a date' }}</summary>
+        <div class="menu-panel">
+          <div class="menu-head"><strong>When it should be done</strong></div>
+          <form method="post" action="{{ url_for('my_work.set_date', tenant_id=tenant.id) }}" class="sheet-form">{{ job() }}
+            <label class="small">Do it by <input type="date" name="do_by" min="{{ first_day }}" value="{{ finding.do_by or '' }}" required></label>
+            <div class="sheet-form-actions"><button class="btn sm primary">Set date</button>{% if finding.do_by %}<button class="link small" name="remove" value="1" formnovalidate>Take it off</button>{% endif %}</div>
+          </form>
+        </div>
+      </details>
+      {% endif %}
       {% endif %}
       {{ open_in_microsoft(tenant, s, button=true) }}
     </div>

@@ -353,7 +353,18 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     """Build the tenant's rows that are out of date (every row with ``rebuild``), and its search index.
     ``quick`` leaves out What changed and the reports' rollups: they need every detail report built, which takes
     several times as long as all the others together."""
-    from .. import change_plan, grades, month_end, projects, renewals, search_index, seat_records, standards, upcoming
+    from .. import (
+        change_plan,
+        grades,
+        jobs,
+        month_end,
+        projects,
+        renewals,
+        search_index,
+        seat_records,
+        standards,
+        upcoming,
+    )
     from ..snapshot import TenantSnapshot
     from . import about, data_reports, month_changes, monthly_review, our_standard, rollups  # they import this module
     from .registry import DECLARED
@@ -408,7 +419,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     month_end.review_facts(conn, [tenant], rebuild=rebuild)
     projects.pipeline(conn, [tenant], rebuild=rebuild)
     grades.rows(conn, [tenant], rebuild=rebuild)
-    upcoming.collect(conn, [tenant], rebuild=rebuild, snap=current.snap)
+    jobs.join(conn, tenant, upcoming.collect(conn, [tenant], rebuild=rebuild, snap=current.snap).items)
     change_plan.found(conn, [tenant], rebuild=rebuild, snap=current.snap)
     seat_records.refresh(conn, tenant, rebuild=rebuild)
     renewals.read(conn, [tenant], rebuild=rebuild)

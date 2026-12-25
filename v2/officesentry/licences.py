@@ -513,6 +513,13 @@ def working_units(sku: dict) -> int:
     return (units.get("enabled") or 0) + (units.get("warning") or 0)
 
 
+def cut_off(sku: dict) -> int:
+    """How many accounts have a licence that no longer works, because what it came with is suspended or locked out."""
+    units = sku.get("prepaidUnits") if isinstance(sku.get("prepaidUnits"), dict) else {}
+    used = sku.get("consumedUnits") if isinstance(sku.get("consumedUnits"), int) else 0
+    return max(used - sum(v for v in (units.get("enabled"), units.get("warning")) if isinstance(v, int)), 0)
+
+
 def is_free(sku: dict) -> bool:
     """A free, viral or trial allocation (Power Automate Free, say) rather than something paid for."""
     return (

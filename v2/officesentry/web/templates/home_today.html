@@ -56,7 +56,7 @@
 {% endif %}
 {%- endmacro %}
 {% macro key(e) -%}
-{% if e.kind == 'due' %}<span class="pill info">{{ icon('calendar') }} {{ {'Now': 'Act now', 'This week': 'Due this week'}.get(e.word, e.word) }}</span>
+{% if e.kind == 'due' %}<span class="pill info">{{ icon('calendar') }} {{ e.word }}</span>
 {%- else %}<span class="sevtext {{ e.level }}">{{ e.word }}</span>{% endif %}
 {%- endmacro %}
 {% macro deadline(item) -%}
@@ -81,6 +81,7 @@
     {% if e.holder or e.snoozed_until %}<div class="held small">
       {%- if e.in_hand %}<span class="pill ok">{{ icon('check') }} In hand</span>{% endif %}
       {%- if e.holder %}{{ icon('person') }} {% if e.handed_to == current_user.id %}Handed to you{% if e.handed_by and e.handed_by != current_user.username %} by {{ e.handed_by }}{% endif %}{% else %}Handed to {{ e.holder }}{% endif %}{% endif %}
+      {%- if e.holder and e.do_by %} · Do by {{ e.do_by|day }}{% endif %}
       {%- if e.holder and e.snoozed_until %} · {% endif %}
       {%- if e.snoozed_until %}{{ icon('clock') }} Snoozed until {{ e.snooze_stamp }}{% endif %}</div>{% endif %}
   </div>
@@ -97,7 +98,7 @@
 {% else %}
 <li class="deadline-group">
   <details>
-    <summary>{{ key(first) }} <strong>{{ first.text }}{{ ' per client' if first.count > 1 }}</strong>
+    <summary>{{ key(first) }} <strong>{{ fold_title(group) }}</strong>
       <span>{{ group|length|plural('client') }} {{ icon('chevron') }}</span></summary>
     <ul class="ledger">{% for e in group %}{{ line(e, loop.previtem is defined and loop.previtem.stamp == e.stamp, grouped=true) }}{% endfor %}</ul>
   </details>

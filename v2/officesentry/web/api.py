@@ -124,15 +124,8 @@ FIGURES = {
 }
 # What a comparison's column holds, in whole words. A detail report's columns only say "text": ``_kind`` looks.
 KINDS = {"num": "number", "pct": "percent", "sev": "severity"}
-# Coming up's windows (``upcoming.WINDOWS``), whose own names are the words on the page.
-WINDOWS = {
-    upcoming.NOW: "now",
-    upcoming.DAYS_7: "days_0_to_7",
-    upcoming.DAYS_30: "days_8_to_30",
-    upcoming.DAYS_60: "days_31_to_60",
-    upcoming.DAYS_90: "days_61_to_90",
-    upcoming.NO_DATE: "no_date",
-}
+# Coming up's counts, which this API promised by the day: the page's own windows are words, and there are fewer of them.
+COMING = ("now", "days_0_to_7", "days_8_to_30", "days_31_to_60", "days_61_to_90", "no_date")
 
 # Data health (``tenants.data_health``) as a word a tool can test, by the page's tone, or its label when the
 # tone is the neutral one.
@@ -1278,6 +1271,18 @@ def across_rollup(key: str):
     )
 
 
+def _coming(item: upcoming.Item) -> str:
+    """Which of ``COMING`` counts it: what's to act on now, then by the days left."""
+    if item.window == upcoming.NOW:
+        return "now"
+    if item.days is None:
+        return "no_date"
+    return next(
+        (key for most, key in ((7, "days_0_to_7"), (30, "days_8_to_30"), (60, "days_31_to_60")) if item.days <= most),
+        "days_61_to_90",
+    )
+
+
 @bp.get("/upcoming")
 @needs("api.tokens", "export", "clients.compare", "reports.tenant", kind="staff")
 def coming_up():
@@ -1290,7 +1295,7 @@ def coming_up():
         built,
         views.View.parse(_args()),
         {
-            "counts": {WINDOWS[window]: n for window, n in up.counts().items()},
+            "counts": {key: sum(_coming(i) == key for i in up.items) for key in COMING},
             "clients_total": up.tenants,
             "not_read": [{"client": _client(t), "reason": why} for t, why in up.without],
             "portal_url": _portal("upcoming.index"),

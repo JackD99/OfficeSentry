@@ -119,6 +119,10 @@
 </div>
 {% if strip %}{% from "_follow.html" import follow_strip with context %}{{ follow_strip(strip, day.query, view_query) }}{% endif %}
 {{ view_line(on_view, view_query, report.key, tenant.name, tenant, base=base) }}
+{#- For the team only: who has something on this page. The report itself, its downloads and the client never say. -#}
+{% if held %}
+<p class="held small muted">{{ icon('person') }} {% for i, who in held[:5] %}{{ i.title }}: handed to {{ who }}{{ '; ' if not loop.last }}{% endfor %}{% if held|length > 5 %}, and {{ held|length - 5 }} more{% endif %}. <a href="{{ url_for('upcoming.index') }}">Coming up</a></p>
+{% endif %}
 {% if carried %}
 <p class="carried muted">{% if carried.kept %}Still filtered as on {{ carried.title }}: {{ filter_words(carried.kept)|join(', ') }}.{% endif %}
   {%- if carried.dropped %} Not kept, because this report doesn't have it: {{ carried.dropped|join(', ') }}.{% endif %}

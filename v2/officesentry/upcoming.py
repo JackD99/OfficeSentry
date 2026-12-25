@@ -1,12 +1,14 @@
-"""Coming up: what will become a problem in the next 30, 60 or 90 days, across tenants.
+"""Coming up: what will become a problem in the next 90 days, across tenants.
 
 Built from stored data only (nothing here calls Microsoft), for the Coming up page
 (``web/upcoming.py``, ``/upcoming``) and the weekly Coming up email (a digest
 schedule whose ``reports`` is ``["upcoming"]``, see ``delivery.build_upcoming_email``).
-Each item has a date when it becomes a problem, and is sorted into a window:
+Each item is sorted into a window by how long is left and by what happens if it's missed (``Item.window``): act now
+(it has stopped working, or does by tomorrow), this week, this month or later. Every page, the office board and the
+emails use those words, and only the first two are on Today.
 
-* **Subscriptions**: renewals, trials ending, and subscriptions in their grace
-  period, suspended or locked (those need attention now, whatever their date).
+* **Subscriptions**: renewals, trials ending, and subscriptions in their grace period, suspended or locked
+  (``Item.lapsing``). One that people have been cut off from needs someone now; the others go by their date.
 * **App secrets and certificates** on the client tenant's app registrations,
   including any that expired in the last 30 days.
 * **Office Sentry's own certificates** (``cert_lifecycle``): each app connection's
@@ -19,10 +21,13 @@ Each item has a date when it becomes a problem, and is sorted into a window:
 * **Domain names** running out, or that need someone now (``domain_names``), while lookups are switched on. One whose
   registry gives no date isn't listed: the client's *Domain names* report says so.
 * **Mailboxes near their quota**: at 90% of the send limit now, or forecast to
-  reach it from their growth since a collection two to eight weeks earlier.
+  reach it from their growth since a collection two to eight weeks earlier. A full one can't send, so it's for now;
+  the others go by the day they're forecast to fill.
 * **DMARC still at p=none**: no date of its own, so listed under "No date" with
   how long it has been monitor-only.
 * **Accepted risks** whose review date comes up, after which they count again.
+
+What a finding says too is left out once somebody accepts that finding as a risk (``Item.finding``): it's one decision.
 
 Paused and archived tenants are left out, as in the tenant digest. Callers pass
 only the tenants the person may see (``access.visible_tenants``).
@@ -31,7 +36,8 @@ only the tenants the person may see (``access.visible_tenants``).
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass, field
+from collections import Counter
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 
 from . import (
@@ -48,13 +54,13 @@ from . import (
 )
 from .checks import RULES
 from .devices import parse_ts
-from .findings import said
-from .licences import is_free, sku_name
+from .findings import name_of, said
+from .licences import cut_off, is_free, sku_name
 from .reports import auth_methods, precomputed, views
 from .reports.data_reports import DataReport, Rows, Section, Tile, UserLink
 from .reports.subscriptions import WHAT_HAPPENS
 from .snapshot import TenantSnapshot
-from .text import day, plural, verb
+from .text import day, listed, plural, verb
 
 log = logging.getLogger(__name__)
 
@@ -69,14 +75,14 @@ DESCRIPTION = (
 )
 HORIZON = 90  # days ahead
 EXPIRED_DAYS = 30  # app credentials that expired this recently are still listed
-QUOTA_NEAR = 0.9  # a mailbox at this share of its send limit needs attention now
+QUOTA_NEAR = 0.9  # a mailbox at this share of its send limit is listed, whatever its growth
 BASELINE_DAYS = (14, 56)  # the growth forecast compares with a collection this many days old
 
 # Windows, in the order the page and email show them.
-NOW, DAYS_7, DAYS_30 = "Now", "This week", "8 to 30 days"
-DAYS_60, DAYS_90, NO_DATE = "31 to 60 days", "61 to 90 days", "No date"
-WINDOWS = (NOW, DAYS_7, DAYS_30, DAYS_60, DAYS_90, NO_DATE)
-MONTH = "Next 30 days"  # This week and 8 to 30 days together: one window before 2.10 (views.RENAMED_VALUES)
+# ``views.RENAMED_VALUES`` keeps links and saved views from before 2.22 working, whose windows had other names.
+NOW, DAYS_7, DAYS_30, LATER, NO_DATE = "Act now", "This week", "This month", "Later", "No date"
+WINDOWS = (NOW, DAYS_7, DAYS_30, LATER, NO_DATE)
+_UNTIL = ((1, NOW), (7, DAYS_7), (30, DAYS_30))  # the most days left for each. What stops tomorrow is done today
 
 # Item types, as the Type column and the email show them.
 SUBSCRIPTION = "Subscription"
@@ -111,6 +117,7 @@ TYPES = (
 
 SEVERITY_RANK = {"high": 0, "medium": 1, "low": 2}
 TO_CHECK = "Check this one: "  # how a deadline only a person can check starts
+NOT_CHECKED = "Not checked: "  # and one nobody could look for (change_plan.py)
 RULE_TITLES = {r.key: r.title for r in RULES}
 LAPSING = {"Warning": "Grace period", "Suspended": "Suspended", "LockedOut": "Locked out"}
 _ISO = "%Y-%m-%dT%H:%M:%SZ"
@@ -125,10 +132,12 @@ class Item:
     due: date | None
     days: int | None  # until due; negative once it has passed
     severity: str  # high, medium or low
-    now: bool = False  # needs attention now whatever the date (lapsing, nearly full)
+    rush: str = ""  # the window it belongs in, when its date alone doesn't say (already stopped, no date)
     href: str = ""  # a path in the portal to see or fix it
     check: str = ""  # the check it's about, by key, so a client's copy can leave it out
     ref: str = ""  # Microsoft's id for it, or whatever else stays the same while its title and date move
+    finding: str = ""  # the finding about the same thing (``findings.name_of``), open or not: one job (``jobs.py``)
+    lapsing: bool = False  # a subscription in its grace period, suspended or locked out: a decision, not a renewal
 
     @property
     def key(self) -> str:
@@ -147,15 +156,23 @@ class Item:
 
     @property
     def window(self) -> str:
-        if self.now or (self.days is not None and self.days < 0):
-            return NOW
+        """How soon it needs someone. "Act now" is for what has stopped, or stops by tomorrow, so everything under it is
+        worth doing today."""
+        if self.rush:
+            return self.rush
         if self.days is None:
             return NO_DATE
-        if self.days <= 7:
-            return DAYS_7
-        if self.days <= 30:
-            return DAYS_30
-        return DAYS_60 if self.days <= 60 else DAYS_90
+        by_date = next((window for most, window in _UNTIL if self.days <= most), LATER)
+        return max(by_date, self._soonest, key=WINDOWS.index)
+
+    @property
+    def _soonest(self) -> str:
+        """The most urgent it can be, by what happens if it's missed."""
+        if self.severity == "low":
+            return DAYS_30  # nothing stops: a secret that's been replaced, a trial nobody uses
+        if self.type == RISK or self.detail.startswith((TO_CHECK, NOT_CHECKED)):
+            return DAYS_7  # a risk counts as a finding again, and nobody knows that the other two matter here
+        return NOW
 
     @property
     def when(self) -> str:
@@ -195,12 +212,6 @@ class Upcoming:
             out[i.window] += 1
         return out
 
-    @property
-    def in_a_month(self) -> int:
-        """What's due in the next 30 days, apart from what needs attention now."""
-        counts = self.counts()
-        return counts[DAYS_7] + counts[DAYS_30]
-
     def in_window(self, window: str) -> list[Item]:
         return [i for i in self.items if i.window == window]
 
@@ -210,11 +221,36 @@ class Upcoming:
 
     @property
     def soonest(self) -> Item | None:
-        """What to lead with: the first item that needs attention now, else the next one due."""
+        """What to lead with: the first item to act on now, else the next one due."""
         return next(iter(self.dated), None)
 
     def by_type(self) -> list[tuple[str, int]]:
         return [(t, n) for t in TYPES if (n := sum(i.type == t for i in self.items))]
+
+
+def mailboxes_full(n: int, window: str) -> str:
+    """What several mailboxes are called together: only full ones are to act on now for certain."""
+    return f"{plural(n, 'mailbox')} {'full or about to be' if window == NOW else 'nearly full'}"
+
+
+def fold(items: list[Item]) -> list[Item]:
+    """``items`` with the mailboxes nearly full as one, in the place of the first: they're one job wherever they are."""
+    full = [i for i in items if i.type == QUOTA]
+    if len(full) < 2:
+        return items
+    clients = Counter(i.tenant_name for i in full)
+    first = full[0]
+    together = replace(
+        first,
+        tenant=first.tenant if len(clients) == 1 else None,
+        title=mailboxes_full(len(full), first.window),
+        detail=listed([f"{name} ({n})" for name, n in clients.items()])
+        if len(clients) > 1
+        else listed([i.title for i in full]),
+        href=first.href if len(clients) == 1 else f"/{KEY}",
+        finding="",
+    )
+    return [together if i is first else i for i in items if i is first or i.type != QUOTA]
 
 
 def _days(when: date, today: date) -> int:
@@ -242,6 +278,7 @@ def _subscriptions(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
         due = when.date()
         days = _days(due, today)
         lapsing = LAPSING.get(status)
+        finding = name_of("subscriptions_lapsing", str(s["_id"])) if s.get("_id") else ""
         if not lapsing and days > HORIZON:
             continue
         if not lapsing and days < 0:
@@ -261,9 +298,11 @@ def _subscriptions(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
                     due,
                     days,
                     "high",
-                    now=True,
+                    rush=NOW if status != "Warning" and cut_off(sku) else "",
                     href=href,
                     ref=ref,
+                    finding=finding,
+                    lapsing=True,
                 )
             )
         elif s.get("isTrial") is True:
@@ -280,6 +319,7 @@ def _subscriptions(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
                     severity,
                     href=href,
                     ref=ref,
+                    finding=finding,
                 )
             )
         else:
@@ -294,6 +334,7 @@ def _subscriptions(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
                     "medium" if days <= 30 else "low",
                     href=href,
                     ref=ref,
+                    finding=finding,
                 )
             )
     return out
@@ -306,6 +347,10 @@ def _app_credentials(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
         if str(a.get("appId") or "").lower() in snap.own_app_ids:
             continue  # Office Sentry's own app; its certificate is listed once, as ours
         creds = [c for c in a.get("credentials") or [] if isinstance(c, dict)]
+        ends = [e for c in creds if (e := parse_ts(c.get("endDateTime")))]
+        # Its finding is about the app, once the last of them is near: while another lasts, each is a job of its own.
+        near = bool(ends) and _days(max(ends).date(), today) <= HORIZON
+        finding = name_of("app_credentials", str(a["_id"])) if near and a.get("_id") else ""
         for c in creds:
             end = parse_ts(c.get("endDateTime"))
             if end is None:
@@ -347,8 +392,9 @@ def _app_credentials(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
                 severity = "high" if days <= 30 else "medium"
             # Microsoft's key ID isn't collected; the app, the name and the date tell one from its replacement.
             ref = f"{a.get('appId') or app}:{c.get('displayName') or ''}:{end.date().isoformat()}"
+            title = f"{app}: {label}{noun}"
             out.append(
-                Item(tenant, kind, f"{app}: {label}{noun}", detail, end.date(), days, severity, href=href, ref=ref)
+                Item(tenant, kind, title, detail, end.date(), days, severity, href=href, ref=ref, finding=finding)
             )
     return out
 
@@ -401,7 +447,8 @@ def _domains(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
                 r.due if dated else None,
                 r.days if dated else None,
                 r.flag,
-                now=r.state != domain_names.ENDS,
+                # What ran out, or is on hold, has stopped or can at any time. One the registry extended still works.
+                rush={domain_names.ENDS: "", domain_names.EXTENDED: DAYS_7}.get(r.state, NOW),
                 href=href,
                 ref=str(row["_id"]),
             )
@@ -441,7 +488,7 @@ def _group_expiry(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
         detail = f"{kind}{size}. {who}; otherwise it's deleted, and can be restored for 30 days."
         name = g.get("displayName") or str(g.get("_id"))
         ref = str(g.get("_id") or "")
-        out.append(Item(tenant, GROUP, f"{name} expires", detail, due, days, severity, days < 0, href, ref=ref))
+        out.append(Item(tenant, GROUP, f"{name} expires", detail, due, days, severity, href=href, ref=ref))
     return out
 
 
@@ -525,6 +572,7 @@ def _mailboxes(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
         if not isinstance(used, int) or not isinstance(quota, int) or quota <= 0:
             continue  # unlimited, or not read
         name = m.get("mailbox") if isinstance(m.get("mailbox"), str) and m.get("mailbox") else m["_id"]
+        finding = name_of("mailbox_quota", str(m.get("mailboxId") or m["_id"]))
         share = used / quota
         sizes = f"{_gb(used)} of {_gb(quota)} ({share:.0%})"
         if share >= 1:
@@ -538,9 +586,10 @@ def _mailboxes(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
                     None,
                     None,
                     "high",
-                    now=True,
+                    rush=NOW,
                     href=href,
                     ref=str(m["_id"]),
+                    finding=finding,
                 )
             )
             continue
@@ -565,9 +614,11 @@ def _mailboxes(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
                     due,
                     _days(due, today) if due else None,
                     "high" if due and full <= 30 else "medium",
-                    now=True,
+                    # Without a day it fills up: it's hardly growing, or nobody knows yet, which is worth a look.
+                    rush="" if due else LATER if base and m["_id"] in base[0] else DAYS_30,
                     href=href,
                     ref=str(m["_id"]),
+                    finding=finding,
                 )
             )
         elif full is not None and full <= HORIZON:
@@ -584,6 +635,7 @@ def _mailboxes(snap: TenantSnapshot, tenant, today: date) -> list[Item]:
                     "medium" if full <= 30 else "low",
                     href=href,
                     ref=str(m["_id"]),
+                    finding=finding,
                 )
             )
     return out
@@ -613,26 +665,11 @@ def _monitor_only(snap: TenantSnapshot, tenant) -> list[tuple[str, str | None, b
     ]
 
 
-def _dmarc(conn, tenant, now: datetime, domains) -> list[Item]:
-    """What to say of the domains ``_monitor_only`` found, leaving out those someone accepted as they are."""
+def _dmarc(tenant, now: datetime, domains) -> list[Item]:
+    """What to say of the domains ``_monitor_only`` found."""
     href = f"/tenants/{tenant['id']}/data/domains"
-    findings = {
-        r["object_id"]: r
-        for r in conn.execute(
-            "SELECT object_id, accepted_at, accepted_until FROM findings WHERE tenant_id = ?"
-            " AND rule_key = 'dmarc_policy' AND resolved_at IS NULL",
-            (tenant["id"],),
-        )
-    }
     out = []
     for domain, seen, changed in domains:
-        finding = findings.get(f"{domain}:DMARC")
-        if (
-            finding
-            and finding["accepted_at"]
-            and (finding["accepted_until"] is None or finding["accepted_until"] > now.strftime(_ISO))
-        ):
-            continue  # accepted as it is; its review date, if any, is listed as an accepted risk
         start = parse_ts(seen)
         detail = "Monitor-only: spoofed mail from the domain is still delivered."
         if start:
@@ -652,6 +689,7 @@ def _dmarc(conn, tenant, now: datetime, domains) -> list[Item]:
                 "medium",
                 href=href,
                 ref=domain,
+                finding=name_of("dmarc_policy", f"{domain}:DMARC"),
             )
         )
     return out
@@ -734,7 +772,7 @@ MONITOR_ONLY = ((DMARC, lambda snap, t, now, today: _monitor_only(snap, t)),)
 # What also reads the findings, which people accept and the worker syncs at any time. ``domains`` is what
 # ``MONITOR_ONLY`` found.
 LIVE = (
-    (DMARC, lambda conn, t, now, today, domains: _dmarc(conn, t, now, domains)),
+    (DMARC, lambda conn, t, now, today, domains: _dmarc(t, now, domains)),
     ("Accepted risks", lambda conn, t, now, today, domains: _accepted_risks(conn, t, now, today)),
 )
 
@@ -742,16 +780,34 @@ LIVE = (
 def _stored(items: list[Item]) -> list[list]:
     """``items`` as ``summary_cache`` keeps them: without the client, whose row it is."""
     return [
-        [i.type, i.title, i.detail, i.due and i.due.isoformat(), i.days, i.severity, i.now, i.href, i.ref]
+        [i.type, i.title, i.detail, i.due and i.due.isoformat(), i.days, i.severity, i.rush, i.href]
+        + [i.ref, i.finding, i.lapsing]
         for i in items
     ]
 
 
 def _restored(tenant: dict, rows: list[list]) -> list[Item]:
     return [
-        Item(tenant, kind, title, detail, due and date.fromisoformat(due), days, severity, at_once, href, ref=ref)
-        for kind, title, detail, due, days, severity, at_once, href, ref in rows
+        Item(
+            tenant, kind, title, detail, due and date.fromisoformat(due), *rest, ref=ref, finding=same, lapsing=lapsing
+        )
+        for kind, title, detail, due, *rest, ref, same, lapsing in rows
     ]
+
+
+def _undecided(conn, tenant, items: list[Item], now: datetime) -> list[Item]:
+    """``items`` without those whose finding somebody accepted as it is: its review date, if any, is listed instead."""
+    if not any(i.finding for i in items):
+        return items
+    accepted = {
+        name_of(r["rule_key"], r["object_id"])
+        for r in conn.execute(
+            "SELECT rule_key, object_id FROM findings WHERE tenant_id = ? AND resolved_at IS NULL"
+            " AND accepted_at IS NOT NULL AND (accepted_until IS NULL OR accepted_until > ?)",
+            (tenant["id"], now.strftime(_ISO)),
+        )
+    }
+    return [i for i in items if i.finding not in accepted]
 
 
 def collect(
@@ -797,11 +853,11 @@ def collect(
         fingerprint = stored.fingerprint(t) if stored else ""
         kept = stored.get(t, fingerprint) if stored else None
         if kept is not None:
-            items += _restored(tenant, kept["items"])
+            mine = _restored(tenant, kept["items"])
             apple, domains = kept["apple"], kept["monitor_only"]
         else:
             found, whole = build(COLLECTED, data)
-            items += found
+            mine = found
             apple = sorted(set((enrolment.apple_status(data) or {}).values()))
             domains, read = build(MONITOR_ONLY, data)
             if stored and whole and read:
@@ -809,7 +865,7 @@ def collect(
         waiting += "waiting" in apple
         if "failed" in apple:
             without.append((tenant, APPLE_PART))
-        items += build(LIVE, conn, domains)[0]
+        items += _undecided(conn, tenant, mine + build(LIVE, conn, domains)[0], now)
     if ours:
         items += _our_certificates(conn, now, today)
     items.sort(key=lambda i: i.sort_key)
@@ -857,9 +913,9 @@ def report(up: Upcoming, held: dict[str, str] | None = None) -> DataReport:
     counts = up.counts()
     data.tiles = [
         Tile(
-            "Needs attention now",
+            NOW,
             counts[NOW],
-            "Expired, lapsing or nearly full",
+            "Stopped working, or stops by tomorrow",
             "bad" if counts[NOW] else "ok",
             Rows(TABLE, {WHEN: NOW}),
         ),
@@ -870,9 +926,8 @@ def report(up: Upcoming, held: dict[str, str] | None = None) -> DataReport:
             "warn" if counts[DAYS_7] else "ok",
             Rows(TABLE, {WHEN: DAYS_7}),
         ),
-        Tile(DAYS_30, counts[DAYS_30], "Due within a month", None, Rows(TABLE, {WHEN: DAYS_30})),
-        Tile(DAYS_60, counts[DAYS_60], "Due in the second month", None, Rows(TABLE, {WHEN: DAYS_60})),
-        Tile(DAYS_90, counts[DAYS_90], "Due in the third month", None, Rows(TABLE, {WHEN: DAYS_90})),
+        Tile(DAYS_30, counts[DAYS_30], "Due in the next 30 days", None, Rows(TABLE, {WHEN: DAYS_30})),
+        Tile(LATER, counts[LATER], "Due after that, in the next 90 days", None, Rows(TABLE, {WHEN: LATER})),
     ]
     if counts[NO_DATE]:
         data.tiles.append(Tile(NO_DATE, counts[NO_DATE], "DMARC still at p=none", "warn", Rows(TABLE, {WHEN: NO_DATE})))

@@ -102,7 +102,7 @@ def test_the_tiles_count_the_day(db, connection_id):
     assert list(tiles) == [
         "New critical and high",
         "Read in the last 36 hours",
-        "Due this week",
+        "This week",
         "Not handed to anyone",
         "Fixed this week",
     ]
@@ -110,7 +110,7 @@ def test_the_tiles_count_the_day(db, connection_id):
     assert (new.value, new.foot, new.tone) == ("2", "Alpha Ltd", "bad")
     read = tiles["Read in the last 36 hours"]
     assert (read.value, read.foot, read.tone) == ("2 of 3", "Bravo Inc not read", "bad")
-    assert (tiles["Due this week"].value, tiles["Due this week"].foot) == ("0", "nothing")
+    assert (tiles["This week"].value, tiles["This week"].foot) == ("0", "nothing")
     assert tiles["Not handed to anyone"].value == "3" and tiles["Not handed to anyone"].foot.startswith("oldest since")
     fixed = tiles["Fixed this week"]
     assert (fixed.value, fixed.foot, fixed.tone) == ("1", "across 1 client", "ok")
@@ -131,7 +131,7 @@ def test_a_stamp_shows_only_what_the_person_sees(db, connection_id):
     (s,) = b.stamps
     assert not s.findings and s.grade is None and (s.critical, s.high) == (0, 0)
     assert s.quiet and s.score == 55  # the new critical finding isn't theirs to see
-    assert [t.label for t in b.tiles] == ["Read in the last 36 hours", "Due this week"]
+    assert [t.label for t in b.tiles] == ["Read in the last 36 hours", "This week"]
     hidden = board.build(db, _tenants(db), shows=lambda kind, tenant_id: False, scores=lambda tenant_id: False)
     assert hidden.stamps[0].score is None and hidden.tiles == []
 

@@ -114,7 +114,15 @@ Key = tuple[str, str]  # (table slug, column slug)
 # Column titles that were renamed: views saved (and links bookmarked) under the old slug keep working.
 RENAMED = {"tenant": "client"}
 # Values that were renamed or split, by table, column and old value: the same for links and views kept from before.
-RENAMED_VALUES = {("coming-up", "when", "Next 30 days"): ("This week", "8 to 30 days")}
+RENAMED_VALUES = {
+    ("coming-up", "when", "Next 30 days"): ("This week", "This month"),
+    ("coming-up", "when", "Now"): ("Act now",),
+    ("coming-up", "when", "8 to 30 days"): ("This month",),
+    ("coming-up", "when", "31 to 60 days"): ("Later",),
+    ("coming-up", "when", "61 to 90 days"): ("Later",),
+}
+# Half of what a value covers now. Leaving out the half that was named would hide the other one too, so it's shown.
+HALVES = frozenset({("coming-up", "when", "31 to 60 days"), ("coming-up", "when", "61 to 90 days")})
 
 
 def slug(text: str) -> str:
@@ -190,6 +198,8 @@ class View:
             key = (table, column)
             if name in ("f", "x"):
                 mine, other = (view.filters, view.excluded) if name == "f" else (view.excluded, view.filters)
+                if name == "x" and (*key, value) in HALVES:
+                    continue
                 for wanted in RENAMED_VALUES.get((*key, value), (value[:200],)):
                     if wanted in other.get(key, []):
                         continue  # shown only or left out, never both: the first one named holds

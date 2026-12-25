@@ -48,6 +48,7 @@ from . import (
     findings,
     formatting,
     gate,
+    jobs,
     lifecycle,
     logs,
     memory,
@@ -62,6 +63,7 @@ from . import (
     tenant_keys,
     throttle,
     token_ids,
+    upcoming,
 )
 from .arm import ArmError
 from .auditlog import addon, day
@@ -327,6 +329,7 @@ def _sync(conn, tenant, run_id: int | None, alerting: alerts.Alerting | None, by
             by_day=by_day,
             read_before=daytime.read_before(conn, tenant),
         )
+        jobs.join(conn, tenant, upcoming.collect(conn, [tenant]).items)  # before anybody's told about a new one
         if any(stats.values()):
             said = "Findings: {new} new, {reopened} reopened, {resolved} resolved".format(**stats)
             if stats.get("updated"):

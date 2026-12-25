@@ -56,7 +56,7 @@
   <section class="card">
     <h2>{% if not no_views %}<span class="step-no">1</span> {% endif %}What to send</h2>
     {% if coming_up %}
-    <p class="muted small">What needs attention now, then what's due this week, in 8 to 30 days, and up to 90 days ahead: subscription renewals and trials, app secrets and certificates (Office Sentry's own too), mailboxes filling up, accepted risks to review, and domains whose DMARC is still at p=none. Soonest first. <a href="{{ url_for('upcoming.index') }}">See it now</a>.</p>
+    <p class="muted small">What to act on now, then this week, this month and later, up to 90 days ahead: subscription renewals and trials, app secrets and certificates (Office Sentry's own too), mailboxes filling up, accepted risks to review, and domains whose DMARC is still at p=none. Soonest first. <a href="{{ url_for('upcoming.index') }}">See it now</a>.</p>
     <label class="check"><input type="checkbox" name="include_xlsx" value="1" {% if s.include_xlsx %}checked{% endif %}> Attach a spreadsheet with every item</label>
     {% elif views_email %}
     {% if groups and not no_views %}

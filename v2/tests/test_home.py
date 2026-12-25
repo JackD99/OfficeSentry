@@ -86,35 +86,43 @@ def test_today_keeps_what_is_due_apart_from_what_needs_someone_now():
         upcoming.Item(None, upcoming.SUBSCRIPTION, "Business Premium", "", today - timedelta(days=2), -2, "high"),
         upcoming.Item(None, upcoming.SUBSCRIPTION, "Visio", "", today + timedelta(days=5), 5, "medium"),
     ]
-    mixed = _entry("due", "now", "Now", count=2)
+    mixed = _entry("due", "now", "Act now", count=2)
     mixed.deadlines = items
     both = home.Today([mixed, _entry("collection", "warn", "Retrying", "B")], 2, since, due=2)
     assert both.sentence() == (
-        "1 expired, lapsing or nearly full item needs attention. 1 thing is due this week."
-        " 1 collection is being tried again."
+        "1 urgent item needs attention. 1 thing is due this week. 1 collection is being tried again."
     )
     assert both.needing == [mixed] and both.overdue == 1
-    # "Due this week" is only said of what is: something that needs attention now can be weeks from its date.
+    # In Coming up's own words, so a number has one name wherever it is.
     urgent = _entry("due", "now", "Act now")
-    urgent.deadlines = [upcoming.Item(None, upcoming.QUOTA, "Info", "", None, 84, "medium", now=True)]
-    assert both.due_title == "Due or needs attention" and later.due_title == home.due_title([]) == "Due this week"
-    assert home.due_title([urgent]) == "Needs attention now"  # as Coming up calls it
+    urgent.deadlines = [upcoming.Item(None, upcoming.QUOTA, "Info", "", None, 84, "medium", rush=upcoming.NOW)]
+    assert both.due_title == "Act now or this week" and later.due_title == home.due_title([]) == "This week"
+    assert home.due_title([urgent]) == "Act now"
 
 
-def test_a_deadline_still_to_come_is_never_called_due_now():
-    """A suspended subscription needs someone now, and ends in 20 days: "Act now", not "Due now"."""
+def test_what_is_only_due_this_week_never_sits_under_act_now():
+    """A line is for one window, so everything on one that says "Act now" is for today."""
     now = datetime.now(UTC)
 
     def words(*items):
         due = [
-            upcoming.Item({"id": 1}, upcoming.SUBSCRIPTION, f"Plan {n}", "", None, days, "high", now=urgent)
+            upcoming.Item(
+                {"id": 1},
+                upcoming.SUBSCRIPTION,
+                f"Plan {n}",
+                "",
+                None,
+                days,
+                "high",
+                rush=upcoming.NOW if urgent else "",
+            )
             for n, (days, urgent) in enumerate(items)
         ]
         return [e.word for e in home.due_lines({"id": 1, "name": "A"}, due, now)]
 
-    assert words((20, True)) == words((20, True), (3, False)) == ["Act now"]
-    assert words((None, True)) == words((-2, False)) == words((20, True), (-2, False)) == words((0, True)) == ["Now"]
-    assert words((3, False)) == ["Due in 3 days"] and words((3, False), (5, False)) == ["This week"]
+    assert words((20, True)) == words((-2, False)) == words((20, True), (1, False)) == ["Act now"]
+    assert words((20, True), (3, False)) == ["Act now", "This week"]
+    assert words((3, False)) == words((3, False), (5, False)) == ["This week"]
 
 
 def test_a_quiet_today_claims_only_what_the_person_sees():
@@ -144,7 +152,7 @@ def test_today_shows_a_first_line_role_no_figures_it_cannot_see(client, db, two_
     login(client, "fl")
     page = client.get("/today").get_data(as_text=True)
     assert "no new critical or high findings" not in page.lower()
-    assert "Needs review" not in page and "Due this week" not in page and "Waiting for data" not in page
+    assert "Needs review" not in page and ">This week <" not in page and "Waiting for data" not in page
     assert "Nothing to show" in page and "New since" not in page
     assert "Up-to-date data" not in page and "Mark all as seen" not in page
 
@@ -307,7 +315,7 @@ def _subscriptions(*rows):
         ([("SPB", "Enabled", {"ends_in": 30}), ("SPE_E3", "Enabled", {"ends_in": 31})], 1, 0, "in 30 days"),
         ([("SPB", "Enabled", {"ends_in": 9, "trial": True})], 1, 0, "in 9 days"),
         ([("SPB", "Enabled", {"ends_in": -2}), ("SPE_E3", "Suspended", {"ends_in": None})], 0, 0, None),
-        ([("SPB", "Warning", {"ends_in": -2})], 0, 1, None),  # past its date and lapsing: now, not coming up
+        ([("SPB", "Warning", {"ends_in": -2})], 0, 1, None),  # past its date and lapsing: a decision, not a renewal
     ],
 )
 def test_a_lapsing_subscription_is_not_a_renewal(client, db, two_tenants, rows, renewals, lapsing, following):
@@ -323,7 +331,7 @@ def test_a_lapsing_subscription_is_not_a_renewal(client, db, two_tenants, rows, 
     make_user(db, "admin")
     login(client, "admin")
     page = client.get("/clients").get_data(as_text=True)
-    assert ("Lapsed, decide now" in page) == bool(lapsing)
+    assert ("Lapsed, needs a decision" in page) == bool(lapsing)
     for link, count in ((r"Open in Coming up", lapsing), (r'\s*<div class="label">Renewals in 30 days', renewals)):
         if not count:
             continue

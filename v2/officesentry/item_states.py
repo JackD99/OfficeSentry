@@ -6,6 +6,8 @@ A row's key is the line's: ``collection``, ``access``, ``reply:<id>``, or for so
 ``due:<kind>:<ref>`` (``upcoming.Item.key``), which stays the same when the item's title or date moves. Rows from before
 2.18 are for a line of Today, by the item's title or for every item of the kind due that week. They still count until
 the item gets a row of its own.
+
+Something coming up can have a finding as well. ``jobs.py`` keeps the two saying the same.
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ from collections.abc import Iterable
 from datetime import date, timedelta
 
 from . import upcoming
+from .text import day
 
 DUE = "due"
 WEEK = (upcoming.NOW, upcoming.DAYS_7)  # what Today lists of Coming up
@@ -21,7 +24,7 @@ WEEK = (upcoming.NOW, upcoming.DAYS_7)  # what Today lists of Coming up
 NEXT_TIME = timedelta(days=14)
 COLUMNS = frozenset(
     ["handed_to", "handed_by", "handed_at", "snoozed_until", "snoozed_by", "snoozed_at"]
-    + ["do_by", "in_hand_by", "in_hand_at", "item_due"]
+    + ["do_by", "in_hand_by", "in_hand_at", "item_due", "also_handed"]
 )
 NOBODY = {
     "handed_to": None,
@@ -30,6 +33,7 @@ NOBODY = {
     "do_by": None,
     "in_hand_by": None,
     "in_hand_at": None,
+    "also_handed": None,
 }
 
 States = dict[tuple[int, str], dict]
@@ -59,7 +63,7 @@ def of(states: States, item: upcoming.Item) -> dict | None:
 
 def _past(row: dict, item: upcoming.Item) -> bool:
     """Whether the row was about an earlier renewal of a subscription that renews every month or year."""
-    if item.type not in (upcoming.SUBSCRIPTION, upcoming.TRIAL) or item.now or not row["item_due"] or not item.due:
+    if item.type not in (upcoming.SUBSCRIPTION, upcoming.TRIAL) or item.lapsing or not row["item_due"] or not item.due:
         return False
     return item.due > date.fromisoformat(row["item_due"]) + NEXT_TIME
 
@@ -67,6 +71,11 @@ def _past(row: dict, item: upcoming.Item) -> bool:
 def is_held(row: dict | None) -> bool:
     """Whether it was handed to someone, also when their account has been deleted since."""
     return row is not None and bool(row["handed_to"] or row["handed_at"])
+
+
+def how_far(row) -> str:
+    """Where the holder of an item or a finding is with it, after their name: ", in hand, by 3 Nov 2026"."""
+    return (", in hand" if row["in_hand_at"] else "") + (f", by {day(row['do_by'])}" if row["do_by"] else "")
 
 
 def keep(conn, tenant_id: int, key: str, **values) -> None:
