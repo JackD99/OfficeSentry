@@ -117,7 +117,7 @@ def build(
     profile = Profile(dict(tenant), user_id, user, now, user.get("displayName") or p.label, p.upn)
     _account_attention(p)
     profile.parts = [x for x in (build_part(p, entry) for entry in PARTS) if x is not None]
-    profile.closed = p.closed if opens else []
+    profile.closed, profile.cut = p.closed if opens else [], bool(without)
     profile.failed, profile.happened, profile.read_at = p.failed, p.happened, snap.read_at("users", now)
     profile.account = _account_facts(p)
     profile.attention = sorted(p.attention, key=lambda a: SEVERITY_RANK.get(a.severity, 4))
@@ -153,8 +153,16 @@ def build(
         Highlight(
             "Needs attention",
             len(profile.attention),
-            f"Worst: {worst}" if worst else still_open or (ATTENTION_CLOSED if p.closed else "Nothing to do"),
-            "bad" if worst in ("critical", "high") else "warn" if worst or still_open else None if p.closed else "ok",
+            f"Worst: {worst}"
+            if worst
+            else still_open or (ATTENTION_CLOSED if p.closed or profile.cut else "Nothing to do"),
+            "bad"
+            if worst in ("critical", "high")
+            else "warn"
+            if worst or still_open
+            else None
+            if p.closed or profile.cut
+            else "ok",
             part="attention",
         ),
         Highlight(

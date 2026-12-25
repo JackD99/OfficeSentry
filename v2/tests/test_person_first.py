@@ -7,9 +7,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import store
+from officesentry import client_portal, month_end, store
 from officesentry.checks import RULES
-from officesentry.reports import data_reports, device_page, glance, problems
+from officesentry.reports import data_reports, device_page, glance, problems, ticket_text
 from officesentry.reports import profile as profiles
 from officesentry.reports.profile.base import CLOSED, Attention, Part
 from tests.conftest import login, make_user
@@ -31,8 +31,8 @@ def _person(db, tenant_id, user_id="u1", **kwargs):
     return profiles.build(db, store.get_tenant(db, tenant_id), user_id, now, **kwargs)
 
 
-def _device(db, tenant_id, device_id="md2"):
-    return device_page.build(db, store.get_tenant(db, tenant_id), device_id, data_reports.everything)
+def _device(db, tenant_id, device_id="md2", **kwargs):
+    return device_page.build(db, store.get_tenant(db, tenant_id), device_id, data_reports.everything, **kwargs)
 
 
 def _finding(rule, detail, severity="medium", fid=1, accepted=None, until=None):
@@ -156,10 +156,29 @@ def test_nothing_needs_attention_only_when_everything_was_read(db, alpha):
         lambda p: p.parts.append(Part("timeline", "Timeline", partly=True)),
         lambda p: p.closed.append("Sign-ins"),
         lambda p: setattr(p, "findings", None),
+        lambda p: setattr(p, "cut", True),
     ):
         spoil(page := _clean(_person(db, alpha)))
         said = glance.person(page)
         assert "Nothing needs attention" not in said.lead and said.tone != "ok"
+
+
+def test_a_client_is_never_told_all_is_well_when_a_check_is_left_out(client, db, alpha):
+    """In the same words whether or not the check says something here, so the page doesn't give that away."""
+    make_user(db, "jo", role="client", tenants=[alpha])
+    login(client, "jo")
+    client_portal.save(db, client_portal.EVERYTHING, "test")
+    db.execute("DELETE FROM findings")
+    month_end.leave_out(db, alpha, month_end.current_period("UTC"), "check:admin_mfa", "admin")
+    out = {"without": {"admin_mfa"}}
+    for page, say in (
+        (_person(db, alpha, **out), ticket_text.person),
+        (_device(db, alpha, "md1", **out), ticket_text.thing),
+    ):
+        page.attention, page.closed, page.followed = [], [], None
+        assert "Nothing needs attention" not in say(db, page)
+    for path in ("users/u1", "devices/md1"):
+        assert "Nothing needs attention" not in client.get(f"/tenants/{alpha}/{path}").text
 
 
 def test_the_count_at_the_top_is_the_length_of_the_list(client, db, alpha):

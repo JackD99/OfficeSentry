@@ -78,7 +78,7 @@ def _wrong(conn, page: Profile | ObjectPage, now: datetime) -> list[str]:
             same = [f for f in a.findings if f in found]
             lines.append(f"{n}. {a.severity.capitalize()}: {_sentence(a.text)}{open_since(same) if same else ''}")
             lines += fix(same)
-    elif not page.closed:
+    elif not (page.closed or page.cut):
         lines.append("Nothing needs attention in the data collected.")
 
     said = [f["id"] for a in page.attention for f in a.findings]
@@ -110,7 +110,7 @@ def _ends(page: Profile | ObjectPage, times: Iterable[str | None], link: str) ->
     lines = []
     if unread := [p.title for p in page.parts if p.unavailable and not p.left_out]:
         lines.append(f"Not checked: {', '.join(unread)}.")
-    if page.closed:
+    if page.closed or (page.cut and not page.attention):
         lines.append(LEFT_OUT)
     lines.append(_read(times))
     if link:

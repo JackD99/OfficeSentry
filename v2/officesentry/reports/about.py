@@ -705,7 +705,7 @@ def add_to(page, found: Followed) -> None:
             lines.append(Attention(m.severity, m.reason + more, report=m.title, href=m.href))
     page.attention = sorted(lines, key=lambda a: SEVERITY_RANK.get(a.severity, 4))
     page.followed = found
-    tile = attention_tile(page.attention, page.closed or found.closed)
+    tile = attention_tile(page.attention, page.closed or page.cut or found.closed)
     if not page.attention and (found.unchecked or found.waiting) and not (page.closed or found.closed):
         tile = replace(tile, foot="Nothing in what was checked", tone=None)
     page.tiles = [tile if t.part == "attention" else t for t in page.tiles]
