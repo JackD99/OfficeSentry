@@ -43,7 +43,7 @@
   <p class="m0">{% if shown %}Clients see their new letter in the portal and in the next review you approve, with the words that fit it.{% else %}Your reports don't show grades to clients, so only your team sees the letters.{% endif %} Reviews you've already approved stay as they are.</p>
   {% if not since %}
   {% if starts %}
-  <form method="post" action="{{ url_for('grade.start') }}" class="form-actions">
+  <form method="post" action="{{ url_for('grade.start') }}" class="form-actions" data-confirm="Start for every client? This can't be switched back.">
     {{ csrf() }}<button class="primary">Start for every client</button>
     <span class="muted small">{% if shown %}Clients whose review this month isn't approved yet see their new letter in the portal straight away, also those on a plan that sends by itself. {% endif %}This can't be switched back. It's for every client, also any you can't see here.</span>
   </form>
