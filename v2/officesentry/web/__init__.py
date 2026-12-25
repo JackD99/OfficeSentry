@@ -84,6 +84,7 @@ from . import (
     favourites,
     filters,
     finding,
+    first_rows,
     gate,
     grade,
     group_pages,
@@ -206,8 +207,8 @@ class _DesignCache(dict):
 
 
 def _all_rows_href() -> str:
-    """This page with every row of its long tables, not only the first (_report_table.html)."""
-    rest = [(k, v) for k, v in request.args.items(multi=True) if k not in ("rows", "row")]
+    """This page with every row of its long lists, not only the first (first_rows.py)."""
+    rest = [(k, v) for k, v in request.args.items(multi=True) if k not in ("rows", "row", "find")]
     return f"{request.path}?{urlencode([*rest, ('rows', 'all')])}"
 
 
@@ -443,6 +444,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     # every report under its area, for the Reports tab's picker (_macros.report_picker).
     app.jinja_env.globals.update(
         all_rows_href=_all_rows_href,
+        first_rows=first_rows,
         cloud_choices=clouds.CHOICES,
         cloud_label=lambda key: clouds.get(key).label,
         cloud_of=clouds.of,

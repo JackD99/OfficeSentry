@@ -75,7 +75,7 @@
 {% endfor %}
 <section class="card narrow-lg" id="review">
   <h2>In the monthly review</h2>
-  <p class="muted small">{% if in_review %}{{ tenant.name }}'s monthly review shows what you promised, and what's met, missing or agreed. Who agreed an exception, and why, is only in its Accepted risks part, which you can leave out when you review the month.{% else %}{{ tenant.name }}'s monthly review doesn't mention its standard.{% endif %}</p>
+  <p class="muted small">{% if in_review %}{{ tenant.name|possessive }} monthly review shows what you promised, and what's met, missing or agreed. Who agreed an exception, and why, is only in its Accepted risks part, which you can leave out when you review the month.{% else %}{{ tenant.name|possessive }} monthly review doesn't mention its standard.{% endif %}</p>
   {% if can('month_end.review', tenant.id) %}
   <form method="post" action="{{ url_for('standards.in_review', tenant_id=tenant.id) }}">{{ csrf() }}<input type="hidden" name="show" value="{{ 0 if in_review else 1 }}"><button class="sm">{{ 'Leave it out' if in_review else 'Show it to ' ~ tenant.name }}</button></form>
   {% endif %}

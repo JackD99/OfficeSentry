@@ -69,13 +69,25 @@ def today(browser, portal):
         yield page
 
 
-def test_a_thousand_lines_open_in_a_few_seconds(whole_browser, busy):
+def test_a_thousand_lines_are_counted_and_open_as_they_are_asked_for(browser, busy):
+    with browser.new_context(viewport=FULL, reduced_motion="reduce") as context:
+        screenshots.sign_in(context, busy, "admin", PASSWORD)
+        page = context.new_page()
+        page.goto(busy + "/today")
+        lines = page.locator("#review > .ledger > .ledger-line")
+        expect(page.locator("#review .count-badge").first).to_have_text(str(CLIENTS * CHECKS))
+        expect(lines).to_have_count(8)
+        page.locator("#review").get_by_role("link", name="Show 50 more").click()
+        expect(lines).to_have_count(58)
+        assert page.locator(".ledger-line select").count() == 0
+
+
+def test_every_new_line_opens_in_a_few_seconds(whole_browser, busy):
     with whole_browser.new_context(viewport=FULL) as context:
         screenshots.sign_in(context, busy, "admin", PASSWORD)
         page = context.new_page()
-        page.goto(busy + "/today", timeout=120_000)
+        page.goto(busy + "/today?rows=all", timeout=120_000)
         assert page.locator(".ledger-line").count() >= CLIENTS * CHECKS
-        expect(page.locator("#review .count-badge").first).to_have_text(str(CLIENTS * CHECKS))
         assert page.locator(".ledger-line select").count() == 0
         # Ready a few seconds after it arrives. It took half a minute with two lists in every line's menu.
         timing = page.evaluate(TIMING)
@@ -98,9 +110,6 @@ def test_a_lines_menu_has_its_lists_and_does_what_they_say(today, db):
         menu.get_by_role("button", name="Hand on").click()
     held = today.locator(".ledger-line", has_text="Handed to analyst3")
     expect(held).to_have_count(1)
-    held.locator(".line-actions summary").evaluate(
-        "e => { e.closest('details.ledger-rest')?.setAttribute('open', ''); }"
-    )
     held.locator(".line-actions summary").click()
     expect(held.get_by_label("Hand to").locator("option:checked")).to_have_text("analyst3")
     held.get_by_label("Snooze").select_option("week")

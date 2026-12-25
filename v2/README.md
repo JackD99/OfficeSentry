@@ -979,11 +979,12 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   On a phone a long table shows its first rows with *Show next 20* and *Show all*.
   A search looks through every row and counts what it finds. If a filter or sort
   can't load, the rows on screen stay and *Try again* asks once more.
-  A table of more than 1,000 rows draws its first 1,000 (under group headings,
-  some from every group, each heading keeping its own count) and says how many
-  there are, with *Show them all* under it. A search, the filters, sorting, the
-  counts and every download still cover all the rows: typing in the search box
-  loads the rest first.
+  A page opens with the first rows of a long list and says how many there are,
+  with *Show more* and *Show all* under it: 100 rows of a report's table (40 of
+  each when the page has several, and under group headings some from every group,
+  each heading keeping its own count), and fewer on Clients, Checks, Projects,
+  Today and Client settings, which list every client. The search, the filters,
+  sorting, the counts, *Copy* and every download still cover all the rows.
 <!-- since 2.21.0 -->
 - **Count by any column**: the title over a table's chart is a menu, *By operating system*, with the columns worth
   counting. A table without a chart has *Count by* in *Columns*. Builds of one Windows version are one bar, and a bar
@@ -2169,7 +2170,7 @@ month's review and on their Findings page, for that month only. On the queue, *N
 others until they're decided.
 
 **The client is told that something was left out.** If their copy leaves out a problem you found, whatever its severity,
-it says so beside the verdict: *We left some of what we found out of this report. Ask us about it.* It never says what. The
+it says so beside the verdict: *This report leaves out some of what we found. Ask us about it.* It never says what. The
 review and its PDFs, the email, the spreadsheet, custom reports, their home page and their Findings page all say it. If
 what's left out is more serious than anything in the copy, the verdict is never *In good shape*. Leaving a problem out
 doesn't improve their grade either. A plan that sends by itself asks nobody, but the client's copy still says it. Months

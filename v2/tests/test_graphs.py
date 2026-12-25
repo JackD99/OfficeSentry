@@ -81,6 +81,18 @@ def test_a_step_names_what_joined_and_left(db, nights):
     assert g.joined - g.left == 2 - 3 and not g.note and g.rows_words == "Show the 2 now"
 
 
+def test_a_figure_to_or_from_none_names_them_all(db, nights, monkeypatch):
+    """A figure of 0 can open something else, or nothing at all, so there are no rows of its own to compare with."""
+    rows_of = graphs._rows_of
+    monkeypatch.setattr(graphs, "_rows_of", lambda report, label: rows_of(report, label) or None)
+    good, bad = [device(n, **GOOD) for n in (1, 2, 3)], [device(1, **BAD), device(2, **GOOD), device(4, **BAD)]
+    tenant = nights((9, bad), (5, good), (0, bad))
+    up = opened(db, tenant, "devices", "not-compliant")
+    assert not up.note and up.step.words == "Up from 0 to 2" and (up.joined, up.left) == (2, 0)
+    down = opened(db, tenant, "devices", "not-compliant", step=up.earlier.day)
+    assert not down.note and down.step.words == "Down from 2 to 0" and (down.joined, down.left) == (0, 2)
+
+
 def test_what_cant_be_counted_isnt_named(db, nights):
     tenant = three_nights(nights)
     db.execute("UPDATE metrics SET value = 7 WHERE key = 'devices.noncompliant' AND captured_at < ?", (ago(1),))

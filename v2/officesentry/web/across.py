@@ -42,7 +42,7 @@ from ..reports import client_backups as backups_report
 from ..reports.monthly_review import build as build_review
 from ..reports.monthly_review import leave_out
 from ..reports.registry import DECLARED
-from . import as_of, follow, lending, row_details, story
+from . import as_of, first_rows, follow, lending, row_details, story
 from .access import (
     by_report,
     can,
@@ -268,6 +268,7 @@ def rollup_page(data: rollups.Rollup, since=None, **extra):
         "clients.html",
         rollup=data,
         since=since,
+        shown=first_rows.take("clients", data.rows, first_rows.CLIENTS, first_rows.client_words),
         last_read=read,
         read_dates=sorted(read[r.tenant["id"]] for r in data.rows if not r.note and r.tenant["id"] in read),
         key=data.key,
@@ -469,6 +470,7 @@ def checks():
     return render_template(
         "check_matrix.html",
         matrix=matrix,
+        shown=first_rows.take("check-matrix", matrix.rows, first_rows.CHECKS, first_rows.client_words),
         categories=categories,
         chosen=_chosen_category(matrix),
         slugs={c[0]: views.slug(c[0]) for c in categories},

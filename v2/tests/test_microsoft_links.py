@@ -307,6 +307,9 @@ def test_findings_open_what_they_are_about(staff, db, contoso):
     assert opened("device_compliance", "LAPTOP-1 (ann@contoso.com)", MANAGED)["Open in Microsoft Intune"].endswith(
         MANAGED
     )
+    # One that's no longer there is searched for by its own name, without whose it was.
+    gone = _finding(db, contoso, "device_compliance", "LAPTOP-7 (ann@contoso.com)", "removed")
+    assert "Then search for “LAPTOP-7”" in staff.get(f"/findings/{gone}/sheet").get_data(as_text=True)
     assert opened("ownerless_groups", "Project Phoenix", GROUP)["Open in Microsoft Entra"].endswith(GROUP)
     assert opened("mfa_enforced", "Tenant", "Tenant")["Open in Microsoft Entra"].endswith("/~/Policies")
     assert opened("site_owners", "Marketing", "s1") == {

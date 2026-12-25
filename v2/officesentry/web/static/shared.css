@@ -202,7 +202,7 @@ details.how pre { margin: var(--space-2) 0; padding: var(--space-2-5) var(--spac
 .ledger { list-style: none; margin: 0; padding: 0; }
 .card.flush.ledger-card > .card-head { margin-bottom: 0; padding-block: var(--space-3); }
 .ledger-card .meta > a { margin-left: var(--space-3); text-decoration: underline; }  /* it follows a sentence */
-:is(.ledger-rest, .ledger-seen) > summary { margin: 0; }
+.ledger-seen > summary { margin: 0; }
 .card.flush.ledger-card { overflow: visible; }  /* a line's menu may reach past the last line */
 .ledger-line { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: var(--space-0-5) var(--space-3); padding: var(--space-2-5) var(--space-5); border-top: 1px solid var(--border); align-items: baseline; }
 .ledger-line.plain { grid-template-columns: minmax(0, 1fr) auto; }
@@ -241,10 +241,9 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
 .deadline-group { border-top: 1px solid var(--border); }
 .deadline-group summary { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-2-5); align-items: center; padding: var(--space-2-5) var(--space-5); cursor: pointer; }
 .deadline-group summary > span:last-child { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--muted); font-size: var(--fs-sm); }
-:is(.ledger-rest, .ledger-seen) > summary { padding: var(--space-2-5) var(--space-5); border-top: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
-.ledger-rest > summary { color: var(--accent); }
-:is(.ledger-rest, .ledger-seen) > summary::before { content: "\25B8"; margin-right: var(--space-2); color: var(--muted); }
-:is(.ledger-rest, .ledger-seen)[open] > summary::before { content: "\25BE"; }
+.ledger-seen > summary { padding: var(--space-2-5) var(--space-5); border-top: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; cursor: pointer; }
+.ledger-seen > summary::before { content: "\25B8"; margin-right: var(--space-2); color: var(--muted); }
+.ledger-seen[open] > summary::before { content: "\25BE"; }
 @media (max-width: 640px) {
   .lead-row { flex-direction: column; }
   .page-head .home-switch:not(.work-switch) { display: none; }  /* the menu has both */
@@ -256,7 +255,7 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
   .ledger-line.ticked .line-do { grid-column: 2; }
   .line-do .btn, .row-action .line-actions .btn { min-height: 44px; }
   .line-menu-what { display: block; }  /* the menu rises from the foot of the screen: say which line it's for */
-  .deadline-group summary, :is(.ledger-rest, .ledger-seen) > summary { padding-inline: var(--space-4); }
+  .deadline-group summary, .ledger-seen > summary { padding-inline: var(--space-4); }
 }
 /* Projects: the statuses beside the kind of project, and a line over each status's rows. */
 .projects-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-6); margin-bottom: var(--space-4); }
@@ -571,6 +570,7 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
 
 /* "Open in Microsoft" (_open_in_microsoft.html): what to search for goes under its link, never beside another button. */
 .microsoft-hint, .person-head .person-actions .microsoft-hint { word-break: normal; overflow-wrap: break-word; }
+.microsoft-hint a { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
 .person-actions .microsoft-hint { display: block; margin-top: 2px; max-width: 40ch; margin-left: auto; text-align: right; }
 .person-head .person-actions .leaving-menu .menu-panel :is(.small, .muted) { word-break: normal; overflow-wrap: break-word; }
 .leaving-note { white-space: pre-line; overflow-wrap: anywhere; }

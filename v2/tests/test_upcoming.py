@@ -412,6 +412,25 @@ def test_page_leads_with_the_answer_and_links_rows(client, db, tenant, connectio
     assert client.get("/upcoming.pdf").status_code == 200
 
 
+def test_the_page_leads_with_something_that_has_no_date_of_its_own(client, db, two_tenants, monkeypatch):
+    """A mailbox nearly full whose growth isn't known yet, and nothing to act on now: no day to name."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha, exchange=_exchange())
+    item = _items(db, [store.get_tenant(db, alpha)])["ann@x.com is nearly full"]
+    monkeypatch.setattr(upcoming, "collect", lambda *a, **k: upcoming.Upcoming([item], datetime.now(UTC), 2))
+    make_user(db, "admin")
+    login(client, "admin")
+    page = client.get("/upcoming")
+    assert page.status_code == 200 and "Next up this month." in page.get_data(as_text=True)
+    # And the weekly email, which leads the same way.
+    _configure(client)
+    team = delivery.add_contact(db, None, "Me", "me@msp.com")
+    form = {"frequency": "weekly", "day_of_week": "0", "day_of_month": "1", "hour": "8", "contacts": [str(team)]}
+    client.post("/emails/coming-up/new", data=form)
+    schedule = db.execute("SELECT id FROM email_schedules WHERE kind = 'digest'").fetchone()["id"]
+    assert "Next up this month." in client.get(f"/schedules/{schedule}/preview/body").get_data(as_text=True)
+
+
 def test_analyst_sees_only_granted_tenants_and_not_our_certificates(
     client, db, two_tenants, monkeypatch, connection_id
 ):

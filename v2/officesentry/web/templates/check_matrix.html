@@ -1,18 +1,19 @@
 {#- Every check for every tenant (rollups.check_matrix). The overview shows one square per check,
     grouped by category; picking a category shows its checks by name. -#}
 {% extends "base.html" %}
-{% from "_macros.html" import icon, sev_counts, downloads with context %}
+{% from "_macros.html" import icon, sev_counts, downloads, show_rest with context %}
 {% from "_across.html" import across_head, still_working with context %}
 {% block title %}Checks · Clients · Office Sentry{% endblock %}
 {% macro check_href(t, key, c) -%}
 {% if c.status == 'accepted' %}{{ url_for('reports.tenant_findings', tenant_id=t.id, view='accepted') }}#check-{{ key }}
 {%- else %}{{ url_for('reports.tenant_findings', tenant_id=t.id) }}#check-{{ key }}{% endif %}
 {%- endmacro %}
+{#- Its words are its title, once: with 150 clients there are thousands of these. -#}
 {% macro square(t, key, title, c) -%}
 {% set tip = title ~ ': ' ~ c.label ~ (' · ' ~ c.summary if c.summary else '') %}
 {% set cls = 'chk ' ~ c.status ~ ((' ' ~ c.severity) if c.severity else '') %}
-{% if c.status in ('fail', 'accepted') %}<a class="{{ cls }}" href="{{ check_href(t, key, c) }}" title="{{ tip }}"><span class="sr-only">{{ tip }}</span></a>
-{%- else %}<span class="{{ cls }}" title="{{ tip }}"><span class="sr-only">{{ tip }}</span></span>{% endif %}
+{% if c.status in ('fail', 'accepted') %}<a class="{{ cls }}" href="{{ check_href(t, key, c) }}" title="{{ tip }}"></a>
+{%- else %}<span class="{{ cls }}" role="img" title="{{ tip }}"></span>{% endif %}
 {%- endmacro %}
 {% macro status(t, key, c) -%}
 {% if c.status == 'fail' %}<a class="figure-link" href="{{ check_href(t, key, c) }}" title="{{ c.summary }}"><span class="chk fail {{ c.severity or '' }}"></span> {% if c.severity %}<span class="sevtext {{ c.severity }}">{{ c.severity|capitalize }}</span> {{ c.count }}{% else %}Fail{% endif %}</a>
@@ -66,7 +67,7 @@
     </div>
   </div>
   <div class="table-scroll{{ ' tall' if matrix.rows|length > 12 }}">
-  <table class="stack-sm sortable check-matrix" id="check-matrix">
+  <table class="stack-sm sortable check-matrix" id="check-matrix"{{ shown.attrs }}>
     <thead><tr>
       <th aria-sort="none"><button type="button" class="sort">Client</button></th>
       <th class="num" aria-sort="none" title="Failing checks by their worst finding: critical, high, medium and low"><button type="button" class="sort">Failing</button></th>
@@ -77,7 +78,7 @@
       {% endif %}
     </tr></thead>
     <tbody>
-    {% for row in matrix.rows %}{% set t = row.tenant %}
+    {% for row in shown.rows %}{% set t = row.tenant %}
     <tr data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}">
       <td class="tenant-col" data-sort="{{ t.name|lower }}"><a class="strong" href="{{ url_for('reports.tenant_findings', tenant_id=t.id) }}">{{ t.name }}</a>
         {% if row.note %}<span class="sub muted">{{ row.note }}</span>{% endif %}</td>
@@ -100,6 +101,7 @@
     </tbody>
   </table>
   </div>
+  {{ show_rest(shown, noun='client') }}
 </div>
 <p class="footnote">Results come from each client's latest collection, with the same checks as the monthly review. A failing or accepted check opens that client's findings for it.{% if not chosen %} Pick a category to see its checks by name.{% endif %}</p>
 {% endif %}

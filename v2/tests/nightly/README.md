@@ -17,7 +17,7 @@ The tests in this folder, collected only with `pytest --nightly`:
 |---|---|
 | `test_upgrades.py` | Each release tag's own `scripts/demo_data.py` writes a demo database; this code upgrades it, checks its integrity and opens every page a crawl reaches from the dashboard and each tenant (about 1,000). A server error or crash fails. |
 | `test_pdf_snapshots.py` | The example PDFs (`examples/`), drawn at a fixed date with the Docker image's fonts (`fonts.conf`), page by page against `pdf_baselines/`. A moved block, a lost column or a different page count fails; anti-aliasing doesn't. |
-| `test_scale.py` | `scripts/scale_data.py` at 200 tenants and 90 nights, then the busiest pages opened twice (first visit and normal visit) against time budgets. |
+| `test_scale.py` | `scripts/scale_data.py` at 200 tenants and 90 nights, then the busiest pages opened twice (first visit and normal visit) against time budgets, and against the most a page may weigh. |
 
 Pull requests that change this folder, the demo or scale scripts, or how PDFs are drawn (report templates,
 `report.css`, `tokens.css`, charts) run the suite too.

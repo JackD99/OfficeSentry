@@ -1516,7 +1516,7 @@ def visits(conn, tenant_id: int, countries: Iterable[str], since: datetime, unti
 
 
 @dataclass
-class PersonIn:
+class Entrance:
     """Somebody's successful sign-ins of one kind over some days."""
 
     user: str
@@ -1526,9 +1526,9 @@ class PersonIn:
     last: datetime
 
 
-def people_in(
+def entrances(
     conn, tenant_id: int, start: datetime, end: datetime, *, clients: Iterable[str] = (), no_mfa: bool = False
-) -> list[PersonIn]:
+) -> list[Entrance]:
     """Who signed in successfully from ``start`` to ``end`` with one of ``clients`` (by the client), or without being
     asked for MFA (by the app), most often first. Counted by the database, so it's quick for a large client."""
     where, wanted = _where(conn, tenant_id), set(clients)
@@ -1537,7 +1537,7 @@ def people_in(
     base, key = where
     lo, hi = int(start.timestamp()), int(end.timestamp())
     column = "client" if wanted else "app"
-    found: dict[tuple[str, str], PersonIn] = {}
+    found: dict[tuple[str, str], Entrance] = {}
     for month in _months(lo, hi):
         with _open(_path(base, "signins", month), "signins") as db:
             if db is None:
@@ -1551,7 +1551,7 @@ def people_in(
                 (key, lo, hi, *ids),
             ):
                 upn, uid, at = names.get(user) or "", names.get(user_id) or None, datetime.fromtimestamp(last, UTC)
-                one = found.setdefault((uid or upn.lower(), names[by]), PersonIn(upn, uid, names[by], 0, at))
+                one = found.setdefault((uid or upn.lower(), names[by]), Entrance(upn, uid, names[by], 0, at))
                 one.count, one.last = one.count + n, max(one.last, at)
     return sorted(found.values(), key=lambda g: (-g.count, g.user, g.by))
 

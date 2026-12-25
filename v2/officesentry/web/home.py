@@ -19,6 +19,7 @@ Each line on Today is new to its reader until they open it (today.js) or mark it
 
 from __future__ import annotations
 
+import zlib
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
@@ -245,6 +246,13 @@ def _ledger_groups(entries: list[home.Entry]) -> list[list[home.Entry]]:
     return groups
 
 
+def _fold_name(group: list[home.Entry]) -> str:
+    """A fold's own name in the page's address, the same at every visit while it says the same."""
+    first = group[0]
+    said = home.MAILBOXES if home.is_mailboxes(first) else first.text
+    return f"{zlib.crc32(f'{first.new}|{first.level}|{first.word}|{said}'.encode()):08x}"
+
+
 @bp.get("/today")
 @needs("clients.compare", kind="staff")
 @group_aware
@@ -300,6 +308,7 @@ def today():
         get_started=(steps := get_started()),
         get_started_alone=bool(steps) and first_run.alone(g.db),
         ledger_groups=_ledger_groups,
+        fold_name=_fold_name,
         fold_title=home.fold_title,
         holders={} if demo else holders_of(lines),
         # The addresses that no longer get some emails, for whoever can do something about it.
@@ -434,15 +443,18 @@ def keep(line: Picked, **values) -> None:
 
 def hand_to(line: Picked, who) -> None:
     """Hand the line to a colleague (their user row, who the caller has checked may hold it), or back to nobody.
-    Whatever was in hand is for the new holder to say again."""
+    The day it's to be done by stays with the job, and what was in hand is for the new holder to say again."""
     by, now, tenant_id = g.user["username"], datetime.now(UTC).strftime(findings.ISO), line.tenant["id"]
     for finding_id in line.ids:
         findings.hand(g.db, finding_id, who["id"] if who else None, by)
     if line.ids:
         follow(line)
     else:
-        given = {"handed_to": who["id"], "handed_by": by, "handed_at": now} if who else {}
-        keep(line, **item_states.NOBODY | given)
+        given = dict(item_states.NOBODY)
+        if who:
+            del given["do_by"]
+            given |= {"handed_to": who["id"], "handed_by": by, "handed_at": now}
+        keep(line, **given)
     action = "finding_handed" if line.ids else "item_handed"
     audit(g.db, by, action, tenant_id, f"{line.said} to {who['username'] if who else 'nobody'}")
 
