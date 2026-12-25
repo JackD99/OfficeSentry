@@ -50,7 +50,8 @@ def nothing_new(still_open: str) -> str:
 
 INACTIVE_DAYS = 90
 NOT_KNOWN = "Not known"
-UNSURE = (NOT_KNOWN, "Not all checked")  # summaries that don't mean there's nothing
+# Summaries that don't mean there's nothing.
+UNSURE = (NOT_KNOWN, "Not all checked", "Not read", "Not checked", "No site found", "Group not found")
 HISTORY_LIMIT = 60
 SIGNIN_HISTORY_DAYS = 365  # months shown under Sign-in history
 
@@ -91,7 +92,7 @@ class Part:
     tables: list[Section] = field(default_factory=list)
     empty: str = ""  # shown when there are no facts or table rows
     unavailable: str = ""  # why this couldn't be checked; replaces everything else
-    partly: bool = False  # nothing was found, but not everything it reads could be looked at
+    partly: bool = False  # not everything it reads could be looked at, so finding nothing isn't an all-clear
     left_out: bool = False  # unavailable to this reader (``CLOSED``), not unchecked
     note: str = ""  # what's partial or left out, in small print
     chart: str = ""  # a server-side SVG drawn above the tables (``reports/charts.py``)
@@ -102,6 +103,13 @@ class Part:
         """Read, with nothing to show. Never for what couldn't be read, or only in part, or isn't known."""
         has = self.facts or self.chart or any(t.rows for t in self.tables)
         return not (self.unavailable or self.partly or has or self.tone in ("warn", "bad") or self.summary in UNSURE)
+
+    @property
+    def holds(self) -> str:
+        """What's inside, in a few words, for its folded line."""
+        if self.partly and not (self.facts or self.tables or self.chart or self.summary in UNSURE):
+            return "Nothing in what could be read"
+        return self.summary
 
     @property
     def links(self) -> list[tuple[str, str]]:

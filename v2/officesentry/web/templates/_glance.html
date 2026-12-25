@@ -1,11 +1,10 @@
-{#- A person's page and a device's (user.html, device.html): the answer first (reports/glance.py), each problem once
+{#- A page about one person or thing (user.html, object_page.html): the answer first (reports/glance.py), each problem once
     (reports/problems.py), and everything else folded to a line that says what's inside. app.js opens a folded part when
     something links to it, and every one of them to print. -#}
 {% from "_macros.html" import icon, ts, page_link with context %}
-{% from "_summary.html" import in_reports, nothing_found with context %}
+{% from "_summary.html" import in_reports with context %}
 {% from "_report_table.html" import cell %}
 {% set PILL = {'ok': 'ok', 'warn': 'warn', 'bad': 'bad'} %}
-{% set UNSURE = ('Not known', 'Not all checked') %}
 {% set ICON = {'ok': 'check', 'warn': 'alert', 'bad': 'alert'} %}
 
 {% macro _dot(tone) %}{% if tone in PILL %}<span class="dot {{ tone }}" aria-hidden="true"></span>{% endif %}{% endmacro %}
@@ -31,7 +30,7 @@
     <span class="sevtext {{ a.severity }} sevcol">{{ a.severity|capitalize }}</span>
     <div class="grow">{{ a.text|wrappable }}
       {% if a.says_more and not a.findings %}<div class="desc">{{ a.says_more }}</div>{% endif %}
-      {% for f in a.findings %}{{ _finding(f, tenant, a.findings|length > 1 or not (a.href or a.part)) }}{% endfor %}
+      {% if a.findings|length > 3 %}<details class="same-findings"><summary class="small">{{ a.findings|length|plural('open finding') }}</summary>{{ _findings(a, tenant) }}</details>{% else %}{{ _findings(a, tenant) }}{% endif %}
     </div>
     {% if a.href %}<a class="small stretch from-report" href="{{ a.href }}">{{ a.report }}</a>
     {% elif a.part %}<a class="small nowrap stretch from-report" href="#part-{{ a.part }}">Details</a>{% endif %}
@@ -40,13 +39,18 @@
 </ul>
 {%- endmacro %}
 
-{% macro _finding(f, tenant, named) -%}
+{#- Several of one check are told apart by what each is about. -#}
+{% macro _findings(a, tenant) -%}
+{% for f in a.findings %}{{ _finding(f, tenant, a.findings|length > 1 or not (a.href or a.part), a.findings|selectattr('title', 'equalto', f.title)|list|length > 1) }}{% endfor %}
+{%- endmacro %}
+
+{% macro _finding(f, tenant, named, one_of=false) -%}
 {% set to = url_for('reports.finding', tenant_id=tenant.id, finding_id=f.id) %}
-{% set said = 'Check: ' ~ f.title if named else 'Open finding' %}
+{% set said = f.subject ~ ': ' ~ f.detail if one_of else 'Check: ' ~ f.title if named else 'Open finding' %}
 <div class="desc of-finding">{% if can_open(to) %}<a href="{{ to }}">{{ said }}</a>{% else %}{{ said }}{% endif %} · since {{ f.first_seen|day }}{% if f.accepted_at %} · risk accepted{% endif %}</div>
 {%- endmacro %}
 
-{% macro problems(page, tenant, kind, nothing, summary) -%}
+{% macro problems(page, tenant, nothing, summary) -%}
 {% set first = 4 %}{% set items = page.attention %}
 <section class="card" id="attention">
   <span id="open-findings"></span>
@@ -96,7 +100,7 @@
 <details class="part" id="part-{{ p.key }}">
   <summary class="card-head">
     <h2>{{ p.title }}</h2>
-    {% if p.unavailable %}<span class="pill">{{ 'Not included' if p.left_out else 'Not checked' }}</span>{% elif p.partly and not p.facts and not p.tables and p.summary not in UNSURE %}<span class="holds">Nothing in what could be read</span>{% elif p.summary %}<span class="{{ 'pill ' ~ PILL[p.tone] if p.tone in ('warn', 'bad') else 'holds' }}">{{ p.summary }}</span>{% endif %}
+    {% if p.unavailable %}<span class="pill">{{ 'Not included' if p.left_out else 'Not checked' }}</span>{% elif p.holds %}<span class="{{ 'pill ' ~ PILL[p.tone] if p.tone in ('warn', 'bad') else 'holds' }}">{{ p.holds }}</span>{% endif %}
   </summary>
   <div class="part-body">
   {{ caller() if caller }}
@@ -106,6 +110,7 @@
     {% if p.facts %}
     <dl class="kv">{% for label, value in p.facts %}<dt>{{ label }}</dt><dd>{{ cell(value) }}</dd>{% endfor %}</dl>
     {% endif %}
+    {% if p.chart %}<div class="chart-wrap part-chart">{{ p.chart|safe }}</div>{% endif %}
     {% for t in p.tables %}
     {% if p.facts or p.tables|length > 1 %}<h3 class="part-sub">{{ t.title }} <span class="count-badge">{{ t.rows|length }}</span></h3>{% endif %}
     {% if t.intro %}<p class="muted small part-intro">{{ t.intro }}</p>{% endif %}
@@ -122,7 +127,7 @@
     </table>
     </div>
     {% endfor %}
-    {% if not p.facts and not p.tables %}<p class="muted m0">{{ p.empty }}</p>{% endif %}
+    {% if not p.facts and not p.tables and not p.chart %}<p class="muted m0">{{ p.empty }}</p>{% endif %}
   {% endif %}
   {% if p.note and not p.unavailable %}<p class="footnote">{{ p.note }}</p>{% endif %}
   {{ _links(p, tenant) }}

@@ -340,9 +340,8 @@
   });
 })();
 
-/* The parts of a mailbox's, group's or site's page (<details class="part">): open on laptops, folded to their heading and
- * summary on phones. A person's and a device's (.folds) are folded everywhere, open one by one or all at once, and print
- * open. A link to anything folded (#password), or to something inside it, opens it. */
+/* The parts of a page about one person or thing (.folds) open one by one or all at once, and print open. A link to
+ * anything folded (#password), or to something inside it, opens it, on any page. */
 (function () {
   var folds = document.querySelector('.folds');
   if (!folds && !document.querySelector('details[id]')) return;
@@ -355,11 +354,6 @@
       if (!d.classList.contains('menu')) d.open = true;
     }
     if (closed && folds && folds.contains(target)) target.scrollIntoView();
-  }
-  if (window.matchMedia && window.matchMedia('(max-width: 640px)').matches) {
-    document.querySelectorAll('details.part[id]').forEach(function (d) {
-      if ('#' + d.id !== window.location.hash) d.open = false;
-    });
   }
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[href^="#"]');

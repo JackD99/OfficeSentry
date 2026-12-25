@@ -81,6 +81,17 @@ class ObjectPage:
     followed: object = None  # which reports name it (``about.Followed``), for the team
     nothing: str = "Nothing stands out in the data collected."  # under "Nothing needs attention"
 
+    def seen_by(self, closed: list[str], without: Collection[str]) -> None:
+        """Note what whoever is reading doesn't see: reports (``closed``) and checks (``without``)."""
+        self.closed, self.cut = closed, bool(without)
+        if self.limited:
+            self.nothing = "Nothing stands out in the reports you can open."
+
+    @property
+    def limited(self) -> bool:
+        """Whether something is left out for this reader, so that nothing to see isn't an all-clear."""
+        return bool(self.closed or self.cut)
+
     @property
     def initial(self) -> str:
         return (self.name or "?")[0].upper()
@@ -105,7 +116,7 @@ class ObjectPage:
             "Needs attention",
             ["What", "Area"],
             empty=nothing_new(self.outstanding)
-            or (f"{ATTENTION_CLOSED}." if self.closed or self.cut else "Nothing needs attention."),
+            or (f"{ATTENTION_CLOSED}." if self.limited else "Nothing needs attention."),
         )
         titles = {p.key: p.title for p in self.parts}
         for a in self.attention:
@@ -178,6 +189,11 @@ class Subject:
 
     def is_me(self, href: str) -> bool:
         return False
+
+    def in_full(self, *collectors: str) -> bool:
+        """Whether each was last read, and none of it only in part: else finding nothing isn't the same as none."""
+        runs = self.snap.runs
+        return all(c in runs and runs[c]["status"] != "partial" for c in collectors)
 
     @property
     def end(self) -> datetime:

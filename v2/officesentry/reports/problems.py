@@ -1,4 +1,4 @@
-"""Each problem on a person's or a device's page said once.
+"""Each problem on a page about one person or thing said once.
 
 The page has three sources for what's wrong: what its own parts flag, what the reports that name the thing say
 (``about.add_to``), and the open findings. They overlap, in different words. ``once`` makes one list of them: a line
@@ -71,10 +71,15 @@ SAME: dict[str, tuple[Says, ...]] = {
     "external_forwarding": (
         Says("mailbox", "The mailbox forwards all mail to", r"^Mailbox forwarding to ([^\s,;]+)"),
         Says("mailbox", "Inbox rule", r'^(Inbox rule ".*") (?:forwards|redirects)'),
+        Says("forwarding", "All mail is forwarded to", r"^Mailbox forwarding to ([^\s,;]+)"),
+        Says("forwarding", "Inbox rule", r'^(Inbox rule ".*") (?:forwards|redirects)'),
     ),
-    "suspicious_inbox_rules": (Says("mailbox", "Inbox rule", r'^(".*?"): '),),
-    "shared_mailbox_signin": (Says("@shared-mailboxes", "Somebody can sign in to this shared mailbox"),),
-    "mailbox_quota": (Says("mailbox", "The mailbox is"),),
+    "suspicious_inbox_rules": tuple(Says(part, "Inbox rule", r'^(".*?"): ') for part in ("mailbox", "forwarding")),
+    "shared_mailbox_signin": (
+        Says("@shared-mailboxes", "Somebody can sign in to this shared mailbox"),
+        Says("", "The shared mailbox's account allows sign-in"),
+    ),
+    "mailbox_quota": (Says("mailbox", "The mailbox is"), Says("size", "The mailbox is")),
     "onedrive_quota": (Says("@sharepoint-storage", "OneDrive is"), Says("@onedrive", "OneDrive is")),
     "risky_users": (Says("risk", "rates this account"),),
     "risky_sign_ins": (Says("signins", "Entra ID rated the sign-in"),),
@@ -90,6 +95,12 @@ SAME: dict[str, tuple[Says, ...]] = {
     "device_checkin": (Says("intune", "No check-in for"),),
     "laps_backups": (Says("keys", "local admin password isn't backed up"),),
     "antivirus_on": (Says("antivirus", ""),),
+    "ownerless_groups": (Says("owners", "nobody active approves members"),),
+    "site_owners": (Says("team", "has no active owner", "^No enabled owner"),),
+    "anyone_links": (
+        Says("sharing", "can be changed by anyone with the link", "^Anyone can edit"),
+        Says("sharing", "on the site: whoever has the link opens"),
+    ),
     "stale_devices": (Says("entra", "Not seen for more than"),),
 }
 
@@ -99,15 +110,17 @@ REPEATS: tuple[tuple[Says, tuple[Says, ...]], ...] = (
     (Says("@admins", "No MFA set up"), NO_MFA),
     (Says("@admins", "MFA isn't required"), (Says("mfa", "No MFA:"), Says("mfa", "Set up, not required:"))),
     (Says("@intune-admins", "No MFA set up"), NO_MFA),
+    (Says("@copilot-ready", "Nobody looks after this site"), (Says("team", "has no active owner"),)),
 )
 
-# What a finding's own words don't make plain on a page about one person: (the check, its words).
+# What a finding's own words don't make plain on a page of its own: (the check, its words).
 WORDS = {
     (
         "global_admin_count",
         "Global Administrator",
     ): "Is a Global Administrator, and this client has more than it should."
 }
+A_FILE = ("Anyone can ", "Can be edited by ")  # what's said of one file, which its subject names
 CLEARER = {"blocked_manager"}  # the finding says it better than the line does
 
 
@@ -118,6 +131,15 @@ def _repeated(line: Attention, lines: list[Attention]) -> bool:
         repeat.matches(line, "") and any(s.matches(other, "") for s in said for other in lines)
         for repeat, said in REPEATS
     )
+
+
+def _said(f: dict, detail: str) -> str:
+    """A finding in its own words, for a line of its own."""
+    if detail.startswith(A_FILE):
+        return f"{f['subject']}: {detail[0].lower()}{detail[1:]}"
+    if f["rule_key"] == "sharepoint_storage_space" and f["object_id"] != "tenant":
+        return f"The client's SharePoint storage is filling up, and this is one of its biggest sites: {detail}"
+    return WORDS.get((f["rule_key"], detail)) or detail or f"Doesn't meet the check {f['title']}"
 
 
 def _worse(a: str, b: str) -> str:
@@ -145,8 +167,7 @@ def once(page) -> None:
         elif accepted:
             page.accepted.append(f)
         else:
-            text = WORDS.get((f["rule_key"], detail)) or detail or f"Doesn't meet the check {f['title']}"
-            own.append(Attention(f["severity"], text, todo=todo.get(f["rule_key"], ""), findings=(f,)))
+            own.append(Attention(f["severity"], _said(f, detail), todo=todo.get(f["rule_key"], ""), findings=(f,)))
     page.attention = sorted([*lines, *own], key=lambda a: SEVERITY_RANK.get(a.severity, len(SEVERITY_RANK)))
     if page.attention:
         page.tiles = [attention_tile(page.attention) if t.part == "attention" else t for t in page.tiles]

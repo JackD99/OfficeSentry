@@ -705,6 +705,8 @@ svg.in-place .unread { fill: var(--border); }
 .folds > details.part > summary.card-head h2 { flex: 0 0 220px; font-size: var(--fs-base); }
 .folds .holds { min-width: 0; color: var(--muted); font-size: var(--fs-sm); overflow-wrap: anywhere; }
 .part-body { padding: var(--space-1) var(--space-5) var(--space-4); }
+.part-body .part-chart { padding: var(--space-2) 0 var(--space-3); border-bottom: 0; }
+.same-findings { position: relative; z-index: 1; }
 .nothing-in section { padding: var(--space-2) 0; scroll-margin-top: 72px; }
 .nothing-in section h3, .nothing-in section p { margin: 0; }
 .glance > aside > :last-child { margin-bottom: 0; }

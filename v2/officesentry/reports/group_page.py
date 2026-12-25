@@ -424,7 +424,8 @@ def members_part(m: Group) -> Part:
         if count is None:
             result.empty = "Members of this group weren't read. Group nesting counts them on its next collection."
         else:
-            result.empty = (
+            result.facts.append(("Members", f"{count:,}"))
+            result.note = (
                 "Members of security groups are counted, not listed: Group nesting reads how many there are and "
                 "which are groups."
             )
@@ -481,7 +482,7 @@ def _policy_users(p: dict) -> dict:
 @part(KIND, 30)
 def access_part(m: Group) -> Part | None:
     """What being in the group gives: Conditional Access, admin roles, licences."""
-    result = Part("access", "What it gives its members")
+    result = Part("access", "What it gives its members", partly=not m.in_full("conditional_access", "admin_roles"))
     tables = []
     policies = m.snap.objects("conditional_access", "ca_policy")
     used = []
@@ -670,6 +671,7 @@ def files_part(m: Group) -> Part | None:
         return result
     site = _team_site(m)
     if site is None:
+        result.partly = True  # every one of these groups has a site, so it's one that couldn't be told apart
         result.summary, result.empty = (
             "No site found",
             "No team site was matched to this group in the SharePoint usage report.",
@@ -774,7 +776,7 @@ def admin_changes_part(m: Group) -> Part | None:
     events = m.snap.objects("admin_activity", "admin_event")
     if events is None:
         return None
-    result = Part("admin", "Admin changes")
+    result = Part("admin", "Admin changes", partly=not m.in_full("admin_activity"))
     if not m.opens("admin-activity"):
         result.unavailable, result.left_out = CLOSED, True
         return result
@@ -997,9 +999,7 @@ def build(
     page.history, page.history_since = _history(m)
     page.reports = _reports(m)
     page.sources = sources_for(snap, SOURCES)
-    page.closed = m.reader.closed
-    if page.closed:
-        page.nothing = "Nothing stands out in the reports you can open."
+    page.seen_by(m.reader.closed, without)
 
     page.badges = [(m.type, None)]
     if m.m365 and g.get("visibility"):
@@ -1012,7 +1012,7 @@ def build(
         page.badges.append(("No active owner", "bad"))
 
     parts = {p.key: p for p in page.parts}
-    page.tiles = [attention_tile(page.attention, page.closed, page.outstanding)]
+    page.tiles = [attention_tile(page.attention, page.limited, page.outstanding)]
     owners = parts.get("owners")
     if owners is not None:
         page.tiles.append(Highlight("Owners", owners.summary, "", owners.tone, part=owners.key))
