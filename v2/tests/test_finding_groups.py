@@ -259,6 +259,18 @@ def test_an_accepted_risk_and_a_check_left_out_are_not_in_the_ticket(client, db,
     assert finding_sheet.together(db, tenant, row, [row]) is None
 
 
+def test_closing_the_ticket_goes_back_to_its_heading_only_where_there_is_one(client, db, world):
+    alpha, _ = world
+    make_user(db, "admin")
+    login(client, "admin")
+    key = _one_job(db, alpha).rows[0][-1]
+    for by, headed in ((f"?{BY}", True), ("?by=accepted-risks:thing", False), ("", False)):
+        page = client.get(f"/tenants/{alpha}/findings/{key}/together{by}").get_data(as_text=True)
+        back = re.search(r'class="sheet-close" href="([^"]+)"', page)[1]
+        assert ("#about-" in back) == headed, by
+        assert f'id="{back.split("#")[1]}"' in client.get(back).get_data(as_text=True)
+
+
 def test_another_client_s_group_is_refused(client, db, world):
     alpha, bravo = world
     make_user(db, "analyst", role="analyst", tenants=[alpha])

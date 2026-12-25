@@ -123,6 +123,30 @@ def test_a_password_alone_never_settles_it(db, alpha):
     assert ASKED.title in [d.title for d in found.lead] and not found.notes
 
 
+def test_the_engineer_is_told_when_confirming_does_not_stop_the_question(client, db, alpha):
+    make_user(db, "engineer")
+    login(client, "engineer")
+    assert _plan(client, [alpha]).status_code == 302
+    page = lambda resp=None: _text(resp or client.get(f"/reporting/{this_month()}/{alpha}"))  # noqa: E731
+    done, still = "The client isn't asked about this account any more.", "The client is still asked about this account"
+
+    def confirmed() -> str:
+        _confirm(client, alpha, "undo")
+        page()  # what taking it back said
+        assert _confirm(client, alpha).status_code == 302
+        said = page()
+        assert (ASKED.title in _titles(_build(db, alpha), limit=9)) == (still in said) != (done in said)
+        return said
+
+    confirmed()
+    _second_step(db, False)
+    assert confirmed().count("because a password alone gets into it") == 2  # on the page, and in what it says is done
+    _second_step(db, True)
+    shows = client_portal.SUGGESTED
+    client_portal.save(db, client_portal.Choice(shows.pages, shows.reports - {"admins"}), "admin", tenant_id=alpha)
+    assert confirmed().count("because its portal doesn't include Admins and roles") == 2
+
+
 def test_an_account_that_stops_looking_like_one_is_asked_about_again(db, alpha):
     emergency.confirm(db, alpha, "u4", "engineer")
     assert ASKED.title not in _titles(_build(db, alpha), limit=9)

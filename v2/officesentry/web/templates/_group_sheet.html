@@ -10,7 +10,7 @@
     <div class="sheet-top">
       <span class="sevtext {{ group.severity }}">{{ group.severity|capitalize }}</span>
       <span class="muted small">{{ group.parts|length|plural('finding') }} on one {{ about.noun }}</span>
-      <a class="sheet-close" href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}{{ q }}#{{ about.anchor if 'by=' in q else 't-open-findings' }}" title="Close"><span class="lg">{{ icon('close') }}<span class="sr-only">Close</span></span><span class="sm">{{ icon('undo') }} Back to findings</span></a>
+      <a class="sheet-close" href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}{{ q }}#{{ about.anchor if 'by=open-findings%3Athing' in q else 't-open-findings' }}" title="Close"><span class="lg">{{ icon('close') }}<span class="sr-only">Close</span></span><span class="sm">{{ icon('undo') }} Back to findings</span></a>
     </div>
     <h2 id="sheet-title" tabindex="-1">{% if group.href and can_open(group.href) %}<a href="{{ group.href }}">{{ about.label|wrappable }}</a>{% else %}{{ about.label|wrappable }}{% endif %}</h2>
     {% if about.side %}<p class="muted small m0">{{ about.side|wrappable }}</p>{% endif %}
