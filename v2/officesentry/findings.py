@@ -245,6 +245,9 @@ def sync(
                         opened.append(new_id)
                 else:
                     reopened = row["resolved_at"] is not None
+                    # A changed check that grades it differently says nothing about the client.
+                    worse = not quiet and SEVERITY_RANK.get(f.severity, 9) < SEVERITY_RANK.get(row["severity"], 9)
+                    worse_at = ts if worse else row["worse_at"]
                     if reopened:
                         finding_history.reopening(conn, row["id"])
                     if reopened and not quiet and _same_problem(row, f, now):
@@ -257,9 +260,9 @@ def sync(
                         stats["reopened"] += 1
                         continue
                     conn.execute(
-                        "UPDATE findings SET severity = ?, subject = ?, detail = ?, last_seen = ?,"
+                        "UPDATE findings SET severity = ?, subject = ?, detail = ?, last_seen = ?, worse_at = ?,"
                         " resolved_at = NULL, reopened_at = CASE WHEN ? THEN ? ELSE reopened_at END WHERE id = ?",
-                        (f.severity, f.subject, f.detail, ts, int(reopened and not quiet), ts, row["id"]),
+                        (f.severity, f.subject, f.detail, ts, worse_at, int(reopened and not quiet), ts, row["id"]),
                     )
                     if reopened:
                         # A problem that came back is a fresh one: nobody holds it and it isn't snoozed. The
