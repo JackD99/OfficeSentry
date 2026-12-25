@@ -59,12 +59,18 @@ def _title(client: str, name: str, attention: list[Attention], found: list[dict]
     return f"{about}, {plural(len(found), 'open finding')}" if found else about
 
 
+def _attention(a: Attention) -> str:
+    """A line of Needs attention, with what the page puts beside it: the report that says it, and what to do."""
+    said = _sentence(f"{a.report}: {a.text}" if a.report else a.text)
+    return f"{said} {_sentence(a.says_more)}" if a.says_more else said
+
+
 def _wrong(conn, page: Profile | ObjectPage, now: datetime) -> list[str]:
     """What the page lists as needing attention, its open findings, and how to fix those."""
     lines = []
     if page.attention:
         lines.append("Needs attention:")
-        lines += [f"{n}. {a.severity.capitalize()}: {_sentence(a.text)}" for n, a in enumerate(page.attention, 1)]
+        lines += [f"{n}. {a.severity.capitalize()}: {_attention(a)}" for n, a in enumerate(page.attention, 1)]
     elif not page.closed:
         lines.append("Nothing needs attention in the data collected.")
 
