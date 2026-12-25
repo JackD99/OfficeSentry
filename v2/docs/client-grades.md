@@ -9,7 +9,7 @@ worked out, twelve months of history and how the client compares with others you
 ## How a grade is worked out
 
 **Five parts.** The checks are grouped into five parts. Checks about cost, capacity and housekeeping
-(unused licences and Cloud PCs, storage quotas, directory sync, a blocked manager), and those only some clients
+(unused licences and Cloud PCs, storage quotas, a blocked manager), and a few that only some clients
 can fail (unfinished phishing training, access reviews), don't count towards a grade; they stay on the Findings
 tab and in the monthly review.
 
@@ -23,6 +23,24 @@ tab and in the monthly review.
 
 The Grade page lists every check in each part under *What each part checks*.
 
+<!-- since 2.22.0 -->
+**Some checks count only when it's serious.** These can't look at every client, because they need a licence, an approval
+or a role that not everyone has:
+
+| Part | What counts when it's critical or high |
+|---|---|
+| Admin accounts | A hidden route to admin |
+| Sign-in and accounts | Directory sync that stopped |
+| Devices | Software with a known attack or past its support date, antivirus switched off, and Azure servers open to the internet |
+
+A client with software under known attack is a D, never an A. Anything medium or low from these checks stays on the Findings
+tab and out of the grade, so nobody is marked down for something small you couldn't look for at another client.
+
+**What the letter can't say is written beside it.** When software or antivirus couldn't be looked at, the grade says so: *a
+problem there isn't in the grade*. When something is urgent but isn't about security, such as subscriptions about to
+lapse or a full mailbox, it's named beside the letter as not being in it.
+<!-- /since -->
+
 **A part's grade is its worst open finding.** A critical finding makes the part an **E**, a high finding
 a **D**, a medium one a **C**, only low findings a **B**, and a part whose every check passed is an
 **A**. The page says so when an A rests on accepted risks or on checks that couldn't run. Accepted risks
@@ -34,7 +52,8 @@ severity, the one shown on the Findings tab.
 **A setting that isn't working isn't a pass.** When a policy says old sign-ins are blocked, and somebody still signed in
 that way in the last 30 days, the check fails and names them. An admin counts as a high finding and anyone else as medium,
 so a client's grade can drop although nobody changed a setting. It goes back up 30 days after the last time, or sooner if
-the risk is accepted.
+the risk is accepted. If you had clients before 2.22, this waits until you start it, like everything under
+[When you update to 2.22](#when-you-update-to-222).
 
 **Leaving something out of a client's review doesn't change the letter.** The client's grade counts every check, as your
 team's does. If what was left out is worse than the letter says, because its check doesn't count towards a grade, the
@@ -47,23 +66,79 @@ graded before the first collection. The part says why, and the grade comes from 
 if fewer than half of all the counted checks could run, the page says so beside the letter.
 
 **The grade is the worst part.** One critical gap keeps a client out of A and B, whatever else is in good
-shape. A critical finding counts even in a part that isn't graded: the client is an E, and the grade's
+shape. A critical or high finding counts even in a part that isn't graded, and the grade's
 sentence names that part. Each part says what moves it: fix the checks at its worst level and it takes its
 next grade. The Grade page's *Next step* is the grade the client gets once the worst part's checks are fixed,
 and *How the grade is worked out* lists those checks.
 
-Only `admin_mfa` (an admin without MFA) is ever critical, so an E always means that: every other check is at
-most high. The [check catalogue](checks.md) has every check's severity.
+An **E** means one of two things today, because only two checks are ever critical: an admin has no MFA (`admin_mfa`), or
+directory sync has stopped for days (`directory_sync_running`). Every other check is at most high. The
+[check catalogue](checks.md) has every check's severity.
+
+<!-- since 2.22.0 -->
+## One verdict, and the reasons behind it
+
+A client has a grade, a Secure Score, a sentence on the monthly review and, when you've made one, a result against
+[our standard](our-standard.md). The **grade is the verdict**. The others are reasons for it or a different measure, and
+the Grade page sets them out under *What stands behind it*:
+
+- **The monthly review** takes its words from the letter, so the two can't disagree: E is *Action needed*, D is *Needs
+  attention*, C is *Some gaps to close*, and A and B are *In good shape*. A first report still says *Starting point*, and one
+  where most checks couldn't run says *Partly checked*. A client's copy that leaves out something worse than it shows never
+  says all is well.
+- **Our standard** is what you promised. A client can meet it and still be a D, because the grade counts every check. The
+  sentence says so.
+- **Secure Score** is Microsoft's own measure. It adds up points for what's switched on, so it can be high while one serious
+  problem is open.
+
+The same sentence opens the client's Overview and Grade page, and is on its Our standard page and beside the verdict when
+you review a month: *Tidewick Logistics is an E because of Sign-in and accounts: not syncing: last sync 5 days ago, and it's
+below Our standard, with 12 of 24 promised checks missing.*
+
+## What was done, when the letter hasn't moved
+
+One problem can hold a letter where it is all year while dozens are fixed. So beside the grade it always says:
+
+- how many problems were fixed, counted from the start of the twelve months the grade page shows, or from the client's first
+  collection when that's later;
+- which parts of the grade are better than they were then, and which are worse;
+- what stands between the client and the next letter.
+
+If nothing was fixed and no part got better, it says that too. The Overview, the client's home page, the monthly review
+with its PDF and email, and the quarterly review and other reports with a verdict all have the same lines. Clients see them
+wherever they see their grade. A copy that leaves something out counts only the fixes it can show, and says that what's next
+isn't in the report rather than naming it.
+<!-- /since -->
 
 ## Twelve months of grades
 
 The Grade page shows the grade on each of the last twelve month-ends, with this month so far at the end,
 and says how it moved ("Rose from D to C in July"). Nothing extra is stored for it: each month's grade is worked
 out from the findings that were open at that month-end (first seen by then, not yet fixed, and not an
-accepted risk at the time), using each finding's current severity and the parts that are graded today.
+accepted risk at the time), using each finding's current severity, the parts that are graded today and today's rules.
 An accepted risk that was renewed or withdrawn later still counts as accepted for the months it was.
 Months before the client's first collection aren't graded. Because resolved findings are kept
 (*Settings → Data retention*), the history reaches back as far as they do.
+
+<!-- since 2.22.0 -->
+## When you update to 2.22
+
+Counting every serious problem gives some clients a lower grade although nothing changed at them. So if you had clients
+before the update, **nothing changes until you say so**. Every grade, review and email goes on as before.
+
+1. Open *See which clients' grades will change* on Today, Clients or Reviews. It lists each client with its grade now, the one
+   it will get, and why. Everyone on your team who sees findings can open the list, for the clients they're given.
+2. Fix or accept what you can, and tell the clients you want to hear it from you first.
+3. Someone who can change settings presses **Start for every client**. It can't be switched back.
+
+From then on your team and your clients see the new letters, and reviews take their words from them. For three months a
+client whose letter is different only because of the rules says so (*A until 3 January 2027, when grades began to count more*),
+instead of *Dropped from A to D*. The twelve months of grades are all worked out by the new rules, so the row compares
+like with like.
+
+A month you approved before you pressed Start stays as it was, on the web and in the files that were sent. A new
+install uses these rules from its first day and has nothing to start.
+<!-- /since -->
 
 ## Compared with your other clients
 
@@ -137,3 +212,7 @@ don't rule them out.
 
 The grade shows to staff roles that can see **Security findings and reviews** on the client, on the pages
 they already open; a first-line role without findings sees no grade. Clients don't see the Grade page.
+<!-- since 2.22.0 -->
+A client sees its letter on its home page, and in its monthly review, custom reports and email, unless you switch off *Their
+grade* under **Settings → Client portal** or grades in client reports under **Settings → Branding**.
+<!-- /since -->

@@ -1899,8 +1899,9 @@ class World:
     @cached_property
     def software(self) -> dict:
         """What Defender for Endpoint says about the software on its Windows computers."""
-        t = {**self.t, "mfa": (0, self.c.level_at(self.age) / 100)}
-        return demo_weaknesses.weaknesses(t, self.devices["MANAGED_DEVICES"], False)
+        level = self.c.level_at(self.age)
+        t = {**self.t, "mfa": (0, level / 100)}
+        return demo_weaknesses.weaknesses(t, self.devices["MANAGED_DEVICES"], False, kept=level > 90)
 
     @cached_property
     def purview(self) -> dict:

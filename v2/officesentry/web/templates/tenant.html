@@ -40,7 +40,7 @@
                      'stale': ('inactive', ''), 'waste': ('licences', '#t-waste-by-subscription')} %}
 {#- The client in a sentence, and what was done about it: the same words as on the Grade page and its review. -#}
 {% if story %}<p class="intro-line">{{ story }}</p>{% endif %}
-{% if progress %}<p class="muted m0">{{ progress.text(tenant.name) }}</p>{% endif %}
+{% if progress %}<p class="muted">{{ progress.text(tenant.name) }}</p>{% endif %}
 <div class="tiles">
   {#- The grade leads (grades.py): the worst of five parts, explained on its own page. -#}
   {% if grade_row %}

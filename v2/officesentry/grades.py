@@ -716,25 +716,33 @@ class Progress:
     graded: Grade
     since: str  # the day it's counted from: ``MONTHS`` ago, the first read, or as far back as findings are kept
     fixed: Counter  # problems fixed since then, by check
+    accepted: Counter  # and those agreed as a risk instead, which makes a part better too
     better: list[tuple[str, str, str]] = field(default_factory=list)  # (part, its grade then, its grade now)
     worse: list[tuple[str, str, str]] = field(default_factory=list)
     young: bool = False  # nothing was there to compare with yet
 
     def done(self, shown: Collection[str] | None = None) -> str:
         """What was fixed, and which parts moved. ``shown``: only count what these checks found."""
-        n = sum(count for key, count in self.fixed.items() if shown is None or key in shown)
+        n, agreed = (
+            sum(count for key, count in counted.items() if shown is None or key in shown)
+            for counted in (self.fixed, self.accepted)
+        )
         fixed = f"{plural(n, 'problem')} {verb(n, 'was', 'were')} fixed" if n else "nothing was fixed"
+        if agreed:
+            fixed += f" and {plural(agreed, 'problem')} {verb(agreed, 'was', 'were')} accepted as a risk"
         out = [f"Since {day(self.since)}, {fixed}"]
         if self.young:
             return f"{out[0]}."
         moved = [f"{title} went from {a} to {b}" for title, a, b in self.better]
         if moved:
-            out.append(f"{'and' if n else 'but'} {_join(moved)}")
+            out.append(f"{'and' if n or agreed else 'but'} {_join(moved)}")
         else:
             out.append(f"{'but' if n else 'and'} no part of the grade is better than it was then")
         text = ", ".join(out) + "."
-        if self.worse:
-            text += f" {_join([f'{title} went down from {a} to {b}' for title, a, b in self.worse])}."
+        # A part that got worse for something the copy leaves out isn't named: that would say where it is.
+        whole = {p.title for p in self.graded.parts if shown is None or all(pull.key in shown for pull in p.moves)}
+        if worse := [f"{title} went down from {a} to {b}" for title, a, b in self.worse if title in whole]:
+            text += f" {_join(worse)}."
         return text
 
     def next(self, whom: str, shown: Collection[str] | None = None) -> str:
@@ -781,7 +789,15 @@ def progress(conn, tenant_id: int, graded: Grade, now: datetime | None = None) -
         " GROUP BY rule_key",
         (tenant_id, since),
     )
-    out = Progress(graded, since, Counter({r["rule_key"]: r["n"] for r in rows}))
+    spans, today = acceptances(conn, [tenant_id]), now.strftime(ISO)
+    agreed = Counter(
+        r["rule_key"]
+        for r in conn.execute(
+            "SELECT id, rule_key FROM findings WHERE tenant_id = ? AND resolved_at IS NULL", (tenant_id,)
+        )
+        if accepted_at(s := spans.get(r["id"], ()), today) and not accepted_at(s, since)
+    )
+    out = Progress(graded, since, Counter({r["rule_key"]: r["n"] for r in rows}), agreed)
     if since > now.strftime(ISO):  # still its first read
         return None
     if since[:10] == now.strftime(ISO)[:10]:

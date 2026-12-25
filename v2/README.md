@@ -411,6 +411,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   findings table, nothing extra stored) and the comparison with the other
   clients the person sees of about the same size, none of them named. The
   rules are in [docs/client-grades.md](docs/client-grades.md).
+<!-- since 2.22.0 -->
+  The review's words come from the letter, and what was fixed is said beside it.
+  An install with clients from before 2.22 looks at which grades change
+  (`/grades/change`) and starts the new rules itself.
+<!-- /since -->
 - **Peer comparison**: a client's grade, Secure Score, MFA coverage, privileged
   accounts, open critical and high findings and licence waste per user beside
   the usual range (the middle half) of your other clients. Your team sees it on
@@ -1826,8 +1831,9 @@ to the internet (*Azure security and access*).
 - They go out of date. When what they need wasn't read in the last two days,
   they show as not checked, not as passed, and findings already open stay open.
   The same goes for a subscription or a list that couldn't be read in full.
-- They don't count towards a client's grade, since they need licences, an
-  approval or a role that not every client has.
+- They count towards a client's grade only when what they find is critical or
+  high, since they need licences, an approval or a role that not every client
+  has. Data loss policies and Azure backup don't count.
 - Updating Office Sentry sends no alerts or tickets about problems that were
   there before. Nor does approving Defender for Endpoint or switching on Azure
   for a client: what's found the first time is listed, and only what comes after
