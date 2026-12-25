@@ -3,6 +3,7 @@ and sites, the lists of those or their downloads (``web/reporting.findings_seen`
 
 import io
 import re
+from datetime import UTC, datetime
 
 import openpyxl
 import pytest
@@ -118,7 +119,7 @@ def _steady(page: str) -> str:
 
 def test_an_object_page_is_not_silent_about_it():
     """A page built without findings differs from one with none, so nobody reads a closed area as a clean one."""
-    page = object_page.ObjectPage("group", {"name": "A"}, "g", None, "G", "/", "Groups", "/")
+    page = object_page.ObjectPage("group", {"name": "A"}, "g", datetime.now(UTC), "G", "/", "Groups", "/")
     titles = [s.title for s in page.as_report().sections]
     page.findings = None
     assert [s.title for s in page.as_report().sections if s.title not in titles] == ["Open findings"]
