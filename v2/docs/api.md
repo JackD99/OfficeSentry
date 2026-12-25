@@ -75,9 +75,7 @@ A report from `on` a day before Office Sentry's data starts is the first day the
 
 Each table in a report has a `key`. Use it in `table=` to read one table, and in filters and sorts. The table's `number` works too, but moves when a table is left out. A table has the same columns for every client: a column with nothing in it is `null` in each row, and so is a blank cell.
 
-<!-- since 2.16.0 -->
 Many reports say what they show in a sentence or two, as their pages do. That's `answer`: its `text`, and in `counts` each number in it, with the `tables` it counts in and the `query` that keeps them to those rows. Add that query to the report's own address; when it's empty, the number is every row. The words change with the client's data, so read them to people rather than matching on them. `answer` is null for any other report, and when the data can't support a sentence.
-<!-- /since -->
 
 Fields named `_4_weeks` now cover the last 30 days, as What changed and the portal's pages do. The names stay the same through 2.x.
 
