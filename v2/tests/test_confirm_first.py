@@ -121,6 +121,8 @@ NOT_CONFIRMED = {
     "favourites.toggle": OWN_SCREEN,
     "finding.hand": STAFF_WORK,
     "finding.note": STAFF_WORK,
+    # Grades count more for every client. It's one way, so the page asks once more, but shows nobody anything new.
+    "grade.start": STAFF_WORK,
     "groups.create": STAFF_WORK,
     "home.choose": OWN_SCREEN,
     "home.hand_line": STAFF_WORK,
