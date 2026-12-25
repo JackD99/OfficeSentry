@@ -537,62 +537,62 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
-        "version": "2.17.0",
-        "title": "See what changed, and why",  # the band's heading
+        "version": "2.18.0",
+        "title": "Your work, your standard, your bills",  # the band's heading
         # a sentence under it
-        "summary": "Graphs name what moved a figure, and one person or device can be followed through every report. "
-        "No new permissions for your clients to approve.",
-        "chip": "Graphs that say what changed",  # a few words for the link at the top of the page
+        "summary": "One list of what you've been handed, each client against what you promised, and the bill against "
+        "their licences. No new permissions for your clients to approve.",
+        "chip": "One list of your work",  # a few words for the link at the top of the page
         "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
             {
-                "icon": "history",
-                "title": "See what moved a figure",
-                "text": "Open the small line beside a figure as a graph. Each change names what joined and "
-                "what left, and why.",
+                "icon": "project",
+                "title": "My work",
+                "text": "Everything handed to you, at every client, until it's done. Team leaders see it by person.",
+                "href": "/docs/reference/#reports",
+                "link": "My work",
+            },
+            {
+                "icon": "shield",
+                "title": "Our own standard",
+                "text": "Choose the checks you promise at each service level, and see which clients are below them.",
+                "href": "/docs/our-standard/",
+                "link": "Our own standard",
+            },
+            {
+                "icon": "table",
+                "title": "Check the distributor's bill",
+                "text": "Upload the bill and see only where it differs from the licences each client has.",
+                "href": "/docs/distributor-bills/",
+                "link": "Distributors' bills",
+            },
+            {
+                "icon": "search",
+                "title": "One app, every client",
+                "text": "Type an app's name to see which clients have it, what it can reach and when it last "
+                "signed in.",
                 "href": "/docs/reference/#reports",
                 "link": "Reports",
             },
             {
-                "icon": "search",
-                "title": "Follow one person or device",
-                "text": "Every report that names them, one after the other, showing only their rows.",
-                "href": "/docs/reference/#reports",
-                "link": "Following one thing",
-            },
-            {
-                "icon": "shield",
-                "title": "We expected this",
-                "text": "Mark an admin change as checked, and say why, so the list to review holds only what is new.",
-                "href": "/docs/reference/#alerts-and-activity",
-                "link": "Admin activity",
-            },
-            {
-                "icon": "review",
-                "title": "What was done for a leaver",
-                "text": "Each step with its date and who did it, on a sheet the client can sign.",
-                "href": "/docs/reference/#reports",
-                "link": "Leavers",
-            },
-            {
-                "icon": "mail",
-                "title": "Sign-ins through the day",
-                "text": "New sign-ins are read about every 15 minutes for clients with Entra ID P1.",
-                "href": "/docs/how-often-clients-are-read/#sign-ins-through-the-day",
+                "icon": "alert",
+                "title": "When it's Microsoft's fault",
+                "text": "An open Microsoft 365 incident shows as one plain line, with the clients it affects.",
+                "href": "/docs/how-often-clients-are-read/",
                 "link": "How often clients are read",
             },
             {
-                "icon": "table",
-                "title": "Do other clients have this too?",
-                "text": "For an app, a guest, an inbox rule or a forwarding address, see which other clients "
-                "have the same one.",
-                "href": "/docs/reference/#reports",
-                "link": "Your other clients",
+                "icon": "review",
+                "title": "A first report that starts things off",
+                "text": "Where things stand, three things to do first, and your plan for each. The second "
+                "shows what improved.",
+                "href": "/docs/onboarding/#the-clients-first-report",
+                "link": "The client's first report",
             },
         ],
         "also": [  # smaller changes, a few words each
-            "one row for each admin action",
-            "shared links leave the list when they end",
-            "filter a date column to one day",
+            "open the same thing in Microsoft's admin centres",
+            "search for a person and their client together",
+            "find who has a phone number",
         ],
     },
 ]

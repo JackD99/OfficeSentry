@@ -119,7 +119,6 @@ are missing, it names them and gives you a link to approve again.
 
 When the checklist is finished, open **Monthly review** at the top of the client's page. That's your first report.
 
-<!-- since 2.18.0 -->
 ### The client's first report
 
 The first report a client gets is a **starting point**. It says where things stand today, the three things to do first
@@ -136,7 +135,6 @@ ready. The second report then shows what has improved.
 
 Did you already report to this client another way, or send the first one by hand? Say so under **First report** on their
 **Emails** tab.
-<!-- /since -->
 
 If something says **not checked**, the client's licence usually doesn't include it, or the data hasn't arrived yet.
 The reason is always next to it.
