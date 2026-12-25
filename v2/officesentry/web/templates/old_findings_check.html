@@ -73,7 +73,7 @@
           {{ person('owner', 'Looked after by' ~ ('' if severe else ' (optional)'), asked.owner, 'Pick someone' if severe else 'Nobody') }}
           <label>Review on <input type="date" name="until" min="{{ first_review_day }}" value="{{ asked.until }}"></label></div></div>
       <div>{{ option('outside', 'Not part of our service', "They stay open and still count everywhere, such as in the grade and reviews. Clients aren't told.") }}
-        <div class="more"><label>Note for the team (optional) <input name="note" maxlength="500" value="{{ asked.note }}" autocomplete="off" placeholder="e.g. Email only, no devices"></label></div></div>
+        <div class="more"><label>Note for the team (optional) <input name="note" maxlength="500" value="{{ asked.note }}" autocomplete="off" placeholder="e.g. Email only, no devices"><span class="hint">It's kept with each client, for whoever on your team sees that client. Don't name another one.</span></label></div></div>
     </fieldset>
     <div class="form-actions"><button class="primary">Continue</button><a class="btn ghost" href="{{ url_for('old_findings.index') }}">Cancel</a></div>
     <p class="muted small m0">Nothing is saved yet. The next page says how many findings this covers. It changes nothing at Microsoft.</p>

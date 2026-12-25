@@ -276,6 +276,30 @@ def test_a_capability_taken_away_at_one_client_counts_there(client, db, team):
     assert "at 1 client" in text and states(db)[ids["b"]] == NEEDS
 
 
+@pytest.mark.parametrize("change", ["the client", "the right to change it", "whoever gets it"])
+def test_access_that_changes_before_it_is_saved_counts(client, db, team, change):
+    """The page that asks was for both clients. By the time it's sent back, one of them isn't theirs to decide about."""
+    alpha, bravo, ids = team
+    cat = make_user(db, "cat", role="analyst", tenants=[alpha, bravo])
+    login(client, "ann")
+    form = {"kind": "hand", "clients": [alpha, bravo], "to": cat, "do_by": day(20)}
+    asked = client.post(f"{INDEX}/stale_users", data=form).text
+    shown = re.search(r'name="confirmed" value="([\d,]+)"', asked)[1]
+    assert len(shown.split(",")) == 3
+    if change == "the right to change it":
+        ann = db.execute("SELECT * FROM users WHERE id = ?", (ids["ann"],)).fetchone()
+        roles.set_overrides(db, "admin", ann, [roles.Override("findings.manage", bravo, False)])
+        login(client, "ann")  # it signed them out
+    else:
+        who = cat if change == "whoever gets it" else ids["ann"]
+        db.execute("DELETE FROM user_tenants WHERE user_id = ? AND tenant_id = ?", (who, bravo))
+        db.commit()
+    page = client.post(f"{INDEX}/stale_users", data={**form, "confirmed": shown}).text
+    assert "Something changed, so nothing has been saved" in page and "covers 2 findings at 1 client" in page
+    assert set(states(db).values()) == {NEEDS}
+    assert ("Bravo" in page) == (change == "whoever gets it")  # named as left out, to somebody who sees it
+
+
 def test_handing_on_leaves_out_clients_that_person_cannot_open(client, db, team):
     alpha, bravo, ids = team
     login(client, "ann")
