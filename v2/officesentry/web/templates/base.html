@@ -21,8 +21,8 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='demo-tour.css') }}">{% endif %}
   {#- Compact's menu folded to its icons stays folded (menu.js), set before the page draws so it doesn't jump. -#}
   {% if look.design == 'previous' %}<script nonce="{{ csp_nonce }}">try { if (localStorage.getItem('menu') === 'folded') document.documentElement.classList.add('menu-folded'); } catch (e) {}</script>{% endif %}
-  {% set guide = setup_guide() if current_user else none %}
-  {% if guide %}<link rel="stylesheet" href="{{ url_for('static', filename='setup-guide.css') }}">{% endif %}
+  {% set layout_guide = setup_guide() if current_user else none %}
+  {% if layout_guide %}<link rel="stylesheet" href="{{ url_for('static', filename='setup-guide.css') }}">{% endif %}
   {% block head %}{% endblock %}
 </head>
 <body{% if not brand.is_default %} class="branded"{% endif %}>
@@ -285,7 +285,7 @@
 {% include "_keys.html" %}
 <script src="{{ url_for('static', filename='keys.js') }}" nonce="{{ csp_nonce }}"></script>
 {% endif %}
-{% if guide %}{% include "_setup_guide.html" %}
+{% if layout_guide %}{% with guide = layout_guide %}{% include "_setup_guide.html" %}{% endwith %}
 <script src="{{ url_for('static', filename='setup-guide.js') }}" nonce="{{ csp_nonce }}"></script>
 {% endif %}
 {% block scripts %}{% endblock %}

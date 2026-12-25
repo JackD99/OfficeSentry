@@ -4,7 +4,7 @@ import re
 
 import pytest
 
-from officesentry import setup_guide, store
+from officesentry import reach, setup_guide, store
 from officesentry.config import setup_token
 from officesentry.db import utcnow
 from officesentry.web import create_app, public_demo
@@ -203,3 +203,12 @@ def test_someone_without_the_company_tenant_is_not_sent_to_it(client, db, connec
     make_user(db, "ana", role="analyst")
     login(client, "ana")
     assert "Northwind" not in _page(client, "/")
+
+
+@pytest.mark.parametrize("layout", ["compare", "previous"])
+def test_a_pages_own_guide_is_left_alone_while_it_is_open(admin, db, layout):
+    """Who can reach it has a ``guide`` of its own: the address of how to keep it off the internet."""
+    db.execute("UPDATE users SET layout = ?", (layout,))
+    _open_for(db, "admin")
+    page = _page(admin, "/admin/reach")
+    assert HINT in page and f'href="{reach.GUIDE}"' in page
