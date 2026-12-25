@@ -46,6 +46,7 @@ NOT_PAGES = {
     "finding.together": "a group's sheet alone, fetched into the Findings tab (reports.findings_together is its page)",
     "email.issued_report": "a file download",
     "email.preview_file": "one of an email's files",
+    "one_off.file": "one of an email's files",
     "downloads.ready": "starts a file and moves on at once",
     "auth.setup": "only before the first admin exists",
     "new_server.storage": "only before the first admin exists",
@@ -127,6 +128,7 @@ def _routes() -> tuple[list, dict[str, list[str]], list[str]]:
     # have a page of their own.
     keys = {"across.rollup": [k for k, _ in rollups.available() if k != "review"]}
     keys["change_plan.change"] = [change_plan.slug(d.ref) for d in (*deadlines.DEADLINES, *change_plan.NOTICES)]
+    keys["one_off.compose"] = ["mfa"]  # the same form for every report, but for the name on it
     # One shown on another report's page is looked at there, which is where its address leads.
     reports = sorted(k for k in data_reports.REPORTS if registry.main_of(k) == k)
     return rules, keys | {"": reports}, sorted(schemes.SCHEMES)
