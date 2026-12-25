@@ -307,7 +307,10 @@ def test_domains(month):
         "Forged mail from x.com is still delivered. Its DMARC record only asks for reports. "
         f"{SINCE}, DMARC on x.com went from Pass to Weak."
     )
-    assert "x.com" not in month.says("domains", opens=None)
+    assert month.says("domains", opens=None) == (
+        "Forged mail from one domain is still delivered. Its DMARC record only asks for reports. "
+        f"{SINCE}, one domain got worse."
+    )
 
 
 def test_shared_files(month):
