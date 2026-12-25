@@ -35,6 +35,13 @@ The Grade page says how many critical and high risks were accepted, so set aside
 checks the letter is from.
 <!-- /since -->
 
+<!-- since 2.22.0 -->
+**A setting that isn't working isn't a pass.** When a policy says old sign-ins are blocked, and somebody still signed in
+that way in the last 30 days, the check fails and names them. An admin counts as a high finding and anyone else as medium,
+so a client's grade can drop although nobody changed a setting. It goes back up 30 days after the last time, or sooner if
+the risk is accepted.
+<!-- /since -->
+
 **A part needs half its checks.** A part is only graded when at least half its checks could run. A client
 without Intune has no Devices grade, a client without Entra ID P1 may have no Sign-in grade, and nothing is
 graded before the first collection. The part says why, and the grade comes from the parts that were graded;

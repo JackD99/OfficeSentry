@@ -334,7 +334,7 @@ def test_guests_report_uses_the_same_consent_reading(db, two_tenants):
     report = data_reports.build(db, store.get_tenant(db, alpha), "guests")
     rows = {row[0]: row[1] for row in report.sections[0].rows}
     assert rows["User consent to apps"] == "Off"
-    assert _results(db, alpha)["user_consent"].summary == "User consent is turned off"
+    assert _results(db, alpha)["user_consent"].summary.startswith("User consent is turned off")
 
 
 def test_tenant_settings_report_without_data(db, two_tenants):

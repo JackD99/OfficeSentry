@@ -11,7 +11,7 @@ from dataclasses import dataclass, field, replace
 
 from ..first_reports import FIRST
 from ..severity import PROBLEMS
-from .asks import ASKS, GO_AHEAD
+from .asks import GO_AHEAD, ask_for
 from .branding import money
 from .known import Answer
 
@@ -356,13 +356,13 @@ def _nothing(report) -> str:
 
 def _answer(r, report):
     """What the client's other reports already say about what a failing check asks (``known.Answer``), or None."""
-    ask = ASKS.get(r.key)
+    ask = ask_for(r)
     return report.known.about(r, ask.known) if ask and report.known else None
 
 
 def on_purpose(r, report) -> bool:
     """Whether what a check found is meant to be that way, so no copy for the client calls it a problem to fix."""
-    ask = ASKS.get(r.key)
+    ask = ask_for(r)
     answer = _answer(r, report) if ask and ask.by_design else None
     return bool(answer and answer.on_purpose)
 
@@ -428,7 +428,7 @@ def _first_steps(report, open_actions: list, failing: dict, limit: int, anchors:
 
 
 def _asked(r, report, anchors: bool) -> Decision:
-    ask = ASKS.get(r.key)
+    ask = ask_for(r)
     answer = _answer(r, report) or Answer()
     return Decision(
         f"check:{r.key}",

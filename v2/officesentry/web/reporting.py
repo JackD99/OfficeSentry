@@ -679,7 +679,10 @@ def _may_confirm(tenant_id: int) -> bool:
 
 def _look_alikes(tenant, report) -> list[emergency.Candidate]:
     uncovered = next((r for r in report.failing if r.key == "admins_ca_mfa" and not r.unconfirmed), None)
-    return emergency.candidates(g.db, TenantSnapshot(g.db, tenant), uncovered.findings) if uncovered else []
+    if uncovered is None:
+        return []
+    left_out = [f for f in uncovered.findings if not f.seen]
+    return emergency.candidates(g.db, TenantSnapshot(g.db, tenant), left_out)
 
 
 @bp.post("/reporting/<period>/<int:tenant_id>/emergency-account")

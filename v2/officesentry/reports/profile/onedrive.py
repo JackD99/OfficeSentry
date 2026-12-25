@@ -41,7 +41,7 @@ def onedrive_part(p: Person) -> Part:
         result.facts.append(("Storage used", _size_text(used) + (f" of {_size_text(quota)}" if quota else "")))
         result.facts.append(("Files", f"{drive.get('files') or 0:,}"))
         result.facts.append(("Files active in the last 30 days", f"{drive.get('activeFiles') or 0:,}"))
-        result.facts.append(("Last activity", _day(drive.get("lastActivityDate")) or "None recorded"))
+        result.facts.append(("Last activity, by anyone", _day(drive.get("lastActivityDate")) or "None recorded"))
         result.summary = _size_text(used)
         if not p.enabled and used:
             p.flag(
