@@ -5,10 +5,12 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from .. import happened
 from .. import mailprotection as mp
+from ..devices import parse_ts
 from ..mailflow import inbox_rule_risk, is_default_policy, is_external, mailbox_forwarding, tenant_domains
 from ..snapshot import TenantSnapshot
-from ..text import every, plural, verb
+from ..text import day, every, plural, verb
 from .base import Finding, _absent, _unavailable, rule
 
 
@@ -157,6 +159,7 @@ def auto_forward_policy(snap: TenantSnapshot, now: datetime):
     return (
         "pass",
         "The default outbound policy blocks automatic external forwarding"
+        + happened.alone("no record says which mail was forwarded")
         + (
             f"; {plural(scoped, 'scoped policy', 'scoped policies')} {verb(scoped, 'allows', 'allow')} it "
             f"for the mailboxes {verb(scoped, 'it covers', 'they cover')}"
@@ -174,6 +177,7 @@ def auto_forward_policy(snap: TenantSnapshot, now: datetime):
     "Block sign-in for each shared mailbox's account (it doesn't need a password). An enabled shared "
     "mailbox account usually has no MFA and nobody watching it.",
     needs=("exchange",),
+    revised="2.22",
 )
 def shared_mailbox_signin(snap: TenantSnapshot, now: datetime):
     if missing := _exchange_missing(snap):
@@ -196,12 +200,42 @@ def shared_mailbox_signin(snap: TenantSnapshot, now: datetime):
             f"{n} of {plural(len(shared), 'shared mailbox', 'shared mailboxes')} {verb(n, 'allows', 'allow')} sign-in",
             findings,
         )
-    return (
-        "pass",
+    blocked = (
         f"{every(len(shared), 'shared mailbox', 'shared mailboxes', start=True)} "
-        f"{verb(len(shared), 'blocks', 'block')} sign-in",
-        [],
+        f"{verb(len(shared), 'blocks', 'block')} sign-in"
     )
+    past = _signed_in_blocked(snap, shared)
+    if past:
+        return (
+            "fail",
+            f"{blocked}, but {plural(len(past), 'account')} {verb(len(past), 'was', 'were')} signed in to since",
+            past,
+            "Look at each sign-in (Entra admin center > Users > Sign-in logs) and check who unblocked the account. "
+            f"Reset its password and block it again. A finding closes {happened.DAYS} days after the last sign-in.",
+        )
+    return ("pass", blocked, [])
+
+
+def _signed_in_blocked(snap: TenantSnapshot, shared: list[dict]) -> list[Finding]:
+    """The shared mailboxes whose account got a sign-in although it was blocked before and after."""
+    ids = {m.get("ExternalDirectoryObjectId"): m for m in shared if m.get("ExternalDirectoryObjectId")}
+    last = {p.uid: p.last for p in happened.old_sign_ins(snap)[0] if p.uid in ids}
+    for a in snap.objects("sign_ins", "sign_in_account") or []:
+        if (uid := a.get("userId")) in ids and isinstance(a.get("lastSuccess"), str):
+            last[uid] = max(last.get(uid, ""), a["lastSuccess"])
+    findings = []
+    for uid, when in last.items():
+
+        def blocked(then: TenantSnapshot, uid: str = uid) -> bool:
+            return any(
+                u["_id"] == uid and u.get("accountEnabled") is False for u in then.objects("users", "user") or []
+            )
+
+        if happened.Then.of(snap, "users").was(parse_ts(when), blocked) == happened.BLOCKED:
+            m = ids[uid]
+            detail = f"Signed in to on {day(when)}, though the account is blocked"
+            findings.append(Finding("medium", m.get("PrimarySmtpAddress") or m["_id"], detail, m["_id"], seen=True))
+    return findings
 
 
 def _mail_setting(snap: TenantSnapshot, key: str):
@@ -230,7 +264,7 @@ def audit_log(snap: TenantSnapshot, now: datetime):
     if not isinstance(value, bool):
         return _unavailable("Exchange Online didn't say whether the audit log is on")
     return (
-        ("pass", "The audit log is recording user and admin activity", [])
+        ("pass", "The audit log is recording user and admin activity" + happened.alone(), [])
         if value
         else (
             "fail",
@@ -257,7 +291,7 @@ def mailbox_auditing(snap: TenantSnapshot, now: datetime):
     return (
         ("fail", "Mailbox auditing is turned off", [Finding("medium", "Organisation", "AuditDisabled is set")])
         if value
-        else ("pass", "Mailbox auditing is on for the organisation", [])
+        else ("pass", "Mailbox auditing is on for the organisation" + happened.alone(), [])
     )
 
 
@@ -268,6 +302,7 @@ def mailbox_auditing(snap: TenantSnapshot, now: datetime):
     "Turn off SMTP AUTH for the organisation and enable it only on the mailboxes of devices or apps that "
     "still need it, such as scanners. It accepts passwords without MFA.",
     needs=("exchange",),
+    revised="2.22",
 )
 def smtp_auth(snap: TenantSnapshot, now: datetime):
     if missing := _exchange_missing(snap):
@@ -275,11 +310,53 @@ def smtp_auth(snap: TenantSnapshot, now: datetime):
     value = _mail_setting(snap, "SmtpClientAuthenticationDisabled")
     if value is None:
         return _unavailable("Exchange data hasn't been collected yet")
-    return (
-        ("pass", "SMTP AUTH is off for the organisation", [])
-        if value
-        else ("fail", "SMTP AUTH is on for the organisation", [Finding("low", "Organisation", "SMTP AUTH is allowed")])
-    )
+    if not value:
+        return (
+            "fail",
+            "SMTP AUTH is on for the organisation",
+            [Finding("low", "Organisation", "SMTP AUTH is allowed")],
+        )
+    return _still_smtp(snap)
+
+
+def _still_smtp(snap: TenantSnapshot):
+    """The answer once SMTP AUTH is off for the organisation: who used it since. A mailbox's own setting wins over the
+    organisation's, so one that has it switched on carries on."""
+    summary, did = "SMTP AUTH is off for the organisation", "signed in with it"
+    own = {c["_id"].lower() for c in snap.objects("mailboxes", "cas_mailbox") or [] if _own_smtp(c) and "_id" in c} | {
+        str(c.get("PrimarySmtpAddress") or "").lower()
+        for c in snap.objects("mailboxes", "cas_mailbox") or []
+        if _own_smtp(c)
+    }
+    record, unread = happened.old_sign_ins(snap, lambda client: client == "Authenticated SMTP")
+    found, findings = happened.Compared(unread=unread), []
+    for p in record:
+        itself = p.uid.lower() in own or p.label.lower() in own
+        was = happened.BLOCKED if itself else happened.Then.of(snap, "mailboxes").was(p.when, _smtp_off)
+        found.add(p, was)
+        if was != happened.BLOCKED:
+            continue
+        why = ". It's switched on for this mailbox itself" if itself else ", though it should be off"
+        findings.append(Finding("low", p.label, f"Used SMTP AUTH {p.often}{why}", p.uid or p.label.lower(), seen=True))
+    if findings:
+        return (
+            "fail",
+            summary + found.but(did),
+            findings,
+            "Find the device or app behind each one and move it to a mail connector or Microsoft's high volume email, "
+            "then turn SMTP AUTH off for that mailbox too. Accept the risk where it has to stay."
+            f" A finding closes {happened.DAYS} days after the last time it was used.",
+        )
+    return ("pass", summary + found.backed(f"nobody {did}", did), [])
+
+
+def _own_smtp(cas: dict) -> bool:
+    """Whether a mailbox has SMTP AUTH switched on for itself, whatever the organisation's setting is."""
+    return cas.get("SmtpClientAuthenticationDisabled") is False
+
+
+def _smtp_off(snap: TenantSnapshot) -> bool:
+    return bool(_mail_setting(snap, "SmtpClientAuthenticationDisabled"))
 
 
 PART_WORDS = {
@@ -423,7 +500,7 @@ def spoof_protection(snap: TenantSnapshot, now: datetime):
     if missing := _protection_missing(snap, "anti_phish"):
         return missing
     if level := mp.overridden(snap, "anti_phish"):
-        return ("pass", f"The {level} preset covers everyone, and its spoof protection is on", [])
+        return ("pass", f"The {level} preset covers everyone, and its spoof protection is on" + happened.alone(), [])
     policies = [
         p
         for p in mp.policies(snap, "anti_phish")
@@ -449,7 +526,8 @@ def spoof_protection(snap: TenantSnapshot, now: datetime):
         return _unavailable("No anti-phishing policy was read")
     return (
         "pass",
-        f"Spoof protection is on in {every(len(policies), 'anti-phishing policy', 'anti-phishing policies')}",
+        f"Spoof protection is on in {every(len(policies), 'anti-phishing policy', 'anti-phishing policies')}"
+        + happened.alone(),
         [],
     )
 
@@ -466,7 +544,11 @@ def malware_file_filter(snap: TenantSnapshot, now: datetime):
     if missing := _protection_missing(snap, "anti_malware"):
         return missing
     if level := mp.overridden(snap, "anti_malware"):
-        return ("pass", f"The {level} preset covers everyone, and its common attachments filter is on", [])
+        return (
+            "pass",
+            f"The {level} preset covers everyone, and its common attachments filter is on" + happened.alone(),
+            [],
+        )
     policies = [p for p in mp.policies(snap, "anti_malware") if mp.in_effect(p)]
     findings = [
         Finding("medium", p.get("Name") or p["_id"], "The common attachments filter is off", p["_id"])
@@ -486,6 +568,7 @@ def malware_file_filter(snap: TenantSnapshot, now: datetime):
     return (
         "pass",
         "The common attachments filter is on in "
-        + every(len(policies), "anti-malware policy", "anti-malware policies"),
+        + every(len(policies), "anti-malware policy", "anti-malware policies")
+        + happened.alone(),
         [],
     )

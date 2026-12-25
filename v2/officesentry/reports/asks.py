@@ -255,3 +255,56 @@ ASKS = {
     ),
 }
 GO_AHEAD = "Let us know you're happy for us to go ahead."  # what's asked for when a check has no words of its own
+
+# The same where the setting is as it should be and somebody got past it all the same (``Finding.seen``): there's
+# nothing to agree to, only something to find out.
+_THEIRS = "Ask these people whether the sign-ins were theirs, and tell us straight away if one wasn't."
+GOT_PAST = {
+    "admins_ca_mfa": Ask(
+        "Check administrators who got in without a second sign-in step",
+        "The rule that asks for one is on, but it didn't count at these sign-ins. Whoever has the password gets in.",
+        _THEIRS,
+    ),
+    "mfa_enforced": Ask(
+        "Check sign-ins that got in without a second step",
+        "The rule that asks for one is on, but it didn't count at these sign-ins. Whoever has the password gets in.",
+        _THEIRS,
+    ),
+    "legacy_auth_blocked": Ask(
+        "Move what still signs in the old way",
+        "Old ways of signing in are blocked, but these accounts still get in with one, on a password alone.",
+        "Tell us which mail app, scanner or system each of these accounts is for.",
+    ),
+    "device_code_blocked": Ask(
+        "Check sign-ins made with a code",
+        "They're blocked, but these got in. Attackers send a code and ask people to type it on Microsoft's own page.",
+        _THEIRS,
+    ),
+    "ca_device_required": Ask(
+        "Check sign-ins from devices you don't manage",
+        "Only managed devices should get in, but these people signed in from another one.",
+        _THEIRS,
+    ),
+    "user_consent": Ask(
+        "Check apps that people connected themselves",
+        "New apps should need approval, but these people connected one all the same.",
+        "Tell us whether each app is one you use. We'll remove the rest.",
+    ),
+    "smtp_auth": Ask(
+        "Move what still sends mail the old way",
+        "It's switched off for everyone else, and it accepts a password on its own.",
+        "Tell us which scanner, printer or system each of these accounts is for.",
+    ),
+    "shared_mailbox_signin": Ask(
+        "Check who signed in to a shared mailbox",
+        "Nobody should be able to sign in to these accounts directly, and somebody did.",
+        "Tell us whether anyone was given the password.",
+    ),
+}
+
+
+def ask_for(result) -> Ask | None:
+    """What a failing check asks of the client, by what it found."""
+    if result.findings and all(f.seen for f in result.findings):
+        return GOT_PAST.get(result.key)
+    return ASKS.get(result.key)

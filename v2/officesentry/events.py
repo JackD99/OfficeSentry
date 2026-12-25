@@ -141,8 +141,8 @@ SCHEMA = {
         risk INTEGER NOT NULL, risk_state INTEGER NOT NULL, risk_detail INTEGER NOT NULL, risk_types TEXT,
         interactive INTEGER NOT NULL,
         PRIMARY KEY (tenant, ts, id)) WITHOUT ROWID""",
-        # told: 1 when Microsoft answered for every one of SIGNIN_DETAILS, 0 when it refused them and only the
-        # device is known.
+        # told: 0 when Microsoft refused SIGNIN_DETAILS and only the device is known. 1 when it answered but nothing
+        # says whose the thing signed in to was, as for every sign-in stored before 2.22. Else HERE or ELSEWHERE.
         """CREATE TABLE IF NOT EXISTS signin_more (
         tenant INTEGER NOT NULL, ts INTEGER NOT NULL, id NOT NULL,
         told INTEGER NOT NULL, session, correlation, token, network INTEGER, agent INTEGER NOT NULL,
@@ -638,6 +638,7 @@ MORE_COLUMNS = (
     "managed",
     "compliant",
 )
+HERE, ELSEWHERE = 2, 3  # signed in to something of this client's own, or to something across two organisations
 AGENT_LENGTH = 512  # whoever signs in chooses this text, and a browser's own is under 300 characters
 ID_LENGTH = 128
 
@@ -671,8 +672,9 @@ def _more_row(label: _Labels, s: dict) -> tuple | None:
     told = any(name in s for name in SIGNIN_DETAILS)
     if not told and not (_text(device.get("deviceId")) or isinstance(device.get("isManaged"), bool)):
         return None
+    across = _text(s.get("crossTenantAccessType"))
     return (
-        int(told),
+        (HERE if across == "none" else ELSEWHERE if across else 1) if told else 0,
         _pack_text_id(s.get("sessionId")),
         _pack_text_id(s.get("correlationId")),
         _pack_token(s.get("uniqueTokenIdentifier")),
@@ -1054,6 +1056,85 @@ def policy_months(conn, tenant_id: int, start: datetime, end: datetime) -> Itera
             )
 
 
+@dataclass(frozen=True, slots=True)
+class GotIn:
+    """A sign-in that succeeded, with what tells whether a policy should have stopped it (``past_policy.py``)."""
+
+    ts: int
+    user: str
+    user_id: str
+    app: str
+    app_id: str
+    client: str
+    mfa: bool | None  # whether it asked for MFA, or False when a password (or other single factor) was enough
+    policies: frozenset[str] | None  # the policies that applied; None when Microsoft didn't say
+    here: bool | None  # signed in to something of this client's own; None when that wasn't asked for or answered
+    code: bool  # with a device code
+    managed: bool | None
+    compliant: bool | None
+
+
+DEVICE_CODE = ("deviceCode", "deviceCodeFlow")  # as the protocol, and as how a session began
+
+
+def got_in(conn, tenant_id: int, start: datetime, end: datetime) -> Iterator[GotIn]:
+    """The interactive sign-ins from ``start`` to ``end`` that succeeded, newest first."""
+    where = _where(conn, tenant_id)
+    if where is None:
+        return
+    base, key = where
+    lo, hi = int(start.timestamp()), int(end.timestamp())
+
+    def said(value: int | None) -> bool | None:
+        return None if value is None else bool(value)
+
+    for month in _months(lo, hi):
+        with _open(_path(base, "signins", month), "signins") as db:
+            if db is None:
+                continue
+            names = _names(db, key)
+            applied = {
+                i: frozenset(policy for policy, _, _ in _ca_results(names[i], names))
+                for (i,) in db.execute(_KNOWN, (key,))
+            }
+            beside = _beside(db, "signins")
+            more = "told, protocol, transfer, managed, compliant" if beside else "NULL, NULL, NULL, NULL, NULL"
+            joined = " LEFT JOIN signin_more USING (tenant, ts, id)" if beside else ""
+            for (
+                ts,
+                user,
+                user_id,
+                app,
+                app_id,
+                client,
+                mfa,
+                ca,
+                told,
+                protocol,
+                transfer,
+                managed,
+                compliant,
+            ) in db.execute(
+                f"SELECT ts, user, user_id, app, app_id, client, mfa, ca, {more} FROM signin{joined}"
+                " WHERE tenant = ? AND ts BETWEEN ? AND ? AND interactive = 1 AND code = 0 ORDER BY ts DESC, id",
+                (key, lo, hi),
+            ):
+                yield GotIn(
+                    ts,
+                    names.get(user) or "",
+                    names.get(user_id) or "",
+                    names.get(app) or "",
+                    names.get(app_id) or "",
+                    names.get(client) or "",
+                    said(mfa),
+                    applied.get(ca),
+                    {HERE: True, ELSEWHERE: False}.get(told),
+                    names.get(protocol) in DEVICE_CODE or names.get(transfer) in DEVICE_CODE,
+                    said(managed),
+                    said(compliant),
+                )
+
+
 # The labels of sign-ins whose policies are known (``_ca_label``).
 _KNOWN = "SELECT l.id FROM label l WHERE l.tenant = ? AND instr(l.value, char(10)) > 0"
 
@@ -1067,7 +1148,7 @@ def _details_told(db: sqlite3.Connection, key: int) -> tuple[str, tuple]:
         return "0", ()
     return (
         "EXISTS (SELECT 1 FROM signin_more m WHERE m.tenant = signin.tenant AND m.ts = signin.ts AND m.id = signin.id"
-        " AND m.told = 1)",
+        " AND m.told > 0)",
         (),
     )
 
@@ -1661,7 +1742,8 @@ SIGNIN_FIELDS = ",".join(
 )
 # More about each sign-in (``signin_more``), from 2.15 on: Microsoft drops it after 30 days with the rest. All are only
 # in beta, where a field can go without notice, so they're asked for on top of the others and left out when refused.
-# None is among the fields Microsoft lists as deprecated. The last two show a sign-in made with a device code.
+# None is among the fields Microsoft lists as deprecated. The last but one and two show a sign-in made with a device
+# code. The last says whether it crossed into another organisation, where that one's policies count and not these.
 SIGNIN_DETAILS = (
     "sessionId",
     "correlationId",
@@ -1670,6 +1752,7 @@ SIGNIN_DETAILS = (
     "userAgent",
     "authenticationProtocol",
     "originalTransferMethod",
+    "crossTenantAccessType",
 )
 # Without this Microsoft answers "unknownFutureValue" for how a report-only policy came out, and for many protocols.
 ALL_VALUES = {"Prefer": "include-unknown-enum-members"}

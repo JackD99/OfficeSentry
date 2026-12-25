@@ -725,6 +725,7 @@ def secure_scores(t: dict, managed: list[dict], now: datetime, first: bool) -> l
 # every account, so the detail reports and the SharePoint storage report look like a real tenant's.
 
 GB, MB, TB = 1024**3, 1024**2, 1024**4
+NEARLY_FULL = 880 * GB  # of a OneDrive's 1 TB: listed as nearly full, and not yet a finding
 DENTAL_SITES = [  # slug, title, share of the space used, recycle bin (GB), site template
     ("imaging", "Imaging Archive", 0.37, 46, "Team Site"),
     ("patient-records", "Patient Records", 0.27, 12, "Group"),
@@ -2203,6 +2204,7 @@ def sharepoint(
         for u in users
         if u["userType"] == "Member" and u.get("assignedLicenses")
     ]
+    onedrives[0]["storageUsedInBytes"] = NEARLY_FULL  # Ann's: what's filling it is in the storage report
     return {
         "SITES": sites,
         "DRIVES": drives,
@@ -2737,6 +2739,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         rules = inbox_rules(everyone)
         group_extras, access_extras = site_people(t, everyone, random.Random(t["name"] + "sites"))  # noqa: S311
         directory = directory_groups(now)
+        used = usagedata.ACTIVE_USERS + active
         extras = {
             graphdata: {
                 "EXCHANGE": {
@@ -2765,7 +2768,12 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
             cloudpcdata: {"CLOUD_PCS": cloud_pcs(remote)},
             deadlinesdata: deadlines(t),
             phishingdata: phishing(t, everyone, first),
-            sharepoint_data: {**sharepoint(t, everyone, tenant_skus, now, first, rng), **access_extras},
+            sharepoint_data: {
+                **one_onedrive(
+                    sharepoint(t, everyone, tenant_skus, now, first, rng), used, everyone[0]["userPrincipalName"]
+                ),
+                **access_extras,
+            },
             groupdata: {
                 "GROUPS": directory["GROUPS"] + group_extras["GROUPS"],
                 "OWNERS": {**groupdata.OWNERS, **group_extras["OWNERS"]},
@@ -2794,7 +2802,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 registration=mfa_registration(t, everyone, security_questions(registration, t)),
                 secure_scores=secure_scores(t, managed, now, first),
                 usage_kw={
-                    "active": usagedata.ACTIVE_USERS + active,
+                    "active": used,
                     "apps": usagedata.APP_USERS + apps,
                     "mail_apps": usagedata.MAIL_APPS + mail_apps(active),
                 },
@@ -2814,6 +2822,13 @@ TRIED = {"met": "reportOnlySuccess", "asked": "reportOnlyInterrupted", "refused"
 OLD_APPS = {"Authenticated SMTP": "other", "IMAP4": "other", "Exchange ActiveSync": "exchangeActiveSync"}
 
 
+def on_ready_computer(signin: dict, managed: set[str] | None) -> bool:
+    """Whether somebody signs in from a compliant computer."""
+    if managed is None:
+        return random.Random(f"{signin['userId']} laptop").random() < 0.88  # noqa: S311 (demo data, not security)
+    return signin["userPrincipalName"] in managed
+
+
 def policies_applied(policies: list[dict], signin: dict, managed: set[str] | None = None) -> list[dict]:
     """How each of the client's Conditional Access policies came out at a sign-in, as Microsoft lists them.
     ``managed`` is the sign-in names of people with a compliant computer; without it, most people do."""
@@ -2821,10 +2836,7 @@ def policies_applied(policies: list[dict], signin: dict, managed: set[str] | Non
     mfa = signin.get("authenticationRequirement") == "multiFactorAuthentication"
     admin = uid == "u1"  # Ann, the fixtures' Global Administrator
     guest, abroad = "#EXT#" in signin["userPrincipalName"], signin["location"]["countryOrRegion"] != "GB"
-    if managed is None:
-        ready = random.Random(f"{uid} laptop").random() < 0.88  # noqa: S311 (demo data, not security)
-    else:
-        ready = signin["userPrincipalName"] in managed
+    ready = on_ready_computer(signin, managed)
     if code not in (0, 50074, 50140, 53003):  # a wrong password: no policy was reached
         return []
 
@@ -2844,6 +2856,8 @@ def policies_applied(policies: list[dict], signin: dict, managed: set[str] | Non
             or ("locations" in when and not (abroad and when["locations"]["includeLocations"] == ["All"]))
         ):
             return None
+        if "compliantDevice" in controls and not ready and p["state"] == "enabled" and code == 0:
+            return "met"  # let in from a computer that's joined to the domain, the policy's other way in
         if "block" in controls or ("compliantDevice" in controls and not ready):
             # A policy that's on would have stopped a sign-in that got through, so it can't have been for it.
             return None if p["state"] == "enabled" and code != 53003 else "refused"
@@ -2862,7 +2876,39 @@ def policies_applied(policies: list[dict], signin: dict, managed: set[str] | Non
 
 
 def judged(signins: list[dict], policies: list[dict], managed: set[str] | None = None) -> list[dict]:
-    return [{**s, "appliedConditionalAccessPolicies": policies_applied(policies, s, managed)} for s in signins]
+    """``signins`` with what each policy did at them, all to the client's own Microsoft 365."""
+    return [
+        {
+            **s,
+            "crossTenantAccessType": "none",
+            "deviceDetail": s.get("deviceDetail", {}) | dict.fromkeys(("isManaged", "isCompliant"), ready),
+            "appliedConditionalAccessPolicies": policies_applied(policies, s, managed),
+        }
+        for s in signins
+        for ready in (on_ready_computer(s, managed),)
+    ]
+
+
+def one_onedrive(sites: dict, active: list[dict], ann: str) -> dict:
+    """SharePoint's answers with OneDrive told the same way by all three of Microsoft's records: when its owner last
+    used it (``active``, the active users report), the OneDrive usage report, and Ann's own drive, the only one read
+    live."""
+    used = {row["userPrincipalName"]: row["oneDriveLastActivityDate"] for row in active}
+    rows = []
+    for row in sites["ONEDRIVE_USAGE"]:
+        if row["ownerPrincipalName"] in used:
+            last = used[row["ownerPrincipalName"]]
+            row = row | {"lastActivityDate": last or sharepoint_data.days_ago(45)}
+            row |= {} if last else {"activeFileCount": 0}
+        rows.append(row)
+    held = next((r["storageUsedInBytes"] for r in rows if r["ownerPrincipalName"] == ann), None)
+    if held is None:
+        return sites | {"ONEDRIVE_USAGE": rows}
+    drive = sharepoint_data.USER_DRIVES["u1"]
+    state = "nearing" if held > 0.8 * drive["quota"]["total"] else "normal"
+    drive = drive | {"quota": {"used": held, "deleted": held // 95, "total": drive["quota"]["total"], "state": state}}
+    drives = sites["DRIVES"] | {sharepoint_data.SITES[1]["id"]: [drive]}
+    return sites | {"ONEDRIVE_USAGE": rows, "DRIVES": drives, "USER_DRIVES": {"u1": drive}}
 
 
 def approval() -> list[dict]:
