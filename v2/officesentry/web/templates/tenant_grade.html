@@ -43,10 +43,10 @@
     <div class="foot">{% if graded.ungraded %}{{ graded.ungraded|length|plural('part') }} not graded: {{ graded.ungraded|map(attribute='title')|join(', ') }}{% elif graded.partial %}Fewer than half could run{% elif graded.ran < graded.total %}{{ graded.total - graded.ran }} couldn't run, so what they'd find isn't in the grade{% else %}Every check could run{% endif %}</div>
   </a>
   {% if graded.severe_aside %}
-  <a class="tile link" href="{{ findings }}#t-accepted-risks">
-    <div class="label"><span>Accepted risks</span>{{ icon('arrow', 'go') }}</div>
+  <a class="tile link" href="{{ findings }}?f=accepted-risks%2Fflag%3Acritical&f=accepted-risks%2Fflag%3Ahigh#t-accepted-risks">
+    <div class="label"><span>Critical or high risks accepted</span>{{ icon('arrow', 'go') }}</div>
     <div class="value">{{ graded.severe_aside }}</div>
-    <div class="foot">critical or high, set aside from the grade</div>
+    <div class="foot">set aside from the grade</div>
   </a>
   {% endif %}
   <a class="tile link" href="#comparison">
