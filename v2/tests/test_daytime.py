@@ -41,6 +41,7 @@ from officesentry.reports import data_reports, month_changes
 from officesentry.snapshot import TenantSnapshot
 from tests import adminactivitydata as ad
 from tests import securitydata as sec
+from tests import test_api as api
 from tests.conftest import login, make_user
 
 V1 = "https://graph.microsoft.com/v1.0"
@@ -285,6 +286,29 @@ def test_a_change_to_an_app_microsoft_logs_in_parts_is_told_once_across_reads(po
     [more] = texts(portal.day(50 * MINUTE))
     assert "User.ReadWrite.All" in more and "Mail.Read" not in more
     assert texts(portal.day(80 * MINUTE)) == [] == texts(portal.night(5 * HOUR))
+
+
+def test_the_api_says_when_each_source_was_last_read_by_day_too(portal, client):
+    """A read by day isn't a run, so ``finished_at`` alone calls data read this afternoon a day old."""
+    _, header = api.issue(portal.db, make_user(portal.db, "manager"))
+
+    def sources() -> dict[str, dict]:
+        answer = client.get(f"{api.BASE}/clients/{portal.a}", headers=header)
+        return {s["source"]: s for s in answer.json["data"]["data_sources"]}
+
+    portal.night()
+    night = sources()["admin_activity"]
+    assert night["last_read_at"] == night["finished_at"]
+    portal.day(16 * MINUTE)  # nothing changed
+    day = sources()
+    assert day["admin_activity"]["last_read_at"] == stamp(portal.at(16 * MINUTE))
+    assert day["admin_activity"]["finished_at"] == night["finished_at"]
+    assert (day["users"]["status"], day["users"]["last_read_at"]) == ("never", None)
+
+    portal.ms.answers["/auditLogs/directoryAudits"] = (500, {"error": {"code": "x", "message": "no"}})
+    portal.night(60 * MINUTE, sources=("admin_activity",))
+    failed = sources()["admin_activity"]
+    assert failed["status"] == "failed" and failed["last_read_at"] == stamp(portal.at(16 * MINUTE))
 
 
 def test_one_or_two_requests_a_source_and_only_reads(portal):
