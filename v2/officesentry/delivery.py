@@ -973,7 +973,7 @@ def build_report_email(
         lines.append(f"New: {review.new_count} · Fixed: {len(review.resolved)}")
     if files:
         lines += ["", "Attached:"] + [f"  {name} ({title})" for title, name in files]
-    lines += ["", f"Sent by {msp} with Office Sentry."]
+    lines += ["", f"Sent by {msp} with Office Sentry." if msp != branding.DEFAULT_NAME else "Sent by Office Sentry."]
 
     to, bcc = split_recipients(contacts)
     attachments = []

@@ -18,10 +18,12 @@ def report_capability(key: str) -> str:
 
 
 def whole_report_capabilities(key: str) -> set[str]:
-    """What seeing all of a detail report needs: its area, and the area of each report it draws on. For a copy
-    that isn't narrowed to one person's access: an email, or a file issued earlier."""
-    draws_on = DECLARED[key].draws_on if key in DECLARED else ()
-    return {report_capability(k) for k in (key, *draws_on)}
+    """What seeing all of a copy of a detail report needs: its area, and the area of each report it draws on, but for
+    those no copy shows (``unsent``). For a copy that isn't narrowed to one person's access: an email, or a file issued
+    earlier."""
+    declared = DECLARED.get(key)
+    shown = [k for k in declared.draws_on if k not in declared.unsent] if declared else []
+    return {report_capability(k) for k in (key, *shown)}
 
 
 def sent_report_capabilities(conn, key: str) -> set[str]:

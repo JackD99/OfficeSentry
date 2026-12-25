@@ -62,7 +62,8 @@ GRAPH_PERMISSIONS: dict[str, str] = {
     "IdentityRiskyUser.Read.All": "Risky users (Entra ID P2)",
     "DeviceManagementManagedDevices.Read.All": "Intune device compliance",
     "SharePointTenantSettings.Read.All": "SharePoint sharing settings",
-    "Sites.Read.All": "Which files are shared, and with whom (read-only)",
+    "Sites.Read.All": "Which files are shared, and with whom, and what fills the storage. It would allow opening files "
+    "too; Office Sentry never does",
     "MailboxSettings.Read": "Inbox rules",
     # Added in 2.2 (permission_batch.BATCHES)
     "Channel.ReadBasic.All": "Teams channels: standard, private and shared",
@@ -107,7 +108,8 @@ EXCHANGE_PERMISSIONS: dict[str, str] = {
 # SharePoint's own API, for what Graph doesn't offer: SharePoint group members and which lists have
 # permissions of their own. Its Sites.Read.All is a different permission from Graph's of the same name.
 SHAREPOINT_PERMISSIONS: dict[str, str] = {
-    "Sites.Read.All": "Who is in each SharePoint site's own groups, and which lists have permissions of their own",
+    "Sites.Read.All": "Who is in each SharePoint site's own groups, and which lists have permissions of their own. It "
+    "would allow opening files too; Office Sentry never does",
 }
 
 

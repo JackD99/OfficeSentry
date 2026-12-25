@@ -131,7 +131,7 @@
 <details class="card part">
   <summary class="card-head"><h2>What the add-on reads and sends</h2></summary>
   <p>One application permission, <code>ActivityFeed.Read</code> on the Office 365 Management APIs. Each client that approves it gets the parts listed above.</p>
-  <p>It never reads:</p>
+  <p>It never reads or keeps:</p>
   <ul>{% for line in never %}<li>{{ line }}</li>{% endfor %}</ul>
   <p>Every request it makes reads, except two that Microsoft's feed needs: <strong>start</strong> asks Microsoft to make a client's new audit records available to the add-on's app, and <strong>stop</strong> asks it to stop. Office Sentry sends start once per kind of record ({{ content_types|join(' and ') }}), after it has confirmed that a client you asked for approved the add-on; and stop the same way when you switch the add-on off for a client or delete the client. Neither changes anything in the client's tenant, and a nightly collection never sends either.</p>
 </details>

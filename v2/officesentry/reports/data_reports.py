@@ -145,7 +145,8 @@ class Section:
     ask: str = ""  # the column most people narrow this table by first: it gets a button of its own beside Filter
     folded: bool = False  # the page folds the table to its heading and count: past or background, not a problem now
     figure: str = ""  # the chart as drawn for a download, set by views.apply()
-    # A row per person or number whose totals are only kept for a while. The page and its downloads have the table;
+    # A row per person or number that isn't for everybody who's sent the report: totals only kept for a while, or what
+    # another report shows (the registry's ``unsent``). The page and its downloads have the table;
     # anything emailed, or kept as a copy of what was, leaves it out (``to_send``).
     private: bool = False
     uncut: Section | None = None  # the whole table, when a PDF keeps only its first rows (printing.cap_rows)

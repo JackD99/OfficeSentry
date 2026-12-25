@@ -60,6 +60,9 @@ LICENSE_ERROR_CODES = {
 # 403 "Forbidden" with "Your tenant is not licensed for this feature." (seen on the test tenant).
 LICENSE_ERROR_MESSAGES = ("premium license", "not licensed for this feature")
 
+# Intune's 400 for an address its service doesn't have (seen on a real tenant, Dec 2026).
+NO_ROUTE = "no odata route exists"
+
 
 class GraphError(Exception):
     def __init__(self, status: int, code: str, message: str, request_id: str = ""):
@@ -76,6 +79,11 @@ class LicenseRequired(GraphError):
 
 class PermissionMissing(GraphError):
     """The app lacks a permission, or admin consent was not granted."""
+
+
+class NotOffered(GraphError):
+    """Microsoft doesn't answer at this address, though its documentation or metadata may list it. Intune says so with
+    a 400, "No OData route exists". Asking again, or approving a permission, won't change it."""
 
 
 def is_transient(exc: Exception) -> bool:
@@ -109,6 +117,8 @@ def _parse_error(resp: requests.Response) -> GraphError:
         pass
     if code in LICENSE_ERROR_CODES or any(m in str(message).lower() for m in LICENSE_ERROR_MESSAGES):
         cls = LicenseRequired
+    elif NO_ROUTE in str(message).lower():
+        cls = NotOffered
     elif resp.status_code == 403 or code == "Authorization_RequestDenied":
         cls = PermissionMissing
     else:

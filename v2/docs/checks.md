@@ -301,7 +301,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `mailbox-size` | Mailbox size | Every mailbox's size against its quota, largest share of quota first. Also here: growth and forecast. | `mailbox_usage` |
 | `mailboxes` | Mail forwarding | Every mailbox that sends mail on automatically, and the settings that allow it. | `inbox_rules`, `mailboxes` |
 | `mfa` | MFA coverage | Who has set up MFA, who is required to use it, and where the two don't match. | `admin_roles`, `conditional_access`, `mfa_registration`, `per_user_mfa`, `users` |
-| `microsoft-deadlines` | Microsoft deadlines | What Microsoft is switching off and when, with the people, apps, groups and computers at this client that each date affects, what stops, and what to do first. | `admin_roles`, `admin_units`, `app_consents`, `conditional_access`, `devices`, `directory_sync`, `group_nesting`, `legacy_signins`, `mailboxes`, `mfa_registration`, `tenant_profile`, `users` |
+| `microsoft-deadlines` | Microsoft deadlines | What Microsoft is switching off and when, with the people, apps, groups and computers at this client that each date affects, what stops, and what to do first. | `admin_roles`, `admin_units`, `app_consents`, `conditional_access`, `devices`, `directory_sync`, `group_nesting`, `legacy_signins`, `mailboxes`, `mfa_registration`, `sharepoint_usage`, `tenant_profile`, `users` |
 | `mobile-devices` | Mobile devices | Phones and tablets that sync mail, with which app, when each last synced, and leavers' devices that are still connected. | `mailboxes`, `mobile_devices`, `users` |
 | `new-starters` | New starters, fully set up | Everyone whose account was added in the last 90 days, and what's still missing: a licence, a second factor, the teams and groups their department is in, a device, or a first sign-in. | `admin_activity`, `admin_roles`, `devices`, `groups`, `mailboxes`, `mfa_registration`, `tenant_profile`, `user_details`, `users` |
 | `onedrive` | OneDrive | Each person's OneDrive: storage, activity, sharing, and OneDrives of people who've left. | `shared_files`, `sharepoint_usage`, `users` |
@@ -376,9 +376,9 @@ Every application permission the app requests (all read-only) and the collectors
 | `SecurityIncident.Read.All` | Microsoft Graph | Microsoft Defender incidents | `security_alerts` |
 | `ServiceHealth.Read.All` | Microsoft Graph | Microsoft 365 service health: outages and advisories | `service_health` |
 | `ServiceMessage.Read.All` | Microsoft Graph | Microsoft 365 message centre: upcoming changes | `service_health` |
-| `Sites.Read.All` | SharePoint Online | Who is in each SharePoint site's own groups, and which lists have permissions of their own | `site_permissions` |
+| `Sites.Read.All` | SharePoint Online | Who is in each SharePoint site's own groups, and which lists have permissions of their own. It would allow opening files too; Office Sentry never does | `site_permissions` |
 | `SharePointTenantSettings.Read.All` | Microsoft Graph | SharePoint sharing settings | `tenant_policies` |
-| `Sites.Read.All` | Microsoft Graph | Which files are shared, and with whom (read-only) | `shared_files`, `sharepoint_storage`, `site_access` |
+| `Sites.Read.All` | Microsoft Graph | Which files are shared, and with whom, and what fills the storage. It would allow opening files too; Office Sentry never does | `shared_files`, `sharepoint_storage`, `site_access` |
 | `TeamsAppInstallation.ReadForTeam.All` | Microsoft Graph | Apps added to each team | `teams` |
 | `TeamsTelephoneNumber.Read.All` | Microsoft Graph | Teams phone numbers and who has each one | `phone_numbers` |
 | `User.Read.All` | Microsoft Graph | Users, licences, password age | `user_details`, `users` |

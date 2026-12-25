@@ -116,6 +116,12 @@ keys.
   and for Microsoft Purview, and `Sites.Read.All` on SharePoint Online's own API. The Graph client has no
   write methods, and the Exchange client only runs an allow-list of `Get-`
   cmdlets.
+- **What the permissions would allow.** Some cover more than Office Sentry uses. `Sites.Read.All` would let the app
+  open every file, page and list in SharePoint and OneDrive, and the Global Reader role would let it open mail held in
+  quarantine. Office Sentry needs them for files' names, sizes and sharing, and for mailbox settings, and never opens either:
+  `tests/test_never_opened.py` fails if a call that would is added. Microsoft doesn't say whether Global Reader may
+  also run Exchange's calendar troubleshooting command, so count meetings as within reach too: Office Sentry refuses to
+  run it. It has no permission for mailboxes' email or contacts, or for Teams chats and channel messages.
 - **Certificate sign-in, no stored user passwords.** The app signs in with a
   certificate. Its private key is encrypted in the database and is never
   written to disk as a file or sent to the browser. Only the public `.cer`
@@ -292,7 +298,9 @@ the certificate.
    In each client tenant's Entra sign-in logs, filter
    *Service principal sign-ins* by the app's ID for sign-ins from addresses
    other than your server's. The app is read-only, so the risk is data being
-   read, not changed; tell affected clients if you find any.
+   read, not changed. That includes the contents of SharePoint and OneDrive
+   files, which the app's permissions allow although Office Sentry never
+   opens them. Tell affected clients if you find any.
 6. **Then rotate the encryption key** if the database or a backup leaked:
    `rotate-keys --new` (see `v2/DEPLOY.md`), and treat the mail app's
    certificate or secret and the alert webhook URL as leaked too (make a new

@@ -3,8 +3,9 @@
     cd v2
     python scripts/demo_data.py --data-dir /tmp/officesentry-public --public
 
-Only the public demo uses this (``deploy/public/``). Screenshots, sample reports and tests keep the three clients
-of ``demo_data.py``, so changing one never disturbs the other.
+The public demo uses this (``deploy/public/``), and so do the example reports, the website's figures and the pictures
+beside them (``screenshots.py``), so a client reads the same in all of them. The other screenshots and the tests keep
+the three clients of ``demo_data.py``.
 
 ``CLIENTS`` says who they are and how well each is looked after, then and now. ``demo_world.py`` works out what
 Microsoft would have answered about each of them on a given day, and every collector runs against those answers
@@ -593,7 +594,9 @@ def month_end_reviews(db, ids: dict[str, int]) -> None:
         month_end.apply_plan(db, month_end.get_plan(db, plan), members, "sam.lead", "Europe/London")
     for n, c in enumerate(CLIENTS):
         tid = ids[c.name]
-        for title, detail, status, ahead in ACTIONS[n % len(ACTIONS)]:
+        # The website's front page shows what this client's review asks for, which the MSP's own list would replace.
+        planned = [] if c.name == dd.SHOWCASE else ACTIONS[n % len(ACTIONS)]
+        for title, detail, status, ahead in planned:
             month = month_end.shift_period(period, ahead)
             month_end.add_action(db, tid, title, detail, "alex.accounts", status="planned", target_month=month)
             action = month_end.actions(db, tid)[-1]
