@@ -174,7 +174,8 @@ client reads the usual request.
 **Confirm an emergency account** on the client's month-end review, under *not covered by MFA*. It shows accounts that look
 like one, with when each was created and last used. Attackers use names like *breakglass* too, so check with whoever set it
 up. The finding stays open, and what the client reads doesn't name the account. An account with no second sign-in step is
-still asked about, because a password alone gets into it.
+still asked about, because a password alone gets into it, and so is any account while the client can't see *Admins and
+roles*. The review says which it is.
 <!-- /since -->
 
 ## Who can change it
