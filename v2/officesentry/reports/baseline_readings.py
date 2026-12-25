@@ -16,7 +16,7 @@ from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass, replace
 from datetime import datetime
 
-from .. import coverage, deadlines, devices
+from .. import coverage, deadlines, devices, happened, past_policy
 from ..authmethods import mfa_set_up, strength, strength_is_phishing_resistant
 from ..checks.apps import (
     LIMITED_CONSENT_POLICIES,
@@ -24,6 +24,7 @@ from ..checks.apps import (
     custom_consent_policies,
     user_consent_level,
 )
+from ..checks.base import evaluate
 from ..checks.devices import intune_compliance_coverage
 from ..collectors import microsoft_baseline as collected
 from ..collectors.batch_reads import FAILED, READ, UNAVAILABLE, UNLICENSED, WAITING
@@ -33,6 +34,7 @@ from ..snapshot import TenantSnapshot
 from ..text import listed, plural, verb
 from ..values import as_text
 from . import who_would_notice
+from .evidence_base import got_past
 from .mail_reports import _teams_room_licence
 from .schemes import FAIL, NOTHING_HERE, PARTLY, PASS, UNKNOWN, Reach, Reading
 
@@ -269,6 +271,30 @@ def _missed(people: list[Person], whom: str) -> Reach | None:
     return Reach(report, f"{plural(n, 'account')} {verb(n, 'is', 'are')} left out.", _names(p.label for p in people))
 
 
+# -- What happened although the setting was on --------------------------------------------------------------
+
+
+def _but(found: Reading, past: str) -> Reading:
+    """A setting somebody got past isn't Met. ``past`` counts them, as every gap does."""
+    if not past or found.state not in (PASS, PARTLY):
+        return found
+    return replace(found, state=PARTLY, gaps=(*found.gaps, past))
+
+
+def _past_check(snap: TenantSnapshot, now: datetime, key: str) -> str:
+    """What the check of the same setting says somebody did all the same, or ""."""
+    return "".join(got_past(r) for r in evaluate(snap, now, {key}))
+
+
+def _past_policy(snap: TenantSnapshot, people: list[Person], what: str) -> str:
+    """Who among ``people`` signed in without a policy that asks them at every sign-in, whichever app it was, or ""."""
+    found = happened.past_policies(snap, what, {p.id: (p.label, p.user_type) for p in people})
+    if not found.past:
+        return ""
+    did = "signed in with only a password" if what == past_policy.MFA else "signed in from another device"
+    return f"But {found.but(did).removeprefix(', but ')}."
+
+
 # -- People ------------------------------------------------------------------------------------------------
 
 
@@ -369,7 +395,7 @@ def phishing_resistant_admins(snap: TenantSnapshot, now: datetime) -> Reading:
     judged = _judged(_cover(snap, people, policies, rule), "admin", "admins", "ask")
     said = judged.said.replace(" asks for ", " asks for a phishing-resistant sign-in for ", 1)
     said = said.replace(" ask for ", " ask for a phishing-resistant sign-in for ", 1)
-    return replace(judged, said=said, reach=reach)
+    return _but(replace(judged, said=said, reach=reach), _past_policy(snap, people, past_policy.MFA))
 
 
 def _weak_admins(snap: TenantSnapshot, people: list[Person]) -> Reach:
@@ -415,8 +441,10 @@ def legacy_sign_ins(snap: TenantSnapshot, now: datetime) -> Reading:
         if isinstance(problem, Reading):
             return problem
     policies, defaults = found
+    past = _past_check(snap, now, "legacy_auth_blocked")
     if defaults:
-        return Reading(PASS, "Security Defaults block sign-ins that can't do MFA.")
+        on = Reading(PASS, "Security Defaults block sign-ins that can't do MFA.")
+        return _but(replace(on, reach=_old_sign_ins(snap, now)), past) if past else on
     old = frozenset({"exchangeActiveSync", "other"})
     judged = _judged(
         _cover(snap, people, policies, Rule(lambda p: "block" in coverage.grants(p), clients=old)),
@@ -427,7 +455,7 @@ def legacy_sign_ins(snap: TenantSnapshot, now: datetime) -> Reading:
     said = judged.said.replace(" blocks for ", " blocks old sign-ins for ", 1).replace(
         " block for ", " block old sign-ins for ", 1
     )
-    return replace(judged, said=said, reach=_old_sign_ins(snap, now))
+    return _but(replace(judged, said=said, reach=_old_sign_ins(snap, now)), past)
 
 
 def _old_sign_ins(snap: TenantSnapshot, now: datetime) -> Reach:
@@ -483,7 +511,8 @@ def intune_mfa(snap: TenantSnapshot, now: datetime) -> Reading:
     else:
         rule = Rule(coverage.requires_mfa, frozenset({INTUNE_APP, ADMIN_PORTALS}))
         judged = _mfa_said(_judged(_cover(snap, people, policies, rule), "Intune admin", "Intune admins", "require"))
-    return replace(_with_gap(judged, missing), reach=_without_mfa(snap, people, "before opening Intune"))
+    judged = _but(_with_gap(judged, missing), _past_policy(snap, people, past_policy.MFA))
+    return replace(judged, reach=_without_mfa(snap, people, "before opening Intune"))
 
 
 def intune_compliant_device(snap: TenantSnapshot, now: datetime) -> Reading:
@@ -500,7 +529,8 @@ def intune_compliant_device(snap: TenantSnapshot, now: datetime) -> Reading:
     said = judged.said.replace(" requires for ", " requires a compliant device for ", 1).replace(
         " require for ", " require a compliant device for ", 1
     )
-    return replace(_with_gap(judged, missing), said=said, reach=_no_compliant_device(snap, people))
+    judged = replace(_with_gap(judged, missing), said=said, reach=_no_compliant_device(snap, people))
+    return _but(judged, _past_policy(snap, people, past_policy.DEVICE))
 
 
 def _no_compliant_device(snap: TenantSnapshot, people: list[Person]) -> Reach:
@@ -534,7 +564,7 @@ def enrolment_mfa(snap: TenantSnapshot, now: datetime) -> Reading:
         return Reading(PARTLY, "Security Defaults have everyone set up MFA.", (gap,), reach)
     rule = Rule(coverage.requires_mfa, frozenset({ENROLMENT_APP}), frozenset({"mobileAppsAndDesktopClients"}))
     judged = _judged(_cover(snap, people, policies, rule), "account", "accounts", "require")
-    return replace(_mfa_said(judged), reach=reach)
+    return _but(replace(_mfa_said(judged), reach=reach), _past_policy(snap, people, past_policy.MFA))
 
 
 def power_platform_mfa(snap: TenantSnapshot, now: datetime) -> Reading:
@@ -557,7 +587,7 @@ def power_platform_mfa(snap: TenantSnapshot, now: datetime) -> Reading:
             gap = f"{which} only {verb(len(named.policies), 'covers', 'cover')} some of Microsoft's apps. Check in "
             gap += "Entra that Power Platform is one of them."
             judged = Reading(PARTLY, "MFA is required for some admin apps.", (gap,))
-    return replace(judged, reach=reach)
+    return _but(replace(judged, reach=reach), _past_policy(snap, people, past_policy.MFA))
 
 
 # -- Apps --------------------------------------------------------------------------------------------------
@@ -705,9 +735,11 @@ def user_consent(snap: TenantSnapshot, now: datetime) -> Reading:
     if not rows:
         return _unread("Consent settings haven't been collected yet.")
     policy, reach = rows[0], _own_consent(snap, now)
+    past = _past_check(snap, now, "user_consent")
     level = user_consent_level(policy)
     if level == "off":
-        return Reading(PASS, "People can't approve apps for themselves at all, which is stricter than Microsoft asks.")
+        off = Reading(PASS, "People can't approve apps for themselves at all, which is stricter than Microsoft asks.")
+        return _but(replace(off, reach=reach), past) if past else off
     if level == "any":
         return Reading(FAIL, "Anyone can approve any app for themselves.", reach=reach)
     gaps = []
@@ -726,7 +758,7 @@ def user_consent(snap: TenantSnapshot, now: datetime) -> Reading:
             "Microsoft's own changing rules decide which apps can be approved. They aren't limited to Microsoft 365 "
             "certified apps and the client's own."
         )
-    return Reading(PARTLY, "People can approve some apps for themselves.", tuple(gaps), reach)
+    return _but(Reading(PARTLY, "People can approve some apps for themselves.", tuple(gaps), reach), past)
 
 
 def _own_consent(snap: TenantSnapshot, now: datetime) -> Reach:
@@ -972,7 +1004,8 @@ def rooms_need_compliant_device(snap: TenantSnapshot, now: datetime) -> Reading:
     said = judged.said.replace(" requires for ", " requires a compliant device for ", 1).replace(
         " require for ", " require a compliant device for ", 1
     )
-    return replace(judged, said=said, reach=_rooms_reach(snap, rooms))
+    judged = replace(judged, said=said, reach=_rooms_reach(snap, rooms))
+    return _but(judged, _past_policy(snap, rooms, past_policy.DEVICE))
 
 
 def _rooms_reach(snap: TenantSnapshot, rooms: list[Person]) -> Reach:
