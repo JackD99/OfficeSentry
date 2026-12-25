@@ -385,6 +385,17 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     first collection has finished, then a scheduled one goes by itself, once. Its PDF and Excel files wait too. Clients
     that have already had a report don't get one.
 <!-- /since -->
+<!-- since 2.20.0 -->
+  - **Email this**, on every report and on Findings, sends it once to the client's contacts or your team, with the
+    filters and columns you have on the page. Choose PDF, Excel or both, and add a note.
+    - You see the email and open the files first, and exactly those are sent. If who gets it changes meanwhile, it's
+      shown again instead of sent.
+    - When it goes to the client, it warns you if it names people, or if the report isn't one they see in the portal.
+      A list of findings leaves out what the client's other reports leave out, and says which.
+    - What the client was sent is in their Report history. A copy only for your team isn't, because the client can open
+      that. What you look at and don't send is deleted after a day.
+    - A report filtered on Who or on what changed can't be emailed: take that filter off first.
+<!-- /since -->
   - No email goes twice by itself. When Office Sentry stopped, or the mail server didn't answer, just as one was
     handed over, the history says *Not confirmed*: check whether it arrived, and press Retry if it didn't.
   - Sent over SMTP or Microsoft 365 (Graph `sendMail` from a mailbox in your own
