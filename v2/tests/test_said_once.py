@@ -422,3 +422,25 @@ def test_the_review_offers_the_clients_words_and_leaves_out_what_theirs_does(cli
 
     report = monthly_review.leave_out(monthly_review.build(db, busy), {"check:device_compliance"})
     assert not any("fixed" in text for text in said_once.month(report, [], True, True))
+
+
+def test_leaving_an_mfa_check_out_of_a_review_leaves_out_who_changed_theirs(client, db, tenant):
+    for days, methods in ((START, ["microsoftAuthenticatorPush"]), (1, [])):
+        collect(db, tenant["id"], "users", days, user=[person("ann")])
+        mfa = {"_id": "ann", "isMfaRegistered": bool(methods), "methodsRegistered": methods}
+        collect(db, tenant["id"], "mfa_registration", days, mfa_registration=[mfa])
+    report = monthly_review.build(db, tenant)
+    assert [c.area for c in report.changes] == ["MFA"]
+    assert monthly_review.leave_out(report, {"check:device_compliance"}).changes == report.changes
+    assert monthly_review.leave_out(report, {"check:users_mfa_registered"}).changes == []
+
+    make_user(db, "boss", all_tenants=True)
+    login(client, "boss")
+    period = NOW.strftime("%Y-%m")
+    lost = "no longer has a second step"
+    assert lost in client.get(f"/reporting/{period}/{tenant['id']}").text
+    db.execute(
+        "INSERT INTO report_hidden (tenant_id, period, item, created_at) VALUES (?, ?, ?, ?)",
+        (tenant["id"], period, "check:users_mfa_registered", iso(0)),
+    )
+    assert lost not in client.get(f"/reporting/{period}/{tenant['id']}").text
