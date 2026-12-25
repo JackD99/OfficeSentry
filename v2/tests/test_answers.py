@@ -55,9 +55,24 @@ def assert_numbers_open_their_rows(report):
 COUNT = re.compile(r"(?:(?:none of the|all|the) )?(\d[\d,]*)(?! (?:more|fewer))\b", re.IGNORECASE)
 
 
+def pounds(words: str) -> float:
+    found = re.search(r"£([\d,]+\.\d\d)", words)
+    return float(found[1].replace(",", "")) if found else 0.0
+
+
+def assert_sum_of_its_rows(report, part):
+    """ "£43.60 a month less" opens the licences that moved the bill, whose costs then and now differ by just that."""
+    shown = views.apply(report, views.part_view(report, part)[0])
+    section = next(s for s in shown.sections if s.title == part.rows[0].table)
+    cost, since = section.columns.index("Cost / month"), len(section.columns) - 1
+    was = [re.search(r"Cost / month was [^;]*", str(row[since])) for row in section.rows]
+    moved = sum(pounds(str(row[cost])) - (pounds(w[0]) if w else 0) for row, w in zip(section.rows, was, strict=True))
+    assert round(moved, 2) == pounds(part.text) * (-1 if part.text.endswith("less") else 1), report.answer.text
+
+
 def assert_answer_opens_its_rows(report):
-    """The same for any report's answer. A count opens exactly its rows. A sum of money opens the rows it's made from,
-    "2 more Business Premium" the licence's row, and a name every row that person or thing has."""
+    """The same for any report's answer. A count opens exactly its rows, and a sum of money the rows it adds up from.
+    "2 more Business Premium" opens the licence's row, and a name every row that person or thing has."""
     for part in (*report.answer.first, *report.answer.then):
         if not part.rows:
             continue
@@ -66,7 +81,9 @@ def assert_answer_opens_its_rows(report):
         whole = sum(len(s.rows) for s in report.sections if s.title in tables)
         opened = rows_of(report, view.query()) if view.query() else whole
         first = part.text.split()[0].lower()
-        if counted := COUNT.match(part.text):
+        if part.text.startswith("£"):
+            assert_sum_of_its_rows(report, part)
+        elif counted := COUNT.match(part.text):
             assert opened == int(counted[1].replace(",", "")), (report.key, report.answer.text, part.text)
         elif first in ("both", "neither"):
             assert opened == 2, (report.key, report.answer.text, part.text)
