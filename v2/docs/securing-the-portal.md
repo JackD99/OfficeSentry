@@ -20,6 +20,10 @@ When you set it up:
   number you really have, or visitors could pick their own address.
 - **Open only ports 80 and 443** in the firewall, and SSH from your own addresses. The portal's own port 8000 only answers
   on the server itself. Don't change that to put a proxy on another host without a private network between them.
+<!-- since 2.21.0 -->
+- **Decide whether it needs to be on the internet at all.** Most of it works from behind your VPN
+  ([Keep it off the internet](deploy/private.md)).
+<!-- /since -->
 - **Save both key files** in your password manager, apart from the backups ([The two key files](keys.md)). Never give
   `tenant-keys.json` to the portal's container.
 - **Keep an encrypted copy of the backups off the server**, and check that it restores ([Backups](backups.md)).

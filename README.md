@@ -636,6 +636,7 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 - [Running it on your own server](v2/DEPLOY.md): a Linux server with Docker
 - [Deploy guides](v2/docs/deploy/README.md): Portainer and other container managers, Unraid, Synology and TrueNAS,
   Kubernetes, Azure, AWS, other clouds and Cloudflare
+- [Keep it off the internet](v2/docs/deploy/private.md): let only your team open it, and what stops working <!-- since 2.21.0 -->
 
 **Add your clients**
 

@@ -1895,6 +1895,7 @@ work without it.
 - [Deploy guides](docs/deploy/README.md): Portainer and other container
   managers, Unraid, Synology and TrueNAS, Kubernetes, Azure, AWS, other clouds
   and Cloudflare.
+- [Keep it off the internet](docs/deploy/private.md): three ways to let only your team open the portal, and what stops working. <!-- since 2.21.0 -->
 - [Check catalogue](docs/checks.md): every check, data source, detail report
   and permission, generated from the code by `scripts/gen_check_catalogue.py`.
 - [Troubleshooting](docs/troubleshooting.md): the common setup errors

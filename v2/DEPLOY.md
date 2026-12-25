@@ -49,6 +49,11 @@ of every row for every client. [How fast](docs/server-size.md#how-fast) has ever
 Running Portainer, a NAS, Kubernetes, Azure, AWS or another cloud? The [deploy guides](docs/deploy/README.md)
 start from there.
 
+<!-- since 2.21.0 -->
+Want only your team to be able to open it? Read [Keep it off the internet](docs/deploy/private.md) first: it changes a few of
+these steps.
+<!-- /since -->
+
 1. Install Docker, if the server doesn't have it. On Ubuntu 24.04:
 
    ```bash

@@ -11,6 +11,7 @@ Office Sentry has a read-only MCP server, so your staff can ask an AI assistant 
 - **You choose which clients assistants may read.** Some clients may object to AI reading their data. Turning assistants on asks you to tick the ones they may read, and nothing is ticked for you. See [Leave a client out](#leave-a-client-out).
 - **An assistant sees what the token's owner sees.** It has their role and their clients, checked on every request. Make the token from an account with the narrowest role and fewest clients that do the job. A team connection instead reads only what an Administrator ticks for it. Reports, findings, comparisons and search also need **Download files**, everywhere or on that client. Without it an assistant only gets the list of clients, their headline figures and the list of reports.
 - **Client accounts and the public demo can't use it.**
+- **[Kept off the internet](deploy/private.md)?** Assistants that run in the cloud can't reach your portal. Claude Code and VS Code connect from your own computer, so they work on your network or VPN. <!-- since 2.21.0 -->
 
 ## Connect it
 

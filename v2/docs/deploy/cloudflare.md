@@ -98,6 +98,11 @@ With a tunnel there's no firewall in front, so anyone can reach your sign-in pag
    | `/static/`, `/brand.css`, `/brand/logo` | that page's styles and your logo (the same files as the sign-in page; nothing private) |
    | `/health/ready` | an uptime monitor outside your network ([Hear about problems without signing in](../../DEPLOY.md#hear-about-problems-without-signing-in)) |
 
+<!-- since 2.21.0 -->
+Then set `OFFICESENTRY_REACH=approvals` in `.env`, so clients aren't sent links they can't open.
+[Keep it off the internet](private.md#what-stops-working) lists what else changes.
+<!-- /since -->
+
 **Do clients sign in to your portal?** They have to pass the Access policy too. Add their addresses to it (Access's
 one-time PIN by email works for any address), or leave Access off and rely on the portal's own
 [Sign-in protection](../../DEPLOY.md#sign-in-protection).

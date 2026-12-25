@@ -292,7 +292,7 @@ Left out, everything is sent as if anyone could open it.
 | **Links in emails to your team** | Open on your network | Open from your addresses |
 | **Clients signing in** | No. Email them reports instead | No, unless you list their address |
 | **Auditor links** | No. Send the PDF | Only if you let them through |
-| **AI assistants in the cloud**, such as Claude on the web | No. Ones on your own computers work | No. Ones on your own computers work |
+| **AI assistants in the cloud**, such as the Claude app and Copilot Studio | No. Claude Code and VS Code work, on your network | No, unless you [let them reach `/mcp`](../mcp.md#let-claude-reach-your-portal). Claude Code and VS Code work |
 | **An uptime monitor on the internet** | No. Run one inside, or use [Healthchecks.io](../../DEPLOY.md#hear-about-problems-without-signing-in) the other way round | Only if you let it through |
 
 ### When a client approves

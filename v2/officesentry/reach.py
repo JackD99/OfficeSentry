@@ -328,8 +328,8 @@ FEATURES: tuple[Feature, ...] = (
     ),
     Feature(
         "AI assistants that run in the cloud",
-        (STOPS, "Claude on the web and Copilot Studio can't reach it. Ones on your team's own computers can."),
-        (STOPS, "Claude on the web and Copilot Studio can't reach it. Ones on your team's own computers can."),
+        (STOPS, "The Claude app and Copilot Studio can't reach it. Claude Code and VS Code on your team's computers can."),
+        (STOPS, "The Claude app and Copilot Studio can't reach it. Claude Code and VS Code on your team's computers can."),
     ),
     Feature(
         "An uptime monitor on the internet",
