@@ -27,6 +27,7 @@ from officesentry import (
 )
 from officesentry.exchange import ExchangeAccessDenied
 from officesentry.graph import GraphClient, GraphError, LicenseRequired
+from officesentry.reports import library
 from officesentry.times import ISO
 from tests.conftest import login, make_user
 
@@ -198,6 +199,17 @@ def test_a_collection_handed_to_someone_isnt_their_job_while_its_microsofts(clie
     night(db, clients)
     assert shared_faults.find(db) and not jobs()
     assert client.get("/my-work").status_code == 200
+
+
+def test_the_reports_it_counts_are_those_the_reports_page_counts(db, clients, microsoft):
+    night(db, clients)
+    microsoft.breaks("/groups", 400, "BadRequest")
+    night(db, clients)
+    found = shared_faults.find(db)
+    shown = [e for area in library.catalogue() for e in area.entries if e.kind == "data"]
+    rest = re.search(r"The other (\d+) reports work as usual", found.works)
+    assert set(found.reports) <= {e.title for e in shown}
+    assert int(rest[1]) + len(found.reports) == sum(not library.from_addon(e.key) for e in shown)
 
 
 def test_one_failing_client_is_still_that_clients_problem(client, db, clients, microsoft):
