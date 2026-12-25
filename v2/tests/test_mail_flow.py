@@ -64,7 +64,13 @@ def test_counts_mail_per_domain_and_lists_the_top_spam_and_phishing_recipients(d
     daily = _table(report, "Mail per day")
     assert sum(r["Delivered"] for r in daily) == 4 and daily[0]["Date"] >= daily[-1]["Date"]
     tiles = {t.label: t.value for t in report.tiles}
-    assert tiles == {"Messages": 7, "Delivered": "57%", "Quarantined": 1, "Failed": 1, "Phishing recipients": 1}
+    assert tiles == {
+        "Messages": 7,
+        "Delivered": "57%",
+        "Quarantined": 1,
+        "Messages that failed": 1,
+        "Phishing recipients": 1,
+    }
     assert not report.notes and "an hour behind" in report.footnote
 
     # Only counts are kept: no subjects, senders or recipients from the trace.
@@ -119,7 +125,7 @@ def test_without_the_message_trace_the_top_recipients_still_show(db, two_tenants
     assert len(_table(report, "Top spam recipients")) == 2
     # Mail that wasn't counted isn't a reassuring zero, and stays out of the totals across clients.
     tiles = {t.label: (t.value, t.tone) for t in report.tiles}
-    for label in ("Messages", "Delivered", "Quarantined", "Failed"):
+    for label in ("Messages", "Delivered", "Quarantined", "Messages that failed"):
         assert tiles[label] == ("Not read", None)
     assert tiles["Phishing recipients"] == (1, "warn")
     seed_tenant(db, bravo)

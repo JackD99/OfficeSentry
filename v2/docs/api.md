@@ -100,6 +100,10 @@ Fields named `_4_weeks` now cover the last 30 days, as What changed and the port
 A detail report's comparison has the column `to_review_change_30_days` after `flagged`: how many more (or, below zero, fewer) each client has to review than 30 days ago. It's `null` for a client that can't be compared, and the column isn't there when no client has had anything to review.
 <!-- /since -->
 
+<!-- since 2.23.0 -->
+Each figure in a report's answer has a `key`, as a column in a comparison does. Match on that: `label` is the words on the page, which can change. In 2.23 some figures that shared a name got clearer ones, such as `Lists without an owner`, but each `key` stays what it was in 2.22, here `without_an_owner`. Two numbers did change their meaning. Forwarding outside and Forwarding inside in `mailboxes` now count mailboxes, not forwards.
+<!-- /since -->
+
 In a comparison, a column's `kind` is `number`, `percent`, `money`, `severity`, `status` or `text`. A column of numbers can still say "Not known" for one client.
 
 ### Names that changed in 2.12

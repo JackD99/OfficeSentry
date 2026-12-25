@@ -524,6 +524,6 @@ def test_mail_forwarding_reads_a_forward_as_exchange_does():
     outside = report.highlights[0]
     assert (outside.value, outside.foot, outside.tone) == (
         1,
-        "From 1 mailbox, all blocked from reaching outside",
+        "1 forward, all blocked from reaching outside",
         "warn",
     )

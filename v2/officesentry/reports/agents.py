@@ -219,7 +219,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
             Rows(AGENTS, some=("Admin roles",)),
             needs=("admin_roles",),
         ),
-        Tile(f"New in {NEW_DAYS} days", new, "Agents created recently", rows=Rows(AGENTS, age=("Created", "lt30"))),
+        Tile(f"New agents in {NEW_DAYS} days", new, "Created recently", rows=Rows(AGENTS, age=("Created", "lt30"))),
     ]
     if status.get("unread"):
         out.notes.append(f"The permissions of {plural(status['unread'], 'agent')} couldn't be read.")

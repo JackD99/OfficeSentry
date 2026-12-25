@@ -165,6 +165,37 @@ def test_mailboxes_page_lists_every_mailbox(db, two_tenants):
     assert mailbox_page.directory(db, _tenant(db, two_tenants[1]), NOW) is None  # nothing collected yet
 
 
+def test_forwarding_outside_counts_the_same_mailboxes_everywhere(db, two_tenants):
+    """The mailbox list knew only Exchange's own setting, so somebody whose inbox rule sends mail outside wasn't
+    counted there and was in the report, which counted forwards rather than mailboxes."""
+    alpha, _ = two_tenants
+    outside = {"forwardTo": [{"emailAddress": {"address": "books@elsewhere.example"}}]}
+    rules = {
+        "u1": [{"id": "r1", "displayName": "Copies", "sequence": 1, "isEnabled": True, "actions": outside}],
+        "u7": [
+            {"id": "r2", "displayName": "Invoices", "sequence": 1, "isEnabled": True, "actions": outside},
+            {"id": "r3", "displayName": "Old copies", "sequence": 2, "isEnabled": False, "actions": outside},
+        ],
+    }
+    _seed(db, alpha, inbox_rules=rules)
+    rows, tiles = mailbox_page.directory(db, _tenant(db, alpha), NOW)
+    listed = next(t for t in tiles if t.label == "Forwarding outside")
+    assert {r.id: r.forwarding for r in rows} == {"u1": "Outside", "u7": "Outside"}
+    assert listed.value == 2 and listed.ids == {"u1", "u7"}  # Ann twice over: her setting and her rule
+    report = data_reports.build(db, _tenant(db, alpha), "mailboxes")
+    figure = next(h for h in report.highlights if h.label == "Forwarding outside")
+    assert figure.value == 2 and figure.foot.startswith("3 forwards")
+    info = mailbox_page.build(db, _tenant(db, alpha), "u7", NOW)
+    assert ("Forwards outside", "bad") in info.badges
+    assert _parts(info)["forwarding"].summary.startswith("Forwards outside")
+
+    # A rule that's off sends nothing, in either place.
+    _seed(db, alpha, inbox_rules={"u1": [], "u7": rules["u7"][1:]})
+    rows, tiles = mailbox_page.directory(db, _tenant(db, alpha), NOW)
+    assert next(t for t in tiles if t.label == "Forwarding outside").value == 1
+    assert {r.id: r.forwarding for r in rows} == {"u1": "Outside", "u7": ""}
+
+
 def test_report_cells_link_to_the_mailbox_page(db, two_tenants):
     alpha, _ = two_tenants
     # Without an account in the directory, info@ is reached through its mailbox page...

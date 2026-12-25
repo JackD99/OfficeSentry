@@ -148,7 +148,13 @@ def usage_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         used = sum(1 for r in holders if (r.get("active") or {}).get(key))
         by_service.add([name, len(holders), used, len(holders) - used, _share(used, len(holders))])
         if key != "office":
-            report.tiles.append(Tile(name, _share(used, len(holders)), f"{used} of {len(holders)} licensed"))
+            report.tiles.append(
+                Tile(
+                    f"Using {'email' if key == 'exchange' else name}",
+                    _share(used, len(holders)),
+                    f"{used} of {len(holders)} licensed",
+                )
+            )
     if (status.get("read") or {}).get("apps"):
         # Only plans with the desktop apps: Business Basic, E1 and F3 people can't install them.
         desktop = [r for r in licensed if r.get("platforms") is not None and usage.desktop_licensed(r)]

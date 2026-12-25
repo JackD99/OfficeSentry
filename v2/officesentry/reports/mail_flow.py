@@ -188,7 +188,7 @@ def mail_flow_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> No
             Rows(DOMAINS, some=("Quarantined",), by="domain"),
         ),
         counted(
-            "Failed",
+            "Messages that failed",
             totals["failed"],
             "Not delivered",
             "warn" if totals["failed"] else "ok",

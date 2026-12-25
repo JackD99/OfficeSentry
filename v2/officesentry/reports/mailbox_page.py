@@ -230,6 +230,16 @@ def size_part(m: Mailbox) -> Part:
     return result
 
 
+def _sends_to(box: dict, rules: list[dict], domains: set[str]) -> str:
+    """Where a mailbox passes mail on to, by its own setting or by an inbox rule that's turned on: "Outside" the
+    organisation if any of it goes there, "Inside", or "" for nowhere. The Mail forwarding report counts the same."""
+    target = mailbox_forwarding(box)
+    risks = [inbox_rule_risk(r, domains) for r in rules if r.get("isEnabled", True) is not False]
+    if is_external(target, domains) or any(r.external for r in risks):
+        return "Outside"
+    return "Inside" if target or any(r.forwards_to for r in risks) else ""
+
+
 @part(KIND, 20)
 def forwarding_part(m: Mailbox) -> Part:
     result = Part("forwarding", "Forwarding and inbox rules", partly=not m.in_full("inbox_rules"))
@@ -273,6 +283,8 @@ def forwarding_part(m: Mailbox) -> Part:
                 flagged += 1
                 m.flag(risk.severity, f'Inbox rule "{r.get("displayName")}": {"; ".join(risk.reasons)}.', "forwarding")
         result.tables.append(table)
+        if _sends_to(m.box, mine, m.domains) == "Outside":
+            result.summary, result.tone = "Forwards outside", "bad"
     if not result.summary:
         if flagged:
             result.summary, result.tone = f"{plural(flagged, 'rule')} to check", "warn"
@@ -687,7 +699,7 @@ def build(
         page.badges.append(("Archive on", None))
     if m.box.get("HiddenFromAddressListsEnabled"):
         page.badges.append(("Hidden from the address book", None))
-    if mailbox_forwarding(m.box) and is_external(mailbox_forwarding(m.box), m.domains):
+    if parts.get("forwarding") and parts["forwarding"].summary.startswith("Forwards outside"):
         page.badges.append(("Forwards outside", "bad"))
 
     size = parts.get("size")
@@ -785,11 +797,10 @@ def directory(
         share = round(100 * total / quota) if isinstance(total, int) and quota else None
         if share is not None and total >= NEAR_QUOTA * quota:
             near.add(m["_id"])
-        target = mailbox_forwarding(m)
-        fwd = ("Outside" if is_external(target, domains) else "Inside") if target else ""
+        mine = rules.get(m["_id"]) or rules.get(address.lower()) or []
+        fwd = _sends_to(m, mine, domains)
         if fwd == "Outside":
             outside.add(m["_id"])
-        mine = rules.get(m["_id"]) or rules.get(address.lower()) or []
         flagged = sum(inbox_rule_risk(r, domains).severity in ("high", "medium") for r in mine)
         if m.get("RecipientTypeDetails") == "SharedMailbox" and user is not None and user.get("accountEnabled"):
             shared_open.add(m["_id"])
@@ -824,7 +835,9 @@ def directory(
         Highlight(
             "Forwarding outside",
             len(outside),
-            "Mail leaves the organisation",
+            "By mailbox setting or inbox rule"
+            if snap.has("inbox_rules")
+            else "By mailbox setting: inbox rules haven't been collected",
             "bad" if outside else "ok",
             ids=frozenset(outside),
         ),

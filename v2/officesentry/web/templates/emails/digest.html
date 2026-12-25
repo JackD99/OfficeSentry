@@ -11,7 +11,7 @@
 {% endif %}
 
 {{ tiles([
-  ('Need attention', d.urgent ~ ' of ' ~ d.tenants, 'critical or high findings', '#5a5f64'),
+  ('Need urgent attention', d.urgent ~ ' of ' ~ d.tenants, 'critical or high findings', '#5a5f64'),
   ('New critical or high', d.new_severe, 'since ' ~ (d.since|day), '#b91c1c' if d.new_severe else '#5a5f64'),
   ('Fixed', d.fixed, 'since ' ~ (d.since|day), '#15803d' if d.fixed else '#5a5f64'),
   ('Average Secure Score', ('{:g}%'.format(d.avg_score)) if d.avg_score is not none else '–', '', ''),

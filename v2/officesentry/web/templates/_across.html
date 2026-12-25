@@ -139,7 +139,7 @@
 {% macro across_counts(rollup) -%}
 <ul class="count-strip" data-client-totals>
   <li><strong>{{ rollup.rows|length - rollup.without_data }}</strong> {{ 'client' if rollup.rows|length - rollup.without_data == 1 else 'clients' }} reporting</li>
-  <li{% if rollup.with_attention %} class="warn"{% endif %} title="{{ 'With controls partly or not in place' if rollup.key == 'evidence' else 'With rows flagged for review' }}"><strong>{{ rollup.with_attention }}</strong> {{ 'needs' if rollup.with_attention == 1 else 'need' }} attention</li>
+  <li{% if rollup.with_attention %} class="warn"{% endif %} title="{{ 'With controls partly or not in place' if rollup.key == 'evidence' else 'With rows flagged for review' }}"><strong>{{ rollup.with_attention }}</strong> to review</li>
   {% if rollup.without_data > rollup.pending %}<li title="The reason is under each client's name"><strong>{{ rollup.without_data - rollup.pending }}</strong> without data</li>{% endif %}
 </ul>
 {%- endmacro %}

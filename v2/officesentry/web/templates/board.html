@@ -44,7 +44,7 @@
       <div class="top"><span class="name">{{ t.name }}</span>{% if s.findings %}{{ badge(s.grade, 'sm') }}{% endif %}</div>
       <div class="line">
         {% if s.findings %}<span class="sevs"><span class="sev sev-critical{{ ' zero' if not s.critical }}" title="{{ s.critical|plural('open critical finding') }}">{{ s.critical }}</span><span class="sev sev-high{{ ' zero' if not s.high }}" title="{{ s.high|plural('open high finding') }}">{{ s.high }}</span></span>{% else %}<span></span>{% endif %}
-        {% if s.word %}<span class="sevtext {{ s.tone }}">{{ s.word }}</span>{% elif s.score is not none %}<span class="score" title="Secure Score">{{ s.score|round|int }}%</span>{% endif %}
+        {% if s.word %}<span class="sevtext {{ s.tone }}">{{ s.word }}</span>{% elif s.score is not none %}<span class="score" title="Secure Score">{{ '%g'|format(s.score|round(1)) }}%</span>{% endif %}
       </div>
     </a>
     {% endfor %}

@@ -226,7 +226,7 @@ def security_alerts_report(snap: TenantSnapshot, now: datetime, out: DataReport)
     if parts.get("incidents") == "read":
         out.tiles.append(
             Tile(
-                "Open incidents",
+                "Open security incidents",
                 len(incident_table.rows),
                 "Related alerts grouped by Defender",
                 "warn" if incident_table.rows else "ok",
@@ -235,7 +235,12 @@ def security_alerts_report(snap: TenantSnapshot, now: datetime, out: DataReport)
         )
     if parts.get("alerts") == "read":
         out.tiles.append(
-            Tile("Recently resolved", len(resolved.rows), f"Alerts resolved, last {days} days", rows=Rows(RESOLVED))
+            Tile(
+                "Alerts recently resolved",
+                len(resolved.rows),
+                f"Alerts resolved, last {days} days",
+                rows=Rows(RESOLVED),
+            )
         )
 
     out.footnote = (

@@ -1269,7 +1269,7 @@ def digest_xlsx(data: dict, brand=None, now: datetime | None = None) -> bytes:
         intro=f"Since {day(data['since'])}.",
         facts=[
             ("Clients", data["tenants"], ""),
-            ("Need attention", data["urgent"], "critical or high findings"),
+            ("Need urgent attention", data["urgent"], "critical or high findings"),
             ("New critical or high findings", data["new_severe"], ""),
             ("Fixed", data["fixed"], ""),
             ("Average Secure Score", None if data["avg_score"] is None else f"{data['avg_score']:g}%", ""),

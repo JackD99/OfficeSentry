@@ -147,7 +147,7 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         pct = 100 * used / quota.total
         report.tiles.append(
             Tile(
-                "Storage used",
+                "Storage limit used",
                 _percent(used, quota.total) or "0%",
                 f"{size(used)} of {size(quota.total)} (estimated)",
                 "bad" if pct >= 95 else ("warn" if pct >= 85 else "ok"),
@@ -167,7 +167,7 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         report.tiles.append(free)
     else:
         report.tiles.append(
-            Tile("Storage used", size(used), "No SharePoint licence found to size the quota", rows=SPACE)
+            Tile("SharePoint storage used", size(used), "No SharePoint licence found to size the quota", rows=SPACE)
         )
     report.tiles += [
         Tile(

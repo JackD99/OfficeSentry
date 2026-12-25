@@ -131,7 +131,7 @@ def risk_detections_report(snap: TenantSnapshot, now: datetime, report: DataRepo
     high = sum(ip.severity(r) == "high" for r in still)
     report.highlights = [
         Highlight(
-            "Still open",
+            "Detections still open",
             len(still),
             "Detections nobody has dealt with",
             ("bad" if high else "warn") if still else "ok",

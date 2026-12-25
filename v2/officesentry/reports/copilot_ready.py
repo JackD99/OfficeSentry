@@ -412,7 +412,7 @@ def _tiles(snap: TenantSnapshot, now: datetime, counts: dict, holders: list | No
             metric_trend(snap, "sites.ownerless", now) if sites_read else None,
         ),
         Tile(
-            "Copilot licences",
+            "People with Copilot",
             len(holders) if holders is not None else NOT_KNOWN,
             "People who already have Copilot" if holders is not None else "Accounts haven't been collected",
         ),

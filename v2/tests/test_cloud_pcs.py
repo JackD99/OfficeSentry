@@ -91,8 +91,8 @@ def test_report(client, db, two_tenants):
     ]
     assert _tiles(report) == {
         "Cloud PCs": 7,
-        "Nobody uses": 3,
-        "Unused cost / month": 80.0,
+        "Unused Cloud PCs": 3,
+        "Unused Cloud PC cost / month": 80.0,
         "Failed or being removed": 2,
     }
 
@@ -117,7 +117,7 @@ def test_no_sign_in_is_never_counted_as_unused(db, two_tenants):
     alpha, bravo = two_tenants
     never = cpd.cloud_pc("a", "Never", "ann@x.com", set_up=400)
     seed_tenant(db, alpha, cloud_pcs_kw={"cloud_pcs": [never]})
-    assert _tiles(_report(db, alpha)) == {"Cloud PCs": 1, "Nobody uses": 0}
+    assert _tiles(_report(db, alpha)) == {"Cloud PCs": 1, "Unused Cloud PCs": 0}
     assert _check(db, alpha).status == "unavailable"
     seed_tenant(db, bravo, cloud_pcs_kw={"cloud_pcs": [never, cpd.cloud_pc("b", "Mine", "ann@x.com", used=2)]})
     result = _check(db, bravo)

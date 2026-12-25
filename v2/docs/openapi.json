@@ -1765,6 +1765,9 @@
                           "items": {
                             "type": "object",
                             "properties": {
+                              "key": {
+                                "type": "string"
+                              },
                               "label": {
                                 "type": "string"
                               },
@@ -1780,6 +1783,7 @@
                               }
                             },
                             "required": [
+                              "key",
                               "label",
                               "value",
                               "note",
@@ -1824,6 +1828,9 @@
                                 "items": {
                                   "type": "object",
                                   "properties": {
+                                    "key": {
+                                      "type": "string"
+                                    },
                                     "label": {
                                       "type": "string"
                                     },
@@ -1839,6 +1846,7 @@
                                     }
                                   },
                                   "required": [
+                                    "key",
                                     "label",
                                     "value",
                                     "note",
@@ -3441,6 +3449,9 @@
                           "items": {
                             "type": "object",
                             "properties": {
+                              "key": {
+                                "type": "string"
+                              },
                               "label": {
                                 "type": "string"
                               },
@@ -3456,6 +3467,7 @@
                               }
                             },
                             "required": [
+                              "key",
                               "label",
                               "value",
                               "note",

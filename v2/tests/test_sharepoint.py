@@ -643,7 +643,7 @@ def test_sites_report(db, two_tenants):
     report = _report(db, alpha, "sharepoint")
     tiles = {t.label: t for t in report.tiles}
     assert tiles["Sites"].value == 2 and tiles["Anyone links"].value == 2 and tiles["Anyone links"].tone == "bad"
-    assert tiles["Storage used"].foot.startswith("+")  # Microsoft's 180-day history gives growth on day one
+    assert tiles["SharePoint storage used"].foot.startswith("+")  # Microsoft's 180-day history gives growth on day one
     assert "<svg" in report.chart and not report.notice
     shared = _section(report, "Sites shared outside the organisation")
     assert str(shared.rows[0][0]) == "Finance" and shared.rows[0][0].href == sd.FINANCE and shared.flags == ["high"]

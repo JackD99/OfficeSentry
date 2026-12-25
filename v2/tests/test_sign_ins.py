@@ -255,7 +255,7 @@ def test_report_leads_with_what_to_act_on(db, two_tenants):
     tiles = {t.label: t for t in report.tiles}
     assert tiles["Sign-ins"].value == len(gd.SIGNINS)
     assert tiles["Repeated failures"].value == 1 and tiles["Repeated failures"].tone == "bad"
-    assert tiles["Without MFA"].value == 3 and tiles["Unusual countries"].value == 1
+    assert tiles["Sign-ins without MFA"].value == 3 and tiles["Unusual countries"].value == 1
     assert tiles["Failure rate"].value == "33%"  # 14 of 43, prompts left out
     assert "Risky sign-ins" not in tiles and any("Entra ID P2" in n for n in report.notes)
     # Headline figures open their rows.

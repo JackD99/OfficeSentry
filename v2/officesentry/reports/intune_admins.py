@@ -158,7 +158,7 @@ def intune_admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
             rows=Rows(PEOPLE, {"From": "Intune"}, by="person and role"),
         ),
         Highlight(
-            "Without MFA",
+            "Intune admins without MFA",
             len(no_mfa) if not reg.note else "Not checked",
             "Can manage devices with only a password",
             "bad" if no_mfa else None,

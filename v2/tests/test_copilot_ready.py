@@ -64,7 +64,7 @@ def test_what_everyone_can_open(db, two_tenants):
         "Sites anyone here can open": 2,
         "Files shared with everyone": 3,
         "Sites with no owner": 1,
-        "Copilot licences": 0,
+        "People with Copilot": 0,
     }
     sites = _table(report, "Sites anyone here can open")
     assert sites["Finance"]["Check first"] == "Money" and sites["Finance"]["Why"] == "Shared with everyone"
@@ -163,7 +163,7 @@ def test_who_has_copilot_matches_the_copilot_report(db, two_tenants):
     alpha, _ = two_tenants
     seed_copilot(db, alpha)
     ready = _report(db, alpha)
-    assert _tiles(ready)["Copilot licences"] == _tiles(_report(db, alpha, "copilot"))["Copilot licences"] > 0
+    assert _tiles(ready)["People with Copilot"] == _tiles(_report(db, alpha, "copilot"))["People with Copilot"] > 0
     # Who they are is another report's to show: not everyone who opens this one may open that.
     assert not any("Copilot" in s.title or "Licence" in s.columns for s in ready.sections)
 

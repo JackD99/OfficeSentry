@@ -227,7 +227,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                 Rows(EVERY, {"Protection": laptops.PROTECTED}),
             ),
             Tile(
-                "Need attention",
+                "Computers needing attention",
                 wrong,
                 "Off, out of date, not scanning or with a threat" if wrong else "None that Intune has a report for",
                 "bad" if wrong else None,

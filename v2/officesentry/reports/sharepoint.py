@@ -333,7 +333,7 @@ def sites(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             rows=Rows("All sites", {"Type": sorted({site_type(r) for r in user_sites})}),
         ),
         Tile(
-            "Storage used",
+            "SharePoint storage used",
             size(total),
             (f"{_signed_size(growth)} in {GROWTH_DAYS} days" if growth is not None else ""),
             rows=Rows("All sites"),
@@ -486,7 +486,7 @@ def onedrive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     report.tiles = [
         Tile("OneDrives", len(rows), rows=Rows("All OneDrives"), trend=metric_trend(snap, "onedrive.accounts", now)),
         Tile(
-            "Storage used",
+            "OneDrive storage used",
             size(sum(r["storageUsed"] for r in rows)),
             f"{_signed_size(growth)} in {GROWTH_DAYS} days" if growth is not None else "",
             rows=Rows("All OneDrives"),
