@@ -7,6 +7,11 @@ same server as the data. So do three things once:
 2. **[Send a copy somewhere else](#keep-a-copy-somewhere-else)**, so losing the server doesn't lose the data.
 3. **[Check that it restores](#restore-drill).** A backup is only proven once it has been restored.
 
+<!-- since 2.19.0 -->
+*Settings → System status → Ready for real clients* keeps these three on a list until they're done, with the rest of what a
+safe server needs.
+<!-- /since -->
+
 Need to put one back? [Restoring a backup](restoring.md).
 
 ## What happens by itself
@@ -64,6 +69,11 @@ can't take both.
 - **[Cloud copies](#cloud-copies)**: set up in the portal, and locked so that nobody can delete them. Start here.
 - **[Off-site backups](#off-site-backups)**: encrypted copies sent by a job on the server, set up on the command line.
 - **[Another folder or disk](#another-folder-or-disk)**: a folder on the server or a network share, such as a NAS.
+
+<!-- since 2.19.0 -->
+*Settings → Backups* warns you while every copy is on the server. It sees cloud copies and off-site backups for itself. If
+you copy the folder yourself, say so under *Settings → System status → Ready for real clients*.
+<!-- /since -->
 
 ## Cloud copies
 

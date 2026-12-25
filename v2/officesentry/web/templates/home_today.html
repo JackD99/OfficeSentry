@@ -144,6 +144,7 @@
 
 {{ outages_across(outages) }}
 {% if get_started %}{{ get_started_card(get_started) }}{% endif %}
+{% include "_real_clients_left.html" %}
 {% if get_started_alone or not data.tenants %}
 {% if not get_started %}
 <div class="card empty">

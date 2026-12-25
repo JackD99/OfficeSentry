@@ -10,7 +10,7 @@ from ..db import audit
 from ..reports import branding, data_reports, mailbox_page
 from .access import needs, tenant_or_404
 from .printing import pdf_response
-from .reporting import counted, findings_seen, page_seen
+from .reporting import counted, findings_seen, page_seen, ticket_for
 
 bp = Blueprint("mailboxes", __name__)
 
@@ -40,7 +40,7 @@ def mailboxes(tenant_id: int):
 @needs("reports.email")
 def mailbox(tenant_id: int, mailbox_id: str):
     t, page = _page(tenant_id, mailbox_id)
-    return render_template("object_page.html", tenant=t, page=page, tab="mailboxes")
+    return render_template("object_page.html", tenant=t, page=page, tab="mailboxes", ticket=ticket_for(page))
 
 
 @bp.get("/tenants/<int:tenant_id>/mailboxes/<mailbox_id>.pdf")

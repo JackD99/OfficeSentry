@@ -260,6 +260,35 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
   .projects-list .status-row { padding: 0; }
   .projects-list .status-row th { display: block; }
 }
+/* Microsoft's changes: the plan, one change's clients, and the note for each. */
+.change-plan td.when { overflow-wrap: normal; }
+@media (min-width: 900px) {
+  .change-plan { table-layout: fixed; }
+  .change-plan th:nth-child(1) { width: 32%; }
+  .change-plan th:nth-child(2) { width: 17%; }
+  .change-plan th:nth-child(4) { width: 14%; }
+}
+.change-plan td, .change-clients td { vertical-align: top; }
+.change-about dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-2) var(--space-5); margin: 0; }
+.change-about dt { color: var(--muted); font-size: var(--fs-sm); }
+.change-about dd { margin: 0; max-width: 80ch; }
+.change-status { display: flex; align-items: center; gap: var(--space-1-5); margin: 0; }
+.change-status label { margin: 0; }
+.change-status select { width: auto; margin: 0; }
+.change-clients .line-do { justify-content: flex-end; }
+.change-clients tr:target td { background: var(--accent-soft); }
+.note-for { margin-bottom: var(--space-3); }
+.note-for select { width: auto; max-width: 100%; }
+.note-text { max-width: 80ch; line-height: 1.5; }
+#note .form-actions { margin: var(--space-3) 0; }
+.changes-quiet > summary { cursor: pointer; }
+.changes-quiet ul { margin: var(--space-2) 0 0; }
+@media (max-width: 640px) {
+  .change-about dl { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  .change-about dd + dt { margin-top: var(--space-2); }
+  .change-clients .line-do { justify-content: flex-start; }
+  .change-status .btn { min-height: 44px; }
+}
 /* The periods and kinds on Coming up: a label, then each with its count. */
 .jump-counts { align-items: baseline; }
 .jump-counts .lead { flex: 0 0 3rem; color: var(--muted); font-size: var(--fs-sm); }
@@ -539,4 +568,26 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
 /* Compact's menu takes its width from the page, so cards go one under another sooner. */
 @media (min-width: 961px) and (max-width: 1200px) {
   [data-design="previous"]:not(.menu-folded) :is(.grid-2, .grid-main) { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Copy for a ticket, with the page's downloads beside it at the same height (copy_ticket in _macros.html). */
+.copy-beside { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-2); }
+.person-actions .copy-beside { justify-content: flex-end; }
+.copy-ticket { min-height: 0; }
+.copy-ticket.copied { min-width: 9.5rem; }
+@media (max-width: 640px) {
+  .person-actions .copy-beside { justify-content: flex-start; }
+  .copy-ticket { min-height: 44px; }
+}
+
+/* -- Renewals to prepare (renewal.html): a number and a reason to type on each line. ------------------------- */
+.renewal input.count { width: 5.5em; margin: 0 0 0 auto; text-align: right; font-variant-numeric: tabular-nums; }
+.renewal td.why { min-width: 260px; }
+.renewal td.why textarea { margin: 0; resize: vertical; }
+.renewal tfoot td:first-child { background: var(--surface-2); }
+.renewal-clear { margin: calc(-1 * var(--space-2)) 0 var(--space-4); }
+.renewal-lately { margin: 0 0 var(--space-3); }
+@media (max-width: 640px) {
+  .renewal td.why { min-width: 0; }
+  .renewal tfoot .total-row td { border-top: 0; background: none; }
 }

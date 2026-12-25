@@ -35,8 +35,14 @@ def roles_part(p: Person) -> Part:
     result.tone = "warn" if any(r.get("roleName") == "Global Administrator" for r in mine) else None
     privileged = sorted({r.get("roleName") for r in mine if r.get("privileged") and r.get("roleName")})
     if not p.enabled:
-        p.flag("high", f"Sign-in is blocked but the account still holds {', '.join(names)}. Remove the roles.", "roles")
+        todo = "Remove the roles."
+        p.flag("high", f"Sign-in is blocked but the account still holds {', '.join(names)}. {todo}", "roles", todo)
     elif p.outside and privileged:
         who = "A guest" if p.guest else "An account"
-        p.flag("high", f"{who} from another organisation holds {', '.join(privileged)}.", "roles")
+        p.flag(
+            "high",
+            f"{who} from another organisation holds {', '.join(privileged)}.",
+            "roles",
+            "Check they still need it, and take it away if they don't.",
+        )
     return result

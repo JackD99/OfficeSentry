@@ -93,7 +93,7 @@
     </div>
     {% endif %}
     {% if c.fix and c.verdict in ('Fail', 'Partly') %}<p class="outside"><strong>Fix:</strong> {{ c.fix_detail or c.fix }}</p>{% endif %}
-    {% if c.text and c.text != c.evidence|join(' ') %}<p class="paste-text"><strong>Text to paste:</strong> {{ c.text }}{% if c.set_by %} <span class="set-by">Set by {{ c.set_by }} on {{ c.answer.override.set_at|day }}.</span>{% endif %}</p>{% endif %}
+    {% if c.text and c.text != c.evidence|join(' ') %}<p class="paste-text"><strong>Text to paste:</strong> {{ c.text }}{% if c.set_by %} <span class="set-by">{{ c.answer.override.who('Set') }}.{% if c.answer.override.old %} {{ OLD_ANSWER }}{% endif %}</span>{% endif %}</p>{% endif %}
     <p class="outside">What Microsoft 365 can't show: {{ c.control.scope }}</p>
   </div>
   {% endfor %}
@@ -118,7 +118,7 @@
 {% if r.sheet %}
 <section id="answers" class="page-break">
   <h2>Answers for the form</h2>
-  <p class="section-intro">{{ r.sheet.qset.intro }} "Your input" marks what Microsoft 365 can't show, with a text to complete. Answers marked with a name were set by your technical lead.</p>
+  <p class="section-intro">{{ r.sheet.qset.intro }} "Your input" marks what Microsoft 365 can't show, with a text to complete. Answers marked with a name were set by your technical lead; a standard answer is what your IT provider says about its own service.</p>
   {% for part, rows in r.sheet.parts %}
   <h3>{{ part }}</h3>
   <table class="answers-table">
@@ -130,7 +130,7 @@
       <td class="q">{% if row.item.ref %}<strong>{{ row.item.ref }}</strong> {% endif %}{{ row.item.question }}{% if row.item.autofail %} <span class="set-by">(auto-fail)</span>{% endif %}</td>
       <td><span class="answer answer-{{ ANSWER_TONE.get(row.state, 'not-known') }}">{{ row.state }}</span></td>
       <td>{{ a.text }}
-        {%- if a.override %}<div class="source">Set by {{ a.override.set_by }} on {{ a.override.set_at|day }}.</div>
+        {%- if a.override %}<div class="source">{{ a.override.who('Set') }}.{% if a.override.old %} {{ OLD_ANSWER }}{% endif %}</div>
         {%- elif row.based_on %}<div class="source">{{ 'Why: ' if a.needs_input else 'Based on: ' }}{{ row.based_on }}</div>{% endif %}
         {%- if row.beyond %}<div class="source">Still to check: {{ row.beyond }}</div>{% endif %}</td>
     </tr>

@@ -20,6 +20,11 @@ Run each command in the folder with `docker-compose.yml` and save the line it pr
 **Keep them apart from the backups.** Anyone with a backup and the keys can read what's in it. Without the keys, they
 can't read the passwords and certificates, though your clients' collected data is still readable.
 
+<!-- since 2.19.0 -->
+**Once they're saved, say so** under *Settings → System status → Ready for real clients*. It shows the commands for your
+server, never the keys, and asks again when there's a new key to save.
+<!-- /since -->
+
 ## Where the keys are
 
 Each file is in a Docker volume of its own, so the data volume and the backups on the server never hold a key.

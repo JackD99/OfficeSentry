@@ -10,6 +10,9 @@ The list is the same for the person themselves and for whoever looks after the t
 the reader may open is in it: ``shows(kind, tenant id)`` is Today's own rule. A job stays listed when its holder can't
 do it any more, because their account has been deleted or switched off or they can no longer open it: ``Work.stuck``.
 
+One of Microsoft's changes can be handed on before Coming up lists it (``change_plan.py``). It leaves the list when it's
+marked as finished on the plan, and comes back if that's undone while it still affects the client.
+
 Paused clients are left out, as on Today, and named.
 """
 
@@ -19,7 +22,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
-from . import findings, home, item_states, upcoming
+from . import change_plan, findings, home, item_states, upcoming
 from .checks import RULES
 from .formatting import parse
 from .severity import SEVERITY_RANK
@@ -39,6 +42,7 @@ class Job:
     held_at: str  # when it was handed on (ISO, UTC)
     do_by: date | None = None  # the day the team set for it
     item: upcoming.Item | None = None  # when it's from Coming up
+    planned: bool = False  # one of Microsoft's changes, marked as planned (change_plan.py)
     stuck: str = ""  # why its holder can't do it, set by the page, which knows who may open what
 
     @property
@@ -168,13 +172,20 @@ def build(
             jobs.append(Job(line, row["handed_at"] or "", _day(row["do_by"])))
     coming = [clients[i] for i in dict.fromkeys(t for t, k in held if _kind(k) == "due") if i not in paused]
     up = upcoming.collect(conn, coming) if coming else None
-    for item in up.items if up else ():
+    listed = list(up.items) if up else []
+    if theirs := change_plan.held((t, k) for t, k in held if t not in paused):
+        listed += change_plan.items(conn, [clients[i] for i in sorted(theirs)], listed)
+    plan = change_plan.places(conn, theirs)
+    for item in listed:
+        if item.tenant and plan.get((item.tenant["id"], item.key)) == change_plan.FINISHED:
+            continue
         row = item_states.of(states, item)
         if row is None or (row["tenant_id"], row["item_key"]) not in held:
             continue
         (line,) = home.due_lines(item.tenant, [item], now, states, now)
         line.key = item.key
-        jobs.append(Job(line, row["handed_at"] or "", _day(row["do_by"]), item))
+        planned = (item.tenant["id"], item.key) in plan
+        jobs.append(Job(line, row["handed_at"] or "", _day(row["do_by"]), item, planned))
     names = home.usernames(conn, {j.holder for j in jobs if j.holder})
     for j in jobs:
         j.line.holder = names.get(j.holder, "")

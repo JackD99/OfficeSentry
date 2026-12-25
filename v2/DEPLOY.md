@@ -114,6 +114,10 @@ start from there.
    ([The two key files](docs/keys.md)).
 8. Set up an off-site copy ([Keep a copy somewhere else](docs/backups.md#keep-a-copy-somewhere-else)), so that losing the server doesn't lose
    the data.
+<!-- since 2.19.0 -->
+9. Open **Settings → System status → Ready for real clients** and work through its seven steps. They cover the two above,
+   and the rest of what keeps your clients' data safe.
+<!-- /since -->
 
 When something doesn't work, [Troubleshooting](docs/troubleshooting.md) covers the usual causes, and
 [Getting help](docs/getting-help.md) says where to ask.
@@ -147,6 +151,24 @@ top of every page.
 **Settings → System status** shows the whole picture, problems first: the worker, the last collection, the last backup,
 disk space, the database and the app certificates, each with what to do about it.
 
+<!-- since 2.19.0 -->
+**Settings → System status → Ready for real clients** answers a different question: would you lose anything if this server
+went today, and would anybody hear of it? It has seven steps:
+
+1. The keys are saved somewhere else.
+2. A backup is kept somewhere else.
+3. A backup has been tried.
+4. The server's disk is encrypted.
+5. A second person can get in.
+6. Someone gets the warnings.
+7. Something watches the server.
+
+Office Sentry ticks what it can see for itself, and takes a tick away when that stops being true. It asks you about the
+rest, and keeps who said so. It never shows a key: it gives you the command that prints it on the server. *Leave this out* is
+for a step that isn't for you. Until every step is done or left out, one line on an Administrator's home page says how many
+are left.
+<!-- /since -->
+
 To watch the worker: `docker compose logs -f worker`
 
 ### Hear about problems without signing in
@@ -165,6 +187,11 @@ and once when it's fixed. To turn these off: *Settings → Alerts*, "Problems wi
 
 That address answers **200** while Office Sentry works, and **503** when the database, the worker or the disk has a
 problem. Anyone can read that much, so it's safe to give to an outside service. It never names a client.
+
+<!-- since 2.19.0 -->
+Then say so under *Settings → System status → Ready for real clients*. A monitor that sends a token (below) is ticked there
+by itself after a few hours. If it stops asking, the tick goes.
+<!-- /since -->
 
 <details>
 <summary>Let the monitor see why it failed</summary>

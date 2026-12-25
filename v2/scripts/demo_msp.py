@@ -27,6 +27,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import demo_data as dd
 import demo_domains
+import demo_renewals
 import demo_score
 import demo_seats
 import demo_settings
@@ -37,6 +38,7 @@ from requests.utils import requote_uri
 from werkzeug.security import generate_password_hash
 
 from officesentry import (
+    change_plan,
     delivery,
     events,
     findings,
@@ -610,6 +612,22 @@ def handed_on(db, visitor: int) -> None:
         item_states.keep_item(db, states, item, **given)
 
 
+def microsoft_plan(db, visitor: int) -> None:
+    """Part of the work for what Microsoft is switching off is planned or finished, with somebody on it."""
+    tenants = db.execute("SELECT * FROM tenants WHERE enabled = 1 AND archived_at IS NULL").fetchall()
+    accounts = db.execute("SELECT id FROM users WHERE username = 'alex.accounts'").fetchone()[0]
+    states = item_states.load(db, [t["id"] for t in tenants])
+    for change in change_plan.build(db, tenants).changes:
+        for n, line in enumerate(line for line in change.on_plan if line.workable):
+            if n % 3 == 2:
+                continue
+            status = change_plan.FINISHED if n % 6 == 4 else change_plan.PLANNED
+            change_plan.set_status(db, line.tenant["id"], change.deadline.ref, status, "sam.lead")
+            if n % 2 == 0 and not item_states.of(states, line.item):
+                given = {"handed_to": (visitor, accounts)[n % 4 // 2], "handed_by": "sam.lead", "handed_at": iso(2)}
+                item_states.keep_item(db, states, line.item, **given)
+
+
 def month_end_reviews(db, ids: dict[str, int]) -> None:
     """A monthly report for every client, waiting for approval, with this month's queue part-way through."""
     db.executemany(
@@ -814,6 +832,8 @@ def populate(db, vault, cfg=None, *, clients: list[Client] | None = None, say=la
         dd.prospect(db, datetime.now(UTC))
         demo_settings.fill(db, vault, ids)
         demo_seats.fill(db, list(ids.values()))
+        for tid in list(ids.values())[1::4]:
+            demo_renewals.fill(db, tid)
     for tid in ids.values():
         precomputed.refresh(db, store.get_tenant(db, tid))
     return list(ids.values())

@@ -1,0 +1,68 @@
+{#- One standard answer: its words, and the clients it's used for (web/standard_answers.py). -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% block title %}{{ q.question }} · Standard answers{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('standard_answers.index') }}">&larr; Standard answers</a></div>
+<div class="page-head"><div><h2 class="page-title">{{ q.question }}</h2>
+  <div class="sub">{{ standard.said ~ '.' if standard else 'No standard answer yet. The words below are a start: fill in the parts in [brackets].' }}</div></div></div>
+
+{% if standard and standard.old %}
+<div class="callout warn">{{ icon('alert') }}<span class="grow"><strong>This was last checked over a year ago, so forms don't use it.</strong> Read it, then confirm it if every word is still true. If not, change it below.</span>
+  <form method="post" action="{{ url_for('standard_answers.confirm', topic=q.key) }}">{{ csrf() }}<input type="hidden" name="seen" value="{{ standard.version }}"><button>It's still right</button></form></div>
+{% endif %}
+
+<form method="post" class="grid-main" data-changes>
+  {{ csrf() }}<input type="hidden" name="seen" value="{{ version }}">
+  <div>
+    <section class="card">
+      <h2>Your answer</h2>
+      {% if q.kind != 'text' %}<label>Answer <select name="answer">{% for v in answers %}<option value="{{ v }}"{% if v == answer %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>{% endif %}
+      <label>Text for the form <textarea name="note" rows="7" maxlength="{{ max_note }}" required>{{ note }}</textarea>
+        <span class="hint">Every client you tick gets these words, so write about your service and never name a client. Anything left in [brackets] is marked on each form to fill in.</span></label>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Clients it's true for</h2><span class="meta" id="member-count">{{ tenants|selectattr('id', 'in', chosen)|list|length }} of {{ tenants|length }} ticked</span></div>
+      {% if tenants %}
+      <div class="member-tools">
+        <input class="search" type="search" id="member-filter" placeholder="Filter clients…" aria-label="Filter clients">
+        <button type="button" class="sm ghost" data-tick="1">Tick shown</button>
+        <button type="button" class="sm ghost" data-tick="0">Untick shown</button>
+      </div>
+      <div class="member-grid" id="members">
+        {% for t in tenants %}
+        <label class="check" data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}"><input type="hidden" name="shown" value="{{ t.id }}"><input type="checkbox" name="tenants" value="{{ t.id }}"{% if t.id in chosen %} checked{% endif %}>
+          <span>{{ t.name }}{% if t.archived_at %} <span class="faint small">(archived)</span>{% endif %}
+            {% if t.id in own %}<span class="sub faint small">Has an answer of its own, which stays</span>{% endif %}</span></label>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="muted">No clients yet.</p>
+      {% endif %}
+    </section>
+  </div>
+  <div>
+    <section class="card">
+      <h2>Clients you add later</h2>
+      <label class="check"><input type="checkbox" name="new_clients" value="1"{% if new_clients %} checked{% endif %}> <span>Use it for them too</span></label>
+      <p class="muted small m0">Tick this only if it's true for everyone you take on. You can untick a client here at any time.</p>
+    </section>
+    {% if q.beyond %}<section class="card"><h2>Worth covering</h2><p class="small m0">{{ q.beyond }}</p></section>{% endif %}
+  </div>
+  <div class="form-actions across"><button class="primary">Save answer</button><a class="btn ghost" href="{{ url_for('standard_answers.index') }}">Cancel</a></div>
+</form>
+
+{% if standard %}
+<section class="card narrow-lg danger-zone">
+  <h2>Delete this answer</h2>
+  <p class="muted small">The forms that use it ask for an answer again. Answers saved for one client stay.</p>
+  <form method="post" action="{{ url_for('standard_answers.delete', topic=q.key) }}" data-confirm="Delete this standard answer? The forms that use it will ask for an answer again.">
+    {{ csrf() }}<button class="danger">Delete the answer</button>
+  </form>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>
+{% include "_tick_clients.html" %}
+{% endblock %}

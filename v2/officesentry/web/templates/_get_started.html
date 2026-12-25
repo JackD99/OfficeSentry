@@ -17,6 +17,6 @@
     </li>
     {% endfor %}
   </ol>
-  <div class="card-foot small muted">Then, when you like: <a href="{{ url_for('branding.settings') }}">your logo and colours on reports</a>, <a href="{{ url_for('email.settings') }}">email delivery</a> and <a href="{{ url_for('admin.users') }}">accounts for your team</a>.</div>
+  <div class="card-foot small muted">Then, when you like: <a href="{{ url_for('branding.settings') }}">your logo and colours on reports</a>, <a href="{{ url_for('email.settings') }}">email delivery</a> and <a href="{{ url_for('admin.users') }}">accounts for your team</a>.{% if can_open('real_clients.index') %} Before you rely on it: <a href="{{ url_for('real_clients.index') }}">Ready for real clients</a>.{% endif %}</div>
 </section>
 {%- endmacro %}
