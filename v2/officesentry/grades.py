@@ -408,6 +408,10 @@ class Grade:
             out.append(f"Urgent, but not in the grade because it isn't about security: {_named(outside)}.")
         return out
 
+    def explained_by(self, severity: str | None) -> bool:
+        """Whether a problem of ``severity`` is as bad as the letter says (None: there's no problem)."""
+        return self.letter is not None and SEVERITY_GRADE.get(severity, "A") >= self.letter
+
     def next_step(self, name: str) -> str:
         """What moves the grade, in a line; "" for an A or an ungraded client."""
         nxt = self.next_letter
@@ -786,6 +790,8 @@ class Progress:
         """Exactly what's between the client and its next grade. ``whom``: "you", or the client's name."""
         nxt = self.graded.next_letter
         if less:
+            if self.graded.letter == "A":
+                return ""  # there's no better one
             away = f"between {whom} and a better grade"
             level = GRADE_SEVERITY.get(self.graded.letter)
             named = [p for part in self.graded.parts for p in part.counting if p.severity == level and p.key in shown]
@@ -1184,11 +1190,11 @@ def _row(conn, tenant, now: datetime, stored: Rows | None, graded: Grade | None 
     return summary
 
 
-def stored_letter(conn, tenant_id: int) -> str | None:
+def stored_letter(conn, tenant_id: int, rules: str | None = None) -> str | None:
     """A tenant's grade as last stored, or None: for places that must never build one (the client header on
-    every page)."""
+    every page). ``rules``: by which ones, when not those in force now."""
     row = conn.execute("SELECT data FROM summary_cache WHERE kind = ? AND tenant_id = ?", (KIND, tenant_id)).fetchone()
-    return _letter(row["data"], grade_rules.current(conn)) if row else None
+    return _letter(row["data"], rules or grade_rules.current(conn)) if row else None
 
 
 def stored_letters(conn, tenant_ids) -> dict[int, str | None]:

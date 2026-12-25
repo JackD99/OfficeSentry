@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 
 from flask import g, render_template
 
-from .. import client_portal, first_reports, grades, issued
+from .. import client_portal, first_reports, grade_rules, grades, issued
 from ..devices import parse_ts
 from ..reports import benchmark, branding, summary
 from ..reports.monthly_review import build, client_copy, seen_by
@@ -186,6 +186,12 @@ def _grade_shown(portal, tenant_id: int) -> bool:
     return portal.shows_page("grade") and can("reports.security", tenant_id) and grades.shown_to_clients(g.db)
 
 
+def _letter(tenant) -> str | None:
+    """The client's grade for its card, by the same rules as its own page, which keeps to the month as approved."""
+    month = report_extras(tenant, page=True)["month_end"]
+    return grades.stored_letter(g.db, tenant["id"], grade_rules.of_month(g.db, month))
+
+
 def _benchmark(portal, report, tenant_id: int):
     """How the client compares with the MSP's others, when its portal shows that and some figure can be compared:
     the figures of the areas this person sees, with the grade only where the page shows it."""
@@ -267,7 +273,7 @@ def render(tenants, single: bool = False):
     cards = [
         {
             "tenant": t,
-            "letter": grades.stored_letter(g.db, t["id"]) if _grade_shown(portal_of(t["id"]), t["id"]) else None,
+            "letter": _letter(t) if _grade_shown(portal_of(t["id"]), t["id"]) else None,
             "review": can_open("reports.tenant_report", tenant=t["id"], tenant_id=t["id"]),
         }
         for t in tenants

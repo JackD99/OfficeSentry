@@ -90,8 +90,8 @@ the Grade page sets them out under *What stands behind it*:
 
 - **The monthly review** takes its words from the letter, so the two can't disagree: E is *Action needed*, D is *Needs
   attention*, C is *Some gaps to close*, and A and B are *In good shape*. A first report still says *Starting point*, and one
-  where most checks couldn't run says *Partly checked*. A client's copy that leaves out something worse than it shows never
-  says all is well.
+  where most checks couldn't run says *Partly checked*. A client's copy that leaves something out
+  never says that the rest is in good shape: when nothing it shows explains the letter, it says *Not the full picture*.
 - **Our standard** is what you promised. A client can meet it and still be a D, because the grade counts every check. The
   sentence says so.
 - **Secure Score** is Microsoft's own measure. It adds up points for what's switched on, so it can be high while one serious

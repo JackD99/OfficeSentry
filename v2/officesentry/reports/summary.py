@@ -129,15 +129,18 @@ def _starting_point(report, whose: str, by_sev: dict) -> Verdict:
 
 
 def _in_words(graded, report, whose: str, accepted: list) -> Verdict:
-    """What the client's letter says, in the review's words, so that the two never disagree."""
+    """What the client's letter says, in the review's words, so that the two never disagree. A copy that leaves
+    something out doesn't say that the rest is fine."""
     left = f"{whose} Microsoft 365"
     if graded.letter == "E":
         return Verdict("critical", "Action needed", f"{left} has a critical security gap that should be fixed now.")
     if graded.letter == "D":
-        return Verdict("high", "Needs attention", f"{left} is broadly working, with some important gaps to close.")
+        said = "has" if report.withheld else "is broadly working, with some"
+        return Verdict("high", "Needs attention", f"{left} {said} important gaps to close.")
     if graded.letter == "C":
-        return Verdict("medium", "Some gaps to close", f"{left} is mostly in good shape, with some gaps to close.")
-    if report.failing or report.withheld:
+        said = "has" if report.withheld else "is mostly in good shape, with"
+        return Verdict("medium", "Some gaps to close", f"{left} {said} some gaps to close.")
+    if report.failing:
         return Verdict("ok", "In good shape", f"{left} is in good shape, with a few smaller items to tidy up.")
     if accepted:
         named = _join([f"“{r.title}”" for r in accepted[:3]])
@@ -215,7 +218,13 @@ def monthly(report, framed: bool = True) -> ExecSummary:
         verdict = _in_words(report.graded, report, whose, accepted)
 
     # Never better than what was found: something left out that's worse than anything shown changes the verdict.
-    worse = report.withheld is not None and report.withheld.worse_than(failing[0].severity if failing else None)
+    shown_worst = failing[0].severity if failing else None
+    if lettered and report.withheld:
+        # By the letter and what's shown alone: words that also went by what was left out would tell it apart from the
+        # rest, such as that it's serious and isn't in the grade.
+        worse = report.graded.letter in ("A", "B") or not report.graded.explained_by(shown_worst)
+    else:
+        worse = report.withheld is not None and report.withheld.worse_than(shown_worst)
     if worse and ran and verdict.label != "Partly checked":
         if by_sev["high"]:
             verdict = Verdict("high", "Needs attention", f"{whose} Microsoft 365 has important gaps to close.")

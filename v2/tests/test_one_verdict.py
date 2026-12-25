@@ -2,6 +2,7 @@
 letter, what was fixed is said beside it, and an install with clients sees whose grade changes before a client does."""
 
 import re
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from html import unescape
 from pathlib import Path
@@ -379,3 +380,46 @@ def test_a_client_isnt_told_that_what_was_left_out_began_to_count(client, db, at
     home = unescape(_page(client, f"/tenants/{attacked}"))
     assert 'class="grade d"' in home and "We left some of what we found out" in home
     assert "began to count more" not in home and "oftware" not in home
+
+
+def _copy_says(report, letter_from: dict, hidden: str):
+    """Every word beside the grade in a copy without ``hidden``, of a client with only these problems."""
+    results = _results(**{key: _result(key, severity) for key, severity in letter_from.items()})
+    graded = grades.grade(results)
+    done = grades.Progress(graded, "2026-01-01T00:00:00Z", grades.Counter(), grades.Counter())
+    full = replace(report, results=results, accepted=[], graded=graded, progress=done, grade_shown=True)
+    verdict = summary.monthly(monthly_review.leave_out(full, {f"check:{hidden}"})).verdict
+    return (verdict.grade, verdict.tone, verdict.label, verdict.headline, verdict.detail, *verdict.said)
+
+
+@pytest.mark.parametrize("shown", ["low", "medium", "high"])
+def test_the_words_dont_tell_what_isnt_in_the_grade_apart(db, attacked, shown):
+    """A critical problem that doesn't count, left out of the copy, reads like a small one that does."""
+    _aged(db, attacked)
+    report = monthly_review.build(db, _tenant(db, attacked))
+    outside = _copy_says(report, {"spf_record": shown, "licensed_disabled": "critical"}, "licensed_disabled")
+    counted = _copy_says(report, {"spf_record": shown, "dkim_enabled": "low"}, "dkim_enabled")
+    assert outside == counted and "good shape" not in outside[3] and "broadly" not in outside[3]
+
+
+def test_an_a_isnt_promised_a_better_grade(db, attacked):
+    _aged(db, attacked)
+    said = _copy_says(
+        monthly_review.build(db, _tenant(db, attacked)), {"licensed_disabled": "critical"}, "licensed_disabled"
+    )
+    assert said[0] == "A" and "better grade" not in " ".join(said)
+
+
+def test_a_list_of_clients_has_the_letter_their_own_pages_have(client, db, attacked, two_tenants, nothing_unpicked):
+    _wait(db)
+    grades.rows(db, [_tenant(db, attacked)])
+    db.execute(
+        "INSERT INTO report_reviews (tenant_id, period, state, approved_at, updated_at) VALUES"
+        " (?, ?, 'approved', ?, ?)",
+        (attacked, this_month(), "2020-01-01T00:00:00Z", "2020-01-01T00:00:00Z"),
+    )
+    grade_rules.start(db)
+    make_user(db, "pat", role="client", tenants=list(two_tenants))
+    login(client, "pat")
+    for path in ("/", f"/tenants/{attacked}"):
+        assert re.findall(r'class="grade (\w)"', _page(client, path)) == ["a"], path
