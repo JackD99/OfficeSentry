@@ -4,6 +4,7 @@ the rest. And the emergency account an engineer confirms (``emergency.py``) befo
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from html import unescape
@@ -407,3 +408,14 @@ def test_an_engineer_can_leave_a_shorter_request_out(db, alpha, full_client_port
     month_end.leave_out(db, alpha, this_month(), "check:risky_app_permissions", "admin")
     left = monthly_review.leave_out(_build(db, alpha), month_end.hidden(db, alpha, this_month()))
     assert "Remove an app that can still read your mail" not in _titles(left, limit=9)
+
+
+# -- Every request is in ordinary words ----------------------------------------------------------------------
+
+
+def test_a_check_that_can_lead_a_review_has_words_for_the_client():
+    """What an engineer does first ("Open Routes to admin and look for the reference") isn't a question for a client."""
+    for key in ("admin_routes", "directory_sync_running", "admin_phishing_resistant", "ca_device_required"):
+        assert key in ASKS
+    route = " ".join((ASKS["admin_routes"].title, ASKS["admin_routes"].matters, ASKS["admin_routes"].request))
+    assert not re.search(r"\b(group|app|Routes to admin)\b", route)
