@@ -127,8 +127,8 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `azure_facts.py` | what Azure's answers mean: open ports, how much a role allows, what couldn't be read |
 | `azure_jobs.py` | the hourly look for a role a client was asked for |
 | `backups.py` | the `backup` and `restore` commands, and the copy taken before a database upgrade |
-| `bill_file.py` | Distributors' bills: reading a CSV whose columns aren't known, and how many licences its lines leave | <!-- since 2.18.0 -->
-| `bills.py` | Distributors' bills: whose each line is, and what differs from what clients have | <!-- since 2.18.0 -->
+| `bill_file.py` | Distributors' bills: reading a CSV whose columns aren't known, and how many licences its lines leave |
+| `bills.py` | Distributors' bills: whose each line is, and what differs from what clients have |
 | `board.py` | the office board: every client on one screen for the office TV |
 | `canary.py` | the live canary: has Microsoft changed what it sends since the fixture was recorded? |
 | `capabilities.py` | what a client's licences cover, and what that unlocks here |

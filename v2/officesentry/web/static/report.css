@@ -517,12 +517,12 @@ body.pdf .chart-card svg.chart { height: 52mm; }
    doesn't take the page's width. */
 .kpis.cols-6 { grid-template-columns: repeat(6, 1fr); }
 .kpis.cols-7 { grid-template-columns: repeat(7, 1fr); }
-.blocks { columns: 2; column-gap: 8mm; }
-.block { margin-bottom: 5mm; }
-.block h3, .tight h3 { margin: 0 0 1.5mm; }
-.block h4 { margin: 2.5mm 0 1mm; font-size: .92em; font-weight: 600; color: var(--text-2); }
-.block .pill, .tight .pill { vertical-align: 1px; margin-left: 1mm; white-space: normal; }
-.block table.kv { border-top: 1px solid var(--border); }
+.brief { columns: 2; column-gap: 8mm; }
+.brief-part { margin-bottom: 5mm; }
+.brief-part h3, .tight h3 { margin: 0 0 1.5mm; }
+.brief-part h4 { margin: 2.5mm 0 1mm; font-size: .92em; font-weight: 600; color: var(--text-2); }
+.brief-part .pill, .tight .pill { vertical-align: 1px; margin-left: 1mm; white-space: normal; }
+.brief-part table.kv { border-top: 1px solid var(--border); }
 .pictures { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8mm; }
 table.people td:nth-child(2) { width: 24%; }
 table.people td:nth-child(3) { width: 15%; }
@@ -533,19 +533,19 @@ table.lines tr.off td { color: var(--muted); }
 .lately table.data td:nth-child(2) { white-space: nowrap; }
 .cut { margin: 1mm 0 0; color: var(--muted); font-size: .84em; }
 table.todo td.found { font-weight: 600; width: 50%; }
-body.pdf .block h3, body.pdf .tight h3 { font-size: 10.5pt; }
-body.pdf .block h4 { break-after: avoid; }
-body.pdf .block table.kv th, body.pdf .block table.kv td { padding: .7mm 1.5mm; font-size: 8pt; }
-body.pdf .wide .block table.data td:first-child { min-width: 0; }
-body.pdf .wide .block table.data { font-size: 7.6pt; }
-body.pdf .wide .block table.data th, body.pdf .wide .block table.data td { padding: .8mm 1.5mm; }
+body.pdf .brief-part h3, body.pdf .tight h3 { font-size: 10.5pt; }
+body.pdf .brief-part h4 { break-after: avoid; }
+body.pdf .brief-part table.kv th, body.pdf .brief-part table.kv td { padding: .7mm 1.5mm; font-size: 8pt; }
+body.pdf .wide .brief-part table.data td:first-child { min-width: 0; }
+body.pdf .wide .brief-part table.data { font-size: 7.6pt; }
+body.pdf .wide .brief-part table.data th, body.pdf .wide .brief-part table.data td { padding: .8mm 1.5mm; }
 body.pdf .tight { margin-top: 4mm; }
-body.pdf .kpis + .doc-section { margin-top: 5mm; }
+body.pdf .kpis.one-row + .doc-section { margin-top: 5mm; }
 body.pdf .cut { break-before: avoid; }
 body.pdf .wide .cols-6 .kpi, body.pdf .wide .cols-7 .kpi { padding: 2mm 2.5mm; }
 body.pdf .wide .cols-6 .kpi .value, body.pdf .wide .cols-7 .kpi .value { font-size: 14pt; }
 body.pdf .wide .cols-6 .kpi .value.wordy, body.pdf .wide .cols-7 .kpi .value.wordy { font-size: 10pt; }
-@media screen and (max-width: 720px) { .blocks { columns: 1; } }
+@media screen and (max-width: 720px) { .brief { columns: 1; } }
 body.pdf .cover.compact .cover-logo .msp { white-space: nowrap; }
 body.pdf .cover.compact .cover-logo .msp.long { display: block; width: 55mm; white-space: normal; text-align: right; } /* leaves room for the title */
 body.pdf table.data { font-size: 8.5pt; }
