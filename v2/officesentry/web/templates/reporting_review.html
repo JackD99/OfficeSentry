@@ -236,7 +236,7 @@
         {% for u in reviewers %}<option value="{{ u }}" {% if review and review.reviewer == u %}selected{% endif %}>{{ u }}</option>{% endfor %}</select></label>
       <button class="sm">Assign</button>
     </form>
-    <p class="small">New critical or high since the last report: <strong>{{ severe }}</strong></p>
+    <p class="small">New critical or high {{ "in this period" if first else "since the last report" }}: <strong>{{ severe }}</strong></p>
     {% if editable %}
     <form method="post" action="{{ url_for('reporting.set_state', period=period, tenant_id=tenant.id) }}">
       {{ csrf() }}
