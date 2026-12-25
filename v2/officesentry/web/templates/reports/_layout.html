@@ -75,6 +75,6 @@
 </main>
 {% if touring %}{{ tour_bar(touring) }}{% endif %}
 {% if print_view %}<script src="{{ url_for('static', filename='print.js') }}" nonce="{{ csp_nonce }}"></script>
-{% elif not pdf %}{% if not preview and not shared %}<script src="{{ url_for('static', filename='scrollers.js') }}" nonce="{{ csp_nonce }}" defer></script>{% endif %}{% block page_script %}{% endblock %}{% endif %}
+{% elif not pdf %}{% if not preview and not shared and not public %}<script src="{{ url_for('static', filename='scrollers.js') }}" nonce="{{ csp_nonce }}" defer></script>{% endif %}{% block page_script %}{% endblock %}{% endif %}
 </body>
 </html>

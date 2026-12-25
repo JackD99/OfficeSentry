@@ -54,7 +54,7 @@
 <section class="card change-about">
   <dl><dt>What happens</dt><dd>{{ d.stops }}</dd>
     <dt>What to do</dt><dd>{{ d.action }}</dd>
-    <dt>Microsoft says</dt><dd><a href="{{ d.source }}" target="_blank" rel="noopener noreferrer">Read it on Microsoft's site {{ icon('external') }}</a> <span class="muted small">Date last checked {{ d.checked.isoformat()|day }}</span></dd></dl>
+    <dt>Microsoft says</dt><dd><p class="m0"><a href="{{ d.source }}" target="_blank" rel="noopener noreferrer">Read it on Microsoft's site {{ icon('external') }}</a> <span class="muted small">Date last checked {{ d.checked.isoformat()|day }}</span></p></dd></dl>
 </section>
 {% if lines %}
 <section class="card flush table-card">

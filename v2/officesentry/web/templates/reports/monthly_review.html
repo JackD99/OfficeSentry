@@ -209,7 +209,7 @@
 {#- Follows on, without a page of its own: a few lines left over from At a glance would leave a page nearly empty. -#}
 <section class="exec" id="month">
   <h2>This month</h2>
-  {% set chart = report.months_chart if with_appendix else report.months_columns(height=120) %}
+  {% set chart = report.months_chart if with_appendix else report.months_columns(height=105) %}
   {% if chart_on %}
   {%- set shown = report.months|selectattr('found', 'ne', none)|list -%}
   <div class="chart-card keep month-chart">
@@ -221,6 +221,8 @@
   {% endif %}
 
   {% if did_on %}
+  {#- The summary names no items and fewer checks, to stay two pages. -#}
+  {%- set shown_fixes = 6 if with_appendix else 3 %}
   <h3 class="sub-head">{{ 'What we did' if done_actions or not report.fixed else 'What was fixed' }}</h3>
   {% if report.fixed or done_actions %}
   {% if done_actions %}
@@ -232,8 +234,8 @@
   {% if report.fixed %}
   <p class="muted">{{ 'Also no' if done_actions else 'No' }} longer found in Microsoft 365 since {{ since }}, by check:</p>
   <ul class="did">
-    {% for g in report.fixed[:6] %}<li>{{ ui.change_tag('fixed') }} <strong>{{ g.title }}</strong> <span class="muted">· {{ g.subjects|length|plural('item') }}{% if g.still_open %} fixed, {{ g.still_open }} still open{% endif %}{% if g.subjects|length <= 3 %}: {{ g.subjects|map('subject_label')|join(', ') }}{% endif %}</span></li>{% endfor %}
-    {% if report.fixed|length > 6 %}<li class="muted">…and {{ (report.fixed[6:]|sum(attribute='subjects', start=[]))|length|plural('more fix', 'more fixes') }}{% if with_appendix %}, listed in the appendix{% endif %}.</li>{% endif %}
+    {% for g in report.fixed[:shown_fixes] %}<li>{{ ui.change_tag('fixed') }} <strong>{{ g.title }}</strong> <span class="muted">· {{ g.subjects|length|plural('item') }}{% if g.still_open %} fixed, {{ g.still_open }} still open{% endif %}{% if with_appendix and g.subjects|length <= 3 %}: {{ g.subjects|map('subject_label')|join(', ') }}{% endif %}</span></li>{% endfor %}
+    {% if report.fixed|length > shown_fixes %}<li class="muted">…and {{ (report.fixed[shown_fixes:]|sum(attribute='subjects', start=[]))|length|plural('more fix', 'more fixes') }}{% if with_appendix %}, listed in the appendix{% endif %}.</li>{% endif %}
   </ul>
   {% endif %}
   {% elif report.never_read %}
@@ -451,7 +453,7 @@
 {% endif %}
 
 <footer class="about keep{{ ' short' if not with_appendix }}">
-  <h2>About this report</h2>
+  {% if with_appendix %}<h2>About this report</h2>{% endif %}
   {%- set stale = report.freshness|selectattr('stale')|list %}
   <p>Prepared by {{ brand.display_name }}{% if brand.contact %} ({{ brand.contact }}){% endif %}. Everything here was read from Microsoft 365 with read-only access; nothing was changed. Changes are compared with the closest data from at least 30 days earlier.
   {%- set fresh = [] %}{% for f in report.freshness if not f.stale %}{% set _ = fresh.append((f.title, f.finished_at)) %}{% endfor %}

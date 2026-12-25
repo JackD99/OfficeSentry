@@ -8,6 +8,7 @@ import pytest
 
 from officesentry import findings, store
 from officesentry.reports import device_page, ticket_text, user_profile
+from officesentry.reports.profile.base import Attention
 from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
 from tests.conftest import login, make_user
@@ -81,6 +82,19 @@ def test_one_thing_leads_the_title(db, alpha):
     profile = _profile(db, alpha)
     del profile.attention[1:]
     assert ticket_text.person(db, profile).splitlines()[0].endswith(profile.attention[0].text)
+
+
+def test_a_line_names_its_report_and_says_what_to_do(db, alpha):
+    page = _profile(db, alpha)
+    page.attention = [
+        Attention("medium", "Reaches 4 years in June 2027", report="Laptop replacement plan"),
+        Attention("low", "No check-in for 37 days.", todo="Ask where it is"),
+        Attention("low", "MFA isn't set up. Set it up.", todo="Set it up."),
+    ]
+    text = ticket_text.person(db, page)
+    assert "1. Medium: Laptop replacement plan: Reaches 4 years in June 2027.\n" in text
+    assert "2. Low: No check-in for 37 days. Ask where it is.\n" in text
+    assert "3. Low: MFA isn't set up. Set it up.\n" in text
 
 
 def test_the_checklist_has_every_step_the_page_does(db, alpha):
