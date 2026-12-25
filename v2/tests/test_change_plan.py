@@ -249,6 +249,10 @@ def test_who_may_mark_and_word(client, db, clients):
     assert client.post(f"/tenants/{bravo}/microsoft-changes", data=form).status_code == 404
     assert client.post(f"/tenants/{alpha}/microsoft-changes", data=form).status_code == 302
     assert _name(db, bravo) not in _text(client.get(f"{CODES}?client={bravo}"))
+    # The wording goes to every client, so it takes somebody who sees them all.
+    assert "wording for every client" not in _text(client.get(CODES))
+    assert client.post(f"{CODES}/note", data={"body": "Hi"}).status_code == 403
+    assert client.post(f"{CODES}/note", data={"reset": "1"}).status_code == 403
     make_user(db, "theirs", role="client", tenants=[alpha])
     login(client, "theirs")
     assert client.get("/microsoft-changes").status_code == 403 and client.get(CODES).status_code == 403

@@ -277,7 +277,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   change the wording for every client. Office Sentry doesn't send it. The page
   only counts: who and what is behind a count is in the client's report.
   Marking, handing on and changing the wording need *Accept risks and
-  annotate*; whoever was handed a client can mark that one. Everything is
+  annotate*, and changing the wording also needs every client. Whoever was
+  handed a client can mark that one. Everything is
   in the XLSX and CSV downloads (migration 0104).
 <!-- /since -->
 - **Today by email**: an admin can send Today's ledger to the team every weekday

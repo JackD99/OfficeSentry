@@ -4,8 +4,9 @@ every client, and the note to send each of them.
 Staff only, for whoever compares clients and opens the Microsoft deadlines report, over the clients (and the group) they
 see. It counts people and devices and never names one: the client's report does, for whoever may see them there. Marking
 a client as planned or finished takes ``findings.manage`` there, or having been handed it, as on My work. The team's
-wording of a note takes ``findings.manage``. Handing on is My work's own (``web/my_work.py``). The public
-demo changes nothing. Nothing is written to a tenant, and nothing is sent: the note is copied.
+wording of a note goes to every client, so changing it takes ``findings.manage`` and seeing every client. Handing on is
+My work's own (``web/my_work.py``). The public demo changes nothing. Nothing is written to a tenant, and nothing is
+sent: the note is copied.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from ..db import audit, transaction
 from ..reports import precomputed, tables
 from ..reports.tables import Table
 from . import my_work, public_demo
-from .access import can, needs, tenant_or_404
+from .access import can, current, needs, refused, tenant_or_404
 from .across import _across_name, _cover
 from .groups import group_aware, scope, scoped_tenants
 from .printing import file_response
@@ -104,7 +105,7 @@ def change(key: str):
         wording=own,
         note=change_plan.note(own.body, chosen, found.deadline) if chosen else "",
         blanks=change_plan.BLANKS,
-        may_word=can("findings.manage") and not public_demo.active(g.db),
+        may_word=_may_word() and not public_demo.active(g.db),
         longest=change_plan.LONGEST,
     )
 
@@ -148,10 +149,18 @@ def mark(tenant_id: int):
     return redirect(url_for("change_plan.change", key=found.slug) + f"#client-{tenant_id}")
 
 
+def _may_word() -> bool:
+    """Whether they may change a note for every client: only somebody who sees them all."""
+    return can("findings.manage") and current().sees_all
+
+
 @bp.post("/microsoft-changes/<key>/note")
 @needs("clients.compare", "reports.tenant", "findings.manage", kind="staff")
 def word(key: str):
     """Keep the team's wording of a change's note, for every client, or go back to the one it came with."""
+    if not _may_word():
+        refused("wording for every client")
+        abort(403)
     found = _change_or_404(_plan(), key)
     back = url_for("change_plan.change", key=found.slug, client=request.form.get("client", type=int)) + "#note"
     body = "" if request.form.get("reset") else request.form.get("body", "").replace("\r\n", "\n").strip()
