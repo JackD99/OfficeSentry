@@ -498,7 +498,7 @@ def test_pdfs_cap_rollups_and_change_reports(app, monkeypatch):
     assert "first 10 of 25 clients" in html[0] and "T9<" in html[0] and "T10<" not in html[0]
     # The figures and the total count every client, as the page does.
     assert '<span class="count">25</span>' in html[0] and "<strong>25</strong>" in html[0]
-    assert re.search(r"Need urgent attention</div>\s*<div[^>]*><span>12<", html[0])
+    assert re.search(r"Clients to review</div>\s*<div[^>]*><span>12<", html[0])
     # The change report counts every change and finding, not the ones the PDF keeps.
     assert re.search(r"Changes</div>\s*<div[^>]*><span>38<", html[1]) and "13 key, 25 in detail reports" in html[1]
     assert 'A <span class="count">15</span>' in html[1] and "5 of 15 changes are here." in html[1]

@@ -18,12 +18,23 @@ from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 
-from officesentry import grades, month_end, store
+from officesentry import delivery, grades, month_end, store
 from officesentry.config import load_config
 from officesentry.db import connect
-from officesentry.reports import answers, data_reports, days, graphs, monthly_review, summary, views
+from officesentry.reports import (
+    answers,
+    data_reports,
+    days,
+    export,
+    graphs,
+    monthly_review,
+    names,
+    rollups,
+    summary,
+    views,
+)
 from officesentry.snapshot import TenantSnapshot
-from officesentry.web import create_app, demo_tours, public_demo
+from officesentry.web import api, create_app, demo_tours, public_demo
 
 V2 = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(V2 / "scripts"))
@@ -34,7 +45,10 @@ import screenshots  # noqa: E402
 import website_example  # noqa: E402
 from demo_sectors import SECTORS  # noqa: E402
 
+from tests.conftest import login, make_user  # noqa: E402
+from tests.figures import Figures, read  # noqa: E402
 from tests.test_answers import assert_answer_opens_its_rows  # noqa: E402
+from tests.test_api import issue  # noqa: E402
 
 MICROSOFTS_OWN = ("Northwind Traders", "Fabrikam Dental Group", "Contoso Legal LLP")
 # Between them: every licence the reports ask for, a copied-from-AD directory, the audit log add-on, somewhere
@@ -111,8 +125,12 @@ def test_every_report_has_something_to_show(demo):
     assert not empty
 
 
+def _folder(demo) -> Path:
+    return Path(demo.execute("PRAGMA database_list").fetchone()["file"]).parent
+
+
 def _app(demo):
-    cfg = load_config(data_dir=Path(demo.execute("PRAGMA database_list").fetchone()["file"]).parent)
+    cfg = load_config(data_dir=_folder(demo))
     cfg.testing = cfg.public_demo = True
     return create_app(cfg)
 
@@ -150,10 +168,10 @@ def test_the_newest_reports_differ_from_client_to_client(demo):
         ("email-threats", "Blocked links possibly opened"),
         ("microsoft-deadlines", "Affect this client"),
         ("laptop-replacement", "Replace now"),
-        ("laptop-protection", "Need attention"),
+        ("laptop-protection", "Computers needing attention"),
         ("copilot-ready", "Files shared with everyone"),
         ("software-weaknesses", "Known weaknesses"),
-        ("phone-numbers", "Nobody uses"),
+        ("phone-numbers", "Unused phone numbers"),
     ):
         assert figure(poor, key, label) > figure(good, key, label), key
     for key, label in (("email-threats", "Phishing caught"), ("laptop-protection", "Protected")):
@@ -300,6 +318,142 @@ def test_the_clients_differ_and_have_a_past(demo):
         "SELECT COUNT(*) FROM tenants WHERE consented_at IS NULL",  # one still to approve
     ):
         assert demo.execute(sql).fetchone()[0], sql
+
+
+# Names that say different things in different places, and why nobody could take one for another.
+APART = {
+    "to review": "all clients: the rows of the report the page is about",
+    "met": "our own standard's settings on one page and Microsoft's baseline on the other, as the pages are called",
+    "couldn't be read": "the same two pages",
+    "last read": "when each data source on its own page was read",
+}
+# Pages about one thing (a person, a check, a design), named after it, and the ones that do something
+ONE_THING = re.compile(
+    r"/(users|groups|mailboxes|devices|sites|findings|designs|evidence|email-this|report-history|check|happened)/."
+    r"|/data/|/(refresh|share|cut-off|offboard|sign-in)$|\.(csv|xlsx|docx|txt|zip|json|png)$"
+)
+EVERY_CLIENT = (
+    *("/", "/clients", "/changes", "/changes.pdf", "/seats", "/renewals", "/upcoming", "/admin/tenants"),
+    *("/across/review", "/across/our-work", "/across/our-work.pdf", "/across/standard", "/across/microsoft-baseline"),
+)
+
+
+def test_one_name_gives_one_number(demo, tmp_path, monkeypatch):
+    """Every report for every client, the pages, PDFs, emails and API answers about a client in a bad way and one in a
+    good way, what the bad one's own people see, and every page that compares clients: a figure's name gives the same
+    number wherever it's read. When this fails, either one of the pages counts wrongly or the two figures aren't the
+    same thing and one needs a name that says so (then its old name goes in ``reports/names.py``)."""
+    shutil.copytree(_folder(demo), tmp_path / "copy")  # the visitor's account opens less than the team's do
+    monkeypatch.setattr(export, "_draw", lambda page, base: drawn.append(page) or b"%PDF-1.7")
+    drawn: list[str] = []
+    settings = {"require_mfa": "off", "secure_cookies": False, "extra": {"disable_csrf": True}}
+    cfg = load_config(data_dir=tmp_path / "copy", testing=True, **settings)
+    app, seen, emails = create_app(cfg), Figures(), 0
+    clients = {t["name"]: t for t in _tenants(demo)}
+    poor, good = clients["Fabrikam Dental Group"], clients["Wexmoor Wealth"]
+
+    for name, t in clients.items():
+        for key in data_reports.REPORTS:
+            report = data_reports.build(demo, t, key, opens=data_reports.everything)
+            for f in (*report.tiles, *report.highlights):
+                seen.add(name, f.label, f.value, key)
+                if f.trend:  # the line under it ends on it
+                    seen.add(name, f.label, f.trend.last, f"{key}'s graph")
+
+    with closing(connect(cfg.db_path)) as db:
+        uid = make_user(db, "team", all_tenants=True)
+        make_user(db, "theirs", role="client", tenants=(poor["id"],))
+        db.commit()
+        team, theirs = app.test_client(), app.test_client()
+        login(team, "team")
+        login(theirs, "theirs")
+
+        def pages(who, start, inside):
+            """Each page linked to from ``start`` that's ``inside``, and what's on it."""
+            todo, read_ = list(start), set()
+            while todo:
+                url = re.split(r"[?#]", todo.pop())[0]
+                if url in read_ or not inside(url):
+                    continue
+                read_.add(url)
+                drawn.clear()
+                resp = who.get(url)
+                if resp.status_code == 200 and (drawn or resp.mimetype == "text/html"):
+                    page = drawn[0] if drawn else resp.get_data(as_text=True)
+                    yield url, page
+                    todo += re.findall(r'href="(/[^"]*)"', page)
+            assert len(read_) > 10
+
+        for t, who, about in (
+            (poor, team, poor["name"]),
+            (good, team, good["name"]),
+            (poor, theirs, f"{poor['name']}, as its own people see it"),
+        ):
+            base = f"/tenants/{t['id']}"
+            start = [base] + [f"{base}/{pdf}.pdf" for pdf in ("report", "changes", "projects", "seats", "users")]
+            for url, page in pages(
+                who, start, lambda u, b=base: f"{u}/".startswith(f"{b}/") and not ONE_THING.search(u)
+            ):
+                for label, said in read(page)[0]:
+                    seen.add(about, label, said, url)
+
+        across = [*EVERY_CLIENT, *(f"/across/{key}" for key in data_reports.REPORTS)]
+        for url, page in pages(team, across, set(across).__contains__):
+            figures, rows = read(page)
+            for label, said in figures:
+                seen.add("every client", label, said, url)
+            for name in clients:
+                its = [row for row in rows if row and row[0][1].startswith(name)]
+                for label, said in its[0][1:] if len(its) == 1 else ():  # not a list of its licences or renewals
+                    if not label.startswith("Since "):  # how the page's own figure has moved
+                        seen.add(name, label, said, url)
+
+        for schedule in db.execute("SELECT * FROM email_schedules"):
+            t = next((t for t in clients.values() if t["id"] == schedule["tenant_id"]), None)
+            if t:
+                email = delivery.build_report_email(app, db, schedule, t, [], attach=False)
+            elif schedule["tenant_id"] is None:
+                email = delivery.digest_builder(schedule)(app, db, schedule, [], attach=False)
+            else:
+                continue  # one still to approve
+            emails += 1
+            for label, said in read(email.email.html)[0]:
+                seen.add(t["name"] if t else "every client", label, said, f"the email {email.email.subject!r}")
+        assert emails > 3
+
+        _, header = issue(db, uid)
+        for name, t in clients.items():
+            answer = app.test_client().get(f"/api/v1/clients/{t['id']}", headers=header).get_json()["data"]
+            for f in answer["figure_details"]:
+                money = isinstance(f["value"], dict)
+                said = f["value"]["amount"] if money else f"{f['value']}{f['unit'] if f['unit'] == '%' else ''}"
+                seen.add(name, f["label"], said, "the API")
+    clashes = seen.clashes(APART)
+    assert not clashes, "\n".join(clashes)
+
+
+def test_a_renamed_figure_keeps_its_address_and_its_api_name(demo):
+    """``names.FIGURES``: each is what a report calls a figure now, a bookmarked graph still opens by the old name, and
+    the API's column still has it, with nothing else in the report taking it."""
+    clients, seen, graphed = _tenants(demo), set(), 0
+    for key, renamed in names.FIGURES.items():
+        for t in clients:
+            report = data_reports.build(demo, t, key, opens=data_reports.everything)
+            figures = [*report.tiles, *report.highlights]
+            seen |= {(key, f.label) for f in figures if f.label in renamed}
+            kept = [names.kept_as(key, f.label) for f in figures]
+            assert len(set(kept)) == len(kept), (key, kept)
+            for f in figures:
+                if f.label in renamed and (address := graphs.names(report).get(id(f))):
+                    assert address == views.slug(renamed[f.label])
+                    graphed += 1
+        data = rollups.build(demo, clients, key, opens=data_reports.everything)
+        column = api._column_names(data)
+        for new, old in renamed.items():
+            if f"c:{new}" in column:
+                assert column[f"c:{new}"] == views.slug(old).replace("-", "_"), (key, new)
+    assert seen == {(key, new) for key, renamed in names.FIGURES.items() for new in renamed}
+    assert graphed
 
 
 @pytest.mark.skipif(sys.platform == "win32" or shutil.which("sh") is None, reason="needs a Unix shell")

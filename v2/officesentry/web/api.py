@@ -823,8 +823,15 @@ def _part_of(key: str, hide: frozenset[str]) -> str | None:
 
 
 def _figures(report) -> list[dict]:
+    """A report's headline figures. ``key`` stays the same when a figure is given a clearer name on the page."""
     return [
-        {"label": f.label, "value": cell(f.value), "note": f.foot or None, "tone": f.tone}
+        {
+            "key": views.slug(kept_as(report.key, f.label)).replace("-", "_"),
+            "label": f.label,
+            "value": cell(f.value),
+            "note": f.foot or None,
+            "tone": f.tone,
+        }
         for f in [*report.tiles, *report.highlights]
     ]
 

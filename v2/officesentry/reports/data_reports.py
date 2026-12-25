@@ -500,12 +500,14 @@ def metric_trend(
     fmt: Callable[[float], str] | None = None,
     days: int = TREND_DAYS,
     latest: float | None = None,
+    share_of: str = "",
 ) -> Trend | None:
     """The last ``days`` of a metric (``ctx.metric`` keys), the day's last value each day, for a sparkline.
 
     None with fewer than three days of history: a line through two points says nothing a delta doesn't.
     ``latest`` is the figure beside it when that's worked out for this moment (a link can expire after the last
-    collection), so the line ends on it.
+    collection), so the line ends on it. ``share_of`` is the metric this one is a whole percentage of, for a figure
+    that's a share.
     """
     since = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
     daily: dict[str, float] = {}
@@ -514,6 +516,11 @@ def metric_trend(
     for picture in snap.pictures.values():  # read again since the night, which is what the page shows
         if key in picture.metrics:
             daily[picture.read_at[:10]] = picture.metrics[key]
+    if share_of:
+        whole = {captured[:10]: value for captured, value in snap.history(share_of, since)}
+        whole |= {p.read_at[:10]: p.metrics[share_of] for p in snap.pictures.values() if share_of in p.metrics}
+        daily = {day: round(100 * value / whole[day]) for day, value in daily.items() if whole.get(day)}
+        fmt = fmt or (lambda v: f"{v:g}%")
     if len(daily) < 3:
         return None
     if latest is not None:

@@ -100,7 +100,7 @@ def test_report_flags_what_needs_a_look(client, db, two_tenants, made_with):
     tiles = {t.label: (t.value, t.foot) for t in report.tiles}
     assert tiles["AI agents"] == (4, "2 switched on")
     assert tiles["Need a look"][0] == 2 and tiles["With admin roles"][0] == 0
-    assert tiles["New in 30 days"][0] == 1
+    assert tiles["New agents in 30 days"][0] == 1
 
     make_user(db, "admin")
     login(client, "admin")

@@ -67,7 +67,7 @@ def test_report_leads_with_what_is_still_open(db, two_tenants):
     assert [r["Account"] for r in every] == ["ann@x.com", "bob@x.com", "info@x.com", "ann@x.com"]  # newest first
     assert every[0]["Place"] == "Paris, FR" and every[2]["How it ended"] == "The person reset their password securely"
     figures = {h.label: h.value for h in report.highlights}
-    assert figures == {"Still open": 2, "Accounts affected": 2, "Detections": 4}
+    assert figures == {"Detections still open": 2, "Accounts affected": 2, "Detections": 4}
 
 
 def test_a_kind_microsoft_adds_later_still_reads_as_words(db, two_tenants):

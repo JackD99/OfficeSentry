@@ -502,7 +502,7 @@ def _tiles(
             else "Microsoft's Copilot report couldn't be read",
             ("ok" if active == len(listed) else "warn") if known and listed else None,
             Rows("People with Copilot"),
-            trend=metric_trend(snap, "copilot.active", now),
+            trend=metric_trend(snap, "copilot.active", now, share_of="copilot.licensed"),
         ),
         Tile(
             ACTIONS,

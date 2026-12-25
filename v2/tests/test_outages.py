@@ -113,7 +113,7 @@ def test_only_open_incidents_as_the_report_counts_them(db, two_tenants):
     read(db, a, incident(), over, incident("EX3", kind="advisory"))
     assert [o.id for o in across(db, a).outages] == ["EX1"]
     report = data_reports.build(db, store.get_tenant(db, a), "service-health", NOW)
-    assert {t.label: t.value for t in report.tiles}["Open incidents"] == 1
+    assert {t.label: t.value for t in report.tiles}["Open service incidents"] == 1
 
 
 def test_a_client_nobody_could_check_is_counted_apart(db, two_tenants):

@@ -398,7 +398,7 @@ def test_sharepoint_storage_on_real_data(db, live):
     libraries = next(s for s in report.sections if s.title == "Libraries")
     # Real libraries, read through SharePoint's storage figures; system lists like Events are left out.
     assert libraries.rows and not any("Events" in str(r[0]) for r in libraries.rows)
-    assert {t.label for t in report.tiles} >= {"Storage used", "Older versions", "Recycle bins"}
+    assert {t.label for t in report.tiles} >= {"Storage limit used", "Older versions", "Recycle bins"}
     assert "(estimated)" in report.tiles[0].foot
     # Every file in the recording was saved once, so none has older versions, though SharePoint counts a few bytes
     # more for each than its current version takes.
