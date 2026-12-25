@@ -156,6 +156,7 @@ def test_a_site_or_onedrive_named_as_where_a_file_is_counts_as_mentioned(db, alp
         index.add(report)
         found = _seen(index.data(), alpha, what)
         assert report.title not in found.checked and not found.named
+        assert found.name == (who["displayName"] if what == ANN else "")  # never the cell, which says more
 
 
 # -- Who learns what ------------------------------------------------------------------------
