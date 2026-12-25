@@ -429,6 +429,17 @@ class LicenceSummary:
         return [WastePart(labels[i], n / 100, i > 0) for i, n in enumerate(pence) if n]
 
     @property
+    def waste_gaps(self) -> list[str]:
+        """What ``waste_parts`` can't say, so a part that isn't there never reads as nothing."""
+        out = []
+        if self.users_known and not self.stale_available:
+            out.append("Inactive accounts aren't counted, because sign-in dates aren't available")
+        if n := self.unpriced_waste_units:
+            has, costs = ("has", "it costs") if n == 1 else ("have", "they cost")
+            out.append(f"{n} more {has} no price, so what {costs} isn't counted")
+        return out
+
+    @property
     def unpriced_waste_units(self) -> int:
         return sum(line.wasted_units for line in self.lines if line.monthly_price is None)
 

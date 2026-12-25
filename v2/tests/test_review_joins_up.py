@@ -46,6 +46,7 @@ def test_accounts_the_advice_doesnt_suit_are_counted_by_kind():
     assert coverage.apart([_finding("mfa"), _finding()]).startswith(
         "1 of these looks like an emergency account. Decide about it separately first:"
     )
+    assert coverage.apart([_finding("mfa")]).startswith("This looks like an emergency account. The usual fix could")
     several = coverage.apart([_finding("mfa"), _finding("excluded"), _finding("inactive", "service")])
     assert several.startswith("2 of these look like emergency accounts and 1 looks like a service account.")
     assert "Decide about each of them separately first" in several
@@ -176,6 +177,11 @@ def test_waste_by_reason_adds_up_to_the_waste():
     assert parts == {"unassigned": 33.33, "on disabled accounts": 13.33, "on inactive accounts": 23.34}
     assert round(sum(parts.values()), 2) == found.monthly_waste
     assert [p.check_first for p in found.waste_parts] == [False, True, True]
+    assert found.waste_gaps == [
+        "Inactive accounts aren't counted, because sign-in dates aren't available",
+        "5 more have no price, so what they cost isn't counted",
+    ]
+    assert licences.LicenceSummary([_line(1.0, 2)], stale_available=True).waste_gaps == []
     # A trial's licences are free: of six nobody uses, four are paid for.
     trial = licences.SkuLine("s", "P", "Plan", 6, 3, 3, 2, 1, 10.0, trial=2)
     assert trial.wasted_by == (3, 1, 0) and sum(trial.wasted_by) == trial.wasted_units
@@ -273,9 +279,9 @@ def test_activity_history_counts_the_chosen_days(client, db, alpha):
     make_user(db, "admin")
     login(client, "admin")
     page = client.get(f"/tenants/{alpha}/activity").text
-    assert ">Last 30 days<" in page and "The dates you chose" not in page
+    assert ">Last 30 days<" in page and "You chose these dates" not in page
     page = client.get(f"/tenants/{alpha}/activity?days=7").text
     assert ">The last 7 days<" in page and "in the last 7 days" in page and "in the last 30 days" not in page
     day = (date.today() - timedelta(days=1)).isoformat()
     page = client.get(f"/tenants/{alpha}/activity?from={day}&to={day}").text
-    assert "The dates you chose on What changed" in page
+    assert "You chose these dates on What changed:" in page

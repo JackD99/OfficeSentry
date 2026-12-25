@@ -364,7 +364,7 @@ def b_licences(ctx: Context, s: dict) -> dict:
     return {
         "paid": paid,
         "waste": lic.monthly_waste if s.get("waste", True) else 0,
-        "waste_parts": lic.waste_parts,
+        "licences": lic,
         "stale_available": lic.stale_available and lic.users_known,
         "users_known": lic.users_known,
         "currency": ctx.review.currency,

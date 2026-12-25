@@ -181,7 +181,7 @@
 {% set d = item.data %}
 {% macro money(v) %}{{ v|money(d.currency, 2) }}{% endmacro %}
 {% if d.waste %}
-{{ ui.waste(d.waste, d.waste_parts, d.currency) }}
+{{ ui.waste(d.waste, d.licences, d.currency) }}
 {% endif %}
 <div class="table-wrap"><table class="licences">
   <thead><tr><th>Licence</th><th class="num">Purchased</th><th class="num">Assigned</th><th class="num">Unassigned</th>

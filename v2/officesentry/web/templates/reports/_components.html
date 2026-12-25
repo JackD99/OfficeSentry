@@ -74,11 +74,11 @@
 
 {# What unused licences cost a month, by reason (licences.LicenceSummary.waste_parts): what can simply go, and what
    needs somebody to look first. #}
-{% macro waste(total, parts, cur) -%}
+{% macro waste(total, licences, cur) -%}
 <div class="callout keep">
   <div class="big">{{ total|money(cur, 2) }} a month</div>
   <div>goes on licences that are unassigned or held by disabled or inactive accounts. That's {{ (total * 12)|money(cur, 2) }} a year.
-    {% if parts %}<ul class="waste-parts">{% for p in parts %}<li><strong>{{ p.monthly|money(cur, 2) }}</strong> {{ p.label }}: {{ 'check who holds them before taking them back' if p.check_first else 'can go when the subscription renews' }}</li>{% endfor %}</ul>{% endif %}</div>
+    <ul class="waste-parts">{% for p in licences.waste_parts %}<li><strong>{{ p.monthly|money(cur, 2) }}</strong> {{ p.label }}: {{ 'check who holds them before taking them back' if p.check_first else 'can go when the subscription renews' }}</li>{% endfor %}{% for gap in licences.waste_gaps %}<li>{{ gap }}</li>{% endfor %}</ul></div>
 </div>
 {%- endmacro %}
 

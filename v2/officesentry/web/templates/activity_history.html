@@ -28,7 +28,7 @@
 
 {% if page.tiles %}
 <h2 class="section-title">{% if span %}{{ span.words[:1]|upper }}{{ span.words[1:] }}{% else %}Last 30 days{% endif %}</h2>
-{% if span %}<p class="muted small m0">The dates you chose on What changed. The chart and the lists under it cover longer. <a href="{{ url_for('history.activity', tenant_id=tenant.id) }}">Show the last 30 days</a></p>{% endif %}
+{% if span %}<p class="muted small m0">The chart and the lists under it cover longer. <a href="{{ url_for('history.activity', tenant_id=tenant.id) }}">Show the last 30 days</a></p>{% endif %}
 <div class="tiles">
   {% for t in page.tiles %}
   <div class="tile{% if t.tone %} tone-{{ t.tone }}{% endif %}"><div class="label">{{ t.label }}</div><div class="value">{{ t.value }}</div><div class="foot">{{ t.foot }}</div></div>

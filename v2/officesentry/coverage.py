@@ -300,21 +300,28 @@ APART = {
 
 
 def apart(findings) -> str:
-    """ "1 of these looks like an emergency account. Decide about it on its own first: ..." when what suits everyone
+    """ "1 of these looks like an emergency account. Decide about it separately first: ..." when what suits everyone
     else a check found could lock an account out or stop something (``care``). It goes before the advice for the rest,
     and they stay in the count. "" when there are none."""
     kinds, total = [], 0
     for kind, advice in CARE.items():
         n = sum(1 for f in findings if any(text in (f.detail or "") for text in advice.values()))
         if n:
-            kinds.append(f"{n}{'' if kinds else ' of these'} {verb(n, 'looks', 'look')} like {verb(n, *APART[kind])}")
+            kinds.append((n, kind))
             total += n
     if not kinds:
         return ""
-    them = verb(total, "it", "each of them")
+    if len(findings) == 1:  # there are no others
+        only = APART[kinds[0][1]][0]
+        return (
+            f"This looks like {only}. The usual fix could lock it out or stop something that uses it, so check first."
+        )
+    said = [f"{n} {verb(n, 'looks', 'look')} like {verb(n, *APART[kind])}" for n, kind in kinds]
+    said[0] = said[0].replace(" ", " of these ", 1)
+    them = verb(total, "it", "them")
     return (
-        f"{listed(kinds)}. Decide about {them} separately first: what's right for the others could lock "
-        f"{verb(total, 'it', 'them')} out or stop something that uses {verb(total, 'it', 'them')}."
+        f"{listed(said)}. Decide about {verb(total, 'it', 'each of them')} separately first: the usual fix could lock "
+        f"{them} out or stop something that uses {them}."
     )
 
 

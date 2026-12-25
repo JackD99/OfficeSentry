@@ -392,7 +392,7 @@
 <section id="licences"{% if paid|length <= 8 %} class="keep"{% endif %}>
   <h2>Licences</h2>
   {% if report.licences.monthly_waste %}
-  {{ ui.waste(report.licences.monthly_waste, report.licences.waste_parts, cur) }}
+  {{ ui.waste(report.licences.monthly_waste, report.licences, cur) }}
   {% endif %}
   <div class="table-wrap"><table class="licences">
     <thead><tr><th>Licence</th><th class="num">Purchased</th><th class="num">Assigned</th><th class="num">Unassigned</th>
