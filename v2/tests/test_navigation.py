@@ -317,6 +317,8 @@ def test_every_page_lights_the_menu_entry_it_belongs_to(client, db, seeded):
         "/search?q=alpha": "Clients",
         "/changes": "What changed",
         "/upcoming": "Coming up",
+        "/microsoft-changes": "Microsoft&#39;s changes",
+        "/microsoft-changes/text-codes": "Microsoft&#39;s changes",
         "/emails": "Email reports",
         "/emails/digests/new": "Email reports",
         "/emails/views/new": "Email reports",

@@ -250,6 +250,35 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
   .projects-list .status-row { padding: 0; }
   .projects-list .status-row th { display: block; }
 }
+/* Microsoft's changes: the plan, one change's clients, and the note for each. */
+.change-plan td.when { overflow-wrap: normal; }
+@media (min-width: 900px) {
+  .change-plan { table-layout: fixed; }
+  .change-plan th:nth-child(1) { width: 32%; }
+  .change-plan th:nth-child(2) { width: 17%; }
+  .change-plan th:nth-child(4) { width: 14%; }
+}
+.change-plan td, .change-clients td { vertical-align: top; }
+.change-about dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-2) var(--space-5); margin: 0; }
+.change-about dt { color: var(--muted); font-size: var(--fs-sm); }
+.change-about dd { margin: 0; max-width: 80ch; }
+.change-status { display: flex; align-items: center; gap: var(--space-1-5); margin: 0; }
+.change-status label { margin: 0; }
+.change-status select { width: auto; margin: 0; }
+.change-clients .line-do { justify-content: flex-end; }
+.change-clients tr:target td { background: var(--accent-soft); }
+.note-for { margin-bottom: var(--space-3); }
+.note-for select { width: auto; max-width: 100%; }
+.note-text { max-width: 80ch; line-height: 1.5; }
+#note .form-actions { margin: var(--space-3) 0; }
+.changes-quiet > summary { cursor: pointer; }
+.changes-quiet ul { margin: var(--space-2) 0 0; }
+@media (max-width: 640px) {
+  .change-about dl { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+  .change-about dd + dt { margin-top: var(--space-2); }
+  .change-clients .line-do { justify-content: flex-start; }
+  .change-status .btn { min-height: 44px; }
+}
 /* The periods and kinds on Coming up: a label, then each with its count. */
 .jump-counts { align-items: baseline; }
 .jump-counts .lead { flex: 0 0 3rem; color: var(--muted); font-size: var(--fs-sm); }

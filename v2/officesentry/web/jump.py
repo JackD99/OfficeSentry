@@ -246,6 +246,11 @@ PAGES: tuple[Page, ...] = (
     Page("reports.overview", "Reports", "library all reports catalogue saved views"),
     Page("across.changes", "What changed", "across all clients month history differences"),
     Page("across.checks", "Checks", "matrix every check every client"),
+    Page(
+        "change_plan.index",
+        "Microsoft's changes",
+        "plan 2027 deadlines retirement retiring switching off deprecated end of support client note",
+    ),
     Page("upcoming.index", "Coming up", "renewals expiring due dates calendar secrets certificates"),
     Page("email.overview", "Email reports", "schedules digests plans delivery sent"),
     Page("reporting.index", "Reviews", "month-end monthly queue approve commentary report plans"),
