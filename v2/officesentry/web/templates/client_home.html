@@ -12,7 +12,7 @@
   <div class="card toolbar">
     {% if row.graded.letter %}
     <span>Your grade&ensp;<span class="grade {{ row.graded.letter|lower }}">{{ row.graded.letter }}</span></span>
-    <span class="muted">{% if row.trend %}{{ row.trend.text }}. {% endif %}A is best, E is worst.{% if row.grade_part %} It doesn't count everything we found.{% endif %}</span>
+    <span class="muted">{% if row.trend %}{{ row.trend.text }}. {% endif %}A is best, E is worst.{% if row.left_out %} It may not count everything we found.{% endif %}</span>
     {% else %}<span>Your grade</span><span>{{ row.graded.reason or 'Not enough data yet' }}</span>{% endif %}
   </div>
   {% endif %}

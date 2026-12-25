@@ -32,8 +32,9 @@ severity, the one shown on the Findings tab.
 
 <!-- since 2.22.0 -->
 **Leaving something out of a client's review doesn't change the letter.** The client's grade counts every check, as your
-team's does. If what was left out is worse than the letter says, because its check doesn't count towards a grade, the
-client's home page says *It doesn't count everything we found.*
+team's does. Some checks don't count towards a grade at all, so whenever something was left out, the client's home page says
+*It may not count everything we found.* It never says how many problems were left out, and *How you compare* then has no
+figure for open findings.
 <!-- /since -->
 
 <!-- since 2.20.0 -->

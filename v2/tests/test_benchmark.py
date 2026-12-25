@@ -318,6 +318,24 @@ def test_a_client_sees_it_only_when_the_msp_picked_it(client, db, compared):
     assert "<td>Grade</td>" not in _card(client.get("/").text)
 
 
+def test_it_never_says_how_many_problems_a_copy_leaves_out(client, db, compared):
+    alpha, _ = compared
+    make_user(db, "client", role="client", tenants=[alpha])
+    login(client, "client")
+    _show(db, "grade", "compare")
+    period = month_end.current_period("UTC")
+    figure = "Open critical and high findings"
+    report = monthly_review.build(db, store.get_tenant(db, alpha))
+    left_out = next(r.key for r in report.failing if r.severity in ("critical", "high"))
+    month_end.leave_out(db, alpha, period, f"check:{left_out}", "admin")
+    page = client.get("/").text
+    assert figure not in _card(page) and "<td>Grade</td>" in _card(page)
+    assert "It may not count everything we found." in page
+    copy = monthly_review.leave_out(report, {f"check:{left_out}"})
+    assert figure in [f.measure.label for f in benchmark.build(db, report).figures]
+    assert figure not in [f.measure.label for f in benchmark.build(db, copy).figures]
+
+
 def test_a_client_never_sees_it_with_fewer_than_five_others(client, db, compared):
     alpha, ids = compared
     db.execute("DELETE FROM summary_cache WHERE kind = 'peers'")
@@ -446,4 +464,5 @@ def test_what_the_reviewer_left_out_stays_out(db, compared):
     month_end.leave_out(db, alpha, period, "kpi:mfa.registered_pct", "admin")
     hidden = month_end.report_context(db, alpha, period, staff=False)["month_end"]["hidden"]
     left = benchmark.build(db, monthly_review.leave_out(report, hidden))
-    assert {f.measure.key for f in left.figures} == set(full) - {"mfa"}
+    # Nobody picked some reports for them either, so a true number of findings would say how many problems that hides.
+    assert {f.measure.key for f in left.figures} == set(full) - {"mfa", "severe"}

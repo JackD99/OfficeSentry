@@ -293,8 +293,9 @@ def _kept(conn, tenant_id: int, now: datetime) -> tuple[date, dict, set[int]] | 
 
 def build(conn, report, now: datetime | None = None, sees: Sees | None = None) -> Benchmark | None:
     """How a client stands, from its monthly review (``monthly_review.Report``, already without what the month-end
-    reviewer left out, which still counts here) and the ranges kept for it. None before any have been. ``sees`` is the
-    person looking (``web.access.sees_behind``); a page always gives it, and only a file made to be sent has none."""
+    reviewer left out, which still counts in its letter) and the ranges kept for it. None before any have been. A copy
+    that leaves a problem out has no figure for open findings: a true one would say how many were left out. ``sees`` is
+    the person looking (``web.access.sees_behind``): a page always gives it, only a file made to be sent has none."""
     found = _kept(conn, report.tenant["id"], now or datetime.now(UTC))
     if found is None:
         return None
@@ -304,7 +305,7 @@ def build(conn, report, now: datetime | None = None, sees: Sees | None = None) -
         grades.peer_of(
             grades.grade(report.judged).letter,
             kpis,
-            report.judged_counts if report.ran >= max(1, len(report.unavailable)) else {},
+            {} if report.withheld or report.ran < max(1, len(report.unavailable)) else report.counts,
         )
     )
     compared = compare(mine, kept, month, existing)

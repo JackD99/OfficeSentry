@@ -10,7 +10,7 @@ import pytest
 
 from officesentry import coverage, delivery, grades, licences, month_end, store
 from officesentry.checks import Finding
-from officesentry.reports import data_reports, monthly_review, summary
+from officesentry.reports import data_reports, monthly_review, quarterly, summary
 from tests.conftest import approve, login, make_user
 from tests.seed import seed_tenant
 from tests.test_email import _smtp_ready, fake_smtp  # noqa: F401 (autouse fixture)
@@ -97,9 +97,13 @@ def test_the_months_leave_out_what_the_copy_leaves_out(client, db, alpha):
     assert cut.months[-1].fixed == len(cut.resolved) and len(whole.resolved) - len(cut.resolved) == 2
     assert "admin_mfa" not in cut.months[-1].by_check
     assert whole.months[-1].fixed == sum(fixed for _, fixed in whole.months[-1].by_check.values())
-    # A month approved before copies said that something was left out keeps the chart it was approved with.
+    # Also in a month approved before copies said that something was left out, and in the quarter's chart.
     old = monthly_review.client_copy(whole, {"hidden": {"check:admin_mfa"}, "says_left_out": False})
-    assert old.months == whole.months
+    assert old.months == cut.months and old.withheld is None
+    tenant = store.get_tenant(db, alpha)
+    quarter = quarterly.build(db, tenant, cut, without={"admin_mfa"})
+    assert quarter.months[-1].fixed == cut.months[-1].fixed
+    assert quarterly.build(db, tenant, whole).months[-1].fixed == whole.months[-1].fixed
 
 
 def test_the_team_sees_which_fixes_the_copy_leaves_out(client, db, alpha, nothing_unpicked):

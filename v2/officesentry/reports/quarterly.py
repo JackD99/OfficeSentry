@@ -147,14 +147,15 @@ def _spend(lines: list[SkuLine]) -> list[SpendLine]:
 
 def build(conn, tenant, review: Report, now: datetime | None = None, without: Collection[str] = ()) -> Quarter:
     """The tenant's quarter, from stored data and the monthly review already built for it. ``without`` is the checks
-    left out of the client's copy of the month: what was fixed, projects and accepted risks don't name them. What's
+    left out of the client's copy of the month: what was fixed, projects and accepted risks don't name them, and the months don't count them. What's
     coming up leaves out what staff still have to check."""
     now = now or datetime.now(UTC)
     starts = _month_starts(now, MONTHS)
     since = start(now).strftime(ISO)
     snap = TenantSnapshot(conn, tenant)
     if snap.runs:
-        counts = found_and_fixed(conn, tenant["id"], now, _baseline_end(conn, tenant["id"], now), MONTHS)
+        every = found_and_fixed(conn, tenant["id"], now, _baseline_end(conn, tenant["id"], now), MONTHS)
+        counts = [m.without(set(without)) for m in every]
         scores = _score_by_month(snap, starts, now)
     else:  # nothing collected yet: no months to speak of
         counts = [MonthCount(start, None, None) for start in starts]

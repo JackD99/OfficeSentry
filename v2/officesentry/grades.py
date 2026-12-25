@@ -452,11 +452,6 @@ def _severe_aside(results: list[RuleResult], lifecycle: dict | None) -> int:
     return sum(1 for key, f in found if (life := (lifecycle or {}).get((key, finding_key(f)))) and life.accepted)
 
 
-def misses(graded: Grade, severity: str) -> bool:
-    """Whether a problem of ``severity`` is worse than the letter says, as one in an ``UNGRADED`` check can be."""
-    return graded.letter is not None and SEVERITY_GRADE.get(severity, "A") > graded.letter
-
-
 def assess(conn, tenant, now: datetime | None = None, results: list[RuleResult] | None = None) -> Grade:
     """Grade a tenant from its stored data: evaluate every check (or take ``results`` already evaluated, with
     accepted risks still in them) and set accepted risks aside."""
