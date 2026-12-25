@@ -50,7 +50,7 @@ from werkzeug.routing import RequestRedirect
 from .. import standards, typed
 from ..reports import library
 from ..reports.registry import KEYWORDS
-from ..typed import LINKING, tokens_of, word_score, words_of
+from ..typed import LINKING, fold, tokens_of, word_score, words_of
 from . import my_work, recent, search, settings_pages
 from .access import can, can_open, manages_groups, needs, visible_tenants
 from .reports import _library_href, custom_reports, entry_capability, exists, hidden_reports, my_views
@@ -413,6 +413,12 @@ def answers(conn, tenants: list, q: str, here=None, quick: bool = False) -> Foun
     if not tokens:
         return found
     found.downloads = _places(conn, tenants, tokens, found.rows, here)
+    # A page's own name typed whole, "our standard", has lost its joining word by now, and must still find that page.
+    whole = fold(q).split()
+    if whole != tokens:
+        for row in found.rows:
+            if row.kind in ("page", "setting") and fold(row.title).split() == whole:
+                row.score += FIRST_WORD_BONUS + WHOLE_NAME_BONUS
     found.rows.sort(key=_rank)
     if len(q) < search.MIN_LENGTH or (quick and found.downloads and found.rows):
         return found
