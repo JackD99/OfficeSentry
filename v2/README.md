@@ -356,7 +356,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   who sees that client (`findings.note`, `hand` and `snooze`; migration 0048).
   Notes and hand-offs stay with the team: never on a client's pages, in a
   report or in an email. Nothing is ever written to the client's tenant.
-<!-- since 2.16.0 -->
 - **One thing, many findings**: *Group by* on the open findings puts them under the check, as before, or under the
   person, device or item they're about (`by=open-findings:thing`), so an account that six checks flag reads as one job.
   The totals stay the same: how many people, devices and items the findings are about is a figure of its own.
@@ -374,7 +373,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Anyone link, the apps people let in themselves, and the personal devices enrolled now. It names the date it was read
   and what happens to what's already there. It never says a setting is safe to turn off, says nothing when the data
   couldn't be read, and needs the report it comes from on that client.
-<!-- /since -->
 <!-- since 2.18.0 -->
 - **Open in Microsoft**: a person's, device's, mailbox's, group's and site's
   page, a finding's sheet and a Conditional Access policy's details link to
@@ -629,7 +627,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   the OneDrive and shared files, devices, distribution lists, teams and
   groups the person alone owns, admin roles), each with what to do, and a
   PDF of it with a line for the client to sign.
-<!-- since 2.17.0 -->
   Below it, **What was done, and when** is a dated record: the last sign-in,
   sign-in blocked, password reset, signed out everywhere, licences, admin
   roles, sign-in methods, computers and phones removed, and the mailbox
@@ -639,7 +636,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   one event there can be the one, for whoever can open Admin activity.
   Otherwise it says which two nightly reads it happened between. The PDF
   has the same record.
-<!-- /since -->
   An account's page also has what the newer reports say about that person: why
   they're one of the *People to look at first*, what a new starter still needs
   (with a one-page PDF to work through), a route to admin rights, the
@@ -665,7 +661,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   roles. A change that only a nightly read noticed is dated "Between 22 and
   23 Dec 2026". It says what it looked at and what hasn't been read, and
   leaves out what comes from a report you can't open.
-  <!-- since 2.16.0 -->
   *Compare with someone else, or an earlier day* on an account's page is for "it
   works for them but not for me" and "it worked last week". It shows only what's
   different between two people at the same client, or about one person since a
@@ -675,7 +670,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   be compared: something that wasn't read is never shown as "No". The address
   holds both people, or the day, so you can send it to a colleague. It's for
   your team only. An earlier day shows what comes from the reports you can open.
-  <!-- /since -->
 - **A page for each device** (`/tenants/<id>/devices/<id>`, by its Intune or Entra
   ID; also as PDF and XLSX): who uses it, whether it's compliant and encrypted,
   whether its recovery key and local admin password are saved, its updates,
@@ -685,7 +679,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   means, and in search. It needs *Devices*, and says only what the reports the
   reader can open say. Where two devices share a name, a table that has only the
   name doesn't link to either.
-<!-- since 2.17.0 -->
 - **Following one person, device, group or site.** For your team, *Needs
   attention* on their page also has the lines reports flag about them, worst
   first, each with the report it comes from. Under it, *Checked, and not named
@@ -702,7 +695,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   same one. A guest's own page shows it too. Only exact matches count (an app's
   ID, a whole address, a rule with the same name that does the same), and only at
   clients, and in reports, you can open. Client accounts never see it.
-<!-- /since -->
 - **Selecting a row** opens what the row is about. A row about a person, mailbox,
   group, site or device opens its page. A row about something that happened, or
   a setting, opens its details beside the table: every column, what its result
@@ -742,7 +734,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   The row under the chart names the day picked and its value, steps to the day
   before or after (or press the arrow keys), and opens it; a storage chart shows its history on its own or
   with the forecast.
-- **What a report says**: *Devices*, *MFA coverage* and *Secure Score trend* open with a sentence or two in place of their
+- **What a report says**: nearly every report opens with a sentence or two in place of its
   description: what matters now, then what changed in the last 30 days. "Of the 23 devices that need attention, 2 belong
   to Global Administrators. Since 24 November, 2 have been fixed." Every number opens exactly the rows it counts.
   - It says only what the client's data proves. A device that has gone from the list isn't called fixed, something that
@@ -755,16 +747,13 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   - The PDF, the workbook, the API and assistants have the same sentences. A file of only some of the rows, or with a
     column hidden, keeps the description instead, and an emailed copy names nobody. A view filtered on *Who* or *Since* can be saved but not
     emailed. Clients see the description.
-<!-- since 2.16.0 -->
-  - Nearly every report opens this way: sign-ins and identity, devices and apps, email, files and Teams, the tenant's
+  - That covers sign-ins and identity, devices and apps, email, files and Teams, the tenant's
     settings and licences. *Sign-in activity* names who signed in from a country that's new for them, *Inbox rules* a rule that
     hides mail about invoices, *Software weaknesses* the update that closes the most, and *Licences and subscriptions* why the
     bill moved in 90 days, counted at today's prices so correcting a price never looks like growth. A report with nothing
     worth saying keeps its description.
   - When a sentence uses something from another report, such as who is a Global Administrator, only someone who can open
     that report for the client sees it.
-<!-- /since -->
-<!-- since 2.17.0 -->
 - **Graphs that say what moved a figure**: select the small line beside a figure to open it as a graph. Each change on it
   names the rows that joined the count and the ones that left, and why, such as "Compliance: Not compliant, now
   Compliant". *Show the 9 rows* opens exactly those, as they were that day.
@@ -780,7 +769,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   - The Secure Score chart marks the days Microsoft changed how many points there are to get.
   - Every graph works from a keyboard, has its changes as a list under it, and has an address you can share. Clients don't
     see them.
-<!-- /since -->
 - **Trimming a report**: the eye beside a value in a table's *Filter* leaves its
   rows out (`x=`), *Rows* keeps the first 10, 25, 50 or 100 in the table's order
   (`top=`), and *Columns → Leave this table out* drops a table (`omit=`; the last
@@ -1011,12 +999,10 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   the next one, and history, trends and What changed only compare nights. One that fails or is cut short changes nothing.
   Each alert goes once, whichever finds it first (`change_ledger.py`, and the findings table). It can be nightly only,
   for all clients or for one.
-<!-- since 2.17.0 -->
 - **Sign-ins through the day**: for clients with Entra ID P1 the sign-in log is read about every 15 minutes into the
   activity history, and the week is summarised again every 4 hours for the reports and the risky sign-in check
   (`daytime.py`, `FOLLOWED`). It waits for what alerts and for the night, and slows down by itself when Microsoft answers
   that there were too many requests.
-<!-- /since -->
 - **Last read and Refresh now** on each report: when its data was last read, by night or by day
   (`TenantSnapshot.last_read`), and a way to read that report's own sources again (`refreshing.py`) for people with
   *Refresh data*. Each source waits 5 minutes for each client, or an hour when it takes many requests.
@@ -1133,11 +1119,9 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   Directory, when directory sync and password hash sync last ran, which
   domains are federated, admin accounts synced from AD, and synced versus
   cloud-only account counts. Cloud-only tenants are labelled as such.
-  <!-- since 2.16.0 -->
   Its *Sync clashes* table lists the accounts, groups and contacts whose
   address Microsoft left out because something else already has it, and which
   account has it, where Office Sentry knows.
-  <!-- /since -->
 
 #### Admin rights
 
@@ -1261,7 +1245,6 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   across the whole organisation (Office Sentry's own aside), role grants,
   Conditional Access policies deleted or switched off and security defaults
   turned off are listed first, then every change and who made them.
-<!-- since 2.17.0 -->
   Each row is one thing somebody did, though Microsoft logs one event for each
   permission or role. Those made by the same person, to the same thing, within a
   minute are one row, such as "Admin consent for everyone: 14 permissions,
@@ -1273,19 +1256,19 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   that person is an administrator, or when it reaches mail, files or accounts.
   *We expected this*, beside each change to review, records that somebody
   checked it and why, such as "Yearly renewal, ticket 4417". Anyone who can
-  accept risks can use it. The change moves to *Expected changes*, with who
-  confirmed it and when, and is no longer counted as one to review. It stays
+  accept risks can use it. The change moves to *Expected changes*, with why
+  and when, and is no longer counted as one to review. It stays
   under *All admin changes* and on What changed, and findings and alerts
-  don't look at it. It says so when the same person made the change and
-  confirmed it, where that can be told. Taking it back is recorded too, and
+  don't look at it. Its details say which of your staff confirmed it, and when
+  the same person made the change, where that can be told. Taking it back is recorded too, and
   nothing said is ever edited. It's kept as long as the client's audit log.
   Each confirmation is for that change alone: the next one like it is there to
   review, and says when the last was confirmed. A client who can open the
-  report sees who confirmed a change and why. All of this stays in Office
+  report sees why, and that your company confirmed it (the name under Branding),
+  never which of your staff. So do reviews, emails, downloads and the API. All of this stays in Office
   Sentry: nothing changes in the client's Microsoft 365. The HIPAA evidence pack
   counts how many changes there were in the last 30 days, and how many were
   confirmed.
-<!-- /since -->
 - *Files and mailbox access*, for clients with the [audit log add-on](docs/audit-log-addon.md): who deleted, downloaded and shared files, who opened someone else's mailbox, and the inbox rules, forwarding and mailbox permissions set up, from the client's Microsoft 365 audit log.
 
 #### Sharing and outside access
@@ -1321,10 +1304,8 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 - *Shared files*: every file and folder shared with anyone, with people
   outside the organisation or with the whole organisation. Needs
   `Sites.Read.All`.
-<!-- since 2.17.0 -->
   A link or somebody's access goes from the list once its end date passes. Its
   finding then closes, saying so, and isn't counted or sent as fixed.
-<!-- /since -->
 - *File and folder permissions*: who can open each shared file or folder
   in SharePoint and OneDrive and how (given access directly, sent a link,
   an anyone or organisation-wide link), who shared it and when, what was
@@ -1536,7 +1517,6 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   checked for encryption, and a device Intune calls compliant with no
   compliance policy behind it isn't counted as compliant.
   Also which computers back up their local admin password with Windows LAPS (never the password), with its own check.
-  <!-- since 2.16.0 -->
   For each device that isn't compliant it says which settings it fails, such as
   BitLocker or an old system version. *Why devices aren't compliant* counts the
   devices behind each setting and says what puts it right. The findings and the
@@ -1544,7 +1524,6 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   certificate on each device runs out: once it has, the device can't check in
   until it's enrolled again. Where Microsoft won't say why, the report just says
   *Not compliant*.
-  <!-- /since -->
 - *Laptop protection*: whether Microsoft Defender Antivirus is on, up to date
   and scanning on every Windows laptop and desktop Intune manages, and each
   threat it found with what happened to it, the ones that still need someone
@@ -1927,10 +1906,8 @@ mailboxes, groups and sites and the page for each one, and their downloads, for 
 list it. The same facts can still show in a page's *Needs attention* list, in detail reports and in evidence packs, which
 follow the data.
 
-<!-- since 2.16.0 -->
 Under a check that found an administrator MFA doesn't cover, an account that looks like the client's emergency account can be
 confirmed as that, and the client is no longer asked to decide about it ([Client portal](docs/client-portal.md)).
-<!-- /since -->
 
 Leaving a check out doesn't change *Questionnaire answers* in a custom report: those rest on every check, or they wouldn't be true.
 
