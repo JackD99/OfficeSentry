@@ -30,6 +30,8 @@ NOT_CONFIRMED = {
     "share.revoke": STOPS_ACCESS,
     # AI assistants: signed in by an API token, never a browser, and every tool only reads.
     "mcp.endpoint": NOTHING_SAVED,
+    "across.add_backup_product": STAFF_WORK,
+    "across.remove_backup_product": STAFF_WORK,
     "across.save_rows_view": OWN_SCREEN,
     "admin.app_updated_by_hand": STAFF_WORK,
     "admin.cancel_rollover": STAFF_WORK,
