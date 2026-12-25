@@ -113,15 +113,16 @@ Markdown, `docs/`, `examples/` or `website/` skip the tests, and the **CI
 passed** check sums it all up. The Python 3.14 run measures coverage, which
 costs almost nothing there and doubles the time on 3.12, and fails under 90%;
 `pytest -n auto --cov=officesentry` shows it locally. To finish in minutes,
-each Python's tests run in four parts on separate machines at once
-(`pytest --shard 2/4` runs the second, and every test is in exactly one), and
+each Python's tests run in two parts on separate machines at once
+(`pytest --shard 2/2` runs the second, and every test is in exactly one), and
 a final check fails unless the parts together ran every test.
 
 After the merge, `main` doesn't repeat what the pull request passed on exactly
 the same files. That needs a branch that was up to date with `main`, so merge
 `main` into yours last; otherwise `main` tests everything again
 (`.github/scripts/tested_already.py` decides, and tests in full whenever it
-can't be sure).
+can't be sure). A branch built on the last release's own may lack the commit that
+merged it, as that one changed no file.
 
 - Keep changes small and finished end to end. When behaviour changes, update
   the docs it affects in the same pull request (`README.md`, `v2/README.md`,

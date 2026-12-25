@@ -29,9 +29,9 @@ is empty: keep it that way.
 
 from __future__ import annotations
 
-import copy
 import json
 import logging
+import pickle
 import re
 import traceback
 from dataclasses import dataclass, replace
@@ -174,6 +174,9 @@ class Degrader:
         for run in conn.execute("SELECT id FROM runs WHERE tenant_id = ?", (tenant_id,)).fetchall():
             for obj in _real_run_objects(conn, run["id"]):
                 self.rows.setdefault((run["id"], obj["_kind"]), []).append(obj)
+        # Each read is a copy, as reading the database gives. A person's page alone reads 300,000 times here, and
+        # undoing a pickle takes a fraction of the time copy.deepcopy does.
+        self.kept = {key: pickle.dumps(rows, pickle.HIGHEST_PROTOCOL) for key, rows in self.rows.items()}
         self.case: Case | None = None
         self.reads: set[tuple[str, str]] = set()
 
@@ -185,7 +188,7 @@ class Degrader:
     def __call__(self, conn, run_id, kind=None, limit=None):
         if kind is None or limit:
             return _real_run_objects(conn, run_id, kind, limit)
-        rows = copy.deepcopy(self.rows.get((run_id, kind), []))
+        rows = pickle.loads(self.kept[run_id, kind]) if (run_id, kind) in self.kept else []  # noqa: S301
         if run_id in self.latest:
             key = (self.latest[run_id], kind)
             self.reads.add(key)
