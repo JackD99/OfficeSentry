@@ -99,7 +99,9 @@
     {% endif %}
     {% if seats %}
     {% if can('reports.tenant', tenant.id) %}<a class="report-link" href="{{ url_for('renewals.client', tenant_id=tenant.id) }}" data-name="renewals to prepare renew subscriptions licences quantity how many cost term approve">
-      <span class="title">Renewals to prepare {{ icon('arrow') }}</span><span class="desc">How many licences to renew, and what that costs. Only your team sees it.</span></a>{% endif %}
+      <span class="title">Renewals to prepare {{ icon('arrow') }}</span><span class="desc">How many licences to renew, and what that costs. Only your team sees it.</span></a>
+    <a class="report-link" href="{{ url_for('year_plan.client', tenant_id=tenant.id) }}" data-name="year plan budget next year quarters costs roadmap laptops renewals projects spend forecast yearly review">
+      <span class="title">Year plan {{ icon('arrow') }}</span><span class="desc">What to replace, renew and do each quarter, with costs, and a page for the client.</span></a>{% endif %}
     <a class="report-link" href="{{ url_for('seats.client', tenant_id=tenant.id) }}" data-name="seats to bill billing count people computers users agreed contract invoice">
       <span class="title">Seats to bill {{ icon('arrow') }}</span><span class="desc">People and computers, beside what was agreed. Only your team sees it.</span></a>
     {% endif %}

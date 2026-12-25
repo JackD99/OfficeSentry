@@ -307,6 +307,11 @@ TABS: tuple[Tab, ...] = (
     ),
     Tab("projects.tenant", "Projects", "quick fixes recommended proposal"),
     Tab("renewals.client", "Renewals to prepare", "renew subscriptions licences quantity how many cost term approve"),
+    Tab(
+        "year_plan.client",
+        "Year plan",
+        "budget next year quarters costs roadmap laptops projects spend forecast review",
+    ),
     Tab("seats.client", "Seats to bill", "billing count people users computers agreed contract invoice per user"),
     Tab("history.activity", "Activity history", "sign-ins audit log kept"),
 )

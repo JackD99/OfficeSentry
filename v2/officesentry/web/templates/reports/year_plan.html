@@ -1,0 +1,33 @@
+{#- A year's plan for the client (web/year_plan.download), on one page. It's given a year_plan.ClientPlan and nothing
+    else about the plan: the lines ticked for them, and the prices typed and ticked. Never put a cost that was worked
+    out, a margin, or anything for staff here. -#}
+{% extends "reports/_layout.html" %}
+{% import "reports/_components.html" as ui with context %}
+{% set compact_cover = true %}
+{% set document = true %}
+
+{% block doc_title %}Your plan for the year{% endblock %}
+{% block client %}{{ sheet.client }}{% endblock %}
+{% block cover_meta %}
+  {{ ui.meta('Covers', sheet.label) }}
+  {{ ui.meta('Prepared on', sheet.prepared.isoformat()|day) }}
+{% endblock %}
+
+{% block body %}
+{% set n = sheet.lines|length %}{% set open = sheet.unpriced %}
+<p class="lede">{% if sheet.total is not none %}<strong>{{ sheet.total|money(sheet.currency, 2) }}</strong> for what has a price here{% if open %}. {{ open|plural('item') }} {{ 'has' if open == 1 else 'have' }} no price yet and {{ "isn't" if open == 1 else "aren't" }} in that total{% endif %}.{% elif open %}{{ n|plural('item') }} to plan for. {{ "It doesn't have a price" if open == 1 else "They don't have prices" }} yet.{% else %}{{ n|plural('item') }} to plan for, with nothing to pay.{% endif %} Dates and prices can change, and nothing is ordered until you agree it.</p>
+<section class="doc-section year-plan">
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>What</th><th>Why and when</th><th class="num">Price</th><th>Agreed</th></tr></thead>
+    {% for q in sheet.quarters %}
+    <tbody>
+    <tr class="group"><th colspan="4" scope="rowgroup">{{ q.label }}</th></tr>
+    {% for x in q.lines %}
+    <tr><td><strong>{{ x.title }}</strong></td><td>{{ x.detail }}</td><td class="num nw">{% if x.price is not none %}{{ x.price|money(sheet.currency, 2) }}{% elif x.ends %}Nothing to pay{% else %}Price to follow{% endif %}</td><td class="nw">{{ 'Agreed' if x.agreed else 'To decide' }}</td></tr>
+    {% endfor %}
+    </tbody>
+    {% endfor %}
+  </table></div>
+</section>
+<footer class="about short keep"><p>Prepared by {{ brand.display_name }}{% if brand.contact %} ({{ brand.contact }}){% endif %}.</p></footer>
+{% endblock %}

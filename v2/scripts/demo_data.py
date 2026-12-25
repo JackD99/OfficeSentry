@@ -61,6 +61,7 @@ from scripts import (  # noqa: E402
     demo_renewals,
     demo_score,
     demo_seats,
+    demo_year_plan,
 )
 from scripts.demo_laptops import laptops  # noqa: E402
 from scripts.demo_weaknesses import weaknesses  # noqa: E402
@@ -3357,6 +3358,7 @@ def populate(
     demo_seats.fill(db, ids, now=now)
     demo_bills.fill(db, ids, now=now)
     demo_renewals.fill(db, ids[1], now=now)
+    demo_year_plan.fill(db, ids[0], now=now)
     return ids
 
 

@@ -182,9 +182,11 @@ def _whole(value) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
-def facts(conn, tenant, now: datetime | None = None, snap: TenantSnapshot | None = None) -> dict:
+def facts(
+    conn, tenant, now: datetime | None = None, snap: TenantSnapshot | None = None, horizon: int = HORIZON
+) -> dict:
     """What a client's renewals are worked out from, as ``summary_cache`` keeps it: no names, no prices and nothing
-    anybody decided."""
+    anybody decided. ``horizon`` is how many days ahead to look, further for a year's plan (``year_plan.py``)."""
     now, snap = now or datetime.now(UTC), snap or TenantSnapshot(conn, tenant)
     skus = snap.objects("tenant_profile", "subscribed_sku")
     status = (snap.objects("tenant_profile", "subscription_status") or [None])[0]
@@ -196,7 +198,7 @@ def facts(conn, tenant, now: datetime | None = None, snap: TenantSnapshot | None
         return {"problem": REFUSED}
     skus = {s["skuId"]: s for s in skus if isinstance(s.get("skuId"), str)}
     subs = snap.objects("tenant_profile", "company_subscription") or []
-    due = [found for s in subs if (found := _subscription(s, skus, now.date()))]
+    due = [found for s in subs if (found := _subscription(s, skus, now.date(), horizon))]
     out = {"read": snap.last_read("tenant_profile"), "subs": due, "skus": {}, "notes": []}
     if not due:
         return out
@@ -227,7 +229,7 @@ def facts(conn, tenant, now: datetime | None = None, snap: TenantSnapshot | None
     return out
 
 
-def _subscription(s: dict, skus: dict[str, dict], today: date) -> dict | None:
+def _subscription(s: dict, skus: dict[str, dict], today: date, horizon: int = HORIZON) -> dict | None:
     """A paid subscription that renews within the horizon, has lapsed, or has no date to go by; None for the rest."""
     status, sku = s.get("status"), skus.get(s.get("skuId")) or {}
     part = s.get("skuPartNumber") or sku.get("skuPartNumber") or ""
@@ -240,7 +242,7 @@ def _subscription(s: dict, skus: dict[str, dict], today: date) -> dict | None:
     if status == "Enabled" and due:
         if due < today:  # Microsoft hasn't moved it on, so when it renews next isn't known
             due, passed = None, due
-        elif (due - today).days > HORIZON:
+        elif (due - today).days > horizon:
             return None
     return {
         "id": str(s.get("_id") or s.get("commerceSubscriptionId") or f"{part} subscription"),
@@ -434,7 +436,8 @@ def work_out(
     numbers: tuple[str, str] | None = None,
     moves: Iterable[Move] = (),
 ) -> list[Renewal]:
-    """A client's renewals from its ``facts``, soonest first and the one with no date last.
+    """A client's renewals from its ``facts``, soonest first and the one with no date last. Any further ahead than
+    ``HORIZON`` come after that, so looking further never changes the numbers of those within it.
 
     ``numbers`` is (a renewal's key, which numbers it starts from): ``SUGGESTED`` leaves out what was saved for it, and
     ``MOVES`` takes ``moves`` into account as well. Every other renewal has its saved numbers where there are any."""
@@ -444,8 +447,9 @@ def work_out(
     by_due: dict[str, list[dict]] = {}
     for s in found.get("subs", []):
         by_due.setdefault(s["due"], []).append(s)
+    near = (today + timedelta(days=HORIZON)).isoformat()
     out = []
-    for due in sorted(by_due, key=lambda d: (not d, d)):
+    for due in sorted(by_due, key=lambda d: (d > near, not d, d)):
         r = Renewal(date.fromisoformat(due) if due else None, today=today)
         start = numbers[1] if numbers and numbers[0] == r.key else SAVED
         mine = {p.key: p for p in saved.get(due, [])} if start == SAVED else {}

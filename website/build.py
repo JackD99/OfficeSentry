@@ -155,6 +155,11 @@ SECTIONS = [
                 blurb="Decide how many licences to renew, see what that costs, and get the client's approval.",
             ),
             Doc(
+                "v2/docs/year-plan.md",
+                "year-plan",
+                blurb="Show a client what they'll need to spend next year, by quarter, on one page.",
+            ),
+            Doc(
                 "v2/docs/client-overrides.md",
                 "client-overrides",
                 blurb="Give one client its own value for a setting that applies to all clients, and see who differs.",
