@@ -37,7 +37,7 @@ from .access import (
     tenant_or_404,
     visible_tenants,
 )
-from .groups import group_aware, scope, scoped_tenants
+from .groups import as_page, group_aware, scope, scoped_tenants
 from .held import held_on
 
 bp = Blueprint("my_work", __name__)
@@ -127,6 +127,7 @@ def _date(day: date) -> str:
     return formatting.day(day.isoformat())
 
 
+@as_page("my_work.index")
 def jobs_handed() -> int:
     """How many jobs My work lists for the person signed in, in the group they chose. Worked out once a request."""
     if "jobs_handed" not in g:

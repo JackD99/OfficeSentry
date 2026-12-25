@@ -14,7 +14,7 @@ from ..text import plural
 from . import first_rows
 from .access import needs, tenant_or_404
 from .across import _across_name, _cover
-from .groups import group_aware, scope, scoped_tenants
+from .groups import as_page, group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
 
 bp = Blueprint("projects", __name__)
@@ -47,6 +47,7 @@ def _first(data: projects.Pipeline, project: str, statuses) -> tuple[first_rows.
     return shown, [g for g in groups if g[2]]
 
 
+@as_page("projects.index")
 def waiting() -> tuple[int, str] | None:
     """How many are still to propose, or None while some client's are being worked out."""
     tenants = scoped_tenants()

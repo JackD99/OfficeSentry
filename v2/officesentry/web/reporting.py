@@ -41,7 +41,7 @@ from .access import (
 from .current import app_config
 from .designs import PREVIEW_CSP
 from .grade import story
-from .groups import group_aware, scoped_tenants
+from .groups import as_page, group_aware, scoped_tenants
 
 bp = Blueprint("reporting", __name__)
 
@@ -419,6 +419,7 @@ def _waits_for_resume(row: month_end.QueueRow) -> bool:
     return row.paused and row.state in ("draft", "in_review") and not row.approving
 
 
+@as_page("reporting.queue")
 def _this_month() -> list[month_end.QueueRow]:
     """The rows Reviews opens on, from what's stored, for the counts other pages give. Worked out once a request."""
     if "this_month" not in g:

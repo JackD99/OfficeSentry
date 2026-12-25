@@ -21,7 +21,7 @@ from ..snapshot import TenantSnapshot
 from ..text import listed, plural
 from . import my_work
 from .access import can, needs, tenant_or_404
-from .groups import group_aware, scoped_tenants
+from .groups import as_page, group_aware, scoped_tenants
 from .printing import pdf_response
 
 bp = Blueprint("renewals", __name__)
@@ -43,6 +43,7 @@ def _belongs(r: renewals.Renewal, show: str) -> bool:
     return r.prepared if show == "done" else not r.prepared
 
 
+@as_page("renewals.index")
 def waiting() -> tuple[int, str] | None:
     """How many are still to prepare, or None while some client's are being worked out."""
     allowance = precomputed.Allowance(0)

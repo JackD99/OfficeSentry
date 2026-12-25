@@ -272,6 +272,33 @@ def test_a_group_never_shows_a_client_they_were_not_given(client, db, busy, two_
         assert "Alpha Ltd" not in client.get(url, follow_redirects=True).get_data(as_text=True), url
 
 
+def test_a_count_is_for_the_clients_its_own_page_lists(client, db, busy):
+    """What somebody lost at a client is asked of the page that's counted, not of the page the link is on."""
+    role_user(db, "ann", "account_manager", all_tenants=True)
+    person = db.execute("SELECT * FROM users WHERE username = 'ann'").fetchone()
+    _finding(db, busy, person["id"], n=1)
+    precomputed.refresh(db, store.get_tenant(db, busy))
+
+    def counts():
+        login(client, "ann")
+        pages = [row(text(client.get(url))) for url in ("/today", "/upcoming", "/clients")]
+        return {url: n for page in pages for url, (_, n) in page.items()}
+
+    def without(*keys):
+        roles.set_overrides(db, "boss", person, [roles.Override(key, busy, False) for key in keys])
+        return counts()
+
+    before = counts()
+    listed = ("/across/old-findings", "/projects", "/renewals", "/reporting", "/my-work")
+    assert all(before[url] for url in listed), before
+    for key, url in (("projects.view", "/projects"), ("billing.view", "/renewals"), ("month_end.review", "/reporting")):
+        assert without(key) == before | {url: ""}, key
+    # And a page that needs more than My work does takes nothing off what My work has.
+    after = without("reports.tenant")
+    assert after["/my-work"] == before["/my-work"] and after["/renewals"] == ""
+    assert "Alpha Ltd" in text(client.get("/projects")) and after["/projects"] == before["/projects"]
+
+
 # -- My work and reviews, and where people start -----------------------------------------------------------------
 
 

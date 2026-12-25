@@ -26,7 +26,7 @@ from . import finding, public_demo
 from . import my_work as my_work_pages
 from .access import access_of, can, can_see_tenant, needs, visible_tenants
 from .across import _picker
-from .groups import group_aware, scoped_tenants
+from .groups import as_page, group_aware, scoped_tenants
 
 bp = Blueprint("old_findings", __name__)
 
@@ -61,6 +61,7 @@ def _staff_for(tenant_ids) -> list[tuple[dict, set[int]]]:
     return out
 
 
+@as_page("old_findings.index")
 def waiting() -> tuple[int, str] | None:
     """How many still need a decision, or None while the projects some could be in are being worked out."""
     tenants = _tenants()
