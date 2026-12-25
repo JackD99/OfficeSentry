@@ -1,7 +1,7 @@
 {#- The key changes on a client's What changed page, for the team: each person, device, policy, app or group once with
     everything that changed about it, or the same by day (across._together). -#}
 {% macro change_link(c, stretch) -%}
-<a class="{{ 'strong stretch' if stretch }}" href="{{ url_for('reports.data_report', tenant_id=tenant.id, key=area_reports[c.area], **({'on': report.since.date().isoformat()} if c.kind == 'removed' else report_query)) }}">{{ c.area }}</a>
+<a{% if stretch %} class="strong stretch"{% endif %} href="{{ url_for('reports.data_report', tenant_id=tenant.id, key=area_reports[c.area], **({'on': report.since.date().isoformat()} if c.kind == 'removed' else report_query)) }}">{{ c.area }}</a>
 {%- endmacro %}
 {% macro words(c) -%}
 {{ c.detail }}{% if c.also and opens(c.also[0]) %}, {{ c.also[1] }}{% endif %}
