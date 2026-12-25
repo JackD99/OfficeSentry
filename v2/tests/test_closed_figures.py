@@ -65,7 +65,7 @@ def test_the_reviews_files_leave_out_closed_figures(client, signed_in, monkeypat
 
     drawn = {}
     monkeypatch.setattr(
-        "officesentry.web.across.pdf_response", lambda _t, _n, rollup: drawn.update(rollup=rollup) or "ok"
+        "officesentry.web.across.pdf_response", lambda _t, _n, rollup, **_: drawn.update(rollup=rollup) or "ok"
     )
     client.get("/across/review.pdf")
     review = drawn["rollup"]

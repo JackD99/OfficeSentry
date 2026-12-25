@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from types import SimpleNamespace
 
 from officesentry.reports import data_reports
@@ -123,7 +124,9 @@ def test_changes_use_the_same_labels_on_overview_and_changes_tab(client, db, two
     login(client, "admin")
     overview = client.get(f"/tenants/{alpha}").get_data(as_text=True)
     changes = client.get(f"/tenants/{alpha}/changes").get_data(as_text=True)
-    for page in (overview, changes):
+    # Overview says it in words, and the words open that change, with the label the Changes tab has.
+    link = re.search(r'href="([^"#]+)[^"]*">[Oo]ne account deleted</a>', overview)[1]
+    for page in (changes, client.get(link).get_data(as_text=True)):
         assert '<span class="chg chg-removed">Gone</span>' in page
-        assert ">removed<" not in page
+    assert all(">removed<" not in page for page in (overview, changes))
     assert "<caption>" in changes
