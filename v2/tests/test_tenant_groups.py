@@ -278,7 +278,7 @@ def test_a_digest_can_cover_one_group(client, db, three):
     s = db.execute("SELECT * FROM email_schedules WHERE kind = 'digest'").fetchone()
     assert s["group_id"] == gold
     assert "Client digest · Gold" in _text(client.get("/emails"))
-    client.post(f"/schedules/{s['id']}/send")
+    client.post(f"/schedules/{s['id']}/send", data={"from": "preview"})
     ((_, _, msg, _),) = sends()
     assert msg["Subject"].startswith("Client digest · Gold · ")
     html = msg.get_body(("html",)).get_content()

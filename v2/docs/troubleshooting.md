@@ -35,6 +35,7 @@ part in the virtual environment.
 - [An email says Not confirmed](#an-email-says-not-confirmed)
 - [Other sign-in errors (AADSTS codes)](#other-sign-in-errors-aadsts-codes)
 - [The Update button isn't offered, or an update didn't happen](#the-update-button-isnt-offered-or-an-update-didnt-happen)
+- ["Open in Microsoft" opens the wrong page, or asks for access](#open-in-microsoft-opens-the-wrong-page-or-asks-for-access)
 - [PDF buttons open a print window instead of a file](#pdf-buttons-open-a-print-window-instead-of-a-file)
 - [Asking for help](#asking-for-help)
 
@@ -280,6 +281,20 @@ usual reasons:
 | *It isn't offered because you follow the long-term version* | Choose **Every release** on the same page to be offered it ([Which releases to follow](updating.md#which-releases-to-follow)). |
 | *Rolled back* | The new version didn't start, so the updater put the old one back, with the database from before. The message says what failed; `docker compose logs web` from the attempt has the rest. Tell us with a support package ([Getting help](getting-help.md)). |
 | *Failed* | Going back didn't work either. Follow [Rolling back an update](updating.md#rolling-back-an-update) by hand. |
+
+## "Open in Microsoft" opens the wrong page, or asks for access
+
+The links use your own Microsoft sign-in, not Office Sentry's.
+
+- **"You don't have access"**: your account needs a way in to that client: GDAP with a role for that admin centre, or an
+  account in the client's tenant. Check which account the browser is signed in with.
+- **A mailbox's link opens Entra instead of Exchange**: Exchange needs the client's first `.onmicrosoft.com` name, which
+  Office Sentry learns when it collects *Tenant profile and licences*. Until then the link opens the client's Entra page
+  and says where to go next.
+- **It opens an admin centre's home page**: Microsoft may have moved the page. Use the *Not working?* line under the link,
+  which starts from a page Microsoft documents, and please
+  [report it](getting-help.md) with the kind of thing you opened it from. Don't include the address: it has the client's
+  tenant ID in it.
 
 ## PDF buttons open a print window instead of a file
 

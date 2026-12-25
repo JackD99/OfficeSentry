@@ -369,7 +369,8 @@ def _consent(scopes, everyone="True", app="0f0f0f0f-0000-4000-8000-00000000abcd"
         ("User.Read openid profile", "True", None),
         ("Mail.ReadWrite User.Read", "True", "medium"),
         ("Directory.ReadWrite.All Mail.Read", "True", "high"),
-        ("Mail.ReadWrite", "False", None),  # one person's own mail
+        ("Mail.ReadWrite", "False", "medium"),  # one person's own mail
+        ("Calendars.Read", "False", None),
     ],
 )
 def test_powerful_permissions_for_the_whole_organisation_are_reviewed(scopes, everyone, severity):
@@ -423,7 +424,8 @@ def test_ids_go_with_the_names_beside_them():
         ("openid profile User.Read", True, None),
         ("Mail.ReadWrite User.Read", True, "medium"),
         ("User.Read Directory.ReadWrite.All", True, "high"),
-        ("Mail.ReadWrite", False, None),  # one person's own mail
+        ("Mail.ReadWrite", False, "medium"),  # one person's own mail
+        ("Calendars.Read", False, None),
     ],
 )
 def test_a_permission_given_without_the_consent_page_is_reviewed_like_one_given_on_it(scopes, everyone, severity):
@@ -432,6 +434,79 @@ def test_a_permission_given_without_the_consent_page_is_reviewed_like_one_given_
     flag = adminactivity.review(e)
     assert (flag and flag[0]) == severity
     assert e["detail"].startswith("Admin consent for everyone: " if everyone else "For one person: ")
+
+
+def _for_one(scopes, principal="", app="0f0f0f0f-0000-4000-8000-00000000abcd", **given):
+    """An approval on the consent page that covers one person."""
+    e = _consent(scopes, "False", app)
+    for p in e["targetResources"][0]["modifiedProperties"]:
+        if p["displayName"] == "ConsentAction.Permissions" and principal:
+            p["newValue"] = p["newValue"].replace("Scope:", f"PrincipalId: {principal}, Scope:")
+    return {**e, **given}
+
+
+BOSS, ANN = "b0b0b0b0-0000-4000-8000-000000000001", "a0a0a0a0-0000-4000-8000-000000000002"
+
+
+def _held_roles(db, tenant_id, *rows):
+    for source, kind, objects in (
+        ("admin_roles", "role_assignment", rows),
+        ("users", "user", [(ANN, {"userPrincipalName": "ann@contoso.example"})]),
+    ):
+        run = db.execute(
+            "INSERT INTO runs (tenant_id, collector, status, trigger, created_at, finished_at)"
+            " VALUES (?, ?, 'succeeded', 'manual', ?, ?)",
+            (tenant_id, source, ad.ago(0), ad.ago(0)),
+        ).lastrowid
+        store.add_objects(db, run, kind, list(objects))
+
+
+@responses.activate
+def test_an_approval_for_one_person_says_who_and_is_judged_by_what_they_can_do(db, two_tenants, factory):
+    alpha, _ = two_tenants
+    boss = {"principalId": BOSS, "userPrincipalName": "boss@contoso.example", "roleName": "Global Administrator"}
+    _held_roles(db, alpha, ("r1", {**boss, "privileged": True, "assignment": "eligible"}))
+    given = [
+        _for_one("Calendars.Read", BOSS, id="a", activityDateTime=ad.ago(1)),
+        _for_one("openid profile User.Read", BOSS, id="b", activityDateTime=ad.ago(2)),
+        _for_one("Group.ReadWrite.All", BOSS, id="c", activityDateTime=ad.ago(3)),
+        _for_one("Calendars.Read", ANN, id="d", activityDateTime=ad.ago(4)),
+        _for_one("Mail.Read", ANN, id="e", activityDateTime=ad.ago(5)),
+        ad.delegated_grant("Mail.Read", False, when=ad.ago(6)),
+    ]
+    responses.get(AUDITS, json={"value": given})
+    _run(db, alpha, "admin_activity", factory)
+    now = datetime.now(UTC)
+    found, _ = adminactivity.from_history(db, alpha, now - timedelta(days=30), now)
+    told = [(e["detail"], (adminactivity.review(e) or [None])[0]) for e in found]
+    assert told == [
+        ("Admin consent for boss@contoso.example: Calendars.Read", "medium"),
+        ("Admin consent for boss@contoso.example: User.Read openid profile", None),
+        ("Admin consent for boss@contoso.example: Group.ReadWrite.All", "high"),
+        ("Admin consent for ann@contoso.example: Calendars.Read", None),
+        ("Admin consent for ann@contoso.example: Mail.Read", "medium"),
+        ("For one person: Mail.Read", "medium"),  # the log doesn't say who, so neither do we
+    ]
+
+
+def test_an_approval_for_whoever_gave_it_names_them():
+    e = adminactivity.normalise(_for_one("Mail.Read"))
+    assert e["detail"] == f"Admin consent for {ad.ADMIN}: Mail.Read" and e["for_id"]
+
+
+def test_approvals_for_two_people_stay_apart():
+    when = ad.ago(1)
+    ones = [_for_one("Mail.Read", who, id=who, activityDateTime=when) for who in (ANN, BOSS)]
+    unknown = [ad.delegated_grant(s, False, when=when) for s in ("Mail.Read", "Mail.Send")]
+    assert len(adminactivity.actions([adminactivity.normalise(e) for e in ones + unknown])) == 4
+    twice = [{**e, "id": e["id"] + n} for n in "xy" for e in ones[:1]]
+    assert len(adminactivity.actions([adminactivity.normalise(e) for e in twice])) == 1
+
+
+def test_office_sentrys_own_app_approved_for_one_person_is_judged_by_what_it_asks_for():
+    asked, more = (adminactivity.normalise(_for_one(s, app=OURS)) for s in ("Sites.Read.All", "Mail.ReadWrite"))
+    adminactivity.mark_own([asked, more], {OURS})
+    assert [bool(adminactivity.review(e)) for e in (asked, more)] == [False, True]
 
 
 def test_a_secret_added_as_an_app_is_made_is_reviewed():
@@ -558,3 +633,152 @@ def test_history_kept_before_an_update_is_flagged_and_names_the_app(db, two_tena
     ]
     found = changes.audit_changes(db, alpha, ad.ago(7))
     assert [c.subject for c in found] == ["Night Script"]  # only what was done in the time asked for
+
+
+# -- One row for each action -------------------------------------------------------------------------------------------
+
+START = datetime.now(UTC) - timedelta(days=2)
+
+
+def _at(seconds):
+    return (START + timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _person(name="sam@x.com", ip="203.0.113.5"):
+    by = ad.by_user(name, ip)
+    return {**by, "user": {**by["user"], "id": f"id-{name}"}}
+
+
+def _given(n, permission, seconds, by=None, to="Payroll Sync", tid="sp-1", **more):
+    given = [
+        ad.prop("AppRole.Value", permission),
+        ad.prop("ServicePrincipal.DisplayName", to),
+        ad.prop("ServicePrincipal.ObjectID", tid),
+    ]
+    on = [ad.target("ServicePrincipal", "Microsoft Graph", props=given, tid="sp-graph")]
+    activity = "Add app role assignment to service principal"
+    return ad.event(f"role{n}", "ApplicationManagement", activity, _at(seconds), by or _person(), on, **more)
+
+
+def _role(n, role, seconds, by=None, to="bob@x.com"):
+    on = [ad.target("User", None, to, [ad.prop("Role.DisplayName", role)], tid=f"id-{to}")]
+    return ad.event(f"admin{n}", "RoleManagement", "Add member to role", _at(seconds), by or _person(), on)
+
+
+def _credential(n, seconds, new, old, by=None, app_id="", tid="app-object"):
+    keys = lambda ks: json.dumps([f"[KeyIdentifier={k},KeyType={t},KeyUsage=Verify]" for k, t in ks])  # noqa: E731
+    on = [
+        ad.target("Application", "Backup", props=[ad.prop("KeyDescription", keys(new), keys(old), raw=True)], tid=tid)
+    ]
+    activity = "Update application – Certificates and secrets management "
+    made = ad.event(f"cred{n}", "ApplicationManagement", activity, _at(seconds), by or _person(), on)
+    return {**made, "additionalDetails": [{"key": "AppId", "value": app_id}]}
+
+
+def _actions(*events):
+    return adminactivity.actions([adminactivity.normalise(e) for e in events])
+
+
+def test_approving_an_app_is_one_action_with_every_permission_the_powerful_ones_first():
+    consent = _consent("User.Read openid")
+    consent = {**consent, "activityDateTime": _at(3), "initiatedBy": _person()}
+    consent["targetResources"][0] |= {"id": "sp-1", "displayName": "Payroll Sync"}
+    [a] = _actions(
+        _given(1, "User.Read.All", 0),
+        _given(2, "RoleManagement.ReadWrite.Directory", 1),
+        consent,
+        _given(3, "Mail.ReadWrite", 60),
+    )
+    assert (a.activity, a.actor, a.targets) == ("Consent to application", "sam@x.com", "Payroll Sync")
+    assert a.review[0] == "high" and len(a.flagged) == 2
+    assert a.parts == [
+        "RoleManagement.ReadWrite.Directory on Microsoft Graph",
+        "Mail.ReadWrite on Microsoft Graph",
+        "User.Read",
+        "User.Read.All on Microsoft Graph",
+        "openid",
+    ]
+    # The one that makes it serious is named, not the first by name.
+    assert a.detail == "Admin consent for everyone: 5 permissions, including RoleManagement.ReadWrite.Directory"
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        _given(2, "Mail.Send", 61),  # later
+        _given(2, "Mail.Send", 1, by=_person("eve@x.com")),  # somebody else
+        _given(2, "Mail.Send", 1, by=_person(ip="198.51.100.7")),  # from somewhere else
+        _given(2, "Mail.Send", 1, tid="sp-2"),  # another app of the same name
+        _given(2, "Mail.Send", 1, result="failure"),
+        _role(2, "Global Administrator", 1),
+    ],
+)
+def test_what_differs_stays_a_row_of_its_own(other):
+    assert len(_actions(_given(1, "Mail.Read", 0), other)) == 2
+
+
+def test_changes_nobody_is_named_for_are_never_put_together():
+    nobody = {"user": None, "app": None}
+    assert len(_actions(_given(1, "Mail.Read", 0, by=nobody), _given(2, "Mail.Send", 1, by=nobody))) == 2
+
+
+def test_a_quiet_event_doesnt_hide_a_serious_one_beside_it():
+    a, b = _actions(_role(1, "Directory Readers", 0), _role(2, "Global Administrator", 30), _role(3, "X", 90))[::-1]
+    assert a.detail == "2 roles, including Global Administrator" and a.parts[0] == "Global Administrator"
+    assert b.detail == "X"
+    [two] = _actions(_credential(1, 0, [("k1", "Password")], []), _credential(2, 5, [("k2", "Password")], []))
+    assert two.detail == "Added secret; Added secret"
+
+
+@pytest.mark.parametrize(
+    ("app_id", "says"),
+    [
+        ("5e000000-0000-4000-8000-00000000000a", "Renewed its own certificate, and removed the old one"),
+        ("5e000000-0000-4000-8000-00000000000b", "Added certificate, Removed certificate"),  # by one app to another
+    ],
+)
+@responses.activate
+def test_an_app_renewing_its_own_certificate_says_so_and_stays_on_the_list(db, two_tenants, factory, app_id, says):
+    alpha, _ = two_tenants
+    me = {"user": None, "app": {"displayName": "Backup", "appId": None, "servicePrincipalId": "sp-self"}}
+    old, new = ("k1", "AsymmetricX509Cert"), ("k2", "AsymmetricX509Cert")
+    log = [
+        _credential(1, 0, [old, new], [old], by=me, app_id=app_id),
+        _credential(2, 9, [new], [old, new], by=me, app_id=app_id),
+    ]
+    responses.get(AUDITS, json={"value": log})
+    _run(db, alpha, "admin_activity", factory)
+    run = db.execute(
+        "INSERT INTO runs (tenant_id, collector, status, trigger, created_at, finished_at)"
+        " VALUES (?, 'app_consents', 'succeeded', 'manual', ?, ?)",
+        (alpha, ad.ago(0), ad.ago(0)),
+    ).lastrowid
+    store.add_objects(
+        db,
+        run,
+        "service_principal",
+        [("sp-self", {"displayName": "Backup", "appId": "5e000000-0000-4000-8000-00000000000a"})],
+    )
+    [row] = _report(db, alpha)[1]["Changes to review"].rows
+    assert str(row[4]) == says
+
+
+@responses.activate
+def test_the_report_counts_actions(db, two_tenants, factory):
+    alpha, _ = two_tenants
+    log = [_given(n, p, n) for n, p in enumerate(("Mail.Read", "Mail.Send", "User.Read.All"))] + [
+        _role(1, "Global Administrator", 5),
+        ad.PASSWORD_RESET,
+    ]
+    responses.get(AUDITS, json={"value": log})
+    _run(db, alpha, "admin_activity", factory)
+    report, sections = _report(db, alpha)
+    review, every, who = (sections[t] for t in ("Changes to review", "All admin changes", "Who made changes"))
+    assert (len(review.rows), len(every.rows)) == (2, 3)
+    assert {r[0]: r[2] for r in who.rows} == {"sam@x.com": 2, ad.ADMIN: 1}
+    assert [t.value for t in report.tiles] == [2, 3, 2]
+    assert [c.subject for c in changes.audit_changes(db, alpha, ad.ago(5))] == ["Payroll Sync", "bob@x.com"]
+    only = data_reports.build(
+        db, store.get_tenant(db, alpha), "admin-activity", datetime.now(UTC), only="changes-to-review"
+    )
+    assert (len(only.sections[0].rows), only.sections[1].unmade, only.sections[2].unmade) == (2, 3, 2)

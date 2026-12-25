@@ -1,0 +1,18 @@
+{#- A download of a client's first report that isn't ready to leave the building (first_reports.held). -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% from "_first_report.html" import held_note with context %}
+{% block title %}Not ready yet · Office Sentry{% endblock %}
+{% block content %}
+{% if staff %}
+<div class="page-head"><div><h1>{{ tenant.name|possessive }} first report isn't ready yet</h1></div></div>
+{{ held_note(waits, tenant, "Nothing was downloaded.") }}
+{% if can_open('reports.tenant_report', tenant_id=tenant.id) %}<p><a href="{{ url_for('reports.tenant_report', tenant_id=tenant.id) }}">Read it on screen as it is now</a></p>{% endif %}
+{% else %}
+<div class="card"><div class="empty">
+  <h3>Your first report isn't ready yet</h3>
+  <p>It's still being put together. Please try again later, or ask your IT provider when to expect it.</p>
+  <div class="form-actions center-actions"><a class="btn primary" href="{{ url_for('tenants.dashboard') }}">Your reports</a></div>
+</div></div>
+{% endif %}
+{% endblock %}

@@ -104,7 +104,7 @@ def test_a_tenant_schedule_sends_a_saved_view_with_its_filters(client, db, two_t
     listing = client.get(f"/tenants/{alpha}/schedules").get_data(as_text=True)
     assert f"{delivery.view_report_title('mailboxes')}: Forwarding outside" in listing
 
-    client.post(f"/schedules/{sid}/send")
+    client.post(f"/schedules/{sid}/send", data={"from": "preview"})
     ((_, _, msg, _),) = sends()
     files = _attachments(msg)
     name = "mailboxes-forwarding-outside-alpha-ltd-forwarding.csv"
@@ -243,7 +243,7 @@ def test_views_email_stacks_a_groups_tenants_for_the_team_only(client, db, two_t
     overview = client.get("/emails").get_data(as_text=True)
     assert "Forwarding outside · Tier 1" in overview
 
-    client.post(f"/schedules/{s['id']}/send")
+    client.post(f"/schedules/{s['id']}/send", data={"from": "preview"})
     ((_, _, msg, to_addrs),) = sends()
     assert to_addrs == ["me@msp.com"] and "Tier 1" in msg["Subject"] and "Forwarding outside" in msg["Subject"]
     files = _attachments(msg)
@@ -289,11 +289,11 @@ def test_report_ready_posts_a_link_never_the_files(client, db, two_tenants, vaul
     delivery.set_recipients(db, "schedule", sid, [delivery.add_contact(db, alpha, "IT", "it@alpha.com")])
 
     _hook(db, vault, on_reports=False)
-    client.post(f"/schedules/{sid}/send")
+    client.post(f"/schedules/{sid}/send", data={"from": "preview"})
     assert len(sends()) == 1 and not responses.calls  # off unless the admin turns it on
 
     _hook(db, vault)
-    client.post(f"/schedules/{sid}/send")
+    client.post(f"/schedules/{sid}/send", data={"from": "preview"})
     (call,) = responses.calls
     body = call.request.body.decode()
     card = json.loads(body)["attachments"][0]["content"]

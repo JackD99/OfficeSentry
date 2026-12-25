@@ -10,21 +10,23 @@
 {% block cover_meta %}
   {{ ui.meta('Prepared by', brand.display_name) }}
   {{ ui.meta('Period', report.since|day ~ ' to ' ~ report.until|day) }}
-  {{ ui.meta('Compared with data from', report.baseline|day if report.baseline else 'No earlier data') }}
+  {{ ui.meta('Oldest data compared', ('Collected on ' ~ report.baseline|day) if report.baseline else 'No earlier data') }}
   {{ ui.meta('Microsoft 365 tenant', report.tenant.tenant_ref) }}
 {% endblock %}
 
 {% block body %}
-{% if not report.has_baseline %}
+{% if not report.collected %}
+<div class="callout"><strong>Nothing has been collected for this client yet.</strong> What changed fills in once two collections have run on different days.</div>
+{% elif not report.has_baseline %}
 <div class="callout"><strong>No data from {{ report.since|day }} yet.</strong> Collection started more recently, so there's nothing to compare against. New and fixed findings still show below.</div>
 {% endif %}
 {% for note in report.notes %}<div class="callout warn">{{ note }}</div>{% endfor %}
 {% set score = (report.figures|selectattr('key', 'equalto', 'secure_score.pct')|list or [none])[0] %}
 {% call ui.figures(1 + (2 if report.findings_shown else 0) + (1 if report.score_shown else 0)) %}
-  {{ ui.figure('Changes', whole.total, whole.key_changes|length ~ ' key, ' ~ whole.report_changes ~ ' in detail reports') }}
+  {{ ui.figure('Changes', whole.total if report.has_baseline or whole.total else '–', (whole.key_changes|length ~ ' key, ' ~ whole.report_changes ~ ' in detail reports') if report.has_baseline or whole.total else 'Not compared: no data from ' ~ report.since|day) }}
   {% if report.findings_shown %}
-  {{ ui.figure('New findings', whole.new_findings|length, 'new or come back', 'warn' if whole.new_findings else none) }}
-  {{ ui.figure('Fixed findings', whole.fixed_findings|length, 'no longer found', 'ok' if whole.fixed_findings else none) }}
+  {{ ui.figure('New findings', whole.new_findings|length if report.collected or whole.new_findings else '–', 'new or come back', 'warn' if whole.new_findings else none) }}
+  {{ ui.figure('Fixed findings', whole.fixed_findings|length if report.collected or whole.fixed_findings else '–', 'no longer found', 'ok' if whole.fixed_findings else none) }}
   {% endif %}
   {% if report.score_shown %}
   {{ ui.figure('Secure Score', ('%g'|format(score.after) ~ '%') if score and score.after is not none else '–',
@@ -55,10 +57,10 @@
     <thead><tr><th class="flag">Change</th><th class="flag">Severity</th><th>Finding</th><th>Check</th></tr></thead>
     <tbody>
     {% for f in report.new_findings %}<tr><td class="flag">{{ ui.change_tag("added") }}</td><td class="flag">{{ ui.sev(f.severity) }}</td><td>{{ found(f.rule_key, f.subject, f.detail)|breakable }}</td><td>{{ titles.get(f.rule_key, f.rule_key) }}</td></tr>{% endfor %}
-    {% for f in report.fixed_findings %}<tr><td class="flag">{{ ui.change_tag("fixed") }}</td><td class="flag">{{ ui.sev(f.severity) }}</td><td>{{ f.subject|subject_label|breakable }}</td><td>{{ titles.get(f.rule_key, f.rule_key) }}</td></tr>{% endfor %}
+    {% for f in report.fixed_findings %}<tr><td class="flag">{{ ui.change_tag("fixed") }}</td><td class="flag">{{ ui.sev(f.severity) }}</td><td>{{ found_fixed(f.rule_key, f.subject, f.detail)|breakable }}</td><td>{{ titles.get(f.rule_key, f.rule_key) }}</td></tr>{% endfor %}
     </tbody>
   </table></div>
-  {% else %}<p class="empty-note">No findings appeared or were fixed in this period.</p>{% endif %}
+  {% else %}<p class="empty-note">{{ 'No findings appeared or were fixed in this period.' if report.collected else 'No check has run on this client yet.' }}</p>{% endif %}
 </section>
 
 <section class="doc-section">

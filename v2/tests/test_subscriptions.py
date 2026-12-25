@@ -95,7 +95,7 @@ def test_renewals_list_trials_grace_and_suspended_first(db, two_tenants):
     alpha, _ = two_tenants
     report = _report(db, _licensing(db, alpha))
     rows, flags = _table(report, "Renewals and expiry")
-    assert [(r[0], r[2], r[6]) for r in rows] == [
+    assert [(r[0], r[2], r[4]) for r in rows] == [
         ("Microsoft 365 Copilot", "Trial", "30 days"),
         ("Visio Plan 2", "Grace period", "30 days"),
         ("Exchange Online (Plan 1)", "Suspended", "90 days"),
@@ -105,6 +105,10 @@ def test_renewals_list_trials_grace_and_suspended_first(db, two_tenants):
     assert flags[:4] == ["medium", "high", "high", None]
     assert rows[0][1] == "c-s-copilot" and "trial ends" in rows[0][7]
     assert rows[4][7] == "Free: nothing to renew."
+    # A phone shows five columns and folds the rest, so the date "before this date" means is one of them.
+    section = next(s for s in report.sections if s.title == "Renewals and expiry")
+    assert section.columns.index("Next renewal or end") < 5
+    assert datetime.fromisoformat(rows[0][3] + "T00:00:00+00:00") > datetime.now(UTC)
     figures = {h.label: h for h in report.highlights}
     assert figures["Lapsing within 30 days"].value == 2 and figures["Lapsing within 30 days"].tone == "bad"
     assert figures["Trials"].value == 1
@@ -303,7 +307,7 @@ def test_subscription_dates_count_from_now(db, two_tenants):
     tenant = _licensing(db, alpha)
     later = datetime.now(UTC) + timedelta(days=20)  # the Copilot trial has ended by then
     rows, _ = _table(data_reports.build(db, tenant, "subscriptions", now=later), "Renewals and expiry")
-    assert (rows[0][0], rows[0][2], rows[0][6]) == ("Microsoft 365 Copilot", "Trial", "Passed")
+    assert (rows[0][0], rows[0][2], rows[0][4]) == ("Microsoft 365 Copilot", "Trial", "Passed")
 
 
 def test_an_active_state_for_a_licence_no_longer_assigned_is_left_out():

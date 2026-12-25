@@ -120,10 +120,14 @@ def test_monthly_summary_reads_plainly(db, two_tenants):
     assert ran == failing + passed + accepted  # the counts a reader adds up
     assert es.paragraphs[0].startswith(f"We assessed {ran} security checks: {failing} need attention")
     assert f"{passed} passed" in es.paragraphs[0]
-    assert es.paragraphs[1].startswith(f"{len(report.unavailable)} more couldn't be assessed")
-    assert "1 critical" in es.paragraphs[2]
+    # Left out for want of data, and for what the client doesn't have, are said apart.
+    absent = sum(1 for r in report.unavailable if r.absent)
+    missing = len(report.unavailable) - absent
+    assert absent and es.paragraphs[1].startswith(f"{missing} more couldn't be assessed")
+    assert es.paragraphs[2].startswith(f"{absent} checks don't apply")
+    assert "1 critical" in es.paragraphs[3]
     assert es.tally[0].startswith(f"{ran} assessed: {failing} need attention, {passed} passed")
-    assert es.tally[1] == f"{len(report.unavailable)} more couldn't be assessed"
+    assert es.tally[1] == f"{missing} more couldn't be assessed, {absent} don't apply"
     lead = summary.decisions(report).lead
     assert 1 <= len(lead) <= 3 and lead[0].severity == "critical"
     assert lead[0].anchor == f"check-{report.failing[0].key}"
@@ -134,6 +138,7 @@ def test_monthly_summary_when_all_pass():
         tenant = {"name": "Tidy Co"}
         failing, results, unavailable, kpis, resolved, changes = [], ["mfa_enforced"], [], [], [], []
         new_count, period_start, currency, first_report = 0, None, "GBP", True
+        stage = None
 
         class licences:
             lines, monthly_waste = [], 0

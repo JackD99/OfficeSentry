@@ -23,10 +23,11 @@ tab and in the monthly review.
 
 The Grade page lists every check in each part under *What each part checks*.
 
-**A part's grade is its worst open finding.** A critical finding makes the part an **E**, a high finding a
-**D**, a medium one a **C**, only low findings a **B**, and a part whose every check passed is an **A**.
-Accepted risks are set aside first, so a risk the client has signed off doesn't count against them, and an
-*info* finding is a note, not a problem, so it doesn't count either. Each finding counts at its check's
+**A part's grade is its worst open finding.** A critical finding makes the part an **E**, a high finding
+a **D**, a medium one a **C**, only low findings a **B**, and a part whose every check passed is an
+**A**. The page says so when an A rests on accepted risks or on checks that couldn't run. Accepted risks
+are set aside first, so a risk the client has signed off doesn't count against them, and an *info*
+finding is a note, not a problem, so it doesn't count either. Each finding counts at its check's
 severity, the one shown on the Findings tab.
 
 **A part needs half its checks.** A part is only graded when at least half its checks could run. A client
@@ -46,7 +47,7 @@ most high. The [check catalogue](checks.md) has every check's severity.
 ## Twelve months of grades
 
 The Grade page shows the grade on each of the last twelve month-ends, with this month so far at the end,
-and says how it moved ("Up from D in July"). Nothing extra is stored for it: each month's grade is worked
+and says how it moved ("Rose from D to C in July"). Nothing extra is stored for it: each month's grade is worked
 out from the findings that were open at that month-end (first seen by then, not yet fixed, and not an
 accepted risk at the time), using each finding's current severity and the parts that are graded today.
 An accepted risk that was renewed or withdrawn later still counts as accepted for the months it was.

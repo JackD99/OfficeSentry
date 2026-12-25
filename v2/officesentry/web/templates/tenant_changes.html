@@ -6,7 +6,7 @@
 <div class="toolbar report-title">
   <div>
     <h2 class="section-title">{{ title }}</h2>
-    <p class="m0">{% if report.baseline and report.collected %}Data collected on <strong>{{ report.baseline|day }}</strong> compared with <strong>{{ report.collected|day }}</strong>.{% else %}Nothing to compare yet.{% endif %}
+    <p class="m0">{% if report.baseline and report.collected %}Compares <strong>{{ report.since|day }}</strong> with <strong>{{ (report.until if report.chosen_end else report.collected)|day }}</strong>.{% if report.baseline|day != report.since|day %} The oldest data used for {{ report.since|day }} was collected on {{ report.baseline|day }}.{% endif %}{% else %}Nothing to compare yet.{% endif %}
       {% if can_open('across.changes') %}<a class="small" href="{{ url_for('across.changes', days=days or 30) }}">Every client's changes</a>{% endif %}</p>
   </div>
   <div class="toolbar-actions">
@@ -28,7 +28,10 @@
 </form>
 {% if period and period.note %}<div class="callout">{{ icon('clock') }}<div>{{ period.note }}</div></div>{% endif %}
 
-{% if not report.has_baseline %}
+{% if not report.collected %}
+<div class="callout">{{ icon('clock') }}<div><strong>Nothing has been collected for this client yet</strong>
+  <p class="m0">What changed fills in once two collections have run on different days.</p></div></div>
+{% elif not report.has_baseline %}
 <div class="callout">{{ icon('clock') }}<div><strong>No data from {{ report.since|day }} yet</strong>
   <p class="m0">Office Sentry started collecting more recently, so there's nothing to compare against. New and fixed findings still show below. Try a shorter period, or check back once collection has run for longer.</p></div></div>
 {% endif %}
@@ -38,10 +41,10 @@
 <a class="tile link{{ ' ' ~ tone if tone }}" href="{{ to }}"><div class="label"><span>{{ label }}</span>{{ icon('arrow', 'go') }}</div><div class="value">{{ value }}</div><div class="foot">{{ foot }}</div></a>
 {%- endmacro %}
 <div class="tiles">
-  {{ tile('Changes', report.total, report.key_changes|length ~ ' key, ' ~ report.report_changes ~ ' in detail reports', '#key-changes') }}
+  {{ tile('Changes', report.total if report.has_baseline or report.total else '–', (report.key_changes|length ~ ' key, ' ~ report.report_changes ~ ' in detail reports') if report.has_baseline or report.total else 'Not compared: no data from ' ~ report.since|day, '#key-changes') }}
   {% if report.findings_shown %}
-  {{ tile('New findings', report.new_findings|length, 'new or come back', '#findings', 'tone-warn' if report.new_findings) }}
-  {{ tile('Fixed findings', report.fixed_findings|length, 'no longer found', '#findings', 'tone-ok' if report.fixed_findings) }}
+  {{ tile('New findings', report.new_findings|length if report.collected or report.new_findings else '–', 'new or come back', '#findings', 'tone-warn' if report.new_findings) }}
+  {{ tile('Fixed findings', report.fixed_findings|length if report.collected or report.fixed_findings else '–', 'no longer found', '#findings', 'tone-ok' if report.fixed_findings) }}
   {% endif %}
   {% if report.score_shown %}
   {% set score = (report.figures|selectattr('key', 'equalto', 'secure_score.pct')|list or [none])[0] %}
@@ -76,10 +79,10 @@
     <ul class="change-list">
       {% for f in report.new_findings[:12] %}<li class="opens"><span class="chg chg-added">New</span><div><span class="sevtext {{ f.severity }}">{{ f.severity|capitalize }}</span> {{ finding(f, found(f.rule_key, f.subject, f.detail)) }}<span class="desc">Check: {{ titles.get(f.rule_key, f.rule_key) }}</span></div></li>{% endfor %}
       {% if report.new_findings|length > 12 %}<li class="muted small">…and {{ report.new_findings|length - 12 }} more new. The download lists them all.</li>{% endif %}
-      {% for f in report.fixed_findings[:12] %}<li class="opens"><span class="chg chg-resolved">Fixed</span><div>{{ finding(f, titles.get(f.rule_key, f.rule_key)) }}<span class="desc">{{ f.subject }}</span></div></li>{% endfor %}
+      {% for f in report.fixed_findings[:12] %}<li class="opens"><span class="chg chg-resolved">Fixed</span><div>{{ finding(f, found_fixed(f.rule_key, f.subject, f.detail)) }}<span class="desc">Check: {{ titles.get(f.rule_key, f.rule_key) }}</span></div></li>{% endfor %}
       {% if report.fixed_findings|length > 12 %}<li class="muted small">…and {{ report.fixed_findings|length - 12 }} more fixed.</li>{% endif %}
     </ul>
-    {% else %}<div class="empty compact"><p>No findings appeared or were fixed in this period.</p></div>{% endif %}
+    {% else %}<div class="empty compact"><p>{{ 'No findings appeared or were fixed in this period.' if report.collected else 'No check has run on this client yet.' }}</p></div>{% endif %}
   </section>
 </div>
 

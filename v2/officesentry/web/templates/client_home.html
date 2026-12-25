@@ -2,7 +2,7 @@
 {% from "_macros.html" import icon, ts, csrf with context %}
 {% from "_peers.html" import peers_table %}
 {% block title %}Your reports · Office Sentry{% endblock %}
-{% set VERDICT_TONE = {'ok': 'ok', 'medium': 'warn', 'high': 'bad', 'critical': 'bad'} %}
+{% set VERDICT_TONE = {'info': 'info', 'ok': 'ok', 'medium': 'warn', 'high': 'bad', 'critical': 'bad'} %}
 {% block content %}
 <div class="page-head"><div><h1>{{ row.tenant.name }}</h1>
   <div class="sub">Read-only reports on your Microsoft 365 security and licences{% if brand.name %} from {{ brand.name }}{% endif %}, updated every night.</div></div></div>
@@ -19,6 +19,7 @@
   {#- An admin can take a report area away from someone on a client: then its parts stay off this page. -#}
   {% set security = can('reports.security', t.id) %}
 
+  {% if row.collecting %}<div class="callout warn" role="status">{{ icon('clock') }}<div>We're still reading your Microsoft 365 for the first time, so what's here isn't the full picture yet.</div></div>{% endif %}
   {#- Where they stand, first: the verdict from the client's copy of this month's review, their MSP's note
       once the month is approved, and the review itself. -#}
   {% if security and row.review %}{% set v = row.verdict %}
@@ -51,6 +52,28 @@
   {% endif %}
 </div>
 {% endmacro %}
+{#- One person's yes or no. ``now``: it still answers what's asked, rather than something asked before. -#}
+{% macro said(r, now) %}
+<div class="rec-answer small wrap">
+  <p><strong>{{ 'You' if r.user_id == current_user.id else r.username }} said {{ r.kind }}</strong> &middot; {{ ts(r.created_at) }}{% if r.message %}<br>{{ r.message }}{% endif %}</p>
+  {% if r.answered_at %}<p><strong>{{ brand.display_name }}</strong> &middot; {{ ts(r.answered_at) }}<br>{{ r.answer or 'Noted' }}</p>
+  {% elif not now %}<p class="muted">What we need from you has changed since then.</p>
+  {% else %}<p class="muted">{{ 'We\'ll do this and tell you here once it\'s done.' if r.kind == 'yes' else 'We\'ll leave it as it is for now, and it stays in your review.' }}</p>{% endif %}
+  {% if not r.answered_at and r.user_id == current_user.id and not g.preview_tenant %}
+  <form method="post" action="{{ url_for('client_portal.withdraw', tenant_id=t.id) }}">
+    {{ csrf() }}<input type="hidden" name="id" value="{{ r.id }}"><button class="link">Withdraw answer</button>
+  </form>
+  {% endif %}
+</div>
+{% endmacro %}
+{% macro yes_or_no(rec) %}
+<form class="rec-answer" method="post" action="{{ url_for('client_portal.reply', tenant_id=t.id) }}">
+  {{ csrf() }}<input type="hidden" name="item" value="{{ rec.item }}"><input type="hidden" name="version" value="{{ rec.version }}">
+  <label class="small">Anything we should know? (optional)<textarea name="message" rows="1" maxlength="{{ row.message_max }}"></textarea></label>
+  <div class="choices">{% for kind in ('yes', 'no') %}<button class="btn sm" name="kind" value="{{ kind }}">{{ row.reply_kinds[kind] }}</button>{% endfor %}</div>
+  <p class="small muted">Your answer goes to {{ brand.display_name }}, and others at {{ t.name }} who sign in here can see it. It changes nothing in Microsoft 365 by itself.</p>
+</form>
+{% endmacro %}
 {% if security %}
 {#- What the review opens with, in its words, then the rest. -#}
 {% set after = 'What we recommend next' if row.from_msp else ('Also worth fixing' if row.lead else 'What needs attention') %}
@@ -73,11 +96,16 @@
           {%- if rec.anchor and row.review %}<a href="{{ url_for('reports.tenant_report', tenant_id=t.id) }}#{{ rec.anchor }}">See the evidence</a>{% endif -%}
         </div>{% endif %}
         {% if row.replies %}
+          {% for r, now in rec.answers %}{{ said(r, now) }}{% endfor %}
+          {% if rec.yes_no and not g.preview_tenant %}
+          {% if rec.answered_by(current_user.id) %}<details><summary>Change your answer</summary>{{ yes_or_no(rec) }}</details>
+          {% else %}{{ yes_or_no(rec) }}{% endif %}
+          {% endif %}
           {% if rec.done %}{{ reply_status(rec.done) }}{% endif %}
           {% for q in rec.questions %}{{ reply_status(q) }}{% endfor %}
           {% if not g.preview_tenant %}
           <details>
-            <summary>Reply about this recommendation</summary>
+            <summary>{{ 'Ask a question' if rec.yes_no else 'Reply about this recommendation' }}</summary>
             <p class="small muted">Your IT provider and others with access to this organisation can see your reply. This does not change Microsoft 365 or close a finding.</p>
             <form method="post" action="{{ url_for('client_portal.reply', tenant_id=t.id) }}">
               {{ csrf() }}<input type="hidden" name="item" value="{{ rec.item }}">
@@ -100,6 +128,8 @@
     {% endfor %}
   </ol>
   {% elif loop.last %}<p>No open recommendations to show.</p>{% endif %}
+  {% if loop.first %}{% for note in row.asked.notes %}<p class="small muted">{{ note }}</p>{% endfor %}{% endif %}
+  {% if loop.first %}{% for a in row.agreed %}<p class="small muted wrap">{{ 'You' if a.reply.user_id == current_user.id else a.reply.username }} said yes on {{ a.reply.created_at|day }}. {{ a.check }}: this passed when we checked on {{ a.checked|day }}.</p>{% endfor %}{% endif %}
   {% if loop.last and row.more_recommendations %}
     {% if row.from_msp and row.review %}<a href="{{ url_for('reports.tenant_report',tenant_id=t.id) }}#all-recommendations">All recommendations</a>
     {% elif can_open('reports.tenant_findings',tenant_id=t.id) %}<a href="{{ url_for('reports.tenant_findings', tenant_id=t.id) }}">All findings</a>{% endif %}

@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 
 from ... import devices
 from ...checks import RULES
-from ...findings import open_findings
+from ...findings import judged_at, not_rechecked, open_findings, with_note
 from ...licences import last_sign_in
 from ...snapshot import TenantSnapshot
 from ..data_reports import Highlight, Opens
@@ -24,8 +24,13 @@ def find_user(snap: TenantSnapshot, user_id: str) -> dict | None:
 
 def _findings(snap: TenantSnapshot, person: Person, without: Collection[str]) -> list[dict]:
     titles = {r.key: r.title for r in RULES}
+    judged = judged_at(snap.conn, snap.tenant["id"], person.now)
     out = [
-        dict(r, title=titles.get(r["rule_key"], r["rule_key"]))
+        dict(
+            r,
+            title=titles.get(r["rule_key"], r["rule_key"]),
+            detail=with_note(r["detail"], not_rechecked(r["last_seen"], judged)),
+        )
         for r in open_findings(snap.conn, snap.tenant["id"], without)
         if r["object_id"] == person.id or person.named(r["subject"])
     ]
@@ -135,12 +140,13 @@ def build(
     )
     stale = p.enabled and p.inactive
     worst = profile.attention[0].severity if profile.attention else None
+    still_open = profile.outstanding
     profile.tiles = [
         Highlight(
             "Needs attention",
             len(profile.attention),
-            f"Worst: {worst}" if worst else (ATTENTION_CLOSED if p.closed else "Nothing to do"),
-            "bad" if worst in ("critical", "high") else ("warn" if worst else (None if p.closed else "ok")),
+            f"Worst: {worst}" if worst else still_open or (ATTENTION_CLOSED if p.closed else "Nothing to do"),
+            "bad" if worst in ("critical", "high") else "warn" if worst or still_open else None if p.closed else "ok",
             part="attention",
         ),
         Highlight(

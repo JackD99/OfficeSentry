@@ -133,6 +133,22 @@ def test_each_version_is_stored_once_and_every_run_reads_back(db, two_tenants):
     assert state_history.matching_objects(db, alpha, "users", "user", "displayName", "Bob") == store.matching_objects(
         db, alpha, "users", "user", "displayName", "Bob"
     )
+    for field, value in (("displayName", "bOB"), ("", "c")):
+        moving = state_history.VOLATILE["user"]
+        same = [
+            {o["_id"]: {k: v for k, v in o.items() if k not in (*moving, "_id", "_kind")} for o in found}
+            for found in (
+                [
+                    o
+                    for o in store.run_objects(db, run, "user")
+                    if (o["displayName"] == "Bob" if field else o["_id"] == "c")
+                ]
+                for run in (first, second, third)
+            )
+        ]
+        read = state_history.over_time(db, alpha, "users", "user", field, value)
+        assert [run for run, _, _ in read] == [first, second, third] and [held for _, _, held in read] == same
+        assert any(same) and not all(same)
     # The other tenant has nothing, and a kind a run never stored reads as empty.
     assert state_history.run_objects(db, third, "device") == []
     assert db.execute("SELECT COUNT(*) FROM state_series WHERE tenant_id = ?", (two_tenants[1],)).fetchone()[0] == 0

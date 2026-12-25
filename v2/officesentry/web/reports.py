@@ -10,7 +10,21 @@ from urllib.parse import urlencode
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import delivery, findings, gate, laptops, licences, list_prices, month_end, price_list, refreshing, store, usage
+from .. import (
+    delivery,
+    findings,
+    first_reports,
+    gate,
+    laptops,
+    licences,
+    list_prices,
+    month_end,
+    price_list,
+    refreshing,
+    standards,
+    store,
+    usage,
+)
 from ..collectors import REGISTRY
 from ..db import audit, transaction, utcnow
 from ..licences import sku_name
@@ -32,11 +46,11 @@ from ..reports import (
     tables,
     views,
 )
-from ..reports.monthly_review import SUMMARY_STEM, build, leave_out
+from ..reports.monthly_review import SUMMARY_STEM, build, leave_out, seen_by
 from ..reports.rows import ByKey
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from . import as_of, row_details, saved_views
+from . import as_of, expected_changes, follow, graphs, row_details, saved_views
 from . import evidence as evidence_pages
 from . import finding as finding_pages
 from .access import (
@@ -56,6 +70,7 @@ from .access import (
 )
 from .client_overrides import set_margin
 from .current import app_config
+from .first_report import not_ready
 from .groups import group_aware
 from .printing import file_response, pdf_response
 from .reporting import left_out_checks, report_extras
@@ -237,6 +252,7 @@ def overview():
         by_question=by_question,
         hrefs={e.key: e.href for e in opens},
         total=len(opens),
+        breakdown=library.breakdown(opens) if staff else "",
         settings=settings,
         custom=custom_reports(tenant["id"] if tenant else None) if tenants and not use else [],
         saved=my_views(tenant["id"] if tenant else None) if tenants and not use else [],
@@ -252,8 +268,10 @@ def tenant_report(tenant_id: int):
     held_back = month_end.checks_left_out(extras["month_end"]["held_back"]) if is_staff() else ()
     return render_template(
         "reports/monthly_review.html",
-        report=leave_out(report, extras["month_end"]["hidden"]),
+        report=seen_by(leave_out(report, extras["month_end"]["hidden"]), opens_on(t["id"])),
         held_back=[r.title for r in report.failing if r.key in held_back],
+        waits=first_reports.held(g.db, t),
+        staff=is_staff(),
         pdf=False,
         css_href=url_for("static", filename="report.css"),
         **extras,
@@ -262,7 +280,7 @@ def tenant_report(tenant_id: int):
 
 def _client_copy(tenant, extras: dict):
     """The monthly review as the client gets it this month: less what the month-end reviewer left out."""
-    return leave_out(build(g.db, tenant), extras["month_end"]["hidden"])
+    return seen_by(leave_out(build(g.db, tenant), extras["month_end"]["hidden"]), opens_on(tenant["id"]))
 
 
 @bp.get("/tenants/<int:tenant_id>/report.pdf")
@@ -271,6 +289,8 @@ def tenant_report_pdf(tenant_id: int):
     """The monthly review PDF; ``?appendix=0`` is the two summary pages only."""
     t = tenant_or_404(tenant_id)
     appendix = request.args.get("appendix") != "0"
+    if (wait := not_ready(t)) is not None:
+        return wait
     name = _filename(t, "pdf")[:-4] if appendix else _filename(t, "pdf")[:-4].replace("security-review", SUMMARY_STEM)
     extras = report_extras(t, page=False)
     resp = pdf_response(
@@ -284,6 +304,8 @@ def tenant_report_pdf(tenant_id: int):
 @needs("reports.security", "export")
 def tenant_report_xlsx(tenant_id: int):
     t = tenant_or_404(tenant_id)
+    if (wait := not_ready(t)) is not None:
+        return wait
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "xlsx")
     return file_response(
         export.to_xlsx(_client_copy(t, report_extras(t, page=False)), brand=branding.load(g.db)),
@@ -453,27 +475,40 @@ def data_report(tenant_id: int, key: str):
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     report = _built(t, key, day, parts=True)
     parts = [part.key for part in report.joined]
-    chosen = defaults.chosen(g.db, key, request.args, parts)
+    chosen = defaults.chosen(g.db, key, follow.view_args(t), parts)
     view = chosen.view
+    strip = None
+    if following := follow.asked(t):  # one person, device, group or site: its rows alone, and nothing about the rest
+        report = follow.only(t, report, following, day)
+        strip = follow.strip(t, report, following)
     carried = _carried(t, key, report, view)
     if carried and carried.kept and not defaults.names_a_view(request.args):
         return redirect(f"{request.path}?{urlencode([*_day_pairs(day), *carried.kept.params(), ('was', carried.was)])}")
     saved = saved_views.mine(g.db, g.user["id"], key, parts)
     on_view = saved_views.opened(saved, view, request.args)
-    # A past day stays in every link the tables make (filters, sorting, the rows behind a figure).
-    base = request.path + (f"?on={day.on.isoformat()}" if day.on else "")
+    # A past day, and who is being followed, stay in every link the tables make (filters, sorting, the rows behind a
+    # figure).
+    stays = {**day.query, **(strip.query if strip else {})}
+    base = request.path + (f"?{urlencode(stays)}" if stays else "")
     # With a team default, the tables' own links say "not the default", so taking the last filter off shows
     # every row; downloads name the view shown, or that it's every row.
     off = f"{defaults.OFF}=off" if chosen.default else ""
     path = saved_views.within(base + (("&" if "?" in base else "?") + off if off else ""), on_view)
+    graph = graphs.shown(t, report, view, path, day, off)
+    path = graph.path
     shown = views.table_views(report, view, path)
     row = row_details.opened(report, shown, view, path, day.label if day.on else "")
+    if row["row_asked"]:
+        row["row_change"] = expected_changes.shown(t, key, row["row"], bool(day.on))
+        row["tenant"] = t
+    if row["row_asked"] and row["row"] and not day.on:
+        row["row"].elsewhere = follow.elsewhere(t, report, row["row"])
     if alone := row_details.fragment(row):
         return alone
     return render_template(
         "data_report.html",
-        **row,
-        tenant=t,
+        **(row | {"tenant": t}),
+        expects=expected_changes.ways_in(shown, key, t["id"], bool(day.on)),
         report=report,
         groups=groups,
         group=active,
@@ -483,12 +518,14 @@ def data_report(tenant_id: int, key: str):
         team_default=chosen,
         links=views.headline_links(report, path),
         answer=views.answer_links(report, path),
+        graph=graph,
         saved=saved,
         on_view=on_view,
         carried=carried,
         day=day,
         base=base,
-        day_query=f"on={day.on.isoformat()}" if day.on else "",
+        strip=strip,
+        stays=stays,
         price_note=_price_note(t, key),
         refresh=None if day.on else _refresh(t, key),
     )
@@ -596,10 +633,12 @@ def _built(t, key: str, day, parts: bool) -> data_reports.DataReport:
     return build(g.db, t, key, as_of=day.as_of, opens=opens)
 
 
-def _viewed(report):
+def _viewed(t, report):
     """The report with the view the page shows applied (the link's own, else the team default), for a download
     that matches the page."""
-    return views.apply(report, defaults.chosen(g.db, report.key, request.args, [p.key for p in report.joined]).view)
+    return views.apply(
+        report, defaults.chosen(g.db, report.key, follow.view_args(t), [p.key for p in report.joined]).view
+    )
 
 
 PARTS = "parts"  # ?parts=all: with the reports shown on this one's page, as the page's own download buttons ask
@@ -610,7 +649,7 @@ def _to_download(t, key: str, day, ext: str) -> tuple[data_reports.DataReport, s
     ask for its parts gives the file it always gave, and the activity log names those that are in it."""
     report = _built(t, key, day, parts=request.args.get(PARTS) == "all")
     inside = ", ".join(p.key for p in report.joined)
-    return _viewed(report), f"{key}.{ext}" + (f" with {inside}" if inside else "")
+    return _viewed(t, follow.download(t, report, day)), f"{key}.{ext}" + (f" with {inside}" if inside else "")
 
 
 @bp.get("/tenants/<int:tenant_id>/data/<key>.pdf")
@@ -623,7 +662,7 @@ def data_report_pdf(tenant_id: int, key: str):
     day = as_of.day(g.db, t["id"], request.args.get("on"))
     name = tables.filename(key, t["name"], on=day.on)
     report, detail = _to_download(t, key, day, "pdf")
-    resp = pdf_response("reports/detail.html", name, report=report, day=day)
+    resp = pdf_response("reports/detail.html", name, report=report, graph=graphs.for_file(t, report, day), day=day)
     audit(g.db, g.user["username"], "report_downloaded", t["id"], detail)
     return resp
 
@@ -812,11 +851,19 @@ def import_prices():
 # -- Findings ------------------------------------------------------------------
 
 
-def _findings_page(t, resolved: bool, open_finding=None):
+def _findings_page(t, resolved: bool, open_finding=None, group=None):
     """The Findings tab; with ``open_finding`` (a findings row), its sheet is open beside the table (the
-    sheet page, ``finding``), and the table starts on the columns that leave it room."""
+    sheet page, ``finding``), and the table starts on the columns that leave it room. With ``group``, the sheet is
+    everything open about one person, device or item (``findings_together``)."""
     without = left_out_checks(t["id"])
-    report = findings_report.build(g.db, t, resolved=resolved, compact=open_finding is not None, without=without)
+    report = findings_report.build(
+        g.db,
+        t,
+        resolved=resolved,
+        compact=open_finding is not None or group is not None,
+        without=without,
+        opens=opens_on(t["id"]),
+    )
     view = views.View.parse(request.args)
     saved = saved_views.mine(g.db, g.user["id"], report.key)
     on_view = saved_views.opened(saved, view, request.args)
@@ -857,9 +904,12 @@ def _findings_page(t, resolved: bool, open_finding=None):
         on_view=on_view,
         lapsed=lapsed,
         held=_held(unresolved) if is_staff() else {},
+        has_standard=is_staff() and bool(standards.of_clients(g.db, [t["id"]])),
         links=views.headline_links(report, path),
         counts=counts,
         open_id=open_finding["id"] if open_finding is not None else None,
+        group=group,
+        group_query=f"?{query}" if query else "",
         **extra,
     )
 
@@ -911,6 +961,17 @@ def finding(tenant_id: int, finding_id: int):
     history, where else the check fails, the fix, and the text to act on it (web/finding.py)."""
     t, row = finding_pages.finding_or_404(finding_id, tenant_id)
     return _findings_page(t, resolved=row["resolved_at"] is not None, open_finding=row)
+
+
+@bp.get("/tenants/<int:tenant_id>/findings/<int:finding_id>/together")
+@needs("reports.security")
+def findings_together(tenant_id: int, finding_id: int):
+    """The Findings tab with everything open about what one finding is about beside the table, as one ticket."""
+    t, row = finding_pages.finding_or_404(finding_id, tenant_id)
+    group = finding_pages.together_for(t, row)
+    if group is None:  # closed since, or the only one: its own sheet says so
+        return redirect(url_for("reports.finding", tenant_id=t["id"], finding_id=row["id"]))
+    return _findings_page(t, resolved=False, group=group)
 
 
 @bp.get("/tenants/<int:tenant_id>/findings.<ext>", defaults={"resolved": False})

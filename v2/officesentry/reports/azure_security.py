@@ -292,10 +292,11 @@ def _reach(estate: Estate) -> Section:
                     estate.sub(a.get("subscription")),
                 ],
                 REACH_FLAGS.get(state),
+                text(a.get("_id")),
             )
         )
-    for _, row, flag in sorted(rows, key=lambda r: r[0]):
-        table.add(row, flag)
+    for _, row, flag, key in sorted(rows, key=lambda r: r[0]):
+        table.add(row, flag, key=key)
     return table
 
 

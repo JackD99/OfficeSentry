@@ -162,10 +162,11 @@ def _people(users: list[dict], reg: Registration, role_names: dict[str, list[str
                     todo,
                 ],
                 flag,
+                uid,
             )
         )
-    for _, cells, flag in sorted(rows, key=lambda r: r[0]):
-        people.add(cells, flag)
+    for _, cells, flag, uid in sorted(rows, key=lambda r: r[0]):
+        people.add(cells, flag, key=uid, person=uid)
 
     spread = Section(
         "Strongest method",

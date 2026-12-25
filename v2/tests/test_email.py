@@ -481,7 +481,7 @@ def test_unconfigured_email_records_failure(client, db, two_tenants):
     cid = delivery.add_contact(db, alpha, "IT", "it@client.com")
     sid = _schedule(db, alpha, [cid])
     _collected(db, alpha)
-    client.post(f"/schedules/{sid}/send")
+    client.post(f"/schedules/{sid}/send", data={"from": "preview"})
     row = db.execute("SELECT status, error FROM email_deliveries").fetchone()
     assert row["status"] == "failed" and "isn't set up" in row["error"]
     assert _row(db, "email_schedules", sid)["last_status"] == "failed"
@@ -593,7 +593,7 @@ def test_send_now_delivers_bundle_with_hidden_copy(client, db, two_tenants):
     client_contact = delivery.add_contact(db, alpha, "IT", "it@client.com")
     team = delivery.add_contact(db, None, "Me", "me@msp.com")
     sid = _schedule(db, alpha, [client_contact, team], reports=("review", "data:mailboxes"))
-    client.post(f"/schedules/{sid}/send")
+    client.post(f"/schedules/{sid}/send", data={"from": "preview"})
     ((_, _, msg, to_addrs),) = sends()
     assert msg["To"] == "it@client.com" and "me@msp.com" not in str(msg)  # hidden copy is not in any header
     assert set(to_addrs) == {"it@client.com", "me@msp.com"}
@@ -703,7 +703,7 @@ def test_digest_goes_to_team_only(client, db, two_tenants):
     assert resp.status_code == 302
     sid = db.execute("SELECT id FROM email_schedules WHERE kind = 'digest'").fetchone()[0]
     assert [c["email"] for c in delivery.recipients(db, "schedule", sid)] == ["me@msp.com"]
-    client.post(f"/schedules/{sid}/send")
+    client.post(f"/schedules/{sid}/send", data={"from": "preview"})
     ((_, _, msg, to_addrs),) = sends()
     assert to_addrs == ["me@msp.com"] and msg["Subject"].startswith("Client digest")
     html = msg.get_body(("html",)).get_content()
@@ -718,7 +718,7 @@ def test_analyst_cannot_see_digests(client, db, two_tenants):
     make_user(db, "analyst", role="analyst", tenants=[alpha])
     login(client, "analyst")
     assert client.get(f"/schedules/{sid}/preview").status_code == 404
-    assert client.post(f"/schedules/{sid}/send").status_code == 404
+    assert client.post(f"/schedules/{sid}/send", data={"from": "preview"}).status_code == 404
     assert client.get("/emails/digests/new").status_code == 403
     assert client.post("/emails/team", data={"email": "x@y.com"}).status_code == 403
     page = client.get("/emails").get_data(as_text=True)
@@ -957,7 +957,7 @@ def test_client_sees_their_emails_but_not_internal_details(full_client_portal, c
     assert "@msp.com" not in page and page.count('class="wrap small">it@client.com<') == 2
     assert client.get(f"/tenants/{bravo}/schedules").status_code == 404
     assert client.get(f"/tenants/{alpha}/schedules/new").status_code == 403
-    assert client.post(f"/schedules/{sid}/send").status_code == 403
+    assert client.post(f"/schedules/{sid}/send", data={"from": "preview"}).status_code == 403
     assert client.get(f"/schedules/{sid}/preview").status_code == 403
     assert client.get("/emails").status_code == 403
     assert client.get("/admin/email").status_code == 403
@@ -1226,11 +1226,11 @@ def test_send_now_logs_a_failure_as_a_failure(client, db, two_tenants):
     login(client, "admin")
     _collected(db, alpha)
     sid = _schedule(db, alpha, [delivery.add_contact(db, alpha, "", "a@x.com")])
-    client.post(f"/schedules/{sid}/send")  # email isn't set up
+    client.post(f"/schedules/{sid}/send", data={"from": "preview"})  # email isn't set up
     actions = [r[0] for r in db.execute("SELECT action FROM audit_log WHERE action LIKE 'email_%'")]
     assert actions == ["email_send_failed"]
     _smtp_ready(db)
-    client.post(f"/schedules/{sid}/send")
+    client.post(f"/schedules/{sid}/send", data={"from": "preview"})
     actions = [r[0] for r in db.execute("SELECT action FROM audit_log WHERE action LIKE 'email_%' ORDER BY id")]
     assert actions == ["email_send_failed", "email_sent"] and len(sends()) == 1
 
@@ -1248,7 +1248,7 @@ def test_send_now_and_retry_wait_while_the_timer_is_sending(app, client, db, two
     s = _row(db, "email_schedules", sid)
     period, _ = delivery.schedule_slot(s, cfg.timezone, datetime.now(UTC))
     tasks.enqueue(db, "send_schedule", key=delivery.send_key(s, period), tenant_id=alpha, payload={"schedule_id": sid})
-    page = client.post(f"/schedules/{sid}/send", follow_redirects=True).get_data(as_text=True)
+    page = client.post(f"/schedules/{sid}/send", data={"from": "preview"}, follow_redirects=True).get_data(as_text=True)
     assert "being sent right now" in page and sends() == []
     failed = delivery.record(
         db,
@@ -1266,7 +1266,7 @@ def test_send_now_and_retry_wait_while_the_timer_is_sending(app, client, db, two
     assert delivery.retry_delivery(app, db, vault, _row(db, "email_deliveries", failed), "admin") == delivery.BEING_SENT
     assert sends() == []
     db.execute("UPDATE tasks SET status = 'succeeded'")
-    client.post(f"/schedules/{sid}/send")
+    client.post(f"/schedules/{sid}/send", data={"from": "preview"})
     assert len(sends()) == 1
 
 

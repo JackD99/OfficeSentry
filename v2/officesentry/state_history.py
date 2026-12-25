@@ -484,6 +484,25 @@ def object_copies(conn, tenant_id: int, collector: str, kind: str, object_id: st
     return out
 
 
+def first_held(conn, tenant_id: int, collector: str, kind: str, object_id: str) -> tuple[str, bool] | None:
+    """(when the first run known to hold an object finished, whether that was the first run there is), or None when none
+    held it. With the second true the object may be far older: it was there when anyone first looked."""
+    first = conn.execute(
+        "SELECT r.id, r.finished_at, (SELECT MIN(run_id) FROM state_runs WHERE tenant_id = :tenant"
+        " AND collector = :collector) AS earliest FROM runs r WHERE r.id = ("
+        " SELECT MIN(v.from_run) FROM state_versions v JOIN state_series s ON s.id = v.series_id"
+        " WHERE s.tenant_id = :tenant AND s.collector = :collector AND s.kind = :kind AND v.object_id = :object)",
+        {"tenant": tenant_id, "collector": collector, "kind": kind, "object": object_id},
+    ).fetchone()
+    if first is not None:
+        return first["finished_at"], first["earliest"] is None or first["id"] <= first["earliest"]
+    copies = store.object_copies(conn, tenant_id, collector, kind, object_id)  # not in the history yet
+    if not copies:
+        return None
+    runs = _runs(conn, tenant_id, collector)
+    return copies[0][0], not runs or copies[0][0] <= runs[0][1]
+
+
 def matching_objects(
     conn, tenant_id: int, collector: str, kind: str, field: str, value: str
 ) -> list[tuple[str, str, int, dict]]:
@@ -503,6 +522,52 @@ def matching_objects(
         else:
             found = reader.kind_at(series_id, run_id)
         out += [(oid, at, run_id, data) for oid, data in found if isinstance(data, dict) and data.get(field) == value]
+    return out
+
+
+def over_time(
+    conn, tenant_id: int, collector: str, kind: str, field: str, value: str
+) -> list[tuple[int, str, dict[str, dict]]]:
+    """(run ID, finished at, {object id: data}) of each run that can be read, oldest first: its objects of the kind
+    whose ``field`` is ``value`` in any case, or the one object whose id is ``value`` with ``field`` "". Without the
+    fields in ``VOLATILE``. Quick over a year of nights: each version is read once, however many runs held it."""
+    wanted = value.lower()
+
+    def theirs(object_id: str, data) -> bool:
+        if not isinstance(data, dict):
+            return False
+        if not field:
+            return object_id == value
+        return isinstance(data.get(field), str) and data[field].lower() == wanted
+
+    needle = wanted.encode() if wanted.isascii() and wanted.isprintable() else b""  # as it's written in a line
+    series_id = _series(conn, tenant_id, collector).get(kind)
+    packs: dict[int, dict[str, dict]] = {}
+    versions: list[tuple[int, int | None, str, dict]] = []
+    sql = "SELECT from_run, to_run, object_id, pack_id FROM state_versions WHERE series_id = ?"
+    args = (series_id,) if field else (series_id, value)
+    for v in conn.execute(sql + ("" if field else " AND object_id = ?"), args) if series_id is not None else ():
+        if v["pack_id"] not in packs:
+            row = conn.execute("SELECT data FROM state_packs WHERE id = ?", (v["pack_id"],)).fetchone()
+            lines = [line for line in store.pack_lines(row["data"]) if needle in line.lower()]
+            packs[v["pack_id"]] = {oid: data for oid, data in store.read_lines(lines) if theirs(oid, data)}
+        if v["object_id"] in packs[v["pack_id"]]:
+            versions.append((v["from_run"], v["to_run"], v["object_id"], packs[v["pack_id"]][v["object_id"]]))
+
+    out = []
+    for run_id, at, is_recorded in _runs(conn, tenant_id, collector):
+        if is_recorded:
+            held = {oid: d for lo, hi, oid, d in versions if lo <= run_id and (hi is None or hi > run_id)}
+        elif field:
+            held = {
+                o["_id"]: split(kind, {k: v for k, v in o.items() if k not in ("_kind", "_id")})[0]
+                for o in _stored_objects(conn, run_id, kind)
+                if theirs(o["_id"], o)
+            }
+        else:
+            one = _stored_object(conn, run_id, kind, value)
+            held = {value: split(kind, one)[0]} if isinstance(one, dict) else {}
+        out.append((run_id, at, held))
     return out
 
 

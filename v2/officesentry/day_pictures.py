@@ -13,31 +13,62 @@ from __future__ import annotations
 
 import json
 import zlib
-from dataclasses import dataclass
 from datetime import datetime
+from functools import cached_property
 
 from .times import ISO
 
+EDITED = ""  # a picture's ``read_at`` while all it has over the night's is edits that aren't news
 
-@dataclass(frozen=True)
+
 class Picture:
-    collector: str
-    read_at: str
-    objects: dict[str, list[dict]]  # by kind, each object with ``_kind`` and ``_id`` as ``store.run_objects`` gives it
-    metrics: dict[str, float]
+    def __init__(self, collector: str, read_at: str, packed: bytes, metrics: dict[str, float]):
+        # ``read_at`` is when the last change that's news was read, or EDITED.
+        self.collector, self.read_at, self.metrics = collector, read_at, metrics
+        self._packed = packed
+
+    @cached_property
+    def objects(self) -> dict[str, list[dict]]:
+        """By kind, each object with ``_kind`` and ``_id`` as ``store.run_objects`` gives it. Unpacked when it's first
+        asked for: a large client's sign-ins take a while, and most pages don't read them."""
+        kinds = json.loads(zlib.decompress(self._packed))
+        return {k: [dict(data, _kind=k, _id=i) for i, data in rows] for k, rows in kinds.items()}
 
 
 def save(
-    conn, tenant_id: int, collector: str, base_run_id: int, read_at: datetime, objects: dict, metrics: dict
+    conn,
+    tenant_id: int,
+    collector: str,
+    base_run_id: int,
+    read_at: datetime,
+    objects: dict,
+    metrics: dict,
+    news: bool = True,
 ) -> None:
-    """Keep ``objects`` ({kind: {object id: data}}) and ``metrics`` as what the source holds now."""
+    """Keep ``objects`` ({kind: {object id: data}}) and ``metrics`` as what the source holds now. Without ``news``
+    (``daytime.Source.ignores``) the stored rows made from the picture before stay good: ``stamp`` doesn't move."""
+    at = read_at.strftime(ISO)
+    if not news:
+        row = conn.execute(
+            "SELECT read_at FROM day_pictures WHERE tenant_id = ? AND collector = ? AND base_run_id = ?",
+            (tenant_id, collector, base_run_id),
+        ).fetchone()
+        at = row["read_at"] if row else EDITED
     packed = zlib.compress(json.dumps({k: sorted(rows.items()) for k, rows in objects.items()}).encode())
     conn.execute(
         "INSERT INTO day_pictures (tenant_id, collector, base_run_id, read_at, objects, metrics)"
         " VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (tenant_id, collector) DO UPDATE SET"
         " base_run_id = excluded.base_run_id, read_at = excluded.read_at, objects = excluded.objects,"
         " metrics = excluded.metrics",
-        (tenant_id, collector, base_run_id, read_at.strftime(ISO), packed, json.dumps(metrics)),
+        (tenant_id, collector, base_run_id, at, packed, json.dumps(metrics)),
+    )
+
+
+def forget(conn, tenant_id: int, collector: str, but: int) -> None:
+    """A newer run than the one a picture came after has taken over (``but``): don't keep what it held."""
+    conn.execute(
+        "DELETE FROM day_pictures WHERE tenant_id = ? AND collector = ? AND base_run_id <> ?",
+        (tenant_id, collector, but),
     )
 
 
@@ -48,9 +79,7 @@ def of(conn, tenant_id: int, runs: dict) -> dict[str, Picture]:
         run = runs.get(r["collector"])
         if run is None or run["id"] != r["base_run_id"]:
             continue
-        kinds = json.loads(zlib.decompress(r["objects"]))
-        objects = {k: [dict(data, _kind=k, _id=i) for i, data in rows] for k, rows in kinds.items()}
-        out[r["collector"]] = Picture(r["collector"], r["read_at"], objects, json.loads(r["metrics"]))
+        out[r["collector"]] = Picture(r["collector"], r["read_at"], r["objects"], json.loads(r["metrics"]))
     return out
 
 
@@ -74,11 +103,12 @@ def reads(conn, tenant_id: int, runs: dict) -> dict[str, str]:
 
 
 def stamp(conn, tenant_id: int) -> str | None:
-    """What a stored row's fingerprint needs of them (``reports/precomputed.py``): it moves with every new picture. An
-    old one that no longer counts does no harm, since the run that took over is in the fingerprint as well."""
+    """What a stored row's fingerprint needs of them (``reports/precomputed.py``): it moves with every new picture
+    that's news. An old one that no longer counts does no harm, since the run that took over is in the fingerprint as
+    well."""
     row = conn.execute(
         "SELECT GROUP_CONCAT(collector || ' ' || base_run_id || ' ' || read_at) FROM"
-        " (SELECT * FROM day_pictures WHERE tenant_id = ? ORDER BY collector)",
-        (tenant_id,),
+        " (SELECT * FROM day_pictures WHERE tenant_id = ? AND read_at <> ? ORDER BY collector)",
+        (tenant_id, EDITED),
     ).fetchone()
     return row[0]

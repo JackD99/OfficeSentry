@@ -33,16 +33,58 @@
 {% if chosen %}<p class="intro"><strong>Only these are shown.</strong> <a href="{{ request.path }}#list">Show all {{ '{:,}'.format(total) }}</a></p>{% endif %}
 {%- endmacro %}
 
-{% macro attention_list(items) -%}
-<ul class="list">
+{#- What needs attention, the worst first. A line another report says opens that report with only this one's rows
+    (reports/about.py), and any other the part of the page it's from. A long list folds after the first few. -#}
+{% macro attention_lines(items) -%}
+<ul class="list attention">
   {% for a in items %}
-  <li{% if a.part %} class="opens"{% endif %}>
+  <li{% if a.href or a.part %} class="opens"{% endif %}>
     <span class="sevtext {{ a.severity }} sevcol">{{ a.severity|capitalize }}</span>
-    <div class="grow">{{ a.text }}</div>
-    {% if a.part %}<a class="small nowrap stretch" href="#part-{{ a.part }}">Details</a>{% endif %}
+    <div class="grow">{{ a.text|wrappable }}</div>
+    {% if a.href %}<a class="small stretch from-report" href="{{ a.href }}">{{ a.report }}</a>
+    {% elif a.part %}<a class="small nowrap stretch from-report" href="#part-{{ a.part }}">Details</a>{% endif %}
   </li>
   {% endfor %}
 </ul>
+{%- endmacro %}
+
+{% macro attention_list(items) -%}
+{% set first = 8 %}
+{% if items|length > first + 2 %}
+{{ attention_lines(items[:first]) }}
+<details class="more-attention"><summary>{{ items|length - first }} more</summary>{{ attention_lines(items[first:]) }}</details>
+{% else %}
+{{ attention_lines(items) }}
+{% endif %}
+{%- endmacro %}
+
+{#- Under it, for the team: which reports were read and don't name them, which couldn't say, and every one that does. -#}
+{% macro in_reports(found, name) -%}
+{% if found %}
+<div class="in-reports">
+  {% if found.waiting %}<p>{{ found.lines[0] }}</p>
+  {% else %}
+  {% if found.checked %}<p><strong>Checked, and not named in:</strong> {{ found.checked|join(', ') }}. <span class="muted">That's what those reports held when they were last read, not an all-clear.</span></p>{% endif %}
+  {% if found.unchecked %}<p><strong>Couldn't check:</strong> {% for title, why in found.unchecked %}{{ title }} ({{ why }}){{ '; ' if not loop.last else '.' }}{% endfor %}</p>{% endif %}
+  {% if found.named %}
+  <details><summary>{{ 'The one report that names' if found.named|length == 1 else 'All ' ~ found.named|length ~ ' reports that name' }} {{ name }}</summary>
+    <ul class="named-in">{% for m in found.named %}<li><a href="{{ m.href }}">{{ m.title }}</a> <span class="muted small">{{ m.counted }}</span></li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+  {% if found.closed %}<p class="muted">Reports you can't open for this client aren't counted here, whatever they hold.</p>{% endif %}
+  {% endif %}
+  {% if found.elsewhere %}{% from "_follow.html" import other_clients %}<p>{{ other_clients(found.elsewhere, 'a guest at') }}</p>{% endif %}
+</div>
+{% endif %}
+{%- endmacro %}
+
+{#- Nothing in the list: only fine where everything was read. -#}
+{% macro nothing_found(found, said) -%}
+{% if found and (found.waiting or found.unchecked) %}
+<div class="empty compact"><h3>Nothing found in what was checked</h3><p>{{ said }}</p></div>
+{% else %}
+<div class="empty compact">{{ icon('check', 'big ok') }}<h3>Nothing needs attention</h3><p>{{ said }}</p></div>
+{% endif %}
 {%- endmacro %}
 
 {% macro finding_list(findings, tenant) -%}

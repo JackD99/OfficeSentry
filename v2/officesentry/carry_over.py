@@ -29,6 +29,7 @@ or because the world outside moved on: ``carry`` changes the copy, before it goe
 * Nothing that was waiting to run, or to be sent, when the copy was made is done again.
 * What was on the lists of an email that goes only when there's something new is today's, for the emails both have
   (``_last_looks``), so what was already sent isn't sent again as new. After a break-in it's the copy's.
+* A client that has had its first report since the copy was made doesn't get another (``_first_reports``).
 * The copy of the activity log in cloud storage stays on if the backup or today has it on. Which entries went is in the
   worker's record, and the log is today's, so it goes on from there.
 * No id is handed out twice: a new client must never be given what's left on disk of one the copy doesn't know.
@@ -179,7 +180,9 @@ def losses(conn, made_at: str) -> list[str]:
             " (SELECT 1 FROM today.finding_acceptances WHERE finding_id = f.id AND ended_at > :at)"
         )
         + count("today.finding_notes WHERE created_at > :at")
+        + count("today.expected_changes WHERE said_at > :at")
         + count("today.report_actions WHERE created_at > :at OR updated_at > :at")
+        + count("today.emergency_accounts WHERE confirmed_at > :at")
     )
     nights = conn.execute(
         "SELECT COUNT(DISTINCT substr(finished_at, 1, 10)) FROM today.runs WHERE status IN ('succeeded', 'partial')"
@@ -188,7 +191,11 @@ def losses(conn, made_at: str) -> list[str]:
     ).fetchone()[0]
     for number, one, many in (
         (count("today.users t WHERE NOT EXISTS (SELECT 1 FROM main.users WHERE " + SAME_USER + ")"), "account", None),
-        (notes, "note, action or accepted risk", "notes, actions and accepted risks"),
+        (
+            notes,
+            "note, action, accepted risk or confirmed change",
+            "notes, actions, accepted risks and confirmed changes",
+        ),
         (
             count("today.report_reviews WHERE updated_at > :at"),
             "change to a month-end report",
@@ -936,6 +943,17 @@ def _nothing_twice(conn) -> None:
                 "UPDATE main.email_schedules SET last_period = ?, last_sent_at = ?, last_status = ? WHERE id = ?",
                 (s["last_period"], s["last_sent_at"], s["last_status"], s["id"]),
             )
+    _first_reports(conn)
+
+
+def _first_reports(conn) -> None:
+    """A client that has had its first report since the copy was made (``first_reports.py``) mustn't get another."""
+    columns = ", ".join(_columns(conn, "first_reports"))
+    conn.execute(
+        f"INSERT OR REPLACE INTO main.first_reports ({columns}) SELECT {columns} FROM today.first_reports"
+        " WHERE tenant_id IN (SELECT m.id FROM main.tenants m JOIN today.tenants t"
+        " ON t.id = m.id AND t.created_at = m.created_at)"
+    )
 
 
 def _last_looks(conn) -> None:

@@ -11,7 +11,7 @@
   <span class="with-unit"><input type="number" id="{{ key }}" name="{{ key }}" min="{{ low }}" max="{{ high }}" value="{{ typed[key] }}" required aria-describedby="{{ key }}-back {{ key }}-about"{% if key in errors %} aria-invalid="true"{% endif %}{% if key == focus %} autofocus{% endif %}> {{ unit }}</span>
   {% if forever_label %}<label class="check"><input type="checkbox" name="{{ key }}_forever" value="1"{% if forever[key] %} checked{% endif %}> {{ forever_label }}</label>{% endif %}
   {% if key in errors %}<p class="field-error">{{ icon('alert') }} {{ errors[key] }}</p>{% endif %}
-  <p class="keeps-back" id="{{ key }}-back" data-unit="{{ unit }}"{% if key == 'call_months' %} data-whole{% elif key == 'seat_months' %} data-whole="besides"{% endif %} data-forever="{{ 'Follows its snapshot.' if key == 'signin_days' else 'Nothing is ever deleted.' }}">{% if back_to %}Nothing from before {{ back_to|day }} is kept.{% elif key == 'signin_days' %}Follows its snapshot.{% else %}Nothing is ever deleted.{% endif %}</p>
+  <p class="keeps-back" id="{{ key }}-back" data-unit="{{ unit }}"{% if key in ('call_months', 'bill_months') %} data-whole{% elif key == 'seat_months' %} data-whole="besides"{% endif %} data-forever="{{ 'Follows its snapshot.' if key == 'signin_days' else 'Nothing is ever deleted.' }}">{% if back_to %}Nothing from before {{ back_to|day }} is kept.{% elif key == 'signin_days' %}Follows its snapshot.{% else %}Nothing is ever deleted.{% endif %}</p>
   <p class="hint" id="{{ key }}-about">{{ '{:,}'.format(low) }} to {{ '{:,}'.format(high) }} {{ unit }}. Default: {{ describe(key, d[key]) }}.</p>
 </div>
 {%- endmacro %}
@@ -86,7 +86,7 @@
       {{ number('call_months', label='Totals per person, counting the month it is now') }}
       {{ next_run(counts.call_months, 'monthly call total') }}
       <label class="check"><input type="checkbox" name="phone_numbers_full" value="1"{% if phone_numbers_full %} checked{% endif %}> Show phone numbers in full</label>
-      <p class="footnote">For all clients, in the Teams phone numbers and Teams phone calls reports and everything made from them, emailed copies included. Otherwise they show the country code and the last three digits.</p>
+      <p class="footnote">For all clients, in the Teams phone numbers and Teams phone calls reports and everything made from them, emailed copies included, and search can find who has a number. Otherwise they show the country code and the last three digits, and search doesn't look for them.</p>
     </div>
   </section>
 
@@ -98,6 +98,17 @@
     <div>
       {{ number('seat_months', 'Keep forever', label='Names in recorded months, besides the month it is now') }}
       {{ next_run(counts.seat_months, 'monthly name list') }}
+    </div>
+  </section>
+
+  <section class="keeps">
+    {% call about("Distributors' bills", 'distributor-bills') %}
+    <p>Each line of the bills you add to {{ page_link(url_for('bills.index'), "Distributors' bills") }}: the client and product as your distributor names them, how many, what it cost and for which dates. The file itself isn't kept.</p>
+    <p>How you matched a name stays until you forget it there. This is for all clients, since one bill covers many of them.</p>
+    {% endcall %}
+    <div>
+      {{ number('bill_months', 'Keep forever', label='Months of bills, counting the month it is now') }}
+      {{ next_run(counts.bill_months, "distributor's bill") }}
     </div>
   </section>
 

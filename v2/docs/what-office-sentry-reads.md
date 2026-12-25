@@ -38,6 +38,11 @@ Through the day, about every 15 minutes, it also reads what your MSP should hear
 risky users and risk detections, and Microsoft Defender alerts. It's the same read-only access, and your MSP can choose to
 read at night only.
 
+If you have Entra ID P1, it reads new sign-ins about as often. They're the same sign-ins it has always read at night, kept for
+the same time.
+
+It reads which Microsoft 365 services Microsoft says are having trouble at the same times.
+
 It connects as a program (an "app"), not as a person. It signs in with a
 certificate that your MSP holds, not with anybody's password.
 
@@ -178,7 +183,7 @@ built from the checks, so they use all of the information below.
 | `Directory.Read.All` | Directory information: groups and their members (and which licences a group hands out, and the rule of a dynamic group), devices, which apps users have agreed to, each subscription's status, trial flag and next renewal or end date, and your domains with their password expiry policy. It also reads the recycle bin: users deleted in the last 30 days (name, sign-in name, job title, department and the licences they held) and deleted Microsoft 365 groups. | Which accounts a sign-in policy covers, device records, app consents, subscription renewals, password expiry, and what can still be restored. | Conditional Access coverage; Devices; Apps and consents; Licences and subscriptions; Passwords and sign-in methods; Groups and Teams; Group membership; Empty, nested and dynamic groups; Hybrid identity; Deleted users and groups; Administrative units; Teams channels, guests and apps. |
 | `RoleManagement.Read.Directory` | Who holds each admin role, including roles that can be activated on demand (PIM). | Admin account checks. | Admins and roles; Conditional Access coverage; Administrative units; AI agents. |
 | `Policy.Read.All` | Sign-in policies (Conditional Access, Security Defaults, which sign-in methods such as passkeys or text messages are allowed and for whom) and organisation-wide settings for guests and app consent. | MFA and legacy sign-in checks; sign-in method settings; guest and consent settings. | MFA checks; Conditional Access coverage; Passwords and sign-in methods; Guests and sharing; Tenant settings; the app consent check. |
-| `Application.Read.All` | Apps connected to your tenant, what they've been allowed to do, and when app secrets or certificates expire. Not the secrets themselves. | To list third-party apps with access to your data and expiring app credentials. | Apps and consents; AI agents. |
+| `Application.Read.All` | Apps connected to your tenant, what they've been allowed to do, when app secrets or certificates expire, and the dates and IDs of any secret or certificate added to a supplier's app in your tenant. Not the secrets themselves. | To list third-party apps with access to your data and expiring app credentials. | Apps and consents; AI agents. |
 | `SecurityEvents.Read.All` | Your Microsoft Secure Score and its history. | The Secure Score trend in reports. | Secure Score trend. |
 | `DeviceManagementManagedDevices.Read.All` | Devices managed by Intune: name, operating system, whether they're compliant, encrypted and checking in, and their main user. | Device checks. Needs an Intune licence. | Devices. |
 | `SharePointTenantSettings.Read.All` | SharePoint's organisation-wide sharing settings (for example whether "anyone" links are allowed). Not sites or files. | The external sharing check. | Guests and sharing; Tenant settings. |
@@ -229,6 +234,12 @@ From Office Sentry 2.15, four permissions you've already approved keep a little 
 - `DeviceManagementManagedDevices.Read.All`: Microsoft's ID for the person who uses each device, beside the name it already keeps, so a device still belongs to the same person when their name changes.
 
 Office Sentry also keeps each time a problem it found was fixed and came back, not only the last time, and whether it was put right, went away with the account or device, or is no longer checked.
+
+From Office Sentry 2.18, three permissions you've already approved read a little more, for *Devices* and *Hybrid identity*. No new permission.
+
+- `DeviceManagementConfiguration.Read.All`: which compliance settings each device fails, only when a device isn't compliant. Microsoft's answer also names the person signed in to the device; that's **not** kept.
+- `DeviceManagementManagedDevices.Read.All`: the day Intune's management certificate on each device runs out, and when a device's grace period to become compliant ends.
+- `Directory.Read.All`: only where accounts are synced from Active Directory, the accounts, groups and contacts whose address clashes with another's: their name, the address, and since when.
 
 From Office Sentry 2.10, *Software weaknesses* reads four lists from Microsoft Defender for Endpoint, if you have it: your devices (name, system, when each last reported and whether it's set up with Defender), the software on each one and when support for it ends, the known weaknesses in that software, and what Microsoft recommends. Defender for Endpoint has its own Microsoft service address and its own read-only permissions, and Office Sentry can only make "GET" (read) requests to it. Defender's lists also say where each program is installed, which can include a person's name; Office Sentry **doesn't keep** that, nor your devices' network addresses.
 
@@ -470,6 +481,7 @@ your contract.
 - **What's read through the day** (changes your admins make, risky users, risk detections and Defender alerts) replaces
   itself each time and goes with the next night's collection. A risky change your MSP was alerted to is remembered for
   **45 days**, so nobody is told twice.
+- **Microsoft's outages**, also read through the day, replace themselves each time in the same way.
 - **Phone calls** are never stored one by one, only as monthly totals: how many
   calls each person made and took, for how long, how many went abroad and what
   they cost, and how many calls each of your numbers had. Never the number at

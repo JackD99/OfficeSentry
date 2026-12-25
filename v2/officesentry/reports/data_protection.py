@@ -221,8 +221,16 @@ def _policies(snap: TenantSnapshot, found: dict) -> Section:
         flag = "medium" if p.get("state") == dp.TESTING else None
         if p.get("state") == dp.ON and rules_read and not acting:
             flag = "low"
-        table.add([p["name"], _state(p), covers(p), len(mine) if rules_read else dp.NOT_KNOWN, strongest], flag)
+        table.add(
+            [p["name"], _state(p), covers(p), len(mine) if rules_read else dp.NOT_KNOWN, strongest],
+            flag,
+            key=policy_id(p),
+        )
     return table
+
+
+def policy_id(policy: dict) -> str:
+    return str(policy.get("guid") or policy.get("key") or policy["name"])
 
 
 def _rules(snap: TenantSnapshot, found: dict, names: dict[str, str]) -> Section:

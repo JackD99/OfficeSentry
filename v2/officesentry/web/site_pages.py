@@ -8,6 +8,7 @@ from flask import Blueprint, Response, abort, g, render_template
 
 from ..db import audit
 from ..reports import branding, data_reports, site_page
+from . import follow
 from .access import needs, tenant_or_404
 from .printing import pdf_response
 from .reporting import counted, findings_seen, page_seen
@@ -24,6 +25,7 @@ def _page(tenant_id: int, site_id: str):
     page = site_page.build(g.db, t, site_id, **page_seen(t["id"]))
     if page is None:
         abort(404)
+    follow.add_to(t, page, page.path)
     return t, page
 
 

@@ -187,10 +187,11 @@ def _servers(estate: Estate, vaults: dict[str, dict], read: datetime) -> Section
                     text(vaults.get(text((best or {}).get("vault")), {}).get("name")),
                 ],
                 flag,
+                f"{text(s.get('subscription'))}|{text(s.get('_id'))}",  # as its check names it
             )
         )
-    for _, row, flag in sorted(rows, key=lambda r: r[0]):
-        table.add(row, flag)
+    for _, row, flag, key in sorted(rows, key=lambda r: r[0]):
+        table.add(row, flag, key=key)
     return table
 
 

@@ -24,7 +24,10 @@ def activity_part(p: Person) -> Part:
             ("lastNonInteractiveSignInDateTime", "Last background sign-in"),
             ("lastSuccessfulSignInDateTime", "Last successful sign-in"),
         ):
-            result.facts.append((label, _when(u.get(key), p.now) or ("None recorded" if last_sign_in(u) else "Never")))
+            never = "None recorded" if last_sign_in(u) else "Never"
+            if key == "lastSuccessfulSignInDateTime" and last_sign_in(u) and not u.get("successfulSignInKnown"):
+                never = "Not known: Microsoft didn't send it"  # which isn't the same as none
+            result.facts.append((label, _when(u.get(key), p.now) or never))
         last = last_sign_in(u)
         result.summary = _when(last, p.now).split(" (")[-1].rstrip(")").capitalize() if last else never_signed_in(u)
     else:

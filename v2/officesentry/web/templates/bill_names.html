@@ -1,0 +1,65 @@
+{#- Whose each name on the distributors' bills is (web/bills.names): the ones to match, then the ones already matched.
+    Nothing is chosen for anybody: close names are only offered first. Staff only. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon with context %}
+{% block title %}Match the names on a bill · Office Sentry{% endblock %}
+{% macro client_name(t) %}{{ t.name }}{{ ' (archived)' if t.archived_at }}{% endmacro %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('bills.index') }}">&larr; Distributors' bills</a></div>
+<div class="page-head"><div><h1>Match the names on a bill</h1>
+  <div class="sub">Your distributor may write a name differently. Say what each one is, and it's remembered for that distributor's next bill.</div></div></div>
+<form method="post" id="names" data-changes>{{ csrf() }}</form>
+{% if asked %}
+<section class="card flush">
+  <div class="card-head"><h2>To match <span class="count-badge">{{ asked|length + more }}</span></h2></div>
+  <table class="stack-sm">
+    <thead><tr><th>On the bill</th><th>Beside</th><th>What it is</th></tr></thead>
+    <tbody>
+    {% for a in asked %}{% set f = field(a.distributor, a.kind, a.key) %}
+    <tr>
+      <td class="wrap"><span class="strong">{{ a.name }}</span><span class="sub">{{ 'Client' if a.kind == 'client' else 'Product' }} on {{ a.distributor }}'s bill, {{ a.lines|plural('line') }}, {{ amounts(a.totals) }}</span></td>
+      <td class="wrap" data-label="Beside">{{ (a.beside|sort)[:2]|join(', ') }}{% if a.beside|length > 2 %} and {{ a.beside|length - 2 }} more{% endif %}{% if a.code and a.code != a.name %}<span class="sub">Code {{ a.code }}</span>{% endif %}</td>
+      <td data-label="What it is">
+        <select name="{{ f }}" form="names" aria-label="What {{ a.name }} is">
+          <option value="">Choose…</option>
+          <option value="{{ left_out }}">{{ 'Leave out: not a client here' if a.kind == 'client' else 'Leave out: not a Microsoft 365 licence' }}</option>
+          {% if a.kind == 'client' %}{% set near = close(a.name) %}
+          {% if near %}<optgroup label="Something like it">{% for t in tenants if t.id in near %}<option value="{{ t.id }}">{{ client_name(t) }}</option>{% endfor %}</optgroup>{% endif %}
+          <optgroup label="{{ 'Everyone else' if near else 'Clients' }}">{% for t in tenants if t.id not in near %}<option value="{{ t.id }}">{{ client_name(t) }}</option>{% endfor %}</optgroup>
+          {% else %}<optgroup label="Licences">{% for part, name in licences %}<option value="{{ part }}">{{ name }}</option>{% endfor %}</optgroup>{% endif %}
+        </select></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div class="action-row"><button class="primary" form="names">Save</button>
+    <span class="muted small">You can leave some for later.{% if more %} {{ more|plural('more name') }} after these.{% endif %} A licence that isn't in the list is one no client has: leave it out.</span></div>
+</section>
+{% else %}
+<div class="callout ok" role="status">{{ icon('check') }}<div><strong>Every name on your bills is matched.</strong></div></div>
+{% endif %}
+
+{% if said %}
+<section class="card flush" id="matched">
+  <div class="card-head toolbar"><h2>Matched by your team <span class="count-badge">{{ said|length }}</span></h2>
+    {% if said|length > 8 %}<div class="toolbar-actions"><input class="search sm" type="search" data-filter="matched-names" placeholder="Filter…" aria-label="Filter the matched names"></div>{% endif %}</div>
+  <table class="stack-sm" id="matched-names">
+    <thead><tr><th>On the bill</th><th>What it is</th><th>Said by</th><th><span class="sr-only">Forget</span></th></tr></thead>
+    <tbody>
+    {% for r in said %}
+    <tr>
+      <td class="wrap"><span class="strong">{{ r.name }}</span><span class="sub">{{ r.distributor }}</span></td>
+      <td class="wrap" data-label="What it is">{% if r.left_out %}<span class="muted">Left out</span>{% elif r.kind == 'client' %}{{ names[r.tenant_id] }}{% else %}{{ sku_name(r.part) }}{% endif %}</td>
+      <td data-label="Said by">{{ r.set_by }}<span class="sub">{{ r.set_at|day }}</span></td>
+      <td class="row-action"><button class="link small" name="forget" value="{{ r.id }}" form="names">Forget<span class="sr-only"> {{ r.name }}</span></button></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+<p class="footnote">A client is matched without asking when the bill has its Microsoft tenant ID or one of its domains, or exactly its name here. A product is matched when it has the licence's own name or part number. Everything else is asked about.</p>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endblock %}

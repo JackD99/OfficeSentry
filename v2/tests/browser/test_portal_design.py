@@ -55,7 +55,7 @@ def test_across_report_details_follow_the_selected_client(browser, site):
         page.goto(server.url + "/across/mfa")
         expect(page.locator("h1")).to_have_text("MFA coverage")
         table = page.locator("#compare-table")
-        expect(table.locator("thead th").nth(2)).to_have_text("Fully protected")
+        expect(table.locator("thead th").nth(2)).to_have_text("Users with MFA")
         for width, index, side in ((1366, 1, True), (390, 0, False)):
             page.set_viewport_size({"width": width, "height": 900})
             row = table.locator("tbody tr[data-inspect]").nth(index)

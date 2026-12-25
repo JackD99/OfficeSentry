@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, tenant_header with context %}
+{% from "_first_report.html" import held_note, unnamed_note, first_plan as plan_form with context %}
 {% from "_email.html" import people, not_to, when_local with context %}
 {% block title %}Preview · Office Sentry{% endblock %}
 {#- What an alert that goes to the client's own contacts doesn't tell them (delivery.alert_copies). -#}
@@ -17,7 +18,7 @@
   <div class="actions">
     {% if s %}
     {% if s.on_approval %}{% if can_open('reporting.index') %}<a class="btn primary" href="{{ url_for('reporting.index') }}">{{ icon('check') }} Review</a>{% endif %}
-    {% elif not s.client_off and not s.group_deleted and can_open('email.send_now', schedule_id=s.id, tenant=s.tenant_id) %}<form method="post" action="{{ url_for('email.send_now', schedule_id=s.id) }}" data-busy="Sending…">{{ csrf() }}<input type="hidden" name="from" value="preview"><button class="primary">{{ icon('send') }} Send now</button></form>{% endif %}
+    {% elif not s.tenant_id and not s.client_off and not s.group_deleted and can_open('email.send_now', schedule_id=s.id, tenant=s.tenant_id) %}<form method="post" action="{{ url_for('email.send_now', schedule_id=s.id) }}" data-busy="Sending…">{{ csrf() }}<input type="hidden" name="from" value="preview"><button class="primary">{{ icon('send') }} Send now</button></form>{% endif %}
     {% if s.plan_id %}{% if can_open('reporting.edit_plan', plan_id=s.plan_id) %}<a class="btn" href="{{ url_for('reporting.edit_plan', plan_id=s.plan_id) }}">{{ icon('edit') }} Edit plan</a>{% endif %}
     {% elif can_open('email.edit_schedule', schedule_id=s.id, tenant=s.tenant_id) %}<a class="btn" href="{{ url_for('email.edit_schedule', schedule_id=s.id) }}">{{ icon('edit') }} Edit</a>{% endif %}
     {% endif %}
@@ -38,6 +39,27 @@
   {% else %}<p>There are no open findings at this level right now, so there's nothing to build an example alert from. That's good news.</p>{% endif %}
 </div>
 {% else %}
+{#- A client's email is looked at, then sent from here: Send now on the lists opens this page. -#}
+{% if s and s.tenant_id and not s.on_approval and not s.client_off %}
+{% if not s.held and not named %}{{ unnamed_note(tenant) }}{% endif %}
+{% if s.held %}{{ held_note(s.held, tenant) }}
+{% elif can_open('email.send_now', schedule_id=s.id, tenant=s.tenant_id) %}
+<section class="card" id="send">
+  <div class="toolbar">
+    <div class="grow"><h2>Send this to {{ tenant.name }} now?</h2>
+      <p class="m0">{% if email.to %}It goes to {{ email.to|join(', ') }}{% if email.bcc %}, with a hidden copy to {{ email.bcc|join(', ') }}{% endif %}. Nothing has been sent yet.{% else %}Add someone to send it to first.{% endif %}</p></div>
+    {% if email.to %}<form method="post" action="{{ url_for('email.send_now', schedule_id=s.id) }}" data-busy="Sending…">{{ csrf() }}<input type="hidden" name="from" value="preview"><input type="hidden" name="to" value="{{ goes_to }}"><button class="primary">{{ icon('send') }} Send now</button></form>{% endif %}
+  </div>
+</section>
+{% endif %}
+{% endif %}
+{% if first is defined and first and not s.on_approval %}
+<section class="card" id="first-report">
+  <h2>This is {{ tenant.name|possessive }} first report</h2>
+  <p>It's set out as a starting point: where things stand today, and what to do first. Every finding and figure is still in it. The next report shows what has improved.</p>
+  {{ plan_form(first_plan, tenant, months, ('schedule', s.id)) }}
+</section>
+{% endif %}
 <div class="preview-layout">
   <section class="card preview-meta">
     {% if copies is defined and copies|length > 1 %}<nav class="seg" aria-label="Which email">
@@ -47,7 +69,7 @@
       <dt>From</dt><dd>{{ sender or 'Not set up yet' }}</dd>
       <dt>To</dt><dd>{{ email.to|join(', ') or '—' }}</dd>
       {% if email.bcc %}<dt>Hidden copy</dt><dd>{{ email.bcc|join(', ') }}</dd>{% endif %}
-      {% if attachments %}<dt>Attached</dt><dd>{% for a in attachments %}<span class="file">{{ icon('doc') }} {{ a }}</span>{% endfor %}</dd>{% endif %}
+      {% if attachments %}<dt>Attached</dt><dd>{% for a in attachments %}{% if opens_files is defined and opens_files %}<a class="file" href="{{ url_for('email.preview_file', schedule_id=s.id, n=loop.index0) }}" target="_blank" rel="noopener">{{ icon('doc') }} {{ a }}</a>{% else %}<span class="file">{{ icon('doc') }} {{ a }}</span>{% endif %}{% endfor %}</dd>{% endif %}
       {% if s and s.next %}<dt>Next send</dt><dd>{% if s.due_now %}Due now{% else %}{{ when_local(s.next) }} ({{ s.tz }}){% endif %}</dd>{% endif %}
     </dl>
     {{ not_to((s or alert).left_out) }}

@@ -14,7 +14,7 @@ from .. import laptops
 from ..devices import iso_day
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
-from .data_reports import Chart, DataReport, Rows, Section, Tile, device_link
+from .data_reports import Chart, DataReport, Rows, Section, Tile, device_link, people_index
 from .registry import report
 
 EVERY = "Every computer"
@@ -25,6 +25,12 @@ NOT_READ = "Office Sentry couldn't read antivirus state from Intune; see the Lap
 OPEN = [words for words, needed in laptops.THREAT_STATES.values() if needed] + ["Not known"]
 ATTENTION = [s for s in laptops.STATES if s not in (laptops.PROTECTED, laptops.SILENT)]
 SEVERITIES = {"severe": "Severe", "high": "High", "moderate": "Moderate", "low": "Low"}
+
+
+def _off(antivirus: dict) -> bool | None:
+    """Whether antivirus or its real-time protection is off; None unless Intune answered for both."""
+    on = antivirus.get("enabled"), antivirus.get("realTime")
+    return True if False in on else False if on == (True, True) else None
 
 
 def _scan(antivirus: dict, field: str) -> str:
@@ -90,6 +96,11 @@ def _reversed(day: str) -> int:
     return -int(day.replace("-", "") or 0)
 
 
+def person_of(device: dict, people: dict[str, str]) -> str | None:
+    """The id of the account a device in Intune belongs to."""
+    return device.get("userId") or people.get((device.get("userPrincipalName") or "").lower())
+
+
 def _id(value) -> str:
     return value.lower() if isinstance(value, str) else ""
 
@@ -114,7 +125,9 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         out.unavailable = NOT_COLLECTED
         return
     antivirus_read = status.get(laptops.ANTIVIRUS) == laptops.READ
-    threats_read = status.get(laptops.THREATS) == laptops.READ
+    threats_state = status.get(laptops.THREATS)
+    threats_read = threats_state in (laptops.READ, laptops.PARTIAL)
+    unread = (laptops.number(status.get("threatsUnread")) or 0) if threats_state == laptops.PARTIAL else 0
     out.parts = {part: str(status.get(part)) for part in (laptops.ANTIVIRUS, laptops.THREATS)}
     if not antivirus_read and not threats_read:
         states = {status.get(laptops.ANTIVIRUS), status.get(laptops.THREATS)}
@@ -162,7 +175,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         filter_columns=("Protection", "Why", "Full scan overdue"),
         chart=Chart("Protection"),
     )
-    rows, read = [], snap.read_at(laptops.COLLECTOR, now)
+    rows, read, people = [], snap.read_at(laptops.COLLECTOR, now), people_index(snap)
     for d in pcs:
         key = _id(d.get("_id"))
         a = reports.get(key, {})
@@ -188,12 +201,15 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                     (d.get("managedDeviceOwnerType") or "").capitalize(),
                 ],
                 laptops.FLAGS[state],
+                d["_id"],
+                person_of(d, people),
             )
         )
-    for _, row, flag in sorted(rows, key=lambda r: r[0]):
-        table.add(row, flag)
+        out.facts[d["_id"]] = {"state": state, "off": _off(a)}
+    for _, row, flag, key, person in sorted(rows, key=lambda r: r[0]):
+        table.add(row, flag, key=key, person=person)
 
-    counts = Counter(row[2] for _, row, _ in rows)
+    counts = Counter(row[2] for _, row, *_ in rows)
     good, silent, open_threats = (
         counts[laptops.PROTECTED],
         counts[laptops.SILENT],
@@ -237,15 +253,31 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if threats_read:
         out.sections.append(_threats(snap, threats, names))
         # Nothing found means nothing when no computer reports.
-        heard = bool(threats) or len(rows) > silent
+        heard = bool(open_threats) or (not unread and (bool(threats) or len(rows) > silent))
+        foot = f"{plural(len(threats), 'threat')} found in all" if heard else "No computer has reported"
+        if unread:
+            foot = f"Couldn't be read for {plural(unread, 'computer')}" + (", so there may be more" if heard else "")
         out.tiles.append(
             Tile(
                 "Threats to deal with",
                 open_threats if heard else laptops.SILENT,
-                f"{plural(len(threats), 'threat')} found in all" if heard else "No computer has reported",
-                "bad" if open_threats else None,
+                foot,
+                "bad" if open_threats else "warn" if unread else None,
                 Rows(FOUND, {"What happened": OPEN}),
             )
+        )
+        if unread:
+            out.notes.append(
+                f"What Defender found couldn't be read for {plural(unread, 'computer')} last time, so there may be "
+                "threats that aren't listed here."
+            )
+            if not threats:
+                out.sections[-1].empty = "None on the computers that could be read."
+    elif threats_state == laptops.NOT_OFFERED:
+        out.tiles.append(Tile("Threats to deal with", laptops.SILENT, "Microsoft doesn't give these to apps", "warn"))
+        out.notes.append(
+            "The threats Defender found aren't known here: Microsoft doesn't give them to apps like Office "
+            "Sentry. See them in the Intune admin center (Endpoint security > Antivirus)."
         )
     else:
         out.tiles.append(Tile("Threats to deal with", laptops.SILENT, "What Defender found couldn't be read", "warn"))

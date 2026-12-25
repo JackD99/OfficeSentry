@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, csrf, page_link with context %}
 {% from "_scope.html" import seen_by %}
+{% from "_first_report.html" import first_plan as plan_form, unnamed_note with context %}
 {% from "_progress.html" import progress_script with context %}
 {% set TONES = {'critical': 'bad', 'high': 'warn', 'medium': 'info', 'ok': 'ok'} %}
 {% from "_review.html" import review_steps, going_list, STATE_PILLS with context %}
@@ -83,6 +84,14 @@
 
 <div class="grid-main review-grid">
 <div>
+  {% if plan and editable and not named and not blocked %}{{ unnamed_note(tenant) }}{% endif %}
+  {% if first and editable %}
+  <section class="card" id="first-report">
+    <h2>This is {{ tenant.name|possessive }} first report</h2>
+    <p>It's set out as a starting point: where things stand today, and what to do first. Every finding and figure is still in it. Look at the client's copy on this page before you approve it.</p>
+    {{ plan_form(first_plan, tenant, months, ('period', period)) }}
+  </section>
+  {% endif %}
   <section class="card" id="commentary">
     <div class="card-head"><h2>Verdict and commentary</h2><span class="pill {{ TONES.get(verdict.tone, '') }}">{{ verdict.label }}</span></div>
     <p class="small">{{ verdict.headline }}</p>
@@ -97,7 +106,8 @@
 
   <section class="card flush" id="actions">
     <div class="card-head toolbar"><h2>What we recommend next</h2><span class="meta">{{ seen_by('client') }} · kept from month to month</span></div>
-    <p class="intro">{% if not actions %}None yet, so the review opens with the most serious findings, worded for the client. Add your own to replace them.
+    <p class="intro">{% if first %}The first report opens with the most serious findings, and shows what's planned for each. Anything else here comes after them.
+      {%- elif not actions %}None yet, so the review opens with the most serious findings, worded for the client. Add your own to replace them.
       {%- else %}The review, its PDF and email, and the client's home page open with the ones set to “{{ statuses.waiting }}”, under “What needs a decision”.{% endif %}</p>
     {% for a in actions %}
     {% set item = 'action:' ~ a.id %}
@@ -186,6 +196,19 @@
         {% if can_open('reports.tenant_findings', tenant_id=tenant.id) %}<p class="small m0">{% if r.findings|length > EVIDENCE %}And {{ r.findings|length - EVIDENCE }} more. {% endif %}<a href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}#check-{{ r.key }}">Open in Findings</a></p>{% endif %}
       </details>
       {% endif %}
+      {% if r.key == 'admins_ca_mfa' %}{% for a, still_asked in emergency %}
+      <div class="note-group" id="emergency-{{ loop.index }}">
+        <h3>{{ 'Emergency account' if a.confirmed_by else 'Looks like your client\'s emergency account' }} {{ seen_by('staff') }}</h3>
+        <p class="small m0"><strong>{{ a.name }}</strong></p>
+        <p class="small muted m0">{{ a.why }}. {% if a.created %}Created {{ a.created|day }}. {% endif %}{{ 'Last signed in ' ~ a.last_sign_in|day if a.last_sign_in else 'No sign-in on record' }}. {{ {true: 'Has a second sign-in step', false: 'Has no second sign-in step', none: 'Second sign-in step not known'}[a.second_step] }}.</p>
+        {% if a.confirmed_by %}<p class="small muted m0">Confirmed by {{ a.confirmed_by }} {{ ts(a.confirmed_at) }}. {% if still_asked %}{{ tenant.name }} is still asked about it, because {{ still_asked }}.{% else %}{{ tenant.name }} isn't asked about it.{% endif %}</p>
+        {% else %}<p class="small muted m0">An attacker can use a name like this too, so check with whoever set it up. {% if still_asked %}{{ tenant.name }} is asked about it even once you confirm it, because {{ still_asked }}.{% else %}Once you confirm it, {{ tenant.name }} isn't asked about it.{% endif %} The finding stays open.</p>{% endif %}
+        <form method="post" action="{{ url_for('reporting.emergency_account', period=period, tenant_id=tenant.id) }}">
+          {{ csrf() }}<input type="hidden" name="account" value="{{ a.object_id }}">
+          <button class="sm{{ ' ghost' if a.confirmed_by }}" name="op" value="{{ 'undo' if a.confirmed_by else 'confirm' }}">{{ 'Take back' if a.confirmed_by else 'Yes, this is the emergency account' }}</button>
+        </form>
+      </div>
+      {% endfor %}{% endif %}
       <details class="add-note"><summary>Add a note</summary>
         <form method="post" action="{{ url_for('reporting.add_note', tenant_id=tenant.id) }}">
           {{ csrf() }}<input type="hidden" name="period" value="{{ period }}"><input type="hidden" name="rule_key" value="{{ r.key }}">
@@ -213,7 +236,7 @@
         {% for u in reviewers %}<option value="{{ u }}" {% if review and review.reviewer == u %}selected{% endif %}>{{ u }}</option>{% endfor %}</select></label>
       <button class="sm">Assign</button>
     </form>
-    <p class="small">New critical or high since the last report: <strong>{{ severe }}</strong></p>
+    <p class="small">New critical or high {{ "in this period" if first else "since the last report" }}: <strong>{{ severe }}</strong></p>
     {% if editable %}
     <form method="post" action="{{ url_for('reporting.set_state', period=period, tenant_id=tenant.id) }}">
       {{ csrf() }}

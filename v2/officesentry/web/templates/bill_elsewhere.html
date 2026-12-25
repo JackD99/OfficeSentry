@@ -1,0 +1,19 @@
+{#- Licences a client buys somewhere whose bill isn't here (web/bills.elsewhere). Staff only. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon with context %}
+{% block title %}Bought elsewhere · Office Sentry{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ back }}">&larr; Distributors' bills</a></div>
+<div class="page-head"><div><h1>{{ tenant.name }} buys {{ licence or 'its licences' }} elsewhere</h1>
+  <div class="sub">For licences on no bill you add here: ones bought from Microsoft itself, or paid for ahead before you started.</div></div></div>
+<form method="post" class="card narrow-lg">{{ csrf() }}
+  <input type="hidden" name="client" value="{{ tenant.id }}"><input type="hidden" name="licence" value="{{ licence }}"><input type="hidden" name="month" value="{{ period }}">
+  {% if licence %}<label>How many <input name="quantity" inputmode="numeric" maxlength="7" value="{{ was.quantity if was and was.quantity is not none else '' }}" placeholder="However many are missing">
+    <span class="hint">With a number, any difference beyond it still shows. Leave it empty and nothing missing from the bill is shown for this licence.</span></label>{% endif %}
+  <label>Note <input name="note" maxlength="{{ note_max }}" value="{{ was.note if was else '' }}" placeholder="e.g. Pays Microsoft by card until March"></label>
+  <div class="form-actions"><button class="primary">Save</button>
+    {% if was %}<button class="btn ghost" name="remove" value="1">They don't any more</button>{% endif %}
+    <a class="btn ghost" href="{{ back }}">Cancel</a></div>
+  {% if was %}<p class="footnote m0">Said by {{ was.by }} on {{ was.at|day }}.</p>{% endif %}
+</form>
+{% endblock %}

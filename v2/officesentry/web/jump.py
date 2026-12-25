@@ -14,14 +14,17 @@ What it finds:
   monthly review), for someone who may export it;
 - clients, by name or domain;
 - the main pages and the settings pages, by name or by what they hold ("prices", "logo", "retention");
-- people, licences, groups, mailboxes, forwarding addresses, sites, sign-in addresses, apps, devices and domains, from
-  the search index (``search_index.py``) through the same result builders the search page uses
-  (``web/search.py``), in every client the person sees.
+- people, licences, phone numbers, groups, mailboxes, forwarding addresses, sites, sign-in addresses, apps, devices and
+  domains (``web/search.py``), in every client the person sees, with their client's name beside theirs or without it;
+- when nothing matches, the names spelt most like it, kept apart as "Did you mean".
+
+``answers()`` is the one source of all this: the box shows the best few, and the search page
+(``web/search_page.py``) the whole of it, grouped.
 
 Everything comes from what this person may open: clients from ``visible_tenants``, each report and page
-through ``can()`` and ``can_open()`` on that client, and index hits through the capability map the search
-page uses. Nothing secret is indexed, and a client id passed as the page's context is ignored unless it's
-one of theirs.
+through ``can()`` and ``can_open()`` on that client, and people and things through ``search.py``'s
+capability map, which decides what is looked at, not only what is shown. Nothing secret is indexed, and
+a client id passed as the page's context is ignored unless it's one of theirs.
 
 Ranking: what was typed is split into words. A client, report or page matches when every word matches a
 word of its name (the whole word 3, the start of a word 2, inside a word 1; a keyword counts for three
@@ -29,15 +32,14 @@ quarters of that and a word of the description for half a point), with a point m
 typed starts its name and half a point when the words cover the whole name. A plural finds the singular, and words that
 only join the others ("for", "on") don't have to match. A report at a client matches
 when the words split between the two, and ranks above either alone; so does a report for the client whose
-page is open. Index hits rank by where the typed text falls in the name. Ties go to the kind of thing people
+page is open. People and things rank by where the typed text falls in the name, or as a report at a client does
+when part of it names their client. Ties go to the kind of thing people
 jump to most: a report at a client, then clients, pages and the index.
 """
 
 from __future__ import annotations
 
-import re
-import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from urllib.parse import unquote, urlsplit
 
@@ -45,14 +47,17 @@ from flask import Blueprint, current_app, g, jsonify, request, url_for
 from werkzeug.exceptions import HTTPException
 from werkzeug.routing import RequestRedirect
 
-from .. import search_index
+from .. import standards, typed
 from ..reports import library
 from ..reports.registry import KEYWORDS
-from . import recent, search, settings_pages
-from .access import can, can_open, needs, visible_tenants
+from ..typed import LINKING, tokens_of, word_score, words_of
+from . import my_work, recent, search, settings_pages
+from .access import can, can_open, manages_groups, needs, visible_tenants
 from .reports import _library_href, custom_reports, entry_capability, exists, hidden_reports, my_views
 
 bp = Blueprint("jump", __name__)
+
+__all__ = ["LINKING", "PAGES", "TABS", "Thing", "answers", "bp", "tokens_of", "word_score", "words_of"]
 
 MAX_LENGTH = search.MAX_LENGTH
 LIMIT = 10  # rows answered
@@ -70,6 +75,16 @@ WEAK_SCORE = 0.5  # a word of the description
 # Tie order between kinds of row (lower first).
 ORDER = {"pair": 0, "download": 0, "client": 1, "across": 2, "report": 3, "page": 4, "setting": 5, "index": 6}
 
+# What a row is, on the search page; any other kind is a report.
+LABELS = {
+    "client": "Client",
+    "page": "Page",
+    "setting": "Setting",
+    "download": "Download",
+    "design": "Custom report",
+    "view": "Saved view",
+}
+
 # A word that asks for a download, and the files a report has: its endpoint by library kind and format.
 FORMATS = {"pdf": "PDF", "xlsx": "Excel workbook"}
 DOWNLOAD_WORDS = frozenset({"download", "downloads", "export", "file", *FORMATS})
@@ -77,48 +92,6 @@ DOWNLOADS = {
     "data": {"pdf": "reports.data_report_pdf", "xlsx": "reports.data_report_xlsx"},
     "review": {"pdf": "reports.tenant_report_pdf", "xlsx": "reports.tenant_report_xlsx"},
 }
-
-_SPLIT = re.compile(r"[^a-z0-9]+")
-
-
-def words_of(text: str) -> list[str]:
-    """The lower-case words of a name: each space-separated piece whole (so "contoso.example" matches a domain
-    typed with its dot), then its parts between letters and digits."""
-    out: list[str] = []
-    for piece in (text or "").lower().split():
-        for word in (piece, *_SPLIT.split(piece)):
-            if word and word not in out:
-                out.append(word)
-    return out
-
-
-# Words that say nothing about what's looked for, so a question typed whole ("who hasn't used their licence") finds
-# what its other words do. The report lists' search has the same ones (LINKING in static/tables.js).
-LINKING = frozenset(
-    "a an and any are at been being can do does find for has hasn't have haven't how in is isn't many "
-    "much need needs no not of on our show still that the their there they this to what what's when where "
-    "which who who's whose with without".split()
-)
-
-
-def tokens_of(q: str) -> list[str]:
-    """The words typed, without those that only join the others ("mfa for contoso"). The last one stays, since it
-    may be the start of a longer word ("contoso on", on the way to OneDrive)."""
-    tokens = q.lower().replace("\u2019", "'").rstrip("? ").split()
-    return [t for i, t in enumerate(tokens, 1) if i == len(tokens) or t not in LINKING]
-
-
-def word_score(token: str, word: str) -> int:
-    if word == token:
-        return 3
-    if word.startswith(token):
-        return 2
-    one = token[:-2] if token.endswith(("xes", "ches", "shes", "sses")) else token[:-1]
-    if len(token) >= 3 and token.endswith("s") and word == one:  # "pcs", "mailboxes"
-        return 2
-    if len(token) >= 3 and token in word:
-        return 1
-    return 0
 
 
 @dataclass(frozen=True)
@@ -151,6 +124,10 @@ class Thing:
             score = WEAK_SCORE
         return score, at
 
+    def matched(self, tokens: list[str]) -> set[str]:
+        """The tokens that match somewhere in it."""
+        return {t for t in tokens if self.best(t)[0]}
+
     def score(self, tokens: list[str]) -> float | None:
         """Every token must match. Their scores, a point when the first token starts the name, and half a point
         when the tokens between them cover every word of the name."""
@@ -167,6 +144,28 @@ class Thing:
         if self.name and len(covered) == len(self.name):
             total += WHOLE_NAME_BONUS
         return total
+
+    def slips(self, tokens: Iterable[str], seen: dict) -> int | None:
+        """How many letters are out when every token is in the name or its keywords or almost one of them, or None.
+        ``seen`` remembers how close each pair of words is for the rest of this search."""
+        total = 0
+        for t in tokens:
+            if self.best(t)[0]:
+                continue
+            near = []
+            for w in (*self.name, *self.keywords):
+                if (t, w) not in seen:
+                    seen[t, w] = typed.closeness(t, (w,))
+                if seen[t, w] is not None:
+                    near.append(seen[t, w])
+            if not near:
+                return None
+            total += min(near)
+        return total
+
+    def names(self, tokens: Iterable[str], seen: dict) -> bool:
+        """Whether its name alone is as close as that."""
+        return Thing(self.name).slips(tokens, seen) == self.slips(tokens, seen)
 
     def split(self, other: Thing, tokens: list[str]) -> float | None:
         """Each token goes to whichever of the two matches it best; both must take at least one."""
@@ -191,6 +190,19 @@ class Row:
     detail: str = ""  # "Report · Sign-in and MFA"
     score: float = 0
     order: int = 0
+    label: str = ""  # what it is, when its kind doesn't say ("App registration")
+
+    @property
+    def what(self) -> str:
+        """The search page's word for it, beside the title."""
+        return self.label or LABELS.get(self.kind, "Report")
+
+    @property
+    def about(self) -> str:
+        """The detail without that word, which the box has only there."""
+        if not self.detail.startswith(self.what):
+            return self.detail
+        return self.detail.removeprefix(self.what).removeprefix("s").removeprefix(" · ").removeprefix(", ")
 
     def json(self) -> dict:
         return {"kind": self.kind, "title": self.title, "where": self.where, "detail": self.detail, "href": self.href}
@@ -213,8 +225,21 @@ class Page:
     def kind(self) -> str:
         return "setting" if self.area else "page"
 
+    def row(self, score: float) -> Row:
+        detail = f"Settings · {self.area}" if self.area else "Page"
+        return Row(self.kind, self.title, url_for(self.endpoint), "", detail, score, ORDER[self.kind])
+
     def opens(self) -> bool:
         return can_open(self.endpoint) and (self.shown is None or self.shown())
+
+    @property
+    def thing(self) -> Thing:
+        return Thing.of(self.title, self.keywords)
+
+    def of(self, tokens: list[str]) -> list[str]:
+        """The words to find it by: "settings" beside others only says that it's one ("backup settings")."""
+        rest = [t for t in tokens if t not in ("setting", "settings")]
+        return rest if self.area and rest else tokens
 
 
 PAGES: tuple[Page, ...] = (
@@ -222,15 +247,33 @@ PAGES: tuple[Page, ...] = (
     Page(
         "home.clients", "Renewals and costs", "accounts home account managers licence waste money approvals month-end"
     ),
+    Page(
+        "my_work.index", "My work", "handed to me tasks jobs to do list assigned", shown=lambda: my_work.open_to(g.user)
+    ),
+    Page("my_work.team", "Work by person", "team tasks jobs assigned workload cover holiday sick who has what"),
     Page("tenants.dashboard", "Clients", "all clients list dashboard"),
     Page("reports.overview", "Reports", "library all reports catalogue saved views"),
     Page("across.changes", "What changed", "across all clients month history differences"),
     Page("across.checks", "Checks", "matrix every check every client"),
+    Page(
+        "across.standard_page",
+        "Our standard",
+        "promised service level baseline sla below slipped every client",
+        shown=lambda: manages_groups() or standards.any_kept(g.db),  # as the report picker has it
+    ),
+    Page("across.one_app_page", "One app, every client", "find application app id which clients have breach supplier"),
+    Page("across.over_time_page", "Over time", "trend history month by month all clients"),
+    Page("across.our_work_page", "Our work this quarter", "done fixed quarterly summary what we did"),
     Page("upcoming.index", "Coming up", "renewals expiring due dates calendar secrets certificates"),
     Page("email.overview", "Email reports", "schedules digests plans delivery sent"),
     Page("reporting.index", "Reviews", "month-end monthly queue approve commentary report plans"),
     Page("projects.index", "Projects", "recommended proposals quick fixes"),
     Page("seats.index", "Seats to bill", "billing count people users computers agreed contract invoice per user"),
+    Page(
+        "bills.index",
+        "Distributors' bills",
+        "reseller invoice csp pax8 giacom ingram reconcile licences paid for cost upload compare",
+    ),
     Page(
         "auth.account",
         "My account",
@@ -322,8 +365,20 @@ def reports() -> list[Report]:
 
 @dataclass
 class Found:
-    rows: list[Row] = field(default_factory=list)
+    """Everything a search answers, for the box and the search page alike."""
+
+    rows: list[Row] = field(default_factory=list)  # clients, reports, pages, settings and downloads, best first
+    groups: list[search.Group] = field(default_factory=list)  # people and things in each client
+    things: list[Row] = field(default_factory=list)  # the same people and things as rows, best first
+    close: list[Row] = field(default_factory=list)  # "Did you mean": only when nothing above matched
+    instead: str = ""  # the search respelt as the first of those, to see all it would find
+    downloads: bool = False  # a file was asked for ("north mfa pdf"): the rows are only files
+    truncated: bool = False  # there are more people and things than were looked for
     partial: bool = False  # some clients weren't scanned (their index isn't current and time ran out)
+
+    def best(self) -> list[Row]:
+        """What the box shows. Files asked for come alone."""
+        return sorted(self.rows if self.downloads and self.rows else self.rows + self.things, key=_rank)[:LIMIT]
 
 
 def _client_row(t, score: float) -> Row:
@@ -338,14 +393,101 @@ def _client_row(t, score: float) -> Row:
     )
 
 
-def results(conn, tenants: list, q: str, here=None) -> Found:
-    """Rows for ``q`` over the clients the person sees (``here`` is the client whose page is open, or None),
-    ranked, at most ``LIMIT``."""
+def answers(conn, tenants: list, q: str, here=None, quick: bool = False) -> Found:
+    """What ``q`` finds over the clients the person sees (``here`` is the client whose page is open, or None). The
+    search page shows all of it; the box (``quick``) stops at the first people and things it can show, and doesn't
+    wait long for clients whose index is behind."""
     tokens = tokens_of(q)
     found = Found()
     if not tokens:
         return found
-    rows = found.rows
+    found.downloads = _places(conn, tenants, tokens, found.rows, here)
+    found.rows.sort(key=_rank)
+    if len(q) < search.MIN_LENGTH or (quick and found.downloads and found.rows):
+        return found
+    look = search.Lookup(conn, tenants, q, can)
+    if quick:
+        things = search.look_in(look, INDEX_PER_TENANT, INDEX_HITS, SCAN_BUDGET, here)
+    else:
+        things = search.look_in(look, first=here)
+    found.groups, found.truncated, found.partial = things.groups, things.truncated, things.partial
+    for group in things.groups:
+        at_home = here is not None and group.tenant["id"] == here["id"]
+        found.things += [_thing_row(group.tenant, h, _hit_score(h, look, group, at_home)) for h in group.hits]
+    found.things.sort(key=_rank)
+    if not (found.rows or found.things or found.partial or found.downloads):
+        found.close = _close(look, tenants, tokens, here)
+        found.instead = _respelt(tokens, found.close[0]) if found.close else ""
+    return found
+
+
+def _close(look: search.Lookup, tenants: list, tokens: list[str], here) -> list[Row]:
+    """Names spelt almost like what was typed, the closest first: clients, reports (at a client named beside them too),
+    pages, settings, people and things, each only if this person may open it."""
+    out: list[Row] = []
+
+    def offer(row: Row, slips: int, named: bool = True) -> None:
+        """``named``: the words are in its name, not only among what people type for it, so it comes first."""
+        row.score = 0.5 * named - slips
+        out.append(row)
+
+    seen: dict = {}
+    clients = [(t, _client_thing(t)) for t in tenants]
+    for t, thing in clients:
+        if (slips := thing.slips(tokens, seen)) is not None:
+            offer(_client_row(t, 0), slips)
+    beside: dict[tuple[str, ...], list] = {}  # the words left for a report -> [(client, letters out in its name)]
+    for t, thing in clients:
+        near = {tok: thing.slips([tok], seen) for tok in tokens}
+        rest = tuple(tok for tok in tokens if near[tok] is None)
+        if 0 < len(rest) < len(tokens):
+            beside.setdefault(rest, []).append((t, sum(slips or 0 for slips in near.values())))
+    across, nowhere = can("clients.compare"), hidden_reports()
+    at = {t["id"] for named in beside.values() for t, _ in named} | ({here["id"]} if here is not None else set())
+    hidden = {tid: hidden_reports(tid) for tid in at}
+    for report in reports():
+        for rest, named in beside.items():
+            if (more := report.thing.slips(rest, seen)) is None:
+                continue
+            for t, slips in named:
+                if report.opens(t["id"], hidden[t["id"]]):
+                    offer(report.row(t, 0, ORDER["pair"]), slips + more, report.thing.names(rest, seen))
+        slips = report.thing.slips(tokens, seen)
+        if slips is None:
+            continue
+        named = report.thing.names(tokens, seen)
+        if here is not None and report.opens(here["id"], hidden[here["id"]]):
+            offer(report.row(here, 0, ORDER["pair"]), slips, named)
+        elif here is None and across and report.opens(None, nowhere):
+            offer(report.row(None, 0, ORDER["across"]), slips, named)
+    for page in PAGES:
+        thing, words = page.thing, page.of(tokens)
+        if (slips := thing.slips(words, seen)) is not None and page.opens():
+            offer(page.row(0), slips, thing.names(words, seen))
+    for t, hit, slips in search.near(look):
+        offer(_thing_row(t, hit, 0), slips)
+    return sorted(out, key=_rank)[: search.NEAR]
+
+
+def _respelt(tokens: list[str], row: Row) -> str:
+    """What was typed with each word as the suggestion spells it, or "" when one isn't in its name or client's."""
+    words, out = words_of(f"{row.title} {row.where}"), []
+    for t in tokens:
+        near = [(slips, w) for w in words if (slips := typed.closeness(t, (w,))) is not None]
+        if not near:
+            return ""
+        slips, word = min(near)
+        out.append(word if slips else t)
+    return " ".join(out)
+
+
+def _client_thing(t) -> Thing:
+    return Thing.of(f"{t['name']} {t['tenant_ref']}")
+
+
+def _places(conn, tenants: list, tokens: list[str], rows: list[Row], here=None) -> bool:
+    """Adds the clients, reports, pages and settings that match to ``rows``. True when a file was asked for: the
+    rows are then only the ones to download, if there are any."""
     hidden: dict[int, frozenset[str]] = {}
 
     def hidden_on(tid: int) -> frozenset[str]:
@@ -353,12 +495,20 @@ def results(conn, tenants: list, q: str, here=None) -> Found:
             hidden[tid] = hidden_reports(tid)
         return hidden[tid]
 
-    clients = [(t, Thing.of(f"{t['name']} {t['tenant_ref']}")) for t in tenants]
+    clients = [(t, _client_thing(t)) for t in tenants]
     named = [(t, thing) for t, thing in clients if any(thing.best(tok)[0] for tok in tokens)]
+    matched = {t["id"]: thing.matched(tokens) for t, thing in named}
+
+    def beside(thing: Thing) -> list[tuple]:
+        """(client, score) for the thing at each client named beside it, passing over those that leave a word out."""
+        theirs = thing.matched(tokens)
+        at = [(t, c) for t, c in named if len(theirs | matched[t["id"]]) == len(set(tokens))] if theirs else []
+        return [(t, score) for t, client in at if (score := client.split(thing, tokens)) is not None]
+
     downloads = _downloads(tokens, named, here, hidden_on)
     if downloads is not None:  # a file was asked for: nothing else
         rows.extend(downloads)
-        return _ranked(found)
+        return True
     for t, thing in named:
         score = thing.score(tokens)
         if score is not None:
@@ -367,9 +517,8 @@ def results(conn, tenants: list, q: str, here=None) -> Found:
     across = can("clients.compare")
     nowhere = hidden_reports()
     for report in reports():
-        for t, thing in named:  # the report at a client named beside it
-            score = thing.split(report.thing, tokens)
-            if score is not None and report.opens(t["id"], hidden_on(t["id"])):
+        for t, score in beside(report.thing):  # the report at a client named beside it
+            if report.opens(t["id"], hidden_on(t["id"])):
                 rows.append(report.row(t, score, ORDER["pair"]))
         score = report.thing.score(tokens)
         if score is None:
@@ -384,20 +533,15 @@ def results(conn, tenants: list, q: str, here=None) -> Found:
             )
     _own(tokens, named, here, across, rows)
     for tab in TABS:
-        thing = Thing.of(tab.title, tab.keywords)
-        for t, client_thing in named:
-            score = client_thing.split(thing, tokens)
-            if score is not None and can_open(tab.endpoint, tenant_id=t["id"]):
+        for t, score in beside(Thing.of(tab.title, tab.keywords)):
+            if can_open(tab.endpoint, tenant_id=t["id"]):
                 href = url_for(tab.endpoint, tenant_id=t["id"])
                 rows.append(Row(tab.kind, tab.title, href, t["name"], "Page", score, ORDER["pair"]))
     for page in PAGES:
-        score = Thing.of(page.title, page.keywords).score(tokens)
+        score = page.thing.score(page.of(tokens))
         if score is not None and page.opens():
-            detail = f"Settings · {page.area}" if page.area else "Page"
-            rows.append(Row(page.kind, page.title, url_for(page.endpoint), "", detail, score, ORDER[page.kind]))
-    if len(q) >= search.MIN_LENGTH:
-        _index(conn, tenants, q.lower(), found, here)
-    return _ranked(found)
+            rows.append(page.row(score))
+    return False
 
 
 OWN_CLIENTS = 5  # custom reports and saved views are looked up for at most this many clients named
@@ -435,10 +579,8 @@ def _view(v: dict) -> tuple:
     return "view", v["name"], v["href"], f"Saved view · {v['report']}", Thing.of(v["name"], f"saved view {v['report']}")
 
 
-def _ranked(found: Found) -> Found:
-    found.rows.sort(key=lambda r: (-r.score, r.order, r.title.lower(), r.where.lower()))
-    del found.rows[LIMIT:]
-    return found
+def _rank(r: Row) -> tuple:
+    return -r.score, r.order, r.title.lower(), r.where.lower()
 
 
 def _downloads(tokens: list[str], named: list, here, hidden_on) -> list[Row] | None:
@@ -479,6 +621,7 @@ def _downloads(tokens: list[str], named: list, here, hidden_on) -> list[Row] | N
 INDEX_KINDS = {
     "Person": "person",
     "Licence": "licence",
+    "Phone number": "phone",
     "Group": "group",
     "Mailbox": "mailbox",
     "Forwarding": "mailbox",
@@ -494,12 +637,17 @@ INDEX_KINDS = {
 }
 
 
-def _hit_score(hit: search.Hit, q: str, here: bool = False) -> float:
-    title = hit.title.lower()
+def _hit_score(hit: search.Hit, look: search.Lookup, group: search.Group, here: bool = False) -> float:
+    title, q = typed.fold(hit.title), look.ask.phrase
     bonus = HERE_BONUS if here else 0
-    if hit.label == "Licence" and " " in q and (named := Thing.of(title).score(tokens_of(q))) is not None:
+    if hit.label == "Licence" and len(look.tokens) > 1 and (named := Thing.of(title).score(list(look.tokens))):
         # "business premium" names a licence, so it counts as a report's name does, not as a report's keywords do.
         return named + (CONTEXT_BONUS if here else 0)
+    if hit.label == "Phone number":  # only found when one was typed
+        return 3.5 + bonus
+    if len(group.tokens) < len(look.tokens):  # the rest name its client ("alfie marrowfield"), as a report's would
+        words = words_of(title)
+        return PAIR_BONUS + sum(max((word_score(t, w) for w in words), default=0) or 1 for t in group.tokens) + bonus
     if title.startswith(q):
         return 3.5 + bonus
     if f" {q}" in title or any(w.startswith(q) for w in words_of(title)):  # "business premium", "e5"
@@ -507,40 +655,10 @@ def _hit_score(hit: search.Hit, q: str, here: bool = False) -> float:
     return 1.5 + bonus
 
 
-def _index(conn, tenants: list, q: str, found: Found, here=None) -> None:
-    """People and the other things in the search index that match ``q`` (the whole query, as the search page
-    matches it), through the index where it's current and by scanning for a short while where it isn't. The client
-    whose page is open (``here``) is looked in first, and leads what else matches as well."""
-    if here is not None:
-        tenants = sorted(tenants, key=lambda t: t["id"] != here["id"])
-    current = search_index.current(conn, tenants)
-    matches = search_index.find(conn, sorted(current), q, search.looks_like_ip(q)) if current else {}
-    deadline = time.monotonic() + SCAN_BUDGET
-    total = 0
-    for t in tenants:
-        if total >= INDEX_HITS:
-            break
-        allowed = lambda cap, tid=t["id"]: can(cap, tid)  # noqa: E731
-        if t["id"] in current:
-            group = search.indexed_tenant(conn, t, q, matches.get(t["id"], []), limit=INDEX_PER_TENANT, allowed=allowed)
-        elif time.monotonic() < deadline:
-            group = search.search_tenant(conn, t, q, limit=INDEX_PER_TENANT, allowed=allowed)
-        else:
-            found.partial = True
-            continue
-        for hit in group.hits:
-            found.rows.append(
-                Row(
-                    INDEX_KINDS.get(hit.label, "person"),
-                    hit.title,
-                    hit.href,
-                    t["name"],
-                    ", ".join(w for w in (hit.label, hit.detail) if w),
-                    _hit_score(hit, q, here is not None and t["id"] == here["id"]),
-                    ORDER["index"],
-                )
-            )
-            total += 1
+def _thing_row(tenant, hit: search.Hit, score: float) -> Row:
+    detail = ", ".join(w for w in (hit.label, hit.detail) if w)
+    kind = INDEX_KINDS.get(hit.label, "person")
+    return Row(kind, hit.title, hit.href, tenant["name"], detail, score, ORDER["index"], hit.label)
 
 
 @bp.get("/jump")
@@ -551,9 +669,15 @@ def index():
     tenants = visible_tenants(g.db, g.user)
     wanted = request.args.get("tenant", type=int)
     here = next((t for t in tenants if t["id"] == wanted), None)  # a client they don't see is no context
-    found = results(g.db, tenants, q, here)
+    found = answers(g.db, tenants, q, here, quick=True)
     more = url_for("search.index", q=q) if q and len(q) >= search.MIN_LENGTH and can("clients.compare") else None
-    return jsonify(q=q, rows=[r.json() for r in found.rows], more=more, partial=found.partial)
+    return jsonify(
+        q=q,
+        rows=[r.json() for r in found.best()],
+        close=[r.json() for r in found.close],
+        more=more,
+        partial=found.partial,
+    )
 
 
 MAX_PLACES = 12  # remembered places looked at (static/jump.js keeps as many)

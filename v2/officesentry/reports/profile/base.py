@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from functools import cached_property
 
 from ... import adminactivity, devices, outsiders
+from ...findings import outstanding
 from ...happenings import Happening
 from ...licences import is_stale
 from ...severity import SEVERITY_RANK  # noqa: F401
@@ -38,6 +39,13 @@ FINDINGS_CLOSED = "Whoever downloaded this can't open findings for this client, 
 # Said whether there was anything or not, and without naming the report: a client's people read it too.
 CLOSED = "Left out here: what comes from a report that whoever opened this can't open for this client."
 ATTENTION_CLOSED = "None in what you can open"
+
+
+def nothing_new(still_open: str) -> str:
+    """What "Needs attention" says when only findings from before are left (``findings.outstanding``)."""
+    return f"Nothing new stands out in the data last read, but {still_open}." if still_open else ""
+
+
 INACTIVE_DAYS = 90
 HISTORY_LIMIT = 60
 SIGNIN_HISTORY_DAYS = 365  # months shown under Sign-in history
@@ -48,6 +56,8 @@ class Attention:
     severity: str  # critical | high | medium | low
     text: str
     part: str = ""  # key of the part with the detail, for the page's anchor link
+    report: str = ""  # the report that says it, by title, and its page with only what's about this (``about.py``)
+    href: str = ""
 
 
 @dataclass
@@ -91,6 +101,7 @@ class Profile:
     sources: list[tuple[str, str | None]] = field(default_factory=list)
     closed: list[str] = field(default_factory=list)  # reports left out because the reader can't open them, by title
     name_closed: bool = True  # False for a client's own people, who aren't told which reports there are
+    followed: object = None  # which reports name them (``about.Followed``), for the team
 
     @property
     def left_out(self) -> str:
@@ -101,6 +112,11 @@ class Profile:
             return "This page covers the reports that are shared with you."
         them = verb(len(self.closed), "it", "them")
         return f"Not counted here, because you can't open {them}: {', '.join(self.closed)}."
+
+    @property
+    def outstanding(self) -> str:
+        """The findings still open about them, said wherever nothing else stands out."""
+        return outstanding(self.findings, self.generated_at)
 
     def as_report(self) -> DataReport:
         """The same content as a detail report, for the PDF and XLSX downloads."""
@@ -117,11 +133,14 @@ class Profile:
         todo = Section(
             "Needs attention",
             ["What", "Area"],
-            empty=f"{ATTENTION_CLOSED}." if self.closed else "Nothing needs attention.",
+            empty=nothing_new(self.outstanding)
+            or (f"{ATTENTION_CLOSED}." if self.closed else "Nothing needs attention."),
         )
         titles = {p.key: p.title for p in self.parts}
         for a in self.attention:
-            todo.add([a.text, titles.get(a.part, "Account")], a.severity)
+            todo.add([a.text, a.report or titles.get(a.part, "Account")], a.severity)
+        if self.followed:
+            todo.intro = " ".join(self.followed.lines)
         account = Section("Account", ["Detail", "Value"])
         for label, value in self.account:
             account.add([label, value])

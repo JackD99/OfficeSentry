@@ -8,6 +8,7 @@ tenant's rows are kept in ``summary_cache``, one per kind:
 * ``changes:7``, ``changes:30``, ``changes:90``: What changed (``month_changes.across``);
 * ``changes-detail:7``, ``:30``, ``:90``: one client's What changed page (``month_changes.report_for``);
 * ``checks``: the check matrix (``rollups.check_matrix``);
+* ``checks-before``: what each check was a month ago (``our_standard.before``), for clients held to a standard;
 * ``evidence``: the insurance evidence rollup (``rollups.evidence_rollup``);
 * ``rollup:<report key>``: a detail report's rollup (``rollups.data_rollup``);
 * ``review``: the month-end queue's verdict and flags (``month_end.review_facts``), also on Clients;
@@ -16,6 +17,9 @@ tenant's rows are kept in ``summary_cache``, one per kind:
   every client header;
 * ``upcoming``: what its collections say is coming up (``upcoming.COLLECTED``), on Today, Accounts and Coming up;
 * ``seats:<month>``: how many people and computers it has to bill for (``seat_records.overview``);
+* ``about``: which reports name each person, device, group and site (``about.Index``), for their pages; and
+  ``about:marks``, what other clients could have too. They say what every report holds, so a page narrows them to
+  what its reader opens before it counts anything;
 * ``search``: the fingerprint of the tenant's rows in ``search_index`` (``search_index.py``).
 
 ``peers`` rows share the table but not these rules: the range of a client's others for the month (``benchmark.py``).
@@ -31,11 +35,13 @@ A stored row is used only while its fingerprint matches what the row would be bu
   run and what reads by day found since (``day_pictures.py``), licence flags and cloud, licence prices,
   currency, the laptop price and age, and Office Sentry's own app IDs;
 * ``changes:<days>`` and ``changes-detail:<days>``: the tenant's latest run finished by the
-  start of the period, the data the period is compared with;
+  start of the period, the data the period is compared with; ``checks-before`` the same, a month ago;
 * ``checks``, ``evidence``, ``review``, ``projects`` and ``grade``: the tenant's open findings and which
   of them are accepted risks now; ``projects`` also what the account manager set on each project,
   and ``evidence`` the answers an engineer saved on the client's forms;
-* ``rollup:files-and-mailboxes``: the last read by day that found something new;
+* ``rollup:files-and-mailboxes``, ``about`` and ``about:marks``: the last read by day that found something new;
+* ``rollup:admin-activity``, ``changes``, ``about`` and ``about:marks``: which admin changes somebody has said were
+  expected;
 * ``seats:<month>``: the rules for what counts, what was decided by hand, the month before as recorded, and the
   time zone and style its dates are in. Never what was agreed: that's read as it is.
 
@@ -59,10 +65,21 @@ import logging
 import sqlite3
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from time import monotonic
 
-from .. import azure, day_pictures, formatting, laptops, licences, phone_numbers, tasks
+from .. import (
+    azure,
+    client_portal,
+    day_pictures,
+    emergency,
+    expected_changes,
+    formatting,
+    laptops,
+    licences,
+    phone_numbers,
+    tasks,
+)
 from ..codeversion import code_version as _code_version
 from ..db import is_locked, try_write, utcnow
 
@@ -97,7 +114,9 @@ def _open_findings(conn, tenant_id: int, now: datetime) -> list:
 
 
 # Rows built from the audit log add-on's events, which are read between runs too (auditlog/day.py).
-DAY_KINDS = ("rollup:files-and-mailboxes",)
+DAY_KINDS = ("rollup:files-and-mailboxes", "about", "about:marks")
+# And with What changed's, those that say which admin changes are still to review, which confirming one alters.
+CONFIRMED_KINDS = ("rollup:admin-activity", "about", "about:marks")
 
 
 def _saved_answers(conn, tenant_id: int) -> list:
@@ -120,6 +139,10 @@ def _last_found(conn, tenant_id: int) -> str | None:
 FINDINGS_KINDS = ("checks", "evidence", "review", "projects", "grade")
 
 
+MONTH_AGO = "checks-before"
+MONTH = timedelta(days=30)  # how far back that is: the period of the monthly review
+
+
 def _project_statuses(conn, tenant_id: int) -> list:
     """What the account manager set on the tenant's projects, as ``projects.statuses`` reads it."""
     row = conn.execute(
@@ -128,6 +151,12 @@ def _project_statuses(conn, tenant_id: int) -> list:
         (tenant_id,),
     ).fetchone()
     return list(row)
+
+
+def _emergency_accounts(conn, tenant_id: int) -> list:
+    """What decides whether an admin without MFA is named as the client's most urgent item (``known.py``)."""
+    said = sorted(emergency.confirmed(conn, tenant_id))
+    return [said, client_portal.for_tenant(conn, tenant_id).shows_report("admins")] if said else []
 
 
 SEATS = "seats:"  # and the month
@@ -207,10 +236,11 @@ def ready(conn, tenants, kinds: tuple[str, ...], wait: float) -> tuple[list, lis
 def _build(conn, tenant, kind: str) -> None:
     """Build and store one tenant's row of a kind the pages over every client read."""
     from .. import month_end, projects, upcoming
-    from . import rollups  # they import this module
+    from . import our_standard, rollups  # they import this module
 
     make = {
         "checks": rollups.check_matrix,
+        MONTH_AGO: our_standard.before,
         "projects": projects.pipeline,
         "review": month_end.review_facts,  # and the monthly review's rollup row with it
         "upcoming": upcoming.collect,
@@ -263,8 +293,12 @@ class Rows:
         parts.append(self._fact(tenant, day_pictures.stamp))
         if since is not None:
             parts.append(_last_run(self.conn, tenant["id"], since.strftime(ISO)))
+        if self.kind == MONTH_AGO:
+            parts.append(_last_run(self.conn, tenant["id"], (self.now - MONTH).strftime(ISO)))
         if self.kind in DAY_KINDS:
             parts.append(_last_found(self.conn, tenant["id"]))
+        if self.kind in CONFIRMED_KINDS or self.kind.startswith("changes"):
+            parts.append(self._fact(tenant, expected_changes.stamp))
         if self.kind in FINDINGS_KINDS:
             parts.append(self._fact(tenant, _open_findings, self.now))
         if self.kind == "evidence":
@@ -273,6 +307,8 @@ class Rows:
             parts.append(azure.shown(self.conn, tenant))
         if self.kind == "projects":
             parts.append(_project_statuses(self.conn, tenant["id"]))
+        if self.kind == "review":
+            parts.append(_emergency_accounts(self.conn, tenant["id"]))
         if self.kind.startswith(SEATS):
             parts.append(_seat_inputs(self.conn, tenant["id"], self.kind.removeprefix(SEATS)))
         return json.dumps(parts)
@@ -311,14 +347,27 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     """Build the tenant's rows that are out of date (every row with ``rebuild``), and its search index.
     ``quick`` leaves out What changed and the reports' rollups: they need every detail report built, which takes
     several times as long as all the others together."""
-    from .. import grades, month_end, projects, search_index, seat_records, upcoming
+    from .. import grades, month_end, projects, search_index, seat_records, standards, upcoming
     from ..snapshot import TenantSnapshot
-    from . import data_reports, month_changes, monthly_review, rollups  # they import this module
+    from . import about, data_reports, month_changes, monthly_review, our_standard, rollups  # they import this module
     from .registry import DECLARED
 
     # One read of each collector's data as it stands, and each report built from it once: the three periods of
     # What changed compare with the same present, and every report's rollup reads the same reports.
     current = month_changes.Current(TenantSnapshot(conn, tenant))
+
+    # Who and what every report names, read from the same reports.
+    names = None
+    if not quick and about.wanted(conn, tenant, datetime.now(UTC), rebuild):
+        names = about.Index(current.snap, datetime.now(UTC))
+
+    def read_names(key: str) -> None:
+        if names is not None:
+            if key not in current.reports:
+                current.reports[key] = data_reports.build(
+                    conn, tenant, key, names.now, snap=current.snap, opens=data_reports.everything
+                )
+            names.add(current.reports[key])
 
     def rollup(key: str) -> str:
         """Build and store one report's row. Returns why the report can't be built, or ""."""
@@ -338,6 +387,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     logs = () if quick else [key for key in data_reports.REPORTS if not DECLARED[key].compared]
     for key in logs:
         title, description, *_ = data_reports.REPORTS[key]
+        read_names(key)
         current.reports[key] = data_reports.DataReport(
             key, title, description, dict(tenant), datetime.now(UTC), unavailable=rollup(key)
         )
@@ -345,6 +395,8 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     for days in () if quick else month_changes.PERIODS:
         month_changes.across(conn, [tenant], days, rebuild=rebuild, current=current)
     rollups.check_matrix(conn, [tenant], rebuild=rebuild)
+    if standards.of_clients(conn, [tenant["id"]]):
+        our_standard.before(conn, [tenant], rebuild=rebuild)
     rollups.evidence_rollup(conn, [tenant], rebuild=rebuild)
     monthly_review.rollup_row(conn, tenant, cached=True)  # which stores the queue's facts too, when it builds one
     month_end.review_facts(conn, [tenant], rebuild=rebuild)
@@ -354,7 +406,10 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     seat_records.refresh(conn, tenant, rebuild=rebuild)
     for key in () if quick else data_reports.REPORTS:
         if key not in logs:
+            read_names(key)
             rollup(key)
+    if names is not None:
+        about.keep(conn, tenant, names)
     search_index.refresh(conn, tenant, snap=current.snap, rebuild=rebuild)
 
 

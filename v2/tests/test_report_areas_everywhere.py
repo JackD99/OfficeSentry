@@ -206,7 +206,7 @@ def test_report_history_needs_the_report_area_and_downloads(client, db, vault, a
     sid = _schedule(db, alpha, ["data:all-users", "data:licences"])
     make_user(db, "admin")
     login(client, "admin")
-    assert client.post(f"/schedules/{sid}/send").status_code == 302
+    assert client.post(f"/schedules/{sid}/send", data={"from": "preview"}).status_code == 302
     files = {
         r["kind"]: r["id"] for r in db.execute("SELECT kind, id FROM issued_reports WHERE tenant_id = ?", (alpha,))
     }
@@ -272,12 +272,12 @@ def test_draft_commentary_stays_out_of_emails_while_reports_wait_for_approval(cl
     sid = _schedule(db, alpha, ["review"])
     make_user(db, "admin")
     login(client, "admin")
-    client.post(f"/schedules/{sid}/send")
+    client.post(f"/schedules/{sid}/send", data={"from": "preview"})
     assert pages and not any("Still being written." in p for p in pages)
     month_end.update_review(db, alpha, PERIOD, "admin", state="approved")
     pages.clear()
     db.execute("DELETE FROM email_deliveries")
-    client.post(f"/schedules/{sid}/send")
+    client.post(f"/schedules/{sid}/send", data={"from": "preview"})
     assert any("Still being written." in p for p in pages)
 
 
@@ -286,7 +286,7 @@ def test_clients_never_see_who_on_the_team_sent_an_email(client, db, vault, alph
     sid = _schedule(db, alpha, ["data:mailboxes"])
     make_user(db, "jane.admin", role="admin")
     login(client, "jane.admin")
-    client.post(f"/schedules/{sid}/send")
+    client.post(f"/schedules/{sid}/send", data={"from": "preview"})
     assert b"sent by jane.admin" in client.get(f"/tenants/{alpha}/schedules").data
     _client_account(db, vault, "it@alpha.example", alpha, two_tenants[1], how)
     _switch(client, "it@alpha.example", how)

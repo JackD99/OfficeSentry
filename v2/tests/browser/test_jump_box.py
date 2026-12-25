@@ -190,3 +190,24 @@ def test_the_menu_button_opens_it_on_a_laptop_and_a_phone(signed_in):
     phone.locator("#jump-q").fill("contoso")
     expect(phone.locator("#jump [role=option]").first).to_contain_text("Contoso Legal LLP")
     assert phone.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth")
+
+
+@pytest.mark.parametrize("phone", [False, True])
+def test_a_misspelt_name_is_offered_and_never_opened_by_itself(signed_in, phone):
+    page = signed_in(phone=phone)
+    page.keyboard.press("Control+k")
+    page.keyboard.type("Fabrikma")
+    box = page.locator("#jump")
+    expect(box.locator(".jump-label").first).to_have_text("Did you mean")
+    options = box.locator("[role=option]")
+    expect(options.first).to_contain_text("Fabrikam Dental Group")
+    expect(options.last).to_have_attribute("aria-selected", "true")  # Enter searches, rather than opening a guess
+    expect(box.locator(".jump-status")).to_contain_text("Nothing matches “Fabrikma”. 1 close match")
+    assert _axe(page) == []
+    page.keyboard.press("Enter")
+    page.wait_for_url("**/search?q=Fabrikma")
+    close = page.locator("section[aria-labelledby=found-close]")
+    expect(close.locator("a.title")).to_have_text("Fabrikam Dental Group")
+    assert _axe(page) == []
+    close.get_by_text("instead").click()
+    expect(page.locator("#found-clients")).to_be_visible()

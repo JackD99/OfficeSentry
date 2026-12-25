@@ -66,6 +66,21 @@ def test_profile_brings_the_account_together(db, two_tenants):
     assert profile.history_since
 
 
+def test_a_successful_sign_in_microsoft_never_sent_isnt_called_none(db, two_tenants):
+    alpha, _ = two_tenants
+    when = "2026-10-01T08:00:00Z"
+
+    def said(activity):
+        seed_tenant(db, alpha, users=[{**ANN, "signInActivity": activity}])
+        parts = {p.key: p for p in user_profile.build(db, _tenant(db, alpha), "u1").parts}
+        return dict(parts["activity"].facts)["Last successful sign-in"]
+
+    assert said({"lastSignInDateTime": when}) == "Not known: Microsoft didn't send it"
+    assert said({"lastSignInDateTime": when, "lastSuccessfulSignInDateTime": when}).startswith("1 Oct 2026")
+    assert said({"lastSignInDateTime": when, "lastSuccessfulSignInDateTime": None}) == "Never"
+    assert said({}) == "Never"
+
+
 def test_disabled_account_with_licences_is_flagged(db, two_tenants):
     alpha, _ = two_tenants
     _seed(db, alpha)
@@ -216,7 +231,7 @@ def test_leaver_mailbox_advice(db, two_tenants):
     _set_mailbox_size(db, alpha, "u1", 60 * 1024**3)
     items = _reclaim(user_profile.build(db, _tenant(db, alpha), "u1"))
     mailbox = next(todo for (area, _), todo in items.items() if area == "Mailbox")
-    assert "over the 50 GB" in mailbox and "Convert it" not in mailbox
+    assert "it's over 50 GB" in mailbox and "Keep a licence" in mailbox and "Convert it" not in mailbox
 
 
 def test_leaver_pdf_is_tenant_scoped(client, db, two_tenants):

@@ -372,7 +372,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if users is None:
         out.unavailable = NOT_COLLECTED
         return
-    stored, read = Stored(snap), snap.read_at("users", now)  # they may well have signed in since
+    stored, read = Stored(snap, now), snap.read_at("users", now)  # they may well have signed in since
     r = _Reader(snap, read, out, users, stored)
 
     starters: list[Starter] = []
@@ -394,6 +394,16 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     added = _added_by(snap, now) if starters and out.may_use("admin-activity") else {}
 
     out.sections = _sections(starters, r, added)
+    out.facts = {
+        "read": read,
+        "waiting": [
+            (s.person.id, s.person.label, parse_ts(s.person.user.get("createdDateTime")), [i.area for i in s.items])
+            for s in starters
+            if s.status == TO_DO and s.person.enabled
+        ],
+        "statuses": Counter(s.status for s in starters),
+        "whole": r.whole,
+    }
     _tiles(out, starters, r)
     _notes(out, users, starters, r, aside)
 

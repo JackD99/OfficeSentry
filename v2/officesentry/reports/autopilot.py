@@ -228,6 +228,9 @@ def _apple(snap: TenantSnapshot, now: datetime, out: DataReport) -> Section | No
         end = devices.parse_ts(link.get("expires"))
         days = (end.date() - now.date()).days if end else None
         invalid = link.get("state") == "invalid"
+        out.facts.setdefault("apple", []).append(
+            {"kind": link["kind"], "ends": end.date() if end else None, "days": days, "invalid": invalid}
+        )
         table.add(
             [
                 enrolment.APPLE[link["kind"]],

@@ -8,7 +8,9 @@ well, about every 15 minutes.
 | Changes admins make: roles given, Conditional Access and security defaults, sign-in methods removed | About every 15 minutes | Usually within half an hour |
 | Risky users and risk detections (Entra ID P2) | About every 15 minutes | Usually within half an hour |
 | Microsoft Defender alerts and incidents | About every 15 minutes | Usually within half an hour |
+| Microsoft's own outages | About every 15 minutes | Shows usually within half an hour. An outage isn't alerted |
 | Files and mailbox access, with the [audit log add-on](audit-log-addon.md#alerts-through-the-day) | Every 30 minutes | Usually within about two hours |
+| New sign-ins (Entra ID P1) | About every 15 minutes | See [Sign-ins through the day](#sign-ins-through-the-day) |
 | Everything else: people, licences, mailboxes, devices, settings, sites | Every night, and when you press **Refresh now** on a report | After the next collection |
 
 Most of that time is Microsoft's. It takes a few minutes to list a change, and now and then an hour or more. One it lists
@@ -16,6 +18,31 @@ late is still found, by the next night at the latest.
 
 Reading by day needs no new permission and nothing from your clients. It starts for each client after its first nightly
 collection, for what its licences and permissions let Office Sentry read.
+
+## Sign-ins through the day
+
+For clients with Entra ID P1, new sign-ins are read about every 15 minutes too. They reach you in two steps:
+
+| Where | When |
+|---|---|
+| **Activity history**, and *Sign-in history* on a person's page | Usually within half an hour |
+| **Sign-in activity**, **Conditional Access in practice**, *Recent sign-ins* on a person's page, and the check on risky sign-ins with its alert | Every 4 hours |
+
+Reading sign-ins is quick, but working out a week of them for every report isn't, so that's done a few times a day. To have a
+report up to date sooner, press **Refresh now** on it. **Last read** on these reports is when they were last worked out.
+
+- **Sign-ins Microsoft lists late** are still found: most of them by day, the rest by the next night. Each is counted once.
+- **What Microsoft adds afterwards**, such as how risky a sign-in was, is filled in when it's read again.
+- **What alerts comes first.** When there's a queue, sign-ins wait for admin changes, risky users and Defender alerts. During the
+  night's collection they aren't read by day at all, because the night reads them.
+- **When Microsoft asks for fewer requests**, sign-ins are read every 30 minutes instead, then every hour, two and four, and more
+  often again once it stops. That's for the one client, or for everyone if Microsoft holds back the whole app. *Settings →
+  Data collection* shows it.
+
+By a simulation with 1-second answers from Microsoft, 250 clients are each read every 15 minutes, 500 about every 20 and
+1,000 about every 40. It hasn't been measured on real clients yet.
+
+**Nightly only** covers sign-ins as well.
 
 ## See when a report was last read, and read it again
 
@@ -61,7 +88,7 @@ comes back within 20 hours, no worse than before, isn't alerted again.
 
 ## With many clients
 
-One round takes five requests a client, whatever the client's size. *Settings → Data collection* shows how many your
+One round takes seven requests a client, or eight with Entra ID P1, whatever the client's size. *Settings → Data collection* shows how many your
 clients take and how often each one is read at the moment.
 
 - **The night goes first.** A client that's being collected isn't read by day, and while the night's collection is on only one
@@ -71,5 +98,5 @@ clients take and how often each one is read at the moment.
 - **More clients than fit in 15 minutes?** Everyone is read a little less often, and the longest ago is always next. That
   isn't a fault, and nothing is missed.
 
-By calculation, 250 clients take about 6 minutes a round. 1,000 take about 25, so each is read about every 25 minutes. That's
+By calculation, 250 clients take about 10 minutes a round. 1,000 take about 40, so each is read about every 40 minutes. That's
 from Microsoft's published limits and a simulation, not measured on real clients yet.

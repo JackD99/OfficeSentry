@@ -1,0 +1,35 @@
+{#- What a change on Admin activity has in its details for the team (web/expected_changes.py): whether somebody confirmed
+    it, the form for whoever may, and what was said before. ``c`` is what ``expected_changes.shown`` gives. -#}
+{% from "_macros.html" import icon, csrf %}
+{% macro expected_change(c, tenant) -%}
+<section class="expected-change">
+  <h3>{{ 'Expected' if c.word else 'Did you expect this?' }}</h3>
+  {% if c.word %}
+  <p class="m0">{{ c.word.note }}</p>
+  <p class="muted small m0">Confirmed by {{ c.word.who }}, {{ c.word.at|day }}.</p>
+  {% endif %}
+  {% if c.before and not c.word %}
+  <p class="small m0"><strong>Confirmed before:</strong> the same change on {{ c.before.change.target }}, made {{ c.before.happened_at|day }}. "{{ c.before.note }}" <span class="muted">{{ c.before.by }}, {{ c.before.at|day }}</span></p>
+  {% endif %}
+  {% if c.manages %}
+  <form method="post" action="{{ url_for('expected_changes.say', tenant_id=tenant.id) }}" class="sheet-form">
+    {{ csrf() }}
+    <input type="hidden" name="change" value="{{ c.key }}">
+    <input type="hidden" name="view" value="{{ request.query_string.decode('utf-8', 'replace') }}">
+    {% if c.word %}
+    <button class="btn sm" name="say" value="take_back">{{ icon('undo') }} Put it back to review</button>
+    {% else %}
+    <label class="small">Why it was expected <input name="note" maxlength="500" required placeholder="e.g. Yearly renewal, ticket 4417"></label>
+    <button class="btn sm primary" name="say" value="expected">We expected this</button>
+    <p class="muted small m0">It leaves Changes to review and stays on the report, with this reason. A client who can open Admin activity sees the reason and that {{ c.ours }} confirmed it, not your name. Nothing changes in their Microsoft 365.</p>
+    {% endif %}
+  </form>
+  {% elif not c.word %}
+  <p class="muted small m0">Nobody has confirmed it yet.</p>
+  {% endif %}
+  {% if c.said|length > 1 or (c.said and not c.word) %}
+  <p class="muted small mt m0">What was said about it</p>
+  <ul class="sheet-list">{% for w in c.said %}<li><span>{{ w.at|day }}: {{ w.who }} {% if w.expected %}expected it. "{{ w.note }}"{% else %}put it back to review{% endif %}</span></li>{% endfor %}</ul>
+  {% endif %}
+</section>
+{%- endmacro %}

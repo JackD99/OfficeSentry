@@ -166,6 +166,7 @@ def copilot_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         report.notes.append(
             "Some Copilot licences are a trial's, free until the trial ends, so they aren't counted as a cost."
         )
+    report.facts = {"known": known, "trials": any(trials.get(s) for s in skus)}
     report.tiles = _tiles(snap, now, holders, unused, skus, prices, currency, trials, known, week, status)
 
     points = [

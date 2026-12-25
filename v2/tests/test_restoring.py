@@ -21,6 +21,7 @@ from officesentry import (
     download_limits,
     events,
     findings,
+    first_reports,
     gate,
     key_checklist,
     once,
@@ -350,6 +351,16 @@ def test_nothing_that_was_waiting_or_sent_goes_out_again(install, db, two_tenant
     assert install.names("SELECT last_period FROM email_schedules") == ["2026-12"]
     assert install.names("SELECT status FROM tasks WHERE key = 'was-waiting'") == ["failed"]
     assert install.names("SELECT status FROM runs") == ["failed"]
+
+
+def test_a_first_report_given_since_the_backup_isnt_given_again(install, db, two_tenants):
+    alpha, beta = two_tenants
+    db.execute("DELETE FROM first_reports")
+    name = install.backup()
+    first_reports.given(db, alpha, "2026-12", {"failing": {"mfa": 3}}, datetime(2026, 12, 1, 8, tzinfo=UTC))
+    install.restore(name)
+    assert not first_reports.is_first(install.db, alpha) and first_reports.is_first(install.db, beta)
+    assert '"mfa": 3' in install.names("SELECT facts FROM first_reports")[0]
 
 
 def test_a_change_that_alerted_since_the_backup_isnt_told_again(install, db, two_tenants):

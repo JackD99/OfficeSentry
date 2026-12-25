@@ -151,7 +151,7 @@ This covers assistants that connect at `/mcp`. A script or tool that uses the [r
 | `get_evidence` | One scheme, control by control |
 | `compare_clients` | One report's headline figures for every client |
 | `list_upcoming` | Renewals, expiring secrets and the rest of Coming up |
-| `search` | A person, licence, mailbox, group, site, app, device or domain, in every client or one |
+| `search` | A person, licence, mailbox, group, site, app, device or domain, in every client or one. A client's name can go beside it. Phone numbers too, if they're shown in full |
 
 Answers are kept short enough for an assistant to read: up to 200 rows a page and 64 KB an answer, with long text cut. An answer says when something was left out, and the assistant can ask for the next page. For a complete export, download the report from its page.
 
@@ -161,7 +161,7 @@ Some reports have a part that their page shows with them, such as *Risk detectio
 
 `get_report` answers with the report's figures, notes and footnote and the first 10 rows of each table, with how many rows each has, and the assistant asks for a table by number to read more of it. Each table comes with the sentence that explains it on the page. A filter that matches nothing is answered with the values that column does have, a report key that doesn't exist says so, and `compare_clients` names each figure by the label the page uses.
 
-For devices, MFA and Secure Score it also gives what the report says in a sentence or two, so an assistant can repeat the client's own answer.
+For most reports it also gives what the report says in a sentence or two, so an assistant can repeat the client's own answer.
 
 ## Text written by strangers
 

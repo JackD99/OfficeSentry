@@ -16,6 +16,7 @@ from datetime import datetime
 from .. import data_protection as dp
 from .. import usage
 from ..collectors.sharepoint_lookup import is_system_site
+from ..item_access import expired, grants, shared_items
 from ..snapshot import TenantSnapshot
 from ..text import counted, plural, verb
 from ..usage_sites import finder
@@ -338,7 +339,10 @@ def copilot_ready(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     }
     if groups is None and sites_read:
         out.notes.append("Which teams are public isn't known until Groups has been collected.")
-    items = [i for i in snap.objects("shared_files", "shared_item") or [] if isinstance(i, dict)] if files_read else []
+    items = [
+        {**i, "grants": [g for g in grants(i) if not expired(g, now)]}  # Copilot finds nothing through what has ended
+        for i in (shared_items(snap, now) or [] if files_read else [])
+    ]
     holders = _have_copilot(snap)
 
     open_table = _open_sites(snap, sites, public, sites_read)

@@ -6,50 +6,77 @@
   <div>
     {% if one %}<div class="crumbs"><a href="{{ url_for('search.index', q=q) }}">Search all clients</a></div>{% endif %}
     <h1>Search{% if one %} {{ one.name }}{% endif %}</h1>
-    <div class="sub">{% if not one %}Clients by name or domain, and people{% else %}People{% endif %}, licences, mailboxes, forwarding addresses, sign-in IP addresses, apps, devices and domains in the latest data from {{ searched|plural('client') }}.</div>
+    <div class="sub">{% if not one %}Clients, reports, settings and people{% else %}Reports and people{% endif %}, and the licences, mailboxes, apps, devices and more in the latest data from {{ searched|plural('client') }}.</div>
   </div>
 </div>
 
 <form method="get" action="{{ url_for('search.index') }}" class="library-bar" role="search">
   {% if one %}<input type="hidden" name="tenant" value="{{ one.id }}">{% endif %}
   <label class="library-search">{{ icon('search') }}<span class="sr-only">Search</span>
-    <input type="search" name="q" value="{{ q }}" placeholder="{{ 'Client, person' if not one else 'Name' }}, email address, IP address, app or device…" autocomplete="off" maxlength="200"{% if not q %} autofocus{% endif %}></label>
+    <input type="search" name="q" value="{{ q }}" placeholder="{{ 'A person and their client, a report' if not one else 'A person, a report' }}, a licence, an app…" autocomplete="off" maxlength="200"{% if not q %} autofocus{% endif %}></label>
   <button class="btn primary">Search</button>
 </form>
 
 {% if not q %}
 <div class="card empty">
-  <h2>Find something in any client</h2>
-  <p>Search for {% if not one %}a client's name or domain, {% endif %}a person's name or email address, a licence such as Visio, an address mail is forwarded to, the start of an IP address (such as 203.0.113), an app name or ID, a device name or a domain.</p>
+  <h2>Find something in {{ 'this client' if one else 'any client' }}</h2>
+  <p>Type what you'd say: a person's name{% if not one %} with their client's ("alfie contoso"){% endif %}, a report or a setting ("mfa"), or part of a licence's name ("business premium").</p>
+  <p>It also finds {% if not one %}clients, {% endif %}email addresses, addresses mail is forwarded to, the start of an IP address (such as 203.0.113), apps by name or ID, devices, groups, sites and domains.</p>
 </div>
 {% elif short %}
 <p class="muted">Type at least {{ min_length }} characters.</p>
-{% elif not groups and not clients %}
+{% else %}
+{%- macro row(r, client=true) %}
+    <li>
+      <span class="pill">{{ r.what }}</span>
+      <div class="grow">
+        <a class="title" href="{{ r.href }}">{{ r.title }}</a>
+        {% set words = [r.where if client else '', r.about]|select|join(' · ') %}
+        {% if words %}<div class="desc">{{ words }}</div>{% endif %}
+      </div>
+    </li>
+{% endmacro -%}
+{%- macro place_list() %}
+<section class="card search-group" aria-labelledby="found-places">
+  <div class="card-head">
+    <h2 id="found-places">{{ 'Reports' if one else 'Reports, pages and settings' }}</h2>
+    <span class="meta">{{ places|length|plural('match', 'matches') }}</span>
+  </div>
+  <ul class="list">{% for r in places[:places_shown] %}{{ row(r, client=not one) }}{% endfor %}</ul>
+  {% if places|length > places_shown %}<p class="search-more muted">Showing the best {{ places_shown }}. Add another word to narrow it down.</p>{% endif %}
+</section>
+{% endmacro -%}
+{% if not groups and not clients and not places %}
 <div class="card empty">
   <h2>Nothing found</h2>
+  {% if numbers_hidden %}
+  <p>Phone numbers are part-hidden, so they can't be searched. An admin can show them in full under Settings, Data retention.</p>
+  {% else %}
   <p>Nothing matches "{{ q }}" in {{ searched|plural('client') }}. Searches use each client's latest collected data; IP addresses come from the last 7 days of sign-ins.</p>
+  {% endif %}
 </div>
-{% else %}
+{% if close %}
+<section class="card search-group" aria-labelledby="found-close">
+  <div class="card-head">
+    <h2 id="found-close">Did you mean</h2>
+    <span class="meta">Spelt almost the same</span>
+  </div>
+  <ul class="list">{% for r in close %}{{ row(r) }}{% endfor %}</ul>
+  {% if instead %}<p class="search-more"><a href="{{ url_for('search.index', q=instead, tenant=one.id if one else none) }}">Search for "{{ instead }}" instead</a></p>{% endif %}
+</section>
+{% endif %}
+{% endif %}
 {% if truncated %}<div class="callout warn" role="status">{{ icon('alert') }}<span>There are more matches than can be shown. Search for something more specific.</span></div>{% endif %}
 {% if clients %}
 <section class="card search-group" aria-labelledby="found-clients">
   <div class="card-head">
     <h2 id="found-clients">Clients</h2>
-    <span class="meta">{{ clients|length }} {{ 'match' if clients|length == 1 else 'matches' }}</span>
+    <span class="meta">{{ clients|length|plural('match', 'matches') }}</span>
   </div>
-  <ul class="list">
-    {% for t in clients %}
-    <li>
-      <span class="pill">Client</span>
-      <div class="grow">
-        <a class="title" href="{{ url_for('tenants.tenant', tenant_id=t.id) }}">{{ t.name }}</a>
-        <div class="desc">{{ t.tenant_ref }}</div>
-      </div>
-    </li>
-    {% endfor %}
-  </ul>
+  <ul class="list">{% for r in clients %}{{ row(r) }}{% endfor %}</ul>
 </section>
 {% endif %}
+{% if places_first %}{{ place_list() }}{% endif %}
 {% for grp in groups %}
 <section class="card search-group">
   <div class="card-head">
@@ -64,6 +91,7 @@
         <a class="title" href="{{ hit.href }}">{{ hit.title }}</a>
         {% if hit.detail %}<div class="desc">{{ hit.detail }}</div>{% endif %}
       </div>
+      {% if hit.everywhere and can_open(hit.everywhere) %}<a class="small" href="{{ hit.everywhere }}" title="Every client that has this app">Every client</a>{% endif %}
     </li>
     {% endfor %}
   </ul>
@@ -74,5 +102,6 @@
   {% endif %}
 </section>
 {% endfor %}
+{% if places and not places_first %}{{ place_list() }}{% endif %}
 {% endif %}
 {% endblock %}

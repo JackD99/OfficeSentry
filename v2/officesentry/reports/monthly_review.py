@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import json
 from bisect import bisect_left
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import accumulate
 
-from .. import day_pictures, first_read
+from .. import client_portal, day_pictures, first_read, first_reports
 from ..changes import Change, all_changes
 from ..checks import SEVERITY_RANK, Finding, RuleResult, evaluate
 from ..codeversion import code_version as _code_version
@@ -22,9 +23,10 @@ from ..db import try_write, utcnow
 from ..devices import parse_day
 from ..findings import (
     CLOSED,
-    IS_FIXED,
+    ENDED,
     OPEN_FROM,
     OPENED,
+    WAS_OPEN,
     acceptances,
     accepted_at,
     finding_key,
@@ -45,6 +47,7 @@ from ..licences import (
 from ..snapshot import TenantSnapshot, Watching
 from ..text import plural
 from .charts import line_chart, month_columns
+from .known import Known
 
 TITLE = "Monthly Security & Licensing Review"
 # The review without its appendix: the two summary pages, as its own report a plan or schedule can send.
@@ -128,6 +131,19 @@ class MonthCount:
     month: date  # the first day
     found: int | None
     fixed: int | None
+    by_check: dict[str, tuple[int, int]] = field(default_factory=dict)  # each check's part of (found, fixed)
+
+    def without(self, checks: set[str]) -> MonthCount:
+        """The month less what these checks found and had fixed."""
+        gone = [self.by_check[key] for key in checks if key in self.by_check]
+        if not gone:
+            return self
+        return MonthCount(
+            self.month,
+            self.found - sum(found for found, _ in gone),
+            self.fixed - sum(fixed for _, fixed in gone),
+            {key: counts for key, counts in self.by_check.items() if key not in checks},
+        )
 
 
 @dataclass
@@ -138,6 +154,7 @@ class FixedGroup:
     title: str
     severity: str
     subjects: list[str]
+    still_open: int = 0  # what the check still finds, so "fixed" beside its title doesn't read as all of it
 
 
 @dataclass
@@ -157,10 +174,16 @@ class Report:
     resolved: list = field(default_factory=list)  # findings rows resolved in the period
     accepted: list[tuple[RuleResult, Finding, object]] = field(default_factory=list)
     new_count: int = 0
+    # Whether it's the client's first report, set out as a starting point, or its second (first_reports.py).
+    stage: first_reports.Stage | None = None
     first_report: bool = False  # history starts inside this period, so there's nothing to compare with
+    never_read: bool = False  # nothing has ever been collected for the client
     months: list[MonthCount] = field(default_factory=list)  # oldest first, ending with this month
     fixed: list[FixedGroup] = field(default_factory=list)  # most fixed first
     read_at: Callable[[str], str | None] | None = None  # a check's key -> when the data behind it was collected
+    known: Known | None = None  # what the client's reports already say about what it would be asked (``asks``)
+    # Against what the client was promised (``our_standard.InReview``), when its review is to say so.
+    standard: object | None = None
 
     @property
     def months_chart(self) -> str:
@@ -279,7 +302,7 @@ def _secure_score_points(snap: TenantSnapshot) -> list[tuple[date, float]]:
         points[date.fromisoformat(ts[:10])] = value
     for row in snap.objects("secure_score", "secure_score_daily") or []:
         day, current, most = parse_day(row.get("date")), row.get("currentScore"), row.get("maxScore")
-        if day and most and current is not None:
+        if day and most and current is not None and (not snap.as_of or day.isoformat() <= snap.as_of[:10]):
             points.setdefault(day, round(100 * current / most, 1))
     return sorted(points.items())
 
@@ -311,46 +334,59 @@ def found_and_fixed(conn, tenant_id: int, now: datetime, baseline_end: str, mont
     starts = _month_starts(now, months)
     since = datetime(starts[0].year, starts[0].month, 1, tzinfo=UTC).strftime(ISO)
     rows = conn.execute(
-        "SELECT first_seen, reopened_at, resolved_at, check_update FROM findings WHERE tenant_id = ?"
+        "SELECT rule_key, first_seen, reopened_at, resolved_at, check_update FROM findings WHERE tenant_id = ?"
         " AND (first_seen >= ? OR reopened_at >= ? OR resolved_at >= ?)",
         (tenant_id, since, since, since),
     ).fetchall()
-    found: dict[str, int] = {}
-    fixed: dict[str, int] = {}
+    found: dict[str, Counter] = {}  # month: how many by check
+    fixed: dict[str, Counter] = {}
     for r in rows:
         if r["first_seen"] > baseline_end and r["check_update"] != OPENED:
-            found[r["first_seen"][:7]] = found.get(r["first_seen"][:7], 0) + 1
+            found.setdefault(r["first_seen"][:7], Counter())[r["rule_key"]] += 1
         if r["reopened_at"]:
-            found[r["reopened_at"][:7]] = found.get(r["reopened_at"][:7], 0) + 1
-        if r["resolved_at"] and r["check_update"] != CLOSED:
-            fixed[r["resolved_at"][:7]] = fixed.get(r["resolved_at"][:7], 0) + 1
+            found.setdefault(r["reopened_at"][:7], Counter())[r["rule_key"]] += 1
+        if r["resolved_at"] and r["check_update"] not in (CLOSED, ENDED):
+            fixed.setdefault(r["resolved_at"][:7], Counter())[r["rule_key"]] += 1
     began = (datetime.fromisoformat(baseline_end.replace("Z", "+00:00")) - first_read.LASTS).strftime("%Y-%m")
     out = []
     for start in starts:
         key = f"{start:%Y-%m}"
         known = key >= began and key <= now.strftime("%Y-%m")
-        out.append(MonthCount(start, found.get(key, 0) if known else None, fixed.get(key, 0) if known else None))
+        if not known:
+            out.append(MonthCount(start, None, None))
+            continue
+        came, went = found.get(key, Counter()), fixed.get(key, Counter())
+        by_check = {check: (came[check], went[check]) for check in came.keys() | went.keys()}
+        out.append(MonthCount(start, came.total(), went.total(), by_check))
     return out
 
 
 def fixed_groups(resolved, results: list[RuleResult]) -> list[FixedGroup]:
     """The period's resolved findings by check, most fixed first, then most severe."""
     titles = {r.key: r.title for r in results}
+    left = {r.key: len(getattr(r, "findings", ())) for r in results}
     groups: dict[str, FixedGroup] = {}
     for row in resolved:
         g = groups.get(row["rule_key"])
         if g is None:
             title = titles.get(row["rule_key"], row["rule_key"].replace("_", " ").capitalize())
-            g = groups[row["rule_key"]] = FixedGroup(row["rule_key"], title, row["severity"], [])
+            g = groups[row["rule_key"]] = FixedGroup(
+                row["rule_key"], title, row["severity"], [], left.get(row["rule_key"], 0)
+            )
         elif SEVERITY_RANK.get(row["severity"], 9) < SEVERITY_RANK.get(g.severity, 9):
             g.severity = row["severity"]
         g.subjects.append(row["subject"])
     return sorted(groups.values(), key=lambda g: (-len(g.subjects), SEVERITY_RANK.get(g.severity, 9), g.title))
 
 
-def build(conn, tenant, now: datetime | None = None, since: datetime | None = None) -> Report:
+def build(
+    conn, tenant, now: datetime | None = None, since: datetime | None = None, period: str | None = None
+) -> Report:
     """The month's review. ``since`` starts the period somewhere else than 30 days ago (a quarterly review
-    compares with the start of its quarter): what is new, fixed and changed, and each figure's change."""
+    compares with the start of its quarter): what is new, fixed and changed, and each figure's change. ``period`` is the
+    one an email or a month's approval is for (``first_reports.stage``)."""
+    from . import our_standard  # it imports the pages over every client, which import this module
+
     now = now or datetime.now(UTC)
     snap = TenantSnapshot(conn, tenant)
     results = standing(snap, now)
@@ -451,10 +487,15 @@ def build(conn, tenant, now: datetime | None = None, since: datetime | None = No
         resolved=resolved,
         accepted=accepted,
         new_count=new_count,
+        stage=first_reports.stage(conn, tenant["id"], now, period),
         first_report=first_report,
+        never_read=not first_read.ends(conn, [tenant["id"]]),
         months=found_and_fixed(conn, tenant["id"], now, baseline_end),
         fixed=fixed_groups(resolved, results),
         read_at=lambda key: _read_at(snap, key, judged_at(conn, tenant["id"], now)),
+        # Only the reports picked for the client, so that every copy asks the same.
+        known=Known(snap, now, client_portal.for_tenant(conn, tenant["id"]).shows_report),
+        standard=our_standard.for_review(conn, snap, results, accepted, now),
     )
 
 
@@ -466,16 +507,24 @@ def _read_at(snap: TenantSnapshot, key: str, now: datetime) -> str | None:
     return min((at for c in watched.read if (at := snap.last_read(c))), default=None)
 
 
+def seen_by(report: Report, opens: Callable[[str], bool]) -> Report:
+    """The report for a reader who may not open every report picked for the client: what it asks then rests only on
+    those they may."""
+    return replace(report, known=report.known and report.known.only(opens))
+
+
 def leave_out(report: Report, hidden) -> Report:
     """The report without what a month-end reviewer left out of the client's copy (``month_end.hidden``):
-    ``check:<key>`` drops that check everywhere (lists, counts, the summary, what was fixed and accepted) and
-    ``kpi:<key>`` drops a key figure. Other items (parts of the report, recommendations) are the templates'.
+    ``check:<key>`` drops that check everywhere (lists, counts, the summary, months, what was fixed and accepted) and
+    ``kpi:<key>`` drops a key figure. ``part:standard`` drops the client's standard, which the workbook has as well.
+    Other items (parts of the report, recommendations) are the templates'.
     Returns the same report when nothing applies; never changes the one it's given."""
     hidden = set(hidden or ())
     checks = {item[6:] for item in hidden if item.startswith("check:")}
     kpis = {item[4:] for item in hidden if item.startswith("kpi:")}
+    standard = None if "part:standard" in hidden else report.standard
     if not checks and not kpis:
-        return report
+        return report if standard is report.standard else replace(report, standard=standard)
     results = [r for r in report.results if r.key not in checks]
     counts = {s: 0 for s in report.counts} if report.counts else {s: 0 for s in SEVERITY_RANK}
     new_count = 0
@@ -492,6 +541,8 @@ def leave_out(report: Report, hidden) -> Report:
         accepted=[a for a in report.accepted if a[0].key not in checks],
         resolved=[row for row in report.resolved if _rule_key(row) not in checks],
         fixed=[g for g in report.fixed if g.key not in checks],
+        months=[m.without(checks) for m in report.months],
+        standard=standard.without(checks) if standard else None,
     )
 
 
@@ -679,7 +730,7 @@ def dashboard_trends(conn, rows: list[dict], now: datetime | None = None) -> dic
     first = conn.execute(f"SELECT MIN(finished_at) FROM runs WHERE tenant_id IN ({marks})", ids).fetchone()[0]
     found = conn.execute(
         f"SELECT id, {OPEN_FROM}, resolved_at FROM findings WHERE tenant_id IN ({marks})"
-        f" AND severity IN ('critical', 'high') AND (resolved_at IS NULL OR resolved_at >= ?) AND {IS_FIXED}",
+        f" AND severity IN ('critical', 'high') AND (resolved_at IS NULL OR resolved_at >= ?) AND {WAS_OPEN}",
         (*ids, weeks[0].strftime(ISO)),
     ).fetchall()
 

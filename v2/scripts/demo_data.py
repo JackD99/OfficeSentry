@@ -41,14 +41,23 @@ sys.path.insert(0, str(V2))
 
 from werkzeug.security import generate_password_hash  # noqa: E402
 
-from officesentry import defender_app, dnscheck, projects, store  # noqa: E402
+from officesentry import defender_app, dnscheck, item_access, projects, store  # noqa: E402
 from officesentry.certs import generate_certificate  # noqa: E402
 from officesentry.collectors import phone_calls  # noqa: E402
 from officesentry.db import utcnow  # noqa: E402
 from officesentry.devices import parse_ts  # noqa: E402
 from officesentry.entra import DEFENDER_PERMISSIONS  # noqa: E402
 from officesentry.reports import designs  # noqa: E402
-from scripts import demo_admin_routes, demo_azure, demo_domains, demo_phones, demo_score, demo_seats  # noqa: E402
+from officesentry.snapshot import TenantSnapshot  # noqa: E402
+from scripts import (  # noqa: E402
+    demo_admin_routes,
+    demo_azure,
+    demo_bills,
+    demo_domains,
+    demo_phones,
+    demo_score,
+    demo_seats,
+)
 from scripts.demo_laptops import laptops  # noqa: E402
 from scripts.demo_weaknesses import weaknesses  # noqa: E402
 from tests import (  # noqa: E402
@@ -473,7 +482,7 @@ def staff(t: dict, rng: random.Random, now: datetime, mfa_share: float, joined_r
                 "manager": manager,
                 "createdDateTime": _iso(created),
                 "lastPasswordChangeDateTime": _iso(changed),
-                "signInActivity": {"lastSignInDateTime": _iso(last)},
+                "signInActivity": {"lastSignInDateTime": _iso(last), "lastSuccessfulSignInDateTime": _iso(last)},
             }
         )
         registered = rng.random() < mfa_share and not inactive
@@ -659,7 +668,8 @@ def guests(t: dict, now: datetime) -> list[dict]:
         }
         if last is not None:
             row["externalUserStateChangeDateTime"] = _iso(now - timedelta(days=invited - 1))
-            row["signInActivity"] = {"lastSignInDateTime": _iso(now - timedelta(days=last, hours=3))}
+            seen = _iso(now - timedelta(days=last, hours=3))
+            row["signInActivity"] = {"lastSignInDateTime": seen, "lastSuccessfulSignInDateTime": seen}
         rows.append(row)
     return rows
 
@@ -1510,6 +1520,37 @@ def laps_backups(entra: list[dict]) -> list[dict]:
     return backups
 
 
+def compliance_fails(system: str, version: str, encrypted: bool, seen: float, n: int) -> list[tuple[str, str]]:
+    """Which compliance settings a device that isn't compliant fails: what's plainly wrong, else one of a few."""
+    policy = {"Windows": "Windows10CompliancePolicy", "macOS": "macOSCompliancePolicy"}.get(
+        system, "IosCompliancePolicy"
+    )
+    found = []
+    if not encrypted:
+        found.append(f"{policy}.{'BitLockerEnabled' if system == 'Windows' else 'StorageRequireEncryption'}")
+    if version.startswith("10.0.19045"):
+        found.append(f"{policy}.OsMinimumVersion")
+    if seen > 30:
+        found.append("DefaultDeviceCompliancePolicy.RequireRemainContact")
+    others = ("SecureBootEnabled", "ActiveFirewallRequired", "PasswordMinimumLength")
+    return [(s, "nonCompliant") for s in found or [f"{policy}.{others[n % 3]}"]]
+
+
+def failing(managed: list[dict], now: datetime) -> dict[str, list[tuple[str, str]]]:
+    """``compliance_fails`` of the devices ``devices`` made that aren't compliant."""
+    out = {}
+    for d in managed:
+        if d["id"].startswith("md-d") and d["complianceState"] == "noncompliant":
+            seen = (now - datetime.fromisoformat(d["lastSyncDateTime"].replace("Z", "+00:00"))).days
+            out[d["id"]] = compliance_fails(d["operatingSystem"], d["osVersion"], d["isEncrypted"], seen, 0)
+    return out
+
+
+def certificate_age(seen: float, n: int) -> float:
+    """How long ago a device's management certificate ran out: ahead, unless it stopped checking in as it was due."""
+    return seen - 21 if seen > 30 and n % 2 else -(45 + n)
+
+
 def devices(users: list[dict], rng: random.Random) -> tuple[list[dict], list[dict]]:
     """A Windows PC per person: mostly current builds, a few on Windows 10, some not checking in or unencrypted."""
     entra, managed = list(devicedata.ENTRA_DEVICES), list(devicedata.MANAGED_DEVICES)
@@ -1551,6 +1592,7 @@ def devices(users: list[dict], rng: random.Random) -> tuple[list[dict], list[dic
                 "complianceState": "compliant" if healthy and not sync else "noncompliant",
                 "isEncrypted": healthy,
                 "lastSyncDateTime": devicedata.days_ago(sync),
+                "managementCertificateExpirationDate": devicedata.days_ago(round(certificate_age(sync, 7 * i))),
                 "enrolledDateTime": devicedata.days_ago(200 + 30 * i),
                 "userPrincipalName": u["userPrincipalName"],
                 "managedDeviceOwnerType": "company",
@@ -2509,7 +2551,9 @@ def breakglass(t: dict, now: datetime) -> dict:
         "usageLocation": "GB",
         "createdDateTime": "2024-03-04T09:00:00Z",
         "lastPasswordChangeDateTime": _iso(now - timedelta(days=130)),
-        "signInActivity": {"lastSignInDateTime": _iso(now - timedelta(days=12))},
+        "signInActivity": dict.fromkeys(
+            ("lastSignInDateTime", "lastSuccessfulSignInDateTime"), _iso(now - timedelta(days=12))
+        ),
     }
 
 
@@ -2707,6 +2751,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
             devicedata: {
                 "ENTRA_DEVICES": entra,
                 "MANAGED_DEVICES": managed,
+                "COMPLIANCE_FAILS": devicedata.COMPLIANCE_FAILS | failing(managed, now),
                 "RECOVERY_KEYS": keys,
                 "LAPS_BACKUPS": laps_backups(entra),
             },
@@ -2792,7 +2837,8 @@ def policies_applied(policies: list[dict], signin: dict, managed: set[str] | Non
             or (users.get("includeUsers") == ["GuestsOrExternalUsers"] and not guest)
             or when["applications"].get("includeApplications") != ["All"]
             or not {"all", OLD_APPS.get(signin["clientAppUsed"], "browser")} & set(when["clientAppTypes"])
-            or when.keys() & {"userRiskLevels", "signInRiskLevels"}  # none of these is as risky as that
+            # None of these is as risky as that, or signs in with a code shown on another device.
+            or when.keys() & {"userRiskLevels", "signInRiskLevels", "authenticationFlows"}
             # Everywhere but the UK, or a list of countries nobody signs in from.
             or ("locations" in when and not (abroad and when["locations"]["includeLocations"] == ["All"]))
         ):
@@ -2816,6 +2862,82 @@ def policies_applied(policies: list[dict], signin: dict, managed: set[str] | Non
 
 def judged(signins: list[dict], policies: list[dict], managed: set[str] | None = None) -> list[dict]:
     return [{**s, "appliedConditionalAccessPolicies": policies_applied(policies, s, managed)} for s in signins]
+
+
+def approval() -> list[dict]:
+    """An admin approving an app, which Microsoft logs as an event for each permission."""
+    a = adminactivitydata
+    allowed = (
+        "User.Read.All",
+        "Group.Read.All",
+        "Mail.ReadWrite",
+        "Calendars.Read",
+        "Files.Read.All",
+        "Sites.Read.All",
+    )
+    app = a.prop("ServicePrincipal.DisplayName", "Payroll Sync"), a.prop("ServicePrincipal.ObjectID", "sp-payroll")
+    return [
+        a.event(
+            f"approve{n}",
+            "ApplicationManagement",
+            "Add app role assignment to service principal",
+            a.ago(8),
+            a.by_user(a.ADMIN),
+            [a.target("ServicePrincipal", "Microsoft Graph", props=[a.prop("AppRole.Value", name), *app])],
+        )
+        for n, name in enumerate(allowed)
+    ]
+
+
+def renewal() -> list[dict]:
+    """An app replacing its own certificate."""
+    a = adminactivitydata
+    me = {"user": None, "app": {"displayName": "Backup Connector", "appId": None, "servicePrincipalId": "sp-backup"}}
+    old, new = (f"[KeyIdentifier=demo{n},KeyType=AsymmetricX509Cert,KeyUsage=Verify]" for n in (1, 2))
+    text = lambda *keys: json.dumps(list(keys))  # noqa: E731
+    steps = (("Add", text(old, new), text(old)), ("Remove", text(new), text(old, new)))
+    return [
+        a.event(
+            f"renew{n}",
+            "ApplicationManagement",
+            f"{what} service principal credentials",
+            a.ago(5),
+            me,
+            [
+                a.target(
+                    "ServicePrincipal",
+                    "Backup Connector",
+                    props=[a.prop("KeyDescription", after, before, raw=True)],
+                    tid="sp-backup",
+                )
+            ],
+        )
+        for n, (what, after, before) in enumerate(steps)
+    ]
+
+
+def leaving(user: dict) -> list[dict]:
+    """What an admin did on the day somebody left."""
+    a = adminactivitydata
+    them = a.target("User", user["userPrincipalName"], tid=user["_id"])
+    done = ("Disable account", "Reset user password", "Update StsRefreshTokenValidFrom Timestamp")
+    return [
+        a.event(f"left{n}", "UserManagement", name, a.ago(0), a.by_user(a.ADMIN), [them]) for n, name in enumerate(done)
+    ]
+
+
+def confirm_a_change(db, tenant_id: int) -> None:
+    """Somebody has said the older new secret was expected, so the next one says so."""
+    from officesentry import expected_changes
+    from officesentry.snapshot import TenantSnapshot
+
+    found = expected_changes.actions(TenantSnapshot(db, store.get_tenant(db, tenant_id)), datetime.now(UTC)) or []
+    who = {"username": "sam.lead", "entra_upn": None, "alert_email": None, "entra_oid": None}
+    change = next(
+        (a for a in reversed(found) if a.lead["kind"] == "app_credential" and expected_changes.key_of(a)), None
+    )
+    if change:
+        expected_changes.say(db, tenant_id, change, who, expected=True, note="Yearly renewal, ticket 4417")
 
 
 def activity_history(db, tenant_id: int, t: dict, now: datetime, days: int = 120) -> None:
@@ -2877,6 +2999,9 @@ def activity_history(db, tenant_id: int, t: dict, now: datetime, days: int = 120
             (adminactivitydata.CA_DISABLED, 41),
             (adminactivitydata.SECRET_ADDED, 12),
             (adminactivitydata.CA_ADDED, 90),
+            *((event, 8) for event in approval()),
+            *((event, 5) for event in renewal()),
+            *((event, 36) for u in snap.objects("users", "user") or [] if u["_id"] == "u2" for event in leaving(u)),
         )
         events.add_audits(
             base,
@@ -2892,12 +3017,22 @@ def activity_history(db, tenant_id: int, t: dict, now: datetime, days: int = 120
         cov.since = min(cov.since or start, start)
         cov.read_to = cov.read_to or int(now.timestamp())
         events.save_coverage(db, tenant_id, cov)
+    confirm_a_change(db, tenant_id)
+
+
+# Figures that go up and down between collections: sizes, and what a log says about its last days or weeks. The rest
+# count what a collection found, so they say the same until the next one, as each day's report does.
+DRIFTING = ("signins.", "quarantine.", "email_threats.", "audit_activity.", "admin_activity.", "secure_score.")
+
+
+def drifts(key: str) -> bool:
+    return key.startswith(DRIFTING) or key.endswith("_bytes")
 
 
 def metric_history(db, tenant_id: int, now: datetime, first_days: int = 35) -> None:
     """Weekly figures for the twelve weeks behind the two collections, so sparklines and trend lines have a
-    shape: between the two collections the figures move from one to the other, and before the first they
-    drift back a little. Whole numbers stay whole and percentages stay under 100."""
+    shape. A count stays what the first collection found until the second; sizes and logs move from one to the other
+    (``drifts``). Before the first they drift back a little. Whole numbers stay whole and percentages stay under 100."""
     rng = random.Random(f"metrics-{tenant_id}")  # noqa: S311 (demo data, not security)
     first_run = db.execute("SELECT MIN(run_id) FROM metrics WHERE tenant_id = ?", (tenant_id,)).fetchone()[0]
     keys = [r[0] for r in db.execute("SELECT DISTINCT key FROM metrics WHERE tenant_id = ?", (tenant_id,))]
@@ -2913,7 +3048,11 @@ def metric_history(db, tenant_id: int, now: datetime, first_days: int = 35) -> N
         slope = (end - start) / first_days
         for back in (84, 77, 70, 63, 56, 49, 42, 28, 21, 14, 7):
             value = start - slope * (back - first_days) * 0.5 if back > first_days else end - slope * back
-            value += (abs(start) + abs(end)) / 2 * rng.uniform(-0.04, 0.04)
+            noise = (abs(start) + abs(end)) / 2 * rng.uniform(-0.04, 0.04)
+            if drifts(key):
+                value += noise
+            elif back < first_days:
+                value = start
             value = max(value, 0)
             if key.endswith("_pct"):
                 value = min(value, 100)
@@ -2922,6 +3061,21 @@ def metric_history(db, tenant_id: int, now: datetime, first_days: int = 35) -> N
                 "INSERT INTO metrics (run_id, tenant_id, key, value, captured_at) VALUES (?, ?, ?, ?, ?)",
                 (first_run, tenant_id, key, value, _iso(now - timedelta(days=back, hours=2))),
             )
+
+
+def outside_people_each_day(db, tenant_id: int) -> None:
+    """The daily count of people outside with access, as the report has it on that day. The demo's collections all run
+    now, so the count they keep leaves out links that ended since, which people still had then."""
+    tenant = store.get_tenant(db, tenant_id)
+    for row, at in db.execute(
+        "SELECT rowid, captured_at FROM metrics WHERE tenant_id = ? AND key = ?",
+        (tenant_id, item_access.OUTSIDE_PEOPLE),
+    ).fetchall():
+        then = datetime.fromisoformat(at).replace(hour=23, minute=59, second=59)
+        snap = TenantSnapshot(db, tenant, as_of=then)
+        if "shared_files" in snap.runs:
+            people = item_access.outside_people(snap.objects("shared_files", "shared_item"), then)
+            db.execute("UPDATE metrics SET value = ? WHERE rowid = ?", (len(people), row))
 
 
 def backdate(db, tenant_id: int, days: int) -> None:
@@ -2933,6 +3087,34 @@ def backdate(db, tenant_id: int, days: int) -> None:
     ):
         sets = ", ".join(f"{c} = strftime('%Y-%m-%dT%H:%M:%SZ', {c}, '-{days} days')" for c in cols)
         db.execute(f"UPDATE {table} SET {sets} WHERE tenant_id = ?", (tenant_id,))
+
+
+def date_scans(db, tenant_id: int) -> None:
+    """Date each Shared files scan by the run it's in: a run is moved back after it's made, but what it says of when
+    each library was read isn't. As on a real install, a library is read in full again after ``FULL_SCAN_DAYS``."""
+    from officesentry import store
+    from officesentry.collectors.sharepoint import FULL_SCAN_DAYS
+
+    runs = db.execute(
+        "SELECT id, finished_at AS at FROM runs WHERE tenant_id = ? AND collector = 'shared_files'"
+        " AND status IN ('succeeded', 'partial') ORDER BY finished_at",
+        (tenant_id,),
+    ).fetchall()
+    read = None  # when every library was last read in full
+    for run in runs:
+        full = read is None or datetime.fromisoformat(run["at"]) - read > timedelta(days=FULL_SCAN_DAYS)
+        if full:
+            read = datetime.fromisoformat(run["at"])
+        for kind in ("drive_cursor", "scan_status"):
+            lines = {}
+            for key, line in store.stored_lines(db, run["id"], kind).items():
+                _, data = json.loads(line)
+                if kind == "drive_cursor":
+                    data |= {"fullScanAt": _iso(read), "checkedAt": run["at"]}
+                else:
+                    data |= {"at": run["at"], "full_scans": data["scanned_drives"] if full else 0}
+                lines[key] = json.dumps([key, data], sort_keys=True).encode()
+            store.write_packs(db, run["id"], kind, lines)
 
 
 def logo_png(name: str, accent: str) -> bytes | None:
@@ -2957,7 +3139,7 @@ def logo_png(name: str, accent: str) -> bytes | None:
 
 def groups(db, ids: list[int]) -> None:
     """A few tenant groups, so the group picker and the Tenant groups page have something to show."""
-    from officesentry import tenant_groups
+    from officesentry import standards, tenant_groups
 
     north, fabrikam, contoso = ids[:3]
     for name, category, description, members in (
@@ -2967,6 +3149,12 @@ def groups(db, ids: list[int]) -> None:
     ):
         gid = tenant_groups.create(db, {"name": name, "category": category, "description": description}, "demo")
         tenant_groups.set_members(db, gid, members)
+        if name == "Managed+":
+            standards.save(db, None, "Managed+", {*standards.STARTER, *MORE_PROMISED}, [gid], "demo")
+
+
+# What the dearer service level promises on top of the suggested standard.
+MORE_PROMISED = ("device_encryption", "device_compliance", "unassigned_licences", "pending_guests")
 
 
 SHOWCASE = "Fabrikam Dental Group"  # the client most screenshots show; its engineer has written some answers
@@ -3006,11 +3194,17 @@ def evidence_answers(db, tenant_id: int) -> None:
         answers.set_override(db, tenant_id, key, answer, text, "Not known", "demo")
 
 
+def had_reports(db, tenant_id: int) -> None:
+    """The client has been looked after for a while, so its next report isn't its first (first_reports.py)."""
+    db.execute("INSERT INTO first_reports (tenant_id, source) VALUES (?, 'before')", (tenant_id,))
+
+
 def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     """Add tenant ``t`` (a dict like those in ``TENANTS``), consented and collected twice five weeks apart,
     with its activity, metric and list history. ``seed`` goes to ``collect``. Returns its id."""
     tid = store.create_tenant(db, t["name"], f"{tenant_name(t)}.onmicrosoft.com", connection_id)
     db.execute("UPDATE tenants SET consented_at = ? WHERE id = ?", (utcnow(), tid))
+    had_reports(db, tid)
     collect(db, tid, t, now, first=True, **seed)
     backdate(db, tid, 35)
     activity_history(db, tid, t, now)
@@ -3018,7 +3212,9 @@ def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     collect(db, tid, t, now, first=False, **seed)
     metric_history(db, tid, now)
     demo_score.same_as_the_days(db, tid)
+    outside_people_each_day(db, tid)
     list_history(db, tid, now)
+    date_scans(db, tid)
     return tid
 
 
@@ -3063,6 +3259,7 @@ def populate(
         projects.set_status(db, ids[0], rec.project.key, status, "Discussed on the quarterly call", "demo")
     prospect(db, now)
     demo_seats.fill(db, ids, now=now)
+    demo_bills.fill(db, ids, now=now)
     return ids
 
 
@@ -3388,6 +3585,7 @@ def main() -> None:
                 " VALUES (?, ?, 1, ?, 'demo')",
                 [(visitor, name, utcnow()) for name in ("reports.calls", "billing.view")],
             )
+            demo_msp.handed_on(db, visitor)
             db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')", (public_demo.MARKER,))
             # Visitors only see the activity log up to here, never what other visitors did.
             db.execute(

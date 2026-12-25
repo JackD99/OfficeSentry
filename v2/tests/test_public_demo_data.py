@@ -11,14 +11,27 @@ import sys
 import time
 from collections import Counter
 from contextlib import closing, redirect_stdout
+from datetime import UTC, date, datetime
 from pathlib import Path
+from urllib.parse import parse_qsl, urlsplit
 
 import pytest
 
 from officesentry import grades, month_end, store
 from officesentry.config import load_config
 from officesentry.db import connect
-from officesentry.reports import answers, data_reports, month_changes, monthly_review, summary
+from officesentry.reports import (
+    answers,
+    data_reports,
+    days,
+    graphs,
+    month_changes,
+    monthly_review,
+    summary,
+    user_profile,
+    views,
+)
+from officesentry.reports.profile.leaver_record import LAST_SIGN_IN
 from officesentry.snapshot import TenantSnapshot
 from officesentry.web import create_app, public_demo
 
@@ -31,7 +44,7 @@ import screenshots  # noqa: E402
 import website_example  # noqa: E402
 from demo_sectors import SECTORS  # noqa: E402
 
-from tests.test_answers import assert_numbers_open_their_rows  # noqa: E402
+from tests.test_answers import assert_answer_opens_its_rows  # noqa: E402
 
 MICROSOFTS_OWN = ("Northwind Traders", "Fabrikam Dental Group", "Contoso Legal LLP")
 # Between them: every licence the reports ask for, a copied-from-AD directory, the audit log add-on, somewhere
@@ -213,6 +226,71 @@ def test_the_settings_pages_are_filled_in(demo):
         assert "PRIVATE KEY-----" not in page, url
 
 
+def _rows_at(db, tenant, key, href) -> int:
+    """How many rows the table an address opens is left with, on the day it's for."""
+    parts = urlsplit(href)
+    query = parse_qsl(parts.query)
+    on = dict(query).get("on")
+    as_of = graphs.end_of(date.fromisoformat(on)) if on else None
+    report = data_reports.build(db, tenant, key, as_of=as_of)
+    tables, view = views.table_slugs(report), views.View.parse(query)
+    at = tables.index(parts.fragment.removeprefix("t-"))
+    return len(views.rows_shown(report.sections[at], tables[at], view, report.generated_at.date()))
+
+
+def test_every_step_of_a_graph_names_its_rows(demo):
+    """Over every report with a line to open: what joined and left a figure comes to the step, and the link beside it
+    opens as many rows as the line says."""
+    links = {"link": lambda d: f"?step={d}", "on": lambda d: f"?on={d}" if d else ""}
+    named = steps = 0
+    for tenant in _tenants(demo):
+        for key in data_reports.REPORTS:
+            report, snap = data_reports.build(demo, tenant, key), TenantSnapshot(demo, tenant)
+            if report.unavailable:
+                continue
+            draws = [*graphs.names(report).values(), *(["left"] if graphs.offer(report, snap) else [])]
+            assert not (draws and data_reports.DECLARED[key].draws_on), key  # its lines count what a reader can't see
+            for name in draws:
+
+                def opened(step=None, report=report, snap=snap, name=name, tenant=tenant):
+                    how = {"opens": data_reports.everything, "step": step, **links}
+                    return graphs.open_graph(demo, tenant, report, snap, name, **how)
+
+                for step in opened().steps:
+                    g = opened(step.day)
+                    steps += 1
+                    if g.note:
+                        assert key != "file-permissions" or g.note != graphs.UNEVEN  # its daily count is its table's
+                        assert not g.came and not g.went
+                        continue
+                    named += 1
+                    was, now = (int(n.replace(",", "")) for n in (step.was, step.now))
+                    where = (tenant["name"], key, name, step.day)
+                    assert now - was == g.joined - g.left, where
+                    assert _rows_at(demo, tenant, key, g.rows) == now if g.rows else not now, where
+    assert named > 0.9 * steps > 40
+
+
+def test_every_day_opens_what_it_counts(demo):
+    seen = set()
+    for tenant in _tenants(demo):
+        for key in days.DAYS:
+            report, snap = data_reports.build(demo, tenant, key), TenantSnapshot(demo, tenant)
+            found = days.build(report, snap)
+            for d in found.days if found else ():
+                if not d.read:
+                    continue
+                seen.add(key)
+                if rows := found.rows_on(d.day):
+                    n = _rows_at(demo, tenant, key, views.rows_link(report, rows))
+                    assert (n > 0) == bool(d.base or d.extra) if key == "mail-flow" else n == d.base + d.extra
+                else:
+                    listed = days.signin_list(demo, tenant["id"], d.day)
+                    assert sum(s.failed for s in listed) == d.extra
+                    assert sum(s.result == "Signed in" for s in listed) == d.base
+    assert seen == days.DAYS.keys()
+
+
 def test_the_clients_differ_and_have_a_past(demo):
     letters = {t["name"]: grades.assess(demo, t).letter for t in _tenants(demo)}
     assert letters["Wexmoor Wealth"] == "A" and letters["Fabrikam Dental Group"] in "DE"
@@ -300,9 +378,23 @@ def test_what_the_reports_say_matches_their_rows(demo):
         for key in answers.ANSWERS:
             report = answers.build(demo, t, key, opens=data_reports.everything)
             if report.answer:
-                assert_numbers_open_their_rows(report)
+                assert_answer_opens_its_rows(report)
                 said.append(report.answer.text)
     assert any("belong" in s for s in said) and any("because" in s for s in said) and any("All " in s for s in said)
+
+
+def test_a_leavers_record_is_in_an_order_that_can_happen(demo):
+    """Nobody signs in or changes a password after their sign-in was blocked, and nothing is listed twice."""
+    looked = 0
+    for t in _tenants(demo):
+        for user in TenantSnapshot(demo, t).objects("users", "user") or []:
+            if user.get("accountEnabled") or user["_id"][0] not in "du" or user.get("userType") == "Guest":
+                continue
+            made = user_profile.leaver_sheet(demo, t, user["_id"], datetime.now(UTC), data_reports.everything).record
+            theirs = [s.at for s in made.steps if s.title in (LAST_SIGN_IN, "Password changed")]
+            assert len(theirs) <= 2 and all(at <= made.blocked.at for at in theirs), (t["name"], user["displayName"])
+            looked += 1
+    assert looked
 
 
 def test_secure_score_moved_as_much_on_every_page(demo):
@@ -316,6 +408,35 @@ def test_secure_score_moved_as_much_on_every_page(demo):
         compared += 1
         assert f.delta == pytest.approx(moved["pct"] - moved["pct_then"], abs=0.15), t["name"]
     assert compared > 3
+
+
+def test_a_shared_files_scan_is_dated_by_its_own_day(demo):
+    """What Shared files says it read, on a day in the past, happened by then."""
+    looked = 0
+    for t in _tenants(demo):
+        for run in demo.execute(
+            "SELECT finished_at FROM runs WHERE tenant_id = ? AND collector = 'shared_files'", (t["id"],)
+        ).fetchall():
+            snap = TenantSnapshot(demo, t, as_of=datetime.fromisoformat(run["finished_at"]))
+            for cursor in snap.objects("shared_files", "drive_cursor") or []:
+                assert cursor["fullScanAt"] <= cursor["checkedAt"] <= run["finished_at"]
+                looked += 1
+    assert looked
+
+
+def test_nobody_gets_in_the_old_way_where_a_policy_stops_them(demo):
+    """Conditional Access can't say nobody signs in the old way beside a report that names somebody who does."""
+    said = Counter()
+    for t in _tenants(demo):
+        stopped, used = (
+            answers.build(demo, t, key, opens=data_reports.everything).answer
+            for key in ("conditional-access", "legacy-auth")
+        )
+        if stopped and used:
+            pair = "can't sign in the old ways" in stopped.text, "still sign" in used.text
+            assert pair != (True, True), t["name"]
+            said[pair] += 1
+    assert said[(True, False)] and said[(False, True)]
 
 
 def test_the_website_shows_what_this_client_says_here(demo):

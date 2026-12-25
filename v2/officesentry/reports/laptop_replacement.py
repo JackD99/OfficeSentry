@@ -15,8 +15,9 @@ from .. import devices, laptops
 from ..licences import currency as currency_of
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from .data_reports import Chart, DataReport, Rows, Section, Tile, device_link
+from .data_reports import Chart, DataReport, Rows, Section, Tile, device_link, people_index
 from .identity_reports import Money
+from .laptop_protection import person_of
 from .registry import report
 
 BUDGET = "Budget"
@@ -105,6 +106,7 @@ def _table(snap: TenantSnapshot, found: list[laptops.Laptop], order: list[str]) 
                 d.get("serialNumber") or "Not known",
             ],
             FLAGS.get(p.when) or ("low" if p.problems else None),
+            key=d["_id"],
         )
     return table
 
@@ -150,6 +152,11 @@ def _notes(snap: TenantSnapshot, left_out: Counter, unnamed: int) -> list[str]:
                 "Intune admin center (Reports > Endpoint analytics); laptops then take a day or more to report.",
             ),
             (laptops.UNLICENSED, "This client's licences don't include Endpoint analytics, so {} isn't known."),
+            (
+                laptops.NOT_OFFERED,
+                "Microsoft doesn't give this client's Endpoint analytics answers to apps like Office Sentry, so {} "
+                "isn't known here. The Intune admin center may show it (Reports > Endpoint analytics).",
+            ),
             (
                 laptops.FAILED,
                 "Endpoint analytics couldn't be read, so {} isn't known; see the Laptop health collection's log.",
@@ -218,6 +225,17 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     counts = Counter(p.when for p in found)
     price, currency = laptops.price(snap.conn), currency_of(snap.conn)
     out.sections = [_budget(counts, order, price, currency), _table(snap, found, order)]
+    people = people_index(snap)
+    out.facts = {
+        p.device["_id"]: {
+            "when": p.when,
+            "problems": p.problems,
+            "too_old": p.when == laptops.NOW and p.windows_11 == laptops.CANNOT and p.why.startswith("Can't run"),
+            "model": (p.device.get("model") or "").strip(),
+            "person": person_of(p.device, people),
+        }
+        for p in found
+    }
 
     due, soon = counts[laptops.NOW], counts[laptops.SOON]
     unknown = counts[laptops.NO_AGE] + counts[laptops.UNSEEN]

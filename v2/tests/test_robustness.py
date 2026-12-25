@@ -50,7 +50,7 @@ from officesentry.reports import profile as profiles
 from officesentry.rules import RULES, SEVERITY_RANK, Finding, Rule, evaluate
 from officesentry.snapshot import TenantSnapshot
 from tests import auditdata, azuredata, domaindata
-from tests.conftest import login, make_user
+from tests.conftest import had_reports, login, make_user
 from tests.seed import seed_tenant
 from tests.stored import unpack
 
@@ -236,8 +236,9 @@ def seeded(tmp_path_factory):
 
 
 def check_rule(result) -> list[str]:
-    if not (isinstance(result, tuple) and 3 <= len(result) <= 8):
-        return [f"returned {result!r}, not (status, summary, findings[, advice[, keep[, absent[, looked[, closed]]]]])"]
+    if not (isinstance(result, tuple) and 3 <= len(result) <= 9):
+        shape = "(status, summary, findings[, advice[, keep[, absent[, looked[, closed[, ended]]]]]])"
+        return [f"returned {result!r}, not {shape}"]
     status, summary, found, *extra = result
     problems = [f"advice {extra[0]!r}"] if extra and not isinstance(extra[0], (str, type(None))) else []
     if len(extra) > 1 and not (isinstance(extra[1], list) and all(isinstance(k, str) for k in extra[1])):
@@ -245,6 +246,8 @@ def check_rule(result) -> list[str]:
     looked = status == "unavailable" and not found and bool(extra[1:2] and extra[1])
     if len(extra) > 3 and extra[3] is not looked:
         problems.append(f"looked {extra[3]!r}, which is for a check that found nothing in the part it could read")
+    if len(extra) > 5 and not all(isinstance(k, str) for k in extra[5]):
+        problems.append(f"ended {extra[5]!r}")
     if status not in ("pass", "fail", "unavailable"):
         problems.append(f"status {status!r}")
     if not isinstance(summary, str):
@@ -728,6 +731,7 @@ def test_monthly_review_and_evidence_survive_a_wrecked_tenant(db, vault, connect
     auditdata.everywhere(db, vault)  # the add-on's report too
     domaindata.switch_on(db)  # and domain names
     findings.sync(db, tenant)
+    had_reports(db)
     review = monthly_review.build(db, tenant)
     assert len(review.results) == len(RULES)
     assert all(isinstance(c, changes.Change) for c in review.changes)

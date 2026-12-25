@@ -16,14 +16,25 @@ from datetime import UTC, datetime
 
 from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
-from .. import client_portal, delivery, mailer, month_end, tasks, worker
+from .. import client_portal, delivery, emergency, first_reports, mailer, month_end, standards, tasks, worker
 from ..db import audit, transaction, utcnow
 from ..reports import branding, designs, monthly_review, precomputed, summary
 from ..reports.data_reports import grouped as report_groups
 from ..reports.data_reports import hidden
 from ..reports.views import slug
+from ..snapshot import TenantSnapshot
 from ..text import plural
-from .access import can, is_staff, needs, opens_on, report_capability, sees_behind, tenant_or_404, visible_tenants
+from .access import (
+    can,
+    can_open,
+    is_staff,
+    needs,
+    opens_on,
+    report_capability,
+    sees_behind,
+    tenant_or_404,
+    visible_tenants,
+)
 from .current import app_config
 from .designs import PREVIEW_CSP
 from .groups import group_aware, scoped_tenants
@@ -403,7 +414,7 @@ def approve_many(period: str):
         flash("Tick the clients to approve first.", "error")
         return redirect(url_for("reporting.queue", period=period, show=request.form.get("show", "")))
     batch = month_end.new_batch(period)
-    queued, skipped, busy, empty = 0, 0, 0, 0
+    queued, skipped, busy, empty, first = 0, 0, 0, 0, 0
     with transaction(g.db, immediate=True):
         for tenant_id in ids:
             t = visible[tenant_id]
@@ -419,6 +430,8 @@ def approve_many(period: str):
                 busy += 1
             elif not send_again and month_end.nothing_to_send(g.db, t, plan):
                 empty += 1
+            elif not send_again and first_reports.is_first(g.db, tenant_id):
+                first += 1  # somebody looks at what a client gets before its first one goes
             else:
                 month_end.queue_approval(g.db, t, period, g.user["username"], send_only=send_again, batch=batch)
                 queued += 1
@@ -427,7 +440,17 @@ def approve_many(period: str):
     if skipped:
         flash(f"Skipped {skipped}: already approved or sent, or the client is paused.", "warning")
     if empty:
-        flash(f"Skipped {empty} with no report to send: nothing collected yet, or no reports on the plan.", "warning")
+        flash(
+            f"Skipped {empty} with no report to send: nothing collected yet, a first report that isn't "
+            "ready, or no reports on the plan.",
+            "warning",
+        )
+    if first:
+        flash(
+            f"{plural(first, 'first report')} {'was' if first == 1 else 'were'} left for you to look at. Open "
+            f"{'it' if first == 1 else 'each one'}, see what the client will get, and approve it there.",
+            "warning",
+        )
     return redirect(
         url_for(
             "reporting.queue", period=period, show=request.form.get("show", "") or None, batch=batch if queued else None
@@ -503,7 +526,7 @@ def _planned_tenant(tenant_id: int):
 def review(period: str, tenant_id: int):
     period = _period_or_404(period)
     t, plan = _planned_tenant(tenant_id)
-    report = monthly_review.build(g.db, t)
+    report = monthly_review.seen_by(monthly_review.build(g.db, t, period=period), opens_on(t["id"]))
     r = month_end.review(g.db, t["id"], period)
     state = month_end.state_of(g.db, t["id"], period, r)
     severe, flags = month_end.flags_for(g.db, t, month_end.facts_of(report), period, datetime.now(UTC))
@@ -518,7 +541,7 @@ def review(period: str, tenant_id: int):
         period=period,
         label=month_end.issued.period_label(period),
         report=report,
-        verdict=summary.monthly(report).verdict,
+        verdict=summary.monthly(report, framed=False).verdict,
         steps=month_end.steps(g.db, t, period, state=state),
         going=month_end.going(g.db, t, app_config().timezone),
         review=r,
@@ -541,13 +564,71 @@ def review(period: str, tenant_id: int):
         emailed=month_end.emailed(plan, g.db, t["id"]) if plan else False,
         blocked=month_end.nothing_to_send(g.db, t, plan) if plan else None,
         months=[month_end.shift_period(period, i) for i in range(0, 7)],
+        named=first_reports.named(g.db),
         admin=can("month_end.approve"),
         period_label=month_end.issued.period_label,
         left_out=month_end.hidden(g.db, t["id"], period),
+        first=first_reports.is_first(g.db, t["id"]),
+        first_plan=month_end.first_plan(g.db, t, period) if first_reports.is_first(g.db, t["id"]) else [],
         held_back=client_portal.checks_held_back(g.db, t["id"]),
-        parts=month_end.PARTS,
+        emergency=[(a, _still_asked(t["id"], a)) for a in _look_alikes(t, report)] if _may_confirm(t["id"]) else [],
+        # The standard is only in the reviews it was switched on for.
+        parts={k: v for k, v in month_end.PARTS.items() if k != "standard" or standards.in_review(g.db, t["id"])},
         contents=_contents(plan),
     )
+
+
+def _may_confirm(tenant_id: int) -> bool:
+    """Whether the signed-in person says which of a client's accounts are its emergency accounts: like accepting a
+    risk, and only for whoever opens the report that lists them."""
+    return is_staff() and can("findings.manage", tenant_id) and opens_on(tenant_id)("admins")
+
+
+def _look_alikes(tenant, report) -> list[emergency.Candidate]:
+    uncovered = next((r for r in report.failing if r.key == "admins_ca_mfa" and not r.unconfirmed), None)
+    return emergency.candidates(g.db, TenantSnapshot(g.db, tenant), uncovered.findings) if uncovered else []
+
+
+def _still_asked(tenant_id: int, account: emergency.Candidate) -> str:
+    """Why the client is asked about an account even once it's confirmed, or "" when it isn't (``known.py``)."""
+    if account.second_step is False:
+        return "a password alone gets into it"
+    if not client_portal.for_tenant(g.db, tenant_id).shows_report("admins"):
+        return "its portal doesn't include Admins and roles"
+    return ""
+
+
+@bp.post("/reporting/<period>/<int:tenant_id>/emergency-account")
+@needs("month_end.review", "findings.manage", "reports.identity", kind="staff")
+def emergency_account(period: str, tenant_id: int):
+    """Say that an account is the client's emergency account, or take that back. Only one that looks like it now can
+    be confirmed. Nothing changes at Microsoft, and the finding stays open."""
+    period = _period_or_404(period)
+    t = tenant_or_404(tenant_id)
+    if not _may_confirm(t["id"]):
+        abort(403)
+    account, op = request.form.get("account", ""), request.form.get("op", "")
+    who = g.user["username"]
+    if op == "undo":
+        with transaction(g.db):
+            if not emergency.undo(g.db, t["id"], account):
+                abort(404)
+            audit(g.db, who, "emergency_account_unconfirmed", t["id"], account)
+        flash("Taken back. The client is asked about this account again.", "success")
+    elif op == "confirm":
+        found = {c.object_id: c for c in _look_alikes(t, monthly_review.build(g.db, t))}
+        if account not in found:
+            abort(404)
+        with transaction(g.db):
+            if emergency.confirm(g.db, t["id"], account, who):
+                audit(g.db, who, "emergency_account_confirmed", t["id"], f"{found[account].name} ({account})")
+        if why := _still_asked(t["id"], found[account]):
+            flash(f"Confirmed. The client is still asked about this account, because {why}.", "success")
+        else:
+            flash("Confirmed. The client isn't asked about this account any more.", "success")
+    else:
+        abort(400)
+    return _review_url(t["id"], period, "check-admins_ca_mfa")
 
 
 def _contents(plan) -> list[dict]:
@@ -628,7 +709,8 @@ def preview(period: str, tenant_id: int):
     page = {"pdf": False, "paper": True, "css_href": url_for("static", filename="report.css")}
     g.csp_override = PREVIEW_CSP
     if key in ("review", monthly_review.SUMMARY_KEY):
-        report = monthly_review.leave_out(monthly_review.build(g.db, t), me["hidden"])
+        report = monthly_review.leave_out(monthly_review.build(g.db, t, period=period), me["hidden"])
+        report = monthly_review.seen_by(report, opens_on(t["id"]))
         return render_template(
             "reports/monthly_review.html", report=report, appendix=key == "review", preview=True, month_end=me, **page
         )
@@ -789,6 +871,33 @@ def add_action(tenant_id: int):
         )
         audit(g.db, g.user["username"], "report_action_added", t["id"], rule_key or "custom")
     return _back_to_review(t["id"], "actions")
+
+
+@bp.post("/tenants/<int:tenant_id>/first-report/plan")
+@needs("month_end.review", "reports.security")
+def plan_first_steps(tenant_id: int):
+    """When the MSP plans to do the first things in the client's first report: one recommendation for each with a month
+    picked, in the report's own words. Goes back to the review (``period``) or the email (``schedule``) it came from."""
+    t = tenant_or_404(tenant_id)
+    period = request.form.get("period", "")
+    period = period if month_end.valid_period(period) else _period_now()
+    added = 0
+    with transaction(g.db, immediate=True):  # so a second press finds the first one's plans
+        for step in month_end.first_plan(g.db, t, period):
+            target = _target(request.form.get(f"when-{step['check']}", ""))
+            if target and step["check"] and not step["planned"]:
+                month_end.add_action(
+                    g.db, t["id"], step["title"], "", g.user["username"], rule_key=step["check"], target_month=target
+                )
+                audit(g.db, g.user["username"], "report_action_added", t["id"], step["check"])
+                added += 1
+    flash(
+        "Added to the report." if added else "Pick a month for at least one of them.", "success" if added else "error"
+    )
+    schedule_id = request.form.get("schedule", "")
+    if schedule_id.isdigit() and can_open("email.preview_schedule", schedule_id=int(schedule_id), tenant=t["id"]):
+        return redirect(url_for("email.preview_schedule", schedule_id=int(schedule_id)))
+    return _review_url(t["id"], period, "first-report")
 
 
 def _action_or_404(action_id: int):

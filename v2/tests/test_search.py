@@ -274,8 +274,9 @@ def test_the_index_only_answers_for_the_tenants_asked_about(app, client, db, two
     seed_tenant(db, bravo)
     for t in db.execute("SELECT * FROM tenants").fetchall():
         search_index.refresh(db, t)
-    assert search_index.find(db, [bravo], "zed", False) == {}
-    assert list(search_index.find(db, [alpha, bravo], "zed", False)) == [alpha]
+    every, ask = frozenset(search_index.BY_KEY), search_index.Ask("zed")
+    assert search_index.find(db, [search_index.Scope((bravo,), every, ("zed",))], ask) == {}
+    assert list(search_index.find(db, [search_index.Scope((alpha, bravo), every, ("zed",))], ask)) == [alpha]
     make_user(db, "bravo-analyst", role="analyst", tenants=[bravo])
     login(client, "bravo-analyst")
     page = _page(client, "zed")
@@ -288,14 +289,17 @@ def test_searches_use_the_indexes(db, two_tenants):
     seed_tenant(db, alpha)
     search_index.refresh(db, store.get_tenant(db, alpha))
     db.execute("ANALYZE")
-    plan = " ".join(
-        r["detail"]
-        for r in db.execute(
-            "EXPLAIN QUERY PLAN SELECT * FROM search_index WHERE value >= ? AND value < ? AND tenant_id IN (?)",
-            ("203.", "203/", alpha),
-        )
-    )
-    assert "idx_search_index_value" in plan
+    # A search reads the rows of the tenants it's for and no others, whatever they hold and however many there are.
+    asked = []
+    db.set_trace_callback(lambda sql: asked.append(sql) if "FROM search_index" in sql else None)
+    scope = search_index.Scope((alpha,), frozenset(search_index.BY_KEY), ("203.0.113", "ann"))
+    search_index.find(db, [scope], search_index.Ask("203.0.113 ann", "2030113"))
+    search_index.near(db, [scope])
+    db.set_trace_callback(None)
+    assert len(asked) >= 3
+    for sql in asked:
+        plan = " ".join(r["detail"] for r in db.execute(f"EXPLAIN QUERY PLAN {sql}"))
+        assert "SEARCH" in plan and "idx_search_index_tenant (tenant_id=?)" in plan, plan
     plan = " ".join(
         r["detail"] for r in db.execute("EXPLAIN QUERY PLAN DELETE FROM search_index WHERE tenant_id = ?", (alpha,))
     )

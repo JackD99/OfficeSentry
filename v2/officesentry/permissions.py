@@ -143,7 +143,8 @@ CAPABILITIES: tuple[Capability, ...] = (
     Capability(
         "findings.manage",
         "Accept risks and annotate",
-        "Accept risks, keep notes on findings and hand them to colleagues, override evidence answers.",
+        "Accept risks, keep notes on findings and hand them to colleagues, confirm admin changes were expected, "
+        "override evidence answers.",
         "work",
     ),
     Capability(
@@ -179,6 +180,13 @@ CAPABILITIES: tuple[Capability, ...] = (
         "team-wide emails. Only for someone who sees every client.",
         "run",
     ),
+    Capability(
+        "bills.manage",
+        "Distributor's bills",
+        "Upload what your distributors charge you, match it to clients and see the differences, with every client's "
+        "licences and your own prices. Only for someone who sees every client.",
+        "run",
+    ),
     Capability("activity_log.read", "Activity log", "Who did what in Office Sentry.", "run"),
     Capability(
         "system.manage",
@@ -196,10 +204,13 @@ CAPABILITIES: tuple[Capability, ...] = (
 )
 BY_KEY: dict[str, Capability] = {c.key: c for c in CAPABILITIES}
 # Capabilities about every client at once (team-wide emails and alerts, report plans, the app connection,
-# system status and the support package, installing an update for everyone): they only take effect for
-# someone who sees every client, since with them a person limited to some clients would see or change the
-# others (``roles.access_for``).
-EVERY_CLIENT: frozenset[str] = frozenset({"settings.manage", "system.manage", "system.update"})
+# system status and the support package, a distributor's bill, installing an update for everyone): they only take
+# effect for someone who sees every client, since with them a person limited to some clients would see or
+# change the others (``roles.access_for``).
+EVERY_CLIENT: frozenset[str] = frozenset({"settings.manage", "bills.manage", "system.manage", "system.update"})
+# Of those, the ones whose every page shows all clients together, so they can't be held on some clients and not others:
+# given on one client only it counts for nothing, and taken away on one it's gone (``roles.access_for``).
+ALL_OR_NONE: frozenset[str] = frozenset({"bills.manage"})
 KEYS: tuple[str, ...] = tuple(BY_KEY)
 CLIENT_KEYS: frozenset[str] = frozenset(c.key for c in CAPABILITIES if c.client_ok)
 # What a report area's reports need: the area (registry.GROUP_TITLES) -> capability.

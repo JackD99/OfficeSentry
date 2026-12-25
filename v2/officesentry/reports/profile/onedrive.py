@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ...collectors.sharepoint import anyone_can_edit, org_can_edit, outside_can_edit
+from ...item_access import shared_items
 from ...text import plural as _plural
 from ..data_reports import Link, Section
 from .base import CLOSED, Part, Person, _day, part
@@ -24,7 +25,7 @@ def onedrive_part(p: Person) -> Part:
     drives = p.snap.objects("sharepoint_usage", "onedrive")
     scan = (p.snap.objects("shared_files", "scan_status") or [None])[0]
     may = p.repeats("shared-files")
-    shared = (p.snap.objects("shared_files", "shared_item") or []) if may and scan and scan.get("available") else None
+    shared = (shared_items(p.snap, p.now) or []) if may and scan and scan.get("available") else None
     if drives is None and shared is None and may:
         result.unavailable = "OneDrive data hasn't been collected yet. Refresh SharePoint and OneDrive usage."
         return result

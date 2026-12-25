@@ -97,6 +97,31 @@ def apps_for(conn, tenant) -> list[OurApp]:
     return [_app(c) for c in found if c and c["client_id"]]
 
 
+# The apps kept in settings: (kind, its ID, the thumbprints of its certificates).
+OTHER_APPS = (
+    ("email", "graph_client_id", ("graph_thumbprint",)),
+    ("sign-in", "sso_client_id", ("sso_thumbprint", "sso_next_thumbprint")),
+)
+
+
+def every_app(conn) -> list[OurApp]:
+    """Every app this Office Sentry signs in as with a certificate, whichever clients use it: its app connections, the
+    one it sends email as and the one staff sign in with. Their registrations are in the MSP's own directory."""
+    found = [_app(c) for c in store.list_connections(conn, None) if c["client_id"]]
+    names = [k for _, app_id, marks in OTHER_APPS for k in (app_id, *marks)]
+    kept = {
+        r["key"]: r["value"]
+        for r in conn.execute(
+            f"SELECT key, value FROM settings WHERE key IN ({','.join('?' * len(names))})", names
+        ).fetchall()
+    }
+    for kind, app_id, marks in OTHER_APPS:
+        held = {kept[m].upper(): None for m in marks if kept.get(m)}
+        if kept.get(app_id) and held:
+            found.append(OurApp(kept[app_id], kind, held))
+    return found
+
+
 def thumbprint(value) -> str | None:
     """A certificate's SHA-1 thumbprint in our own form (upper-case hex), or None for anything else. Microsoft gives
     it as hex, or as base64 of the bytes or of the hex."""

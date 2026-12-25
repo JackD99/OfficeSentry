@@ -1,0 +1,82 @@
+{#- A distributor's bill that's been read and not added yet (web/bills.bill). Staff only. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon with context %}
+{% from "_bill_lines.html" import bill_lines with context %}
+{% block title %}Check the bill · Office Sentry{% endblock %}
+{% macro pick(name) %}
+<label>{{ fields[name] }} <select name="column-{{ name }}"><option value="">Not in the file</option>{% for h in read.headings %}<option value="{{ loop.index0 }}"{% if read.columns.get(name) == loop.index0 %} selected{% endif %}>{{ h or 'Column %d'|format(loop.index) }}</option>{% endfor %}</select></label>
+{% endmacro %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('bills.index') }}">&larr; Distributors' bills</a></div>
+<div class="page-head"><div><h1>Check the bill from {{ distributor }}</h1>
+  <div class="sub">Nothing is compared until you add it.</div></div></div>
+
+{% if read.missing %}
+<div class="callout warn" role="alert">{{ icon('alert') }}<div><strong>Some columns need choosing.</strong> Office Sentry can't tell from its headings which column has {% for f in read.missing %}“{{ fields[f] }}”{{ ', ' if not loop.last }}{% endfor %}. Pick {{ 'it' if read.missing|length == 1 else 'them' }} below. It's remembered for next month.</div></div>
+{% elif read.ask_order %}
+<div class="callout warn" role="alert">{{ icon('calendar') }}<div><strong>Which way round are its dates?</strong> Every date in the file could be read either way.
+  <form method="post" action="{{ url_for('bills.columns', bill_id=bill.id) }}" class="form-actions">{{ csrf() }}{% for key, words in orders.items() %}<button class="btn" name="order" value="{{ key }}">{{ words }}</button>{% endfor %}</form></div></div>
+{% elif read.error %}
+<div class="callout bad" role="alert">{{ icon('alert') }}<div><strong>Nothing could be read.</strong> {{ read.error }} Check the columns below.</div></div>
+{% endif %}
+
+{% if read.ok %}
+<div class="tiles">
+  <div class="tile"><div class="label">Lines</div><div class="value">{{ '{:,}'.format(read.lines|length) }}</div><div class="foot">{{ read.passed|plural('other row') ~ ' skipped' if read.passed else 'every row read' if not read.unread else '' }}</div></div>
+  <div class="tile"><div class="label">Clients</div><div class="value">{{ '{:,}'.format(clients) }}</div><div class="foot">named on the bill</div></div>
+  <div class="tile"><div class="label">Comes to</div><div class="value">{{ amounts(totals if '' not in totals or totals|length > 1 else {currency: totals['']}) }}</div><div class="foot">before tax: check it against the invoice</div></div>
+</div>
+{% if read.unread %}
+<div class="callout warn">{{ icon('alert') }}<div><strong>{{ read.unread|length|plural('row') }} couldn't be read</strong> and won't be compared:
+  {% for row, what, why in read.unread[:5] %}row {{ row }}, {{ what }} ({{ why|lower }}){{ '; ' if not loop.last }}{% endfor %}{% if read.unread|length > 5 %}; and {{ read.unread|length - 5 }} more{% endif %}.</div></div>
+{% endif %}
+{% if not read.dated %}<div class="callout">{{ icon('info') }}<div>The file has no dates that could be read, so each price is taken as a month's.</div></div>{% endif %}
+
+{% if seen.same %}
+<div class="callout bad" role="alert">{{ icon('alert') }}<div><strong>This bill is already here</strong>, for {{ month_words(seen.same.month) }}, added {{ seen.same.at|day }} by {{ seen.same.by }}. Adding it again would count everything twice. <a href="{{ url_for('bills.bill', bill_id=seen.same.id) }}">Open it</a></div></div>
+{% endif %}
+{% if copy and not seen.same %}
+<div class="callout warn" role="alert">{{ icon('alert') }}<div><strong>You've added this very file before</strong>, for {{ month_words(copy.month) }}. Check it's the right month's. <a href="{{ url_for('bills.bill', bill_id=copy.id) }}">Open that bill</a></div></div>
+{% endif %}
+<form method="post" action="{{ url_for('bills.keep', bill_id=bill.id) }}" class="card" id="keep" data-busy="Adding…">{{ csrf() }}
+  <div class="form-row">
+    <label>Distributor <input name="distributor" maxlength="60" required value="{{ distributor }}"></label>
+    <label>Compare with <select name="month">{% for m in months %}<option value="{{ m }}"{% if m == month %} selected{% endif %}>{{ month_words(m) }}</option>{% endfor %}</select></label>
+    {% if '' in totals %}<label>Currency <select name="currency" required><option value="">Choose…</option>{% for c in currencies %}<option>{{ c }}</option>{% endfor %}</select><span class="hint">The file doesn't say.</span></label>{% endif %}
+  </div>
+  {% if seen.beside and not seen.same %}
+  <fieldset><legend>There's already a bill from {{ distributor }} for {{ month_words(month) }}</legend>
+    <label class="check"><input type="radio" name="how" value="beside" required> Add this beside it: they're two parts of the month</label>
+    <label class="check"><input type="radio" name="how" value="instead" required> Replace it with this one</label>
+  </fieldset>
+  {% endif %}
+  {% for b, n in seen.alike if b not in seen.beside %}
+  <label class="check"><input type="checkbox" name="replace" value="{{ b.id }}"> Replace the bill for {{ month_words(b.month) }}, which has {{ n|plural('line') }} the same as this one</label>
+  {% endfor %}
+  <div class="form-actions">
+    <button class="primary"{% if seen.same %} disabled{% endif %}>{{ icon('check') }} Add the bill</button>
+    <button class="btn ghost" form="throw-away">Don't add it</button>
+  </div>
+</form>
+{% endif %}
+<form method="post" action="{{ url_for('bills.delete', bill_id=bill.id) }}" id="throw-away">{{ csrf() }}</form>
+
+<details class="card"{% if not read.ok %} open{% endif %}><summary>{{ 'Which column is which' if read.ok else 'Choose the columns' }}</summary>
+  <form method="post" action="{{ url_for('bills.columns', bill_id=bill.id) }}">{{ csrf() }}
+    <div class="form-row">{% for name in ('customer', 'product', 'quantity', 'amount', 'unit') %}{{ pick(name) }}{% endfor %}</div>
+    <div class="form-row">{% for name in ('starts', 'ends', 'period', 'charge', 'term') %}{{ pick(name) }}{% endfor %}</div>
+    <div class="form-row">{% for name in ('currency', 'subscription', 'code', 'maker') %}{{ pick(name) }}{% endfor %}</div>
+    <div class="form-row">{% for name in ('directory', 'domain', 'reference') %}{{ pick(name) }}{% endfor %}
+      <label>Dates <select name="order"><option value="">Work it out</option>{% for key, words in orders.items() %}<option value="{{ key }}"{% if read.order == key %} selected{% endif %}>{{ words }}</option>{% endfor %}</select></label></div>
+    <div class="form-actions"><button>Read it again</button>{% if not read.ok %}<button class="btn ghost" form="throw-away">Don't add it</button>{% endif %}</div>
+  </form>
+</details>
+
+{% if read.ok %}
+<section class="card flush">
+  <div class="card-head"><h2>What was read{% if read.lines|length > sample|length %} <span class="count-badge">first {{ sample|length }} of {{ '{:,}'.format(read.lines|length) }}</span>{% endif %}</h2></div>
+  {% set rows = [] %}{% for x in sample %}{% set _ = rows.append((x, none, none)) %}{% endfor %}
+  {{ bill_lines(rows, none, kinds, money_of, currency) }}
+</section>
+{% endif %}
+{% endblock %}

@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from .. import adminactivity
 from ..devices import parse_ts
 from ..snapshot import TenantSnapshot
-from .data_reports import DataReport, Highlight, Section, _targets
+from .data_reports import DataReport, Highlight, Section
 from .registry import report
 
 
@@ -62,7 +62,7 @@ def activations(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         table.add(
             [
                 at.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S") if at else "Unknown",
-                _targets(event) or "Unknown",
+                adminactivity.named_targets(event) or "Unknown",
                 event.get("detail") or "Unknown",
                 event.get("actor") or "Unknown",
             ]

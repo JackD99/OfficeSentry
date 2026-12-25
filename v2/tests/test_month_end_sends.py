@@ -135,7 +135,7 @@ def test_nothing_is_emailed_to_a_paused_client(client, app, db, two_tenants, vau
     page = client.get(f"/tenants/{alpha}/schedules").get_data(as_text=True)
     assert "Client paused" in page and "Due now" not in page and f"/schedules/{sid}/send" not in page
     assert "Due now" not in client.get("/emails").get_data(as_text=True)
-    page = client.post(f"/schedules/{sid}/send", follow_redirects=True).get_data(as_text=True)
+    page = client.post(f"/schedules/{sid}/send", data={"from": "preview"}, follow_redirects=True).get_data(as_text=True)
     assert "Alpha Ltd is paused, so nothing is sent to it. Resume it first." in page
     page = client.post(f"/deliveries/{failed['id']}/retry", follow_redirects=True).get_data(as_text=True)
     assert "Alpha Ltd is paused, so nothing is sent to it." in page

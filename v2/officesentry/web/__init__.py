@@ -22,6 +22,7 @@ from .. import (
     address_check,
     azure,
     capabilities,
+    first_reports,
     formatting,
     grades,
     issued,
@@ -58,12 +59,14 @@ from . import (
     azure_client,
     backup_pages,
     bearer,
+    bills,
     board,
     branding,
     client_access,
     client_overrides,
     client_portal,
     client_tools,
+    compare_people,
     data_collection,
     data_retention,
     designs,
@@ -73,6 +76,7 @@ from . import (
     download_limits,
     email,
     evidence,
+    expected_changes,
     favourites,
     filters,
     finding,
@@ -86,6 +90,8 @@ from . import (
     key_checklist,
     mailboxes,
     mcp,
+    microsoft,
+    my_work,
     new_server_pages,
     onboarding,
     own_app,
@@ -98,11 +104,12 @@ from . import (
     reports,
     restore_pages,
     saved_views,
-    search,
+    search_page,
     seats,
     settings_pages,
     share,
     site_pages,
+    standards,
     styleguide,
     support,
     switcher,
@@ -314,6 +321,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     @app.before_request
     def _csp_nonce():
         g.csp_nonce = secrets.token_urlsafe(16)
+        if request.endpoint == "bills.upload":  # a bill has a line for each licence at each client
+            request.max_content_length = bills.MAX_BODY
 
     csrf.init_app(app)
     filters.register(app)
@@ -436,6 +445,8 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         can_open=access.can_open,
         # The icon for the page a row or a name opens: a person's, a device's, a mailbox's (reports/rows.py).
         page_icon=rows.page_icon,
+        # Where Microsoft's admin centres have what a page is about, for staff (_open_in_microsoft.html).
+        microsoft_links=microsoft.links,
         # A settings page the demo's visitor may read, for the menu (public_demo.py). False off the demo.
         looks_at=public_demo.looks_at,
         manages_groups=access.manages_groups,
@@ -476,10 +487,13 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # Which of Today and Renewals and costs is this person's home page, for the menu's cue.
         home_key=lambda: home.home_key(g.user) if g.get("user") else None,
         home_pages=lambda: home.open_to(g.user) if g.get("user") else [],
+        has_work=lambda: my_work.open_to(g.get("user")),
         # What a client's licences leave out of a report (capabilities.gap), for "Needs Intune" tags.
         licence_gap=_licence_gap,
         # Whether an email's error says it may have arrived all the same (mailer.Unconfirmed).
         not_confirmed=mailer.not_confirmed,
+        # Whether it's about a client's first report that isn't ready to go.
+        held_back_email=first_reports.held_back,
     )
 
     @app.context_processor
@@ -614,7 +628,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
 
     @app.errorhandler(413)
     def _too_large(_e):
-        limit = app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024)
+        limit = (request.max_content_length or app.config["MAX_CONTENT_LENGTH"]) // (1024 * 1024)
         return _error(413, "That file is too large.", f"Uploads are limited to {limit} MB.")
 
     @app.errorhandler(500)
@@ -657,14 +671,17 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(key_checklist.bp)
     app.register_blueprint(tenants.bp)
     app.register_blueprint(home.bp)
+    app.register_blueprint(my_work.bp)
     app.register_blueprint(board.bp)
     app.register_blueprint(admin.bp)
     app.register_blueprint(role_pages.bp)
     app.register_blueprint(reports.bp)
+    app.register_blueprint(expected_changes.bp)
     app.register_blueprint(finding.bp)
     app.register_blueprint(projects.bp)
     app.register_blueprint(prospects.bp)
     app.register_blueprint(seats.bp)
+    app.register_blueprint(bills.bp)
     app.register_blueprint(grade.bp)
     app.register_blueprint(email.bp)
     app.register_blueprint(alerts.bp)
@@ -676,6 +693,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(data_retention.bp)
     app.register_blueprint(across.bp)
     app.register_blueprint(people.bp)
+    app.register_blueprint(compare_people.bp)
     app.register_blueprint(mailboxes.bp)
     app.register_blueprint(group_pages.bp)
     app.register_blueprint(site_pages.bp)
@@ -690,10 +708,11 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(defender_pages.bp)
     app.register_blueprint(azure_client.bp)
     app.register_blueprint(activity.bp)
-    app.register_blueprint(search.bp)
+    app.register_blueprint(search_page.bp)
     app.register_blueprint(jump.bp)
     app.register_blueprint(reporting.bp)
     app.register_blueprint(groups.bp)
+    app.register_blueprint(standards.bp)
     app.register_blueprint(upcoming.bp)
     app.register_blueprint(system.bp)
     app.register_blueprint(backup_pages.bp)

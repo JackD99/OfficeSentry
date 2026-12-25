@@ -2,12 +2,13 @@
     page is an ObjectPage; tab is the tenant header key of the list the page belongs to. -#}
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, tenant_header, downloads, page_link with context %}
-{% from "_summary.html" import summary_tiles, attention_list, finding_list with context %}
+{% from "_summary.html" import summary_tiles, attention_list, in_reports, nothing_found, finding_list with context %}
 {% block title %}{{ page.name }} · {{ tenant.name }}{% endblock %}
 {% set PILL = {'ok': 'ok', 'warn': 'warn', 'bad': 'bad'} %}
 {#- Cells as report tables draw them: links, long lists folded to a summary that opens in place, long addresses
     that wrap. -#}
 {% from "_report_table.html" import cell %}
+{% from "_open_in_microsoft.html" import open_in_microsoft %}
 {% block content %}
 {{ tenant_header(tenant, tab) }}
 
@@ -22,6 +23,7 @@
   <div class="person-actions">
     {% if can('export', tenant.id) %}{{ downloads([('PDF', page.path ~ '.pdf', 'This page as a PDF'), ('XLSX', page.path ~ '.xlsx', 'Every table, one sheet each')]) }}{% endif %}
     {% if page.external %}<a class="small external-link" href="{{ page.external[1] }}" target="_blank" rel="noopener noreferrer">{{ page.external[0] }} {{ icon('external') }}</a>{% endif %}
+    {{ open_in_microsoft(tenant, page) }}
   </div>
 </div>
 
@@ -33,12 +35,15 @@
       <div class="card-head"><h2>Needs attention</h2>{% if page.attention %}<span class="count-badge">{{ page.attention|length }}</span>{% endif %}</div>
       {% if page.attention %}
       {{ attention_list(page.attention) }}
+      {% elif page.outstanding %}
+      <p class="m0">Nothing new stands out in the data last read, but <a href="#open-findings">{{ page.outstanding }}</a>.</p>
       {% else %}
-      <div class="empty compact">{{ icon('check', 'big ok') }}<h3>Nothing needs attention</h3><p>{{ page.nothing }}</p></div>
+      {{ nothing_found(page.followed, page.nothing) }}
       {% endif %}
+      {{ in_reports(page.followed, page.name) }}
     </section>
 
-    <section class="card">
+    <section class="card" id="open-findings">
       <div class="card-head"><h2>Open findings</h2>
         {% if page.findings and can_open('reports.tenant_findings', tenant_id=tenant.id) %}<a class="small" href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}">All findings</a>{% endif %}</div>
       {% if page.findings %}

@@ -475,6 +475,12 @@ def sign_in_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> N
         )
     sections.append(everyone)
     report.sections = sections
+    report.facts = {
+        "abroad": abroad,
+        "recorded": been is not None,  # there's enough of a record to say who had been there before
+        "risky": _rows(snap, "risky_sign_in") if risk_visible else None,
+        "cut": bool(status.get("truncated")),
+    }
 
     # -- Headline figures ----------------------------------------------------------------------------
     total = _n(status.get("signIns")) or sum(_n(a.get("signIns")) for a in accounts)

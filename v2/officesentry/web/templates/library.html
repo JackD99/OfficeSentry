@@ -14,7 +14,7 @@
 <div class="page-head">
   <div>
     <h1>Reports</h1>
-    <div class="sub">{{ total }} reports{% if compares %}, for one client or across {% if group %}the {{ group.tenants|plural('client') }} in {{ group.name }}{% else %}all {{ tenants|length }}{% endif %}{% elif tenant %} for {{ tenant.name }}{% endif %}.</div>
+    <div class="sub">{{ total }} reports{% if compares %}, for one client or across {% if group %}the {{ group.tenants|plural('client') }} in {{ group.name }}{% else %}all {{ tenants|length }}{% endif %}{% elif tenant %} for {{ tenant.name }}{% endif %}.{% if breakdown %} {{ breakdown }}.{% endif %}</div>
   </div>
 </div>
 

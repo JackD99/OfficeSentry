@@ -11,7 +11,13 @@ finds them, and go in one message per client (``send``):
   * ``ca_off``: a Conditional Access policy deleted, turned off or set to report-only;
   * ``security_defaults_off``: security defaults turned off, or changed in a way the event doesn't say;
   * ``admin_mfa_removed``: a sign-in method removed from someone who holds an admin role, by an admin or by
-    themselves.
+    themselves;
+  * ``app_key``: a secret or certificate added to an app, except a certificate Office Sentry signs in with being
+    replaced (``own_certificate``, which the collector tells by its thumbprint);
+  * ``app_access``: an app given an admin role, or a powerful permission over the whole organisation (the ones
+    ``adminactivity.review`` lists for a second look). Microsoft logs an approval as several events, so those to one
+    app by one person within ``TOGETHER`` are one change. Without this kind chosen, an admin role given to an app
+    still counts as ``admin_role``, as it did before there was one.
 
 Nothing is sent for a client's first readable run (that would be everything Microsoft still keeps), for a
 change more than ``MAX_AGE_DAYS`` old when first read (a client that couldn't be collected for a while: the
@@ -24,16 +30,19 @@ from __future__ import annotations
 import json
 import logging
 import threading
-from collections import defaultdict
+from collections import Counter, defaultdict
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from itertools import groupby
 
 from . import adminactivity, alerts, change_ledger, gate, store
+from .app_access import TAKEOVER
 from .collectors.identity import PRIVILEGED_ROLE_NAMES
 from .db import audit
 from .devices import parse_ts
 from .formatting import when
 from .happenings import Happening
+from .snapshot import own_app_ids
 from .state_history import READABLE, objects_of
 from .text import plural
 from .times import ISO
@@ -50,7 +59,12 @@ LABELS = {
     "ca_off": "Conditional Access",
     "security_defaults_off": "Security defaults",
     "admin_mfa_removed": "Admin sign-in method",
+    "app_key": "App secret or certificate",
+    "app_access": "App access",
 }
+APP_KINDS = ("app_key", "app_access")
+TOGETHER = timedelta(minutes=10)
+PERMISSIONS_NAMED = 3  # in the line itself; the payload and the report have them all
 _METHOD_REMOVED = ("admin deleted security info", "user deleted security info")
 
 
@@ -65,6 +79,22 @@ def _who(event: dict) -> str:
     return ", ".join(str(t) for t in event.get("targets") or [] if t) or "Someone"
 
 
+def _added(event: dict) -> str:
+    """What was added to an app: "Secret added to", or that its credentials changed when the event doesn't say."""
+    kinds = Counter((event.get("keys_added") or {}).values())
+    if not kinds:
+        return "Secret or certificate added to or changed on"
+    named = [plural(n, k) if n > 1 else k for k, n in sorted(kinds.items(), reverse=True)]
+    return f"{' and '.join(named)} added to".capitalize()
+
+
+def _given(event: dict, permissions: list[str]) -> str:
+    named = sorted(permissions, key=lambda p: (p not in TAKEOVER, p.lower()))
+    more = len(named) - PERMISSIONS_NAMED
+    said = ", ".join(named[:PERMISSIONS_NAMED]) + (f" and {more} more" if more > 0 else "")
+    return f"The app {_who(event)} given {said} across the whole organisation"
+
+
 def match(event: dict, admins: dict[str, list[str]]) -> Happening | None:
     """The alert one stored change calls for, or None. ``admins`` is each admin's sign-in name (lower case) and
     the admin roles they hold, for a sign-in method removed."""
@@ -74,7 +104,12 @@ def match(event: dict, admins: dict[str, list[str]]) -> Happening | None:
     detail = str(event.get("detail") or "")
     if kind == "role_grant" and detail in PRIVILEGED_ROLE_NAMES:
         made = f"made eligible for {detail}" if "eligible" in activity else f"made {detail}"
-        return _alert("admin_role", "high" if detail == GLOBAL_ADMIN else "medium", f"{_who(event)} {made}", event)
+        role, who = ("app_access", f"The app {_who(event)}") if event.get("to_app") else ("admin_role", _who(event))
+        return _alert(role, "high" if detail == GLOBAL_ADMIN else "medium", f"{who} {made}", event)
+    if kind == "app_credential" and event.get("credential_added") and not event.get("own_certificate"):
+        return _alert("app_key", "medium", f"{_added(event)} the app {_who(event)}", event)
+    if kind in ("consent", "app_role") and (found := adminactivity.review(event)) is not None:
+        return _alert("app_access", found[0], _given(event, event["broad"]), event)
     if kind == "ca" and (activity.startswith("delete conditional access policy") or event.get("ca_disabled")):
         if activity.startswith("delete"):
             what = "deleted"
@@ -101,27 +136,53 @@ def _audit_read(conn, run_id: int) -> bool:
     return bool(window and window.get("available"))
 
 
-def new_events(conn, run, now: datetime | None = None) -> list[dict] | None:
+def _named(conn, tenant_id: int, rows: list[dict]) -> list[dict]:
+    """``rows`` with Office Sentry's own approvals marked and apps named, as the report has them."""
+    adminactivity._know_apps(conn, tenant_id, rows)
+    adminactivity.mark_own(rows, own_app_ids(conn))
+    return rows
+
+
+def new_events(conn, run, now: datetime | None = None, held: list[dict] | None = None) -> list[dict] | None:
     """The changes ``run`` holds that the client's previous readable Admin activity run didn't, from the last
-    ``MAX_AGE_DAYS``; None when there is nothing to compare with (the first time the audit log was read)."""
+    ``MAX_AGE_DAYS``; None when there is nothing to compare with (the first time the audit log was read). ``held`` is
+    every change it holds, when they've been read already."""
     if not _audit_read(conn, run["id"]):
         return None
     earlier = conn.execute(
-        "SELECT id FROM runs WHERE tenant_id = ? AND collector = ? AND id < ? AND status IN ('succeeded', 'partial')"
-        f" AND {READABLE} ORDER BY id DESC LIMIT ?",
+        "SELECT id, started_at FROM runs WHERE tenant_id = ? AND collector = ? AND id < ?"
+        f" AND status IN ('succeeded', 'partial') AND {READABLE} ORDER BY id DESC LIMIT ?",
         (run["tenant_id"], COLLECTOR, run["id"], LOOKBACK),
     ).fetchall()
-    base = next((r["id"] for r in earlier if _audit_read(conn, r["id"])), None)
+    base = next((r for r in earlier if _audit_read(conn, r["id"])), None)
     if base is None:
         return None
-    return _since(conn, base, store.run_objects(conn, run["id"], "admin_event"), now or datetime.now(UTC))
+    rows = store.run_objects(conn, run["id"], "admin_event") if held is None else held
+    return _since(conn, base, _named(conn, run["tenant_id"], rows), now or datetime.now(UTC))
 
 
-def _since(conn, base: int, rows: list[dict], now: datetime) -> list[dict]:
+def _since(conn, base, rows: list[dict], now: datetime) -> list[dict]:
     """The changes among ``rows`` that run ``base`` didn't hold, from the last ``MAX_AGE_DAYS``."""
-    seen = {o["_id"] for o in objects_of(conn, base, "admin_event")}
+    seen = {o["_id"] for o in objects_of(conn, base["id"], "admin_event")}
+    # An update can list changes the earlier run left out. Those may be old: only what happened since that run is new.
+    # Runs from before they said what they listed (2.18) may have left out some about apps.
+    window = (objects_of(conn, base["id"], "audit_window") or [{}])[0]
+    listed, since = window.get("listed"), parse_ts(base["started_at"])
+
+    def was_listed(event: dict) -> bool:
+        if listed is None:
+            return event.get("area") != "Apps"
+        return adminactivity._norm(str(event.get("activity") or "")) in listed
+
     floor = now - timedelta(days=MAX_AGE_DAYS)
-    return [o for o in rows if o["_id"] not in seen and (at := parse_ts(o.get("time"))) is not None and at >= floor]
+    return [
+        o
+        for o in rows
+        if o["_id"] not in seen
+        and (at := parse_ts(o.get("time"))) is not None
+        and at >= floor
+        and (was_listed(o) or since is None or at >= since)
+    ]
 
 
 def admins(conn, tenant_id: int) -> dict[str, list[str]]:
@@ -135,17 +196,94 @@ def admins(conn, tenant_id: int) -> dict[str, list[str]]:
     return {upn: sorted(r for r in roles if r) for upn, roles in out.items()}
 
 
+def _as_chosen(change: Happening | None, kinds) -> Happening | None:
+    """The change under a kind that was chosen, or None."""
+    if change is None or change.kind in kinds:
+        return change
+    if change.kind == "app_access" and change.record.get("kind") == "role_grant" and "admin_role" in kinds:
+        return replace(change, kind="admin_role")
+    return None
+
+
+def _app(event: dict) -> str:
+    """Which app a change is about, by Microsoft's ID for it in the client, or its app ID. A change that gives neither
+    could be about any app, even one of the same name, so it's never taken for part of another."""
+    ids = [*(event.get("target_ids") or []), *(event.get("app_ids") or [])]
+    return next((str(i) for i in ids if i), "") or f"event {event['_id']}"
+
+
+def once_each(found: list[tuple[Happening, bool]]) -> list[Happening]:
+    """The new changes among ``found`` (each with whether it's new), oldest first, with the ones Microsoft logged more
+    than once told once: the same key added, or permissions given, to one app by one person within ``TOGETHER``. An
+    ID used again on another day, on another app or by somebody else is another change."""
+    out: list[Happening] = []
+    keys: dict[tuple[str, ...], list[datetime]] = defaultdict(list)
+    given: dict[tuple[str, str], list[_Given]] = defaultdict(list)
+    # What's known first: Microsoft can publish an earlier event after a later one was told.
+    for change, new in sorted(found, key=lambda f: (f[1], str(f[0].record.get("time") or ""))):
+        event = change.record
+        if change.kind == "app_key" and event.get("keys_added"):
+            app = next(iter(event.get("app_ids") or ()), "") or _app(event)
+            added = [(app, str(event.get("actor") or ""), k.lower(), held) for k, held in event["keys_added"].items()]
+            if new and all(any(abs(change.at - at) <= TOGETHER for at in keys[k]) for k in added):
+                continue
+            for k in added:
+                keys[k].append(change.at)
+            if new:
+                out.append(change)
+        elif change.kind == "app_access" and event.get("broad"):
+            told = given[(_app(event), str(event.get("actor") or ""))]
+            if not new:
+                told.append(_Given(change.at, set(event["broad"])))
+                continue
+            near = [g for g in told if abs(change.at - g.at) <= TOGETHER]
+            more = set(event["broad"]).difference(*(g.broad for g in near))
+            first = next((g for g in near if g.place is not None), None)
+            if more and first is not None:
+                out[first.place] = _with(out[first.place], more, event["_id"])
+                first.broad |= more
+            elif more:
+                told.append(_Given(change.at, more, len(out)))
+                out.append(_with(change, more))
+        elif new:
+            out.append(change)
+    return sorted(out, key=lambda c: str(c.record.get("time") or ""))
+
+
+@dataclass
+class _Given:
+    """Permissions given to an app at one time, and where the change that tells of them is, if it's a new one."""
+
+    at: datetime
+    broad: set[str]
+    place: int | None = None
+
+
+def _with(change: Happening, permissions: set[str], other: str = "") -> Happening:
+    """A change that gave an app permissions, telling of only ``permissions``; or of those too, when they come from
+    the ``other`` event, which is then told with this one (``change_ledger.known``)."""
+    event = change.record
+    broad = sorted(permissions | set(event["broad"]) if other else permissions)
+    event = {**event, "broad": broad, "detail": ", ".join(broad)}
+    if other:
+        event["told_with"] = [*event.get("told_with", ()), other]
+    level = (adminactivity.review(event) or (change.level,))[0]
+    return replace(change, title=_given(event, broad), level=level, record=event)
+
+
 def changes(conn, run, kinds, now: datetime | None = None) -> list[Happening]:
     """The new changes in ``run`` of the alert ``kinds`` chosen, oldest first."""
-    return _matching(conn, run["tenant_id"], new_events(conn, run, now), kinds)
+    every = store.run_objects(conn, run["id"], "admin_event")
+    return _matching(conn, run["tenant_id"], every, new_events(conn, run, now, every), kinds)
 
 
-def _matching(conn, tenant_id: int, found: list[dict] | None, kinds) -> list[Happening]:
-    if not found:
+def _matching(conn, tenant_id: int, every: list[dict], fresh: list[dict] | None, kinds) -> list[Happening]:
+    """The changes among ``fresh`` to tell somebody about. ``every`` is all the log holds, told before or not."""
+    if not fresh:
         return []
+    new = {e["_id"] for e in fresh} - change_ledger.known(conn, tenant_id)
     held = admins(conn, tenant_id) if "admin_mfa_removed" in kinds else {}
-    picked = [c for e in found if (c := match(e, held)) is not None and c.kind in kinds]
-    return sorted(picked, key=lambda c: str(c.record.get("time") or ""))
+    return once_each([(c, e["_id"] in new) for e in every if (c := _as_chosen(match(e, held), kinds)) is not None])
 
 
 def item(change: Happening) -> alerts.Item:
@@ -164,6 +302,7 @@ def item(change: Happening) -> alerts.Item:
             "ip": e.get("ip") or None,
             "targets": list(e.get("targets") or []),
             "detail": e.get("detail") or None,
+            **({"app_id": (e.get("app_ids") or [None])[0]} if change.kind in APP_KINDS else {}),
         },
         label=LABELS[change.kind],
         key=f"change:{e['_id']}" if e.get("_id") else "",
@@ -220,7 +359,9 @@ def note_by_day(conn, tenant_id: int, base_run_id: int, rows: list[dict], now: d
     kinds = _chosen(conn, tenant_id)
     if not kinds:
         return 0
-    found = _matching(conn, tenant_id, _since(conn, base_run_id, rows, now), kinds)
+    base = conn.execute("SELECT id, started_at FROM runs WHERE id = ?", (base_run_id,)).fetchone()
+    fresh = _since(conn, base, _named(conn, tenant_id, rows), now)
+    found = _matching(conn, tenant_id, rows, fresh, kinds)
     return change_ledger.note(conn, tenant_id, found, now)
 
 

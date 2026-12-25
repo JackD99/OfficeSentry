@@ -19,10 +19,10 @@ from __future__ import annotations
 from collections.abc import Collection, Iterator
 from datetime import UTC, datetime
 
-from .. import devices, laptops, store
+from .. import compliance, devices, laptops, store
 from ..happenings import Happening, noticed
 from ..snapshot import TenantSnapshot
-from ..text import plural
+from ..text import day, plural
 from . import autopilot, data_reports, laptop_protection, laptop_replacement, software_weaknesses
 from .data_reports import (
     COMPLIANCE,
@@ -140,8 +140,14 @@ def intune_part(s: Device) -> Part:
     keys = devices.recovery_keys(s.snap) if devices.bitlocker_state(s.snap) == "read" else None
     joins = {(s.managed.get("azureADDeviceId") or "").lower(): (s.entra or {}).get("trustType")}
     problems = _device_problems(s.managed, s.now, keys, joins, s.read)
+    why = compliance.why(s.snap, s.managed)
     for text, severity in problems:
-        s.flag(severity, f"{text}.", "intune")
+        because = f": {compliance.in_a_sentence(why)}" if text == "Not compliant" and why else ""
+        s.flag(severity, f"{text}{because}.", "intune")
+    out = compliance.certificate_out(s.managed, s.read)
+    if out:
+        ran_out = f"Its management certificate ran out on {day(out.isoformat())}, so it has to be enrolled again."
+        s.flag("low", ran_out, "intune")
     result.facts = _facts(cells, "Device", "Operating system")
     result.summary = COMPLIANCE.get(s.managed.get("complianceState"), "") or "Enrolled"
     worst = min((x for _, x in problems), key=("high", "medium", "low").index, default="low")
@@ -446,7 +452,7 @@ def build(
     page.closed = s.reader.closed
     if page.closed:
         page.nothing = "Nothing stands out in the reports you can open."
-    page.tiles = [attention_tile(page.attention, page.closed)]
+    page.tiles = [attention_tile(page.attention, page.closed, page.outstanding)]
     feet = {
         "intune": "Compliance, from Intune",
         "updates": "Windows security updates",

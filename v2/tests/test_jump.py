@@ -96,7 +96,7 @@ def test_two_words_find_a_report_for_a_client(client, db, two_tenants):
     assert logo["detail"] == "Settings · Reports and email"
     assert _rows(client, "retention")[0][2] == "/admin/retention"
     # Nothing typed, nothing matched: the full search is always a row away.
-    assert _ask(client, "") == {"q": "", "rows": [], "more": None, "partial": False}
+    assert _ask(client, "") == {"q": "", "rows": [], "close": [], "more": None, "partial": False}
     gone = _ask(client, "xyzzy")
     assert gone["rows"] == [] and gone["more"] == "/search?q=xyzzy"
     assert len(_ask(client, "a")["rows"]) <= 10
@@ -202,6 +202,21 @@ def test_pages_match_the_menu_and_exist(app):
         assert page.endpoint in rules and "GET" in rules[page.endpoint].methods and not rules[page.endpoint].arguments
     for tab in TABS:
         assert tab.endpoint in rules and rules[tab.endpoint].arguments == {"tenant_id"}, tab.endpoint
+
+
+def test_the_summaries_and_a_setting_by_that_word(client, db, two_tenants):
+    make_user(db, "admin")
+    login(client, "admin")
+    for q, title in (
+        ("our standard", "Our standard"),
+        ("one app", "One app, every client"),
+        ("over time", "Over time"),
+        ("our work this quarter", "Our work this quarter"),
+        ("backup settings", "Backups"),
+        ("settings backups", "Backups"),
+        ("settings", "Settings"),
+    ):
+        assert _rows(client, q)[0][0] == title, q
 
 
 def test_shorthand_finds_the_report(client, db, two_tenants):

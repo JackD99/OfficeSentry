@@ -5,12 +5,16 @@ fixes it. Neither helps the person who has to say yes. An ``Ask`` is the same fi
 be done, why it matters to the business, and the one thing the client is asked for. The monthly review, its PDF
 and email, and the client's home page lead with these (``summary.decisions``).
 
-Every check that can find something critical or high has one, and a few that often lead a quiet month.
+Every check that can find something critical or high has one, and a few that often lead a quiet month. Where the
+client's other reports hold some of the answer, ``known`` finds it (``known.py``), and the request asks only the rest.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
+
+from . import known as facts
 
 
 @dataclass(frozen=True)
@@ -18,6 +22,9 @@ class Ask:
     title: str  # what would be done
     matters: str  # what could happen if it isn't
     request: str  # the one thing the client is asked for
+    known: Callable[[facts.Known, object], facts.Answer | None] | None = None  # what we can answer ourselves
+    by_design: bool = False  # ``known`` may say that what was found is meant to be that way
+    yes_no: bool = False  # the request needs a yes or a no, and nothing else
 
 
 ASKS = {
@@ -31,6 +38,8 @@ ASKS = {
         "Require a second sign-in step from every administrator (MFA)",
         "An administrator who isn't covered can sign in with a password alone, even if they've set up a second step.",
         "Let us know you're happy for us to cover them, and of any account that has to stay out.",
+        facts.uncovered_admins,
+        by_design=True,
     ),
     "mfa_enforced": Ask(
         "Require a second sign-in step from everyone (MFA)",
@@ -87,11 +96,29 @@ ASKS = {
         "Agree who should have full control of Microsoft 365",
         "Too many people with full control gives an attacker more ways in. Only one risks locking everybody out.",
         "Tell us the two to four people who should keep it.",
+        facts.full_control,
     ),
     "cloud_only_admins": Ask(
         "Give administrators a separate account for administration",
         "Today a break-in on your own servers could carry straight over to Microsoft 365.",
         "Let us know you're happy for us to create the separate accounts.",
+        yes_no=True,
+    ),
+    # Nothing here may say who, or whether it's through a group or an app (``checks.identity.admin_routes``).
+    "admin_routes": Ask(
+        "Close a way for somebody to give themselves administrator rights",
+        "Whoever has it, or steals their password, could take over your whole Microsoft 365.",
+        "Tell us whether you or a supplier asked for this. If nobody did, we'll close it.",
+    ),
+    "admin_phishing_resistant": Ask(
+        "Give every administrator a passkey, which a fake page can't steal",
+        "A fake sign-in page can pass on a password and a code while somebody types them.",
+        "Tell us when these people can spare five minutes to set it up.",
+    ),
+    "directory_sync_running": Ask(
+        "Get your own servers and Microsoft 365 back in step",
+        "Until then, somebody you close an account for on your servers can still get into their mail and files.",
+        "Tell us whether anything on your servers has changed lately.",
     ),
     "domain_federation_changed": Ask(
         "Confirm that a change to how people sign in was planned",
@@ -102,6 +129,7 @@ ASKS = {
         "Decide which outside apps should keep access to your data",
         "These apps can read or change a lot of it, and they stay connected until someone removes them.",
         "Tell us which of them you use. We'll remove the rest.",
+        facts.risky_apps,
     ),
     "user_consent": Ask(
         "Have new apps approved before they can read your data",
@@ -138,6 +166,7 @@ ASKS = {
         "Turn on protection against fake senders",
         "Mail that pretends to be from your own people or suppliers can reach inboxes unmarked.",
         "Let us know you're happy for us to switch it on.",
+        yes_no=True,
     ),
     "dmarc_policy": Ask(
         "Stop other people sending mail as you",
@@ -153,6 +182,7 @@ ASKS = {
         "Turn on the record of who did what",
         "After a break-in or a mistake there would be no record of what was read, changed or deleted.",
         "Let us know you're happy for us to switch it on.",
+        yes_no=True,
     ),
     "mailbox_quota": Ask(
         "Make room in mailboxes that are nearly full",
@@ -195,6 +225,18 @@ ASKS = {
         "Fix devices that don't meet your security rules",
         "These devices can reach your mail and files without the protection you've asked for.",
         "Tell us which of them are still in use.",
+        facts.failing_devices,
+    ),
+    "ca_device_required": Ask(
+        "Let only devices you trust reach your mail and files",
+        "Today people can sign in from any computer, and nobody knows whether it's safe.",
+        "Tell us who works on a device of their own.",
+    ),
+    "intune_compliance_coverage": Ask(
+        "Set security rules for every kind of device you use",
+        "Without rules, a phone or computer with no passcode or an old system counts as safe.",
+        "Let us know you're happy for us to set them.",
+        yes_no=True,
     ),
     "supported_windows": Ask(
         "Update or replace computers on an old version of Windows",

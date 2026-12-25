@@ -39,6 +39,7 @@
   'settings': '<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
   'external': '<path d="M14 4h6v6M20 4l-9 9"/><path d="M19 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V6a1 1 0 011-1h5"/>',
   'fold': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15.5 10l-2 2 2 2"/>',
+  'phone': '<path d="M6 3h3l2 5-2.5 1.5a11 11 0 006 6L16 13l5 2v3a3 3 0 01-3 3A15 15 0 013 6a3 3 0 013-3z"/>',
   'person': '<circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0116 0"/>',
   'device': '<rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19.5h20"/>',
   'sign-out': '<path d="M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4M9 16l-4-4 4-4M5 12h10"/>',
@@ -127,7 +128,7 @@
 {# Tab that each tenant page key highlights. Keys not listed are tabs themselves. #}
 {% set TAB_OF = {
   'data': 'reports', 'evidence': 'reports', 'review': 'reports', 'history': 'reports', 'designs': 'reports',
-  'schedules': 'emails', 'projects': 'findings', 'grade': 'overview', 'seats': 'overview', 'collection': 'settings', 'manage': 'settings',
+  'schedules': 'emails', 'projects': 'findings', 'standard': 'findings', 'grade': 'overview', 'seats': 'overview', 'collection': 'settings', 'manage': 'settings',
   'client_sign_in': 'settings', 'audit_addon': 'settings', 'defender_app': 'settings', 'azure': 'settings', 'documentation': 'settings', 'client_portal': 'settings', 'overrides': 'settings', 'client_home': 'overview',
   'activity': 'changes', 'timeline': 'changes', 'mailboxes': 'users', 'group_pages': 'users', 'site_pages': 'users',
 } %}
@@ -239,6 +240,8 @@
   {% for page in pages %}<a href="{{ page[2] }}"{% if page[0] == active %} class="active" aria-current="page"{% endif %}>{{ page[1] }}{% if page|length > 3 %} <span class="pill {{ page[3].tone }}">{{ page[3].label }}</span>{% endif %}</a>{% endfor %}
 </nav>
 {% endif %}
+{#- Its own period, not the chosen dates, so it says so. -#}
+{% if dates is defined and dates and active in ('activity', 'timeline') and can('reports.changes', tid) %}<p class="muted small">The dates you chose are for What changed. This page covers its own period, named below. <a href="{{ url_for('across.tenant_changes', tenant_id=tenant.id, **dates) }}">Back to What changed on those dates</a></p>{% endif %}
 {#- The client's name is every client page's heading; a page the tabs don't name (Recommended projects,
     Report history, a run) says which page it was opened from (back: (label, href), drawn as "← Data
     collection" the way a person's page shows "← People") and gives its own title under them, as a report

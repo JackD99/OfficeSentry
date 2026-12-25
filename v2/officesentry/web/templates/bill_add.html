@@ -1,0 +1,27 @@
+{#- Adding a distributor's bill (web/bills.upload). Staff only. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import csrf, icon with context %}
+{% block title %}Add a bill · Office Sentry{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('bills.index') }}">&larr; Distributors' bills</a></div>
+<div class="page-head"><div><h1>Add a bill</h1>
+  <div class="sub">You'll see what was read from it before anything is compared.</div></div></div>
+{% if problem %}<div class="callout bad" role="alert">{{ icon('alert') }}<div><strong>Nothing was added.</strong> {{ problem }}</div></div>{% endif %}
+<form method="post" enctype="multipart/form-data" class="card narrow-lg" data-busy="Reading…">{{ csrf() }}
+  <label>Distributor <input name="distributor" list="distributors" maxlength="60" required value="{{ typed }}" placeholder="Who sent you the bill">
+    <span class="hint">Use the same name each month, so what you match is remembered.</span></label>
+  <datalist id="distributors">{% for d in distributors %}<option value="{{ d }}"></option>{% endfor %}</datalist>
+  <label>The bill, as a CSV <input type="file" name="file" accept=".csv,.tsv,.txt,text/csv,text/plain" required></label>
+  <div class="form-actions"><button class="primary">Read the bill</button>
+    <a class="btn ghost" href="{{ url_for('bills.index') }}">Cancel</a></div>
+  <div class="footnote">
+    <p class="m0">Choose the export that has a line for each licence at each client, not the one-page invoice. It needs:</p>
+    <ul class="column-notes small">
+      <li>the client's name, the product's name and how many;</li>
+      <li>what each line comes to before tax, or the price of one;</li>
+      <li>the dates each charge covers, if your distributor gives them. Without them, part-month charges are harder to tell apart.</li>
+    </ul>
+    <p class="m0">The columns can be in any order. Only the parts Office Sentry compares are kept, and the file itself isn't.</p>
+  </div>
+</form>
+{% endblock %}

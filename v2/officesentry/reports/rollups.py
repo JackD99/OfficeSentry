@@ -20,13 +20,15 @@ import copy
 import logging
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from dataclasses import astuple, dataclass, field
+from datetime import UTC, datetime, timedelta
 
-from ..checks import RULES, SEVERITY_RANK
+from .. import store
+from ..checks import RULES, SEVERITY_RANK, RuleResult
+from ..collectors.base import UNANSWERED
 from ..findings import finding_key, lifecycle_map, standing
 from ..snapshot import TenantSnapshot
-from ..text import plural
+from ..text import day, plural
 from . import data_reports, evidence, precomputed, views
 from .data_reports import DataReport, Section, UserLink
 from .identity_reports import Money
@@ -794,6 +796,8 @@ class CheckCell:
     summary: str
     severity: str | None = None  # the worst open finding's, when failing
     count: int = 0  # open findings not accepted
+    absent: bool = False  # not checked because the client has nothing of the kind, not because it couldn't be read
+    unsure: str = ""  # why a pass may not be the whole truth (``unsure``)
 
     @property
     def label(self) -> str:
@@ -894,6 +898,27 @@ def check_matrix(
     return CheckMatrix(checks, rows, now)
 
 
+TOO_OLD = timedelta(days=8)  # a week's collections, and a day to spare
+# Its pass is only given when everything was read: what it keeps is for a licence that may come back.
+READ_IN_FULL = frozenset({"admin_routes"})
+
+
+def unsure(snap: TenantSnapshot, result: RuleResult, now: datetime) -> str:
+    """Why a check that passed can't be promised to be fine, or "": some of what it's about wasn't read, or not lately.
+    The check matrix still shows the pass; ``our_standard`` counts it as not read."""
+    if result.status != "pass":
+        return ""
+    if result.keep and result.key not in READ_IN_FULL:
+        return result.summary
+    runs = [snap.runs[source] for source in sorted(result.read) if source in snap.runs]
+    if any(run["status"] == "partial" and store.says(snap.conn, run["id"], UNANSWERED) for run in runs):
+        return "Microsoft didn't answer for part of it"
+    read = min((run["finished_at"] for run in runs), default="")
+    if read and read < (now - TOO_OLD).strftime("%Y-%m-%dT%H:%M:%SZ"):
+        return f"Last read on {day(read)}, too long ago to say how it is now"
+    return ""
+
+
 def _check_row(conn, tenant, now: datetime, stored: Rows | None) -> CheckRow:
     fingerprint = stored.fingerprint(tenant) if stored else ""
     if stored and (data := stored.get(tenant, fingerprint)) is not None:
@@ -917,12 +942,15 @@ def _check_row(conn, tenant, now: datetime, stored: Rows | None) -> CheckRow:
                 worst = min((f.severity for f in active), key=SEVERITY_RANK.__getitem__, default=None)
                 row.cells[r.key] = CheckCell("fail", r.summary, worst, len(active))
             else:
-                row.cells[r.key] = CheckCell("accepted" if r.status == "fail" else r.status, r.summary)
+                status = "accepted" if r.status == "fail" else r.status
+                row.cells[r.key] = CheckCell(
+                    status, r.summary, absent=status == "unavailable" and bool(r.absent), unsure=unsure(snap, r, now)
+                )
     if stored:
         stored.save(
             tenant,
             fingerprint,
-            {"note": row.note, "cells": {k: [c.status, c.summary, c.severity, c.count] for k, c in row.cells.items()}},
+            {"note": row.note, "cells": {k: list(astuple(c)) for k, c in row.cells.items()}},
         )
     return row
 

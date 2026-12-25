@@ -207,7 +207,8 @@ def trusted_access_report(snap: TenantSnapshot, now: datetime, out: DataReport) 
                 mfa,
                 devices,
                 ", ".join(redeem).capitalize() if redeem else "No",
-            ]
+            ],
+            key=p.get("_id"),
         )
 
     policies = [p for p in snap.objects("conditional_access", "ca_policy") or [] if isinstance(p, dict)]

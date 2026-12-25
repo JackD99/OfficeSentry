@@ -38,6 +38,21 @@
   {% if r.closed %}<p class="section-intro">{{ r.closed }}</p>{% endif %}
 </section>
 
+{% if sheet.record and sheet.record.steps %}
+<section class="doc-section">
+  <h2>What was done, and when <span class="count">{{ sheet.record.steps|length }}</span></h2>
+  <p class="section-intro">{{ sheet.record_note }}</p>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>When</th><th>Step</th><th>What happened</th><th>By</th></tr></thead>
+    <tbody>
+    {% for s in sheet.record.steps %}
+    <tr><td>{{ s.when }}</td><td class="nw">{{ s.area }}</td><td>{{ s.title|breakable }}</td><td>{{ s.who|breakable }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+
 <section class="signoff keep">
   <h2>Sign-off</h2>
   <p class="section-intro">Sign below to confirm each item above has been dealt with and the account can be deleted.</p>

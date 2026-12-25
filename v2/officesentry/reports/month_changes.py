@@ -36,7 +36,7 @@ from ..changes import Change, all_changes
 from ..checks import RULES
 from ..checks.apps import app_risks
 from ..collectors import REGISTRY
-from ..findings import CLOSED, IS_NEWS, OPENED, resolved_since
+from ..findings import CLOSED, ENDED, IS_NEWS, OPENED, resolved_since, said_fixed
 from ..snapshot import TenantSnapshot
 from ..text import listed, plural, verb
 from . import data_reports
@@ -530,6 +530,23 @@ def _updated_checks(conn, tenant_id: int, since: str, until: str | None) -> str:
     )
 
 
+ENDED_ACCESS = "Links and access that ended: "
+
+
+def _ended_access(conn, tenant_id: int, since: str, until: str) -> str:
+    """The period's findings that closed because a link or access ended, as a note, since nobody fixed them."""
+    n = conn.execute(
+        "SELECT COUNT(*) FROM findings WHERE tenant_id = ? AND check_update = ? AND resolved_at BETWEEN ? AND ?",
+        (tenant_id, ENDED, since, until),
+    ).fetchone()[0]
+    if not n:
+        return ""
+    return (
+        f"{ENDED_ACCESS}{plural(n, 'finding')} closed because a link or somebody's access reached its end date. "
+        f"Nobody fixed {'it, so it isn' if n == 1 else 'them, so they aren'}'t counted as fixed."
+    )
+
+
 def build(
     conn,
     tenant,
@@ -583,6 +600,8 @@ def build(
             )
     elif updated := _updated_checks(conn, tenant["id"], since_iso, until_iso):
         notes.append(updated)
+    if ended := _ended_access(conn, tenant["id"], since_iso, now.strftime(ISO)):
+        notes.append(ended)
     order = lambda r: (SEV_RANK.get(r["severity"], 9), r["rule_key"], r["subject"])  # noqa: E731
 
     try:
@@ -693,6 +712,7 @@ def without_checks(tc: TenantChanges, checks: frozenset[str]) -> TenantChanges:
         tc,
         new_findings=[f for f in tc.new_findings if f["rule_key"] not in checks],
         fixed_findings=[f for f in tc.fixed_findings if f["rule_key"] not in checks],
+        notes=[n for n in tc.notes if not n.startswith(ENDED_ACCESS)],  # it may count findings of these checks
     )
 
 
@@ -712,7 +732,7 @@ def only(tc: TenantChanges, opens: Callable[[str], bool]) -> TenantChanges:
         fixed_findings=tc.fixed_findings if findings else [],
         key_changes=[c for c in tc.key_changes if c.area in CHANGE_REPORTS and opens(CHANGE_REPORTS[c.area])],
         reports=[r for r in tc.reports if opens(r.key)],
-        notes=[n for n in tc.notes if findings or not n.startswith(UPDATED_CHECKS)] + why,
+        notes=[n for n in tc.notes if findings or not n.startswith((UPDATED_CHECKS, ENDED_ACCESS))] + why,
         findings_shown=findings,
         score_shown=opens(FIGURE_REPORTS["secure_score.pct"]),
     )
@@ -767,9 +787,15 @@ def to_tables(tc: TenantChanges) -> list[Table]:
         ),
         Table(
             "Fixed findings",
-            ["Severity", "Check", "Subject", "Fixed on"],
+            ["Severity", "Check", "Subject", "What was found", "Fixed on"],
             [
-                [r["severity"], RULE_TITLES.get(r["rule_key"], r["rule_key"]), r["subject"], r["resolved_at"][:10]]
+                [
+                    r["severity"],
+                    RULE_TITLES.get(r["rule_key"], r["rule_key"]),
+                    r["subject"],
+                    said_fixed(r["rule_key"], r["subject"], r["detail"]),
+                    r["resolved_at"][:10],
+                ]
                 for r in tc.fixed_findings
             ],
         ),

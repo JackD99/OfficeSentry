@@ -489,7 +489,17 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     report.sections = [how, gaps, protected] + ([guests] if guests.rows else [])
 
     both = enf.known and not reg.note
+    # The figure every other page calls "Users with MFA", so whoever clicks it there finds it here, beside the
+    # stricter ones: set up is not the same as required.
+    set_up_pct, set_up, checked = (snap.metric(f"mfa.{k}") for k in ("registered_pct", "registered", "users_checked"))
     report.highlights = [
+        Highlight(
+            "Users with MFA",
+            "Not checked" if set_up_pct is None else f"{set_up_pct:g}%",
+            f"{set_up:,.0f} of {checked:,.0f} accounts Microsoft reports on have set it up, required or not"
+            if set_up_pct is not None and set_up is not None and checked
+            else "",
+        ),
         Highlight(
             "Fully protected",
             f"{counts['protected']} of {members}" if both else "Not checked",
@@ -616,7 +626,7 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         how = " and ".join(x for x, has in ((_held(p), p["active"]), ("Eligible (PIM)", p["eligible"])) if has)
         role_text = p["active"] + [f"{n} (eligible)" for n in p["eligible"]]
         if not p["privileged"]:
-            others.add([p["label"], kind, role_text, how])
+            others.add([p["label"], kind, role_text, how], key=p["id"], person=p["id"])
             continue
         problems: list[tuple[str, str]] = []
         registered = reg.registered(p["id"]) if p["type"] == "user" else None
@@ -667,14 +677,19 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                     "; ".join([t for _, t in problems] + ([_through(p)] if p["groups"] else [])) or "Nothing",
                 ],
                 severity,
+                p["id"],
             )
         )
-    for _, row, severity in sorted(rows, key=lambda r: r[0]):
-        privileged.add(row, severity)
+    for _, row, severity, pid in sorted(rows, key=lambda r: r[0]):
+        privileged.add(row, severity, key=pid, person=pid)
 
     glass, usable = _break_glass(roles, users, reg, enf)
     asks = _activation(snap, roles, report)
     report.sections = [privileged, glass, *([asks] if asks else []), others]
+    report.facts = {
+        "roles": roles,
+        "registered": {pid: reg.registered(pid) for pid, p in roles.items() if p["type"] == "user"},
+    }
 
     # The same accounts as the "Privileged accounts" figure everywhere else (the collector's
     # admins.privileged_principals): everyone and every app with a privileged role now. Groups aren't
@@ -875,6 +890,8 @@ def _break_glass(
                 "; ".join(t for _, t in problems) or "Nothing",
             ],
             severity,
+            key=p["id"],
+            person=p["id"],
         )
     return section, usable
 
@@ -1202,7 +1219,8 @@ def inactive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             if uid in keep and licences:  # a shared mailbox that needs its licence
                 licences, kept = [], kept + 1
             if licences or uid in roles:
-                disabled.add([label, licences, roles.get(uid), _sign_in(u)], "medium" if uid in roles else "low")
+                row, flag = [label, licences, roles.get(uid), _sign_in(u)], "medium" if uid in roles else "low"
+                disabled.add(row, flag, key=uid, person=uid)
             continue
         created = _parse(u.get("createdDateTime"))
         if (
@@ -1211,7 +1229,7 @@ def inactive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             and created
             and created < read - timedelta(days=30)
         ):
-            pending.add([label, _day(created), (now - created).days], "low")
+            pending.add([label, _day(created), (now - created).days], "low", key=uid, person=uid)
         if not activity or not is_stale(u, read):
             continue
         bucket, days = _inactive_for(u, read)
@@ -1234,6 +1252,7 @@ def inactive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                         _day(created),
                     ],
                     severity,
+                    uid,
                 )
             )
             continue
@@ -1254,15 +1273,17 @@ def inactive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                     u.get("onPremisesSyncEnabled"),
                 ],
                 severity,
+                uid,
             )
         )
-    for _, row, flag in sorted(member_rows, key=lambda r: r[0]):
-        members.add(row, flag)
-    for _, row, flag in sorted(guest_rows, key=lambda r: r[0]):
-        guests.add(row, flag)
+    for _, row, flag, uid in sorted(member_rows, key=lambda r: r[0]):
+        members.add(row, flag, key=uid, person=uid)
+    for _, row, flag, uid in sorted(guest_rows, key=lambda r: r[0]):
+        guests.add(row, flag, key=uid, person=uid)
     if kept:
         disabled.intro += " " + _kept_note(kept, "listed")
     report.sections = ([members, guests] if activity else []) + [pending, disabled]
+    report.facts = {"activity": activity, "accounts": {u["_id"]: u.get("accountEnabled") is True for u in users}}
 
     def figure(n: int) -> object:
         return n if activity else "Not checked"

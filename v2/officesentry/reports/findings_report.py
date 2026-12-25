@@ -9,18 +9,25 @@ headings (``Section.group``); row keys are finding ids, for the accept and undo 
 
 from __future__ import annotations
 
+import logging
+from collections import Counter
 from collections.abc import Collection
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from ..checks import RULES, SEVERITY_RANK, evaluate
-from ..findings import OPENED, judged_at, not_rechecked, with_note
+from ..findings import ENDED, OPENED, judged_at, not_rechecked, with_note
 from ..snapshot import TenantSnapshot
+from ..text import plural
 from ..times import ISO
-from .data_reports import DataReport, Rows, Section, Tile, UserLink, people_index, user_path
+from . import one_fix, views
+from .data_reports import DataReport, Grouping, Heading, Rows, Section, Tile, UserLink, people_index, user_path
+from .finding_groups import Opens, Things, about, nobody
 from .monthly_review import checks_note, rollup_row
 from .summary import NOT_CHECKED
 
 KEY = "findings"  # saved views for the Open page
+LINK_ENDED = "Not fixed by anyone: the link or access reached its end date"
 RESOLVED_KEY = "findings-resolved"  # and for the Resolved page
 TITLES = {KEY: "Findings", RESOLVED_KEY: "Resolved findings"}
 
@@ -28,6 +35,9 @@ OPEN = "Open findings"
 ACCEPTED = "Accepted risks"
 RESOLVED = "Resolved findings"
 CHECK = "Check"
+SUBJECT = "Account or item"
+DETAIL = "Detail"
+THING = "thing"  # ``by=open-findings:thing``: the open findings by who or what they're about
 SEVERITY = "Severity"
 FIRST_SEEN = "First seen"
 
@@ -103,7 +113,7 @@ class _Builder:
             group=CHECK,
             filter_columns=(CHECK,),
             review=title == OPEN,
-            about=("Account or item", CHECK),  # and the finding's own id (``new_lists``)
+            about=(SUBJECT, CHECK),  # and the finding's own id (``new_lists``)
         )
         for row in _by_check(rows):
             check = self.title(row["rule_key"])
@@ -118,6 +128,46 @@ class _Builder:
         return section
 
 
+def _groupings(b: _Builder, section: Section, rows: list, opens: Opens, judged: datetime) -> dict[str, Grouping]:
+    """The other ways the open findings can be grouped. Odd stored data costs the choice, never the findings."""
+    try:
+        return {THING: _by_thing(b, section, rows, opens, judged)} if rows else {}
+    except Exception:
+        logging.getLogger(__name__).exception("Couldn't group the findings of client %s", b.tenant["id"])
+        return {}
+
+
+def _by_thing(b: _Builder, section: Section, rows: list, opens: Opens, judged: datetime) -> Grouping:
+    """The open findings by the person, device or item each is about (``finding_groups``). ``rows`` are the findings in
+    the table, which already leaves out what its reader can't see."""
+    things = Things(b.snap, b.now, opens)
+    groups = things.group(rows)
+    at = {f["id"]: n for n, g in enumerate(groups) for f in g.rows}
+    unchecked = {f["id"] for f in rows if not_rechecked(f["last_seen"], judged)}
+    base = f"/tenants/{b.tenant['id']}/findings"
+    headings = [
+        Heading(
+            g.label,
+            g.value,
+            g.side,
+            one_fix.line(things, g, unchecked) if g.one_job else "",
+            anchor=g.anchor,
+            href=f"{base}/{g.rows[0]['id']}/together" if g.one_job else "",
+            action="One ticket" if g.one_job else "",
+        )
+        for g in groups
+    ]
+    found = {f["id"]: f for f in rows}
+    where = section.columns.index(DETAIL)
+    cells = {
+        n: {DETAIL: ": ".join(t for t in (found[key]["subject"], str(section.rows[n][where])) if t)}
+        for n, key in enumerate(section.keys)
+        if things.names_another(found[key])
+    }
+    total = f"{plural(len(rows), 'finding')}, {about(groups)}."
+    return Grouping("person, device or item", SUBJECT, headings, [at[k] for k in section.keys], cells, total)
+
+
 def build(
     conn,
     tenant,
@@ -125,11 +175,14 @@ def build(
     now: datetime | None = None,
     compact: bool = False,
     without: Collection[str] = (),
+    opens: Opens = nobody,
 ) -> DataReport:
     """Open findings and accepted risks, or (``resolved``) the findings a later collection no longer saw.
     ``compact`` (a finding's sheet open beside the table) starts each table on the columns that fit a
     laptop with the sheet; the rest are in Columns, and downloads keep them. ``without`` are the checks left out
-    of the client's copy of the month (``web/reporting.left_out_checks``)."""
+    of the client's copy of the month (``web/reporting.left_out_checks``). ``opens`` is whether the reader opens a
+    report on this client, by its key: what's said beside a person or device comes from others, and only the page
+    passes it."""
     now = now or datetime.now(UTC)
     b = _Builder(conn, tenant, now)
     aside = COMPACT_OPTIONAL if compact else {}
@@ -149,15 +202,21 @@ def build(
         rows = [f for f in rows if f["rule_key"] not in without]
         section = b.section(
             RESOLVED,
-            ["Account or item", CHECK, "Detail", FIRST_SEEN, "Resolved"],
+            [SUBJECT, CHECK, "Detail", FIRST_SEEN, "Resolved"],
             rows,
-            lambda f, check: [f["subject"], check, f["detail"], _day(f["first_seen"]), _day(f["resolved_at"])],
+            lambda f, check: [
+                f["subject"],
+                check,
+                with_note(f["detail"], LINK_ENDED if f["check_update"] == ENDED else ""),
+                _day(f["first_seen"]),
+                _day(f["resolved_at"]),
+            ],
             "",
             "Nothing resolved yet. Findings move here when a later collection no longer sees the problem.",
         )
         section.optional = aside.get(RESOLVED, ())
         report.sections = [section]
-        recent = sum(1 for f in rows if (f["resolved_at"] or "") >= (now - timedelta(days=30)).strftime(ISO))
+        recent = sum(_aged(f["resolved_at"], "lt30", now) for f in rows)
         report.tiles = [
             Tile(RESOLVED, len(rows), "kept for the retention period", "ok" if rows else None),
             Tile(
@@ -193,7 +252,7 @@ def build(
 
     findings = b.section(
         OPEN,
-        ["Account or item", CHECK, "Detail", "Category", FIRST_SEEN],
+        [SUBJECT, CHECK, "Detail", "Category", FIRST_SEEN],
         open_rows,
         lambda f, check: [f["subject"], check, detail(f), category.get(f["rule_key"], ""), _day(f["first_seen"])],
         "",
@@ -201,7 +260,7 @@ def build(
     )
     risks = b.section(
         ACCEPTED,
-        ["Account or item", CHECK, "Detail", "Accepted by", "Reason", "Review on", FIRST_SEEN],
+        [SUBJECT, CHECK, "Detail", "Accepted by", "Reason", "Review on", FIRST_SEEN],
         accepted,
         lambda f, check: [
             f["subject"],
@@ -217,16 +276,16 @@ def build(
         "No accepted risks. When something is intentional, accept the risk from its row above and "
         "it moves here with the reason.",
     )
+    findings.groupings = _groupings(b, findings, open_rows, opens, judged)
     findings.optional = aside.get(OPEN, ())
     risks.optional = aside.get(ACCEPTED, ())
     report.sections = [findings, risks]
 
     severe = sum(1 for f in open_rows if f["severity"] in ("critical", "high"))
     since = now - timedelta(days=30)
-    month_ago = since.strftime(ISO)
-    new = sum(1 for f in open_rows if (f["first_seen"] or "") >= month_ago)
-    old = sum(1 for f in open_rows if (f["first_seen"] or "") < (now - timedelta(days=90)).strftime(ISO))
-    updated = sum(1 for f in open_rows if f["check_update"] == OPENED and (f["first_seen"] or "") >= month_ago)
+    new = sum(_aged(f["first_seen"], "lt30", now) for f in open_rows)
+    old = sum(_aged(f["first_seen"], "gt90", now) for f in open_rows)
+    updated = sum(1 for f in open_rows if f["check_update"] == OPENED and _aged(f["first_seen"], "lt30", now))
     checks = len({f["rule_key"] for f in open_rows})
     if not rows and not b.checked():
         # No check could run: "0 open" in green would say the client is clean.
@@ -268,6 +327,12 @@ def build(
     return report
 
 
+def _aged(at: str | None, preset: str, now: datetime) -> bool:
+    """Whether a finding's date is in a preset of the table's date filter, counted as that counts it (whole days), so
+    a figure and the rows it opens agree."""
+    return views.is_age(views.as_date(_day(at)), preset, now.date())
+
+
 def handed_to_you(report: DataReport, ids: set[int]) -> DataReport:
     """The Findings page's Handed to me view: the open findings table cut to ``ids``, the findings handed to the
     person looking. Who holds a finding is the team's own business, so it narrows the rows and never becomes a
@@ -277,6 +342,16 @@ def handed_to_you(report: DataReport, ids: set[int]) -> DataReport:
     section.rows = [section.rows[i] for i in keep]
     section.flags = [section.flags[i] for i in keep]
     section.keys = [section.keys[i] for i in keep]
+    for key, way in section.groupings.items():
+        # What a heading says is about all its findings, and some of them may be somebody else's.
+        whole, left = Counter(way.of), Counter(way.of[i] for i in keep)
+        section.groupings[key] = replace(
+            way,
+            headings=[replace(h, line="" if left[n] < whole[n] else h.line) for n, h in enumerate(way.headings)],
+            of=[way.of[i] for i in keep],
+            cells={n: way.cells[i] for n, i in enumerate(keep) if i in way.cells},
+            intro="",
+        )
     section.empty = (
         "Nothing open here is handed to you. A finding someone hands you, from its sheet or from Today, shows here."
     )

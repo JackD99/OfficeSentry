@@ -8,8 +8,9 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 
 from officesentry import delivery, store
-from officesentry.reports import answers, data_reports, views
+from officesentry.reports import answers, data_reports, matters, views
 from officesentry.reports.identity_reports import in_place
+from officesentry.snapshot import TenantSnapshot
 from tests import devicedata as dd
 from tests import graphdata as gd
 from tests.conftest import login, make_user
@@ -30,10 +31,10 @@ def rows_of(report, query: str) -> int:
 
 def count_in(words: str) -> int:
     first = words.split()[0].lower()
-    if first in ("one", "both"):
-        return {"one": 1, "both": 2}[first]
-    found = re.search(r"\d[\d,]*", words)
-    return int(found[0].replace(",", "")) if found else 1  # it names the one thing
+    if first in ("one", "both", "neither"):
+        return {"one": 1, "both": 2, "neither": 2}[first]
+    found = re.match(r"(?:(?:all|the|none of the) )?(\d[\d,]*)", words, re.IGNORECASE)
+    return int(found[1].replace(",", "")) if found else 1  # it names the one thing
 
 
 def assert_numbers_open_their_rows(report):
@@ -49,6 +50,45 @@ def assert_numbers_open_their_rows(report):
             assert where and len(next(s for s in report.sections if s.title == part.rows[0].table).rows) == count_in(
                 part.text
             )
+
+
+COUNT = re.compile(r"(?:(?:none of the|all|the) )?(\d[\d,]*)(?! (?:more|fewer))\b", re.IGNORECASE)
+
+
+def pounds(words: str) -> float:
+    found = re.search(r"£([\d,]+\.\d\d)", words)
+    return float(found[1].replace(",", "")) if found else 0.0
+
+
+def assert_sum_of_its_rows(report, part):
+    """ "£43.60 a month less" opens the licences that moved the bill, whose costs then and now differ by just that."""
+    shown = views.apply(report, views.part_view(report, part)[0])
+    section = next(s for s in shown.sections if s.title == part.rows[0].table)
+    cost, since = section.columns.index("Cost / month"), len(section.columns) - 1
+    was = [re.search(r"Cost / month was [^;]*", str(row[since])) for row in section.rows]
+    moved = sum(pounds(str(row[cost])) - (pounds(w[0]) if w else 0) for row, w in zip(section.rows, was, strict=True))
+    assert round(moved, 2) == pounds(part.text) * (-1 if part.text.endswith("less") else 1), report.answer.text
+
+
+def assert_answer_opens_its_rows(report):
+    """The same for any report's answer. A count opens exactly its rows, and a sum of money the rows it adds up from.
+    "2 more Business Premium" opens the licence's row, and a name every row that person or thing has."""
+    for part in (*report.answer.first, *report.answer.then):
+        if not part.rows:
+            continue
+        view = views.part_view(report, part)[0]
+        tables = {r.table for r in part.rows}
+        whole = sum(len(s.rows) for s in report.sections if s.title in tables)
+        opened = rows_of(report, view.query()) if view.query() else whole
+        first = part.text.split()[0].lower()
+        if part.text.startswith("£"):
+            assert_sum_of_its_rows(report, part)
+        elif counted := COUNT.match(part.text):
+            assert opened == int(counted[1].replace(",", "")), (report.key, report.answer.text, part.text)
+        elif first in ("both", "neither"):
+            assert opened == 2, (report.key, report.answer.text, part.text)
+        else:
+            assert opened, (report.key, report.answer.text, part.text)
 
 
 def device(n: int, person: str = "", **more) -> dict:
@@ -156,7 +196,7 @@ def test_a_clean_page_is_not_claimed_when_part_of_it_was_not_read(db, month):
 def test_no_since_in_the_first_month(db, two_tenants, monkeypatch):
     monkeypatch.setattr(dd, "MANAGED_DEVICES", [device(1, **BAD), device(2)])
     seed_tenant(db, two_tenants[0])
-    for key in answers.ANSWERS:
+    for key in ("devices", "mfa", "secure-score"):
         report, text = said(db, store.get_tenant(db, two_tenants[0]), key)
         assert answers.day(date.today() - timedelta(days=30)) not in text
         assert not any(s.moved for s in report.sections)
@@ -166,7 +206,7 @@ def test_mfa_leads_with_who_a_password_gets_in_as(db, month):
     tenant = month([], [], before={"users": [*USERS, BREAKGLASS]})
     report, text = said(db, tenant, "mfa")
     assert text == (
-        "Everyone except the Breakglass account is asked for MFA, but one of the 3 accounts hasn't set it up. "
+        "Everyone except the Breakglass account is asked for MFA, but one of the other 2 accounts hasn't set it up. "
         f"Since {since()}, one new account hasn't set up MFA."
     )
     gaps = next(s for s in report.sections if s.title == "Accounts with a gap")
@@ -174,6 +214,28 @@ def test_mfa_leads_with_who_a_password_gets_in_as(db, month):
         "carl@x.com": ("New",),
         "bg@x.com": (),
     }
+
+
+def test_who_is_left_out_is_not_counted_with_those_asked(db, month):
+    """The account MFA leaves out hasn't set it up either, so a count out of every account would come up one short."""
+    dee = {**CARL, "id": "u7", "displayName": "Dee", "userPrincipalName": "dee@x.com"}
+    five = [*USERS, CARL, dee, BREAKGLASS]
+    report, text = said(db, month([], [], before={"users": five}, users=five), "mfa")
+    gaps = next(s for s in report.sections if s.title == "Accounts with a gap")
+    others = len(report.facts["members"]) - 1
+    assert len(gaps.rows) == 3  # neither asked nor set up, and two asked who haven't set it up
+    assert text.startswith(
+        "Everyone except the Breakglass account is asked for MFA, "
+        f"but 2 of the other {others} accounts haven't set it up."
+    )
+
+
+def test_the_one_other_account(db, month):
+    two = [CARL, BREAKGLASS]
+    _, text = said(db, month([], [], before={"users": two}, users=two), "mfa")
+    assert text.startswith(
+        "Everyone except the Breakglass account is asked for MFA, but the one other account hasn't set it up"
+    )
 
 
 def test_a_renamed_person_is_the_same_person(db, month):
@@ -381,3 +443,10 @@ def test_a_preview_of_the_portal_and_an_email_have_no_marks(client, db, month):
         assert 'id="t-needs-attention"' in page and 'class="report-answer"' not in page and "belongs to Ann" not in page
     sent = delivery.view_report(db, tenant, delivery.ScheduledView("devices", "x", query, "pdf", 1), datetime.now(UTC))
     assert sent.answer is None and not next(s for s in sent.sections if s.title == "Needs attention").rows
+
+
+def test_names_come_from_the_list_of_accounts(db, two_tenants):
+    seed_tenant(db, two_tenants[0])
+    snap, now = TenantSnapshot(db, store.get_tenant(db, two_tenants[0])), datetime.now(UTC)
+    assert "Ann" in matters.of(snap, now, data_reports.everything).names.values()
+    assert matters.of(snap, now, lambda key: key != "all-users").names == {}

@@ -186,6 +186,7 @@ ul.changes, ul.passing, ul.unavailable { list-style: none; padding: 0; margin: 0
 ul.changes li { padding: 7px 0; border-bottom: 1px solid var(--border); }
 ul.changes li:last-child { border-bottom: 0; }
 /* Change subjects include long site URLs and identifiers. Keep them on the page on small screens. */
+ul.did + .table-wrap { margin-top: var(--space-4); } /* the figures since the starting point */
 @media screen { ul.changes li { overflow-wrap: anywhere; } }
 .changes-head { margin: var(--space-5) 0 var(--space-2); }
 .changes-head:first-of-type { margin-top: var(--space-2); }
@@ -194,6 +195,7 @@ ul.passing li { break-inside: avoid; padding: 5px 0 5px 24px; position: relative
 ul.passing li::before { content: "\2713"; position: absolute; left: 0; top: 4px; width: 16px; height: 16px; border-radius: 50%; background: var(--ok-soft); color: var(--ok); font-size: .7rem; font-weight: 700; text-align: center; line-height: 16px; }
 ul.unavailable li { padding: var(--space-1-5) 0; border-bottom: 1px solid var(--border); }
 ul.unavailable li:last-child { border-bottom: 0; }
+#standard h3 { margin-top: var(--space-4); }
 .ok-mark { display: none; }
 .stale { color: var(--sev-high); font-weight: 600; font-size: .8rem; }
 .callout { border-radius: var(--radius); background: var(--brand-soft); padding: 14px 18px; margin: var(--space-3-5) 0; }

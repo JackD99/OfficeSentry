@@ -13,10 +13,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import cached_property
 
-from ... import azure, azure_facts, devices, usage
-from ...licences import SHARED_FREE_BYTES, assignments, load_prices, shared_needing_licence
+from ... import azure, azure_facts, devices, happenings, usage
+from ...item_access import shared_items
+from ...licences import assignments, load_prices, shared_needing_licence, why_licensed
 from ...mailflow import inbox_rule_risk, is_external, mailbox_forwarding, tenant_domains
 from ...snapshot import TenantSnapshot
+from ...text import listed
 from ...text import plural as _plural
 from ..data_reports import Opens, Section, _type, everything
 from ..distribution_lists import _Owners
@@ -24,6 +26,7 @@ from ..identity_reports import Money, _roles
 from ..mail_reports import _Directory, _grants, _no_exchange, _size
 from ..mobile_devices import ACTIVE_DAYS, _device
 from .base import CLOSED, Part, Person, _currency, _day, part
+from .leaver_record import LAST_SIGN_IN, Record, record
 from .licences import _held, _skus
 from .onedrive import _size_text
 from .page import find_user
@@ -81,8 +84,9 @@ class Reclaim:
 class Stored:
     """A client's stored data, indexed by whose it is. Each part is read when it's first asked for."""
 
-    def __init__(self, snap: TenantSnapshot):
+    def __init__(self, snap: TenantSnapshot, now: datetime):
         self.snap = snap
+        self.now = now
 
     def _by_owner(self, rows, field_: str) -> dict[str, list[dict]]:
         out: dict[str, list[dict]] = defaultdict(list)
@@ -195,7 +199,7 @@ class Stored:
         status = (self.snap.objects("shared_files", "scan_status") or [None])[0]
         if not status or not (status.get("available") or status.get("reason") == "no_sharepoint"):
             return None
-        rows = self.snap.objects("shared_files", "shared_item") or []
+        rows = shared_items(self.snap, self.now) or []
         return self._by_owner(
             [r for r in rows if r.get("personal") and r.get("exposure") in ("anyone", "external")], "owner"
         )
@@ -305,7 +309,7 @@ def reclaim(p: Person, stored: Stored | None = None, may: Callable[[str], bool] 
     """Licences, mailbox, forwarding, phones, OneDrive, shared files, devices, groups, mailbox access, admin roles
     and Azure roles still tied to the account. ``may`` says whether what a report shows can be used, for a reader who
     can't open every report this repeats."""
-    stored = stored or Stored(p.snap)
+    stored = stored or Stored(p.snap, p.now)
     out = Reclaim(currency=stored.currency, missing=stored.missing(may))
     add = out.items.append
 
@@ -528,25 +532,29 @@ def _reclaim_mailbox(stored: Stored, p: Person, box: dict, held, add, may: Calla
         found.append(f"still receiving mail ({received:,} in the last {stored.usage_days} days)")
     elif received == 0:
         found.append("no mail received recently")
-    hold = bool(box.get("LitigationHoldEnabled")) and may("mailbox-holds")
+    # Whether it's on hold is another report's: someone who can't open that is told to check, not what it says.
+    sees_hold = may("mailbox-holds")
+    why = why_licensed(box if sees_hold else {**box, "LitigationHoldEnabled": None}, stored.sizes.get(box["_id"]))
+    check = "" if sees_hold else " Check first that it isn't on litigation hold, which needs a licence too."
     if kind == "SharedMailbox":
         todo = "Already a shared mailbox."
-        if total is not None and total >= SHARED_FREE_BYTES:
-            todo += " Over 50 GB it still needs a licence, or move older mail to an archive."
-    elif total is not None and total >= SHARED_FREE_BYTES:
+        if why:
+            todo += f" It still needs a licence: {listed(why)}."
+        else:
+            todo += check
+    elif why:
         todo = (
-            f"At {_size(total)} it's over the 50 GB a shared mailbox can hold without a licence: it needs a "
-            "licence (Exchange Online Plan 2) or an archive for older mail before you remove this licence."
+            f"Keep a licence on it for now: {listed(why)}, and a shared mailbox like that needs one too (Exchange "
+            "Online Plan 2, or Plan 1 with Exchange Online Archiving). You can still convert it to a shared mailbox so "
+            "colleagues can keep using it, and move it to that licence if this one costs more."
         )
     else:
         todo = (
             "Convert it to a shared mailbox so colleagues can keep using it, then remove the licence. Shared "
-            "mailboxes under 50 GB need no licence."
+            f"mailboxes under 50 GB need no licence, unless they have an archive or are on hold.{check}"
         )
         if total is None:
             todo += " Its size hasn't been collected, so check it's under 50 GB first."
-    if hold:
-        todo += " Litigation hold is on, so it still needs a licence that includes hold."
     if received:
         todo += " Decide who gets new mail: give someone access, forward it or set an automatic reply."
     severity = "medium" if held and kind != "SharedMailbox" else None
@@ -556,9 +564,12 @@ def _reclaim_mailbox(stored: Stored, p: Person, box: dict, held, add, may: Calla
 def _checklist(p: Person) -> Reclaim:
     """Everything tied to the account, for whoever opens its page, but for the names of the files it shares: those
     take the report they're from."""
+    if (kept := getattr(p, "_kept_checklist", None)) is not None:
+        return kept
     files = p.repeats("shared-files")
     r = reclaim(p, may=lambda report: files or report != "shared-files")
     r.closed = "" if files else CLOSED
+    p._kept_checklist = r
     return r
 
 
@@ -604,6 +615,65 @@ def reclaim_part(p: Person) -> Part | None:
     return result
 
 
+def _record(p: Person) -> Record | None:
+    """What was done for this leaver, or None for an account that isn't one: a guest's, or one that was blocked all
+    along because it belongs to a shared mailbox, a room or a piece of equipment."""
+    if p.guest:
+        return None
+    found = record(p)
+    if found.blocked is not None and found.blocked.exact == happenings.BY and Stored(p.snap, p.now).shared_box(p.user):
+        return None
+    return found
+
+
+def _still_open(p: Person, found: Record) -> str:
+    """Such as "2 things, 41 days after sign-in was blocked", or "" when nothing is known to be."""
+    left, days = len(_checklist(p).left_open), found.days_since(p.now)
+    if not left:
+        return ""
+    return _plural(left, "thing") + (f", {_plural(days, 'day')} after sign-in was blocked" if days else "")
+
+
+RECORD = "What was done, and when"
+
+
+@part(6, "leaver-record", RECORD)
+def record_part(p: Person) -> Part | None:
+    if p.enabled and not getattr(p, "leaver", False):
+        return None
+    found = _record(p)
+    if found is None:
+        return None
+    result = Part("leaver-record", RECORD)
+    done = [s for s in found.steps if s.title != LAST_SIGN_IN]
+    if found.steps:
+        table = Section("Steps, oldest first", ["When", "Step", "What happened", "By"], compare=False)
+        for s in found.steps:
+            table.add([s.when, s.area, s.title, s.who])
+        result.tables = [table]
+    result.summary = _plural(len(done), "step") if done else "Nothing recorded"
+    result.empty = "Office Sentry has seen nothing done on this account in the last 30 days."
+    if still := _still_open(p, found):
+        result.facts = [("Still open", still)]
+    result.note = record_note(found)
+    return result
+
+
+def record_note(found: Record) -> str:
+    """How exactly the times are known, and what isn't here."""
+    between = any(s.exact == happenings.BETWEEN for s in found.steps)
+    return " ".join(
+        said
+        for said in (
+            "From 30 days before sign-in was blocked." if found.blocked else "The last 30 days.",
+            '"Between" two days means that a nightly read noticed it.' if between else "",
+            "Times and names come from the client's audit log, where it has them." if found.logged else "",
+            found.closed,
+        )
+        if said
+    )
+
+
 @dataclass
 class LeaverSheet:
     """The checklist on its own, for the sign-off PDF."""
@@ -616,6 +686,8 @@ class LeaverSheet:
     generated_at: datetime
     checklist: Reclaim
     sources: list[tuple[str, str | None]] = field(default_factory=list)
+    record: Record | None = None
+    record_note: str = ""
 
 
 def leaver_sheet(
@@ -631,6 +703,16 @@ def leaver_sheet(
     from ...collectors import REGISTRY
 
     sources = [(REGISTRY[c].title, snap.last_read(c)) for c in LEAVER_COLLECTORS if c in REGISTRY]
+    done = _record(p)
     return LeaverSheet(
-        dict(tenant), user_id, user.get("displayName") or p.label, p.upn, p.enabled, now, _checklist(p), sources
+        dict(tenant),
+        user_id,
+        user.get("displayName") or p.label,
+        p.upn,
+        p.enabled,
+        now,
+        _checklist(p),
+        sources,
+        done,
+        record_note(done) if done else "",
     )

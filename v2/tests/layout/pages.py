@@ -43,7 +43,9 @@ NOT_PAGES = {
     "halopsa.progress": "JSON polled by the HaloPSA page",
     "jump.index": "JSON for the jump box's typeahead",
     "finding.sheet": "the finding sheet alone, fetched into the Findings tab (reports.finding is its page)",
+    "finding.together": "a group's sheet alone, fetched into the Findings tab (reports.findings_together is its page)",
     "email.issued_report": "a file download",
+    "email.preview_file": "one of an email's files",
     "downloads.ready": "starts a file and moves on at once",
     "auth.setup": "only before the first admin exists",
     "new_server.storage": "only before the first admin exists",
@@ -67,9 +69,10 @@ DOWNLOAD = re.compile(r"\.(pdf|xlsx|csv|cer|txt|docx|zip|json|svg|ico|<ext>)$|<e
 NOT_WHEN_NEW = {
     "backups.recovery_key": "once cloud storage is connected",
     "restore.restored": "once a backup has been restored",
+    "bills.elsewhere": "once there's a client",
 }
 # Pages about what the address asks for after "?": the first account of Office Sentry's own, or of a client's.
-QUERIES = {"trouble.account": "?user=1", "seats.item": "?line=people&key=d000"}
+QUERIES = {"trouble.account": "?user=1", "seats.item": "?line=people&key=d000", "bills.elsewhere": "?client=1"}
 ARG = re.compile(r"<(?:\w+:)?(\w+)>")
 
 # What a client sees: their home page and their own client's pages.

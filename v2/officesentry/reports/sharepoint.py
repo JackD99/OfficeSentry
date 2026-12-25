@@ -7,12 +7,14 @@ Builders read the snapshots written by ``collectors/sharepoint.py`` and fill a
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from .. import formatting
 from ..collectors.sharepoint import anyone_can_edit, outside_can_edit
 from ..collectors.sharepoint_lookup import DENIED_TEXT, is_system_site
 from ..devices import parse_day
+from ..item_access import shared_items
 from ..snapshot import TenantSnapshot
 from ..storage import tenant_storage
 from ..text import plural
@@ -167,7 +169,9 @@ def storage_points(snap: TenantSnapshot, area: str) -> list[tuple[date, float]]:
     for h in snap.objects("sharepoint_usage", "storage_history") or []:
         if h["_id"] == area:
             for day, value in h.get("points") or []:
-                microsoft[date.fromisoformat(day)] = value
+                # The report as it was on a past day ends on that day, whatever the data behind it runs to.
+                if not snap.as_of or day <= snap.as_of[:10]:
+                    microsoft[date.fromisoformat(day)] = value
     if len(microsoft) < 2:
         return sorted({**own, **microsoft}.items())
     start = min(microsoft)
@@ -474,7 +478,7 @@ def onedrive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             return "Deleted" if users else "Unknown"
         return "Enabled" if u.get("accountEnabled") else "Disabled"
 
-    shared = _shared_items(snap)
+    shared = _shared_items(snap, now)
     personal = [s for s in shared or [] if s.get("personal")]
     left = [r for r in rows if account(r) in ("Disabled", "Deleted")]
     points = storage_points(snap, "onedrive")
@@ -586,11 +590,11 @@ def onedrive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
 # -- Shared files ----------------------------------------------------------------------
 
 
-def _shared_items(snap: TenantSnapshot) -> list[dict] | None:
+def _shared_items(snap: TenantSnapshot, now: datetime) -> list[dict] | None:
     status = (snap.objects("shared_files", "scan_status") or [None])[0]
     if not status or not status.get("available"):
         return None
-    return snap.objects("shared_files", "shared_item") or []
+    return shared_items(snap, now) or []
 
 
 def _location(item: dict) -> str:
@@ -612,6 +616,53 @@ def _link_words(link: dict) -> str:
         "embed": "Embed",
         "blocksDownload": "View, no download",
     }.get(link.get("type"), link.get("type") or "")
+
+
+@dataclass(frozen=True)
+class ScanCoverage:
+    """What the last Shared files scan covered: most nights it asks each library only for what changed, so a scan
+    that read no file at all can still know every one that's shared."""
+
+    text: str
+    whole: bool  # every library answered, so an empty table means nothing is shared
+    missed: str = ""  # said in an empty table when it isn't
+
+
+def scan_coverage(snap: TenantSnapshot, status: dict) -> ScanCoverage:
+    libraries, items = status.get("drives") or 0, status.get("items") or 0
+    if not libraries:
+        why = "no library or OneDrive was found to look in"
+        return ScanCoverage(f"{why[0].upper()}{why[1:]}.", False, why)
+    if "scanned_drives" not in status:  # read by an earlier version, which didn't say
+        text = f"Read {plural(items, 'file or folder', 'files and folders')} in {_libraries(libraries)}."
+        return ScanCoverage(text, True)
+    read, full = status["scanned_drives"] or 0, status.get("full_scans") or 0
+    missed = libraries - read
+    run = snap.runs.get("shared_files")
+    text = f"Looked in {_libraries(read)}" if not missed else f"Looked in {read:,} of {_libraries(libraries)}"
+    if changes := read - full:
+        text += (
+            f". In {'each' if not full else f'{changes:,} of them'}, only what changed since the read before: "
+            f"{plural(items, 'file or folder', 'files and folders')}"
+            f"{' in all' if full else ''}. What was found shared earlier and hasn't changed is still listed"
+        )
+        cursors = snap.objects("shared_files", "drive_cursor") or []
+        if first := min((c["fullScanAt"] for c in cursors if c.get("fullScanAt")), default=None):
+            text += f". The one read in full longest ago was on {formatting.day(first)}"
+    else:
+        text += f" and read {plural(items, 'file or folder', 'files and folders')}"
+    text += "."
+    if missed:
+        why = f"{missed:,} of {_libraries(libraries)} weren't read this time"
+        return ScanCoverage(f"{text} The rest keep what was found when they were last read.", False, why)
+    if run is not None and run["status"] == "partial":
+        why = "part of it wasn't read this time"
+        return ScanCoverage(f"{text} Part of it couldn't be read, and keeps what was found before.", False, why)
+    return ScanCoverage(text, True)
+
+
+def _libraries(n: int) -> str:
+    return plural(n, "library or OneDrive", "libraries and OneDrives")
 
 
 @report(
@@ -645,33 +696,38 @@ def shared_files(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
             "links": [x for x in i.get("links") or [] if isinstance(x, dict)],
             "externalPeople": i.get("externalPeople") or [],
         }
-        for i in snap.objects("shared_files", "shared_item") or []
+        for i in shared_items(snap, now) or []
     ]
     anyone = [i for i in items if i.get("exposure") == "anyone"]
     outside = [i for i in items if i.get("externalPeople")]
     org = [i for i in items if i.get("orgLinks")]
     forever = [i for i in anyone if i.get("neverExpires")]
+    covered = scan_coverage(snap, status)
+
+    def nothing(words: str) -> str:
+        return f"{words}." if covered.whole else f"{words} in what was read, but {covered.missed}."
+
     report.tiles = [
         Tile(
             "Shared with anyone",
             len(anyone),
             "Open without signing in",
-            "bad" if anyone else "ok",
-            trend=metric_trend(snap, "sharing.anyone_items", now),
+            "bad" if anyone else "ok" if covered.whole else None,
+            trend=metric_trend(snap, "sharing.anyone_items", now, latest=len(anyone)),
         ),
         Tile(
             "Shared with people outside",
             len(outside),
             plural(len({p for i in outside for p in i["externalPeople"]}), "outside address"),
             rows=Rows("Shared with people outside the organisation"),
-            trend=metric_trend(snap, "sharing.external_items", now),
+            trend=metric_trend(snap, "sharing.external_items", now, latest=len(outside)),
         ),
         Tile(
             "Shared organisation-wide",
             len(org),
             "Opens for anyone there who has the link",
             rows=Rows("Shared with the whole organisation"),
-            trend=metric_trend(snap, "sharing.org_items", now),
+            trend=metric_trend(snap, "sharing.org_items", now, latest=len(org)),
         ),
         Tile(
             "Anyone links with no expiry",
@@ -682,15 +738,16 @@ def shared_files(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         ),
     ]
     links = sum(i.get("anyoneLinks") or 0 for i in snap.objects("sharepoint_usage", "site") or [])
-    if links and not anyone:
+    # Links the scan found that have since ended aren't libraries it couldn't read.
+    found = any(i.get("exposure") == "anyone" for i in snap.objects("shared_files", "shared_item") or [])
+    if links and not anyone and not found:
         report.notice = (
             f"Microsoft counts {plural(links, 'anyone link')} in this tenant, but the scan found none. "
             "Some libraries may not have been readable; check the last Shared files run on the client "
             "page."
         )
     report.footnote = (
-        f"Scanned {status.get('items') or 0:,} files and folders in {status.get('drives') or 0} "
-        "libraries and OneDrives. A shared folder is listed once; what's inside is shared "
+        f"{covered.text} A shared folder is listed once; what's inside is shared "
         "the same way, and is listed too only when it has sharing of its own."
     )
 
@@ -699,7 +756,7 @@ def shared_files(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         ["File or folder", "Location", "Access", "Expires", "Password", "Last modified"],
         intro="Anyone who gets the link can open these without signing in, and links get forwarded. "
         "Remove the link, or set an expiry date and view-only.",
-        empty="Nothing is shared with an anyone link.",
+        empty=nothing("Nothing is shared with an anyone link"),
         about=("File or folder", "Location"),
     )
     for i in sorted(anyone, key=lambda i: (not anyone_can_edit(i), _location(i), i.get("path") or "")):
@@ -722,7 +779,7 @@ def shared_files(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         "Shared with people outside the organisation",
         ["File or folder", "Location", "Shared with", "Can edit", "Last modified"],
         intro="Named people outside the organisation. Check each one still needs access.",
-        empty="Nothing is shared with people outside the organisation.",
+        empty=nothing("Nothing is shared with people outside the organisation"),
         about=("File or folder", "Location", "Shared with"),
     )
     for i in sorted(outside, key=lambda i: (_location(i), i.get("path") or "")):
@@ -737,7 +794,7 @@ def shared_files(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         ["File or folder", "Location", "Access", "Last modified"],
         intro="Everyone in the organisation can open these with the link. Once someone has opened one, search and "
         "Copilot can find it for them too, but not for people who haven't.",
-        empty="Nothing is shared with the whole organisation.",
+        empty=nothing("Nothing is shared with the whole organisation"),
         about=("File or folder", "Location"),
     )
     for i in sorted(org, key=lambda i: (_location(i), i.get("path") or "")):

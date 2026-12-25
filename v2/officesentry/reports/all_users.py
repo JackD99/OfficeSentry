@@ -140,10 +140,11 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                     _sign_in(u),
                 ],
                 flag,
+                uid,
             )
         )
-    for _, row, flag in sorted(rows, key=lambda r: r[0]):
-        every.add(row, flag)
+    for _, row, flag, uid in sorted(rows, key=lambda r: r[0]):
+        every.add(row, flag, key=uid, person=uid)
 
     managers = Section(
         MANAGERS,
@@ -174,10 +175,11 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                     + ([f"and {len(team) - REPORTS_SHOWN} more"] if len(team) > REPORTS_SHOWN else []),
                 ],
                 "medium" if blocked else None,
+                mid,
             )
         )
-    for _, row, flag in sorted(rows, key=lambda r: r[0]):
-        managers.add(row, flag)
+    for _, row, flag, mid in sorted(rows, key=lambda r: r[0]):
+        managers.add(row, flag, key=mid, person=mid)
 
     departments = Section(
         DEPARTMENTS,
@@ -200,6 +202,13 @@ def build(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         for dept, c in sorted(counts.items(), key=lambda kv: (kv[0] == NO_DEPARTMENT, kv[0].lower())):
             departments.add([dept, *c])
     report.sections = [every, managers, departments]
+    report.facts = {
+        "accounts": {
+            u["_id"]: {"allowed": u.get("accountEnabled") is True, "outside": outsiders.from_outside(u)}
+            for u in users
+            if isinstance(u.get("_id"), str)
+        }
+    }
 
     members = [u for u in users if not outsiders.from_outside(u)]
     blocked = [u for u in users if u.get("accountEnabled") is not True]
