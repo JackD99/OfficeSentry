@@ -29,6 +29,7 @@ from ..collectors.sharepoint import anyone_can_edit, org_can_edit, outside_can_e
 from ..devices import parse_day, parse_ts
 from ..findings import open_findings
 from ..happenings import Happening, noticed
+from ..item_access import current, shared_items
 from ..outsiders import marked_guests
 from ..snapshot import TenantSnapshot
 from ..text import fold, plural
@@ -318,7 +319,7 @@ def storage_part(s: Site) -> Part:
 
 
 def _shared_items(s: Site) -> list[dict] | None:
-    items = s.snap.objects("shared_files", "shared_item")
+    items = shared_items(s.snap, s.now)
     if items is None:
         return None
     return [i for i in items if s.mine(i)]
@@ -419,8 +420,8 @@ def sharing_part(s: Site) -> Part:
             )
     else:
         result.note = (
-            "The last Shared files scan found nothing on this site shared with anyone, people outside or the "
-            "whole organisation."
+            "The last Shared files scan found nothing on this site still shared with anyone, people outside or "
+            "the whole organisation."
         )
     extra = " Who can open the site itself (owners, members, visitors) is in the SharePoint permission reports."
     result.note = (result.note + extra) if result.note else extra.strip()
@@ -543,8 +544,12 @@ def _history(s: Site) -> tuple[list[Happening], str | None]:
     ).fetchall()
     if len(runs) >= 2 and s.opens("shared-files"):
         held: dict[int, set[str]] = {r["id"]: set() for r in runs}
+        read = {r["id"]: parse_ts(r["finished_at"]) for r in runs}
         for _, _, run_id, d in store.matching_objects(conn, tid, "shared_files", "shared_item", "siteUrl", s.url):
-            if run_id in held and not d.get("personal") and d.get("exposure") in ("anyone", "external"):
+            if run_id not in held or d.get("personal"):
+                continue
+            d = current(d, read[run_id])  # a link can have ended by a night that didn't read the file again
+            if d.get("exposure") in ("anyone", "external"):
                 held[run_id].add(
                     f"{as_text(d.get('path')) or as_text(d.get('name'))} shared with "
                     + ("anyone" if d.get("exposure") == "anyone" else "people outside")

@@ -45,7 +45,7 @@ def test_an_upgrade_marks_what_a_changed_check_opens_and_closes_and_alerts_nobod
     alpha, _ = two_tenants
     _before_the_upgrade(db, alpha)
     stats = _sync(db, alpha)
-    assert stats == {"new": 0, "reopened": 0, "resolved": 0, "updated": 2, "opened": []}
+    assert stats == {"new": 0, "reopened": 0, "resolved": 0, "ended": 0, "updated": 2, "opened": []}
     assert delivery.alert_items(db, alpha, stats["opened"], "high") == []
     (bob,) = _find(db, alpha, "supported_windows")
     assert (bob["check_update"], bob["severity"], bob["resolved_at"]) == ("opened", "high", None)

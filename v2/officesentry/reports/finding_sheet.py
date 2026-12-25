@@ -25,7 +25,7 @@ from urllib.parse import quote
 from .. import projects
 from ..checks import RULES, SEVERITY_RANK
 from ..collectors import REGISTRY
-from ..findings import CLOSED, OPENED, judge, judged_at, not_rechecked, said, with_note
+from ..findings import CLOSED, ENDED, OPENED, judge, judged_at, not_rechecked, said, with_note
 from ..formatting import day, when
 from ..snapshot import TenantSnapshot, Watching
 from ..text import plural
@@ -506,9 +506,12 @@ def build(
             first_note = ", when this check first ran for the client"
     sheet.history.append(("First seen", day(f["first_seen"]) + first_note))
     if f["reopened_at"]:
-        sheet.history.append(("Came back", f"{day(f['reopened_at'])}, after being fixed once"))
+        sheet.history.append(("Came back", f"{day(f['reopened_at'])}, after closing once"))
     if f["resolved_at"]:
-        why = ", when this check changed or was switched off" if f["check_update"] == CLOSED else ""
+        why = {
+            CLOSED: ", when this check changed or was switched off",
+            ENDED: ", because the link or access reached its end date. Nobody had to fix it",
+        }.get(f["check_update"], "")
         sheet.history.append(("Resolved", day(f["resolved_at"]) + why))
     elif f["last_seen"]:
         late = not_rechecked(f["last_seen"], judged_at(conn, tenant["id"], now))

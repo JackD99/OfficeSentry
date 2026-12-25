@@ -329,6 +329,8 @@ def _sync(conn, tenant, run_id: int | None, alerting: alerts.Alerting | None, by
         )
         if any(stats.values()):
             said = "Findings: {new} new, {reopened} reopened, {resolved} resolved".format(**stats)
+            if stats.get("ended"):
+                said += f", {stats['ended']} closed because a link or access ended"
             if stats.get("updated"):
                 said += f", {stats['updated']} opened or closed because Office Sentry's checks changed"
             note("info", said)

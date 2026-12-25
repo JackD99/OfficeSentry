@@ -372,7 +372,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if users is None:
         out.unavailable = NOT_COLLECTED
         return
-    stored, read = Stored(snap), snap.read_at("users", now)  # they may well have signed in since
+    stored, read = Stored(snap, now), snap.read_at("users", now)  # they may well have signed in since
     r = _Reader(snap, read, out, users, stored)
 
     starters: list[Starter] = []

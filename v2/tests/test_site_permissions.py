@@ -561,6 +561,7 @@ def test_a_guest_owning_the_microsoft_365_group_counts_the_same_everywhere():
 
     class Stored:
         tenant = {"id": 1, "name": "Alpha Ltd"}
+        pictures = {}  # nothing was read since the night
 
         def objects(self, collector, kind):
             return data.get((collector, kind))

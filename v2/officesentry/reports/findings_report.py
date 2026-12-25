@@ -16,7 +16,7 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 from ..checks import RULES, SEVERITY_RANK, evaluate
-from ..findings import OPENED, judged_at, not_rechecked, with_note
+from ..findings import ENDED, OPENED, judged_at, not_rechecked, with_note
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from ..times import ISO
@@ -27,6 +27,7 @@ from .monthly_review import checks_note, rollup_row
 from .summary import NOT_CHECKED
 
 KEY = "findings"  # saved views for the Open page
+LINK_ENDED = "Not fixed by anyone: the link or access reached its end date"
 RESOLVED_KEY = "findings-resolved"  # and for the Resolved page
 TITLES = {KEY: "Findings", RESOLVED_KEY: "Resolved findings"}
 
@@ -203,7 +204,13 @@ def build(
             RESOLVED,
             [SUBJECT, CHECK, "Detail", FIRST_SEEN, "Resolved"],
             rows,
-            lambda f, check: [f["subject"], check, f["detail"], _day(f["first_seen"]), _day(f["resolved_at"])],
+            lambda f, check: [
+                f["subject"],
+                check,
+                with_note(f["detail"], LINK_ENDED if f["check_update"] == ENDED else ""),
+                _day(f["first_seen"]),
+                _day(f["resolved_at"]),
+            ],
             "",
             "Nothing resolved yet. Findings move here when a later collection no longer sees the problem.",
         )
