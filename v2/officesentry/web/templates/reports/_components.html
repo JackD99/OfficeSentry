@@ -98,7 +98,7 @@
    landscape page wants them in one_row. #}
 {% macro figures(count, one_row=false) -%}
 {%- set cols = count if count <= 5 or one_row else [((count + 1) // 2), 5]|min -%}
-<div class="kpis cols-{{ cols }}">{{ caller() }}</div>
+<div class="kpis cols-{{ cols }}{{ ' one-row' if one_row }}">{{ caller() }}</div>
 {%- endmacro %}
 
 {# A table of rows from data_reports.Section: Link cells become links, flags a severity column.
