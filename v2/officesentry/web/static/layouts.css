@@ -176,6 +176,8 @@
   .compare-head.toolbar:not(:has(.search)) { flex-wrap: nowrap; }
   .compare-head h2 { white-space: nowrap; }
   .compare-head p.muted { display: none; }
+  /* The sentence that says who has most to review does for the counts, and they'd push the first client down. */
+  [data-design] .count-strip:has(+ .since-line) { display: none; }
 }
 @media (max-width: 370px) {
   .compare-head h2 { white-space: normal; }
@@ -261,15 +263,19 @@
   /* The chosen card is marked along its whole edge. */
   table.cards tr.is-selected { background: var(--accent-soft); box-shadow: inset 4px 0 var(--accent); }
   table.cards tr.is-selected > td { box-shadow: none !important; }
-  /* Two figures, then what to do; the rest of the figures open under them. */
+  /* The button to look closer is beside the client's name, so it's on a phone's first screen however many figures need
+     attention. Two figures and those are under it, then the button for the rest, which open last. */
   table.compare-table.cards tbody tr:not(.all) td.more { display: none; }
   table.compare-table.cards td.more { order: 2; }
-  table.compare-table.cards tbody td.row-pick { order: 1; grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-start; gap: var(--space-2); }
+  table.compare-table.cards tbody td.row-pick { display: contents; }
+  table.compare-table.cards tr:has(.pick) > td:first-child { grid-row: 1; align-self: center; margin-right: 6.5rem; }
+  table.cards .row-pick .pick { grid-row: 1; grid-column: 1 / -1; place-self: start end; }
+  table.cards .row-pick .all-figures { order: 1; grid-column: 1 / -1; justify-self: start; margin-left: calc(-1 * var(--space-2)); }
   table.compare-table.cards td.row-pick::before { content: none; }
   table.cards .row-pick .word { position: static; width: auto; height: auto; clip-path: none; }
   table.cards .row-pick .btn { min-height: 44px; }
   table.cards .row-pick .pick { border-color: var(--border-strong); }
-  table.cards .row-pick .all-figures { display: inline-flex; }
+  table.cards tr:has(td.more) .row-pick .all-figures { display: inline-flex; }
   table.cards tr.inspect-slot { display: block; padding: 0 !important; background: var(--surface-2); }
   table.cards tr.inspect-slot > td { font-size: inherit; font-weight: 400; }
   table.cards tr.inspect-slot .inspect-inline { margin: 0; border: 0; border-radius: 0; padding: var(--space-3) var(--card-side) var(--space-4); }
