@@ -114,7 +114,9 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         out.unavailable = NOT_COLLECTED
         return
     antivirus_read = status.get(laptops.ANTIVIRUS) == laptops.READ
-    threats_read = status.get(laptops.THREATS) == laptops.READ
+    threats_state = status.get(laptops.THREATS)
+    threats_read = threats_state in (laptops.READ, laptops.PARTIAL)
+    unread = (laptops.number(status.get("threatsUnread")) or 0) if threats_state == laptops.PARTIAL else 0
     out.parts = {part: str(status.get(part)) for part in (laptops.ANTIVIRUS, laptops.THREATS)}
     if not antivirus_read and not threats_read:
         states = {status.get(laptops.ANTIVIRUS), status.get(laptops.THREATS)}
@@ -237,15 +239,31 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if threats_read:
         out.sections.append(_threats(snap, threats, names))
         # Nothing found means nothing when no computer reports.
-        heard = bool(threats) or len(rows) > silent
+        heard = bool(open_threats) or (not unread and (bool(threats) or len(rows) > silent))
+        foot = f"{plural(len(threats), 'threat')} found in all" if heard else "No computer has reported"
+        if unread:
+            foot = f"Couldn't be read for {plural(unread, 'computer')}" + (", so there may be more" if heard else "")
         out.tiles.append(
             Tile(
                 "Threats to deal with",
                 open_threats if heard else laptops.SILENT,
-                f"{plural(len(threats), 'threat')} found in all" if heard else "No computer has reported",
-                "bad" if open_threats else None,
+                foot,
+                "bad" if open_threats else "warn" if unread else None,
                 Rows(FOUND, {"What happened": OPEN}),
             )
+        )
+        if unread:
+            out.notes.append(
+                f"What Defender found couldn't be read for {plural(unread, 'computer')} last time, so there may be "
+                "threats that aren't listed here."
+            )
+            if not threats:
+                out.sections[-1].empty = "None on the computers that could be read."
+    elif threats_state == laptops.NOT_OFFERED:
+        out.tiles.append(Tile("Threats to deal with", laptops.SILENT, "Microsoft doesn't give these to apps", "warn"))
+        out.notes.append(
+            "The threats Defender found aren't known here: Microsoft doesn't give them to apps like Office "
+            "Sentry. See them in the Intune admin center (Endpoint security > Antivirus)."
         )
     else:
         out.tiles.append(Tile("Threats to deal with", laptops.SILENT, "What Defender found couldn't be read", "warn"))

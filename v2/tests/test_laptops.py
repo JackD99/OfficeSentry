@@ -8,6 +8,7 @@ import pytest
 
 from officesentry import laptops, store
 from officesentry.reports import data_reports, month_changes, rollups
+from officesentry.web.filters import NO_ROUTE, run_error
 from tests import devicedata as dd
 from tests import laptopdata as lap
 from tests.conftest import login, make_user
@@ -20,11 +21,9 @@ PLAN, BUDGET, EVERY, FOUND = "Every laptop", "Budget", "Every computer", "Threat
 ENDPOINTS = {
     "v1.0 /deviceManagement/managedDevices",
     "v1.0 /deviceManagement/managedDevices/{id}/windowsProtectionState",
-    "v1.0 /deviceManagement/windowsMalwareInformation",
-    "v1.0 /deviceManagement/windowsMalwareInformation/{id}/deviceMalwareStates",
+    "v1.0 /deviceManagement/managedDevices/{id}/windowsProtectionState/detectedMalwareState",
     "v1.0 /deviceManagement/userExperienceAnalyticsDevicePerformance",
-    "v1.0 /deviceManagement/userExperienceAnalyticsWorkFromAnywhereMetrics",
-    "v1.0 /deviceManagement/userExperienceAnalyticsWorkFromAnywhereMetrics/{id}/metricDevices",
+    "beta /deviceManagement/userExperienceAnalyticsWorkFromAnywhereMetrics/{id}/metricDevices",
 }
 
 
@@ -199,7 +198,7 @@ def test_age_decides_when_and_no_age_is_never_fine(db, two_tenants, monkeypatch)
 
 def test_endpoint_analytics_not_collecting_is_said_not_guessed(db, two_tenants):
     alpha, _ = two_tenants
-    seed_tenant(db, alpha, laptops_kw={"readiness": [], "performance": [], "metrics": []})
+    seed_tenant(db, alpha, laptops_kw={"readiness": [], "performance": []})
     assert _run(db, alpha)["status"] == "succeeded"
     report = plan(db, alpha)
     assert report.parts == {"readiness": "empty", "performance": "empty"}
@@ -211,24 +210,36 @@ def test_endpoint_analytics_not_collecting_is_said_not_guessed(db, two_tenants):
 
 
 def test_endpoint_analytics_off_is_no_failure(db, two_tenants):
-    """With it off Microsoft lists no metrics, and refuses the one the portal reads: nothing to retry or look into,
-    so the collection isn't partial and reports don't say something could be missing."""
+    """With it off Microsoft may not know the metric: nothing to retry or look into, so the collection isn't partial
+    and reports don't say something could be missing."""
     alpha, _ = two_tenants
-    refused = {f"{lap.METRICS_URL}/allDevices/metricDevices": ERROR}
-    seed_tenant(db, alpha, laptops_kw={"performance": [], "metrics": [], "status": refused})
+    refused = {lap.READINESS_URL: (404, {"error": {"code": "ResourceNotFound", "message": "x"}})}
+    seed_tenant(db, alpha, laptops_kw={"performance": [], "status": refused})
     assert store.latest_run(db, alpha, "device_health")["status"] == "succeeded"
     report = data_reports.build(db, store.get_tenant(db, alpha), "laptop-replacement")
     assert report.parts == {"readiness": "empty", "performance": "empty"}
     assert not any("couldn't be read" in n for n in report.notes)
-    # A list of metrics whose devices can't be read is a failure.
-    seed_tenant(db, alpha, laptops_kw={"performance": [], "status": refused})
-    assert store.latest_run(db, alpha, "device_health")["status"] == "partial"
+    # The same answer when it's on, or no answer at all, is a failure.
+    for kw in ({"status": refused}, {"performance": [], "status": {lap.READINESS_URL: ERROR}}):
+        seed_tenant(db, alpha, laptops_kw=kw)
+        assert store.latest_run(db, alpha, "device_health")["status"] == "partial"
+
+
+def test_readiness_microsoft_doesnt_offer_is_said_and_isnt_an_error(db, two_tenants):
+    alpha, _ = two_tenants
+    no = lap.no_route("userExperienceAnalyticsWorkFromAnywhereMetrics('allDevices')/metricDevices")
+    seed_tenant(db, alpha, laptops_kw={"status": {lap.READINESS_URL: no}})
+    assert _run(db, alpha)["status"] == "succeeded"
+    report = plan(db, alpha)
+    assert report.parts == {"readiness": "not offered", "performance": "read"}
+    assert table(report, PLAN)["LAPTOP-BOB"]["Windows 11"] == "Not known"
+    assert any("so whether each laptop can run Windows 11 isn't known here" in n for n in report.notes)
 
 
 @pytest.mark.parametrize("answer", [ERROR, REFUSED])
 def test_endpoint_analytics_failing_is_said(db, two_tenants, answer):
     alpha, _ = two_tenants
-    seed_tenant(db, alpha, laptops_kw={"status": {lap.METRICS_URL: answer, lap.PERFORMANCE_URL: answer}})
+    seed_tenant(db, alpha, laptops_kw={"status": {lap.READINESS_URL: answer, lap.PERFORMANCE_URL: answer}})
     assert _run(db, alpha)["status"] == "partial"
     report = plan(db, alpha)
     assert report.notes[0].startswith("Endpoint analytics couldn't be read")
@@ -390,14 +401,70 @@ def test_antivirus_that_cant_be_read_is_said(db, two_tenants):
 
 
 @pytest.mark.parametrize(
-    "broken", [{"status": {lap.MALWARE_URL: ERROR}}, {"infected": {**lap.INFECTED, "2147694406": ERROR}}]
+    "broken,status,part",
+    [
+        ({"malware": {"md1": ERROR, "md2": ERROR}}, "partial", "failed"),
+        ({"malware": {"md1": REFUSED}}, "partial", "failed"),
+        ({"malware": {"md1": None, "md2": None}}, "succeeded", "failed"),
+        ({"refused": ("v1.0", "beta")}, "succeeded", "not offered"),
+    ],
 )
-def test_threats_that_cant_be_read_are_not_known(db, two_tenants, broken):
+def test_threats_that_cant_be_read_are_not_known(db, two_tenants, broken, status, part):
+    """Nobody can fix an address Microsoft doesn't have, so the report says so and the collection isn't an error."""
     alpha, _ = two_tenants
     seed_tenant(db, alpha, laptops_kw=broken)
+    assert _run(db, alpha)["status"] == status
     report = protection(db, alpha)
+    assert report.parts["threats"] == part
     assert tiles(report)["Threats to deal with"] == "Not known" and [s.title for s in report.sections] == [EVERY]
     assert any("aren't known" in n for n in report.notes)
+
+
+def test_threats_are_read_from_beta_when_v1_has_no_address(db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha, laptops_kw={"refused": ("v1.0",)})
+    run = _run(db, alpha)
+    assert run["status"] == "succeeded" and tiles(protection(db, alpha))["Threats to deal with"] == 1
+    asked = {
+        r["endpoint"].split(" ")[0]: r["calls"]
+        for r in db.execute("SELECT * FROM run_requests WHERE run_id = ? AND endpoint LIKE '%Malware%'", (run["id"],))
+    }
+    assert asked == {"v1.0": 1, "beta": 2}  # v1.0 isn't asked again for the second computer
+
+
+def test_threats_read_for_some_computers_say_there_may_be_more(db, two_tenants):
+    alpha, bravo = two_tenants
+    seed_tenant(db, alpha, laptops_kw={"malware": {"md1": ERROR}})
+    report = protection(db, alpha)
+    tile = next(t for t in report.tiles if t.label == "Threats to deal with")
+    assert (tile.value, tile.foot) == (1, "Couldn't be read for 1 computer, so there may be more")
+    assert report.parts["threats"] == "partial" and list(table(report, FOUND)) == ["LAPTOP-BOB"]
+    # The one that wasn't read is the one with the threat: nothing found isn't none.
+    seed_tenant(db, bravo, laptops_kw={"malware": {"md2": ERROR}})
+    report = protection(db, bravo)
+    assert tiles(report)["Threats to deal with"] == "Not known"
+    assert any("there may be threats that aren't listed here" in n for n in report.notes)
+
+
+def test_microsofts_message_is_under_a_plain_sentence(client, db, two_tenants):
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    raw = lap.no_route("windowsMalwareInformation('1')/deviceMalwareStates")[1]["error"]["message"]
+    text = f"Couldn't read which computers a threat was on: {raw}; Couldn't read apps: Too busy"
+    assert (
+        run_error(text)
+        == f"Couldn't read which computers a threat was on: {NO_ROUTE[:-1]}; Couldn't read apps: Too busy"
+    )
+    run = _run(db, alpha)["id"]
+    db.execute("UPDATE runs SET status = 'partial', error = ? WHERE id = ?", (text, run))
+    make_user(db, "admin")
+    login(client, "admin")
+    for page in (f"/tenants/{alpha}/collection", f"/runs/{run}"):
+        body = client.get(page).get_data(as_text=True)
+        assert "There&#39;s nothing for you to fix" in body
+        assert body.count("No OData route") == 1 and "<summary>Microsoft&#39;s message</summary>" in body.replace(
+            "Microsoft's", "Microsoft&#39;s"
+        )
 
 
 def test_macs_are_named_as_not_covered(db, two_tenants, monkeypatch):
