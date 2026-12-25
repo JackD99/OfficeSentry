@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from officesentry import db as db_module
-from officesentry import findings, grades, lifecycle, retention, store
+from officesentry import findings, grades, item_states, lifecycle, my_work, retention, store, upcoming
 from officesentry.checks import Finding, RuleResult
 from officesentry.db import connect, migrate
 from officesentry.reports import monthly_review, our_work, over_time, schemes, timeline
@@ -329,6 +329,35 @@ def test_the_grade_says_how_many_severe_risks_are_set_aside(client, db, alpha, t
     accept(db, severe(db, alpha), 5)
     login(client, "ann")
     graded = grades.assess(db, store.get_tenant(db, alpha))
-    assert graded.severe_aside == sum(_row(db, i)["rule_key"] in grades.PART_OF for i in severe(db, alpha)) > 0
+    counts = {**grades.PART_OF, **grades.SERIOUS_OF}  # the checks that can hold the letter down
+    assert graded.severe_aside == sum(_row(db, i)["rule_key"] in counts for i in severe(db, alpha)) > 0
     assert "critical or high, set aside from the grade" in client.get(f"/tenants/{alpha}/grade").text
     assert f"{graded.ran} of {graded.total} checks" in client.get(f"/tenants/{alpha}").text
+
+
+def test_the_owner_of_a_risk_has_its_review(client, db, alpha, team):
+    """Coming up, My work and the finding name the same person, whoever it was handed to and wherever."""
+    fid, ids = team
+    until = (datetime.now(UTC) + timedelta(days=20)).strftime("%Y-%m-%dT00:00:00Z")
+    findings.accept(db, fid, "ann", "Agreed with the client", until, ids["ben"])
+
+    def has_it() -> tuple:
+        [item] = [i for i in upcoming.collect(db, [store.get_tenant(db, alpha)]).items if i.type == upcoming.RISK]
+        row = item_states.of(item_states.load(db, [alpha]), item)
+        return item, row["handed_to"], _row(db, fid)["accepted_owner"]
+
+    item, *who = has_it()
+    assert who == [ids["ben"], ids["ben"]]
+    work = my_work.build(db, [store.get_tenant(db, alpha)], lambda kind, tenant_id: True, holder=ids["ben"])
+    assert [j.item.key for j in work.of(ids["ben"]).jobs] == [item.key]
+    login(client, "ann")
+    ann = db.execute("SELECT id FROM users WHERE username = 'ann'").fetchone()[0]
+    for to, holder in ((ann, ann), ("", None)):
+        client.post(f"/tenants/{alpha}/work/hand", data={"key": f"due:{item.type}", "item": item.key, "to": to})
+        _, *who = has_it()
+        assert who == [holder, holder]
+    # Accepted again with somebody else, who hasn't said it's in hand.
+    item_states.keep_item(db, item_states.load(db, [alpha]), item, handed_to=ann, in_hand_by="ann", in_hand_at=iso(0))
+    findings.accept(db, fid, "ann", "Still agreed", until, ids["ben"])
+    assert has_it()[1:] == (ids["ben"], ids["ben"])
+    assert item_states.of(item_states.load(db, [alpha]), item)["in_hand_at"] is None

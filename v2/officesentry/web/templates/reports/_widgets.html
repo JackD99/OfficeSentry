@@ -321,7 +321,7 @@
   <thead><tr><th>When</th><th>What</th><th>Detail</th></tr></thead>
   <tbody>
   {#- Items that need attention now lead and say so; their date (a lapsed renewal, a forecast) goes under it. -#}
-  {% for i in item.data.rows %}<tr><td class="nowrap">{% if i.window == 'Now' %}Now{% if i.due %}<div class="muted small">{{ i.due|day }}</div>{% endif %}{% elif i.due %}{{ i.due|day }}<div class="muted small">{{ i.when }}</div>{% else %}{{ i.window }}{% endif %}</td>
+  {% for i in item.data.rows %}<tr><td class="nowrap">{% if i.window == 'Act now' %}Now{% if i.due %}<div class="muted small">{{ i.due|day }}</div>{% endif %}{% elif i.due %}{{ i.due|day }}<div class="muted small">{{ i.when }}</div>{% else %}{{ i.window }}{% endif %}</td>
     <td><strong>{{ i.title }}</strong><div class="muted small">{{ i.type }}</div></td><td>{{ i.detail }}</td></tr>{% endfor %}
   </tbody>
 </table></div>

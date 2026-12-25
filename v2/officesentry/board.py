@@ -127,7 +127,7 @@ def _word(stamp: Stamp, entries: list[home.Entry], stale: bool) -> None:
         stamp.word, stamp.tone, stamp.rank = "New client", "warn", OTHER
     elif due:
         first = due[0]
-        stamp.word = {"Now": "Act now", "This week": "Due this week"}.get(first.word, first.word)  # Due today, ...
+        stamp.word = first.word  # Coming up's own: Act now, This week
         stamp.tone, stamp.rank = ("now" if first.level == "now" else "warn"), OTHER
     elif stale:
         # Nothing read lately and no line says why (the person doesn't see collections, or the first is to come).

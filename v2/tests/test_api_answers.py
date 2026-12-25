@@ -262,9 +262,18 @@ def test_a_column_this_client_has_nothing_for_is_sent_empty(app):
 
 
 def test_coming_up_counts_have_names_of_their_own(ask):
-    assert set(api.WINDOWS) == set(upcoming.WINDOWS)
     counts = ask("/upcoming")["data"]["counts"]
-    assert list(counts) == list(api.WINDOWS.values()) and all(re.fullmatch(r"[a-z0-9_]+", name) for name in counts)
+    assert list(counts) == list(api.COMING) and all(re.fullmatch(r"[a-z0-9_]+", name) for name in counts)
+
+
+def test_coming_up_still_counts_by_the_day():
+    """The page has fewer windows than it had, and this API promised its counts."""
+
+    def counted(days, rush="", severity="high"):
+        return api._coming(upcoming.Item(None, upcoming.SUBSCRIPTION, "x", "", None, days, severity, rush=rush))
+
+    assert [counted(n) for n in (1, 2, 7, 30, 60, 90)] == ["now", *api.COMING[1:2] * 2, *api.COMING[2:5]]
+    assert counted(70, upcoming.NOW) == "now" and counted(None) == counted(None, upcoming.LATER) == "no_date"
 
 
 def test_evidence_calls_one_thing_one_name(ask):

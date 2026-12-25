@@ -26,7 +26,17 @@ from ..formatting import parse
 from ..text import plural, verb
 from . import finding, public_demo
 from . import home as home_pages
-from .access import access_of, can, can_see_tenant, current, needs, safe_next, tenant_or_404, visible_tenants
+from .access import (
+    access_of,
+    can,
+    can_see_tenant,
+    current,
+    needs,
+    safe_next,
+    tenant_or_404,
+    visible_tenants,
+)
+from .held import held_on
 
 bp = Blueprint("my_work", __name__)
 
@@ -70,9 +80,10 @@ def _work(holder: int | None = None) -> my_work.Work:
     users = {u["id"]: u for u in g.db.execute("SELECT * FROM users").fetchall()}
     why: dict[tuple, str] = {}
     for job in work.jobs:
-        place = (job.holder, job.tenant["id"], job.need)
+        place = (job.holder, job.tenant["id"], job.kinds)
         if place not in why:
-            why[place] = _why_stuck(users.get(job.holder), *place[1:])
+            reasons = [_why_stuck(users.get(job.holder), job.tenant["id"], kind) for kind in job.kinds]
+            why[place] = "" if "" in reasons else reasons[0]
         job.stuck = why[place]
         _dress(job)
     return work
@@ -264,7 +275,9 @@ def set_date(tenant_id: int):
     with transaction(g.db):
         for finding_id in line.ids:
             findings.do_by(g.db, finding_id, value)
-        if not line.ids:
+        if line.ids:
+            home_pages.follow(line)
+        else:
             home_pages.keep(line, do_by=value)
         audit(g.db, g.user["username"], "work_dated", tenant_id, f"{line.said} by {value or 'no day'}")
     flash(f"To be done by {_date(day)}." if day else "It has no date now.", "success")
@@ -274,10 +287,10 @@ def set_date(tenant_id: int):
 @bp.post("/tenants/<int:tenant_id>/work/in-hand")
 @needs(kind="staff")
 def in_hand(tenant_id: int):
-    """Say that something on Coming up is being dealt with, or that it isn't after all. When nobody holds it, it goes to
-    whoever says so, since they're the one to ask."""
+    """Say that a finding or something on Coming up is being dealt with, or that it isn't after all. When nobody holds
+    it, it goes to whoever says so, since they're the one to ask."""
     line = home_pages.picked(tenant_or_404(tenant_id))
-    if not line.items:
+    if not (line.items or line.ids):
         abort(400)
     if not _mine_or_may_hand_on(line):
         abort(403)
@@ -290,7 +303,14 @@ def in_hand(tenant_id: int):
             if on and not row.get("handed_to"):
                 said |= {"handed_to": g.user["id"], "handed_by": by, "handed_at": now}
             item_states.keep_item(g.db, line.states, item, **said)
-        audit(g.db, by, "item_in_hand" if on else "item_not_in_hand", tenant_id, line.said)
+        for finding_id in line.ids:
+            row = g.db.execute("SELECT handed_to FROM findings WHERE id = ?", (finding_id,)).fetchone()
+            if on and row["handed_to"] is None:
+                findings.hand(g.db, finding_id, g.user["id"], by)
+            findings.in_hand(g.db, finding_id, by if on else None)
+        home_pages.follow(line)
+        action = "finding" if line.ids else "item"
+        audit(g.db, by, f"{action}_in_hand" if on else f"{action}_not_in_hand", tenant_id, line.said)
     flash("Marked as in hand." if on else "Not in hand any more.", "success")
     return _back()
 
@@ -320,8 +340,7 @@ def hand_many():
     states = item_states.load(g.db, {j.tenant["id"] for j in going})
     with transaction(g.db):
         for job in going:
-            items = [job.item] if job.item else []
-            line = home_pages.Picked(job.tenant, job.need, job.line.key, job.line.ids, items, states)
+            line = home_pages.Picked(job.tenant, job.need, job.line.key, job.line.ids, job.items, states)
             home_pages.hand_to(line, who)
     said = f"Handed {plural(len(going), 'job')} to {who['username']}."
     if left := Counter(j.tenant["name"] for j in jobs if j not in going):
@@ -335,16 +354,15 @@ def hand_many():
 # -- Coming up ---------------------------------------------------------------------------------------------
 
 
-def held_on(items: Iterable[upcoming.Item]) -> dict[str, str]:
-    """Who is dealing with each thing on Coming up, by ``Item.place``, in words."""
-    items = [i for i in items if i.tenant]
-    states = item_states.load(g.db, {i.tenant["id"] for i in items})
-    rows = {i.place: row for i in items if (row := item_states.of(states, i)) and item_states.is_held(row)}
-    names = home.usernames(g.db, {r["handed_to"] for r in rows.values() if r["handed_to"]})
-    gone = "Deleted account"
-    return {
-        place: names.get(r["handed_to"], gone) + (", in hand" if r["in_hand_at"] else "") for place, r in rows.items()
-    }
+def held_renewals(tenants) -> dict[tuple[int, str], str]:
+    """Who has each subscription's renewal, by client and Microsoft's id for it, in the words of ``held_on``."""
+    renewals = [
+        i
+        for i in upcoming.collect(g.db, tenants).items
+        if i.tenant and i.type in home.RENEWAL_TYPES and can("reports.tenant", i.tenant["id"])
+    ]
+    held = held_on(renewals)
+    return {(i.tenant["id"], i.ref): held[i.place] for i in renewals if i.place in held}
 
 
 def coming_up_forms(items: Iterable[upcoming.Item]) -> dict:

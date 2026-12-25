@@ -1393,19 +1393,20 @@ EMAIL_ROWS = 5  # items listed per window in the Coming up email; the page has t
 
 
 def upcoming_subject(counts: dict[str, int]) -> str:
-    """The answer first: what needs attention now and what's due within a month."""
-    now, soon = counts[upcoming.NOW], counts[upcoming.DAYS_7] + counts[upcoming.DAYS_30]
-    if not now and not soon:
-        later = counts[upcoming.DAYS_60] + counts[upcoming.DAYS_90]
+    """The answer first: what's to act on now, this week and this month."""
+    if not (counts[upcoming.NOW] or counts[upcoming.DAYS_7] or counts[upcoming.DAYS_30]):
+        later = counts[upcoming.LATER]
         return (
             f"Coming up: {plural(later, 'item')} in the next 90 days"
             if later
             else "Coming up: nothing due in the next 90 days"
         )
-    parts = ([f"{now} need{'s' if now == 1 else ''} attention now"] if now else []) + (
-        [f"{soon} due within 30 days"] if soon else []
-    )
-    return "Coming up: " + ", ".join(parts)
+    parts = [
+        (counts[upcoming.NOW], "to act on now"),
+        (counts[upcoming.DAYS_7], "this week"),
+        (counts[upcoming.DAYS_30], "this month"),
+    ]
+    return "Coming up: " + ", ".join(f"{n} {words}" for n, words in parts if n)
 
 
 def build_upcoming_email(app, conn, schedule, contacts, *, now: datetime | None = None, attach: bool = True) -> Built:
@@ -1426,7 +1427,7 @@ def build_upcoming_email(app, conn, schedule, contacts, *, now: datetime | None 
     look, inline = email_brand(conn)
     subject = upcoming_subject(counts)
     filename = f"coming-up-{local.strftime('%Y-%m-%d')}.xlsx"
-    windows = [(w, up.in_window(w)) for w in upcoming.WINDOWS if counts[w]]
+    windows = [(w, upcoming.fold(up.in_window(w))) for w in upcoming.WINDOWS if counts[w]]
     html = render(
         app,
         "emails/upcoming.html",
@@ -1451,9 +1452,8 @@ def build_upcoming_email(app, conn, schedule, contacts, *, now: datetime | None 
         lines += ["", f"{w}:"]
         for i in items[:EMAIL_ROWS]:
             when = f"{day(i.due.isoformat())} ({i.when})" if i.due else ""
-            lines.append(
-                f"  {when + ' ' if when else ''}{i.tenant_name}: {mail_detail(i.title)}. {mail_detail(i.detail)}"
-            )
+            whose = "Several clients" if i.type == upcoming.QUOTA and i.tenant is None else i.tenant_name
+            lines.append(f"  {when + ' ' if when else ''}{whose}: {mail_detail(i.title)}. {mail_detail(i.detail)}")
         if len(items) > EMAIL_ROWS:
             lines.append(f"  And {len(items) - EMAIL_ROWS} more in Office Sentry.")
     to, bcc = split_recipients(contacts)
@@ -1524,7 +1524,8 @@ def build_ledger_email(app, conn, schedule, contacts, *, now: datetime | None = 
     # The lines' links, outside a request too; inside one (Send now, Preview) a nested request context would close
     # the request's database connection (``render``).
     with nullcontext() if has_request_context() else app.test_request_context(base_url=base):
-        for e in data.entries:
+        new, seen = home.folded(data.new), home.folded(data.seen)
+        for e in new + seen:
             e.href = base + line_href(e)
             e.stamp, e.stamp_full = stamp(e.when, now, zone)
             home.lead_with_what_was_found(e)
@@ -1535,6 +1536,8 @@ def build_ledger_email(app, conn, schedule, contacts, *, now: datetime | None = 
         "emails/ledger.html",
         subject=subject,
         data=data,
+        new=new,
+        seen=seen,
         label=label,
         since=since,
         group=group["name"] if group else None,
@@ -1544,7 +1547,6 @@ def build_ledger_email(app, conn, schedule, contacts, *, now: datetime | None = 
         today_url=today_url,
         **look,
     )
-    new, seen = data.new, data.seen
     lines = [f"{LEDGER_TITLE}, {label}" + (f": {group['name']}" if group else ""), ""]
     if schedule["message"]:
         lines += [schedule["message"], ""]
@@ -1557,7 +1559,7 @@ def build_ledger_email(app, conn, schedule, contacts, *, now: datetime | None = 
             continue
         lines += ["", f"{title}:"]
         for e in items[:limit]:
-            held = f" Handed to {e.holder}." if e.holder else ""
+            held = f" Handed to {e.holder}{', in hand' if e.in_hand else ''}." if e.holder else ""
             lines.append(
                 f"  {e.stamp} {e.word} · {e.tenant['name']}: {mail_detail(e.text)}."
                 f"{' ' + mail_detail(e.detail) if e.detail else ''}{held}"

@@ -125,9 +125,10 @@ def test_a_deadline_is_new_again_only_when_one_is_added_or_it_needs_attention_no
         return home.Entry("due", "warn", "Due", datetime(2026, 12, 23, tzinfo=UTC), {"id": 1}, "x", deadlines=deadlines)
 
     seen = line(("Visio", 6), ("Copilot", 5)).parts
-    assert not line(("Visio", 1), ("Copilot", 0)).parts - seen  # only the days went by
-    assert not line(("Visio", 1)).parts - seen  # one was renewed
-    assert line(("Visio", 1), ("Copilot", 0), ("Project", 7)).parts - seen
+    assert not line(("Visio", 3), ("Copilot", 2)).parts - seen  # only the days went by
+    assert not line(("Visio", 3)).parts - seen  # one was renewed
+    assert line(("Visio", 3), ("Copilot", 2), ("Project", 7)).parts - seen
+    assert line(("Visio", 1)).parts - seen  # it's for today now
     assert line(("Visio", -1)).parts - seen
 
 

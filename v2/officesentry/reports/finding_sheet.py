@@ -618,6 +618,10 @@ def build(
         if holder:
             by = f" by {f['handed_by']}" if f["handed_by"] and f["handed_by"] != holder else ""
             sheet.history.append(("Handed to", f"{holder}{by} on {day(f['handed_at'])}"))
+    if staff and f.get("do_by"):
+        sheet.history.append(("Do by", day(f["do_by"])))
+    if staff and f.get("in_hand_at"):
+        sheet.history.append(("In hand", f"since {day(f['in_hand_at'])}, says {f['in_hand_by']}"))
     if staff and f.get("snoozed_until") and f["snoozed_until"] > ts:
         sheet.history.append(("Snoozed", f"until {day(f['snoozed_until'])} by {f['snoozed_by']}, out of Today's list"))
 

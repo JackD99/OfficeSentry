@@ -194,9 +194,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   12 or 24 months or everything kept, and download it as PDF, XLSX or CSV.
   Each person sees only the parts whose report they open on that client.
 - **Coming up** (`/upcoming`): what falls due in the next 90 days across your
-  clients, sorted into now, this week, 8 to 30 days, 31 to 60, 61 to 90 and no
-  date, with a line of the periods that hold something: subscription
-  renewals and trials (lapsing ones need attention now), client app secrets and
+  clients, sorted into *Act now*, *This week*, *This month*, *Later* and *No
+  date*, with a line of the periods that hold something: subscription
+  renewals and trials, client app secrets and
   certificates (and those expired in the last 30 days), teams and groups about
   to expire, mailboxes at 90% of their send limit or forecast to fill, DMARC
   still at p=none, and accepted risks whose review date comes up. Office
@@ -219,6 +219,16 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Only staff who can open that client's people see leavers here. They're left
   out of the weekly email, reports for clients, the office board, the API and
   AI assistants.
+<!-- /since -->
+<!-- since 2.22.0 -->
+  *Act now* is only for what has stopped working, or stops by tomorrow: a full
+  mailbox, a subscription people have been cut off from, a domain that ran out.
+  Everything else goes by the days it has left, so a mailbox that fills up in 84
+  days is under *Later*. What costs nothing when it's missed, such as an old
+  secret that's been replaced, is never more urgent than *This month*. Today, the
+  office board and the emails use the same words, and only *Act now* and *This
+  week* are on Today. Something whose finding you've accepted as a risk isn't
+  listed: its review date is.
 <!-- /since -->
 - **Search all clients** (*Search* in the menu, `/search`, for
   staff): one search through the latest data of every client you can see, for
@@ -261,9 +271,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
 - **Home pages** (staff): **Today** (`/today`, for technicians) opens with one
   sentence saying what needs someone, and which clients' data it knows about.
   Below it are up to six parts, each with its count: *Needs review* (critical
-  and high findings first seen or back), *Needs attention now* (Coming up items
-  that have expired, are lapsing or are nearly full; *Due this week* when all it
-  holds falls due within a week, *Due or needs attention* with both),
+  and high findings first seen or back), what's coming up to *Act now* on or for
+  *This week* (nearly full mailboxes are one line, however many clients),
   *Waiting for data* (collections that failed or are out of date, and access not
   granted yet), and, folded, what was *Fixed* and *Snoozed*.
   Anyone who can annotate a client's findings hands any line to a colleague who
@@ -324,6 +333,18 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   date changes. When a subscription renews, the next renewal starts with nobody
   (migration 0099).
 <!-- /since -->
+<!-- since 2.22.0 -->
+- **One job, one owner**: something on Coming up and the finding about it are one
+  job: a lapsing subscription, a nearly full mailbox, an app's last secret, or a
+  domain whose DMARC isn't enforced. Hand it on, set its date, snooze it or mark
+  it as in hand on any page, and every page says the same: Today, Coming up, My
+  work, the client's Findings, *Renewals and costs*, *Renewals to prepare* and the
+  client's own report, for staff. It's counted once on My work and once in
+  Today's total. A finding can be marked as in hand too, from its sheet. When you
+  update, a job that two people had goes to whoever was handed it last. Both see
+  that on My work, the activity log records it, and handing it on again settles
+  it (migration 0121).
+<!-- /since -->
 <!-- since 2.19.0 -->
 - **Microsoft's changes** (`/microsoft-changes`, under *More*): the work for
   what Microsoft is switching off, across every client you see. Each change is
@@ -352,7 +373,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   day, *Not read* (outlined) when its collection failed, *Out of date*, *No
   access yet* or what's due this week. Those come first, worst first. Above them
   are five figures for the day: new critical and high findings, clients read in
-  the last 36 hours, what needs attention or is due this week, lines not
+  the last 36 hours, what to act on now or this week, lines not
   handed to anyone yet, and critical and high findings fixed this week. The clock ticks and the page
   reloads itself every 5 minutes. When there are more clients than fit the
   screen, the ones that need someone stay and the rest take turns every 15

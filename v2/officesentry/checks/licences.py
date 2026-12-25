@@ -6,7 +6,7 @@ from datetime import datetime
 
 from .. import cloud_pcs, clouds
 from ..devices import parse_ts
-from ..licences import assignment_error, assignments, sku_name
+from ..licences import assignment_error, assignments, cut_off, sku_name
 from ..snapshot import TenantSnapshot
 from ..text import every, plural, verb
 from .base import Finding, _label, _unavailable, rule
@@ -75,9 +75,8 @@ def subscriptions_lapsing(snap: TenantSnapshot, now: datetime):
     for s in subs:
         sku = by_sku.get(s.get("skuId")) or {}
         name = sku_name(s.get("skuPartNumber") or sku.get("skuPartNumber"))
-        units = sku.get("prepaidUnits") if isinstance(sku.get("prepaidUnits"), dict) else {}
         used = sku.get("consumedUnits") if isinstance(sku.get("consumedUnits"), int) else 0
-        working = sum(v for v in (units.get("enabled"), units.get("warning")) if isinstance(v, int))
+        stranded = cut_off(sku)
         when = parse_ts(s.get("nextLifecycleDateTime"))
         on = f" on {when.day} {when:%b %Y}" if when else ""
         total = s.get("totalLicenses") if isinstance(s.get("totalLicenses"), int) else 0
@@ -92,13 +91,13 @@ def subscriptions_lapsing(snap: TenantSnapshot, now: datetime):
                     s["_id"],
                 )
             )
-        elif state in ("Suspended", "LockedOut") and used > working:
+        elif state in ("Suspended", "LockedOut") and stranded:
             findings.append(
                 Finding(
                     "high",
                     name,
                     f"{'Suspended' if state == 'Suspended' else 'Locked out'}, yet "
-                    f"assigned to {plural(used - working, 'account')} that can't use it",
+                    f"assigned to {plural(stranded, 'account')} that can't use it",
                     s["_id"],
                 )
             )

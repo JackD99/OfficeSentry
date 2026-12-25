@@ -6,6 +6,8 @@ A row's key is the line's: ``collection``, ``access``, ``reply:<id>``, or for so
 ``due:<kind>:<ref>`` (``upcoming.Item.key``), which stays the same when the item's title or date moves. Rows from before
 2.18 are for a line of Today, by the item's title or for every item of the kind due that week. They still count until
 the item gets a row of its own.
+
+Something coming up can have a finding as well. ``jobs.py`` keeps the two saying the same.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from . import leaving, upcoming
 from .devices import parse_ts
+from .text import day
 
 DUE = "due"
 WEEK = (upcoming.NOW, upcoming.DAYS_7)  # what Today lists of Coming up
@@ -22,7 +25,7 @@ WEEK = (upcoming.NOW, upcoming.DAYS_7)  # what Today lists of Coming up
 NEXT_TIME = timedelta(days=14)
 COLUMNS = frozenset(
     ["handed_to", "handed_by", "handed_at", "snoozed_until", "snoozed_by", "snoozed_at"]
-    + ["do_by", "in_hand_by", "in_hand_at", "item_due"]
+    + ["do_by", "in_hand_by", "in_hand_at", "item_due", "also_handed"]
 )
 NOBODY = {
     "handed_to": None,
@@ -31,6 +34,7 @@ NOBODY = {
     "do_by": None,
     "in_hand_by": None,
     "in_hand_at": None,
+    "also_handed": None,
 }
 
 States = dict[tuple[int, str], dict]
@@ -42,7 +46,22 @@ def load(conn, tenant_ids: Iterable[int]) -> States:
     if not ids:
         return {}
     rows = conn.execute(f"SELECT * FROM item_state WHERE tenant_id IN ({','.join('?' * len(ids))})", ids).fetchall()
-    return {(r["tenant_id"], r["item_key"]): dict(r) for r in rows}
+    states = {(r["tenant_id"], r["item_key"]): dict(r) for r in rows}
+    for risk in upcoming.risks_to_review(conn, ids, datetime.now(UTC)):
+        _with_its_owner(states, risk)
+    return states
+
+
+def _with_its_owner(states: States, risk) -> None:
+    """The owner of an accepted risk (0112) is who has its review, so the two can't name different people. What was said
+    by somebody who had it before isn't theirs."""
+    place = (risk["tenant_id"], f"{DUE}:{upcoming.RISK}:{risk['id']}")
+    row, owner = states.get(place), risk["accepted_owner"]
+    if owner is None or (row and row["handed_to"] == owner):
+        return
+    given = {"handed_to": owner, "handed_by": risk["accepted_by"], "handed_at": risk["accepted_at"]}
+    blank = {"tenant_id": place[0], "item_key": place[1], **dict.fromkeys(COLUMNS)}
+    states[place] = blank | (row or {}) | NOBODY | given
 
 
 def of(states: States, item: upcoming.Item) -> dict | None:
@@ -76,7 +95,7 @@ def _since_they_left(row: dict, item: upcoming.Item) -> dict:
 
 def _past(row: dict, item: upcoming.Item) -> bool:
     """Whether the row was about an earlier renewal of a subscription that renews every month or year."""
-    if item.type not in (upcoming.SUBSCRIPTION, upcoming.TRIAL) or item.now or not row["item_due"] or not item.due:
+    if item.type not in (upcoming.SUBSCRIPTION, upcoming.TRIAL) or item.lapsing or not row["item_due"] or not item.due:
         return False
     return item.due > date.fromisoformat(row["item_due"]) + NEXT_TIME
 
@@ -84,6 +103,11 @@ def _past(row: dict, item: upcoming.Item) -> bool:
 def is_held(row: dict | None) -> bool:
     """Whether it was handed to someone, also when their account has been deleted since."""
     return row is not None and bool(row["handed_to"] or row["handed_at"])
+
+
+def how_far(row) -> str:
+    """Where the holder of an item or a finding is with it, after their name: ", in hand, by 3 Nov 2026"."""
+    return (", in hand" if row["in_hand_at"] else "") + (f", by {day(row['do_by'])}" if row["do_by"] else "")
 
 
 def keep(conn, tenant_id: int, key: str, **values) -> None:
@@ -104,3 +128,8 @@ def keep_item(conn, states: States, item: upcoming.Item, **values) -> None:
     kept = {c: before[c] for c in COLUMNS if before.get(c) is not None}
     fresh = dict.fromkeys(COLUMNS) | kept | {"item_due": item.due.isoformat() if item.due else None} | values
     keep(conn, item.tenant["id"], item.key, **fresh)
+    if item.type == upcoming.RISK and "handed_to" in values:  # who has the review is the risk's owner
+        conn.execute(
+            "UPDATE findings SET accepted_owner = ? WHERE id = ? AND tenant_id = ? AND accepted_at IS NOT NULL",
+            (values["handed_to"], item.ref, item.tenant["id"]),
+        )

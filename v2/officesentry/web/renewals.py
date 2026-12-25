@@ -18,6 +18,8 @@ from ..db import audit, transaction
 from ..reports import precomputed, tables, views
 from ..reports.data_reports import DataReport
 from ..snapshot import TenantSnapshot
+from ..text import listed
+from . import my_work
 from .access import can, needs, tenant_or_404
 from .groups import group_aware, scoped_tenants
 from .printing import pdf_response
@@ -63,7 +65,23 @@ def index():
         first=next((r for r in every if r.due and r.days >= 0 and not r.lapsed), None),
         currency=licences.currency(g.db),
         horizon=renewals.HORIZON,
+        held=_held(found.renewals),
     )
+
+
+def _held(found: list) -> dict[tuple[int, str], list[str]]:
+    """Who has each renewal, by client and its date, and for which licences when that isn't all of them."""
+    held = my_work.held_renewals({t["id"]: t for t, _ in found}.values())
+    out = {}
+    for t, r in found:
+        by: dict[str, list[str]] = {}
+        for line in r.lines:
+            if who := held.get((t["id"], line.subscription)):
+                by.setdefault(who, []).append(line.name)
+        out[(t["id"], r.key)] = [
+            f"Handed to {who}{'' if len(names) == len(r.lines) else f': {listed(names)}'}" for who, names in by.items()
+        ]
+    return out
 
 
 # -- One client -----------------------------------------------------------------------------------------
@@ -151,6 +169,7 @@ def _render(page: Page, typed: dict[str, tuple[str, str]] | None = None, status:
         tables=shown,
         typed=typed or {},
         lead=renewals.lead(this) if this else "",
+        held=my_work.held_renewals([page.tenant]),
         changed=_changed(this) if this and page.start == renewals.SAVED else [],
         price_note=page.book.note(x.part for x in this.lines) if this else "",
         currency=page.book.currency,

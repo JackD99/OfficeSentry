@@ -44,6 +44,7 @@ from officesentry import (
     events,
     findings,
     item_states,
+    jobs,
     month_end,
     projects,
     roles,
@@ -614,8 +615,10 @@ def handed_on(db, visitor: int) -> None:
         findings.do_by(db, row["id"], due[n] if n < len(due) else None)
     accounts = db.execute("SELECT id FROM users WHERE username = 'alex.accounts'").fetchone()[0]
     tenants = db.execute("SELECT * FROM tenants WHERE enabled = 1 AND archived_at IS NULL").fetchall()
-    items = {i.tenant["id"]: i for i in upcoming.collect(db, tenants).items if i.tenant and i.due and not i.now}
-    states = item_states.load(db, items)
+    joined(db, tenants)
+    states = item_states.load(db, [t["id"] for t in tenants])
+    listed = [i for i in upcoming.collect(db, tenants).items if i.tenant and i.due and i.window != upcoming.NOW]
+    items = {i.tenant["id"]: i for i in listed if not item_states.of(states, i)}
     for n, item in enumerate(list(items.values())[:8]):
         given = {"handed_to": (visitor, accounts)[n % 2], "handed_by": "sam.lead", "handed_at": iso(1 + n)}
         if n in (2, 3):
@@ -624,6 +627,13 @@ def handed_on(db, visitor: int) -> None:
     showcase = db.execute("SELECT id FROM tenants WHERE name = ?", (dd.SHOWCASE,)).fetchone()
     if showcase:
         dd.people_leaving(db, showcase[0], visitor)
+    joined(db, tenants)
+
+
+def joined(db, tenants) -> None:
+    """Whoever has a finding has what's coming up about the same thing, as the worker sees to."""
+    for t in tenants:
+        jobs.join(db, t, upcoming.collect(db, [t]).items)
 
 
 def microsoft_plan(db, visitor: int) -> None:

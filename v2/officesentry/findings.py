@@ -98,6 +98,11 @@ def said_fixed(rule_key: str, subject: str, detail: str | None) -> str:
     return said(rule_key, subject, detail)
 
 
+def name_of(rule_key: str, object_id: str) -> str:
+    """What names a finding at a client for as long as there's a row for it, however often it closes and comes back."""
+    return f"{rule_key}|{object_id}"
+
+
 def finding_key(f) -> str:
     return f.object_id or f.subject
 
@@ -545,7 +550,9 @@ def _accept_again(conn, row, now: str) -> None:
     conn.execute(f"UPDATE findings SET {UNACCEPT} WHERE id = ?", (row["id"],))
     if roles.on_the_team(conn, row["accepted_owner"], "reports.security", row["tenant_id"]):
         conn.execute(
-            "UPDATE findings SET handed_to = ?, handed_at = ? WHERE id = ?", (row["accepted_owner"], now, row["id"])
+            "UPDATE findings SET handed_to = ?, handed_by = NULL, handed_at = ?, in_hand_by = NULL, in_hand_at = NULL,"
+            " also_handed = NULL WHERE id = ?",
+            (row["accepted_owner"], now, row["id"]),
         )
 
 
@@ -641,7 +648,14 @@ def may_miss(conn, at: str) -> str:
 NOTE_LENGTH = 2000
 
 
-UNHAND = "handed_to = NULL, handed_by = NULL, handed_at = NULL, do_by = NULL"
+UNHAND = (
+    "handed_to = NULL, handed_by = NULL, handed_at = NULL, do_by = NULL, in_hand_by = NULL, in_hand_at = NULL,"
+    " also_handed = NULL"
+)
+TEAM = frozenset(
+    ["handed_to", "handed_by", "handed_at", "do_by", "in_hand_by", "in_hand_at", "also_handed"]
+    + ["snoozed_until", "snoozed_by", "snoozed_at"]
+)
 UNSNOOZE = "snoozed_until = NULL, snoozed_by = NULL, snoozed_at = NULL"
 
 
@@ -670,7 +684,8 @@ def hand(conn, finding_id: int, to_user_id: int | None, by: str) -> None:
     if row is None:
         raise ValueError(f"not an enabled staff account: {to_user_id}")
     conn.execute(
-        "UPDATE findings SET handed_to = ?, handed_by = ?, handed_at = ? WHERE id = ?",
+        "UPDATE findings SET handed_to = ?, handed_by = ?, handed_at = ?, in_hand_by = NULL, in_hand_at = NULL,"
+        " also_handed = NULL WHERE id = ?",
         (to_user_id, by, datetime.now(UTC).strftime(ISO), finding_id),
     )
 
@@ -678,6 +693,12 @@ def hand(conn, finding_id: int, to_user_id: int | None, by: str) -> None:
 def do_by(conn, finding_id: int, day: str | None) -> None:
     """The day whoever holds the finding should have it done by (YYYY-MM-DD), or no day (None)."""
     conn.execute("UPDATE findings SET do_by = ? WHERE id = ?", (day, finding_id))
+
+
+def in_hand(conn, finding_id: int, by: str | None) -> None:
+    """Say that ``by`` says it's being dealt with, or (None) that it isn't after all."""
+    at = datetime.now(UTC).strftime(ISO) if by else None
+    conn.execute("UPDATE findings SET in_hand_by = ?, in_hand_at = ? WHERE id = ?", (by, at, finding_id))
 
 
 def snooze(conn, finding_id: int, until: str | None, by: str) -> None:
@@ -688,6 +709,16 @@ def snooze(conn, finding_id: int, until: str | None, by: str) -> None:
     conn.execute(
         "UPDATE findings SET snoozed_until = ?, snoozed_by = ?, snoozed_at = ? WHERE id = ?",
         (until, by, datetime.now(UTC).strftime(ISO), finding_id),
+    )
+
+
+def keep(conn, finding_id: int, **values) -> None:
+    """Set what the team said of the finding, all at once (``jobs.py``)."""
+    if unknown := values.keys() - TEAM:
+        raise ValueError(f"not what the team says of a finding: {sorted(unknown)}")
+    conn.execute(
+        f"UPDATE findings SET {', '.join(f'{name} = ?' for name in values)} WHERE id = ?",
+        (*values.values(), finding_id),
     )
 
 

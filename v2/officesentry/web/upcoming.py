@@ -14,6 +14,7 @@ from ..reports import branding, data_reports, tables, views
 from ..reports.data_reports import Rows
 from . import my_work
 from .access import can, is_staff, needs, visible_tenants
+from .held import held_on
 from .printing import file_response, pdf_response
 
 bp = Blueprint("upcoming", __name__)
@@ -32,7 +33,7 @@ def _collect() -> upcoming.Upcoming:
 @needs("clients.compare", "reports.tenant")
 def index():
     up = _collect()
-    report = upcoming.report(up, my_work.held_on(up.items))
+    report = upcoming.report(up, held_on(up.items))
     view = views.View.parse(request.args)
     return render_template(
         "upcoming.html",
@@ -57,7 +58,7 @@ def index():
 @needs("clients.compare", "reports.tenant", "export")
 def download(ext: str):
     up = _collect()
-    report = views.apply(upcoming.report(up, my_work.held_on(up.items)), views.View.parse(request.args))
+    report = views.apply(upcoming.report(up, held_on(up.items)), views.View.parse(request.args))
     name = tables.filename("coming-up")  # as the weekly email names it
     if ext == "pdf":
         resp = pdf_response("reports/detail.html", name, report=report)

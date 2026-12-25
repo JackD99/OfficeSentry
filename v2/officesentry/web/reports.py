@@ -16,6 +16,8 @@ from .. import (
     findings,
     first_reports,
     gate,
+    item_states,
+    jobs,
     laptops,
     licences,
     list_prices,
@@ -75,6 +77,7 @@ from .client_overrides import set_margin
 from .current import app_config
 from .first_report import not_ready
 from .groups import group_aware
+from .held import held_here
 from .printing import file_response, pdf_response
 from .reporting import left_out_checks, report_extras
 from .saved_views import page_url
@@ -549,6 +552,7 @@ def data_report(tenant_id: int, key: str):
         day=day,
         base=base,
         strip=strip,
+        held=held_here(t, request.path) if not (day.on or strip) else [],
         stays=stays,
         price_note=_price_note(t, key),
         ai_choices=_ai_choices(t, report) if key == ai_report.KEY and not day.on else {},
@@ -1050,15 +1054,15 @@ def _handed_to_me(current) -> set[int]:
 
 
 def _held(unresolved) -> dict[int, str]:
-    """Who on the team holds each finding, by finding id: "you", or their username. For staff only: none of
-    it reaches a client's pages."""
+    """Who on the team holds each finding, by finding id: "you", or their username, and where they are with it. For
+    staff only: none of it reaches a client's pages."""
     ids = {f["handed_to"] for f in unresolved if f["handed_to"]}
     if not ids:
         return {}
     marks = ",".join("?" * len(ids))
     rows = g.db.execute(f"SELECT id, username FROM users WHERE id IN ({marks})", tuple(ids)).fetchall()
     names = {r["id"]: r["username"] for r in rows} | {g.user["id"]: "you"}
-    return {f["id"]: names[f["handed_to"]] for f in unresolved if f["handed_to"] in names}
+    return {f["id"]: names[f["handed_to"]] + item_states.how_far(f) for f in unresolved if f["handed_to"] in names}
 
 
 @bp.get("/tenants/<int:tenant_id>/findings")
@@ -1198,7 +1202,9 @@ def accept_finding(finding_id: int):
 def unaccept_finding(finding_id: int):
     row = _finding_or_404(finding_id)
     findings.unaccept(g.db, row["id"], g.user["username"])
-    audit(g.db, g.user["username"], "finding_unaccepted", row["tenant_id"], f"{row['rule_key']}:{row['subject']}")
+    with transaction(g.db):
+        jobs.follow(g.db, store.get_tenant(g.db, row["tenant_id"]), [row["id"]])  # on Coming up again
+        audit(g.db, g.user["username"], "finding_unaccepted", row["tenant_id"], f"{row['rule_key']}:{row['subject']}")
     if _from_sheet():
         return _to_sheet(row)
     return redirect(url_for("reports.tenant_findings", tenant_id=row["tenant_id"]))

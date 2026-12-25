@@ -382,7 +382,7 @@ def _item(tenant: dict, d: Deadline, here: Found, today: date) -> upcoming.Item:
     """The change at a client as something to hand on, under the key it has on Coming up."""
     kind, ref = (upcoming.CODES, CODES[d.key]) if d.key in CODES else (upcoming.MICROSOFT, d.ref)
     days = (d.when - today).days
-    lead = {CHECK: upcoming.TO_CHECK, UNKNOWN: "Not checked: "}.get(here.state, "")
+    lead = {CHECK: upcoming.TO_CHECK, UNKNOWN: upcoming.NOT_CHECKED}.get(here.state, "")
     said = f" Microsoft's date: {d.said}." if d.said else ""
     href = "" if d.ref in _NOTICED else f"/tenants/{tenant['id']}/data/microsoft-deadlines"
     return upcoming.Item(

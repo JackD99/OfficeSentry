@@ -483,6 +483,7 @@ def grade(results: list[RuleResult], lifecycle: dict | None = None, rules: str =
     """Grade a tenant from its check results, accepted risks set aside (``lifecycle``, from
     ``findings.lifecycle_map``, or already applied)."""
     later: set[tuple[str, str]] = set()
+    found = _before_seen(results)[0] if rules == BEFORE else results  # accepted risks still in it
     results = active(results, lifecycle)
     if rules == BEFORE:
         results, later = _before_seen(results)
@@ -532,7 +533,7 @@ def grade(results: list[RuleResult], lifecycle: dict | None = None, rules: str =
         ran,
         total,
         aside=aside,
-        severe_aside=_severe_aside(results, lifecycle, judged),
+        severe_aside=_severe_aside(found, lifecycle, judged),
         outside=outside,
         unlooked=unlooked,
         rules=rules,

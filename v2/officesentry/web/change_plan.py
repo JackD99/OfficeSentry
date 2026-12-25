@@ -24,6 +24,7 @@ from . import my_work, public_demo
 from .access import can, current, needs, refused, tenant_or_404
 from .across import _across_name, _cover
 from .groups import group_aware, scope, scoped_tenants
+from .held import held_on
 from .printing import file_response
 
 bp = Blueprint("change_plan", __name__)
@@ -44,7 +45,7 @@ def _change_or_404(plan: Plan, key: str) -> Change:
 
 def _with(changes: list[Change]) -> dict[str, str]:
     """Who has each client's part, by ``Item.place``."""
-    return my_work.held_on(line.item for c in changes for line in c.lines if line.workable)
+    return held_on(line.item for c in changes for line in c.lines if line.workable)
 
 
 @bp.get("/microsoft-changes")
@@ -95,7 +96,7 @@ def change(key: str):
         change=found,
         statuses=change_plan.STATUSES,
         to_do=change_plan.TO_DO,
-        held=my_work.held_on(items),
+        held=held_on(items),
         work=work,
         dated={place: row["do_by"] for place, row in _rows(items).items() if row.get("do_by")},
         may_mark={line.tenant["id"] for line in lines if line.item.place in work["rows"]},

@@ -33,6 +33,7 @@ from .. import (
     formatting,
     home,
     item_states,
+    jobs,
     leaving,
     left_out,
     month_end,
@@ -218,7 +219,7 @@ def _today(tenants, seen_at: datetime | None) -> home.Today:
 
 
 def _due_soon(data: home.Today) -> str:
-    """Coming up on what Due this week counts, for these clients when the page is narrowed to a group."""
+    """Coming up on what the section about it counts, for these clients when the page is narrowed to a group."""
     filters: dict = {upcoming.WHEN: [upcoming.NOW, upcoming.DAYS_7]}
     if g.group_scope.group:
         filters["Client"] = sorted({e.tenant["name"] for e in data.entries if e.kind == "due"})
@@ -227,14 +228,16 @@ def _due_soon(data: home.Today) -> str:
 
 
 def _ledger_groups(entries: list[home.Entry]) -> list[list[home.Entry]]:
-    """Fold matching deadline messages at their first position, only within one section of the visible ledger."""
+    """Fold what's one job at several clients at its first position, only within one section of the visible ledger:
+    the same message, or mailboxes nearly full, whose messages each name their own."""
     groups = []
     deadlines = {}
     for entry in entries:
         if entry.kind != "due":
             groups.append([entry])
             continue
-        key = (entry.new, entry.level, entry.word, entry.text)
+        said = home.MAILBOXES if home.is_mailboxes(entry) else entry.text
+        key = (entry.new, entry.level, entry.word, said)
         if key not in deadlines:
             deadlines[key] = []
             groups.append(deadlines[key])
@@ -297,6 +300,7 @@ def today():
         get_started=(steps := get_started()),
         get_started_alone=bool(steps) and first_run.alone(g.db),
         ledger_groups=_ledger_groups,
+        fold_title=home.fold_title,
         holders={} if demo else holders_of(lines),
         # The addresses that no longer get some emails, for whoever can do something about it.
         left_out=(
@@ -413,10 +417,17 @@ def picked(tenant) -> Picked:
     return line
 
 
+def follow(line: Picked) -> None:
+    """Say the same of the rest of the job, in the same transaction: the finding about something coming up, or what's
+    coming up about a finding."""
+    jobs.follow(g.db, line.tenant, line.ids, line.items)
+
+
 def keep(line: Picked, **values) -> None:
     """Set a line's hand-off, snooze or date where it isn't about findings (``item_states``)."""
     for item in line.items:
         item_states.keep_item(g.db, line.states, item, **values)
+    follow(line)
     if not line.items:
         item_states.keep(g.db, line.tenant["id"], line.key, **values)
 
@@ -427,9 +438,11 @@ def hand_to(line: Picked, who) -> None:
     by, now, tenant_id = g.user["username"], datetime.now(UTC).strftime(findings.ISO), line.tenant["id"]
     for finding_id in line.ids:
         findings.hand(g.db, finding_id, who["id"] if who else None, by)
-    if not line.ids:
+    if line.ids:
+        follow(line)
+    else:
         given = {"handed_to": who["id"], "handed_by": by, "handed_at": now} if who else {}
-        keep(line, **item_states.NOBODY | {"in_hand_by": None, "in_hand_at": None} | given)
+        keep(line, **item_states.NOBODY | given)
     action = "finding_handed" if line.ids else "item_handed"
     audit(g.db, by, action, tenant_id, f"{line.said} to {who['username'] if who else 'nobody'}")
 
@@ -469,7 +482,9 @@ def snooze_line(tenant_id: int):
     with transaction(g.db):
         for finding_id in line.ids:
             findings.snooze(g.db, finding_id, until, by)
-        if not line.ids:
+        if line.ids:
+            follow(line)
+        else:
             snoozed = (until, by, now) if until else (None, None, None)
             keep(line, **dict(zip(("snoozed_until", "snoozed_by", "snoozed_at"), snoozed, strict=True)))
         action = "finding_snoozed" if line.ids else "item_snoozed"
@@ -544,19 +559,26 @@ def clients():
     for r in data.rows:
         if not can("projects.view", r.tenant["id"]):
             r.projects, r.proposed, r.note = 0, 0, "You can't see this client's projects."
-    # The tiles open Coming up on the subscriptions they count: this window, and these clients when it's a group.
+    # The tiles open Coming up on the subscriptions they count. A lapsing one and a renewal can be in the same window,
+    # so each is asked for by name.
     coming = upcoming.report(upcoming.Upcoming([], datetime.now(UTC), 0))
 
-    def due(windows: tuple[str, ...], counted) -> str:
-        filters = {upcoming.WHEN: list(windows), "Type": list(home.RENEWAL_TYPES)}
+    def due(lapsing: bool) -> str:
+        items = [i for i in data.due if i.lapsing == lapsing]
+        windows = {i.window for i in items}
+        filters = {
+            upcoming.WHEN: [w for w in upcoming.WINDOWS if w in windows],
+            "Type": list(home.RENEWAL_TYPES),
+            "What": sorted({i.title for i in items}),
+        }
         if g.group_scope.group:
-            filters["Client"] = [r.tenant["name"] for r in data.rows if counted(r)]
+            filters["Client"] = sorted({i.tenant["name"] for i in items})
         return views.rows_link(coming, Rows(upcoming.TABLE, filters), url_for("upcoming.index"))
 
     return render_template(
         "home_clients.html",
-        renewals_href=due((upcoming.DAYS_7, upcoming.DAYS_30), lambda r: r.renewals),
-        lapsing_href=due((upcoming.NOW,), lambda r: r.lapsings),
+        renewals_href=due(lapsing=False),
+        lapsing_href=due(lapsing=True),
         data=data,
         homes=_homes(),
         mine=home.home_of(g.user),
