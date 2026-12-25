@@ -1337,6 +1337,10 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 - *Shared files*: every file and folder shared with anyone, with people
   outside the organisation or with the whole organisation. Needs
   `Sites.Read.All`.
+<!-- since 2.17.0 -->
+  A link or somebody's access goes from the list once its end date passes. Its
+  finding then closes, saying so, and isn't counted or sent as fixed.
+<!-- /since -->
 - *File and folder permissions*: who can open each shared file or folder
   in SharePoint and OneDrive and how (given access directly, sent a link,
   an anyone or organisation-wide link), who shared it and when, what was

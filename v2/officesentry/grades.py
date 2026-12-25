@@ -38,7 +38,7 @@ from datetime import UTC, date, datetime, timedelta
 from statistics import median
 
 from .checks import RULES, SEVERITY_RANK, RuleResult
-from .findings import IS_FIXED, OPEN_FROM, acceptances, accepted_at, finding_key, lifecycle_map, standing
+from .findings import OPEN_FROM, WAS_OPEN, acceptances, accepted_at, finding_key, lifecycle_map, standing
 from .reports.precomputed import Rows, stored_rows
 from .snapshot import TenantSnapshot
 from .text import plural
@@ -513,7 +513,7 @@ def history(conn, tenant_id: int, graded: Grade, now: datetime | None = None, mo
     since = datetime(starts[0].year, starts[0].month, 1, tzinfo=UTC).strftime(ISO)
     rows = conn.execute(
         f"SELECT id, rule_key, severity, {OPEN_FROM}, resolved_at FROM findings"
-        f" WHERE tenant_id = ? AND (resolved_at IS NULL OR resolved_at >= ?) AND {IS_FIXED}",
+        f" WHERE tenant_id = ? AND (resolved_at IS NULL OR resolved_at >= ?) AND {WAS_OPEN}",
         (tenant_id, since),
     ).fetchall()
     accepted = acceptances(conn, [tenant_id])

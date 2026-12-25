@@ -306,7 +306,10 @@ def _alerts(closed: Closed) -> str | None:
 
 
 def _shared_file(closed: Closed) -> str | None:
-    """Still shared, though not like that. One that isn't shared at all any more may have been deleted instead."""
+    """Still shared, though not like that. One that isn't shared at all any more may have been deleted instead. A link
+    or access that reached its end date was put right by nobody."""
+    if closed.object_id in closed.result.ended:
+        return NOT_APPLICABLE
     return PUT_RIGHT if closed.row("shared_files", "shared_item") else None
 
 

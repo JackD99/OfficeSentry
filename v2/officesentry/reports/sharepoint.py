@@ -13,6 +13,7 @@ from .. import formatting
 from ..collectors.sharepoint import anyone_can_edit, outside_can_edit
 from ..collectors.sharepoint_lookup import DENIED_TEXT, is_system_site
 from ..devices import parse_day
+from ..item_access import shared_items
 from ..snapshot import TenantSnapshot
 from ..storage import tenant_storage
 from ..text import plural
@@ -474,7 +475,7 @@ def onedrive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             return "Deleted" if users else "Unknown"
         return "Enabled" if u.get("accountEnabled") else "Disabled"
 
-    shared = _shared_items(snap)
+    shared = _shared_items(snap, now)
     personal = [s for s in shared or [] if s.get("personal")]
     left = [r for r in rows if account(r) in ("Disabled", "Deleted")]
     points = storage_points(snap, "onedrive")
@@ -586,11 +587,11 @@ def onedrive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
 # -- Shared files ----------------------------------------------------------------------
 
 
-def _shared_items(snap: TenantSnapshot) -> list[dict] | None:
+def _shared_items(snap: TenantSnapshot, now: datetime) -> list[dict] | None:
     status = (snap.objects("shared_files", "scan_status") or [None])[0]
     if not status or not status.get("available"):
         return None
-    return snap.objects("shared_files", "shared_item") or []
+    return shared_items(snap, now) or []
 
 
 def _location(item: dict) -> str:
@@ -645,7 +646,7 @@ def shared_files(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
             "links": [x for x in i.get("links") or [] if isinstance(x, dict)],
             "externalPeople": i.get("externalPeople") or [],
         }
-        for i in snap.objects("shared_files", "shared_item") or []
+        for i in shared_items(snap, now) or []
     ]
     anyone = [i for i in items if i.get("exposure") == "anyone"]
     outside = [i for i in items if i.get("externalPeople")]
@@ -657,21 +658,21 @@ def shared_files(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
             len(anyone),
             "Open without signing in",
             "bad" if anyone else "ok",
-            trend=metric_trend(snap, "sharing.anyone_items", now),
+            trend=metric_trend(snap, "sharing.anyone_items", now, latest=len(anyone)),
         ),
         Tile(
             "Shared with people outside",
             len(outside),
             plural(len({p for i in outside for p in i["externalPeople"]}), "outside address"),
             rows=Rows("Shared with people outside the organisation"),
-            trend=metric_trend(snap, "sharing.external_items", now),
+            trend=metric_trend(snap, "sharing.external_items", now, latest=len(outside)),
         ),
         Tile(
             "Shared organisation-wide",
             len(org),
             "Opens for anyone there who has the link",
             rows=Rows("Shared with the whole organisation"),
-            trend=metric_trend(snap, "sharing.org_items", now),
+            trend=metric_trend(snap, "sharing.org_items", now, latest=len(org)),
         ),
         Tile(
             "Anyone links with no expiry",
@@ -682,7 +683,9 @@ def shared_files(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         ),
     ]
     links = sum(i.get("anyoneLinks") or 0 for i in snap.objects("sharepoint_usage", "site") or [])
-    if links and not anyone:
+    # Links the scan found that have since ended aren't libraries it couldn't read.
+    found = any(i.get("exposure") == "anyone" for i in snap.objects("shared_files", "shared_item") or [])
+    if links and not anyone and not found:
         report.notice = (
             f"Microsoft counts {plural(links, 'anyone link')} in this tenant, but the scan found none. "
             "Some libraries may not have been readable; check the last Shared files run on the client "
