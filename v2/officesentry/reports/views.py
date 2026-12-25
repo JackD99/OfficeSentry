@@ -474,10 +474,10 @@ def sort_key(cell):
 
 
 def _age_matches(cell, preset: str, today: date) -> bool:
-    return _is_age(as_date(cell), preset, today, getattr(cell, "days", None))
+    return is_age(as_date(cell), preset, today, getattr(cell, "days", None))
 
 
-def _is_age(d: date | None, preset: str, today: date, days: int | None = None) -> bool:
+def is_age(d: date | None, preset: str, today: date, days: int | None = None) -> bool:
     """``days`` is how old it is, when that isn't counted to today: a device's last sign-in or check-in counts to when
     it was read (``data_reports.Seen``)."""
     if preset == "none":
@@ -1154,6 +1154,16 @@ class TableView:
         return self.rows[:PAGE_ROWS], groups
 
     @property
+    def long(self) -> bool:
+        """Whether the page draws only some of the rows until asked for them all."""
+        return len(self.rows) > PAGE_ROWS
+
+    @property
+    def review(self) -> int:
+        """How many of the rows shown are to review: with a filter on, what it leaves, as the count beside it is."""
+        return sum(1 for _, flag in self.rows if flag in REVIEW)
+
+    @property
     def grouped_by(self) -> str:
         """What the rows are under headings by, in words."""
         return self.grouping.name if self.grouping else self.section.group.lower()
@@ -1286,7 +1296,7 @@ def _options(
 ) -> list[Option]:
     if kind == "date":
         dates = Counter((as_date(c), getattr(c, "days", None)) for c in cells)
-        counts = {p: sum(n for (d, days), n in dates.items() if _is_age(d, p, today, days)) for p in AGES}
+        counts = {p: sum(n for (d, days), n in dates.items() if is_age(d, p, today, days)) for p in AGES}
         active = view.ages.get(key)
         if active and active not in counts:
             counts[active] = sum(n for (d, days), n in dates.items() if _is_age(d, active, today, days))

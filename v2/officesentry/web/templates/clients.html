@@ -110,7 +110,7 @@
 <div class="inspect-group">
   <h3>Open the rows behind</h3>
   <ul class="gap-links">
-    {% for c in gaps %}{% set href = figure_href(t, row.links[c.key])|trim %}<li><a href="{{ href }}"><strong>{{ row.values[c.key] }}</strong> {{ c.label }}</a></li>
+    {% for c in gaps %}{% set href = figure_href(t, row.links[c.key])|trim %}<li><a href="{{ href }}">{{ c.label }}: <strong>{{ row.values[c.key] }}</strong></a></li>
     {% endfor %}
   </ul>
   {% if gaps|length > 1 %}<p class="muted small m0">These can overlap, so they don't add up to a total.</p>{% endif %}

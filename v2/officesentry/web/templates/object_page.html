@@ -35,13 +35,15 @@
       <div class="card-head"><h2>Needs attention</h2>{% if page.attention %}<span class="count-badge">{{ page.attention|length }}</span>{% endif %}</div>
       {% if page.attention %}
       {{ attention_list(page.attention) }}
+      {% elif page.outstanding %}
+      <p class="m0">Nothing new stands out in the data last read, but <a href="#open-findings">{{ page.outstanding }}</a>.</p>
       {% else %}
       {{ nothing_found(page.followed, page.nothing) }}
       {% endif %}
       {{ in_reports(page.followed, page.name) }}
     </section>
 
-    <section class="card">
+    <section class="card" id="open-findings">
       <div class="card-head"><h2>Open findings</h2>
         {% if page.findings and can_open('reports.tenant_findings', tenant_id=tenant.id) %}<a class="small" href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}">All findings</a>{% endif %}</div>
       {% if page.findings %}

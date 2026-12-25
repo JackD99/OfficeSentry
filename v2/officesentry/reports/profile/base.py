@@ -11,6 +11,7 @@ from datetime import UTC, datetime, timedelta
 from functools import cached_property
 
 from ... import adminactivity, devices, outsiders
+from ...findings import outstanding
 from ...happenings import Happening
 from ...licences import is_stale
 from ...severity import SEVERITY_RANK  # noqa: F401
@@ -38,6 +39,13 @@ FINDINGS_CLOSED = "Whoever downloaded this can't open findings for this client, 
 # Said whether there was anything or not, and without naming the report: a client's people read it too.
 CLOSED = "Left out here: what comes from a report that whoever opened this can't open for this client."
 ATTENTION_CLOSED = "None in what you can open"
+
+
+def nothing_new(still_open: str) -> str:
+    """What "Needs attention" says when only findings from before are left (``findings.outstanding``)."""
+    return f"Nothing new stands out in the data last read, but {still_open}." if still_open else ""
+
+
 INACTIVE_DAYS = 90
 HISTORY_LIMIT = 60
 SIGNIN_HISTORY_DAYS = 365  # months shown under Sign-in history
@@ -105,6 +113,11 @@ class Profile:
         them = verb(len(self.closed), "it", "them")
         return f"Not counted here, because you can't open {them}: {', '.join(self.closed)}."
 
+    @property
+    def outstanding(self) -> str:
+        """The findings still open about them, said wherever nothing else stands out."""
+        return outstanding(self.findings, self.generated_at)
+
     def as_report(self) -> DataReport:
         """The same content as a detail report, for the PDF and XLSX downloads."""
         report = DataReport(
@@ -120,7 +133,8 @@ class Profile:
         todo = Section(
             "Needs attention",
             ["What", "Area"],
-            empty=f"{ATTENTION_CLOSED}." if self.closed else "Nothing needs attention.",
+            empty=nothing_new(self.outstanding)
+            or (f"{ATTENTION_CLOSED}." if self.closed else "Nothing needs attention."),
         )
         titles = {p.key: p.title for p in self.parts}
         for a in self.attention:

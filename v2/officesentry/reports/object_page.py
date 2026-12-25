@@ -21,7 +21,7 @@ from urllib.parse import quote, urlencode
 from .. import devices
 from ..checks import RULES
 from ..collectors import REGISTRY
-from ..findings import open_findings
+from ..findings import judged_at, not_rechecked, open_findings, outstanding, with_note
 from ..happenings import Happening
 from ..snapshot import TenantSnapshot
 from .data_reports import (
@@ -46,6 +46,7 @@ from .profile.base import (  # noqa: F401
     _day,
     _when,
     _yes,
+    nothing_new,
 )
 from .views import slug
 
@@ -82,6 +83,11 @@ class ObjectPage:
     def initial(self) -> str:
         return (self.name or "?")[0].upper()
 
+    @property
+    def outstanding(self) -> str:
+        """The findings still open about it, said wherever nothing else stands out."""
+        return outstanding(self.findings, self.generated_at)
+
     def as_report(self) -> DataReport:
         """The same content as a detail report, for the PDF and XLSX downloads."""
         report = DataReport(
@@ -96,7 +102,8 @@ class ObjectPage:
         todo = Section(
             "Needs attention",
             ["What", "Area"],
-            empty=f"{ATTENTION_CLOSED}." if self.closed else "Nothing needs attention.",
+            empty=nothing_new(self.outstanding)
+            or (f"{ATTENTION_CLOSED}." if self.closed else "Nothing needs attention."),
         )
         titles = {p.key: p.title for p in self.parts}
         for a in self.attention:
@@ -218,8 +225,13 @@ def findings_for(snap: TenantSnapshot, ids: set[str], names: set[str], without: 
     """Open findings whose object is one of ``ids`` or whose subject is one of ``names`` (lower case), without
     the checks in ``without`` (``findings.open_findings``)."""
     titles = {r.key: r.title for r in RULES}
+    judged = judged_at(snap.conn, snap.tenant["id"])
     out = [
-        dict(r, title=titles.get(r["rule_key"], r["rule_key"]))
+        dict(
+            r,
+            title=titles.get(r["rule_key"], r["rule_key"]),
+            detail=with_note(r["detail"], not_rechecked(r["last_seen"], judged)),
+        )
         for r in open_findings(snap.conn, snap.tenant["id"], without)
         if r["object_id"] in ids or (r["subject"] or "").lower() in names
     ]
@@ -235,13 +247,15 @@ def sort_attention(items: list[Attention]) -> list[Attention]:
     return sorted(items, key=lambda a: SEVERITY_RANK.get(a.severity, 4))
 
 
-def attention_tile(items: list[Attention], left_out: Collection[str] = ()) -> Highlight:
-    """``left_out`` is the reports something was left out for (``Reader``): none to see isn't then nothing to do."""
+def attention_tile(items: list[Attention], left_out: Collection[str] = (), still_open: str = "") -> Highlight:
+    """``left_out`` is the reports something was left out for (``Reader``) and ``still_open`` the findings that aren't
+    over (``findings.outstanding``): none to see isn't then nothing to do."""
     worst = items[0].severity if items else None
+    calm = not left_out and not still_open
     return Highlight(
         "Needs attention",
         len(items),
-        f"Worst: {worst}" if worst else (ATTENTION_CLOSED if left_out else "Nothing to do"),
-        "bad" if worst in ("critical", "high") else ("warn" if worst else (None if left_out else "ok")),
+        f"Worst: {worst}" if worst else still_open or (ATTENTION_CLOSED if left_out else "Nothing to do"),
+        "bad" if worst in ("critical", "high") else "warn" if worst or still_open else "ok" if calm else None,
         part="attention",
     )

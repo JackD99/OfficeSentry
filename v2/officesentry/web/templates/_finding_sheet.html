@@ -44,10 +44,10 @@
           <div class="menu-head"><strong>Accept this risk</strong></div>
           <form method="post" action="{{ url_for('reports.accept_finding', finding_id=finding.id) }}" class="sheet-form">
             {{ csrf() }}<input type="hidden" name="from" value="sheet">
-            <label class="small">Reason <input name="note" maxlength="500" required placeholder="e.g. Break-glass account, monitored"{% if accept_reason %} value="{{ accept_reason }}"{% endif %}></label>
+            <label class="small">Reason, which the client can read <input name="note" maxlength="500" required placeholder="e.g. Break-glass account, monitored"{% if accept_reason %} value="{{ accept_reason }}"{% endif %}></label>
             <label class="small">Review on (optional) <input type="date" name="until" min="{{ first_review_day }}"></label>
             <button class="btn sm primary">Accept risk</button>
-            <p class="menu-note">The client can read this reason and your username in their monthly review. The finding leaves the totals and the monthly review's findings, and comes back on its review date.</p>
+            <p class="menu-note">The client can read this reason and your username in their monthly review, under Accepted risks. Keep anything private in Note. The finding leaves the totals and the monthly review's findings, and comes back on its review date.</p>
           </form>
         </div>
       </details>
@@ -92,6 +92,7 @@
     {% if s.evidence %}
     <dl class="kv">{% for label, value in s.evidence %}<dt>{{ label }}</dt><dd>{{ cell(value) }}</dd>{% endfor %}</dl>
     {% endif %}
+    {% if s.unconfirmed %}<p class="small{{ ' mt' if s.evidence }}"><strong>Last seen {{ s.unconfirmed }}.</strong> It couldn't be checked again since, so make sure it still applies.{% if s.unread %} {{ s.unread }}.{% endif %}</p>{% endif %}
     {% if s.summary %}<p class="small{{ ' mt' if s.evidence }}"><strong>The check today:</strong> {{ s.summary|trim('.') }}.</p>{% endif %}
     {% if s.attention %}
     <p class="muted small mt m0">Also on this account</p>

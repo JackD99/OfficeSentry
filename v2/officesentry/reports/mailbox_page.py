@@ -327,7 +327,16 @@ def settings_part(m: Mailbox) -> Part:
     org = (m.snap.objects("mailboxes", "mail_settings") or [{}])[0]
     audit = m.box.get("AuditEnabled")
     if audit is None:
-        result.facts.append(("Mailbox auditing", "Off for the organisation" if org.get("AuditDisabled") else "On"))
+        # Its own setting wasn't read, so all that's known is the organisation's, and only if that was.
+        whole = {
+            True: "Off for the organisation",
+            False: "On for the organisation; this mailbox's own setting not read",
+        }
+        result.facts.append(("Mailbox auditing", whole.get(org.get("AuditDisabled"), "Not read")))
+    elif org.get("AuditDisabled") is True:
+        result.facts.append(
+            ("Mailbox auditing", f"Off for the organisation ({'on' if audit else 'off'} for this mailbox)")
+        )
     else:
         result.facts.append(("Mailbox auditing", "On" if audit else "Off"))
     result.facts.append(("Hidden from the address book", "Yes" if m.box.get("HiddenFromAddressListsEnabled") else "No"))
@@ -688,7 +697,7 @@ def build(
     else:
         foot = "Not read" if not m.sizes_collected else "Size not returned"
     page.tiles = [
-        attention_tile(page.attention, page.closed),
+        attention_tile(page.attention, page.closed, page.outstanding),
         Highlight(
             "Size",
             _size(m.total) if m.total is not None else "Not checked",
