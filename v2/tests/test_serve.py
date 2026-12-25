@@ -43,11 +43,13 @@ def test_serve_uses_gunicorn_elsewhere(env, monkeypatch):
             threads=self.cfg.threads,
             app=self.load(),
             log_format=self.cfg.access_log_format,
+            path_headers=self.cfg.forwarder_headers,
         )
 
     monkeypatch.setattr(sys, "platform", "linux")
     monkeypatch.setattr(BaseApplication, "run", run)
     main(["serve", "--host", "0.0.0.0", "--port", "8124"])  # noqa: S104
+    assert seen["path_headers"] == []  # the page is the address asked for
     assert seen["bind"] == ["0.0.0.0:8124"] and seen["workers"] == 2 and seen["threads"] == 4
     # The app was built (and the database upgraded) before any worker starts.
     assert seen["app"].test_client().get("/health").json["ok"] is True
