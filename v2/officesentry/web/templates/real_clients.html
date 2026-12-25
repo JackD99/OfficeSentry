@@ -19,7 +19,7 @@
 <section class="card">
   <ol class="setup-steps key-steps">
   {% for x in lines %}{% set i = x.item %}
-    <li id="{{ i.key }}" class="{{ {'done': 'done', 'left_out': 'skipped'}.get(x.state, '') }}">
+    <li id="step-{{ i.key }}" class="{{ {'done': 'done', 'left_out': 'skipped'}.get(x.state, '') }}">
       <div class="step-title">{{ i.title }}</div>
       <div class="step-body">
       {% if x.state == 'open' %}
