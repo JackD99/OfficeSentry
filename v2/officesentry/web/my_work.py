@@ -249,7 +249,7 @@ def hand(tenant_id: int):
     if to:
         people = finding.holders(tenant_id, home_pages.LINE_NEEDS[line.kind])
         who = next((u for u in people if str(u["id"]) == to), None)
-        if who is None:
+        if who is None or not home_pages.can_take(who, tenant_id, line.items):
             flash("Pick someone who can open this on the client.", "error")
             return _back()
     with transaction(g.db):
@@ -300,7 +300,7 @@ def in_hand(tenant_id: int):
         for item in line.items:
             row = item_states.of(line.states, item) or {}
             said = {"in_hand_by": by if on else None, "in_hand_at": now if on else None}
-            if on and not row.get("handed_to"):
+            if on and not row.get("handed_to") and home_pages.can_take(g.user, tenant_id, [item]):
                 said |= {"handed_to": g.user["id"], "handed_by": by, "handed_at": now}
             item_states.keep_item(g.db, line.states, item, **said)
         for finding_id in line.ids:
@@ -333,7 +333,8 @@ def hand_many():
     for job in jobs:
         place = (job.tenant["id"], job.need)
         if who is not None and can("findings.manage", place[0]) and home_pages.can_hold(who, *place):
-            going.append(job)
+            if home_pages.can_take(who, place[0], job.items):
+                going.append(job)
     if not going:
         flash("Pick someone who can open these on their clients.", "error")
         return redirect(back)
