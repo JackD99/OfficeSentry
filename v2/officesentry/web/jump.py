@@ -47,12 +47,12 @@ from flask import Blueprint, current_app, g, jsonify, request, url_for
 from werkzeug.exceptions import HTTPException
 from werkzeug.routing import RequestRedirect
 
-from .. import typed
+from .. import standards, typed
 from ..reports import library
 from ..reports.registry import KEYWORDS
 from ..typed import LINKING, tokens_of, word_score, words_of
 from . import my_work, recent, search, settings_pages
-from .access import can, can_open, needs, visible_tenants
+from .access import can, can_open, manages_groups, needs, visible_tenants
 from .reports import _library_href, custom_reports, entry_capability, exists, hidden_reports, my_views
 
 bp = Blueprint("jump", __name__)
@@ -232,6 +232,15 @@ class Page:
     def opens(self) -> bool:
         return can_open(self.endpoint) and (self.shown is None or self.shown())
 
+    @property
+    def thing(self) -> Thing:
+        return Thing.of(self.title, self.keywords)
+
+    def of(self, tokens: list[str]) -> list[str]:
+        """The words to find it by: "settings" beside others only says that it's one ("backup settings")."""
+        rest = [t for t in tokens if t not in ("setting", "settings")]
+        return rest if self.area and rest else tokens
+
 
 PAGES: tuple[Page, ...] = (
     Page("home.today", "Today", "home what needs attention technicians"),
@@ -251,6 +260,15 @@ PAGES: tuple[Page, ...] = (
         "Microsoft's changes",
         "plan 2027 deadlines retirement retiring switching off deprecated end of support client note",
     ),
+    Page(
+        "across.standard_page",
+        "Our standard",
+        "promised service level baseline sla below slipped every client",
+        shown=lambda: manages_groups() or standards.any_kept(g.db),  # as the report picker has it
+    ),
+    Page("across.one_app_page", "One app, every client", "find application app id which clients have breach supplier"),
+    Page("across.over_time_page", "Over time", "trend history month by month all clients"),
+    Page("across.our_work_page", "Our work this quarter", "done fixed quarterly summary what we did"),
     Page("upcoming.index", "Coming up", "renewals expiring due dates calendar secrets certificates"),
     Page("email.overview", "Email reports", "schedules digests plans delivery sent"),
     Page("reporting.index", "Reviews", "month-end monthly queue approve commentary report plans"),
@@ -454,9 +472,9 @@ def _close(look: search.Lookup, tenants: list, tokens: list[str], here) -> list[
         elif here is None and across and report.opens(None, nowhere):
             offer(report.row(None, 0, ORDER["across"]), slips, named)
     for page in PAGES:
-        thing = Thing.of(page.title, page.keywords)
-        if (slips := thing.slips(tokens, seen)) is not None and page.opens():
-            offer(page.row(0), slips, thing.names(tokens, seen))
+        thing, words = page.thing, page.of(tokens)
+        if (slips := thing.slips(words, seen)) is not None and page.opens():
+            offer(page.row(0), slips, thing.names(words, seen))
     for t, hit, slips in search.near(look):
         offer(_thing_row(t, hit, 0), slips)
     return sorted(out, key=_rank)[: search.NEAR]
@@ -531,7 +549,7 @@ def _places(conn, tenants: list, tokens: list[str], rows: list[Row], here=None) 
                 href = url_for(tab.endpoint, tenant_id=t["id"])
                 rows.append(Row(tab.kind, tab.title, href, t["name"], "Page", score, ORDER["pair"]))
     for page in PAGES:
-        score = Thing.of(page.title, page.keywords).score(tokens)
+        score = page.thing.score(page.of(tokens))
         if score is not None and page.opens():
             rows.append(page.row(score))
     return False
