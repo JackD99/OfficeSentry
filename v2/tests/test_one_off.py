@@ -203,6 +203,18 @@ def test_what_cant_be_sent_says_why(staff, db, two_tenants, alpha, pat):
     assert not db.execute("SELECT 1 FROM email_deliveries").fetchone()
 
 
+def test_without_email_set_up_it_can_be_looked_at_but_not_sent(staff, db, alpha, pat):
+    url = _make(staff, alpha, [pat])
+    seen = _seen(staff.get(url).get_data(as_text=True))
+    db.execute("DELETE FROM settings WHERE key LIKE 'mail_%' OR key LIKE 'smtp_%'")
+    form = staff.get(f"/tenants/{alpha}/email-this/all-users").get_data(as_text=True)
+    assert "Email isn't set up yet." in form and "Set up email" in form
+    page = staff.get(url).get_data(as_text=True)
+    assert "Set up email first" in page and "Send now" not in page
+    staff.post(url + "/send", data=seen)
+    assert not sends()
+
+
 def test_only_somebody_who_opens_the_report_sends_or_sees_it(app, client, db, alpha, pat):
     from officesentry import roles
 
