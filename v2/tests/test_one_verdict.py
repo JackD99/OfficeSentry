@@ -310,6 +310,18 @@ def test_a_month_approved_before_keeps_its_letter_and_words(client, db, attacked
     new = copy((started + timedelta(minutes=1)).strftime(ISO))
     assert (old.graded.letter, new.graded.letter) == ("A", "D")
     assert summary.monthly(old).verdict.grade == "" and summary.monthly(new).verdict.grade == "D"
+    assert old.as_approved and not new.as_approved
+
+
+def test_a_month_approved_before_copies_said_so_names_nothing_left_out(db, attacked):
+    """It doesn't say that something was left out, so a line on what's next would give the name away."""
+    _aged(db, attacked)
+    report = monthly_review.build(db, _tenant(db, attacked))
+    assert "software" in " ".join(summary.monthly(report).verdict.said)
+    month = {"hidden": {f"check:{SOFTWARE}"}, "says_left_out": False, "approved_at": "2020-01-01T00:00:00Z"}
+    copy = monthly_review.client_copy(report, month)
+    assert copy.withheld is None and copy.graded.letter == "D"
+    assert summary.monthly(copy).verdict.said == []
 
 
 def test_other_clients_letters_wait_for_the_next_range(db, connection_id):

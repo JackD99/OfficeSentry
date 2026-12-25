@@ -186,6 +186,7 @@ class Report:
     # Against what the client was promised (``our_standard.InReview``), when its review is to say so.
     standard: object | None = None
     withheld: Withheld | None = None  # the client's copy only: open problems it leaves out
+    as_approved: bool = False  # a copy approved before there were lines beside the grade: it has none (``client_copy``)
     # The client's one verdict, from everything that was found, and what was done about it (``grades.py``). A copy that
     # leaves something out has the same ones, and only names what it shows.
     graded: grades.Grade | None = None
@@ -535,11 +536,12 @@ def worst_open(r: RuleResult) -> str | None:
 def client_copy(report: Report, month: dict) -> Report:
     """The report as the client gets it, for a month from ``month_end.report_context``: less what's left out, and saying
     so, except in a month approved before copies said it, which stays as it was approved. One approved before grades
-    counted more keeps the grade it had by the rules then."""
+    counted more keeps the grade it had by the rules then. Neither has the lines beside the grade: nobody approved them,
+    and without ``withheld`` they'd name what was left out."""
     out = leave_out(report, month.get("hidden"))
-    if out.graded and out.graded.other and (month.get("approved_at") or "~") < out.graded.since:
-        out = replace(out, graded=out.graded.other)
-    return out if month.get("says_left_out", True) else replace(out, withheld=None)
+    if out.graded and out.graded.since and (month.get("approved_at") or "~") < out.graded.since:
+        out = replace(out, graded=out.graded.other or out.graded, as_approved=True)
+    return out if month.get("says_left_out", True) else replace(out, withheld=None, as_approved=True)
 
 
 def leave_out(report: Report, hidden) -> Report:
