@@ -1,4 +1,3 @@
-<!-- since 2.15.0 -->
 # How often clients are read
 
 Office Sentry reads everything about every client each night. What can't wait until tomorrow is read through the day as
@@ -18,8 +17,6 @@ late is still found, by the next night at the latest.
 
 Reading by day needs no new permission and nothing from your clients. It starts for each client after its first nightly
 collection, for what its licences and permissions let Office Sentry read.
-
-<!-- /since -->
 
 <!-- since 2.17.0 -->
 ## Sign-ins through the day
@@ -48,7 +45,6 @@ By a simulation with 1-second answers from Microsoft, 250 clients are each read 
 **Nightly only** covers sign-ins as well.
 <!-- /since -->
 
-<!-- since 2.15.0 -->
 ## See when a report was last read, and read it again
 
 Each report says when its data was **last read**, under its name. When some of it is more than an hour older than the rest, it
@@ -105,4 +101,3 @@ clients take and how often each one is read at the moment.
 
 By calculation, 250 clients take about 6 minutes a round. 1,000 take about 30, so each is read about every 30 minutes. That's
 from Microsoft's published limits and a simulation, not measured on real clients yet.
-<!-- /since -->

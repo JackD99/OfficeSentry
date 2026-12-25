@@ -546,7 +546,7 @@ def review(period: str, tenant_id: int):
         period_label=month_end.issued.period_label,
         left_out=month_end.hidden(g.db, t["id"], period),
         held_back=client_portal.checks_held_back(g.db, t["id"]),
-        emergency=_look_alikes(t, report) if _may_confirm(t["id"]) else [],
+        emergency=[(a, _still_asked(t["id"], a)) for a in _look_alikes(t, report)] if _may_confirm(t["id"]) else [],
         parts=month_end.PARTS,
         contents=_contents(plan),
     )
@@ -561,6 +561,15 @@ def _may_confirm(tenant_id: int) -> bool:
 def _look_alikes(tenant, report) -> list[emergency.Candidate]:
     uncovered = next((r for r in report.failing if r.key == "admins_ca_mfa" and not r.unconfirmed), None)
     return emergency.candidates(g.db, TenantSnapshot(g.db, tenant), uncovered.findings) if uncovered else []
+
+
+def _still_asked(tenant_id: int, account: emergency.Candidate) -> str:
+    """Why the client is asked about an account even once it's confirmed, or "" when it isn't (``known.py``)."""
+    if account.second_step is False:
+        return "a password alone gets into it"
+    if not client_portal.for_tenant(g.db, tenant_id).shows_report("admins"):
+        return "its portal doesn't include Admins and roles"
+    return ""
 
 
 @bp.post("/reporting/<period>/<int:tenant_id>/emergency-account")
@@ -587,7 +596,10 @@ def emergency_account(period: str, tenant_id: int):
         with transaction(g.db):
             if emergency.confirm(g.db, t["id"], account, who):
                 audit(g.db, who, "emergency_account_confirmed", t["id"], f"{found[account].name} ({account})")
-        flash("Confirmed. The client isn't asked about this account any more.", "success")
+        if why := _still_asked(t["id"], found[account]):
+            flash(f"Confirmed. The client is still asked about this account, because {why}.", "success")
+        else:
+            flash("Confirmed. The client isn't asked about this account any more.", "success")
     else:
         abort(400)
     return _review_url(t["id"], period, "check-admins_ca_mfa")
