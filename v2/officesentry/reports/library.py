@@ -14,9 +14,12 @@ registered are skipped, so a job can name a report another change adds.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from .. import __version__
+from ..collectors import REGISTRY
+from ..text import plural
 from . import data_reports
 from .registry import DECLARED, GROUP_TITLES, KEYWORDS, declared_uses, listed_as, parts_of
 
@@ -408,6 +411,25 @@ def _about(key: str, description: str, group: str) -> str:
     was its group until 2.14 and is what roles still go by."""
     area = dict(GROUP_TITLES).get((DECLARED[key].group if key in DECLARED else "") or "", "")
     return " ".join(filter(None, (description, group, area)))
+
+
+def from_addon(key: str) -> bool:
+    """Whether a detail report is only there while something optional is on: the audit log add-on, domain lookups or
+    Azure. docs/checks.md, the README and the website leave these out of how many detail reports there are."""
+    return DECLARED[key].shown is not None or all(REGISTRY[name].addon for name in data_reports.REPORTS[key][2])
+
+
+def breakdown(entries: Iterable[Entry]) -> str:
+    """What these reports are, in words: "79 detail reports, 4 summaries and 5 from optional extras". The first figure
+    is the one the README and the website give, whatever is switched on."""
+    kinds = ["summary" if e.kind != "data" else "extra" if from_addon(e.key) else "detail" for e in entries]
+    detail, summaries, extras = (kinds.count(kind) for kind in ("detail", "summary", "extra"))
+    words = [plural(detail, "detail report")]
+    if summaries:
+        words.append(plural(summaries, "summary", "summaries"))
+    if extras:
+        words.append(f"{extras} from optional extras")
+    return " and ".join(p for p in (", ".join(words[:-1]), words[-1]) if p)
 
 
 def catalogue(hide: frozenset[str] = frozenset(), parts: bool = False) -> list[Area]:
