@@ -214,6 +214,8 @@ def row(tenant) -> dict:
         graded = report.graded
         months = grades.history(g.db, tid, graded)
         trend = grades.trend(months, graded)
+        if trend and trend.rules and (report.withheld or report.as_approved):
+            trend = None  # it would say that what was left out is one of the few checks that began to count
     collected = [f.finished_at for f in report.freshness if f.finished_at]
     replies = security and portal.shows_page("replies")
     history = can_open("email.report_history", tenant=tid, tenant_id=tid)

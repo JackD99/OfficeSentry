@@ -22,7 +22,7 @@ from datetime import datetime, timedelta
 from . import coverage, past_policy
 from .devices import parse_ts
 from .snapshot import TenantSnapshot
-from .text import day, listed, plural
+from .text import day, plural
 from .times import ISO
 
 GRACE = timedelta(hours=24)  # Microsoft: a new policy, or a change to who's in a group, can take a day to count
@@ -183,27 +183,26 @@ class Compared:
     before: list[Person] = field(default_factory=list)  # did it before it was
     unsure: list[Person] = field(default_factory=list)  # did it, and whether it was in force then isn't known
     unread: str = ""  # why there's no whole record to go by
+    noun: str = "account"
 
     def add(self, person: Person, was: str) -> None:
         {BLOCKED: self.past, BEFORE: self.before, UNKNOWN: self.unsure}[was].append(person)
 
     def but(self, did: str) -> str:
-        """What to add to a failing check's setting: ", but ann@x.com and bob@x.com still signed in with ..."."""
-        people = sorted(self.past, key=lambda p: p.last, reverse=True)
-        return f", but {listed([p.label for p in people], 2)} still {did}, last on {day(people[0].last)}"
+        """What to add to a failing check's setting: ", but 2 accounts still signed in with ...". A summary goes into
+        evidence for auditors and insurers too, so it counts them and the check's findings name them."""
+        return f", but {plural(len(self.past), self.noun)} still {did}, last on {day(max(p.last for p in self.past))}"
 
     def backed(self, nobody: str, did: str) -> str:
         """What to add to a passing one. ``nobody``: "nobody has signed in with an old protocol"; ``did``: "signed in
-        that way", of the people who did before the setting was on."""
+        that way", of the people who did before the setting was on: counted, since they did nothing it stopped."""
         for people, why in (
             (self.unsure, "Office Sentry can't tell whether it was on by then"),
             (self.before, "before it was on"),
         ):
             if not people:
                 continue
-            last = max(people, key=lambda p: p.last)
-            more = f" and {plural(len(people) - 1, 'other')}" if len(people) > 1 else ""
-            said = f"{last.label}{more} last {did} on {day(last.last)}"
+            said = f"{plural(len(people), self.noun)} last {did} on {day(max(p.last for p in people))}"
             if people is self.unsure:
                 return alone(f"{said}, and {why}")
             return f". {said}, {why}" + (alone(self.unread) if self.unread else "")

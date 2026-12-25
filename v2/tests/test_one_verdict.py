@@ -181,17 +181,33 @@ def test_a_letter_that_hasnt_moved_still_says_what_was_done(db, two_tenants):
     done = grades.progress(db, tid, now)
     assert n and f"{n} problem{'s were' if n > 1 else ' was'} fixed, and Admin accounts went from E to" in done.done()
     assert f"What stands between you and a {now.next_letter}" in done.text("you")
-    # Checks a client's copy leaves out are neither counted nor named.
-    assert "nothing was fixed" in done.done(shown=set())
-    assert done.next("you", shown=set()) == f"What stands between you and a {now.next_letter} isn't in this report."
+    assert "nothing was fixed" in done.done(shown=set())  # a copy without the check doesn't count it
 
 
-def test_a_copy_doesnt_say_where_what_it_leaves_out_is(db, attacked):
+def test_a_copy_reads_the_same_whatever_it_leaves_out(db, two_tenants):
+    """Two clients alike but for the problem their copy leaves out, in another part and of another kind: every word
+    beside their grade is the same."""
+    said = []
+    for tid, hidden in zip(two_tenants, ("software_attacks", "external_forwarding"), strict=True):
+        seed_tenant(db, tid)
+        _only(db, tid, hidden, "spf_record")
+        _aged(db, tid)
+        db.execute("UPDATE findings SET first_seen = ? WHERE rule_key = ?", (datetime.now(UTC).strftime(ISO), hidden))
+        report = monthly_review.build(db, _tenant(db, tid))
+        copy = monthly_review.leave_out(report, {f"check:{k}" for k in ("software_attacks", "external_forwarding")})
+        assert copy.withheld and copy.graded.letter == "D"
+        verdict = summary.monthly(copy).verdict
+        said.append([verdict.grade, verdict.label, verdict.detail, verdict.left_out, *verdict.said])
+    assert said[0] == said[1]
+    text = " ".join(said[0])
+    assert "Ask us what stands between you and a better grade." in text and "in what this report covers" in text
+
+
+def test_what_a_copy_shows_at_the_letters_level_is_still_named(db, attacked):
     _aged(db, attacked)
-    db.execute("UPDATE findings SET first_seen = ? WHERE rule_key = ?", (datetime.now(UTC).strftime(ISO), SOFTWARE))
     done = grades.progress(db, attacked, grades.assess(db, _tenant(db, attacked)))
-    assert "Devices went down from" in done.done(shown={SOFTWARE})
-    assert "Devices" not in done.done(shown={"admin_mfa"})
+    assert "There may be more that isn't in this report." in done.next("you", {SOFTWARE}, less=True)
+    assert "software" in done.next("you", {SOFTWARE}, less=True)
 
 
 def test_a_risk_that_was_accepted_isnt_called_a_fix(db, two_tenants):
@@ -294,6 +310,18 @@ def test_a_month_approved_before_keeps_its_letter_and_words(client, db, attacked
     new = copy((started + timedelta(minutes=1)).strftime(ISO))
     assert (old.graded.letter, new.graded.letter) == ("A", "D")
     assert summary.monthly(old).verdict.grade == "" and summary.monthly(new).verdict.grade == "D"
+    assert old.as_approved and not new.as_approved
+
+
+def test_a_month_approved_before_copies_said_so_names_nothing_left_out(db, attacked):
+    """It doesn't say that something was left out, so a line on what's next would give the name away."""
+    _aged(db, attacked)
+    report = monthly_review.build(db, _tenant(db, attacked))
+    assert "software" in " ".join(summary.monthly(report).verdict.said)
+    month = {"hidden": {f"check:{SOFTWARE}"}, "says_left_out": False, "approved_at": "2020-01-01T00:00:00Z"}
+    copy = monthly_review.client_copy(report, month)
+    assert copy.withheld is None and copy.graded.letter == "D"
+    assert summary.monthly(copy).verdict.said == []
 
 
 def test_other_clients_letters_wait_for_the_next_range(db, connection_id):
@@ -340,3 +368,14 @@ def test_a_long_list_is_cut_so_it_fits_a_cover():
         r.summary = f"{r.key} " + "x" * 90
     done = grades.Progress(grades.grade(_results(**long)), "2026-01-01T00:00:00Z", grades.Counter(), grades.Counter())
     assert done.next("you").endswith("; and 3 more checks.")
+
+
+def test_a_client_isnt_told_that_what_was_left_out_began_to_count(client, db, attacked):
+    """Without ``nothing_unpicked``: nobody picked the software report for the client, so its copy leaves that out."""
+    _wait(db)
+    grade_rules.start(db)
+    make_user(db, "pat", role="client", tenants=[attacked])
+    login(client, "pat")
+    home = unescape(_page(client, f"/tenants/{attacked}"))
+    assert 'class="grade d"' in home and "We left some of what we found out" in home
+    assert "began to count more" not in home and "oftware" not in home

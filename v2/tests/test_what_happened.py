@@ -146,7 +146,7 @@ def test_an_old_sign_in_past_the_block_fails_the_check_and_says_both_facts(clien
     client.old_sign_in()
     r = client.results()["legacy_auth_blocked"]
     assert r.status == "fail" and [f.subject for f in r.findings] == ["bob@x.com"]
-    assert 'Blocked by "Block old sign-ins", but bob@x.com still signed in with an old protocol' in r.summary
+    assert 'Blocked by "Block old sign-ins", but 1 account still signed in with an old protocol' in r.summary
     assert "Signed in with IMAP 4 times" in r.findings[0].detail and r.findings[0].seen
     assert r.findings[0].severity == "medium"
     client.old_sign_in(ANN, "ann@x.com")
@@ -160,12 +160,15 @@ def test_its_not_a_pass_in_the_grade_the_standard_or_an_insurance_answer(client)
     client.old_sign_in(ANN, "ann@x.com")
     answer = client.answer("legacy_auth")
     assert answer.answer == "Partly"
-    assert "Blocked by" in answer.why and "ann@x.com" in answer.why and "No enabled policy" not in answer.why
+    assert "Blocked by" in answer.why and "but 1 account still" in answer.why and "No enabled policy" not in answer.why
     insurance = schemes.assess(client.db, client.tenant, "insurance", now=NOW)
-    [gap] = [
-        c.gap_summary for c in insurance.controls if "ann@x.com" in c.gap_summary and "old protocol" in c.gap_summary
-    ]
-    assert gap.count("ann@x.com") == 1  # said once, not again as the example
+    [gap] = [c.gap_summary for c in insurance.controls if "old protocol" in c.gap_summary]
+    assert gap.count("1 account still signed in") == 1
+    # Whoever a pack goes to reads how many, not who signed in and when: that's in the findings.
+    for key in schemes.SCHEMES:
+        pack = schemes.assess(client.db, client.tenant, key, now=NOW)
+        said = str([(c.evidence, c.gaps, c.reason, c.answer and c.answer.text) for c in pack.controls])
+        assert "Signed in with IMAP" not in said, key
     review = monthly_review.build(client.db, client.tenant, NOW)
     assert "legacy_auth_blocked" in {r.key for r in review.failing}
     group = tenant_groups.create(client.db, {"name": "All", "category": "Tier", "description": ""}, "sam")
@@ -197,7 +200,7 @@ def test_one_from_before_the_policy_was_on_doesnt_count(client):
     client.policies(legacy(changed=2))
     client.old_sign_in(days=3)
     r = client.results()["legacy_auth_blocked"]
-    assert r.status == "pass" and "bob@x.com last signed in with an old protocol on" in r.summary
+    assert r.status == "pass" and "1 account last signed in with an old protocol on" in r.summary
     assert "before it was on" in r.summary
     client.old_sign_in(days=1.5)  # switched on half a day before: Microsoft may not have been asking yet
     assert client.results()["legacy_auth_blocked"].status == "pass"
@@ -275,7 +278,7 @@ def test_a_password_alone_past_an_mfa_policy_fails_for_the_person_and_the_admin(
         assert "with only a password" in results[key].summary
     for key in ("mfa_remote", "mfa_privileged"):
         answer = client.answer(key)
-        assert answer.answer == "Partly" and "ann@x.com" in answer.why
+        assert answer.answer == "Partly" and "But 1 account still signed in with only a password" in answer.why
     client.got_in(past("mfa"), asked=[mfa()])
     assert client.results()["admins_ca_mfa"].status == "pass"  # Bob holds no role
     client.got_in(asked=[mfa()])

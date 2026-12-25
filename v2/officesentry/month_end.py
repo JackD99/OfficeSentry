@@ -28,7 +28,7 @@ import json
 import logging
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import astuple, dataclass, field
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
@@ -518,7 +518,7 @@ def facts_keeper(conn, tenant, now: datetime) -> Callable[[monthly_review.Report
             tenant,
             fingerprint,
             {
-                "verdict": [verdict.tone, verdict.label, verdict.headline, verdict.detail],
+                "verdict": list(astuple(verdict)),
                 "oldest": facts.oldest,
                 "not_run": facts.not_run,
                 "missing": list(facts.missing),

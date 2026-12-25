@@ -112,8 +112,9 @@ One problem can hold a letter where it is all year while dozens are fixed. So be
 
 If nothing was fixed and no part got better, it says that too. The Overview, the client's home page, the monthly review
 with its PDF and email, and the quarterly review and other reports with a verdict all have the same lines. Clients see them
-wherever they see their grade. A copy that leaves something out counts only the fixes it can show, and says that what's next
-isn't in the report rather than naming it.
+wherever they see their grade. A copy that leaves a problem out speaks only of what's in it: the fixes it shows, the parts *in what this
+report covers*, and the next step with *There may be more that isn't in this report*. It never says how many problems were
+left out, how serious they are or which part they're in.
 <!-- /since -->
 
 ## Twelve months of grades
@@ -147,7 +148,8 @@ before the update, **nothing changes until you say so**. Every grade, review and
 
 From then on your team and your clients see the new letters, and reviews take their words from them. For three months a
 client whose letter is different only because of the rules says so (*A until 3 January 2027, when grades began to count more*),
-instead of *Dropped from A to D*. The twelve months of grades are all worked out by the new rules, so the row compares
+instead of *Dropped from A to D*. A client whose copy leaves a problem out sees neither line, because the first would hint at
+what it was. The twelve months of grades are all worked out by the new rules, so the row compares
 like with like.
 
 A month you approved before you pressed Start stays as it was, on the web and in the files that were sent. A new
