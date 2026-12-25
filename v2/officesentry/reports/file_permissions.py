@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from ..devices import parse_ts
-from ..item_access import OUTSIDE_PEOPLE, outside_people
+from ..item_access import OUTSIDE_PEOPLE, outside_people, shared_items
 from ..item_access import expired as _expired
 from ..item_access import grants as _grants
 from ..snapshot import TenantSnapshot
@@ -86,7 +86,7 @@ def file_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
             "Admin again and ask them to accept. The other SharePoint reports work without it."
         )
         return
-    items = [i for i in snap.objects("shared_files", "shared_item") or [] if isinstance(i, dict)]
+    items = shared_items(snap, now) or []
     if items and not any("grants" in i for i in items):
         report.notice = (
             "The last scan was made by an earlier version, which only recorded what's shared outside. The next "

@@ -20,6 +20,7 @@ from ..collectors.distribution_lists import EXTERNAL_TYPES
 from ..collectors.sharepoint_logins import guest_address
 from ..collectors.sharepoint_lookup import is_system_site
 from ..devices import parse_ts
+from ..item_access import shared_items
 from ..licences import last_sign_in
 from ..mailflow import forwarding_allowed, inbox_rule_risk, is_external, is_personal_address, mailbox_forwarding
 from ..outsiders import from_outside, is_guest
@@ -123,7 +124,7 @@ class _Reader:
 
     def __init__(self, snap: TenantSnapshot, now: datetime, out: DataReport):
         self.snap, self.now, self.out = snap, now, out
-        self.stored = Stored(snap)
+        self.stored = Stored(snap, now)
         self.domains = self.stored.domains
         self.people: dict[str, Outsider] = {}
         # Accounts from outside with no address outside: an admin can invite somebody who has an account already, and
@@ -197,7 +198,7 @@ class _Reader:
         status = (self.snap.objects("shared_files", "scan_status") or [None])[0] or {}
         if status.get("reason") == "no_sharepoint":
             return
-        rows = self.snap.objects("shared_files", "shared_item") if status.get("available") else None
+        rows = shared_items(self.snap, self.now) if status.get("available") else None
         if not self._got("file-permissions", rows, "shared files"):
             return
         for i in rows or []:

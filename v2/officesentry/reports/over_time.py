@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 
-from ..findings import IS_FIXED, OPEN_FROM, acceptances, may_miss
+from ..findings import OPEN_FROM, WAS_OPEN, acceptances, may_miss
 from .month_changes import FIGURE_REPORTS, FINDINGS
 from .tables import Table
 from .timeline import ISO, OPEN_SEVERE, SEVERE, _add_months, _iso
@@ -225,7 +225,7 @@ def _open_severe(conn, ids: list[int], ends: list[str]) -> dict[int, list]:
     rows: dict[int, list] = {i: [] for i in ids}
     for r in conn.execute(
         f"SELECT id, tenant_id, {OPEN_FROM}, resolved_at FROM findings"
-        f" WHERE tenant_id IN ({marks}) AND severity IN ({','.join('?' * len(SEVERE))}) AND {IS_FIXED}",
+        f" WHERE tenant_id IN ({marks}) AND severity IN ({','.join('?' * len(SEVERE))}) AND {WAS_OPEN}",
         (*ids, *SEVERE),
     ):
         rows[r["tenant_id"]].append(r)

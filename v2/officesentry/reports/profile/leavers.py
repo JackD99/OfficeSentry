@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from functools import cached_property
 
 from ... import azure, azure_facts, devices, happenings, usage
+from ...item_access import shared_items
 from ...licences import SHARED_FREE_BYTES, assignments, load_prices, shared_needing_licence
 from ...mailflow import inbox_rule_risk, is_external, mailbox_forwarding, tenant_domains
 from ...snapshot import TenantSnapshot
@@ -82,8 +83,9 @@ class Reclaim:
 class Stored:
     """A client's stored data, indexed by whose it is. Each part is read when it's first asked for."""
 
-    def __init__(self, snap: TenantSnapshot):
+    def __init__(self, snap: TenantSnapshot, now: datetime):
         self.snap = snap
+        self.now = now
 
     def _by_owner(self, rows, field_: str) -> dict[str, list[dict]]:
         out: dict[str, list[dict]] = defaultdict(list)
@@ -196,7 +198,7 @@ class Stored:
         status = (self.snap.objects("shared_files", "scan_status") or [None])[0]
         if not status or not (status.get("available") or status.get("reason") == "no_sharepoint"):
             return None
-        rows = self.snap.objects("shared_files", "shared_item") or []
+        rows = shared_items(self.snap, self.now) or []
         return self._by_owner(
             [r for r in rows if r.get("personal") and r.get("exposure") in ("anyone", "external")], "owner"
         )
@@ -306,7 +308,7 @@ def reclaim(p: Person, stored: Stored | None = None, may: Callable[[str], bool] 
     """Licences, mailbox, forwarding, phones, OneDrive, shared files, devices, groups, mailbox access, admin roles
     and Azure roles still tied to the account. ``may`` says whether what a report shows can be used, for a reader who
     can't open every report this repeats."""
-    stored = stored or Stored(p.snap)
+    stored = stored or Stored(p.snap, p.now)
     out = Reclaim(currency=stored.currency, missing=stored.missing(may))
     add = out.items.append
 
@@ -614,7 +616,7 @@ def _record(p: Person) -> Record | None:
     if p.guest:
         return None
     found = record(p)
-    if found.blocked is not None and found.blocked.exact == happenings.BY and Stored(p.snap).shared_box(p.user):
+    if found.blocked is not None and found.blocked.exact == happenings.BY and Stored(p.snap, p.now).shared_box(p.user):
         return None
     return found
 

@@ -55,6 +55,7 @@ KIND_LABELS = {
     "first": "Findings",
     "finding": "Finding",
     "fixed": "Finding",
+    "ended": "Finding",
     "reopened": "Came back",
     "accepted": "Accepted risk",
     "admin": "Admin change",
