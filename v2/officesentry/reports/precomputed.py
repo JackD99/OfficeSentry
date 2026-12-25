@@ -42,6 +42,7 @@ A stored row is used only while its fingerprint matches what the row would be bu
 * ``checks``, ``evidence``, ``review``, ``projects`` and ``grade``: the tenant's open findings and which
   of them are accepted risks now; ``projects`` also what the account manager set on each project,
   and ``evidence`` the answers an engineer saved on the client's forms;
+* ``grade`` and ``review``: the rules grades are worked out by (``grade_rules.py``);
 * ``rollup:files-and-mailboxes``, ``about`` and ``about:marks``: the last read by day that found something new;
 * ``rollup:admin-activity``, ``changes``, ``about`` and ``about:marks``: which admin changes somebody has said were
   expected;
@@ -78,6 +79,7 @@ from .. import (
     emergency,
     expected_changes,
     formatting,
+    grade_rules,
     laptops,
     licences,
     phone_numbers,
@@ -309,6 +311,8 @@ class Rows:
             parts.append(self._fact(tenant, expected_changes.stamp))
         if self.kind in FINDINGS_KINDS:
             parts.append(self._fact(tenant, _open_findings, self.now))
+        if self.kind in ("grade", "review"):
+            parts.append(grade_rules.since(self.conn))
         if self.kind == "evidence":
             parts.append(_saved_answers(self.conn, tenant["id"], self.now))
         if self.kind in ("upcoming", "microsoft"):  # what's switched off in Azure goes with Azure

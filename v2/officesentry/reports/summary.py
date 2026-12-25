@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 
 from ..first_reports import FIRST
+from ..grade_rules import NOW
 from ..severity import PROBLEMS
 from .asks import GO_AHEAD, ask_for
 from .branding import money
@@ -29,6 +30,10 @@ class Verdict:
     headline: str  # one sentence
     detail: str = ""  # what the headline is about, when one thing stands out ("Most urgent: ...")
     left_out: str = ""  # ``LEFT_OUT``, on a client's copy that leaves something out
+    grade: str = (
+        ""  # the client's letter, when its copies say it, and what goes with it: what was done, and what's next
+    )
+    said: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -125,6 +130,40 @@ def _starting_point(report, whose: str, by_sev: dict) -> Verdict:
     return Verdict("info", STARTING_POINT, f"This is where {whose} Microsoft 365 stands today{found}.{partly}")
 
 
+def _in_words(graded, report, whose: str, accepted: list) -> Verdict:
+    """What the client's letter says, in the review's words, so that the two never disagree."""
+    left = f"{whose} Microsoft 365"
+    if graded.letter == "E":
+        return Verdict("critical", "Action needed", f"{left} has a critical security gap that should be fixed now.")
+    if graded.letter == "D":
+        return Verdict("high", "Needs attention", f"{left} is broadly working, with some important gaps to close.")
+    if graded.letter == "C":
+        return Verdict("medium", "Some gaps to close", f"{left} is mostly in good shape, with some gaps to close.")
+    if report.failing or report.withheld:
+        return Verdict("ok", "In good shape", f"{left} is in good shape, with a few smaller items to tidy up.")
+    if accepted:
+        named = _join([f"“{r.title}”" for r in accepted[:3]])
+        risks = f"{plural(len(accepted), 'accepted risk')}, including {named}"
+        return Verdict("ok", "In good shape", f"{left} is in good shape. It has {risks}, so this isn't a full pass.")
+    return Verdict("ok", "In good shape", f"{left} passed every security check we could run.")
+
+
+def _most_urgent(report) -> str:
+    """The one thing a verdict names: the worst of what holds the grade there first, then anything else that's urgent.
+    What's that way on purpose isn't one."""
+    urgent = [r for r in report.failing if r.severity in ("critical", "high") and not on_purpose(r, report)]
+    if not urgent:
+        return ""
+    holding = {p.key for p in report.graded.to_fix} if graded_by_letter(report) else ()
+    return next((r for r in urgent if r.key in holding), urgent[0]).summary
+
+
+def graded_by_letter(report) -> bool:
+    """Whether the verdict comes from the client's letter: not before the install's grades count everything serious
+    (``grade_rules``), when a review and a grade could still disagree, nor for a client without a letter."""
+    return report.graded is not None and report.graded.letter is not None and report.graded.rules == NOW
+
+
 def monthly(report, framed: bool = True) -> ExecSummary:
     """Summary of a ``monthly_review.Report``. A client's first one is a starting point, unless it's for the team's own
     pages (``framed`` False), which judge every client alike."""
@@ -173,6 +212,10 @@ def monthly(report, framed: bool = True) -> ExecSummary:
     else:
         verdict = Verdict("ok", "In good shape", f"{whose} Microsoft 365 passed every security check we could run.")
 
+    lettered = graded_by_letter(report)
+    if lettered and ran and verdict.label != "Partly checked":
+        verdict = _in_words(report.graded, report, whose, accepted)
+
     # Never better than what was found: something left out that's worse than anything shown changes the verdict.
     worse = report.withheld is not None and report.withheld.worse_than(failing[0].severity if failing else None)
     if worse and ran and verdict.label != "Partly checked":
@@ -189,11 +232,14 @@ def monthly(report, framed: bool = True) -> ExecSummary:
     if report.withheld:
         verdict.left_out = LEFT_OUT
 
-    # The verdict names the most urgent item, so the summary under it doesn't repeat it. What's that way on purpose
-    # isn't one.
-    top = next((r for r in failing if not on_purpose(r, report)), None)
-    if ran and top is not None and top.severity in ("critical", "high"):
-        verdict.detail = f"Most urgent: {_sentence(top.summary)}"
+    # The verdict names the most urgent item, so the summary under it doesn't repeat it.
+    if ran and (urgent := _most_urgent(report)):
+        verdict.detail = f"Most urgent: {_sentence(urgent)}"
+    if lettered and report.grade_shown:
+        shown = {r.key for r in report.results}
+        verdict.grade = report.graded.letter
+        told = report.progress.text("you" if framed else name, shown) if report.progress else ""
+        verdict.said = [text for text in (told, *report.graded.beside(shown)) if text]
 
     paragraphs = []
     # The counts first, so they add up at a glance; the checks that couldn't be assessed are directly under them.

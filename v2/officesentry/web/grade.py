@@ -41,7 +41,7 @@ def page(tenant_id: int):
         graded=graded,
         months=months,
         caveat=may_miss(g.db, grades.month_end(first.month)) if first else "",
-        trend=grades.trend(months),
+        trend=grades.trend(months, graded, now),
         comparison=comparison,
         currency=setting(g.db, "currency", "GBP"),
         others=len(others),

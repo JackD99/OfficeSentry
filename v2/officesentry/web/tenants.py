@@ -364,7 +364,7 @@ def tenant(tenant_id: int):
     # storing its row keeps the badge in every client page's header current.
     grade_row = None
     if can("reports.security", t["id"]):
-        grade_row = grades.rows(g.db, [t], graded={t["id"]: grades.grade(report.results)})[t["id"]]
+        grade_row = grades.rows(g.db, [t], graded={t["id"]: report.graded})[t["id"]]
     peers = benchmark.build(g.db, report, sees=sees_behind())
     if peers is not None:
         peers = peers.only(lambda m: can(m.area, t["id"]))

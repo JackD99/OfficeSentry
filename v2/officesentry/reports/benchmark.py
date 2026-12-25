@@ -302,10 +302,13 @@ def build(conn, report, now: datetime | None = None, sees: Sees | None = None) -
     kpis = {k.key: k for k in report.kpis}
     mine = _judged(
         grades.peer_of(
-            grades.grade(report.judged).letter,
+            report.graded.letter,
             kpis,
             report.judged_counts if report.ran >= max(1, len(report.unavailable)) else {},
         )
     )
     compared = compare(mine, kept, month, existing)
+    if report.graded.rules == grades.NOW and report.graded.since[:7] >= f"{month:%Y-%m}":
+        # The others' range is from before grades counted more: nothing to set this one beside until next month's.
+        compared = compared.only(lambda m: m.key != "letter")
     return compared if sees is None else compared.seen_by(sees)
