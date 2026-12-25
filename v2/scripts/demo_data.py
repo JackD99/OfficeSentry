@@ -3173,6 +3173,36 @@ def had_reports(db, tenant_id: int) -> None:
     db.execute("INSERT INTO first_reports (tenant_id, source) VALUES (?, 'before')", (tenant_id,))
 
 
+STANDARD_ANSWERS = {  # what the MSP says about its own service, and how many days ago it was written
+    "backups": (
+        "Harbour IT backs up Microsoft 365 mail, OneDrive, SharePoint and Teams data every day with Datto SaaS "
+        "Protection, to storage separate from Microsoft 365. Backups are kept for 12 months, with credentials separate "
+        "from the Microsoft 365 administrator accounts. Restores were last tested on [date].",
+        40,
+    ),
+    "edr": (
+        "Datto EDR is installed on every computer and server Harbour IT looks after, and its alerts are watched day "
+        "and night by a security operations centre.",
+        75,
+    ),
+    "incident_response": (
+        "Harbour IT has a written incident response plan. It says who takes charge, who tells the client, and how "
+        "evidence is kept, and the team rehearses it.",
+        410,
+    ),
+}
+
+
+def standard_answers(db, ids: list[int], now: datetime) -> None:
+    """The MSP's own answers, used for all but the last client. Nobody has checked the oldest for over a year."""
+    from officesentry.reports import standard_answers as standard
+
+    for key, (text, days) in STANDARD_ANSWERS.items():
+        standard.save(db, key, "Yes", text, ids[:-1], ids, True, "demo", "")
+        written = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        db.execute("UPDATE standard_answers SET written_at = ? WHERE question_key = ?", (written, key))
+
+
 def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     """Add tenant ``t`` (a dict like those in ``TENANTS``), consented and collected twice five weeks apart,
     with its activity, metric and list history. ``seed`` goes to ``collect``. Returns its id."""
@@ -3214,6 +3244,7 @@ def populate(
     demo_domains.fill(db, ids)
     showcase = next((i for i, t in zip(ids, TENANTS, strict=False) if t["name"] == SHOWCASE), ids[0])
     evidence_answers(db, showcase)
+    standard_answers(db, ids, now)
     for part, price in PRICES.items():
         db.execute(
             "INSERT OR REPLACE INTO sku_prices (sku_part_number, monthly_price, updated_at) VALUES (?, ?, ?)",

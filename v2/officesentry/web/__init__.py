@@ -44,7 +44,7 @@ from ..auditlog import addon as addon_switch
 from ..config import Config, cant_start, load_config, setup_token
 from ..crypto import Vault
 from ..db import audit_counted, connect, is_locked, migrate
-from ..reports import export
+from ..reports import evidence_base, export
 from ..updates import available as release_available
 from . import (
     access,
@@ -112,6 +112,7 @@ from . import (
     settings_pages,
     share,
     site_pages,
+    standard_answers,
     standards,
     styleguide,
     support,
@@ -456,6 +457,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # A settings page the demo's visitor may read, for the menu (public_demo.py). False off the demo.
         looks_at=public_demo.looks_at,
         manages_groups=access.manages_groups,
+        OLD_ANSWER=evidence_base.OLD,  # said beside a saved answer nobody has checked for over a year
         # The client switcher beside a client's name (_macros.tenant_header): this page for the other clients.
         client_switch=switcher.choices,
         report_areas_open=reports.report_groups,
@@ -735,6 +737,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(styleguide.bp)
     app.register_blueprint(designs.bp)
     app.register_blueprint(evidence.bp)
+    app.register_blueprint(standard_answers.bp)
     app.register_blueprint(share.bp)
     app.register_blueprint(sso_web.bp)
     app.register_blueprint(client_access.bp)

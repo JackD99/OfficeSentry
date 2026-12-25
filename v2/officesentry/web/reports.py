@@ -368,16 +368,31 @@ def evidence_answer(tenant_id: int, key: str):
     if not re.fullmatch(r"[a-z0-9_-]+", anchor):
         anchor = f"answer-{key}"
     back = url_for("evidence.scheme_page", tenant_id=t["id"], scheme=scheme, show=_show()) + f"#{anchor}"
-    if request.form.get("action") == "clear":
-        if evidence_answers.clear_override(g.db, t["id"], key, g.user["username"]):
-            flash("Back to the suggested answer.", "success")
+    # Which saved answer the page showed: one saved since by somebody else is never replaced unseen.
+    seen, action = request.form.get("seen"), request.form.get("action")
+    try:
+        if action == "confirm":
+            evidence_answers.confirm_override(g.db, t["id"], key, g.user["username"], seen or "")
+            flash("Confirmed. It still says who wrote it and when.", "success")
+            return redirect(back)
+        if action == "clear":
+            if evidence_answers.clear_override(g.db, t["id"], key, g.user["username"], seen):
+                a = schemes.context(g.db, t).answers[key]
+                flash(f"Back to {'your standard' if a.override else 'the suggested'} answer.", "success")
+            return redirect(back)
+        return _save_answer(t, key, seen, back)
+    except evidence_answers.Changed:
+        flash("Somebody saved a different answer while you had this open, so nothing was changed. This is it.", "error")
         return redirect(back)
+
+
+def _save_answer(t, key: str, seen: str | None, back: str):
     answer = request.form.get("answer", "")
     if answer not in evidence_answers.ANSWERS:
         abort(400)
     suggested = schemes.context(g.db, t).answers[key].suggested
     evidence_answers.set_override(
-        g.db, t["id"], key, answer, request.form.get("note", ""), suggested, g.user["username"]
+        g.db, t["id"], key, answer, request.form.get("note", ""), suggested, g.user["username"], seen
     )
     flash(
         "Answer saved for this client. Every scheme and question set that asks it, and the downloads, now use it.",

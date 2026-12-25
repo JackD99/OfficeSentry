@@ -123,6 +123,7 @@ OTHER_ARGS = {
     "group_id",
     "standard_id",  # a list of checks for client groups, for whoever manages those (test_standards.py)
     "scheme",
+    "topic",  # a question forms ask; standard answers are only for whoever sees every client
     "design_id",
     "role_id",
     "ticket_id",
@@ -505,6 +506,7 @@ def _url(rule, ids: dict, ext: str = "csv") -> str:
         "table": "x",
         "user_id": USERS[0]["id"],
         "scheme": "cyber-essentials",
+        "topic": "backups",
         "mailbox_id": USERS[0]["id"],  # Ann's mailbox has her account's object ID
         "gid": "g1",  # the Sales team
         "site_id": sd.SITE_USAGE[0]["siteId"],  # Finance

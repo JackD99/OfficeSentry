@@ -194,6 +194,10 @@ NOT_CONFIRMED = {
     # Asks the worker what a restore would do: the restore itself is confirmed.
     "restore.look": NOTHING_SAVED,
     "roles.delete": STOPS_ACCESS,
+    # Words on clients' forms, with who wrote them. Nobody gets in, or sees more, through one.
+    "standard_answers.confirm": STAFF_WORK,
+    "standard_answers.delete": STAFF_WORK,
+    "standard_answers.edit": STAFF_WORK,
     "sso.cancel_certificate": NOTHING_SAVED,
     "sso.cancel_setup": NOTHING_SAVED,
     "sso.cancel_update": NOTHING_SAVED,

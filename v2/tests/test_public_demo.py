@@ -272,10 +272,9 @@ def test_a_form_sent_as_a_read_changes_nothing(demo_app, db, method):
     for url in _settings_pages(demo_app):
         answers[url] = client.open(url, method=method, data=form).status_code
         assert _tables(db) == before, url
-    if method == "HEAD":  # only a GET reads them; these two are any staff member's pages, less what they can't open
-        assert {url for url, status in answers.items() if status != 403} == {"/admin/settings", "/admin/tenants"}, (
-            answers
-        )
+    if method == "HEAD":  # only a GET reads them; these are pages the visitor's own role opens, less what it can't
+        own = {"/admin/settings", "/admin/tenants", "/admin/standard-answers"}
+        assert {url for url, status in answers.items() if status != 403} == own, answers
 
 
 def test_other_pages_that_run_office_sentry_stay_shut(demo_app, db):
