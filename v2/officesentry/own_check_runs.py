@@ -244,10 +244,12 @@ def look(check: Check, built: Built, snap_has: Callable[[str], bool]) -> Look:
         return cannot("Its report couldn't be built")
     section = _table(report, check.table)
     if section is None:
-        return cannot(
-            f"The report has no table called “{check.table_title}” here. It may have nothing to list, or have been "
-            "renamed by an update"
+        why = (
+            report.notes[0].rstrip(".")
+            if report.notes
+            else "It may have nothing to list, or have been renamed by an update"
         )
+        return cannot(f"The report has no table called “{check.table_title}” here. {why}")
     if unread := [REGISTRY[c].title for c in section.needs if not snap_has(c)]:
         return cannot(f"{listed(unread)} {verb(len(unread), 'has', 'have')}n't been read")
     if not can_compare(section):

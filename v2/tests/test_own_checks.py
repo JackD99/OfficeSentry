@@ -869,3 +869,17 @@ def test_somebody_kept_on_an_alert_is_not_kept_for_what_our_own_checks_find(db, 
     found = [r["id"] for r in db.execute("SELECT id FROM own_findings")]
     alert = db.execute("SELECT * FROM email_alerts").fetchone()
     assert not delivery.own_copies(db, alert, store.get_tenant(db, alpha), found)
+
+
+def test_a_table_left_out_for_a_licence_says_so(db, two_tenants, read):
+    make(db)
+    read.built = built(table(title="Invitations never accepted"))
+    run(db, two_tenants[0])
+    assert "renamed by an update" in result(db, two_tenants[0]).reason
+    read.built.report.notes = ["Sign-in dates need Entra ID P1, so inactive members aren't checked."]
+    run(db, two_tenants[0])
+    found = result(db, two_tenants[0])
+    assert (found.state, found.reason.partition(" here. ")[2]) == (
+        "unavailable",
+        "Sign-in dates need Entra ID P1, so inactive members aren't checked",
+    )
