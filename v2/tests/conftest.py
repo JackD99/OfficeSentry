@@ -1,6 +1,7 @@
 import faulthandler
 import importlib
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -15,7 +16,7 @@ from pathlib import Path
 import pytest
 from werkzeug.security import generate_password_hash
 
-from officesentry import download_limits, store, tasks
+from officesentry import download_limits, logs, store, tasks
 from officesentry.certs import generate_certificate
 from officesentry.config import ENV_PREFIX, load_config
 from officesentry.crypto import Vault
@@ -214,6 +215,18 @@ def _roomy_disk(monkeypatch):
     from officesentry import system_health
 
     monkeypatch.setattr(system_health, "disk_usage", lambda path: (40.0, 60 * 2**30, 100 * 2**30))
+
+
+@pytest.fixture(autouse=True)
+def _logs_end_with_the_test():
+    """An app keeps a log file in its data folder until another app is made. The folder goes with the test, so its
+    file does too, or the next test's lines would be written to a folder that isn't there."""
+    before = dict(logs._installed)
+    yield
+    for process, handler in list(logs._installed.items()):
+        if before.get(process) is not handler:
+            logging.getLogger().removeHandler(logs._installed.pop(process))
+            handler.close()
 
 
 @pytest.fixture(autouse=True)
