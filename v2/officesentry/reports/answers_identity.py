@@ -1210,7 +1210,8 @@ def legacy(asked: Asked, snap: TenantSnapshot) -> Answer | None:
         name = who.name(index.get(using[0].lower()), using[0]) or "one account"
         aside = who.aside(index.get(using[0].lower()))
         what = (
-            f"{aside and ','} still signs in the old way that can't ask for MFA{', to send mail' if mail_only else ''}"
+            f"{aside and ','} has signed in the old way that can't ask for MFA in the last 30 days"
+            f"{', to send mail' if mail_only else ''}"
         )
         rows = Rows(table.title, {"Account": using[0]}, flagged=True)
         return Answer(_sentence(_s("only "), _s(name, rows), _s(f"{aside}{what}")), then)
@@ -1225,7 +1226,7 @@ def legacy(asked: Asked, snap: TenantSnapshot) -> Answer | None:
             _sentence(
                 _s("of "),
                 _s(f"the {len(using)} accounts", every),
-                _s(" still signing in the old way that can't ask for MFA, "),
+                _s(" that signed in the old way that can't ask for MFA in the last 30 days, "),
                 _joined(names),
                 said,
             ),

@@ -76,9 +76,20 @@ def test_first_line_starts_there_and_reaches_a_caller_without_the_menu(client, d
 
 
 def test_my_work_is_linked_for_whoever_can_be_handed_some(client, db, two_tenants):
-    """First line can't be handed anything, so a link would only open a page saying so."""
-    for key, linked in (("first_line", False), ("second_line", True)):
-        role_user(db, key, key, tenants=[two_tenants[0]])
+    """First line can look after somebody leaving, so they have the link. Someone who can't see people either could be
+    handed nothing, so a link would only open a page saying so."""
+    for key, role, linked in (
+        ("no_people", "first_line", False),
+        ("first", "first_line", True),
+        ("second", "second_line", True),
+    ):
+        uid = role_user(db, key, role, tenants=[two_tenants[0]])
+        if key == "no_people":
+            db.execute(
+                "INSERT INTO user_access (user_id, capability, tenant_id, allow, created_at)"
+                " VALUES (?, 'reports.people', NULL, 0, '')",
+                (uid,),
+            )
         login(client, key)
         page = _html(client)
         head = page[page.index("<h1>Helpdesk") : page.index("data-finder")]

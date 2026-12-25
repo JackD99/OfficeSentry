@@ -257,7 +257,7 @@ def _restore(conn, cfg, jobs: dict, now) -> Item:
 def _dm_encrypted(device: Path, depth: int = 0) -> bool:
     """Whether everything a Linux block device is made of is under dm-crypt (LUKS): itself, or each disk below it."""
     try:
-        if (device / "dm" / "uuid").read_text().startswith("CRYPT-"):
+        if (device / "dm" / "uuid").read_text(encoding="utf-8").startswith("CRYPT-"):
             return True
     except OSError:
         pass

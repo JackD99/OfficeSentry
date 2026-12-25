@@ -12,7 +12,7 @@ import sys
 import time
 from collections import Counter
 from contextlib import closing, redirect_stdout
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
@@ -31,8 +31,10 @@ from officesentry.reports import (
     names,
     rollups,
     summary,
+    user_profile,
     views,
 )
+from officesentry.reports.profile.leaver_record import LAST_SIGN_IN
 from officesentry.snapshot import TenantSnapshot
 from officesentry.web import api, create_app, demo_tours, public_demo
 
@@ -526,6 +528,20 @@ def test_what_the_reports_say_matches_their_rows(demo):
                 assert_answer_opens_its_rows(report)
                 said.append(report.answer.text)
     assert any("belong" in s for s in said) and any("because" in s for s in said) and any("All " in s for s in said)
+
+
+def test_a_leavers_record_is_in_an_order_that_can_happen(demo):
+    """Nobody signs in or changes a password after their sign-in was blocked, and nothing is listed twice."""
+    looked = 0
+    for t in _tenants(demo):
+        for user in TenantSnapshot(demo, t).objects("users", "user") or []:
+            if user.get("accountEnabled") or user["_id"][0] not in "du" or user.get("userType") == "Guest":
+                continue
+            made = user_profile.leaver_sheet(demo, t, user["_id"], datetime.now(UTC), data_reports.everything).record
+            theirs = [s.at for s in made.steps if s.title in (LAST_SIGN_IN, "Password changed")]
+            assert len(theirs) <= 2 and all(at <= made.blocked.at for at in theirs), (t["name"], user["displayName"])
+            looked += 1
+    assert looked
 
 
 def test_the_website_shows_what_this_client_says_here(demo):

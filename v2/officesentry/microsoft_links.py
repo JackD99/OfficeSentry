@@ -270,6 +270,8 @@ CHECKS: dict[str, Near | None] = {
 WHOLE_CLIENT = frozenset({"tenant", "organisation", "whole organisation"})
 # Reports whose tables name Conditional Access policies in a column called "Policy".
 POLICY_REPORTS = frozenset({"conditional-access", "ca-sessions", "ca-in-practice", "ca-history"})
+# "LAPTOP-7 (ann@contoso.com)": how a device's finding says whose it is. Microsoft finds it by its own name.
+WHOSE = re.compile(r" \([^()\s]+@[^()\s]+\)$")
 
 
 # Where to go from an admin centre's own first page, for the pages Microsoft doesn't document a client's address of.
@@ -473,6 +475,8 @@ class Client:
         """Where to go about a finding: whatever it's about, and for a person's mailbox, files or training the page
         that has those too. ``person`` is the ID of the account it's about (``finding_sheet.build``)."""
         near, subject, thing = CHECKS.get(finding["rule_key"]), finding["subject"], finding["object_id"]
+        if category == "Devices":
+            subject = WHOSE.sub("", subject)
         named = subject if near and near.search and subject.lower() not in WHOLE_CLIENT else ""
         beside = self.near(near.address, named) if near else None
         if person:

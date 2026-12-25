@@ -19,6 +19,7 @@
     <h2 id="sheet-title" tabindex="-1">{% if s.subject_href and can_open(s.subject_href) %}<a href="{{ s.subject_href }}">{{ s.subject|wrappable }}</a>{% else %}{{ s.subject|wrappable }}{% endif %}</h2>
     {% if s.detail|length > 1 %}<ul class="sheet-detail">{% for d in s.detail %}<li>{{ d }}</li>{% endfor %}</ul>
     {% elif s.detail %}<p class="sheet-detail">{{ s.detail[0] }}</p>{% endif %}
+    {% if s.twins %}{% set twin = url_for('reports.finding', tenant_id=tenant.id, finding_id=s.twins[0]) %}<p class="small m0">{% if s.status == 'resolved' %}This one is fixed, but <a href="{{ twin }}">{{ 'another' if s.twins|length == 1 else s.twins|length ~ ' others' }}</a> with the same name {{ 'is' if s.twins|length == 1 else 'are' }} still open.{% else %}<a href="{{ twin }}">{{ 'Another' if s.twins|length == 1 else s.twins|length ~ ' others' }}</a> with the same name {{ 'was' if s.twins|length == 1 else 'were' }} fixed. This one is still open.{% endif %}</p>{% endif %}
     <p class="muted small m0">Check: {{ s.title }}</p>
     <div class="sheet-actions">
       <button type="button" class="btn sm primary" data-copy="#ticket-text" data-copied="Copied">{{ icon('copy') }} Copy for a ticket</button>
@@ -37,21 +38,24 @@
       {% if manages and s.status != 'resolved' %}
       {% if s.status == 'accepted' %}
       <form method="post" action="{{ url_for('reports.unaccept_finding', finding_id=finding.id) }}" class="inline">{{ csrf() }}<input type="hidden" name="from" value="sheet"><button class="btn sm" title="Move it back to the open findings">{{ icon('undo') }} Undo accept</button></form>
-      {% else %}
+      {% endif %}
       <details class="menu">
-        <summary class="btn sm">{{ 'Accept again' if s.status == 'lapsed' else 'Accept risk' }}</summary>
+        <summary class="btn sm">{{ {'lapsed': 'Accept again', 'accepted': 'Change what was agreed'}.get(s.status, 'Accept risk') }}</summary>
         <div class="menu-panel wide">
-          <div class="menu-head"><strong>Accept this risk</strong></div>
+          <div class="menu-head"><strong>{{ 'The accepted risk' if s.status == 'accepted' else 'Accept this risk' }}</strong></div>
           <form method="post" action="{{ url_for('reports.accept_finding', finding_id=finding.id) }}" class="sheet-form">
             {{ csrf() }}<input type="hidden" name="from" value="sheet">
             <label class="small">Reason, which the client can read <input name="note" maxlength="500" required placeholder="e.g. Break-glass account, monitored"{% if accept_reason %} value="{{ accept_reason }}"{% endif %}></label>
-            <label class="small">Review on (optional) <input type="date" name="until" min="{{ first_review_day }}"></label>
-            <button class="btn sm primary">Accept risk</button>
-            <p class="menu-note">It leaves the totals and the monthly review's findings. The review still lists it under Accepted risks, with this reason and your username, and it comes back on its review date. Keep anything private in Note.</p>
+            <label class="small">Looked after by{{ '' if accept_must else ' (optional)' }} <select name="owner"{% if accept_must %} required{% endif %}>
+              <option value="">{{ 'Pick someone' if accept_must else 'Nobody' }}</option>
+              {% for u in holders %}<option value="{{ u.id }}"{% if finding.accepted_owner == u.id %} selected{% endif %}>{{ u.username }}{% if u.id == current_user.id %} (me){% endif %}</option>{% endfor %}
+            </select></label>
+            <label class="small">Review on{{ '' if accept_must else ' (optional)' }} <input type="date" name="until" min="{{ first_review_day }}"{% if accept_until >= first_review_day %} value="{{ accept_until }}"{% endif %}{% if accept_must %} required{% endif %}></label>
+            <button class="btn sm primary">{{ 'Save' if s.status == 'accepted' else 'Accept risk' }}</button>
+            <p class="menu-note">It leaves the totals and the monthly review's findings. The review still lists it under Accepted risks, with this reason and your username, and it comes back on its review date. Keep anything private in Note. If it's fixed and comes back, it needs accepting again. Only the team sees who looks after it.</p>
           </form>
         </div>
       </details>
-      {% endif %}
       <details class="menu">
         <summary class="btn sm">{{ icon('edit') }} {{ 'Edit note' if finding.note else 'Note' }}</summary>
         <div class="menu-panel wide">
@@ -82,6 +86,7 @@
       {% endif %}
       {{ open_in_microsoft(tenant, s, button=true) }}
     </div>
+    {% if s.status == 'accepted' and accept_needs %}<div class="callout warn">{{ icon('alert') }}<div><strong>This accepted risk needs {{ accept_needs }}.</strong> It stays accepted until you add {{ 'them' if ' and ' in accept_needs else 'it' }}, under Change what was agreed.</div></div>{% endif %}
     {% if finding.note and manages %}
     <div class="team-note"><strong>Team note</strong> {{ seen_by('staff') }} <span class="muted small">{{ finding.note_by }}, {{ finding.note_at|day }}</span><p class="m0">{{ finding.note }}</p></div>
     {% endif %}

@@ -239,5 +239,6 @@ def download(tenant_id: int):
         flash("Save the numbers first. The page for the client is made from them.", "error")
         return _back(tenant_id, page.this.key if page.this else "")
     name = tables.filename("renewal", tenant["name"], page.this.key)
+    resp = pdf_response("reports/renewal.html", name, sheet=sheet)
     audit(g.db, g.user["username"], "report_downloaded", tenant_id, f"renewal.pdf, {page.this.stored or 'no date'}")
-    return pdf_response("reports/renewal.html", name, sheet=sheet)
+    return resp

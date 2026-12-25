@@ -140,13 +140,16 @@ def test_sites_page_lists_every_site(db, two_tenants):
     assert [r.name for r in rows] == ["Finance", "Sales", "Old Projects", "https://x-admin.sharepoint.com"]
     assert rows[0].findings == 1 and rows[0].anyone == 2 and rows[2].inactive and rows[-1].type == "System"
     assert "gone" not in {r.url.rsplit("/", 1)[-1] for r in rows}  # deleted sites have no page
-    assert {t.label: t.value for t in tiles} == {
-        "Sites": 3,
-        "SharePoint storage used": "10.0 GB",  # Old Projects has its storage read too: 0 bytes, not the usage report's 1 GB
-        "With anyone links": 2,
-        "Inactive": 1,
-        "Near their limit": 0,
-    }
+    assert (
+        {t.label: t.value for t in tiles}
+        == {
+            "Sites": 3,
+            "SharePoint storage used": "10.0 GB",  # Old Projects has its storage read too: 0 bytes, not the usage report's 1 GB
+            "With anyone links": 2,
+            "Inactive": 1,
+            "Near their limit": 0,
+        }
+    )
     assert notice == ""
     assert site_page.directory(db, _tenant(db, bravo), NOW) is None
 

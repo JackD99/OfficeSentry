@@ -295,7 +295,7 @@
           {% endif %}
           {% for c in compare_columns %}
           {% set link = row.links.get(c.key) if detail else none %}{% set sv = row.sort_value(c) if detail else none %}
-          <td class="{{ compare_class(c) }}{{ ' more' if not loop.index0 < 2 }}" data-label="{{ c.label }}"{% if detail %} data-sort="{{ '' if sv is none else sv }}"{% endif %}>{% if not can(cell_capability[c.key], t.id) %}–
+          <td class="{{ compare_class(c) }}{{ ' more' if not (loop.index0 < 2 or (detail and row.tones.get(c.key) in ('bad', 'warn'))) }}" data-label="{{ c.label }}"{% if detail %} data-sort="{{ '' if sv is none else sv }}"{% endif %}>{% if not can(cell_capability[c.key], t.id) %}–
             {%- elif link and row.values.get(c.key) not in (none, '') and can_open(figure_href(t, link)) %}<a class="figure-link" href="{{ figure_href(t, link) }}" title="Open {{ t.name }}: {{ c.label }}">{{ cell(row, c) }}</a>
             {%- else %}{{ cell(row, c) }}{% endif %}</td>
           {% endfor %}

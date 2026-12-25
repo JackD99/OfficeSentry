@@ -362,7 +362,11 @@ def _how_long(label: str, found: Past, until: datetime, gone: str = "Not there")
     words = {GONE: gone}
     first, for_ = now.since is None, long(now.at, until)
     since = f"since {fmt.day(now.at)} or earlier" if first else _since(now)
-    said = f"{words.get(now.state, now.state)} {since} ({'at least ' if since.endswith('earlier') else ''}{for_})"
+    said = f"{words.get(now.state, now.state)} {since}"
+    if not since.endswith("earlier"):
+        said += f" ({for_})"
+    elif until - now.at >= timedelta(days=1):  # "at least less than a day" says nothing
+        said += f" (at least {for_})"
     if first:
         return HowLong(label, said, f"It was already like this when Office Sentry first looked.{_kept(found, until)}")
     notes = []

@@ -494,9 +494,13 @@ def seen_by(report: Report, opens: Callable[[str], bool]) -> Report:
     return replace(report, known=report.known and report.known.only(opens))
 
 
+# The checks that name who has no MFA. Leaving one out leaves out who set it up or lost it as well, which says the same.
+MFA_CHECKS = frozenset({"admin_mfa", "users_mfa_registered"})
+
+
 def leave_out(report: Report, hidden) -> Report:
     """The report without what a month-end reviewer left out of the client's copy (``month_end.hidden``):
-    ``check:<key>`` drops that check everywhere (lists, counts, the summary, what was fixed and accepted) and
+    ``check:<key>`` drops that check everywhere (lists, counts, the summary, what changed, was fixed and accepted) and
     ``kpi:<key>`` drops a key figure. ``part:standard`` drops the client's standard, which the workbook has as well.
     Other items (parts of the report, recommendations) are the templates'.
     Returns the same report when nothing applies; never changes the one it's given."""
@@ -519,6 +523,7 @@ def leave_out(report: Report, hidden) -> Report:
         kpis=[k for k in report.kpis if k.key not in kpis],
         counts=counts,
         new_count=new_count,
+        changes=[c for c in report.changes if c.area != "MFA" or not checks & MFA_CHECKS],
         accepted=[a for a in report.accepted if a[0].key not in checks],
         resolved=[row for row in report.resolved if _rule_key(row) not in checks],
         fixed=[g for g in report.fixed if g.key not in checks],

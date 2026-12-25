@@ -150,7 +150,7 @@ class Found:
     @property
     def works(self) -> str:
         """What it does to the reports, and that the rest aren't touched."""
-        hit, total = self.reports, _reports()
+        hit, total = self.reports, len(_reports())
         if not hit:
             return "No report depends on it."
         rest = total - len(hit)
@@ -162,16 +162,21 @@ class Found:
     @property
     def reports(self) -> list[str]:
         """The reports that show older data for it, by title."""
-        from .reports import data_reports
-
         stopped = {f.collector for f in self.faults}
-        return sorted(title for title, _, collectors, _ in data_reports.REPORTS.values() if stopped & set(collectors))
+        return sorted(title for title, collectors in _reports().values() if stopped & collectors)
 
 
-def _reports() -> int:
-    from .reports import data_reports
+def _reports() -> dict[str, tuple[str, set[str]]]:
+    """Each detail report as the Reports page counts them, by key: its title, and what it and the reports shown on its
+    page read. One that's only there while something optional is on isn't among them."""
+    from .reports import data_reports, library, registry
 
-    return len(data_reports.REPORTS)
+    out: dict[str, tuple[str, set[str]]] = {}
+    for key, (_, _, collectors, _) in data_reports.REPORTS.items():
+        main = registry.main_of(key)
+        if not library.from_addon(main):
+            out.setdefault(main, (data_reports.REPORTS[main][0], set()))[1].update(collectors)
+    return out
 
 
 def day(at: datetime) -> str:

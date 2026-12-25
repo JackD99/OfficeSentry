@@ -41,7 +41,7 @@
     "meaning": [
       "Signed in 2 times with only a password in the last 7 days, never with MFA."
     ],
-    "days": 38,
+    "days": 73,
     "sources": [
       "Admin roles",
       "MFA registration"
@@ -58,7 +58,7 @@
       "open": [
         0,
         5,
-        30,
+        32,
         28
       ]
     },
@@ -70,7 +70,7 @@
       "open": [
         1,
         26,
-        89,
+        90,
         60
       ]
     },

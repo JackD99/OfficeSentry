@@ -147,7 +147,7 @@ def _device(root, name, uuid=None, slaves=()):
     (device / "slaves").mkdir(parents=True)
     if uuid:
         (device / "dm").mkdir()
-        (device / "dm" / "uuid").write_text(uuid)
+        (device / "dm" / "uuid").write_text(uuid, encoding="utf-8")
     for s in slaves:
         (device / "slaves" / s.name).symlink_to(s)
     return device
@@ -166,7 +166,7 @@ def test_an_encrypted_disk_is_seen_only_when_all_of_it_is(tmp_path, monkeypatch)
     half = _device(tmp_path, "dm-2", "LVM-def", [locked, plain])
     part = plain / "sda1"
     part.mkdir()
-    (part / "partition").write_text("1")
+    (part / "partition").write_text("1", encoding="utf-8")
     for device, encrypted in ((plain, False), (locked, True), (volume, True), (half, False), (part, False)):
         link.unlink(missing_ok=True)
         link.symlink_to(device)

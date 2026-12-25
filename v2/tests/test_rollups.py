@@ -206,7 +206,7 @@ def test_all_clients_picks_reports_from_the_all_reports_menu(client, db, vault, 
     assert hrefs[:9] == summaries
     listed = {key for key in data_reports.REPORTS if registry.main_of(key) == key}
     assert set(hrefs[9:]) == {f"/across/{key}" for key in listed}
-    assert len(hrefs) == len(listed) + 8
+    assert len(hrefs) == len(listed) + 9
     assert re.findall(r'aria-current="page">([^<]+)<', picker) == ["Monthly review"]
     assert "Change report" in picker and 'data-report-search="report-list"' in picker
     assert '<option value="checks"' in page and '<optgroup label="Sign-in and MFA">' in page

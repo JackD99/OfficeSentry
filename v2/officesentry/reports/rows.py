@@ -49,7 +49,7 @@ class Page:
 
     name: str
     href: str
-    kind: str = ""  # person | device | mailbox | group | site | "" (a client's report)
+    kind: str = ""  # person | device | mailbox | group | site | "" (a client's report, or one of a list)
     outside: bool = False
 
 
@@ -294,12 +294,12 @@ def _pages(cells: list[tuple[str, object]]) -> list[Page]:
     for column, v in cells:
         if isinstance(v, RowsLink):  # not a page: the rows it opens are among those that go with this one
             continue
-        inside = [(str(v), v.page_href)] if getattr(v, "page_href", "") else []
-        if isinstance(v, Many):
-            inside = [(p, v.hrefs[p]) for p in v.parts if p in v.hrefs]
-        for name, href in inside:
+        inside = [(str(v), v.page_href, page_kind(v.page_href))] if getattr(v, "page_href", "") else []
+        if isinstance(v, Many):  # who a policy leaves out, say: opened by name, as the row isn't about them
+            inside = [(p, v.hrefs[p], "") for p in v.parts if p in v.hrefs]
+        for name, href, kind in inside:
             if len([p for p in found.values() if not p.outside]) < MOST_PAGES:
-                found.setdefault(href, Page(name, href, page_kind(href)))
+                found.setdefault(href, Page(name, href, kind))
         if outside := getattr(v, "safe_href", None):
             found.setdefault(outside, Page(str(v) if column else "", outside, outside=True))
     return list(found.values())

@@ -83,6 +83,8 @@ def test_what_was_there_from_the_first_read_may_be_older(db, two_tenants):
     said = story._how_long("Compliance", _compliance(db, alpha), NOW)
     assert said.words == "Not compliant since 6 Oct 2026 or earlier (at least 3 days)"
     assert said.note == "It was already like this when Office Sentry first looked."
+    today = story._how_long("Compliance", _compliance(db, alpha, until=ago(2.9)), ago(2.9))
+    assert today.words == "Not compliant since 6 Oct 2026 or earlier"  # not "at least less than a day"
 
 
 def test_a_read_that_wasnt_whole_doesnt_say_something_had_gone(db, two_tenants):

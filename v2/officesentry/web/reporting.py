@@ -653,7 +653,7 @@ def _happened(tenant, report, period: str) -> list[str]:
         return []
     held = {f"check:{key}" for key in client_portal.checks_held_back(g.db, tenant["id"])}
     theirs = monthly_review.leave_out(report, held | set(month_end.hidden(g.db, tenant["id"], period)))
-    seen = [c for c in report.changes if c.area in CHANGE_REPORTS and opens(CHANGE_REPORTS[c.area])]
+    seen = [c for c in theirs.changes if c.area in CHANGE_REPORTS and opens(CHANGE_REPORTS[c.area])]
     return said_once.month(theirs, seen, opens("findings"), opens(FIGURE_REPORTS["mfa.registered_pct"]))
 
 

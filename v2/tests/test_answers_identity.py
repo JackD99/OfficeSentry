@@ -459,10 +459,11 @@ def test_old_ways_of_signing_in(db, client_as):
     signins = ("legacy_signins", "legacy_signin")
     tenant = client_as({signins: plus(row)}, {signins: plus(row, row | {"_id": "2", "user": "carl@x.com"})})
     assert said(db, tenant, "legacy-auth")[1] == (
-        "Only Ann, a Global Administrator, still signs in the old way that can't ask for MFA, to send mail. "
+        "Only Ann, a Global Administrator, has signed in the old way that can't ask for MFA "
+        "in the last 30 days, to send mail. "
         f"Carl has stopped signing in the old way since {since()}."
     )
-    assert said(db, tenant, "legacy-auth", opens=without("admins"))[1].startswith("Only Ann still signs in")
+    assert said(db, tenant, "legacy-auth", opens=without("admins"))[1].startswith("Only Ann has signed in")
     assert "Carl" not in said(db, tenant, "legacy-auth", opens=None)[1]
 
 
