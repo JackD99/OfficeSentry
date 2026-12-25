@@ -569,10 +569,9 @@ def client_copy(report: Report, month: dict) -> Report:
 
 def leave_out(report: Report, hidden) -> Report:
     """The report without what a month-end reviewer left out of the client's copy (``month_end.hidden``):
-    ``check:<key>`` drops that check everywhere (lists, counts, the summary, the months, what changed, was fixed and
+    ``check:<key>`` drops that check everywhere (lists, counts, the summary, months, what changed, was fixed and
     accepted) and ``kpi:<key>`` drops a key figure. ``part:standard`` drops the client's standard, which the workbook
-    has as well.
-    Other items (parts of the report, recommendations) are the templates'.
+    has as well. Other items (parts of the report, recommendations) are the templates'.
     Open problems that go are remembered, without their names, in ``withheld``.
     Returns the same report when nothing applies; never changes the one it's given."""
     hidden = set(hidden or ())

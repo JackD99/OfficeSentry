@@ -9,6 +9,14 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
+## [2.23.0] - Unreleased
+
+In progress. What changed is listed here when 2.23.0 is released.
+
+## [2.22.0] - Unreleased
+
+In progress. What changed is listed here when 2.22.0 is released.
+
 ## [2.21.0] - Unreleased
 
 In progress. What changed is listed here when 2.21.0 is released.
@@ -33,9 +41,215 @@ In progress. What changed is listed here when 2.17.0 is released.
 
 In progress. What changed is listed here when 2.16.0 is released.
 
-## [2.15.0] - Unreleased
+## [2.15.0] - 2026-12-25
 
-In progress. What changed is listed here when 2.15.0 is released.
+**Alerts and tickets can now arrive during the day**, because Office Sentry reads security data about every 15 minutes as well
+as every night. Three reports also open with their answer, and every report says when it was last read, with a button to read it
+again.
+
+### Action required
+
+- **Security data is now read through the day as well as every night, for every client.** Admin changes, risky users, risk
+  detections and Defender alerts are read about every 15 minutes, with the permissions Office Sentry already has. Your clients
+  don't need to approve anything. Expect alerts and tickets during the day that used to arrive the next morning. **To go back to
+  nightly only**, open *Settings → Data collection*, choose **Nightly only** and save. For one client, use its *Settings →
+  Defaults and overrides*.
+
+### New Microsoft permissions
+
+None. No client has to approve anything again.
+
+### Database upgrade
+
+Yes, applied on start as usual, after a copy of the database is made. 2.14.0 refuses the upgraded database, so going back means
+restoring that copy. Migration 92 adds four columns to the findings and four small tables, and 93 adds four small tables and two
+columns. Both take a moment, whatever the size of the database. Sign-in history takes more room from now on, as said under
+*Changed*.
+
+### Added
+
+**Through the day**
+
+- **Security data through the day.** A new risky user, Defender alert or risky admin change shows and alerts usually within half
+  an hour, instead of the next morning. *Settings → Data collection* shows how often your clients are read and how many requests
+  that takes. Each problem alerts once, whether the day or the night finds it, and a read that fails or is cut short changes
+  nothing. History, trends and What changed still compare one night with another ([How often clients are
+  read](v2/docs/how-often-clients-are-read.md)).
+- **Last read, on every report.** Under its name, each report says how long ago its data was last read, by night or by day, and
+  how old the oldest part is when some of it is older.
+- **Refresh now, beside it.** It reads that report's data again and shows the new report when it's done. People with *Refresh
+  data* see it, on the clients and reports they can open. Each kind of data can be read again after 5 minutes, or after an hour
+  when it takes many requests ([How often clients are
+  read](v2/docs/how-often-clients-are-read.md#see-when-a-report-was-last-read-and-read-it-again)).
+
+**What reports say**
+
+- **Three reports open with their answer.** *Devices*, *MFA coverage* and *Secure Score trend* say what matters now and what
+  changed in the last 30 days, in a sentence or two where their description was. Every number opens exactly the rows it counts.
+  The PDF, workbook, emails, API and assistants have it too. A file with rows filtered out or a column hidden has the
+  description instead. An emailed copy names nobody, and clients still see the description.
+- **Why Secure Score moved.** The answer gives the reason when the controls add up to it: points gained or lost, more computers
+  to count, or controls Microsoft started or stopped counting. *Changes in the last 30 days* says which happened to each
+  control, with its points then and now, and how many computers have it in place.
+- **Who and Since, in each table's Filter.** On those three reports, a table can keep to Global Administrators or people who
+  have left, and to rows that are new, fixed or changed in the last 30 days. What a cell said then is struck out beside what it
+  says now. *Who* shows only to people who can open *Admins and roles* or *Leavers* on that client.
+- **Sign-in activity says whether anyone had been there before.** Beside each sign-in from an unusual country, *Seen before*
+  says that it's the first time for anyone at the client, the first time for that person, or when they were last there. First
+  times come first. It says how far back the record goes, and is blank in a client's first month.
+- **A person's Timeline has five more kinds of event**: risk detections, dangerous links clicked, phishing and malware
+  quarantined, security alerts and phishing tests. Each shows only to someone who can open its report.
+
+**Checks and deadlines**
+
+- *Microsoft deadlines* and *Coming up* warn about OneDrives that Microsoft gave 1 TB by mistake. During January 2027 it puts
+  them back to what each person's plan allows, between 2 GB and 100 GB, and a OneDrive over its limit becomes read-only. The
+  report says how many people are over or close to the new limit, and what to do. Anyone who can open the file reports also sees
+  who they are and by how much. Emails only say how many. Frontline staff who also have Copilot or Clipchamp are the likeliest.
+- **A check for device code sign-in.** *Signing in with a device code is blocked* looks for a Conditional Access policy that
+  stops it for everyone. Attackers send people a code and ask them to type it on Microsoft's real page, which gets past MFA.
+  Clients without the policy get one medium finding the first night after you update. Nobody is alerted about it then, and it
+  doesn't count towards a grade. Clients without Entra ID P1, or on Security Defaults, aren't checked, because neither can block
+  it. Office Sentry's own set-up uses a device code in your own tenant, and the check's advice says what to leave out.
+- **People to look at first gives three more reasons:** an inbox rule that hides mail, signing in with only a password through
+  an old mail app, and owning a group or app that leads to admin rights. The last one shows only to somebody who can open
+  *Routes to admin* and the reports it draws on, and it's never in an emailed copy.
+- **Tenant settings says whether people can approve apps Microsoft thinks are risky.** If they can, *Users can't consent to apps
+  on their own* fails.
+- **Passwords and sign-in methods says when the prompt to set up MFA can be skipped for ever.**
+- **Laptop protection has a *Full scan overdue* column,** under *Columns*. It isn't counted as a problem: Microsoft recommends
+  quick scans.
+
+**History**
+
+- **More is kept about each sign-in.** Microsoft deletes it after 30 days: the session it belongs to, the device and whether
+  it's managed and compliant, the browser, the network provider, and how the person signed in. It's kept as long as the sign-in
+  is. Sign-ins already stored are read again over the first nights, as far back as Microsoft still has them. No page shows it
+  yet.
+- **Admin changes keep Microsoft's ID** for the person who made the change and for what was changed, so a renamed account can
+  still be recognised.
+- **Every time a finding opens and closes is kept**, not only the last, with whether it was put right, went away with the
+  account or device, or no longer applies. Times from before this version aren't known. The *Resolved findings* period in *Data
+  retention* covers the earlier times too.
+- **Which Secure Score controls changed on each day is kept.** The first collection goes back 90 days, which is all Microsoft
+  has. It's kept as long as the daily history.
+- **Each device keeps who set it up in Entra ID** (up to 20 people): their ID, sign-in name and nothing else. No page shows it
+  yet.
+
+**Website**
+
+- Website guides to where every Microsoft 365 report is, finding inactive users, who has access to every mailbox, and what's
+  shared outside in SharePoint and OneDrive. Each has the free way by hand first.
+
+### Changed
+
+**Figures and dates**
+
+- **One period everywhere: 30 days.** A client's Overview, the Clients page, the monthly review and emails counted back 4 weeks,
+  and What changed 30 days. All now count 30 days, so figures from those pages can differ a little from last month's. API fields
+  named `_4_weeks` keep their names and cover 30 days.
+- Office Sentry also keeps Microsoft's ID for the person who uses each Intune device, so a renamed person keeps their devices.
+  No new permission.
+- **A person's Timeline is oldest first**, so it reads as what happened. It lists what it looked at and what hasn't been read
+  for that client.
+- **A change that only a nightly read noticed is dated between two reads**, such as "Between 22 and 23 Dec 2026", instead of by
+  the day it was noticed.
+- **A person's page opens faster at a large client**: their sign-ins and admin changes are found without reading everyone's.
+- A report no longer says "Data from" beside the client's name, because its own time is under the report's name. Findings,
+  evidence and PDFs give the time of the latest read by day, where there was one.
+- **Insurance evidence across clients now says what each client's own insurance form says.** The two judged some questions
+  differently. MFA for everyone, for example, was "Not in place" on one and "Pass" on the other when it was required of everyone
+  but some people hadn't set it up. The question is whether MFA is required, so both now go by that. Anyone who still has to set
+  it up is listed on the form as evidence. Answers your team saved on a client's form now count on the page across clients too.
+  Some clients' totals will change after you update.
+- **Seats to bill:** when what's agreed is changed after a month was recorded, the client's page says so and compares the
+  recorded count with what's agreed now. The recorded month itself stays as it was.
+
+**Emails and alerts**
+
+- **The weekly email to your team names each new finding first,** then the check it's from. It used to show only the check's
+  name, which says how things should be, so a sync that had stopped read "Directory sync is running".
+- **A new client's first read isn't counted as new** in the weekly email, on Today, or in the month-end list. The client has one
+  line instead, such as "First read on 18 Dec 2026, 9 high findings". The email's spreadsheet has a *First read* column.
+- On the *Office board*, a client whose first data arrived less than a day ago says "New client", because nothing it has is new
+  yet.
+- Office Sentry now keeps to Microsoft's limit on directory requests across all your clients together, and to its lower limit on
+  Conditional Access.
+- A risky user, a Defender alert or a changed domain sign-in setting that clears and comes back within 20 hours, no worse than
+  before, stays the same finding. It keeps its owner and snooze, and isn't alerted again.
+
+**What's kept**
+
+- **Sign-in history takes about twice the room**, about 110 bytes more for each sign-in. A client with 2,000 people who each
+  sign in five times a day takes about 200 MB more at the default 180 days.
+- The activity log records a report as downloaded once its file has been made. Before, a PDF that was still waiting its turn, or
+  that couldn't be made, was recorded too.
+- In a support package, prospects read `[prospect]`, as clients read `[client 3]`.
+
+**What clients read before they approve**
+
+- What clients read before they approve now says plainly what Microsoft's permissions would allow. `Sites.Read.All` would let an
+  app open every file in SharePoint and OneDrive, and the Global Reader role would let it open email held in quarantine. Office
+  Sentry needs them to list files and read mailbox settings, and never opens either. The approval PDFs and messages, *What
+  Office Sentry reads*, the security page and the website all say so. No permission has changed, and clients don't need to
+  approve anything again.
+- The approval PDF and message explain that two permissions are called "Manage Exchange As Application", and that Office Sentry
+  only reads with them.
+- The audit log add-on's list of what isn't kept now says that Microsoft's log includes people's own reading and some email
+  subjects, and that Office Sentry throws them away.
+- The website's example client, the example reports and the pictures beside them now come from the public demo, so the figures
+  are the same in all of them.
+
+**Website**
+
+- The website's comparisons with CIPP, AdminDroid and Microsoft's admin centres were checked again and brought up to date,
+  including CIPP's newer reports and history.
+- The website says which Microsoft 365 reporting tools are free, and its pages have clearer titles in search results.
+
+### Fixed
+
+- **Permissions given to an app without the consent page.** Admin activity named Microsoft Graph instead of the app when a
+  script gave it a delegated permission, and didn't put a powerful one for the whole organisation under *Changes to review*. It
+  does now.
+- **Secrets and certificates added as an app is made** weren't listed. They're now under *Changes to review*, like those added
+  later.
+- Both also apply to changes Office Sentry already keeps, so a client may have more to review after the update. No alerts are
+  sent for them.
+- Admin activity recognises Office Sentry's own app by its ID.
+- **Emails to a client's contact and tickets had a title that said nothing was wrong.** *Email the contact*, *Copy for a ticket*
+  and the tickets Office Sentry makes in your PSA led with the check's name, such as "No accounts are at risk", about an account
+  that was at risk. They now lead with what was found, and name the check after it. So do *What changed*, the timeline, accepted
+  risks on *Coming up*, *Today* by email, and the open findings on the pages for people, mailboxes, groups and sites.
+- **Critical and high findings handed to you dropped off Today after a week or so.** They now stay under *Handed to you* until
+  they're fixed, accepted as a risk or handed to someone else.
+- An alert for a new finding that every destination refused, such as a webhook that was down for a moment, is now tried again
+  for three days. Until now it was tried once.
+- Alerts that came up during a lockdown, or while alerts are paused after a restore, were lost. Now they wait, and go once when
+  you lift it: new findings, a data source that stopped or started working, and a certificate about to expire. What's been put
+  right in the meantime isn't sent.
+- A new-findings alert that waits when you restore a backup is kept.
+- After restoring a backup, a risky change you were already alerted to isn't alerted again.
+- **Azure on a page said "None set" for a budget Azure had only just been given.** It now says Azure hasn't worked out the
+  spending yet. Yearly and quarterly budgets are named as what they are.
+- **A person's page said Microsoft doesn't record who uses each device** at clients without Intune. It's Office Sentry that
+  doesn't read it, and the page now says so.
+- *What Office Sentry reads* said the app had no permission to read the contents of files, and that it couldn't open a
+  quarantined message. Microsoft's permissions allow both, although Office Sentry has never done either.
+- Without a company name under *Settings → Branding*, approval PDFs said "Office Sentry uses Office Sentry" and report emails
+  ended "Sent by Office Sentry with Office Sentry". They now say "Your IT provider" and "Sent by Office Sentry".
+- Downloading a prospect check's PDF is now recorded in the activity log, with the domain it's about.
+- Opened from its own address, a long PDF that had to wait still said it was waiting after the download had started. The page
+  now says the PDF is ready, and it no longer shows a large "503".
+- The status text for a PDF fits on one line on a phone, and stays until every PDF asked for on the page has started
+  downloading.
+- Tables in half-width cards, such as **What's agreed** on Seats to bill, no longer run over the edge of the card.
+- A long sign-in name no longer makes the account button wider than the Compact menu, or run over **Settings** in Modern. It's
+  shortened, with the full name on hover.
+
+### Security
+
+- The nightly check on Office Sentry's own Microsoft app now reads each certificate on the app to tell which are Office
+  Sentry's, and says so when Microsoft doesn't give one.
 
 ## [2.14.0] - 2026-12-24
 
@@ -3621,7 +3835,9 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
-[2.21.0]: https://github.com/JackD99/OfficeSentry/compare/v2.20.0...HEAD
+[2.23.0]: https://github.com/JackD99/OfficeSentry/compare/v2.22.0...HEAD
+[2.22.0]: https://github.com/JackD99/OfficeSentry/compare/v2.21.0...v2.22.0
+[2.21.0]: https://github.com/JackD99/OfficeSentry/compare/v2.20.0...v2.21.0
 [2.20.0]: https://github.com/JackD99/OfficeSentry/compare/v2.19.0...v2.20.0
 [2.19.0]: https://github.com/JackD99/OfficeSentry/compare/v2.18.0...v2.19.0
 [2.18.0]: https://github.com/JackD99/OfficeSentry/compare/v2.17.0...v2.18.0
