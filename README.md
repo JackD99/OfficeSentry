@@ -356,6 +356,7 @@ thing in Microsoft's admin centres, in the right client. It's only a link: you s
   licences cut. Download it as a branded PDF, with names left out if it's for a prospect.
 - **Checks look at what happened, not only at settings.** If a policy blocks old sign-ins and somebody still signed in that way, the check fails and says who. <!-- since 2.22.0 -->
 - **Our standard** shows each client against the checks you promise at its service level: met, missing, slipped or agreed. <!-- since 2.18.0 -->
+- **Our own checks** turn a rule of yours into a check. Filter a report down to the rows that shouldn't be there, name it, and see which clients fail it after every collection. It never passes on missing data, and never changes a grade. <!-- since 2.24.0 -->
 - **Microsoft's baseline** shows which clients meet the security settings Microsoft recommends, setting by setting. A setting that couldn't be read never counts as met. <!-- since 2.21.0 -->
 - **One app, every client** takes an app's name or Microsoft app ID and lists every client that has it: what it can reach, when it last signed in, and any secrets or certificates added to it. <!-- since 2.18.0 -->
 - **Microsoft's changes** plans the work for what Microsoft is switching off: each change by date, the clients it affects, how many people or devices, who has it, and a note to copy for each client. <!-- since 2.19.0 -->
@@ -732,6 +733,7 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 - [Defaults and overrides](v2/docs/client-overrides.md): settings for one client
 - [How often clients are read](v2/docs/how-often-clients-are-read.md): what's read through the day, and how to change it <!-- since 2.15.0 -->
 - [Our own standard](v2/docs/our-standard.md): the checks you promise at each service level, and who is below them <!-- since 2.18.0 -->
+- [Our own checks](v2/docs/own-checks.md): turn a filtered report into a check of your own <!-- since 2.24.0 -->
 - [Audit log add-on](v2/docs/audit-log-addon.md): who deleted, shared or opened what
 - [Autotask PSA](v2/docs/autotask.md): tickets in your Autotask for the alerts you choose
 - [ConnectWise PSA](v2/docs/connectwise.md) and [HaloPSA](v2/docs/halopsa.md): the same in those

@@ -27,10 +27,10 @@
   {% if counts.unread %}{{ counts.unread }} couldn't be answered yet, which doesn't count as passing.{% endif %}
   <span class="muted">{{ 'These are rules your team made. They change no grade.' if staff else 'Your IT provider made these for you. They change no grade.' }}</span></p>
 {% for r in results %}{% set c = r.check %}
-<section class="card flush own-check" id="check-{{ c.id }}">
+<section class="card flush table-card own-check" id="check-{{ c.id }}">
   <div class="card-head"><div>
     <h2>{{ r.name if r.state in ('fail', 'accepted') else c.title }}</h2>
-    <p class="small m0"><span class="pill {{ TONE[r.state] }}">{{ r.label }}</span> <span class="sevtext {{ c.severity }}">{{ c.severity|capitalize }}</span> <span class="muted">{{ r.summary }}.{% if r.read_at %} Data from {{ r.read_at|day }}.{% endif %}</span></p></div>
+    <p class="small m0"><span class="pill {{ TONE[r.state] }}">{{ r.label }}</span> <span class="sevtext {{ c.severity }}">{{ c.severity|capitalize }}</span> <span class="muted">{{ r.summary if staff else r.for_client }}.{% if r.read_at %} Data from {{ r.read_at|day }}.{% endif %}</span></p></div>
     <div class="actions"><a class="btn sm" href="{{ links[c.id] }}">Open the report</a>{% if c.id in manages %} <a class="btn sm ghost" href="{{ url_for('own_checks.one', check_id=c.id) }}">Every client</a>{% endif %}</div></div>
   {% if r.open or r.accepted %}
   <div class="own-check-advice"><b>What to do</b><p class="pre-line m0">{{ c.advice }}</p></div>

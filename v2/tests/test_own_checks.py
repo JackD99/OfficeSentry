@@ -481,6 +481,10 @@ def test_a_client_sees_one_only_when_shared_and_its_portal_shows_the_report(app,
     assert "Private reason" not in page.text
     assert "Accept risk" not in page.text
     assert ceo.get(f"/tenants/{bravo}/own-checks").status_code == 404
+    db.execute("UPDATE own_check_results SET status = 'unavailable', reason = 'Graph refused the app'")
+    page = ceo.get(url).text
+    assert "couldn&#39;t be checked this time" in page
+    assert "Graph refused" not in page
     for shows in (
         client_portal.Choice(frozenset({"findings"}), frozenset({"mfa"})),
         client_portal.Choice(frozenset({"review"}), frozenset({"inactive"})),

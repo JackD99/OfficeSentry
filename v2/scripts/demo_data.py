@@ -3212,6 +3212,28 @@ def groups(db, ids: list[int]) -> None:
             standards.save(db, None, "Managed+", {*standards.STARTER, *MORE_PROMISED}, [gid], "demo")
 
 
+def own_checks(db, ids: list[int], by: str) -> None:
+    """A check of the MSP's own, as somebody makes it from a filtered report, already looked at for every client."""
+    from officesentry import own_check_runs, own_checks
+
+    table = "inactive-members"
+    draft = own_checks.Draft(
+        title="Nobody away over six months keeps an account",
+        problem="Somebody away over six months still has an account",
+        severity="medium",
+        advice="Ask the client if they've left. If they have, block the account and remove its licences.",
+        report="inactive",
+        table=table,
+        table_title="Inactive members",
+        query=f"f={table}/inactive-for:6+to+12+months&f={table}/inactive-for:Over+a+year",
+        columns={"inactive-for": "Inactive for"},
+        everyone=True,
+    )
+    own_checks.save(db, draft, by)
+    for tenant_id in ids:
+        own_check_runs.after_collection(db, store.get_tenant(db, tenant_id))
+
+
 # What the dearer service level promises on top of the suggested standard.
 MORE_PROMISED = ("device_encryption", "device_compliance", "unassigned_licences", "pending_guests")
 
@@ -3357,6 +3379,7 @@ def populate(
     demo_seats.fill(db, ids, now=now)
     demo_bills.fill(db, ids, now=now)
     demo_renewals.fill(db, ids[1], now=now)
+    own_checks(db, ids, "demo")
     return ids
 
 

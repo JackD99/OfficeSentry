@@ -313,6 +313,14 @@ class Result:
         return f"No rows in {self.check.table_title} that shouldn't be there"
 
     @property
+    def for_client(self) -> str:
+        """The same for a client, who can't mend a filter or a collection: that it's not known, and not why."""
+        if self.state == UNAVAILABLE:
+            n = len(self.open)
+            return "This couldn't be checked this time" + (f". {plural(n, 'earlier finding')} still open" if n else "")
+        return self.summary
+
+    @property
     def _unsure(self) -> str:
         return f". {self.reason}" if self.reason else ""
 
