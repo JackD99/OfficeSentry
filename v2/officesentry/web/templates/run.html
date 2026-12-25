@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import ts, status, icon, tenant_header with context %}
+{% from "_shared_faults.html" import shared_here with context %}
 {% block title %}Run {{ run.id }} · {{ tenant.name }}{% endblock %}
 {% block content %}
 {% set title = collectors[run.collector].title if run.collector in collectors else run.collector %}
@@ -10,6 +11,7 @@
     <div class="sub">Run {{ run.id }} · queued {{ ts(run.created_at) }}{% if run.finished_at %} · finished {{ ts(run.finished_at) }}{% endif %}{% if run.requested_by %} · by {{ run.requested_by }}{% endif %}{% if run.retry_of %} · tried again after <a href="{{ url_for('tenants.run', run_id=run.retry_of) }}">run {{ run.retry_of }}</a> failed{% endif %}{% if run.truncated %} · <strong>truncated</strong>{% endif %}</div>
   </div>
 </div>
+{{ shared_here(shared, shared_links) }}
 {% if run.error %}<div class="callout {{ 'warn' if run.status == 'partial' or run|retrying else 'bad' }}" role="status">{{ icon('alert') }}<div class="grow">{{ run.error|run_error }}
   {% if run|retrying %}<p class="m0">{{ run|retrying }}</p>{% endif %}
   {% if run.error|run_error != run.error %}<details class="small"><summary>Microsoft's message</summary><code>{{ run.error }}</code></details>{% endif %}</div></div>{% endif %}

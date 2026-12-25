@@ -100,6 +100,7 @@ class ExchangeError(Exception):
         self.status = status
         self.code = code
         self.message = message
+        self.asked = ""  # the command it answers, as telemetry names it ("Exchange Get-Mailbox")
 
 
 class ExchangeAccessDenied(ExchangeError):
@@ -236,7 +237,9 @@ class ExchangeClient:
                 delay = float(min(2**attempt, 60)) if retry else 0.0
                 self.telemetry.request(key, endpoint, status=0, limiter_wait=waited, retry_wait=delay)
                 if not retry:
-                    raise self.error(0, "network_error", str(exc)) from exc
+                    error = self.error(0, "network_error", str(exc))
+                    error.asked = key
+                    raise error from exc
                 self._sleep(delay)
                 attempt += 1
                 continue
@@ -256,7 +259,9 @@ class ExchangeClient:
                 attempt += 1
                 continue
             if not resp.ok:
-                raise _parse_error(resp, type(self))
+                error = _parse_error(resp, type(self))
+                error.asked = key
+                raise error
             return resp.json() if resp.content else {}
 
     def invoke(self, cmdlet: str, parameters: dict | None = None, *, max_pages: int | None = None) -> list[dict]:

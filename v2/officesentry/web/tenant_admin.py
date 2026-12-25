@@ -19,7 +19,7 @@ from ..discovery import tenant_id_for_domain
 from ..documentation import settings as documentation
 from ..reports.summary import possessive
 from ..text import one_line, plural
-from . import client_tools, portal_changes, still_emailed
+from . import client_tools, portal_changes, shared_faults, still_emailed
 from .access import can, manages_groups, needs, refused, tenant_or_404, visible_tenants
 from .confirm import confirm_first
 from .current import app_config
@@ -61,7 +61,7 @@ def clients():
     show = request.args.get("show")
     show_archived = admin and show == "archived"
     rows = [
-        tenant_health.assess(g.db, t)
+        tenant_health.assess(g.db, t, shared=shared_faults.everywhere())
         for t in (archived if show_archived else [t for t in tenants if not t["archived_at"]])
     ]
     # What each still needs in the MSP's own tools, as this person may see it.
@@ -101,7 +101,7 @@ def manage(tenant_id: int):
     return render_template(
         "manage.html",
         tenant=t,
-        health=tenant_health.assess(g.db, t),
+        health=tenant_health.assess(g.db, t, shared=shared_faults.everywhere()),
         tools=client_tools.shown([t])[t["id"]],
         connection=connection,
         connections=store.list_connections(g.db),
@@ -357,7 +357,7 @@ def cut_off_steps(tenant_id: int):
     connection = store.get_connection(g.db, t["connection_id"]) if t["connection_id"] else None
     apps = []  # (name in the client's Entra, application ID)
     if connection and connection["client_id"]:
-        named = (tenant_health.assess(g.db, t).result or {}).get("app_name")
+        named = (tenant_health.assess(g.db, t, shared=shared_faults.everywhere()).result or {}).get("app_name")
         apps.append((named or connection["name"], connection["client_id"]))
     feed = addon.row_for(g.db, t["id"])
     if feed and feed["consented_at"] and feed["connection_id"]:
@@ -390,7 +390,7 @@ def _its_record(tenant_id: int) -> dict | None:
 @needs("clients.manage")
 def offboard(tenant_id: int):
     t = tenant_or_404(tenant_id)
-    health = tenant_health.assess(g.db, t)
+    health = tenant_health.assess(g.db, t, shared=shared_faults.everywhere())
     client_users = lifecycle.client_only_users(g.db, t["id"])
     only = {u["id"] for u in client_users}
     # Everyone else granted this tenant just loses the grant.

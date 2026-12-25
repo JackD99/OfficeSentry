@@ -45,7 +45,7 @@ from ..reports import precomputed, views
 from ..reports.data_reports import Rows
 from ..reports.monthly_review import setting
 from ..text import plural
-from . import finding, outages, public_demo, recent
+from . import finding, outages, public_demo, recent, shared_faults
 from .access import (
     access_of,
     can,
@@ -281,6 +281,7 @@ def today():
         "home_today.html",
         data=data,
         outages=outages.across(tenants),
+        shared_links=shared_faults.links(),
         first_visit=not demo and g.user["today_opened_at"] is None,
         # Findings that came in since the last visit, when some new ones are older than that.
         arrived=sum(e.count for e in data.new if e.kind == "finding" and e.when >= last),

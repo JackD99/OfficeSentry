@@ -52,7 +52,7 @@ from ..reports.monthly_review import SUMMARY_STEM, build, leave_out, seen_by
 from ..reports.rows import ByKey
 from ..snapshot import TenantSnapshot
 from ..text import plural
-from . import as_of, expected_changes, follow, graphs, row_details, saved_views
+from . import as_of, expected_changes, follow, graphs, row_details, saved_views, shared_faults
 from . import evidence as evidence_pages
 from . import finding as finding_pages
 from .access import (
@@ -546,6 +546,8 @@ def data_report(tenant_id: int, key: str):
         price_note=_price_note(t, key),
         ai_choices=_ai_choices(t, report) if key == ai_report.KEY and not day.on else {},
         refresh=None if day.on else _refresh(t, key),
+        shared=None if day.on else shared_faults.at_client(t, _collectors(key, t["id"])),
+        shared_links=shared_faults.links(),
     )
 
 

@@ -14,6 +14,7 @@ from .. import (
     clouds,
     daytime,
     endpoints,
+    faults,
     grades,
     home,
     issued,
@@ -31,8 +32,8 @@ from ..discovery import tenant_id_for_domain
 from ..entra import admin_consent_url
 from ..reports import benchmark
 from ..reports.month_changes import CHANGE_REPORTS
-from ..text import one_line, plural
-from . import outages
+from ..text import listed, one_line, plural
+from . import outages, shared_faults
 from .access import (
     can,
     is_staff,
@@ -109,8 +110,9 @@ def cloud_mismatch(cloud_key: str, connection) -> str | None:
     )
 
 
-def data_health(tenant, latest: dict) -> tuple[str, str, str]:
-    """(tone, label, detail) summarising a tenant's collection state for people."""
+def data_health(tenant, latest: dict, shared=tenant_health.NOTHING_SHARED) -> tuple[str, str, str]:
+    """(tone, label, detail) summarising a tenant's collection state for people. A source that's stopped at most
+    clients (``shared_faults.py``) isn't this one's to put right, so the others decide, and the detail names it."""
     from ..reports.monthly_review import STALE_AFTER
 
     if tenant["archived_at"]:
@@ -124,6 +126,9 @@ def data_health(tenant, latest: dict) -> tuple[str, str, str]:
     if not latest:
         return "info", "Not collected", "No data collected yet."
     failed = [k for k, r in latest.items() if r["status"] == "failed"]
+    theirs = [k for k in failed if shared.covers(tenant["id"], k)]
+    latest = {k: r for k, r in latest.items() if k not in theirs}
+    failed = [k for k in failed if k not in theirs]
     sign_in = [latest[k]["error"] for k in failed if (latest[k]["error"] or "").startswith("Sign-in failed: ")]
     if sign_in and len(sign_in) == len(failed):
         return "bad", "Can't sign in", sign_in[0].removeprefix("Sign-in failed: ")
@@ -137,9 +142,10 @@ def data_health(tenant, latest: dict) -> tuple[str, str, str]:
     finished = [r["finished_at"] for r in latest.values() if r["finished_at"]]
     oldest = min(finished) if finished else None
     cutoff = (datetime.now(UTC) - STALE_AFTER).strftime("%Y-%m-%dT%H:%M:%SZ")
-    if any(k not in latest for k in sources) or (oldest and oldest < cutoff):
+    if any(k not in latest and k not in theirs for k in sources) or (oldest and oldest < cutoff):
         return "warn", "Out of date", "Some data is more than 36 hours old or missing."
-    return "ok", "Up to date", ""
+    apart = listed([REGISTRY[k].title for k in theirs])
+    return "ok", "Up to date", f"Apart from {apart}, stopped at most clients" if apart else ""
 
 
 def data_state(tenant) -> dict:
@@ -148,7 +154,7 @@ def data_state(tenant) -> dict:
     known = g.setdefault("data_states", {})
     if tenant["id"] not in known:
         latest = _latest_runs(tenant["id"])
-        tone, label, detail = data_health(tenant, latest)
+        tone, label, detail = data_health(tenant, latest, shared_faults.everywhere())
         ends = [r["finished_at"] for k, r in latest.items() if r["finished_at"] and k in core()]
         known[tenant["id"]] = {"tone": tone, "label": label, "detail": detail, "last": max(ends, default=None)}
     return known[tenant["id"]]
@@ -197,7 +203,7 @@ def dashboard():
         for t in tenants
     }
     precomputed.queue_missing(g.db, allowance.late)
-    health = {t["id"]: data_health(t, _latest_runs(t["id"])) for t in tenants}
+    health = {t["id"]: data_health(t, _latest_runs(t["id"]), shared_faults.everywhere()) for t in tenants}
     # The tiles add up only the clients whose rows are ready, and whose cells the person may see: findings, and Secure
     # Score (tenant).
     rows = [row for row in built.values() if row]
@@ -232,6 +238,8 @@ def dashboard():
         get_started=get_started(),
         # Microsoft's outages are on Today; without one, this is where someone starts.
         outages=outages.across([] if home.TODAY in open_to(g.user) else tenants),
+        shared=shared_faults.across([] if home.TODAY in open_to(g.user) else tenants),
+        shared_links=shared_faults.links(),
         # The grade column (grades.py): only clients whose findings the person sees, as last stored.
         grade_rows=grades.stored_letters(g.db, [t["id"] for t in secure_tenants]),
     )
@@ -373,7 +381,9 @@ def tenant(tenant_id: int):
     from . import client_tools
     from .tenant_admin import _check_problem
 
-    setup = tenant_health.assess(g.db, t)  # the onboarding checklist, until every step is done
+    setup = tenant_health.assess(
+        g.db, t, shared=shared_faults.everywhere()
+    )  # the onboarding checklist, until every step is done
     opens = opens_on(t["id"])
     key_changes = [c for c in report.changes if (key := CHANGE_REPORTS.get(c.area)) and opens(key)]
     cloud = clouds.of(t)
@@ -388,6 +398,8 @@ def tenant(tenant_id: int):
         redirect_uri=_cfg().base_url + url_for("tenants.consent_callback"),
         report=report,
         outages=outages.at_client(t),
+        shared=shared_faults.at_client(t),
+        shared_links=shared_faults.links(),
         key_changes=key_changes,
         attention=attention,
         grade_row=grade_row,
@@ -404,7 +416,7 @@ def tenant(tenant_id: int):
 @needs("collect")
 def setup_progress(tenant_id: int):
     """How far a client's collection has got, for its setup checklist (``_progress.html``)."""
-    health = tenant_health.assess(g.db, tenant_or_404(tenant_id))
+    health = tenant_health.assess(g.db, tenant_or_404(tenant_id), shared=shared_faults.everywhere())
     return {
         "total": health.sources,
         "done": health.sources_done,
@@ -431,9 +443,11 @@ def collection(tenant_id: int):
         good=_good_reads(t["id"]),
         collectors=REGISTRY,
         sources=for_tenant(g.db, t),
-        health=data_health(t, latest),
+        health=data_health(t, latest, shared_faults.everywhere()),
         not_connected=not_connected(t),
-        setup=tenant_health.assess(g.db, t),
+        setup=tenant_health.assess(g.db, t, shared=shared_faults.everywhere()),
+        shared=shared_faults.at_client(t),
+        shared_links=shared_faults.links(),
         by_day=daytime.choice(g.db, t["id"]) == daytime.STANDARD,
     )
 
@@ -650,9 +664,14 @@ def run(run_id: int):
     requests = g.db.execute(
         "SELECT * FROM run_requests WHERE run_id = ? ORDER BY calls DESC, endpoint", (run_id,)
     ).fetchall()
+    # A run that stopped the way most clients' did says so. An old one that stopped some other way doesn't.
+    keys = {f["key"] for f in faults.kept(r)}
+    shared = shared_faults.at_client(t, [r["collector"]])
     return render_template(
         "run.html",
         run=r,
+        shared=shared if any(f.key in keys for f in shared.faults) else None,
+        shared_links=shared_faults.links(),
         tenant=t,
         events=events,
         kinds=kinds,

@@ -13,7 +13,7 @@ Which files become pages is the `SECTIONS` list at the top of `build.py`:
 
 | Menu section | Pages |
 |---|---|
-| Get started | the root README's "Quick start" section, `v2/DEPLOY.md`, `v2/docs/onboarding-a-client.md`, `v2/docs/troubleshooting.md`, `v2/docs/getting-help.md` |
+| Get started | the root README's "Quick start" section, `v2/DEPLOY.md`, `v2/docs/onboarding-a-client.md`, `v2/docs/troubleshooting.md`, `v2/docs/getting-help.md`, `v2/docs/known-problems.md` |
 | Manage clients | `v2/docs/onboarding-many-clients.md`, `v2/docs/client-connection.md`, `v2/docs/client-portal.md`, `v2/docs/seats-to-bill.md`, `v2/docs/distributor-bills.md`, `v2/docs/our-standard.md`, `v2/docs/renewals.md`, `v2/docs/client-overrides.md`, `v2/docs/client-sign-in.md`, `v2/docs/offboarding-a-client.md` |
 | Run your server | `v2/docs/updating.md`, `v2/docs/backups.md`, `v2/docs/restoring.md`, `v2/docs/keys.md`, `v2/docs/server-size.md`, `v2/docs/securing-the-portal.md`, `v2/docs/if-someone-gets-in.md` |
 | Set up more | `v2/docs/staff-sign-in.md`, `v2/docs/audit-log-addon.md`, `v2/docs/defender-app.md`, `v2/docs/azure.md`, `v2/docs/how-often-clients-are-read.md`, `v2/docs/autotask.md`, `v2/docs/connectwise.md`, `v2/docs/halopsa.md`, `v2/docs/standard-answers.md`, `v2/docs/auditor-links.md`, `v2/docs/mcp.md` |

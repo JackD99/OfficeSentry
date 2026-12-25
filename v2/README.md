@@ -336,6 +336,17 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   people don't see it. It's read about every 15 minutes (`outages.py`). While an incident is open, the line also
   counts the clients whose outages weren't read in the last 36 hours. With none open, nothing shows.
 <!-- /since -->
+<!-- since 2.20.0 -->
+- **When it stops at most clients at once**: Microsoft changes something, and the same data source stops at every client on
+  the same night. Instead of a line and an alert for each, there's one message, *This is probably Microsoft, not your
+  setup*, which says what stopped, at how many clients, and which reports still work. It's on Today, the office board
+  and System status, on Clients for people who have no Today, and on the pages at a client that use the source. It isn't counted against any client. It
+  takes the same answer from Microsoft at three clients or more, and at more than half of those the source is read for
+  (`shared_faults.py`). An expired certificate, consent that was withdrawn, a missing licence or too many requests never
+  count, and one client that fails is still that client's problem. It links to the
+  [known problems](docs/known-problems.md), and *Settings → Support* has a report written for you to check and post, with
+  no client in it. When it started with an update of Office Sentry, it says that instead. A client's own people don't see it.
+<!-- /since -->
 - **Licence prices** (*Settings → Licence prices*): what a client pays for each
   licence a month, used to cost licence waste, right-sizing savings, renewals
   and the Renewals and costs page. A licence's price is your own price for it when you've
@@ -2042,6 +2053,7 @@ work without it.
 - [Getting help](docs/getting-help.md): where to look first, the support
   package (one zip of versions, settings, health, failures and logs with
   secrets and client names taken out) and how to report a problem.
+- [Known problems](docs/known-problems.md): what's known to be wrong in each version, and the update that fixes it. <!-- since 2.20.0 -->
 - [Securing the portal](docs/securing-the-portal.md): what the portal does
   by itself, what the person running it has to do, and reverse proxy setups
   for Caddy, nginx, Traefik and a CDN.

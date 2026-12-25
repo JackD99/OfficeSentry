@@ -1,0 +1,38 @@
+{#- What stopped at most clients at once (shared_faults.py): one calm message, whoever's fault it is, what still works
+    and that there's nothing to do. ``links`` is web/shared_faults.links(). -#}
+{% from "_macros.html" import icon with context %}
+
+{% macro _links(links) -%}
+<div class="small"><a href="{{ links.known }}" target="_blank" rel="noopener">Known problems {{ icon('external') }}</a>
+  {%- if links.report %} · <a href="{{ url_for('support.index', _anchor='shared') }}">Report it</a>{% endif %}</div>
+{%- endmacro %}
+
+{#- Over many clients (``shared_faults.Found``). -#}
+{% macro shared_across(found, links) -%}
+{% if found %}
+<section class="callout info shared-faults" aria-label="Stopped at most clients">{{ icon('info') }}
+  <div class="grow">
+    <strong>{{ found.lead }}.</strong>
+    {% if found.faults|length == 1 %}<div>{{ found.faults[0].sentence() }}. {{ found.advice }}</div>
+    {% else %}<div>{{ found.titles|length|plural('data source') }} stopped working at most clients. {{ found.advice }}</div>
+    <details class="small"><summary>What stopped</summary>
+      <ul>{% for f in found.faults %}<li>{{ f.sentence() }}</li>{% endfor %}</ul></details>{% endif %}
+    <div class="small">{{ found.works }}</div>
+    {{ _links(links) }}
+  </div>
+</section>
+{% endif %}
+{%- endmacro %}
+
+{#- At one client, or on one of its reports. -#}
+{% macro shared_here(found, links) -%}
+{% if found %}
+<section class="callout info shared-faults" aria-label="Stopped at most clients">{{ icon('info') }}
+  <div class="grow">
+    <strong>{{ found.lead }}.</strong>
+    <div>{% for f in found.faults %}{{ f.title }} {{ "can't be read" if f.whole else 'can only be read in part' }}, here and at most other clients, since {{ f.day }}. {% endfor %}{{ found.advice }}</div>
+    {{ _links(links) }}
+  </div>
+</section>
+{% endif %}
+{%- endmacro %}

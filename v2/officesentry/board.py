@@ -240,7 +240,9 @@ def build(
             stamp.critical, stamp.high = row["counts"].get("critical", 0), row["counts"].get("high", 0)
         if row and scores(tid) and SCORE in row["kpis"]:
             stamp.score = row["kpis"][SCORE].value
-        _word(stamp, lines.get(tid, []), bool(row and row["stale_data"]))
+        # Data that's old because of what stopped at most clients says nothing about this one.
+        held_up = any(tid in f.clients for f in day.shared.faults)
+        _word(stamp, lines.get(tid, []), bool(row and row["stale_data"]) and not held_up)
         stamps.append(stamp)
     stamps.sort(key=lambda s: s.order)
     return Board(stamps, _tiles(conn, day, stamps, shows, now, since))

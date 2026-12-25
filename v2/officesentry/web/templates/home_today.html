@@ -7,6 +7,7 @@
 {% from "_home.html" import home_switch, make_home with context %}
 {% from "_get_started.html" import get_started as get_started_card %}
 {% from "_outages.html" import outages_across with context %}
+{% from "_shared_faults.html" import shared_across with context %}
 {% block title %}Today · Office Sentry{% endblock %}
 {% set SHOWN = 8 %}{#- lines of a part before "Show the other 12" -#}
 {% set ACTION = {'finding': 'Review', 'first': 'See findings', 'reply': 'Answer', 'collection': 'Check collection', 'access': 'Finish setup', 'due': 'See report', 'fixed': 'See fixed'} %}
@@ -143,6 +144,7 @@
 </div>
 
 {{ outages_across(outages) }}
+{{ shared_across(data.shared, shared_links) }}
 {% if get_started %}{{ get_started_card(get_started) }}{% endif %}
 {% include "_real_clients_left.html" %}
 {% if get_started_alone or not data.tenants %}

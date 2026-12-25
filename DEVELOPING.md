@@ -160,6 +160,7 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `entra.py` | the read-only permission list, creating the app registration, and consent links |
 | `events.py` | the activity history: sign-ins and directory audit events kept for months or years |
 | `exchange.py` | the Exchange Online admin API client: app-only and read-only |
+| `faults.py` | what stopped a read: Microsoft's answer and the call it was to, or where our code gave up | <!-- since 2.20.0 -->
 | `findings.py` | the findings lifecycle: each evaluation turned into lasting history |
 | `first_run.py` | the Get started checklist an admin sees until the first collection has run |
 | `formatting.py` | numbers, money, dates and labels as people read them, for pages, reports and emails |
@@ -211,6 +212,7 @@ The modules at the top of `v2/officesentry/`, each in a line from its docstring.
 | `seats.py` | Seats to bill: who and what counts, by the MSP's rules, and when that isn't known |
 | `secret_tokens.py` | random secrets that stand for a person: shown once, stored as a digest |
 | `serve.py` | the portal on a production web server, for running without Docker |
+| `shared_faults.py` | is it Microsoft, or is it us: what stopped the same way at most clients | <!-- since 2.20.0 -->
 | `sharepoint_api.py` | SharePoint's own REST API: app-only and read-only |
 | `signins.py` | the sign-in log summarised: what Microsoft's error codes mean |
 | `snapshot.py` | read access to a tenant's latest collected data, for checks and reports |
@@ -394,6 +396,11 @@ only an empty one, and are tested with simulated data only:
 - **The registries domain lookups ask**: `python scripts/refresh_registries.py` (in `v2/`, with `PYTHONPATH=.`) takes the
   latest lists from IANA and the Public Suffix List, for a pull request to be looked over. Addresses only change with a
   release, never on a running server.
+<!-- since 2.20.0 -->
+- **A known problem**: when something stops for everyone, add it to `v2/docs/known-problems.md` on `main`, under the
+  version it's in. That needs no release: the message in every portal links to that file on GitHub. Say what stopped in
+  the words of the message, what still works, and *Being looked at* or the version that fixes it. Keep it after the fix.
+<!-- /since -->
 - **A database change**: a new `migrations/NNNN_description.sql` with the next
   free number. Never edit one that has been released.
 

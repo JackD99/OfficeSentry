@@ -119,6 +119,7 @@ def test_the_token_or_an_admin_sees_every_check(client, db, two_tenants):
         "schema",
         "worker",
         "collection",
+        "shared",
         "backup",
         "disk",
         "certificates",
