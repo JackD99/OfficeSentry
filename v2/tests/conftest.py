@@ -278,6 +278,13 @@ def client(app):
     return app.test_client()
 
 
+@pytest.fixture
+def nothing_unpicked(monkeypatch):
+    """No check waits for somebody to pick its report for the client, so a seeded client's month has nothing to
+    decide about before it's approved (what happens when it has: test_no_false_all_clear.py)."""
+    monkeypatch.setattr("officesentry.client_portal.CHECKS_BY_NAME", {})
+
+
 def make_user(db, username, role="admin", all_tenants=False, tenants=()):
     cur = db.execute(
         "INSERT INTO users (username, password_hash, role, all_tenants, created_at) VALUES (?, ?, ?, ?, ?)",

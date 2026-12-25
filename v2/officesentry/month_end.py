@@ -28,7 +28,7 @@ import json
 import logging
 import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import astuple, dataclass, field
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
@@ -47,9 +47,9 @@ from . import (
     store,
     tasks,
 )
-from .checks import RULES
+from .checks import RULES, SEVERITY_RANK
 from .db import audit, transaction, utcnow
-from .findings import IS_NEWS
+from .findings import IS_NEWS, finding_key
 from .reports import designs, monthly_review, precomputed, summary
 from .reports.precomputed import Rows, stored_rows
 from .text import plural
@@ -410,6 +410,7 @@ class QueueRow:
     pending: bool = False  # the worker is still working out its verdict and flags
     news: month_end_news.News | None = None  # what's new since the last report (``queue(..., whats_new=True)``)
     first: bool = False  # its next report is its first, which is approved on its own page (``first_reports``)
+    undecided: int = 0  # serious problems the client won't see that nobody has decided about (``undecided``)
     seen: str = ""  # what the page showed, for its Approve button to send back (``looked_at``)
 
     @property
@@ -516,7 +517,7 @@ def facts_keeper(conn, tenant, now: datetime) -> Callable[[monthly_review.Report
             tenant,
             fingerprint,
             {
-                "verdict": [verdict.tone, verdict.label, verdict.headline, verdict.detail],
+                "verdict": list(astuple(verdict)),
                 "oldest": facts.oldest,
                 "not_run": facts.not_run,
                 "missing": list(facts.missing),
@@ -616,6 +617,8 @@ def flags_for(conn, tenant, facts: ReviewFacts, period: str, now: datetime) -> t
         flags.append(f"{facts.missing[0]} not collected")
     elif facts.missing:
         flags.append(f"{len(facts.missing)} data sources not collected")
+    if waiting := len(undecided(conn, tenant["id"], period)):
+        flags.append(f"{plural(waiting, 'serious problem')} the client won't see")
     if facts.not_run:
         flags.append(f"{plural(facts.not_run, 'check')} couldn't run")
     flags.extend(facts.incomplete)
@@ -679,6 +682,7 @@ def queue(
                 pending=known is None,
                 news=news_for(conn, t, known, period, now) if whats_new and known else None,
                 first=first_reports.is_first(conn, t["id"]),
+                undecided=len(undecided(conn, t["id"], period)) if known else 0,
                 seen=seen,
             )
         )
@@ -946,6 +950,144 @@ def checks_left_out(items) -> frozenset[str]:
     return frozenset(item.removeprefix("check:") for item in items or () if item.startswith("check:"))
 
 
+# -- Serious problems the client won't see ------------------------------------------------------------
+
+SERIOUS = ("critical", "high")
+REASON_MAX = 500
+DECIDE = "Decide about each serious problem the client won't see, then approve it."
+
+
+@dataclass
+class Unseen:
+    """A check with critical or high problems that this month's copy leaves out, or that is only in it because somebody
+    put it there (``included``), and what was decided about it. Leaving it out needs a reason, which is the team's."""
+
+    key: str
+    severity: str
+    about: frozenset[str]  # which of its findings are serious, by ``findings.finding_key``
+    held_back: bool  # nobody picked its report for the client; else the reviewer left it out
+    included: bool = False
+    row: object = None  # what was decided this month
+    before: object = None  # and the last time, in an earlier month
+    result: object = None  # the ``RuleResult``, on the review page
+
+    @property
+    def decided(self) -> bool:
+        """Included, or left out with a reason given for all of this: more of them, or worse, is asked about again."""
+        if self.included:
+            return True
+        r = self.row
+        return (
+            r is not None
+            and not r["included"]
+            and SEVERITY_RANK[r["severity"]] <= SEVERITY_RANK[self.severity]
+            and self.about <= set(json.loads(r["about"]))
+        )
+
+
+def _serious_in(results) -> dict[str, dict[str, str]]:
+    """{check: {finding key: severity}} of the open critical and high findings in a review's results."""
+    found = {r.key: {} for r in results}
+    for r in results:
+        for f in r.findings:
+            if f.severity in SERIOUS:
+                key = finding_key(f)
+                found[r.key][key] = min(found[r.key].get(key, "high"), f.severity)  # "critical" sorts first
+    return {key: about for key, about in found.items() if about}
+
+
+def _serious_stored(conn, tenant_id: int, checks) -> dict[str, dict[str, str]]:
+    """The same from the stored findings, for the pages over every client."""
+    found: dict[str, dict[str, str]] = {}
+    for f in conn.execute(
+        "SELECT rule_key, object_id, severity FROM findings WHERE tenant_id = ? AND resolved_at IS NULL"
+        f" AND severity IN ('critical', 'high') AND {delivery.NOT_ACCEPTED.replace(':now', '?')}",
+        (tenant_id, utcnow()),
+    ):
+        if f["rule_key"] in checks:
+            found.setdefault(f["rule_key"], {})[f["object_id"]] = f["severity"]
+    return found
+
+
+def unseen(conn, tenant_id: int, period: str, results=None, month: dict | None = None) -> list[Unseen]:
+    """The checks with serious open problems that the client's copy of ``period`` leaves out, and those included this
+    month though nobody picked their report, worst first. ``results`` are the review's own, before anything is left
+    out; without them the stored findings are read. ``month`` is the copy to judge (``report_context``), read now when
+    not given."""
+    if month is None:
+        month = report_context(conn, tenant_id, period, staff=False)["month_end"]
+    out, included = checks_left_out(month["hidden"]), set(month.get("included") or ())
+    asked = out | included
+    if not asked:
+        return []
+    found = _serious_stored(conn, tenant_id, asked) if results is None else _serious_in(results)
+    by_key = {r.key: r for r in results or ()}
+    rows = conn.execute(
+        "SELECT * FROM report_decisions WHERE tenant_id = ? AND period <= ? ORDER BY period", (tenant_id, period)
+    ).fetchall()
+    now = {r["rule_key"]: r for r in rows if r["period"] == period}
+    before = {r["rule_key"]: r for r in rows if r["period"] != period}
+    held_back = client_portal.checks_held_back(conn, tenant_id)
+    items = [
+        Unseen(
+            key,
+            min(about.values()),
+            frozenset(about),
+            key in held_back,
+            key not in out,
+            now.get(key),
+            before.get(key),
+            by_key.get(key),
+        )
+        for key, about in found.items()
+        if key in asked
+    ]
+    return sorted(items, key=lambda i: (SEVERITY_RANK[i.severity], i.key))
+
+
+def undecided(conn, tenant_id: int, period: str, results=None, month: dict | None = None) -> list[Unseen]:
+    """Those somebody has to decide about before the month can be approved."""
+    return [i for i in unseen(conn, tenant_id, period, results, month) if not i.decided]
+
+
+def decide(conn, tenant_id: int, period: str, item: Unseen, user: str, *, include: bool, reason: str = "") -> None:
+    """Put a problem in this month's copy, or leave it out and keep why. Including one whose report nobody picked for
+    the client puts it in this month only: what they see in the portal otherwise stays as it was chosen."""
+    if include:
+        put_back(conn, tenant_id, period, f"check:{item.key}")
+        if not item.held_back:
+            return
+    conn.execute(
+        "INSERT INTO report_decisions (tenant_id, period, rule_key, included, reason, severity, about, decided_by,"
+        " decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(tenant_id, period, rule_key) DO UPDATE SET"
+        " included = excluded.included, reason = excluded.reason, severity = excluded.severity,"
+        " about = excluded.about, decided_by = excluded.decided_by, decided_at = excluded.decided_at",
+        (
+            tenant_id,
+            period,
+            item.key,
+            int(include),
+            "" if include else reason,
+            item.severity,
+            json.dumps(sorted(item.about)),
+            user,
+            utcnow(),
+        ),
+    )
+
+
+def _included(conn, tenant_id: int, period: str) -> list[str]:
+    """The checks put in this month's copy though nobody picked their report for the client."""
+    return [
+        r[0]
+        for r in conn.execute(
+            "SELECT rule_key FROM report_decisions WHERE tenant_id = ? AND period = ? AND included = 1"
+            " ORDER BY rule_key",
+            (tenant_id, period),
+        )
+    ]
+
+
 def leave_out(conn, tenant_id: int, period: str, item: str, user: str) -> None:
     conn.execute(
         "INSERT INTO report_hidden (tenant_id, period, item, created_by, created_at) VALUES (?, ?, ?, ?, ?)"
@@ -955,7 +1097,13 @@ def leave_out(conn, tenant_id: int, period: str, item: str, user: str) -> None:
 
 
 def put_back(conn, tenant_id: int, period: str, item: str | None = None) -> int:
-    """Put one item back in the report, or every one (``item`` None). Returns how many came back."""
+    """Put one item back in the report, or every one (``item`` None). Returns how many came back. The reason one was
+    left out goes with it, so leaving it out again asks again."""
+    conn.execute(
+        "DELETE FROM report_decisions WHERE tenant_id = :t AND period = :p AND included = 0 AND 'check:' || rule_key"
+        " IN (SELECT item FROM report_hidden WHERE tenant_id = :t AND period = :p AND (:i IS NULL OR item = :i))",
+        {"t": tenant_id, "p": period, "i": item},
+    )
     if item is None:
         return conn.execute(
             "DELETE FROM report_hidden WHERE tenant_id = ? AND period = ?", (tenant_id, period)
@@ -976,9 +1124,12 @@ def report_context(conn, tenant_id: int, period: str, *, staff: bool, approved_o
     out (``hidden``) is left out either way, and callers drop the checks and figures with
     ``monthly_review.leave_out``. So are the checks whose report nobody picked for this client (``held_back``, from
     ``client_portal.checks_held_back``): as that is now, also in a month approved before, so it's never stored.
+    The reviewer can put one of those in this month's copy (``included``, ``decide``). ``says_left_out`` is False for a
+    month approved before copies said that something was left out: it stays as it was approved.
     """
     month = _month(conn, tenant_id, period, staff=staff, approved_only=approved_only)
     held_back = {f"check:{key}" for key in client_portal.checks_held_back(conn, tenant_id)} - month["hidden"]
+    held_back -= {f"check:{key}" for key in month["included"]}
     month |= {"hidden": month["hidden"] | held_back, "held_back": held_back, "staff": staff, "period": period}
     return {"month_end": month}
 
@@ -994,9 +1145,16 @@ def _month(conn, tenant_id: int, period: str, *, staff: bool, approved_only: boo
                 "notes": {},
                 "hidden": hidden(conn, tenant_id, period),
                 "waiting": needs_approval(conn, tenant_id),
+                "included": [],
+                "says_left_out": True,
             }
         if (copy := approved_copy(r)) is not None:
-            return copy
+            return copy | {"approved_at": r["approved_at"]}
+        if r is not None and r["approved_at"]:  # approved before the copy was kept
+            return _month_parts(conn, tenant_id, period, r, staff) | {
+                "says_left_out": False,
+                "approved_at": r["approved_at"],
+            }
     return _month_parts(conn, tenant_id, period, r, staff)
 
 
@@ -1016,20 +1174,23 @@ def _month_parts(conn, tenant_id: int, period: str, r, staff: bool) -> dict:
     by_rule: dict[str, list] = {}
     for n in notes(conn, tenant_id, staff):
         by_rule.setdefault(n["rule_key"], []).append(dict(n))
-    return {"commentary": r["commentary"] if r else "", "actions": items, "notes": by_rule, "hidden": left_out}
+    return {"commentary": r["commentary"] if r else "", "actions": items, "notes": by_rule, "hidden": left_out} | {
+        "included": _included(conn, tenant_id, period),
+        "says_left_out": True,
+    }
 
 
 def _copy_json(month: dict) -> str:
-    """A client's copy of the month (``report_context(..., staff=False)["month_end"]``) as stored at approval."""
-    return json.dumps(
-        {
-            "commentary": month["commentary"],
-            "actions": month["actions"],
-            "notes": month["notes"],
-            "hidden": sorted(month["hidden"] - month.get("held_back", set())),
-        },
-        sort_keys=True,
-    )
+    """A client's copy of the month (``report_context(..., staff=False)["month_end"]``), to compare with another."""
+    copy = {
+        "commentary": month["commentary"],
+        "actions": month["actions"],
+        "notes": month["notes"],
+        "hidden": sorted(month["hidden"] - month.get("held_back", set())),
+    }
+    if month["included"]:  # only then, so one approved before there was such a thing still compares as the same
+        copy["included"] = month["included"]
+    return json.dumps(copy, sort_keys=True)
 
 
 def approved_copy(r) -> dict | None:
@@ -1038,7 +1199,7 @@ def approved_copy(r) -> dict | None:
     if r is None or not r["approved_copy"]:
         return None
     copy = json.loads(r["approved_copy"])
-    return {**copy, "hidden": set(copy["hidden"])}
+    return {"included": [], "says_left_out": False, **copy, "hidden": set(copy["hidden"])}
 
 
 def changed_since_approval(conn, tenant_id: int, period: str, r=None, state: str | None = None) -> bool:
@@ -1049,7 +1210,7 @@ def changed_since_approval(conn, tenant_id: int, period: str, r=None, state: str
     if state not in ("approved", "sent") or r is None or not r["approved_copy"]:
         return False
     now = _copy_json(_month_parts(conn, tenant_id, period, r, staff=False))
-    return now != json.dumps(json.loads(r["approved_copy"]), sort_keys=True)
+    return now != _copy_json(approved_copy(r))
 
 
 # -- Approval ----------------------------------------------------------------------------------------
@@ -1069,9 +1230,14 @@ def _stamp(*parts) -> str:
 
 def copy_seen(conn, tenant, period: str) -> str:
     """The half of ``looked_at`` the team decides: the client's copy of the month (commentary, recommendations, notes
-    and what's left out), which accounts they said are its emergency ones, and the standards it shows."""
+    and what's left out, with why), which accounts they said are its emergency ones, and the standards it shows."""
     parts = _month_parts(conn, tenant["id"], period, review(conn, tenant["id"], period), staff=False)
+    decided = conn.execute(
+        "SELECT rule_key, included, reason FROM report_decisions WHERE tenant_id = ? AND period = ? ORDER BY rule_key",
+        (tenant["id"], period),
+    ).fetchall()
     return _stamp(
+        [list(d) for d in decided],
         _copy_json(parts),
         sorted(client_portal.checks_held_back(conn, tenant["id"])),
         sorted(emergency.confirmed(conn, tenant["id"])),
@@ -1131,7 +1297,8 @@ def render_files(
 ) -> list[tuple[str, str, bytes]]:
     """Build the plan's files for the month (the slow part of approving). Reads only, so it runs outside
     the write transaction and the worker's collections aren't held up while PDFs render. ``month`` is the
-    client's copy of the month to print (``report_context``), read now when not given."""
+    client's copy of the month to print (``report_context``), read now when not given. Refused while a serious problem
+    it leaves out hasn't been decided about: every approval comes through here, one at a time or many."""
     now = now or datetime.now(UTC)
     if month is None:
         month = report_context(conn, tenant["id"], period, staff=False)["month_end"]
@@ -1142,6 +1309,8 @@ def render_files(
         raise ApprovalError(reason)
     keys = json.loads(plan["reports"] or "[]")
     report = monthly_review.build(conn, tenant, now, period=period)
+    if undecided(conn, tenant["id"], period, report.results, month):
+        raise ApprovalError(DECIDE)
     return delivery._attachments(
         app,
         conn,
@@ -1234,7 +1403,7 @@ def freeze(
         state="approved",
         approved_by=user,
         approved_at=stamp,
-        approved_copy=_copy_json(month),
+        approved_copy=json.dumps(json.loads(_copy_json(month)) | {"says_left_out": True}, sort_keys=True),
         error=None,
     )
     return ids
@@ -1339,7 +1508,7 @@ def deliver(
 def first_facts(conn, tenant, period: str, now: datetime) -> dict:
     """What the client's copy of the month's review says, as ``first_reports`` keeps it."""
     me = report_context(conn, tenant["id"], period, staff=False)["month_end"]
-    report = monthly_review.leave_out(monthly_review.build(conn, tenant, now, period=period), me["hidden"])
+    report = monthly_review.client_copy(monthly_review.build(conn, tenant, now, period=period), me)
     asked = summary.Decisions("") if "part:next" in me["hidden"] else summary.decisions(report, me["actions"])
     return first_reports.facts(report, asked)
 

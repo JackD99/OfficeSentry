@@ -10,6 +10,7 @@ sends, and the queue and review pages show its progress (``progress``). No reque
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from datetime import UTC, datetime
@@ -39,6 +40,7 @@ from .access import (
 )
 from .current import app_config
 from .designs import PREVIEW_CSP
+from .grade import story
 from .groups import group_aware, scoped_tenants
 
 bp = Blueprint("reporting", __name__)
@@ -442,7 +444,7 @@ def approve_many(period: str):
         flash("Tick the clients to approve first.", "error")
         return redirect(url_for("reporting.queue", period=period, show=request.form.get("show", "")))
     batch = month_end.new_batch(period)
-    queued, skipped, busy, empty, first, changed = 0, 0, 0, 0, 0, []
+    queued, skipped, busy, empty, first, changed, undecided = 0, 0, 0, 0, 0, [], []
     with transaction(g.db, immediate=True):
         for tenant_id in ids:
             t = visible[tenant_id]
@@ -460,6 +462,8 @@ def approve_many(period: str):
                 empty += 1
             elif not send_again and first_reports.is_first(g.db, tenant_id):
                 first += 1  # somebody looks at what a client gets before its first one goes
+            elif not send_again and month_end.undecided(g.db, tenant_id, period):
+                undecided.append(t["name"])
             elif not send_again and month_end.changed_since_seen(g.db, t, period, seen := _seen(tenant_id)):
                 changed.append(t["name"])
             else:
@@ -477,6 +481,12 @@ def approve_many(period: str):
         flash(
             f"Not sent, because something changed after you opened the list: {', '.join(changed)}."
             " See what's new for each, then approve again.",
+            "warning",
+        )
+    if undecided:
+        flash(
+            f"Not sent, because there are serious problems the client won't see: {', '.join(undecided)}."
+            " Open each one and decide about them, then approve it.",
             "warning",
         )
     if busy:
@@ -509,6 +519,9 @@ def _seen(tenant_id: int | None = None) -> str | None:
 
 def _approve(tenant, period: str, reason: str | None = None) -> str | None:
     """Queue approving one client's month (``month_end.queue_approval``). Returns an error to show, or None."""
+    undecided = month_end.undecided(
+        g.db, tenant["id"], period, monthly_review.build(g.db, tenant, period=period).results
+    )
     # Checked inside the write lock, and one task per client and month, so a double click or two admins
     # at once approve the month once.
     with transaction(g.db, immediate=True):
@@ -525,6 +538,8 @@ def _approve(tenant, period: str, reason: str | None = None) -> str | None:
             return "Nothing was sent: this page was opened before an update. This is how it is now."
         if month_end.changed_since_seen(g.db, tenant, period, _seen()):
             return "Nothing was sent: something changed after you opened this page. This is how it is now."
+        if undecided:
+            return f"Nothing was sent. {month_end.DECIDE}"
         month_end.queue_approval(g.db, tenant, period, g.user["username"], reason=reason, seen=_seen())
     return None
 
@@ -586,6 +601,7 @@ def review(period: str, tenant_id: int):
     report = monthly_review.seen_by(monthly_review.build(g.db, t, period=period), opens_on(t["id"]))
     r = month_end.review(g.db, t["id"], period)
     state = month_end.state_of(g.db, t["id"], period, r)
+    problems = month_end.unseen(g.db, t["id"], period, report.results)
     facts, now = month_end.facts_of(report), datetime.now(UTC)
     _, flags = month_end.flags_for(g.db, t, facts, period, now)
     news = month_end.news_for(g.db, t, facts, period, now)
@@ -602,6 +618,7 @@ def review(period: str, tenant_id: int):
         label=month_end.issued.period_label(period),
         report=report,
         verdict=summary.monthly(report, framed=False).verdict,
+        story=story(t, report),
         steps=month_end.steps(g.db, t, period, state=state),
         going=month_end.going(g.db, t, app_config().timezone),
         review=r,
@@ -637,6 +654,10 @@ def review(period: str, tenant_id: int):
         first=first_reports.is_first(g.db, t["id"]),
         first_plan=month_end.first_plan(g.db, t, period) if first_reports.is_first(g.db, t["id"]) else [],
         held_back=client_portal.checks_held_back(g.db, t["id"]),
+        problems=problems,
+        undecided=[p for p in problems if not p.decided],
+        stamp=_problem_stamp,
+        reason_max=month_end.REASON_MAX,
         emergency=_look_alikes(t, report) if _may_confirm(t["id"]) else [],
         # The standard is only in the reviews it was switched on for.
         parts={k: v for k, v in month_end.PARTS.items() if k != "standard" or standards.in_review(g.db, t["id"])},
@@ -777,9 +798,62 @@ def leave_out(period: str, tenant_id: int):
                 audit(g.db, g.user["username"], "report_item_put_back", t["id"], f"{period}: {item}")
     if request.accept_mimetypes.best == "application/json":
         # The page may still approve what it shows, with this change in it and nobody else's.
-        return jsonify(left_out=sorted(after), was=seen, now=month_end.copy_seen(g.db, t, period))
+        # What has to be decided about is on the page, which is drawn again when that changes.
+        unseen = " ".join(p.key for p in month_end.unseen(g.db, t["id"], period))
+        return jsonify(left_out=sorted(after), was=seen, now=month_end.copy_seen(g.db, t, period), unseen=unseen)
     anchor = request.form.get("anchor", "")
     return _review_url(t["id"], period, anchor if re.fullmatch(r"[a-z0-9_-]{1,100}", anchor) else "")
+
+
+def _problem_stamp(problem: month_end.Unseen) -> str:
+    """What a decision is about, so one made on a page left open never covers more than that page showed."""
+    return hashlib.sha256(json.dumps([problem.severity, sorted(problem.about)]).encode()).hexdigest()[:20]
+
+
+@bp.post("/reporting/<period>/<int:tenant_id>/decide")
+@needs("month_end.review")
+def decide(period: str, tenant_id: int):
+    """For each serious problem the client's copy leaves out, say whether it goes in (``do-<check>`` is ``in``) or stays
+    out (``out``, with a ``reason-<check>``). A problem whose report nobody picked for the client only goes in with the
+    right to approve, since that shows the client something the portal wouldn't."""
+    period = _period_or_404(period)
+    t = tenant_or_404(tenant_id)
+    who, saved, no_reason, changed, refused = g.user["username"], 0, 0, 0, 0
+    results = monthly_review.build(g.db, t, period=period).results
+    with transaction(g.db, immediate=True):
+        for p in month_end.unseen(g.db, t["id"], period, results):
+            op = request.form.get(f"do-{p.key}", "")
+            reason = request.form.get(f"reason-{p.key}", "").strip()[: month_end.REASON_MAX]
+            if op not in ("in", "out"):
+                continue
+            if request.form.get(f"about-{p.key}") != _problem_stamp(p):
+                changed += 1
+                continue
+            if op == "in" and p.included or op == "out" and p.decided and p.row and p.row["reason"] == reason:
+                continue  # as it was
+            if op == "in" and p.held_back and not can("month_end.approve", t["id"]):
+                refused += 1
+                continue
+            if op == "out" and not reason:
+                no_reason += 1
+                continue
+            month_end.decide(g.db, t["id"], period, p, who, include=op == "in", reason=reason)
+            # The reason can name the client's people, so the log says only which check.
+            audit(
+                g.db, who, f"report_problem_{'included' if op == 'in' else 'kept_out'}", t["id"], f"{period}: {p.key}"
+            )
+            saved += 1
+        if saved:
+            month_end.start_review(g.db, t["id"], period, who)
+    if no_reason:
+        flash(f"Say why for {plural(no_reason, 'problem')} you're leaving out.", "error")
+    if changed:
+        flash("Something changed after you opened this page. Look again, then decide.", "error")
+    if refused:
+        flash("Somebody who approves reviews has to put that in, because its report wasn't picked for them.", "error")
+    if saved:
+        flash("Saved.", "success")
+    return _review_url(t["id"], period, "decide")
 
 
 @bp.get("/reporting/<period>/<int:tenant_id>/preview")
@@ -795,7 +869,7 @@ def preview(period: str, tenant_id: int):
     page = {"pdf": False, "paper": True, "css_href": url_for("static", filename="report.css")}
     g.csp_override = PREVIEW_CSP
     if key in ("review", monthly_review.SUMMARY_KEY):
-        report = monthly_review.leave_out(monthly_review.build(g.db, t, period=period), me["hidden"])
+        report = monthly_review.client_copy(monthly_review.build(g.db, t, period=period), me)
         report = monthly_review.seen_by(report, opens_on(t["id"]))
         return render_template(
             "reports/monthly_review.html", report=report, appendix=key == "review", preview=True, month_end=me, **page

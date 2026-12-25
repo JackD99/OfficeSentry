@@ -138,7 +138,8 @@ def test_monthly_summary_when_all_pass():
         tenant = {"name": "Tidy Co"}
         failing, results, unavailable, kpis, resolved, changes = [], ["mfa_enforced"], [], [], [], []
         new_count, period_start, currency, first_report = 0, None, "GBP", True
-        stage = None
+        stage = withheld = graded = progress = None
+        grade_shown = False
 
         class licences:
             lines, monthly_waste = [], 0

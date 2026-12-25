@@ -239,8 +239,8 @@ def _who_got_in(out: Off, snap, opens, policy: dict | None, start: datetime, end
         out.note = "There's no sign-in log for then, so who signed in isn't known."
         return
     types = {u["_id"]: u.get("userType") for u in snap.objects("users", "user") or []}
-    people: dict[str, list[events.GotIn]] = {}
-    for one in events.got_in(snap.conn, tid, begin, end, **ask):
+    people: dict[str, list[events.PersonIn]] = {}
+    for one in events.people_in(snap.conn, tid, begin, end, **ask):
         guest = "#EXT#" in one.user.upper()
         kind = types.get(one.user_id) or ("Guest" if guest else "Member")
         if coverage.applies(policy, one.user_id or "", kind, directory):

@@ -45,6 +45,7 @@ from .access import (
     tenant_or_404,
     visible_tenants,
 )
+from .grade import story
 from .groups import group_aware, scoped_tenants
 
 bp = Blueprint("tenants", __name__)
@@ -372,7 +373,7 @@ def tenant(tenant_id: int):
     # storing its row keeps the badge in every client page's header current.
     grade_row = None
     if can("reports.security", t["id"]):
-        grade_row = grades.rows(g.db, [t], graded={t["id"]: grades.grade(report.results)})[t["id"]]
+        grade_row = grades.rows(g.db, [t], graded={t["id"]: report.graded})[t["id"]]
     peers = benchmark.build(g.db, report, sees=sees_behind())
     if peers is not None:
         peers = peers.only(lambda m: can(m.area, t["id"]))
@@ -404,6 +405,8 @@ def tenant(tenant_id: int):
         said_lines=said_once.parts(said_once.sentences(key_changes, 5)),
         attention=attention,
         grade_row=grade_row,
+        story=(said := story(t, report)),
+        progress=report.progress if said else None,
         review=_review_card(t),
         peers=peers if peers is not None and peers.compared else None,
         setup=None if setup.onboarded else setup,

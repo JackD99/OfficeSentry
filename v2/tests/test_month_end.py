@@ -29,6 +29,9 @@ def this_month() -> str:
 PERIOD = this_month()
 
 
+pytestmark = pytest.mark.usefixtures("nothing_unpicked")
+
+
 @pytest.fixture(autouse=True)
 def _this_month():
     """This month as the test starts, not as the module loaded: a run may pass midnight at a month's end."""

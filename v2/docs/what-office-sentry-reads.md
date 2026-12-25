@@ -263,7 +263,7 @@ From Office Sentry 2.21, permissions you've already approved read a little more,
 From Office Sentry 2.22, `AuditLog.Read.All` keeps two more things, so a setting can be compared with what happened. No new permission.
 
 - With each sign-in, whether it was to your own Microsoft 365 or to another organisation's.
-- For 30 days, who registered an app, made a group or invited a guest themselves, how often, and the names of what they made. These come from the audit events it already keeps.
+- Who registered an app, made a group or invited a guest themselves in the last 30 days, how often, and the names of what they made. These come from the audit events it already keeps, and are kept as long as those are.
 
 It also keeps, for the last 30 days, who signed in without the MFA, managed device or device code policy that's meant for them.
 <!-- /since -->

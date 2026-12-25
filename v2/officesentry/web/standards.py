@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import capabilities, standards, tenant_groups
+from .. import capabilities, grades, standards, tenant_groups
 from ..db import audit, transaction
 from ..reports import our_standard
 from ..text import plural
@@ -141,10 +141,12 @@ def client(tenant_id: int):
     """One client against what it was promised."""
     tenant = tenant_or_404(tenant_id)
     found = our_standard.build(g.db, [tenant])
+    graded = grades.assess(g.db, tenant)
     return render_template(
         "tenant_standard.html",
         tenant=tenant,
         row=found.rows[0],
+        story=grades.story(graded, tenant["name"], found.rows[0]) if graded.letter else "",
         since=found.since,
         manages=manages_groups(),
         in_review=bool(standards.in_review(g.db, tenant_id)),

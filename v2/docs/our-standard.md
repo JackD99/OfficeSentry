@@ -72,5 +72,6 @@ Administrators and team leaders make, change and delete standards. Everybody on 
 sees how that client stands, for the clients they're given. Whoever reviews a client's month chooses whether its review
 shows it. Clients don't see these pages. Each change is in the activity log, with the checks added and taken out.
 
-A standard changes no finding, alert or grade. [Client grades](client-grades.md) use the same rules for every client.
+A standard changes no finding, alert or grade. [Client grades](client-grades.md) use the same rules for every client,
+and the Grade page says how the two fit together.
 <!-- /since -->

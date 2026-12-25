@@ -15,7 +15,7 @@ These settings only decide what's shown. They never give anyone a role or access
 | Page | What the client sees | On from the start |
 |---|---|---|
 | Monthly review | This month's review on the web and as a PDF, with your note and recommendations once the month is approved | Yes |
-| Their grade | Their grade, A to E, and how it moved | Yes |
+| Their grade | Their grade, A to E, how it moved, what was fixed and what stands before the next letter, also in their reports and emails | Yes |
 | Findings | Every open finding and what was fixed, with downloads | Yes |
 | Mark done or ask | Replying to your recommendations | Yes |
 | Report history | Every report you've sent them, exactly as it was sent | Yes |
@@ -82,6 +82,14 @@ portal.
 A check you leave out of a client's month-end report is also left out of their Findings and What changed pages, of
 their lists of people, mailboxes, groups and sites, and of the page for each one, with the downloads, for that month. So
 they agree with their home page and review. Your team's own pages still list it.
+
+<!-- since 2.22.0 -->
+When something your team found is kept from a client this way, or because nobody picked its report, their home page, review
+and Findings page say *We left some of what we found out of this report. Ask us about it.* They never say what it was, and
+never call things in good shape because of what they leave out. Before a month is approved, somebody decides about each
+critical or high problem the client won't see: put it in that month's review, or leave it out and say why. The reason is
+for your team only.
+<!-- /since -->
 
 Leaving a check out hides the finding, not the facts behind it. They can still show under **Needs attention** on a
 person's, mailbox's, group's or site's page, in detail reports and in evidence packs.

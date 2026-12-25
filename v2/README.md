@@ -490,6 +490,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   findings table, nothing extra stored) and the comparison with the other
   clients the person sees of about the same size, none of them named. The
   rules are in [docs/client-grades.md](docs/client-grades.md).
+<!-- since 2.22.0 -->
+  The review's words come from the letter, and what was fixed is said beside it.
+  An install with clients from before 2.22 looks at which grades change
+  (`/grades/change`) and starts the new rules itself.
+<!-- /since -->
 - **Peer comparison**: a client's grade, Secure Score, MFA coverage, privileged
   accounts, open critical and high findings and licence waste per user beside
   the usual range (the middle half) of your other clients. Your team sees it on
@@ -2014,7 +2019,8 @@ Sentry also has a record of what happened, the check compares the two over the l
 codes, SMTP AUTH, shared mailbox sign-in, app consent, app registration, group
 creation, guest invitations and personal devices. When they disagree, the check fails,
 says both facts and names who it was. It isn't a pass in the grade, your standard, the
-monthly review or an evidence pack.
+monthly review or an evidence pack. Evidence packs, answers for insurers and auditor
+links say how many, not who.
 
 - A sign-in that was stopped doesn't count, nor does anything from before the setting
   was in place, or in the 24 hours after.
@@ -2034,8 +2040,9 @@ to the internet (*Azure security and access*).
 - They go out of date. When what they need wasn't read in the last two days,
   they show as not checked, not as passed, and findings already open stay open.
   The same goes for a subscription or a list that couldn't be read in full.
-- They don't count towards a client's grade, since they need licences, an
-  approval or a role that not every client has.
+- They count towards a client's grade only when what they find is critical or
+  high, since they need licences, an approval or a role that not every client
+  has. Data loss policies and Azure backup don't count.
 - Updating Office Sentry sends no alerts or tickets about problems that were
   there before. Nor does approving Defender for Endpoint or switching on Azure
   for a client: what's found the first time is listed, and only what comes after
@@ -2106,6 +2113,23 @@ admin rights or set up a second step at sign-in, how many findings were fixed, a
 never names or the names of settings, and leave out the checks and figures you've left out of the client's copy. *Add*
 puts one in your commentary, for you to change and save. *Copy for an email* copies them all, for when a client asks what's
 been going on.
+<!-- /since -->
+
+<!-- since 2.22.0 -->
+**Deciding about what the client won't see.** A critical or high problem can be missing from the client's copy because
+nobody picked its report for them, or because somebody left it out. The review lists each one first, and the month can't
+be approved until somebody decides: **Put it in this review**, or **Leave it out** and say why. The reason is for your
+team only. Last month's answer is filled in, and still has to be saved. If more of it turns up, or it gets more serious,
+the review asks again. Putting in a problem whose report nobody picked takes the right to approve, and shows it in that
+month's review and on their Findings page, for that month only. On the queue, *Needs your eyes* counts these problems, and the client can't be ticked to approve with
+others until they're decided.
+
+**The client is told that something was left out.** If their copy leaves out a problem you found, whatever its severity,
+it says so beside the verdict: *We left some of what we found out of this report. Ask us about it.* It never says what. The
+review and its PDFs, the email, the spreadsheet, custom reports, their home page and their Findings page all say it. If
+what's left out is more serious than anything in the copy, the verdict is never *In good shape*. Leaving a problem out
+doesn't improve their grade either. A plan that sends by itself asks nobody, but the client's copy still says it. Months
+approved before this update stay as they were.
 <!-- /since -->
 
 When nobody can say whether a month's email arrived (the server stopped, or the

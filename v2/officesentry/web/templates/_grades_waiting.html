@@ -1,0 +1,2 @@
+{#- Until somebody has looked at which clients' grades change (grade_rules.py): one line, for whoever may start it. -#}
+{% if grades_waiting() %}<p class="scope">{{ icon('shield') }}<span><a href="{{ url_for('grade.change') }}">See which clients' grades will change</a> before grades start to count every serious security problem.</span></p>{% endif %}

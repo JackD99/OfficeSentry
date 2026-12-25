@@ -13,7 +13,7 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import accumulate
 
-from .. import client_portal, day_pictures, first_read, first_reports
+from .. import client_portal, day_pictures, first_read, first_reports, grades
 from ..changes import Change, all_changes
 from ..checks import SEVERITY_RANK, Finding, RuleResult, evaluate
 from ..codeversion import code_version as _code_version
@@ -43,6 +43,7 @@ from ..licences import (
     shared_needing_licence,
     trials_readable,
 )
+from ..severity import PROBLEMS
 from ..snapshot import TenantSnapshot, Watching
 from ..text import plural
 from .charts import line_chart, month_columns
@@ -144,6 +145,20 @@ class FixedGroup:
 
 
 @dataclass
+class Withheld:
+    """What the client's copy leaves out of what was found (``leave_out``). A copy says that something was left out
+    (``summary.LEFT_OUT``) and is never called clear on the strength of it, but never says what. ``results`` is
+    for the grade, which must stay true whatever is left out. Anything that counts them would say how many were."""
+
+    worst: str  # the severity of the most serious open problem left out
+    results: list[RuleResult] = field(repr=False)  # every check, as the team sees them
+
+    def worse_than(self, severity: str | None) -> bool:
+        """Whether something left out is more serious than ``severity``, the worst that's shown (None: nothing is)."""
+        return severity is None or SEVERITY_RANK.get(self.worst, 9) < SEVERITY_RANK.get(severity, 9)
+
+
+@dataclass
 class Report:
     title: str
     tenant: dict
@@ -170,6 +185,18 @@ class Report:
     known: Known | None = None  # what the client's reports already say about what it would be asked (``asks``)
     # Against what the client was promised (``our_standard.InReview``), when its review is to say so.
     standard: object | None = None
+    withheld: Withheld | None = None  # the client's copy only: open problems it leaves out
+    as_approved: bool = False  # a copy approved before there were lines beside the grade: it has none (``client_copy``)
+    # The client's one verdict, from everything that was found, and what was done about it (``grades.py``). A copy that
+    # leaves something out has the same ones, and only names what it shows.
+    graded: grades.Grade | None = None
+    progress: grades.Progress | None = None
+    grade_shown: bool = False  # whether this client's copies say its grade
+
+    @property
+    def judged(self) -> list[RuleResult]:
+        """The results a grade is worked out from: every check, so leaving a problem out never improves it."""
+        return self.withheld.results if self.withheld else self.results
 
     @property
     def months_chart(self) -> str:
@@ -452,6 +479,8 @@ def build(
             new_count += f.new
 
     resolved = list(resolved_since(conn, tenant["id"], since))
+    graded = grades.of(conn, results)
+    portal = client_portal.for_tenant(conn, tenant["id"])
     return Report(
         title=TITLE,
         tenant=dict(tenant),
@@ -475,8 +504,11 @@ def build(
         fixed=fixed_groups(resolved, results),
         read_at=lambda key: _read_at(snap, key, judged_at(conn, tenant["id"], now)),
         # Only the reports picked for the client, so that every copy asks the same.
-        known=Known(snap, now, client_portal.for_tenant(conn, tenant["id"]).shows_report),
+        known=Known(snap, now, portal.shows_report),
         standard=our_standard.for_review(conn, snap, results, accepted, now),
+        graded=graded,
+        progress=grades.progress(conn, tenant["id"], graded, now),
+        grade_shown=portal.shows_page("grade") and grades.shown_to_clients(conn),
     )
 
 
@@ -498,11 +530,30 @@ def seen_by(report: Report, opens: Callable[[str], bool]) -> Report:
 MFA_CHECKS = frozenset({"admin_mfa", "users_mfa_registered"})
 
 
+def worst_open(r: RuleResult) -> str | None:
+    """The severity of a check's most serious open problem, or None when it has none ("info" is only a note)."""
+    return min(
+        (f.severity for f in r.findings if f.severity in PROBLEMS), key=lambda s: SEVERITY_RANK.get(s, 9), default=None
+    )
+
+
+def client_copy(report: Report, month: dict) -> Report:
+    """The report as the client gets it, for a month from ``month_end.report_context``: less what's left out, and saying
+    so, except in a month approved before copies said it, which stays as it was approved. One approved before grades
+    counted more keeps the grade it had by the rules then. Neither has the lines beside the grade: nobody approved them,
+    and without ``withheld`` they'd name what was left out."""
+    out = leave_out(report, month.get("hidden"))
+    if out.graded and out.graded.since and (month.get("approved_at") or "~") < out.graded.since:
+        out = replace(out, graded=out.graded.other or out.graded, as_approved=True)
+    return out if month.get("says_left_out", True) else replace(out, withheld=None, as_approved=True)
+
+
 def leave_out(report: Report, hidden) -> Report:
     """The report without what a month-end reviewer left out of the client's copy (``month_end.hidden``):
     ``check:<key>`` drops that check everywhere (lists, counts, the summary, what changed, was fixed and accepted) and
     ``kpi:<key>`` drops a key figure. ``part:standard`` drops the client's standard, which the workbook has as well.
     Other items (parts of the report, recommendations) are the templates'.
+    Open problems that go are remembered, without their names, in ``withheld``.
     Returns the same report when nothing applies; never changes the one it's given."""
     hidden = set(hidden or ())
     checks = {item[6:] for item in hidden if item.startswith("check:")}
@@ -511,6 +562,11 @@ def leave_out(report: Report, hidden) -> Report:
     if not checks and not kpis:
         return report if standard is report.standard else replace(report, standard=standard)
     results = [r for r in report.results if r.key not in checks]
+    gone = [worst for r in report.results if r.key in checks and (worst := worst_open(r))]
+    withheld = report.withheld  # a copy that's cut twice still leaves out what it did the first time
+    if gone:
+        worst = min(gone + ([withheld.worst] if withheld else []), key=lambda s: SEVERITY_RANK.get(s, 9))
+        withheld = Withheld(worst, report.judged)
     counts = {s: 0 for s in report.counts} if report.counts else {s: 0 for s in SEVERITY_RANK}
     new_count = 0
     for r in results:
@@ -528,6 +584,7 @@ def leave_out(report: Report, hidden) -> Report:
         resolved=[row for row in report.resolved if _rule_key(row) not in checks],
         fixed=[g for g in report.fixed if g.key not in checks],
         standard=standard.without(checks) if standard else None,
+        withheld=withheld,
     )
 
 

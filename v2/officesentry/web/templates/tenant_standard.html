@@ -17,6 +17,7 @@
 </div>
 {% else %}
 <p class="intro-line"><span class="pill {{ {'below': 'bad', 'unsure': 'warn', 'meets': 'ok'}.get(row.result, '') }}">{{ row.label }}</span> {{ row.sentence }}</p>
+{% if story %}<p><a href="{{ url_for('grade.page', tenant_id=tenant.id) }}">Grade</a>: {{ story }}</p>{% endif %}
 
 {% if missing %}
 <section class="card flush" id="missing">

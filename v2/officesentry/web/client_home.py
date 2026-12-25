@@ -21,7 +21,7 @@ from flask import g, render_template
 from .. import client_portal, first_reports, grades, issued
 from ..devices import parse_ts
 from ..reports import benchmark, branding, summary
-from ..reports.monthly_review import build, leave_out, seen_by
+from ..reports.monthly_review import build, client_copy, seen_by
 from ..severity import PROBLEMS
 from .access import can, can_open, opens_on, portal_of, sees_behind
 from .email import opens_file
@@ -116,7 +116,7 @@ def recommendations(tenant) -> tuple[list[Recommendation], object, object, dict]
     rest. With the decisions themselves and the client's copy of the review and month. A reviewer who left out
     the recommendations left them out here too."""
     me = report_extras(tenant, page=True)["month_end"]
-    report = seen_by(leave_out(build(g.db, tenant), me["hidden"]), opens_on(tenant["id"]))
+    report = seen_by(client_copy(build(g.db, tenant), me), opens_on(tenant["id"]))
     if "part:next" in me["hidden"]:
         return _from_checks(report), summary.Decisions(""), report, me
     asked = summary.decisions(report, me["actions"], waiting=me.get("waiting", False))
@@ -211,9 +211,11 @@ def row(tenant) -> dict:
     rest = [r for r in recs if not r.lead]
     graded = months = trend = None
     if _grade_shown(portal, tid):
-        graded = grades.grade(report.results)
+        graded = report.graded
         months = grades.history(g.db, tid, graded)
-        trend = grades.trend(months)
+        trend = grades.trend(months, graded)
+        if trend and trend.rules and (report.withheld or report.as_approved):
+            trend = None  # it would say that what was left out is one of the few checks that began to count
     collected = [f.finished_at for f in report.freshness if f.finished_at]
     replies = security and portal.shows_page("replies")
     history = can_open("email.report_history", tenant=tid, tenant_id=tid)
@@ -237,6 +239,7 @@ def row(tenant) -> dict:
         "failing": len(report.failing),
         "partly": len(report.unavailable) > report.ran,  # and most couldn't be
         "checked": report.ran,  # 0: nothing could be checked, so the tiles say so instead of "0, none critical"
+        "left_out": report.withheld is not None,  # so a 0 isn't said to be one
         "resolved": len(report.resolved),
         "collecting": report.stage is not None
         and report.stage.at is None

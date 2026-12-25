@@ -43,7 +43,8 @@ def test_time_passing_without_a_collection_finds_nothing_new(db, two_tenants):
     # The newest checks say when what they rest on is too old, rather than go on saying how things were.
     lapsed = {r.key for r in RULES if r.lapses}
     assert "antivirus_on" in lapsed and all(later[k][0] == "unavailable" and not later[k][2] for k in lapsed)
-    assert {k: v for k, v in later.items() if k not in lapsed} == {k: v for k, v in then.items() if k not in lapsed}
+    skipped = lapsed | {"outside_edit_access"}  # a sharing link that has reached its end date no longer counts
+    assert {k: v for k, v in later.items() if k not in skipped} == {k: v for k, v in then.items() if k not in skipped}
 
 
 def test_mfa_enforced_with_exclusion(seeded):

@@ -10,6 +10,7 @@
 {% set EVIDENCE = 8 %}
 {% set NEW_EVIDENCE = 25 %}
 {% set MARKS = {'new': 'New', 'back': 'Back again', 'worse': 'More severe', 'ended': 'Not accepted now', 'check': 'New check'} %}
+{% set put_in = problems|selectattr('included')|map(attribute='key')|list %}
 {% set nobody = plan and plan.delivery == 'email' and not emailed %}
 {% block title %}Review · {{ tenant.name }} · {{ label }} · Office Sentry{% endblock %}
 {#- Every form here: the token, and the list the person is going through, so "Next client" keeps to it. -#}
@@ -46,6 +47,30 @@
   <button class="sm" aria-label="Add: {{ s.title }}">{{ icon('plus') }} Add</button>
 </form></li>
 {%- endmacro %}
+{#- The serious problems this copy leaves out, each to put in or to leave out with a reason (month_end.unseen). -#}
+{% macro decide_form() -%}
+<form method="post" action="{{ url_for('reporting.decide', period=period, tenant_id=tenant.id) }}" class="decide-form">
+  {{ form_start() }}
+  {% for p in problems %}
+  {% set last = p.row or p.before %}
+  {% set was = 'in' if p.included else ('out' if last and not last.included else 'in' if last else '') %}
+  {% set may = not p.held_back or p.included or admin %}
+  <fieldset>
+    <legend><span class="pill {{ TONES.get(p.severity, '') }}">{{ p.severity|capitalize }}</span> {{ p.result.summary|trim('.') }}</legend>
+    <input type="hidden" name="about-{{ p.key }}" value="{{ stamp(p) }}">
+    <p class="small muted m0">{{ 'Nobody has picked its report for them.' if p.held_back else 'Your team left it out of this review.' if not p.included }}
+      <a href="#check-{{ p.key }}">See what was found</a></p>
+    <label class="check"><input type="radio" name="do-{{ p.key }}" value="in"{% if was == 'in' and may %} checked{% endif %}{% if not may %} disabled{% endif %}> <span>Put it in this review{% if not may %} <span class="muted">· someone who approves reviews can</span>{% endif %}</span></label>
+    <label class="check"><input type="radio" name="do-{{ p.key }}" value="out"{% if was == 'out' %} checked{% endif %}> <span>Leave it out</span></label>
+    <label>Why it's left out {{ seen_by('staff') }}
+      <input type="text" name="reason-{{ p.key }}" maxlength="{{ reason_max }}" value="{{ last.reason if last else '' }}"></label>
+    {% if not p.row and p.before %}<p class="small muted m0">Filled in from {{ period_label(p.before.period) }}. Check it's still right.</p>
+    {% elif p.row and not p.decided %}<p class="small muted m0">There's more of this now, or it's more serious, than when {{ p.row.decided_by }} decided.</p>{% endif %}
+  </fieldset>
+  {% endfor %}
+  <button class="primary sm">Save</button>
+</form>
+{%- endmacro %}
 {#- One check's notes of one kind, under a heading that says who reads them. -#}
 {% macro note_group(kind, title, notes) -%}
 {% set these = notes|selectattr('visibility', 'equalto', kind)|list %}
@@ -64,8 +89,8 @@
     {% set item = 'check:' ~ r.key %}
     <div class="review-check{% if item in left_out %} left-out{% endif %}" id="check-{{ r.key }}" data-item="{{ item }}">
       <div class="review-check-head"><span class="pill {{ TONES.get(r.severity, '') }}">{{ r.severity|capitalize }}</span> <span class="strong grow">{{ r.summary|trim('.') }}{% if news_item %} <span class="why-new">{{ news_item.why }}</span>{% endif %} <span class="pill left-out-tag">Left out</span></span>
-        {% if r.key not in held_back %}{{ leave(item, 'check-' ~ r.key, r.summary|trim('.')) }}{% endif %}</div>
-      {% if r.key in held_back %}<div class="note-group"><p class="small muted m0">{{ tenant.name }} doesn't see this check in the portal, or in what you send, because nobody has picked its report for them.{% if can('reports.security', tenant.id) %} <a href="{{ url_for('client_portal.client', tenant_id=tenant.id) }}">Choose what they see</a>{% endif %}</p></div>{% endif %}
+        {% if r.key not in held_back or r.key in put_in %}{{ leave(item, 'check-' ~ r.key, r.summary|trim('.')) }}{% endif %}</div>
+      {% if r.key in held_back and r.key not in put_in %}<div class="note-group"><p class="small muted m0">{{ tenant.name }} doesn't see this check in the portal, or in what you send, because nobody has picked its report for them.{% if can('reports.security', tenant.id) %} <a href="{{ url_for('client_portal.client', tenant_id=tenant.id) }}">Choose what they see</a>{% endif %}</p></div>{% endif %}
       {% if r.findings %}
       {% set found = evidence(r, news_item) %}
       {% set shown = [found|selectattr(1)|list|length, NEW_EVIDENCE]|min %}{% set shown = [shown, EVIDENCE]|max %}
@@ -139,6 +164,20 @@
 
 <div class="grid-main review-grid">
 <div>
+  {% if problems %}
+  <section class="card" id="decide" data-unseen="{{ problems|map(attribute='key')|join(' ') }}">
+    <h2>{{ 'Decide what ' ~ tenant.name ~ ' is told' if undecided else 'Serious problems your team decided about' }}</h2>
+    {% if undecided %}
+    <p>{{ undecided|length|plural('serious problem') }} {{ "isn't" if undecided|length == 1 else "aren't" }} in {{ tenant.name|possessive }} copy. Put each one in, or leave it out and say why. If you leave any out, their copy says that something was left out, but not what.</p>
+    {{ decide_form() }}
+    {% else %}
+    <ul class="news-lines">
+      {% for p in problems %}<li><strong>{{ p.result.summary|trim('.') }}</strong>: {% if p.included %}in this review{% else %}left out. {{ p.row.reason }}{% endif %} <span class="muted small">· {{ p.row.decided_by }} {{ ts(p.row.decided_at) }}</span></li>{% endfor %}
+    </ul>
+    <details><summary>Change</summary>{{ decide_form() }}</details>
+    {% endif %}
+  </section>
+  {% endif %}
   {% if plan and editable and not named and not blocked %}{{ unnamed_note(tenant) }}{% endif %}
   {% if first and editable %}
   <section class="card" id="first-report">
@@ -176,6 +215,8 @@
   <section class="card" id="commentary">
     <div class="card-head"><h2>Verdict and commentary</h2><span class="pill {{ TONES.get(verdict.tone, '') }}">{{ verdict.label }}</span></div>
     <p class="small">{{ verdict.headline }}</p>
+    {% if story %}<p class="small"><a href="{{ url_for('grade.page', tenant_id=tenant.id) }}">Grade</a>: {{ story }}</p>{% endif %}
+    {% for line in verdict.said %}<p class="small">{{ line }}</p>{% endfor %}
     <form method="post" action="{{ url_for('reporting.save_commentary', period=period, tenant_id=tenant.id) }}">
       {{ form_start() }}
       <label>Your commentary {{ seen_by('client') }} <span class="muted">printed under the verdict on the report and PDF</span>
@@ -313,6 +354,9 @@
       {% endif %}
       {% if blocked %}
       <div class="callout warn">{{ icon('alert') }}<div><strong>There's nothing to send yet.</strong> <span class="small">{{ blocked }}</span></div></div>
+      {% elif undecided %}
+      <div class="callout warn">{{ icon('alert') }}<div><strong>Decide about {{ undecided|length|plural('serious problem') }} first.</strong> <span class="small">{{ tenant.name }} won't see {{ 'it' if undecided|length == 1 else 'them' }} in this review.</span>
+        <div class="callout-actions"><a class="btn sm" href="#decide">Decide</a></div></div></div>
       {% elif editable %}
       {% if nobody %}
       <div class="callout warn">{{ icon('alert') }}<div><strong>Nobody to email.</strong> <span class="small">{{ tenant.name }} has no contacts on this plan. Approving keeps the report in the client's report history; it's emailed when you add a contact and send it.</span>
@@ -360,7 +404,8 @@
 {% if plan and admin and editable and not approving and not blocked %}
 <div class="approve-bar">
   <span class="small">{% if next_client %}{{ next_link('') }}{% else %}{{ states[state] }} · <a href="#approve">Details</a>{% endif %}</span>
-  <button class="primary" form="approve-form">{{ icon('send') }} {{ 'Approve and send' if emailed else 'Approve' if nobody else 'Approve and publish' }}</button>
+  {% if undecided %}<a class="btn primary" href="#decide">Decide first</a>
+  {% else %}<button class="primary" form="approve-form">{{ icon('send') }} {{ 'Approve and send' if emailed else 'Approve' if nobody else 'Approve and publish' }}</button>{% endif %}
 </div>
 {% endif %}
 {% endblock %}

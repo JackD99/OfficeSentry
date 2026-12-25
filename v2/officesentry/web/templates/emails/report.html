@@ -20,9 +20,11 @@
 {#- The answer first: how it's going, and does anything need doing? -#}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
 <td bgcolor="{{ tone[0] }}" style="padding:14px 16px;border-radius:8px;background:{{ tone[0] }};border-left:4px solid {{ tone[1] }};color:#1c1e20;">
-  <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:{{ tone[1] }};">{{ es.verdict.label }}</div>
+  <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:{{ tone[1] }};">{% if es.verdict.grade %}Grade {{ es.verdict.grade }} · {% endif %}{{ es.verdict.label }}</div>
   <div style="font-weight:600;font-size:15px;line-height:1.4;margin-top:2px;">{{ es.verdict.headline }}</div>
   {% if es.verdict.detail %}<div style="font-size:14px;color:#34383b;margin-top:4px;">{{ es.verdict.detail }}</div>{% endif %}
+  {% for line in es.verdict.said %}<div style="font-size:14px;color:#34383b;margin-top:4px;">{{ line }}</div>{% endfor %}
+  {% if es.verdict.left_out %}<div style="font-size:14px;color:#34383b;margin-top:4px;">{{ es.verdict.left_out }}</div>{% endif %}
   {% if total %}
   {%- set parts = [] %}{% for s in ('critical', 'high', 'medium', 'low') %}{% if by_check[s] %}{% set _ = parts.append(by_check[s] ~ ' ' ~ s) %}{% endif %}{% endfor %}
   <div style="font-size:13px;color:#34383b;margin-top:4px;">{{ total|plural('check') }} need{{ 's' if total == 1 }} attention{% if parts %} ({{ parts|join(', ') }}){% endif %}.</div>

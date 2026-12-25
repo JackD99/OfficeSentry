@@ -10,12 +10,16 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 
 from ..first_reports import FIRST
+from ..grade_rules import NOW
 from ..severity import PROBLEMS
 from .asks import GO_AHEAD, ask_for
 from .branding import money
 from .known import Answer
 
 STARTING_POINT = "Starting point"  # the verdict of a client's first report
+PART_SHOWN = "Not the full picture"  # the verdict when what's left out of the copy is worse than what's in it
+# What a client's copy says when it leaves out something that was found, wherever its verdict is. Never what it was.
+LEFT_OUT = "We left some of what we found out of this report. Ask us about it."
 NOT_CHECKED = "Not checked yet"  # the verdict when no check could run (the month-end queue flags it)
 
 
@@ -25,6 +29,9 @@ class Verdict:
     label: str  # two or three words for a status pill
     headline: str  # one sentence
     detail: str = ""  # what the headline is about, when one thing stands out ("Most urgent: ...")
+    left_out: str = ""  # ``LEFT_OUT``, on a client's copy that leaves something out
+    grade: str = ""  # the client's letter, when its copies say it
+    said: list[str] = field(default_factory=list)  # and what goes with it: what was done, what's next, what isn't in it
 
 
 @dataclass
@@ -85,7 +92,8 @@ def tally(report) -> tuple[str, str]:
     left = [f"{missing - absent} more couldn't be assessed"] if missing > absent else []
     if absent:
         left.append(f"{absent} {'doesn' if absent == 1 else 'don'}'t apply")
-    return f"{ran} assessed: {', '.join(parts)}", ", ".join(left)
+    said = "in this report" if report.withheld else "assessed"
+    return f"{ran} {said}: {', '.join(parts)}", ", ".join(left)
 
 
 def not_applying(report) -> int:
@@ -108,6 +116,8 @@ def _starting_point(report, whose: str, by_sev: dict) -> Verdict:
         found = f", with {_join(worst)} {'gap' if one else 'gaps'} to close"
     elif failing:
         found = f", with {plural(len(failing), 'smaller item')} to tidy up"
+    elif report.withheld:
+        found = ""
     else:
         found = " and no security check that could run needs attention"
     partly = ""
@@ -116,6 +126,40 @@ def _starting_point(report, whose: str, by_sev: dict) -> Verdict:
             f" Only {report.ran} of {len(report.results)} security checks could run, so it isn't the full picture yet."
         )
     return Verdict("info", STARTING_POINT, f"This is where {whose} Microsoft 365 stands today{found}.{partly}")
+
+
+def _in_words(graded, report, whose: str, accepted: list) -> Verdict:
+    """What the client's letter says, in the review's words, so that the two never disagree."""
+    left = f"{whose} Microsoft 365"
+    if graded.letter == "E":
+        return Verdict("critical", "Action needed", f"{left} has a critical security gap that should be fixed now.")
+    if graded.letter == "D":
+        return Verdict("high", "Needs attention", f"{left} is broadly working, with some important gaps to close.")
+    if graded.letter == "C":
+        return Verdict("medium", "Some gaps to close", f"{left} is mostly in good shape, with some gaps to close.")
+    if report.failing or report.withheld:
+        return Verdict("ok", "In good shape", f"{left} is in good shape, with a few smaller items to tidy up.")
+    if accepted:
+        named = _join([f"“{r.title}”" for r in accepted[:3]])
+        risks = f"{plural(len(accepted), 'accepted risk')}, including {named}"
+        return Verdict("ok", "In good shape", f"{left} is in good shape. It has {risks}, so this isn't a full pass.")
+    return Verdict("ok", "In good shape", f"{left} passed every security check we could run.")
+
+
+def _most_urgent(report) -> str:
+    """The one thing a verdict names: the worst of what holds the grade there first, then anything else that's urgent.
+    What's that way on purpose isn't one."""
+    urgent = [r for r in report.failing if r.severity in ("critical", "high") and not on_purpose(r, report)]
+    if not urgent:
+        return ""
+    holding = {p.key for p in report.graded.to_fix} if graded_by_letter(report) else ()
+    return next((r for r in urgent if r.key in holding), urgent[0]).summary
+
+
+def graded_by_letter(report) -> bool:
+    """Whether the verdict comes from the client's letter: not before the install's grades count everything serious
+    (``grade_rules``), when a review and a grade could still disagree, nor for a client without a letter."""
+    return report.graded is not None and report.graded.letter is not None and report.graded.rules == NOW
 
 
 def monthly(report, framed: bool = True) -> ExecSummary:
@@ -166,19 +210,42 @@ def monthly(report, framed: bool = True) -> ExecSummary:
     else:
         verdict = Verdict("ok", "In good shape", f"{whose} Microsoft 365 passed every security check we could run.")
 
+    lettered = graded_by_letter(report)
+    if lettered and ran and verdict.label != "Partly checked":
+        verdict = _in_words(report.graded, report, whose, accepted)
+
+    # Never better than what was found: something left out that's worse than anything shown changes the verdict.
+    worse = report.withheld is not None and report.withheld.worse_than(failing[0].severity if failing else None)
+    if worse and ran and verdict.label != "Partly checked":
+        if by_sev["high"]:
+            verdict = Verdict("high", "Needs attention", f"{whose} Microsoft 365 has important gaps to close.")
+        else:
+            verdict = Verdict(
+                "medium", PART_SHOWN, f"This report doesn't cover everything we found in {whose} Microsoft 365."
+            )
+
     first = framed and starts(report)
     if first:
         verdict = _starting_point(report, whose, by_sev)
+    if report.withheld:
+        verdict.left_out = LEFT_OUT
 
-    # The verdict names the most urgent item, so the summary under it doesn't repeat it. What's that way on purpose
-    # isn't one.
-    top = next((r for r in failing if not on_purpose(r, report)), None)
-    if ran and top is not None and top.severity in ("critical", "high"):
-        verdict.detail = f"Most urgent: {_sentence(top.summary)}"
+    # The verdict names the most urgent item, so the summary under it doesn't repeat it.
+    if ran and (urgent := _most_urgent(report)):
+        verdict.detail = f"Most urgent: {_sentence(urgent)}"
+    if lettered and report.grade_shown:
+        shown = {r.key for r in report.results}
+        verdict.grade = report.graded.letter
+        less = report.withheld is not None
+        if not report.as_approved:
+            told = report.progress.text("you" if framed else name, shown, less) if report.progress else ""
+            verdict.said = [text for text in (told, *report.graded.beside(shown, less)) if text]
 
     paragraphs = []
     # The counts first, so they add up at a glance; the checks that couldn't be assessed are directly under them.
-    if ran and not failing and not accepted:
+    if ran and report.withheld:
+        paragraphs.append(f"{tally(report)[0]}.")
+    elif ran and not failing and not accepted:
         every = "it" if ran == 1 else "all of them"
         paragraphs.append(f"We assessed {plural(ran, 'security check')} and {every} passed.")
     elif ran:
@@ -229,7 +296,7 @@ def monthly(report, framed: bool = True) -> ExecSummary:
             "This is the first report with this data, so there's nothing to compare yet. "
             "From next month it shows what changed."
         )
-    elif not report.changes and ran:
+    elif not report.changes and ran and not report.withheld:
         paragraphs.append(f"Since {since}, nothing new came up, nothing was fixed and no key setting changed.")
 
     if first:
@@ -345,7 +412,7 @@ def decisions(report, actions=(), limit: int = LEAD, anchors: bool = True, waiti
 
 def _nothing(report) -> str:
     """What's said in place of a list when there's nothing to decide."""
-    if not report.ran:
+    if not report.ran or report.withheld:  # nothing in what's shown, which isn't nothing
         return ""
     if report.unavailable:
         return (
@@ -424,7 +491,9 @@ def _first_steps(report, open_actions: list, failing: dict, limit: int, anchors:
     rest = [_planned(a, report, failing, anchors) for a in open_actions if a["id"] not in used]
     if lead:
         return Decisions(FIRST_STEPS, "The most serious first.", lead, rest, notes=notes)
-    return Decisions(FIRST_STEPS, "" if rest else "Nothing needs doing.", rest[:limit], rest[limit:], notes=notes)
+    return Decisions(
+        FIRST_STEPS, "" if rest or report.withheld else "Nothing needs doing.", rest[:limit], rest[limit:], notes=notes
+    )
 
 
 def _asked(r, report, anchors: bool) -> Decision:
