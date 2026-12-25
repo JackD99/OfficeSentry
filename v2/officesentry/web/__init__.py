@@ -103,6 +103,7 @@ from . import (
     onboarding,
     one_off,
     own_app,
+    own_checks,
     people,
     projects,
     prospects,
@@ -744,6 +745,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(reporting.bp)
     app.register_blueprint(groups.bp)
     app.register_blueprint(standards.bp)
+    app.register_blueprint(own_checks.bp)
     app.register_blueprint(upcoming.bp)
     app.register_blueprint(system.bp)
     app.register_blueprint(reach_pages.bp)

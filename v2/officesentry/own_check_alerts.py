@@ -96,12 +96,15 @@ def post(conn, alerting: alerts.Alerting, tenant, run_id: int | None = None, now
     told(conn, due, "post_due")
 
 
-def needs(tenant, report: str) -> mail_access.Needs:
-    """What somebody has to be able to open to be emailed about a check of this report."""
+def capabilities(report: str) -> frozenset[str]:
+    """What somebody has to hold to read a check of this report: findings, and everything it's made from."""
     declared = registry.DECLARED.get(report)
     made_from = (report, *(declared.draws_on if declared else ()))
-    held = frozenset({"reports.security", *map(report_capability, made_from)})
-    return mail_access.Needs({tenant["id"]: held}, {tenant["id"]: tenant["name"]})
+    return frozenset({"reports.security", *map(report_capability, made_from)})
+
+
+def needs(tenant, report: str) -> mail_access.Needs:
+    return mail_access.Needs({tenant["id"]: capabilities(report)}, {tenant["id"]: tenant["name"]})
 
 
 def client_reads(check: Check, portal: Portal) -> bool:

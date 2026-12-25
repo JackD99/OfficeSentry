@@ -149,6 +149,10 @@ def columns_of(report: DataReport, query: str, table: str) -> dict[str, str]:
     return {c: names[c] for c in _reads(only_filter(query, table)) if c in names}
 
 
+def table_title(report: DataReport, table: str) -> str:
+    return _table(report, table).title
+
+
 def words(query: str) -> list[str]:
     """The filter in words ("MFA: No")."""
     return views.filter_words(views.View.parse(query))

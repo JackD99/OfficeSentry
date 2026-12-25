@@ -48,7 +48,7 @@ from ..reports import precomputed, views
 from ..reports.data_reports import Rows
 from ..reports.monthly_review import setting
 from ..text import plural
-from . import finding, outages, public_demo, recent, shared_faults
+from . import finding, outages, own_checks, public_demo, recent, shared_faults
 from .access import (
     access_of,
     can,
@@ -79,6 +79,7 @@ LINE_NEEDS = {
     "access": "collect",
     "due": "reports.tenant",
     home.LEAVER: leaving.NEEDS,  # a due line about people leaving (``home.need_of``)
+    "own": "reports.security",  # and the whole report the check is made from (``own_checks.readable``)
     "reply": "reports.security",  # a client's reply to a recommendation, from its client portal
 }
 
@@ -128,6 +129,8 @@ def line_href(entry: home.Entry) -> str:
         return url_for("tenants.tenant", tenant_id=tenant_id)
     if entry.target == "upcoming":
         return url_for("upcoming.index")
+    if entry.target == "own":
+        return url_for("own_checks.client", tenant_id=tenant_id) + entry.anchor
     if entry.target == "client_portal":
         return url_for("client_portal.client", tenant_id=tenant_id) + "#replies"
     return entry.target or url_for("tenants.tenant", tenant_id=tenant_id)
@@ -214,6 +217,7 @@ def _today(tenants, seen_at: datetime | None) -> home.Today:
         shows=lambda kind, tenant_id: a.can(LINE_NEEDS[kind], tenant_id),
         since_label="" if seen else "yesterday",
         include_replies=True,
+        own=own_checks.readable_on([t["id"] for t in tenants]),
         seen=seen,
         reader=g.user["id"],
     )

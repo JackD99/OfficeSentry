@@ -10,8 +10,9 @@
    page that emails the current view, given its id as view=, with email_label as its words, or false for
    none (a client's report offers a schedule to whoever manages its emails); empty_note: the words when the
    person has no views yet. team: a detail report's team default (reports.defaults.Chosen), offered to whoever
-   holds settings.manage, or none where reports have no defaults. #}
-{% macro saved_views(saved, view_query, key, on_view=none, tenant=none, placeholder='e.g. Forwarding outside', base='', save_action='', email=none, email_label='Email this view on a schedule', empty_note='', team=none) -%}
+   holds settings.manage, or none where reports have no defaults. make_check: the page that makes one of our own
+   checks of the filter (web/own_checks.py), for whoever may. #}
+{% macro saved_views(saved, view_query, key, on_view=none, tenant=none, placeholder='e.g. Forwarding outside', base='', save_action='', email=none, email_label='Email this view on a schedule', empty_note='', team=none, make_check='') -%}
 {% set base = base or request.path %}{% set sep = '&' if '?' in base else '?' %}
 {% set kept = on_view if on_view and not on_view.changed else none %}
 {% set team_on = team is not none and team.applied %}
@@ -41,6 +42,9 @@
     {% if manages and view_query and not team_on %}
     <form method="post" action="{{ url_for('views.set_default', key=key) }}" class="menu-link small">{{ csrf() }}<input type="hidden" name="query" value="{{ view_query }}">{% if tenant %}<input type="hidden" name="tenant_id" value="{{ tenant.id }}">{% endif %}
       <button class="link" title="Open this report on this view for the whole team, on every client">{{ icon('check') }} Make this the team's default</button></form>
+    {% endif %}
+    {% if make_check and view_query %}
+    <a class="menu-link small" href="{{ make_check }}" title="Any row left by this filter becomes a finding, at the clients you choose">{{ icon('plus') }} Make a check of this</a>
     {% endif %}
     {% if view_query and not on_view %}
     {{ _save_form(view_query, save_action or url_for('views.save', key=key), tenant, placeholder) }}

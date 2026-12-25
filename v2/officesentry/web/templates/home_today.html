@@ -9,7 +9,7 @@
 {% from "_outages.html" import outages_across with context %}
 {% from "_shared_faults.html" import shared_across with context %}
 {% block title %}Today · Office Sentry{% endblock %}
-{% set ACTION = {'finding': 'Review', 'first': 'See findings', 'reply': 'Answer', 'collection': 'Check collection', 'access': 'Finish setup', 'due': 'See report', 'leaver': 'Open person', 'fixed': 'See fixed'} %}
+{% set ACTION = {'finding': 'Review', 'own': 'Review', 'first': 'See findings', 'reply': 'Answer', 'collection': 'Check collection', 'access': 'Finish setup', 'due': 'See report', 'leaver': 'Open person', 'fixed': 'See fixed'} %}
 {% macro line_ref(e) -%}
 <input type="hidden" name="key" value="{{ e.key }}">{% for i in e.ids %}<input type="hidden" name="finding" value="{{ i }}">{% endfor %}{% for i in e.deadlines %}<input type="hidden" name="item" value="{{ i.key }}">{% endfor %}
 {%- endmacro %}

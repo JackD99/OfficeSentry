@@ -248,15 +248,15 @@ def _changes(before: Check, draft: Draft, groups: set[int], names: dict[int, str
 
 
 def remove(conn, check: Check) -> None:
-    """Delete a check with everything about it: what it found, the risks accepted on that, who had it, and its place in
-    standards. Nothing is left that could read as fixed. Call it in a transaction."""
+    """Delete a check with everything about it: what it found, the risks accepted on that, who had seen it, and its
+    place in standards. Nothing is left that could read as fixed. Call it in a transaction."""
     conn.execute("DELETE FROM standard_checks WHERE rule_key = ?", (check.key,))
     _drop_lines(conn, check, None)
     conn.execute("DELETE FROM own_checks WHERE id = ?", (check.id,))
 
 
 def forget(conn, check: Check) -> None:
-    """Drop what a check found at clients it isn't for (now), and who had it there."""
+    """Drop what a check found at clients it isn't for (now), and who had seen it there."""
     held = {
         r["tenant_id"]
         for table in ("own_check_results", "own_findings")
@@ -270,8 +270,7 @@ def forget(conn, check: Check) -> None:
 
 def _drop_lines(conn, check: Check, tenant_id: int | None) -> None:
     where, args = ("", ()) if tenant_id is None else (" AND tenant_id = ?", (tenant_id,))
-    for table in ("item_state", "today_seen"):
-        conn.execute(f"DELETE FROM {table} WHERE item_key = ?{where}", (check.key, *args))
+    conn.execute(f"DELETE FROM today_seen WHERE item_key = ?{where}", (check.key, *args))
 
 
 # -- How a client does -----------------------------------------------------------------------------

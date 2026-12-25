@@ -118,6 +118,17 @@ SETTINGS: tuple[Setting, ...] = (
     ),
     Setting(
         CLIENTS,
+        "own_checks.index",
+        "Our own checks",
+        "Which rules of our own do clients have to pass?",
+        "team",
+        "Made from a report's filter. They change no grade.",
+        keywords="custom check rule policy write make filter finding alert",
+        also=("own_checks.new", "own_checks.edit", "own_checks.one"),
+        shown=manages_groups,
+    ),
+    Setting(
+        CLIENTS,
         "client_portal.settings",
         "Client portal",
         "What can a client's own people see?",
