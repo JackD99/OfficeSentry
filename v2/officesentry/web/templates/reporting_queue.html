@@ -9,7 +9,7 @@
 {% if r.pending %}<span class="muted small">Still being worked out</span>
 {%- elif r.state not in ('draft', 'in_review') and not r.edited %}<span class="muted small">–</span>
 {%- elif r.first %}<strong>First report</strong><span class="sub">See what they'll get before you approve it</span>
-{%- elif not r.news.compared %}<span class="muted small">No earlier report to compare with</span>
+{%- elif not r.news.compared %}<span class="muted small">No earlier report to compare with</span>{% if r.new_severe %}<span class="sub">{{ r.new_severe|plural('new critical or high finding') }}</span>{% endif %}
 {%- elif r.news.nothing %}<span class="muted small">Nothing new{% if r.news.fixed %}, {{ r.news.fixed }} fixed{% endif %}</span>
 {%- else %}{% set lines = r.news.lines %}<ul class="new-lines">{% for line in lines[:2] %}<li>{{ line|truncate(110) }}</li>{% endfor %}</ul>
 {%- if lines|length > 2 %}<a class="small" href="{{ url_for('reporting.review', period=period, tenant_id=r.tenant.id, show=show or none) }}#notes">And {{ lines|length - 2 }} more</a>{% endif %}{% endif %}
@@ -81,7 +81,7 @@
         {% elif r.error %}<span class="sub {{ 'warn-text' if not_confirmed(r.error) else 'bad-text' }}">{{ 'Not confirmed' if not_confirmed(r.error) else 'Send failed' }}</span>{% elif r.sent_at %}<span class="sub">{{ ts(r.sent_at) }}</span>{% endif %}</td>
       <td data-label="Verdict">{% if r.pending %}<span class="muted">Not ready yet</span>{% else %}<span class="pill {{ TONES.get(r.verdict.tone, '') }}">{{ r.verdict.label }}</span>{% endif %}</td>
       <td data-label="New since the last report" class="wrap whats-new">{{ whats_new(r) }}</td>
-      <td data-label="Needs your eyes" class="wrap">{% if r.flags and r.state in ('draft', 'in_review') %}<div class="flags">{% for f in r.flags %}<span class="pill warn">{{ f }}</span>{% endfor %}</div>{% elif r.pending %}<span class="muted small">Still being worked out</span>{% elif r.state in ('draft', 'in_review') %}<span class="muted small">Nothing flagged</span>
+      <td data-label="Needs your eyes" class="wrap">{% if r.flags and r.state in ('draft', 'in_review') %}<div class="flags">{% for f in r.flags %}<span class="pill warn">{{ f }}</span>{% endfor %}</div>{% elif r.pending %}<span class="muted small">Still being worked out</span>{% elif r.state in ('draft', 'in_review') %}<span class="muted small">{{ 'Nothing else' if r.new_severe or (r.news and r.news.compared and not r.news.nothing) else 'Nothing flagged' }}</span>
         {% elif r.edited %}<div class="flags"><span class="pill warn" title="The client still sees the approved version until a new version is issued">Changed since approval</span></div>{% endif %}</td>
       <td data-label="Goes to" class="small">{% if r.going %}<span{% if r.going.nobody %} class="warn-text"{% endif %}>{{ r.going.to }}</span><span class="sub">{{ next_run(r.going) if r.state != 'sent' or r.going.next else 'Gone for ' ~ label }}</span><span class="sub">{% if r.going.last %}Last sent {{ r.going.last.at|day }}, for {{ period_name(r.going.last.period) }}{% else %}Never sent{% endif %}</span>{% endif %}</td>
       <td data-label="Reviewer">{% if r.reviewer %}{{ r.reviewer }}{% elif r.state not in ('draft', 'in_review') %}–{% else %}
