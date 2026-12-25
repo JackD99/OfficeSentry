@@ -24,9 +24,9 @@ FIRST = {
     "condit": "Conditional Access coverage",
     "forwarding": "Mail forwarding",
 }
-VISIBLE = (
-    "els => els.filter(e => !e.hidden && e.offsetParent).map(e => (e.querySelector('.title') || e).textContent.trim())"
-)
+# Each one's name alone, not what follows it (that it needs a licence, that it's new).
+VISIBLE = """els => els.filter(e => !e.hidden && e.offsetParent)
+    .map(e => (e.querySelector('.title') || e.querySelector('a') || e).firstChild.textContent.trim())"""
 
 
 @pytest.fixture

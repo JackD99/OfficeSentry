@@ -173,6 +173,7 @@ details.how pre { margin: var(--space-2) 0; padding: var(--space-2-5) var(--spac
 .key-groups { counter-reset: step; }
 .setup-steps.key-steps { counter-reset: none; padding: 0; margin: 0; }
 .key-steps .step-body p { margin: var(--space-1) 0 0; }
+.key-steps .step-action :is(button, .btn) { white-space: normal; text-align: left; } /* an answer can be a sentence */
 .key-past { margin-top: var(--space-4); }
 .table-note { margin: 0; padding: var(--space-3) var(--space-5) var(--space-4); }
 #registration h3:not(:first-of-type) { margin-top: var(--space-4); }
@@ -379,6 +380,7 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
 .lib-area.job li { counter-increment: job; }
 .lib-area.job li > a:first-child::before { content: counter(job) ". " / ""; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
 .lib-fold { display: contents; }
+.lib-fold .chev { display: none; } /* folds only on a phone, though the window may have been that narrow before */
 @media (hover: none) { .report-about { display: none; } }
 @media (max-width: 640px) {
   .report-about { display: none; }
@@ -393,7 +395,7 @@ table:has(.line-actions) .row-action { width: 1%; min-width: 0; padding-left: 0;
   .library .report-columns .report-group:first-child { border-top: 0; }
   .library .report-columns h2 { margin: 0; font-size: var(--fs-base); }
   .lib-fold { display: flex; align-items: center; gap: var(--space-2); width: 100%; min-height: 48px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
-  .lib-fold .chev { width: 16px; height: 16px; margin-left: auto; color: var(--muted); }
+  .lib-fold .chev { display: block; width: 16px; height: 16px; margin-left: auto; color: var(--muted); }
   .lib-fold[aria-expanded="true"] .chev { transform: rotate(180deg); }
   .library:not(.searching) .folded-up ul { display: none; }
   .library .report-columns li, :is(.searching, .one-by-one) .report-columns li { display: block; padding: var(--space-2) 0; border-top: 1px solid var(--border); }

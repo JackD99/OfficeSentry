@@ -48,6 +48,8 @@ NOT_PAGES = {
     "email.preview_file": "one of an email's files",
     "one_off.file": "one of an email's files",
     "downloads.ready": "starts a file and moves on at once",
+    "demo_tours.go": "only on the public demo, where it goes to the stop's own page",
+    "demo_tours.leave": "only on the public demo, where it goes to the Clients page",
     "auth.setup": "only before the first admin exists",
     "new_server.storage": "only before the first admin exists",
     "new_server.copies": "only before the first admin exists",
