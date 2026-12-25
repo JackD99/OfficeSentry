@@ -29,7 +29,7 @@ from ..collectors import REGISTRY, core, for_tenant
 from ..db import audit, transaction, utcnow
 from ..discovery import tenant_id_for_domain
 from ..entra import admin_consent_url
-from ..reports import benchmark
+from ..reports import benchmark, said_once
 from ..reports.month_changes import CHANGE_REPORTS
 from ..text import one_line, plural
 from . import outages
@@ -389,6 +389,7 @@ def tenant(tenant_id: int):
         report=report,
         outages=outages.at_client(t),
         key_changes=key_changes,
+        said_lines=said_once.parts(said_once.sentences(key_changes, 5)),
         attention=attention,
         grade_row=grade_row,
         review=_review_card(t),

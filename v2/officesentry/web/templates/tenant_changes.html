@@ -73,10 +73,13 @@
     {% if not report.findings_shown %}<div class="empty compact"><p>Left out: you can't open findings for this client.</p></div>
     {% elif report.new_findings or report.fixed_findings %}
     {% macro finding(f, words) %}{% set to = url_for('reports.finding', tenant_id=tenant.id, finding_id=f.id) %}{% if can_open(to) %}<a class="stretch" href="{{ to }}">{{ words }}</a>{% else %}{{ words }}{% endif %}{% endmacro %}
+    {% set team = report.on_new is not none %}
+    {% if team %}<p class="intro">{% if report.on_new %}{% set n = report.new_findings|length %}{% if report.on_new|length == n %}{{ 'The new finding is' if n == 1 else 'All ' ~ n ~ ' new findings are' }} on something added in this period, so nothing that was already here got worse.{% else %}{{ report.on_new|length }} of {{ n }} new findings {{ 'is' if report.on_new|length == 1 else 'are' }} on something added in this period.{% endif %} {% endif %}
+      {%- if how_fixed %}{{ report.fixed_findings|length }} fixed: {% for way, n in how_fixed %}{{ n }} {{ way|lower }}{{ ', ' if not loop.last }}{% endfor %}.{% endif %}</p>{% endif %}
     <ul class="change-list">
-      {% for f in report.new_findings[:12] %}<li class="opens"><span class="chg chg-added">New</span><div><span class="sevtext {{ f.severity }}">{{ f.severity|capitalize }}</span> {{ finding(f, found(f.rule_key, f.subject, f.detail)) }}<span class="desc">Check: {{ titles.get(f.rule_key, f.rule_key) }}</span></div></li>{% endfor %}
+      {% for f in report.new_findings[:12] %}<li class="opens"><span class="chg chg-added">New</span><div><span class="sevtext {{ f.severity }}">{{ f.severity|capitalize }}</span> {{ finding(f, found(f.rule_key, f.subject, f.detail)) }}<span class="desc">Check: {{ titles.get(f.rule_key, f.rule_key) }}{% if team and f.id in report.on_new %} · Added in this period{% endif %}</span></div></li>{% endfor %}
       {% if report.new_findings|length > 12 %}<li class="muted small">…and {{ report.new_findings|length - 12 }} more new. The download lists them all.</li>{% endif %}
-      {% for f in report.fixed_findings[:12] %}<li class="opens"><span class="chg chg-resolved">Fixed</span><div>{{ finding(f, found_fixed(f.rule_key, f.subject, f.detail)) }}<span class="desc">Check: {{ titles.get(f.rule_key, f.rule_key) }}</span></div></li>{% endfor %}
+      {% for f in report.fixed_findings[:12] %}<li class="opens"><span class="chg chg-resolved">Fixed</span><div>{{ finding(f, found_fixed(f.rule_key, f.subject, f.detail)) }}<span class="desc">Check: {{ titles.get(f.rule_key, f.rule_key) }}{% if team %} · {{ how(f) }}{% endif %}</span></div></li>{% endfor %}
       {% if report.fixed_findings|length > 12 %}<li class="muted small">…and {{ report.fixed_findings|length - 12 }} more fixed.</li>{% endif %}
     </ul>
     {% else %}<div class="empty compact"><p>No findings appeared or were fixed in this period.</p></div>{% endif %}
@@ -87,10 +90,11 @@
     first rows (views.PAGE_ROWS), and ?rows=all draws them all. -#}
 {% set rows = none if request.args.get('rows') == 'all' else page_rows %}
 {% macro show_all(n, anchor) %}{% if rows and n > rows %}<a class="show-all" href="{{ all_rows_href() }}#{{ anchor }}">Showing the first {{ '{:,}'.format(rows) }} of {{ '{:,}'.format(n) }} rows. Show them all</a>{% endif %}{% endmacro %}
-{% if report.key_changes %}
+{% if report.key_changes and together %}{% include "_changes_together.html" %}
+{% elif report.key_changes %}
 <section class="card flush" id="key-changes">
   <div class="card-head"><h2>Key changes <span class="count-badge">{{ report.key_changes|length }}</span></h2></div>
-  <p class="intro">Admin roles, Conditional Access, accounts, mail forwarding, app permissions, devices and groups.</p>
+  <p class="intro">Admin roles, Conditional Access, accounts, MFA, mail forwarding, app permissions, devices and groups.</p>
   <ul class="change-list">
     {% for c in report.key_changes[:rows] %}
     <li class="opens">{{ change_tag(c.kind) }}<div><a class="strong stretch" href="{{ url_for('reports.data_report', tenant_id=tenant.id, key=area_reports[c.area], **({'on': report.since.date().isoformat()} if c.kind == 'removed' else report_query)) }}">{{ c.area }}</a> {{ c.subject }}<span class="desc">{{ c.detail }}</span></div></li>
@@ -101,7 +105,7 @@
 {% else %}
 <section class="card flush empty-section" id="key-changes">
   <h2>Key changes <span class="count-badge">0</span></h2>
-  <p>{% if report.has_baseline %}No changes to admin roles, Conditional Access, accounts, mail forwarding, app permissions, devices or groups, comparing the two dates.{% else %}Nothing to compare yet.{% endif %}</p>
+  <p>{% if report.has_baseline %}No changes to admin roles, Conditional Access, accounts, MFA, mail forwarding, app permissions, devices or groups, comparing the two dates.{% else %}Nothing to compare yet.{% endif %}</p>
 </section>
 {% endif %}
 

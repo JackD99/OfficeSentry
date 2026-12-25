@@ -64,7 +64,18 @@ from ..api import spec, tokens
 from ..checks import RULES, SEVERITY_RANK
 from ..collectors import REGISTRY
 from ..collectors.base import core
-from ..reports import answers, data_reports, defaults, findings_report, month_changes, registry, rollups, schemes, views
+from ..reports import (
+    answers,
+    data_reports,
+    defaults,
+    findings_report,
+    month_changes,
+    registry,
+    rollups,
+    schemes,
+    since,
+    views,
+)
 from ..reports.identity_reports import Money
 from ..reports.monthly_review import checks_note, mostly_unchecked, open_counts, rollup_row
 from ..reports.registry import DECLARED
@@ -105,6 +116,7 @@ RULE_BY_KEY = {r.key: r for r in RULES}
 # The figures of the Clients table (``rollups.review_rollup``) and of What changed (``month_changes.FIGURES``), by the
 # names the API gives them everywhere.
 FIGURES = {
+    since.SINCE: "to_review_change_30_days",
     "open": "open_findings",
     "new": "new_findings_4_weeks",
     "resolved": "fixed_findings_4_weeks",
@@ -123,7 +135,7 @@ FIGURES = {
     "groups.ownerless": "groups_without_owner",
 }
 # What a comparison's column holds, in whole words. A detail report's columns only say "text": ``_kind`` looks.
-KINDS = {"num": "number", "pct": "percent", "sev": "severity"}
+KINDS = {"num": "number", "change": "number", "pct": "percent", "sev": "severity"}
 # Coming up's windows (``upcoming.WINDOWS``), whose own names are the words on the page.
 WINDOWS = {
     upcoming.NOW: "now",
@@ -1239,7 +1251,7 @@ def across_rollup(key: str):
     tenants = _tenants()
     if key in DECLARED and DECLARED[key].shown is not None:
         tenants = [t for t in tenants if key not in data_reports.hidden(g.db, t)]
-    data = rollups.build(g.db, tenants, key, opens=opens_on)
+    data = since.add(rollups.build(g.db, tenants, key, opens=opens_on), g.db, tenants, opens_on)
     capability = {c.key: across.column_capability(data, c) for c in data.columns}
     columns = [c for c in data.columns if can(capability[c.key])]
     names = _column_names(data)

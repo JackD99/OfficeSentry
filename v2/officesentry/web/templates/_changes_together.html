@@ -1,0 +1,38 @@
+{#- The key changes on a client's What changed page, for the team: each person, device, policy, app or group once with
+    everything that changed about it, or the same by day (across._together). -#}
+{% macro change_link(c, stretch) -%}
+<a class="{{ 'strong stretch' if stretch }}" href="{{ url_for('reports.data_report', tenant_id=tenant.id, key=area_reports[c.area], **({'on': report.since.date().isoformat()} if c.kind == 'removed' else report_query)) }}">{{ c.area }}</a>
+{%- endmacro %}
+{% macro words(c) -%}
+{{ c.detail }}{% if c.also and opens(c.also[0]) %}, {{ c.also[1] }}{% endif %}
+{%- endmacro %}
+{% macro thing_row(thing) -%}
+{% set one = thing.changes|length == 1 %}{% set first = thing.changes[0] %}
+<li{% if one %} class="opens"{% endif %}>{{ change_tag(thing.kind) }}<div><strong>{{ thing.name }}</strong>
+  {%- if first.subject != thing.name and first.about == thing.about %} <span class="muted small">{{ first.subject.removeprefix(thing.name ~ ' (').removesuffix(')') if first.subject.startswith(thing.name ~ ' (') else first.subject }}</span>{% endif %}
+  {%- if one %}<span class="desc">{{ change_link(first, true) }} {{ words(first) }}</span>
+  {%- else %}<ul class="also">{% for c in thing.changes %}<li>{{ change_link(c, false) }} {% if c.about != thing.about and c.subject != thing.name %}{{ c.subject }}: {% endif %}{{ words(c) }}</li>{% endfor %}</ul>{% endif %}</div></li>
+{%- endmacro %}
+{% macro way(name, day) -%}
+<a href="{{ url_for('across.tenant_changes', tenant_id=tenant.id, **dict(together.query, **({'by': 'day'} if day else {}))) }}#key-changes"{% if together.by_day == day %} class="active" aria-current="page"{% endif %}>{{ name }}</a>
+{%- endmacro %}
+<section class="card flush" id="key-changes">
+  <div class="card-head toolbar"><h2>Key changes <span class="count-badge">{{ report.key_changes|length }}</span></h2>
+    <nav class="subtabs m0" aria-label="Put together">{{ way('By who or what', false) }}{{ way('By day', true) }}</nav></div>
+  <p class="intro">{% if together.about %}<strong>{{ together.about }}</strong>: {{ '{:,}'.format(together.things|length) }} of {{ '{:,}'.format(together.of) }}. <a href="{{ url_for('across.tenant_changes', tenant_id=tenant.id, **dict(query, **({'by': 'day'} if together.by_day else {}))) }}#key-changes">Show every key change</a>
+    {%- else %}{{ report.key_changes|length|plural('change') }} to {{ together.of|plural('person, device or setting', 'people, devices and settings') }}: admin roles, Conditional Access, accounts, MFA, mail forwarding, app permissions, devices and groups.{% endif %}</p>
+  {% if together.by_day %}
+  {% set shown = namespace(n=0) %}
+  {% macro day_list(title, meta, things) %}
+  {% set most = things|length if not rows else [rows - shown.n, 0]|max %}{% set shown.n = shown.n + things|length %}
+  {% if most %}<h3 class="change-day">{{ title }}{% if meta %} <span class="muted">{{ meta }}</span>{% endif %}</h3>
+  <ul class="change-list">{% for thing in things[:most] %}{{ thing_row(thing) }}{% endfor %}</ul>{% endif %}
+  {% endmacro %}
+  {% for d in together.days %}{{ day_list(d.last|day if d.exact else 'Between ' ~ d.first|day ~ ' and ' ~ d.last|day, d.said, d.things) }}{% endfor %}
+  {% if together.undated %}{{ day_list('Some time in this period', 'The day isn\'t known', together.undated) }}{% endif %}
+  {{ show_all(shown.n, 'key-changes') }}
+  {% elif together.things %}
+  <ul class="change-list">{% for thing in together.things[:rows] %}{{ thing_row(thing) }}{% endfor %}</ul>
+  {{ show_all(together.things|length, 'key-changes') }}
+  {% endif %}
+</section>

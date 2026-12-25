@@ -31,6 +31,8 @@ from ..reports import (
     precomputed,
     registry,
     rollups,
+    said_once,
+    since,
     tables,
     views,
     workbook,
@@ -126,7 +128,9 @@ def _rollup_or_404(key: str, allowance: precomputed.Allowance | None = None):
     if key not in dict(rollups.available()) or key in hidden_reports():
         abort(404)
     need_also(*_by_rollup(key))  # so the tenants listed leave out per-client denies
-    return narrow(rollups.build(g.db, _tenants_for(key), key, opens=opens_on, allowance=allowance))
+    tenants = _tenants_for(key)
+    data = rollups.build(g.db, tenants, key, opens=opens_on, allowance=allowance)
+    return narrow(since.add(data, g.db, tenants, opens_on))
 
 
 def _picker() -> dict:
@@ -233,7 +237,7 @@ def narrow(data: rollups.Rollup) -> rollups.Rollup:
     return data
 
 
-def rollup_page(data: rollups.Rollup, **extra):
+def rollup_page(data: rollups.Rollup, since=None, **extra):
     """The Clients page for one rollup, already narrowed to what this person opens (``narrow``), with the
     capability each cell needs on its client."""
     capability = {c.key: column_capability(data, c) for c in data.columns}
@@ -243,6 +247,7 @@ def rollup_page(data: rollups.Rollup, **extra):
     return render_template(
         "clients.html",
         rollup=data,
+        since=since,
         last_read=read,
         read_dates=sorted(read[r.tenant["id"]] for r in data.rows if not r.note and r.tenant["id"] in read),
         key=data.key,
@@ -263,7 +268,7 @@ def rollup(key: str):
     allowance = precomputed.Allowance(precomputed.ROWS_WAIT)
     data = _rollup_or_404(key, allowance)
     precomputed.queue_missing(g.db, allowance.late)
-    return rollup_page(data)
+    return rollup_page(data, since=since.line(data, request.args.get("show", "")))
 
 
 # -- Every row of a detail report, across tenants ---------------------------------------
@@ -733,6 +738,7 @@ def one_app_download(ext: str):
 @group_aware
 def rollup_download(key: str, ext: str):
     data = _rollup_or_404(key)
+    since.line(data, request.args.get("show", ""))  # only the clients the page shows
     table = data.to_table()
     audit(g.db, g.user["username"], "rollup_downloaded", None, f"{key}.{ext}")
     body = (
@@ -760,7 +766,8 @@ def rollup_download(key: str, ext: str):
 @group_aware
 def rollup_pdf(key: str):
     data = _rollup_or_404(key)
-    resp = pdf_response("reports/rollup.html", _across_name(key), rollup=data)
+    line = since.line(data, request.args.get("show", ""))
+    resp = pdf_response("reports/rollup.html", _across_name(key), rollup=data, since=line)
     audit(g.db, g.user["username"], "rollup_downloaded", None, f"{key}.pdf")
     return resp
 
@@ -864,6 +871,9 @@ def _tenant_changes(t) -> dict:
     report = month_changes.without_checks(report, left_out_checks(t["id"]))
     report = dataclasses.replace(report, reports=month_changes.by_page(report.reports))
     unchanged = [r for r in report.reports if not r.count and not r.note]
+    if is_staff() and report.findings_shown:
+        new = said_once.on_new_things(g.db, t["id"], report.new_findings, report.since.strftime(month_changes.ISO))
+        report = dataclasses.replace(report, on_new=frozenset(new))
     return {
         "report": report,
         "days": days,
@@ -910,9 +920,44 @@ def _change_areas(report) -> list[tuple[str, list]]:
 @needs("reports.changes")
 def tenant_changes(tenant_id: int):
     t = tenant_or_404(tenant_id)
+    page = _tenant_changes(t)
     return render_template(
-        "tenant_changes.html", tenant=t, periods=month_changes.PERIODS, page_rows=views.PAGE_ROWS, **_tenant_changes(t)
+        "tenant_changes.html",
+        tenant=t,
+        periods=month_changes.PERIODS,
+        page_rows=views.PAGE_ROWS,
+        together=_together(t, page) if is_staff() else None,
+        how_fixed=said_once.how_fixed(page["report"].fixed_findings),
+        how=said_once.how,
+        opens=opens_on(t["id"]),
+        **page,
     )
+
+
+def _together(t, page: dict) -> dict:
+    """The key changes by who or what each is about, or by day (``?by=day``), and only those a sentence counted
+    (``?only=``)."""
+    report, period = page["report"], page["period"]
+    every = said_once.things(report.key_changes)
+    only = request.args.get("only", "")
+    found = said_once.chosen(every, only) if only else every
+    about = said_once.heading(only, len(found)) if only else ""
+    by_day = request.args.get("by") == "day"
+    days, undated = [], []
+    if by_day:
+        until = report.until.strftime(month_changes.ISO) if period and period.end else None
+        changes = [c for thing in found for c in thing.changes]
+        since = report.since.strftime(month_changes.ISO)
+        days, undated = said_once.days(g.db, t["id"], changes, since, until)
+    return {
+        "things": said_once.worst_first(found),
+        "of": len(every),
+        "about": about,  # "" when every one is listed
+        "by_day": by_day,
+        "days": days,
+        "undated": undated,
+        "query": {**page["query"], **({"only": only} if about else {})},
+    }
 
 
 @bp.get("/tenants/<int:tenant_id>/changes.pdf")

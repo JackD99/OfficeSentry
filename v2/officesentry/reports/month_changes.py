@@ -5,7 +5,7 @@ It has four parts:
 * **Key figures**: tracked metrics then and now.
 * **Findings**: new and fixed findings from the findings history.
 * **Key changes**: the curated feeds in ``changes.all_changes`` (admins,
-  Conditional Access, accounts, forwarding, apps, devices, groups).
+  Conditional Access, accounts, MFA, forwarding, apps, devices, groups).
 * **Changes by report**: every detail report in ``data_reports.REPORTS`` is
   built twice, from the data held at the start of the period and from the
   latest data, and its tables are compared row by row. New reports are
@@ -39,9 +39,10 @@ from ..collectors import REGISTRY
 from ..findings import CLOSED, IS_NEWS, OPENED, resolved_since, said_fixed
 from ..snapshot import TenantSnapshot
 from ..text import listed, plural, verb
-from . import data_reports
+from . import data_reports, said_once
 from .precomputed import Rows, queue_missing
 from .registry import DECLARED, main_of
+from .rollups import to_review
 from .tables import Table
 
 PERIODS = (7, 30, 90)  # days the report can look back
@@ -73,6 +74,7 @@ CHANGE_REPORTS = {
     "Admins": "admins",
     "Conditional Access": "conditional-access",
     "Accounts": "all-users",
+    "MFA": "mfa",
     "Licences": "licences",
     "Mail": "mailboxes",
     "Apps": "apps",
@@ -162,6 +164,7 @@ class ReportChanges:
     sections: list[SectionChanges] = field(default_factory=list)
     note: str = ""  # why it couldn't be compared
     cut_from: int = 0  # how many changes it has, when a PDF keeps only some (printing.cap_changes)
+    review: tuple[int, int] | None = None  # how many it had to review then and has now, when both were built
 
     @property
     def count(self) -> int:
@@ -187,6 +190,9 @@ class TenantChanges:
     findings_shown: bool = True  # False when the person can't open findings on this client (``only``)
     score_shown: bool = True  # and when they can't open the Secure Score trend, whose figure the tiles lead with
     collected: str | None = None  # when the newest data compared was collected
+    # The new findings about things that weren't there at the start (``said_once.on_new_things``), for the team's own
+    # pages and downloads, which then say how each was fixed too. None on the client's.
+    on_new: frozenset[int] | None = None
 
     @property
     def report_changes(self) -> int:
@@ -449,6 +455,7 @@ def compare_report(
     if note := _not_alike(old, new):
         result.note = note
         return result
+    result.review = len(to_review(old)), len(to_review(new))
     old_by_title = {s.title: s for s in old.sections}
     new_by_title = {s.title: s for s in new.sections}
     for title in list(dict.fromkeys([*new_by_title, *old_by_title])):
@@ -643,8 +650,15 @@ def _keep(rows: Rows, fingerprint: str, tenant, reports: list[ReportChanges]) ->
         ]
         for r in reports
     ]
-    packed = zlib.compress(json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode())
-    rows.save(tenant, fingerprint, b64encode(packed).decode())
+    rows.save(tenant, fingerprint, _pack(data))
+
+
+def _pack(data: list) -> str:
+    return b64encode(zlib.compress(json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode())).decode()
+
+
+def _unpack(packed: str) -> list:
+    return json.loads(zlib.decompress(b64decode(packed)))
 
 
 def _kept(packed: str) -> list[ReportChanges]:
@@ -652,7 +666,7 @@ def _kept(packed: str) -> list[ReportChanges]:
         ReportChanges(
             key, title, [SectionChanges(t, cols, [KeptChange(*c) for c in changes]) for t, cols, changes in s], note
         )
-        for key, title, note, s in json.loads(zlib.decompress(b64decode(packed)))
+        for key, title, note, s in _unpack(packed)
     ]
 
 
@@ -739,6 +753,7 @@ RULE_TITLES = {r.key: r.title for r in RULES}
 
 
 def to_tables(tc: TenantChanges) -> list[Table]:
+    team = tc.on_new is not None
     period = f"{tc.since.day} {tc.since:%b %Y} to {tc.until.day} {tc.until:%b %Y}"
     tables = [
         Table(
@@ -753,7 +768,7 @@ def to_tables(tc: TenantChanges) -> list[Table]:
         ),
         Table(
             "New findings",
-            ["Severity", "Check", "Subject", "Detail", "First seen"],
+            ["Severity", "Check", "Subject", "Detail", "First seen", *(["Added in this period"] if team else [])],
             [
                 [
                     r["severity"],
@@ -761,13 +776,14 @@ def to_tables(tc: TenantChanges) -> list[Table]:
                     r["subject"],
                     r["detail"],
                     (r["reopened_at"] or r["first_seen"])[:10],
+                    *(["Yes" if r["id"] in tc.on_new else ""] if team else []),
                 ]
                 for r in tc.new_findings
             ],
         ),
         Table(
             "Fixed findings",
-            ["Severity", "Check", "Subject", "What was found", "Fixed on"],
+            ["Severity", "Check", "Subject", "What was found", "Fixed on", *(["How"] if team else [])],
             [
                 [
                     r["severity"],
@@ -775,6 +791,7 @@ def to_tables(tc: TenantChanges) -> list[Table]:
                     r["subject"],
                     said_fixed(r["rule_key"], r["subject"], r["detail"]),
                     r["resolved_at"][:10],
+                    *([said_once.how(r)] if team else []),
                 ]
                 for r in tc.fixed_findings
             ],
@@ -847,6 +864,17 @@ class Summary:
     pending: bool = False  # the worker is still working out its changes, so ``changes`` and ``areas`` are empty
     collected: str | None = None  # when its newest data was collected
     since: str = ""  # the start of the period (ISO)
+    key: list[Change] = field(default_factory=list)  # its key changes, to say in a sentence (``said_once``)
+    review: dict[str, tuple[int, int]] = field(default_factory=dict)  # ``ReportChanges.review`` by report
+
+    @property
+    def said(self) -> list[list[said_once.Said]]:
+        """What changed there, in words. Empty when only the detail reports have anything."""
+        return said_once.sentences(self.key)
+
+    @property
+    def lines(self) -> list:
+        return said_once.parts(self.said)
 
     @property
     def gap(self) -> str:
@@ -883,6 +911,8 @@ def summarise(tc: TenantChanges) -> Summary:
         list(named),
         area_reports=list(named.values()),
         by_report=dict(by_report),
+        key=tc.key_changes,
+        review={r.key: r.review for r in tc.reports if r.review},
     )
 
 
@@ -903,6 +933,8 @@ def narrowed(s: Summary, opens: Callable[[str], bool]) -> Summary:
         areas=[a for a, _ in kept],
         area_reports=[key for _, key in kept],
         by_report=by_report,
+        key=[c for c in s.key if c.area in CHANGE_REPORTS and opens(CHANGE_REPORTS[c.area])],
+        review={key: counts for key, counts in s.review.items() if opens(key)},
     )
 
 
@@ -1012,6 +1044,8 @@ def _summary(
                 "area_reports": summary.area_reports,
                 "by_report": summary.by_report,
                 "has_baseline": summary.has_baseline,
+                "key": _pack(said_once.pack(summary.key)),
+                "review": summary.review,
             },
         )
         return summary
@@ -1028,8 +1062,23 @@ def _summary(
         data["areas"],
         area_reports=data.get("area_reports", []),
         by_report=data.get("by_report", {}),
+        key=said_once.unpack(_unpack(data["key"])) if data.get("key") else [],
+        review={key: (then, now) for key, (then, now) in data.get("review", {}).items()},
         pending=pending,
     )
+
+
+def reviewed(conn, tenants, days: int = DEFAULT_DAYS) -> dict[int, dict[str, tuple[int, int]]]:
+    """How many each report had to review ``days`` ago and has now, by client, from the rows the worker stored. A
+    client whose row isn't current isn't in it: nothing is worked out here."""
+    now = datetime.now(UTC)
+    stored = Rows(conn, f"changes:{days}", tenants, now)
+    out = {}
+    for t in tenants:
+        data = stored.get(t, stored.fingerprint(t, now - timedelta(days=days)))
+        if data is not None:
+            out[t["id"]] = data.get("review", {})
+    return out
 
 
 PENDING = "Changes are still being worked out. Download this again in a few minutes."
@@ -1051,6 +1100,7 @@ def across_table(summaries: list[Summary], days: int) -> Table:
                 score.delta if score else None,
                 mfa.after if mfa else None,
                 mfa.delta if mfa else None,
+                said_once.text(s.said),
                 ", ".join(s.areas),
                 PENDING if s.pending else f"Not compared: {s.gap}" if s.gap else "",
             ]
@@ -1069,6 +1119,7 @@ def across_table(summaries: list[Summary], days: int) -> Table:
             "Users with MFA %",
             "MFA change",
             "What changed",
+            "Areas",
             "Note",
         ],
         rows,

@@ -12,6 +12,7 @@
 {% elif c.kind == 'status' %}<span class="pill {{ row.tones.get(c.key, '') }}">{{ v }}</span>
 {% elif c.kind == 'money' %}{% if v is string %}{{ v }}{% else %}{{ v|money(rollup.currency) }}{% endif %}
 {% elif c.kind == 'pct' %}{{ '%g'|format(v) }}%
+{% elif c.kind == 'change' %}<span class="{{ 'better' if v < 0 else ('worse' if v else 'muted') }}">{{ v|change }}</span>
 {% elif c.kind == 'num' %}{{ '%g'|format(v) }}
 {% else %}{{ v }}{% endif %}
 {% set d = row.deltas.get(c.key) %}{% if d %} <span class="{{ 'muted' if not c.better else ('better' if (d > 0) == (c.better == 'up') else 'worse') }} small">{{ '%+g'|format(d) }}{{ ' pts' if c.kind == 'pct' }}</span>{% endif %}
@@ -35,23 +36,26 @@
                'warn' if whole.with_attention else none) }}
   {{ ui.figure('No data for this report', whole.without_data, 'the reason is under the client name' if whole.without_data else 'every client has data') }}
 {% endcall %}
+{% if since %}<p>{% if since.shown %}{{ rollup.rows|length }} of {{ since.of|plural('client') }}, {{ since.heading }}.
+  {%- else %}{% if since.most %}{{ since.most_words }} to review: {{ since.names }}. {% endif %}
+  {%- if since.moves %}Since {{ since.since|day }}, {% for which, words in since.moves %}{{ words }}{{ ', ' if not loop.last }}{% endfor %}{% if since.cant %}, and {{ since.cant }}{% endif %}.{% endif %}{% endif %}</p>{% endif %}
 
 <section class="doc-section">
   <h2>{{ rollup.title }} <span class="count">{{ whole.rows|length }}</span></h2>
   {% if rollup.cut %}<div class="callout warn"><strong>Not every client is here.</strong> {{ rollup.cut }}</div>{% endif %}
   {% if rollup.rows %}
   <div class="table-wrap"><table class="data">
-    <thead><tr><th>Client</th>{% for c in rollup.columns %}<th class="{{ 'num' if c.kind in ('num', 'pct', 'money') }}">{{ c.label }}</th>{% endfor %}</tr></thead>
+    <thead><tr><th>Client</th>{% for c in rollup.columns %}<th class="{{ 'num' if c.kind in ('num', 'pct', 'money', 'change') }}">{{ c.label }}</th>{% endfor %}</tr></thead>
     <tbody>
     {% for row in rollup.rows %}
     <tr><td><strong>{{ row.tenant.name }}</strong>{% if row.note or row.partly %}<span class="sub">{{ row.note or row.partly }}</span>{% endif %}</td>
       {% if row.note %}<td colspan="{{ rollup.columns|length }}" class="muted">Not available</td>
-      {% else %}{% for c in rollup.columns %}<td class="{{ 'num' if c.kind in ('num', 'pct', 'money') }}">{{ cell(row, c) }}</td>{% endfor %}{% endif %}</tr>
+      {% else %}{% for c in rollup.columns %}<td class="{{ 'num' if c.kind in ('num', 'pct', 'money', 'change') }}">{{ cell(row, c) }}</td>{% endfor %}{% endif %}</tr>
     {% endfor %}
     </tbody>
     {% set total = whole.total_row() %}
     {% if total %}
-    <tfoot><tr><td><strong>Total</strong></td>{% for c in rollup.columns %}{% set v = total.values.get(c.key) %}<td class="{{ 'num' if c.kind in ('num', 'pct', 'money') }}"><strong>{% if v is none %}<span class="muted">–</span>{% elif c.kind == 'status' %}{{ v }} in place{% elif c.kind == 'num' and v == v|int %}{{ '{:,}'.format(v|int) }}{% else %}{{ cell(total, c) }}{% endif %}</strong></td>{% endfor %}</tr></tfoot>
+    <tfoot><tr><td><strong>Total</strong></td>{% for c in rollup.columns %}{% set v = total.values.get(c.key) %}<td class="{{ 'num' if c.kind in ('num', 'pct', 'money', 'change') }}"><strong>{% if v is none %}<span class="muted">–</span>{% elif c.kind == 'status' %}{{ v }} in place{% elif c.kind == 'num' and v == v|int %}{{ '{:,}'.format(v|int) }}{% else %}{{ cell(total, c) }}{% endif %}</strong></td>{% endfor %}</tr></tfoot>
     {% endif %}
   </table></div>
   {% if rollup.columns|selectattr('kind', 'equalto', 'sev')|list %}<p class="legend-note">Findings are counted by severity, left to right: <span class="sevbar"><span class="n critical">Critical</span> <span class="n high">High</span> <span class="n medium">Medium</span> <span class="n low">Low</span></span></p>{% endif %}

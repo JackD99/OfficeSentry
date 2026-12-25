@@ -1614,6 +1614,7 @@ class World:
                         "lastSyncDateTime": iso(seen),
                         "managementCertificateExpirationDate": iso(dd.certificate_age(seen, self._n("mdm", key, 300))),
                         "enrolledDateTime": iso(joined),
+                        "userId": p.uid,
                         "userPrincipalName": p.address,
                         "managedDeviceOwnerType": owner,
                         "manufacturer": make,
