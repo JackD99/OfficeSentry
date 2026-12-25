@@ -204,6 +204,22 @@ def test_pages_match_the_menu_and_exist(app):
         assert tab.endpoint in rules and rules[tab.endpoint].arguments == {"tenant_id"}, tab.endpoint
 
 
+def test_the_summaries_and_a_setting_by_that_word(client, db, two_tenants):
+    make_user(db, "admin")
+    login(client, "admin")
+    for q, title in (
+        ("our standard", "Our standard"),
+        ("one app", "One app, every client"),
+        ("over time", "Over time"),
+        ("our work this quarter", "Our work this quarter"),
+        ("backup products", "Backup products"),
+        ("backup settings", "Backups"),
+        ("settings backups", "Backups"),
+        ("settings", "Settings"),
+    ):
+        assert _rows(client, q)[0][0] == title, q
+
+
 def test_shorthand_finds_the_report(client, db, two_tenants):
     """The short forms technicians type (the reports' ``keywords``) lead to the report they mean."""
     make_user(db, "admin")

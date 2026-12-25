@@ -414,13 +414,14 @@ def keep(line: Picked, **values) -> None:
 
 def hand_to(line: Picked, who) -> None:
     """Hand the line to a colleague (their user row, who the caller has checked may hold it), or back to nobody.
-    Whatever was in hand is for the new holder to say again."""
+    The day it's to be done by stays with the job, and what was in hand is for the new holder to say again."""
     by, now, tenant_id = g.user["username"], datetime.now(UTC).strftime(findings.ISO), line.tenant["id"]
     for finding_id in line.ids:
         findings.hand(g.db, finding_id, who["id"] if who else None, by)
     if not line.ids:
-        given = {"handed_to": who["id"], "handed_by": by, "handed_at": now} if who else {}
-        keep(line, **item_states.NOBODY | {"in_hand_by": None, "in_hand_at": None} | given)
+        again = {"in_hand_by": None, "in_hand_at": None}
+        given = {"handed_to": who["id"], "handed_by": by, "handed_at": now} | again if who else item_states.NOBODY
+        keep(line, **given)
     action = "finding_handed" if line.ids else "item_handed"
     audit(g.db, by, action, tenant_id, f"{line.said} to {who['username'] if who else 'nobody'}")
 
