@@ -134,19 +134,15 @@ def test_a_quiet_today_claims_only_what_the_person_sees():
     assert nothing.all_clear == "" and nothing.what_is_new == ""
 
 
-def test_today_shows_a_first_line_role_no_figures_it_cannot_see(client, db, two_tenants):
-    # First line opens people, identity, email and device reports: no findings, collections or due items, so
-    # Today mustn't say there are no critical findings or nothing due, nor show those figures as 0.
+def test_someone_with_no_lines_on_today_is_sent_to_helpdesk(client, db, two_tenants):
+    # First line opens people, identity, email and device reports: no findings, collections or due items, so Today would
+    # say nothing (test_helpdesk.py has the page they get instead).
     alpha, _ = two_tenants
     seed_tenant(db, alpha)
     make_user(db, "fl", role="analyst", tenants=[alpha])
     db.execute("UPDATE users SET role_id = (SELECT id FROM roles WHERE key = 'first_line') WHERE username = 'fl'")
     login(client, "fl")
-    page = client.get("/today").get_data(as_text=True)
-    assert "no new critical or high findings" not in page.lower()
-    assert "Needs review" not in page and "Due this week" not in page and "Waiting for data" not in page
-    assert "Nothing to show" in page and "New since" not in page
-    assert "Up-to-date data" not in page and "Mark all as seen" not in page
+    assert client.get("/today").headers["Location"] == "/helpdesk"
 
 
 def test_today_is_a_ledger_of_severe_findings_new_above_the_line(db, two_tenants):

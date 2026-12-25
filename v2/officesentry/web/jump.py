@@ -48,10 +48,11 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.routing import RequestRedirect
 
 from .. import typed
+from ..home import TODAY
 from ..reports import library
 from ..reports.registry import KEYWORDS
 from ..typed import LINKING, tokens_of, word_score, words_of
-from . import recent, search, settings_pages
+from . import home, recent, search, settings_pages
 from .access import can, can_open, needs, visible_tenants
 from .reports import _library_href, custom_reports, entry_capability, exists, hidden_reports, my_views
 
@@ -234,7 +235,13 @@ class Page:
 
 
 PAGES: tuple[Page, ...] = (
-    Page("home.today", "Today", "home what needs attention technicians"),
+    Page(
+        "home.today",
+        "Today",
+        "home what needs attention technicians",
+        shown=lambda: TODAY in home.open_to(g.user),
+    ),
+    Page("home.helpdesk", "Helpdesk", "home look up someone caller calling first line"),
     Page(
         "home.clients", "Renewals and costs", "accounts home account managers licence waste money approvals month-end"
     ),

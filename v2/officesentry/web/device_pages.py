@@ -8,6 +8,7 @@ from flask import Blueprint, Response, abort, g, render_template
 
 from ..db import audit
 from ..reports import branding, data_reports, device_page
+from . import recent
 from .access import needs, tenant_or_404
 from .printing import pdf_response
 from .reporting import page_seen
@@ -31,6 +32,7 @@ def _page(tenant_id: int, device_id: str):
 @needs("reports.devices")
 def device(tenant_id: int, device_id: str):
     t, page = _page(tenant_id, device_id)
+    recent.looked_up("device", page.object_id)
     return render_template("object_page.html", tenant=t, page=page, tab="data")
 
 

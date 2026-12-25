@@ -22,6 +22,7 @@ EVERY = "every-client"  # in MENU: opens only for someone who sees every client
 # capability in permissions.EVERY_CLIENT brings EVERY with it (_menu). "a|b" is either of them.
 MENU = (
     ("Today", ("clients.compare", "reports.security|reports.tenant|collect")),
+    ("Helpdesk, where they start without Today", ("clients.compare",)),
     ("Renewals and costs", ("clients.compare", "reports.tenant")),
     ("All clients, What changed and search", ("clients.compare",)),
     ("Coming up", ("clients.compare", "reports.tenant")),

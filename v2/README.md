@@ -209,6 +209,14 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Until the first collection has
   run, admins see the **Get started** checklist there instead. *Renewals in 30
   days* opens Coming up on those renewals.
+<!-- since 2.20.0 -->
+- **Helpdesk** (`/helpdesk`): where First line starts, and anyone else whose role has nothing on Today but can search
+  across clients. It's made for answering the phone. *Who's calling?* finds people as you type, by a first name and part
+  of the client's name, and Enter opens the first match. Below it are Microsoft's outages open now at their clients, or
+  a line saying there are none and how many clients couldn't be checked, then the last eight people and devices they
+  opened. It covers every client they're granted, whichever client group they picked elsewhere, and nothing on it opens
+  that their role doesn't. Everyone else can open it from the search box by typing *helpdesk*.
+<!-- /since -->
 - **New to you**: a line on Today is marked *New* until you open it, press *Mark
   as seen* or *Mark all as seen*, or it has been there for 30 days. Opening the
   page doesn't use anything up, so you can leave and come back. What you've seen
@@ -663,6 +671,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   open on that client. A report leaves the list when you can no longer open it,
   or its client. Only the report and the client are kept, not when you looked,
   and nobody else sees your list.
+<!-- since 2.20.0 -->
+- **Looked up recently** (staff): the people and devices whose pages you opened, on *Helpdesk*, on any computer. It keeps
+  their ID and client, not when you looked, and shows today's name. One leaves the list when you can no longer open it
+  or it's gone from the client's latest data. Nobody else sees your list, and *Clear* empties it and *Recently viewed*.
+<!-- /since -->
 - **New in this release**: the reports a release adds have a list of their own
   on the Reports page, beside *All reports* and *By question*.
 - **What a saved view shows**: opening one names it, its client and its filters

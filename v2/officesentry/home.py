@@ -12,8 +12,11 @@
   top (``Today.handed_to``).
 - **Clients**, for account managers: licence waste, renewals in the next 30 days, this month's reports
   waiting for approval and projects to propose, per client.
+- **Helpdesk**, for a role that Today has no lines for, such as First line: a search box for whoever is calling,
+  Microsoft's outages open now, and the people and devices looked up lately (``web/home.helpdesk``). Nobody chooses
+  it: it's where they start instead of an empty Today.
 
-Both read stored state only (findings, runs, cached rollup rows, snapshots), never Microsoft, and only for the
+The first two read stored state only (findings, runs, cached rollup rows, snapshots), never Microsoft, and only for the
 tenants they're given, which the page narrows to the person's visible tenants and chosen group. A person picks
 which one opens as their home page in Account settings (``users.home``); permissions don't change.
 """
@@ -33,6 +36,7 @@ from .rules import RULES
 from .text import day, plural, subject_label, verb
 
 TODAY, CLIENTS = "today", "clients"
+HELPDESK = "helpdesk"  # never a choice (``users.home``): the start page of whoever has neither of the two
 HOMES = {
     TODAY: (
         "Today",
