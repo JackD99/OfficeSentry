@@ -703,6 +703,8 @@ def test_site_growth_reads_the_daily_history_once_that_snapshot_is_pruned(db, tw
 
 def test_storage_history_takes_microsofts_figures_where_it_has_them():
     class Snap:
+        as_of = None
+
         def history(self, key):
             return [("2026-03-01T09:00:00Z", 900), ("2026-09-02T09:00:00Z", 5000), ("2026-09-04T09:00:00Z", 5000)]
 
@@ -746,9 +748,9 @@ def test_shared_files_report(db, two_tenants):
     assert anyone.flags == ["high", "medium"]  # view-only with an expiry: medium, as the check rates it
     assert anyone.rows[1][1] == "OneDrive of ann@x.com" and anyone.rows[1][3] == "2099-01-01"
     assert _section(report, "Shared with people outside the organisation").rows[0][2] == "partner@other.com"
-    assert "Scanned 7 files and folders in 2 libraries" in report.footnote
+    assert "Looked in 2 libraries and OneDrives and read 7 files and folders" in report.footnote
     assert _section(report, "Shared with the whole organisation").rows[0][1] == "Finance / Documents"
-    assert "Scanned 7 files and folders in 2 libraries" in report.footnote
+    assert "Looked in 2 libraries" in report.footnote
 
 
 def test_who_can_edit_follows_each_link(db, two_tenants, monkeypatch):

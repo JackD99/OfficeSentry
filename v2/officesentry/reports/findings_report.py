@@ -20,7 +20,7 @@ from ..findings import ENDED, OPENED, judged_at, not_rechecked, with_note
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from ..times import ISO
-from . import one_fix
+from . import one_fix, views
 from .data_reports import DataReport, Grouping, Heading, Rows, Section, Tile, UserLink, people_index, user_path
 from .finding_groups import Opens, Things, about, nobody
 from .monthly_review import checks_note, rollup_row
@@ -216,7 +216,7 @@ def build(
         )
         section.optional = aside.get(RESOLVED, ())
         report.sections = [section]
-        recent = sum(1 for f in rows if (f["resolved_at"] or "") >= (now - timedelta(days=30)).strftime(ISO))
+        recent = sum(_aged(f["resolved_at"], "lt30", now) for f in rows)
         report.tiles = [
             Tile(RESOLVED, len(rows), "kept for the retention period", "ok" if rows else None),
             Tile(
@@ -283,10 +283,9 @@ def build(
 
     severe = sum(1 for f in open_rows if f["severity"] in ("critical", "high"))
     since = now - timedelta(days=30)
-    month_ago = since.strftime(ISO)
-    new = sum(1 for f in open_rows if (f["first_seen"] or "") >= month_ago)
-    old = sum(1 for f in open_rows if (f["first_seen"] or "") < (now - timedelta(days=90)).strftime(ISO))
-    updated = sum(1 for f in open_rows if f["check_update"] == OPENED and (f["first_seen"] or "") >= month_ago)
+    new = sum(_aged(f["first_seen"], "lt30", now) for f in open_rows)
+    old = sum(_aged(f["first_seen"], "gt90", now) for f in open_rows)
+    updated = sum(1 for f in open_rows if f["check_update"] == OPENED and _aged(f["first_seen"], "lt30", now))
     checks = len({f["rule_key"] for f in open_rows})
     if not rows and not b.checked():
         # No check could run: "0 open" in green would say the client is clean.
@@ -326,6 +325,12 @@ def build(
         Tile(ACCEPTED, len(accepted), "left out of the totals"),
     ]
     return report
+
+
+def _aged(at: str | None, preset: str, now: datetime) -> bool:
+    """Whether a finding's date is in a preset of the table's date filter, counted as that counts it (whole days), so
+    a figure and the rows it opens agree."""
+    return views.is_age(views.as_date(_day(at)), preset, now.date())
 
 
 def handed_to_you(report: DataReport, ids: set[int]) -> DataReport:

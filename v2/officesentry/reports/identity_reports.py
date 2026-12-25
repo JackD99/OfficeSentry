@@ -489,7 +489,17 @@ def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     report.sections = [how, gaps, protected] + ([guests] if guests.rows else [])
 
     both = enf.known and not reg.note
+    # The figure every other page calls "Users with MFA", so whoever clicks it there finds it here, beside the
+    # stricter ones: set up is not the same as required.
+    set_up_pct, set_up, checked = (snap.metric(f"mfa.{k}") for k in ("registered_pct", "registered", "users_checked"))
     report.highlights = [
+        Highlight(
+            "Users with MFA",
+            "Not checked" if set_up_pct is None else f"{set_up_pct:g}%",
+            f"{set_up:,.0f} of {checked:,.0f} accounts Microsoft reports on have set it up, required or not"
+            if set_up_pct is not None and set_up is not None and checked
+            else "",
+        ),
         Highlight(
             "Fully protected",
             f"{counts['protected']} of {members}" if both else "Not checked",

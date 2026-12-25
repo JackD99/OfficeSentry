@@ -352,7 +352,7 @@ def rightsize(
                     p,
                     "",
                     f"{why}, but the mailbox still received {plural(received, 'message')}. A shared "
-                    "mailbox keeps it without a licence",
+                    "mailbox keeps it without a licence, up to 50 GB and with no archive or hold",
                     keep_mailbox=True,
                 )
                 for p in held

@@ -14,6 +14,8 @@ from ..text import plural
 from ..usage_sites import hidden, usage_sites
 from .base import Finding, _absent, _unavailable, _with_ended, rule
 
+LIBRARIES = ("library or OneDrive", "libraries and OneDrives")
+
 
 def _where(item: dict) -> str:
     place = (
@@ -50,6 +52,9 @@ def anyone_links(snap: TenantSnapshot, now: datetime):
             for i in shared
             if i.get("exposure") != "anyone" and any(g.get("kind") == "anyone" and expired(g, now) for g in grants(i))
         ]
+        libraries = status.get("drives") or 0
+        if not items and not libraries:
+            return _unavailable("The Shared files scan found no library or OneDrive to look in")
         findings = [
             Finding(
                 "high" if anyone_can_edit(i) else "medium",
@@ -63,7 +68,8 @@ def anyone_links(snap: TenantSnapshot, now: datetime):
         return _with_ended(
             ("fail", f"{plural(len(findings), 'file or folder')} shared with anyone", findings)
             if findings
-            else ("pass", f"No anyone links among {status.get('items', 0):,} scanned files and folders", []),
+            # Most nights the scan asks only for what changed, so the files it read say nothing of how many it knows.
+            else ("pass", f"No anyone links in {plural(libraries, *LIBRARIES)}", []),
             ended,
         )
     usage = (snap.objects("sharepoint_usage", "usage_status") or [None])[0]

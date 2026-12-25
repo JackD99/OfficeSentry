@@ -669,7 +669,7 @@ def stale_users(snap: TenantSnapshot, now: datetime):
     "No licences on disabled accounts",
     "Licences",
     "Remove licences from disabled accounts, or convert leavers' mailboxes to shared mailboxes "
-    "(free up to 50 GB) before removing the licence.",
+    "(free up to 50 GB, without an archive or litigation hold) before removing the licence.",
 )
 def licensed_disabled(snap: TenantSnapshot, now: datetime):
     users = snap.objects("users", "user")

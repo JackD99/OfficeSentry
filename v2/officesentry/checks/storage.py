@@ -17,6 +17,14 @@ def _gb(value: float) -> str:
     return f"{value / GB:,.1f} GB" if value < 1024 * GB else f"{value / GB / 1024:,.2f} TB"
 
 
+def no_sizes(snap: TenantSnapshot) -> str:
+    """Why there are no mailbox sizes though the client has mailboxes, or "" when it has none (or that isn't known)."""
+    n = len(snap.objects("mailboxes", "mailbox") or [])
+    if not n or snap.objects("mailbox_usage", "mailbox_size"):
+        return ""
+    return f"Microsoft returned no sizes for the client's {plural(n, 'mailbox')}"
+
+
 @rule(
     "mailbox_quota",
     "No mailbox is nearly full",
@@ -41,7 +49,9 @@ def mailbox_quota(snap: TenantSnapshot, now: datetime):
         and r["sendQuotaBytes"] > 0
     ]
     if not sized:
-        return _unavailable("Mailbox sizes couldn't be read" if rows else "The tenant has no mailboxes")
+        return _unavailable(
+            "Mailbox sizes couldn't be read" if rows else no_sizes(snap) or "The tenant has no mailboxes"
+        )
     findings = []
     for r in sorted(sized, key=lambda r: -r["totalBytes"] / r["sendQuotaBytes"]):
         share = r["totalBytes"] / r["sendQuotaBytes"]
