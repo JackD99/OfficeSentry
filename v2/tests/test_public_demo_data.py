@@ -305,6 +305,21 @@ def test_what_the_reports_say_matches_their_rows(demo):
     assert any("belong" in s for s in said) and any("because" in s for s in said) and any("All " in s for s in said)
 
 
+def test_nobody_gets_in_the_old_way_where_a_policy_stops_them(demo):
+    """Conditional Access can't say nobody signs in the old way beside a report that names somebody who does."""
+    said = Counter()
+    for t in _tenants(demo):
+        stopped, used = (
+            answers.build(demo, t, key, opens=data_reports.everything).answer
+            for key in ("conditional-access", "legacy-auth")
+        )
+        if stopped and used:
+            pair = "can't sign in the old ways" in stopped.text, "still sign" in used.text
+            assert pair != (True, True), t["name"]
+            said[pair] += 1
+    assert said[(True, False)] and said[(False, True)]
+
+
 def test_the_website_shows_what_this_client_says_here(demo):
     """The website's front page says what the demo's own Fabrikam says in its review, finding and reports, and its
     link opens the account it names (scripts/website_example.py). The example reports and the pictures beside them

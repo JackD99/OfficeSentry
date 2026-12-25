@@ -2828,7 +2828,8 @@ def policies_applied(policies: list[dict], signin: dict, managed: set[str] | Non
             or (users.get("includeUsers") == ["GuestsOrExternalUsers"] and not guest)
             or when["applications"].get("includeApplications") != ["All"]
             or not {"all", OLD_APPS.get(signin["clientAppUsed"], "browser")} & set(when["clientAppTypes"])
-            or when.keys() & {"userRiskLevels", "signInRiskLevels"}  # none of these is as risky as that
+            # None of these is as risky as that, or signs in with a code shown on another device.
+            or when.keys() & {"userRiskLevels", "signInRiskLevels", "authenticationFlows"}
             # Everywhere but the UK, or a list of countries nobody signs in from.
             or ("locations" in when and not (abroad and when["locations"]["includeLocations"] == ["All"]))
         ):
