@@ -293,7 +293,7 @@ def test_only_office_sentry_ticks_some(db, cfg):
 
 
 def test_after_a_restore_from_the_command_line_the_server_is_asked_about_again(db, cfg):
-    for key in ("keys", "disk", "watching"):
+    for key in ("keys", "elsewhere", "disk", "watching"):  # what copied the old server's backups isn't on this one
         real_clients.answer(db, cfg, key, real_clients.DONE, "admin")
     _ask(db, datetime.now(UTC), 4)
     real_clients.after_restore(db)

@@ -45,7 +45,7 @@ LATELY = timedelta(hours=3)
 DAY = timedelta(days=1)
 
 # What was said about this server itself, so a restore on another one doesn't bring the answer along.
-OF_THE_SERVER = ("disk", "watching")
+OF_THE_SERVER = ("elsewhere", "disk", "watching")
 # With either of these missing, losing the server loses something.
 SURVIVAL = ("keys", "elsewhere")
 
