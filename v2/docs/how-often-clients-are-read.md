@@ -1,4 +1,3 @@
-<!-- since 2.15.0 -->
 # How often clients are read
 
 Office Sentry reads everything about every client each night. What can't wait until tomorrow is read through the day as
@@ -74,4 +73,3 @@ clients take and how often each one is read at the moment.
 
 By calculation, 250 clients take about 6 minutes a round. 1,000 take about 25, so each is read about every 25 minutes. That's
 from Microsoft's published limits and a simulation, not measured on real clients yet.
-<!-- /since -->
