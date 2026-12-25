@@ -373,6 +373,34 @@ def test_a_date_that_is_not_coming_up(db, alpha, boss):
 REASON = "A remark only this renewal has"
 
 
+@pytest.mark.parametrize(
+    "reason",
+    "1200 a year|Down to 1,200 per annum|About 22 per licence|9 each|12.50|10,30|5 euros less|20 quid|50p|1.2k saved"
+    "|18/user|18 pcm|180 pa|Keeps our margin|¥900|900 € in all".split("|"),
+)
+def test_an_amount_without_a_currency_is_refused_too(reason):
+    line = renewals.Line("s", "SPB", was=10, suggested=8)
+    plan, problem = renewals.check(line, "9", reason)
+    assert plan is None and "leave prices out of it" in problem
+
+
+@pytest.mark.parametrize(
+    "reason",
+    "Three starters in March|2 leavers, 3 starters|12 people start on 01.03.2027|1,009 in the new office"
+    "|Two for each site|4 every Monday|Office 365 E3 replaces 5 of them|80% in use|E5 for the 2027 audit".split("|"),
+)
+def test_ordinary_reasons_are_kept(reason):
+    line = renewals.Line("s", "SPB", was=10, suggested=8, price=licences.Price(20.6, 20.6, "yours", 0))
+    assert renewals.check(line, "9", reason)[0].reason == reason
+
+
+def test_what_it_costs_is_refused_as_a_bare_number():
+    line = renewals.Line("s", "SPB", was=20, suggested=8, price=licences.Price(20.0, 16.0, "yours", 25))
+    for reason in ("We get 180 for it", "It comes to 2,160", "Down from 400", "Costs us 144"):
+        assert "leave prices out of it" in renewals.check(line, "9", reason)[1], reason
+    assert renewals.check(line, "9", "150 people, 9 of them in the office")[0]
+
+
 def saved_with_reason(boss, tenant):
     assert save(boss, tenant, {"q:s-SPB": "7", "why:s-SPB": REASON}).status_code == 302
 

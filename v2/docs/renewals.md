@@ -18,7 +18,7 @@ Press **Prepare renewals** on the Clients page, or search for *Renewals to prepa
 
 1. Open the client. If it has more than one renewal, choose the date at the top.
 2. Check **How many to renew**. Each licence shows how many there are, how many aren't used, the number suggested, and what it costs a month now and would cost.
-3. Change any number you don't agree with and say why. Your client reads the reason, so an amount of money in it is refused.
+3. Change any number you don't agree with and say why. Your client reads the reason, so anything that looks like an amount of money in it is refused. Not every price can be told from a count of people, so read the page before you send it.
 4. Press **Save these numbers**.
 5. Press **PDF for the client to approve**, and send it. It has space for a name, a signature and a date.
 

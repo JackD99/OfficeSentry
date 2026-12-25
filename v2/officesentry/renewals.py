@@ -54,10 +54,18 @@ SAVED, SUGGESTED, MOVES = "saved", "suggested", "moves"  # which numbers the pag
 NOT_READ = "Licences haven't been read yet."
 NO_DATES = "Renewal dates come with the next collection of Tenant profile and licences."
 REFUSED = "Microsoft didn't return this client's subscriptions when they were last read, so its renewals aren't known."
-# An amount of money in a reason, which the client reads: £1,200, 12.50 GBP, $5.
+# What reads as money in a reason, which the client reads: £1,200, 12.50, 5 euros, 1200 a year, 15 per licence.
 MONEY = re.compile(
-    r"[£$€¥]\s*\d|\d\s*[£$€¥]|\b(?:GBP|USD|EUR|AUD|NZD|CAD)\s*\d|\d\s*(?:GBP|USD|EUR|AUD|NZD|CAD)\b", re.I
+    r"[£$€¥]\s*\d[\d.,]*|\d[\d.,]*\s*[£$€¥]"
+    r"|\b(?:GBP|USD|EUR|AUD|NZD|CAD)\s*\d[\d.,]*|\d[\d.,]*\s*(?:GBP|USD|EUR|AUD|NZD|CAD)\b"
+    r"|\b\d[\d.,]*\s*(?:pounds?|quid|euros?|dollars?|pence|cents?|p|k)\b"
+    r"|\b\d[\d.,]*\s*(?:each\b(?!\s+(?:day|week|month|year))|p/?[amu]\b|pcm\b"
+    r"|(?:an?\s|per\s|every\s|each\s|/)\s*(?:month|year|yr|annum|quarter|seat|licen[cs]e|user|head)\b)"
+    r"|(?<![\d.,])\d[\d,]*[.,]\d\d\b(?![.,]?\d)"
+    r"|\b(?:margin|mark-?up)\b",
+    re.I,
 )
+A_COUNT = 100  # a whole number below this is more likely people than money, even when it's also a price
 
 
 # -- What was decided -----------------------------------------------------------------------------------
@@ -720,13 +728,31 @@ def client_copy(tenant, renewal: Renewal) -> ClientCopy | None:
     return ClientCopy(tenant["name"], renewal.due, renewal.lapsed, lines, renewal.saved.at)
 
 
+def _amount(line: Line, quantity: int, reason: str) -> str:
+    """The first thing in a reason that reads as money, or is what the licence costs without saying so. "" for none."""
+    if reason == line.why:  # the suggestion's own words, which only count licences
+        return ""
+    if found := MONEY.search(reason):
+        return found[0].strip()
+    if line.price is None:
+        return ""
+    was = line.was or 0
+    prices = (line.price.monthly, line.price.base)  # with the margin and before it
+    totals = [each * n for each in prices for n in (1, quantity, was, abs(quantity - was))]
+    costs = {round(total * months) for total in totals for months in (1, 12)} - {quantity, line.was}
+    numbers = re.findall(r"\d+(?:,\d{3})*", reason)
+    return next((n for n in numbers if (cost := int(n.replace(",", ""))) >= A_COUNT and cost in costs), "")
+
+
 def check(line: Line, raw_quantity: str, raw_reason: str) -> tuple[Plan | None, str]:
     """A line as somebody typed it: what to save, or what's wrong with it."""
     quantity, reason = parse_quantity(raw_quantity), one_line(raw_reason)[:REASON_MAX]
     if quantity is None:
         return None, f"{line.name}: type how many to renew, as a whole number. 0 lets it end."
-    if MONEY.search(reason):
-        return None, f"{line.name}: the client reads the reason, so leave prices out of it."
+    if amount := _amount(line, quantity, reason):
+        return None, (
+            f"{line.name}: the client reads the reason, so leave prices out of it. “{amount}” looks like one."
+        )
     if quantity != line.suggested and reason in ("", line.why):
         return None, f"{line.name}: say why it's {quantity:,} and not the number suggested."
     return Plan(line.subscription, line.part, line.was, line.suggested, quantity, reason or line.why), ""
