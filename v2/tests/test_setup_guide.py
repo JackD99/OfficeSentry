@@ -4,10 +4,11 @@ import re
 
 import pytest
 
-from officesentry import reach, setup_guide, store
+from officesentry import autotask, connectwise, outside_services, reach, setup_guide, store, tenant_groups
 from officesentry.config import setup_token
 from officesentry.db import utcnow
 from officesentry.web import create_app, public_demo
+from tests import psadata
 from tests.conftest import PASSWORD, login, make_user
 
 GUIDE = "/admin/setup-guide"
@@ -175,8 +176,65 @@ def test_one_company_has_no_pages_for_comparing_clients(admin, db, company):
     assert admin.get("/").headers["Location"] == f"/tenants/{company}"
     settings = _page(admin, "/admin/settings")
     assert "Your Microsoft 365" in settings
-    for path in ("/admin/onboarding", "/admin/client-groups", "/admin/client-portal"):
+    for path in ("/admin/onboarding", "/admin/groups", "/admin/client-portal"):
         assert f'href="{path}"' not in settings, path
+
+
+def _client_sign_in(db, vault, own):
+    make_user(db, "carol", role="client", tenants=[own])
+
+
+def _group(db, vault, own):
+    tenant_groups.create(db, {"name": "Head office", "category": "", "description": ""}, "admin")
+
+
+def _standard(db, vault, own):
+    db.execute(
+        "INSERT INTO standards (name, created_by, created_at, updated_by, updated_at)"
+        " VALUES ('Gold', 'admin', ?, 'admin', ?)",
+        (utcnow(), utcnow()),
+    )
+
+
+def _autotask(db, vault, own):
+    kept = {"username": "a@msp.example", "secret_enc": vault.encrypt("x"), "code_enc": vault.encrypt("y")}
+    autotask.save_settings(db, {f"autotask.{k}": v for k, v in kept.items()})
+
+
+def _connectwise(db, vault, own):
+    service = psadata.ConnectWise()
+    connectwise.DESK.save_settings(
+        db, {"connectwise.site": service.address, "connectwise.company": service.company, "connectwise.enabled": "0"}
+    )
+    for name, secret in service.keys.items():
+        outside_services.save_key(db, vault, "connectwise", name, service.address, secret)
+
+
+@pytest.mark.parametrize(
+    ("path", "put_there"),
+    [
+        ("/admin/client-portal", _client_sign_in),
+        ("/admin/groups", _group),
+        ("/admin/standards", _standard),
+        ("/admin/autotask", _autotask),
+        ("/admin/connectwise", _connectwise),
+    ],
+)
+def test_a_settings_page_with_something_set_on_it_stays_listed(admin, db, vault, company, path, put_there):
+    """Whoever can still get in, and whatever is still sent out, has its page in Settings to stop it from."""
+    link = f'href="{path}"'
+    assert link not in _page(admin, "/admin/settings")
+    put_there(db, vault, company)
+    page = _page(admin, "/admin/settings")
+    assert link in page
+    others = {
+        "/admin/client-portal",
+        "/admin/groups",
+        "/admin/standards",
+        "/admin/autotask",
+        "/admin/connectwise",
+    }
+    assert not [other for other in others - {path} if f'href="{other}"' in page]
 
 
 def test_moving_to_looking_after_clients_brings_everything_back(admin, db, company):

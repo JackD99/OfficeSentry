@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 
 from flask import Blueprint, g, render_template, request, url_for
 
-from .. import home
+from .. import autotask, connectwise, home, standards, tenant_groups, ticketing
 from .access import can, can_open, current, manages_groups, needs
 from .home import open_to
 from .one_company import one_company
@@ -54,15 +54,18 @@ class Setting:
     under: str = ""  # listed in the directory, but not beside the pages: the endpoint of the page it's under
     anchor: str = ""
     shown: Callable[[], bool] | None = None  # beyond what the route itself needs
-    for_clients: bool = (
-        False  # left out for one company's own use (``setup_guide.py``), unless it's the page that's open
-    )
+    # Left out for one company's own use (``setup_guide.py``), unless it's open or something is set there (``in_use``):
+    # what still lets somebody in or sends something out can always be found.
+    for_clients: bool = False
+    in_use: Callable[[], bool] | None = None
     ours: tuple[str, str] | None = None  # its name and question for one company
 
     def opens(self) -> bool:
-        if self.for_clients and one_company() and request.endpoint not in (self.endpoint, *self.also):
+        if not can_open(self.endpoint) or not (self.shown is None or self.shown()):
             return False
-        return can_open(self.endpoint) and (self.shown is None or self.shown())
+        if self.for_clients and one_company() and request.endpoint not in (self.endpoint, *self.also):
+            return self.in_use is not None and self.in_use()
+        return True
 
     def found_by(self, q: str) -> bool:
         """Whether every word typed is in its name, its question or its keywords."""
@@ -86,6 +89,18 @@ class Setting:
     @property
     def who_label(self) -> str:
         return (ONE if self.who in ONE and one_company() else WHO)[self.who][0]
+
+
+def _any_client_sign_in() -> bool:
+    return g.db.execute("SELECT 1 FROM users WHERE role = 'client' LIMIT 1").fetchone() is not None
+
+
+def _any_group() -> bool:
+    return bool(tenant_groups.all_groups(g.db))
+
+
+def _connected(desk: ticketing.Desk) -> Callable[[], bool]:
+    return lambda: desk.credentials_saved(desk.settings(g.db))
 
 
 SETTINGS: tuple[Setting, ...] = (
@@ -120,6 +135,7 @@ SETTINGS: tuple[Setting, ...] = (
         also=("groups.edit",),
         shown=manages_groups,
         for_clients=True,
+        in_use=_any_group,
     ),
     Setting(
         CLIENTS,
@@ -132,6 +148,7 @@ SETTINGS: tuple[Setting, ...] = (
         also=("standards.new", "standards.edit"),
         shown=manages_groups,
         for_clients=True,
+        in_use=lambda: standards.any_kept(g.db),
     ),
     Setting(
         CLIENTS,
@@ -154,6 +171,7 @@ SETTINGS: tuple[Setting, ...] = (
         "Groups and clients with a choice of their own keep it.",
         keywords="client pages reports replies",
         for_clients=True,
+        in_use=_any_client_sign_in,
     ),
     Setting(
         CLIENTS,
@@ -290,6 +308,7 @@ SETTINGS: tuple[Setting, ...] = (
         "A client with choices of its own keeps them.",
         keywords="tickets ticketing psa datto kaseya companies",
         for_clients=True,
+        in_use=_connected(autotask.DESK),
     ),
     Setting(
         EMAIL,
@@ -300,6 +319,7 @@ SETTINGS: tuple[Setting, ...] = (
         "A client with choices of its own keeps them.",
         keywords="tickets ticketing psa manage connectwise companies",
         for_clients=True,
+        in_use=_connected(connectwise.DESK),
     ),
     Setting(
         EMAIL,

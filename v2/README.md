@@ -2533,7 +2533,8 @@ started card has the same steps.
 
 With *For my own company* chosen and one tenant, the menu says *Your company* and opens straight on it, and leaves out
 Costs by client and Projects. Settings leaves out onboarding, client groups, standards, the client portal, seats to
-bill and the Autotask and ConnectWise connections. Their pages still work from a saved link. Nothing is deleted, no
+bill and the Autotask and ConnectWise connections, unless something is set there: a client sign-in, a group, a standard
+or a saved connection keeps its page listed. Their pages still work from a saved link. Nothing is deleted, no
 permission changes and nobody approves anything again: *Settings → Setup guide → For clients we look after* brings
 everything back, and so does adding a second tenant. Reports, emails and these docs still say *client* in places.
 <!-- /since -->
