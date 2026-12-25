@@ -11,7 +11,7 @@ import pytest
 import requests
 import responses
 
-from officesentry import address_check, onboarding, outbound, reach, store, tasks, updates, worker
+from officesentry import address_check, onboarding, outbound, reach, share_links, store, tasks, updates, worker
 from officesentry.config import load_config
 from officesentry.schedule import TickContext
 from tests.conftest import login, make_user
@@ -203,12 +203,17 @@ def test_links_nobody_outside_can_open_say_so(client, db, at, two_tenants):
     make_user(db, "admin")
     login(client, "admin")
     alpha, _ = two_tenants
+    share_links.switch(db, True, "admin")
     warning = "closed to the internet"
-    for url in (f"/tenants/{alpha}/sign-in", "/admin/status"):
+    pack = f"/tenants/{alpha}/evidence/cyber-essentials/share"
+    for url in (f"/tenants/{alpha}/sign-in", "/admin/status", "/admin/assistants", pack):
         at("internet")
         assert warning not in client.get(url).text, url
         at("private")
         assert warning in client.get(url).text, url
+    assert "Unless you let these links through" not in client.get(pack).text
+    at("approvals")
+    assert "Unless you let these links through" in client.get(pack).text
 
 
 def test_only_clients_who_cannot_open_the_portal_lose_its_links(cfg, at):
@@ -224,12 +229,8 @@ def test_setup_link_doesnt_ask_for_open_ports_on_a_closed_portal(at):
         with patch.object(outbound, "resolve", return_value=["10.20.0.5"]), responses.RequestsMock() as r:
             r.get(f"{ADDRESS}/health", body=body)
             said = address_check.test(at("private"))
-            assert (
-                not said.works
-                and "ports 80 and 443" not in said.text
-                and "computers" in said.text
-                or "VPN" in said.text
-            )
+            assert not said.works and "ports 80 and 443" not in said.text
+            assert "computers" in said.text or "VPN" in said.text
     with patch.object(outbound, "resolve", side_effect=outbound.LookupFailed("x")):
         assert "public address" not in address_check.test(at("private")).text
 

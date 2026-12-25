@@ -2267,5 +2267,6 @@ html.js-compare [data-compare].is-with-row .inspect-slot .inspect-inline.is-open
 .reach-features > div + div { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .reach-features dt { font-weight: 600; }
 .reach-features dd { margin: var(--space-0-5) 0 0; color: var(--text-2); font-size: var(--fs-base); }
+.reach-found + p { margin-top: var(--space-3); }
 .reach-found > li + li { margin-top: var(--space-3); }
 .reach-found .small { margin-top: var(--space-0-5); overflow-wrap: anywhere; }

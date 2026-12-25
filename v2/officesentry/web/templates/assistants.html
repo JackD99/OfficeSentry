@@ -70,6 +70,7 @@
 <section class="card wizard" aria-labelledby="setup-title">
   <div class="card-head"><h2 id="setup-title">{{ 'Set up' if admin_page else 'Connect your assistant' }}</h2><span class="small muted">{{ steps|selectattr('done')|list|length }} of {{ steps|length }} done</span></div>
   <p class="sub m0">What an assistant reads, including people's names and sign-ins, goes to the company that provides it. Check that suits your clients first.</p>
+  {% if closed and not on %}<p class="m0"><strong>Your Office Sentry is closed to the internet.</strong> Assistants on your own computers, such as Claude Code, will work. Ones that connect from their provider's servers, such as Claude on the web, won't.</p>{% endif %}
   <ol class="setup-steps flush-steps">
     {% set ns = namespace(current=false) %}
     {% for s in steps %}
