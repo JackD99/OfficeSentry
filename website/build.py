@@ -517,63 +517,63 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
-        "version": "2.16.0",
-        "title": "From what is wrong to what to do",  # the band's heading
+        "version": "2.17.0",
+        "title": "See what changed, and why",  # the band's heading
         # a sentence under it
-        "summary": "Reports open with their answer, and everything about one person or device becomes one job. "
+        "summary": "Graphs name what moved a figure, and one person or device can be followed through every report. "
         "No new permissions for your clients to approve.",
-        "chip": "Reports that open with the answer",  # a few words for the link at the top of the page
+        "chip": "Graphs that say what changed",  # a few words for the link at the top of the page
         "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
             {
-                "icon": "review",
-                "title": "Reports that open with the answer",
-                "text": "Nearly every report says what matters now and what changed. Every number and name "
-                "opens the rows behind it.",
+                "icon": "history",
+                "title": "See what moved a figure",
+                "text": "Open the small line beside a figure as a graph. Each change names what joined and "
+                "what left, and why.",
                 "href": "/docs/reference/#reports",
                 "link": "Reports",
             },
             {
-                "icon": "table",
-                "title": "One person, one job, one ticket",
-                "text": "Group findings by person, device or item, and see when one piece of work closes "
-                "several of them.",
-                "href": "/docs/reference/#reports",
-                "link": "Findings",
-            },
-            {
                 "icon": "search",
-                "title": "Compare two people",
-                "text": "For when it works for them but not for me. See only what is different, or what "
-                "changed since a day you pick.",
+                "title": "Follow one person or device",
+                "text": "Every report that names them, one after the other, showing only their rows.",
                 "href": "/docs/reference/#reports",
-                "link": "A page for each person",
-            },
-            {
-                "icon": "device",
-                "title": "Why a device is not compliant",
-                "text": "Which settings each one fails, how many devices share the cause, and what puts it right.",
-                "href": "/docs/reference/#computers-and-phones",
-                "link": "Computers and phones",
-            },
-            {
-                "icon": "mail",
-                "title": "Fewer questions for clients",
-                "text": "They are asked only what the data cannot say, and can answer yes or no from their own page.",
-                "href": "/docs/client-portal/#yes-or-no",
-                "link": "Yes or no",
+                "link": "Following one thing",
             },
             {
                 "icon": "shield",
-                "title": "Who would notice",
-                "text": "Before you turn off an old sign-in method or open links, see who used it and when.",
-                "href": "/docs/reference/#checks",
-                "link": "Checks",
+                "title": "We expected this",
+                "text": "Mark an admin change as checked, with who and why, so the list to review holds only "
+                "what is new.",
+                "href": "/docs/reference/#alerts-and-activity",
+                "link": "Admin activity",
+            },
+            {
+                "icon": "review",
+                "title": "What was done for a leaver",
+                "text": "Each step with its date and who did it, on a sheet the client can sign.",
+                "href": "/docs/reference/#reports",
+                "link": "Leavers",
+            },
+            {
+                "icon": "mail",
+                "title": "Sign-ins through the day",
+                "text": "New sign-ins are read about every 15 minutes for clients with Entra ID P1.",
+                "href": "/docs/how-often-clients-are-read/#sign-ins-through-the-day",
+                "link": "How often clients are read",
+            },
+            {
+                "icon": "table",
+                "title": "Do other clients have this too?",
+                "text": "For an app, a guest, an inbox rule or a forwarding address, see which other clients "
+                "have the same one.",
+                "href": "/docs/reference/#reports",
+                "link": "Your other clients",
             },
         ],
         "also": [  # smaller changes, a few words each
-            "confirm a client's emergency account",
-            "why the licence bill moved",
-            "sync clashes from Active Directory",
+            "one row for each admin action",
+            "shared links leave the list when they end",
+            "filter a date column to one day",
         ],
     },
 ]

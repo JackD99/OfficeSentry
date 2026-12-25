@@ -45,7 +45,7 @@ plainly:
   CIPP or your RMM rather than replacing them.
 - **Nightly, not real time.** It collects every night, or when you ask, and alerts by email, Teams, Slack, a
   webhook or a ticket in Autotask, ConnectWise PSA or HaloPSA (other PSAs through the webhook).
-  The exception: admin changes, risky users and Defender alerts are also read about every 15 minutes.
+  The exception: admin changes, sign-ins, risky users and Defender alerts are also read about every 15 minutes.
 - **You run it.** There's no hosted version, and support is the docs and GitHub Discussions.
 
 [How it compares](website/pages/compare/reporting-tools.md) with Microsoft's admin centres, PowerShell, CIPP and
@@ -164,6 +164,16 @@ default.
 | **Licences and use** | cost and renewals, right-sizing, changes month by month, what each licence covers, Microsoft 365 usage, Copilot |
 | **Apps and AI** | apps and consents, unused apps, AI agents |
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
+
+New in 2.17:
+
+- **Graphs that say what moved a figure.** Select the small line beside a figure to see what joined the count and what left it,
+  and why. Every change opens its rows.
+- **Follow one person, device, group or site** through the reports that name them, and see which of your other clients have the
+  same app, guest or forwarding address.
+- **"We expected this"** on Admin activity takes a change off the list to review, with who checked it and why.
+- **What was done for a leaver, and when**, on their page and the sheet the client signs.
+- **Sign-ins through the day**, for clients with Entra ID P1.
 
 New in 2.16:
 
@@ -286,11 +296,9 @@ Everything about one account on one page: sign-in, MFA, admin roles, licences, f
 needs attention first and how it has changed over time. It's made for offboarding checks and "was this account compromised?"
 questions. Mailboxes, groups and teams, and SharePoint sites each get a page of their own too.
 
-<!-- since 2.17.0 -->
 Follow one person, device, group or site through the reports: their page says which reports name them and which were checked
 and don't, and each opens showing only them, with a link to the next. An app you're worried about shows which of your other
 clients have it too.
-<!-- /since -->
 
 ![An account page: needs attention, MFA, admin roles, licences and devices](docs/screenshots/person.png)
 

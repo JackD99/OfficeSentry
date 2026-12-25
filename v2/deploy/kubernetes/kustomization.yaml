@@ -22,7 +22,7 @@ resources:
 
 images:
   - name: ghcr.io/jackd99/officesentry
-    newTag: "2.16.0"
+    newTag: "2.17.0"
 
 configMapGenerator:
   - name: officesentry-settings

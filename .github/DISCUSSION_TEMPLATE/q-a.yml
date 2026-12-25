@@ -18,7 +18,7 @@ body:
     attributes:
       label: Office Sentry version
       description: In the account menu once you're signed in, or at the foot of the menu in the Compact layout.
-      placeholder: "2.16.0"
+      placeholder: "2.17.0"
     validations:
       required: true
   - type: dropdown

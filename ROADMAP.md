@@ -7,16 +7,19 @@ Ideas and questions are welcome in
 
 What has already shipped is in the [changelog](CHANGELOG.md).
 
-## Now: 2.16
+## Now: 2.17
 
-2.16 is the current release. It turns what's found into what to do:
+2.17 is the current release. It shows why something changed, and where else to look:
 
-- **Nearly every report opens with its answer**, and every number and name opens the rows it's about.
-- **Findings by person, device or item**, with one ticket for all of it.
-- **Compare two people**, or one person with an earlier day.
-- **Fewer questions for your clients**, who can answer yes or no.
+- **Graphs that say what moved a figure**, with the rows behind each change.
+- **Follow one person, device, group or site** through every report that names them.
+- **"We expected this"** on Admin activity, and a dated record of what was done for a leaver.
+- **Sign-ins through the day**, for clients with Entra ID P1.
 
-2.15, just before it, reads security data through the day, so you hear about a risky user or a Defender alert
+2.16, just before it, has nearly every report open with its answer, puts the findings about one person or device
+under one heading with one ticket, and compares two people.
+
+2.15 reads security data through the day, so you hear about a risky user or a Defender alert
 usually within half an hour. It says when each report was last read, and keeps more of the history Microsoft deletes.
 
 2.14 made reports easier to find and opened whatever you select, with a page for each device. It

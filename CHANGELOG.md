@@ -9,9 +9,106 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
-## [2.17.0] - Unreleased
+## [2.17.0] - 2026-12-25
 
-In progress. What changed is listed here when 2.17.0 is released.
+**Graphs now say what moved a figure**, and you can follow one person, device, group or site through every report. Admin
+activity has a way to say a change was expected, and sign-ins are read through the day.
+
+### Action required
+
+None. **Look at *Admin activity* after updating**: a client may have more *Changes to review*, because more approvals that let
+an app act for one person are now listed. No alerts are sent for them.
+
+### New Microsoft permissions
+
+None. No client has to approve anything again.
+
+### Database upgrade
+
+Yes, applied on start as usual, after a copy of the database is made. 2.16.0 refuses the upgraded database, so going back means
+restoring that copy. Migration 97 adds a table for the changes you've confirmed, and 98 makes one small change for reading
+sign-ins through the day. Both are quick. 96 isn't used.
+
+### Added
+
+**Graphs**
+
+- **Graphs that say what moved a figure.** Select the small line beside a figure on a report and it opens as a graph. Each
+  change names what joined the count and what left it, and why, and opens exactly those rows. If the rows kept for a day don't
+  add up to the figure, it says so instead of guessing.
+- **What's left to do.** Devices, MFA coverage, Microsoft 365 Copilot, Software weaknesses and SharePoint storage show how much
+  is still to do and how that has moved, such as "9 devices still to make compliant, up from 8 on 1 October". The graph is in
+  the PDF your team downloads too.
+- **Day by day.** Sign-in activity, Admin activity, Mail flow, and Files and mailbox access show their last 30 days. Select a
+  day to see what stood out, such as a first sign-in from a new country, and open its rows. A day with no data doesn't look like
+  a quiet one.
+- **Secure Score** marks the days Microsoft changed how many points there are to get.
+- **A date column can be filtered to one day.**
+- Clients don't see the graphs, and emailed reports don't have them.
+
+**Following one thing**
+
+- **Follow a person, device, group or site through the reports.** For your team, *Needs attention* on their page now has what
+  every report flags about them, each line with the report it comes from. Under it are the reports that were checked and don't
+  name them, and those that couldn't be checked. That's what the reports held when they were last read, not an all-clear.
+- **Only the one you're following.** A report opened from there shows only that person or thing, with links to the next report
+  that names them, back to their page, or to show everyone. PDF, XLSX and CSV downloads hold the same rows.
+- **Do your other clients have this too?** The details of an app, a guest, an inbox rule or an outside forwarding address show
+  which of your other clients have the same one. A guest's page shows where else they're a guest. Only exact matches count, and
+  only at clients and in reports you can open. Client accounts don't see it.
+- The lists appear after each client's next collection. At a client with more than 500 accounts, a page says so until then.
+
+**Admin activity and leavers**
+
+- **"We expected this" on Admin activity.** Record that somebody checked a change, and why. It moves to *Expected changes* with
+  who confirmed it and when, and is no longer counted as one to review. It stays under *All admin changes* and on What changed,
+  and alerts and findings are the same as before. Anyone who can accept risks can use it, and taking it back is recorded too.
+  It's kept as long as the client's audit log. Nothing changes in the client's Microsoft 365. A client who can open Admin
+  activity sees who confirmed a change and why.
+- **What was done for a leaver, and when.** A blocked account's page and its sign-off PDF list each step with its date: sign-in
+  blocked, password reset, signed out everywhere, licences, admin roles, sign-in methods, computers and phones removed, and the
+  mailbox made a shared one. Who did it comes from the client's audit log, for whoever can open Admin activity. It also says how
+  long things have been left open.
+- The HIPAA evidence pack counts the admin changes worth a second look in the last 30 days, and how many were confirmed.
+
+**Through the day**
+
+- **Sign-ins through the day.** For clients with Entra ID P1, new sign-ins are read about every 15 minutes, not only at night.
+  They show in **Activity history** and in *Sign-in history* on a person's page, usually within half an hour. **Sign-in
+  activity**, **Conditional Access in practice** and the check on risky sign-ins, with its alert, are worked out again every 4
+  hours, or when you press **Refresh now**. Clients set to **Nightly only** stay that way.
+- **It slows down by itself.** When Microsoft asks for fewer requests, sign-ins are read every 30 minutes, then every hour, two
+  and four, and more often again once it stops. *Settings → Data collection* shows how often they're read, and how many clients
+  are read less often.
+
+### Changed
+
+- **Admin activity has one row for each action.** Approving an app used to fill a row for every permission. Now it's one row
+  that opens to list them, so the counts are lower for the same changes.
+- An app approval that covers one person says who, and more of them are listed under *Changes to review*. A client may have more
+  to review after the update. No alerts are sent for them.
+- **Sign-ins are brought up to date.** Microsoft fills in some details later, such as how risky a sign-in was. They're now
+  filled in on the stored sign-in when it's read again, in the days' totals too. It isn't counted twice.
+- **A risky sign-in finding that goes and comes back within 20 hours**, no worse than before, keeps its owner and isn't alerted
+  again, as risky users and Defender alerts already do.
+- A finding that closes because a link or access reached its end date says so on the finding, in Resolved findings, on the
+  timeline and in What changed. It isn't counted as fixed or sent in the "fixed" messages.
+
+### Fixed
+
+- *Shared files*, its checks and the other pages that count shared files (OneDrive, a site's page, Copilot readiness, outside
+  organisations, leavers) stop listing a link, or somebody's access, once its end date has passed. Before, it stayed until the
+  file changed or the library was walked again, up to 30 days later.
+- *People outside can only view shared files* no longer flags somebody whose access has already ended.
+- The month charts in the monthly review and the quarterly report add up to the lists beside them when a check is left out of a
+  client's copy.
+- A site's or a OneDrive's page no longer says *Ready for Copilot* doesn't name it when that report lists its files.
+- A graph names what moved a figure up from none, or down to none.
+
+### Security
+
+- Without Docker on Linux (`officesentry serve`), the portal only goes by the address that was asked for, not by headers a proxy
+  passes on.
 
 ## [2.16.0] - 2026-12-25
 
@@ -3971,7 +4068,7 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
-[2.17.0]: https://github.com/JackD99/OfficeSentry/compare/v2.16.0...HEAD
+[2.17.0]: https://github.com/JackD99/OfficeSentry/compare/v2.16.0...v2.17.0
 [2.16.0]: https://github.com/JackD99/OfficeSentry/compare/v2.15.0...v2.16.0
 [2.15.0]: https://github.com/JackD99/OfficeSentry/compare/v2.14.0...v2.15.0
 [2.14.0]: https://github.com/JackD99/OfficeSentry/compare/v2.13.0...v2.14.0
