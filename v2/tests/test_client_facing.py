@@ -133,10 +133,10 @@ def test_the_summary_pdf_is_two_pages_with_a_band_for_a_cover(client, db, two_te
     client.get(f"/tenants/{alpha}/report.pdf?appendix=0")
     client.get(f"/tenants/{alpha}/report.pdf")
     summary_only, full = html
-    assert 'class="cover compact"' in summary_only and 'class="toc"' not in summary_only
+    assert 'class="cover compact"' in summary_only and 'class="toc' not in summary_only
     assert "Our note for the month." in summary_only.split('class="cover-status"')[1].split("</header>")[0]
     # The full report's cover is a page of a fixed height with its contents list: the note opens the next page.
-    assert 'class="cover compact"' not in full and 'class="toc"' in full
+    assert 'class="cover compact"' not in full and 'class="toc' in full
     cover = full.split("</header>")[0]
     assert "Our note for the month." not in cover and "Our note for the month." in full
     assert full.index("Our note for the month.") < full.index('id="summary"')
