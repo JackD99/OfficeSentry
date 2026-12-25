@@ -157,7 +157,7 @@ def test_bulk_approval_returns_at_once_and_shows_progress(client, db, two_tenant
     assert progress == {"total": 2, "done": 0, "succeeded": 0, "failed": 0, "pending": 2, "finished": False}
     # Asking again while they wait queues nothing more.
     approve(client, f"/reporting/{PERIOD}/approve", data={"tenants": [str(alpha)]})
-    assert db.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 2
+    assert db.execute("SELECT COUNT(*) FROM tasks WHERE kind <> 'precompute'").fetchone()[0] == 2
 
     assert work(client) == 2
     assert len(sends()) == 2 and len(rendered) == 2
@@ -191,7 +191,7 @@ def test_one_approval_per_client_and_month(client, db, two_tenants, monkeypatch)
     # A double click, or a second admin, while it waits.
     approve(client, f"/reporting/{PERIOD}/{alpha}/approve")
     approve(client, f"/reporting/{PERIOD}/approve", data={"tenants": [str(alpha)]})
-    assert db.execute("SELECT COUNT(*) FROM tasks").fetchone()[0] == 1
+    assert db.execute("SELECT COUNT(*) FROM tasks WHERE kind <> 'precompute'").fetchone()[0] == 1
     assert work(client) == 1 and len(sends()) == 1
     # Approved now: another approval needs a reason (a re-issue), and a stale queued one does nothing.
     month_end.queue_approval(db, store.get_tenant(db, alpha), PERIOD, "admin")
@@ -215,7 +215,7 @@ def test_a_worker_that_dies_between_freeze_and_send_sends_once(app, client, db, 
     monkeypatch.setattr(month_end, "deliver", die)
     with pytest.raises(WorkerDied):
         work(client)
-    task = db.execute("SELECT * FROM tasks").fetchone()
+    task = db.execute("SELECT * FROM tasks WHERE kind <> 'precompute'").fetchone()
     assert task["status"] == "running" and task["checkpoint"] == "frozen"  # frozen and committed, not sent
     assert month_end.state_of(db, alpha, PERIOD) == "approved" and sends() == []
 
