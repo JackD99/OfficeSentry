@@ -95,5 +95,5 @@ def clear_recent():
         abort(403)
     with transaction(g.db):
         recent.clear(g.db, g.user["id"])
-    flash("Your recently viewed list is empty. It starts again with the next report you open.", "success")
+    flash("Your recently viewed list is empty. It starts again with the next one you open.", "success")
     return redirect(safe_next(request.form.get("next"), url_for("reports.overview")))

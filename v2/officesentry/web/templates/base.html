@@ -57,6 +57,7 @@
 {#- Staff: each entry needs the capability its page needs (web/access.py), so the menu only offers what opens. The
     start page someone chose comes first (the logo and "g h" open it too) and the other one is under More. -#}
 {% if menu_across %}{% set menu_home = home_key() %}{% set menu_both = can('reports.tenant') %}
+{% if menu_home == 'helpdesk' %}{% set _ = menu_entry(MENU_MAIN, 'home.helpdesk', 'Helpdesk', 'home', go='h') %}{% endif %}
 {% if 'today' in home_pages() %}{% set _ = menu_entry(MENU_MAIN if menu_home == 'today' else MENU_MORE, 'home.today', 'Today', 'home', go='h' if menu_home == 'today' else '', about='What needs attention now', home=menu_both and menu_home == 'today') %}{% endif %}
 {% if menu_both %}{% set _ = menu_entry(MENU_MAIN if menu_home == 'clients' else MENU_MORE, 'home.clients', 'Renewals and costs', 'price', go='h' if menu_home == 'clients' else '', about='Renewals due, licence waste and reviews to approve', under=('/renewals',), home=menu_home == 'clients') %}{% endif %}
 {% endif %}

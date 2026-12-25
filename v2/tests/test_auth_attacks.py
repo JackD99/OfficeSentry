@@ -67,8 +67,8 @@ WRITES_WHEN_OPENED = {
     "home.today": {"users", "item_state", "today_seen"},
 }
 # A report's page puts itself first in the person's own recently viewed list (web/recent.py). A visit from elsewhere
-# only adds a report they can already open to a list nobody else sees.
-for _page in recent.PAGES:
+# only adds a report they can already open to a list nobody else sees. A person's and a device's page do the same.
+for _page in (*recent.PAGES, "people.person", "device_pages.device"):
     WRITES_WHEN_OPENED[_page] = WRITES_WHEN_OPENED.get(_page, set()) | {"recent_reports"}
 
 
