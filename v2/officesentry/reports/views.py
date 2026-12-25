@@ -28,7 +28,7 @@ from __future__ import annotations
 import copy
 import re
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from functools import cached_property, lru_cache
 from urllib.parse import urlencode
@@ -39,9 +39,10 @@ from .data_reports import FLAG_ORDER, Chart, DataReport, Grouping, Heading, Lent
 from .registry import REPORTS
 
 PARAMS = ("f", "x", "age", "hide", "show", "sort", "top", "omit", "order", "by", "count", "with")
-# The rows of a table a page draws before "Show all" (?rows=all): thousands more make a page of tens of megabytes
-# that a browser is slow to open. Filters, sorting, counts and downloads always cover every row.
-PAGE_ROWS = 1_000
+# The rows of a table a page draws before it's asked for more (web/first_rows.py): a thousand take a phone six seconds
+# to open. Filters, sorting, searches, counts and downloads always cover every row.
+PAGE_ROWS = 100
+SHARED_ROWS = 40  # and of each long table when a page has several, which shows ten of each (tables.js)
 TOPS = (10, 25, 50, 100)  # "Show the first N rows" after sorting (``top=<table>:<n>``)
 FLAG = "flag"
 # What a row's cells don't say, filtered like a column: who it's about (``Section.who``) and what happened to it since
@@ -1253,6 +1254,18 @@ class Chip:
     href: str  # the same view without this filter
 
 
+def room(rows: int, limit: int | None) -> int:
+    """How many of ``rows`` to draw when a page has room for ``limit`` (None: any number). A few over are drawn too,
+    since leaving out a handful saves nothing."""
+    return rows if limit is None or rows <= limit + limit // 5 else limit
+
+
+def has_words(text: str, words: list[str]) -> bool:
+    """Whether a row says all of these words, in any order, as the search box over its table looks for them."""
+    text = text.lower()
+    return all(w in text for w in words)
+
+
 def shares(counts: list[int], limit: int) -> list[int]:
     """How many of each list to keep so that ``limit`` are kept in all: short lists whole, and what's left
     shared evenly between the long ones, so one very long list doesn't push the others out."""
@@ -1293,11 +1306,29 @@ class Group:
 
     @property
     def words(self) -> str:
-        """Every row's text, so a row search keeps the heading while any of its rows match."""
+        """What the heading says, which counts for each of its rows when they're searched."""
         side = [self.heading.side] if self.heading and self.heading.side else []
-        return " ".join(
-            [self.label, *side] + [" ".join(map(str, cells)) + f" {flag or ''}" for cells, flag, _ in self.rows]
-        )
+        return " ".join([self.label, *side])
+
+    def having(self, words: list[str]) -> Group:
+        """The group with only the rows a search finds: its own when it has them all."""
+        rows = [r for r in self.rows if has_words(f"{self.words} {row_words(r[0], r[1])}", words)]
+        return self if len(rows) == len(self.rows) else replace(self, rows=rows)
+
+
+def row_words(cells: list, flag: str | None) -> str:
+    """What a row is searched by: what its cells say, and its flag."""
+    return " ".join(map(str, cells)) + (f" {flag}" if flag else "")
+
+
+@dataclass
+class Drawn:
+    """The rows of a table a page draws (``TableView.drawn``)."""
+
+    rows: list[tuple[list, str | None]]
+    groups: list[Group]
+    keys: list
+    found: int  # every row with the words searched for, drawn or not
 
 
 class Cells(list):
@@ -1341,20 +1372,27 @@ class TableView:
     missing: list[Chip] = field(default_factory=list)  # columns asked for from other reports that aren't here
     add_href: str = ""  # the page to add one from (web/lending.py), "" where none can be
     marks: list[Column] = field(default_factory=list)  # filters on what the rows' cells don't say (WHO, MOVED)
+    page_rows: int = 0  # how many rows the page draws at first; 0 for PAGE_ROWS
     opener: object = None  # what selecting a row opens (rows.Opener); None on a page whose rows open nothing
 
-    def first(self) -> tuple[list[tuple[list, str | None]], list[Group]]:
-        """What the page draws before "Show all": the first ``PAGE_ROWS`` rows, or, under group headings, that many
-        in all with some from every group, so a long group doesn't hide the ones after it."""
-        if len(self.rows) <= PAGE_ROWS:
-            return self.rows, self.groups
-        room = shares([len(group.rows) for group in self.groups], PAGE_ROWS)
-        groups = [
-            Group(group.label, group.anchor, group.rows[:n], group, group.heading, group.total)
-            for group, n in zip(self.groups, room, strict=True)
-            if n
-        ]
-        return self.rows[:PAGE_ROWS], groups
+    def drawn(self, limit: int | None, words: list[str] | None = None) -> Drawn:
+        """What the page draws: the first ``limit`` rows (None: every row) of those with all of ``words``, or, under
+        group headings, that many in all with some from every group, so a long group doesn't hide the ones after it."""
+        rows, groups, keys = self.rows, self.groups, self.keys
+        if words and groups:
+            groups = [g for g in (group.having(words) for group in groups) if g.rows]
+            rows = [(cells, flag) for group in groups for cells, flag, _ in group.rows]
+        elif words:
+            at = [i for i, (cells, flag) in enumerate(rows) if has_words(row_words(cells, flag), words)]
+            rows, keys = [rows[i] for i in at], [keys[i] for i in at] if keys else []
+        n = room(len(rows), limit)
+        if n < len(rows):
+            groups = [
+                replace(group, rows=group.rows[:k], whole=group)
+                for group, k in zip(groups, shares([len(group.rows) for group in groups], n), strict=True)
+                if k
+            ]
+        return Drawn(rows[:n], groups, keys[:n], len(rows))
 
     @property
     def long(self) -> bool:
@@ -1782,7 +1820,12 @@ def _moves(tv: TableView, arrangement: list[int], view: View, path: str) -> None
 
 
 def table_views(report: DataReport, view: View, path: str) -> list[TableView]:
-    return [table_view(report, i, view, path) for i in range(len(report.sections))]
+    tables = [table_view(report, i, view, path) for i in range(len(report.sections))]
+    long = [tv for tv in tables if not tv.groups and room(len(tv.rows), SHARED_ROWS) < len(tv.rows)]
+    if len(long) > 1:
+        for tv in long:
+            tv.page_rows = min(SHARED_ROWS, PAGE_ROWS)
+    return tables
 
 
 # -- Headline figures that open their rows -----------------------------------------------

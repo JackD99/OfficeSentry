@@ -19,7 +19,7 @@ from ..discovery import tenant_id_for_domain
 from ..documentation import settings as documentation
 from ..reports.summary import possessive
 from ..text import one_line, plural
-from . import client_tools, portal_changes, shared_faults, still_emailed
+from . import client_tools, first_rows, portal_changes, shared_faults, still_emailed
 from .access import can, manages_groups, needs, refused, tenant_or_404, visible_tenants
 from .confirm import confirm_first
 from .current import app_config
@@ -73,9 +73,17 @@ def clients():
     totals = {s: sum(1 for h in rows if h.status == s) for s in STATUS_ORDER}
     if show_left:
         rows = [h for h in rows if h in unfinished]
+    groups_of = tenant_groups.of_tenants(g.db, [h.tenant["id"] for h in rows])
+
+    def words(h) -> str:
+        """What the list is searched by: the client, and the groups it's in."""
+        return " ".join([h.tenant["name"], h.tenant["tenant_ref"], *(x["name"] for x in groups_of[h.tenant["id"]])])
+
     return render_template(
         "tenants_admin.html",
         rows=rows,
+        shown=first_rows.take("clients", rows, first_rows.CLIENTS, words),
+        words=words,
         totals=totals,
         archived_count=len(archived),
         show_archived=show_archived,
@@ -85,7 +93,7 @@ def clients():
         active_count=active_count,
         describe=tenant_health.describe,
         cells=tenant_health.counts,
-        groups_of=tenant_groups.of_tenants(g.db, [h.tenant["id"] for h in rows]),
+        groups_of=groups_of,
     )
 
 

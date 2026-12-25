@@ -36,6 +36,9 @@
     var own = document.getElementById(sort.table);
     if (own) tables = [own];
     tables.some(function (table) {
+      // Only its first rows are here: every row first, then in order.
+      var rows = window.officeSentryEvery && window.officeSentryEvery(table);
+      if (rows) { rows.then(function (loaded) { if (loaded) resort(sort); }); return true; }
       return Array.prototype.some.call(table.querySelectorAll('thead th'), function (th) {
         if (!th.querySelector('button.sort') || heading(th) !== sort.by) return false;
         for (var i = 0; i < 2 && th.getAttribute('aria-sort') !== sort.way; i++) th.querySelector('button.sort').click();
@@ -51,6 +54,13 @@
       if (box) { box.value = place.search; box.dispatchEvent(new Event('input', { bubbles: true })); }
     }
     if (place.sort) resort(place.sort);
+    again(place);
+    // A search of a long list, or its order, comes back with other rows: the place is found again among those.
+    if (main.querySelector('table[data-rest], table[data-found]') && (place.search || place.sort)) {
+      document.addEventListener('rows-loaded', function () { again(place); }, { once: true });
+    }
+  }
+  function again(place) {
     if (place.inspect !== undefined && window.officeSentryInspect) window.officeSentryInspect(place.inspect);
     if (place.link && !location.hash) {
       var followed = Array.prototype.filter.call(main.querySelectorAll('a[href]'), function (a) {

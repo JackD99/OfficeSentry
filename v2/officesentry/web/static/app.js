@@ -280,27 +280,35 @@
     var button = e.target.closest && e.target.closest('[data-copy], [data-copy-text], [data-copy-rows]');
     if (!button) return;
     var text = button.getAttribute('data-copy-text'), html = null, said = button.getAttribute('data-copied') || 'Copied';
+    var clip = navigator.clipboard && window.isSecureContext ? navigator.clipboard : null;
+    var rich = clip && clip.write && window.ClipboardItem, all = null;
+    function count(rows) {
+      var some = rows.total > rows.rows;
+      return 'Copied ' + rows.rows.toLocaleString('en-GB') + (some ? ' of ' + rows.total.toLocaleString('en-GB') : '') +
+        (rows.rows === 1 && !some ? ' row' : ' rows') + ', ' + rows.columns + (rows.columns === 1 ? ' column' : ' columns');
+    }
     if (button.hasAttribute('data-copy-rows')) {
-      var rows = window.officeSentryRows && window.officeSentryRows(button.getAttribute('data-copy-rows'));
+      var id = button.getAttribute('data-copy-rows');
+      var rows = window.officeSentryRows && window.officeSentryRows(id);
       if (!rows) return;
       text = rows.text;
       html = rows.html;
-      said = rows.total > rows.rows
-        ? 'Copied ' + rows.rows.toLocaleString('en-GB') + ' of ' + rows.total.toLocaleString('en-GB') + ' rows'
-        : 'Copied ' + rows.rows + (rows.rows === 1 ? ' row' : ' rows');
-      said += ', ' + rows.columns + (rows.columns === 1 ? ' column' : ' columns');
+      said = count(rows);
+      // A long table has only its first rows here. The others are fetched while the browser holds the copy for them;
+      // one that can't wait copies these and says how many.
+      all = rich && window.officeSentryAllRows(id);
     } else if (text === null) {
       var source = document.querySelector(button.getAttribute('data-copy'));
       if (!source) return;
       text = source.value !== undefined ? source.value : source.textContent;
     }
-    var clip = navigator.clipboard && window.isSecureContext ? navigator.clipboard : null;
+    function blob(part, type) {
+      return all ? all.then(function (got) { said = count(got); return new Blob([got[part]], { type: type }); })
+        : new Blob([part === 'text' ? text : html], { type: type });
+    }
     var done = !clip ? fallback(text)
-      : html && clip.write && window.ClipboardItem
-        ? clip.write([new ClipboardItem({
-          'text/plain': new Blob([text], { type: 'text/plain' }),
-          'text/html': new Blob([html], { type: 'text/html' })
-        })])
+      : html && rich
+        ? clip.write([new ClipboardItem({ 'text/plain': blob('text', 'text/plain'), 'text/html': blob('html', 'text/html') })])
         : clip.writeText(text);
     if (!labels.has(button)) labels.set(button, Array.prototype.slice.call(button.childNodes));
     var label = labels.get(button);

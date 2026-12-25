@@ -10,6 +10,7 @@ from .. import projects
 from ..db import audit
 from ..reports import precomputed, tables
 from ..snapshot import TenantSnapshot
+from . import first_rows
 from .access import needs, tenant_or_404, visible_tenants
 from .across import _cover
 from .printing import file_response, pdf_response
@@ -28,15 +29,34 @@ def _filters():
     return (project if project in projects.PROJECTS else ""), (status if status in projects.STATUSES else "")
 
 
+def _words(row) -> str:
+    """What a row of the list is searched by: its client, its project and why."""
+    _status, tenant, rec = row
+    return " ".join([tenant["name"], rec.project.title, *(r.headline for r in rec.reasons)])
+
+
+def _first(data: projects.Pipeline, project: str, statuses) -> tuple[first_rows.Shown, list]:
+    """The rows the page draws, and the same under their status as [(status, how many it has, [(client, project)])]:
+    some of each status, so a long one doesn't hide the ones after it."""
+    rows = [(s, t, rec) for s in statuses for t, rec in data.items(project, s)]
+    shown = first_rows.take("projects-table", rows, first_rows.PROJECTS, _words, among=lambda row: row[0])
+    count = {s: data.count(project, s) for s in statuses}
+    groups = [(s, count[s], [(t, rec) for at, t, rec in shown.rows if at == s]) for s in statuses]
+    return shown, [g for g in groups if g[2]]
+
+
 @bp.get("/projects")
 @needs("projects.view", "clients.compare")
 def index():
     project, status = _filters()
     data = projects.pipeline(g.db, visible_tenants(g.db, g.user), wait=precomputed.ROWS_WAIT)
+    shown, groups = _first(data, project, [status] if status else ORDER)
     return render_template(
         "projects.html",
         data=data,
-        groups=[(s, data.items(project, s)) for s in ([status] if status else ORDER)],
+        shown=shown,
+        groups=groups,
+        words=_words,
         project=project,
         status=status,
         order=ORDER,
@@ -116,5 +136,7 @@ def set_status(tenant_id: int, key: str):
     audit(g.db, g.user["username"], "project_status_changed", t["id"], f"{key}: {status}")
     flash(f"{projects.PROJECTS[key].title}: {projects.STATUSES[status]}.", "success")
     if request.form.get("back") == "all":
-        return redirect(url_for("projects.index", project=request.form.get("project") or None))
+        # As much of the list as was open, so the row is still where it was.
+        rows = request.form.getlist("rows")[:5]
+        return redirect(url_for("projects.index", project=request.form.get("project") or None, rows=rows))
     return redirect(url_for("projects.tenant", tenant_id=t["id"]) + f"#project-{key}")
