@@ -379,7 +379,7 @@ def assess(conn, tenant, now: datetime | None = None) -> Health:
         # asks for more, and the What's new page asks for them (the "permissions" check says so).
         Step(
             "permissions",
-            "All permissions granted",
+            "Application permissions granted",
             bool(result and result.get("permissions_checked") and not permission_batch.missing_original(result)),
             "re-grant admin consent for the missing permissions"
             if permission_batch.missing_original(result)

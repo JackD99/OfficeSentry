@@ -126,7 +126,7 @@
 {% endif %}
 {% if day.on %}
 <div class="callout as-of">{{ icon('clock') }}<div><strong>As it was on {{ day.label }}</strong>
-  <p class="m0">{{ day.note or 'This is the data Office Sentry held at the end of that day.' }}
+  <p class="m0">{{ day.note or 'This is the data Office Sentry held at the end of that day.' }}{% set held = report.sources|map(attribute=1)|select|sort %}{% if held and held[-1][:10] < day.on.isoformat() %} It was last read on {{ held[-1]|day }}, so today's charts, which also have what Microsoft sent since, can show another figure for this day.{% endif %}
     <a href="{{ request.path }}{% set back = [strip.query|urlencode if strip else '', view_query]|select|join('&') %}{{ ('?' ~ back) if back }}">Back to today</a> ·
     <a href="{{ url_for('across.tenant_changes', tenant_id=tenant.id, **{'from': day.changes_from.isoformat()}) }}">What changed since then</a></p></div></div>
 {% endif %}

@@ -140,6 +140,7 @@ class FixedGroup:
     title: str
     severity: str
     subjects: list[str]
+    still_open: int = 0  # what the check still finds, so "fixed" beside its title doesn't read as all of it
 
 
 @dataclass
@@ -160,6 +161,7 @@ class Report:
     accepted: list[tuple[RuleResult, Finding, object]] = field(default_factory=list)
     new_count: int = 0
     first_report: bool = False  # history starts inside this period, so there's nothing to compare with
+    never_read: bool = False  # nothing has ever been collected for the client
     months: list[MonthCount] = field(default_factory=list)  # oldest first, ending with this month
     fixed: list[FixedGroup] = field(default_factory=list)  # most fixed first
     read_at: Callable[[str], str | None] | None = None  # a check's key -> when the data behind it was collected
@@ -282,7 +284,7 @@ def _secure_score_points(snap: TenantSnapshot) -> list[tuple[date, float]]:
         points[date.fromisoformat(ts[:10])] = value
     for row in snap.objects("secure_score", "secure_score_daily") or []:
         day, current, most = parse_day(row.get("date")), row.get("currentScore"), row.get("maxScore")
-        if day and most and current is not None:
+        if day and most and current is not None and (not snap.as_of or day.isoformat() <= snap.as_of[:10]):
             points.setdefault(day, round(100 * current / most, 1))
     return sorted(points.items())
 
@@ -339,12 +341,15 @@ def found_and_fixed(conn, tenant_id: int, now: datetime, baseline_end: str, mont
 def fixed_groups(resolved, results: list[RuleResult]) -> list[FixedGroup]:
     """The period's resolved findings by check, most fixed first, then most severe."""
     titles = {r.key: r.title for r in results}
+    left = {r.key: len(getattr(r, "findings", ())) for r in results}
     groups: dict[str, FixedGroup] = {}
     for row in resolved:
         g = groups.get(row["rule_key"])
         if g is None:
             title = titles.get(row["rule_key"], row["rule_key"].replace("_", " ").capitalize())
-            g = groups[row["rule_key"]] = FixedGroup(row["rule_key"], title, row["severity"], [])
+            g = groups[row["rule_key"]] = FixedGroup(
+                row["rule_key"], title, row["severity"], [], left.get(row["rule_key"], 0)
+            )
         elif SEVERITY_RANK.get(row["severity"], 9) < SEVERITY_RANK.get(g.severity, 9):
             g.severity = row["severity"]
         g.subjects.append(row["subject"])
@@ -455,6 +460,7 @@ def build(conn, tenant, now: datetime | None = None, since: datetime | None = No
         accepted=accepted,
         new_count=new_count,
         first_report=first_report,
+        never_read=not first_read.ends(conn, [tenant["id"]]),
         months=found_and_fixed(conn, tenant["id"], now, baseline_end),
         fixed=fixed_groups(resolved, results),
         read_at=lambda key: _read_at(snap, key, judged_at(conn, tenant["id"], now)),

@@ -116,7 +116,7 @@
     <h2>{{ section.title }}{% if filtered %}<span class="sr-only">, only {{ tv.chips|map(attribute='label')|join(', ') }}:</span>{% endif %} <span class="count-badge" title="{{ 'Rows shown of all rows' if filtered else 'Rows' }}">{% if filtered %}{{ tv.rows|length }} of {{ tv.total }}{% else %}{{ tv.total }}{% endif %}</span></h2>
     <div class="toolbar-actions">
       {% if tv.rows|length > 8 %}<input class="search sm" type="search" data-filter="tbl-{{ tv.slug }}" placeholder="Search these rows…" aria-label="Search {{ section.title }}">{% endif %}
-      {% if section.flagged and section.review %}{% if tv.flagged_href %}<a class="pill warn" href="{{ tv.flagged_href }}" data-view title="Show only the rows to review">{{ section.flagged }} to review</a>{% else %}<span class="pill warn">{{ section.flagged }} to review</span>{% endif %}{% endif %}
+      {% set review = tv.review %}{% if review and section.review %}{% if tv.flagged_href %}<a class="pill warn" href="{{ tv.flagged_href }}" data-view title="Show only the rows to review">{{ review }} to review</a>{% else %}<span class="pill warn">{{ review }} to review</span>{% endif %}{% endif %}
       {% if tv.groups|length > 1 %}<button type="button" class="btn sm ghost" data-groups="tbl-{{ tv.slug }}" aria-expanded="true" title="Fold every {{ tv.grouped_by }} to its heading, or open them all">{{ icon('chevron') }} <span>Collapse all</span></button>{% endif %}
       {% if tv.ways %}{{ ways_menu(tv) }}{% endif %}
       {% if tv.ask %}{{ ask_menu(tv) }}{% endif %}
@@ -137,6 +137,7 @@
   {#- A note column that says the same thing under every row is said once here instead (tv.repeated). -#}
   {% for name, v in tv.said_once %}<p class="intro note-once"><strong>{{ name }}:</strong> {{ cell(v) }}</p>{% endfor %}
   {% if tv.chart %}<div class="chart-wrap">{{ tv.chart|safe }}</div>{% endif %}
+  {% if tv.long and request.args.get('rows') != 'all' %}<p class="intro">Only the first rows are drawn. <a href="{{ all_rows_href() }}" data-view>Show all {{ '{:,}'.format(tv.rows|length) }}</a></p>{% endif %}
   {% if not tv.rows %}
   <p class="no-rows">No rows match {{ 'this filter' if tv.chips|length == 1 else 'these filters' }}. <a href="{{ tv.clear_href }}" data-view>Show all {{ tv.total }}</a></p>
   {% else %}

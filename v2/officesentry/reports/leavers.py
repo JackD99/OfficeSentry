@@ -151,7 +151,7 @@ def _sections(leavers, people: dict[str, dict], priced: bool) -> tuple[Section, 
         OPEN,
         [*who, "Still open", *(["Licences a month"] if priced else [])],
         intro="People who can no longer sign in, but whose account still costs money, sends mail, holds a device or "
-        "keeps access. Work down the list: the table below says what to do about each part.",
+        f"keeps access. Work down the list: “{ITEMS}”, further down, says what to do about each part.",
         empty="Nobody whose sign-in is blocked has anything still open in the data collected.",
         compare=False,
         about=("Account",),
