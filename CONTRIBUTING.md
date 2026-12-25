@@ -134,6 +134,8 @@ can't be sure).
   what the next release adds with `<!-- since 2.4.0 -->` (a block up to
   `<!-- /since -->`, or one line), and the site leaves it out until that
   version is released ([website/README.md](website/README.md#not-released-yet)).
+- New features come with automated tests in the same pull request, and a bug
+  fix comes with a test that fails without it.
 - When a page or report looks different, regenerate the README screenshots
   and the example reports with `python scripts/screenshots.py` (from `v2/`;
   needs `pip install playwright pillow`, a Chromium for Playwright and
