@@ -61,7 +61,7 @@ def test_user_mailbox_page_brings_the_mailbox_together(db, two_tenants):
     assert isinstance(about["Account"], UserLink) and about["Account"].page_href == f"/tenants/{alpha}/users/u1"
     assert about["Sign-in"] == "Allowed"
     # Findings that name the mailbox, and the reports the facts came from, filtered to it.
-    assert "No mail is forwarded outside the organisation" in {f["title"] for f in page.findings}
+    assert "Mail is forwarded outside the organisation" in {f["title"] for f in page.findings}
     reports = dict(page.reports)
     assert reports["Inbox rules"] == f"/tenants/{alpha}/data/inbox-rules?f=all-inbox-rules%2Fmailbox%3Aann%40x.com"
     assert reports["Mailbox growth and forecast"] == f"/tenants/{alpha}/data/mailbox-trend"

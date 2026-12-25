@@ -468,7 +468,7 @@ def _pull(r: RuleResult, severities: Collection[str]) -> Pull | None:
     if not counted:
         return None
     worst = min((f.severity for f in counted), key=SEVERITY_RANK.__getitem__)
-    return Pull(r.key, r.title, r.summary, r.action, worst, len(counted))
+    return Pull(r.key, r.problem, r.summary, r.action, worst, len(counted))
 
 
 Accepted = Collection[tuple[str, Finding]]  # accepted risks, each with its check's key

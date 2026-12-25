@@ -24,6 +24,7 @@ def _exchange_missing(snap: TenantSnapshot):
 @rule(
     "external_forwarding",
     "No mail is forwarded outside the organisation",
+    "Mail is forwarded outside the organisation",
     "Email",
     "Remove forwarding to outside addresses unless there's a documented business reason. "
     "Forwarding is the most common way attackers keep reading a mailbox after a password reset.",
@@ -92,6 +93,7 @@ def external_forwarding(snap: TenantSnapshot, now: datetime):
 @rule(
     "suspicious_inbox_rules",
     "No inbox rules hide mail",
+    "Inbox rules hide mail",
     "Email",
     "Check each rule with the mailbox owner. Rules that delete or bury messages about payments or "
     "security alerts are a sign of a compromised account: reset the password, revoke sessions and review sign-ins.",
@@ -127,6 +129,7 @@ def suspicious_inbox_rules(snap: TenantSnapshot, now: datetime):
 @rule(
     "auto_forward_policy",
     "Automatic forwarding to outside addresses is off",
+    "Automatic forwarding to outside addresses is allowed",
     "Email",
     "Set the outbound spam filter policy's automatic forwarding to Off (or Automatic, which Microsoft treats "
     "as Off), and allow forwarding only for named mailboxes with a separate policy.",
@@ -173,6 +176,7 @@ def auto_forward_policy(snap: TenantSnapshot, now: datetime):
 @rule(
     "shared_mailbox_signin",
     "Shared mailboxes can't be signed in to",
+    "Shared mailboxes can be signed in to",
     "Email",
     "Block sign-in for each shared mailbox's account (it doesn't need a password). An enabled shared "
     "mailbox account usually has no MFA and nobody watching it.",
@@ -248,6 +252,7 @@ def _mail_setting(snap: TenantSnapshot, key: str):
 @rule(
     "audit_log",
     "The Microsoft 365 audit log is on",
+    "The Microsoft 365 audit log is off",
     "Email",
     "Turn on the audit log in Microsoft Purview (Audit, then Start recording user and admin activity). Without "
     "it there's no record of who deleted, downloaded or shared files, who opened someone else's mailbox or who "
@@ -277,6 +282,7 @@ def audit_log(snap: TenantSnapshot, now: datetime):
 @rule(
     "mailbox_auditing",
     "Mailbox auditing is on",
+    "Mailbox auditing is off",
     "Email",
     "Turn mailbox auditing back on for the organisation (Set-OrganizationConfig -AuditDisabled $false). "
     "Without it there's no record of who read or deleted mail during an incident.",
@@ -298,6 +304,7 @@ def mailbox_auditing(snap: TenantSnapshot, now: datetime):
 @rule(
     "smtp_auth",
     "SMTP AUTH is turned off",
+    "An old way to send mail (SMTP AUTH) is still on",
     "Email",
     "Turn off SMTP AUTH for the organisation and enable it only on the mailboxes of devices or apps that "
     "still need it, such as scanners. It accepts passwords without MFA.",
@@ -388,6 +395,7 @@ def _protection_missing(snap: TenantSnapshot, part: str):
 @rule(
     "mail_rule_spam_bypass",
     "No mail flow rule lets mail skip spam filtering",
+    "Mail flow rules let mail skip spam filtering",
     "Email",
     "Remove mail flow rules that skip spam filtering (set the spam confidence level to -1) for senders picked "
     "by their address, domain or a header, which anyone can fake. For mail arriving through another filtering "
@@ -419,6 +427,7 @@ def mail_rule_spam_bypass(snap: TenantSnapshot, now: datetime):
 @rule(
     "mail_rule_external_copy",
     "No mail flow rule sends mail outside the organisation",
+    "Mail flow rules send mail outside the organisation",
     "Email",
     "Check each rule that redirects mail or sends copies to an outside address, and remove it "
     "unless there's a documented reason (a journaling or archiving service). Attackers with admin access add "
@@ -455,6 +464,7 @@ def mail_rule_external_copy(snap: TenantSnapshot, now: datetime):
 @rule(
     "spam_allowed_domains",
     "No sender domains are allowed past the spam filter",
+    "Sender domains are let past the spam filter",
     "Email",
     "Remove the allowed sender domains from the anti-spam policies: anyone can send mail claiming to be from a "
     "domain, so it skips spam and spoofing checks. Where a partner's mail is wrongly caught, report it to "
@@ -491,6 +501,7 @@ def spam_allowed_domains(snap: TenantSnapshot, now: datetime):
 @rule(
     "spoof_protection",
     "Spoof protection is on",
+    "Protection against faked senders is weakened",
     "Email",
     "Turn spoof intelligence and “Honour DMARC policy” back on in the anti-phishing policies (both are on "
     "by default). Without them, mail pretending to be from other organisations' domains is delivered.",
@@ -535,6 +546,7 @@ def spoof_protection(snap: TenantSnapshot, now: datetime):
 @rule(
     "malware_file_filter",
     "Risky attachment types are blocked",
+    "Risky attachment types are let through",
     "Email",
     "Turn on the common attachments filter in the anti-malware policies (it's on by default), so program files, "
     "disk images and scripts (.exe, .iso, .js and the like) are quarantined rather than delivered.",

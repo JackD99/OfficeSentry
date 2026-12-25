@@ -73,6 +73,7 @@ def app_risks(snap: TenantSnapshot) -> list[dict] | None:
 @rule(
     "risky_app_permissions",
     "Third-party apps hold only the access they need",
+    "Third-party apps hold wide access to mail, files or the directory",
     "Apps",
     "Review each app with the people who use it. Remove apps nobody recognises (Enterprise applications > Delete), "
     "and for the rest confirm the vendor and that it still needs mailbox or file access.",
@@ -142,6 +143,7 @@ def custom_consent_policies(policy: dict) -> list[str]:
 @rule(
     "user_consent",
     "Users can't consent to apps on their own",
+    "Users can give apps access to company data on their own",
     "Apps",
     'Set user consent to "Allow user consent for apps from verified publishers, for selected permissions" '
     "or turn it off and use the admin consent workflow. Consent phishing relies on this setting. If people can approve "
@@ -245,6 +247,7 @@ def _warn_days(app: dict) -> int:
 @rule(
     "app_credentials",
     "App secrets and certificates are current",
+    "App secrets or certificates have expired or soon will",
     "Apps",
     "Renew credentials before they expire to avoid an outage, and delete app registrations whose "
     "credentials have all expired if nothing uses them any more.",

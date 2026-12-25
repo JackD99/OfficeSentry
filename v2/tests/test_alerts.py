@@ -129,7 +129,7 @@ def test_teams_payload_groups_findings_into_one_card(db, vault, alerting, two_te
     assert len(facts) == alerts.MAX_ITEMS
     assert facts[0] == {
         "title": "High",
-        "value": "user00@x.com: No MFA method registered (check: Every admin has MFA registered)",
+        "value": "user00@x.com: No MFA method registered (check: Admins haven't set up MFA)",
     }
     assert card["body"][3]["text"] == "And 3 more."
     assert card["actions"][0]["url"] == f"http://localhost:8000/tenants/{alpha}"

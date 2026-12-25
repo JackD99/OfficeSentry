@@ -263,7 +263,7 @@ def test_putting_it_in_shows_it_in_this_month_only(client, db, seeded, period):
     approve(client, f"/reporting/{period}/{seeded}/approve")
     work(client)
     ((_, _, msg, _),) = sends()
-    title = next(r.title for r in copy.failing if r.key == KEY)
+    title = next(r.problem for r in copy.failing if r.key == KEY)
     (book,) = [
         load_workbook(BytesIO(p.get_payload(decode=True)))
         for p in msg.iter_attachments()

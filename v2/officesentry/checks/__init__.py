@@ -7,7 +7,17 @@ imports, so a new area goes at the end. Checks read stored snapshots only,
 never Graph.
 """
 
-from .base import RULES, SEVERITIES, SEVERITY_RANK, Finding, Rule, RuleResult, evaluate, rule  # noqa: F401
+from .base import (  # noqa: F401
+    PROBLEM_NAMES,
+    RULES,
+    SEVERITIES,
+    SEVERITY_RANK,
+    Finding,
+    Rule,
+    RuleResult,
+    evaluate,
+    rule,
+)
 
 # isort: off
 from . import identity, email, apps, tenant_settings, sharing, domains, groups, devices, hybrid

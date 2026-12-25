@@ -106,6 +106,7 @@ def _weaknesses_read_in_full(snap: TenantSnapshot) -> bool:
 @rule(
     "software_attacks",
     "No software has a known attack and an update waiting",
+    "Software with a known attack is waiting for an update",
     "Devices",
     "Install the update for each one on every device that needs it: Software weaknesses lists them. Set updates to "
     "install by themselves (Intune: Update rings for Windows, and the software's own updater) so the next one doesn't "
@@ -190,6 +191,7 @@ def ended(snap: TenantSnapshot, now: datetime) -> list[Finding]:
 @rule(
     "software_supported",
     "No software is past its support date",
+    "Software is past its support date",
     "Devices",
     "Move each one to a version its maker still supports, or remove it: Software weaknesses says which devices have "
     "it. New weaknesses in it are never fixed.",

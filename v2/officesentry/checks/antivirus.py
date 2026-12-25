@@ -41,6 +41,7 @@ def computers(snap: TenantSnapshot, now: datetime, scans: bool = True) -> list[t
 @rule(
     "antivirus_on",
     "Antivirus is on, up to date and scanning on Windows computers",
+    "Antivirus is off, out of date or not scanning on Windows computers",
     "Devices",
     "Open Laptop protection to see each computer and what's wrong with it. Turn on real-time protection and keep "
     "definitions up to date with an Intune antivirus policy (Endpoint security > Antivirus). If another antivirus "

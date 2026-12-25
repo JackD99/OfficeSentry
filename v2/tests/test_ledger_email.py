@@ -136,7 +136,7 @@ def test_goes_out_each_weekday_and_mondays_covers_the_weekend(db, two_tenants, a
     since_friday, still_open = html.index("Since Friday"), html.index("still open")
     # What was found leads, as on the page: the check's title is how things should be.
     text = msg.get_body(("plain",)).get_content()
-    title = next(r.title for r in RULES if r.key == "external_forwarding")
+    title = next(r.problem for r in RULES if r.key == "external_forwarding")
     assert f"Bravo Inc: {title}" not in text and f"Check: {title}" in text and f"Check: {title}" in html
     assert since_friday < html.index("Alpha Ltd") < still_open < html.index("Bravo Inc")
     assert "Monday 26 October 2026" in html

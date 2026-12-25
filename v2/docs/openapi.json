@@ -902,6 +902,9 @@
                               "title": {
                                 "type": "string"
                               },
+                              "problem": {
+                                "type": "string"
+                              },
                               "category": {
                                 "type": "string",
                                 "nullable": true
@@ -916,6 +919,7 @@
                             "required": [
                               "check",
                               "title",
+                              "problem",
                               "category",
                               "severity",
                               "findings"
@@ -1028,6 +1032,9 @@
                           "title": {
                             "type": "string"
                           },
+                          "problem": {
+                            "type": "string"
+                          },
                           "severity": {
                             "type": "string"
                           },
@@ -1105,6 +1112,7 @@
                           "id",
                           "check",
                           "title",
+                          "problem",
                           "severity",
                           "subject",
                           "first_seen",
@@ -2270,6 +2278,9 @@
                                   "title": {
                                     "type": "string"
                                   },
+                                  "problem": {
+                                    "type": "string"
+                                  },
                                   "severity": {
                                     "type": "string"
                                   },
@@ -2293,6 +2304,7 @@
                                   "id",
                                   "check",
                                   "title",
+                                  "problem",
                                   "severity",
                                   "subject",
                                   "first_seen",
@@ -2313,6 +2325,9 @@
                                     "type": "string"
                                   },
                                   "title": {
+                                    "type": "string"
+                                  },
+                                  "problem": {
                                     "type": "string"
                                   },
                                   "severity": {
@@ -2339,6 +2354,7 @@
                                   "id",
                                   "check",
                                   "title",
+                                  "problem",
                                   "severity",
                                   "subject",
                                   "first_seen",

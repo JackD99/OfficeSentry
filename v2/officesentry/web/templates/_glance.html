@@ -47,7 +47,7 @@
 
 {% macro _finding(f, tenant, named, one_of=false) -%}
 {% set to = url_for('reports.finding', tenant_id=tenant.id, finding_id=f.id) %}
-{% set said = f.subject ~ ': ' ~ f.detail if one_of else 'Check: ' ~ f.title if named else 'Open finding' %}
+{% set said = f.subject ~ ': ' ~ f.detail if one_of else 'Open finding: ' ~ f.title if named else 'Open finding' %}
 <div class="desc of-finding">{% if can_open(to) %}<a href="{{ to }}">{{ said }}</a>{% else %}{{ said }}{% endif %} · since {{ f.first_seen|day }}{% if f.accepted_at %} · risk accepted{% endif %}</div>
 {%- endmacro %}
 

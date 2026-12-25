@@ -143,7 +143,7 @@ def _in_words(graded, report, whose: str, accepted: list) -> Verdict:
     if report.failing:
         return Verdict("ok", "In good shape", f"{left} is in good shape, with a few smaller items to tidy up.")
     if accepted:
-        named = _join([f"“{r.title}”" for r in accepted[:3]])
+        named = _join([f"“{r.problem}”" for r in accepted[:3]])
         risks = f"{plural(len(accepted), 'accepted risk')}, including {named}"
         return Verdict("ok", "In good shape", f"{left} is in good shape. It has {risks}, so this isn't a full pass.")
     return Verdict("ok", "In good shape", f"{left} passed every security check we could run.")

@@ -13,6 +13,7 @@ from .base import Finding, _unavailable, rule
 @rule(
     "domain_federation_changed",
     "No unexpected changes to how domains sign in",
+    "How a domain signs in was changed and needs checking",
     "Identity",
     "Confirm that each change was planned (for example, setting up AD FS or another identity "
     "provider). If it wasn't, an attacker with admin rights may have federated the domain to their own identity "

@@ -18,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 
-from ..checks import RULES, SEVERITY_RANK
+from ..checks import PROBLEM_NAMES, SEVERITY_RANK
 from ..findings import IS_FIXED, past_acceptances
 from . import said_once
 from .month_changes import FIGURE_REPORTS
@@ -217,7 +217,6 @@ def build(
     ids = [t["id"] for t in tenants]
     by_id = {t["id"]: ClientWork(dict(t)) for t in tenants}
     by_month = {f"{m:%Y-%m}": MonthWork(m) for m in months}
-    titles = {r.key: r.title for r in RULES}
     checks: dict[str, CheckWork] = {}
     held: dict[int, PersonWork] = {}
     how: list[tuple[str, int]] = []
@@ -242,7 +241,7 @@ def build(
             if k is None:
                 k = checks[r["rule_key"]] = CheckWork(
                     r["rule_key"],
-                    titles.get(r["rule_key"], r["rule_key"].replace("_", " ").capitalize()),
+                    PROBLEM_NAMES.get(r["rule_key"], r["rule_key"].replace("_", " ").capitalize()),
                     r["severity"],
                 )
             elif SEVERITY_RANK.get(r["severity"], 9) < SEVERITY_RANK.get(k.severity, 9):

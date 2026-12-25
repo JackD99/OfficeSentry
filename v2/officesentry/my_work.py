@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
 from . import change_plan, findings, home, item_states, upcoming
-from .checks import RULES
+from .checks import PROBLEM_NAMES
 from .formatting import parse
 from .severity import SEVERITY_RANK
 from .text import plural, subject_label, verb
@@ -32,7 +32,6 @@ from .text import plural, subject_label, verb
 NAMED = 3  # findings named on a job before "and 4 more"
 SOON = timedelta(days=7)  # a date this near puts a job before the ones without
 LONGEST = timedelta(days=366)  # how far ahead a job's date can be
-_RULE_TITLES = {r.key: r.title for r in RULES}
 _NOT_LISTED = len(SEVERITY_RANK)
 _LEVELS = {"critical": 0, "bad": 1, "high": 2, "now": 3, "warn": 4, "medium": 5, "low": 6}
 
@@ -278,7 +277,7 @@ def _finding_jobs(rows: list, clients: dict[int, dict], now: datetime) -> list[J
     jobs = []
     for (tenant_id, rule_key, holder, snoozed, in_hand, also), found in groups.items():
         found.sort(key=lambda r: (SEVERITY_RANK.get(r["severity"], _NOT_LISTED), r["subject"].lower()))
-        severity, title = found[0]["severity"], _RULE_TITLES.get(rule_key, rule_key)
+        severity, title = found[0]["severity"], PROBLEM_NAMES.get(rule_key, rule_key)
         if len(found) == 1:
             text, detail = findings.said(rule_key, found[0]["subject"], found[0]["detail"]), f"Check: {title}"
         else:

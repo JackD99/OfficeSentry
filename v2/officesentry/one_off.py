@@ -175,7 +175,7 @@ def _check_titles(conn, tenant_id: int, without, resolved: bool) -> list[str]:
             (tenant_id,),
         )
     }
-    return sorted(r.title for r in RULES if r.key in without and r.key in has)
+    return sorted(r.problem for r in RULES if r.key in without and r.key in has)
 
 
 _ADDRESS = re.compile(r"[^\s@,;()<>\"']+@[^\s@,;()<>\"']+\.[^\s@,;()<>\"']+")
@@ -340,7 +340,9 @@ def _out_since(conn, app, tenant, key: str, about: About) -> list[str]:
     if key not in findings_report.TITLES:
         return []
     titles = _check_titles(conn, tenant["id"], _left_out(conn, app, tenant), key == findings_report.RESOLVED_KEY)
-    return [t for t in titles if t not in about.left_out]
+    # A draft made before 2.23 kept each check by its good name.
+    kept = {*about.left_out, *(r.problem for r in RULES if r.title in about.left_out)}
+    return [t for t in titles if t not in kept]
 
 
 def _text(*, message: str, tenant, about: About, files: list[str], msp_name: str, **_) -> str:

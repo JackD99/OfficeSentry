@@ -94,7 +94,7 @@ def test_two_rules_on_one_mailbox_stay_apart():
 def test_what_only_a_finding_says_has_its_own_line_worst_first():
     page = _once([Attention("low", "Something small.", "mfa")], _finding("legacy_auth_blocked", "", "critical"))
     first, second = page.attention
-    assert first.text == "Doesn't meet the check Title of legacy_auth_blocked" and first.findings
+    assert first.text == "Title of legacy_auth_blocked" and first.findings
     assert second.text == "Something small."
 
 

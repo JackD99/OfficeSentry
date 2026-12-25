@@ -33,6 +33,7 @@ from datetime import date
 from functools import cached_property, lru_cache
 from urllib.parse import urlencode
 
+from ..checks import RULES
 from ..text import fold
 from . import charts
 from .data_reports import FLAG_ORDER, Chart, DataReport, Grouping, Heading, Lent, Many, Part, Rows, Section
@@ -135,6 +136,12 @@ RENAMED_VALUES = {
 }
 # Half of what a value covers now. Leaving out the half that was named would hide the other one too, so it's shown.
 HALVES = frozenset({("coming-up", "when", "31 to 60 days"), ("coming-up", "when", "61 to 90 days")})
+# Findings were listed under their check's good name before 2.23, and are now under its problem name.
+RENAMED_VALUES |= {
+    (table, "check", r.title): (r.problem,)
+    for table in ("open-findings", "accepted-risks", "resolved-findings")
+    for r in RULES
+}
 
 
 def slug(text: str) -> str:

@@ -12,9 +12,9 @@ from openpyxl import load_workbook
 from officesentry import client_portal as portal
 from officesentry import db as database
 from officesentry import delivery, month_end, store, tenant_groups
+from officesentry.checks import PROBLEM_NAMES
 from officesentry.reports import group_page, mailbox_page, schemes, site_page
 from officesentry.reports import profile as profiles
-from officesentry.reports.month_changes import RULE_TITLES
 from officesentry.web import group_pages, mailboxes, people, site_pages
 from tests.conftest import confirmed, login, make_user
 from tests.seed import seed_tenant
@@ -276,7 +276,7 @@ def test_a_check_left_out_of_the_month_is_left_out_of_the_clients_findings(clien
     out, kept = rows[0], next(r for r in rows if r["rule_key"] != rows[0]["rule_key"])
     db.execute("UPDATE findings SET resolved_at = first_seen WHERE id = ?", (rows[-1]["id"],))
     month_end.leave_out(db, alpha, period, f"check:{out['rule_key']}", "admin")
-    title, other = RULE_TITLES[out["rule_key"]], RULE_TITLES[kept["rule_key"]]
+    title, other = PROBLEM_NAMES[out["rule_key"]], PROBLEM_NAMES[kept["rule_key"]]
     left = sum(r["rule_key"] != out["rule_key"] for r in rows[:-1])
 
     def seen() -> tuple[str, str]:
@@ -297,7 +297,7 @@ def test_a_check_left_out_of_the_month_is_left_out_of_the_clients_findings(clien
         assert client.get(path % kept["id"]).status_code == 200
     month_end.leave_out(db, alpha, period, f"check:{rows[-1]['rule_key']}", "admin")
     fixed = client.get(f"/tenants/{alpha}/findings/resolved.csv").get_data(as_text=True)
-    assert RULE_TITLES[rows[-1]["rule_key"]] not in fixed
+    assert PROBLEM_NAMES[rows[-1]["rule_key"]] not in fixed
 
     view = delivery.ScheduledView("findings", "Ours", "", "csv")
     month = month_end.report_context(db, alpha, period, staff=False)["month_end"]
@@ -332,18 +332,18 @@ def test_a_check_left_out_of_the_month_is_left_out_of_what_changed(client, db, t
 
     make_user(db, "admin")
     login(client, "admin")
-    assert all(RULE_TITLES[key] in text for text in seen() for key in (new, fixed, kept))
+    assert all(PROBLEM_NAMES[key] in text for text in seen() for key in (new, fixed, kept))
     client.post("/logout")
     make_user(db, "reader", role="client", tenants=[alpha])
     login(client, "reader")
-    assert all(RULE_TITLES[key] not in text for text in seen() for key in (new, fixed))
-    assert all(RULE_TITLES[kept] in text for text in seen())
+    assert all(PROBLEM_NAMES[key] not in text for text in seen() for key in (new, fixed))
+    assert all(PROBLEM_NAMES[kept] in text for text in seen())
     left = db.execute(
         "SELECT COUNT(*) FROM findings WHERE tenant_id = ? AND rule_key NOT IN (?, ?)", (alpha, new, fixed)
     ).fetchone()[0]
     assert re.search(rf'<span>New findings</span>.*?<div class="value">{left}<', seen()[0])
     month_end.put_back(db, alpha, period)
-    assert all(RULE_TITLES[key] in text for text in seen() for key in (new, fixed))
+    assert all(PROBLEM_NAMES[key] in text for text in seen() for key in (new, fixed))
 
 
 def test_a_check_left_out_of_the_month_is_left_out_of_every_single_page_and_list(
@@ -393,7 +393,7 @@ def test_a_check_left_out_of_the_month_is_left_out_of_every_single_page_and_list
         tables = [t for b in given["brief"].blocks for t in b.tables] if "brief" in given else given["report"].sections
         pdf = [str(c) for s in tables for row in s.rows for c in row]
         texts = (unescape(page.get_data(as_text=True)), "\n".join(cells), "\n".join(pdf))
-        return [(RULE_TITLES[out] in t, RULE_TITLES[kept] in t) for t in texts]
+        return [(PROBLEM_NAMES[out] in t, PROBLEM_NAMES[kept] in t) for t in texts]
 
     def counted(kind: str) -> int:
         """The findings counted in the list, all rows together."""

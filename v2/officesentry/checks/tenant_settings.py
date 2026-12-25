@@ -32,6 +32,7 @@ def _setting(snap: TenantSnapshot, key: str) -> tuple[dict | None, str]:
 @rule(
     "tenant_creation",
     "Users can't create new tenants",
+    "Users can create new tenants",
     "Tenant settings",
     'Set "Restrict non-admin users from creating tenants" to Yes (Entra admin center > Users > User '
     "settings). A tenant a user creates sits outside the organisation's policies, with that user as its Global "
@@ -53,6 +54,7 @@ def tenant_creation(snap: TenantSnapshot, now: datetime):
 @rule(
     "app_registration",
     "Users can't register apps",
+    "Users can register apps",
     "Tenant settings",
     'Set "Users can register applications" to No (Entra admin center > Users > User settings) and give '
     "the Application Developer role to the people who need it.",
@@ -106,6 +108,7 @@ def did_anyway(found: happened.Compared, setting: str, nobody: str, did: str, ma
 @rule(
     "guest_access_level",
     "Guests have limited directory access",
+    "Guests can look up everyone in the directory",
     "Tenant settings",
     'Set guest user access to "Guest users have limited access to properties and memberships of directory '
     'objects", or to the most restrictive option (Entra admin center > External Identities > External '
@@ -134,6 +137,7 @@ def guest_access_level(snap: TenantSnapshot, now: datetime):
 @rule(
     "email_verified_join",
     "People can't join the tenant just by verifying an email address",
+    "People can join the tenant just by verifying an email address",
     "Tenant settings",
     "Turn off email-verified sign-up with Microsoft Graph PowerShell (Update-MgPolicyAuthorizationPolicy "
     "-AllowEmailVerifiedUsersToJoinOrganization:$false), so accounts are only created by admins or invitation.",
@@ -165,6 +169,7 @@ def admin_consent_missing(policy: dict) -> str:
 @rule(
     "admin_consent_workflow",
     "Users have a way to get apps approved",
+    "Users have no working way to get apps approved",
     "Tenant settings",
     "Turn on admin consent requests (Entra admin center > Enterprise apps > Consent and permissions > Admin "
     "consent settings) and choose reviewers, so users blocked from consenting can ask instead of looking for "

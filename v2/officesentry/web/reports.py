@@ -275,7 +275,7 @@ def tenant_report(tenant_id: int):
     return render_template(
         "reports/monthly_review.html",
         report=seen_by(client_copy(report, extras["month_end"]), opens_on(t["id"])),
-        held_back=[r.title for r in report.failing if r.key in held_back],
+        held_back=[r.problem for r in report.failing if r.key in held_back],
         waits=first_reports.held(g.db, t),
         staff=is_staff(),
         pdf=False,

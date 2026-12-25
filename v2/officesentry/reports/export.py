@@ -265,7 +265,7 @@ def to_xlsx(report: Report, brand=None) -> bytes:
         [
             (
                 r.category,
-                r.title,
+                r.name,
                 RESULTS.get(r.status, r.status),
                 (r.severity or "").capitalize() or None,
                 r.summary,

@@ -109,7 +109,7 @@ def test_page_filters_and_actions(client, db, two_tenants):
 
 
 def _title(row):
-    return {r.key: r.title for r in RULES}[row["rule_key"]]
+    return {r.key: r.problem for r in RULES}[row["rule_key"]]
 
 
 def test_clients_see_findings_without_actions(client, db, two_tenants):

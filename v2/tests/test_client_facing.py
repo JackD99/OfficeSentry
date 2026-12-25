@@ -67,13 +67,13 @@ def test_the_findings_csv_leaves_out_what_the_month_end_review_did(client, db, t
     make_user(db, "admin", role="admin")
     make_user(db, "client", role="client", tenants=[alpha])
     login(client, "admin")
-    assert left.title in _text(client.get(f"/tenants/{alpha}/report.csv"))
+    assert left.problem in _text(client.get(f"/tenants/{alpha}/report.csv"))
     month_end.leave_out(db, alpha, this_month(), f"check:{left.key}", "admin")
     for user in ("admin", "client"):
         client.post("/logout")
         login(client, user)
         body = _text(client.get(f"/tenants/{alpha}/report.csv"))
-        assert left.title not in body and kept.title in body, user
+        assert left.problem not in body and kept.problem in body, user
 
 
 def test_the_verdict_names_the_most_urgent_item(db, two_tenants):

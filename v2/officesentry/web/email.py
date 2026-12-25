@@ -29,6 +29,7 @@ from .. import (
     tenant_groups,
 )
 from ..certs import cert_der, generate_certificate
+from ..checks import PROBLEM_NAMES
 from ..db import audit, transaction, utcnow
 from ..mailer import Email, MailError
 from ..reports import data_reports, registry, schemes, views
@@ -1147,7 +1148,7 @@ def preview_alert(alert_id: int):
         copies=list(built),
         shown=shown,
         held_back=sorted(
-            delivery.RULE_TITLES[key]
+            PROBLEM_NAMES[key]
             for key in held_back
             if key not in azure.CHECKS or azure.shown(g.db, tenant)  # nothing to tell anyone
         ),

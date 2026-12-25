@@ -1333,7 +1333,7 @@ def test_what_a_first_read_found_isnt_new_anywhere(app, db, two_tenants):
     email = delivery.build_digest_email(app, db, _row(db, "email_schedules", sid), [], now=now, attach=False).email
     for text in (email.text, email.html):
         assert first.text in text and "there 0" not in text
-        assert text.index("subject Directory sync") < text.index("Directory sync is running")
+        assert text.index("subject Directory sync") < text.index("Directory sync isn")
     assert "New critical or high findings: 2" in email.text
     book = load_workbook(BytesIO(delivery.digest_xlsx(data, now=now)))["Clients"]
     cells = [[c for c in row] for row in book.iter_rows(values_only=True)]

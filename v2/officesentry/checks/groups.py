@@ -56,6 +56,7 @@ def _group_object(snap: TenantSnapshot, kind: str, what: str):
 @rule(
     "ownerless_groups",
     "Every team and Microsoft 365 group has an owner",
+    "Teams or Microsoft 365 groups have no owner",
     "Groups",
     "Make an active person, ideally two, an owner of each listed team or group (Teams admin center or Microsoft "
     "365 admin center > Teams & groups). Owners approve members and guests and renew the group; without one, "
@@ -97,6 +98,7 @@ def ownerless_groups(snap: TenantSnapshot, now: datetime):
 @rule(
     "guest_owners",
     "No guest owns a team or group",
+    "Guests own teams or groups",
     "Guests",
     "Make a member of the organisation the owner of each listed team or group and remove the guest as owner "
     "(Teams admin center, or Microsoft 365 admin center > Teams & groups). An owner from outside can add "
@@ -134,6 +136,7 @@ def guest_owners(snap: TenantSnapshot, now: datetime):
 @rule(
     "group_creation",
     "Only chosen people can create teams and groups",
+    "Anyone can create teams and groups",
     "Groups",
     "Limit who can create teams and Microsoft 365 groups to a security group of people who will look after them "
     "(the Group.Unified directory setting, changed with Microsoft Graph PowerShell; needs Entra ID P1). "
@@ -183,6 +186,7 @@ def group_creation(snap: TenantSnapshot, now: datetime):
 @rule(
     "group_expiration",
     "Unused groups and teams expire",
+    "Unused groups and teams don't expire",
     "Groups",
     "Set a Microsoft 365 group expiration policy for all groups (Entra admin center > Groups > Expiration), for "
     "example 365 days. Groups in use renew automatically, owners are asked to renew the rest, and an expired "

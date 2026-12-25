@@ -459,7 +459,10 @@ def test_fuzz_finds_a_crash(seeded):
             else ("pass", "", [])
         )
 
-    with patch.dict(RUNNERS, {"rule": lambda s, key: run_rule(s, Rule("fragile", "Fragile", "Test", "", fragile))}):
+    with patch.dict(
+        RUNNERS,
+        {"rule": lambda s, key: run_rule(s, Rule("fragile", "Fragile", "Fragile problem", "Test", "", fragile))},
+    ):
         problems = fuzz(seeded, "rule", "fragile")
     assert any("managed_device.deviceName:removed: KeyError" in p for p in problems)
     assert not any("entra_device" in p for p in problems)  # never read, so never degraded
@@ -472,7 +475,10 @@ def test_evaluate_reports_a_crashing_check_as_unavailable(seeded, caplog):
     def broken(snap, now):
         raise KeyError("principalId")
 
-    with patch("officesentry.checks.base.RULES", [*RULES, Rule("broken", "Broken check", "Test", "Fix it", broken)]):
+    with patch(
+        "officesentry.checks.base.RULES",
+        [*RULES, Rule("broken", "Broken check", "Broken problem", "Test", "Fix it", broken)],
+    ):
         with caplog.at_level(logging.ERROR, logger="officesentry.rules"):
             results = {r.key: r for r in evaluate(TenantSnapshot(seeded.conn, seeded.tenant), seeded.now)}
     assert results["broken"].status == "unavailable"
@@ -486,7 +492,7 @@ def test_findings_without_a_name_fall_back_to_their_id(seeded):
     def unnamed(snap, now):
         return ("fail", "2 problems", [Finding("high", None, "No name", "u1"), Finding("low", ["a"], "List", ["b"])])
 
-    with patch("officesentry.checks.base.RULES", [Rule("unnamed", "Unnamed", "Test", "", unnamed)]):
+    with patch("officesentry.checks.base.RULES", [Rule("unnamed", "Unnamed", "Unnamed problem", "Test", "", unnamed)]):
         [result] = evaluate(TenantSnapshot(seeded.conn, seeded.tenant), seeded.now)
     assert result.status == "fail"
     assert [(f.subject, f.object_id) for f in result.findings] == [("u1", "u1"), ("Unknown", "")]
@@ -559,7 +565,9 @@ def test_guarded_crash_leaves_findings_untouched(db, connection_id):
         raise RuntimeError("bug")
 
     rules = [
-        Rule(r.key, r.title, r.category, r.recommendation, broken if r.key == "device_compliance" else r.check)
+        Rule(
+            r.key, r.title, r.problem, r.category, r.recommendation, broken if r.key == "device_compliance" else r.check
+        )
         for r in RULES
     ]
     with patch("officesentry.checks.base.RULES", rules):

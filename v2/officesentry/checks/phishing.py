@@ -21,6 +21,7 @@ def _detail(p: phishing.Person) -> str:
 @rule(
     "phishing_training",
     "People who fell for a phishing simulation finished their training",
+    "People who fell for a phishing simulation haven't finished their training",
     "Email",
     "Remind them to finish it: Microsoft Defender portal > Email & collaboration > Attack simulation training. Talk to "
     "anyone who keeps falling for simulations, give them training if they've had none, and make sure their account "

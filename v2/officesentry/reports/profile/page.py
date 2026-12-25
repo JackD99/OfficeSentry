@@ -7,7 +7,7 @@ from collections.abc import Collection
 from datetime import UTC, datetime
 
 from ... import devices
-from ...checks import RULES
+from ...checks import PROBLEM_NAMES
 from ...findings import judged_at, not_rechecked, open_findings, with_note
 from ...licences import last_sign_in
 from ...snapshot import TenantSnapshot
@@ -23,12 +23,11 @@ def find_user(snap: TenantSnapshot, user_id: str) -> dict | None:
 
 
 def _findings(snap: TenantSnapshot, person: Person, without: Collection[str]) -> list[dict]:
-    titles = {r.key: r.title for r in RULES}
     judged = judged_at(snap.conn, snap.tenant["id"], person.now)
     out = [
         dict(
             r,
-            title=titles.get(r["rule_key"], r["rule_key"]),
+            title=PROBLEM_NAMES.get(r["rule_key"], r["rule_key"]),
             detail=with_note(r["detail"], not_rechecked(r["last_seen"], judged)),
         )
         for r in open_findings(snap.conn, snap.tenant["id"], without)

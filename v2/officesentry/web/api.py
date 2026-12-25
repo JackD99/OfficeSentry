@@ -589,6 +589,7 @@ def _attention(t, limit: int = 5) -> list[dict]:
             {
                 "check": key,
                 "title": rule.title if rule else key,
+                "problem": rule.problem if rule else key,
                 "category": rule.category if rule else None,
                 "severity": worst,
                 "findings": len(rows),
@@ -697,6 +698,7 @@ def _finding(f, now: datetime, names: dict[int, str]) -> dict:
         "id": f["id"],
         "check": f["rule_key"],
         "title": rule.title if rule else f["rule_key"],
+        "problem": rule.problem if rule else f["rule_key"],
         "category": rule.category if rule else None,
         "severity": f["severity"],
         "subject": f["subject"],
@@ -1016,6 +1018,7 @@ def _brief(f) -> dict:
         "id": f["id"],
         "check": f["rule_key"],
         "title": rule.title if rule else f["rule_key"],
+        "problem": rule.problem if rule else f["rule_key"],
         "severity": f["severity"],
         "subject": f["subject"],
         "first_seen": f["first_seen"],

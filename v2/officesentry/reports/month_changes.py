@@ -33,7 +33,7 @@ from time import monotonic
 
 from .. import usage
 from ..changes import Change, all_changes
-from ..checks import RULES
+from ..checks import PROBLEM_NAMES
 from ..checks.apps import app_risks
 from ..collectors import REGISTRY
 from ..findings import CLOSED, ENDED, IS_NEWS, OPENED, resolved_since, said_fixed
@@ -769,7 +769,6 @@ def by_page(reports: list[ReportChanges]) -> list[ReportChanges]:
 
 
 NOT_COMPARED = "Not compared"  # what the downloads say of a report with nothing to compare, with the reason
-RULE_TITLES = {r.key: r.title for r in RULES}
 
 
 def to_tables(tc: TenantChanges) -> list[Table]:
@@ -792,7 +791,7 @@ def to_tables(tc: TenantChanges) -> list[Table]:
             [
                 [
                     r["severity"],
-                    RULE_TITLES.get(r["rule_key"], r["rule_key"]),
+                    PROBLEM_NAMES.get(r["rule_key"], r["rule_key"]),
                     r["subject"],
                     r["detail"],
                     (r["reopened_at"] or r["first_seen"])[:10],
@@ -807,7 +806,7 @@ def to_tables(tc: TenantChanges) -> list[Table]:
             [
                 [
                     r["severity"],
-                    RULE_TITLES.get(r["rule_key"], r["rule_key"]),
+                    PROBLEM_NAMES.get(r["rule_key"], r["rule_key"]),
                     r["subject"],
                     said_fixed(r["rule_key"], r["subject"], r["detail"]),
                     r["resolved_at"][:10],

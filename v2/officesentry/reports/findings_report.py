@@ -95,7 +95,7 @@ class _Builder:
 
     def title(self, rule_key: str) -> str:
         rule = self.rules.get(rule_key)
-        return rule.title if rule else rule_key
+        return rule.problem if rule else rule_key
 
     def subject(self, row):
         """The account or item, linked to the person's page when it is one."""

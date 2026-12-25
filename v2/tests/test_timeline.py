@@ -10,6 +10,7 @@ import pytest
 from openpyxl import load_workbook
 
 from officesentry import events, issued
+from officesentry.checks import PROBLEM_NAMES
 from officesentry.happenings import Happening
 from officesentry.reports import charts, timeline
 from tests import adminactivitydata as ad
@@ -102,7 +103,7 @@ def test_findings_become_dated_lines_grouped_by_day_and_check(db, alpha):
     assert len(first) == 1 and first[0].count == seeded and first[0].title.startswith(f"First look: {seeded} findings")
     assert first[0].day == (NOW - timedelta(days=60)).date() and " high" in first[0].detail
 
-    new = [e for e in entries(tl, "finding") if e.detail == f"Check: {timeline.RULE_TITLES['admin_mfa']}"]
+    new = [e for e in entries(tl, "finding") if e.detail == f"Check: {PROBLEM_NAMES['admin_mfa']}"]
     assert len(new) == 1 and new[0].count == 2 and new[0].level == "critical" and new[0].word == "critical"
     assert new[0].title == "a@alpha.example and b@alpha.example" and new[0].target == "findings"
 
@@ -115,7 +116,7 @@ def test_findings_become_dated_lines_grouped_by_day_and_check(db, alpha):
 
     (accepted,) = entries(tl, "accepted")
     assert accepted.detail.startswith(
-        "Check: No mail is forwarded outside the organisation · by jane · until "
+        "Check: Mail is forwarded outside the organisation · by jane · until "
     ) and accepted.detail.endswith("Vendor fix due")
 
     # Months come newest first, each with its summary from every entry of the month.
@@ -211,7 +212,7 @@ def test_notes_and_next_steps_follow_who_may_see_them(db, alpha):
     assert [n.detail for n in notes] == ["Vendor is slow. · by sam · staff only", "Client knows. · by sam"] or [
         n.detail for n in notes
     ] == ["Client knows. · by sam", "Vendor is slow. · by sam · staff only"]
-    assert notes[0].title == f"Note on {timeline.RULE_TITLES['admin_mfa']}: a@alpha.example"
+    assert notes[0].title == f"Note on {PROBLEM_NAMES['admin_mfa']}: a@alpha.example"
     actions = entries(tl, "action")
     assert [a.title for a in actions] == ["Done: Turn on MFA for admins", "Recommended: Turn on MFA for admins"]
     assert actions[0].level == "ok" and actions[0].word == "done" and actions[1].target == "review:2026-10"

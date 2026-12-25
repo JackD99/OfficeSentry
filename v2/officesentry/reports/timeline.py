@@ -23,7 +23,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 
 from .. import adminactivity, issued, report_access, store
-from ..checks import RULES
+from ..checks import PROBLEM_NAMES
 from ..collectors import REGISTRY
 from ..findings import CLOSED, ENDED, OPENED, acceptances, past_acceptances, said
 from ..formatting import parse
@@ -42,7 +42,6 @@ MAX_ENTRIES = 500  # the page keeps this many entries, newest first, and says wh
 MAX_MEASURE_MONTHS = 36
 ISO = "%Y-%m-%dT%H:%M:%SZ"
 ADMIN_REPORT = "admin-activity"  # what ``opens`` is asked for admin changes
-RULE_TITLES = {r.key: r.title for r in RULES}
 
 # The groups the page filters by, in the order of its chips. An entry's ``group`` is one of these keys.
 GROUPS = (
@@ -265,7 +264,7 @@ def _finding_entries(rows: list, past: list) -> list[Happening]:
     for (kind, _, rule_key), found in groups.items():
         worst = min(found, key=lambda r: SEV_RANK.get(r["severity"], 9))["severity"]
         at = _at(min(r[stamp[kind]] for r in found))
-        title, detail = RULE_TITLES.get(rule_key, rule_key), _names([r["subject"] for r in found])
+        title, detail = PROBLEM_NAMES.get(rule_key, rule_key), _names([r["subject"] for r in found])
         if kind in ("fixed", "ended"):
             days = sorted((_at(r["resolved_at"]) - _at(r["first_seen"])).days for r in found if _at(r["first_seen"]))
             if days:
@@ -276,7 +275,7 @@ def _finding_entries(rows: list, past: list) -> list[Happening]:
                 detail += ". Nobody fixed it: a link or access reached its end date"
         else:
             level, word = worst, worst
-            # What was found first: the check's title is how things should be.
+            # What was found first, then the check that found it.
             one = found[0]
             title, detail = (
                 said(rule_key, one["subject"], one["detail"]) if len(found) == 1 else detail,
@@ -300,7 +299,7 @@ def _finding_entries(rows: list, past: list) -> list[Happening]:
     accepted += [(by_id[a["finding_id"]], a) for a in past if a["finding_id"] in by_id]
     for r, a in accepted:
         parts = [
-            f"Check: {RULE_TITLES.get(r['rule_key'], r['rule_key'])}",
+            f"Check: {PROBLEM_NAMES.get(r['rule_key'], r['rule_key'])}",
             f"by {a['accepted_by']}" if a["accepted_by"] else "",
         ]
         if a["accepted_until"]:
@@ -422,7 +421,7 @@ def _note_entries(conn, tenant_id: int, findings: bool, reviews: bool) -> list[H
             at = _at(n["created_at"])
             if not at:
                 continue
-            title = f"Note on {RULE_TITLES.get(n['rule_key'], n['rule_key'])}"
+            title = f"Note on {PROBLEM_NAMES.get(n['rule_key'], n['rule_key'])}"
             if n["subject"]:
                 title += f": {subject_label(n['subject'])}"
             parts = [

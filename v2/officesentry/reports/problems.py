@@ -139,7 +139,7 @@ def _said(f: dict, detail: str) -> str:
         return f"{f['subject']}: {detail[0].lower()}{detail[1:]}"
     if f["rule_key"] == "sharepoint_storage_space" and f["object_id"] != "tenant":
         return f"The client's SharePoint storage is filling up, and this is one of its biggest sites: {detail}"
-    return WORDS.get((f["rule_key"], detail)) or detail or f"Doesn't meet the check {f['title']}"
+    return WORDS.get((f["rule_key"], detail)) or detail or f["title"]
 
 
 def _worse(a: str, b: str) -> str:

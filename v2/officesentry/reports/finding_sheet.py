@@ -23,7 +23,7 @@ from datetime import UTC, datetime
 from urllib.parse import quote
 
 from .. import projects
-from ..checks import RULES, SEVERITY_RANK
+from ..checks import PROBLEM_NAMES, RULES, SEVERITY_RANK
 from ..collectors import REGISTRY
 from ..findings import CLOSED, ENDED, OPENED, judge, judged_at, not_rechecked, said, with_note
 from ..formatting import day, when
@@ -74,7 +74,7 @@ class Sheet:
     finding: dict
     tenant: dict
     key: str  # the check's key
-    title: str  # the check's title: its goal
+    title: str  # the check's problem name
     category: str
     severity: str
     subject: str
@@ -116,7 +116,7 @@ class Sheet:
 
     @property
     def found(self) -> str:
-        """What was found, short enough for a title: never the check's own, which is how things should be."""
+        """What was found, short enough for a title: more than the check's own name, which says it of no one."""
         first = said(self.key, self.subject, self.detail[0] if self.detail else "").rstrip(".")
         more = f" and {len(self.detail) - 1} more" if len(self.detail) > 1 else ""
         return textwrap.shorten(first, TITLE_MAX, placeholder="…") + more
@@ -217,7 +217,7 @@ class Part:
     """One finding on a ``GroupSheet``."""
 
     id: int
-    title: str  # the check's title: its goal
+    title: str  # the check's problem name
     severity: str
     detail: str
     since: str  # the day it was first seen
@@ -426,8 +426,9 @@ def _part_of(row, things: finding_groups.Things, judged: datetime) -> Part:
     detail = with_note(row["detail"], not_rechecked(row["last_seen"], judged))
     if things.names_another(row):
         detail = f"{row['subject']}: {detail}" if detail else row["subject"]
-    title = next((r.title for r in RULES if r.key == row["rule_key"]), row["rule_key"])
-    return Part(row["id"], title, row["severity"], detail, day(row["first_seen"]))
+    return Part(
+        row["id"], PROBLEM_NAMES.get(row["rule_key"], row["rule_key"]), row["severity"], detail, day(row["first_seen"])
+    )
 
 
 def _beside(sheet: Sheet, things: finding_groups.Things, rows: list, judged: datetime) -> None:
@@ -485,7 +486,7 @@ def together(
         new = [s for s in steps(told.get(key) or rules[key].recommendation) if s not in said]
         said.update(new)
         if new:
-            sheet.fix.append((rules[key].title, new))
+            sheet.fix.append((rules[key].problem, new))
     sheet.sources = _sources(snap, watched.read)
     itself = any(things.itself(r) == thing for r in mine)  # and not only the cause of findings on something else
     if thing.kind == finding_groups.PERSON and (itself or opens("all-users")):
@@ -517,7 +518,7 @@ def build(
         f,
         dict(tenant),
         f["rule_key"],
-        rule.title if rule else f["rule_key"],
+        rule.problem if rule else f["rule_key"],
         rule.category if rule else "",
         severity,
         f["subject"],

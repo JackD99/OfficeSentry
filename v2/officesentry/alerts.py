@@ -54,7 +54,7 @@ import requests
 
 from . import client_settings, gate, issued, numerals, once, outbound, shared_faults
 from .auditlog import watch
-from .checks import RULES
+from .checks import PROBLEM_NAMES, RULES
 from .collectors import REGISTRY
 from .crypto import Vault
 from .db import audit
@@ -463,10 +463,6 @@ def tenant_link(base_url: str, tenant) -> str:
     return f"{base_url.rstrip('/')}/tenants/{tenant['id']}"
 
 
-def _rule_titles() -> dict[str, str]:
-    return {r.key: r.title for r in RULES}
-
-
 def opened_items(conn, tenant_id: int, finding_ids, min_severity: str) -> list[Item]:
     """Open, not accepted findings among ``finding_ids`` at or above ``min_severity``, worst first."""
     ids = [int(i) for i in finding_ids]
@@ -474,7 +470,6 @@ def opened_items(conn, tenant_id: int, finding_ids, min_severity: str) -> list[I
         return []
     limit = SEVERITY_RANK.get(min_severity, SEVERITY_RANK["high"])
     now = datetime.now(UTC).strftime(ISO)
-    titles = _rule_titles()
     rows = conn.execute(
         f"SELECT * FROM findings WHERE tenant_id = ? AND resolved_at IS NULL AND id IN ({','.join('?' * len(ids))})",
         (tenant_id, *ids),
@@ -488,7 +483,7 @@ def opened_items(conn, tenant_id: int, finding_ids, min_severity: str) -> list[I
         items.append(
             Item(
                 row["severity"],
-                titles.get(row["rule_key"], row["rule_key"]),
+                PROBLEM_NAMES.get(row["rule_key"], row["rule_key"]),
                 row["subject"],
                 row["detail"],
                 {
@@ -870,7 +865,6 @@ def _more(message: Message, shown: int) -> str | None:
 def _line(i: Item) -> str:
     if i.label:  # a change: what happened, then who made it and when
         return _clean(i.subject, 200) + (f" ({_clean(i.detail, 200)})" if i.detail else "")
-    # Check titles describe the passing state ("Every admin has MFA registered").
     return (
         f"{_clean(i.subject, 150)}"
         + (f": {_clean(i.detail, 200)}" if i.detail else "")
@@ -950,6 +944,12 @@ def slack_payload(message: Message) -> dict:
     return {"text": fallback, "blocks": blocks}
 
 
+def _named(i: Item) -> dict:
+    """A finding's check by both its names: ``check_title`` has always been the good one (``docs/api.md``)."""
+    good = next((r.title for r in RULES if r.key == i.data.get("check")), i.title)
+    return {"check_title": good, "problem": i.title}
+
+
 def generic_payload(message: Message) -> dict:
     shown = message.items[:MAX_GENERIC_ITEMS]
     if message.noun != "finding":  # activity alerts: "changes", each as activity_alerts.item describes it
@@ -958,8 +958,7 @@ def generic_payload(message: Message) -> dict:
     else:
         key = "findings"
         rows = [
-            {"severity": i.severity, "check_title": i.title, "subject": i.subject, "detail": i.detail, **i.data}
-            for i in shown
+            {"severity": i.severity, **_named(i), "subject": i.subject, "detail": i.detail, **i.data} for i in shown
         ]
     out = {
         "event": message.event,

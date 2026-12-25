@@ -221,6 +221,11 @@ def _state(key: str, cell: rollups.CheckCell) -> str:
     return NOTHING if cell.absent and RULES[key].category in SERVICES else UNREAD
 
 
+def _name(key: str, state: str) -> str:
+    """What to call a check in this state: by its problem while there is one, agreed or not."""
+    return RULES[key].problem if state in (MISSING, EXCEPTION) else RULES[key].title
+
+
 def _agreed(conn, tenant_ids: Collection[int], now: datetime) -> dict[tuple[int, str], list[Agreed]]:
     """The risks accepted now, by client and check, the soonest to look at again first."""
     out: dict[tuple[int, str], list[Agreed]] = {}
@@ -276,7 +281,15 @@ def _item(key: str, cell: rollups.CheckCell | None, then: str | None, agreed: li
     slipped = state == MISSING and then in (MET, EXCEPTION)
     held = agreed if state in (MISSING, EXCEPTION) else []
     return Item(
-        key, rule.title, rule.category, state, cell.unsure or cell.summary, cell.severity, cell.count, slipped, held
+        key,
+        _name(key, state),
+        rule.category,
+        state,
+        cell.unsure or cell.summary,
+        cell.severity,
+        cell.count,
+        slipped,
+        held,
     )
 
 
@@ -356,7 +369,7 @@ def for_review(conn, snap: TenantSnapshot, results, accepted, now: datetime) -> 
         dates = [d for d in until.get(key, ()) if d] if state == EXCEPTION else []
         # What a check found can name what the exception is for, so the review only says there is one.
         said = "" if state == EXCEPTION else cell.unsure or r.summary
-        items.append(Promise(key, r.title, state, said, min(dates, default=None)))
+        items.append(Promise(key, _name(key, state), state, said, min(dates, default=None)))
     return InReview(" and ".join(s.name for s in held_to), tuple(items))
 
 

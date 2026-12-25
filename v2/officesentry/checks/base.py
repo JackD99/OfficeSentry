@@ -88,6 +88,16 @@ class RuleResult:
     # checks of the same severity that were.
     unconfirmed: bool = False
 
+    @property
+    def problem(self) -> str:
+        """The check's name when something is wrong (``Rule.problem``)."""
+        return PROBLEM_NAMES.get(self.key, self.title)
+
+    @property
+    def name(self) -> str:
+        """The name that fits the result: the problem's when it found one, accepted or not, else the good one."""
+        return self.problem if self.status in ("fail", "accepted") else self.title
+
     def keeps(self, object_id: str) -> bool:
         kept = object_id in self.keep or object_id.split("|", 1)[0] in self.keep
         return kept and object_id not in self.closed
@@ -109,7 +119,10 @@ class RuleResult:
 @dataclass
 class Rule:
     key: str
-    title: str
+    title: str  # how things should be ("No inactive accounts"): for lists of what passed, was promised or didn't run
+    # What's wrong when it isn't ("Accounts nobody uses are still switched on"), in words a client understands: for
+    # anything found. It has to read as a problem by itself, and be true of one finding as well as of many.
+    problem: str
     category: str
     recommendation: str
     check: Callable[[TenantSnapshot, datetime], RuleResult | tuple]
@@ -135,11 +148,15 @@ class Rule:
 
 
 RULES: list[Rule] = []
+# Each check's problem name by its key, for a list of findings. The key names the check wherever something is stored,
+# linked or matched, so either name can be reworded.
+PROBLEM_NAMES: dict[str, str] = {}
 
 
 def rule(
     key: str,
     title: str,
+    problem: str,
     category: str,
     recommendation: str,
     *,
@@ -151,10 +168,12 @@ def rule(
     by_day: bool = False,
 ):
     def decorator(fn):
+        PROBLEM_NAMES[key] = problem
         RULES.append(
             Rule(
                 key,
                 title,
+                problem,
                 category,
                 recommendation,
                 fn,
