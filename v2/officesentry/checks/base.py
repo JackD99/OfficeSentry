@@ -42,6 +42,9 @@ class Finding:
     # Ids the same thing may be open under as something worse. This isn't opened while one of them is: with only
     # part of the data read, it can look less than it is.
     worse: tuple[str, ...] = ()
+    # Something that happened although the setting the check reads should stop it (``happened.py``), so evidence and
+    # advice can tell it from a setting that's wrong.
+    seen: bool = False
 
     def __post_init__(self):
         # A name read from a damaged stored object may not be text; fall back to the ID so the

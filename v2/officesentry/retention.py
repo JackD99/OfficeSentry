@@ -101,6 +101,8 @@ SIGNIN_KINDS = (
     "sign_in_policy_status",
     "sign_in_policy",
     "sign_in_policy_person",
+    "past_policy_status",
+    "past_policy_sign_in",
     "legacy_signin",
     "legacy_signin_status",
 )

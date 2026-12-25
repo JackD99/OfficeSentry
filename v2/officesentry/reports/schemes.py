@@ -760,7 +760,8 @@ def figures_admins(ctx: Context) -> list[tuple[str, object]]:
         out.append(("Accounts holding privileged roles", int(admins)))
     r = ctx.results.get("admins_ca_mfa")
     if r is not None and r.status == "fail":
-        out.append(("Admins with no MFA policy", len({f.subject for f in r.findings})))
+        if missing := {f.subject for f in r.findings if not f.seen}:
+            out.append(("Admins with no MFA policy", len(missing)))
     r = ctx.results.get("admin_mfa")
     if r is not None and r.status == "fail":
         out.append(("Admins with no MFA method registered", len({f.subject for f in r.findings})))

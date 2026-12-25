@@ -4,7 +4,8 @@ Every directory audit event is kept in the activity history (``events.py``): eac
 new since the last one, from a stored cursor, and the first run reads back as far as Microsoft keeps the
 log (30 days with Entra ID P1, otherwise 7). Through the day (``daytime.py``) it reads what came since the last read
 and the snapshot is worked out again. The snapshot holds the last 30 days of the changes worth
-knowing about (``adminactivity.ACTIVITIES``), for the federation check and the account page; the Admin
+knowing about (``adminactivity.ACTIVITIES``), for the federation check and the account page, and who did for
+themselves what a setting can keep to admins (``adminactivity.self_service``); the Admin
 activity report reads further back from the history itself.
 """
 
@@ -13,7 +14,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 
 from .. import events, own_app
-from ..adminactivity import ACTIVITIES, FREE_RETENTION_DAYS, WINDOW_DAYS, kind_of, normalise
+from ..adminactivity import ACTIVITIES, FREE_RETENTION_DAYS, WINDOW_DAYS, kind_of, normalise, self_service
 from ..devices import parse_ts
 from ..graph import GraphError, LicenseRequired, PermissionMissing
 from ..text import plural
@@ -104,11 +105,13 @@ class AdminActivity(Collector):
                         "historyFrom": from_unix(history) if history is not None else None,
                         # What this run looked for, so an update that lists more isn't taken for new changes.
                         "listed": sorted({name for _, name in ACTIVITIES}),
+                        "selfService": True,
                     },
                 )
             ],
         )
         ctx.objects("admin_event", kept)
+        ctx.objects("self_service", self_service(stored))
 
         done = [e for _, e in kept if e["result"] == "success"]
         ctx.metric("admin_activity.events", len(kept))

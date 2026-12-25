@@ -80,8 +80,8 @@ def _day(when: datetime, now: datetime) -> str:
 
 def uncovered_admins(known: Known, result) -> Answer | None:
     """The emergency account is left out of the rules on purpose, once an engineer has said which one it is."""
-    if not known.opens("admins"):
-        return None
+    if not known.opens("admins") or any(f.seen for f in result.findings):
+        return None  # one that a policy covers and that got in without MFA isn't there on purpose
     settled = emergency.settled(known.snap.conn, known.snap, result.findings)
     if not settled:
         return None

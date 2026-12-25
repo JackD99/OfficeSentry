@@ -10,7 +10,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .. import coverage, outsiders, phishing
+from .. import coverage, happened, outsiders, phishing
 from ..checks import RuleResult
 from ..checks.base import _names
 from ..checks.identity import _ca_data, _privileged_users, mfa_for_all_policies, role_gaps
@@ -141,14 +141,32 @@ def _from_checks(results: dict[str, RuleResult], keys: tuple[str, ...]) -> tuple
         return NOT_KNOWN, _sentence(reason)
     good = [r for r in ran if r.status in ("pass", "accepted")]
     bad = [r for r in ran if r.status not in ("pass", "accepted")]
+    # Set as it should be, with somebody who got past it all the same: some of it is in place.
+    partly = [r for r in bad if r.findings and all(f.seen for f in r.findings)]
     parts = [
         _sentence(r.summary) if r.status == "pass" else f"{r.title}: exceptions accepted as a documented risk."
         for r in good
     ] + [_sentence(r.summary) for r in bad]
     missed = [r for r in found if r.status == "unavailable" and not r.absent]
     parts += [f"Not checked: {r.title[:1].lower() + r.title[1:]} ({r.summary.rstrip('.')})." for r in missed]
-    answer = PARTLY if good and bad else NO if bad else NOT_KNOWN if missed else YES
+    answer = PARTLY if bad and (good or partly) else NO if bad else NOT_KNOWN if missed else YES
     return answer, " ".join(parts)
+
+
+def got_past(r: RuleResult) -> str:
+    """What happened although the setting a check reads should stop it (``Finding.seen``): both facts and who it was,
+    as a sentence, or "" when nothing did."""
+    who = [f"{f.subject}: {f.detail[:1].lower() + f.detail[1:]}" for f in r.findings if f.seen]
+    if r.status != "fail" or not who:
+        return ""
+    return (
+        f"But it was got past. {'; '.join(who[:NAMED])}"
+        + (f"; and {len(who) - NAMED:,} more" if len(who) > NAMED else "")
+        + "."
+    )
+
+
+NAMED = 5  # people listed in an answer; the check's findings have them all
 
 
 def _users(snap: TenantSnapshot) -> dict[str, dict]:
@@ -168,7 +186,8 @@ def _mfa_everyone(snap: TenantSnapshot, results: dict[str, RuleResult]):
     if r is None or r.status == "unavailable" or defaults is None:
         return NOT_KNOWN, _sentence(r.summary if r else "Conditional Access data hasn't been collected yet")
     if defaults:
-        return YES, "Security Defaults are on, which require MFA for every user signing in to email and cloud apps."
+        said = "Security Defaults are on, which require MFA for every user signing in to email and cloud apps"
+        return YES, said + happened.alone("they decide when to ask") + "."
     covering = mfa_for_all_policies(policies)
     pct = snap.metric("mfa.registered_pct")
     registered = f" {pct:g}% of checked users can do MFA." if pct is not None else ""
@@ -197,10 +216,13 @@ def _mfa_everyone(snap: TenantSnapshot, results: dict[str, RuleResult]):
     # As the check: leaving out admin roles is a gap only for the people no other policy requires MFA of.
     for g in role_gaps(snap, covering, policies, names):
         groups[f"roles:{g.policy.get('id')}"] = f"{', '.join(g.people)} (through the {', '.join(g.roles)} role)"
+    if past := got_past(r):
+        left = f", with {plural(len(people) + len(groups), 'exclusion')} to review" if people or groups else ""
+        return PARTLY, f"{by}{left}. {past}"
     if not people and not groups:
         if any(((p.get("conditions") or {}).get("users") or {}).get("excludeRoles") for p in covering):
             return YES, f"{by} for all users and apps. The admin roles it leaves out are covered by another policy."
-        return YES, f"{by} for all users and apps, with no exclusions."
+        return YES, f"{by} for all users and apps, with no exclusions.{_rests_on(r)}"
     glass = coverage.break_glass(snap, people)
     listed = [_excluded(label, uid in glass) for uid, label in sorted(people.items(), key=lambda kv: kv[1].lower())]
     listed += sorted(groups.values(), key=str.lower)
@@ -218,7 +240,7 @@ def _mfa_admins(snap: TenantSnapshot, results: dict[str, RuleResult]):
     if r is None or r.status == "unavailable" or defaults is None or admins is None:
         return NOT_KNOWN, _sentence(r.summary if r else "Needs Conditional Access and admin role data")
     if defaults:
-        return YES, "Security Defaults are on, which require MFA for every admin role."
+        return YES, "Security Defaults are on, which require MFA for every admin role" + happened.alone() + "."
     d = coverage.directory(snap)
     seen, missing = {}, []
     for a in admins:
@@ -235,15 +257,17 @@ def _mfa_admins(snap: TenantSnapshot, results: dict[str, RuleResult]):
     policy_names = sorted({n for c in seen.values() for n in c.mfa_policies})
     by = f" by {_quoted(policy_names)}" if policy_names else ""
     covered = len(seen) - len(missing)
+    past = got_past(r)
     if not missing:
-        return YES, f"All {plural(len(seen), 'active admin account')} are required to use MFA{by}."
+        required = f"All {plural(len(seen), 'active admin account')} are required to use MFA{by}."
+        return (PARTLY, f"{required} {past}") if past else (YES, required + _rests_on(r))
     glass = coverage.break_glass(snap, {pid: c.label for pid, c in missing})
 
     def why(pid, c, mark: bool) -> str:
         where = f"excluded from {_quoted(c.excluded_from)}" if c.excluded_from else "no MFA policy applies"
         return f"{c.label} ({'break-glass, ' if mark and pid in glass else ''}{where})"
 
-    if len(glass) == len(missing) and covered:
+    if len(glass) == len(missing) and covered and not past:
         return YES, (
             f"{covered} of {plural(len(seen), 'active admin account')} are required to use MFA{by}; "
             f"the exception is {plural(len(missing), 'break-glass account')}: "
@@ -253,17 +277,28 @@ def _mfa_admins(snap: TenantSnapshot, results: dict[str, RuleResult]):
     answer = PARTLY if covered else NO
     return answer, (
         f"{covered} of {plural(len(seen), 'active admin account')} are required to use MFA{by}. "
-        f"Not covered: {', '.join(named)}."
+        f"Not covered: {', '.join(named)}." + (f" {past}" if past else "")
     )
+
+
+def _rests_on(r: RuleResult) -> str:
+    """The end of a passing check's summary that says whether anything recorded backs the setting up."""
+    said = r.summary.partition(" (from the setting alone")[2]
+    return f" This comes from the setting alone{said.removesuffix(')')}." if said else ""
 
 
 def _legacy(snap: TenantSnapshot, results: dict[str, RuleResult]):
     r, smtp = results.get("legacy_auth_blocked"), results.get("smtp_auth")
     if r is None or r.status == "unavailable":
         return NOT_KNOWN, _sentence(r.summary if r else "Conditional Access data hasn't been collected yet")
+    if past := got_past(r):
+        used = f" {got_past(smtp)}" if smtp and got_past(smtp) and got_past(smtp) != past else ""
+        return PARTLY, f"{_sentence(r.summary)} {past}{used}"
     if r.status == "fail":
         return NO, _sentence(r.summary) + " No enabled policy blocks legacy sign-in for all users."
     why = _sentence(r.summary)
+    if smtp and (past := got_past(smtp)):
+        return PARTLY, f"{why} {_sentence(smtp.summary)} {past}"
     if smtp and smtp.status == "fail":
         return PARTLY, f"{why} SMTP AUTH (password-only mail sending) is still allowed: {smtp.summary.rstrip('.')}."
     if smtp and smtp.status == "accepted":
