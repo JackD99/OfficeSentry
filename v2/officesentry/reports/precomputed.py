@@ -27,6 +27,8 @@ tenant's rows are kept in ``summary_cache``, one per kind:
 * ``places``: which of its reports have nothing to say, for its menus (``set_aside.py``, which says how old one may be);
 * ``search``: the fingerprint of the tenant's rows in ``search_index`` (``search_index.py``).
 
+The rows of every report are kept beside these, in tables of their own, for "Every row" (``kept_rows.py``).
+
 ``peers`` rows share the table but not these rules: the range of a client's others for the month (``benchmark.py``).
 
 The worker builds them after the tenant's collection (``queue``) and once a day (``queue_all``),
@@ -372,8 +374,8 @@ class Rows:
 
 def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     """Build the tenant's rows that are out of date (every row with ``rebuild``), and its search index.
-    ``quick`` leaves out What changed and the reports' rollups: they need every detail report built, which takes
-    several times as long as all the others together."""
+    ``quick`` leaves out What changed, the reports' rollups and their kept rows: they need every detail report built,
+    which takes several times as long as all the others together."""
     from .. import (
         change_plan,
         grades,
@@ -391,6 +393,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
         about,
         baseline_across,
         data_reports,
+        kept_rows,
         month_changes,
         monthly_review,
         our_standard,
@@ -408,13 +411,19 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     if not quick and about.wanted(conn, tenant, datetime.now(UTC), rebuild):
         names = about.Index(current.snap, datetime.now(UTC))
 
+    def built_report(key: str) -> data_reports.DataReport:
+        if key not in current.reports:
+            current.reports[key] = data_reports.build(
+                conn, tenant, key, datetime.now(UTC), snap=current.snap, opens=data_reports.everything
+            )
+        return current.reports[key]
+
     def read_names(key: str) -> None:
         if names is not None:
-            if key not in current.reports:
-                current.reports[key] = data_reports.build(
-                    conn, tenant, key, names.now, snap=current.snap, opens=data_reports.everything
-                )
-            names.add(current.reports[key])
+            names.add(built_report(key))
+
+    def keep_rows(key: str) -> None:
+        kept_rows.refresh(conn, tenant, key, current.snap, lambda: built_report(key), rebuild)
 
     judged: dict[str, str] = {}  # where each report belongs in the client's menus
 
@@ -438,6 +447,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
     for key in logs:
         title, description, *_ = data_reports.REPORTS[key]
         read_names(key)
+        keep_rows(key)
         current.reports[key] = data_reports.DataReport(
             key, title, description, dict(tenant), datetime.now(UTC), unavailable=rollup(key)
         )
@@ -461,6 +471,8 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
         if key not in logs:
             read_names(key)
             rollup(key)
+            keep_rows(key)
+            current.reports.pop(key, None)  # nothing else reads it
     if not quick:
         set_aside.keep(conn, tenant, judged, current.snap.runs)
     if names is not None:

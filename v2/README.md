@@ -71,7 +71,8 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   **Every row** (`/across/<report>/rows/<table>`) stacks every client's rows of one table of
   a detail report under a Client column, with the same filters, sorting, saved
   views and PDF, XLSX and CSV downloads (filtered and sorted first, then up to
-  10,000 rows a table; it says when it stops there). **Checks** (`/across/checks`)
+  10,000 rows a table; it says when it stops there). The worker keeps those rows ready,
+  and the page says so when a client's are older. **Checks** (`/across/checks`)
   is every check for every client in one grid, a square per check grouped by
   area, with a page per area that names each check and XLSX and CSV downloads;
   a failing or accepted square opens that client's findings.

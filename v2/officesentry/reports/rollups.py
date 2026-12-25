@@ -22,6 +22,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import astuple, dataclass, field
 from datetime import UTC, datetime, timedelta
+from typing import TYPE_CHECKING
 
 from .. import store
 from ..checks import RULES, SEVERITY_RANK, RuleResult
@@ -35,6 +36,9 @@ from .identity_reports import Money
 from .monthly_review import checks_note, mostly_unchecked, open_counts, rollup_row, setting
 from .precomputed import PENDING, Allowance, Rows, stored_rows
 from .tables import Table
+
+if TYPE_CHECKING:
+    from .kept_rows import Kept
 
 # For a tenant's id, which of its reports the person reading can open (``web.access.opens_on``).
 OpensOn = Callable[[int], data_reports.Opens]
@@ -596,6 +600,9 @@ class AllRows:
     without: list[tuple[dict, str]]  # tenants with no data for this report, and why
     left_out: str = ""  # said when the person reading can't open every report this one draws on
     lending: list[str] = field(default_factory=list)  # what's to say about the columns from other reports
+    # Of the kept rows (``kept_rows.Kept``): the clients whose rows are from before, with when, and those still to come.
+    older: list[tuple[dict, str]] = field(default_factory=list)
+    late: list[dict] = field(default_factory=list)
 
     def truncated(self, title: str) -> int:
         """How many rows a table had before the cap, or 0 when nothing was left out."""
@@ -632,6 +639,7 @@ def all_rows(
     each: Callable[[dict, TenantSnapshot, DataReport], None] | None = None,
     view: views.View | None = None,
     lends: Callable[[dict, TenantSnapshot | None], borrowed.Lender] | None = None,
+    kept: Kept | None = None,
 ) -> AllRows:
     """Build the report for each tenant (with the same builders as its own page) and stack the rows.
 
@@ -643,6 +651,9 @@ def all_rows(
 
     ``view`` is only read for the columns it asks other reports for, which ``lends`` gives, for one tenant at a time:
     whoever reads this may open the other report at some of them and not the rest, whose rows then say "Not known".
+
+    With ``kept``, rows the worker has ready are read instead of built, where they're what this reader would get. Not
+    with ``each`` or with columns from other reports, which need what each report was built from.
     """
     now = now or datetime.now(UTC)
     title, description, _collectors, _builder = data_reports.REPORTS[key]
@@ -663,11 +674,18 @@ def all_rows(
     asked = view if view is not None and lends is not None and view.borrowed else None
     fill = borrowed.everywhere(tenants, asked, lends) if asked else frozenset()
     said: dict[str, list[str]] = {}  # what's to say about those columns -> the tenants it's true of
+    if fill or each is not None:
+        kept = None
     for t in tenants:
         snap = TenantSnapshot(conn, t)
-        report = data_reports.build(
-            conn, t, key, now, snap=snap, opens=opens(t["id"]) if opens else None, links=False, only=table or ""
-        )
+        allowed = opens(t["id"]) if opens else None
+
+        def build(t=t, snap=snap, allowed=allowed) -> DataReport:
+            return data_reports.build(conn, t, key, now, snap=snap, opens=allowed, links=False, only=table or "")
+
+        report = kept.report(t, allowed, build) if kept else build()
+        if report is None:
+            continue
         if each is not None:
             each(t, snap, report)
         for source, finished in report.sources:
@@ -705,7 +723,10 @@ def all_rows(
                 if s.rows or s.unmade:
                     out.columns += [name for name in s.columns if name not in out.columns]
                 continue
-            data_reports.link(snap, [s])
+            if s.kept:
+                kept.fill(s)
+            else:
+                data_reports.link(snap, [s])
             cell = UserLink(t["name"], f"{href(t)}#{views.anchor(slug)}") if href else t["name"]
             flags = s.flags or [None] * len(s.rows)
             for row, flag in zip(s.rows, flags, strict=False):
@@ -727,6 +748,9 @@ def all_rows(
     combined.notes += lending
     if not combined.sections:
         combined.unavailable = "No client has data for this report yet." if tenants else "No clients to show."
+    if kept:
+        kept.ask_for_missing()
+        return AllRows(combined, dict(totals), without, left_out, lending, kept.older, kept.late)
     return AllRows(combined, dict(totals), without, left_out, lending)
 
 
@@ -735,29 +759,40 @@ def _some(names: list[str]) -> str:
     return ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
 
 
-def opening_table(conn, tenants, key: str, asked: str = "", opens: OpensOn | None = None) -> str:
+def opening_table(
+    conn, tenants, key: str, asked: str = "", opens: OpensOn | None = None, kept: Kept | None = None
+) -> str:
     """The slug of the table ``all_rows`` opens on: ``asked`` when the report has it, or the first with rows, or
     "" when no tenant has data. Tenants are only read until that's known, which is usually the first."""
     now = datetime.now(UTC)
+
+    def has_rows(s: Section) -> bool:
+        return bool(s.rows or s.unmade)
+
     found = DataReport(key, "", "", {}, now)  # each table met so far, with rows once a tenant has some
     for t in tenants:
-        report = data_reports.build(conn, t, key, now, opens=opens(t["id"]) if opens else None, links=False)
-        if report.unavailable:
+        allowed = opens(t["id"]) if opens else None
+
+        def build(t=t, allowed=allowed) -> DataReport:
+            return data_reports.build(conn, t, key, now, opens=allowed, links=False)
+
+        report = kept.report(t, allowed, build) if kept else build()
+        if report is None or report.unavailable:
             continue
         met = {s.title: s for s in found.sections}
         for s in report.sections:
             if s.title not in met:
                 met[s.title] = s
-            elif s.rows and not met[s.title].rows:
+            elif has_rows(s) and not has_rows(met[s.title]):
                 met[s.title] = s
         found.sections = list(met.values())
         slugs = views.table_slugs(found)
         if asked in slugs:
             return asked
-        if not asked and slugs and found.sections[0].rows:
+        if not asked and slugs and has_rows(found.sections[0]):
             return slugs[0]
     slugs = views.table_slugs(found)
-    return next((slug for slug, s in zip(slugs, found.sections, strict=True) if s.rows), slugs[0] if slugs else "")
+    return next((slug for slug, s in zip(slugs, found.sections, strict=True) if has_rows(s)), slugs[0] if slugs else "")
 
 
 def cap_section(section: Section) -> int:

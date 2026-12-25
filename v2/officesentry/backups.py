@@ -162,6 +162,7 @@ def copy_database(src: sqlite3.Connection, dest: Path, made: dict | None = None)
         try:
             with out:
                 src.backup(out)
+            _leave_out_kept_rows(out)
             problem = out.execute("PRAGMA quick_check").fetchone()[0]
         finally:
             out.close()
@@ -738,15 +739,29 @@ def _restore(
     }
 
 
+def _leave_out_kept_rows(copy: sqlite3.Connection) -> None:
+    """Empty the reports' kept rows in a copy just made (``reports/kept_rows.py``). The worker makes them again, and
+    they'd be most of what a night adds. Overwritten with nothing, so they compress to nothing."""
+    if copy.execute("SELECT 1 FROM sqlite_master WHERE name = 'kept_reports'").fetchone():
+        copy.execute("PRAGMA secure_delete = ON")
+        with copy:
+            copy.execute("DELETE FROM kept_tables")
+            copy.execute("DELETE FROM kept_reports")
+
+
 def _forget_who_is_named(db_path: Path) -> None:
-    """Drop what a database just restored says about which reports name whom (``reports/about.py``): it was worked out
-    before the backup was made, and may name people removed since. The worker works it out again."""
-    from .reports import about  # the reports import this module's callers
+    """Drop what a database just restored says about which reports name whom (``reports/about.py``), and every report's
+    kept rows (``reports/kept_rows.py``): they were worked out before the backup was made, and may name people removed
+    since. The worker works them out again."""
+    from .reports import about, kept_rows  # the reports import this module's callers
 
     conn = connect(db_path)
     try:
         if conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'summary_cache'").fetchone():
             about.forget(conn)
+            conn.commit()
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'kept_reports'").fetchone():
+            kept_rows.forget(conn)
             conn.commit()
     finally:
         conn.close()

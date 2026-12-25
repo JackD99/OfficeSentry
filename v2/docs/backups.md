@@ -44,6 +44,10 @@ The database, and an `events` folder beside the copies: a compressed copy of eac
 only when it changed. Keep the two together, because a restore takes the history from that folder. If you back up the
 volume some other way, include `/data/events`.
 
+<!-- since 2.24.0 -->
+The rows the worker keeps ready for *Every row* are left out. It makes them again after a restore.
+<!-- /since -->
+
 **Room on the disk.** While a copy is being made, the uncompressed one needs room next to it. If the disk is short of
 about one and a half times the database's size, the backup stops and says so.
 

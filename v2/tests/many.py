@@ -20,7 +20,7 @@ DATE = "%Y-%m-%dT%H:%M:%SZ"
 
 
 def _columns(db, table: str) -> list[str]:
-    generated = {"id"} if table != "summary_cache" else set()
+    generated = {"id"} if table in ("runs", "objects", "metrics", "findings") else set()
     return [r["name"] for r in db.execute(f"PRAGMA table_info({table})") if r["name"] not in generated]
 
 
@@ -61,7 +61,7 @@ def seed(db, connection_id: int, monkeypatch, clients: int = CLIENTS) -> list[in
                         f"INSERT INTO {table} ({', '.join(columns)}) SELECT {values} FROM {table} WHERE run_id = ?",
                         (run,),
                     )
-            for table in ("findings", "summary_cache"):
+            for table in ("findings", "summary_cache", "kept_reports", "kept_tables"):
                 columns = _columns(db, table)
                 values = ", ".join(str(tenant_id) if c == "tenant_id" else c for c in columns)
                 db.execute(

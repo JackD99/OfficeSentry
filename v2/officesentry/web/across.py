@@ -24,6 +24,7 @@ from ..reports import (
     branding,
     data_reports,
     defaults,
+    kept_rows,
     month_changes,
     one_app,
     our_standard,
@@ -299,15 +300,17 @@ def rollup(key: str):
 # -- Every row of a detail report, across tenants ---------------------------------------
 
 
-def _all_rows(key: str, table: str, view: views.View | None = None) -> rollups.AllRows:
+def _all_rows(key: str, table: str, view: views.View | None = None, wait: float | None = None) -> rollups.AllRows:
     """Every client's rows of one table ("" for none), and how many the report's other tables have. With the columns
-    ``view`` asks other reports for, at the clients where this person opens them."""
+    ``view`` asks other reports for, at the clients where this person opens them. A page gives ``wait``, the seconds it
+    may spend on rows the worker hasn't got ready; a download has every client's rows as they are now."""
     if not exists(key):
         abort(404)
     need_also(*by_report(key))
+    tenants = _tenants_for(key)
     return rollups.all_rows(
         g.db,
-        _tenants_for(key),
+        tenants,
         key,
         href=lambda t: url_for("reports.data_report", tenant_id=t["id"], key=key),
         label=scope().label,
@@ -315,6 +318,7 @@ def _all_rows(key: str, table: str, view: views.View | None = None) -> rollups.A
         table=table,
         view=view.only_table(table) if view else None,
         lends=lending.lender_with,
+        kept=kept_rows.Kept(g.db, key, tenants, wait=wait),
     )
 
 
@@ -333,27 +337,27 @@ def rows_index(key: str):
     if not exists(key):
         abort(404)
     need_also(*by_report(key))
-    table = rollups.opening_table(g.db, _tenants_for(key), key, request.args.get("table", ""), opens_on)
+    tenants = _tenants_for(key)
+    kept = kept_rows.Kept(g.db, key, tenants, wait=kept_rows.WAIT)
+    table = rollups.opening_table(g.db, tenants, key, request.args.get("table", ""), opens_on, kept)
     if not table:
         return render_template(
             "rollup_rows.html",
-            data=_all_rows(key, table),
-            key=key,
-            tv=None,
-            table="",
-            tables=[],
-            saved=[],
-            view_query="",
-            count=len(_tenants_for(key)),
-            **_picker(),
+            **_no_table(key, _all_rows(key, table, wait=kept_rows.WAIT)),
         )
     query = views.View.parse(request.args).query()
     return redirect(url_for("across.rows", key=key, table=table) + (f"?{query}" if query else ""))
 
 
+def _no_table(key: str, data: rollups.AllRows) -> dict:
+    """What the page needs when there's no table to show: no client has one, or they're still being worked out."""
+    empty = {"tv": None, "table": "", "tables": [], "saved": [], "view_query": ""}
+    return empty | {"data": data, "key": key, "count": len(_tenants_for(key))} | _picker()
+
+
 def _rows_read(data: rollups.AllRows, key: str) -> list[str]:
     """When the clients whose rows are on the page were last collected, oldest first."""
-    without = {t["id"] for t, _ in data.without}
+    without = {t["id"] for t, _ in data.without} | {t["id"] for t in data.late}
     return sorted(last_read([t for t in _tenants_for(key) if t["id"] not in without], key).values())
 
 
@@ -366,7 +370,9 @@ def rows(key: str, table: str):
         return redirect(url_for("across.rows", key=part, table=table) + (f"?{query}" if query else ""))
     chosen = defaults.chosen(g.db, key, request.args)
     view = defaults.across_rows(chosen.view)  # the report's team default, without its first-rows limit
-    data = _all_rows(key, table, view)
+    data = _all_rows(key, table, view, wait=kept_rows.WAIT)
+    if data.late and table not in views.table_slugs(data.report):  # it may be one that only those clients have
+        return render_template("rollup_rows.html", **_no_table(key, data))
     index = _table_or_404(data, table)
     path = request.path + (f"?{defaults.OFF}=off" if chosen.default else "")
     saved = mine(g.db, g.user["id"], key)

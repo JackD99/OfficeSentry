@@ -166,6 +166,8 @@ class Section:
     cut: str = ""  # and what the PDF says about it: how many rows there are, and where they all are
     matched: int = 0  # how many rows there were, when Every row kept only the first (rollups.cap_section)
     unmade: int = 0  # how many rows it has, when they weren't made because only another table was wanted (``only``)
+    # Where its rows are kept, until they're read (``kept_rows.Kept.fill``): the client and the table's place.
+    kept: tuple[int, int] | None = None
     # Collectors without which an empty table would read as good news. When one has never run, the table says
     # it wasn't checked instead (``say_what_is_missing``).
     needs: tuple[str, ...] = ()
@@ -596,6 +598,7 @@ class DataReport:
     generated_at: datetime
     sections: list[Section] = field(default_factory=list)
     unavailable: str | None = None
+    failed: bool = False  # it couldn't be built, rather than having nothing to show
     sources: list[tuple[str, str | None]] = field(default_factory=list)  # (collector title, last read)
     tiles: list[Tile] = field(default_factory=list)
     notice: str = ""  # something to fix before the data is complete, shown above everything
@@ -2837,7 +2840,7 @@ def build(
     except Exception as exc:  # show the page with a reason rather than an error
         logging.getLogger(__name__).exception("Report %s failed", key)
         report.sections = []
-        report.unavailable = f"This report couldn't be built: {type(exc).__name__}"
+        report.unavailable, report.failed = f"This report couldn't be built: {type(exc).__name__}", True
     say_what_is_missing(snap, report)
     if as_of is None:  # comparisons of older data don't need links
         if links:
