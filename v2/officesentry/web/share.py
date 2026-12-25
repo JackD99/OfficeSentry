@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from flask import Blueprint, Response, abort, current_app, flash, g, redirect, render_template, request, url_for
 
-from .. import client_portal, roles, share_links
+from .. import client_portal, reach, roles, share_links
 from ..db import audit_counted
 from ..issued import IssuedFile
 from ..reports import branding, export, scheme_export, schemes, tables
@@ -26,6 +26,7 @@ from ..reports.docx_writer import MIMETYPE as DOCX
 from . import bearer
 from .access import can_see_tenant, needs, tenant_or_404
 from .confirm import confirm_first
+from .current import app_config
 from .evidence import scheme_or_404
 from .printing import MIMETYPES, pdf_response
 
@@ -119,6 +120,7 @@ def _staff_page(tenant, scheme: schemes.Scheme, made: str | None = None):
         newest=max((link.id for link in share_links.for_tenant(g.db, tenant["id"])), default=0),
         name_max=share_links.NAME_MAX,
         made=made,
+        reach=reach.of(g.db, app_config()),
         left_out=schemes.left_out_for(scheme, client_portal.checks_held_back(g.db, tenant["id"])),
     )
 

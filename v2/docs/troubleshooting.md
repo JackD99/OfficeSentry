@@ -185,6 +185,12 @@ This happens when the **Grant admin consent** link was opened in a different bro
 later. That link only works for you. To have the client approve, use **Send to client** instead, which gives them a link of
 their own ([Adding a client](onboarding-a-client.md#2-get-admin-consent)).
 
+<!-- since 2.21.0 -->
+**Nothing ever arrived?** If the client's browser couldn't open your portal, because you
+[keep it off the internet](deploy/private.md#when-a-client-approves), the approval still counts. Open the client's *Send to client* page
+and press **Check now**.
+<!-- /since -->
+
 ## Mailboxes fail: Global Reader is missing
 
 The **Mailboxes** data source fails with an `Exchange 401` or `Exchange 403`

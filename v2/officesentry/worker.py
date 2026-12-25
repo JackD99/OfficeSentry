@@ -725,6 +725,7 @@ JOB_MODULES = (
     "officesentry.cloud_log",
     "officesentry.new_server",
     "officesentry.outside_services",
+    "officesentry.reach",
 )
 TASK_MODULES = (
     "officesentry.delivery",
@@ -742,6 +743,7 @@ TASK_MODULES = (
     "officesentry.signin_checks",
     "officesentry.restoring",
     "officesentry.new_server",
+    "officesentry.reach",
 )
 TASK_THREADS = 2  # rendering is CPU-bound: two let one client's approval pass a long run of others
 

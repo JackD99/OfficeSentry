@@ -345,6 +345,11 @@ SECTIONS = [
                 search_title="Put Office Sentry behind Cloudflare",
                 blurb="DNS only, a Cloudflare Tunnel with Access, or proxied, and what Cloudflare must leave alone.",
             ),
+            Doc(
+                "v2/docs/deploy/private.md",
+                "deploy/private",
+                blurb="Three ways to let only your team open the portal, and exactly what stops working.",
+            ),
         ],
     ),
     (

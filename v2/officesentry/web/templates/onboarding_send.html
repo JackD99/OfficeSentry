@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, csrf %}
+{% from "_reach.html" import mark_as_sent %}
 {% block title %}Send consent · {{ tenant.name }} · Office Sentry{% endblock %}
 {% block content %}
 {% set contact_set = row and (row.contact_name or row.contact_email) %}
@@ -46,6 +47,7 @@
         {% else %}<input type="hidden" name="sent" value="1"><button class="sm">{{ icon('send') }} Mark as sent</button>
           <span class="small muted">Then Office Sentry checks every hour whether they've approved.</span>{% endif %}
       </form>
+      {% if no_way_back and not (row and row.sent_at) %}{{ mark_as_sent() }}{% endif %}
       {% endif %}
       {% else %}
       <div class="callout warn">{{ icon('alert') }}<div>No consent link yet: {{ tenant.name }} has no app connection that's ready for its Microsoft cloud ({{ cloud.label }}). Choose or finish one under <a href="{{ url_for('tenant_admin.manage', tenant_id=tenant.id) }}">Manage</a>.</div></div>

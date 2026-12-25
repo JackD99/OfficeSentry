@@ -2261,3 +2261,12 @@ html.js-compare [data-compare].is-with-row .inspect-slot .inspect-inline.is-open
 .outages .outages-clients { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-top: var(--space-1); }
 .board-outages { list-style: none; margin: 0; padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-1); background: var(--warn-soft); border-radius: var(--radius); font-size: var(--fs-lg); font-weight: 600; }
 .board-outages span { margin-left: var(--space-2); font-weight: 400; color: var(--text-2); }
+
+/* Who can reach it (reach.html): what a closed portal stops, and what the check found. */
+.reach-features { margin: 0; }
+.reach-features > div + div { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.reach-features dt { font-weight: 600; }
+.reach-features dd { margin: var(--space-0-5) 0 0; color: var(--text-2); font-size: var(--fs-base); }
+.reach-found + p { margin-top: var(--space-3); }
+.reach-found > li + li { margin-top: var(--space-3); }
+.reach-found .small { margin-top: var(--space-0-5); overflow-wrap: anywhere; }

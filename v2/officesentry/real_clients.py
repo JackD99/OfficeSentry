@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import backup_copies, cloud_backups, first_run, system_alerts, system_health, tenant_keys
+from . import backup_copies, cloud_backups, first_run, reach, system_alerts, system_health, tenant_keys
 from .config import SECRETS_FILE
 from .db import audit, transaction, try_write, utcnow
 from .devices import parse_ts
@@ -391,13 +391,18 @@ def _watching(conn, cfg, now) -> Item:
             seen = Seen(True, "A monitor with your token asks regularly")
         else:
             seen = Seen(text=f"The monitor with your token last asked on {_when(hours[-1].isoformat())}")
+    where = "such as UptimeRobot, Better Stack or Uptime Kuma on another machine"
+    if reach.of(conn, cfg).closed:
+        where = (
+            "such as Uptime Kuma, on another machine in your own network, because this one is closed to the internet"
+        )
     return Item(
         "watching",
         "Something watches the server",
         "When the whole server is down, it can't tell you so itself.",
         (
-            "Add this address to a free uptime monitor, such as UptimeRobot, Better Stack or Uptime Kuma on another "
-            "machine. Have it check every 5 minutes and tell you when the answer isn't 200.",
+            f"Add this address to a free uptime monitor, {where}. Have it check every 5 minutes and tell you when the "
+            "answer isn't 200.",
             "If you give it a monitoring token from System status, this is ticked by itself after a few hours.",
         ),
         "Our monitor is set up",

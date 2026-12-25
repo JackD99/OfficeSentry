@@ -608,6 +608,32 @@ def test_send_now_delivers_bundle_with_hidden_copy(client, db, two_tenants):
     assert json.loads(row["attachments"]) == names
 
 
+@pytest.mark.parametrize(
+    ("setting", "to_client", "linked"),
+    [("", True, True), ("internet", True, True), ("approvals", True, False), ("private", True, False)]
+    + [("private", False, True)],
+)
+def test_a_client_is_never_sent_a_link_they_cannot_open(
+    client, db, two_tenants, cfg, monkeypatch, setting, to_client, linked
+):
+    """Kept off the internet (docs/deploy/private.md), the report still goes, without its way into the portal."""
+    alpha, _ = two_tenants
+    seed_tenant(db, alpha)
+    make_user(db, "admin")
+    login(client, "admin")
+    _configure(client)
+    monkeypatch.setattr(cfg, "base_url", "https://sentry.msp.example")
+    monkeypatch.setattr(cfg, "reach", setting)
+    team = delivery.add_contact(db, None, "Me", "me@msp.com")
+    people = [team] + ([delivery.add_contact(db, alpha, "IT", "it@client.com")] if to_client else [])
+    client.post(f"/schedules/{_schedule(db, alpha, people)}/send", data={"from": "preview"})
+    ((_, _, msg, _),) = sends()
+    page, plain = (msg.get_body((kind,)).get_content() for kind in ("html", "plain"))
+    assert ("https://sentry.msp.example/" in page) == linked and "Alpha Ltd" in page
+    assert "https://sentry.msp.example/" not in plain
+    assert [p.get_filename() for p in msg.iter_attachments()]  # what they'd have opened is attached
+
+
 def test_tick_sends_once_per_period(app, db, two_tenants, vault, cfg):
     alpha, _ = two_tenants
     seed_tenant(db, alpha)

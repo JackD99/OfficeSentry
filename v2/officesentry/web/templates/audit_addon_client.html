@@ -2,6 +2,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, csrf, tenant_header with context %}
 {% from "_scope.html" import scope with context %}
+{% from "_reach.html" import mark_as_sent %}
 {% block title %}Audit log add-on · {{ tenant.name }}{% endblock %}
 {% block content %}
 {{ tenant_header(tenant, 'audit_addon', title='Audit log add-on') }}
@@ -66,6 +67,7 @@
         {% else %}<input type="hidden" name="sent" value="1"><button class="sm">{{ icon('send') }} Mark as sent</button>
           <span class="small muted">That also says you want it on: Office Sentry starts the feed once the client has approved.</span>{% endif %}
       </form>
+      {% if no_way_back and not (row and row.sent_at) %}{{ mark_as_sent() }}{% endif %}
       {% endif %}
       {% elif problem %}
       <p class="m0 muted">No link yet: {{ problem }}</p>

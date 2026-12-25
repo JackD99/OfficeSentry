@@ -54,6 +54,12 @@ one, and don't forward it: the client has a link of their own.
 2. Email both to someone at the client who is, or can reach, a Global Administrator.
 3. Press **Mark as sent**.
 
+<!-- since 2.21.0 -->
+**Is your portal [kept off the internet](deploy/private.md#when-a-client-approves)?** The approval still works, but the client's
+browser can't open the thank-you page. Once you've set `OFFICESENTRY_REACH`, the message says so. *Mark as sent* matters here: without
+it, Office Sentry doesn't look for the approval by itself.
+<!-- /since -->
+
 The client's link never expires. Once they approve, Office Sentry signs in to their tenant to make sure, then starts
 the first collection. That's usually within minutes. **Check now** on the same page checks straight away.
 

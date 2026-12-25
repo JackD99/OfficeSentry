@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 from flask import Blueprint, current_app, flash, g, redirect, render_template, url_for
 
-from .. import daytime, system_alerts, system_health
+from .. import daytime, reach, system_alerts, system_health
 from ..db import audit, transaction
 from . import public_demo
 from .access import needs
@@ -51,6 +51,7 @@ def _page(new_token: str | None = None, status: int = 200):
         size=system_health.size_text,
         ready_url=f"{base}/health/ready",
         alive_url=f"{base}/health",
+        reach=reach.Reach("", False) if g.public_demo else reach.of(g.db, cfg),
     ), status
 
 

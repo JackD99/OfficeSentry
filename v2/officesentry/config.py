@@ -39,6 +39,10 @@ ENV_PREFIX = "OFFICESENTRY_"
 SECRETS_FILE = "secrets.json"
 SETUP_TOKEN_FILE = "setup-token"  # noqa: S105 (a file name, not a secret)
 MFA_POLICIES = ("staff", "all", "off")
+# Who can open the portal (reach.py): anyone, only your own network with the pages for client approvals let through,
+# or only your own network.
+INTERNET, APPROVALS, PRIVATE = "internet", "approvals", "private"
+REACHES = (INTERNET, APPROVALS, PRIVATE)
 DEFAULT_BASE_URL = "http://localhost:8000"
 HOST_RE = re.compile(r"([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z][A-Za-z0-9-]*[A-Za-z0-9]")
 
@@ -78,6 +82,9 @@ class Config:
     # to the MCP server alone, for AI assistants. Only read to explain why an assistant can't connect.
     portal_ips: str = ""
     assistant_ips: str = ""
+    # Who can open the portal, as whoever set it up says: one of REACHES, or "" when they haven't said (reach.py).
+    # It opens and closes nothing: it changes what clients are sent and what the portal says won't work.
+    reach: str = ""
     session_idle_minutes: int = 120
     session_hours: int = 8
     # The public demo site (web/public_demo.py): every visitor is the read-only demo user. Only takes effect on a
@@ -281,6 +288,7 @@ def load_config(**overrides) -> Config:
         trusted_proxies=_number("TRUSTED_PROXIES", "0"),
         portal_ips=" ".join(_env("PORTAL_IPS").split()),
         assistant_ips=" ".join(_env("ASSISTANT_IPS").split()),
+        reach=_env("REACH").strip().lower(),
         session_idle_minutes=_number("SESSION_IDLE_MINUTES", "120"),
         session_hours=_number("SESSION_HOURS", "8"),
         public_demo=_env("PUBLIC_DEMO", "") == "1",
@@ -293,6 +301,8 @@ def load_config(**overrides) -> Config:
     )
     if cfg.require_mfa not in MFA_POLICIES:
         raise ValueError(f"{ENV_PREFIX}REQUIRE_MFA must be one of {', '.join(MFA_POLICIES)}")
+    if cfg.reach and cfg.reach not in REACHES:
+        raise ValueError(f"Configuration problem: {ENV_PREFIX}REACH must be one of {', '.join(REACHES)}")
     for key, value in overrides.items():
         setattr(cfg, key, value)
     _check(cfg)

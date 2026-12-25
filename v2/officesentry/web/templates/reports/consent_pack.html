@@ -32,7 +32,7 @@
     <li>Open this link and sign in with a Global Administrator account of {{ tenant.name }}:
       <p class="pack-link"><a href="{{ link }}">{{ link|breakable }}</a></p></li>
     <li>Microsoft shows the app's name, <strong>{{ app }}</strong>, and the permissions below. Two are called <em>Manage Exchange As Application</em>: Office Sentry only reads with them, and the Global Reader role can't change anything. Press <strong>Accept</strong>.</li>
-    <li>You land on a page from {{ brand.sender }} saying thank you. That's it for step 1.</li>
+    <li>{% if no_way_back %}Your browser may say it can't open the next page, or warn you about it. That's expected: {{ brand.sender_first }} keeps its reporting server off the internet. Your approval is already saved with Microsoft, so close the page.{% else %}You land on a page from {{ brand.sender }} saying thank you.{% endif %} That's it for step 1.</li>
   </ol>
   {% else %}
   <p class="section-intro">{{ brand.sender_first }} will send you the approval link separately.</p>

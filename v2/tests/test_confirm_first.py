@@ -28,6 +28,7 @@ OWN_CHECK = "it has its own password or code check, or comes before signing in"
 # Every POST route that doesn't ask first, and why. A new route goes here or gets @confirm_first.
 NOT_CONFIRMED = {
     "share.revoke": STOPS_ACCESS,
+    "reach.check": NOTHING_SAVED,  # looks at the portal's own address and the services it needs, and keeps the answer
     # AI assistants: signed in by an API token, never a browser, and every tool only reads.
     "mcp.endpoint": NOTHING_SAVED,
     "across.save_rows_view": OWN_SCREEN,

@@ -3,6 +3,7 @@ stops being true, and never shows a key."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 from datetime import UTC, datetime, timedelta
@@ -190,6 +191,15 @@ def test_a_monitor_with_the_token_ticks_it_while_it_goes_on_asking(db, cfg):
     assert _state(db, cfg, "watching", now) == real_clients.DONE
     late = _line(db, cfg, "watching", now + timedelta(hours=5))
     assert late.state == real_clients.OPEN and "last asked on" in late.item.seen.text
+
+
+def test_a_closed_portal_is_not_told_to_use_a_monitor_on_the_internet(db, cfg):
+    said = {}
+    for reach in ("internet", "private"):
+        item = _line(db, dataclasses.replace(cfg, reach=reach), "watching").item
+        said[reach] = item.how[0]
+    assert "UptimeRobot" in said["internet"] and "UptimeRobot" not in said["private"]
+    assert "in your own network" in said["private"]
 
 
 def test_what_was_said_does_not_hide_a_monitor_that_stopped_later(db, cfg):

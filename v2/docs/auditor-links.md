@@ -37,6 +37,7 @@ Whatever the reason, the page says only that the link doesn't work. An address t
 
 ## Good to know
 
+- If you [keep the portal off the internet](deploy/private.md), an auditor can't open the link unless you let these links through. Send them the PDF instead. <!-- since 2.21.0 -->
 - Anyone who has the link can open it. Send it the way you'd send the report itself.
 - Revoking stops the link, not files already downloaded.
 - The portal's address has to be reachable from where the auditor is. If yours is only on your own network or a VPN, send the PDF instead.

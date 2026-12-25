@@ -50,6 +50,7 @@ from . import (
     new_rows,
     numerals,
     once,
+    reach,
     schedule,
     store,
     tasks,
@@ -970,6 +971,7 @@ def build_report_email(
     message = fill_placeholders(schedule["message"] or "", tenant["name"], label)
     look, inline = email_brand(conn)
     msp = look["msp_name"]
+    links = reach.links_open(_cfg(app), contacts)
     html = render(
         app,
         "emails/report.html",
@@ -988,6 +990,7 @@ def build_report_email(
         frequency=schedule["frequency"],
         **look,
         kpis=kpis,
+        links=links,
     )
 
     lines = [f"{tenant['name']}: security report for {label}", ""]

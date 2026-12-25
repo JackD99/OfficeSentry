@@ -354,6 +354,14 @@ SETTINGS: tuple[Setting, ...] = (
     ),
     Setting(
         SYSTEM,
+        "reach.index",
+        "Who can reach it",
+        "Can we keep it off the internet, and what would stop?",
+        "server",
+        keywords="private vpn tailscale firewall internet exposure public closed network",
+    ),
+    Setting(
+        SYSTEM,
         "backups.index",
         "Backups",
         "Could we get everything back?",

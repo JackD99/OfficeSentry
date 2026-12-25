@@ -30,7 +30,7 @@
 
 {% for one in shown %}
 <div style="padding:14px 0 2px;{% if not loop.first %}margin-top:18px;border-top:2px solid #e0e1df;{% endif %}">
-  <div style="font-weight:700;font-size:16px;"><a href="{{ one.url }}" style="color:#1c1e20;text-decoration:{{ 'none' if shown|length == 1 else 'underline' }};">{{ one.name }}</a></div>
+  <div style="font-weight:700;font-size:16px;">{% if links %}<a href="{{ one.url }}" style="color:#1c1e20;text-decoration:{{ 'none' if shown|length == 1 else 'underline' }};">{{ one.name }}</a>{% else %}<span style="color:#1c1e20;">{{ one.name }}</span>{% endif %}</div>
   <div style="font-size:13px;color:#5a5f64;">{{ one.report }}</div>
   <div style="margin-top:4px;color:#34383b;">{{ one.since ~ ': ' if one.since }}{{ one.line }}</div>
 </div>
@@ -52,6 +52,6 @@
 </table>
 {% endif %}
 
-{% if shown|length == 1 %}<div style="margin-top:22px;">{{ button(shown[0].url, 'Open the list') }}</div>{% endif %}
+{% if links and shown|length == 1 %}<div style="margin-top:22px;">{{ button(shown[0].url, 'Open the list') }}</div>{% endif %}
 {% endblock %}
 {% block footer %}Sent by {{ msp_name }} with Office Sentry, only when there's something new. It's checked {{ often }}, against what was on the list at the last check.{% endblock %}

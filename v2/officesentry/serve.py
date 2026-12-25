@@ -38,6 +38,9 @@ def serve(cfg: Config, host: str = "127.0.0.1", port: int = 8000, threads: int =
         "accesslog": "-",
         "access_log_format": ACCESS_LOG_FORMAT,
         "logger_class": "officesentry.access_log.Logger",
+        # A proxy on this computer is trusted by default to name the path in a header, which it passes on from anyone.
+        # The path is only ever the address asked for, so a proxy that lets some paths through lets no others through.
+        "forwarder_headers": "",
     }
 
     class Gunicorn(BaseApplication):
