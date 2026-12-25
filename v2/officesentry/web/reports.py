@@ -50,6 +50,7 @@ from ..reports import (
 )
 from ..reports.monthly_review import SUMMARY_STEM, build, leave_out, seen_by
 from ..reports.rows import ByKey
+from ..severity import SEVERITY_RANK
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from . import as_of, expected_changes, follow, graphs, lending, row_details, saved_views, shared_faults, story
@@ -1016,6 +1017,7 @@ def _findings_page(t, resolved: bool, open_finding=None, group=None):
         saved=saved,
         on_view=on_view,
         lapsed=lapsed,
+        needing=_needing(unresolved, report.generated_at),
         held=_held(unresolved) if is_staff() else {},
         has_standard=is_staff() and bool(standards.of_clients(g.db, [t["id"]])),
         links=views.headline_links(report, path),
@@ -1025,6 +1027,15 @@ def _findings_page(t, resolved: bool, open_finding=None, group=None):
         group_query=f"?{query}" if query else "",
         **extra,
     )
+
+
+def _needing(unresolved, now) -> list[tuple]:
+    """The accepted risks that still need an owner or a review date, worst first, each with what it needs: only for
+    whoever can give them one. Never a client's business."""
+    if not unresolved or not is_staff() or not can("findings.manage", unresolved[0]["tenant_id"]):
+        return []
+    found = [(f, findings.acceptance_needs(g.db, f)) for f in unresolved if findings_report.is_accepted(f, now)]
+    return sorted(((f, n) for f, n in found if n), key=lambda x: (SEVERITY_RANK[x[0]["severity"]], x[0]["subject"]))
 
 
 def _mine_view() -> bool:
@@ -1152,7 +1163,11 @@ def accept_finding(finding_id: int):
     row = _finding_or_404(finding_id)
     note = request.form.get("note", "").strip()[:500]
     until = request.form.get("until", "").strip()
-    if not note:
+    asked = request.form.get("owner", "").strip()
+    owner = next((u for u in finding_pages.holders(row["tenant_id"]) if str(u["id"]) == asked), None) if asked else None
+    if asked and owner is None:
+        flash("Pick an owner who can open this client's findings.", "error")
+    elif not note:
         flash("Give a reason for accepting the risk.", "error")
     elif until and not _real_date(until):
         # A date like 2026-02-31 would never come round, so the finding would stay hidden for good.
@@ -1163,8 +1178,11 @@ def accept_finding(finding_id: int):
             "the start of that day. Pick a later date, or leave it empty.",
             "error",
         )
+    elif needs := _still_needs(row, until, owner):
+        flash(f"Nothing was accepted: a {row['severity']} risk needs {needs}.", "error")
     else:
-        findings.accept(g.db, row["id"], g.user["username"], note, f"{until}T00:00:00Z" if until else None)
+        when = f"{until}T00:00:00Z" if until else None
+        findings.accept(g.db, row["id"], g.user["username"], note, when, owner["id"] if owner else None)
         audit(g.db, g.user["username"], "finding_accepted", row["tenant_id"], f"{row['rule_key']}:{row['subject']}")
         flash("Risk accepted. It's under Accepted risks, here and in the monthly review.", "success")
         if _from_sheet():
@@ -1179,11 +1197,18 @@ def accept_finding(finding_id: int):
 @needs("findings.manage")
 def unaccept_finding(finding_id: int):
     row = _finding_or_404(finding_id)
-    findings.unaccept(g.db, row["id"])
+    findings.unaccept(g.db, row["id"], g.user["username"])
     audit(g.db, g.user["username"], "finding_unaccepted", row["tenant_id"], f"{row['rule_key']}:{row['subject']}")
     if _from_sheet():
         return _to_sheet(row)
     return redirect(url_for("reports.tenant_findings", tenant_id=row["tenant_id"]))
+
+
+def _still_needs(row, until: str, owner) -> str:
+    """What accepting this finding still needs: a critical or high one can't be left with nobody to look again."""
+    if row["severity"] not in findings.NEEDS_OWNER:
+        return ""
+    return " and ".join(([] if owner else ["an owner"]) + ([] if until else ["a review date"]))
 
 
 def _from_sheet() -> bool:

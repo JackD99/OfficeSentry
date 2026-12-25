@@ -311,6 +311,27 @@ class Access:
         return self.capabilities - taken
 
 
+# The clients an account was granted, one by one or by group.
+GRANTED = (
+    "SELECT tenant_id FROM user_tenants WHERE user_id = :uid"
+    " UNION SELECT m.tenant_id FROM user_tenant_groups ug"
+    " JOIN tenant_group_members m ON m.group_id = ug.group_id"
+    " WHERE ug.user_id = :uid AND :kind <> 'client'"
+)
+
+
+def on_the_team(conn, user_id: int | None, capability: str, tenant_id: int) -> bool:
+    """Whether this account is staff, can sign in, sees the client and holds ``capability`` there: for the worker,
+    where nobody is signed in (a page asks ``web/access.can_see_tenant``)."""
+    user = conn.execute("SELECT * FROM users WHERE id = ? AND disabled = 0", (user_id,)).fetchone()
+    if user is None or user["role"] == p.CLIENT:
+        return False
+    a = access_for(conn, user)
+    params = {"uid": user["id"], "kind": a.kind, "tid": tenant_id}
+    sees = a.sees_all or conn.execute(f"SELECT 1 WHERE :tid IN ({GRANTED})", params).fetchone() is not None
+    return sees and a.can(capability, tenant_id)
+
+
 def access_for(conn, user) -> Access:
     role = role_of(conn, user)
     kind = role.kind

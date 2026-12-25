@@ -81,7 +81,8 @@ def test_only_the_reports_own_sources_are_read_and_only_once(client, db, clients
     db.execute("UPDATE runs SET status = 'succeeded', finished_at = ?", (ago(minutes=1),))
     assert client.get(url(clients[0], "risky-users/refresh")).json == {"done": True}
     page = client.get(url(clients[0])).get_data(as_text=True)
-    assert "Can be read again in 4 minutes" in page and "Refresh now" not in page
+    assert "Can be read again in 4 minutes" in page and "Refresh now" not in page.split("<span hidden>")[0]
+    assert page.count("Refresh now") == 1  # hidden until the time comes (app.js)
     client.post(url(clients[0], "risky-users/refresh"))
     assert not queued(db, clients[0])  # the limit is the server's, not only the button's
 
