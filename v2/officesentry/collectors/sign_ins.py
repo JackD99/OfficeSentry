@@ -22,6 +22,9 @@ Then it counts what each Conditional Access policy did over the 30 days Microsof
 Sign-ins stored before the policies were asked for are read once more, ``POLICY_PAGES`` pages a night at most, and so
 are those from before each one's session, device, browser and network were (``DETAIL_PAGES``).
 
+Through the day (``daytime.py``) ``follow`` keeps the stored log up to date, and a few times a day the week is
+summarised again from it, without asking Microsoft for anything more.
+
 The legacy sign-in collector (``mail_usage.py``) reads the same stored log for
 its 30 days once the history covers them.
 """
@@ -30,7 +33,7 @@ from __future__ import annotations
 
 import time
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from .. import events, policy_results, signins
 from ..db import iso
@@ -51,6 +54,8 @@ FAILURE_IP_LIMIT = 200
 RISKY_LIMIT = 500
 QUERY_RETRIES = 1  # retries per sign-in log request on a timeout or server error (throttling gets the usual)
 FALLBACK_SECONDS = 600  # how long to keep trying smaller queries once the big one has failed
+DAY_PAGES = 20  # pages of one read by day; the next carries on from there
+DAY_FALLBACK_SECONDS = 60  # and how long it keeps trying, with other clients waiting
 clock = time.monotonic
 
 
@@ -330,6 +335,29 @@ def read_log(ctx: RunContext, now: datetime | None = None) -> events.Ingest:
     )
 
 
+def follow(ctx: RunContext, back_to: datetime) -> events.Ingest:
+    """Read by day what came since the last read, looking back to ``back_to`` for what Microsoft listed late."""
+    return events.ingest(
+        ctx,
+        events.SIGNIN_LOG,
+        LOG_DAYS,
+        DAY_PAGES,
+        retries=QUERY_RETRIES,
+        deadline=lambda: deadline(DAY_FALLBACK_SECONDS),
+        by_day=True,
+        back_to=back_to,
+    )
+
+
+def read_whole_week(conn, tenant_id: int) -> datetime | None:
+    """Up to when the stored log has everything the summary of a week needs, or None when some of it is still to be
+    read (a client's first nights can take more than one)."""
+    cov = events.so_far(conn, tenant_id, events.SIGNIN_LOG.source)
+    if cov.read_to is None or cov.missing(cov.read_to - signins.WINDOW_DAYS * events.DAY, cov.read_to):
+        return None
+    return datetime.fromtimestamp(cov.read_to, UTC)
+
+
 def report_gaps(ctx: RunContext, got: events.Ingest, start: datetime, end: datetime, what: str) -> list:
     """Warn about anything between ``start`` and ``end`` this run couldn't read; returns those ranges."""
     missing = got.coverage.missing(int(start.timestamp()), int(end.timestamp()))
@@ -444,10 +472,15 @@ class SignIns(Collector):
             ctx.log("Tenant has no Entra ID P1; the sign-in log isn't available")
             ctx.objects("sign_in_status", [("status", {"available": False, "reason": "licence"})])
             return
+        if ctx.by_day:  # ``follow`` has just read the log
+            now = read_whole_week(ctx.conn, ctx.tenant["id"])
+            if now is None:
+                ctx.warn("Some of the week's sign-ins haven't been read yet")
+                return
+            self.summarise(ctx, now, events.so_far(ctx.conn, ctx.tenant["id"], events.SIGNIN_LOG.source), False)
+            return
         now = events.clock().replace(microsecond=0)
         start = now - timedelta(days=signins.WINDOW_DAYS)
-        since = iso(start)
-        p2 = ctx.capabilities.get("entra_p2")
         try:
             got = read_log(ctx, now)
         except (LicenseRequired, PermissionMissing) as exc:
@@ -456,10 +489,24 @@ class SignIns(Collector):
             ctx.objects("sign_in_status", [("status", {"available": False, "reason": reason})])
             return
         truncated = bool(report_gaps(ctx, got, start, now, "the summary"))
+        ctx.log(f"Read {plural(got.read, 'sign-in')} from Microsoft ({got.new:,} new) in {plural(got.pages, 'page')}")
+        self.summarise(ctx, now, got.coverage, truncated, got)
+
+    def summarise(
+        self,
+        ctx: RunContext,
+        now: datetime,
+        coverage: events.Coverage,
+        truncated: bool,
+        got: events.Ingest | None = None,
+    ) -> None:
+        """Store the week to ``now`` from the stored log. ``got`` is what a night's run has just read: by night, what's
+        still missing from older sign-ins is read as well."""
+        start = now - timedelta(days=signins.WINDOW_DAYS)
+        p2 = ctx.capabilities.get("entra_p2")
         summary = Summary(risk_visible=p2 is not False)
         for s in events.signins_between(ctx.conn, ctx.tenant["id"], start, now):
             summary.add(s)
-        ctx.log(f"Read {plural(got.read, 'sign-in')} from Microsoft ({got.new:,} new) in {plural(got.pages, 'page')}")
         # Without P2 Microsoft reports risk as "hidden". When the licence isn't known, trust what came back.
         risk_visible = p2 is True or (p2 is None and summary.risk_seen)
         if not risk_visible:
@@ -467,7 +514,7 @@ class SignIns(Collector):
             for a in summary.accounts.values():
                 a["risky"] = 0
         accounts = summary.account_rows()
-        history = got.coverage.detailed_from
+        history = coverage.detailed_from
         ctx.objects(
             "sign_in_status",
             [
@@ -475,7 +522,7 @@ class SignIns(Collector):
                     "status",
                     {
                         "available": True,
-                        "since": since,
+                        "since": iso(start),
                         "days": signins.WINDOW_DAYS,
                         "signIns": summary.total,
                         "truncated": truncated,
@@ -500,9 +547,9 @@ class SignIns(Collector):
         if risk_visible:
             ctx.metric("signins.risky", len(summary.risky))
         ctx.log(f"Summarised {plural(summary.total, 'sign-in')} by {plural(len(data), 'account')}")
-        if not got.gave_up:
+        if got and not got.gave_up:
             older_policies(ctx, now)
             if not got.refused:
                 older_details(ctx, now)
         month = now - timedelta(days=policy_results.DAYS)
-        count_policies(ctx, now, bool(got.coverage.missing(int(month.timestamp()), int(now.timestamp()))))
+        count_policies(ctx, now, bool(coverage.missing(int(month.timestamp()), int(now.timestamp()))))

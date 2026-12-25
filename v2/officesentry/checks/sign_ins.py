@@ -20,6 +20,7 @@ from .base import Finding, _unavailable, rule
     "account compromised in Entra ID Protection. Add a Conditional Access policy that asks for MFA on medium "
     "and high sign-in risk. The Sign-in activity report lists every risky sign-in.",
     needs=("entra_p1", "entra_p2"),
+    by_day=True,
 )
 def risky_sign_ins(snap: TenantSnapshot, now: datetime):
     status = signins.status(snap)

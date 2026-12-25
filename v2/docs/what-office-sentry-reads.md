@@ -38,6 +38,10 @@ Through the day, about every 15 minutes, it also reads what your MSP should hear
 risky users and risk detections, and Microsoft Defender alerts. It's the same read-only access, and your MSP can choose to
 read at night only.
 <!-- /since -->
+<!-- since 2.17.0 -->
+If you have Entra ID P1, it reads new sign-ins about as often. They're the same sign-ins it has always read at night, kept for
+the same time.
+<!-- /since -->
 
 It reads which Microsoft 365 services Microsoft says are having trouble at the same times. <!-- since 2.18.0 -->
 

@@ -29,10 +29,11 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from .. import coverage, state_history
 from ..checks import RULES, RuleResult, evaluate
+from ..devices import parse_ts
 from ..findings import ISO, acceptances, accepted_at, finding_key, may_miss
 from ..snapshot import TenantSnapshot
 from ..text import WHOLE_ORGANISATION, plural
@@ -764,6 +765,23 @@ def figures_admins(ctx: Context) -> list[tuple[str, object]]:
     if r is not None and r.status == "fail":
         out.append(("Admins with no MFA method registered", len({f.subject for f in r.findings})))
     return out
+
+
+def figures_admin_changes(ctx: Context) -> list[tuple[str, object]]:
+    """That somebody looks at the changes worth a second look: how many there were in the audit log's last 30 days, and
+    how many of them the team confirmed (``expected_changes.py``)."""
+    from .. import adminactivity, expected_changes
+
+    found = expected_changes.actions(ctx.snap, ctx.generated_at)
+    if found is None:
+        return []
+    since = ctx.generated_at - timedelta(days=adminactivity.WINDOW_DAYS)
+    recent = [a for a in found if a.review and (at := parse_ts(a.time)) and at >= since]
+    words = expected_changes.words(ctx.snap.conn, ctx.snap.tenant["id"], ctx.snap.as_of)
+    return [
+        ("Admin changes worth a second look, last 30 days", len(recent)),
+        ("Of which confirmed as expected", sum(words.on(a) is not None for a in recent)),
+    ]
 
 
 def figures_devices(ctx: Context) -> list[tuple[str, object]]:

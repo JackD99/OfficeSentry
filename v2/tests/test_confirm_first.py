@@ -114,6 +114,7 @@ NOT_CONFIRMED = {
     "email.retry": SENT_TO_KNOWN,
     "email.send_now": SENT_TO_KNOWN,
     "email.toggle_schedule": SENT_TO_KNOWN,
+    "expected_changes.say": STAFF_WORK,
     "favourites.clear_recent": OWN_SCREEN,
     "favourites.toggle": OWN_SCREEN,
     "finding.hand": STAFF_WORK,

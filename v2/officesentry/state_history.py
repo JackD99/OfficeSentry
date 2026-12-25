@@ -525,6 +525,52 @@ def matching_objects(
     return out
 
 
+def over_time(
+    conn, tenant_id: int, collector: str, kind: str, field: str, value: str
+) -> list[tuple[int, str, dict[str, dict]]]:
+    """(run ID, finished at, {object id: data}) of each run that can be read, oldest first: its objects of the kind
+    whose ``field`` is ``value`` in any case, or the one object whose id is ``value`` with ``field`` "". Without the
+    fields in ``VOLATILE``. Quick over a year of nights: each version is read once, however many runs held it."""
+    wanted = value.lower()
+
+    def theirs(object_id: str, data) -> bool:
+        if not isinstance(data, dict):
+            return False
+        if not field:
+            return object_id == value
+        return isinstance(data.get(field), str) and data[field].lower() == wanted
+
+    needle = wanted.encode() if wanted.isascii() and wanted.isprintable() else b""  # as it's written in a line
+    series_id = _series(conn, tenant_id, collector).get(kind)
+    packs: dict[int, dict[str, dict]] = {}
+    versions: list[tuple[int, int | None, str, dict]] = []
+    sql = "SELECT from_run, to_run, object_id, pack_id FROM state_versions WHERE series_id = ?"
+    args = (series_id,) if field else (series_id, value)
+    for v in conn.execute(sql + ("" if field else " AND object_id = ?"), args) if series_id is not None else ():
+        if v["pack_id"] not in packs:
+            row = conn.execute("SELECT data FROM state_packs WHERE id = ?", (v["pack_id"],)).fetchone()
+            lines = [line for line in store.pack_lines(row["data"]) if needle in line.lower()]
+            packs[v["pack_id"]] = {oid: data for oid, data in store.read_lines(lines) if theirs(oid, data)}
+        if v["object_id"] in packs[v["pack_id"]]:
+            versions.append((v["from_run"], v["to_run"], v["object_id"], packs[v["pack_id"]][v["object_id"]]))
+
+    out = []
+    for run_id, at, is_recorded in _runs(conn, tenant_id, collector):
+        if is_recorded:
+            held = {oid: d for lo, hi, oid, d in versions if lo <= run_id and (hi is None or hi > run_id)}
+        elif field:
+            held = {
+                o["_id"]: split(kind, {k: v for k, v in o.items() if k not in ("_kind", "_id")})[0]
+                for o in _stored_objects(conn, run_id, kind)
+                if theirs(o["_id"], o)
+            }
+        else:
+            one = _stored_object(conn, run_id, kind, value)
+            held = {value: split(kind, one)[0]} if isinstance(one, dict) else {}
+        out.append((run_id, at, held))
+    return out
+
+
 # -- Checking --------------------------------------------------------------------------------------
 
 

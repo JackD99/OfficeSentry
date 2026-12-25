@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, tenant_header, downloads with context %}
-{% from "_summary.html" import summary_tiles, attention_list, finding_list with context %}
+{% from "_summary.html" import summary_tiles, attention_list, in_reports, nothing_found, finding_list with context %}
 {% from "_outages.html" import outages_here with context %}
 {% block title %}{{ profile.name }} · {{ tenant.name }}{% endblock %}
 {% set PILL = {'ok': 'ok', 'warn': 'warn', 'bad': 'bad'} %}
@@ -42,8 +42,9 @@
       {% if profile.attention %}
       {{ attention_list(profile.attention) }}
       {% else %}
-      <div class="empty compact">{{ icon('check', 'big ok') }}<h3>Nothing needs attention</h3><p>Nothing stands out for this account in the {{ 'reports you can open' if profile.closed else 'data collected' }}.</p></div>
+      {{ nothing_found(profile.followed, 'Nothing stands out for this account in the ' ~ ('reports you can open' if profile.closed or (profile.followed and profile.followed.closed) else 'data collected') ~ '.') }}
       {% endif %}
+      {{ in_reports(profile.followed, profile.name) }}
       {% if profile.left_out %}<p class="footnote">{{ profile.left_out }}</p>{% endif %}
     </section>
   </div>

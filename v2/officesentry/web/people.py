@@ -9,7 +9,7 @@ from flask import Blueprint, Response, abort, g, render_template, request
 from ..db import audit
 from ..reports import branding, data_reports
 from ..reports import profile as profiles
-from . import outages
+from . import follow, outages
 from .access import current, needs, opens_on, tenant_or_404
 from .printing import pdf_response
 from .reporting import counted, findings_seen, page_seen
@@ -29,6 +29,7 @@ def _profile(tenant_id: int, user_id: str):
     if profile is None:
         abort(404)
     profile.name_closed = current().is_staff
+    follow.add_to(t, profile, data_reports.user_path(t["id"], user_id), (profile.upn, profile.user.get("mail") or ""))
     return t, profile
 
 
