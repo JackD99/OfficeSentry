@@ -119,7 +119,7 @@ def test_what_turning_links_off_would_stop_leaves_out_ended_ones(db, two_tenants
 
     def told():
         snap = TenantSnapshot(db, store.get_tenant(db, alpha))
-        return who_would_notice._anyone_links(who_would_notice._Source(snap, later, "shared_files"))
+        return who_would_notice._anyone_links(who_would_notice.Source(snap, later, "shared_files"))
 
     assert "2 files and folders had" in told()
     read = later.strftime(findings.ISO)
