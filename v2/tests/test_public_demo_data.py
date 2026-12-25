@@ -11,6 +11,7 @@ import sys
 import time
 from collections import Counter
 from contextlib import closing, redirect_stdout
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -303,6 +304,20 @@ def test_what_the_reports_say_matches_their_rows(demo):
                 assert_answer_opens_its_rows(report)
                 said.append(report.answer.text)
     assert any("belong" in s for s in said) and any("because" in s for s in said) and any("All " in s for s in said)
+
+
+def test_a_shared_files_scan_is_dated_by_its_own_day(demo):
+    """What Shared files says it read, on a day in the past, happened by then."""
+    looked = 0
+    for t in _tenants(demo):
+        for run in demo.execute(
+            "SELECT finished_at FROM runs WHERE tenant_id = ? AND collector = 'shared_files'", (t["id"],)
+        ).fetchall():
+            snap = TenantSnapshot(demo, t, as_of=datetime.fromisoformat(run["finished_at"]))
+            for cursor in snap.objects("shared_files", "drive_cursor") or []:
+                assert cursor["fullScanAt"] <= cursor["checkedAt"] <= run["finished_at"]
+                looked += 1
+    assert looked
 
 
 def test_nobody_gets_in_the_old_way_where_a_policy_stops_them(demo):

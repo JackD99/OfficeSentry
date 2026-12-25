@@ -481,6 +481,7 @@ def add_client(db, connection_id: int, client: Client) -> int:
         db.execute(f"DELETE FROM {table} WHERE {older}", (tid, iso(1)))
     spread_findings(db, tid, collected)
     trend_figures(db, tid, collected)
+    dd.date_scans(db, tid)
     return tid
 
 

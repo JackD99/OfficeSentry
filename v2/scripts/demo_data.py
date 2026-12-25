@@ -2972,6 +2972,34 @@ def backdate(db, tenant_id: int, days: int) -> None:
         db.execute(f"UPDATE {table} SET {sets} WHERE tenant_id = ?", (tenant_id,))
 
 
+def date_scans(db, tenant_id: int) -> None:
+    """Date each Shared files scan by the run it's in: a run is moved back after it's made, but what it says of when
+    each library was read isn't. As on a real install, a library is read in full again after ``FULL_SCAN_DAYS``."""
+    from officesentry import store
+    from officesentry.collectors.sharepoint import FULL_SCAN_DAYS
+
+    runs = db.execute(
+        "SELECT id, finished_at AS at FROM runs WHERE tenant_id = ? AND collector = 'shared_files'"
+        " AND status IN ('succeeded', 'partial') ORDER BY finished_at",
+        (tenant_id,),
+    ).fetchall()
+    read = None  # when every library was last read in full
+    for run in runs:
+        full = read is None or datetime.fromisoformat(run["at"]) - read > timedelta(days=FULL_SCAN_DAYS)
+        if full:
+            read = datetime.fromisoformat(run["at"])
+        for kind in ("drive_cursor", "scan_status"):
+            lines = {}
+            for key, line in store.stored_lines(db, run["id"], kind).items():
+                _, data = json.loads(line)
+                if kind == "drive_cursor":
+                    data |= {"fullScanAt": _iso(read), "checkedAt": run["at"]}
+                else:
+                    data |= {"at": run["at"], "full_scans": data["scanned_drives"] if full else 0}
+                lines[key] = json.dumps([key, data], sort_keys=True).encode()
+            store.write_packs(db, run["id"], kind, lines)
+
+
 def logo_png(name: str, accent: str) -> bytes | None:
     """A simple wordmark, if Pillow is installed."""
     try:
@@ -3056,6 +3084,7 @@ def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     metric_history(db, tid, now)
     demo_score.same_as_the_days(db, tid)
     list_history(db, tid, now)
+    date_scans(db, tid)
     return tid
 
 
