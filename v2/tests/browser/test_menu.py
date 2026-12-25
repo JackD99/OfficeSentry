@@ -10,7 +10,10 @@ from playwright.sync_api import expect
 
 from tests.browser.test_pages import _axe
 
-ORDER = ["/today", "/", "/reports", "/reporting", "/clients", "/changes", "/upcoming", "/projects", "/seats", "/emails"]
+MAIN = ["/my-work", "/", "/reports", "/reporting"]
+MORE = ["/changes", "/upcoming", "/projects", "/seats", "/bills", "/emails"]
+NO_KEY = ["/clients", "/today", "/bills"]  # may have no shortcut, which marks the rest
+ORDER = ["/today", *MAIN, "/clients", *MORE]
 
 
 @contextmanager
@@ -37,7 +40,7 @@ def signed_in(browser, site, layout, width, height=844):
 
 
 def _places(page) -> list[str]:
-    links = page.locator(".nav:visible a[data-go], .nav:visible a:is([href='/clients'], [href='/today'])")
+    links = page.locator(".nav:visible a[data-go], " + ", ".join(f".nav:visible a[href='{p}']" for p in NO_KEY))
     return links.evaluate_all("els => els.filter(e => e.getClientRects().length).map(e => e.getAttribute('href'))")
 
 
@@ -45,7 +48,7 @@ def _places(page) -> list[str]:
 def test_the_same_places_in_the_same_order_at_every_width(browser, site, layout):
     with signed_in(browser, site, layout, 1366) as (page, url, _, save):
         save("/account/home", home="clients")  # the longest name a start page has
-        longest = ["/clients", "/", "/reports", "/reporting", "/today", *ORDER[5:], "/admin/settings"]
+        longest = ["/clients", *MAIN, "/today", *MORE, "/admin/settings"]
         for width in (320, 390, 640, 641, 720, 960, 961, 1064, 1279, 1280, 1366):
             page.set_viewport_size({"width": width, "height": 844})
             page.goto(url + "/upcoming")
@@ -63,7 +66,7 @@ def test_the_same_places_in_the_same_order_at_every_width(browser, site, layout)
                 expect(page.locator(".menu-panel:visible, .phone-panel:visible")).to_have_count(1)
                 # menu.js moves it inside the window just after it opens (a closed one measures nought)
                 page.wait_for_function(
-                    "() => [...document.querySelectorAll('.menu-panel, .phone-panel')]"
+                    "() => [...document.querySelectorAll('details[open] > :is(.menu-panel, .phone-panel)')]"
                     ".map(e => e.getBoundingClientRect()).every(r => r.left >= 0 && r.right <= innerWidth)"
                 )
             assert _places(page) == longest, width

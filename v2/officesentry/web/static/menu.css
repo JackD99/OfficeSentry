@@ -113,6 +113,10 @@ body.branded .brand .logo { background: var(--brand); color: var(--on-brand); }
 @media (min-width: 80em) {
   .bar-end .nav-search-btn { width: 190px; }
 }
+/* Just above where the bar changes, every label still has to fit beside the search and the account. */
+@media (min-width: 60.01em) and (max-width: 64em) {
+  .topbar :is(.bar-nav > a, .more-nav > summary) { padding-inline: var(--space-2); }
+}
 @media (max-width: 60em) {
   /* Room for the labels: the shield stands in for the name, search is its icon and Settings is under More. */
   .topbar .wide-only { display: none !important; }
@@ -123,6 +127,9 @@ body.branded .brand .logo { background: var(--brand); color: var(--on-brand); }
   .bar-end .nav-search-btn { justify-content: center; width: 40px; padding: 0; }
   .bar-end .nav-search-btn kbd { display: none; }
   .topbar :is(.bar-nav > a, .more-nav > summary, .account-menu > summary) { padding-inline: var(--space-2); }
+}
+@media (min-width: 40.01em) and (max-width: 44em) {
+  .topbar :is(.bar-nav > a, .more-nav > summary, .account-menu > summary) { padding-inline: var(--space-1); }
 }
 
 @media (max-width: 40em) {
