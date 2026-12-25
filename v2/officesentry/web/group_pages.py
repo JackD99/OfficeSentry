@@ -11,7 +11,7 @@ from ..reports import branding, data_reports, group_page
 from . import follow
 from .access import needs, tenant_or_404
 from .printing import pdf_response
-from .reporting import counted, findings_seen, page_seen
+from .reporting import counted, findings_seen, page_seen, ticket_for
 
 bp = Blueprint("group_pages", __name__)
 
@@ -42,7 +42,7 @@ def groups(tenant_id: int):
 @needs("reports.people")
 def group(tenant_id: int, gid: str):
     t, page = _page(tenant_id, gid)
-    return render_template("object_page.html", tenant=t, page=page, tab="group_pages")
+    return render_template("object_page.html", tenant=t, page=page, tab="group_pages", ticket=ticket_for(page))
 
 
 @bp.get("/tenants/<int:tenant_id>/groups/<gid>.pdf")

@@ -18,7 +18,7 @@ from flask import Blueprint, abort, flash, g, jsonify, redirect, render_template
 
 from .. import client_portal, delivery, emergency, first_reports, mailer, month_end, standards, tasks, worker
 from ..db import audit, transaction, utcnow
-from ..reports import branding, designs, monthly_review, precomputed, summary
+from ..reports import branding, designs, monthly_review, precomputed, summary, ticket_text
 from ..reports.data_reports import grouped as report_groups
 from ..reports.data_reports import hidden
 from ..reports.views import slug
@@ -86,6 +86,12 @@ def page_seen(tenant_id: int) -> dict:
     """What a person's, mailbox's, group's or site's own page may say to the signed-in person: findings, and what it
     repeats from the logs and shared files, each only with the report it's from."""
     return {**findings_seen(tenant_id), "opens": opens_on(tenant_id)}
+
+
+def ticket_for(page) -> str:
+    """What *Copy for a ticket* copies on a device's, mailbox's, group's or site's page, from the page as built for the
+    signed-in person."""
+    return ticket_text.thing(g.db, page, request.host_url.rstrip("/") + page.path)
 
 
 def counted(rows: list, tiles: list, key: str = "id") -> dict:

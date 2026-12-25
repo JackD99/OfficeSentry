@@ -530,3 +530,13 @@ details.menu > summary.primary:hover { background: var(--accent-hover); }
 @media (min-width: 961px) and (max-width: 1200px) {
   [data-design="previous"]:not(.menu-folded) :is(.grid-2, .grid-main) { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Copy for a ticket, with the page's downloads beside it at the same height (copy_ticket in _macros.html). */
+.copy-beside { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-2); }
+.person-actions .copy-beside { justify-content: flex-end; }
+.copy-ticket { min-height: 0; }
+.copy-ticket.copied { min-width: 9.5rem; }
+@media (max-width: 640px) {
+  .person-actions .copy-beside { justify-content: flex-start; }
+  .copy-ticket { min-height: 44px; }
+}
