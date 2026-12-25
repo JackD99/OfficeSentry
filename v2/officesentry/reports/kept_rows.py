@@ -55,6 +55,7 @@ WAIT = 1.0  # the seconds a page may spend building what the worker hasn't yet, 
 # What reports read from the settings, besides those named "retention." and "prices.".
 SETTINGS = (
     "audit_addon",
+    "brand_name",  # who confirmed a change (our_name.py)
     "currency",
     "domain_lookups",
     "laptops.price",
