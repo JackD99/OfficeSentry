@@ -158,7 +158,7 @@ Rules:
 `/styleguide` shows each one; `v2/officesentry/web/templates/_macros.html` builds most of them.
 
 - **The menu** (`base.html`, `menu.css`, `menu.js`): one list of places in one order, whatever the width or layout: search,
-  the start page someone chose, My work, Clients, Reports and Reviews; then the other start page, What changed, Coming up, Projects
+  the start page someone chose, My work, Clients, Reports and Reviews; then the other start page, What changed, Coming up, Microsoft's changes, Projects
   and Email reports; then Settings; then what is theirs alone, with *Sign out* after a line. Add a place to the list
   once, in `base.html`, and every form of the menu has it.
   - Up to 640px it is *Menu*, which opens over the page. The page behind can't be reached or scrolled until it closes. On a

@@ -113,6 +113,7 @@ def _routes() -> tuple[list, dict[str, list[str]], list[str]]:
     portal."""
     import logging
 
+    from officesentry import change_plan, deadlines
     from officesentry.config import load_config
     from officesentry.reports import data_reports, registry, rollups, schemes
     from officesentry.web import create_app
@@ -124,6 +125,7 @@ def _routes() -> tuple[list, dict[str, list[str]], list[str]]:
     # The Clients page (the monthly review for every client) is "/"; the other summary and every detail report
     # have a page of their own.
     keys = {"across.rollup": [k for k, _ in rollups.available() if k != "review"]}
+    keys["change_plan.change"] = [change_plan.slug(d.ref) for d in (*deadlines.DEADLINES, *change_plan.NOTICES)]
     # One shown on another report's page is looked at there, which is where its address leads.
     reports = sorted(k for k in data_reports.REPORTS if registry.main_of(k) == k)
     return rules, keys | {"": reports}, sorted(schemes.SCHEMES)

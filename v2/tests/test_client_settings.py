@@ -687,6 +687,7 @@ FOR_ALL_CLIENTS = {
     ("portal_alerts.py", "warn_first"),
     ("recovery.py", "also_replace"),
     ("system_alerts.py", "_send"),
+    ("system_alerts.py", "channels"),  # who hears about Office Sentry itself
     ("system_alerts.py", "tell_once"),
     ("ticketing.py", "_ready"),
     ("ticketing.py", "for_log"),  # only where it's connected to
@@ -696,7 +697,6 @@ FOR_ALL_CLIENTS = {
     ("web/alerts.py", "*"),
     ("web/client_overrides.py", "*"),  # shows both
     ("web/data_retention.py", "*"),
-    ("web/system.py", "_page"),
     ("web/ticketing.py", "*"),
 }
 

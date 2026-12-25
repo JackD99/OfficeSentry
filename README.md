@@ -81,6 +81,11 @@ own ([Summary PDF](examples/monthly-review-summary.pdf)).
 out anything that client shouldn't get this month, and see the client's copy beside you as you work. Approve one client or
 many, and each report is frozen as it is, then emailed or published to the client's portal.
 
+<!-- since 2.19.0 -->
+Each review opens with what's new or worse since the client's last report, with the rest folded away, and *Next client*
+takes you to the next one. The list says which clients have nothing new, so you can approve those together.
+<!-- /since -->
+
 **Custom reports** let an account manager build a client report by dragging in blocks: a verdict, key figures, failing
 checks, licences, a table from any report, your own text. Start from an executive summary, a full review, a licensing
 review or a **Quarterly review** ([example PDF](examples/quarterly-review.pdf)).
@@ -317,6 +322,7 @@ thing in Microsoft's admin centres, in the right client. It's only a link: you s
 - **Our standard** shows each client against the checks you promise at its service level: met, missing, slipped or agreed. <!-- since 2.18.0 -->
 - **Microsoft's baseline** shows which clients meet the security settings Microsoft recommends, setting by setting. A setting that couldn't be read never counts as met. <!-- since 2.21.0 -->
 - **One app, every client** takes an app's name or Microsoft app ID and lists every client that has it: what it can reach, when it last signed in, and any secrets or certificates added to it. <!-- since 2.18.0 -->
+- **Microsoft's changes** plans the work for what Microsoft is switching off: each change by date, the clients it affects, how many people or devices, who has it, and a note to copy for each client. <!-- since 2.19.0 -->
 - **Office board** puts every client on one dark screen for the office TV.
 
 <table>
@@ -376,6 +382,11 @@ paste. A control is never a Pass while something it rests on couldn't be checked
 
 An answer you write once fills every pack that asks for it. Download a pack as PDF, Word, text, XLSX or CSV.
 
+<!-- since 2.19.0 -->
+Answers about your own service, such as backups, need writing only once: choose the clients each is true for, and their
+forms open with it in place, with who wrote it and when ([Standard answers](v2/docs/standard-answers.md)).
+<!-- /since -->
+
 ![The Evidence page: each pack's verdict, grouped by UK certification, insurance and supplier questionnaires, data protection and frameworks](docs/screenshots/evidence.png)
 
 <table>
@@ -403,6 +414,12 @@ known instead of showing a lower one. Only your team sees it.
 **Distributors' bills** compares the bill your distributor sends with the licences each client really has. Upload the CSV and
 see only the differences: licences you pay for that nobody has, ones that were never billed, and prices that aren't what you
 entered. It asks once what a name on the bill means and never guesses. Only the people you choose see it.
+<!-- /since -->
+
+<!-- since 2.19.0 -->
+**Renewals to prepare** gives each licence renewal in the next 90 days a page of its own: what's renewing, how many aren't
+used, who could move to a cheaper licence, how many to renew and what that costs at your prices. Change the number, say why,
+and download one page without prices for the client to approve.
 <!-- /since -->
 
 **Check a prospect** does the groundwork for a company that isn't a client yet. Type its domain, and Office Sentry reads only
@@ -625,6 +642,11 @@ the service isn't running, run `docker compose up -d` and try again: printing th
 Next, set up [a copy of your backups somewhere else](v2/docs/backups.md#keep-a-copy-somewhere-else). The nightly ones stay
 on the same server.
 
+<!-- since 2.19.0 -->
+**Settings → System status → Ready for real clients** then lists what else keeps your clients' data safe, and ticks what it can
+see for itself.
+<!-- /since -->
+
 **Stuck?** [Troubleshooting](v2/docs/troubleshooting.md) covers the usual causes, and
 [Getting help](v2/docs/getting-help.md) says where to ask. The [install guide](v2/DEPLOY.md) covers everything else,
 including [updating](v2/docs/updating.md) and [checking a release's signature](SECURITY.md#checking-a-release).
@@ -660,6 +682,7 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 
 - [Staff sign-in with Microsoft](v2/docs/staff-sign-in.md): let your team sign in with their work account
 - [Client sign-in with Microsoft](v2/docs/client-sign-in.md): let your clients' people sign in with theirs
+- [Renewals to prepare](v2/docs/renewals.md): how many licences to renew, what that costs, and a page for the client to approve <!-- since 2.19.0 -->
 - [Client portal](v2/docs/client-portal.md): what clients see when they sign in
 - [Distributors' bills](v2/docs/distributor-bills.md): compare what you're billed with what each client has <!-- since 2.18.0 -->
 - [Defaults and overrides](v2/docs/client-overrides.md): settings for one client
@@ -669,6 +692,7 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 - [Autotask PSA](v2/docs/autotask.md): tickets in your Autotask for the alerts you choose
 - [ConnectWise PSA](v2/docs/connectwise.md) and [HaloPSA](v2/docs/halopsa.md): the same in those
 - [Hudu and IT Glue](v2/docs/hudu-and-it-glue.md): a record of each client's Microsoft 365 in your documentation tool
+- [Standard answers](v2/docs/standard-answers.md): write what forms ask about your own service once <!-- since 2.19.0 -->
 - [Auditor links](v2/docs/auditor-links.md), the [read-only API](v2/docs/api.md) and
   [AI assistants](v2/docs/mcp.md)
 

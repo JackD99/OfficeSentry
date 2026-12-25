@@ -61,6 +61,15 @@
     }
   }
 
+  // What the Approve forms say this page is showing (month_end.looked_at): it follows a change made here, but not
+  // one somebody else made meanwhile, which the server then refuses to send.
+  function follow(answer) {
+    document.querySelectorAll('input[name=seen]').forEach(function (input) {
+      var halves = input.value.split('.');
+      if (answer.was && halves[1] === answer.was) input.value = halves[0] + '.' + answer.now;
+    });
+  }
+
   function send(form, submitter) {
     var body = new FormData(form);
     if (submitter && submitter.name) body.set(submitter.name, submitter.value);
@@ -70,7 +79,7 @@
         if (!r.ok) throw new Error('status ' + r.status);
         return r.json();
       })
-      .then(function (answer) { show(answer.left_out || []); redraw(); })
+      .then(function (answer) { show(answer.left_out || []); follow(answer); redraw(); })
       .catch(function () {  // the page's own way: post and come back here
         if (submitter && submitter.name) {
           var op = document.createElement('input');
@@ -93,6 +102,15 @@
     form.querySelectorAll('[data-save]').forEach(function (button) { button.hidden = true; });
     form.addEventListener('change', function () { send(form, null); });
   });
+
+  // A check that's the same as last time is folded away: a link to it, or coming back to it, opens the fold.
+  function unfold() {
+    var target = location.hash.length > 1 && document.getElementById(location.hash.slice(1));
+    var fold = target && target.closest('details.same-checks');
+    if (fold && !fold.open) { fold.open = true; target.scrollIntoView(); }
+  }
+  window.addEventListener('hashchange', unfold);
+  unfold();
 
   if (pick) {
     pick.addEventListener('change', function () {

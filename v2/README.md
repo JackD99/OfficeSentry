@@ -269,6 +269,25 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   date changes. When a subscription renews, the next renewal starts with nobody
   (migration 0099).
 <!-- /since -->
+<!-- since 2.19.0 -->
+- **Microsoft's changes** (`/microsoft-changes`, under *More*): the work for
+  what Microsoft is switching off, across every client you see. Each change is
+  listed by date with the clients it affects, how many people or devices, who
+  has it, and how many clients are planned or finished. The figures are the ones
+  on each client's *Microsoft deadlines* report, and Azure retirements are
+  included where Azure is connected. A client that couldn't be checked is shown
+  as *Not checked*, with why. So are five changes Office Sentry can't look for,
+  such as the end of Windows Server 2016 support, so nobody forgets to ask. Open
+  a change to mark each client as *Planned* or *Finished*, hand it to a colleague
+  (it's then on their *My work* until it's finished) and copy a short, plain note
+  for the client with their own number in it. Edit it before you copy it, or
+  change the wording for every client. Office Sentry doesn't send it. The page
+  only counts: who and what is behind a count is in the client's report.
+  Marking, handing on and changing the wording need *Accept risks and
+  annotate*, and changing the wording also needs every client. Whoever was
+  handed a client can mark that one. Everything is
+  in the XLSX and CSV downloads (migration 0104).
+<!-- /since -->
 - **Today by email**: an admin can send Today's ledger to the team every weekday
   morning (*Email reports → Today's ledger*), below.
 - **Office board** (`/board`, *Office board* on the Clients page): every client
@@ -377,6 +396,16 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   ticket's text. Every address, with where it comes from, is in
   `officesentry/microsoft_links.py`: Microsoft doesn't document some of them,
   so if one stops opening the right page, please report it.
+<!-- /since -->
+<!-- since 2.19.0 -->
+- **Copy anything into a ticket**: *Copy for a ticket* is also on the page of
+  every person, device, mailbox, group and site. It copies a short summary:
+  who or what it is, the client, what needs attention, the open findings with
+  how to fix them, and when the data was read. On the checklist for somebody
+  leaving, *Copy checklist for a ticket* copies every step as a list to tick
+  off (`- [ ]`, which many ticket systems turn into tick boxes). The text only
+  has what the person copying can open, and says so when something was left
+  out (`reports/ticket_text.py`).
 <!-- /since -->
 - **Client grades** (`/tenants/<id>/grade`, staff with *Security findings and
   reviews*): every client's grade from A to E, the worst of five parts (admin
@@ -557,6 +586,13 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   over 85% full or most clients fail to collect; once when it starts, daily
   while it lasts and when it's fixed. `/health/ready` answers 503 for uptime
   monitors when the portal can't do its job (DEPLOY.md, "Is it working?").
+  <!-- since 2.19.0 -->
+- **Ready for real clients** (Settings → System status → Ready for real clients): the seven things that keep an MSP safe
+  once its clients' data is here. The keys and a backup are kept somewhere else, a backup has been tried, the disk is
+  encrypted, a second Administrator can sign in, someone gets the warnings and something watches the server. It ticks
+  what it can see, asks about the rest and never shows a key. One line on an Administrator's home page says how many
+  are left (DEPLOY.md, "Is it working?").
+  <!-- /since -->
 - **Backups** (Settings → Backups): whether they're working, every copy on the
   server, **Back up now**, and when and how many to keep. The worker signs each
   copy with a key the portal never has, so a file someone else left there, or a
@@ -623,6 +659,16 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   the page and in its downloads. Someone on your team who can't open one is
   told which reports are left out. Data that's missing or more than a week old
   reads *Not known*.
+  <!-- since 2.19.0 -->
+  A person's PDF is short: what needs attention, what to do about each thing
+  and what happened lately come first, then the rest in brief. Repeats are
+  joined, and a table that's cut says how many rows there were; the XLSX has
+  every row. *Download* on *People* itself is the same for everybody at the
+  client: the overall picture, who needs attention and why, what to do about
+  each reason, and a line for each person. Above 150 accounts the PDF lists
+  the 100 to look at first and says how many it left out, and the XLSX has
+  everybody. Both say only what whoever downloads them can open.
+  <!-- /since -->
   <!-- since 2.15.0 -->
   An account's *Timeline* is what happened to it in the last 90 days, oldest
   first: admin changes, failed, risky and unusual sign-ins, risk detections,
@@ -812,6 +858,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   data and date behind each. Questions Microsoft 365 can't answer carry a
   text to complete. Staff can override any answer with a note, which fills
   every form and scheme.
+<!-- since 2.19.0 -->
+  **Standard answers** (*Settings → Standard answers*, [how they work](docs/standard-answers.md)) are written
+  once and used for the clients you tick, where neither the client's own answer nor the data has one. Each
+  answer your team wrote says who wrote it and when. A standard one over a year old isn't used until somebody confirms it.
+<!-- /since -->
   A control is only Pass when every check it rests on has run. If one
   couldn't, a certification shows Not collected and every other scheme shows
   Partly, with what wasn't checked and why. Something the client doesn't have
@@ -897,6 +948,18 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   known says so. Bills are kept for 25 months, and can be deleted
   ([Distributors' bills](docs/distributor-bills.md)).
   <!-- /since -->
+
+<!-- since 2.19.0 -->
+- **Renewals to prepare** (`/renewals`, and on each client's reports), for the
+  same people: a page for each renewal in the next 90 days, with the licences
+  in it, how many aren't used, who could move to a cheaper one, who was given or
+  lost one lately, a suggested number and what it costs now and would cost.
+  Someone with *Agree seats and record months* can change the number with a
+  reason and save it, then download a one-page PDF for the client to sign. That
+  PDF has no prices, and nothing else about it reaches a client. A price, date
+  or count that isn't known is said. See [Renewals to prepare](docs/renewals.md).
+<!-- /since -->
+
 - **Check a prospect** (`/prospects`, for roles with *Update projects*; from
   the Clients and Projects pages): a domain that isn't a client yet, judged
   from public information only, with nothing read from its tenant. Whether
@@ -1298,6 +1361,10 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 - *Shared files*: every file and folder shared with anyone, with people
   outside the organisation or with the whole organisation. Needs
   `Sites.Read.All`.
+<!-- since 2.17.0 -->
+  A link or somebody's access goes from the list once its end date passes. Its
+  finding then closes, saying so, and isn't counted or sent as fixed.
+<!-- /since -->
 - *File and folder permissions*: who can open each shared file or folder
   in SharePoint and OneDrive and how (given access directly, sent a link,
   an anyone or organisation-wide link), who shared it and when, what was
@@ -1814,6 +1881,24 @@ Approving a month again re-issues it, with a reason, as the next version.
 Clients never see the queue, the reviewers or staff-only notes, and nothing
 written for the month reaches them until it's approved or sent.
 
+<!-- since 2.19.0 -->
+**Going through them in order.** The queue says what's new or worse for each client since its last report, or that
+nothing is. *Nothing new* filters to the clients that are ready with nothing new, and a button ticks them all, so they
+can be approved together. A review opens with the same list, each check with why it's there: new, back again, more
+severe, no longer an accepted risk, from a new or changed check, or left out of the last report and in this one. Key
+figures that moved the wrong way are there too. Everything that's the same is folded into one line. *Next client* opens
+the next review in the queue's order, within the filter and client group you're using.
+
+What's new is compared with the last report that showed the client its findings: the monthly review, or a report on its
+plan. A client with no earlier report to compare with never counts as having nothing new, and a first report is approved
+on its own page.
+
+**Nothing goes out that changed after you looked.** Findings are read through the day, and a colleague may be writing in
+the same review. If the client's findings, the report plan, who it goes to or your team's part of the month changed
+after you opened the page, approving sends nothing and says so. The same check runs again just before the files are
+kept, for an approval that waited in the background.
+<!-- /since -->
+
 When nobody can say whether a month's email arrived (the server stopped, or the
 mail server didn't answer, just as it was handed over), the month stays Approved
 and says *Not confirmed*. Its review has two buttons: **It arrived**, which marks
@@ -1942,7 +2027,9 @@ work without it.
 - [Hudu and IT Glue](docs/hudu-and-it-glue.md): a record of each client's Microsoft 365 in your documentation tool. New, and not yet tried on a real account.
 - [Read-only API](docs/api.md): staff tokens that read collected reports, with the owner's current role and client grants.
 - [AI assistants](docs/mcp.md): connect Claude, Copilot or another assistant to the read-only MCP server.
+- [Renewals to prepare](docs/renewals.md): how many licences to renew, what that costs, and a page for the client to approve. <!-- since 2.19.0 -->
 - [Client portal](docs/client-portal.md): which pages, reports and evidence schemes a client's people see, and how they reply to recommendations.
+- [Standard answers](docs/standard-answers.md): write what forms ask about your own service once, and choose the clients it's true for. <!-- since 2.19.0 -->
 - [Auditor links](docs/auditor-links.md): share one evidence pack with someone who has no account.
 - [Distributors' bills](docs/distributor-bills.md): comparing what your distributor charges with the licences each client has. <!-- since 2.18.0 -->
 - [Defaults and overrides](docs/client-overrides.md): giving one client its own value for a setting that applies to all clients.

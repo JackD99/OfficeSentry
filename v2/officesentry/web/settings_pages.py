@@ -13,8 +13,9 @@ from dataclasses import dataclass
 from flask import Blueprint, g, render_template, request, url_for
 
 from .. import home
-from .access import can_open, current, manages_groups, needs
+from .access import can, can_open, current, manages_groups, needs
 from .home import open_to
+from .standard_answers import manages_answers
 
 bp = Blueprint("settings", __name__)
 
@@ -25,6 +26,7 @@ WHO = {
     "you": ("Only you", "Applies to you only.", "person"),
     "default": ("Team default", "Team default for every client.", "tenants"),
     "clients": ("All clients", "Applies to every client.", "tenants"),
+    "chosen": ("Clients you choose", "Applies to the clients you choose.", "tenants"),
     "one": ("One client at a time", "Each row is one client.", "tenants"),
     "team": ("Whole team", "Applies to everyone on your team.", "users"),
     "server": ("This server", "Applies to this Office Sentry server.", "settings"),
@@ -207,6 +209,17 @@ SETTINGS: tuple[Setting, ...] = (
     ),
     Setting(
         EMAIL,
+        "standard_answers.index",
+        "Standard answers",
+        "What do we say about our own service on every form?",
+        "chosen",
+        "Each answer goes only on the forms of the ones you tick for it.",
+        keywords="insurance supplier questionnaire evidence form backups edr antivirus remote access reuse template",
+        also=("standard_answers.edit",),
+        shown=lambda: can("settings.manage") and manages_answers(),  # others reach it from a client's form
+    ),
+    Setting(
+        EMAIL,
         "views.defaults_page",
         "Report defaults",
         "Which columns does a report open with?",
@@ -329,6 +342,15 @@ SETTINGS: tuple[Setting, ...] = (
         "Is Office Sentry running as it should?",
         "server",
         keywords="health worker database disk",
+    ),
+    Setting(
+        SYSTEM,
+        "real_clients.index",
+        "Ready for real clients",
+        "Would we lose anything if this server went?",
+        "server",
+        keywords="checklist safe setup ready keys saved encryption second admin monitor go live production",
+        under="system.status",
     ),
     Setting(
         SYSTEM,

@@ -25,7 +25,7 @@ from urllib.parse import quote
 from .. import projects
 from ..checks import RULES, SEVERITY_RANK
 from ..collectors import REGISTRY
-from ..findings import CLOSED, OPENED, judge, judged_at, not_rechecked, said, with_note
+from ..findings import CLOSED, ENDED, OPENED, judge, judged_at, not_rechecked, said, with_note
 from ..formatting import day, when
 from ..snapshot import TenantSnapshot, Watching
 from ..text import plural
@@ -33,7 +33,7 @@ from ..times import ISO
 from . import finding_groups, one_fix, rollups, who_would_notice
 from .data_reports import Many, Opens, Section, everything, link_pages, page_index, people_index, user_path
 from .profile import page as profile
-from .profile.base import Attention
+from .profile.base import COSTS_IN, Attention
 from .profile.timeline import SOURCES
 
 # The person page's parts whose facts are the evidence for a check of this category (a part that only has a
@@ -254,8 +254,9 @@ def steps(recommendation: str) -> list[str]:
 
 def _account_evidence(conn, tenant, user_id: str, category: str, now: datetime, opens: Opens) -> tuple[list, list, str]:
     """Facts about the account from its page, the other things flagged on it, and its display name."""
-    # Only what the page repeats from a log or shared files: the reports it's joined with are built whole, for its page.
-    p = profile.build(conn, tenant, user_id, now, opens=lambda key: key in REPEATED and opens(key))
+    # Only what the page repeats from a log or shared files, and what licences cost: the reports it's joined with are
+    # built whole, for its page.
+    p = profile.build(conn, tenant, user_id, now, opens=lambda key: key in REPEATED | set(COSTS_IN) and opens(key))
     if p is None:
         return [], [], ""
     wanted = {"Account type", "Sign-in", "Source", "Created", "Password last changed", "Password expires"}
@@ -506,9 +507,12 @@ def build(
             first_note = ", when this check first ran for the client"
     sheet.history.append(("First seen", day(f["first_seen"]) + first_note))
     if f["reopened_at"]:
-        sheet.history.append(("Came back", f"{day(f['reopened_at'])}, after being fixed once"))
+        sheet.history.append(("Came back", f"{day(f['reopened_at'])}, after closing once"))
     if f["resolved_at"]:
-        why = ", when this check changed or was switched off" if f["check_update"] == CLOSED else ""
+        why = {
+            CLOSED: ", when this check changed or was switched off",
+            ENDED: ", because the link or access reached its end date. Nobody had to fix it",
+        }.get(f["check_update"], "")
         sheet.history.append(("Resolved", day(f["resolved_at"]) + why))
     elif f["last_seen"]:
         late = not_rechecked(f["last_seen"], judged_at(conn, tenant["id"], now))

@@ -20,7 +20,7 @@ from datetime import UTC, datetime, timedelta
 
 from ..devices import parse_ts
 from ..graph import GraphError, PermissionMissing, unanswered
-from ..item_access import OUTSIDE_PEOPLE, outside_people
+from ..item_access import OUTSIDE_PEOPLE, current, outside_people, summary
 from ..mailflow import is_external, tenant_domains
 from ..snapshot import TenantSnapshot
 from ..text import plural
@@ -384,26 +384,8 @@ def describe_permissions(perms: list[dict], domains: set[str], now: datetime | N
                 }
                 | ({"everyone": everyone} if (everyone := _everyone(identity)) else {})
             )
-    anyone = [lk for lk in links if lk["scope"] == "anonymous"]
-    org = [lk for lk in links if lk["scope"] == "organization"]
-    outside = sorted({e for lk in links for e in lk["external"]} | {p["who"] for p in people if p["external"]})
-    exposure = "anyone" if anyone else ("external" if outside else ("organization" if org else None))
     expiries = [g["expires"] for g in grants if g["expires"]]
-    return {
-        "exposure": exposure,
-        "links": links,
-        "people": people,
-        "grants": grants,
-        "externalPeople": outside,
-        "internalPeople": sorted(
-            {p["who"] for p in people if not p["external"]}
-            | {g for lk in links for g in lk["people"] if g not in lk["external"]}
-        ),
-        "anyoneLinks": len(anyone),
-        "orgLinks": len(org),
-        "neverExpires": any(not lk["expires"] for lk in anyone),
-        "expires": min(expiries) if expiries else None,
-    }
+    return summary(links, people) | {"grants": grants, "expires": min(expiries) if expiries else None}
 
 
 def _links(item: dict) -> list[dict]:
@@ -669,7 +651,7 @@ class SharedFiles(Collector):
                 f"Asked Microsoft for changes only in {scanned_drives - full_scans} of {scanned_drives} libraries: "
                 f"{plural(changed, 'shared item')} changed, {kept:,} unchanged"
             )
-        rows = [r for _, r in stored]
+        rows = [current(r, now) for _, r in stored]  # what's kept from an earlier night can have ended since
         ctx.metric("sharing.items_scanned", scanned)
         ctx.metric("sharing.anyone_items", sum(r["exposure"] == "anyone" for r in rows))
         ctx.metric("sharing.external_items", sum(bool(r["externalPeople"]) for r in rows))

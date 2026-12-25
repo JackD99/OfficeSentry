@@ -119,7 +119,7 @@ def build(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if users is None:
         out.unavailable = NOT_COLLECTED
         return
-    stored, read = Stored(snap), snap.read_at("users", now)
+    stored, read = Stored(snap, now), snap.read_at("users", now)
     people = {d["_id"]: d for d in snap.objects("user_details", "person") or []} if out.may_use("all-users") else {}
     priced = out.may_use("licences")
 

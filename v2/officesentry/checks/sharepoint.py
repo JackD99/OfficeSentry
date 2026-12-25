@@ -7,11 +7,12 @@ from datetime import datetime
 from .. import site_groups
 from ..collectors.sharepoint import anyone_can_edit
 from ..collectors.sharepoint_lookup import is_system_site
+from ..item_access import expired, grants, shared_items
 from ..snapshot import TenantSnapshot
 from ..storage import tenant_storage
 from ..text import plural
 from ..usage_sites import hidden, usage_sites
-from .base import Finding, _absent, _unavailable, rule
+from .base import Finding, _absent, _unavailable, _with_ended, rule
 
 
 def _where(item: dict) -> str:
@@ -42,7 +43,13 @@ def _read_again(snap: TenantSnapshot) -> bool:
 def anyone_links(snap: TenantSnapshot, now: datetime):
     status = (snap.objects("shared_files", "scan_status") or [None])[0]
     if status and status.get("available"):
-        items = [i for i in snap.objects("shared_files", "shared_item") or [] if i.get("exposure") == "anyone"]
+        shared = shared_items(snap, now) or []
+        items = [i for i in shared if i.get("exposure") == "anyone"]
+        ended = [
+            i["_id"]
+            for i in shared
+            if i.get("exposure") != "anyone" and any(g.get("kind") == "anyone" and expired(g, now) for g in grants(i))
+        ]
         findings = [
             Finding(
                 "high" if anyone_can_edit(i) else "medium",
@@ -53,10 +60,11 @@ def anyone_links(snap: TenantSnapshot, now: datetime):
             )
             for i in items
         ]
-        return (
+        return _with_ended(
             ("fail", f"{plural(len(findings), 'file or folder')} shared with anyone", findings)
             if findings
-            else ("pass", f"No anyone links among {status.get('items', 0):,} scanned files and folders", [])
+            else ("pass", f"No anyone links among {status.get('items', 0):,} scanned files and folders", []),
+            ended,
         )
     usage = (snap.objects("sharepoint_usage", "usage_status") or [None])[0]
     if usage is None:
@@ -273,27 +281,25 @@ def outside_edit_access(snap: TenantSnapshot, now: datetime):
         if status.get("reason") == "no_sharepoint":
             return _absent("The tenant has no SharePoint licence")
         return _unavailable("Office Sentry can't read this tenant's files (Sites.Read.All)")
-    items = [i for i in snap.objects("shared_files", "shared_item") or [] if isinstance(i, dict)]
+    items = shared_items(snap, now) or []
     if items and not any("grants" in i for i in items):
         return _unavailable("The last scan was made by an earlier version; the next one records who can edit")
-    findings = []
+    findings, ended = [], []
     for i in items:
-        editors = sorted(
-            {
-                g["who"]
-                for g in i.get("grants") or []
-                if isinstance(g, dict)
-                and g.get("who")
-                and g.get("outside")
-                and g.get("kind") == "guest"
-                and g.get("can") in ("Edit", "Full control")
-            }
-        )
+        given = [
+            g
+            for g in grants(i)
+            if g.get("outside") and g.get("kind") == "guest" and g.get("can") in ("Edit", "Full control")
+        ]
+        editors = sorted({g["who"] for g in given if not expired(g, now)})
         if editors:
             findings.append(Finding("medium", _where(i), "Can be edited by " + ", ".join(editors), i["_id"]))
+        elif given:
+            ended.append(i["_id"])
     outside = sum(1 for i in items if i.get("externalPeople"))
-    return (
+    return _with_ended(
         ("fail", f"{plural(len(findings), 'file or folder')} outside people can edit", findings)
         if findings
-        else ("pass", f"Nothing of the {plural(outside, 'item')} shared outside can be edited from outside", [])
+        else ("pass", f"Nothing of the {plural(outside, 'item')} shared outside can be edited from outside", []),
+        ended,
     )

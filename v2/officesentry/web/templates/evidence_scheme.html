@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ts, tenant_header, downloads, report_picker with context %}
-{% from "_evidence.html" import answer_row, answer_form, question_link, verdict_pill with context %}
+{% from "_evidence.html" import answer_row, answer_check, answer_form, question_link, verdict_pill with context %}
 {% block title %}{{ scheme.title }} · {{ tenant.name }}{% endblock %}
 {% set HEAD_TONE = {'ok': 'ok', 'medium': 'warn', 'high': 'bad', 'critical': 'bad', 'info': 'info'} %}
 {% set n = r.counts %}
@@ -138,9 +138,9 @@
         <button type="button" class="sm ghost copy" data-copy="#text-{{ c.control.key }}" aria-label="Copy the evidence for: {{ c.control.title }}">{{ icon('copy') }} Copy</button>
       </div>
       {% endif %}
-      {% if c.set_by %}<p class="small muted m0">Answer set by {{ c.set_by }} on {{ c.answer.override.set_at|day }}.{% if staff %} Suggested from the data: <strong>{{ c.answer.suggested }}</strong>.{% endif %}</p>{% endif %}
+      {% if c.set_by %}<p class="small muted m0">{{ c.answer.override.who('Answer set') }}.{% if c.answer.override.old and not staff %} {{ OLD_ANSWER }}{% endif %}{% if staff and not (c.answer.override.standard and c.answer.topic.outside and not c.answer.seen) %} Suggested from the data: <strong>{{ c.answer.suggested }}</strong>.{% endif %}</p>{% endif %}
       <p class="small m0 still">{{ icon('alert') }} <span><strong>{{ "Worth knowing:" if scheme.unread else "What Microsoft 365 can't show:" }}</strong> {{ c.control.scope }}</span></p>
-      {% if staff and c.answer %}{{ answer_form(c.answer, tenant, {'scheme': scheme.key, 'show': show, 'anchor': cid}, answers, max_note) }}{% endif %}
+      {% if staff and c.answer %}{{ answer_check(c.answer, tenant, {'scheme': scheme.key, 'show': show, 'anchor': cid}, managing) }}{{ answer_form(c.answer, tenant, {'scheme': scheme.key, 'show': show, 'anchor': cid}, answers, max_note) }}{% endif %}
     </div>
   </div>
   {% endfor %}
@@ -177,6 +177,8 @@
     <div>
       <strong>{% if sn.input %}Fill in the {{ sn.input|plural('answer') }} marked Your input{% if staff %}, then copy{% endif %}.{% else %}Every question has an answer.{% endif %}</strong>
       <p class="small muted m0">{{ sn.data }} answered from Microsoft 365{% if sn.team %}, {{ sn.team }} by your team{% endif %}; {{ sn.attention }} answered Partly or No. Parts <mark class="blank">[in brackets]</mark> still need filling in.</p>
+      {% if sheet.to_confirm and staff %}<p class="small m0 data-changed"><strong>{{ sheet.to_confirm|length|plural('answer') }} nobody has checked for over a year.</strong> Confirm {{ 'it' if sheet.to_confirm|length == 1 else 'them' }} before anyone signs: {% for row in sheet.to_confirm %}<a href="{% if show %}{{ url_for('evidence.scheme_page', **here_since) }}{% endif %}#{{ row.anchor }}">{{ row.item.question }}</a>{{ ' ' if not loop.last }}{% endfor %}</p>{% endif %}
+      {% if managing %}<p class="small m0"><a href="{{ url_for('standard_answers.index') }}">Your standard answers</a>, written once for the clients you choose.</p>{% endif %}
     </div>
     <button type="button" class="primary" data-copy="#copy-all" data-copied="Copied all answers">{{ icon('copy') }} Copy all answers</button>
     <textarea id="copy-all" hidden aria-hidden="true" readonly>{{ copy_all }}</textarea>
@@ -189,7 +191,7 @@
   {% for part, rows in sheet.showing(show) %}
   <h3 class="part-title" id="part-{{ part|slug }}">{{ part }} <span class="muted small">{{ rows|length|plural('question') }}</span></h3>
   {% for row in rows %}
-  {{ answer_row(row, tenant, staff, answers, max_note, {'scheme': scheme.key, 'show': show, 'anchor': row.anchor}, 'q-' ~ row.anchor, row.anchor) }}
+  {{ answer_row(row, tenant, staff, answers, max_note, {'scheme': scheme.key, 'show': show, 'anchor': row.anchor}, 'q-' ~ row.anchor, row.anchor, managing) }}
   {% endfor %}
   {% else %}
   <div class="empty"><p class="m0">Nothing to show here: no question is {{ 'waiting for your input' if show == 'input' else 'answered Partly or No' }}.</p></div>

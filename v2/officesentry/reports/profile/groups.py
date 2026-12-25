@@ -62,6 +62,7 @@ def groups_part(p: Person) -> Part:
             "now blocked, so nobody active looks after "
             f"{'it' if len(orphaned) == 1 else 'them'}. Add a new owner.",
             "groups",
+            "Add a new owner.",
         )
     result.note = (
         "Members are read for teams, Microsoft 365 groups and groups used by Conditional Access. "

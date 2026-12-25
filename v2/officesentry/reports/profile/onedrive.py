@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ...collectors.sharepoint import anyone_can_edit, org_can_edit, outside_can_edit
+from ...item_access import shared_items
 from ...text import plural as _plural
 from ..data_reports import Link, Section
 from .base import CLOSED, Part, Person, _day, part
@@ -24,7 +25,7 @@ def onedrive_part(p: Person) -> Part:
     drives = p.snap.objects("sharepoint_usage", "onedrive")
     scan = (p.snap.objects("shared_files", "scan_status") or [None])[0]
     may = p.repeats("shared-files")
-    shared = (p.snap.objects("shared_files", "shared_item") or []) if may and scan and scan.get("available") else None
+    shared = (shared_items(p.snap, p.now) or []) if may and scan and scan.get("available") else None
     if drives is None and shared is None and may:
         result.unavailable = "OneDrive data hasn't been collected yet. Refresh SharePoint and OneDrive usage."
         return result
@@ -48,6 +49,7 @@ def onedrive_part(p: Person) -> Part:
                 f"Sign-in is blocked and the OneDrive still holds {_size_text(used)}. Move what's needed "
                 "before the account is deleted.",
                 "onedrive",
+                "Move what's needed before the account is deleted.",
             )
 
     names = p.keys | ({p.user["displayName"].lower()} if p.user.get("displayName") else set())
@@ -88,13 +90,19 @@ def onedrive_part(p: Person) -> Part:
         anyone = sum(s.get("exposure") == "anyone" for s in mine)
         outside = sorted({e for s in mine for e in s.get("externalPeople") or []})
         if anyone:
-            p.flag("high", f"Shares {_plural(anyone, 'item')} from OneDrive with anyone who has the link.", "onedrive")
+            p.flag(
+                "high",
+                f"Shares {_plural(anyone, 'item')} from OneDrive with anyone who has the link.",
+                "onedrive",
+                "Check each still needs an open link. If not, share it with named people instead.",
+            )
         if outside:
             p.flag(
                 "medium",
                 f"Shares OneDrive files with {_plural(len(outside), 'person', 'people')} outside the "
                 f"organisation ({', '.join(outside[:3])}{' and more' if len(outside) > 3 else ''}).",
                 "onedrive",
+                "Check they should still have them.",
             )
         if anyone:
             result.summary, result.tone = "Shared with anyone", "bad"

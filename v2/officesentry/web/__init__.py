@@ -38,12 +38,13 @@ from .. import (
     worker,
 )
 from .. import defender_app as defender
+from .. import real_clients as safety_steps
 from .. import sso as staff_sign_in
 from ..auditlog import addon as addon_switch
 from ..config import Config, cant_start, load_config, setup_token
 from ..crypto import Vault
 from ..db import audit_counted, connect, is_locked, migrate
-from ..reports import export
+from ..reports import evidence_base, export
 from ..updates import available as release_available
 from . import (
     access,
@@ -62,6 +63,7 @@ from . import (
     bills,
     board,
     branding,
+    change_plan,
     client_access,
     client_overrides,
     client_portal,
@@ -100,6 +102,7 @@ from . import (
     prospects,
     public_demo,
     recent,
+    renewals,
     reporting,
     reports,
     restore_pages,
@@ -109,6 +112,7 @@ from . import (
     settings_pages,
     share,
     site_pages,
+    standard_answers,
     standards,
     styleguide,
     support,
@@ -127,6 +131,9 @@ from . import (
 )
 from . import (
     defender_app as defender_pages,
+)
+from . import (
+    real_clients as real_client_pages,
 )
 from . import (
     roles as role_pages,
@@ -450,6 +457,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         # A settings page the demo's visitor may read, for the menu (public_demo.py). False off the demo.
         looks_at=public_demo.looks_at,
         manages_groups=access.manages_groups,
+        OLD_ANSWER=evidence_base.OLD,  # said beside a saved answer nobody has checked for over a year
         # The client switcher beside a client's name (_macros.tenant_header): this page for the other clients.
         client_switch=switcher.choices,
         report_areas_open=reports.report_groups,
@@ -661,7 +669,10 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         health = system_health.assess(g.db, cfg)
         token = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
         user = g.get("user")
-        detailed = (user is not None and access.can("system.manage")) or system_health.token_matches(g.db, token)
+        known = system_health.token_matches(g.db, token)
+        if known and not g.public_demo:
+            safety_steps.note_asked(g.db)
+        detailed = (user is not None and access.can("system.manage")) or known
         return (health.as_json() if detailed else {"ok": health.ok}), (200 if health.ok else 503)
 
     app.register_blueprint(auth.bp)
@@ -669,9 +680,11 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(trouble.bp)
     app.register_blueprint(own_app.bp)
     app.register_blueprint(key_checklist.bp)
+    app.register_blueprint(real_client_pages.bp)
     app.register_blueprint(tenants.bp)
     app.register_blueprint(home.bp)
     app.register_blueprint(my_work.bp)
+    app.register_blueprint(change_plan.bp)
     app.register_blueprint(board.bp)
     app.register_blueprint(admin.bp)
     app.register_blueprint(role_pages.bp)
@@ -682,6 +695,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(prospects.bp)
     app.register_blueprint(seats.bp)
     app.register_blueprint(bills.bp)
+    app.register_blueprint(renewals.bp)
     app.register_blueprint(grade.bp)
     app.register_blueprint(email.bp)
     app.register_blueprint(alerts.bp)
@@ -723,6 +737,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(styleguide.bp)
     app.register_blueprint(designs.bp)
     app.register_blueprint(evidence.bp)
+    app.register_blueprint(standard_answers.bp)
     app.register_blueprint(share.bp)
     app.register_blueprint(sso_web.bp)
     app.register_blueprint(client_access.bp)

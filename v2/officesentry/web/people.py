@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import re
 
-from flask import Blueprint, Response, abort, g, render_template, request
+from flask import Blueprint, Response, abort, g, render_template, request, url_for
 
 from ..db import audit
-from ..reports import branding, data_reports
+from ..reports import branding, data_reports, everyone, ticket_text
 from ..reports import profile as profiles
+from ..reports.tables import filename
 from . import follow, outages
 from .access import current, needs, opens_on, tenant_or_404
-from .printing import pdf_response
+from .printing import file_response, pdf_response
 from .reporting import counted, findings_seen, page_seen
 
 bp = Blueprint("people", __name__)
@@ -42,20 +43,55 @@ def people(tenant_id: int):
     return render_template("people.html", tenant=t, collected=found is not None, **counted(rows, tiles))
 
 
+def _everyone(tenant_id: int):
+    t = tenant_or_404(tenant_id)
+    report = everyone.build(g.db, t, staff=current().is_staff, **page_seen(t["id"]))
+    if report is None:
+        abort(404)
+    return t, report
+
+
+@bp.get("/tenants/<int:tenant_id>/users.pdf")
+@needs("reports.people", "export")
+def everyone_pdf(tenant_id: int):
+    """Everybody in one document: the picture, who needs attention, and a line for each person."""
+    t, report = _everyone(tenant_id)
+    resp = pdf_response("reports/everyone.html", filename("everyone", t["name"]), report=report, few=everyone.few)
+    audit(g.db, g.user["username"], "report_downloaded", t["id"], "users.pdf")
+    return resp
+
+
+@bp.get("/tenants/<int:tenant_id>/users.xlsx")
+@needs("reports.people", "export")
+def everyone_xlsx(tenant_id: int):
+    t, report = _everyone(tenant_id)
+    audit(g.db, g.user["username"], "report_downloaded", t["id"], "users.xlsx")
+    body = data_reports.to_xlsx(report.as_report(), brand=branding.load(g.db))
+    return file_response(body, filename("everyone", t["name"]), "xlsx")
+
+
 @bp.get("/tenants/<int:tenant_id>/users/<user_id>")
 @needs("reports.people")
 def person(tenant_id: int, user_id: str):
     t, profile = _profile(tenant_id, user_id)
-    return render_template("user.html", tenant=t, profile=profile, outages=outages.for_person(t, profile.user))
+    here = {"tenant_id": t["id"], "user_id": user_id, "_external": True}
+    tickets = {
+        "ticket": ticket_text.person(g.db, profile, url_for("people.person", **here)),
+        "leaver_ticket": ticket_text.leaver(
+            g.db, profile, url_for("people.person", **here, leaver=1, _anchor="part-reclaim")
+        ),
+    }
+    return render_template(
+        "user.html", tenant=t, profile=profile, outages=outages.for_person(t, profile.user), **tickets
+    )
 
 
 @bp.get("/tenants/<int:tenant_id>/users/<user_id>.pdf")
 @needs("reports.people", "export")
 def person_pdf(tenant_id: int, user_id: str):
     t, profile = _profile(tenant_id, user_id)
-    resp = pdf_response(
-        "reports/detail.html", f"account-{_slug(profile.upn or profile.name)}", report=profile.as_report()
-    )
+    name = f"account-{_slug(profile.upn or profile.name)}"
+    resp = pdf_response("reports/person.html", name, profile=profile, brief=profiles.brief(profile))
     audit(g.db, g.user["username"], "report_downloaded", t["id"], "user.pdf")
     return resp
 

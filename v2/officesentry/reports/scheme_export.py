@@ -9,6 +9,7 @@ from datetime import datetime
 
 from . import questionnaires
 from .docx_writer import Document
+from .evidence_base import OLD
 from .schemes import FAIL, MANUAL, PARTLY, UNKNOWN, VERDICTS, ControlResult, SchemeResult
 from .workbook import Book, Cover
 
@@ -55,7 +56,7 @@ def _day(value: str | None) -> str:
 
 def decided_by(c: ControlResult) -> str:
     if c.set_by:
-        return f"{c.set_by}, {_day(c.answer.override.set_at)}"
+        return c.answer.override.cell(_day)
     if c.verdict == MANUAL:
         return "Needs your evidence"
     if c.verdict == UNKNOWN:
@@ -232,6 +233,8 @@ def _lines(r: SchemeResult, brand_name: str) -> list[tuple[str, str]]:
                     f"{result.capitalize()}: {say(c.verdict)}" + (f" (decided by {c.set_by})" if c.set_by else ""),
                 )
             )
+            if c.set_by and c.answer.override.old:
+                out.append(("muted", f"{c.answer.override.who('Answered', _day)}. {OLD}"))
             out.append(("muted", f"{'What it means' if settings else 'Requirement'}: {c.control.requirement}"))
             for e in c.evidence:
                 out.append(("bullet", e))
@@ -275,7 +278,8 @@ def _lines(r: SchemeResult, brand_name: str) -> list[tuple[str, str]]:
                 out.append(("label", f"Answer: {row.state}"))
                 out.append(("p", a.text))
                 if a.override:
-                    out.append(("muted", f"Answered by {a.override.set_by} on {_day(a.override.set_at)}"))
+                    said = a.override.who("Answered", _day)
+                    out.append(("muted", f"{said}. {OLD}" if a.override.old else said))
                 if row.based_on and not a.override:
                     out.append(("muted", f"{'Why' if a.needs_input else 'Based on'}: {row.based_on}"))
                 if row.beyond:

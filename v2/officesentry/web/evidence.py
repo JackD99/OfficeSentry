@@ -36,6 +36,7 @@ from ..reports import (
 from ..reports.docx_writer import MIMETYPE as DOCX
 from .access import can, can_open, is_staff, needs, opens_on, tenant_or_404
 from .printing import MIMETYPES, pdf_response
+from .standard_answers import manages_answers
 
 bp = Blueprint("evidence", __name__)
 
@@ -149,6 +150,7 @@ def scheme_page(tenant_id: int, scheme: str):
         and not g.public_demo
         and can_open("share.manage", tenant_id=t["id"], scheme=scheme),
         max_note=evidence_answers.MAX_NOTE,
+        managing=manages_answers() and can("findings.manage", t["id"]),
         V=schemes,
     )
 

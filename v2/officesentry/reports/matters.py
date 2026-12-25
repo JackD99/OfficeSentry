@@ -41,7 +41,7 @@ def of(snap: TenantSnapshot, now, opens: Callable[[str], bool]) -> Matters:
             pid: GLOBAL_ADMIN for pid, p in (_roles(snap) or {}).items() if p["global_admin"] and p["type"] == "user"
         }
     if opens(LEAVERS):
-        stored, read = Stored(snap), snap.read_at("users", now)
+        stored, read = Stored(snap, now), snap.read_at("users", now)
         for u in users:
             if u.get("accountEnabled") is not False or u.get("userType") == "Guest":
                 continue

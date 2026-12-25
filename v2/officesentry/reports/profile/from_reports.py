@@ -78,6 +78,14 @@ def _note(*sentences: str, missing: list[str] = ()) -> str:
     return " ".join(filter(None, (*sentences, gaps)))
 
 
+# What to do about somebody on the list, by why they're on it (``people_first``).
+FIRST_TODO = {
+    "Something looks wrong now": "Ask them about it today.",
+    "Could do a lot of damage": "Deal with this account before others: a stolen one would reach a long way.",
+    "Easy to steal": "Deal with the rest of this list, one by one.",
+}
+
+
 @part(2, "look_first", "People to look at first")
 def look_first_part(p: Person) -> Part | None:
     from .. import people_first as first
@@ -100,7 +108,8 @@ def look_first_part(p: Person) -> Part | None:
         why, flag = found
         result.summary, result.tone = why["Why first"], "bad" if flag == "high" else "warn"
         result.facts = [("Why first", why["Why first"]), ("What stands out", why["What stands out"])]
-        p.flag(flag or "medium", f"One of the people to look at first. {why['Why first']}.", "look_first")
+        said = f"One of the people to look at first. {why['Why first']}."
+        p.flag(flag or "medium", said, "look_first", FIRST_TODO.get(why["Why first"], ""))
     result.note = _note(missing=missing)
     return result
 
@@ -141,7 +150,7 @@ def starter_part(p: Person) -> Part | None:
         result.tables = [_cut("What's left", ("What", "What's missing", "What to do"), items)]
     if status == starters.TO_DO:
         text = f"New starter with {plural(len(items), 'thing')} left to do."
-        p.flag(flag or "low", text, "starter")
+        p.flag(flag or "low", text, "starter", "Work through what's left, under New starter.")
     result.note = _note(*report.notes, missing=old)
     return result
 
@@ -197,7 +206,7 @@ def routes_part(p: Person) -> Part | None:
         result.facts = [(c, cells[c]) for c in ("Could reach", "Route", "How", "What to do")]
         if flag in ("high", "medium"):
             reach = "full control" if cells["Could reach"] == FULL else "some admin rights"
-            p.flag(flag, f"Could end up with {reach} without being given it.", "routes")
+            p.flag(flag, f"Could end up with {reach} without being given it.", "routes", str(cells["What to do"]))
     elif not missing and p.roles and p.roles["global_admin"]:
         result.summary = "Already a Global Administrator"
         result.empty = "They have full control all the time, so there's nothing more to reach."
@@ -261,7 +270,10 @@ def protection_part(p: Person) -> Part | None:
         for cells, flag in rows:
             if cells["Protection"] in antivirus.ATTENTION:
                 wrong += 1
-                p.flag(flag or "medium", f"{cells['Computer']}: {cells['Why'] or cells['Protection']}.", "protection")
+                said = f"{cells['Computer']}: {cells['Why'] or cells['Protection']}."
+                p.flag(
+                    flag or "medium", said, "protection", "Get antivirus on and up to date, and deal with any threat."
+                )
 
     if report := reports.get("software-weaknesses"):
         rows = _rows(_table(report, weak.DEVICES), mine)
@@ -284,10 +296,12 @@ def protection_part(p: Person) -> Part | None:
                     said = f"{plural(attacks, 'known weakness', 'known weaknesses')} with a published attack"
                 else:
                     said = plural(cells["Critical"], "critical weakness", "critical weaknesses")
+                todo = f"Update {weak.update_first(report, cells) or 'it'}."
                 p.flag(
                     "high",
-                    f"{cells['Device']} has {said}. Update {weak.update_first(report, cells) or 'it'}.",
+                    f"{cells['Device']} has {said}. {todo}",
                     "protection",
+                    todo,
                 )
 
     fine = "Has weaknesses to update" if some else NOT_KNOWN if unknown else "No problem found"
@@ -329,7 +343,8 @@ def policies_part(p: Person) -> Part | None:
         result.summary, result.tone = f"{plural(len(stopped), 'policy', 'policies')} would stop them", "warn"
         n = len(stopped)
         which = "A report-only policy" if n == 1 else f"{n} report-only policies"
-        p.flag("low", f"{which} would stop them if {verb(n, 'it was', 'they were')} switched on.", "policies")
+        said = f"{which} would stop them if {verb(n, 'it was', 'they were')} switched on."
+        p.flag("low", said, "policies", "Sort out what would stop them before switching it on.")
     if asked:
         columns = tuple(c for c in ("Policy", "MFA set up", "Sign-ins", "Apps", "Last (UTC)") if c in asked[0][0])
         result.tables.append(_cut("Would be asked for more by", columns, asked))

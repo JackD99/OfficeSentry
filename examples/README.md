@@ -23,7 +23,7 @@ Regenerate them from `v2/` with `python scripts/screenshots.py` after report cha
 | [sign-in-activity.pdf](sign-in-activity.pdf) | Failed and successful sign-ins: password guessing, unusual countries. |
 | [passwords-and-sign-in-methods.pdf](passwords-and-sign-in-methods.pdf) | How people sign in, how strong that is, and admins without a phishing-resistant method. |
 | [licences-and-subscriptions.pdf](licences-and-subscriptions.pdf) | Every subscription, what is assigned and what is paid for but unused. |
-| [account-page.pdf](account-page.pdf) | Everything about one person's account on one page. |
+| [account-page.pdf](account-page.pdf) | One person's account: what needs attention, what to do about it, and the rest in brief. |
 | [what-changed-all-clients.pdf](what-changed-all-clients.pdf) | Month-over-month changes across every client. |
 | [all-clients-monthly-review.pdf](all-clients-monthly-review.pdf) | One row per client: the monthly review's key figures side by side. |
 | [recommended-projects.pdf](recommended-projects.pdf) | The projects a client's Microsoft 365 calls for, as a proposal to send them. |

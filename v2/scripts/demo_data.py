@@ -41,7 +41,7 @@ sys.path.insert(0, str(V2))
 
 from werkzeug.security import generate_password_hash  # noqa: E402
 
-from officesentry import defender_app, dnscheck, item_access, projects, store  # noqa: E402
+from officesentry import defender_app, dnscheck, item_access, projects, real_clients, store  # noqa: E402
 from officesentry.certs import generate_certificate  # noqa: E402
 from officesentry.collectors import phone_calls  # noqa: E402
 from officesentry.db import utcnow  # noqa: E402
@@ -56,6 +56,7 @@ from scripts import (  # noqa: E402
     demo_bills,
     demo_domains,
     demo_phones,
+    demo_renewals,
     demo_score,
     demo_seats,
 )
@@ -2795,6 +2796,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 deleted_users=deleted_people(t, now),
                 ca=policies,
                 skus=tenant_skus,
+                subscriptions=demo_renewals.subscriptions(t["base"], tenant_skus),
                 registration=mfa_registration(t, everyone, security_questions(registration, t)),
                 secure_scores=secure_scores(t, managed, now, first),
                 usage_kw={
@@ -3087,7 +3089,7 @@ def backdate(db, tenant_id: int, days: int) -> None:
     for table, cols in (
         ("runs", ("created_at", "started_at", "finished_at")),
         ("metrics", ("captured_at",)),
-        ("findings", ("first_seen", "last_seen")),
+        ("findings", ("first_seen", "last_seen", "opened_at", "worse_at")),
         ("state_runs", ("finished_at",)),
     ):
         sets = ", ".join(f"{c} = strftime('%Y-%m-%dT%H:%M:%SZ', {c}, '-{days} days')" for c in cols)
@@ -3134,6 +3136,7 @@ def groups(db, ids: list[int]) -> None:
 MORE_PROMISED = ("device_encryption", "device_compliance", "unassigned_licences", "pending_guests")
 
 
+REAL_CLIENTS = ("keys", "elsewhere", "restore", "disk", "watching")  # steps the demo's MSP has done
 SHOWCASE = "Fabrikam Dental Group"  # the client most screenshots show; its engineer has written some answers
 EVIDENCE_ANSWERS = {  # what the showcase client's engineer has written for the questions Microsoft 365 can't answer
     "firewall_boundary": (
@@ -3174,6 +3177,36 @@ def evidence_answers(db, tenant_id: int) -> None:
 def had_reports(db, tenant_id: int) -> None:
     """The client has been looked after for a while, so its next report isn't its first (first_reports.py)."""
     db.execute("INSERT INTO first_reports (tenant_id, source) VALUES (?, 'before')", (tenant_id,))
+
+
+STANDARD_ANSWERS = {  # what the MSP says about its own service, and how many days ago it was written
+    "backups": (
+        "Harbour IT backs up Microsoft 365 mail, OneDrive, SharePoint and Teams data every day with Datto SaaS "
+        "Protection, to storage separate from Microsoft 365. Backups are kept for 12 months, with credentials separate "
+        "from the Microsoft 365 administrator accounts. Restores were last tested on [date].",
+        40,
+    ),
+    "edr": (
+        "Datto EDR is installed on every computer and server Harbour IT looks after, and its alerts are watched day "
+        "and night by a security operations centre.",
+        75,
+    ),
+    "incident_response": (
+        "Harbour IT has a written incident response plan. It says who takes charge, who tells the client, and how "
+        "evidence is kept, and the team rehearses it.",
+        410,
+    ),
+}
+
+
+def standard_answers(db, ids: list[int], now: datetime) -> None:
+    """The MSP's own answers, used for all but the last client. Nobody has checked the oldest for over a year."""
+    from officesentry.reports import standard_answers as standard
+
+    for key, (text, days) in STANDARD_ANSWERS.items():
+        standard.save(db, key, "Yes", text, ids[:-1], ids, True, "demo", "")
+        written = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        db.execute("UPDATE standard_answers SET written_at = ? WHERE question_key = ?", (written, key))
 
 
 def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
@@ -3217,12 +3250,17 @@ def populate(
     demo_domains.fill(db, ids)
     showcase = next((i for i, t in zip(ids, TENANTS, strict=False) if t["name"] == SHOWCASE), ids[0])
     evidence_answers(db, showcase)
+    standard_answers(db, ids, now)
     for part, price in PRICES.items():
         db.execute(
             "INSERT OR REPLACE INTO sku_prices (sku_part_number, monthly_price, updated_at) VALUES (?, ?, ?)",
             (part, price, utcnow()),
         )
     settings = {"brand_name": msp, "brand_accent": accent, "brand_contact": contact, "laptops.price": "895.00"}
+    # Ready for real clients is done, so the home page is the one people see from day to day.
+    done = {k: {"state": real_clients.DONE, "by": "demo", "at": utcnow()} for k in REAL_CLIENTS}
+    out = {k: {"state": real_clients.LEFT_OUT, "by": "demo", "at": utcnow()} for k in ("admin", "warnings")}
+    settings[real_clients.ANSWERS] = json.dumps(done | out)
     if (png := logo_png(msp, accent)) and (uri := branding.logo_data_uri(png)):
         settings["brand_logo"] = uri
     for key, value in settings.items():
@@ -3236,6 +3274,7 @@ def populate(
     prospect(db, now)
     demo_seats.fill(db, ids, now=now)
     demo_bills.fill(db, ids, now=now)
+    demo_renewals.fill(db, ids[1], now=now)
     return ids
 
 
@@ -3562,6 +3601,7 @@ def main() -> None:
                 [(visitor, name, utcnow()) for name in ("reports.calls", "billing.view")],
             )
             demo_msp.handed_on(db, visitor)
+            demo_msp.microsoft_plan(db, visitor)
             db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')", (public_demo.MARKER,))
             # Visitors only see the activity log up to here, never what other visitors did.
             db.execute(

@@ -22,9 +22,10 @@ from ..db import try_write, utcnow
 from ..devices import parse_day
 from ..findings import (
     CLOSED,
-    IS_FIXED,
+    ENDED,
     OPEN_FROM,
     OPENED,
+    WAS_OPEN,
     acceptances,
     accepted_at,
     finding_key,
@@ -328,7 +329,7 @@ def found_and_fixed(conn, tenant_id: int, now: datetime, baseline_end: str, mont
             found[r["first_seen"][:7]] = found.get(r["first_seen"][:7], 0) + 1
         if r["reopened_at"]:
             found[r["reopened_at"][:7]] = found.get(r["reopened_at"][:7], 0) + 1
-        if r["resolved_at"] and r["check_update"] != CLOSED:
+        if r["resolved_at"] and r["check_update"] not in (CLOSED, ENDED):
             fixed[r["resolved_at"][:7]] = fixed.get(r["resolved_at"][:7], 0) + 1
     began = (datetime.fromisoformat(baseline_end.replace("Z", "+00:00")) - first_read.LASTS).strftime("%Y-%m")
     out = []
@@ -703,7 +704,7 @@ def dashboard_trends(conn, rows: list[dict], now: datetime | None = None) -> dic
     first = conn.execute(f"SELECT MIN(finished_at) FROM runs WHERE tenant_id IN ({marks})", ids).fetchone()[0]
     found = conn.execute(
         f"SELECT id, {OPEN_FROM}, resolved_at FROM findings WHERE tenant_id IN ({marks})"
-        f" AND severity IN ('critical', 'high') AND (resolved_at IS NULL OR resolved_at >= ?) AND {IS_FIXED}",
+        f" AND severity IN ('critical', 'high') AND (resolved_at IS NULL OR resolved_at >= ?) AND {WAS_OPEN}",
         (*ids, weeks[0].strftime(ISO)),
     ).fetchall()
 

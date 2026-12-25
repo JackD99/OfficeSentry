@@ -19,6 +19,7 @@ from .. import devices
 from ..checks.apps import app_risks
 from ..collectors.sharepoint import anyone_can_edit
 from ..formatting import day
+from ..item_access import shared_items
 from ..snapshot import TenantSnapshot
 from ..text import counted, listed, verb
 from .data_reports import REPORTS, Opens
@@ -112,7 +113,8 @@ def _anyone_links(source: Source) -> str:
     # Microsoft: turning Anyone links off stops sharing with whoever has one.
     # https://learn.microsoft.com/sharepoint/external-sharing-overview
     status = source.state("scan_status")
-    items = [i for i in source.snap.objects(source.collector, "shared_item") or [] if i.get("exposure") == "anyone"]
+    shared = shared_items(source.snap, source.snap.read_at(source.collector, source.now)) or []
+    items = [i for i in shared if i.get("exposure") == "anyone"]  # those that hadn't ended by then
     if status.get("available") is not True or not (items or (source.whole and not status.get("outdated"))):
         return ""
     if not items:

@@ -11,7 +11,7 @@ from ..reports import branding, data_reports, device_page
 from . import follow
 from .access import needs, tenant_or_404
 from .printing import pdf_response
-from .reporting import page_seen
+from .reporting import page_seen, ticket_for
 
 bp = Blueprint("device_pages", __name__)
 
@@ -33,7 +33,7 @@ def _page(tenant_id: int, device_id: str):
 @needs("reports.devices")
 def device(tenant_id: int, device_id: str):
     t, page = _page(tenant_id, device_id)
-    return render_template("object_page.html", tenant=t, page=page, tab="data")
+    return render_template("object_page.html", tenant=t, page=page, tab="data", ticket=ticket_for(page))
 
 
 @bp.get("/tenants/<int:tenant_id>/devices/<device_id>.pdf")

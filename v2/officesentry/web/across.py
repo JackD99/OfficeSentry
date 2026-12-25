@@ -783,12 +783,15 @@ def one_app_download(ext: str):
         abort(404)
     part = report.sections[index - 1].title if ext == "csv" and index > 1 else ""
     name = _across_name(one_app.KEY, one.name or one.app_id, part)
-    audit(g.db, g.user["username"], "rollup_downloaded", None, f"{name}.{ext}")
     if ext == "pdf":
-        return pdf_response("reports/detail.html", name, report=report)
-    if ext == "xlsx":
-        return file_response(data_reports.to_xlsx(report, brand=branding.load(g.db)), name, ext)
-    return file_response(tables.to_csv(data_reports.section_table(report.sections[index - 1])), name, ext)
+        response = pdf_response("reports/detail.html", name, report=report)
+    elif ext == "xlsx":
+        response = file_response(data_reports.to_xlsx(report, brand=branding.load(g.db)), name, ext)
+    else:
+        table = data_reports.section_table(report.sections[index - 1])
+        response = file_response(tables.to_csv(table), name, ext)
+    audit(g.db, g.user["username"], "rollup_downloaded", None, f"{name}.{ext}")  # once it's made: a long PDF may wait
+    return response
 
 
 @bp.get("/across/<key>.csv", defaults={"ext": "csv"})

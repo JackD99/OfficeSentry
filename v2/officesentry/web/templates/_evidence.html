@@ -7,9 +7,9 @@
 
 {#- The staff form that writes or changes a topic's answer for this client. -#}
 {% macro answer_form(a, tenant, back, answers, max_note) -%}
-<details class="answer-edit"><summary class="small">{{ 'Write this answer for ' ~ tenant.name if a.needs_input else ('Change or clear this answer' if a.override else 'Change this answer') }}</summary>
+<details class="answer-edit"><summary class="small">{{ 'Write this answer for ' ~ tenant.name if a.needs_input else ('Change it for ' ~ tenant.name ~ ' only' if a.override and a.override.standard else 'Change or clear this answer' if a.override else 'Change this answer') }}</summary>
   <form method="post" action="{{ url_for('reports.evidence_answer', tenant_id=tenant.id, key=a.key) }}">
-    {{ csrf() }}{% for name, value in back.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+    {{ csrf() }}{% for name, value in back.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}<input type="hidden" name="seen" value="{{ a.own_version }}">
     {% if a.topic and a.topic.kind == 'text' %}<input type="hidden" name="answer" value="Yes">
     {% else %}
     <div class="form-row">
@@ -19,9 +19,35 @@
     <label>Text to paste <textarea name="note" rows="4" maxlength="{{ max_note }}">{{ a.text }}</textarea></label>
     <p class="small muted m0">Saved for {{ tenant.name }} only. It replaces the text in every scheme and question set that asks this.</p>
     <button class="sm">Save answer</button>
-    {% if a.override %}<button class="sm ghost" name="action" value="clear">Use the suggested answer</button>{% endif %}
+    {% if a.own %}<button class="sm ghost" name="action" value="clear">Use the {{ 'standard' if a.standard and a.standard.used else 'suggested' }} answer</button>{% endif %}
   </form>
 </details>
+{%- endmacro %}
+
+{#- For staff: that an answer over a year old needs confirming, why the standard answer isn't filled in here, and where
+    to change it. ``managing``: this person writes standard answers. -#}
+{% macro answer_check(a, tenant, back, managing) -%}
+{% if a.override and a.override.old and not a.override.standard %}
+<form class="small still" method="post" action="{{ url_for('reports.evidence_answer', tenant_id=tenant.id, key=a.key) }}">
+  {{ csrf() }}{% for name, value in back.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}<input type="hidden" name="seen" value="{{ a.own_version }}">
+  {{ icon('alert') }} <span>Nobody has checked this for over a year. Is every word still true? <button class="sm" name="action" value="confirm">It's still right</button></span>
+</form>
+{% elif a.standard_waits == 'old' %}
+{% if managing %}
+<form class="small still" method="post" action="{{ url_for('standard_answers.confirm', topic=a.key) }}">
+  {{ csrf() }}<input type="hidden" name="tenant" value="{{ tenant.id }}"><input type="hidden" name="scheme" value="{{ back.scheme }}"><input type="hidden" name="seen" value="{{ a.standard.version }}">
+  {{ icon('alert') }} <span><strong>Your standard answer needs confirming first.</strong> {{ a.standard.said }}: “{{ a.standard.note }}” <button class="sm">It's still right for every client</button> <a href="{{ url_for('standard_answers.edit', topic=a.key) }}">Change it</a></span>
+</form>
+{% else %}
+<p class="small m0 still">{{ icon('alert') }} <span>There's a standard answer for this, but nobody has checked it for over a year. Ask whoever looks after your standard answers to confirm it.</span></p>
+{% endif %}
+{% elif a.standard_waits == 'data' %}
+<p class="small m0 still">{{ icon('alert') }} <span>Your standard answer isn't filled in here, because of what Microsoft 365 shows. Check that first, then write this client's answer.</span></p>
+{% elif managing and a.override and a.override.standard %}
+<p class="small muted m0"><a href="{{ url_for('standard_answers.edit', topic=a.key) }}">Change it for every client that uses it</a></p>
+{% elif managing and a.needs_input and a.standard and not a.standard.used %}
+<p class="small muted m0">Your standard answer to this isn't used for {{ tenant.name }}. <a href="{{ url_for('standard_answers.edit', topic=a.key) }}">Choose its clients</a></p>
+{% endif %}
 {%- endmacro %}
 
 {#- The address of one control or question, to send to a colleague or keep in a ticket. -#}
@@ -37,7 +63,7 @@
 {#- One questionnaire answer (questionnaires.Row): the answer, the text to paste with its Copy button, what
     it's based on, what's still to check, and the staff form to write or change it. ``back`` is the hidden
     fields that bring the form back here: a question set (set, show) or a scheme (scheme, show, anchor). -#}
-{% macro answer_row(r, tenant, staff, answers, max_note, back, rid, anchor_id='') -%}
+{% macro answer_row(r, tenant, staff, answers, max_note, back, rid, anchor_id='', managing=false) -%}
 {% set a = r.answer %}
 <div class="answer-row qa{% if r.state == 'Your input' %} needs-input{% endif %}"{% if anchor_id %} id="{{ anchor_id }}"{% endif %}>
   <span class="pill {{ ANSWER_TONE.get(r.tone, '') }} answer">{{ r.state }}</span>
@@ -49,7 +75,8 @@
     </div>
     <p class="small muted m0 based-on">
       {%- if a.override -%}
-        Answer set by {{ a.override.set_by }} on {{ a.override.set_at|day }}.
+        {{ a.override.who('Answer set') }}.
+        {%- if a.override.old and not staff %} {{ OLD_ANSWER }}{% endif %}
       {%- elif r.based_on -%}
         {{ 'Why: ' if a.needs_input else 'Based on: ' }}{{ r.based_on }}
       {%- endif -%}
@@ -58,9 +85,9 @@
       {%- if a.as_of and not a.needs_input and not a.override %} <span class="as-of">Microsoft 365 data from {{ a.as_of|day }}.</span>{% endif %}
     </p>
     {% if r.beyond %}<p class="small m0 still">{{ icon('alert') }} <span><strong>Still to check:</strong> {{ r.beyond }}</span></p>{% endif %}
-    {% if staff and a.override %}<p class="small muted m0">Suggested from the data: <strong>{{ a.suggested }}</strong>. {{ a.why }}</p>{% endif %}
+    {% if staff and a.override and not (a.override.standard and a.topic.outside and not a.seen) %}<p class="small muted m0">Suggested from the data: <strong>{{ a.suggested }}</strong>. {{ a.why }}</p>{% endif %}
     {% if staff and a.data_changed %}<p class="small m0 data-changed">{{ icon('alert') }} Data changed since this was set: the suggestion was {{ a.override.suggested }} then and is {{ a.suggested }} now.</p>{% endif %}
-    {% if staff %}{{ answer_form(a, tenant, back, answers, max_note) }}{% endif %}
+    {% if staff %}{{ answer_check(a, tenant, back, managing) }}{{ answer_form(a, tenant, back, answers, max_note) }}{% endif %}
   </div>
 </div>
 {%- endmacro %}

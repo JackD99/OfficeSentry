@@ -27,6 +27,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit
 
 import demo_data as dd
 import demo_domains
+import demo_renewals
 import demo_score
 import demo_seats
 import demo_settings
@@ -37,6 +38,7 @@ from requests.utils import requote_uri
 from werkzeug.security import generate_password_hash
 
 from officesentry import (
+    change_plan,
     delivery,
     events,
     findings,
@@ -199,6 +201,8 @@ CLIENTS = [
 ]  # fmt: skip
 WAITING = ("Netherquill Solicitors", "netherquill")  # added this week, and hasn't approved access yet
 NO_EXCHANGE = "Dunmorrow Estates"  # so new that nobody has given the app its directory role
+# Well looked after, with nothing new this month: still to approve, to show the quiet reviews that go out together.
+QUIET = ("Wexmoor Wealth", "Fennimoor Housing Association", "Greywether Insurance Brokers")
 PRICES = {part: price for part, (_, price, _) in PLANS.items()}
 
 
@@ -378,7 +382,7 @@ def _date_back(db, tenant_id: int, age: int, before: int, began: str) -> None:
     shift("runs", ("created_at", "started_at", "finished_at"), "id > ?", before)
     shift("metrics", ("captured_at",), "run_id > ?", before)
     shift("state_runs", ("finished_at",), "run_id > ?", before)
-    for column in ("first_seen", "last_seen", "resolved_at", "reopened_at"):
+    for column in ("first_seen", "last_seen", "resolved_at", "reopened_at", "opened_at", "worse_at"):
         shift("findings", (column,), f"{column} >= ?", began)
 
 
@@ -408,6 +412,9 @@ def spread_findings(db, tenant_id: int, collected: list[int]) -> None:
         first, day = spread(row["first_seen"], 10_000, row["severity"] in ("critical", "high"))
         resolved, _ = spread(row["resolved_at"], day)
         db.execute("UPDATE findings SET first_seen = ?, resolved_at = ? WHERE id = ?", (first, resolved, row["id"]))
+    db.execute(
+        "UPDATE findings SET opened_at = MAX(first_seen, IFNULL(reopened_at, '')) WHERE tenant_id = ?", (tenant_id,)
+    )
 
 
 THREATS = ("phish", "malware", "spam", "clicks_past_warning")
@@ -610,6 +617,22 @@ def handed_on(db, visitor: int) -> None:
         item_states.keep_item(db, states, item, **given)
 
 
+def microsoft_plan(db, visitor: int) -> None:
+    """Part of the work for what Microsoft is switching off is planned or finished, with somebody on it."""
+    tenants = db.execute("SELECT * FROM tenants WHERE enabled = 1 AND archived_at IS NULL").fetchall()
+    accounts = db.execute("SELECT id FROM users WHERE username = 'alex.accounts'").fetchone()[0]
+    states = item_states.load(db, [t["id"] for t in tenants])
+    for change in change_plan.build(db, tenants).changes:
+        for n, line in enumerate(line for line in change.on_plan if line.workable):
+            if n % 3 == 2:
+                continue
+            status = change_plan.FINISHED if n % 6 == 4 else change_plan.PLANNED
+            change_plan.set_status(db, line.tenant["id"], change.deadline.ref, status, "sam.lead")
+            if n % 2 == 0 and not item_states.of(states, line.item):
+                given = {"handed_to": (visitor, accounts)[n % 4 // 2], "handed_by": "sam.lead", "handed_at": iso(2)}
+                item_states.keep_item(db, states, line.item, **given)
+
+
 def month_end_reviews(db, ids: dict[str, int]) -> None:
     """A monthly report for every client, waiting for approval, with this month's queue part-way through."""
     db.executemany(
@@ -662,7 +685,8 @@ def issued_reports(db, cfg, ids: dict[str, int]) -> None:
     from officesentry.web import create_app
 
     app, period, now = create_app(cfg), month_end.current_period("Europe/London"), datetime.now(UTC)
-    done = [c for c in CLIENTS if c.level > 70 and c.name != NO_EXCHANGE]
+    last_months(db, app, ids, now)
+    done = [c for c in CLIENTS if c.level > 70 and c.name not in (NO_EXCHANGE, *QUIET)]
     for n, c in enumerate(done):
         tid = ids[c.name]
         month_end.start_review(db, tid, period, "alex.accounts")
@@ -689,6 +713,20 @@ def issued_reports(db, cfg, ids: dict[str, int]) -> None:
             "UPDATE email_schedules SET last_status = 'sent', last_sent_at = ?, last_period = ? WHERE id = ?",
             (at, period, link["schedule_id"]),
         )
+
+
+def last_months(db, app, ids: dict[str, int], now: datetime) -> None:
+    """Last month's report for every client taken on before it, for this month's reviews to compare with."""
+    period = month_end.shift_period(month_end.current_period("Europe/London"), -1)
+    for n, c in enumerate(CLIENTS):
+        tid, days = ids[c.name], now.day + 21 + n % 4
+        if c.since < days + 5:
+            continue
+        at, to = datetime.now(UTC) - timedelta(days=days), [p.address for p in contacts(c)]
+        files = month_end.freeze(app, db, store.get_tenant(db, tid), period, "sam.lead", now=at)
+        marks = ", ".join("?" * len(files))
+        db.execute(f"UPDATE issued_reports SET recipients = ? WHERE id IN ({marks})", (", ".join(to), *files))
+        month_end.update_review(db, tid, period, "sam.lead", state="sent", sent_at=iso(days))
 
 
 def contacts(client: Client) -> list:
@@ -814,6 +852,8 @@ def populate(db, vault, cfg=None, *, clients: list[Client] | None = None, say=la
         dd.prospect(db, datetime.now(UTC))
         demo_settings.fill(db, vault, ids)
         demo_seats.fill(db, list(ids.values()))
+        for tid in list(ids.values())[1::4]:
+            demo_renewals.fill(db, tid)
     for tid in ids.values():
         precomputed.refresh(db, store.get_tenant(db, tid))
     return list(ids.values())

@@ -1,0 +1,67 @@
+{#- The MSP's standard answers for forms (web/standard_answers.py). -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% from "_scope.html" import scope_here with context %}
+{% block title %}Standard answers · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div><h2 class="page-title">Standard answers</h2>
+  <div class="sub">Insurance and supplier forms ask about things Microsoft 365 can't show, such as backups and remote access. Write your answer once, then choose the clients it's true for.</div></div></div>
+{{ scope_here() }}
+{% if old %}
+<div class="callout warn" role="status">{{ icon('alert') }}<span class="grow"><strong>{{ old|plural('answer') }} {{ 'was' if old == 1 else 'were' }} last checked over a year ago.</strong> Forms don't use {{ 'it' if old == 1 else 'them' }} until somebody confirms {{ "it's" if old == 1 else "they're" }} still right.</span></div>
+{% endif %}
+
+<div class="grid-main">
+<div>
+  {% if answers %}
+  <section class="card flush">
+    <table class="stack-sm">
+      <thead><tr><th>Question</th><th>Answer</th><th>Used for</th><th>Written</th></tr></thead>
+      <tbody>
+      {% for q, s, used, own in answers %}
+      <tr>
+        <td class="wrap"><a class="strong" href="{{ url_for('standard_answers.edit', topic=q.key) }}">{{ q.question }}</a><span class="sub">{{ s.note|truncate(140) }}</span></td>
+        <td data-label="Answer">{% if q.kind == 'text' %}<span class="pill ok">Answered</span>{% else %}<span class="pill {{ {'Yes': 'ok', 'Partly': 'warn', 'No': 'bad'}[s.answer] }}">{{ s.answer }}</span>{% endif %}</td>
+        <td class="wrap" data-label="Used for">{{ used }} of {{ clients|plural('client') }}
+          {%- if own %}<span class="sub">{{ own }} more {{ 'has an answer' if own == 1 else 'have answers' }} of {{ 'its' if own == 1 else 'their' }} own</span>{% endif %}
+          {%- if s.new_clients %}<span class="sub">And clients you add later</span>{% endif %}</td>
+        <td class="wrap" data-label="Written">{% if s.old %}<span class="pill warn">Confirm it</span>{% endif %}<span class="sub">{{ s.written_by }}, {{ s.written_at|day }}</span>
+          {%- if s.confirmed_by %}<span class="sub">Confirmed by {{ s.confirmed_by }}, {{ s.confirmed_at|day }}</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  {% else %}
+  <section class="card empty">
+    <h3>No standard answers yet</h3>
+    <p>Start with backups: most forms ask about them, and the answer is usually the same for every client you back up.</p>
+    <p><a class="btn primary" href="{{ url_for('standard_answers.edit', topic='backups') }}">Write the backup answer</a></p>
+  </section>
+  {% endif %}
+</div>
+
+<div>
+  {% if to_write %}
+  <section class="card">
+    <h2>{{ 'Write another' if answers else 'Or pick another question' }}</h2>
+    <form method="get" action="{{ url_for('standard_answers.index') }}">
+      <label>Question <select name="topic" required><option value="">Choose a question…</option>
+        {% for title, questions in to_write %}<optgroup label="{{ title }}">{% for q in questions %}<option value="{{ q.key }}">{{ q.question }}</option>{% endfor %}</optgroup>{% endfor %}
+      </select></label>
+      <div class="form-actions"><button{% if not answers %} class="ghost"{% endif %}>{{ icon('plus') }} Write the answer</button></div>
+    </form>
+  </section>
+  {% endif %}
+  <section class="card">
+    <h2>When a form uses one</h2>
+    <ul class="group-help small">
+      <li>Only for the clients you tick. The form marks it as your standard answer, with who wrote it and when.</li>
+      <li>An answer saved for one client always comes first, and nothing here changes it.</li>
+      <li>What Microsoft 365 shows comes first too. If it argues against your answer, the form asks for one instead.</li>
+      <li>After a year, somebody has to confirm it before a form uses it again.</li>
+    </ul>
+  </section>
+</div>
+</div>
+{% endblock %}
