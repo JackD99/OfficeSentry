@@ -150,6 +150,11 @@ SECTIONS = [
                 blurb="Choose the checks you promise at each service level, and see which clients are below them.",
             ),
             Doc(
+                "v2/docs/own-checks.md",
+                "own-checks",
+                blurb="Turn a filtered report into a check of your own, and see which clients fail it.",
+            ),
+            Doc(
                 "v2/docs/renewals.md",
                 "renewals",
                 blurb="Decide how many licences to renew, see what that costs, and get the client's approval.",

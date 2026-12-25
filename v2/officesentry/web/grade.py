@@ -16,7 +16,7 @@ from ..findings import may_miss
 from ..reports import our_standard, precomputed, summary
 from ..reports.monthly_review import build, rollup_row, setting
 from ..severity import PROBLEMS
-from .access import can, needs, tenant_or_404, visible_tenants
+from .access import can, needs, opens_on, tenant_or_404, visible_tenants
 
 bp = Blueprint("grade", __name__)
 
@@ -35,7 +35,7 @@ def held_to(tenant):
     """How a client stands against our standard, or None when it isn't held to one."""
     if not standards.of_clients(g.db, [tenant["id"]]):
         return None
-    return our_standard.build(g.db, [tenant]).rows[0]
+    return our_standard.build(g.db, [tenant], opens=opens_on).rows[0]
 
 
 def story(tenant, report) -> str:

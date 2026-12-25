@@ -113,7 +113,8 @@
   <div class="toolbar-actions">
     <span class="on-wide">{{ star(report.key) }}</span>
     {% if compare_href %}<a class="btn sm on-wide" href="{{ compare_href }}" title="Compare this report across every client">{{ icon('tenants') }} All clients</a>{% endif %}
-    {{ saved_views(saved, view_query, report.key, on_view, tenant, base=base, team=team_default if current_user.role != 'client' else none) }}
+    {{ saved_views(saved, view_query, report.key, on_view, tenant, base=base, team=team_default if current_user.role != 'client' else none,
+       make_check=url_for('own_checks.new', tenant=tenant.id, report=report.key, q=view_query) if view_query and not day.on and not strip and can_make_check(report.key) else '') }}
     <details class="menu more-actions">
       <summary class="btn sm">More{{ icon('chevron', 'chev') }}</summary>
       <div class="menu-panel">

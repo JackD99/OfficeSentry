@@ -904,6 +904,7 @@ def populate(db, vault, cfg=None, *, clients: list[Client] | None = None, say=la
         for tid in list(ids.values())[1::4]:
             demo_renewals.fill(db, tid)
             demo_year_plan.fill(db, tid)
+        dd.own_checks(db, list(ids.values()), "sam.lead")
     for tid in ids.values():
         precomputed.refresh(db, store.get_tenant(db, tid))
     return list(ids.values())

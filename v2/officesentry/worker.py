@@ -44,6 +44,7 @@ from . import (
     clouds,
     daytime,
     defender_app,
+    delivery,
     download_limits,
     faults,
     findings,
@@ -55,6 +56,8 @@ from . import (
     logs,
     memory,
     once,
+    own_check_alerts,
+    own_check_runs,
     ratelimit,
     restoring,
     retention,
@@ -305,6 +308,20 @@ def _send_findings(
                 findings.alerts_sent(conn, alert_id)
 
 
+def _send_own(alerting: alerts.Alerting, conn, tenant, run_id: int | None = None, now: datetime | None = None) -> None:
+    """The same for what our own checks found (``own_check_alerts``)."""
+    now = now or datetime.now(UTC)
+    with _alerting_on[tenant["id"]]:
+        own_check_alerts.post(conn, alerting, tenant, run_id, now)
+        due = own_check_alerts.waiting(conn, tenant["id"], "mail_due", now)
+        if not due or gate.quiet(conn):
+            return
+        if alerting.app is not None:
+            key = own_check_alerts.once_key(conn, due)
+            delivery.after_own_checks(alerting.app, conn, alerting.vault, tenant, due, key, run_id)
+        own_check_alerts.told(conn, due, "mail_due")  # an email that failed is tried again from its own row
+
+
 def _refigure(conn, tenant_id: int) -> None:
     """Work out a client's stored figures again, as after its collection."""
     warm_rollup(conn, store.get_tenant(conn, tenant_id))
@@ -345,6 +362,17 @@ def _sync(conn, tenant, run_id: int | None, alerting: alerts.Alerting | None, by
     except Exception:  # a rule bug must not mark a good collection as failed
         _rollback(conn)
         note("error", "Updating findings failed:\n" + traceback.format_exc())
+    if by_day:  # it read a few sources again, and a report needs all of its own
+        return
+    try:
+        stats = own_check_runs.after_collection(conn, tenant, alert=alerting is not None)
+        if any(stats.values()):
+            note("info", "Our own checks: {new} new, {back} back, {fixed} fixed".format_map(stats))
+        if alerting is not None:
+            _send_own(alerting, conn, tenant, run_id)
+    except Exception:
+        _rollback(conn)
+        note("error", "Running our own checks failed:\n" + traceback.format_exc())
 
 
 def _collect(
@@ -753,6 +781,7 @@ TASK_MODULES = (
     "officesentry.restoring",
     "officesentry.new_server",
     "officesentry.reach",
+    "officesentry.own_check_runs",
 )
 TASK_THREADS = 2  # rendering is CPU-bound: two let one client's approval pass a long run of others
 

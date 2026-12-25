@@ -423,3 +423,10 @@ def by_area(hide: frozenset[str] = frozenset()) -> list[ReportGroup]:
     placed = {k for _a, _t, keys in GROUPS for k in keys}
     rest = [_described(k, hide, True) for k in REPORTS if k not in placed and k not in hide]
     return [a for a in (*areas, ReportGroup("more", "More reports", rest)) if a.reports]
+
+
+def opens_all(key: str, opens: Callable[[str], bool]) -> bool:
+    """Whether a reader opens a report and every report it draws on: what an own check needs, since it looks at all of
+    its report (``own_checks``)."""
+    declared = DECLARED.get(key)
+    return declared is not None and all(map(opens, (key, *declared.draws_on)))

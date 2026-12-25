@@ -1,0 +1,65 @@
+{#- How one client does on our own checks (web/own_checks.py). A client's own people see those shared with them, without
+    who accepted a risk and why. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf, tenant_header with context %}
+{% set staff = current_user.role != 'client' %}
+{% set heading = 'Our own checks' if staff else 'Extra checks' %}
+{% block title %}{{ heading }} · {{ tenant.name }}{% endblock %}
+{% set TONE = {'fail': 'bad', 'unavailable': 'warn', 'waiting': 'info', 'accepted': 'neutral', 'pass': 'ok'} %}
+{% set counts = namespace(fail=results|selectattr('state', 'equalto', 'fail')|list|length, unread=results|selectattr('state', 'in', ['unavailable', 'waiting'])|list|length) %}
+{% block content %}
+{{ tenant_header(tenant, 'own_checks', title=heading) }}
+<div class="toolbar">
+  <nav class="subtabs" aria-label="Findings">
+    <a href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}">Open</a>
+    <a href="{{ url_for('reports.resolved_findings', tenant_id=tenant.id) }}">Resolved</a>
+    <a href="{{ request.path }}" class="active" aria-current="page">{{ heading }} <span class="n">{{ open_count }}</span></a>
+  </nav>
+</div>
+{% if not results %}
+<section class="card empty">
+  <h2>No check of your own is for {{ tenant.name }}</h2>
+  <p>Filter a report until only the rows that shouldn't be there are left, then choose Views, Make a check of this.</p>
+  {% if makes %}<a class="btn" href="{{ url_for('own_checks.index') }}">Open our own checks</a>{% endif %}
+</section>
+{% else %}
+<p class="intro-line">{% if counts.fail %}{{ counts.fail }} of {{ results|length|plural('check') }} {{ 'needs' if counts.fail == 1 else 'need' }} attention.{% elif counts.unread %}None is known to need attention.{% else %}{{ 'The check passes' if results|length == 1 else 'All ' ~ results|length ~ ' checks pass' }}.{% endif %}
+  {% if counts.unread %}{{ counts.unread }} couldn't be answered yet, which doesn't count as passing.{% endif %}
+  <span class="muted">{{ 'These are rules your team made. They change no grade.' if staff else 'Your IT provider made these for you. They change no grade.' }}</span></p>
+{% for r in results %}{% set c = r.check %}
+<section class="card flush table-card own-check" id="check-{{ c.id }}">
+  <div class="card-head"><div>
+    <h2>{{ r.name if r.state in ('fail', 'accepted') else c.title }}</h2>
+    <p class="small m0"><span class="pill {{ TONE[r.state] }}">{{ r.label }}</span> <span class="sevtext {{ c.severity }}">{{ c.severity|capitalize }}</span> <span class="muted">{{ r.summary if staff else r.for_client }}.{% if r.read_at %} Data from {{ r.read_at|day }}.{% endif %}</span></p></div>
+    <div class="actions"><a class="btn sm" href="{{ links[c.id] }}">Open the report</a>{% if c.id in manages %} <a class="btn sm ghost" href="{{ url_for('own_checks.one', check_id=c.id) }}">Every client</a>{% endif %}</div></div>
+  {% if r.open or r.accepted %}
+  <div class="own-check-advice"><b>What to do</b><p class="pre-line m0">{{ c.advice }}</p></div>
+  <table class="stack-sm">
+    <thead><tr><th>Found</th><th>Detail</th><th>Since</th>{% if accepts %}<th><span class="sr-only">Actions</span></th>{% endif %}</tr></thead>
+    <tbody>
+    {% for f in r.open[:rows] %}
+    <tr><td class="wrap"><b>{{ f.subject }}</b></td><td class="wrap" data-label="Detail">{{ f.detail or '–' }}{% if f.accepted_at %}<span class="sub muted">Accepted until {{ f.accepted_until|day }}, now due for review</span>{% endif %}</td>
+      <td class="nowrap" data-label="Since">{{ f.first_seen|day }}</td>
+      {% if accepts %}{% set must = c.severity in must_have %}<td>
+        <details class="menu"><summary class="btn sm">Accept risk<span class="sr-only"> for {{ f.subject }}</span></summary>
+          <div class="menu-panel right wide"><div class="menu-head"><strong>Accept this risk</strong></div>
+          <form method="post" action="{{ url_for('own_checks.accept', own_finding_id=f.id) }}" class="sheet-form">{{ csrf() }}
+            <label class="small">Reason, for the team <input name="note" maxlength="500" required placeholder="e.g. Agreed with the finance manager"></label>
+            <label class="small">Looked after by{{ '' if must else ' (optional)' }} <select name="owner"{% if must %} required{% endif %}><option value="">{{ 'Pick someone' if must else 'Nobody' }}</option>{% for u in holders.get(c.report, []) %}<option value="{{ u.id }}">{{ u.username }}{% if u.id == current_user.id %} (me){% endif %}</option>{% endfor %}</select></label>
+            <label class="small">Review on{{ '' if must else ' (optional)' }} <input type="date" name="until" min="{{ first_review_day }}"{% if must %} required{% endif %}></label>
+            <button class="btn sm primary">Accept risk</button>
+          </form></div></details></td>{% endif %}</tr>
+    {% endfor %}
+    {% for f in r.accepted[:rows] %}
+    <tr class="muted"><td class="wrap">{{ f.subject }}</td><td class="wrap" data-label="Detail">{{ f.detail or '–' }}<span class="sub">Accepted risk{% if staff %} by {{ f.accepted_by }}: {{ f.accepted_note }}{% endif %}{% if f.accepted_until %}, until {{ f.accepted_until|day }}{% endif %}</span></td>
+      <td class="nowrap" data-label="Since">{{ f.first_seen|day }}</td>
+      {% if accepts %}<td><form method="post" action="{{ url_for('own_checks.unaccept', own_finding_id=f.id) }}" class="inline">{{ csrf() }}<button class="link small" title="Move it back to the open findings">Undo<span class="sr-only"> accepting {{ f.subject }}</span></button></form></td>{% endif %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% set more = [r.open|length - rows, 0]|max + [r.accepted|length - rows, 0]|max %}{% if more %}<p class="footnote">{{ more|plural('more row') }}. <a href="{{ links[c.id] }}">See them all in the report</a>.</p>{% endif %}
+  {% endif %}
+</section>
+{% endfor %}
+{% endif %}
+{% endblock %}

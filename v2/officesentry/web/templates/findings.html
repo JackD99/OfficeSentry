@@ -16,6 +16,7 @@
     <a href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id) }}"{% if not resolved and not handed %} class="active" aria-current="page"{% endif %}>Open <span class="n">{{ counts.open }}</span></a>
     {% if counts.mine or handed %}<a href="{{ url_for('reports.tenant_findings', tenant_id=tenant.id, mine=1) }}"{% if handed %} class="active" aria-current="page"{% endif %} title="The open findings someone handed to you">Handed to me <span class="n">{{ counts.mine }}</span></a>{% endif %}
     <a href="{{ url_for('reports.resolved_findings', tenant_id=tenant.id) }}"{% if resolved %} class="active" aria-current="page"{% endif %}>Resolved <span class="n">{{ counts.resolved }}</span></a>
+    {% set ours = own_check_count(tenant.id) %}{% if ours is not none %}<a href="{{ url_for('own_checks.client', tenant_id=tenant.id) }}">{{ 'Our own checks' if current_user.role != 'client' else 'Extra checks' }} <span class="n">{{ ours }}</span></a>{% endif %}
   </nav>
   <div class="toolbar-actions">
     {% if has_standard and not resolved %}<a class="small" href="{{ url_for('standards.client', tenant_id=tenant.id) }}">Our standard</a>{% endif %}

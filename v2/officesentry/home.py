@@ -35,6 +35,7 @@ from . import (
     first_read,
     item_states,
     leaving,
+    own_checks,
     shared_faults,
     store,
     tenant_health,
@@ -94,11 +95,11 @@ def need_of(key: str) -> str:
     return LEAVER if leaving.is_key(key) else key.partition(":")[0]
 
 
-KINDS = ("finding", "first", "collection", "access", "due", "fixed", "reply")  # what a line can be about
+KINDS = ("finding", "own", "first", "collection", "access", "due", "fixed", "reply")  # what a line can be about
 # The page's parts, in order. A client that couldn't be read is a gap in what's known, not a new risk, so it has
 # a part of its own; what was fixed comes last.
 PARTS = {
-    "review": ("finding", "first", "reply"),
+    "review": ("finding", "own", "first", "reply"),
     "due": ("due",),
     "waiting": ("collection", "access"),
     "fixed": ("fixed",),
@@ -128,7 +129,8 @@ def join(parts: list[str]) -> str:
 class Entry:
     """One line of Today's ledger."""
 
-    kind: str  # finding | first (a new client's first read) | fixed | collection | access | due | reply
+    # finding | own (a check of our own) | first (a new client's first read) | fixed | collection | access | due | reply
+    kind: str
     level: str  # critical | high | bad | now | warn | ok: the colour of the line's key, and its place
     word: str  # the key's word: Critical, High, Failed, Due today, Fixed, ...
     when: datetime  # when it happened (UTC): the collection that found it, the run that failed
@@ -192,8 +194,8 @@ class Entry:
 
     @property
     def acts(self) -> bool:
-        """Whether the line can be handed on or snoozed (a fixed finding can't)."""
-        return bool(self.key) and self.kind != "fixed"
+        """Whether the line can be handed on or snoozed. A fixed finding can't, nor what a check of our own found."""
+        return bool(self.key) and self.kind not in ("fixed", "own")
 
     @property
     def tone(self) -> str:
@@ -356,6 +358,9 @@ class Today:
         due = sum(e.due_now for e in needing)
         if due:
             parts.append((due, "urgent item"))
+        own = sum(e.count for e in needing if e.kind == "own")
+        if own:
+            parts.append((own, "finding of your own checks", "findings of your own checks"))
         replies = sum(e.kind == "reply" for e in needing)
         if replies:
             parts.append((replies, "client reply", "client replies"))
@@ -779,6 +784,43 @@ def due_lines(
     return out
 
 
+def _own_entries(
+    by_id: dict, own: dict[int, list[own_checks.Result]], since: datetime, now: datetime, seen: today_seen.Seen | None
+) -> list[Entry]:
+    """What our own critical and high checks found, a line for each client and check: while it's new or not seen yet,
+    then for LOOKBACK, as for a finding. What was there at a check's first look isn't news."""
+    reach = (now - (UNSEEN_FOR if seen else LOOKBACK)).strftime(_ISO)
+    recent, line = (now - LOOKBACK).strftime(_ISO), since.strftime(_ISO)
+    out = []
+    for tenant_id, results in own.items():
+        for r in results:
+            found = [f for f in r.open if (f["opened_at"] or "") >= reach]
+            if not found or r.check.severity not in ("critical", "high") or tenant_id not in by_id:
+                continue
+            at = max(f["opened_at"] for f in found)
+            fresh = seen.fresh(tenant_id, r.check.key, at) if seen else at >= line
+            if not fresh and at < recent:
+                continue
+            subjects = [subject_label(f["subject"]) for f in found]
+            out.append(
+                Entry(
+                    "own",
+                    r.check.severity,
+                    r.check.severity.capitalize(),
+                    _at(at, now),
+                    by_id[tenant_id],
+                    f"{r.check.problem} (our own check)",
+                    subjects[0] if len(found) == 1 else f"{plural(len(found), 'finding')}: {named(subjects)}",
+                    target="own",
+                    anchor=f"#check-{r.check.id}",
+                    count=len(found),
+                    key=r.check.key,
+                    new=fresh,
+                )
+            )
+    return out
+
+
 def _reply_entries(conn, by_id: dict) -> list[Entry]:
     """What clients' people said about a recommendation in their portal and nobody has answered yet: a question,
     a yes or a no, or that they've done it on their side. Each is a line until the team answers it on the client's
@@ -851,6 +893,7 @@ def today(
     since_label: str = "yesterday",
     *,
     include_replies: bool = False,
+    own: dict[int, list[own_checks.Result]] | None = None,
     seen: today_seen.Seen | None = None,
     reader: int | None = None,
 ) -> Today:
@@ -860,7 +903,8 @@ def today(
     counted. Without it every kind is, but for people leaving (``LEAVER``). Snoozed lines are kept apart and not
     counted either. ``seen`` is one person's own marks: a line is
     then new until they've seen it, whenever it came, and ``since`` isn't used. ``reader`` is whose page
-    it is: what they've been handed stays on it, however old."""
+    it is: what they've been handed stays on it, however old. ``own`` has the results of our own checks the reader may
+    open, by client: with none, as in an email or on a wallboard, nothing says there are any."""
     moment, now = now, now or datetime.now(UTC)
     shows = shows or (lambda kind, tenant_id: kind != LEAVER)
     since = max(seen.base, now - UNSEEN_FOR) if seen else since or now - NEW_SINCE
@@ -902,8 +946,9 @@ def today(
     # Questions are for the signed-in team. Do not copy them to a wallboard or scheduled ledger email.
     if include_replies:
         entries += [e for e in _reply_entries(conn, by_id) if shows("reply", e.tenant["id"])]
+    entries += _own_entries(by_id, own or {}, since, now, seen)
     for e in entries:
-        state = states.get((e.tenant["id"], e.key)) if e.kind not in ("finding", "due") else None
+        state = states.get((e.tenant["id"], e.key)) if e.kind not in ("finding", "due", "own") else None
         if state:
             e.handed_to = state["handed_to"]
             e.handed_by = state["handed_by"] or ""
@@ -912,11 +957,11 @@ def today(
             else:
                 e.woke = state["snoozed_until"] or ""
         if seen is None:
-            if e.kind != "finding":  # each finding was weighed on its own, above
+            if e.kind not in ("finding", "own"):  # each finding was weighed on its own, above
                 e.new = e.when >= since
         else:
             e.marked = (e.tenant["id"], e.seen_key) in seen.rows
-            if e.kind != "finding":
+            if e.kind not in ("finding", "own"):
                 e.new = _is_new(conn, e, seen)
     names = usernames(conn, {e.handed_to for e in entries if e.handed_to})
     for e in entries:

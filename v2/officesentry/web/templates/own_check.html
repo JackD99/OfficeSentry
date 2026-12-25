@@ -1,0 +1,45 @@
+{#- One of our own checks, and how each client it's for does on it (web/own_checks.py). -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf with context %}
+{% block title %}{{ check.title }} · Our own checks{% endblock %}
+{% set TONE = {'fail': 'bad', 'unavailable': 'warn', 'waiting': 'info', 'accepted': 'neutral', 'pass': 'ok'} %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('own_checks.index') }}">&larr; Our own checks</a></div>
+<div class="page-head"><div><h2 class="page-title">{{ check.title }}</h2>
+  <div class="sub"><span class="sevtext {{ check.severity }}">{{ check.severity|capitalize }}</span> · {{ check.who }} · Last changed {{ check.updated_at|day }}{% if check.updated_by %} by {{ check.updated_by }}{% endif %}</div></div>
+  <div class="actions"><a class="btn" href="{{ url_for('own_checks.edit', check_id=check.id) }}">{{ icon('edit') }} Change</a></div></div>
+<p class="intro-line">{% if tally.fail %}{{ tally.fail }} of {{ rows|length|plural('client') }} {{ 'needs' if tally.fail == 1 else 'need' }} attention.{% elif rows and tally.pass + tally.accepted == rows|length %}Every client passes{% if tally.accepted %}, {{ tally.accepted }} with an accepted risk{% endif %}.{% elif tally.waiting %}Clients are being looked at now. Come back to this page in a minute.{% elif rows %}No client is known to fail.{% else %}No active client is in the groups it's for.{% endif %}
+  {% if tally.unavailable %}It couldn't run for {{ tally.unavailable|plural('client') }}, which doesn't count as passing.{% endif %}</p>
+<section class="card">
+  <h2>What it looks for</h2>
+  <p>Any row of <b>{{ check.table_title }}</b> in {{ title_of_report }} with:</p>
+  <ul>{% for w in words %}<li>{{ w }}</li>{% endfor %}</ul>
+  <p>When there is one, it says: <b>{{ check.problem }}</b></p>
+  <h3>What to do</h3>
+  <p class="pre-line">{{ check.advice }}</p>
+  <p class="muted small">{{ 'New findings go out with your alerts.' if check.alerts else 'It sends no alerts.' }} {{ 'Clients see it too, where their portal shows Findings and this report.' if check.shared else 'Only your team sees it.' }}</p>
+</section>
+{% if rows %}
+<section class="card flush" id="clients">
+  <div class="card-head"><h2>Clients <span class="count-badge">{{ rows|length }}</span></h2></div>
+  <table class="stack-sm">
+    <thead><tr><th>Client</th><th>Result</th><th>What was found</th><th>Data from</th></tr></thead>
+    <tbody>
+    {% for t, r in rows %}
+    <tr><td><a class="strong" href="{{ url_for('own_checks.client', tenant_id=t.id) }}#check-{{ check.id }}">{{ t.name }}</a></td>
+      <td data-label="Result"><span class="pill {{ TONE[r.state] }}">{{ r.label }}</span></td>
+      <td class="wrap" data-label="What was found">{% if r.state != 'pass' %}{{ r.summary }}{% if r.open %}<span class="sub muted">{{ r.open[:3]|map(attribute='subject')|join(', ') }}{% if r.open|length > 3 %} and {{ r.open|length - 3 }} more{% endif %}</span>{% endif %}{% else %}Nothing that shouldn't be there{% endif %}</td>
+      <td class="nowrap" data-label="Data from">{% if r.read_at %}{{ r.read_at|day }}{% else %}<span class="muted">–</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+<section class="card narrow-lg danger-zone">
+  <h2>Delete check</h2>
+  <p class="muted small">{{ removes }}. None of it is counted as fixed.</p>
+  <form method="post" action="{{ url_for('own_checks.delete', check_id=check.id) }}" data-confirm="Delete {{ check.title }}? {{ removes }}.">
+    {{ csrf() }}<button class="danger">Delete this check</button>
+  </form>
+</section>
+{% endblock %}

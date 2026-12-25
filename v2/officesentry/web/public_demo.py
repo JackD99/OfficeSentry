@@ -66,6 +66,8 @@ SETTINGS_PAGES = frozenset(
         "email.settings",
         "groups.edit",
         "groups.index",
+        "own_checks.index",
+        "own_checks.one",
         "reports.import_prices",
         "reports.prices",
         "retention.settings",

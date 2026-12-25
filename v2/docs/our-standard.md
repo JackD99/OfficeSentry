@@ -14,6 +14,13 @@ missing, what slipped, and what you agreed to leave.
 3. Tick or untick checks until the list is what you promise, and give it a name, such as Gold.
 4. Tick the client groups it's for, and save.
 
+<!-- /since -->
+<!-- since 2.24.0 -->
+[Our own checks](own-checks.md) are at the end of the list, marked as yours. Somebody who can't open the report one is made
+from reads "One of our own checks" there, as not known.
+<!-- /since -->
+<!-- since 2.18.0 -->
+
 For the next service level, open the first one and choose **Copy to a new standard**.
 
 A group has one standard. A client in two groups with different standards is held to every check in both. A client in no
@@ -51,6 +58,7 @@ The XLSX download has the clients shown, every promised check and every exceptio
 There's nothing new to learn. Open the finding, choose **Accept risk**, say why, and set a date to look at it again. The
 check becomes an exception, and is missing again from that date.
 
+<!-- /since -->
 <!-- since 2.23.0 -->
 ## Problems outside what you promise
 
@@ -59,12 +67,19 @@ yours to fix, open **Clients**, choose **Old findings**, and pick **Not part of 
 leaves out are marked there, client by client. A check the standard does promise still reads **Missing**, whatever anybody
 says there, and only your team sees the decision.
 <!-- /since -->
+<!-- since 2.18.0 -->
 
 ## Put it in the monthly review
 
 It's off until you choose it. Then the client's monthly review has a part called **What we promised**: the standard's
 name, how many of its checks are met, and which are missing, agreed as exceptions or couldn't be read. An exception shows
 only the check and when you'll look at it again. The page, the PDF and the workbook all have it.
+
+<!-- /since -->
+<!-- since 2.24.0 -->
+Our own checks aren't in the review. It says how many more checks the standard has.
+<!-- /since -->
+<!-- since 2.18.0 -->
 
 - **For every client on a standard**: tick **Show each client its own result** on the standard.
 - **For one client**: open its **Our standard** page and choose **Show it**, or **Leave it out**. That beats what the

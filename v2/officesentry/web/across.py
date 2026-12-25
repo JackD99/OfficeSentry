@@ -535,7 +535,7 @@ def _standard_shown() -> str:
 @needs("clients.compare", "reports.security")
 @group_aware
 def standard_page():
-    found = our_standard.build(g.db, scoped_tenants(), wait=precomputed.ROWS_WAIT)
+    found = our_standard.build(g.db, scoped_tenants(), wait=precomputed.ROWS_WAIT, opens=opens_on)
     show = _standard_shown()
     return render_template(
         "our_standard.html",
@@ -554,7 +554,7 @@ def standard_page():
 @group_aware
 def standard_download():
     """What the page shows, with every promised check and exception on sheets of their own."""
-    found = our_standard.build(g.db, scoped_tenants())
+    found = our_standard.build(g.db, scoped_tenants(), opens=opens_on)
     if show := _standard_shown():
         found.rows = found.having(show)
     name = _across_name("our-standard", show)

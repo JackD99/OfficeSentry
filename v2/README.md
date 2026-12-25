@@ -125,6 +125,15 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   client's monthly review says what you promised and how it stands
   ([Our own standard](docs/our-standard.md)).
   <!-- /since -->
+  <!-- since 2.24.0 -->
+  **Our own checks** (`/admin/own-checks`, for people who manage client groups)
+  turn a filtered report into a check: *Views → Make a check of this* on any
+  report. After every collection each client it's for passes, fails or couldn't
+  run, with its findings under *Findings → Our own checks*, on Today and in
+  alerts. They can be part of our standard, and are never in a grade, a monthly
+  review or the API. A client sees one only if you share it
+  ([Our own checks](docs/own-checks.md)).
+  <!-- /since -->
   <!-- since 2.20.0 -->
   **Backup products** (`/across/client-backups`, for people who see app
   reports) says which backup product each client has connected to Microsoft
@@ -696,6 +705,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   certificate, a system problem), with `resolves: true` on the message that
   says it's over, so a ticketing system can update one ticket instead of
   opening another.
+  <!-- since 2.24.0 -->
+  A finding of [one of our own checks](docs/own-checks.md) comes in a message of
+  its own. It has `own_finding` where a built-in one has `id`, `check` is `own:`
+  and the check's number, and its `problem` ends "(our own check)".
+  <!-- /since -->
 - **Autotask PSA** (Settings → Autotask PSA, [setting it up](docs/autotask.md)):
   a ticket in the MSP's own Autotask for the alerts chosen there (new findings
   at or above their own severity, risky changes, a collection that starts
@@ -2361,6 +2375,7 @@ work without it.
 - [Domain names and renewals](docs/domain-names.md): when each client's domain names run out, from the public registries. Off until you turn it on.
 - [How often clients are read](docs/how-often-clients-are-read.md): what's read through the day and what waits for the night, and how to change it. <!-- since 2.15.0 -->
 - [Our own standard](docs/our-standard.md): choose the checks you promise at each service level, and see which clients are below them. <!-- since 2.18.0 -->
+- [Our own checks](docs/own-checks.md): turn a filtered report into a check of your own, for the clients you choose. <!-- since 2.24.0 -->
 - [Autotask PSA](docs/autotask.md): a ticket in your Autotask, in the client's company, for the alerts you choose.
 - [ConnectWise PSA](docs/connectwise.md) and [HaloPSA](docs/halopsa.md): the same in those.
 - [Hudu and IT Glue](docs/hudu-and-it-glue.md): a record of each client's Microsoft 365 in your documentation tool. New, and not yet tried on a real account.

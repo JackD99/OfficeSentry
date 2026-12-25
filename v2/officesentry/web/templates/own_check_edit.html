@@ -1,0 +1,74 @@
+{#- Make or change one of our own checks: its names, how serious it is and who it's for (web/own_checks.py). What it
+    looks for comes from a report page's filter, and is only shown here. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf with context %}
+{% set name = check.title if check else 'New check' %}
+{% block title %}{{ name }} · Our own checks{% endblock %}
+{% block content %}
+<div class="crumbs">{% if check %}<a href="{{ url_for('own_checks.one', check_id=check.id) }}">&larr; {{ check.title }}</a>{% else %}<a href="{{ source.back }}">&larr; {{ report_title }}, {{ source.tenant.name }}</a>{% endif %}</div>
+<div class="page-head"><div><h2 class="page-title">{{ 'Change this check' if check else 'New check' }}</h2>
+  <div class="sub">Any row its filter leaves is a finding. Nothing is saved until you press Save.</div></div></div>
+{% if source and source.problem %}
+<section class="card empty">
+  <h2>This filter can't be a check</h2>
+  <p>{{ source.problem }}</p>
+  <a class="btn primary" href="{{ source.back }}">Back to the report</a>
+</section>
+{% else %}
+{% if problem %}<div class="callout bad" role="alert">{{ icon('alert') }}<span class="grow">{{ problem }}</span></div>{% endif %}
+{% if source and source.tables|length > 1 %}
+<p class="scope">{{ icon('eye') }}<span>The report has filters on more than one table. This check reads <b>{{ table_title }}</b>.
+  {% for t in source.tables if t != source.table %}<a href="{{ url_for('own_checks.edit' if check else 'own_checks.new', check_id=check.id if check else none, tenant=source.tenant.id, report=source.page, q=source.view, table=t) }}">Use {{ t|replace('-', ' ') }} instead</a> {% endfor %}</span></p>
+{% endif %}
+<form method="post" action="{{ url_for('own_checks.edit', check_id=check.id) if check else url_for('own_checks.new') }}" class="grid-main own-check-form" data-changes>
+  {{ csrf() }}
+  {% if source %}{% for k, v in source.args.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{% endif %}
+  <div>
+    <section class="card">
+      <h2>What it looks for</h2>
+      <p class="m0">Any row of <b>{{ table_title }}</b> in {{ report_title }} with:</p>
+      <ul>{% for w in words %}<li>{{ w }}</li>{% endfor %}</ul>
+      {% if source and source.look %}
+      {% set found = source.look.rows|length %}
+      {% if source.look.status == 'unavailable' %}<p class="muted small">At {{ source.tenant.name }} it couldn't run now: {{ source.look.reason }}.</p>
+      {% elif found %}<p class="muted small">At {{ source.tenant.name }} that's {{ found|plural('row') }} now: {{ examples|map(attribute='subject')|join(', ') }}{% if found > examples|length %} and {{ found - examples|length }} more{% endif %}.</p>
+      {% else %}<p class="muted small">At {{ source.tenant.name }} no row matches now, so it would pass.</p>{% endif %}
+      {% endif %}
+      {% if check and source %}<p class="small"><b>This is a new filter for it.</b> What it found before and doesn't find now is removed, and isn't counted as fixed.</p>
+      {% elif check and again %}<p class="small"><a href="{{ again }}">Open the report with this filter</a> to change it. Then choose Views, Make a check of this, and pick this one under “Use this filter for a check you have”.</p>{% endif %}
+      {% if instead %}<details><summary class="small">Use this filter for a check you have</summary>
+        <ul class="small">{% for c in instead %}<li><a href="{{ url_for('own_checks.edit', check_id=c.id, **source.args) }}">{{ c.title }}</a></li>{% endfor %}</ul></details>{% endif %}
+    </section>
+    <section class="card">
+      <h2>Its names</h2>
+      <label>How things should be <input name="title" value="{{ draft.title }}" maxlength="{{ name_max }}" required placeholder="Only finance opens the accounts mailbox" autocomplete="off">
+        <span class="hint">Shown when it passes, and in your standards.</span></label>
+      <label>What's wrong when it isn't <input name="problem" value="{{ draft.problem }}" maxlength="{{ name_max }}" required placeholder="Somebody outside finance can open the accounts mailbox" autocomplete="off">
+        <span class="hint">Shown on findings and alerts.</span></label>
+      <label>How serious it is <select name="severity">{% for s in severities %}<option value="{{ s }}"{% if s == draft.severity %} selected{% endif %}>{{ s|capitalize }}</option>{% endfor %}</select></label>
+      <label>What to do about it <textarea name="advice" rows="4" maxlength="{{ advice_max }}" required placeholder="Take their access off, or ask the finance manager to agree to it.">{{ draft.advice }}</textarea></label>
+    </section>
+  </div>
+  <div>
+    <section class="card">
+      <h2>Who it's for</h2>
+      <label class="check"><input type="radio" name="who" value="everyone"{% if draft.everyone %} checked{% endif %}><span>Every client</span></label>
+      <label class="check"><input type="radio" name="who" value="groups"{% if not draft.everyone %} checked{% endif %}{% if not all_groups %} disabled{% endif %}><span>Only these client groups<span class="sub faint small">{% if all_groups %}Clients added to them later are in it too.{% else %}You have no client groups yet.{% endif %}</span></span></label>
+      {% if all_groups %}<div class="own-check-groups" role="group" aria-label="Client groups">
+      {% for gr in all_groups %}<label class="check"><input type="checkbox" name="groups" value="{{ gr.id }}"{% if gr.id in draft.groups %} checked{% endif %}><span>{{ gr.name }} <span class="faint small">{{ gr.tenants|plural('client') }}</span></span></label>{% endfor %}
+      </div>{% endif %}
+      {% if check %}<p class="muted small">What it found at a client it's no longer for is removed, accepted risks too.</p>{% endif %}
+    </section>
+    <section class="card">
+      <h2>Who's told</h2>
+      <label class="check"><input type="checkbox" name="alerts" value="1"{% if draft.alerts %} checked{% endif %}>
+        <span>Alert us about new findings<span class="sub faint small">With your other alerts, by their settings. What's already there the first time isn't sent.</span></span></label>
+      <label class="check"><input type="checkbox" name="shared" value="1"{% if draft.shared %} checked{% endif %}>
+        <span>Share it with clients<span class="sub faint small">They read its names, what to do and their own rows, where their portal shows Findings and {{ report_title }}.</span></span></label>
+    </section>
+  </div>
+  <div class="form-actions across"><button class="primary">Save check</button><a class="btn ghost" href="{{ url_for('own_checks.one', check_id=check.id) if check else source.back }}">Cancel</a></div>
+</form>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='changes.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}
