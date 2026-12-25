@@ -224,6 +224,14 @@ def _fresh_mail_pacer(monkeypatch):
     monkeypatch.setattr(mailer, "PACER", mailer.Pacer())
 
 
+@pytest.fixture(autouse=True)
+def _no_pause_for_documentation_tools(monkeypatch):
+    """The stand-ins for Hudu and IT Glue have no limit, so nothing waits a quarter of a second between requests."""
+    from officesentry.documentation import tools
+
+    monkeypatch.setattr(tools, "PAUSE", 0)
+
+
 @pytest.fixture
 def cfg(tmp_path, monkeypatch):
     for var in ("SECRET_KEY", "ENCRYPTION_KEYS", "DATA_DIR"):
@@ -354,10 +362,16 @@ def forged(signed: str) -> str:
     return f"{value}.{'B' if signature[0] == 'A' else 'A'}{signature[1:]}"
 
 
+@pytest.fixture(scope="session")
+def test_certificate():
+    """The test app's certificate, made once: a key takes longer to make than many a test."""
+    return generate_certificate("test")
+
+
 @pytest.fixture
-def connection_id(db, vault):
+def connection_id(db, vault, test_certificate):
     cid = store.create_connection(
-        db, vault, "Test app", generate_certificate("test"), client_id="11111111-2222-3333-4444-555555555555"
+        db, vault, "Test app", test_certificate, client_id="11111111-2222-3333-4444-555555555555"
     )
     return cid
 

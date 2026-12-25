@@ -14,8 +14,10 @@ stays quick; downloads are fetched once per kind, with PDFs as the page they're 
 
 from __future__ import annotations
 
+import re
 from collections import deque
 from contextlib import contextmanager
+from functools import lru_cache
 from html.parser import HTMLParser
 from urllib.parse import unquote, urljoin, urlsplit
 
@@ -85,6 +87,11 @@ MAX_PAGES = 2500
 DEAD = (403, 500)
 
 
+# The only tags the crawl reads, and what a page can hold that looks like one and isn't.
+READ = re.compile(r"""<(?:a|iframe|form)\b(?:"[^"]*"|'[^']*'|[^'">])*>""", re.I)
+NOT_TAGS = re.compile(r"<!--.*?-->|<(script|style|textarea|title)\b.*?</\1\s*>", re.I | re.S)
+
+
 class _Links(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -102,8 +109,10 @@ class _Links(HTMLParser):
 
 
 def links_on(page: str) -> _Links:
+    """The parser is only given the tags it reads: whole pages, some a megabyte, took a fifth of the crawl."""
     parser = _Links()
-    parser.feed(page)
+    for tag in READ.findall(NOT_TAGS.sub("", page)):
+        parser.feed(tag + "</iframe>" if tag[:7].lower() == "<iframe" else tag)  # left open, it hides what follows
     return parser
 
 
@@ -258,6 +267,7 @@ def _start(ids: dict) -> list[str]:
     return pages
 
 
+@lru_cache(maxsize=100_000)
 def _kind(app, path: str, method: str = "GET"):
     """Which route on which client for which report: URLs of one kind open alike (or None: no route)."""
     try:
@@ -324,11 +334,11 @@ def crawl(app, client, ids: dict) -> tuple[list[tuple[str, int, str]], int, list
         if status != 200 or download or "text/html" not in resp.headers.get("Content-Type", ""):
             continue
         page = links_on(resp.get_data(as_text=True))
-        for href in page.links:
+        for href in dict.fromkeys(page.links):
             if not href.startswith(("#", "mailto:", "tel:", "javascript:", "data:")):
                 if (link := _local(urlsplit(urljoin("http://localhost" + target, href)))) is not None:
                     queue.append((link, target))
-        for action in page.forms:
+        for action in dict.fromkeys(page.forms):
             if (sends := _local(urlsplit(urljoin("http://localhost" + target, action)))) is not None:
                 kind = _kind(app, urlsplit(sends).path, "POST") or ("nowhere", sends)
                 buttons.setdefault((kind, _client_of(app, path)), (sends, target))
