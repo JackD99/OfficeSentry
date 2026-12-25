@@ -21,7 +21,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 from itertools import pairwise
 
@@ -549,6 +549,13 @@ def _rows_of(report: DataReport, label: str) -> _Behind | None:
     return _shown_rows(report, rows)
 
 
+def _none(report: DataReport, like: _Behind) -> _Behind | None:
+    """No rows, of the table ``like`` has them in: what's behind a figure of 0, which can open something else or
+    nothing at all."""
+    section = next((s for s in report.sections if s.title == like.section.title and not s.unmade), None)
+    return replace(like, section=section, at=[]) if section and not report.unavailable else None
+
+
 def _keys(a: Section, b: Section) -> tuple[list, list]:
     """An id for every row of a table on two days: Microsoft's where the table keeps it, else what names the row,
     numbered where rows share it."""
@@ -577,7 +584,13 @@ def _name_rows(out: Opened, conn, tenant, page, key, rows_of, days, values, chos
     own = page if key == page.key else next(p for p in page.joined if p.key == key)
     snap = TenantSnapshot(conn, tenant, as_of=end_of(days[chosen]))
     new = own if last else data_reports.build(conn, tenant, key, as_of=end_of(days[chosen]), snap=snap, opens=opens)
-    after = rows_of(new)
+    old_snap = TenantSnapshot(conn, tenant, as_of=end_of(days[chosen - 1]))
+    old = data_reports.build(conn, tenant, key, as_of=end_of(days[chosen - 1]), snap=old_snap, opens=opens)
+    after, before = rows_of(new), rows_of(old)
+    if after is None and before is not None and not values[chosen]:
+        after = _none(new, before)
+    if before is None and after is not None and not values[chosen - 1]:
+        before = _none(old, after)
     if after is None:
         out.note = GONE
         return
@@ -589,9 +602,6 @@ def _name_rows(out: Opened, conn, tenant, page, key, rows_of, days, values, chos
         out.rows = _on_that_day(page, key, after, on(None if last else days[chosen]))
         when = "now" if last else f"on {day_words(days[chosen])}"
         out.rows_words = f"Show {'the one' if n == 1 else f'the {n:,}'} {when}"
-    old_snap = TenantSnapshot(conn, tenant, as_of=end_of(days[chosen - 1]))
-    old = data_reports.build(conn, tenant, key, as_of=end_of(days[chosen - 1]), snap=old_snap, opens=opens)
-    before = rows_of(old)
     if before is None:
         out.note = GONE
         return
