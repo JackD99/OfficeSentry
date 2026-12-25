@@ -8,7 +8,7 @@ import pytest
 
 from officesentry import adminactivity, events, findings, grades, happened, past_policy, standards, store, tenant_groups
 from officesentry.checks import evaluate
-from officesentry.reports import evidence, monthly_review, our_standard
+from officesentry.reports import evidence, monthly_review, our_standard, schemes
 from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
 
@@ -161,6 +161,11 @@ def test_its_not_a_pass_in_the_grade_the_standard_or_an_insurance_answer(client)
     answer = client.answer("legacy_auth")
     assert answer.answer == "Partly"
     assert "Blocked by" in answer.why and "ann@x.com" in answer.why and "No enabled policy" not in answer.why
+    insurance = schemes.assess(client.db, client.tenant, "insurance", now=NOW)
+    [gap] = [
+        c.gap_summary for c in insurance.controls if "ann@x.com" in c.gap_summary and "old protocol" in c.gap_summary
+    ]
+    assert gap.count("ann@x.com") == 1  # said once, not again as the example
     review = monthly_review.build(client.db, client.tenant, NOW)
     assert "legacy_auth_blocked" in {r.key for r in review.failing}
     group = tenant_groups.create(client.db, {"name": "All", "category": "Tier", "description": ""}, "sam")

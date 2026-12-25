@@ -160,7 +160,7 @@ def got_past(r: RuleResult) -> str:
     if r.status != "fail" or not who:
         return ""
     return (
-        f"But it was got past. {'; '.join(who[:NAMED])}"
+        f"But it didn't stop everyone. {'; '.join(who[:NAMED])}"
         + (f"; and {len(who) - NAMED:,} more" if len(who) > NAMED else "")
         + "."
     )

@@ -337,6 +337,9 @@ class ControlResult:
         if len(self.gaps) < 2 or not self.gaps[1].startswith("  "):
             return first
         detail = self.gaps[1].strip().rstrip(".")
+        who, _, about = detail.partition(": ")
+        if about and who in first:
+            return f"{first} {_sentence(about)}"
         return f"{first} For example {detail}." if self.gaps[1] in self.named else f"{first} {_sentence(detail)}"
 
     @property
