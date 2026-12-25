@@ -11,6 +11,7 @@ anything in a client's tenant.
   clients' data stays with you.
 - **One read-only app per client**, approved by the client's admin from a link you send, or by your technician
   through GDAP, picking clients from your Partner Center customer list. No agents, and Partner Center is optional.
+- **Just your own company?** Say so in the setup guide, and the menu and Settings leave out what's only for several clients. <!-- since 2.26.0 -->
 
 [![CI](https://github.com/JackD99/OfficeSentry/actions/workflows/v2.yml/badge.svg)](https://github.com/JackD99/OfficeSentry/actions/workflows/v2.yml)
 [![Release](https://img.shields.io/github/v/release/JackD99/OfficeSentry?label=release&color=2b4a6b)](https://github.com/JackD99/OfficeSentry/releases/latest)
@@ -678,6 +679,13 @@ the link, choose a password, then scan the QR code with an authenticator app and
 
 **You should see** your home page, with **Get started** on it. If you closed the page before scanning the QR code, open
 the portal and sign in with your new password: it carries on from there.
+
+<!-- since 2.26.0 -->
+**The setup guide opens by itself** and takes you through steps 3 and 4. It first asks whether Office Sentry is for your
+own company or for clients you look after, and, for clients, whether you reach them through Microsoft partner access
+(GDAP). Press **Finish later** to put it away: **Get started** on your home page has the same steps, and **Walk me
+through it** opens the guide again.
+<!-- /since -->
 
 ### 3. Connect it to Microsoft 365
 

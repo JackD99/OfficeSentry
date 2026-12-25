@@ -2513,6 +2513,31 @@ through creating it by hand ([Troubleshooting](docs/troubleshooting.md#creating-
 Then [Onboarding a client](docs/onboarding-a-client.md) adds the first client
 and follows it through consent, Global Reader and its first collection.
 
+<!-- since 2.26.0 -->
+### The setup guide
+
+Creating the first admin account opens a walkthrough of those steps on that person's screen (`setup_guide.py`,
+`web/setup_guide.py`): a pop-up on the home page, and a small one on each page where a step is done, which rings the
+button to press. It asks how Office Sentry will be used:
+
+- **For my own company**: one Microsoft 365. The tenant they signed in to is already filled in.
+- **For clients I look after**, reached *through Microsoft partner access* (GDAP), which picks them from Partner Center,
+  or *each client on its own*, by name and domain.
+
+It signs in to nothing and approves nothing itself: its buttons open the pages that do. *Finish later* or Escape puts
+it away, and *Walk me through it* on the Get started card or *Settings → Setup guide* opens it again. Someone else's
+screen never shows it, and an install that was already in use never opens it by itself. Without JavaScript, the Get
+started card has the same steps.
+
+### For one company
+
+With *For my own company* chosen and one tenant, the menu says *Your company* and opens straight on it, and leaves out
+Costs by client and Projects. Settings leaves out onboarding, client groups, standards, the client portal, seats to
+bill and the Autotask and ConnectWise connections. Their pages still work from a saved link. Nothing is deleted, no
+permission changes and nobody approves anything again: *Settings → Setup guide → For clients we look after* brings
+everything back, and so does adding a second tenant. Reports, emails and these docs still say *client* in places.
+<!-- /since -->
+
 ## Managing clients
 
 - **Settings** in the menu opens one list of every settings page: what each answers and who a change there reaches
