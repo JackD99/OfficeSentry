@@ -449,8 +449,10 @@ class Index:
         if kind not in KINDS:
             return None
         if about not in self.things:
-            self.things[about] = [str(self._people.get(page) or name) if kind == "users" else name, {}, []]
-        return self.things[about]
+            self.things[about] = ["", {}, []]
+        thing = self.things[about]
+        thing[0] = thing[0] or (str(self._people.get(page) or name) if kind == "users" else name)
+        return thing
 
     def _add(self, report: DataReport) -> None:
         if report.unavailable:
@@ -483,14 +485,15 @@ class Index:
                     self.marks.setdefault(mark, set()).add(report.key)
 
     def _mentioned(self, key: str, row: list, named: set[str]) -> None:
-        """Remember who a row mentions without a link, so that nobody is said not to be in it."""
+        """Remember who a row mentions without a link, so that nobody is said not to be in it. The cell isn't what the
+        thing is called: it can hold more than the name."""
         for v in row:
             if type(v) is not str or len(v) < 2 or v.isdigit():
                 continue
             low = v.lower()
             for word in {low, *_WORDS.split(low), *_ADDRESS.findall(low)}:
                 for href in self.words.get(word, ()):
-                    if href not in named and (thing := self._thing(href, v)) and key not in thing[2]:
+                    if href not in named and (thing := self._thing(href, "")) and key not in thing[2]:
                         thing[2].append(key)
 
     @property
