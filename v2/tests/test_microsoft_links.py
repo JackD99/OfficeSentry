@@ -246,9 +246,8 @@ def test_sharepoint_opens_only_the_clients_own_admin_centre(db, contoso):
     client = _client(db, contoso)
     assert client.site("Marketing", SITE).href == "https://contoso-admin.sharepoint.com/"
     assert client.site("Marketing", SITE).hint == "Then choose Active sites and search for “Marketing”"
-    assert client.site("Ann", "https://contoso-my.sharepoint.com/personal/ann").href.startswith(
-        "https://contoso-admin.sharepoint.com"
-    )
+    ann = client.site("Ann", "https://contoso-my.sharepoint.com/personal/ann")
+    assert ann.href == "https://contoso-admin.sharepoint.com/"
     for url in (
         "https://contoso.sharepoint.com.evil.example/",
         "http://contoso.sharepoint.com/",

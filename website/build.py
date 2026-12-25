@@ -594,25 +594,26 @@ WHATS_NEW = [
                 "link": "Reports",
             },
             {
-                "icon": "alert",
-                "title": "When it's Microsoft's fault",
-                "text": "An open Microsoft 365 incident shows as one plain line, with the clients it affects.",
-                "href": "/docs/how-often-clients-are-read/",
-                "link": "How often clients are read",
+                "icon": "history",
+                "title": "See what moved a figure",
+                "text": "Open the small line beside a figure as a graph. Each change names what joined and "
+                "what left, and why.",
+                "href": "/docs/reference/#reports",
+                "link": "Reports",
             },
             {
                 "icon": "review",
-                "title": "A first report that starts things off",
-                "text": "Where things stand, three things to do first, and your plan for each. The second "
-                "shows what improved.",
-                "href": "/docs/onboarding/#the-clients-first-report",
-                "link": "The client's first report",
+                "title": "Reports that open with the answer",
+                "text": "Nearly every report starts with what matters now and what changed. Every number opens "
+                "the rows it's about.",
+                "href": "/docs/reference/#reports",
+                "link": "Reports",
             },
         ],
         "also": [  # smaller changes, a few words each
-            "open the same thing in Microsoft's admin centres",
-            "search for a person and their client together",
-            "find who has a phone number",
+            "Microsoft's outages where the team works",
+            "compare two people",
+            "a client's first report is a starting point",
         ],
     },
 ]

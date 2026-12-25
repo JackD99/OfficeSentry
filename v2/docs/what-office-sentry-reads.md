@@ -235,7 +235,7 @@ From Office Sentry 2.15, four permissions you've already approved keep a little 
 
 Office Sentry also keeps each time a problem it found was fixed and came back, not only the last time, and whether it was put right, went away with the account or device, or is no longer checked.
 
-From Office Sentry 2.16, three permissions you've already approved read a little more, for *Devices* and *Hybrid identity*. No new permission.
+From Office Sentry 2.18, three permissions you've already approved read a little more, for *Devices* and *Hybrid identity*. No new permission.
 
 - `DeviceManagementConfiguration.Read.All`: which compliance settings each device fails, only when a device isn't compliant. Microsoft's answer also names the person signed in to the device; that's **not** kept.
 - `DeviceManagementManagedDevices.Read.All`: the day Intune's management certificate on each device runs out, and when a device's grace period to become compliant ends.

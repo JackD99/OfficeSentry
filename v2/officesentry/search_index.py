@@ -402,7 +402,8 @@ def _distance(value: str, tokens: Iterable[str], seen: dict) -> int | None:
 def near(conn, scopes: Iterable[Scope], entries: dict[int, list[Match]] | None = None) -> list[Near]:
     """Named things one or two letters away from the words typed (``typed.slips_allowed``), the closest first: every
     word has to be in the same value, as it is or nearly. Tenants in ``entries`` are read from those rows, not the
-    index. SQLite narrows the names down to those holding a part of each word; the letters are counted here."""
+    index. Both are narrowed down first to the names holding a part of each word, which is quick; then the letters are
+    counted."""
     entries = entries or {}
     seen: dict = {}
     out = []
@@ -422,8 +423,8 @@ def near(conn, scopes: Iterable[Scope], entries: dict[int, list[Match]] | None =
                 best[thing] = Near(slips, tenant_id, m)
 
         condition, args = f"kind IN ({','.join('?' * len(kinds))})", [*kinds]
-        for token in scope.tokens:
-            parts = typed.pieces(token)
+        every = [typed.pieces(token) for token in scope.tokens]
+        for parts in every:
             condition += f" AND ({' OR '.join(['instr(value, ?) > 0'] * len(parts))})"
             args += parts
         indexed = [t for t in scope.tenant_ids if t not in entries]
@@ -431,7 +432,7 @@ def near(conn, scopes: Iterable[Scope], entries: dict[int, list[Match]] | None =
             weigh(r["tenant_id"], (r["kind"], r["run_id"], r["object_id"], r["value"]))
         for tid in scope.tenant_ids:
             for m in entries.get(tid, ()):
-                if m[0] in kinds:
+                if m[0] in kinds and all(any(part in m[3] for part in parts) for parts in every):
                     weigh(tid, m)
         out += best.values()
     return sorted(out, key=lambda n: (n.slips, ORDER[n.match[0]], n.match[3], n.tenant_id, n.match[2]))

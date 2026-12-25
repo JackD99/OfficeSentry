@@ -320,7 +320,9 @@ def _mfa_now(asked: Asked, members: dict, guests: dict, snap: TenantSnapshot) ->
         kind = "not_registered" if waiting else "wrong_method"
         late, title = by_kind[kind], GAP_TEXT[kind][0]
         said = [_s(everyone)] + ([_s(" except "), *_joined(but)] if but else [])
-        whom = f"{_n(len(late))} of the {n:,} accounts" if n > 1 else "the one account"
+        # Out of those it asks: an account left out just before hasn't set it up either.
+        rest, other = n - len(spare), "other " if spare else ""
+        whom = f"{_n(len(late))} of the {other}{rest:,} accounts" if rest > 1 else f"the one {other}account"
         todo = f"{verb(len(late), 'has', 'have')}n't set it up" if waiting else "can't use the kind it asks for"
         return _sentence(
             said, _s(" is asked for MFA, but "), _s(whom, gap([title])), _s(f" {todo}"), admins(late, [title])

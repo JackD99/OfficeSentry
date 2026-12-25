@@ -182,31 +182,20 @@ New in 2.18:
   person, and can hand jobs on together when someone is off.
 - **Our standard.** Choose the checks you promise at each service level, and see which clients are below them.
 - **Distributors' bills.** Upload the bill, and see only where it differs from the licences each client really has.
-- **One app, every client.** Type an app's name to see who has it and what it can reach, and get an alert when an app is given
-  a new secret or powerful access.
-- **Microsoft's outages** where the team works, usually within half an hour.
-- **A client's first report is a starting point**, with three things to do first and your plan for each.
-
-New in 2.17:
-
-- **Graphs that say what moved a figure.** Select the small line beside a figure to see what joined the count and what left it,
-  and why. Every change opens its rows.
-- **Follow one person, device, group or site** through the reports that name them, and see which of your other clients have the
-  same app, guest or forwarding address.
-- **"We expected this"** on Admin activity takes a change off the list to review, with why. Clients see that your company
-  checked it, not who.
-- **What was done for a leaver, and when**, on their page and the sheet the client signs.
-- **Sign-ins through the day**, for clients with Entra ID P1.
-
-New in 2.16:
-
 - **Nearly every report opens with its answer**: what matters now and what changed, in a sentence or two. "Dylan still has a
   licence, access to other people's mailboxes and a device." Every number and name opens the rows it's about.
-- **Findings by person, device or item.** Six findings on one account become one job, with one ticket, and it says when one
-  piece of work closes several.
-- **Compare two people**, for "it works for them but not for me", or one person with an earlier day.
-- **Why devices aren't compliant**: which settings each one fails, and what puts it right.
-- **Fewer questions for your clients.** They're asked only what Office Sentry can't tell, and answer yes or no.
+- **Graphs that say what moved a figure.** Select the small line beside a figure to see what joined the count and what left it,
+  and why.
+- **Follow one person, device, group or site** through the reports that name them, or compare two people, for "it works for them
+  but not for me".
+- **Findings by person, device or item.** Six findings on one account become one job, with one ticket.
+- **One app, every client.** Type an app's name to see who has it and what it can reach, and get an alert when an app is given
+  a new secret or powerful access.
+- **"We expected this"** on Admin activity takes a change off the list to review, with why. Clients see that your company
+  checked it, not who.
+- **Microsoft's outages** where the team works, and new sign-ins through the day for clients with Entra ID P1.
+- **A client's first report is a starting point**, with three things to do first and your plan for each. Clients are asked fewer
+  questions too, and answer yes or no.
 
 New in 2.15:
 

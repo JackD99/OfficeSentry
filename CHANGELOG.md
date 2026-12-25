@@ -39,15 +39,20 @@ In progress. What changed is listed here when 2.19.0 is released.
 
 ## [2.18.0] - 2026-12-25
 
-**One list of your work, and one place to check what you promise and what you pay for.** *My work* holds everything handed to
-you, *Our standard* measures every client against the checks you promise, and *Distributors' bills* compares a bill with the
-licences your clients really have.
+**One list of your work, reports that open with their answer, and one place to check what you promise and what you pay for.**
+*My work* holds everything handed to you, *Our standard* measures every client against the checks you promise, and
+*Distributors' bills* compares a bill with the licences your clients really have. Graphs say what moved a figure. This release
+also holds everything planned for 2.16 and 2.17, which weren't released by themselves.
 
 ### Action required
 
 - If you've saved your own choice of alerts, tick the two new ones under *Settings*, *Alerts*. Clients with their own choice
   need the same.
 - Secrets and certificates show after each client's next collection.
+- Look at *Admin activity* after updating. A client may have more *Changes to review*, because more approvals that let an app
+  act for one person are now listed. No alerts are sent for them.
+
+Some clients' insurance and supplier questionnaire results will change after you update, as said under *Changed*.
 
 ### New Microsoft permissions
 
@@ -55,10 +60,18 @@ None. No client has to approve anything again.
 
 ### Database upgrade
 
-Yes, applied on start as usual, after a copy of the database is made. 2.17.0 refuses the upgraded database, so going back means
-restoring that copy. Migration 99 adds the day a job should be done by, and what's in hand. 100 adds the standards and 101 the
-tables for distributors' bills. 103 adds one table for first reports, and marks clients that have had a report, or may have had
-one, so none of them gets a starting point. All are quick. 102 isn't used.
+Yes, applied on start as usual, after a copy of the database is made. 2.15.0 refuses the upgraded database, so going back means
+restoring that copy. All of these are quick, and what you have is kept:
+
+- 94 adds a table for confirmed emergency accounts, and 95 rebuilds the table of client replies so that it can hold a yes or a
+  no.
+- 97 adds a table for the admin changes you've confirmed, and 98 makes one small change for reading sign-ins through the day.
+- 99 adds the day a job should be done by, and what's in hand.
+- 100 adds the standards, and 101 the tables for distributors' bills.
+- 103 adds one table for first reports, and marks clients that have had a report, or may have had one, so none of them gets a
+  starting point.
+
+96 and 102 aren't used.
 
 ### Added
 
@@ -94,200 +107,6 @@ one, so none of them gets a starting point. All are quick. 102 isn't used.
   never see it. Bills are kept for 25 months, and you can delete one at any time ([Distributors'
   bills](v2/docs/distributor-bills.md)).
 
-**Apps and outages**
-
-- **One app, every client.** Type an app's name or paste its app ID and see every client that has it: what it can reach there,
-  who it's approved for, when it last signed in, when Office Sentry first saw it, and any secrets and certificates added to it.
-  Clients that couldn't be read are listed separately. Download it as a PDF, spreadsheet or CSV. You only see the clients you
-  have access to. It's as up to date as each client's last collection. Find it under *Clients*, *Summaries*, or from an app's
-  row in *Apps and consents*.
-- **Two more alerts about apps.** One when a secret or certificate is added to an app, and one when an app is given an admin
-  role or powerful access across the whole organisation. Each change is sent once, with the client, who did it and when. Office
-  Sentry replacing its own certificate is left out. Like the other alerts about changes, they usually arrive within the half
-  hour where Office Sentry reads through the day, and otherwise after the next collection.
-- **More in Apps and consents.** Each app's ID, the dates of secrets and certificates added to it inside the client, and a
-  folded list of every other app. Office Sentry keeps the dates and IDs, never the secret itself.
-- **Say when it's Microsoft's fault.** An open Microsoft 365 incident now shows as one plain line, such as "Microsoft is having
-  trouble delivering mail, since 23 December". It's at the top of Today and the office board, on each affected client's
-  Overview, and on a person's page when it's about something they use. One incident at 30 clients is one line that says how many
-  and opens to their names. First line see it without opening a report, at the top of Clients, for the clients they're granted.
-
-**A client's first report**
-
-- **A client's first report is a starting point.** It says where things stand today, the three things to do first, and what you
-  plan to do about each and by when. Every finding and figure is still in it. The second report shows what has improved: which
-  checks now pass, how the first three things went, and each figure then and now.
-- **Plan the first three things before it goes.** Pick a month beside each one on the email's preview or on the client's review,
-  and the report shows your plan next to the problem.
-- **First report** on a client's *Emails* tab. If a client already gets reports another way, or you sent the first one yourself,
-  say so there.
-
-**Finding things**
-
-- **Open in Microsoft.** A person's, device's, mailbox's, group's and site's page, a finding and a Conditional Access policy's
-  details now link to the same thing in Microsoft's admin centres, in the right client. Where Microsoft has no address for one
-  thing, the link opens the nearest page and says what to search for there. It's only a link: you sign in to Microsoft with your
-  own access, and Office Sentry still changes nothing. Only your team sees the links, never clients, auditors, PDFs or emails.
-- **Search for a person and their client together.** "Alfie Contoso", or "it's Alfie from Contoso", finds the Alfies at Contoso.
-- **"Did you mean".** When nothing matches, search offers names spelt almost the same: "Alfie Novak" suggests Alfie Nowak.
-  They're kept apart from real matches, and only come from what you can open.
-- **Find who has a phone number**, however it's spaced and with or without its country code. This needs *Teams phone numbers* on
-  that client and numbers shown in full (*Settings → Data retention*). While numbers are part-hidden, search doesn't look for
-  them.
-
-### Changed
-
-- **A renewal you're handed stays yours when its title or date changes,** for example when it isn't renewed in time. Before, it
-  went back to nobody. Once it renews, the next renewal starts with nobody.
-- **Today keeps things from Coming up apart by who has them.** Two trials with two people are now two lines.
-- **Accepting a risk** now says, on the form, that the client can read the reason and your username in their monthly review.
-- **Microsoft's outages are read through the day**, about every 15 minutes, instead of only at night. It needs no new
-  permission. Clients read at night only stay that way ([How often clients are read](v2/docs/how-often-clients-are-read.md)).
-- **Send now on a client's email shows it first.** You see who it goes to, the email and each attached file, which you can open.
-  Nothing goes until you press Send now on that page.
-- **A first report waits until it's ready.** It isn't emailed, approved or downloaded until your company name is set (*Settings
-  › Branding*) and the client's first collection has finished. The client's *Emails* tab says what it's waiting for, and so does
-  Today once it should have gone. A scheduled one then goes by itself, once. Reports to clients who have already had one aren't
-  held.
-- Approving many clients at once leaves out first reports, for you to look at one by one.
-- The Reports page says what its total is made of: detail reports, summaries, and the reports that come with optional extras
-  such as the audit log add-on or Azure.
-- The full search page finds reports, pages and settings too, and gives the same answers as the quick search box, on a phone as
-  well.
-- Words can be typed in any order, so "Nowak Alfie" works, and accents don't matter.
-- AI assistants connected to Office Sentry search the same way.
-
-### Fixed
-
-- The preview of a client's email, and their review page, now say when your company name is missing, with a link to add it.
-  Before, reports went out as "Prepared by Office Sentry" without a word.
-- A monthly review opened during a client's first collection says it's still being read, instead of looking finished.
-- Search finds *Over time* and *Our work this quarter*, and a settings page when you add the word "settings" ("backup
-  settings").
-- Press ? on *Something's wrong* to see the keyboard shortcuts, as on every other page.
-
-## [2.17.0] - 2026-12-25
-
-**Graphs now say what moved a figure**, and you can follow one person, device, group or site through every report. Admin
-activity has a way to say a change was expected, and sign-ins are read through the day.
-
-### Action required
-
-None. **Look at *Admin activity* after updating**: a client may have more *Changes to review*, because more approvals that let
-an app act for one person are now listed. No alerts are sent for them.
-
-### New Microsoft permissions
-
-None. No client has to approve anything again.
-
-### Database upgrade
-
-Yes, applied on start as usual, after a copy of the database is made. 2.16.0 refuses the upgraded database, so going back means
-restoring that copy. Migration 97 adds a table for the changes you've confirmed, and 98 makes one small change for reading
-sign-ins through the day. Both are quick. 96 isn't used.
-
-### Added
-
-**Graphs**
-
-- **Graphs that say what moved a figure.** Select the small line beside a figure on a report and it opens as a graph. Each
-  change names what joined the count and what left it, and why, and opens exactly those rows. If the rows kept for a day don't
-  add up to the figure, it says so instead of guessing.
-- **What's left to do.** Devices, MFA coverage, Microsoft 365 Copilot, Software weaknesses and SharePoint storage show how much
-  is still to do and how that has moved, such as "9 devices still to make compliant, up from 8 on 1 October". The graph is in
-  the PDF your team downloads too.
-- **Day by day.** Sign-in activity, Admin activity, Mail flow, and Files and mailbox access show their last 30 days. Select a
-  day to see what stood out, such as a first sign-in from a new country, and open its rows. A day with no data doesn't look like
-  a quiet one.
-- **Secure Score** marks the days Microsoft changed how many points there are to get.
-- **A date column can be filtered to one day.**
-- Clients don't see the graphs, and emailed reports don't have them.
-
-**Following one thing**
-
-- **Follow a person, device, group or site through the reports.** For your team, *Needs attention* on their page now has what
-  every report flags about them, each line with the report it comes from. Under it are the reports that were checked and don't
-  name them, and those that couldn't be checked. That's what the reports held when they were last read, not an all-clear.
-- **Only the one you're following.** A report opened from there shows only that person or thing, with links to the next report
-  that names them, back to their page, or to show everyone. PDF, XLSX and CSV downloads hold the same rows.
-- **Do your other clients have this too?** The details of an app, a guest, an inbox rule or an outside forwarding address show
-  which of your other clients have the same one. A guest's page shows where else they're a guest. Only exact matches count, and
-  only at clients and in reports you can open. Client accounts don't see it.
-- The lists appear after each client's next collection. At a client with more than 500 accounts, a page says so until then.
-
-**Admin activity and leavers**
-
-- **"We expected this" on Admin activity.** Record that somebody checked a change, and why. It moves to *Expected changes* with
-  why and when, and is no longer counted as one to review. It stays under *All admin changes* and on What changed, and alerts
-  and findings are the same as before. Anyone who can accept risks can use it, and taking it back is recorded too. It's kept as
-  long as the client's audit log. Nothing changes in the client's Microsoft 365. Your team sees who confirmed it, in the
-  change's details. Clients see why, and your company's name rather than a person's, wherever they read it.
-- **What was done for a leaver, and when.** A blocked account's page and its sign-off PDF list each step with its date: sign-in
-  blocked, password reset, signed out everywhere, licences, admin roles, sign-in methods, computers and phones removed, and the
-  mailbox made a shared one. Who did it comes from the client's audit log, for whoever can open Admin activity. It also says how
-  long things have been left open.
-- The HIPAA evidence pack counts the admin changes worth a second look in the last 30 days, and how many were confirmed.
-
-**Through the day**
-
-- **Sign-ins through the day.** For clients with Entra ID P1, new sign-ins are read about every 15 minutes, not only at night.
-  They show in **Activity history** and in *Sign-in history* on a person's page, usually within half an hour. **Sign-in
-  activity**, **Conditional Access in practice** and the check on risky sign-ins, with its alert, are worked out again every 4
-  hours, or when you press **Refresh now**. Clients set to **Nightly only** stay that way.
-- **It slows down by itself.** When Microsoft asks for fewer requests, sign-ins are read every 30 minutes, then every hour, two
-  and four, and more often again once it stops. *Settings → Data collection* shows how often they're read, and how many clients
-  are read less often.
-
-### Changed
-
-- **Admin activity has one row for each action.** Approving an app used to fill a row for every permission. Now it's one row
-  that opens to list them, so the counts are lower for the same changes.
-- An app approval that covers one person says who, and more of them are listed under *Changes to review*. A client may have more
-  to review after the update. No alerts are sent for them.
-- **Sign-ins are brought up to date.** Microsoft fills in some details later, such as how risky a sign-in was. They're now
-  filled in on the stored sign-in when it's read again, in the days' totals too. It isn't counted twice.
-- **A risky sign-in finding that goes and comes back within 20 hours**, no worse than before, keeps its owner and isn't alerted
-  again, as risky users and Defender alerts already do.
-- A finding that closes because a link or access reached its end date says so on the finding, in Resolved findings, on the
-  timeline and in What changed. It isn't counted as fixed or sent in the "fixed" messages.
-
-### Fixed
-
-- *Shared files*, its checks and the other pages that count shared files (OneDrive, a site's page, Copilot readiness, outside
-  organisations, leavers) stop listing a link, or somebody's access, once its end date has passed. Before, it stayed until the
-  file changed or the library was walked again, up to 30 days later.
-- *People outside can only view shared files* no longer flags somebody whose access has already ended.
-- The month charts in the monthly review and the quarterly report add up to the lists beside them when a check is left out of a
-  client's copy.
-- A site's or a OneDrive's page no longer says *Ready for Copilot* doesn't name it when that report lists its files.
-- A graph names what moved a figure up from none, or down to none.
-
-### Security
-
-- Without Docker on Linux (`officesentry serve`), the portal only goes by the address that was asked for, not by headers a proxy
-  passes on.
-
-## [2.16.0] - 2026-12-25
-
-**Nearly every report now opens with its answer**, and the findings about one person, device or item can be read and ticketed as
-one job. You can also compare two people, and your clients are asked fewer questions.
-
-### Action required
-
-None. Some clients' insurance and supplier questionnaire results will change after you update, as said under *Changed*.
-
-### New Microsoft permissions
-
-None. No client has to approve anything again.
-
-### Database upgrade
-
-Yes, applied on start as usual, after a copy of the database is made. 2.15.0 refuses the upgraded database, so going back means
-restoring that copy. Migration 94 adds a table for confirmed emergency accounts, and 95 rebuilds the table of client replies so
-that it can hold a yes or a no. Existing replies are kept.
-
-### Added
-
 **What reports say**
 
 - **The identity and access reports open with the answer**, as Devices, MFA coverage and Secure Score trend do: a sentence or
@@ -320,6 +139,33 @@ that it can hold a yes or a no. Existing replies are kept.
   rules, mailbox access, shared mailboxes, mailbox size and holds, mail apps, quarantine, automatic replies, distribution lists,
   phones that sync mail, email domains, phishing training, mail protection, mailbox auditing, Shared files, Teams, groups and
   their structure, SharePoint, its sites, permissions and storage, OneDrive, file permissions, and files and mailboxes.
+
+**Graphs**
+
+- **Graphs that say what moved a figure.** Select the small line beside a figure on a report and it opens as a graph. Each
+  change names what joined the count and what left it, and why, and opens exactly those rows. If the rows kept for a day don't
+  add up to the figure, it says so instead of guessing.
+- **What's left to do.** Devices, MFA coverage, Microsoft 365 Copilot, Software weaknesses and SharePoint storage show how much
+  is still to do and how that has moved, such as "9 devices still to make compliant, up from 8 on 1 October". The graph is in
+  the PDF your team downloads too.
+- **Day by day.** Sign-in activity, Admin activity, Mail flow, and Files and mailbox access show their last 30 days. Select a
+  day to see what stood out, such as a first sign-in from a new country, and open its rows. A day with no data doesn't look like
+  a quiet one.
+- **Secure Score** marks the days Microsoft changed how many points there are to get.
+- **A date column can be filtered to one day.**
+- Clients don't see the graphs, and emailed reports don't have them.
+
+**Following one thing**
+
+- **Follow a person, device, group or site through the reports.** For your team, *Needs attention* on their page now has what
+  every report flags about them, each line with the report it comes from. Under it are the reports that were checked and don't
+  name them, and those that couldn't be checked. That's what the reports held when they were last read, not an all-clear.
+- **Only the one you're following.** A report opened from there shows only that person or thing, with links to the next report
+  that names them, back to their page, or to show everyone. PDF, XLSX and CSV downloads hold the same rows.
+- **Do your other clients have this too?** The details of an app, a guest, an inbox rule or an outside forwarding address show
+  which of your other clients have the same one. A guest's page shows where else they're a guest. Only exact matches count, and
+  only at clients and in reports you can open. Client accounts don't see it.
+- The lists appear after each client's next collection. At a client with more than 500 accounts, a page says so until then.
 
 **Findings**
 
@@ -357,6 +203,57 @@ that it can hold a yes or a no. Existing replies are kept.
 None of this needs a new permission. Office Sentry makes no extra requests at a client whose devices are all compliant and whose
 accounts aren't synced, one for each failing setting plus one otherwise, and three where accounts are synced.
 
+**Admin activity and leavers**
+
+- **"We expected this" on Admin activity.** Record that somebody checked a change, and why. It moves to *Expected changes* with
+  why and when, and is no longer counted as one to review. It stays under *All admin changes* and on What changed, and alerts
+  and findings are the same as before. Anyone who can accept risks can use it, and taking it back is recorded too. It's kept as
+  long as the client's audit log. Nothing changes in the client's Microsoft 365. Your team sees who confirmed it, in the
+  change's details. Clients see why, and your company's name rather than a person's, wherever they read it.
+- **What was done for a leaver, and when.** A blocked account's page and its sign-off PDF list each step with its date: sign-in
+  blocked, password reset, signed out everywhere, licences, admin roles, sign-in methods, computers and phones removed, and the
+  mailbox made a shared one. Who did it comes from the client's audit log, for whoever can open Admin activity. It also says how
+  long things have been left open.
+- The HIPAA evidence pack counts the admin changes worth a second look in the last 30 days, and how many were confirmed.
+
+**Apps and outages**
+
+- **One app, every client.** Type an app's name or paste its app ID and see every client that has it: what it can reach there,
+  who it's approved for, when it last signed in, when Office Sentry first saw it, and any secrets and certificates added to it.
+  Clients that couldn't be read are listed separately. Download it as a PDF, spreadsheet or CSV. You only see the clients you
+  have access to. It's as up to date as each client's last collection. Find it under *Clients*, *Summaries*, or from an app's
+  row in *Apps and consents*.
+- **Two more alerts about apps.** One when a secret or certificate is added to an app, and one when an app is given an admin
+  role or powerful access across the whole organisation. Each change is sent once, with the client, who did it and when. Office
+  Sentry replacing its own certificate is left out. Like the other alerts about changes, they usually arrive within the half
+  hour where Office Sentry reads through the day, and otherwise after the next collection.
+- **More in Apps and consents.** Each app's ID, the dates of secrets and certificates added to it inside the client, and a
+  folded list of every other app. Office Sentry keeps the dates and IDs, never the secret itself.
+- **Say when it's Microsoft's fault.** An open Microsoft 365 incident now shows as one plain line, such as "Microsoft is having
+  trouble delivering mail, since 23 December". It's at the top of Today and the office board, on each affected client's
+  Overview, and on a person's page when it's about something they use. One incident at 30 clients is one line that says how many
+  and opens to their names. First line see it without opening a report, at the top of Clients, for the clients they're granted.
+
+**Through the day**
+
+- **Sign-ins through the day.** For clients with Entra ID P1, new sign-ins are read about every 15 minutes, not only at night.
+  They show in **Activity history** and in *Sign-in history* on a person's page, usually within half an hour. **Sign-in
+  activity**, **Conditional Access in practice** and the check on risky sign-ins, with its alert, are worked out again every 4
+  hours, or when you press **Refresh now**. Clients set to **Nightly only** stay that way.
+- **It slows down by itself.** When Microsoft asks for fewer requests, sign-ins are read every 30 minutes, then every hour, two
+  and four, and more often again once it stops. *Settings → Data collection* shows how often they're read, and how many clients
+  are read less often.
+
+**A client's first report**
+
+- **A client's first report is a starting point.** It says where things stand today, the three things to do first, and what you
+  plan to do about each and by when. Every finding and figure is still in it. The second report shows what has improved: which
+  checks now pass, how the first three things went, and each figure then and now.
+- **Plan the first three things before it goes.** Pick a month beside each one on the email's preview or on the client's review,
+  and the report shows your plan next to the problem.
+- **First report** on a client's *Emails* tab. If a client already gets reports another way, or you sent the first one yourself,
+  say so there.
+
 **Your clients**
 
 - **Fewer questions for your clients.** The monthly review, its PDF and email and the client's home page now use what the
@@ -371,7 +268,55 @@ accounts aren't synced, one for each failing setting plus one otherwise, and thr
   it as it is**, with room for a reason. You see who said it, when and what they were asked. After a no, **Accept risk** starts
   with their reason. An answer changes nothing in Microsoft 365, closes no finding and accepts no risk.
 
+**Finding things**
+
+- **Open in Microsoft.** A person's, device's, mailbox's, group's and site's page, a finding and a Conditional Access policy's
+  details now link to the same thing in Microsoft's admin centres, in the right client. Where Microsoft has no address for one
+  thing, the link opens the nearest page and says what to search for there. It's only a link: you sign in to Microsoft with your
+  own access, and Office Sentry still changes nothing. Only your team sees the links, never clients, auditors, PDFs or emails.
+- **Search for a person and their client together.** "Alfie Contoso", or "it's Alfie from Contoso", finds the Alfies at Contoso.
+- **"Did you mean".** When nothing matches, search offers names spelt almost the same: "Alfie Novak" suggests Alfie Nowak.
+  They're kept apart from real matches, and only come from what you can open.
+- **Find who has a phone number**, however it's spaced and with or without its country code. This needs *Teams phone numbers* on
+  that client and numbers shown in full (*Settings → Data retention*). While numbers are part-hidden, search doesn't look for
+  them.
+
 ### Changed
+
+**Your work and reports**
+
+- **A renewal you're handed stays yours when its title or date changes,** for example when it isn't renewed in time. Before, it
+  went back to nobody. Once it renews, the next renewal starts with nobody.
+- **Today keeps things from Coming up apart by who has them.** Two trials with two people are now two lines.
+- **Accepting a risk** now says, on the form, that the client can read the reason and your username in their monthly review.
+- **Microsoft's outages are read through the day**, about every 15 minutes, instead of only at night. It needs no new
+  permission. Clients read at night only stay that way ([How often clients are read](v2/docs/how-often-clients-are-read.md)).
+- **Send now on a client's email shows it first.** You see who it goes to, the email and each attached file, which you can open.
+  Nothing goes until you press Send now on that page.
+- **A first report waits until it's ready.** It isn't emailed, approved or downloaded until your company name is set (*Settings
+  › Branding*) and the client's first collection has finished. The client's *Emails* tab says what it's waiting for, and so does
+  Today once it should have gone. A scheduled one then goes by itself, once. Reports to clients who have already had one aren't
+  held.
+- Approving many clients at once leaves out first reports, for you to look at one by one.
+- The Reports page says what its total is made of: detail reports, summaries, and the reports that come with optional extras
+  such as the audit log add-on or Azure.
+- The full search page finds reports, pages and settings too, and gives the same answers as the quick search box, on a phone as
+  well.
+- Words can be typed in any order, so "Nowak Alfie" works, and accents don't matter.
+- AI assistants connected to Office Sentry search the same way.
+
+**Admin activity and sign-ins**
+
+- **Admin activity has one row for each action.** Approving an app used to fill a row for every permission. Now it's one row
+  that opens to list them, so the counts are lower for the same changes.
+- An app approval that covers one person says who, and more of them are listed under *Changes to review*. A client may have more
+  to review after the update. No alerts are sent for them.
+- **Sign-ins are brought up to date.** Microsoft fills in some details later, such as how risky a sign-in was. They're now
+  filled in on the stored sign-in when it's read again, in the days' totals too. It isn't counted twice.
+- **A risky sign-in finding that goes and comes back within 20 hours**, no worse than before, keeps its owner and isn't alerted
+  again, as risky users and Defender alerts already do.
+- A finding that closes because a link or access reached its end date says so on the finding, in Resolved findings, on the
+  timeline and in What changed. It isn't counted as fixed or sent in the "fixed" messages.
 
 **Evidence and reviews**
 
@@ -389,7 +334,6 @@ accounts aren't synced, one for each failing setting plus one otherwise, and thr
 - A grade of A says when it rests on accepted risks or on checks that couldn't run. A change of grade names both letters:
   "Dropped from D to E in November".
 - The monthly review says apart which checks don't apply to a client and which are missing data.
-- The accept form says the client can read the reason.
 
 **Client portal and support**
 
@@ -401,6 +345,20 @@ accounts aren't synced, one for each failing setting plus one otherwise, and thr
 
 ### Fixed
 
+- The preview of a client's email, and their review page, now say when your company name is missing, with a link to add it.
+  Before, reports went out as "Prepared by Office Sentry" without a word.
+- A monthly review opened during a client's first collection says it's still being read, instead of looking finished.
+- Search finds *Over time* and *Our work this quarter*, and a settings page when you add the word "settings" ("backup
+  settings").
+- Press ? on *Something's wrong* to see the keyboard shortcuts, as on every other page.
+- The sentence at the top of *MFA coverage* counted an account that isn't asked for MFA among those that are. "12 of the 54
+  accounts haven't set it up" now says "12 of the other 53".
+- *Shared files*, its checks and the other pages that count shared files (OneDrive, a site's page, Copilot readiness, outside
+  organisations, leavers) stop listing a link, or somebody's access, once its end date has passed. Before, it stayed until the
+  file changed or the library was walked again, up to 30 days later.
+- *People outside can only view shared files* no longer flags somebody whose access has already ended.
+- The month charts in the monthly review and the quarterly report add up to the lists beside them when a check is left out of a
+  client's copy.
 - **Laptop health no longer fails with "No OData route exists".** Microsoft documents two addresses that Intune refuses. The
   threats Defender found are now read for each computer, and Windows 11 readiness from the address Intune answers.
 - When Microsoft doesn't offer one of them, *Laptop protection* and *Laptop replacement plan* say it isn't known and where to
@@ -430,6 +388,11 @@ accounts aren't synced, one for each failing setting plus one otherwise, and thr
   counting people whose link had ended. It starts again with this release, so the line comes back after a few nights.
 - The month-end review says when a client is still asked about an emergency account you've confirmed, and why.
 - Closing a ticket for a person, device or item goes back to where it was opened, whatever the findings are grouped by.
+
+### Security
+
+- Without Docker on Linux (`officesentry serve`), the portal only goes by the address that was asked for, not by headers a proxy
+  passes on.
 
 ## [2.15.0] - 2026-12-25
 
@@ -4225,15 +4188,14 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
-[2.24.0]: https://github.com/JackD99/OfficeSentry/compare/v2.23.0...HEAD
+[2.25.0]: https://github.com/JackD99/OfficeSentry/compare/v2.24.0...HEAD
+[2.24.0]: https://github.com/JackD99/OfficeSentry/compare/v2.23.0...v2.24.0
 [2.23.0]: https://github.com/JackD99/OfficeSentry/compare/v2.22.0...v2.23.0
 [2.22.0]: https://github.com/JackD99/OfficeSentry/compare/v2.21.0...v2.22.0
 [2.21.0]: https://github.com/JackD99/OfficeSentry/compare/v2.20.0...v2.21.0
 [2.20.0]: https://github.com/JackD99/OfficeSentry/compare/v2.19.0...v2.20.0
 [2.19.0]: https://github.com/JackD99/OfficeSentry/compare/v2.18.0...v2.19.0
-[2.18.0]: https://github.com/JackD99/OfficeSentry/compare/v2.17.0...v2.18.0
-[2.17.0]: https://github.com/JackD99/OfficeSentry/compare/v2.16.0...v2.17.0
-[2.16.0]: https://github.com/JackD99/OfficeSentry/compare/v2.15.0...v2.16.0
+[2.18.0]: https://github.com/JackD99/OfficeSentry/compare/v2.15.0...v2.18.0
 [2.15.0]: https://github.com/JackD99/OfficeSentry/compare/v2.14.0...v2.15.0
 [2.14.0]: https://github.com/JackD99/OfficeSentry/compare/v2.13.0...v2.14.0
 [2.13.0]: https://github.com/JackD99/OfficeSentry/compare/v2.12.0...v2.13.0
