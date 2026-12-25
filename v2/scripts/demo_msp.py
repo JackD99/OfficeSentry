@@ -759,7 +759,7 @@ ACTIONS = [
     [],
 ]
 COMMENTARY = (
-    "A quiet month. Everything we look after is in good shape, and the few items left are planned.",
+    "A quiet month. The few items left are planned.",
     "Steady progress this month: more people now sign in with the Authenticator app and old accounts are gone. "
     "The next step is to finish the device policies.",
     "There is still a lot to do here. We have put the most urgent items first and would like to book an hour to "

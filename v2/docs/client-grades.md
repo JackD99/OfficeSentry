@@ -35,6 +35,10 @@ severity, the one shown on the Findings tab.
 that way in the last 30 days, the check fails and names them. An admin counts as a high finding and anyone else as medium,
 so a client's grade can drop although nobody changed a setting. It goes back up 30 days after the last time, or sooner if
 the risk is accepted.
+
+**Leaving something out of a client's review doesn't change the letter.** The client's grade counts every check, as your
+team's does. If what was left out is worse than the letter says, because its check doesn't count towards a grade, the
+client's home page says *It doesn't count everything we found.*
 <!-- /since -->
 
 **A part needs half its checks.** A part is only graded when at least half its checks could run. A client
