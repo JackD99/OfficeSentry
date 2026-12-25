@@ -1,0 +1,29 @@
+{% extends "emails/_layout.html" %}
+{#- One report sent once by hand (one_off.py). The report is in the attached files; this says what they are. -#}
+{% block preheader %}{{ about.title }} for {{ tenant.name }}{% endblock %}
+{% block kicker %}Report{% endblock %}
+{% block body %}
+<h1 style="margin:0 0 4px;font-size:22px;line-height:1.3;color:#1c1e20;">{{ about.title }}</h1>
+<div style="color:#5a5f64;margin-bottom:18px;">{{ tenant.name }}{% if about.as_it_was %}, as it was on {{ about.as_it_was }}{% endif %}</div>
+{% if message %}
+<div data-verbatim style="margin:0 0 20px;padding:12px 14px;background:#ececea;border-radius:6px;color:#34383b;white-space:pre-line;">{{ message }}</div>
+{% endif %}
+{% if about.description %}<p style="margin:0 0 16px;color:#34383b;">{{ about.description }}</p>{% endif %}
+{% if about.filtered %}
+<div style="margin:0 0 16px;padding:12px 14px;border:1px solid #e0e1df;border-radius:8px;">
+  <div style="font-size:12px;font-weight:600;color:#5a5f64;">Only part of the report</div>
+  {% for line in about.filtered %}<div style="margin-top:4px;color:#1c1e20;">{{ line }}</div>{% endfor %}
+</div>
+{% endif %}
+{% if about.tables %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;">
+  {% for title, n in about.tables %}
+  <tr><td style="padding:8px 0;border-top:1px solid #e0e1df;color:#1c1e20;">{{ title }}</td>
+    <td align="right" style="padding:8px 0;border-top:1px solid #e0e1df;color:#5a5f64;white-space:nowrap;">{{ n|plural('row') }}</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+<div style="font-size:12px;font-weight:600;color:#5a5f64;">Attached</div>
+{% for name in files %}<div style="color:#1c1e20;word-break:break-all;">{{ name }}</div>{% endfor %}
+{% endblock %}
+{% block footer %}Sent by {{ msp_name }} with Office Sentry.{% endblock %}

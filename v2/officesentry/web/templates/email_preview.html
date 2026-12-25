@@ -7,15 +7,39 @@
 {% macro not_told() -%}
 {% if held_back %}<p class="footnote">{{ tenant.name }} isn't told about new findings of <em>{{ held_back|join('; ') }}</em>, because nobody has chosen the {{ 'report behind it' if held_back|length == 1 else 'reports behind them' }} for them. {{ 'Your team gets those in an email of its own.' if team_gets_it else 'Nobody on your team gets this alert either.' }}{% if can('reports.security', tenant.id) %} <a href="{{ url_for('client_portal.client', tenant_id=tenant.id) }}">Choose what they see</a>{% endif %}</p>{% endif %}
 {%- endmacro %}
+{#- A report sent once (one_off.py): what to know before it goes, then the button. ``seen`` is what this page shows, so
+    only that is sent. -#}
+{% macro once_card() -%}
+{% if not named %}{{ unnamed_note(tenant) if draft.to_client }}{% endif %}
+{% if draft.stopped %}<div class="callout warn" id="stopped">{{ icon('alert') }}<div class="grow"><strong>This may have gone already.</strong> Somebody pressed Send and nothing says how it went. Ask whether it arrived before you send it again.</div></div>
+{% elif draft.row.error %}<div class="callout warn" id="failed">{{ icon('alert') }}<div class="grow"><strong>{{ 'It may have arrived.' if not_confirmed(draft.row.error) else "The last try didn't go." }}</strong> {{ draft.row.error }}</div></div>{% endif %}
+{% if draft.to_client and draft.about.people %}<div class="callout warn" id="names-people">{{ icon('person') }}<div class="grow"><strong>It names people.</strong> {{ draft.about.people|plural('person or account', 'people or accounts') }}: {{ draft.about.names|join(', ') }}{% if draft.about.people > draft.about.names|length %} and {{ draft.about.people - draft.about.names|length }} more{% endif %}. Check that everybody it goes to may see that.</div></div>{% endif %}
+{% if unusual %}<div class="callout warn" id="unusual">{{ icon('alert') }}<div class="grow"><strong>{{ tenant.name }} doesn't normally see this.</strong> This report isn't in their client portal.{% if can_open('client_portal.client', tenant_id=tenant.id) %} <a href="{{ url_for('client_portal.client', tenant_id=tenant.id) }}">What they see</a>{% endif %}</div></div>{% endif %}
+{% if draft.about.left_out %}<div class="callout" id="left-out">{{ icon('info') }}<div class="grow"><strong>Left out of the client's copy:</strong> {{ draft.about.left_out|join('; ') }}. Their other reports leave {{ 'it' if draft.about.left_out|length == 1 else 'them' }} out too.</div></div>{% endif %}
+{% if draft.about.tables and not draft.about.rows %}<div class="callout warn" id="no-rows">{{ icon('alert') }}<div class="grow"><strong>There are no rows in it.</strong> {% if draft.about.filtered %}Nothing matches your filters.{% endif %}</div></div>{% endif %}
+{% if draft.about.cut %}<div class="callout warn" id="cut">{{ icon('alert') }}<div class="grow"><strong>The PDF doesn't have every row.</strong> It's cut to the first 500 of a long table. <a href="{{ change }}">Send the Excel file too</a> to include them all.</div></div>{% endif %}
+{% if too_big %}<div class="callout warn" id="too-big">{{ icon('alert') }}<div class="grow"><strong>It's too big for Microsoft 365 to send.</strong> <a href="{{ change }}">Send one file type</a>, or filter the report first.</div></div>{% endif %}
+<section class="card" id="send">
+  <div class="toolbar">
+    <div class="grow"><h2>{% if draft.to_client %}Send this to {{ tenant.name }} now?{% else %}Send this to your team now?{% endif %}</h2>
+      <p class="m0">{% if client_off %}{{ client_off }}{% elif not email.to %}Nobody is left to send it to.{% else %}It goes to {{ email.to|join(', ') }}{% if email.bcc %}, with a hidden copy to {{ email.bcc|join(', ') }}{% endif %}. Nothing has been sent yet.{% endif %}</p>
+      {% if email.to and not client_off %}<p class="muted small m0">{% if draft.to_client %}A copy is kept in {{ tenant.name|possessive }} report history{% if history %}, which their people can open in the portal{% endif %}.{% else %}It isn't kept in {{ tenant.name|possessive }} report history, because they can open that.{% endif %}</p>{% endif %}</div>
+    {% if not mail_ready %}{% if can_open('email.settings') %}<a class="btn" href="{{ url_for('email.settings') }}">Set up email first</a>{% else %}<span class="muted">Email isn't set up yet.</span>{% endif %}
+    {% elif email.to and not client_off %}<form method="post" action="{{ url_for('one_off.send', tenant_id=tenant.id, draft_id=draft.id) }}" data-busy="Sending…">{{ csrf() }}<input type="hidden" name="seen" value="{{ draft.seen }}"><button class="primary">{{ icon('send') }} Send now</button></form>{% endif %}
+  </div>
+</section>
+{%- endmacro %}
 {% block content %}
 {% set back = url_for('email.tenant_emails', tenant_id=tenant.id) if tenant else url_for('email.overview') %}
-{% if tenant %}{{ tenant_header(tenant, 'schedules', back=('Emails', back)) }}
+{% if draft %}{{ tenant_header(tenant, 'data', back=(draft.about.title, report_page)) }}
+{% elif tenant %}{{ tenant_header(tenant, 'schedules', back=('Emails', back)) }}
 {% else %}<div class="crumbs"><a href="{{ back }}">Email reports</a><span>/</span><span>Preview</span></div>{% endif %}
 {% set tag = 'h2' if tenant else 'h1' %}
 <div class="page-head">
   <div><{{ tag }}{% if tenant %} class="page-title"{% endif %}>{{ email.subject if email else (s.titles|join(' + ') if s else 'Alert preview') }}</{{ tag }}>
-    <div class="sub">Preview{% if s %} · {{ s.describe }} ({{ s.tz }}){% endif %}</div></div>
+    <div class="sub">Preview{% if draft %} · sent once{% endif %}{% if s %} · {{ s.describe }} ({{ s.tz }}){% endif %}</div></div>
   <div class="actions">
+    {% if draft %}<a class="btn" href="{{ change }}">{{ icon('edit') }} Change</a>{% endif %}
     {% if s %}
     {% if s.on_approval %}{% if can_open('reporting.index') %}<a class="btn primary" href="{{ url_for('reporting.index') }}">{{ icon('check') }} Review</a>{% endif %}
     {% elif not s.tenant_id and not s.client_off and not s.group_deleted and can_open('email.send_now', schedule_id=s.id, tenant=s.tenant_id) %}<form method="post" action="{{ url_for('email.send_now', schedule_id=s.id) }}" data-busy="Sending…">{{ csrf() }}<input type="hidden" name="from" value="preview"><button class="primary">{{ icon('send') }} Send now</button></form>{% endif %}
@@ -53,6 +77,7 @@
 </section>
 {% endif %}
 {% endif %}
+{% if draft %}{{ once_card() }}{% endif %}
 {% if first is defined and first and not s.on_approval %}
 <section class="card" id="first-report">
   <h2>This is {{ tenant.name|possessive }} first report</h2>
@@ -69,10 +94,10 @@
       <dt>From</dt><dd>{{ sender or 'Not set up yet' }}</dd>
       <dt>To</dt><dd>{{ email.to|join(', ') or '—' }}</dd>
       {% if email.bcc %}<dt>Hidden copy</dt><dd>{{ email.bcc|join(', ') }}</dd>{% endif %}
-      {% if attachments %}<dt>Attached</dt><dd>{% for a in attachments %}{% if opens_files is defined and opens_files %}<a class="file" href="{{ url_for('email.preview_file', schedule_id=s.id, n=loop.index0) }}" target="_blank" rel="noopener">{{ icon('doc') }} {{ a }}</a>{% else %}<span class="file">{{ icon('doc') }} {{ a }}</span>{% endif %}{% endfor %}</dd>{% endif %}
+      {% if attachments %}<dt>Attached</dt><dd>{% for a in attachments %}{% set href = file_urls[loop.index0] if file_urls is defined else (url_for('email.preview_file', schedule_id=s.id, n=loop.index0) if opens_files is defined and opens_files else '') %}{% if href %}<a class="file" href="{{ href }}" target="_blank" rel="noopener">{{ icon('doc') }} {{ a }}</a>{% else %}<span class="file">{{ icon('doc') }} {{ a }}</span>{% endif %}{% endfor %}</dd>{% endif %}
       {% if s and s.next %}<dt>Next send</dt><dd>{% if s.due_now %}Due now{% else %}{{ when_local(s.next) }} ({{ s.tz }}){% endif %}</dd>{% endif %}
     </dl>
-    {{ not_to((s or alert).left_out) }}
+    {{ not_to(draft.left if draft else (s or alert).left_out) }}
     {% if alert %}<p class="footnote">An example built from findings that are open now. Real alerts only include what a scan finds new.</p>
     {{ not_told() }}{% endif %}
   </section>

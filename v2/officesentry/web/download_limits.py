@@ -25,7 +25,16 @@ from .gate import KEPT_DOWNLOADS
 bp = Blueprint("downloads", __name__)
 MINUTES = 60  # confirming it's them counts for this long here
 
-PAGES = ("share.manage", "share.create", "share.revoke")  # need *Download files*, and send none
+# Need *Download files*, and send none. The email goes to people already on the client's or the team's list.
+PAGES = (
+    "share.manage",
+    "share.create",
+    "share.revoke",
+    "one_off.compose",
+    "one_off.preview",
+    "one_off.body",
+    "one_off.send",
+)
 ONE_CLIENT = ("prospects.pdf",)  # no client in the address, but it's about one
 UNCOUNTED = {
     **dict.fromkeys(KEPT_DOWNLOADS, "an Administrator needs it to put things right, and no client's report is in it"),

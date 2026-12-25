@@ -20,6 +20,7 @@
   <div class="toolbar-actions">
     {% if can('projects.view', tenant.id) and not resolved %}<a class="small" href="{{ url_for('projects.tenant', tenant_id=tenant.id) }}">Recommended projects</a>{% endif %}
     {{ saved_views(saved, view_query, report.key, on_view, tenant, 'e.g. Critical and high', base=url_for(page, tenant_id=tenant.id, mine=1 if handed else none)) }}
+    {% if not handed and can_open('one_off.compose', tenant_id=tenant.id, key=report.key) %}<a class="btn sm" href="{{ url_for('one_off.compose', tenant_id=tenant.id, key=report.key) }}{{ '?' ~ view_query if view_query }}" title="Send {{ 'the rows and columns shown' if view_query else 'these findings' }} once, to the client or your team">{{ icon('mail') }} Email this</a>{% endif %}
     {{ downloads([('PDF', url_for('reports.findings_download', tenant_id=tenant.id, ext='pdf', resolved=resolved) ~ q, 'The rows and columns shown, as a PDF' if q else 'Every table, as a PDF'),
                   ('XLSX', url_for('reports.findings_download', tenant_id=tenant.id, ext='xlsx', resolved=resolved) ~ q, 'The rows and columns shown, one sheet per table' if q else 'Every table, one sheet each')], label='Download this view' if view_query else 'Download') }}
   </div>
