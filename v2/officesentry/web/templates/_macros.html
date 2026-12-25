@@ -240,6 +240,8 @@
   {% for page in pages %}<a href="{{ page[2] }}"{% if page[0] == active %} class="active" aria-current="page"{% endif %}>{{ page[1] }}{% if page|length > 3 %} <span class="pill {{ page[3].tone }}">{{ page[3].label }}</span>{% endif %}</a>{% endfor %}
 </nav>
 {% endif %}
+{#- Its own period, not the chosen dates, so it says so. -#}
+{% if dates is defined and dates and active in ('activity', 'timeline') and can('reports.changes', tid) %}<p class="muted small">The dates you chose are for What changed. This page covers its own period, named below. <a href="{{ url_for('across.tenant_changes', tenant_id=tenant.id, **dates) }}">Back to What changed on those dates</a></p>{% endif %}
 {#- The client's name is every client page's heading; a page the tabs don't name (Recommended projects,
     Report history, a run) says which page it was opened from (back: (label, href), drawn as "← Data
     collection" the way a person's page shows "← People") and gives its own title under them, as a report

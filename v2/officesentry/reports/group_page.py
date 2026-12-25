@@ -1012,7 +1012,7 @@ def build(
         page.badges.append(("No active owner", "bad"))
 
     parts = {p.key: p for p in page.parts}
-    page.tiles = [attention_tile(page.attention, page.closed)]
+    page.tiles = [attention_tile(page.attention, page.closed, page.outstanding)]
     owners = parts.get("owners")
     if owners is not None:
         page.tiles.append(Highlight("Owners", owners.summary, "", owners.tone, part=owners.key))

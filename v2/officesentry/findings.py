@@ -498,6 +498,21 @@ def open_findings(conn, tenant_id: int, without: Collection[str] = ()) -> list:
     return [r for r in rows if r["rule_key"] not in without]
 
 
+def outstanding(rows: Collection | None, now: datetime) -> str:
+    """The open findings among ``rows`` that nobody accepted, in words ("2 findings are still open, the worst high"),
+    or "". For a page whose own look at the data flags nothing: a finding that couldn't be checked again isn't over."""
+    ts = now.strftime(ISO)
+    left = [
+        r for r in rows or () if not (r["accepted_at"] and (r["accepted_until"] is None or r["accepted_until"] > ts))
+    ]
+    if not left:
+        return ""
+    worst = min((r["severity"] for r in left), key=lambda s: SEVERITY_RANK.get(s, len(SEVERITY_RANK)))
+    if len(left) == 1:
+        return f"1 {worst} finding is still open"
+    return f"{len(left)} findings are still open, the worst {worst}"
+
+
 def resolved_since(conn, tenant_id: int, since: str) -> list:
     """Findings fixed since then: not those a changed check stopped reporting, or whose link or access ended."""
     return conn.execute(

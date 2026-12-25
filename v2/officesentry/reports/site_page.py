@@ -649,7 +649,7 @@ def build(
     storage = parts["storage"]
     foot = f"{_percent(s.used, s.limit)} of {size(s.limit)}" if s.limit else "No limit of its own"
     page.tiles = [
-        attention_tile(page.attention, page.closed),
+        attention_tile(page.attention, page.closed, page.outstanding),
         Highlight("Storage", size(s.used), foot, storage.tone, part=storage.key),
     ]
     sharing = parts["sharing"]

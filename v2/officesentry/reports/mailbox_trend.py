@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
+from ..checks.storage import no_sizes
 from ..devices import parse_ts
 from ..formatting import day
 from ..snapshot import TenantSnapshot
@@ -113,6 +114,9 @@ def trend_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         return
     if _no_exchange(snap):
         out.unavailable = "This tenant has no Exchange Online licence."
+        return
+    if why := no_sizes(snap):
+        out.unavailable = f"{why}, so how they've grown isn't known. The next collection asks again."
         return
     history = _collections(snap, now)
     latest = history[-1][0] if history else now
@@ -221,6 +225,8 @@ def trend_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         "stops."
         if soon
         else f"None is forecast to fill within {WATCH_DAYS} days."
+        if month_base
+        else "None is full now; a forecast needs a week of sizes to compare."
     )
     months.intro = "The tenant's total mailbox size at the last collection of each month."
     out.chart = storage_chart(points, "Mailbox storage over time")
@@ -240,15 +246,15 @@ def trend_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
         ),
         Tile(
             "Fastest growing",
-            f"{_signed(fastest[0])} a month" if fastest else "None",
-            fastest[1] if fastest else "No mailbox grew",
+            f"{_signed(fastest[0])} a month" if fastest else "None" if month_base else "Not yet",
+            fastest[1] if fastest else "No mailbox grew" if month_base else "Needs a week of history",
             rows=Rows(GROWTH),
         ),
         Tile(
             f"Full within {WATCH_DAYS} days",
-            soon,
-            "At the current rate, or full now",
-            "bad" if soon else "ok",
+            soon if soon or month_base else "Not yet",
+            "At the current rate, or full now" if soon or month_base else "None is full now; growth needs a week",
+            "bad" if soon else "ok" if month_base else None,
             Rows(GROWTH, flagged=True),
         ),
     ]

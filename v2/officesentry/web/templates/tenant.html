@@ -121,7 +121,9 @@
     <div class="card-head"><h2>Since {{ report.period_start|datefmt('%-d %B') }}</h2>
       <a class="small" href="{{ url_for('across.tenant_changes', tenant_id=tenant.id, **{'from': report.period_start.date().isoformat()}) }}">Everything that changed</a></div>
     {% set findings = can('reports.security', tenant.id) %}
-    {% if report.first_report and not report.new_count and not report.resolved %}
+    {% if report.never_read %}
+    <p class="muted small">Nothing has been collected for this client yet, so there is nothing to compare.</p>
+    {% elif report.first_report and not report.new_count and not report.resolved %}
     <p class="muted small">Collection for this client started in this period, so its first findings are the starting point rather than new. New and fixed findings are tracked from here on.</p>
     {% else %}
     <div class="mini-stats">

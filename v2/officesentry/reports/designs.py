@@ -296,7 +296,7 @@ def b_actions(ctx: Context, s: dict) -> dict:
     # Those waiting on the client first, then the rest of the account team's list, up to the number asked for.
     items = (found.lead + found.rest)[:limit]
     if not items and not found.notes:
-        return {"empty": "Nothing to recommend: every check that could run passed."}
+        return {"empty": "Nothing to recommend from the checks that could run."}
     return {"decisions": items, "notes": found.notes}
 
 
@@ -330,6 +330,7 @@ def b_changes(ctx: Context, s: dict) -> dict:
     data = {
         "since": ctx.since,
         "first": r.first_report,
+        "never": r.never_read,
         "resolved": [],
         "new": [],
         "changes": [],

@@ -31,7 +31,7 @@
     <div class="foot">once {{ graded.to_fix|length|plural('check') }} in {{ worst_names|join(' and ') }} {{ 'is' if graded.to_fix|length == 1 else 'are' }} fixed</div>
     {% elif graded.letter == 'A' %}
     <div class="value wordy">Nothing to fix</div>
-    <div class="foot">Every check that could run passed</div>
+    <div class="foot">{{ graded.unsaid[:1]|upper ~ graded.unsaid[1:] if graded.unsaid else 'Every check passed' }}</div>
     {% else %}
     <div class="value"><span class="faint">–</span></div>
     <div class="foot">Graded once data has been collected</div>
@@ -45,8 +45,8 @@
   <a class="tile link" href="#comparison">
     <div class="label"><span>Against similar clients</span>{{ icon('arrow', 'go') }}</div>
     {% if comparison and comparison.graded and graded.letter %}
-    <div class="value">{{ comparison.better_than }}<span class="unit"> of {{ comparison.graded }} better</span></div>
-    <div class="foot">{{ 'client' if comparison.graded == 1 else 'clients' }} with a grade{% if comparison.band %}, {{ comparison.band }}{% endif %}</div>
+    <div class="value">{{ comparison.better_than }}<span class="unit"> of {{ comparison.graded }}</span></div>
+    <div class="foot">{{ 'client' if comparison.graded == 1 else 'clients' }} with a worse grade than this one{% if comparison.band %}, {{ comparison.band }}{% endif %}</div>
     {% else %}
     <div class="value"><span class="faint">–</span></div>
     <div class="foot">{% if graded.letter %}Needs {{ min_peers }} other clients with a grade{% else %}Needs a grade first{% endif %}</div>
@@ -66,7 +66,7 @@
       <td><b>{{ p.title }}</b><div class="muted small">{{ p.ran }} of {{ p.total|plural('check') }} ran</div></td>
       <td data-label="Today" class="wrap">
         {% if p.grade is none %}<span class="muted">{{ p.reason }}.</span>{% for w in p.why %}<div class="muted small">{{ w|trim('.') }}.</div>{% endfor %}
-        {% elif not p.pulls %}Every check passed.
+        {% elif not p.pulls %}{{ 'No open finding in the checks that ran.' if p.ran < p.total or graded.aside else 'Every check passed.' }}
         {% else %}{% for pull in p.pulls[:3] %}<div><span class="sevtext {{ pull.severity }}">{{ pull.severity|capitalize }}</span> {% if sees %}<a href="{{ findings ~ '#check-' ~ pull.key }}">{{ pull.summary|trim('.') }}</a>{% else %}{{ pull.summary|trim('.') }}{% endif %}.</div>{% endfor %}{% if p.pulls|length > 3 %}<div class="muted small">and {{ p.pulls|length - 3 }} more {{ 'check' if p.pulls|length == 4 else 'checks' }}</div>{% endif %}
         {% endif %}
       </td>
@@ -82,7 +82,7 @@
     <tr class="total-row">
       <td><b>Grade</b></td>
       <td data-label="Today" class="wrap">{% if graded.letter %}The worst part{% if graded.letter != 'A' %}: {{ worst_names|join(' and ') }}{% endif %}.{% else %}{{ graded.reason|capitalize }}.{% endif %}</td>
-      <td data-label="What moves it" class="wrap small">{{ graded.next_step(tenant.name) or ('Nothing: every check that could run passed.' if graded.letter == 'A' else 'Collect data first.') }}</td>
+      <td data-label="What moves it" class="wrap small">{{ graded.next_step(tenant.name) or ('Nothing: no open finding counts against it.' if graded.letter == 'A' else 'Collect data first.') }}</td>
       <td data-label="Part grade" class="num">{{ badge(graded.letter, 'xs') }}</td>
     </tr>
     </tbody>
@@ -95,7 +95,7 @@
   <section class="card" id="history">
     <div class="card-head"><h2>Twelve months of grades</h2></div>
     {{ history_row(months) }}
-    <p class="footnote">The grade on each month-end, from the findings open then, with this month so far at the end.{% if trend %} {{ trend.text }}.{% endif %} Months before the first collection aren't graded.{% if caveat %} {{ caveat }}{% endif %}</p>
+    <p class="footnote">The grade on each month-end, worked out today from the findings open then and the parts graded today, with this month so far at the end.{% if trend %} {{ trend.text }}.{% endif %} Months before the first collection aren't graded.{% if caveat %} {{ caveat }}{% endif %}</p>
   </section>
   <section class="card" id="comparison">
     <div class="card-head"><h2>{{ 'Compared with your clients of a similar size' if comparison and comparison.band else 'Compared with your other clients' }}</h2>{% if comparison %}<span class="meta">{{ comparison.peers|plural('client') }}{% if comparison.band %} of {{ comparison.band }}{% endif %}</span>{% endif %}</div>

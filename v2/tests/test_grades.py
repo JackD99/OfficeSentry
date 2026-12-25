@@ -43,7 +43,7 @@ def test_every_check_is_in_exactly_one_part_or_ungraded():
 def test_a_client_whose_every_check_passes_is_an_a():
     g = grades.grade(_all_pass())
     assert g.letter == "A" and [p.grade for p in g.parts] == ["A"] * 5
-    assert g.sentence("Alpha") == "Alpha is an A: every check that could run passed."
+    assert g.sentence("Alpha") == "Alpha is an A: every check passed."
     assert g.next_step("Alpha") == "" and g.next_letter is None and g.to_fix == []
 
 
@@ -251,16 +251,18 @@ def test_trend_reads_the_month_ends_before_today():
     assert grades.trend(months(None, None, "C")).direction == "new"
     assert grades.trend(months(None, None, "C")).text == "First graded this month"
     t = grades.trend(months(None, "D", "D", "C"))
-    assert (t.direction, t.previous, t.month) == ("up", "D", date(2026, 10, 1)) and t.text == "Up from D in October"
+    assert (t.direction, t.previous, t.month) == ("up", "D", date(2026, 10, 1)) and (
+        t.text == "Rose from D to C in October"
+    )
     t = grades.trend(months("B", "B", "C", "C"))
     assert (t.direction, t.previous, t.month) == (
         "down",
         "B",
         date(2026, 9, 1),
-    ) and t.text == "Down from B in September"
+    ) and t.text == "Dropped from B to C in September"
     t = grades.trend(months(None, "C", "C", "C"))
     assert (t.direction, t.month) == ("same", date(2026, 8, 1)) and t.text == "Unchanged since August"
-    assert grades.trend(months("B", "C", "B", "B")).text == "Up from C in September"
+    assert grades.trend(months("B", "C", "B", "B")).text == "Rose from C to B in September"
     assert grades.trend([]) is None
 
 

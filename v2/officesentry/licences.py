@@ -490,6 +490,17 @@ def licence_summary(
 SHARED_FREE_BYTES = 50 * 1024**3
 
 
+def why_licensed(box: dict, size: dict | None = None) -> list[str]:
+    """What makes a shared mailbox need a licence, as read: over 50 GB, an archive or litigation hold."""
+    total = (size or {}).get("totalBytes")
+    why = ["it's over 50 GB"] if isinstance(total, int) and total > SHARED_FREE_BYTES else []
+    if box.get("ArchiveStatus") not in (None, "", "None"):
+        why.append("it has an archive")
+    if box.get("LitigationHoldEnabled"):
+        why.append("it's on litigation hold")
+    return why
+
+
 def shared_needing_licence(snap) -> set[str]:
     """Shared mailboxes that must keep a licence although their account is blocked from sign-in (as it
     should be): over 50 GB, with an archive or on litigation hold. Their directory object ids."""
@@ -498,10 +509,7 @@ def shared_needing_licence(snap) -> set[str]:
     for m in snap.objects("mailboxes", "mailbox") or []:
         if m.get("RecipientTypeDetails") != "SharedMailbox" or not m.get("ExternalDirectoryObjectId"):
             continue
-        size = sizes.get(m["_id"]) or {}
-        archive = m.get("ArchiveStatus") not in (None, "", "None")
-        big = isinstance(size.get("totalBytes"), int) and size["totalBytes"] > SHARED_FREE_BYTES
-        if archive or m.get("LitigationHoldEnabled") or big:
+        if why_licensed(m, sizes.get(m["_id"])):
             out.add(m["ExternalDirectoryObjectId"])
     return out
 

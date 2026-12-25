@@ -83,6 +83,8 @@ class Sheet:
     detail: list[str] = field(default_factory=list)  # what was found, one line per thing
     summary: str = ""  # the check's summary for this client today
     status: str = "open"  # open | accepted | lapsed | resolved
+    unconfirmed: str = ""  # the day it was last seen, when it couldn't be checked again since
+    unread: str = ""  # why the check can't run on what was read last
     days_open: int = 0
     evidence: list[tuple[str, object]] = field(default_factory=list)
     attention: list[Attention] = field(default_factory=list)  # other things flagged on the account
@@ -122,30 +124,64 @@ class Sheet:
     def ticket(self) -> str:
         """Plain text for a PSA ticket or an email: the client, the problem, the evidence, the fix, the source."""
         lines = [
-            f"{self.tenant['name']}: {self.found}",
+            f"{self.tenant['name']}: {self.found}{self._standing}",
             f"{self.subject_kind}: {self.subject}",
             f"Severity: {self.severity.capitalize()} ({self._open_since()})",
         ]
+        if said := self._status_line():
+            lines.append(said)
         if self.detail:
             lines.append("What was found: " + "; ".join(self.detail))
-        lines.append(f"Check: {self.title}" + (f". Today: {self.summary.rstrip('.')}." if self.summary else ""))
+        today = self.summary or (f"it couldn't be checked: {self.unread}" if self.unread else "")
+        lines.append(f"Check: {self.title}" + (f". Today: {today.rstrip('.')}." if today else ""))
         if self.evidence:
             lines.append("Evidence:")
             lines += [f"- {label}: {_plain(value)}" for label, value in self.evidence]
-        if self.fix:
-            lines.append("Fix:")
+        if self.fix and self.status != "resolved":
+            lines.append("Fix:" if self.status != "accepted" else "If it's no longer accepted:")
             lines += [f"{n}. {step}" for n, step in enumerate(self.fix, 1)]
         if self.notice:
             lines.append(f"Who would notice: {self.notice.text}")
         source = "Office Sentry"
         if self.sources:
             source += ", " + ", ".join(name for name, _ in self.sources)
-        if self.collected_at:
+        if self.unconfirmed:
+            source += f", last seen {self.unconfirmed}"
+        elif self.collected_at:
             source += f", {self.collected_word} {when(self.collected_at)}"
         lines.append(f"Source: {source}")
         if self.link:
             lines.append(f"Link: {self.link}")
         return "\n".join(lines)
+
+    @property
+    def _standing(self) -> str:
+        """What a title adds when the finding isn't simply open, so nobody works on it as if it were."""
+        if self.status == "resolved":
+            return " (resolved)"
+        if self.status == "accepted":
+            return " (accepted risk)"
+        return f" (last seen {self.unconfirmed})" if self.unconfirmed else ""
+
+    def _status_line(self) -> str:
+        """Where it stands, for whoever reads the ticket without the sheet. Why a risk was accepted isn't in it: that
+        was written for the team, and a ticket or an email can go to anyone."""
+        f = self.finding
+        said = []
+        if self.status == "resolved":
+            said.append(f"resolved on {day(f['resolved_at'])}, so there's nothing to do")
+        elif self.status == "accepted":
+            until = (
+                f", to be reviewed on {day(f['accepted_until'])}" if f["accepted_until"] else ", with no review date"
+            )
+            said.append(f"still there, and accepted as a risk on {day(f['accepted_at'])}{until}")
+        elif self.status == "lapsed":
+            said.append(f"accepted as a risk until {day(f['accepted_until'])}, and now due for review")
+        if self.unconfirmed:
+            said.append(
+                f"last seen on {self.unconfirmed} and it couldn't be checked again since, so make sure it still applies"
+            )
+        return f"Status: {'; '.join(said)}." if said else ""
 
     def _open_since(self) -> str:
         first = day(self.finding["first_seen"])
@@ -158,11 +194,20 @@ class Sheet:
         client's contact. Office Sentry sends nothing itself."""
         name = (contact["name"] or "").strip()
         greeting = f"Hello {name.split()[0]}," if name else "Hello,"
-        body = (
-            f"{greeting}\n\nOur checks on your Microsoft 365 found something that needs fixing:\n\n"
-            f"{self.ticket}\n\nWe can take care of this for you. Reply to this email and we'll arrange it.\n"
+        opening, closing = (
+            "found something that needs fixing",
+            ("We can take care of this for you. Reply to this email and we'll arrange it."),
         )
-        subject = f"{self.tenant['name']}: {self.found} ({self.severity.capitalize()})"
+        if self.status == "resolved":
+            opening, closing = "no longer find the problem below", "There's nothing you need to do."
+        elif self.status == "accepted":
+            opening = "still find something that has been accepted as a risk"
+            closing = "There's nothing you need to do. Reply to this email if you'd like us to look at it again."
+        elif self.unconfirmed:
+            opening = "found something we haven't been able to check again since"
+            closing = "We'll make sure it still applies before changing anything. Reply to this email if you know more."
+        body = f"{greeting}\n\nOur checks on your Microsoft 365 {opening}:\n\n{self.ticket}\n\n{closing}\n"
+        subject = f"{self.tenant['name']}: {self.found}{self._standing} ({self.severity.capitalize()})"
         return f"mailto:{quote(contact['email'], safe='@')}?subject={quote(subject)}&body={quote(body)}"
 
 
@@ -471,9 +516,12 @@ def build(
         result = judge(watched, now, only={rule.key})
         if result:
             sheet.summary = result[0].summary if result[0].status != "unavailable" else ""
+            sheet.unread = result[0].summary.rstrip(".") if result[0].status == "unavailable" else ""
             sheet.fix = steps(result[0].recommendation)
     if not sheet.fix and rule:
         sheet.fix = steps(rule.recommendation)
+    late = not f["resolved_at"] and not_rechecked(f["last_seen"], judged_at(conn, tenant["id"], now))
+    sheet.unconfirmed = day(f["last_seen"]) if late else ""
     sheet.sources = _sources(snap, watched.read)
     if not f["resolved_at"]:
         try:
@@ -515,7 +563,6 @@ def build(
         }.get(f["check_update"], "")
         sheet.history.append(("Resolved", day(f["resolved_at"]) + why))
     elif f["last_seen"]:
-        late = not_rechecked(f["last_seen"], judged_at(conn, tenant["id"], now))
         why = ". It couldn't be checked again since, so it may have changed" if late else ""
         sheet.history.append(("Last seen", when(f["last_seen"]) + why))
     if f["accepted_at"]:
