@@ -7,16 +7,20 @@ Ideas and questions are welcome in
 
 What has already shipped is in the [changelog](CHANGELOG.md).
 
-## Now: 2.17
+## Now: 2.18
 
-2.17 is the current release. It shows why something changed, and where else to look:
+2.18 is the current release. It's about running the work, not only reading the reports:
 
-- **Graphs that say what moved a figure**, with the rows behind each change.
-- **Follow one person, device, group or site** through every report that names them.
-- **"We expected this"** on Admin activity, and a dated record of what was done for a leaver.
-- **Sign-ins through the day**, for clients with Entra ID P1.
+- **My work**, one list of everything handed to you, and the same list by person for team leaders.
+- **Our standard**: every client against the checks you promise at its service level.
+- **Distributors' bills**, compared with the licences each client really has.
+- **One app, every client**, and an alert when an app is given a new secret or powerful access.
+- **Microsoft's outages** where the team works, and a first report that's a starting point.
 
-2.16, just before it, has nearly every report open with its answer, puts the findings about one person or device
+2.17, just before it, has graphs that say what moved a figure, follows one person or device through every report,
+and reads sign-ins through the day.
+
+2.16 opens nearly every report with its answer, puts the findings about one person or device
 under one heading with one ticket, and compares two people.
 
 2.15 reads security data through the day, so you hear about a risky user or a Defender alert

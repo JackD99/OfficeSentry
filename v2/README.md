@@ -92,7 +92,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   handed to, with an XLSX of every table, a branded PDF for the management
   meeting and a *PDF without names* (clients as Client 1, Client 2, and no team
   names) to show a prospect. Built from what Office Sentry already keeps.
-  <!-- since 2.18.0 -->
   **One app, every client** (`/across/one-app`, for people who see app
   reports) looks an app up by part of its name or by its Microsoft app ID, for
   the day a supplier says its app was broken into. It lists every client that
@@ -111,7 +110,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Our standards* and give each to client groups. If you choose to, the
   client's monthly review says what you promised and how it stands
   ([Our own standard](docs/our-standard.md)).
-  <!-- /since -->
 - **What changed** (`/changes`, and each client's *Changes* tab): a standalone
   month-over-month report for the last 7, 30 or 90 days, or, on a client's
   *Changes* tab, between any two days the kept data reaches back to. It covers
@@ -179,7 +177,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   It finds licences too, by name ("Visio") or Microsoft's product code
   (`VISIOCLIENT`): each opens on the people who have it, for someone who can open
   *Licences and subscriptions* on that client.
-<!-- since 2.18.0 -->
   It finds reports, pages and settings as well, the same ones as the jump box
   below. Type what you'd say. "Alfie from Contoso" finds the Alfies at Contoso, in
   either order, and part of a licence's name is enough ("business premium").
@@ -191,7 +188,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   its country code, for someone who can open *Teams phone numbers* on that
   client. That needs numbers shown in full (*Settings → Data retention*): while
   they're part-hidden, no search finds them.
-<!-- /since -->
   Press `/` (or Ctrl+K, ⌘K on a Mac), or click *Search*, to open the **jump
   box** over any page: type a few letters to land on a client, a report for
   a client ("north mfa"), a report across every client, a custom report, one
@@ -241,7 +237,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   findings handed to you there, which keeps the sheet, filters and downloads,
   and every finding row tells staff who holds it. Client accounts never see who
   holds what.
-<!-- since 2.18.0 -->
 - **My work** (`/my-work`, `g y`): everything handed to you, at every client you
   see, whatever its age or severity, until it's done: findings (one line for
   each check at each client), things on Coming up, failed collections, access
@@ -261,7 +256,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   puts it on your list if nobody has it. It stays with them when its title or
   date changes. When a subscription renews, the next renewal starts with nobody
   (migration 0099).
-<!-- /since -->
 - **Today by email**: an admin can send Today's ledger to the team every weekday
   morning (*Email reports → Today's ledger*), below.
 - **Office board** (`/board`, *Office board* on the Clients page): every client
@@ -282,7 +276,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   you set it), so the TV is signed in again each morning.
   A client you've just added says *New client* for a day. What its first read
   found isn't counted as new.
-<!-- since 2.18.0 -->
 - **When it's Microsoft's fault**: an open Microsoft 365 incident shows as one line, such as *Microsoft is having trouble
   delivering mail, since 23 December*, at the top of Today and the office board, on each affected client's Overview, and
   on a person's page when it's about something their licences or mailbox use. One incident at 30 clients is one line that
@@ -290,7 +283,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   report, at the top of Clients because they have no Today, and only for the clients they're granted. A client's own
   people don't see it. It's read about every 15 minutes (`outages.py`). While an incident is open, the line also
   counts the clients whose outages weren't read in the last 36 hours. With none open, nothing shows.
-<!-- /since -->
 - **Licence prices** (*Settings → Licence prices*): what a client pays for each
   licence a month, used to cost licence waste, right-sizing savings, renewals
   and the Renewals and costs page. A licence's price is your own price for it when you've
@@ -354,7 +346,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Anyone link, the apps people let in themselves, and the personal devices enrolled now. It names the date it was read
   and what happens to what's already there. It never says a setting is safe to turn off, says nothing when the data
   couldn't be read, and needs the report it comes from on that client.
-<!-- since 2.18.0 -->
 - **Open in Microsoft**: a person's, device's, mailbox's, group's and site's
   page, a finding's sheet and a Conditional Access policy's details link to
   the same thing in Microsoft's admin centres, in that client. Where Microsoft
@@ -366,7 +357,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   ticket's text. Every address, with where it comes from, is in
   `officesentry/microsoft_links.py`: Microsoft doesn't document some of them,
   so if one stops opening the right page, please report it.
-<!-- /since -->
 - **Client grades** (`/tenants/<id>/grade`, staff with *Security findings and
   reviews*): every client's grade from A to E, the worst of five parts (admin
   accounts, sign-in and accounts, mail, devices, sharing and apps), each part
@@ -446,7 +436,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     They name the findings, so choosing who gets them needs security findings.
   - Preview (desktop and phone width), Send now, pause, and a delivery history
     with failures, automatic retries (5 min, 30 min, 2 h) and a Retry button.
-<!-- since 2.18.0 -->
     Send now on a client's report opens its preview: who it goes to, the email and each attached file. Nothing goes
     until you press Send now there. It also says when your company name is missing.
   - A client's **first report** is set out as a starting point: where things stand today, the three things to do first,
@@ -454,7 +443,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     The first one waits, with the reason on the client's *Emails* tab and on Today, until you've added your company name and the
     first collection has finished, then a scheduled one goes by itself, once. Its PDF and Excel files wait too. Clients
     that have already had a report don't get one.
-<!-- /since -->
   - No email goes twice by itself. When Office Sentry stopped, or the mail server didn't answer, just as one was
     handed over, the history says *Not confirmed*: check whether it arrived, and press Retry if it didn't.
   - Sent over SMTP or Microsoft 365 (Graph `sendMail` from a mailbox in your own
@@ -486,7 +474,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   client's Admin activity report; tick the ones you want. A client's first
   collection doesn't alert on what happened before it, and nothing new is
   needed from the client.
-  <!-- since 2.18.0 -->
   Two of them are about apps: a secret or certificate added to an app ("Contoso:
   Secret added to the app Mail Sync Pro"), and an app given an admin role or
   powerful access across the whole organisation, such as reading everyone's
@@ -494,7 +481,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   the certificates Office Sentry signs in with isn't an alert, but a secret or
   anyone else's certificate added to Office Sentry's own app still is. If you've ever saved this page, tick the
   two to start them.
-  <!-- /since -->
 - **Audit log alerts** (Settings → Alerts, "Files and mailboxes", while the
   [audit log add-on](docs/audit-log-addon.md) is on): the same webhook when its
   records show mail forwarding set or an inbox or mail flow rule that forwards,
@@ -844,7 +830,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   Clients never see any of it. The file for one client (PDF, XLSX, CSV) has
   names and counts but not what you agreed, so you can send it to them. See
   [Seats to bill](docs/seats-to-bill.md).
-  <!-- since 2.18.0 -->
 - **Distributors' bills** (`/bills`), for administrators until it's given to
   another role: upload a distributor's bill as a CSV and see where it differs
   from the licences each client has, in number or in price, with the bill's own
@@ -852,7 +837,6 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   part-month charges, credits and currencies are kept apart, and what can't be
   known says so. Bills are kept for 25 months, and can be deleted
   ([Distributors' bills](docs/distributor-bills.md)).
-  <!-- /since -->
 - **Check a prospect** (`/prospects`, for roles with *Update projects*; from
   the Clients and Projects pages): a domain that isn't a client yet, judged
   from public information only, with nothing read from its tenant. Whether
@@ -1519,11 +1503,9 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 - *Apps and consents*: third-party apps with what they were granted
   (application permissions, tenant-wide and per-user consent), and app
   registration secrets or certificates expiring.
-  <!-- since 2.18.0 -->
   It also has the secrets and certificates added to each app inside the client
   (their dates and IDs, never the secrets), each app's ID, which opens every
   client that has it, and a table of the apps that hold no permissions.
-  <!-- /since -->
 - *Unused apps*: every app from outside Microsoft with when it last signed
   in (signing people in, on its own, or called as an API), from Entra ID's
   app sign-in activity (needs Entra ID P1). Apps unused for 90 days that
@@ -1875,7 +1857,7 @@ work without it.
 - [Azure](docs/azure.md): three reports on a client's subscriptions, for the clients you switch it on for. New, and not yet tried on a real Azure.
 - [Domain names and renewals](docs/domain-names.md): when each client's domain names run out, from the public registries. Off until you turn it on.
 - [How often clients are read](docs/how-often-clients-are-read.md): what's read through the day and what waits for the night, and how to change it.
-- [Our own standard](docs/our-standard.md): choose the checks you promise at each service level, and see which clients are below them. <!-- since 2.18.0 -->
+- [Our own standard](docs/our-standard.md): choose the checks you promise at each service level, and see which clients are below them.
 - [Autotask PSA](docs/autotask.md): a ticket in your Autotask, in the client's company, for the alerts you choose.
 - [ConnectWise PSA](docs/connectwise.md) and [HaloPSA](docs/halopsa.md): the same in those.
 - [Hudu and IT Glue](docs/hudu-and-it-glue.md): a record of each client's Microsoft 365 in your documentation tool. New, and not yet tried on a real account.
@@ -1883,7 +1865,7 @@ work without it.
 - [AI assistants](docs/mcp.md): connect Claude, Copilot or another assistant to the read-only MCP server.
 - [Client portal](docs/client-portal.md): which pages, reports and evidence schemes a client's people see, and how they reply to recommendations.
 - [Auditor links](docs/auditor-links.md): share one evidence pack with someone who has no account.
-- [Distributors' bills](docs/distributor-bills.md): comparing what your distributor charges with the licences each client has. <!-- since 2.18.0 -->
+- [Distributors' bills](docs/distributor-bills.md): comparing what your distributor charges with the licences each client has.
 - [Defaults and overrides](docs/client-overrides.md): giving one client its own value for a setting that applies to all clients.
 
 ## Sign-in security

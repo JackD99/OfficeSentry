@@ -35,7 +35,7 @@ part in the virtual environment.
 - [An email says Not confirmed](#an-email-says-not-confirmed)
 - [Other sign-in errors (AADSTS codes)](#other-sign-in-errors-aadsts-codes)
 - [The Update button isn't offered, or an update didn't happen](#the-update-button-isnt-offered-or-an-update-didnt-happen)
-- ["Open in Microsoft" opens the wrong page, or asks for access](#open-in-microsoft-opens-the-wrong-page-or-asks-for-access) <!-- since 2.18.0 -->
+- ["Open in Microsoft" opens the wrong page, or asks for access](#open-in-microsoft-opens-the-wrong-page-or-asks-for-access)
 - [PDF buttons open a print window instead of a file](#pdf-buttons-open-a-print-window-instead-of-a-file)
 - [Asking for help](#asking-for-help)
 
@@ -282,7 +282,6 @@ usual reasons:
 | *Rolled back* | The new version didn't start, so the updater put the old one back, with the database from before. The message says what failed; `docker compose logs web` from the attempt has the rest. Tell us with a support package ([Getting help](getting-help.md)). |
 | *Failed* | Going back didn't work either. Follow [Rolling back an update](updating.md#rolling-back-an-update) by hand. |
 
-<!-- since 2.18.0 -->
 ## "Open in Microsoft" opens the wrong page, or asks for access
 
 The links use your own Microsoft sign-in, not Office Sentry's.
@@ -296,7 +295,6 @@ The links use your own Microsoft sign-in, not Office Sentry's.
   which starts from a page Microsoft documents, and please
   [report it](getting-help.md) with the kind of thing you opened it from. Don't include the address: it has the client's
   tenant ID in it.
-<!-- /since -->
 
 ## PDF buttons open a print window instead of a file
 

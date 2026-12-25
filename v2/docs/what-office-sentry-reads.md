@@ -41,7 +41,7 @@ read at night only.
 If you have Entra ID P1, it reads new sign-ins about as often. They're the same sign-ins it has always read at night, kept for
 the same time.
 
-It reads which Microsoft 365 services Microsoft says are having trouble at the same times. <!-- since 2.18.0 -->
+It reads which Microsoft 365 services Microsoft says are having trouble at the same times.
 
 It connects as a program (an "app"), not as a person. It signs in with a
 certificate that your MSP holds, not with anybody's password.
@@ -481,7 +481,7 @@ your contract.
 - **What's read through the day** (changes your admins make, risky users, risk detections and Defender alerts) replaces
   itself each time and goes with the next night's collection. A risky change your MSP was alerted to is remembered for
   **45 days**, so nobody is told twice.
-- **Microsoft's outages**, also read through the day, replace themselves each time in the same way. <!-- since 2.18.0 -->
+- **Microsoft's outages**, also read through the day, replace themselves each time in the same way.
 - **Phone calls** are never stored one by one, only as monthly totals: how many
   calls each person made and took, for how long, how many went abroad and what
   they cost, and how many calls each of your numbers had. Never the number at

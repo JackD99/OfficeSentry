@@ -1,4 +1,3 @@
-<!-- since 2.18.0 -->
 # Distributors' bills
 
 Your distributor bills you for the licences each client has. **Distributors' bills** in the menu compares that bill with what each client really has and shows only the differences: licences you pay for that aren't at the client, licences at the client that aren't on the bill, and prices that aren't the ones you entered.
@@ -63,4 +62,3 @@ When you delete a client from Office Sentry, the lines matched to it are deleted
 What you pay is more sensitive than most of what's here, and one bill is about many clients. So only an administrator has it to start with. You can give *Distributors' bills* to another role under **Settings → Roles**. It only works for someone who sees every client, and taking it away on one client takes it away on all. Downloading needs *Download files* too. A client role can't be given it.
 
 The activity log says who added or deleted a bill and who matched names. It doesn't say which names, or any amount. The API, AI assistants and the support package never include a bill.
-<!-- /since -->
