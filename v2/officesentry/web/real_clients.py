@@ -53,4 +53,4 @@ def answer():
     except real_clients.AnswerError as exc:
         flash(str(exc), "error")
         key = ""
-    return redirect(url_for("real_clients.index", _anchor=key or None))
+    return redirect(url_for("real_clients.index", _anchor=f"step-{key}" if key else None))

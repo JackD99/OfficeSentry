@@ -6,6 +6,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -342,6 +343,16 @@ def test_the_page_says_what_losing_the_server_would_lose(client, db, cfg):
     # Backups doesn't say all is well while every copy is on the one server.
     resp = client.post("/admin/real-clients/answer", data={"item": "admin", "state": "done"}, follow_redirects=True)
     assert "A second person can get in: There&#39;s one Administrator" in resp.get_data(as_text=True)
+
+
+def test_no_step_shares_an_id_with_the_rest_of_the_page(client, db, cfg):
+    """The list of keyboard shortcuts, on every page, opens by its id."""
+    make_user(db, "admin")
+    login(client, "admin")
+    ids = re.findall(r'\sid="([^"]+)"', client.get("/admin/real-clients").get_data(as_text=True))
+    assert len(ids) == len(set(ids)) and "step-keys" in ids
+    resp = client.post("/admin/real-clients/answer", data={"item": "keys", "state": "done"})
+    assert resp.headers["Location"].endswith("#step-keys")
 
 
 def test_no_key_is_on_the_page(client, db, cfg):
