@@ -64,7 +64,14 @@ h3 { font-size: var(--fs-lg); font-weight: 600; margin: 0; }
 .verdict.tone-medium { border-left-color: var(--sev-medium-fill); background: var(--sev-medium-soft); border-color: transparent; border-left-color: var(--sev-medium-fill); }
 .verdict.tone-ok { border-left-color: var(--ok-fill); background: var(--ok-soft); border-color: transparent; border-left-color: var(--ok-fill); }
 .verdict .headline { font-size: 1.12rem; font-weight: 600; line-height: 1.35; margin: var(--space-1-5) 0 0; }
-.verdict-body { flex: 1; }
+.verdict-body { flex: 1; min-width: 0; }
+.verdict-grade { flex: none; display: grid; justify-items: center; gap: var(--space-0-5); }
+.verdict-grade b { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid currentColor; border-radius: var(--radius); background: var(--surface); font-size: 1.4rem; line-height: 1; }
+.verdict-grade small { font-size: var(--fs-2xs); color: var(--muted); }
+.tone-critical .verdict-grade b { color: var(--sev-critical); }
+.tone-high .verdict-grade b { color: var(--sev-high); }
+.tone-medium .verdict-grade b { color: var(--sev-medium); }
+.tone-ok .verdict-grade b { color: var(--ok); }
 .verdict .detail { margin: var(--space-1) 0 0; color: var(--text-2); }
 .summary-text { margin-top: var(--space-4); font-size: 1.02em; color: var(--text-2); }
 .summary-text p { margin-bottom: var(--space-2); }

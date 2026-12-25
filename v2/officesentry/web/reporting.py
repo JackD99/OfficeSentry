@@ -39,6 +39,7 @@ from .access import (
 )
 from .current import app_config
 from .designs import PREVIEW_CSP
+from .grade import story
 from .groups import group_aware, scoped_tenants
 
 bp = Blueprint("reporting", __name__)
@@ -616,6 +617,7 @@ def review(period: str, tenant_id: int):
         label=month_end.issued.period_label(period),
         report=report,
         verdict=summary.monthly(report, framed=False).verdict,
+        story=story(t, report),
         steps=month_end.steps(g.db, t, period, state=state),
         going=month_end.going(g.db, t, app_config().timezone),
         review=r,

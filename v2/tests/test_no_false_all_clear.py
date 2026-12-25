@@ -11,7 +11,7 @@ from openpyxl import load_workbook
 
 from officesentry import client_portal, delivery, month_end, store, worker
 from officesentry.reports import benchmark, designs, monthly_review, summary
-from tests.conftest import login, make_user
+from tests.conftest import approve, login, make_user
 from tests.seed import seed_tenant
 from tests.test_email import _smtp_ready, fake_smtp, sends  # noqa: F401 (autouse fixture)
 from tests.test_month_end import _plan, this_month, work
@@ -104,7 +104,7 @@ def test_nothing_the_client_gets_reads_as_all_clear(client, db, alpha, period):
     title = next(r.title for r in monthly_review.build(db, store.get_tenant(db, alpha)).failing)
     _ready(client, db, alpha, reports=["review", "review-summary", designs.key_of(board)])
     _keep_out(db, alpha, period)
-    client.post(f"/reporting/{period}/{alpha}/approve")
+    approve(client, f"/reporting/{period}/{alpha}/approve")
     work(client)
     ((_, _, msg, _),) = sends()
     said = {kind: _words(msg.get_body((kind,)).get_content()) for kind in ("plain", "html")}
@@ -175,7 +175,9 @@ def test_one_approval_waits_for_the_decision(client, db, seeded, period):
     _ready(client, db, seeded)
     page = client.get(f"/reporting/{period}/{seeded}").text
     assert 'id="decide"' in page and "Decide first" in page and 'form="approve-form"' not in page
-    said = client.post(f"/reporting/{period}/{seeded}/approve", follow_redirects=True).text
+    # The form isn't on the page, so this is one left open from before, with everything else as it is now.
+    seen = month_end.looked_at(db, month_end.store.get_tenant(db, seeded), period)
+    said = client.post(f"/reporting/{period}/{seeded}/approve", data={"seen": seen}, follow_redirects=True).text
     assert unescape(month_end.DECIDE) in unescape(said)
     assert work(client) == 0 and sends() == []
     # Leaving it out takes a reason. The page shows it to the team, the log only says which check.
@@ -185,7 +187,7 @@ def test_one_approval_waits_for_the_decision(client, db, seeded, period):
     assert not month_end.undecided(db, seeded, period)
     log = [tuple(r) for r in db.execute("SELECT action, detail FROM audit_log WHERE action LIKE 'report_problem_%'")]
     assert log == [("report_problem_kept_out", f"{period}: {KEY}")]
-    client.post(f"/reporting/{period}/{seeded}/approve")
+    approve(client, f"/reporting/{period}/{seeded}/approve")
     assert work(client) == 1 and len(sends()) == 1
     assert month_end.state_of(db, seeded, period) == "sent"
 
@@ -200,8 +202,8 @@ def test_approving_many_at_once_never_skips_it(client, db, two_tenants, period):
     ticks = re.findall(r'name="tenants" value="(\d+)"', page)
     assert ticks == [str(bravo)] and "1 serious problem the client won't see" in unescape(page)
     # A form that ticks it anyway, as a page left open would.
-    said = client.post(
-        f"/reporting/{period}/approve", data={"tenants": [str(alpha), str(bravo)]}, follow_redirects=True
+    said = approve(
+        client, f"/reporting/{period}/approve", data={"tenants": [str(alpha), str(bravo)]}, follow_redirects=True
     ).text
     assert "there are serious problems the client won't see: Alpha Ltd" in unescape(said)
     work(client)
@@ -214,7 +216,7 @@ def test_the_worker_refuses_a_month_that_was_queued_without_one(client, db, seed
     worker._load_modules()
     _ready(client, db, seeded)
     _keep_out(db, seeded, period)
-    client.post(f"/reporting/{period}/{seeded}/approve")
+    approve(client, f"/reporting/{period}/{seeded}/approve")
     assert db.execute("SELECT COUNT(*) FROM tasks WHERE kind = 'approve' AND status = 'queued'").fetchone()[0] == 1
     db.execute("DELETE FROM report_decisions")
     db.execute("UPDATE tasks SET payload = json_remove(payload, '$.seen')")
@@ -258,7 +260,7 @@ def test_putting_it_in_shows_it_in_this_month_only(client, db, seeded, period):
     nxt = month_end.shift_period(period, 1)
     assert [p.key for p in month_end.undecided(db, seeded, nxt)] == [KEY]
     assert KEY in client_portal.checks_held_back(db, seeded)  # what the portal shows them stays as it was chosen
-    client.post(f"/reporting/{period}/{seeded}/approve")
+    approve(client, f"/reporting/{period}/{seeded}/approve")
     work(client)
     ((_, _, msg, _),) = sends()
     title = next(r.title for r in copy.failing if r.key == KEY)
@@ -302,7 +304,7 @@ def test_a_month_approved_before_the_update_stays_as_it_was(client, db, seeded, 
     """Its copy was kept without saying anything was left out, and nothing about it may change."""
     _ready(client, db, seeded)
     _keep_out(db, seeded, period)
-    client.post(f"/reporting/{period}/{seeded}/approve")
+    approve(client, f"/reporting/{period}/{seeded}/approve")
     work(client)
     (stored,) = db.execute("SELECT approved_copy FROM report_reviews WHERE period = ?", (period,)).fetchone()
     old = json.loads(stored)

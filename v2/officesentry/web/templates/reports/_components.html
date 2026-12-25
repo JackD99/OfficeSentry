@@ -6,10 +6,12 @@
 {# Overall verdict from summary.Verdict #}
 {% macro verdict(v) -%}
 <div class="verdict tone-{{ v.tone }}">
+  {% if v.grade %}<div class="verdict-grade"><b>{{ v.grade }}</b><small>Grade</small></div>{% endif %}
   <div class="verdict-body">
     <span class="status-pill">{{ v.label }}</span>
     <p class="headline">{{ v.headline }}</p>
     {% if v.detail %}<p class="detail">{{ v.detail }}</p>{% endif %}
+    {% for line in v.said %}<p class="detail">{{ line }}</p>{% endfor %}
     {% if v.left_out %}<p class="detail">{{ v.left_out }}</p>{% endif %}
   </div>
 </div>

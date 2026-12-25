@@ -44,6 +44,7 @@ from .access import (
     tenant_or_404,
     visible_tenants,
 )
+from .grade import story
 from .groups import group_aware, scoped_tenants
 
 bp = Blueprint("tenants", __name__)
@@ -391,6 +392,8 @@ def tenant(tenant_id: int):
         key_changes=key_changes,
         attention=attention,
         grade_row=grade_row,
+        story=(said := story(t, report)),
+        progress=report.progress if said else None,
         review=_review_card(t),
         peers=peers if peers is not None and peers.compared else None,
         setup=None if setup.onboarded else setup,

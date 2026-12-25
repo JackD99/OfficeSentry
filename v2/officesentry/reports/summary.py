@@ -30,10 +30,8 @@ class Verdict:
     headline: str  # one sentence
     detail: str = ""  # what the headline is about, when one thing stands out ("Most urgent: ...")
     left_out: str = ""  # ``LEFT_OUT``, on a client's copy that leaves something out
-    grade: str = (
-        ""  # the client's letter, when its copies say it, and what goes with it: what was done, and what's next
-    )
-    said: list[str] = field(default_factory=list)
+    grade: str = ""  # the client's letter, when its copies say it
+    said: list[str] = field(default_factory=list)  # and what goes with it: what was done, what's next, what isn't in it
 
 
 @dataclass

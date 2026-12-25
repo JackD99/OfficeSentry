@@ -455,7 +455,7 @@ def _pull(r: RuleResult, severities: Collection[str]) -> Pull | None:
 
 
 def _before_seen(results: list[RuleResult]) -> tuple[list[RuleResult], set[tuple[str, str]]]:
-    """The results without what 2.22's checks found by looking at what happened (``Finding.seen``), and what that was."""
+    """The results without what checks found by looking at what happened (``Finding.seen``), and what that was."""
     out, later = [], set()
     for r in results:
         kept = [f for f in r.findings if not f.seen]
@@ -723,9 +723,8 @@ class Progress:
     def done(self, shown: Collection[str] | None = None) -> str:
         """What was fixed, and which parts moved. ``shown``: only count what these checks found."""
         n = sum(count for key, count in self.fixed.items() if shown is None or key in shown)
-        out = [
-            f"Since {day(self.since)}, {f'{plural(n, "problem")} {verb(n, "was", "were")}' if n else 'nothing was'} fixed"
-        ]
+        fixed = f"{plural(n, 'problem')} {verb(n, 'was', 'were')} fixed" if n else "nothing was fixed"
+        out = [f"Since {day(self.since)}, {fixed}"]
         if self.young:
             return f"{out[0]}."
         moved = [f"{title} went from {a} to {b}" for title, a, b in self.better]
@@ -1040,6 +1039,11 @@ class Summary:
         return (self.letter, self.other) if self.rules == BEFORE else (self.other, self.letter)
 
     @property
+    def changes(self) -> bool:
+        before, now = self.before_and_now
+        return None not in (before, now) and before != now
+
+    @property
     def partial(self) -> bool:
         return self.letter is not None and self.ran * 2 < self.total
 
@@ -1099,9 +1103,9 @@ def _from_stored(tenant, data: dict) -> Summary:
         data.get("total", 0),
         data.get("reason", ""),
         Trend(t[0], t[1], date.fromisoformat(t[2]) if t[2] else None, data.get("letter"), t[3]) if t else None,
-        rules=data["rules"],
-        other=data["other"],
-        why=[tuple(w) for w in data["why"]],
+        rules=data.get("rules", NOW),
+        other=data.get("other"),
+        why=[tuple(w) for w in data.get("why", [])],
     )
 
 

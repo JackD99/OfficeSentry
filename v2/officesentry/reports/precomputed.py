@@ -244,7 +244,7 @@ def ready(conn, tenants, kinds: tuple[str, ...], wait: float, ask: bool = True) 
 
 def _build(conn, tenant, kind: str) -> None:
     """Build and store one tenant's row of a kind the pages over every client read."""
-    from .. import change_plan, month_end, projects, upcoming
+    from .. import change_plan, grades, month_end, projects, upcoming
     from . import our_standard, rollups  # they import this module
 
     make = {
@@ -254,6 +254,7 @@ def _build(conn, tenant, kind: str) -> None:
         "review": month_end.review_facts,  # and the monthly review's rollup row with it
         "upcoming": upcoming.collect,
         "microsoft": change_plan.found,
+        "grade": grades.rows,
     }
     make[kind](conn, [tenant])
 

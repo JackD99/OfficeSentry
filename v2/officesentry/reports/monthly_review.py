@@ -187,8 +187,8 @@ class Report:
     # Against what the client was promised (``our_standard.InReview``), when its review is to say so.
     standard: object | None = None
     withheld: Withheld | None = None  # the client's copy only: open problems it leaves out
-    # The client's one verdict, from everything that was found, and what was done about it (``grades.py``). They stay the
-    # same in a copy that leaves something out, which only names what it shows.
+    # The client's one verdict, from everything that was found, and what was done about it (``grades.py``). A copy that
+    # leaves something out has the same ones, and only names what it shows.
     graded: grades.Grade | None = None
     progress: grades.Progress | None = None
     grade_shown: bool = False  # whether this client's copies say its grade

@@ -9,11 +9,13 @@
 {% set t = row.tenant %}
 <section class="client-tenant">
   {% if row.graded %}
-  <div class="card toolbar">
+  <div class="card toolbar client-grade">
     {% if row.graded.letter %}
     <span>Your grade&ensp;<span class="grade {{ row.graded.letter|lower }}">{{ row.graded.letter }}</span></span>
     <span class="muted">{% if row.trend %}{{ row.trend.text }}. {% endif %}A is best, E is worst.{% if row.grade_part %} It doesn't count everything we found.{% endif %}</span>
     {% else %}<span>Your grade</span><span>{{ row.graded.reason or 'Not enough data yet' }}</span>{% endif %}
+    {#- What was done about it, also when the letter hasn't moved, and what isn't in it: as the review says them. -#}
+    {% for line in row.verdict.said %}<p class="m0">{{ line }}</p>{% endfor %}
   </div>
   {% endif %}
   {#- An admin can take a report area away from someone on a client: then its parts stay off this page. -#}
