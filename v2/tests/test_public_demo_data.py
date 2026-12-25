@@ -44,6 +44,7 @@ sys.path.insert(0, str(V2 / "scripts"))
 
 import demo_data  # noqa: E402
 import demo_msp  # noqa: E402
+import demo_world  # noqa: E402
 import screenshots  # noqa: E402
 import website_example  # noqa: E402
 from demo_sectors import SECTORS  # noqa: E402
@@ -544,6 +545,32 @@ def test_a_leavers_record_is_in_an_order_that_can_happen(demo):
             made = user_profile.leaver_sheet(demo, t, user["_id"], datetime.now(UTC), data_reports.everything).record
             theirs = [s.at for s in made.steps if s.title in (LAST_SIGN_IN, "Password changed")]
             assert len(theirs) <= 2 and all(at <= made.blocked.at for at in theirs), (t["name"], user["displayName"])
+            looked += 1
+    assert looked
+
+
+@pytest.mark.parametrize("hour", (0, 4, 9, 12, 16, 20, 23))
+def test_a_leaver_signs_in_before_being_blocked_whenever_the_demo_is_made(monkeypatch, hour):
+    """The demo is made again every night, and after a deploy at any hour."""
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 25, hour, 5, tzinfo=tz)
+
+    monkeypatch.setattr(demo_world, "datetime", Clock)
+    looked = 0
+    for client in demo_msp.CLIENTS:
+        world = demo_world.World(client, 0)
+        blocked = {
+            row["targetResources"][0]["id"]: row["activityDateTime"][:19]
+            for row in world.audits(90)
+            if row["activityDisplayName"] == "Disable account"
+        }
+        for p in world.leavers:
+            user = world.user(p)
+            for at in (user["signInActivity"]["lastSignInDateTime"], user["lastPasswordChangeDateTime"]):
+                assert at[:19] < blocked[p.uid], (client.name, p.name)
             looked += 1
     assert looked
 

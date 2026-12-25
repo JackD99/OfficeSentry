@@ -616,7 +616,7 @@ class World:
             "department": p.department,
             "createdDateTime": iso(p.joined),
             "lastPasswordChangeDateTime": changed_at,
-            "signInActivity": {"lastSignInDateTime": iso(gone if p.uid == "u2" else self.last_seen(p) + 0.2)},
+            "signInActivity": {"lastSignInDateTime": iso(gone) if p.uid == "u2" else self._last_sign_in(p)},
         }
         if p.uid != "u1":
             row["manager"] = {
@@ -629,6 +629,18 @@ class World:
         if self.c.hybrid and p.joined > 60 and (p.uid not in self.admins or self.c.level_at(self.age) < 55):
             row["onPremisesSyncEnabled"] = True
         return row
+
+    def _last_sign_in(self, p: Person) -> str:
+        """When somebody last signed in. A leaver's is first thing on the day they left, before anybody could have
+        blocked it (``audits``), whatever the hour the demo is made."""
+        days = self.last_seen(p)
+        if p.left >= self.age:
+            at = (
+                f"{iso(days)[:10]}T{8 + self._n('last hour', p.uid, 2):02d}:{self._n('last minute', p.uid, 60):02d}:00Z"
+            )
+            if at < iso(0):  # else they leave later today
+                return at
+        return iso(days + 0.2)
 
     def _n(self, what: str, who: str, most: int) -> int:
         return int(self.c.chance(what, who) * most)
