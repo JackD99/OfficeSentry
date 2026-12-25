@@ -685,13 +685,19 @@
                                 "type": "string",
                                 "format": "date-time",
                                 "nullable": true
+                              },
+                              "last_read_at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "nullable": true
                               }
                             },
                             "required": [
                               "source",
                               "title",
                               "status",
-                              "finished_at"
+                              "finished_at",
+                              "last_read_at"
                             ]
                           }
                         },

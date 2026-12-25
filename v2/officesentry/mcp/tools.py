@@ -132,8 +132,9 @@ TOOLS = (
     Tool(
         "get_client",
         "Get a client's summary",
-        "One client's summary: when each kind of data was last collected, its security grade and why, open findings "
-        "by severity, key figures and the checks that need attention first.",
+        "One client's summary: how old each kind of data is (last_read_at, by night or by day; finished_at is only its "
+        "last full collection), its security grade and why, open findings by severity, key figures and the checks that "
+        "need attention first.",
         {"client_id": CLIENT},
         ("client_id",),
         untrusted=("data.name", "data.tenant", "data.status.detail", "data.note", "data.figure_details[].note"),

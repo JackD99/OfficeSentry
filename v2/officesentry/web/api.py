@@ -81,6 +81,7 @@ from ..reports.identity_reports import Money
 from ..reports.monthly_review import checks_note, mostly_unchecked, open_counts, rollup_row
 from ..reports.names import kept_as
 from ..reports.registry import DECLARED
+from ..snapshot import TenantSnapshot
 from ..times import ISO
 from . import across, as_of, bearer, lending, shared_faults
 from .access import (
@@ -600,7 +601,9 @@ def _attention(t, limit: int = 5) -> list[dict]:
 
 
 def _sources(t) -> list[dict]:
-    latest = tenant_health.latest_runs(g.db, t["id"])
+    """``finished_at`` is its latest full collection's, also one that failed. ``last_read_at`` is how old its data is:
+    when it was last read with success, by night or by day, as its reports say."""
+    latest, snap = tenant_health.latest_runs(g.db, t["id"]), TenantSnapshot(g.db, t)
     out = []
     for key in core():
         run = latest.get(key)
@@ -610,6 +613,7 @@ def _sources(t) -> list[dict]:
                 "title": REGISTRY[key].title,
                 "status": run["status"] if run else "never",
                 "finished_at": run["finished_at"] if run else None,
+                "last_read_at": snap.last_read(key),
             }
         )
     return out
