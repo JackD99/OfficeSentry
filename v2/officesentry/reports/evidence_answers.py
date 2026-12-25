@@ -21,6 +21,7 @@ import logging
 from ..checks import RuleResult
 from ..db import audit, transaction, utcnow
 from ..snapshot import TenantSnapshot
+from . import evidence_backups
 from .evidence_base import (
     ANSWERS,
     IDENTITY,
@@ -39,7 +40,6 @@ from .evidence_base import (
     _mfa_everyone,
     _separate_admins,
     _training,
-    gap,
     lead,
 )
 from .evidence_topics import TOPICS
@@ -235,15 +235,13 @@ CORE = (
         ),
         collectors=("app_consents", "tenant_policies"),
     ),
-    gap(
+    Question(
         "backups",
         "Do you back up Microsoft 365 data (email, OneDrive, SharePoint) separately?",
-        "Backups aren't visible in Microsoft 365 data. Answer from the backup product's records.",
-        "Microsoft 365 data (Exchange Online mail, OneDrive, SharePoint and Teams) is backed up [daily] by "
-        "[backup product or provider] to storage separate from Microsoft 365. Backups are kept for [retention "
-        "period], are [immutable or offline], and use credentials separate from the Microsoft 365 administrator "
-        "accounts. Restores were last tested on [date].",
-        "Add servers and any data held outside Microsoft 365.",
+        evidence_backups.answer,
+        template=evidence_backups.TEMPLATE,
+        beyond="Add servers and any data held outside Microsoft 365.",
+        outside=True,
     ),
     Question(
         "training",

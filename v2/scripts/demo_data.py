@@ -48,7 +48,15 @@ from officesentry.db import utcnow  # noqa: E402
 from officesentry.devices import parse_ts  # noqa: E402
 from officesentry.entra import DEFENDER_PERMISSIONS  # noqa: E402
 from officesentry.reports import designs  # noqa: E402
-from scripts import demo_admin_routes, demo_azure, demo_domains, demo_phones, demo_score, demo_seats  # noqa: E402
+from scripts import (  # noqa: E402
+    demo_admin_routes,
+    demo_azure,
+    demo_backups,
+    demo_domains,
+    demo_phones,
+    demo_score,
+    demo_seats,
+)
 from scripts.demo_laptops import laptops  # noqa: E402
 from scripts.demo_weaknesses import weaknesses  # noqa: E402
 from tests import (  # noqa: E402
@@ -2770,6 +2778,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         if t["base"] != "contoso":
             demo_admin_routes.left_over_app(extras, working[5])
         demo_admin_routes.apps_with_roles(extras)
+        demo_backups.connect(extras, t["base"])
         with Swapped(extras):
             seed_tenant(
                 db,
@@ -3020,9 +3029,9 @@ EVIDENCE_ANSWERS = {  # what the showcase client's engineer has written for the 
     ),
     "backups": (
         "Yes",
-        "Microsoft 365 mail, OneDrive, SharePoint and Teams data is backed up daily by Datto SaaS Protection to "
-        "storage separate from Microsoft 365, kept for 12 months, with credentials separate from the Microsoft 365 "
-        "administrator accounts. The last restore test was on 2 September 2026.",
+        "Microsoft 365 mail, OneDrive, SharePoint and Teams data is backed up daily by Barracuda Cloud-to-Cloud "
+        "Backup to storage separate from Microsoft 365, kept for 12 months, with credentials separate from the "
+        "Microsoft 365 administrator accounts. The last restore test was on 2 September 2026.",
     ),
     "patching_14_days": (
         "Yes",

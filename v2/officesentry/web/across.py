@@ -13,7 +13,7 @@ from datetime import UTC, datetime
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
 
-from .. import permissions
+from .. import client_backups, permissions
 from ..checks import RULES
 from ..collectors import REGISTRY
 from ..db import audit
@@ -34,11 +34,23 @@ from ..reports import (
     views,
     workbook,
 )
+from ..reports import client_backups as backups_report
 from ..reports.monthly_review import build as build_review
 from ..reports.monthly_review import leave_out
 from ..reports.registry import DECLARED
 from . import as_of, row_details
-from .access import by_report, can, is_staff, need_also, needs, opens_on, require, tenant_or_404
+from .access import (
+    by_report,
+    can,
+    is_staff,
+    manages_groups,
+    need_also,
+    needs,
+    opens_on,
+    refused,
+    require,
+    tenant_or_404,
+)
 from .groups import group_aware, scope, scoped_tenants
 from .printing import file_response, pdf_response
 from .reporting import left_out_checks, report_extras
@@ -90,6 +102,8 @@ def index():
         return redirect(url_for("across.our_work_page"))
     if key == one_app.KEY and can(ONE_APP_NEEDS):
         return redirect(url_for("across.one_app_page"))
+    if key == backups_report.KEY and can(ONE_APP_NEEDS):
+        return redirect(url_for("across.backups_page"))
     if key in ("", "review") or key not in dict(_available()):
         return redirect(url_for("tenants.dashboard"))
     return redirect(url_for("across.rollup", key=key))
@@ -132,7 +146,7 @@ def _picker() -> dict:
     monthly review is the Clients page itself, open to every staff role; the insurance evidence and Checks
     need the security capability."""
     if not can("clients.compare"):
-        return {"main": [], "picker": False, "over_time": False, "our_work": False, "one_app": False}
+        return {"main": [], "picker": False, "over_time": False, "our_work": False, "one_app": False, "backups": False}
     main = [(k, title) for k, title in rollups.available()[:2] if k == "review" or can(_rollup_capability(k))]
     return {
         "main": main,
@@ -140,6 +154,7 @@ def _picker() -> dict:
         "over_time": bool(_measures()),
         "our_work": can(OUR_WORK_NEEDS),
         "one_app": can(ONE_APP_NEEDS),
+        "backups": can(ONE_APP_NEEDS),
     }
 
 
@@ -663,6 +678,88 @@ def one_app_download(ext: str):
     if ext == "xlsx":
         return file_response(data_reports.to_xlsx(report, brand=branding.load(g.db)), name, ext)
     return file_response(tables.to_csv(data_reports.section_table(report.sections[index - 1])), name, ext)
+
+
+# -- Backup products -----------------------------------------------------------------
+
+
+def _backups() -> backups_report.Found:
+    return backups_report.build(g.db, scoped_tenants(), datetime.now(UTC), scope().label)
+
+
+@bp.get("/across/client-backups")
+@needs("clients.compare", ONE_APP_NEEDS)
+@group_aware
+def backups_page():
+    """Which backup product each client has connected, the clients with none, and the products added here."""
+    found = _backups()
+    view = views.View.parse(request.args)
+    path = url_for("across.backups_page")
+    # What was added counts for every client, so it's only listed for whoever may change it.
+    manages = manages_groups()
+    return render_template(
+        "client_backups.html",
+        found=found,
+        report=found.report,
+        tables=views.table_views(found.report, view, path),
+        links=views.headline_links(found.report, path),
+        view_query=view.query(),
+        caveat=backups_report.CAVEAT,
+        manages=manages,
+        added=client_backups.added_products(g.db) if manages else [],
+        max_name=client_backups.MAX_NAME,
+        **_picker(),
+    )
+
+
+@bp.get("/across/client-backups.pdf", defaults={"ext": "pdf"})
+@bp.get("/across/client-backups.xlsx", defaults={"ext": "xlsx"})
+@bp.get("/across/client-backups.csv", defaults={"ext": "csv"})
+@needs("clients.compare", ONE_APP_NEEDS, "export")
+@group_aware
+def backups_download(ext: str):
+    """The page's table with its view applied: a PDF, a workbook or CSV."""
+    view = views.View.parse(request.args)
+    report = views.apply(_backups().report, view.with_every_table() if ext == "csv" else view)
+    name = _across_name(backups_report.KEY)
+    audit(g.db, g.user["username"], "rollup_downloaded", None, f"{name}.{ext}")
+    if ext == "pdf":
+        return pdf_response("reports/detail.html", name, report=report)
+    if ext == "xlsx":
+        return file_response(data_reports.to_xlsx(report, brand=branding.load(g.db)), name, ext)
+    return file_response(tables.to_csv(data_reports.section_table(report.sections[0])), name, ext)
+
+
+def _every_client_or_403() -> None:
+    """A product added here counts at every client, so only someone who manages and sees them all adds one."""
+    if not manages_groups():
+        refused("backup products")
+        abort(403)
+
+
+@bp.post("/across/client-backups/products")
+@needs("clients.manage")
+def add_backup_product():
+    _every_client_or_403()
+    name = request.form.get("name", "")
+    try:
+        new = client_backups.add(g.db, name, request.form.get("app_ids", ""), g.user["username"])
+    except client_backups.NotAdded as exc:
+        flash(str(exc), "error")
+    else:
+        said = " ".join(name.split())[: client_backups.MAX_NAME]
+        flash(f"{said} now counts as a backup product." if new else f"{said} already counts.", "success")
+    return redirect(url_for("across.backups_page"))
+
+
+@bp.post("/across/client-backups/products/remove")
+@needs("clients.manage")
+def remove_backup_product():
+    _every_client_or_403()
+    name = request.form.get("name", "")
+    if client_backups.remove(g.db, name, g.user["username"]):
+        flash(f"{name} no longer counts as a backup product.", "success")
+    return redirect(url_for("across.backups_page"))
 
 
 @bp.get("/across/<key>.csv", defaults={"ext": "csv"})
