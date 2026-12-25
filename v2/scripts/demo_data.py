@@ -41,7 +41,7 @@ sys.path.insert(0, str(V2))
 
 from werkzeug.security import generate_password_hash  # noqa: E402
 
-from officesentry import defender_app, dnscheck, item_access, projects, store  # noqa: E402
+from officesentry import defender_app, dnscheck, item_access, projects, real_clients, store  # noqa: E402
 from officesentry.certs import generate_certificate  # noqa: E402
 from officesentry.collectors import phone_calls  # noqa: E402
 from officesentry.db import utcnow  # noqa: E402
@@ -3128,6 +3128,7 @@ def groups(db, ids: list[int]) -> None:
 MORE_PROMISED = ("device_encryption", "device_compliance", "unassigned_licences", "pending_guests")
 
 
+REAL_CLIENTS = ("keys", "elsewhere", "restore", "disk", "watching")  # steps the demo's MSP has done
 SHOWCASE = "Fabrikam Dental Group"  # the client most screenshots show; its engineer has written some answers
 EVIDENCE_ANSWERS = {  # what the showcase client's engineer has written for the questions Microsoft 365 can't answer
     "firewall_boundary": (
@@ -3217,6 +3218,10 @@ def populate(
             (part, price, utcnow()),
         )
     settings = {"brand_name": msp, "brand_accent": accent, "brand_contact": contact, "laptops.price": "895.00"}
+    # Ready for real clients is done, so the home page is the one people see from day to day.
+    done = {k: {"state": real_clients.DONE, "by": "demo", "at": utcnow()} for k in REAL_CLIENTS}
+    out = {k: {"state": real_clients.LEFT_OUT, "by": "demo", "at": utcnow()} for k in ("admin", "warnings")}
+    settings[real_clients.ANSWERS] = json.dumps(done | out)
     if (png := logo_png(msp, accent)) and (uri := branding.logo_data_uri(png)):
         settings["brand_logo"] = uri
     for key, value in settings.items():

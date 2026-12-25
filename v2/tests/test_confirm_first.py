@@ -136,6 +136,7 @@ NOT_CONFIRMED = {
     "my_work.hand_many": STAFF_WORK,
     "my_work.in_hand": STAFF_WORK,
     "my_work.set_date": STAFF_WORK,
+    "real_clients.answer": STAFF_WORK,
     "onboarding.approve_check": NOTHING_SAVED,
     "onboarding.bulk": STAFF_WORK,
     "onboarding.check": NOTHING_SAVED,

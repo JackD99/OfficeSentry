@@ -38,6 +38,7 @@ from .. import (
     worker,
 )
 from .. import defender_app as defender
+from .. import real_clients as safety_steps
 from .. import sso as staff_sign_in
 from ..auditlog import addon as addon_switch
 from ..config import Config, cant_start, load_config, setup_token
@@ -127,6 +128,9 @@ from . import (
 )
 from . import (
     defender_app as defender_pages,
+)
+from . import (
+    real_clients as real_client_pages,
 )
 from . import (
     roles as role_pages,
@@ -661,7 +665,10 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         health = system_health.assess(g.db, cfg)
         token = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
         user = g.get("user")
-        detailed = (user is not None and access.can("system.manage")) or system_health.token_matches(g.db, token)
+        known = system_health.token_matches(g.db, token)
+        if known and not g.public_demo:
+            safety_steps.note_asked(g.db)
+        detailed = (user is not None and access.can("system.manage")) or known
         return (health.as_json() if detailed else {"ok": health.ok}), (200 if health.ok else 503)
 
     app.register_blueprint(auth.bp)
@@ -669,6 +676,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(trouble.bp)
     app.register_blueprint(own_app.bp)
     app.register_blueprint(key_checklist.bp)
+    app.register_blueprint(real_client_pages.bp)
     app.register_blueprint(tenants.bp)
     app.register_blueprint(home.bp)
     app.register_blueprint(my_work.bp)

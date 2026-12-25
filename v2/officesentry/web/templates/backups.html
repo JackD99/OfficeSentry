@@ -70,6 +70,8 @@
 {% elif check.status != 'ok' and not (waiting and not newest) %}
 <div class="callout {{ 'bad' if check.status == 'fail' else 'warn' }}" role="status">{{ icon('alert') }}<span class="grow"><strong>{{ check.summary }}{{ '' if check.summary.endswith('.') else '.' }}</strong>
   {% if check.fix %}<span class="fix">{{ check.fix }}</span>{% endif %}</span></div>
+{% elif newest and not waiting and worker_ok and not storage and not offsite and not copied_by_hand %}
+<div class="callout warn" role="status">{{ icon('alert') }}<span class="grow"><strong>Your backups are working, but every copy is on this server.</strong> If the server is lost, so are they. The newest was made {{ ts(newest.made_at) }}{% if signed %} and hasn't been changed since{% endif %}.</span></div>
 {% elif newest and not waiting and not cloud_busy and worker_ok %}
 <div class="callout ok" role="status">{{ icon('check') }}<span><strong>Your backups are working{% if cloud and cloud.test and cloud.test.ok %}, and a cloud copy opened fine when it was last tested{% endif %}.</strong> The newest was made {{ ts(newest.made_at) }}{% if signed %} and hasn't been changed since{% endif %}.</span></div>
 {% endif %}

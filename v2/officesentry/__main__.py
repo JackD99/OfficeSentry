@@ -551,7 +551,7 @@ def _worker_running(cfg) -> bool:
 def _restore(cfg, source, events, force: bool) -> None:
     """Put the backup ``source`` in place of the database, and say what was done. ``events`` is as for
     ``backups.restore_events``."""
-    from . import download_limits, history_check, restore_command, restoring
+    from . import download_limits, history_check, real_clients, restore_command, restoring
     from .backups import RestoreError, restore
     from .db import latest_version
 
@@ -567,6 +567,7 @@ def _restore(cfg, source, events, force: bool) -> None:
         if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
             clear_setup_token(cfg.data_dir)  # made while the new server had no admin; the backup has one
         longer = restore_command.keep(conn, cfg, before)
+        real_clients.after_restore(conn)
         limits = download_limits.described(download_limits.limits(conn))
     if result.get("damaged"):
         print(
