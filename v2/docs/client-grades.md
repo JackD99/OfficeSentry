@@ -127,6 +127,14 @@ An accepted risk that was renewed or withdrawn later still counts as accepted fo
 Months before the client's first collection aren't graded. Because resolved findings are kept
 (*Settings → Data retention*), the history reaches back as far as they do.
 
+<!-- since 2.23.0 -->
+**A month keeps the grade its reports went out with.** When a month's reports are approved or sent, the grade in the
+client's copy is kept, and that month is marked *sent*. Point at it to see how many checks could run then, and what the
+grade would be if it were worked out today. Months sent before this update, and months nothing was sent for, are worked out
+as above. *Rose from D to C* always compares months worked out today, so a change to the rules never reads as the client
+getting better or worse.
+<!-- /since -->
+
 <!-- since 2.22.0 -->
 ## When you update to 2.22
 

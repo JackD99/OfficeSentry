@@ -15,6 +15,6 @@
 {#- The last twelve month-ends' grades (grades.history), this month so far at the end. -#}
 {% macro history_row(months) -%}
 <div class="grade-row" role="list" aria-label="Grade by month">
-  {% for m in months %}<span class="cell{{ ' now' if m.current }}" role="listitem">{{ badge(m.letter, 'xs', title=(m.name ~ (', so far' if m.current else '') ~ (': ' ~ m.letter if m.letter else ': not graded'))) }}<small>{{ m.label }}</small></span>{% endfor %}
+  {% for m in months %}<span class="cell{{ ' now' if m.current }}" role="listitem">{{ badge(m.shown, 'xs', title=m.text) }}<small>{{ m.label }}{% if m.sent %}<span class="sent" aria-hidden="true">sent</span>{% endif %}</small></span>{% endfor %}
 </div>
 {%- endmacro %}

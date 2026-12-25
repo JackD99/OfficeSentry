@@ -182,6 +182,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   default): how far back each is detailed, the last 30 days, sign-ins per day,
   each month with a CSV of every sign-in, and admin changes worth a second
   look. Each person's page shows their sign-ins by month from it.
+  <!-- since 2.23.0 -->
+  Opened from What changed, its figures at the top cover the dates you chose there.
+  <!-- /since -->
 - **Timeline** (`/tenants/<id>/timeline`, a client's *Changes → Timeline*,
   staff only): the client's year month by month, for a review meeting. Each
   month opens with a one-line summary (findings found and fixed, Secure Score
@@ -193,6 +196,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   licences at each month's end over twelve months. Filter by kind, look back
   12 or 24 months or everything kept, and download it as PDF, XLSX or CSV.
   Each person sees only the parts whose report they open on that client.
+  <!-- since 2.23.0 -->
+  Opened from What changed, it lists what happened between the dates you chose there, and so do its downloads.
+  <!-- /since -->
 - **Coming up** (`/upcoming`): what falls due in the next 90 days across your
   clients, sorted into *Act now*, *This week*, *This month*, *Later* and *No
   date*, with a line of the periods that hold something: subscription
@@ -2175,6 +2181,22 @@ review and its PDFs, the email, the spreadsheet, custom reports, their home page
 what's left out is more serious than anything in the copy, the verdict is never *In good shape*. Leaving a problem out
 doesn't improve their grade either. A plan that sends by itself asks nobody, but the client's copy still says it. Months
 approved before this update stay as they were.
+<!-- /since -->
+
+<!-- since 2.23.0 -->
+**Reading the review without tripping over it.**
+
+- Where a check found an account that looks like an emergency, directory sync or service account, *Read this first* says so
+  before *What to do*, and before what the client is asked. The account stays in the count.
+- *Fix first* says who has each check, from *What we recommend next*: you, or the client when it's waiting on them, and the
+  target month if you gave one. For the rest it says *Owner to confirm*. It never makes up a name or a date.
+- One line says how many things the checks that need attention found, and what that number leaves out.
+- The chart of findings found and fixed goes by calendar month, and the list under it by the review's dates. The review says
+  so. In the client's copy the chart leaves out the same checks as the rest of it.
+- If something was fixed but its check isn't in the client's copy, your review page says how many fixes that is and which
+  checks, so you can see why *What changed* and the Timeline count more. The client isn't told.
+- Licence waste is split into unassigned licences, which can go when the subscription renews, and those on disabled or
+  inactive accounts, which somebody should look at first. The parts add up to the total.
 <!-- /since -->
 
 When nobody can say whether a month's email arrived (the server stopped, or the

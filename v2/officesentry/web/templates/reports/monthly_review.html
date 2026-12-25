@@ -23,6 +23,9 @@
 {%- set planned = asked.lead + asked.rest if asked.from_msp else [] -%}
 {%- set done_actions = tl_actions|selectattr('status', 'equalto', 'done')|list -%}
 {%- set urgent = report.failing|selectattr('severity', 'in', ['critical', 'high'])|list -%}
+{#- Who has each urgent check, once the month is approved and with its recommendations in it. -#}
+{%- set named_on = me and not me.waiting|default(false) and 'part:next' not in (me.hidden or []) -%}
+{%- set owners = summary.owners(tl_actions, brand.display_name, report.tenant.name) -%}
 {%- set other = report.failing|rejectattr('severity', 'in', ['critical', 'high'])|list -%}
 {%- set paid = report.licences.lines|rejectattr('free')|list -%}
 {#- Parts the month-end reviewer left out of this client's copy (part:<key>, month_end.PARTS). Checks and key
@@ -197,6 +200,7 @@
   {% set items = [] %}
   {% for key, label in ui.SEVERITIES %}{% set n = failing|selectattr('severity', 'equalto', key)|list|length %}{% if n %}{% set _ = items.append((label, n, key)) %}{% endif %}{% endfor %}
   {% set counted, uncounted = es.tally %}{{ ui.breakdown(counted, items, uncounted) }}
+  <p class="muted small">{{ summary.joined(report) }}</p>
   {% endif %}
 </section>
 {% endif %}
@@ -212,7 +216,7 @@
     <div class="chart-head"><span class="chart-title">Findings found and fixed each month</span>
       <span class="legend"><span class="k-found">Found</span><span class="k-fixed">Fixed</span></span></div>
     {{ chart|safe }}
-    <p class="chart-foot">{{ shown|sum(attribute='found') }} found and {{ shown|sum(attribute='fixed') }} fixed since {{ shown[0].month.strftime('%B %Y') }}. Found counts new findings and ones that came back.</p>
+    <p class="chart-foot">{{ shown|sum(attribute='found') }} found and {{ shown|sum(attribute='fixed') }} fixed since {{ shown[0].month.strftime('%B %Y') }}. Found counts new findings and ones that came back.{% if did_on and report.fixed %} Each column is a calendar month. What's listed as fixed below is since {{ since }}, so the two can differ.{% endif %}</p>
   </div>
   {% endif %}
 
@@ -324,9 +328,13 @@
 {% if urgent %}
 <section id="fix-first">
   <h2>Fix first <span class="count">{{ urgent|length }}</span></h2>
+  {% if named_on %}{% set nobody = urgent|rejectattr('key', 'in', owners)|list|length %}
+  {% if nobody %}<p class="section-intro">{{ 'Owner to confirm: nobody is named for ' ~ ('this one' if urgent|length == 1 else 'any of these') if nobody == urgent|length else 'Owner to confirm for ' ~ nobody ~ ' of these. The others say who has them' }}.</p>{% endif %}{% endif %}
   {% for r in urgent %}
   <{{ 'details open' if fold else 'div' }} class="check s-{{ r.severity }}" id="check-{{ r.key }}">
     <{{ 'summary' if fold else 'div' }} class="check-head">{{ ui.sev(r.severity) }}<h3>{{ r.summary|trim('.') }}</h3><span class="category">{{ r.category }}</span></{{ 'summary' if fold else 'div' }}>
+    {% if named_on and r.key in owners %}<p class="tidy-found"><strong>Who has it:</strong> {{ owners[r.key] }}</p>{% endif %}
+    {{ ui.look_first(r) }}
     <p class="recommendation"><strong>What to do:</strong> {{ r.recommendation }}</p>
     {{ asked_about(r.key) }}
     {{ tl_notes(r.key) }}
@@ -357,6 +365,7 @@
     {% if named %}<p class="tidy-found"><span class="muted">Affects {% for f in named[:4] %}{{ f.subject|breakable }}{% if f.new %}<span class="new">New</span>{% endif %}{{ ', ' if not loop.last }}{% endfor %}{% if named|length > 4 %} and {{ named|length - 4 }} more{% endif %}.</span></p>
     {% elif r.findings %}<p class="tidy-found"><span class="muted">Applies to the whole organisation.</span>{% if r.findings|selectattr('new')|list %}<span class="new">New</span>{% endif %}</p>{% endif %}
     {{ asked_about(r.key) }}
+    {{ ui.look_first(r) }}
     <p class="tidy-rec">{{ r.recommendation }}</p>
     {{ tl_notes(r.key) }}
     {{ back_to(r.key) }}
@@ -383,10 +392,7 @@
 <section id="licences"{% if paid|length <= 8 %} class="keep"{% endif %}>
   <h2>Licences</h2>
   {% if report.licences.monthly_waste %}
-  <div class="callout keep">
-    <div class="big">{{ money(report.licences.monthly_waste) }} a month</div>
-    <div>could be saved: that's {{ money(report.licences.monthly_waste * 12) }} a year on licences that are unassigned or held by disabled or inactive accounts.</div>
-  </div>
+  {{ ui.waste(report.licences.monthly_waste, report.licences, cur) }}
   {% endif %}
   <div class="table-wrap"><table class="licences">
     <thead><tr><th>Licence</th><th class="num">Purchased</th><th class="num">Assigned</th><th class="num">Unassigned</th>

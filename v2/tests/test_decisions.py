@@ -93,7 +93,9 @@ def test_a_client_is_asked_for_nothing_until_the_month_is_approved(app, client, 
     schedule = _row(db, "email_schedules", _schedule(db, alpha, [], reports=()))
     make_user(db, "client", role="client", tenants=[alpha])
     login(client, "client")
-    top = summary.decisions(monthly_review.build(db, tenant)).lead[0]
+    report = monthly_review.build(db, tenant)
+    top = summary.decisions(report).lead[0]
+    found = next(r for r in report.failing if r.key == top.check).summary.rstrip(".")
 
     def copies():
         email = delivery.build_report_email(app, db, schedule, tenant, [], attach=False, period=this_month()).email
@@ -103,7 +105,7 @@ def test_a_client_is_asked_for_nothing_until_the_month_is_approved(app, client, 
         yield "plain email", email.text
 
     for name, copy in copies():
-        assert "What needs attention" in copy and top.found.rstrip(".") in copy, name
+        assert "What needs attention" in copy and found in copy, name
         assert "needs a decision" not in copy and "What we need from you" not in copy, name
         assert top.request not in copy and "the decision</a>" not in copy, name
         assert name == "plain email" or f"/report#{top.anchor}" in copy or f'href="#{top.anchor}"' in copy, name

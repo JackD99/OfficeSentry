@@ -357,6 +357,25 @@ class SkuLine:
             return None
         return round(self.wasted_units * self.monthly_price, 2)
 
+    @property
+    def wasted_by(self) -> tuple[int, int, int]:
+        """``wasted_units`` as unassigned, on disabled accounts and on inactive ones. Where a trial means fewer are
+        paid for than nobody uses, the ones nobody holds are counted first."""
+        left, out = self.wasted_units, []
+        for n in (self.unassigned, self.on_disabled_users, self.on_stale_users):
+            out.append(min(n, left))
+            left -= out[-1]
+        return out[0], out[1], out[2]
+
+
+@dataclass(frozen=True)
+class WastePart:
+    """One reason licences are wasted, and what it costs a month. The parts add up to the summary's waste."""
+
+    label: str  # finishes "£40.00 a month is ..."
+    monthly: float
+    check_first: bool  # somebody holds these, so who they belong to has to be looked at before they're given up
+
 
 @dataclass
 class LicenceSummary:
@@ -387,6 +406,38 @@ class LicenceSummary:
         if not priced:
             return None
         return round(sum(priced), 2)
+
+    @property
+    def waste_parts(self) -> list[WastePart]:
+        """``monthly_waste`` by reason, those with something in them. Empty when it isn't known or there is none."""
+        if not self.monthly_waste:
+            return []
+        pence = [0, 0, 0]
+        for line in self.lines:
+            if line.free or not line.monthly_waste:
+                continue
+            left = round(line.monthly_waste * 100)
+            units = line.wasted_by
+            last = max(i for i, n in enumerate(units) if n)  # takes what rounding leaves, so a line's parts add up
+            for i, n in enumerate(units):
+                part = left if i == last else min(round(n * line.monthly_price * 100), left)
+                pence[i] += part
+                left -= part
+                if i == last:
+                    break
+        labels = ("unassigned", "on disabled accounts", "on inactive accounts")
+        return [WastePart(labels[i], n / 100, i > 0) for i, n in enumerate(pence) if n]
+
+    @property
+    def waste_gaps(self) -> list[str]:
+        """What ``waste_parts`` can't say, so a part that isn't there never reads as nothing."""
+        out = []
+        if self.users_known and not self.stale_available:
+            out.append("Inactive accounts aren't counted, because sign-in dates aren't available")
+        if n := self.unpriced_waste_units:
+            has, costs = ("has", "it costs") if n == 1 else ("have", "they cost")
+            out.append(f"{n} more {has} no price, so what {costs} isn't counted")
+        return out
 
     @property
     def unpriced_waste_units(self) -> int:

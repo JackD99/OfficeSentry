@@ -162,6 +162,12 @@
   <form method="post" action="{{ url_for('reporting.leave_out', period=period, tenant_id=tenant.id) }}" data-leave-out>{{ form_start() }}<button class="sm" name="op" value="all">Put everything back</button></form>
 </div>
 
+{#- Why the client's copy can say fewer were fixed than What changed and the timeline do. -#}
+{% if fixes_out %}{% set n = fixes_out|sum(attribute='subjects', start=[])|length %}
+<div class="callout" id="fixes-left-out">{{ icon('hide') }}
+  <div><strong>{{ n|plural('fix', 'fixes') }}</strong> since {{ report.period_start|day }} {{ "isn't" if n == 1 else "aren't" }} in {{ tenant.name|possessive }} copy, because {{ "its check is" if fixes_out|length == 1 else "their checks are" }} left out of it: {{ fixes_out[:3]|map(attribute='title')|join('; ') }}{% if fixes_out|length > 3 %} and {{ fixes_out|length - 3 }} more{% endif %}. What changed and the timeline count {{ 'it' if n == 1 else 'them' }}. {{ seen_by('staff') }}</div></div>
+{% endif %}
+
 <div class="grid-main review-grid">
 <div>
   {% if problems %}

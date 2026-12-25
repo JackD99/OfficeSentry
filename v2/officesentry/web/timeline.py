@@ -12,6 +12,8 @@ from flask import Blueprint, Response, g, render_template, request, url_for
 
 from ..db import audit
 from ..reports import branding, tables, timeline, workbook
+from ..reports.month_changes import PERIODS
+from . import as_of
 from .access import can, needs, opens_on, tenant_or_404
 from .printing import pdf_response
 
@@ -56,8 +58,8 @@ def _href(target: str, tenant_id: int) -> str:
     return ""
 
 
-def _url(tenant_id: int, months: int, show: str) -> str:
-    args = {}
+def _url(tenant_id: int, months: int, show: str, dates: dict | None = None) -> str:
+    args = dict(dates or {})
     if months != timeline.DEFAULT_MONTHS:
         args["months"] = "all" if months == 0 else months
     if show:
@@ -66,7 +68,11 @@ def _url(tenant_id: int, months: int, show: str) -> str:
 
 
 def _page(t) -> dict:
+    today = datetime.now(UTC).date()
     months, show = _months(), _show()
+    # The dates chosen on What changed, until one of this page's own periods is picked.
+    span = None if "months" in request.args else as_of.span(g.db, t["id"], request.args, PERIODS)
+    dates = span.query if span else {}
     tl = timeline.build(
         g.db,
         t,
@@ -75,40 +81,49 @@ def _page(t) -> dict:
         opens=opens_on(t["id"]),
         collects=can("collect", t["id"]),
         reviews=can("month_end.review", t["id"]),
+        between=(span.since, span.until) if span else None,
     )
     for m in tl.months:
         for e in m.entries:
             e.href = _href(e.target, t["id"])
-    query = {}
+    query = dict(dates)
     if months != timeline.DEFAULT_MONTHS:
         query["months"] = "all" if months == 0 else months
     if show:
         query["show"] = show
-    period = PERIOD_LABELS[months]
-    title = (
-        f"{timeline.GROUP_TITLES[show]} at {t['name']}, {period.lower()}" if show else f"{t['name']}, {period.lower()}"
-    )
-    today = datetime.now(UTC).date()
+    period = span.words[:1].upper() + span.words[1:] if span else PERIOD_LABELS[months]
+    said = span.words if span else period.lower()
+    slug = span.slug if span else "all" if months == 0 else f"{months}-months"
+    began, ended = (span.since.date(), span.until.date()) if span else (None, today)
+    title = f"{timeline.GROUP_TITLES[show]} at {t['name']}, {said}" if show else f"{t['name']}, {said}"
     return {
         "tl": tl,
         "months": months,
         "show": show,
         "query": query,
-        "slug": ("all" if months == 0 else f"{months}-months") + (f"-{show}" if show else ""),
+        "slug": slug + (f"-{show}" if show else ""),
+        "span": span,
         "title": title,
         "period": period,
+        "said": said,
         "groups": timeline.GROUPS,
         "show_links": [
-            ("Everything", _url(t["id"], months, ""), tl.total, not show),
-            *((label, _url(t["id"], months, key), tl.counts[key], show == key) for key, label in timeline.GROUPS),
+            ("Everything", _url(t["id"], months, "", dates), tl.total, not show),
+            *(
+                (label, _url(t["id"], months, key, dates), tl.counts[key], show == key)
+                for key, label in timeline.GROUPS
+            ),
         ],
-        "period_links": [(PERIOD_LABELS[n], _url(t["id"], n, show), n == months) for n in timeline.PERIODS],
+        "period_links": [
+            *([(period, _url(t["id"], months, show, dates), True)] if span else []),
+            *((PERIOD_LABELS[n], _url(t["id"], n, show), n == months and not span) for n in timeline.PERIODS),
+        ],
         # Each month's heading opens What changed between its first and last day (or today).
         "changed": {
             m.key: url_for(
                 "across.tenant_changes",
                 tenant_id=t["id"],
-                **{"from": m.start.isoformat(), "to": min(m.end, today).isoformat()},
+                **{"from": max(m.start, began or m.start).isoformat(), "to": min(m.end, ended).isoformat()},
             )
             for m in tl.months
         },
@@ -148,7 +163,7 @@ def download(tenant_id: int, ext: str):
         body = tables.to_xlsx(
             sheets,
             cover=workbook.Cover(
-                f"Timeline: {page['period'].lower()}",
+                f"Timeline: {page['said']}",
                 t["name"],
                 datetime.now(UTC),
                 brand.display_name,

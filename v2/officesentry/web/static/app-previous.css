@@ -162,6 +162,7 @@ a.grade:hover, a.grade:focus-visible { filter: brightness(.96); }
 .grade-row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--space-0-5); margin: 0; padding: 0; }
 .grade-row .cell { display: grid; gap: var(--space-0-5); justify-items: center; }
 .grade-row .cell small { font-size: var(--fs-2xs); color: var(--muted); }
+.grade-row .cell .sent { display: block; text-align: center; }
 .grade-row .cell.now small { color: var(--text-2); font-weight: 600; }
 .part-checks { margin-top: var(--space-2); }
 .part-checks summary { cursor: pointer; }

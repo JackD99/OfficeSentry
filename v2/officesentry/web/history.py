@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import csv
 import re
+from datetime import timedelta
 from io import StringIO
 
-from flask import Blueprint, Response, abort, current_app, g, render_template
+from flask import Blueprint, Response, abort, current_app, g, render_template, request
 
-from .. import retention
+from .. import events, retention
 from ..db import audit, connect
 from ..reports import activity_history, tables
+from ..reports.month_changes import PERIODS
 from . import as_of
 from .access import needs, tenant_or_404
 
@@ -26,11 +28,19 @@ MONTH = re.compile(r"(?!0000)\d{4}-(0[1-9]|1[0-2])")
 def activity(tenant_id: int):
     t = tenant_or_404(tenant_id)
     policy = retention.load(g.db, current_app.extensions["officesentry.config"], t["id"])
-    page = activity_history.build(g.db, t["id"], policy)
+    # The dates chosen on What changed, if it was opened from there: the figures at the top are for those days.
+    span = as_of.span(g.db, t["id"], request.args, PERIODS, events.clock())
+    chosen = {}
+    if span:
+        last, days = span.until.date(), span.query.get("days")
+        first = last - timedelta(days=days - 1) if days else span.since.date()  # whole days, as the page counts them
+        chosen = {"between": (first, last), "words": span.words}
+    page = activity_history.build(g.db, t["id"], policy, **chosen)
     return render_template(
         "activity_history.html",
         tenant=t,
         page=page,
+        span=span,
         describe=retention.describe,
         ranges=activity_history.ranges_text,
         reports_from=as_of.earliest(g.db, t["id"]),  # the first day a day's bar can open the report as it was

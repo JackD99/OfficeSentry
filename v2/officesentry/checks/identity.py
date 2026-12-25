@@ -505,6 +505,7 @@ def admin_mfa(snap: TenantSnapshot, now: datetime):
     if not reg:
         return _unavailable("Microsoft returned no MFA registration data yet")
     registered = {r["_id"]: mfa_set_up(r) for r in reg}
+    names = {r["_id"]: r for r in reg}  # what an account goes by says what kind it looks like
     findings, seen, eligible = [], set(), 0
     for pid, held in _by_principal(admins).items():
         a = held[0]
@@ -512,7 +513,9 @@ def admin_mfa(snap: TenantSnapshot, now: datetime):
             continue
         seen.add(pid)
         if registered.get(pid) is False:
-            findings.append(Finding("critical", _label(a), f"{_roles_text(held)} with no MFA method registered", pid))
+            care = coverage.care(names[pid], "mfa")
+            detail = f"{_roles_text(held)} with no MFA method registered{care}"
+            findings.append(Finding("critical", _label(a), detail, pid))
             eligible += all(h.get("assignment") == "eligible" for h in held)
         elif pid not in registered:
             findings.append(Finding("low", _label(a), f"{_roles_text(held)}: MFA registration unknown", pid))
