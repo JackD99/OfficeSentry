@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from officesentry import month_end
 from officesentry.reports import export, registry
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
@@ -163,7 +164,11 @@ def test_approve_bar_submits_the_approve_form(client, db, two_tenants):
     seed_tenant(db, alpha)
     make_user(db, "admin")
     login(client, "admin")
-    page = _review(client, db, alpha)
+    _review(client, db, alpha)
+    # A serious problem the client's reports don't show is decided about first.
+    for problem in month_end.undecided(db, alpha, PERIOD):
+        month_end.decide(db, alpha, PERIOD, problem, "admin", include=True)
+    page = client.get(f"/reporting/{PERIOD}/{alpha}").get_data(as_text=True)
     assert 'id="approve-form"' in page
     bar = page[page.index('<div class="approve-bar">') :]
     assert 'form="approve-form"' in bar[: bar.index("</div>")]

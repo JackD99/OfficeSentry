@@ -1050,6 +1050,15 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   their ID and client, not when you looked, and shows today's name. One leaves the list when you can no longer open it
   or it's gone from the client's latest data. Nobody else sees your list, and *Clear* empties it and *Recently viewed*.
 <!-- /since -->
+<!-- since 2.23.0 -->
+- **Reports with nothing to show** for a client are in one closed line at the end of its "Change report" menu, Reports
+  tab and Reports page. The line says how many there are and why: the client has no licence for them, or none of what
+  they list, such as administrative units or Cloud PCs. They still open from a search, a link, a favourite or a saved
+  view. One that gets something to show goes back to its place, marked *New* for two weeks. A report that couldn't be
+  read, or that waits for the client's approval, is never put there: it keeps its place, marked *Not read*. So does one
+  where "none" is the answer you opened it for, such as risky users or mail forwarding. It's worked out after each
+  collection, and *Show as it was on* a past day lists every report in its place.
+<!-- /since -->
 - **New in this release**: the reports a release adds have a list of their own
   on the Reports page, beside *All reports* and *By question*.
 - **What a saved view shows**: opening one names it, its client and its filters

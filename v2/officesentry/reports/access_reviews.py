@@ -14,10 +14,11 @@ from ..text import plural
 from . import batch_states
 from .data_reports import DataReport, Highlight, Rows, Section
 from .registry import report
+from .set_aside import NoLicence
 
 REVIEWS = "Access reviews"
 ROUNDS = "Every round"
-NO_LICENCE = (
+NO_LICENCE = NoLicence(
     "Access reviews need Entra ID P2 (included in Microsoft 365 E5, or as an add-on) or Microsoft Entra ID Governance. "
     "This tenant has neither. Admins and roles, and Guests and sharing, still show who has access today, so a review "
     "can be done from them by hand."

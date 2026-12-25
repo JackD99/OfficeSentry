@@ -282,6 +282,11 @@
             group.officeSentryScore = Math.max(group.officeSentryScore, score(item));
           });
           group.hidden = !visible;
+          if (group.tagName === 'DETAILS') {  // the reports with nothing to say: open while something in it matches
+            if (group.officeSentryOpen === undefined) group.officeSentryOpen = group.open;
+            group.open = words.length ? visible > 0 : group.officeSentryOpen;
+            if (!words.length) group.officeSentryOpen = undefined;
+          }
           shown += visible;
           if (!count) return;
           if (count.officeSentryAll === undefined) count.officeSentryAll = count.textContent;
@@ -397,6 +402,11 @@
   document.addEventListener('toggle', function (e) {
     var d = e.target;
     if ((d.id === 'report-switch' || d.id === 'client-switch') && d.open) { var f = d.querySelector('input[type=search]'); if (f) f.focus(); }
+  }, true);
+  /* The line of reports with nothing to say is the last in its list: opening it brings what's in it into view. */
+  document.addEventListener('toggle', function (e) {
+    var d = e.target;
+    if (d.matches && d.matches('details.set-aside') && d.open && !d.closest('.searching')) d.scrollIntoView({ block: 'nearest' });
   }, true);
   /* Menus (<details class="menu">) close on Escape, on a click outside and when another one opens. */
   document.addEventListener('toggle', function (e) {

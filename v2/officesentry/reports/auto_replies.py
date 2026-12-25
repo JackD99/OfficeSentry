@@ -18,6 +18,7 @@ from ..values import as_text
 from .data_reports import DataReport, Rows, Section, Tile, _type
 from .mail_reports import _no_exchange
 from .registry import report
+from .set_aside import NoLicence
 
 NOT_COLLECTED = "Automatic replies haven't been collected yet. Refresh Automatic replies on the client page."
 FORGOTTEN_DAYS = 30
@@ -98,7 +99,7 @@ def auto_replies_report(snap: TenantSnapshot, now: datetime, out: DataReport) ->
         out.unavailable = NOT_COLLECTED
         return
     if _no_exchange(snap):
-        out.unavailable = "This tenant has no Exchange Online licence."
+        out.unavailable = NoLicence("This tenant has no Exchange Online licence.")
         return
     users = {u["_id"]: u for u in snap.objects("users", "user") or []}
     seen = first_seen(snap, now)

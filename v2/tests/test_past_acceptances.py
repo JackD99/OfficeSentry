@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from officesentry import db as db_module
-from officesentry import findings, grades, item_states, lifecycle, my_work, retention, store, upcoming
+from officesentry import findings, grades, item_states, lifecycle, my_work, retention, roles, store, upcoming
 from officesentry.checks import Finding, RuleResult
 from officesentry.db import connect, migrate
 from officesentry.reports import monthly_review, our_work, over_time, schemes, timeline
@@ -361,3 +361,22 @@ def test_the_owner_of_a_risk_has_its_review(client, db, alpha, team):
     findings.accept(db, fid, "ann", "Still agreed", until, ids["ben"])
     assert has_it()[1:] == (ids["ben"], ids["ben"])
     assert item_states.of(item_states.load(db, [alpha]), item)["in_hand_at"] is None
+
+
+def test_a_risks_review_only_goes_to_who_can_open_the_finding(client, db, alpha, team):
+    """Coming up is for more people than findings are, and whoever has a risk's review is its owner."""
+    fid, ids = team
+    until = (datetime.now(UTC) + timedelta(days=20)).strftime("%Y-%m-%dT00:00:00Z")
+    login(client, "ann")
+    ann = db.execute("SELECT id FROM users WHERE username = 'ann'").fetchone()[0]
+    findings.accept(db, fid, "ann", "Agreed with the client", until, ann)
+    ben = db.execute("SELECT * FROM users WHERE id = ?", (ids["ben"],)).fetchone()
+    roles.set_overrides(db, "admin", ben, [roles.Override("reports.security", alpha, False)])
+    [item] = [i for i in upcoming.collect(db, [store.get_tenant(db, alpha)]).items if i.type == upcoming.RISK]
+    form = {"key": f"due:{item.type}", "item": item.key, "to": ids["ben"]}
+    for url in (f"/tenants/{alpha}/work/hand", f"/tenants/{alpha}/today/hand"):
+        client.post(url, data=form)
+        assert _row(db, fid)["accepted_owner"] == ann, url
+    [job] = my_work.build(db, [store.get_tenant(db, alpha)], lambda kind, tenant_id: True, holder=ann).of(ann).jobs
+    said = client.post("/my-work/hand", data={"person": ann, "job": job.id, "to": ids["ben"]}, follow_redirects=True)
+    assert _row(db, fid)["accepted_owner"] == ann and "can open these" in said.text

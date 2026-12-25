@@ -17,6 +17,7 @@ from ..snapshot import TenantSnapshot
 from ..text import day, plural, verb
 from .data_reports import Chart, DataReport, Rows, Section, Tile, metric_trend
 from .registry import report
+from .set_aside import NoLicence
 
 SIMULATIONS = "Simulations"
 KEEP_FALLING = "People who keep falling for simulations"
@@ -25,7 +26,7 @@ EVERYONE = "Everyone tested"
 NOT_COLLECTED = (
     'Phishing simulations haven\'t been collected yet. Refresh "Phishing simulations and training" on the client page.'
 )
-UNLICENSED = (
+UNLICENSED = NoLicence(
     "Phishing simulations come from Microsoft Defender's Attack simulation training, which needs Defender for Office "
     "365 Plan 2 (included in Microsoft 365 E5). This tenant doesn't have it."
 )

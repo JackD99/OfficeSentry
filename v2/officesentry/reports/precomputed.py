@@ -24,6 +24,7 @@ tenant's rows are kept in ``summary_cache``, one per kind:
   what its reader opens before it counts anything;
 * ``renewals``: how many of each licence renews soon and how many are in use (``renewals.facts``), never what anybody
   decided to renew;
+* ``places``: which of its reports have nothing to say, for its menus (``set_aside.py``, which says how old one may be);
 * ``search``: the fingerprint of the tenant's rows in ``search_index`` (``search_index.py``).
 
 ``peers`` rows share the table but not these rules: the range of a client's others for the month (``benchmark.py``).
@@ -394,6 +395,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
         monthly_review,
         our_standard,
         rollups,
+        set_aside,
     )  # they import this module
     from .registry import DECLARED
 
@@ -414,6 +416,8 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
                 )
             names.add(current.reports[key])
 
+    judged: dict[str, str] = {}  # where each report belongs in the client's menus
+
     def rollup(key: str) -> str:
         """Build and store one report's row. Returns why the report can't be built, or ""."""
         built = rollups.data_rollup(
@@ -425,6 +429,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
             reports=current.reports,
             opens=lambda _tenant_id: data_reports.everything,
         )
+        judged[key] = built.rows[0].place
         return built.rows[0].note
 
     # What changed compares nothing in these (a year of admin changes, a month of file activity), and they're the
@@ -456,6 +461,8 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
         if key not in logs:
             read_names(key)
             rollup(key)
+    if not quick:
+        set_aside.keep(conn, tenant, judged, current.snap.runs)
     if names is not None:
         about.keep(conn, tenant, names)
     search_index.refresh(conn, tenant, snap=current.snap, rebuild=rebuild)

@@ -393,6 +393,12 @@ class Picked:
         return "; ".join(f"due:{i.type}:{i.title}" for i in self.items) or self.key
 
 
+def can_take(who, tenant_id: int, items) -> bool:
+    """Whether somebody who can hold this line may have these things coming up as well: whoever gets the review of an
+    accepted risk becomes its owner, and has to open the client's findings (as ``finding.holders``)."""
+    return all(i.type != upcoming.RISK for i in items) or can_hold(who, tenant_id, "finding")
+
+
 def picked(tenant) -> Picked:
     """The line the form names on this client: its kind, its key and what's behind it now (only this client's: a
     finding line's open findings of that check, a due line's things coming up). The person must see that kind of line
@@ -479,7 +485,7 @@ def hand_line(tenant_id: int):
         return _back()
     if to:
         who = next((u for u in finding.holders(tenant_id, LINE_NEEDS[line.kind]) if str(u["id"]) == to), None)
-        if who is None:
+        if who is None or not can_take(who, tenant_id, line.items):
             flash("Pick someone who can see this on the client.", "error")
             return _back()
     with transaction(g.db):

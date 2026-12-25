@@ -15,10 +15,11 @@ from . import batch_states
 from .data_reports import DataReport, Highlight, Rows, Section
 from .identity_reports import Registration
 from .registry import report
+from .set_aside import NoLicence
 
 PEOPLE = "People who can manage devices"
 ROLES = "Intune roles in use"
-NO_INTUNE = (
+NO_INTUNE = NoLicence(
     "Intune's admin roles need an Intune licence (included in Microsoft 365 Business Premium, E3 and E5). This tenant "
     "doesn't have one."
 )

@@ -8,6 +8,7 @@ from ..coverage import needs_p2, policy_name
 from ..snapshot import TenantSnapshot
 from .data_reports import DataReport, Highlight, Rows, Section
 from .registry import report
+from .set_aside import NoLicence
 
 STATES = {"enabled": "On", "enabledForReportingButNotEnforced": "Report-only", "disabled": "Off"}
 NEVER = "On, but never applies (needs Entra ID P2)"
@@ -53,7 +54,7 @@ def _control(settings, key, field=None, labels=None):
 def sessions(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     policies = snap.objects("conditional_access", "ca_policy")
     if snap.capabilities.get("entra_p1") is False:
-        report.unavailable = "Conditional Access requires Entra ID P1."
+        report.unavailable = NoLicence("Conditional Access requires Entra ID P1.")
         return
     if policies is None or (not policies and snap.metric("ca.policies_total") != 0):
         report.unavailable = "Conditional Access policies haven't been read."

@@ -29,7 +29,7 @@ from ..collectors.base import UNANSWERED
 from ..findings import finding_key, lifecycle_map, standing
 from ..snapshot import TenantSnapshot
 from ..text import day, plural
-from . import borrowed, data_reports, evidence, precomputed, views
+from . import borrowed, data_reports, evidence, precomputed, set_aside, views
 from .data_reports import DataReport, Section, UserLink
 from .identity_reports import Money
 from .monthly_review import checks_note, mostly_unchecked, open_counts, rollup_row, setting
@@ -68,6 +68,7 @@ class RollupRow:
     partly: str = ""  # why its figures may be missing something, when they still show
     # a detail report's worst rows, for the panel beside the comparison (``worst_rows``)
     first: list = field(default_factory=list)
+    place: str = ""  # where a detail report belongs in the client's menus (``set_aside.judge``)
 
     def sort_value(self, column: Column):
         value = self.values.get(column.key)
@@ -449,8 +450,8 @@ def _data_row(
 ) -> dict | None:
     """One tenant's line on a detail report's rollup, from the store or built (and stored), or None when the page has
     no time left to build it (``allowance``, which is only for what the store will hold):
-    {note, partly, flagged, flag_link, first: worst_rows, headlines: [[label, value, tone, href]],
-    tables: [[title, rows, anchor]]}.
+    {note, partly, place: set_aside.judge, flagged, flag_link, first: worst_rows, headlines: [[label, value, tone,
+    href]], tables: [[title, rows, anchor]]}.
     Both shapes are kept, since the rollup shows headlines when any tenant's report has them. ``built`` holds
     reports already built from ``snap`` by key (``month_changes.Current``). The store only ever holds the whole
     report: for someone who can't open everything it draws on (``opens``), the line is built for them, and neither
@@ -466,7 +467,7 @@ def _data_row(
     if report is None:
         report = data_reports.build(conn, tenant, key, now, snap=snap, opens=opens)
     data = {"note": report.unavailable or "", "partly": "", "flagged": 0, "flag_link": "", "first": []}
-    data |= {"headlines": [], "tables": []}
+    data |= {"place": set_aside.judge(report), "headlines": [], "tables": []}
     if not report.unavailable:
         data["partly"] = report.gaps
         data["flagged"] = len(to_review(report))
@@ -537,7 +538,7 @@ def data_rollup(
     columns += [Column(f"c:{name}", name, "text" if use_headlines else "num") for name in labels]
     rows = []
     for t, data in built:
-        row = RollupRow(dict(t))
+        row = RollupRow(dict(t), place=data.get("place", ""))
         if data["note"]:
             row.note, row.pending = data["note"], data["note"] == PENDING
             rows.append(row)

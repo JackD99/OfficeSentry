@@ -19,6 +19,7 @@ from ..text import nouns
 from ..times import ISO
 from .data_reports import Chart, DataReport, Rows, Section, Tile, _date, metric_trend
 from .registry import report
+from .set_aside import NoLicence
 from .sharepoint import DENIED_TEXT, _item_cell, _location
 
 NEW_DAYS = 30
@@ -77,7 +78,7 @@ def file_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
         return
     if not status.get("available"):
         report.unavailable = (
-            "This tenant has no SharePoint licence."
+            NoLicence("This tenant has no SharePoint licence.")
             if status.get("reason") == "no_sharepoint"
             else DENIED_TEXT
             if status.get("reason") == "denied"

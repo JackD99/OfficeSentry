@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon with context %}
-{% from "_report_list.html" import report_item, other_item, own_reports, about_line with context %}
+{% from "_report_list.html" import report_item, other_item, own_reports, about_line, set_aside with context %}
 {% block title %}Reports · Office Sentry{% endblock %}
 {% macro tenant_query(extra={}) -%}
 {%- set q = {} -%}
@@ -75,6 +75,7 @@
       <ul>{% for e in area.entries %}{{ report_item(e, e.href, tenant, e.across, group.name if group else '') }}{% endfor %}</ul>
     </section>
     {% endfor %}
+    {% if menu %}{{ set_aside(menu, tenant) }}{% endif %}
     <section class="report-group lib-area" id="area-questions"{% if not by_question %} data-search-only hidden{% endif %}>
       <h2>Questions<span class="n">{{ questions|length }}</span></h2>
       <ul>{% for u, n in questions %}{{ other_item(u.key, tenant_query({'use': u.key}), u.title, u.description ~ ' ' ~ n|plural('report') ~ '.', (u.title ~ ' | ' ~ u.also ~ ' | ' ~ u.description)|lower) }}{% endfor %}</ul>

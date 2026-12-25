@@ -32,6 +32,7 @@ from .data_reports import (
 )
 from .laptop_protection import person_of
 from .registry import report
+from .set_aside import NoLicence
 
 SUMMARY = "In short"
 UPDATES = "Updates that close the most"
@@ -41,7 +42,7 @@ DEVICES = "Every device"
 
 TITLE = "Software weaknesses"
 NOT_COLLECTED = f'{TITLE} haven\'t been collected yet. Refresh "{TITLE}" on the client page.'
-NO_LICENCE = (
+NO_LICENCE = NoLicence(
     "This client's licences don't include it. Microsoft gives known weaknesses with Defender for Business (part of "
     "Microsoft 365 Business Premium) or Defender for Endpoint Plan 2."
 )

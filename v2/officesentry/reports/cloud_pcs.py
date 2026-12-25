@@ -21,11 +21,12 @@ from .data_reports import Chart, DataReport, Rows, Section, Tile, metric_trend
 from .identity_reports import Money
 from .monthly_review import setting
 from .registry import report
+from .set_aside import NoLicence
 
 UNUSED = "Cloud PCs nobody uses"
 EVERY = "Cloud PCs"
 NOT_COLLECTED = 'Cloud PCs haven\'t been collected yet. Refresh "Windows 365 Cloud PCs" on the client page.'
-NO_WINDOWS_365 = "This tenant doesn't have Windows 365, so there are no Cloud PCs to show."
+NO_WINDOWS_365 = NoLicence("This tenant doesn't have Windows 365, so there are no Cloud PCs to show.")
 FAILED = "Cloud PCs couldn't be read; see the Windows 365 Cloud PCs collection's log."
 NOT_AVAILABLE = "Not available"
 NO_SIGN_IN = "No sign-in recorded"

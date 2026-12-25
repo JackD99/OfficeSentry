@@ -5,6 +5,8 @@ question finds its report too, or the closest ones. And the Reports page's group
 
 from __future__ import annotations
 
+from contextlib import closing
+
 import pytest
 import screenshots
 from playwright.sync_api import expect
@@ -141,3 +143,40 @@ def test_groups_fold_on_a_phone(page):
     expect(group.locator("li").first).to_be_visible()
     page.locator('[data-report-search="library"]').fill("mfa")  # a search opens what it finds
     expect(page.locator("#area-sign-in li:not([hidden])").first).to_be_visible()
+
+
+@pytest.fixture
+def judged(site):
+    """The worker has worked out which reports have nothing to show. Undone after, for the other pages."""
+    from officesentry import store
+    from officesentry.db import connect
+    from officesentry.reports import precomputed, set_aside
+
+    with closing(connect(site[0].cfg.db_path)) as db:
+        precomputed.refresh(db, store.get_tenant(db, site[1][0]))
+        yield
+        db.execute("DELETE FROM summary_cache WHERE kind = ?", (set_aside.KIND,))
+
+
+def test_reports_with_nothing_to_show_open_with_a_search(page, judged):
+    """They're in a closed line at the end (web/report_menu.py), which a search that finds one opens."""
+    url, tenant = page.portal
+    page.goto(f"{url}/tenants/{tenant}/data/mfa")
+    page.locator("#report-switch > summary").click()
+    line = page.locator("#report-list .set-aside")
+    pim = line.get_by_role("link", name="PIM role activations")
+    expect(line.locator("summary")).to_contain_text("with nothing to show")
+    expect(pim).to_be_hidden()
+    box = page.locator("#report-find")
+    box.fill("pim")
+    expect(pim).to_be_visible()
+    expect(line.locator("summary")).to_have_text("Nothing to show for this client", use_inner_text=True)
+    box.fill("mailbox size")
+    expect(line).to_be_hidden()
+    box.fill("")
+    expect(line).to_be_visible()
+    expect(pim).to_be_hidden()
+    line.locator("summary").click()
+    expect(pim).to_be_in_viewport()
+    pim.click()
+    page.wait_for_url(f"**/tenants/{tenant}/data/pim-activations")

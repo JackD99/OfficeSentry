@@ -18,6 +18,7 @@ from ..snapshot import TenantSnapshot
 from ..text import plural
 from .data_reports import DataReport, Link, Rows, Section, Tile, metric_trend
 from .registry import report
+from .set_aside import NoLicence
 
 LISTED = 20  # sites named in a person's row before "and N more"
 ROLE_TITLES = {"owners": "Owners", "members": "Members", "visitors": "Visitors"}
@@ -162,7 +163,7 @@ def site_permissions(snap: TenantSnapshot, now: datetime, report: DataReport) ->
     if not status.get("available") or nothing_read:
         reason = "unreadable" if nothing_read else status.get("reason")
         report.unavailable = {
-            "no_sharepoint": "This tenant has no SharePoint licence.",
+            "no_sharepoint": NoLicence("This tenant has no SharePoint licence."),
             "consent": WAITING,
             "no_certificate": "Office Sentry reads SharePoint permissions with the app's certificate, and this "
             "connection has none. Add the certificate under App connection.",
