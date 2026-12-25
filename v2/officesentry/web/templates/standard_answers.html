@@ -44,7 +44,7 @@
 <div>
   {% if to_write %}
   <section class="card">
-    <h2>Write another</h2>
+    <h2>{{ 'Write another' if answers else 'Or pick another question' }}</h2>
     <form method="get" action="{{ url_for('standard_answers.index') }}">
       <label>Question <select name="topic" required><option value="">Choose a question…</option>
         {% for title, questions in to_write %}<optgroup label="{{ title }}">{% for q in questions %}<option value="{{ q.key }}">{{ q.question }}</option>{% endfor %}</optgroup>{% endfor %}

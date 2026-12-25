@@ -353,6 +353,11 @@ paste. A control is never a Pass while something it rests on couldn't be checked
 
 An answer you write once fills every pack that asks for it. Download a pack as PDF, Word, text, XLSX or CSV.
 
+<!-- since 2.19.0 -->
+Answers about your own service, such as backups, need writing only once: choose the clients each is true for, and their
+forms open with it in place, with who wrote it and when ([Standard answers](v2/docs/standard-answers.md)).
+<!-- /since -->
+
 ![The Evidence page: each pack's verdict, grouped by UK certification, insurance and supplier questionnaires, data protection and frameworks](docs/screenshots/evidence.png)
 
 <table>
@@ -635,6 +640,7 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 - [Autotask PSA](v2/docs/autotask.md): tickets in your Autotask for the alerts you choose
 - [ConnectWise PSA](v2/docs/connectwise.md) and [HaloPSA](v2/docs/halopsa.md): the same in those <!-- since 2.13.0 -->
 - [Hudu and IT Glue](v2/docs/hudu-and-it-glue.md): a record of each client's Microsoft 365 in your documentation tool <!-- since 2.13.0 -->
+- [Standard answers](v2/docs/standard-answers.md): write what forms ask about your own service once <!-- since 2.19.0 -->
 - [Auditor links](v2/docs/auditor-links.md), the [read-only API](v2/docs/api.md) and
   [AI assistants](v2/docs/mcp.md)
 

@@ -588,6 +588,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   data and date behind each. Questions Microsoft 365 can't answer carry a
   text to complete. Staff can override any answer with a note, which fills
   every form and scheme.
+<!-- since 2.19.0 -->
+  **Standard answers** (*Settings → Standard answers*, [how they work](docs/standard-answers.md)) are written
+  once and used for the clients you tick, where neither the client's own answer nor the data has one. Each
+  answer your team wrote says who wrote it and when. A standard one over a year old isn't used until somebody confirms it.
+<!-- /since -->
   A control is only Pass when every check it rests on has run. If one
   couldn't, a certification shows Not collected and every other scheme shows
   Partly, with what wasn't checked and why. Something the client doesn't have
@@ -1601,6 +1606,7 @@ work without it.
 - [Read-only API](docs/api.md): staff tokens that read collected reports, with the owner's current role and client grants.
 - [AI assistants](docs/mcp.md): connect Claude, Copilot or another assistant to the read-only MCP server.
 - [Client portal](docs/client-portal.md): which pages, reports and evidence schemes a client's people see, and how they reply to recommendations.
+- [Standard answers](docs/standard-answers.md): write what forms ask about your own service once, and choose the clients it's true for. <!-- since 2.19.0 -->
 - [Auditor links](docs/auditor-links.md): share one evidence pack with someone who has no account.
 - [Defaults and overrides](docs/client-overrides.md): giving one client its own value for a setting that applies to all clients.
 
