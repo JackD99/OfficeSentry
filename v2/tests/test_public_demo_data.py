@@ -433,7 +433,7 @@ def test_nobody_gets_in_the_old_way_where_a_policy_stops_them(demo):
             for key in ("conditional-access", "legacy-auth")
         )
         if stopped and used:
-            pair = "can't sign in the old ways" in stopped.text, "still sign" in used.text
+            pair = "can't sign in the old ways" in stopped.text, "signed in the old way" in used.text
             assert pair != (True, True), t["name"]
             said[pair] += 1
     assert said[(True, False)] and said[(False, True)]
