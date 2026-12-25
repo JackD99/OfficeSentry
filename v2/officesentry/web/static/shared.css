@@ -818,3 +818,6 @@ svg.in-place .unread { fill: var(--border); }
   .card.flush table.stack-sm.old-clients tr:has(.tick) { position: relative; padding-left: calc(var(--space-4) + 30px); }
   .old-clients td.tick { position: absolute; left: var(--space-4); top: var(--space-2-5); width: auto; padding: 0; }
 }
+
+/* Get started's way into the setup walkthrough (_get_started.html, setup-guide.css). */
+.get-started-guide { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-3) 0 var(--space-4); }

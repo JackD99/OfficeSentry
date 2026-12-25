@@ -83,16 +83,16 @@
   <ol class="setup-steps flush-steps">
     {% for s in health.steps %}
     <li class="{{ 'done' if s.done else ('current' if nxt and s.key == nxt.key else '') }}">
-      <div class="step-title">{{ s.title }}</div>
+      <div class="step-title">{{ 'Added' if s.key == 'added' and one_company() else s.title }}</div>
       <div class="step-body">
       {% if s.key == 'added' %}Added {{ ts(tenant.created_at) }}.
       {% elif s.key == 'consent' %}
         {% if s.done %}Granted {{ ts(tenant.consented_at) }}.
         {% else %}
-          <strong>If you're a Global Administrator of {{ tenant.name }}</strong>, or hold Privileged Role Administrator there through GDAP, press <em>Grant admin consent</em> and sign in with that account. <strong>If not</strong>, press <em>Send to client</em> for a link and a message their Global Administrator can use. Either way, collection starts by itself.
+          <strong>If you're a Global Administrator of {{ tenant.name }}</strong>{% if not one_company() %}, or hold Privileged Role Administrator there through GDAP{% endif %}, press <em>Grant admin consent</em> and sign in with that account. <strong>If not</strong>, press <em>{{ "Send the link" if one_company() else "Send to client" }}</em> for a link and a message {{ "a colleague who is one" if one_company() else "their Global Administrator" }} can use. Either way, collection starts by itself.
           {% if not consent_link and not admin %}<p class="small muted m0">Only an Office Sentry admin can open the consent link.</p>{% endif %}
           {% if nxt and s.key == nxt.key %}
-          <div class="step-action">{{ consent_button(consent_link, 'Grant admin consent', 'btn primary') }}{% if admin %}<a class="btn" href="{{ url_for('onboarding.send', tenant_id=tenant.id) }}">{{ icon('send') }} Send to client</a>{% endif %}{% if can_check %}{{ check_button(tenant, back, 'Check connection now', '') }}{% endif %}</div>
+          <div class="step-action">{{ consent_button(consent_link, 'Grant admin consent', 'btn primary') }}{% if admin %}<a class="btn" href="{{ url_for('onboarding.send', tenant_id=tenant.id) }}">{{ icon('send') }} {{ 'Send the link' if one_company() else 'Send to client' }}</a>{% endif %}{% if can_check %}{{ check_button(tenant, back, 'Check connection now', '') }}{% endif %}</div>
           {% if admin %}<details class="by-hand small"><summary>If Microsoft shows an error</summary>
             <ul class="small"><li>The app registration in your own Entra tenant needs Office Sentry's certificate (Certificates &amp; secrets → upload the .cer from <a href="{{ url_for('admin.connections') }}">App connection</a>; a client secret isn't enough) and the redirect URI <code>{{ redirect_uri }}</code> (Authentication → Web). A new certificate takes 5 to 10 minutes to work.</li></ul>
           </details>{% endif %}

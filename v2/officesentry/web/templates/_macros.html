@@ -143,10 +143,10 @@
 {% set others = client_switch(tenant.id) if staff else [] %}
 {#- slim: the page has its own h1 (a report's name), so the client is one line above the tabs. -#}
 <header class="tenant-head{{ ' slim' if slim }}"{% if pin %} data-pin{% endif %}>
-{% if not slim %}<div class="crumbs"><a href="{{ url_for('tenants.dashboard') }}">{{ 'Clients' if staff else 'Your reports' }}</a><span>/</span><span>{{ tenant.name }}</span></div>{% endif %}
+{% if not slim and not (staff and one_company()) %}<div class="crumbs"><a href="{{ url_for('tenants.dashboard') }}">{{ 'Clients' if staff else 'Your reports' }}</a><span>/</span><span>{{ tenant.name }}</span></div>{% endif %}
 <div class="page-head">
   <div class="head-title">
-    {% if slim %}<a class="up" href="{{ url_for('tenants.dashboard') }}">{{ 'Clients' if staff else 'Your reports' }}</a><a class="client-name" href="{{ url_for('tenants.tenant', tenant_id=tid) }}">{{ tenant.name }}</a>
+    {% if slim %}{% if not (staff and one_company()) %}<a class="up" href="{{ url_for('tenants.dashboard') }}">{{ 'Clients' if staff else 'Your reports' }}</a>{% endif %}<a class="client-name" href="{{ url_for('tenants.tenant', tenant_id=tid) }}">{{ tenant.name }}</a>
     {% else %}<h1>{{ tenant.name }}</h1>{% endif %}
     {#- The client's grade as last stored (grades.py), for staff who see findings; the Grade page explains it. -#}
     {% if staff and can('reports.security', tid) %}{% set letter = client_grade(tid) %}{% if letter %}<a class="grade sm {{ letter|lower }}" href="{{ url_for('grade.page', tenant_id=tid) }}" title="Grade {{ letter }}: how it is worked out"><span class="sr-only">Grade </span>{{ letter }}</a>{% endif %}{% endif %}

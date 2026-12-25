@@ -1,4 +1,5 @@
 {#- The Get started checklist (first_run.py): on Today, Accounts and Clients for admins until the first collection. -#}
+{% from "_macros.html" import icon, csrf %}
 {% macro get_started(steps) -%}
 {% set done = steps|selectattr('done')|list|length %}
 <section class="card wizard get-started" aria-labelledby="get-started-title">
@@ -17,6 +18,8 @@
     </li>
     {% endfor %}
   </ol>
-  <div class="card-foot small muted">Then, when you like: <a href="{{ url_for('branding.settings') }}">your logo and colours on reports</a>, <a href="{{ url_for('email.settings') }}">email delivery</a> and <a href="{{ url_for('admin.users') }}">accounts for your team</a>.{% if can_open('real_clients.index') %} Before you rely on it: <a href="{{ url_for('real_clients.index') }}">Ready for real clients</a>.{% endif %}</div>
+  {% if can_open('setup_guide.index') %}<form method="post" action="{{ url_for('setup_guide.open_it') }}" class="get-started-guide">{{ csrf() }}<button>{{ icon('eye') }} Walk me through it</button>
+    <a class="small" href="{{ url_for('setup_guide.index') }}">{{ {'company': 'Set up for your own company', 'msp': 'Set up for looking after clients'}.get(setup_choice().use, 'Say how you\'ll use Office Sentry') }}</a></form>{% endif %}
+  <div class="card-foot small muted">Then, when you like: <a href="{{ url_for('branding.settings') }}">your logo and colours on reports</a>, <a href="{{ url_for('email.settings') }}">email delivery</a> and <a href="{{ url_for('admin.users') }}">accounts for your team</a>.{% if can_open('real_clients.index') %} Before you rely on it: <a href="{{ url_for('real_clients.index') }}">{{ 'Ready to rely on' if one_company() else 'Ready for real clients' }}</a>.{% endif %}</div>
 </section>
 {%- endmacro %}

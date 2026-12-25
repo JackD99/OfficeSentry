@@ -139,7 +139,7 @@
     <h1>Today</h1>
     {{ make_home('today') }}
   </div>
-  <div class="actions">{{ group_picker() }}</div>
+  <div class="actions">{% if not one_company() %}{{ group_picker() }}{% endif %}</div>
 </div>
 
 {{ outages_across(outages) }}
@@ -211,7 +211,7 @@
 </details>
 {% endif %}
 {% if data.without %}<p class="footnote">Couldn't read: {% for t, part in data.without %}{{ part }} for {{ t.name }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
-<p class="footnote">{% if data.entries and data.fine %}{{ data.fine|plural('other client') }} {{ 'needs' if data.fine == 1 else 'need' }} nothing today. {% endif %}Every client, worst first, is on <a href="{{ url_for('tenants.dashboard') }}">Clients</a>.</p>
+<p class="footnote">{% if data.entries and data.fine %}{{ data.fine|plural('other client') }} {{ 'needs' if data.fine == 1 else 'need' }} nothing today. {% endif %}{% if one_company() %}<a href="{{ url_for('tenants.dashboard') }}">Everything about your company</a>{% else %}Every client, worst first, is on <a href="{{ url_for('tenants.dashboard') }}">Clients</a>.{% endif %}</p>
 {% for id, people in lists.items() %}<template id="{{ id }}">{{ hand_list(people) }}</template>{% endfor %}
 {% if lists %}<template id="snooze-for">{{ snooze_list() }}</template>{% endif %}
 {% endif %}

@@ -66,6 +66,7 @@ from .access import (
 from .current import app_config
 from .filters import money
 from .groups import group_aware, scoped_tenants
+from .one_company import one_company
 
 bp = Blueprint("home", __name__)
 
@@ -92,6 +93,8 @@ def open_to(user) -> list[str]:
     pages = [key for key, caps in NEEDS.items() if a.can_all(caps)]
     if home.TODAY in pages and not any(a.can(cap) for kind, cap in LINE_NEEDS.items() if kind != home.LEAVER):
         pages.remove(home.TODAY)  # it would nearly always be empty: at most somebody leaving this week
+    if home.CLIENTS in pages and home.TODAY in pages and one_company():
+        pages.remove(home.CLIENTS)  # nothing to compare the costs of
     return pages
 
 
@@ -171,12 +174,20 @@ def get_started() -> list[first_run.Step] | None:
     if not can("settings.manage"):
         return None
     steps = first_run.pending(g.db)
-    for step in steps or ():
+    return with_links(steps) if steps else None
+
+
+def with_links(steps: list[first_run.Step]) -> list[first_run.Step]:
+    for step in steps:
         kind, _, tenant_id = step.target.partition(":")
         if kind == "connections":
             step.href = url_for("admin.connections")
         elif kind == "new_tenant":
             step.href = url_for("tenants.new_tenant")
+        elif kind == "partner":
+            step.href = url_for("onboarding.partner_customers")
+        elif kind == "onboarding":
+            step.href = url_for("onboarding.index")
         elif kind == "tenant":
             step.href = url_for("tenants.tenant", tenant_id=int(tenant_id))
     return steps
@@ -268,6 +279,7 @@ def today():
     last, _, keep = home.since_for({} if demo else g.user, now)
     tenants = scoped_tenants()
     data = _today(tenants, None if demo else now)
+    data.one_company = one_company()
     if not demo:
         try_write(
             g.db,

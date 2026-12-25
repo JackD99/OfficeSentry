@@ -47,6 +47,7 @@ from .access import (
 )
 from .grade import story
 from .groups import group_aware, scoped_tenants
+from .one_company import one_company
 
 bp = Blueprint("tenants", __name__)
 
@@ -197,6 +198,8 @@ def dashboard():
     from .across import narrow, rollup_page
     from .home import get_started, open_to
 
+    if one_company() and (own := visible_tenants(g.db, g.user)):
+        return redirect(url_for("tenants.tenant", tenant_id=own[0]["id"]))  # nothing to compare it with
     tenants = scoped_tenants()
     allowance = precomputed.Allowance(precomputed.ROWS_WAIT)
     built = {

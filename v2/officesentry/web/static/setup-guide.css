@@ -1,0 +1,86 @@
+/* The setup walkthrough (_setup_guide.html), requested only while somebody has it open, in both layouts. */
+.guide { width: min(860px, calc(100vw - 2 * var(--space-4))); max-width: none; max-height: calc(100vh - 2 * var(--space-4)); margin: auto; padding: 0; border: 0; border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: var(--shadow-menu); overflow: auto; overscroll-behavior: contain; }
+.guide::backdrop { background: var(--scrim); }
+.guide[open] { display: grid; grid-template-columns: 264px minmax(0, 1fr); }
+.guide-rail { padding: var(--space-6) var(--space-5); background: var(--accent-soft); }
+.guide-name { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-5); font-size: var(--fs-base); font-weight: 600; }
+.guide-name .icon { flex: none; width: 28px; height: 28px; padding: var(--space-1); border-radius: var(--radius-sm); background: var(--logo-from); color: var(--logo-text); }
+.guide-count { margin: 0; color: var(--text-2); font-size: var(--fs-sm); }
+.guide-rail progress { display: block; width: 100%; height: 6px; margin: var(--space-2) 0 var(--space-5); border: 0; border-radius: var(--radius-pill); background: var(--surface); overflow: hidden; appearance: none; }
+.guide-rail progress::-webkit-progress-bar { background: var(--surface); }
+.guide-rail progress::-webkit-progress-value { background: var(--accent); }
+.guide-rail progress::-moz-progress-bar { background: var(--accent); }
+.guide-rail ol { display: grid; gap: var(--space-3-5); margin: 0; padding: 0; list-style: none; }
+.guide-rail li { display: flex; align-items: flex-start; gap: var(--space-2-5); color: var(--text-2); font-size: var(--fs-sm); line-height: 1.5rem; }
+.guide-rail .mark { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border: 1px solid var(--control-edge); border-radius: 50%; font-size: var(--fs-xs); font-weight: 600; }
+.guide-rail .done .mark, .guide-rail .now .mark { border-color: var(--accent); background: var(--accent); color: var(--accent-text); }
+.guide-rail .mark .icon { width: 14px; height: 14px; stroke-width: 3; }
+.guide-rail .now { color: var(--text); font-weight: 600; }
+.guide-rail li button { min-height: 0; height: auto; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+
+.guide-body { display: flex; flex-direction: column; min-height: 460px; padding: var(--space-4) var(--space-8) var(--space-8); }
+.guide-close { align-self: flex-end; margin: 0 calc(-1 * var(--space-4)) var(--space-4) 0; }
+.guide-body section { display: grid; justify-items: start; gap: var(--space-4); }
+.guide-body section[hidden] { display: none; }
+.guide-body h2 { margin: 0; font-size: var(--fs-xl); line-height: 1.25; outline: none; }
+.guide-body h3 { margin: var(--space-2) 0 calc(-1 * var(--space-2)); font-size: var(--fs-base); }
+.guide-body p { margin: 0; }
+.guide-lead { max-width: 58ch; margin: calc(-1 * var(--space-2)) 0 var(--space-1) !important; color: var(--text-2); }
+.guide-options { display: grid; gap: var(--space-3); width: 100%; }
+.guide .guide-option { display: flex; align-items: center; gap: var(--space-4); width: 100%; height: auto; padding: var(--space-4); border: 1px solid var(--control-edge); border-radius: var(--radius); background: var(--surface); color: var(--text); font-weight: 400; text-align: left; white-space: normal; }
+.guide .guide-option:hover, .guide .guide-option.picked { border-color: var(--accent); background: var(--accent-soft); }
+.guide-option > span { flex: 1; min-width: 0; }
+.guide-option strong, .guide-option strong + span { display: block; }
+.guide-option strong { font-size: var(--fs-md); font-weight: 600; }
+.guide-option strong + span { margin-top: var(--space-0-5); color: var(--text-2); }
+.guide-option .guide-pic { flex: none; width: 28px; height: 28px; color: var(--accent); }
+.guide-option .go { flex: none; width: 18px; height: 18px; color: var(--muted); transform: rotate(-90deg); }
+.guide-option .picked-note { color: var(--accent); font-size: var(--fs-sm); }
+.guide-option .picked-note .icon { width: 14px; height: 14px; }
+.guide-facts { display: grid; gap: var(--space-3); margin: 0 0 var(--space-2); padding: 0; list-style: none; }
+.guide-facts li { display: flex; gap: var(--space-3); }
+.guide-facts .icon { flex: none; width: 20px; height: 20px; margin-top: 2px; color: var(--accent); }
+.guide-form { display: grid; gap: var(--space-4); width: min(420px, 100%); }
+.guide-form label, .guide-form button { margin: 0; }
+.guide-form button { justify-self: start; }
+.guide-next { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--space-6); width: 100%; margin: 0; padding: 0; list-style: none; }
+.guide-next a { display: flex; gap: var(--space-3); padding: var(--space-2-5) 0; color: var(--text); text-decoration: none; }
+.guide-next a:hover strong { text-decoration: underline; }
+.guide-next strong, .guide-next strong + span { display: block; }
+.guide-next strong { color: var(--accent); font-weight: 600; }
+.guide-next strong + span { color: var(--muted); font-size: var(--fs-sm); }
+.guide-next .icon { flex: none; width: 20px; height: 20px; margin-top: 2px; color: var(--accent); }
+
+/* The small one, on the page where a step is done, and the ring round what to press there. */
+.guide-hint { position: fixed; right: var(--space-6); bottom: var(--space-6); z-index: 30; width: min(360px, calc(100vw - 2 * var(--space-4))); padding: var(--space-4) var(--space-5); border: 1px solid var(--accent); border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: var(--shadow-menu); }
+.guide-hint h2 { margin: var(--space-0-5) 0 var(--space-1); font-size: var(--fs-md); line-height: 1.35; }
+.guide-hint p { margin: 0; color: var(--text-2); }
+.guide-hint-do { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
+.guide-ring { outline: 3px solid var(--accent) !important; outline-offset: 4px; border-radius: var(--radius-sm); scroll-margin: var(--space-16); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .guide[open], .guide-hint { animation: guide-in .22s ease-out; }
+  .guide-body section:not([hidden]) { animation: guide-step .2s ease-out; }
+  .guide-ring { animation: guide-ring 1.4s ease-in-out 3; }
+}
+@keyframes guide-in { from { opacity: 0; transform: translateY(12px); } }
+@keyframes guide-step { from { opacity: 0; transform: translateX(10px); } }
+@keyframes guide-ring { 50% { outline-offset: 8px; } }
+
+@media (max-width: 760px) {
+  .guide { width: 100vw; height: 100%; max-height: none; margin: 0; border-radius: 0; }
+  .guide[open] { display: flex; flex-direction: column; }
+  .guide-rail { padding: var(--space-4); }
+  .guide-rail ol { display: none; }
+  .guide-name { margin-bottom: var(--space-2); }
+  .guide-rail progress { margin-bottom: 0; }
+  .guide-body { flex: 1; min-height: 0; padding: var(--space-2) var(--space-4) var(--space-6); }
+  .guide-close { margin: 0 0 var(--space-2); }
+  .guide-body .btn, .guide-body button, .guide-hint .btn, .guide-hint button { min-height: 44px; }
+  .guide-form .primary, .guide-body section > .btn.primary { width: 100%; justify-content: center; }
+  .guide-next { grid-template-columns: 1fr; }
+  .guide-hint { right: var(--space-2); bottom: var(--space-2); left: var(--space-2); width: auto; padding: var(--space-3) var(--space-4); }
+  .has-guide-hint .content { padding-bottom: 220px; }
+}
+@media print { .guide, .guide-hint { display: none; } }
+.guide .icon.back { transform: rotate(180deg); }
