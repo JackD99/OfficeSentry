@@ -299,6 +299,7 @@ BUTTONS = {
     "reporting.arrived",
     "reporting.delete_note",
     "reporting.send_again",
+    "own_checks.unaccept",
     "reports.unaccept_finding",
     "share.revoke",
     "tenant_admin.archive",

@@ -23,6 +23,7 @@ SETTINGS_AREAS = {
         "/admin/tenants",
         "/admin/groups",
         "/admin/standards",
+        "/admin/own-checks",
         "/admin/client-portal",
         "/admin/connections",
         "/admin/data-collection",

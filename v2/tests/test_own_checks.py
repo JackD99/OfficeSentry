@@ -310,6 +310,13 @@ def test_a_look_at_an_older_version_is_thrown_away(db, two_tenants, read):
     change(db, old, query="f=inactive-members/account:bob")
     read.says(ANN)
     own_check_runs.judge(db, store.get_tenant(db, alpha), [old])
+    assert db.execute("SELECT COUNT(*) FROM own_findings").fetchone()[0] == 0
+    assert result(db, alpha).state == "waiting"
+    # And one kept all the same, by a worker stopped half-way through an update, isn't read as today's.
+    read.says(CAT)
+    run(db, alpha)
+    assert result(db, alpha).state == "pass"
+    db.execute("UPDATE own_check_results SET version = version - 1")
     assert result(db, alpha).state == "waiting"
     own_checks.remove(db, old)
     own_check_runs.judge(db, store.get_tenant(db, alpha), [old])
