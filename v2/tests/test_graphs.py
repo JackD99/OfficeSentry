@@ -377,5 +377,5 @@ def test_a_stretch_nothing_was_read_in_is_dotted():
 def test_a_day_is_a_filter_on_a_date_column():
     assert views.age_words("2026-12-21") == "On 21 December 2026"
     assert views.age_words("2026-13-41") is None and views.age_words("nonsense!!") is None
-    assert views._is_age(date(2026, 12, 21), "2026-12-21", date(2026, 12, 24))
-    assert not views._is_age(date(2026, 12, 20), "2026-12-21", date(2026, 12, 24))
+    assert views.is_age(date(2026, 12, 21), "2026-12-21", date(2026, 12, 24))
+    assert not views.is_age(date(2026, 12, 20), "2026-12-21", date(2026, 12, 24))
