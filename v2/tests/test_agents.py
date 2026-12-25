@@ -105,7 +105,7 @@ def test_report_flags_what_needs_a_look(client, db, two_tenants, made_with):
     make_user(db, "admin")
     login(client, "admin")
     for ext in ("", ".csv", ".xlsx"):
-        assert client.get(f"/tenants/{alpha}/data/agents{ext}").status_code == 200
+        assert client.get(f"/tenants/{alpha}/data/agents{ext}", follow_redirects=True).status_code == 200
 
 
 def test_admin_roles_and_consent_are_joined(db, two_tenants, monkeypatch):

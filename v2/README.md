@@ -112,6 +112,21 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   client's monthly review says what you promised and how it stands
   ([Our own standard](docs/our-standard.md)).
   <!-- /since -->
+  <!-- since 2.20.0 -->
+  **Backup products** (`/across/client-backups`, for people who see app
+  reports) says which backup product each client has connected to Microsoft
+  365, whether its app is switched on and when it last signed in, for when an
+  insurer asks. Clients with none, or whose product hasn't signed in for over
+  7 days, come first. It shows a product is connected, **not** that a backup
+  worked or can be restored. A product is recognised by its app ID, and only
+  where its maker or Microsoft publishes that: AvePoint, Barracuda,
+  ConnectWise (SkyKick), IBM, NetBackup and Alcion. Others, such as Datto and
+  Veeam, are suggested when an app is named like one, and anyone who manages
+  every client can add one with a click or by its app ID. Microsoft's own
+  Microsoft 365 Backup and products that sign in with a user account don't
+  show. The insurance evidence says what was found beside the backup question
+  and leaves the answer to you. PDF, XLSX and CSV downloads.
+  <!-- /since -->
 - **What changed** (`/changes`, and each client's *Changes* tab): a standalone
   month-over-month report for the last 7, 30 or 90 days, or, on a client's
   *Changes* tab, between any two days the kept data reaches back to. It covers
@@ -231,10 +246,19 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   first, marked *Home*, the logo opens it, and signing in lands there. The other
   one is under *More*.
   Someone whose role opens nothing that Today lists, such as First line, doesn't
-  get Today at all: they start on Clients.
+  get Today at all: they start on Helpdesk.
   Until the first collection has
   run, admins see the **Get started** checklist there instead. *Renewals in 30
   days* opens Coming up on those renewals.
+<!-- since 2.20.0 -->
+- **Helpdesk** (`/helpdesk`): where First line starts, and anyone else whose role has nothing on Today but can search
+  across clients. It's made for answering the phone. *Who's calling?* finds people as you type, by a first name and part
+  of the client's name, and Enter opens the first match. Below it are Microsoft's outages open now at their clients, or
+  a line saying there are none and how many clients couldn't be checked, then the last eight people and devices they
+  opened. It covers every client they're granted, whichever client group they picked elsewhere, and nothing on it opens
+  that their role doesn't. Everyone else can open it from the search box by typing *helpdesk*, with *My work* a click
+  away for anyone who can be handed work.
+<!-- /since -->
 - **New to you**: a line on Today is marked *New* until you open it, press *Mark
   as seen* or *Mark all as seen*, or it has been there for 30 days. Opening the
   page doesn't use anything up, so you can leave and come back. What you've seen
@@ -317,6 +341,17 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   report, at the top of Clients because they have no Today, and only for the clients they're granted. A client's own
   people don't see it. It's read about every 15 minutes (`outages.py`). While an incident is open, the line also
   counts the clients whose outages weren't read in the last 36 hours. With none open, nothing shows.
+<!-- /since -->
+<!-- since 2.20.0 -->
+- **When it stops at most clients at once**: Microsoft changes something, and the same data source stops at every client on
+  the same night. Instead of a line and an alert for each, there's one message, *This is probably Microsoft, not your
+  setup*, which says what stopped, at how many clients, and which reports still work. It's on Today, the office board
+  and System status, on Clients for people who have no Today, and on the pages at a client that use the source. It isn't counted against any client. It
+  takes the same answer from Microsoft at three clients or more, and at more than half of those the source is read for
+  (`shared_faults.py`). An expired certificate, consent that was withdrawn, a missing licence or too many requests never
+  count, and one client that fails is still that client's problem. It links to the
+  [known problems](docs/known-problems.md), and *Settings → Support* has a report written for you to check and post, with
+  no client in it. When it started with an update of Office Sentry, it says that instead. A client's own people don't see it.
 <!-- /since -->
 - **Licence prices** (*Settings → Licence prices*): what a client pays for each
   licence a month, used to cost licence waste, right-sizing savings, renewals
@@ -495,6 +530,17 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
     The first one waits, with the reason on the client's *Emails* tab and on Today, until you've added your company name and the
     first collection has finished, then a scheduled one goes by itself, once. Its PDF and Excel files wait too. Clients
     that have already had a report don't get one.
+<!-- /since -->
+<!-- since 2.20.0 -->
+  - **Email this**, on every report and on Findings, sends it once to the client's contacts or your team, with the
+    filters and columns you have on the page. Choose PDF, Excel or both, and add a note.
+    - You see the email and open the files first, and exactly those are sent. If who gets it changes meanwhile, it's
+      shown again instead of sent.
+    - When it goes to the client, it warns you if it names people, or if the report isn't one they see in the portal.
+      A list of findings leaves out what the client's other reports leave out, and says which.
+    - What the client was sent is in their Report history. A copy only for your team isn't, because the client can open
+      that. What you look at and don't send is deleted after a day.
+    - A report filtered on Who or on what changed can't be emailed: take that filter off first.
 <!-- /since -->
   - No email goes twice by itself. When Office Sentry stopped, or the mail server didn't answer, just as one was
     handed over, the history says *Not confirmed*: check whether it arrived, and press Retry if it didn't.
@@ -849,6 +895,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   open on that client. A report leaves the list when you can no longer open it,
   or its client. Only the report and the client are kept, not when you looked,
   and nobody else sees your list.
+<!-- since 2.20.0 -->
+- **Looked up recently** (staff): the people and devices whose pages you opened, on *Helpdesk*, on any computer. It keeps
+  their ID and client, not when you looked, and shows today's name. One leaves the list when you can no longer open it
+  or it's gone from the client's latest data. Nobody else sees your list, and *Clear* empties it and *Recently viewed*.
+<!-- /since -->
 - **New in this release**: the reports a release adds have a list of their own
   on the Reports page, beside *All reports* and *By question*.
 - **What a saved view shows**: opening one names it, its client and its filters
@@ -1653,6 +1704,20 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   Each app also shows the delegated permissions people or an admin gave it,
   and the apps registered in the tenant have their own table: registrations
   unused for 90 days whose secret or certificate still works are flagged.
+<!-- since 2.20.0 -->
+- *AI tools and agents*: the AI tools people have connected to their work
+  account or have on a managed device, such as ChatGPT or Otter.ai: who has
+  each, what it can reach (email, files, meetings), when it was last used
+  and whether an admin approved it. Every number opens the people or devices
+  behind it. Mark the ones a client is happy with as allowed and only the
+  others stay flagged; one that can reach more later is flagged again.
+  That's a note in Office Sentry and changes nothing at Microsoft.
+  Connected tools are recognised by their app ID and installed ones by their
+  whole name (`officesentry/known_apps.py`, `officesentry/ai_tools.py`),
+  never by a word in a name. A tool used in a browser without connecting an
+  account can't be seen. Last used needs Entra ID P1, and devices need
+  Intune. *AI agents*, below, is on the same page.
+<!-- /since -->
 - *AI agents*: the AI agents with their own identity in Entra ID
   (Microsoft Entra Agent ID, from tools such as Copilot Studio): which app
   made each and from which blueprint, whether it's switched on, what it can
@@ -2030,6 +2095,7 @@ work without it.
 - [Getting help](docs/getting-help.md): where to look first, the support
   package (one zip of versions, settings, health, failures and logs with
   secrets and client names taken out) and how to report a problem.
+- [Known problems](docs/known-problems.md): what's known to be wrong in each version, and the update that fixes it. <!-- since 2.20.0 -->
 - [Securing the portal](docs/securing-the-portal.md): what the portal does
   by itself, what the person running it has to do, and reverse proxy setups
   for Caddy, nginx, Traefik and a CDN.
@@ -2259,6 +2325,7 @@ and follows it through consent, Global Reader and its first collection.
   Global Reader missing, Connected), with its consent link, an email to send,
   a consent pack PDF and a CSV of every link for a mail merge
   ([Onboarding a client](docs/onboarding-a-client.md#onboarding-many-clients)).
+- **One page for whoever decides at the client** (*Send to client*): what they're approving, in plain words, to read on a phone in two minutes. It opens without an account, and the consent pack PDF starts with it. The technical list is behind it for their IT person. <!-- since 2.20.0 -->
 - **Add from Partner Center** (*Onboarding*): for Microsoft partners with GDAP, one sign-in in your own tenant
   lists every GDAP customer with whether your roles let you approve Office Sentry for it; tick the ones to add.
   Read-only, in your own tenant only, and nothing is kept but the list, for a day

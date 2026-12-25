@@ -31,6 +31,8 @@ NOT_CONFIRMED = {
     "reach.check": NOTHING_SAVED,  # looks at the portal's own address and the services it needs, and keeps the answer
     # AI assistants: signed in by an API token, never a browser, and every tool only reads.
     "mcp.endpoint": NOTHING_SAVED,
+    "across.add_backup_product": STAFF_WORK,
+    "across.remove_backup_product": STAFF_WORK,
     "across.save_rows_view": OWN_SCREEN,
     "admin.app_updated_by_hand": STAFF_WORK,
     "admin.cancel_rollover": STAFF_WORK,
@@ -141,6 +143,9 @@ NOT_CONFIRMED = {
     "my_work.in_hand": STAFF_WORK,
     "my_work.set_date": STAFF_WORK,
     "real_clients.answer": STAFF_WORK,
+    # A page to look at, then an email to people already on the client's or the team's list.
+    "one_off.compose": STAFF_WORK,
+    "one_off.send": SENT_TO_KNOWN,
     "onboarding.approve_check": NOTHING_SAVED,
     "onboarding.bulk": STAFF_WORK,
     "onboarding.check": NOTHING_SAVED,
@@ -188,6 +193,7 @@ NOT_CONFIRMED = {
     "reporting.send_again": SENT_TO_KNOWN,
     "reporting.set_state": STAFF_WORK,
     "reporting.update_action": STAFF_WORK,
+    "reports.allow_ai_tool": STAFF_WORK,
     "reports.accept_finding": STAFF_WORK,
     "reports.evidence_answer": STAFF_WORK,
     "reports.import_prices": STAFF_WORK,

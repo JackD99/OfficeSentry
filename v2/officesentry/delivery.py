@@ -2627,3 +2627,6 @@ def tick(app, conn, vault, cfg, now: datetime | None = None, queue: bool = False
 def _email_job(ctx) -> None:
     """Registered with the worker through ``worker.JOB_MODULES``. Due emails become tasks for the task threads."""
     tick(ctx.app, ctx.conn, ctx.vault, ctx.cfg, ctx.now, queue=True)
+    from . import one_off  # imports this module
+
+    one_off.prune(ctx.conn, ctx.now)  # what somebody looked at and didn't send

@@ -185,6 +185,7 @@ def losses(conn, made_at: str) -> list[str]:
         + count("today.leaving_dates WHERE said_at > :at")
         + count("today.report_actions WHERE created_at > :at OR updated_at > :at")
         + count("today.emergency_accounts WHERE confirmed_at > :at")
+        + count("today.allowed_ai_tools WHERE allowed_at > :at")
     )
     nights = conn.execute(
         "SELECT COUNT(DISTINCT substr(finished_at, 1, 10)) FROM today.runs WHERE status IN ('succeeded', 'partial')"
@@ -933,6 +934,7 @@ def _nothing_twice(conn) -> None:
             " WHERE key GLOB ?",
             (f"findings:{alert['id']}:*",),
         )
+    conn.execute("DELETE FROM main.report_drafts")  # looked at when the copy was made, and maybe sent since
     conn.execute("UPDATE main.email_deliveries SET retry_at = NULL")
     conn.execute("UPDATE main.email_schedules SET retry_at = NULL, attempts = 0")
     # A report that went out since the copy was made isn't due again.

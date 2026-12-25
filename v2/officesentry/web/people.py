@@ -10,7 +10,7 @@ from ..db import audit
 from ..reports import branding, data_reports, everyone, ticket_text
 from ..reports import profile as profiles
 from ..reports.tables import filename
-from . import follow, leaving, outages
+from . import follow, leaving, outages, recent
 from .access import current, needs, opens_on, tenant_or_404
 from .printing import file_response, pdf_response
 from .reporting import counted, findings_seen, page_seen
@@ -75,6 +75,7 @@ def everyone_xlsx(tenant_id: int):
 @needs("reports.people")
 def person(tenant_id: int, user_id: str):
     t, profile = _profile(tenant_id, user_id, dated=True)
+    recent.looked_up("person", profile.user["_id"])
     here = {"tenant_id": t["id"], "user_id": user_id, "_external": True}
     # Like a download, the summary says somebody's a leaver only when their account is closed or somebody asked for it.
     leaver = request.args.get("leaver") == "1" or not profile.user.get("accountEnabled")

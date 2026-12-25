@@ -133,7 +133,9 @@ class SharePointClient:
                 delay = float(min(2**attempt, 60)) if retry else 0.0
                 self.telemetry.request(key, endpoint, status=0, limiter_wait=waited, retry_wait=delay)
                 if not retry:
-                    raise SharePointError(0, "network_error", str(exc)) from exc
+                    error = SharePointError(0, "network_error", str(exc))
+                    error.asked = key
+                    raise error from exc
                 self._sleep(delay)
                 attempt += 1
                 continue
@@ -155,6 +157,7 @@ class SharePointClient:
             if not resp.ok:
                 error = _parse_error(resp)
                 error.call = urlsplit(url).path.partition("/_api")[2]
+                error.asked = key
                 raise error
             return resp.json() if resp.content else {}
 

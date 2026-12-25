@@ -95,6 +95,7 @@ With a tunnel there's no firewall in front, so anyone can reach your sign-in pag
    | Path | Who needs it |
    |---|---|
    | `/consent/callback` | a client's administrator, back from approving access on Microsoft's consent page ([Onboarding a client](../onboarding-a-client.md)) |
+   | `/approval/` | whoever decides at a client, reading what they're asked to approve ([Sending the link to the client](../onboarding-a-client.md#sending-the-link-to-the-client)) <!-- since 2.20.0 --> |
    | `/static/`, `/brand.css`, `/brand/logo` | that page's styles and your logo (the same files as the sign-in page; nothing private) |
    | `/health/ready` | an uptime monitor outside your network ([Hear about problems without signing in](../../DEPLOY.md#hear-about-problems-without-signing-in)) |
 

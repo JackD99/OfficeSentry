@@ -68,7 +68,8 @@ def load_user() -> None:
         g.public_demo = public_demo.active(g.db)
         bearer.sign_in()
         return
-    # A link for an auditor opens the same page for everyone, so nobody is signed in on it (share.py).
+    # A link for an auditor (share.py), or for a client asked to approve (onboarding.py), opens the same page for
+    # everyone, so nobody is signed in on it.
     if bearer.is_link_path(request.path):
         g.public_demo = public_demo.active(g.db)
         g.session_row = g.user = None

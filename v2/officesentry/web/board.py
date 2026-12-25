@@ -17,7 +17,7 @@ from flask import Blueprint, g, render_template
 from .. import board
 from ..formatting import strftime as datefmt
 from ..home import LEAVER
-from . import outages
+from . import outages, shared_faults
 from .access import can, needs
 from .groups import group_aware, scoped_tenants
 from .home import LINE_NEEDS, _zone, stamp
@@ -44,6 +44,7 @@ def index():
         "board.html",
         board=built,
         outages=outages.across(tenants),
+        shared=shared_faults.across(tenants),
         day=datefmt(local, "%A %-d %B"),
         clock=local.strftime("%H:%M"),
         zone=zone.key,

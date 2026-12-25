@@ -22,6 +22,9 @@
     <h1>{{ brand.display_name }}{% if group_scope and group_scope.group %} · {{ group_scope.group.name }}{% endif %} · <span class="day">{{ day }}</span></h1>
     <div class="clock" data-clock data-zone="{{ zone }}" aria-label="Time">{{ clock }}</div>
   </header>
+  {% if shared %}
+  <ul class="board-outages board-shared" aria-label="Stopped at most clients"><li>{{ shared.lead }} <span>{{ shared.faults[0].sentence() if shared.faults|length == 1 else shared.titles|length|plural('data source') ~ ' stopped at most clients' }}</span></li></ul>
+  {% endif %}
   {% if outages.outages %}
   <ul class="board-outages" aria-label="Microsoft outages">
     {% for o in outages.outages[:2] %}<li>{{ o.sentence() }} <span>{{ o.clients[0].tenant.name if o.clients|length == 1 else o.clients|length|plural('client') }}{% if loop.last and outages.outages|length > 2 %} · {{ (outages.outages|length - 2)|plural('more outage') }}{% endif %}</span></li>{% endfor %}

@@ -98,6 +98,7 @@ from . import (
     my_work,
     new_server_pages,
     onboarding,
+    one_off,
     own_app,
     people,
     projects,
@@ -495,7 +496,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
         client_data=lambda tenant: tenants.data_state(tenant) if g.get("db") is not None else None,
         period_name=issued.period_label,
         client_grade=lambda tenant_id: grades.stored_letter(g.db, tenant_id) if g.get("db") is not None else None,
-        # Which of Today and Renewals and costs is this person's home page, for the menu's cue.
+        # Which page is this person's home page (Today, Renewals and costs or Helpdesk), for the menu's cue.
         home_key=lambda: home.home_key(g.user) if g.get("user") else None,
         home_pages=lambda: home.open_to(g.user) if g.get("user") else [],
         has_work=lambda: my_work.open_to(g.get("user")),
@@ -704,6 +705,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(renewals.bp)
     app.register_blueprint(grade.bp)
     app.register_blueprint(email.bp)
+    app.register_blueprint(one_off.bp)
     app.register_blueprint(alerts.bp)
     for blueprint in ticketing.BLUEPRINTS:
         app.register_blueprint(blueprint)
@@ -724,6 +726,7 @@ def create_app(cfg: Config | None = None, portal: bool = True) -> Flask:
     app.register_blueprint(favourites.bp)
     app.register_blueprint(tenant_admin.bp)
     app.register_blueprint(onboarding.bp)
+    app.register_blueprint(onboarding.approval_bp)
     app.register_blueprint(addon_pages.bp)
     app.register_blueprint(defender_pages.bp)
     app.register_blueprint(azure_client.bp)

@@ -51,7 +51,9 @@ from officesentry.reports import designs  # noqa: E402
 from officesentry.snapshot import TenantSnapshot  # noqa: E402
 from scripts import (  # noqa: E402
     demo_admin_routes,
+    demo_ai,
     demo_azure,
+    demo_backups,
     demo_bills,
     demo_domains,
     demo_phones,
@@ -82,6 +84,7 @@ from tests import (  # noqa: E402
     securitydata,
     sharepoint_data,
     tenantsettingsdata,
+    trustdata,
     usagedata,
     weaknessdata,
 )
@@ -2780,6 +2783,11 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         if t["base"] != "contoso":
             demo_admin_routes.left_over_app(extras, working[5])
         demo_admin_routes.apps_with_roles(extras)
+        demo_backups.connect(extras, t["base"])
+        # More of them each month: one five weeks ago, and what somebody added since.
+        tools = 1 if first else {"contoso": 3, "northwindtraders": 5}.get(t["base"], 2)
+        ai = demo_ai.add(extras, t["name"], [ann, *working], managed, tools)
+        ai["detected_apps"] = [*trustdata.DETECTED_APPS, *ai["detected_apps"]]
         with Swapped(extras):
             seed_tenant(
                 db,
@@ -2805,6 +2813,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
                 security_kw=security_alerts(t),
                 # Without the licence Microsoft returns no reviews.
                 access_reviews=None if t.get("p2") else {"reviews": []},
+                **ai,
                 **seed,
             )
 
@@ -3171,9 +3180,9 @@ EVIDENCE_ANSWERS = {  # what the showcase client's engineer has written for the 
     ),
     "backups": (
         "Yes",
-        "Microsoft 365 mail, OneDrive, SharePoint and Teams data is backed up daily by Datto SaaS Protection to "
-        "storage separate from Microsoft 365, kept for 12 months, with credentials separate from the Microsoft 365 "
-        "administrator accounts. The last restore test was on 2 September 2026.",
+        "Microsoft 365 mail, OneDrive, SharePoint and Teams data is backed up daily by Barracuda Cloud-to-Cloud "
+        "Backup to storage separate from Microsoft 365, kept for 12 months, with credentials separate from the "
+        "Microsoft 365 administrator accounts. The last restore test was on 2 September 2026.",
     ),
     "patching_14_days": (
         "Yes",
@@ -3239,6 +3248,8 @@ def add_tenant(db, connection_id: int, t: dict, now: datetime, **seed) -> int:
     activity_history(db, tid, t, now)
     click_history(db, tid, now)
     collect(db, tid, t, now, first=False, **seed)
+    if t["base"] == "northwindtraders":
+        demo_ai.allow(db, tid, "Claude", "demo")
     metric_history(db, tid, now)
     demo_score.same_as_the_days(db, tid)
     outside_people_each_day(db, tid)

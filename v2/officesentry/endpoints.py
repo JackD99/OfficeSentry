@@ -507,6 +507,13 @@ GRAPH: tuple[Endpoint, ...] = (
         ("intune",),
         fallback="Needs Intune; shown as unavailable without it",
     ),
+    Endpoint(  # asked for AI tools only
+        "/deviceManagement/detectedApps/{id}/managedDevices",
+        V1,
+        "DeviceManagementManagedDevices.Read.All",
+        ("intune",),
+        fallback="Which devices have an AI tool is shown as not known",
+    ),
     # Antivirus on each computer, what it found, and Endpoint analytics.
     *(
         Endpoint(path, V1, "DeviceManagementManagedDevices.Read.All", ("intune",), fallback=f"Needs Intune{fallback}")

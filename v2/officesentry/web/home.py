@@ -1,8 +1,12 @@
-"""Home pages by role (``home.py``): Today for technicians, Clients for account managers.
+"""Home pages by role (``home.py``): Today for technicians, Clients for account managers, Helpdesk for first line.
 
 Staff only, over the tenants they see narrowed to their chosen group. ``/home`` opens the page the person
 picked in Account settings (``users.home``); sign-in lands there and the logo links to it. Clients keep their
 own home (the dashboard).
+
+**Helpdesk** (``helpdesk``) is for whoever answers the phone, over every client they see: the group picked elsewhere
+doesn't narrow it, since anyone may ring. Each thing on it opens by the rules it has everywhere else: the box asks
+``jump.py``, the outages are ``outages.py``'s and the list is ``recent.lookups``.
 
 Someone who may annotate a client's findings (``findings.manage``) hands any of its lines on Today to a
 colleague who sees that line there, or snoozes it out of the list for a while: a finding line through
@@ -42,7 +46,7 @@ from ..reports import precomputed, views
 from ..reports.data_reports import Rows
 from ..reports.monthly_review import setting
 from ..text import plural
-from . import finding, outages, public_demo
+from . import finding, outages, public_demo, recent, shared_faults
 from .access import (
     access_of,
     can,
@@ -90,10 +94,13 @@ def open_to(user) -> list[str]:
 
 def home_key(user) -> str | None:
     """This person's home page: Today or Renewals and costs as they chose, or the other when their choice is closed
-    to them. None when neither is open."""
+    to them. Helpdesk for someone with neither who may search their clients, and None for anyone else."""
     pages = open_to(user)
-    chosen = home.home_of(user) if pages else None
-    return chosen if chosen in pages else next(iter(pages), None)
+    if not pages:
+        staff = user is not None and user["role"] != "client"
+        return home.HELPDESK if staff and access_of(user).can("clients.compare") else None
+    chosen = home.home_of(user)
+    return chosen if chosen in pages else pages[0]
 
 
 def home_url(user) -> str:
@@ -176,6 +183,20 @@ def index():
     return redirect(home_url(g.user))
 
 
+@bp.get("/helpdesk")
+@needs("clients.compare", kind="staff")
+def helpdesk():
+    tenants = visible_tenants(g.db, g.user)
+    return render_template(
+        "home_helpdesk.html",
+        tenants=tenants,
+        active=sum(bool(t["enabled"]) for t in tenants),
+        outages=outages.across(tenants),
+        lookups=recent.lookups(tenants),
+        keeps=recent.keeps(),
+    )
+
+
 def _homes() -> dict:
     return {k: v for k, v in home.HOMES.items() if k in open_to(g.user)}
 
@@ -225,6 +246,8 @@ def _ledger_groups(entries: list[home.Entry]) -> list[list[home.Entry]]:
 @needs("clients.compare", kind="staff")
 @group_aware
 def today():
+    if home.TODAY not in open_to(g.user):  # it would always be empty: they start on Helpdesk
+        return redirect(home_url(g.user))
     now = datetime.now(UTC)
     demo = public_demo.active(g.db)  # every visitor is one account: the line stays the last day for all
     last, _, keep = home.since_for({} if demo else g.user, now)
@@ -260,6 +283,7 @@ def today():
         "home_today.html",
         data=data,
         outages=outages.across(tenants),
+        shared_links=shared_faults.links(),
         first_visit=not demo and g.user["today_opened_at"] is None,
         # Findings that came in since the last visit, when some new ones are older than that.
         arrived=sum(e.count for e in data.new if e.kind == "finding" and e.when >= last),

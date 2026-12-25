@@ -45,6 +45,7 @@ A stored row is used only while its fingerprint matches what the row would be bu
 * ``rollup:files-and-mailboxes``, ``about`` and ``about:marks``: the last read by day that found something new;
 * ``rollup:admin-activity``, ``changes``, ``about`` and ``about:marks``: which admin changes somebody has said were
   expected;
+* ``rollup:ai-tools``: the AI tools an engineer allowed the client;
 * ``seats:<month>``: the rules for what counts, what was decided by hand, the month before as recorded, and the
   time zone and style its dates are in. Never what was agreed: that's read as it is.
 
@@ -72,6 +73,7 @@ from datetime import UTC, datetime, timedelta
 from time import monotonic
 
 from .. import (
+    ai_tools,
     azure,
     client_portal,
     day_pictures,
@@ -163,6 +165,11 @@ def _emergency_accounts(conn, tenant_id: int) -> list:
     """What decides whether an admin without MFA is named as the client's most urgent item (``known.py``)."""
     said = sorted(emergency.confirmed(conn, tenant_id))
     return [said, client_portal.for_tenant(conn, tenant_id).shows_report("admins")] if said else []
+
+
+def _allowed_ai_tools(conn, tenant_id: int) -> list:
+    """Which AI tools an engineer allowed the client, and what each could reach then (``ai_tools.py``)."""
+    return [[name, said.at] for name, said in ai_tools.allowed(conn, tenant_id).items()]
 
 
 SEATS = "seats:"  # and the month
@@ -320,6 +327,8 @@ class Rows:
             parts.append(_project_statuses(self.conn, tenant["id"]))
         if self.kind == "review":
             parts.append(_emergency_accounts(self.conn, tenant["id"]))
+        if self.kind == "rollup:ai-tools":
+            parts.append(_allowed_ai_tools(self.conn, tenant["id"]))
         if self.kind.startswith(SEATS):
             parts.append(_seat_inputs(self.conn, tenant["id"], self.kind.removeprefix(SEATS)))
         return json.dumps(parts)

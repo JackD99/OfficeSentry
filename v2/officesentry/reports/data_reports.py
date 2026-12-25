@@ -252,6 +252,10 @@ class UserLink(PageLink):
     """An account's name that opens its page."""
 
 
+class RowsLink(PageLink):
+    """A number that opens the rows it counts, in a table of the same report."""
+
+
 class Seen(str):
     """When something last happened, such as a device's last check-in, with how many days ago that was when it was read
     (``days``). Filters by age go by those, as the figures do, so "Not checking in: 2" still opens those 2 when the

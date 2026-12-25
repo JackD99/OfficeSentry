@@ -2,12 +2,14 @@
 {% from "_macros.html" import icon, ts, status, csrf, tenant_header with context %}
 {% from "_tenant_health.html" import status_pill with context %}
 {% from "_scope.html" import scope with context %}
+{% from "_shared_faults.html" import shared_here with context %}
 {% block title %}Data collection · {{ tenant.name }}{% endblock %}
 {% block content %}
 {% call tenant_header(tenant, 'collection') %}
 <form method="post" action="{{ url_for('tenants.collect', tenant_id=tenant.id) }}" class="inline">{{ csrf() }}<button{% if not_connected %} disabled title="{{ not_connected }}"{% endif %}>{{ icon('refresh') }} Refresh all data</button></form>
 {% endcall %}
 {{ scope(tenant.name ~ ' only.', 'Refresh all data reads every source again. A Refresh button beside a source reads that one. Both only read.') }}
+{{ shared_here(shared, shared_links) }}
 
 <div class="grid-2">
   <section class="card">

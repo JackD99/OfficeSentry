@@ -197,6 +197,7 @@ def health() -> system_health.Health:
                 "Last data collected 6 hours ago",
                 data={"last_success": _iso(collected), "tenants": clients},
             ),
+            check("shared", "Sources stopped at most clients", ok, "None"),
             check(
                 "backup",
                 "Backups",

@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from . import tenant_keys
+from . import __version__, tenant_keys
 from .db import transaction, utcnow
 
 ISO = "%Y-%m-%dT%H:%M:%SZ"
@@ -253,13 +253,27 @@ def claim_next_run(conn):
         return conn.execute("SELECT * FROM runs WHERE id = ?", (row["id"],)).fetchone()
 
 
-def finish_run(conn, run_id: int, status: str, error: str | None = None, follow_up: bool = False) -> None:
+def finish_run(
+    conn, run_id: int, status: str, error: str | None = None, follow_up: bool = False, faults: str | None = None
+) -> None:
     """Record how a run ended. With ``follow_up`` the caller goes on to what follows it (``worker._follow``) and
-    keeps the run's lease until ``followed_up``, so another worker does that if this one stops first."""
+    keeps the run's lease until ``followed_up``, so another worker does that if this one stops first. ``faults`` is
+    what stopped it or part of it (``faults.packed``), or None when that isn't known."""
     conn.execute(
         "UPDATE runs SET status = ?, error = ?, finished_at = ?, lease_until = ?, follow_up = ?,"
+        " faults = ?, app_version = ?,"
         " object_count = (SELECT COALESCE(SUM(items), 0) FROM objects WHERE run_id = ?) WHERE id = ?",
-        (status, error, utcnow(), lease_until() if follow_up else None, int(follow_up), run_id, run_id),
+        (
+            status,
+            error,
+            utcnow(),
+            lease_until() if follow_up else None,
+            int(follow_up),
+            faults,
+            __version__,
+            run_id,
+            run_id,
+        ),
     )
 
 

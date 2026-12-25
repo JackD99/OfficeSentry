@@ -27,6 +27,8 @@ from datetime import UTC, datetime, timedelta
 from functools import cached_property
 
 import demo_admin_routes
+import demo_ai
+import demo_backups
 import demo_data as dd
 import demo_phones
 import demo_score
@@ -1977,6 +1979,12 @@ class World:
             rows.append(app("app10", "TeamViewer", "15.58.4", 1 + n // 40, "TeamViewer Germany GmbH"))
         return rows
 
+    @property
+    def ai_tools(self) -> int:
+        """How many AI tools people use: more each month, and more where nobody keeps an eye on it."""
+        most = 5 if self.c.level < 50 else 4 if self.c.level < 62 else 3 if self.c.level < 78 else 2
+        return max(1, most - int(self.age // 45))
+
     # -- Groups, sites and apps --------------------------------------------------------------
 
     @cached_property
@@ -2230,6 +2238,21 @@ class World:
         return {"channels": channels, "members": members, "apps": apps, "activity": activity}
 
     @cached_property
+    def backup_product(self) -> tuple[str, str, str, int]:
+        """The client's backup product: its name, who makes it, whether it's on, and days since it signed in."""
+        barracuda, avepoint = ((name, maker) for name, (_, maker) in demo_backups.APPS.items())
+        if self.c.base == "fabrikam":
+            return *barracuda, "on", 0
+        if self.c.has("risky_app", 0):
+            return "BackupRight 365", "BackupRight Ltd", "on", 1
+        pick = self.c.chance("backup product")
+        if pick < 0.15:
+            return "", "", "", 0
+        if pick < 0.25:
+            return *barracuda, "off", 140
+        return *(barracuda if pick < 0.7 else avepoint), "on", 38 if 0.4 < pick < 0.5 else 0
+
+    @cached_property
     def apps(self) -> dict:
         """Third-party apps the client signs in to, what they may read, and its own registrations."""
 
@@ -2300,6 +2323,15 @@ class World:
             used.append(activity(app_id("Mail Sync Pro"), applicationAuthenticationClient=200))
         if self.c.level < 84:
             principals.append(principal("sp-survey", "Survey Tool", "Survey Tool", False))
+        # Most clients have a backup product. At one it stopped signing in weeks ago, some had theirs switched off or
+        # never had one, and one kind isn't among those Office Sentry recognises.
+        backup, maker, state, days = self.backup_product
+        if backup:
+            known = demo_backups.APPS.get(backup, ("",))[0]
+            sp = principal("sp-backup", backup, maker, True)
+            principals.append(sp | {"appId": known or app_id(backup), "accountEnabled": state != "off"})
+            roles["sp-backup"] = [role("sp-backup", "User.Read.All" if known else "Mail.Read", 600)]
+            used.append(activity(known or app_id(backup), applicationAuthenticationClient=days))
         registrations = [
             {
                 "id": "reg1",
@@ -3010,6 +3042,7 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
     if heads and w.has("left_over_app"):
         demo_admin_routes.left_over_app(swaps, heads[0])
     demo_admin_routes.apps_with_roles(swaps)
+    ai = demo_ai.add(swaps, client.base, [w.user(p) for p in w.staff], w.devices["MANAGED_DEVICES"], w.ai_tools)
     partners = [trustdata.PARTNERS[0]] + ([trustdata.PARTNERS[1]] if client.chance("partner") < 0.3 else [])
     office, wide, uk, lab = trustdata.NAMED_LOCATIONS
     phones = {**w.t, "phones": w.phones}
@@ -3033,7 +3066,8 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
         "locations": [office, uk] + ([wide, lab] if client.level < 55 else []) if client.p1 else [],
         "cross_tenant": {**trustdata.CROSS_TENANT_DEFAULT, "isServiceDefault": client.level < 60},
         "partners": partners,
-        "detected_apps": w.detected_apps,
+        "detected_apps": w.detected_apps + (ai["detected_apps"] if client.p1 else []),
+        "on_devices": ai["on_devices"],
         "agents_kw": {"agents": w.agents},
         "inbox_rules": w.inbox_rules,
         "auto_replies": w.auto_replies,

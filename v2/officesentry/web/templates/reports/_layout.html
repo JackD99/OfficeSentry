@@ -45,7 +45,7 @@
   <div class="doc-strings" aria-hidden="true"><span class="t">{% block doc_title %}{% endblock %}</span><span class="c">{% block client %}{% endblock %}</span><span class="f">{% block footer_note %}Prepared for {{ self.client() }}{% endblock %}</span></div>
   <div class="runhead">{% if brand.logo %}<img src="{{ brand.logo }}" alt="{{ brand.display_name }}">{% else %}{{ brand.display_name }}{% endif %}</div>
   <div class="cover-band">
-    <div class="cover-logo">{% if brand.logo %}<span class="chip"><img src="{{ brand.logo }}" alt="{{ brand.display_name }}"></span>{% else %}<span class="msp">{{ brand.display_name }}</span>{% endif %}</div>
+    <div class="cover-logo">{% if brand.logo %}<span class="chip"><img src="{{ brand.logo }}" alt="{{ brand.display_name }}"></span>{% else %}<span class="msp{{ ' long' if brand.display_name|length > 24 }}">{{ brand.display_name }}</span>{% endif %}</div>
     <div class="cover-titles">
       <div class="eyebrow">{{ self.doc_title() }}</div>
       <h1>{{ self.client() }}</h1>

@@ -13,6 +13,10 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 
 In progress. What changed is listed here when 2.21.0 is released.
 
+## [2.20.0] - Unreleased
+
+In progress. What changed is listed here when 2.20.0 is released.
+
 ## [2.19.0] - Unreleased
 
 In progress. What changed is listed here when 2.19.0 is released.
@@ -3617,7 +3621,8 @@ first, then upgrades it on start. New installs start with an empty database.
   downloadable.
 - Dependencies are installed from a hash-pinned lock file, and base images are pinned by digest.
 
-[2.21.0]: https://github.com/JackD99/OfficeSentry/compare/v2.19.0...HEAD
+[2.21.0]: https://github.com/JackD99/OfficeSentry/compare/v2.20.0...HEAD
+[2.20.0]: https://github.com/JackD99/OfficeSentry/compare/v2.19.0...v2.20.0
 [2.19.0]: https://github.com/JackD99/OfficeSentry/compare/v2.18.0...v2.19.0
 [2.18.0]: https://github.com/JackD99/OfficeSentry/compare/v2.17.0...v2.18.0
 [2.17.0]: https://github.com/JackD99/OfficeSentry/compare/v2.16.0...v2.17.0

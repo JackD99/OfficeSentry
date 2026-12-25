@@ -1,0 +1,81 @@
+{#- Backup products, every client (reports/client_backups.py): one row a client with the product connected there, then
+    the apps that might be one and, for whoever manages every client, the products added here. -#}
+{% extends "base.html" %}
+{% from "_across.html" import across_head with context %}
+{% from "_macros.html" import icon, downloads, csrf with context %}
+{% from "_report_table.html" import report_table with context %}
+{% block title %}Backup products · Office Sentry{% endblock %}
+{% block content %}
+{% set q = '?' ~ view_query if view_query else '' %}
+{{ across_head('client-backups', main, 'Backup products') }}
+
+{% if not found.clients %}
+<div class="card empty"><h2>No clients to show</h2>
+  <p>{% if can('clients.manage') %}Add a client to see which backup product it has connected.{% else %}You haven't been given access to any clients yet. Ask an admin to grant access.{% endif %}</p></div>
+{% else %}
+<div class="page-head">
+  <div class="sub">{{ caveat }}</div>
+  <div class="actions">
+    {{ downloads([('PDF', url_for('across.backups_download', ext='pdf') ~ q, 'The rows and columns shown, as a PDF'),
+                  ('XLSX', url_for('across.backups_download', ext='xlsx') ~ q, 'The rows and columns shown, as a spreadsheet'),
+                  ('CSV', url_for('across.backups_download', ext='csv') ~ q, 'The rows and columns shown, as CSV')]) }}
+  </div>
+</div>
+<div class="callout lead-answer{{ ' warn' if found.rest }}">{{ icon('alert' if found.rest else 'info') }}
+  <div><strong>{{ found.answer }}</strong> {{ found.rest }}</div>
+</div>
+{% for said, names in found.replaced %}
+<div class="callout warn">{{ icon('alert') }}<div><strong>An old backup app is still switched on at {{ names[:3]|join(', ') }}{% if names|length > 3 %} and {{ names|length - 3 }} more{% endif %}.</strong> {{ said }}</div></div>
+{% endfor %}
+<nav class="jump jump-counts" aria-label="Show some of the clients">
+  {% for t in report.tiles if t.value %}{% set href = links.tiles[report.tiles.index(t)] %}{% if href %}<a href="{{ href }}" data-view>{{ t.label }} <strong>{{ t.value }}</strong></a>{% else %}<span class="muted">{{ t.label }} <strong>{{ t.value }}</strong></span>{% endif %}{% endfor %}
+</nav>
+{% for tv in tables %}{{ report_table(tv, url_for('across.backups_download', ext='csv') ~ q) }}{% endfor %}
+<p class="footnote">{{ report.footnote }}</p>
+
+{% if found.possible %}
+<section class="card flush table-card" id="possible">
+  <div class="card-head"><h2>Apps that might be a backup product <span class="count-badge">{{ found.possible|length }}</span></h2></div>
+  <p class="intro">Named like a backup product and able to read a client's data, but not one Office Sentry can be sure of. {% if manages %}Check who made it before you say it is one: anyone can give an app any name.{% else %}Someone who manages every client can say that one is.{% endif %}</p>
+  <div class="table-scroll"><table class="stack-sm">
+    <thead><tr><th>App</th><th>Made by</th><th>Clients</th><th>App ID</th>{% if manages %}<th><span class="sr-only">Add it</span></th>{% endif %}</tr></thead>
+    <tbody>{% for p in found.possible %}
+    <tr><td data-label="App"><a href="{{ url_for('across.one_app_page', app=p.ids[0]) }}">{{ p.name }}</a></td>
+      <td data-label="Made by">{{ p.made_by }}</td>
+      <td data-label="Clients">{{ p.clients[:3]|join(', ') }}{% if p.clients|length > 3 %} and {{ p.clients|length - 3 }} more{% endif %}</td>
+      <td data-label="App ID">{% if p.ids|length == 1 %}<code>{{ p.ids[0]|breakable }}</code>{% else %}{{ p.ids|length }}, one for each client's own app{% endif %}</td>
+      {% if manages %}<td><form method="post" action="{{ url_for('across.add_backup_product') }}" class="inline">{{ csrf() }}
+        <input type="hidden" name="name" value="{{ p.name }}"><input type="hidden" name="app_ids" value="{{ p.ids|join(' ') }}">
+        <button class="btn sm" aria-label="{{ p.name }} is a backup product">This is a backup product</button></form></td>{% endif %}</tr>
+    {% endfor %}</tbody></table></div>
+</section>
+{% endif %}
+{% endif %}
+
+{% if manages %}
+<section class="card" id="add">
+  <h2>Add a backup product</h2>
+  <p class="muted">For one Office Sentry doesn't recognise. Find its app ID (also called the client ID) in <a href="{{ url_for('across.one_app_page') }}">One app, every client</a>, or ask the supplier. It counts at every client straight away, and each client that has it sees this name in its evidence, so leave out other clients' names.</p>
+  <form method="post" action="{{ url_for('across.add_backup_product') }}">{{ csrf() }}
+    <div class="form-row">
+      <label>Product name <input name="name" maxlength="{{ max_name }}" required autocomplete="off"></label>
+      <label>App ID <input name="app_ids" required autocomplete="off" placeholder="1a2b3c4d-1111-2222-3333-444455556666">
+        <span class="hint">Paste several if it uses more than one.</span></label>
+    </div>
+    <div class="form-actions"><button class="primary">{{ icon('plus') }} Add product</button></div>
+  </form>
+</section>
+{% if added %}
+<section class="card" id="added">
+  <h2>Products added here <span class="count-badge">{{ added|length }}</span></h2>
+  <ul class="list">{% for a in added %}<li><div class="grow"><span class="title">{{ a.name }}</span>
+    <div class="desc">{% if a.ids|length == 1 %}<code>{{ a.ids[0]|breakable }}</code>{% else %}{{ a.ids|length }} app IDs{% endif %}, added by {{ a.by }} on {{ a.at|day }}</div></div>
+    <form method="post" action="{{ url_for('across.remove_backup_product') }}" class="inline">{{ csrf() }}<input type="hidden" name="name" value="{{ a.name }}">
+      <button class="btn sm" aria-label="Remove {{ a.name }}">Remove</button></form></li>{% endfor %}</ul>
+</section>
+{% endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endblock %}

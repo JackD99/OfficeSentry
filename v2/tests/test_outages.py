@@ -186,7 +186,7 @@ def test_first_line_sees_the_outage_for_their_own_clients_without_the_report(cli
     login(client, "sam")
     assert client.get(f"/tenants/{a}/data/service-health").status_code == 403
     person = next(u for u in TenantSnapshot(db, store.get_tenant(db, a)).objects("users", "user") if u.get("skuIds"))
-    for url in ("/", "/today", "/board", f"/tenants/{a}", f"/tenants/{a}/users/{person['_id']}"):
+    for url in ("/helpdesk", "/", "/board", f"/tenants/{a}", f"/tenants/{a}/users/{person['_id']}"):
         html = client.get(url).get_data(as_text=True)
         assert html.count(said) == 1, url
         assert "Bravo" not in html and "Teams, since" not in html, url  # neither the other client nor its outage

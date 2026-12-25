@@ -9,6 +9,7 @@ part in the virtual environment.
 - A failed collection: [Errors on failed runs](client-connection.md#errors-on-failed-runs).
 - Your team signing in with Microsoft: [Staff sign-in errors](staff-sign-in.md#common-errors).
 - Your clients' people signing in: [Client sign-in errors](client-sign-in.md#common-errors).
+- The same thing failing at most of your clients: [Known problems](known-problems.md). <!-- since 2.20.0 -->
 - Anything else: [Getting help](getting-help.md).
 
 **Three commands that show what's going on**

@@ -91,6 +91,7 @@ TENANT_ARGS = {
     "contact_id",
     "delivery_id",
     "report_id",
+    "draft_id",
     "action_id",
     "note_id",
     "link_id",
@@ -133,6 +134,7 @@ OTHER_ARGS = {
     "code",  # stops a change to cloud backups, and names nothing (test_cloud_backup_pages.py)
     "name",  # a backup of the whole install, for Administrators
     "secret",  # a link for an auditor opens on this alone (test_share_links.py)
+    "signed",  # the page a client reads before approving opens on this alone (test_client_page.py)
     "check_id",
     # A connection for AI assistants: a person's own, or the team's, which only an Administrator opens. What one
     # reads is walked with every tool in test_assistant_connections.py.
@@ -220,6 +222,8 @@ FORMS = {
     "email.edit_schedule": lambda ids: SCHEDULE_FORM | {"contacts": str(ids["contact_id"])},
     "email.mark_first_report": lambda ids: {"what": "before"},
     "email.send_now": lambda ids: {"from": "preview"},
+    "one_off.compose": lambda ids: {"contacts": str(ids["contact_id"]), "format": "xlsx"},
+    "one_off.send": lambda ids: {"seen": "0"},
     "email.new_schedule": lambda ids: SCHEDULE_FORM | {"contacts": str(ids["contact_id"])},
     "email.save_tenant_alert": lambda ids: {"min_severity": "high", "contacts": str(ids["contact_id"])},
     "onboarding.contact": lambda ids: {"contact_name": "Bravo IT", "contact_email": "it@bravo.example"},
@@ -250,6 +254,7 @@ FORMS = {
     "my_work.hand": lambda ids: {"key": "collection", "to": ""},
     "my_work.in_hand": lambda ids: {"key": f"due:{ids['coming_up'].type}", "item": ids["coming_up"].key},
     "my_work.set_date": lambda ids: {"key": "collection", "do_by": "", "remove": "1"},
+    "reports.allow_ai_tool": lambda ids: {"op": "undo", "tool": "ChatGPT"},
     "reports.accept_finding": lambda ids: {"note": "Accepted: the account is a break-glass account", "until": ""},
     "reports.evidence_answer": lambda ids: {"answer": next(iter(evidence_answers.ANSWERS)), "note": "Checked"},
     "tenant_admin.delete": lambda ids: {"confirm_name": "Bravo Inc"},
@@ -336,6 +341,21 @@ def _objects(db, tenant: int, word: str) -> dict:
         trigger="manual",
         user="x",
     )[0]
+    ids["draft_id"] = db.execute(
+        "INSERT INTO report_drafts (tenant_id, report_key, format, contacts, subject, message, about, created_by,"
+        " created_at) VALUES (?, 'all-users', 'xlsx', ?, 'All users', ?, ?, 'x', ?)",
+        (
+            tenant,
+            json.dumps([ids["contact_id"]]),
+            f"{word} note",
+            json.dumps({"title": "All users", "tables": [["Accounts", 1]]}),
+            now,
+        ),
+    ).lastrowid
+    db.execute(
+        "INSERT INTO report_draft_files (draft_id, n, filename, content_type, data) VALUES (?, 0, ?, 'text/csv', ?)",
+        (ids["draft_id"], f"{low}.csv", word.encode()),
+    )
     ids["action_id"] = db.execute(
         "INSERT INTO report_actions (tenant_id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
         (tenant, f"{word} action", now, now),
@@ -350,6 +370,10 @@ def _objects(db, tenant: int, word: str) -> dict:
         " VALUES (?, 'cyber-essentials', 'Cyber Essentials', ?, ?, '', 'x', ?, '2999-01-01T00:00:00Z')",
         (tenant, f"{word} auditor", secret_tokens.issue("link").digest, now),
     ).lastrowid
+    db.execute(
+        "INSERT INTO allowed_ai_tools (tenant_id, tool, allowed_by, allowed_at) VALUES (?, 'ChatGPT', 'admin', ?)",
+        (tenant, now),
+    )
     ids["sign_id"] = db.execute(
         "INSERT INTO own_app_signs (tenant_id, client_id, kind, subject, detail, first_seen, last_seen)"
         " VALUES (?, 'app', 'secret', 's-1', ?, ?, ?)",

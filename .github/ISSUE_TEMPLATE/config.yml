@@ -6,6 +6,9 @@ contact_links:
   - name: Report a security vulnerability
     url: https://github.com/JackD99/OfficeSentry/security/advisories/new
     about: Please report vulnerabilities privately, never in a public issue.
+  - name: Known problems
+    url: https://github.com/JackD99/OfficeSentry/blob/main/v2/docs/known-problems.md
+    about: Did it stop at most of your clients at once? See whether it's already known.
   - name: Troubleshooting
     url: https://github.com/JackD99/OfficeSentry/blob/main/v2/docs/troubleshooting.md
     about: Fixes for the common setup errors (AADSTS50011, Global Reader, the worker not running).

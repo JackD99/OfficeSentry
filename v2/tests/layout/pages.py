@@ -87,7 +87,7 @@ CLIENT_PAGES = [
     "/tenants/<int:tenant_id>/report-history",
     "/account",
 ]
-SIGNED_OUT_PAGES = ["/login", "/shared/<secret>/"]
+SIGNED_OUT_PAGES = ["/login", "/shared/<secret>/", "/approval/<signed>"]
 # Someone signed in is sent on from the first; the second is the same page for everyone.
 SIGNED_OUT_ONLY = {"auth.login", "share.pack"}
 # On the client with no data, a detail report and an evidence scheme stand for all of them.

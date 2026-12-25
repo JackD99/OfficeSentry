@@ -69,7 +69,7 @@ from ..reports.identity_reports import Money
 from ..reports.monthly_review import checks_note, mostly_unchecked, open_counts, rollup_row
 from ..reports.registry import DECLARED
 from ..times import ISO
-from . import across, as_of, bearer
+from . import across, as_of, bearer, shared_faults
 from .access import (
     by_report,
     can,
@@ -497,7 +497,7 @@ def groups():
 
 
 def _status(t) -> dict:
-    tone, label, detail = data_health(t, tenant_health.latest_runs(g.db, t["id"]))
+    tone, label, detail = data_health(t, tenant_health.latest_runs(g.db, t["id"]), shared_faults.everywhere())
     state = STATES.get(tone) or NEUTRAL_STATES.get(label, "unknown")
     return {"state": state, "label": label, "detail": detail or None}
 

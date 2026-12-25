@@ -1,29 +1,100 @@
-{#- The "send this to your client" pack (web/onboarding.pack): how to approve Office Sentry, what it reads and
-    what it never opens.
-    For the client's Global Administrator, so it names nothing they don't need: no staff, no internals. -#}
+{#- What a client is sent before approving Office Sentry (web/onboarding.pack, and web/onboarding.page as a web page).
+    First, one page for whoever decides, who may not be technical: what it is, what it can and can't do, where the
+    information is kept, who sees it, how to switch it off and who to ring. test_client_page.py keeps it to one sheet
+    of paper and two minutes' reading. Behind it, for whoever looks after their Microsoft 365: the steps, every
+    permission and what it never opens. On the web page (`public`) that part is folded away.
+    It names nothing they don't need: no staff, no internals. -#}
 {% extends "reports/_layout.html" %}
 {% import "reports/_components.html" as ui with context %}
 {% set compact_cover = true %}
 {% set document = true %}
 
+{% macro who_to_contact() -%}
+{% if contact.has_support %}{{ contact.support_name or brand.sender_first }}
+{%- if contact.support_phone %} · <a href="tel:{{ contact.support_phone|replace(' ', '') }}">{{ contact.support_phone }}</a>{% endif %}
+{%- if contact.support_email %} · <a href="mailto:{{ contact.support_email }}">{{ contact.support_email }}</a>{% endif %}
+{%- elif brand.contact %}{{ brand.sender_first }} · {{ brand.contact }}
+{%- else %}{{ brand.name or 'The person who sent you this' }}{% endif %}
+{%- endmacro %}
+{% macro for_how_long(period) %}{{ period if period == 'forever' else 'for ' ~ period }}{% endmacro %}
+
 {% block doc_title %}Approving read-only access{% endblock %}
 {% block client %}{{ tenant.name }}{% endblock %}
-{% block cover_subtitle %}<p class="cover-sub">For your Microsoft 365 security and licensing reports from {{ brand.sender }}</p>{% endblock %}
-{% block toolbar %}
+{% block cover_subtitle %}<p class="cover-sub">What you're being asked to approve, in two minutes</p>{% endblock %}
+{% block toolbar %}{% if not public %}
   <a class="back" href="{{ url_for('onboarding.send', tenant_id=tenant.id) }}">&larr; {{ tenant.name }}</a>
   <span class="spacer"></span>
   <a class="button primary" href="{{ url_for('onboarding.pack', tenant_id=tenant.id) }}"><span class="wide">Download </span>PDF</a>
-{% endblock %}
-{% block cover_meta %}
-  {{ ui.meta('Prepared by', brand.sender_first) }}
-  {{ ui.meta('Date', today.day ~ ' ' ~ today.strftime('%B %Y')) }}
-  {{ ui.meta('Microsoft 365 tenant', tenant.tenant_ref) }}
-  {{ ui.meta('App to approve', app) }}
-{% endblock %}
-{% block footer_note %}For {{ tenant.name }}{% endblock %}
+{% endif %}{% endblock %}
+{% block footer_note %}For {{ tenant.name }}  ·  {{ today.day ~ ' ' ~ today.strftime('%B %Y') }}{% endblock %}
 
 {% block body %}
+<div class="plain-page">
+<p class="lede">{{ brand.sender_first }} would like to use a tool called Office Sentry to check your Microsoft 365 and tell you what needs attention. <strong>It can look, but it can't change anything.</strong></p>
+
+<section>
+  <h2>What is it?</h2>
+  <p>A reporting tool that {{ brand.sender }} runs. Every night, and for a few things through the day, it reads how your Microsoft 365 is set up. It turns that into reports on security, accounts and licences.</p>
+</section>
+
+<section class="can-cannot">
+  <div>
+    <h2>What can it see?</h2>
+    <ul>
+      <li>Who your people are, and when and where they sign in</li>
+      <li>How much they use email, Teams and phone calls</li>
+      <li>The names of your files, and who they're shared with</li>
+      <li>Email settings and out-of-office replies, and who was sent suspicious emails or clicked dangerous links</li>
+      <li>Your devices, apps and licences</li>
+    </ul>
+  </div>
+  <div>
+    <h2>What can't it do?</h2>
+    <ul>
+      <li>Change, delete or send anything</li>
+      <li>Read the email in anyone's mailbox</li>
+      <li>Read Teams chats</li>
+      <li>See passwords</li>
+    </ul>
+  </div>
+</section>
+
+<section class="know">
+  <h2>What should I know before I say yes?</h2>
+  <p>To list your files, Office Sentry needs a Microsoft permission that would also allow opening them. Its access would allow opening emails Microsoft has held back as suspicious too. <strong>Office Sentry is built never to open either.</strong></p>
+  <p>{{ brand.sender_first }} holds the digital key that lets it in, usually one key for all its clients. A thief with it could see all this, and could open your files until the key was replaced or you switched the access off. It's fair to ask how it's kept safe.</p>
+</section>
+
+<section>
+  <h2>Where is the information kept?</h2>
+  <p>On a server {{ brand.sender }} chooses, and in its backups. It isn't sent to the makers of Office Sentry. Every sign-in is kept {{ for_how_long(kept.history_signin_days) }}, monthly copies of what it reads {{ for_how_long(kept.keep_monthly) }}, daily summaries {{ for_how_long(kept.history_daily_months) }}, and changes to accounts and settings {{ for_how_long(kept.history_audit_years) }}. Reports may be kept longer. They can change these.</p>
+</section>
+
+<section>
+  <h2>Who sees it?</h2>
+  <p>Staff at {{ brand.sender }} who are given access, and anyone they share a report with. They may also connect it to other tools they use, such as a ticket system or an AI assistant. Ask them which.</p>
+</section>
+
+<section>
+  <h2>How do I switch it off?</h2>
+  <p>Any time, without asking anyone. Whoever manages your Microsoft 365 deletes the app called <strong>{{ app }}</strong>, and Office Sentry can't sign in again. To have what it already collected deleted, ask {{ brand.sender }}.</p>
+</section>
+
+<section>
+  <h2>What do I do now?</h2>
+  <p>To say yes, pass this to whoever has your Microsoft 365 administrator account. It takes them about five minutes, and the steps are {{ 'below' if public else 'on the next page' }}. If you say no, nothing you use today stops working.</p>
+</section>
+
+<section class="cta keep">
+  <h3>Who do I ring?</h3>
+  <p class="contact">{{ who_to_contact() }}</p>
+</section>
+</div>
+
+{% if public %}<details class="it-part" id="it-part"><summary>For your IT person: the steps and every permission</summary>
+{% else %}<div class="it-part" id="it-part"><h2 class="part-name">For your IT person</h2>{% endif %}
 <p class="lede">{{ brand.sender_first }} uses Office Sentry to read your Microsoft 365 security and licence settings and turn them into reports. It needs your approval, once, from a <strong>Global Administrator</strong> of your Microsoft 365. It takes about five minutes, and the access is read-only: it can't change anything.</p>
+<dl class="facts"><div><dt>Microsoft 365 tenant</dt><dd>{{ tenant.tenant_ref|wrappable(12, 12) }}</dd></div><div><dt>App to approve</dt><dd>{{ app }}</dd></div></dl>
 
 <section class="doc-section keep">
   <h2>Step 1: approve the app</h2>
@@ -72,16 +143,13 @@
 
 <section class="doc-section keep">
   <h2>Removing the access</h2>
-  <p class="section-intro">You can take it away at any time, and it stops straight away. In the Microsoft Entra admin centre:</p>
+  <p class="section-intro">You can take it away at any time. Office Sentry can't sign in again from then on, and a sign-in it already has runs out by itself, usually within 90 minutes. An add-on you approved separately is an app of its own, so delete that one too. In the Microsoft Entra admin centre:</p>
   <ol class="pack-steps">
     <li><strong>Roles and admins</strong> → <strong>Global Reader</strong>: select {{ app }} and choose <strong>Remove assignments</strong>.</li>
     <li><strong>Enterprise applications</strong>: open {{ app }}, choose <strong>Properties</strong>, then <strong>Delete</strong>.</li>
   </ol>
 </section>
 
-<section class="cta keep">
-  <h3>Questions?</h3>
-  <p>Ask us before you approve anything you're unsure of.</p>
-  <p class="contact">{{ brand.sender_first }}{% if brand.contact %} · {{ brand.contact }}{% endif %}</p>
-</section>
+<p class="section-intro">Unsure about anything? Ask before you approve: {{ who_to_contact() }}</p>
+{% if public %}</details>{% else %}</div>{% endif %}
 {% endblock %}

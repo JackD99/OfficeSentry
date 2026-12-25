@@ -168,6 +168,7 @@ default.
 | **Devices** | Windows support dates, compliance, encryption and LAPS, installed apps, Intune admins, Autopilot and enrolment, Windows 365 Cloud PCs |
 | **Licences and use** | cost and renewals, right-sizing, changes month by month, what each licence covers, Microsoft 365 usage, Copilot |
 | **Apps and AI** | apps and consents, unused apps, AI agents |
+| **AI tools** | which AI tools people have connected or installed, what each can reach, who approved it | <!-- since 2.20.0 -->
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
 
 New in 2.14:
@@ -324,6 +325,7 @@ thing in Microsoft's admin centres, in the right client. It's only a link: you s
 - **Our standard** shows each client against the checks you promise at its service level: met, missing, slipped or agreed. <!-- since 2.18.0 -->
 - **One app, every client** takes an app's name or Microsoft app ID and lists every client that has it: what it can reach, when it last signed in, and any secrets or certificates added to it. <!-- since 2.18.0 -->
 - **Microsoft's changes** plans the work for what Microsoft is switching off: each change by date, the clients it affects, how many people or devices, who has it, and a note to copy for each client. <!-- since 2.19.0 -->
+- **Backup products** shows which backup product each client has connected to Microsoft 365, when it last signed in, and the clients with none. It can't tell you whether a backup worked. <!-- since 2.20.0 -->
 - **Copilot Business extra charges** lists every client with the licence and the most Microsoft's new pay-as-you-go charges could add in a month at its standard limit. <!-- since 2.21.0 -->
 - **Office board** puts every client on one dark screen for the office TV.
 
@@ -702,6 +704,7 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 
 - [Troubleshooting](v2/docs/troubleshooting.md): the common setup and collection errors and their fixes
 - [Getting help](v2/docs/getting-help.md): where to look first, and the support package
+- [Known problems](v2/docs/known-problems.md): what's known to be wrong in each version <!-- since 2.20.0 -->
 - [Client grades](v2/docs/client-grades.md): how a client's A to E grade is worked out
 - [Check catalogue](v2/docs/checks.md): every check, data source, detail report and permission
 - [Technical reference](v2/README.md): every report by group, sign-in security and settings

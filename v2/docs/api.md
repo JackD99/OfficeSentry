@@ -56,6 +56,7 @@ Five reports are now part of another one's page. A report's answer is the same a
 | `risky-users` | `risk-detections` |
 | `mailbox-size` | `mailbox-trend` |
 | `service-health` | `message-revisions` |
+| `ai-tools` | <!-- since 2.20.0 --> `agents` |
 
 The old names still answer on their own, with the same tables and figures as before, in `/clients/{client_id}/reports/{key}`, `/across/{key}` and `report=` in `/clients/{client_id}/changes`. The lists of reports still have an entry for each, and its `part_of` names the report it's part of. For anything new, use that report with `parts=all`, because 3.0 doesn't promise the old names.
 
