@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import zlib
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 CONTROLS = [  # name, title, points, category, the level it's done at
     (
@@ -154,4 +154,24 @@ def same_as_the_days(db, tenant_id: int) -> None:
         " WHERE tenant_id = ? AND key = 'secure_score.pct' AND EXISTS (SELECT 1 FROM secure_score_days d"
         " WHERE d.tenant_id = metrics.tenant_id AND d.day = substr(metrics.captured_at, 1, 10))",
         (tenant_id,),
+    )
+
+
+def a_month_ago(db, tenant_id: int) -> None:
+    """The last score kept before 30 days ago is the score of 30 days ago. A client that's really read every night has
+    that one; the demo's was read a few days earlier, and the pages that compare with what was kept then would say
+    another change than the report, which has every day."""
+    db.execute(
+        "UPDATE metrics SET value = (SELECT ROUND(100.0 * d.current_score / d.max_score, 1) FROM secure_score_days d"
+        " WHERE d.tenant_id = metrics.tenant_id AND d.day = :day) WHERE rowid = (SELECT rowid FROM metrics"
+        " WHERE tenant_id = :tenant AND key = 'secure_score.pct' AND captured_at <= :before"
+        " ORDER BY captured_at DESC LIMIT 1) AND EXISTS (SELECT 1 FROM secure_score_days d"
+        " WHERE d.tenant_id = metrics.tenant_id AND d.day = :day)",
+        {
+            "tenant": tenant_id,
+            "before": f"{datetime.now(UTC) - timedelta(days=30):%Y-%m-%dT%H:%M:%SZ}",
+            "day": db.execute(
+                "SELECT date(MAX(day), '-30 days') FROM secure_score_days WHERE tenant_id = ?", (tenant_id,)
+            ).fetchone()[0],
+        },
     )

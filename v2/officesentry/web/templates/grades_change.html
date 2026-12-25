@@ -9,7 +9,7 @@
 <div class="page-head"><div><h1>What changes for grades</h1></div></div>
 {% set n = changes|length %}
 <p class="intro-line">{% if not since -%}
-  {%- if n %}{{ n }} of {{ graded|plural('client') }} will get a different grade once grades count every serious security problem. Nothing has changed yet, for you or for them.
+  {%- if n %}{{ n }} of {{ graded|plural('client') }} will get a different grade once grades count every serious security problem. No grade has changed yet, for you or for them.
   {%- elif not pending %}No client's grade changes when grades count every serious security problem.{% endif %}
 {%- else %}Grades have counted every serious security problem since {{ since|day }}.{% if n %} {{ n }} of {{ graded|plural('client') }} {{ 'has' if n == 1 else 'have' }} a different grade because of it today.{% endif %}{% endif %}</p>
 {{ still_working(pending) }}
