@@ -248,8 +248,8 @@ def make(
     with store.atomic(conn):
         prune(conn, now)
         draft_id = conn.execute(
-            "INSERT INTO report_drafts (tenant_id, report_key, query, on_day, format, contacts, subject, message, about,"
-            " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO report_drafts (tenant_id, report_key, query, on_day, format, contacts, subject, message,"
+            " about, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 tenant["id"],
                 key,

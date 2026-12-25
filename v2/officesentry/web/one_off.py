@@ -217,9 +217,7 @@ def send(tenant_id: int, draft_id: int):
     t, draft = _draft_or_404(tenant_id, draft_id)
     page = redirect(url_for("one_off.preview", tenant_id=t["id"], draft_id=draft.id))
     if request.form.get("seen") != draft.seen:
-        flash(
-            "Who it goes to, or how it looks, has changed since you opened this. Check it before you send it.", "error"
-        )
+        flash("Who it goes to, or how it looks, has changed since you opened this. Check it again first.", "error")
         return page
     error = one_off.send(current_app, g.db, app_vault(), draft, g.user["username"])
     if error == one_off.BEING_SENT:

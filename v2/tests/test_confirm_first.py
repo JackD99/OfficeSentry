@@ -130,6 +130,9 @@ NOT_CONFIRMED = {
     "key_checklist.finish": STAFF_WORK,
     "key_checklist.mark": STAFF_WORK,
     "key_checklist.start": STAFF_WORK,
+    # A page to look at, then an email to people already on the client's or the team's list.
+    "one_off.compose": STAFF_WORK,
+    "one_off.send": SENT_TO_KNOWN,
     "onboarding.approve_check": NOTHING_SAVED,
     "onboarding.bulk": STAFF_WORK,
     "onboarding.check": NOTHING_SAVED,
