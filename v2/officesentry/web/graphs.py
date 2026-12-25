@@ -17,6 +17,7 @@ from flask import g, request
 from ..reports import days, graphs, views
 from ..reports.data_reports import DataReport
 from ..snapshot import TenantSnapshot
+from . import follow
 from .access import can, is_staff, opens_on
 
 GRAPH, STEP = "graph", "step"  # the address's parameters
@@ -50,7 +51,8 @@ def _with(path: str, **params: str) -> str:
 
 def shown(tenant, report: DataReport, view: views.View, path: str, day, off: str) -> Shown:
     """``path`` is the page's address with its day; ``off`` what it carries to leave the team default out."""
-    if not is_staff() or report.unavailable:
+    # While one person or thing is followed the page has only their rows, and a graph counts the whole client.
+    if not is_staff() or report.unavailable or follow.asked(tenant):
         return Shown(path)
     snap = TenantSnapshot(g.db, tenant, as_of=day.as_of)
     names = graphs.names(report)
@@ -107,6 +109,6 @@ def shown(tenant, report: DataReport, view: views.View, path: str, day, off: str
 
 def for_file(tenant, report: DataReport, day) -> graphs.Opened | None:
     """The graph of what's left in a PDF one of the team downloads."""
-    if not is_staff():
+    if not is_staff() or follow.asked(tenant):
         return None
     return graphs.for_file(report, TenantSnapshot(g.db, tenant, as_of=day.as_of))

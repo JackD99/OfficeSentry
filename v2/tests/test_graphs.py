@@ -144,6 +144,24 @@ def test_a_past_day_ends_the_graph_there(client, db, nights):
     assert "PC-6" not in page  # enrolled since
 
 
+@pytest.mark.parametrize("key", ["devices", "mfa", "sign-ins"])
+def test_no_graph_while_one_person_is_followed(client, db, nights, monkeypatch, key):
+    """The page has only their rows then, and a graph counts everybody."""
+    from officesentry.web import reports as pages
+
+    drawn = []
+    monkeypatch.setattr(pages, "pdf_response", lambda _t, _n, **c: drawn.append(c["graph"]) or "")
+    tenant = three_nights(nights)
+    make_user(db, "boss", all_tenants=True)
+    login(client, "boss")
+    url = f"/tenants/{tenant['id']}/data/{key}"
+    for query in ("", "&graph=left", "&graph=not-compliant", f"&graph=days&step={ago(1)[:10]}"):
+        page = client.get(f"{url}?about=users/u1{query}")
+        assert page.status_code == 200 and "graph-" not in page.text and 'id="graph"' not in page.text
+    client.get(f"{url}.pdf?about=users/u1")
+    assert drawn == [None]
+
+
 # -- Who sees them -------------------------------------------------------------------------------------
 
 
