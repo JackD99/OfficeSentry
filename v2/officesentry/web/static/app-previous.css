@@ -303,7 +303,13 @@ table.capped tr.over-cap { display: none; }
 .show-all { display: flex; justify-content: center; width: 100%; margin: 0; padding: var(--space-2-5); border: 0; border-top: 1px solid var(--border);
   border-radius: 0 0 var(--radius) var(--radius); background: transparent; color: var(--accent); font-weight: 500; box-shadow: none; }
 .show-all:hover { background: var(--surface-2); }
+/* Under a list that isn't all here (first_rows.py): how much is, and the way to more. */
+.show-rest { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-1) var(--space-4); padding: var(--space-2-5) var(--space-4); border-top: 1px solid var(--border); color: var(--text-2); font-size: var(--fs-sm); }
+.show-rest[hidden] { display: none; }
+.show-rest a { font-weight: 500; }
 @media (max-width: 640px) {
+  .show-rest { flex-direction: column; align-items: stretch; text-align: center; }
+  .show-rest a { padding: var(--space-2-5); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
   .show-all { width: calc(100% - 32px); margin: var(--space-2) var(--space-4) var(--space-4); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
 }
 /* A long list in a cell shows its short form ("breakglass@contoso.com + 11 admin roles", or the first two and

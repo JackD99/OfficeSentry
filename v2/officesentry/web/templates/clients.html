@@ -2,7 +2,7 @@
     review's figures side by side, data health and the monthly review; and the same page for any other report
     picked above the table (across.rollup): that report's headline figures, one row per client. -#}
 {% extends "base.html" %}
-{% from "_macros.html" import icon, sev_counts, sev_legend, sev_split, page_link, downloads with context %}
+{% from "_macros.html" import icon, sev_counts, sev_legend, sev_split, page_link, downloads, show_rest with context %}
 {% from "_across.html" import clients_head, across_bar, across_counts, still_working with context %}
 {% from "_get_started.html" import get_started as get_started_card %}
 {% from "_grade.html" import badge %}
@@ -263,7 +263,7 @@
   {% if columns|selectattr('kind', 'equalto', 'sev')|first %}{{ sev_legend('Severity' if overview else 'Coloured counts') }}{% endif %}
   <div class="compare-layout">
     <div class="compare-main table-scroll fit-{{ compare_columns|table_fit(rollup) }}">
-      <table class="compare-table{{ ' stack-sm cards' if not review }}{{ ' sortable' if detail }}" id="compare-table">
+      <table class="compare-table{{ ' stack-sm cards' if not review }}{{ ' sortable' if detail }}" id="compare-table"{{ shown.attrs }}>
         <thead><tr>
           {% if detail %}<th aria-sort="none"><button type="button" class="sort">Client</button></th>{% else %}<th>Client</th>{% endif %}
           {% if columns|selectattr('key', 'equalto', 'open')|list %}<th class="num">Critical</th><th class="num">High</th>{% endif %}
@@ -271,7 +271,7 @@
           <th><span class="sr-only">Inspect</span></th>
         </tr></thead>
         <tbody>
-        {% for row in rollup.rows %}{% set t = row.tenant %}
+        {% for row in shown.rows %}{% set t = row.tenant %}
         {% set state = health[t.id] if review and health and t.id in health else none %}
         {% set counts = row.values.get('open') %}
         <tr id="compare-{{ t.id }}" data-inspect="{{ t.id }}" data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}" data-name-label="{{ t.name }}" class="{{ 'is-selected' if loop.first }}">
@@ -316,10 +316,11 @@
         </tr></tfoot>
         {% endif %}
       </table>
-      <div data-compare-inline>{% for row in rollup.rows %}{{ inspect_panel(row, inline=true, first=loop.first) }}{% endfor %}</div>
+      {{ show_rest(shown, noun='client') }}
+      <div data-compare-inline>{% for row in shown.rows %}{{ inspect_panel(row, inline=true, first=loop.first) }}{% endfor %}</div>
     </div>
     <aside class="inspect-side" aria-label="Selected client">
-      {% for row in rollup.rows %}{{ inspect_panel(row, first=loop.first) }}{% endfor %}
+      {% for row in shown.rows %}{{ inspect_panel(row, first=loop.first) }}{% endfor %}
     </aside>
   </div>
 </div>
@@ -329,14 +330,14 @@
 <details class="card flush full-comparison">
   <summary class="card-head">{{ icon('chevron', 'chev') }}<h2>Full comparison</h2></summary>
   <div class="table-scroll{{ ' tall' if rollup.rows|length > 12 }}{{ ' fit-' ~ (64 if review else columns|table_fit(rollup)) if not rollup.scrolls }}"{% if rollup.scrolls %} data-scrolls="{{ rollup.scrolls }}"{% endif %}>
-  <table class="stack-sm sortable{{ ' cards' if not rollup.scrolls }}" id="rollup-table">
+  <table class="stack-sm sortable{{ ' cards' if not rollup.scrolls }}" id="rollup-table"{{ shown.attrs }}>
     <thead><tr>
       <th aria-sort="none"><button type="button" class="sort">Client</button></th>
       {% for c in columns %}<th class="{{ 'num' if c.kind in ('num', 'pct', 'money') or c.key in figures }}" aria-sort="none"{% if c.hint %} title="{{ c.hint }}"{% endif %}><button type="button" class="sort">{{ c.label }}</button></th>{% endfor %}
       {% if reviews %}<th title="Each client's monthly review as a PDF">Review</th>{% endif %}
     </tr></thead>
     <tbody>
-    {% for row in rollup.rows %}{% set t = row.tenant %}
+    {% for row in shown.rows %}{% set t = row.tenant %}
     {% set state = health[t.id] if review and health and t.id in health else none %}
     <tr data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }}">
       <td class="tenant-col" data-sort="{{ t.name|lower }}"><span class="name-grade">{{ page_link(tenant_href(t)|trim, t.name, 'strong') }}

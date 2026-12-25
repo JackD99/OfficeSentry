@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ts, csrf %}
+{% from "_macros.html" import icon, ts, csrf, show_rest %}
 {% from "_tenant_health.html" import status_pill with context %}
 {% from "_groups.html" import group_picker, group_chips with context %}
 {% block title %}Client settings · Office Sentry{% endblock %}
@@ -62,13 +62,13 @@
 {% else %}
 <div class="card flush">
   <div class="card-head toolbar"><h2>All clients</h2>
-    {% if rows|length > 5 %}<input class="search" type="search" id="tenant-filter" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}</div>
+    {% if rows|length > 5 %}<input class="search" type="search" data-filter="tenant-table" placeholder="Filter clients…" aria-label="Filter clients">{% endif %}</div>
   <div class="scroll-x">
-  <table class="stack-sm clients-table" id="tenant-table">
+  <table class="stack-sm clients-table" id="tenant-table"{{ shown.attrs }}>
     <thead><tr><th>Client</th><th>Status</th><th>Consent</th><th>Permissions</th><th>Global Reader</th><th>Last good collection</th><th>Failing</th></tr></thead>
     <tbody>
-    {% for h in rows %}{% set t = h.tenant %}{% set c = cells(h) %}
-    <tr data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }} {{ groups_of[t.id]|map(attribute='name')|join(' ')|lower }}">
+    {% for h in shown.rows %}{% set t = h.tenant %}{% set c = cells(h) %}
+    <tr data-name="{{ words(h)|lower }}">
       <td><a class="strong" href="{{ url_for('tenant_admin.manage', tenant_id=t.id) }}">{{ t.name }}</a>
         <span class="sub">{{ describe(h) }}</span>{{ left_line(t) }}{{ group_chips(groups_of[t.id]) }}</td>
       <td data-label="Status">{{ status_pill(h) }}</td>
@@ -90,19 +90,8 @@
     </tbody>
   </table>
   </div>
+  {{ show_rest(shown, noun='client') }}
 </div>
 <p class="footnote">Permissions and Global Reader are checked with every collection; open a client and press <em>Check connection now</em> to check again straight away. <em>Extra</em> means the client gave Office Sentry's app more than the read-only access it needs; the client's page says how to remove it.</p>
-{% endif %}
-{% endblock %}
-{% block scripts %}
-{% if rows|length > 5 and not show_archived %}
-<script nonce="{{ csp_nonce }}">
-document.getElementById('tenant-filter').addEventListener('input', function (e) {
-  var q = e.target.value.trim().toLowerCase();
-  document.querySelectorAll('#tenant-table tbody tr').forEach(function (tr) {
-    tr.hidden = q && tr.dataset.name.indexOf(q) === -1;
-  });
-});
-</script>
 {% endif %}
 {% endblock %}

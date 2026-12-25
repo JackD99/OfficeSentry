@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ts, csrf %}
+{% from "_macros.html" import icon, ts, csrf, show_rest %}
 {% from "_tenant_health.html" import status_pill with context %}
 {% from "_groups.html" import group_picker, group_chips with context %}
 {% block title %}Client settings · Office Sentry{% endblock %}
@@ -109,11 +109,11 @@
   <p class="sr-only" data-compare-live role="status"></p>
   <div class="compare-layout">
     <div class="compare-main table-scroll">
-      <table class="compare-table stack-sm" id="tenant-table">
+      <table class="compare-table stack-sm" id="tenant-table"{{ shown.attrs }}>
         <thead><tr><th>Client</th><th>Status</th><th>Last good collection</th><th>Failing sources</th><th><span class="sr-only">Inspect</span></th></tr></thead>
         <tbody>
-        {% for h in rows %}{% set t = h.tenant %}{% set c = cells(h) %}
-        <tr id="health-{{ t.id }}" data-inspect="{{ t.id }}" data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }} {{ groups_of[t.id]|map(attribute='name')|join(' ')|lower }}" data-name-label="{{ t.name }}" class="{{ 'is-selected' if loop.first }}">
+        {% for h in shown.rows %}{% set t = h.tenant %}{% set c = cells(h) %}
+        <tr id="health-{{ t.id }}" data-inspect="{{ t.id }}" data-name="{{ words(h)|lower }}" data-name-label="{{ t.name }}" class="{{ 'is-selected' if loop.first }}">
           <td><a class="strong" href="{{ url_for('tenant_admin.manage', tenant_id=t.id) }}">{{ t.name }}</a>
             <span class="sub">{{ describe(h) }}</span>{{ left_line(t) }}{{ group_chips(groups_of[t.id]) }}</td>
           <td data-label="Status">{{ status_pill(h) }}</td>
@@ -124,21 +124,22 @@
         {% endfor %}
         </tbody>
       </table>
-      <div data-compare-inline>{% for h in rows %}{{ health_panel(h, inline=true, first=loop.first) }}{% endfor %}</div>
+      {{ show_rest(shown, noun='client') }}
+      <div data-compare-inline>{% for h in shown.rows %}{{ health_panel(h, inline=true, first=loop.first) }}{% endfor %}</div>
     </div>
     <aside class="inspect-side" aria-label="Selected client">
-      {% for h in rows %}{{ health_panel(h, first=loop.first) }}{% endfor %}
+      {% for h in shown.rows %}{{ health_panel(h, first=loop.first) }}{% endfor %}
     </aside>
   </div>
 </div>
 <details class="card flush full-comparison">
   <summary class="card-head"><h2>Show all columns</h2></summary>
   <div class="scroll-x">
-  <table class="stack-sm clients-table" id="health-full">
+  <table class="stack-sm clients-table" id="health-full"{{ shown.attrs }}>
     <thead><tr><th>Client</th><th>Status</th><th>Consent</th><th>Permissions</th><th>Global Reader</th><th>Last good collection</th><th>Failing</th></tr></thead>
     <tbody>
-    {% for h in rows %}{% set t = h.tenant %}{% set c = cells(h) %}
-    <tr data-name="{{ t.name|lower }} {{ t.tenant_ref|lower }} {{ groups_of[t.id]|map(attribute='name')|join(' ')|lower }}">
+    {% for h in shown.rows %}{% set t = h.tenant %}{% set c = cells(h) %}
+    <tr data-name="{{ words(h)|lower }}">
       <td><a class="strong" href="{{ url_for('tenant_admin.manage', tenant_id=t.id) }}">{{ t.name }}</a>
         <span class="sub">{{ describe(h) }}</span>{{ left_line(t) }}{{ group_chips(groups_of[t.id]) }}</td>
       <td data-label="Status">{{ status_pill(h) }}</td>

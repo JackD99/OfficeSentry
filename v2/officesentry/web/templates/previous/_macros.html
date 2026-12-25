@@ -382,3 +382,11 @@
   <noscript><button class="btn sm">Show</button></noscript>
 </form>
 {%- endmacro %}
+
+{#- Under a long list that isn't all here (a first_rows.Shown): how much is, and the way to more. tables.js opens both in
+    place. some: what's special about these rows, when they aren't simply the first. -#}
+{% macro show_rest(shown, some='', noun='row') -%}
+{% if shown.left %}<div class="show-rest"><span>Showing {{ '' if some else 'the first ' }}{{ '{:,}'.format(shown.rows|length) }} of {{ '{:,}'.format(shown.found) }} {{ 'matching ' if shown.words }}{{ noun }}s{{ ', ' ~ some if some }}.</span>
+{% if shown.more %}<a href="{{ shown.more_href }}" data-view data-focus="more:{{ shown.name }}">Show {{ '{:,}'.format(shown.more) }} more</a>{% endif %}
+<a class="show-every" href="{{ shown.all_href }}" data-view>Show all {{ '{:,}'.format(shown.found) }}</a></div>{% endif %}
+{%- endmacro %}

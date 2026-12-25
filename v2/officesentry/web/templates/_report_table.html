@@ -1,7 +1,7 @@
 {#- The detail report table: filters, column chooser, sort and a header that stays put.
     tv is a reports.views.TableView. Every control is a plain link carrying the whole view in the
     query string; tables.js swaps the page in place so it feels instant, and it works without JS. -#}
-{% from "_macros.html" import icon, csrf %}
+{% from "_macros.html" import icon, csrf, show_rest %}
 {% from "_row.html" import row_lead %}
 {% set SEV_RANK = {'critical': 0, 'high': 1, 'medium': 2, 'low': 3, 'info': 4} %}
 
@@ -141,10 +141,10 @@
   <p class="no-rows">No rows match {{ 'this filter' if tv.chips|length == 1 else 'these filters' }}. <a href="{{ tv.clear_href }}" data-view>Show all {{ tv.total }}</a></p>
   {% else %}
   {% set sortable = tv.total > 1 %}
-  {#- A long table draws its first rows (views.PAGE_ROWS); ?rows=all draws them all. tables.js opens the rest
-      when someone searches the rows, so a search still covers every one. -#}
-  {% set rows, groups = (tv.rows, tv.groups) if request.args.get('rows') == 'all' else tv.first() %}
-  {% set cut = rows|length < tv.rows|length %}
+  {#- A long table draws its first rows (first_rows.py) and tables.js fetches more, or the ones searched for, from
+      all of them. -#}
+  {% set drawn = first_rows.table(tv) %}
+  {% set rows, groups = drawn.rows, drawn.groups %}
   {#- A plain "Flag" sits beside the row's first value (the coloured edge marks the row too); a named one
       (Severity, Priority) keeps its own column, since people sort by it. -#}
   {% set flagcol = tv.flag and section.flag_name != 'Flag' %}
@@ -154,7 +154,7 @@
   {% set rid = namespace(n=0) %}
   {% if compare %}<p class="sr-only" data-compare-live role="status"></p><div class="compare-layout"><div class="compare-main">{% endif %}
   <div class="table-scroll{{ ' tall' if tv.rows|length > 12 }}" data-key="{{ tv.slug }}">
-  <table class="stack-sm{{ ' grouped' if tv.groups }}{{ ' compare-table' if compare }}" id="tbl-{{ tv.slug }}"{% if tv.groups %} data-group-name="{{ tv.group_column.name }}"{% endif %}{% if cut %} data-rest data-total="{{ tv.rows|length }}"{% endif %}>
+  <table class="stack-sm{{ ' grouped' if tv.groups }}{{ ' compare-table' if compare }}" id="tbl-{{ tv.slug }}"{% if tv.groups %} data-group-name="{{ tv.group_column.name }}"{% endif %}{{ drawn.attrs }}>
     <thead><tr>
       {% if flagcol %}<th class="flagcol" aria-sort="{{ {'asc': 'ascending', 'desc': 'descending'}.get(tv.flag.sort, 'none') }}">{% if sortable %}<a class="sort" href="{{ tv.flag.sort_href }}" data-view data-focus="sort:flag" title="Sort by {{ tv.flag.name|lower }}">{{ tv.flag.name }}</a>{% else %}{{ tv.flag.name }}{% endif %}{% if tv.flag.filtered %}<span class="filter-dot" title="Filtered"></span>{% endif %}</th>{% endif %}
       {% for c in tv.shown %}{% if loop.index0 not in notes %}<th class="{{ 'num' if c.kind == 'num' }}" aria-sort="{{ {'asc': 'ascending', 'desc': 'descending'}.get(c.sort, 'none') }}">{% if sortable %}<a class="sort" href="{{ c.sort_href }}" data-view data-focus="sort:{{ c.slug }}">{{ c.heading }}</a>{% else %}{{ c.heading }}{% endif %}{% if c.filtered %}<span class="filter-dot" title="Filtered"></span>{% endif %}</th>{% endif %}{% endfor %}
@@ -191,17 +191,17 @@
         {% if gr.line %}<p class="group-line">{{ gr.line }}</p>{% endif %}
       </th></tr>
       {% for cells, flag, key in gr.rows %}{{ row(cells, flag, key) }}{% endfor %}
-      {% if gr.count > gr.rows|length %}<tr class="row-note"><td colspan="{{ width }}"><div class="note"><a href="{{ all_rows_href() }}#{{ gr.anchor }}" data-view>and {{ '{:,}'.format(gr.count - gr.rows|length) }} more</a></div></td></tr>{% endif %}
+      {% if gr.count > gr.rows|length %}<tr class="row-note"><td colspan="{{ width }}"><div class="note"><a href="{{ drawn.all_href }}#{{ gr.anchor }}" data-view>and {{ '{:,}'.format(gr.count - gr.rows|length) }} more</a></div></td></tr>{% endif %}
     </tbody>
     {% endfor %}
     {% else %}
     <tbody>
-    {% for cells, flag in rows %}{{ row(cells, flag, tv.keys[loop.index0] if tv.keys else none) }}{% endfor %}
+    {% for cells, flag in rows %}{{ row(cells, flag, drawn.keys[loop.index0] if drawn.keys else none) }}{% endfor %}
     </tbody>
     {% endif %}
   </table>
   </div>
-  {% if cut %}<a class="show-all" href="{{ all_rows_href() }}" data-view>Showing {{ '' if groups else 'the first ' }}{{ '{:,}'.format(rows|length) }} of {{ '{:,}'.format(tv.rows|length) }} rows{{ ', some from each ' ~ tv.grouped_by if groups }}. Show them all</a>{% endif %}
+  {{ show_rest(drawn, 'some under each heading' if groups else '') }}
   {% if compare %}
       <div data-compare-inline>
       {% set pid = namespace(n=0) %}
