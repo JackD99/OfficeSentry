@@ -219,7 +219,10 @@ def weaknesses(db, tenant_id, found=(), attacks=(), ending=(), cut=(), **parts):
         ("weakness_attack", [(a["cve"], a) for a in attacks]),
         (
             "software_ending",
-            [(f"{e['name']}|{e['status']}", {"vendor": "acme", "devices": ["d1"], **e}) for e in ending],
+            [
+                (f"{e.get('vendor')}|{e['name']}|{e['status']}", {"vendor": "acme", "devices": ["d1"], **e})
+                for e in ending
+            ],
         ),
     )
 
@@ -297,13 +300,34 @@ def test_an_accepted_risk_stays_with_software_whose_name_is_tidied(db, alpha):
     stats = findings.sync(db, store.get_tenant(db, alpha), alert=True)
     assert not stats["new"] and not stats["reopened"] and not stats["resolved"]
     now = db.execute("SELECT * FROM findings WHERE rule_key = 'software_supported'").fetchall()
-    assert [(r["id"], r["object_id"], r["subject"]) for r in now] == [(row["id"], "ended|notepad++", "Notepad++")]
+    assert [(r["id"], r["object_id"], r["subject"]) for r in now] == [(row["id"], old, "Notepad++")]
     assert (now[0]["accepted_note"], now[0]["note"], now[0]["resolved_at"]) == (
         "Off the network",
         "Kept for the lathe",
         None,
     )
     assert now[0]["first_seen"] == "2026-01-02T03:04:05Z" and not active()
+
+
+def test_an_accepted_risk_never_covers_another_makers_software(db, alpha):
+    """Two makers' products can have one tidied name: each keeps its own finding, and its maker says which it is."""
+    ours = {"vendor": "beacon_labs", "name": "beacon", "status": "EOS Software", "date": "2024-01-01"}
+    weaknesses(db, alpha, ending=[ours])
+    findings.sync(db, store.get_tenant(db, alpha))
+    row = db.execute("SELECT * FROM findings WHERE rule_key = 'software_supported'").fetchone()
+    assert row["subject"] == "Beacon"
+    findings.accept(db, row["id"], "admin", "Off the network", None)
+
+    def now() -> dict:
+        findings.sync(db, store.get_tenant(db, alpha))
+        rows = db.execute("SELECT * FROM findings WHERE rule_key = 'software_supported' AND resolved_at IS NULL")
+        return {r["subject"]: bool(r["accepted_at"]) for r in rows}
+
+    theirs = ours | {"vendor": "beacon-systems"}
+    weaknesses(db, alpha, ending=[theirs, ours])
+    assert now() == {"Beacon Labs Beacon": True, "Beacon-systems Beacon": False}
+    weaknesses(db, alpha, ending=[theirs])
+    assert now() == {"Beacon": False}
 
 
 @pytest.mark.parametrize("key, part", [("software_attacks", "weaknesses"), ("software_supported", "software")])

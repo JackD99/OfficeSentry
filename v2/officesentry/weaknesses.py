@@ -71,12 +71,12 @@ def software_name(vendor: str, name: str, title: str = "") -> str:
     return _titled(name if _says_maker(vendor, name) else f"{vendor} {name}")
 
 
-def former_name(vendor: str, name: str) -> str:
-    """What ``software_name`` called it before 2.25, if that was something else: the maker's name was only left out
-    when the product's started with it. A finding stored under that name is still the same one."""
+def known_by(vendor: str, name: str, title: str = "") -> str:
+    """The name its findings are kept under, with the maker unless the product's name starts with it. How it's shown
+    can be tidied (``software_name``) without two makers' products ever sharing a finding, or what was decided on it."""
     vendor, name = (v.replace("_", " ").strip() for v in (vendor, name))
-    if not name or name.lower().startswith(vendor.lower()) or not _says_maker(vendor, name):
-        return ""
+    if not name or name.lower().startswith(vendor.lower()):
+        return software_name(vendor, name, title)
     return _titled(f"{vendor} {name}")
 
 
