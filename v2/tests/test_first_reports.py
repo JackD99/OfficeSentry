@@ -7,12 +7,13 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from officesentry import db as db_module
-from officesentry import delivery, first_reports, month_end, store
+from officesentry import delivery, emergency, first_reports, month_end, store
 from officesentry.db import connect, migrate, utcnow
 from officesentry.reports import monthly_review, summary
 from officesentry.web import home as home_page
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
+from tests.stored import unpack
 from tests.test_email import SENT, _schedule, _smtp_ready, fake_smtp  # noqa: F401
 
 DEC = datetime(2026, 12, 2, 9, tzinfo=UTC)
@@ -282,6 +283,47 @@ def test_the_worst_three_lead_with_whats_planned_beside_them(client, db, new_cli
     assert [d.title for d in asked.rest] == ["New firewall"]
     page = client.get(f"/tenants/{new_client}/report").get_data(as_text=True)
     assert "What else we plan to do" in page and "New firewall" in page and "Starting point" in page
+
+
+def test_an_emergency_account_isnt_one_of_the_first_steps(app, client, db, new_client):
+    """The three to do first leave out what's that way on purpose, and every copy says why (``summary.on_purpose``)."""
+
+    def asked():
+        report = monthly_review.build(db, _tenant(db, new_client))
+        return summary.decisions(monthly_review.leave_out(report, hidden))
+
+    unpack(db)
+    db.execute(
+        "UPDATE objects SET data = json_set(data, '$.isMfaCapable', json('true'), '$.methodsRegistered',"
+        " json('[\"fido2SecurityKey\"]')) WHERE kind = 'mfa_registration' AND object_id = 'u4'"
+    )
+    failing = [r.key for r in monthly_review.build(db, _tenant(db, new_client)).failing]
+    keep = ["admins_ca_mfa", *[k for k in failing if k != "admins_ca_mfa"][:3]]
+    hidden = {f"check:{k}" for k in failing if k not in keep}
+    before = [d.check for d in asked().lead]
+    assert "admins_ca_mfa" in before and len(before) == 3
+
+    emergency.confirm(db, new_client, "u4", "boss")
+    after = asked()
+    assert {d.check for d in after.lead} == set(keep[1:])  # and the next worst takes its place
+    assert len(after.notes) == 1 and "on purpose" in after.notes[0]
+    s = db.execute("SELECT * FROM email_schedules WHERE id = ?", (_to_client(db, new_client),)).fetchone()
+    built = delivery.build_report_email(app, db, s, _tenant(db, new_client), [], attach=False).email
+    make_user(db, "pat", role="client", tenants=[new_client])
+    login(client, "pat")
+    page = client.get(f"/tenants/{new_client}/report").get_data(as_text=True)
+    for copy in (built.html, built.text, page):
+        assert "out of the second sign-in step on purpose" in copy
+
+
+def test_a_planned_first_step_is_on_the_clients_home_once(client, db, new_client):
+    worst = monthly_review.build(db, _tenant(db, new_client)).failing[0]
+    month_end.add_action(db, new_client, "Turn that on", "", "boss", rule_key=worst.key)
+    month_end.update_review(db, new_client, month_end.current_period("UTC"), "boss", state="approved")
+    make_user(db, "pat", role="client", tenants=[new_client])
+    login(client, "pat")
+    page = client.get("/").get_data(as_text=True)
+    assert "Turn that on" in page and f"check:{worst.key}" not in page
 
 
 # -- The second one -------------------------------------------------------------------------------------------

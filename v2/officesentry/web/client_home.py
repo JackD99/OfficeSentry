@@ -122,7 +122,8 @@ def recommendations(tenant) -> tuple[list[Recommendation], object, object, dict]
     asked = summary.decisions(report, me["actions"], waiting=me.get("waiting", False))
     recs = [_decided(d, True) for d in asked.lead] + [_decided(d, False) for d in asked.rest]
     if not asked.from_msp:
-        said = {r.item for r in recs}
+        # A first report's steps are the MSP's plans for what the checks found, so neither is listed twice.
+        said = {r.item for r in recs} | {f"check:{d.check}" for d in (*asked.lead, *asked.rest) if d.check}
         recs += [r for r in _from_checks(report) if r.item not in said]
     return recs, asked, report, me
 
