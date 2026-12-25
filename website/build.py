@@ -109,6 +109,11 @@ SECTIONS = [
                 "getting-help",
                 blurb="Where to look first, the support package to attach to a bug report, and what it leaves out.",
             ),
+            Doc(
+                "v2/docs/known-problems.md",
+                "known-problems",
+                blurb="What's known to be wrong in each version, what still works, and which update puts it right.",
+            ),
         ],
     ),
     (

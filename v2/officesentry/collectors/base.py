@@ -7,13 +7,14 @@ write to the tenant and never render anything; reports read the snapshots.
 
 from __future__ import annotations
 
+import sys
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import ClassVar
 
-from .. import arm, defender_api, purview, store
+from .. import arm, defender_api, faults, purview, store
 from ..auditlog.feed import FeedClient
 from ..db import transaction
 from ..defender_api import DefenderClient
@@ -60,6 +61,7 @@ class RunContext:
     warnings: list[str] = field(default_factory=list)
     truncated: bool = False
     unread: Counter = field(default_factory=Counter)  # how many of each thing Microsoft didn't answer for
+    faults: list[dict] = field(default_factory=list)  # why each part that couldn't be read wasn't (``faults.of``)
     exchange_factory: Callable[[], ExchangeClient] | None = None
     _exchange: ExchangeClient | None = None
     feed_factory: Callable[[], FeedClient] | None = None
@@ -139,15 +141,22 @@ class RunContext:
         store.log_event(self.conn, self.run_id, level, message)
 
     def warn(self, message: str) -> None:
-        """Record a section that could not be collected; the run becomes 'partial'."""
+        """Record a section that could not be collected; the run becomes 'partial'. Said while handling an error, that's
+        kept as the reason (``faults.of``)."""
         self.warnings.append(message)
+        self._note(sys.exception())
         self.log(message, "warning")
+
+    def _note(self, exc: BaseException | None) -> None:
+        if exc is not None and (fault := faults.of(exc)):
+            self.faults.append(fault)
 
     def missed(self, what: str, exc: Exception) -> None:
         """One thing of many ("group", "site") that couldn't be read. When Microsoft didn't answer for it, the run ends
         as partial and says so (``note_missed``), or what's missing would look as if it had been taken away."""
         if unanswered(exc):
             self.unread[what] += 1
+            self._note(exc)
 
     def note_missed(self) -> None:
         """After the collector ran: a warning with what Microsoft didn't answer for."""

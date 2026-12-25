@@ -45,6 +45,7 @@ from . import (
     daytime,
     defender_app,
     download_limits,
+    faults,
     findings,
     formatting,
     gate,
@@ -102,10 +103,11 @@ def passing(exc: BaseException) -> bool:
     return False
 
 
-def _failed(conn, run_id: int, error: str, exc: BaseException) -> None:
-    """Record the failure, and plan the run's retry when waiting may fix it."""
+def _failed(conn, run_id: int, error: str, exc: BaseException, parts: list[dict]) -> None:
+    """Record the failure, and plan the run's retry when waiting may fix it. ``parts`` had failed before it."""
+    stopped = [*parts, *filter(None, [faults.of(exc)])]
     with store.atomic(conn):
-        store.finish_run(conn, run_id, "failed", error, follow_up=True)
+        store.finish_run(conn, run_id, "failed", error, follow_up=True, faults=faults.packed(stopped))
         when = store.plan_retry(conn, run_id) if passing(exc) else None
         if when:
             store.log_event(conn, run_id, "info", f"Trying again by itself at {when[11:16]} UTC")
@@ -378,6 +380,7 @@ def _run_collector(
 
     connection = store.get_connection(conn, tenant["connection_id"]) if tenant["connection_id"] else None
     store.log_event(conn, run_id, "info", f"Starting {collector_cls.title} for {tenant['name']}")
+    parts: list[dict] = []  # why each part that couldn't be read wasn't
     try:
         graph = graph_factory(dict(tenant), dict(connection) if connection else None)
         graph.telemetry = telemetry
@@ -388,6 +391,7 @@ def _run_collector(
             graph=graph,
             capabilities=store.tenant_capabilities(tenant),
             client_id=client_id or (connection["client_id"] if connection else None),
+            faults=parts,
         )
         if exchange_factory is not None:
 
@@ -441,13 +445,13 @@ def _run_collector(
         problem = explain(getattr(exc, "message", ""), getattr(exc, "code", ""))
         error = f"Sign-in failed: {problem}" if problem else str(exc)
         log.error("Run failed: %s", error.splitlines()[0][:300] if error else type(exc).__name__)
-        while_locked(conn, partial(_failed, conn, run_id, error, exc))
+        while_locked(conn, partial(_failed, conn, run_id, error, exc, parts))
         return "failed"
     except Exception as exc:  # a collector bug must not kill the worker
         _rollback(conn)
         store.log_event(conn, run_id, "error", traceback.format_exc())
         log.exception("Run failed on a bug (%s)", type(exc).__name__)
-        while_locked(conn, partial(_failed, conn, run_id, f"{type(exc).__name__}: {exc}", exc))
+        while_locked(conn, partial(_failed, conn, run_id, f"{type(exc).__name__}: {exc}", exc, parts))
         return "failed"
 
     status = "partial" if ctx.warnings else "succeeded"
@@ -457,7 +461,9 @@ def _run_collector(
             if ctx.truncated:
                 conn.execute("UPDATE runs SET truncated = 1 WHERE id = ?", (run_id,))
             store.log_event(conn, run_id, "info", f"Finished: {status}")
-            store.finish_run(conn, run_id, status, "; ".join(ctx.warnings) or None, follow_up=True)
+            store.finish_run(
+                conn, run_id, status, "; ".join(ctx.warnings) or None, follow_up=True, faults=faults.packed(parts)
+            )
 
     # The data is stored by now: a lock here mustn't leave the run to be failed later as "worker stopped".
     while_locked(conn, finish)

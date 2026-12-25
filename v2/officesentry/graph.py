@@ -68,6 +68,7 @@ class GraphError(Exception):
         self.code = code
         self.message = message
         self.request_id = request_id
+        self.asked = ""  # the call it answers, as telemetry names it ("v1.0 /users/{id}/drive")
 
 
 class LicenseRequired(GraphError):
@@ -215,7 +216,9 @@ class GraphClient:
                 delay = self._backoff(attempt) if retry else 0.0
                 self.telemetry.request(key, endpoint, status=0, limiter_wait=waited, retry_wait=delay)
                 if not retry:
-                    raise GraphError(0, "network_error", str(exc)) from exc
+                    error = GraphError(0, "network_error", str(exc))
+                    error.asked = key
+                    raise error from exc
                 self._sleep(delay)
                 attempt += 1
                 failures += 1
@@ -239,7 +242,9 @@ class GraphClient:
                 attempt += 1
                 continue
             if not resp.ok:
-                raise _parse_error(resp)
+                error = _parse_error(resp)
+                error.asked = key
+                raise error
             return resp.json()
 
     def _token(self) -> str:

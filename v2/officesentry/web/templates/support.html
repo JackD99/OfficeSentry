@@ -16,6 +16,20 @@
 <div class="callout ok" role="status">{{ icon('check') }}<span><strong>Office Sentry's own checks pass.</strong> If something is still wrong, choose it below.</span></div>
 {% endif %}
 
+{% if to_post %}
+<section class="card" id="shared">
+  <div class="card-head"><h2>{{ icon('doc') }} Something stopped at most of your clients</h2></div>
+  <p>It's probably not your setup. Look at the <a href="{{ known_url }}" target="_blank" rel="noopener">known problems</a> first. If it isn't there, this report is ready to post. It names no client, and doesn't say how many you have. Read it through, then post it on GitHub, where anyone can see it.</p>
+  <label for="shared-title" class="small muted">Title</label>
+  <input id="shared-title" type="text" value="{{ to_post[0] }}" readonly>
+  <label for="shared-text" class="small muted">Report</label>
+  <textarea id="shared-text" rows="{{ [to_post[1].split('\n')|length + 2, 16]|min }}" readonly>{{ to_post[1] }}</textarea>
+  <div class="form-actions wrap"><button type="button" class="primary" data-copy="#shared-text">{{ icon('copy') }} Copy report</button>
+    <a class="btn" href="{{ post_url }}" target="_blank" rel="noopener">Open it on GitHub {{ icon('external') }}</a>
+    <span class="muted small">Opening it posts nothing. You press Submit there.</span></div>
+</section>
+{% endif %}
+
 <section class="card flush" id="problem">
   <div class="card-head"><h2>What's the problem?</h2></div>
   <ul class="problems">

@@ -8,7 +8,7 @@ from flask import Blueprint, current_app, flash, g, redirect, render_template, u
 
 from .. import alerts, daytime, delivery, mailer, system_alerts, system_health
 from ..db import audit, transaction
-from . import public_demo
+from . import public_demo, shared_faults
 from .access import needs
 
 bp = Blueprint("system", __name__, url_prefix="/admin")
@@ -37,11 +37,14 @@ def _page(new_token: str | None = None, status: int = 200):
     }
     base = cfg.base_url.rstrip("/")
     # A client's failure isn't the server's, so it's said apart from the checks.
-    failing = g.db.execute(
-        "SELECT COUNT(DISTINCT r.tenant_id) FROM runs r JOIN tenants t ON t.id = r.tenant_id"
+    # What stopped at most clients isn't those clients' either: the checks say it.
+    failed = g.db.execute(
+        "SELECT DISTINCT r.tenant_id, r.collector FROM runs r JOIN tenants t ON t.id = r.tenant_id"
         " WHERE r.status = 'failed' AND r.created_at >= ? AND t.archived_at IS NULL",
         ((datetime.now(UTC) - timedelta(days=2)).strftime(system_health.ISO),),
-    ).fetchone()[0]
+    ).fetchall()
+    shared = shared_faults.everywhere()
+    failing = len({r["tenant_id"] for r in failed if not shared.covers(r["tenant_id"], r["collector"])})
     return render_template(
         "system_status.html",
         health=health,

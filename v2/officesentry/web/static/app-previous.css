@@ -2193,3 +2193,12 @@ a.stamp:hover, a.stamp:focus-visible { border-color: var(--border-strong); }
 .outages .outages-clients { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-top: var(--space-1); }
 .board-outages { list-style: none; margin: 0; padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-1); background: var(--warn-soft); border-radius: var(--radius); font-size: var(--fs-lg); font-weight: 600; }
 .board-outages span { margin-left: var(--space-2); font-weight: 400; color: var(--text-2); }
+@media (max-width: 640px) { .board-outages span { display: block; margin-left: 0; } }
+
+/* What stopped at most clients at once (_shared_faults.html), and its line on the office board. */
+.shared-faults { margin-bottom: var(--space-4); }
+.shared-faults .small, .shared-faults details { margin-top: var(--space-1); }
+.shared-faults summary { cursor: pointer; width: fit-content; }
+.shared-faults ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
+#shared label { display: block; margin-top: var(--space-3); }
+.board-shared { background: var(--info-soft); }

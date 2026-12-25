@@ -24,13 +24,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 
-from . import client_portal, findings, first_read, store, tenant_health, today_seen, upcoming
+from . import client_portal, findings, first_read, shared_faults, store, tenant_health, today_seen, upcoming
 from .collectors import REGISTRY
 from .formatting import parse
 from .reports import precomputed
 from .reports.monthly_review import STALE_AFTER
 from .rules import RULES
-from .text import day, plural, subject_label, verb
+from .text import day, listed, plural, subject_label, verb
 
 TODAY, CLIENTS = "today", "clients"
 HOMES = {
@@ -195,6 +195,8 @@ class Today:
     sees: frozenset[str] = frozenset(KINDS)  # the kinds of line the person sees on at least one of the clients
     current: int = 0  # clients whose latest collection worked and is recent, of those whose collection they see
     unread: list[tuple[dict, str]] = field(default_factory=list)  # the others, each with why, snoozed or not
+    # What stopped the same way at most clients: said once, and no line of any client's (``shared_faults.py``).
+    shared: shared_faults.Found = field(default_factory=shared_faults.Found)
 
     @property
     def new(self) -> list[Entry]:
@@ -220,14 +222,21 @@ class Today:
         known = self.current + len(self.unread)
         if not known:
             return ""
+        apart = self.apart
         if not self.unread:
-            return "Up-to-date data from your client." if known == 1 else f"Up-to-date data from all {known} clients."
+            return f"Up-to-date data from {'your client' if known == 1 else f'all {known} clients'}{apart}."
         named = [f"{t['name']} {why}" for t, why in self.unread[:NAMED]]
         if (more := len(self.unread) - NAMED) > 0:
             named.append(f"{more} more {verb(more, 'needs', 'need')} a look")
         if not self.current:
             return f"No up-to-date data yet: {join(named)}."
-        return f"Up-to-date data from {self.current} of {plural(known, 'client')}. {join(named)}."
+        return f"Up-to-date data from {self.current} of {plural(known, 'client')}{apart}. {join(named)}."
+
+    @property
+    def apart(self) -> str:
+        """ ", apart from Mailboxes": the sources a shared fault stopped."""
+        titles = list(dict.fromkeys(f.title for f in self.shared.faults if f.whole))
+        return f", apart from {listed(titles)}" if titles else ""
 
     @property
     def fine(self) -> int:
@@ -331,7 +340,9 @@ class Today:
             nothing.append("nothing due this week")
         if "collection" in self.sees:
             who = "Your client is" if self.tenants == 1 else f"All {self.tenants} clients are"
-            return f"Nothing needs you today. {who} collecting{', with ' + join(nothing) if nothing else ''}."
+            return (
+                f"Nothing needs you today. {who} collecting{self.apart}{', with ' + join(nothing) if nothing else ''}."
+            )
         if nothing:
             return f"Nothing needs you today: {join(nothing)}."
         return "Today lists findings, collections and what's due, and your access doesn't include any of them."
@@ -343,7 +354,7 @@ class Today:
         if "finding" in self.sees:
             clear.append("no new critical or high findings")
         if "collection" in self.sees:
-            clear.append("every collection is working")
+            clear.append(f"every collection is working{self.apart}")
         if "due" in self.sees:
             clear.append("nothing is due this week")
         return (join(clear).capitalize() + ".") if clear else ""
@@ -539,8 +550,9 @@ def _collected_at(latest: dict, now: datetime) -> datetime:
     return _at(max(finished), now) if finished else now
 
 
-def _collection(tenant: dict, latest: dict, now: datetime) -> Entry | None:
-    """Why this client's data can't be trusted today, or None. The same reading as the tenants list."""
+def _collection(tenant: dict, latest: dict, now: datetime, shared: shared_faults.Found) -> Entry | None:
+    """Why this client's data can't be trusted today, or None. The same reading as the tenants list. What's stopped at
+    most clients (``shared``) isn't this one's problem."""
     if not tenant["consented_at"]:
         return Entry(
             "access",
@@ -555,7 +567,7 @@ def _collection(tenant: dict, latest: dict, now: datetime) -> Entry | None:
         )
     if not latest:
         return None  # added and consented, first collection still to come
-    failed = [r for r in latest.values() if r["status"] == "failed"]
+    failed = [r for r in latest.values() if r["status"] == "failed" and not shared.covers(tenant["id"], r["collector"])]
     if failed:
         about = tuple(sorted(r["collector"] for r in failed))
         when = _at(max(r["finished_at"] or "" for r in failed), now)
@@ -788,6 +800,7 @@ def today(
     entries = [e for e in _finding_entries(conn, by_id, since, now, seen, reader) if shows("finding", e.tenant["id"])]
     entries += [e for e in _fixed_entries(conn, by_id, since, now, seen) if shows("fixed", e.tenant["id"])]
     up = upcoming.collect(conn, active, moment)
+    shared = shared_faults.find(conn)
     soon: dict[int, list] = {}
     current, unread_clients = 0, []
     for item in up.items:
@@ -795,7 +808,7 @@ def today(
             soon.setdefault(item.tenant["id"], []).append(item)
     for t in active:
         latest = tenant_health.latest_runs(conn, t["id"])
-        state = _collection(t, latest, now)
+        state = _collection(t, latest, now, shared)
         if state is not None and shows(state.kind, t["id"]):
             entries.append(state)
         if shows("access" if state is not None and state.kind == "access" else "collection", t["id"]):
@@ -876,6 +889,7 @@ def today(
         sees=frozenset(k for k in KINDS if any(shows(k, t["id"]) for t in active)),
         current=current,
         unread=unread_clients,
+        shared=shared.only(by_id),
     )
 
 

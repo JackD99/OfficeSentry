@@ -657,6 +657,7 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 
 - [Troubleshooting](v2/docs/troubleshooting.md): the common setup and collection errors and their fixes
 - [Getting help](v2/docs/getting-help.md): where to look first, and the support package
+- [Known problems](v2/docs/known-problems.md): what's known to be wrong in each version <!-- since 2.20.0 -->
 - [Client grades](v2/docs/client-grades.md): how a client's A to E grade is worked out
 - [Check catalogue](v2/docs/checks.md): every check, data source, detail report and permission
 - [Technical reference](v2/README.md): every report by group, sign-in security and settings

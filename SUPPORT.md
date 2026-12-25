@@ -23,6 +23,7 @@ first answer can be the useful one.
 | Turn alerts into tickets in Autotask PSA | [Autotask PSA](v2/docs/autotask.md) |
 | Turn alerts into tickets in ConnectWise PSA or HaloPSA | [ConnectWise PSA](v2/docs/connectwise.md), [HaloPSA](v2/docs/halopsa.md) |
 | Know what a report or check does, or what it reads | [Reports and features](v2/README.md), the [check catalogue](v2/docs/checks.md) and [What Office Sentry reads](v2/docs/what-office-sentry-reads.md) |
+| See whether a problem is already known, when something stops at most of your clients at once | [Known problems](v2/docs/known-problems.md) | <!-- since 2.20.0 -->
 | Ask "how do I...?" or "is it possible to...?" | [Discussions, Q&A](https://github.com/JackD99/OfficeSentry/discussions/categories/q-a) |
 | Report something that doesn't work | [Open a bug report](https://github.com/JackD99/OfficeSentry/issues/new?template=bug.yml) |
 | Ask for a new report, check or feature | [The request forms](https://github.com/JackD99/OfficeSentry/issues/new/choose) |

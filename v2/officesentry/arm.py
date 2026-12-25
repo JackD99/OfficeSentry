@@ -194,9 +194,13 @@ class ArmClient:
                 attempt += 1
                 continue
             if failure is not None:
-                raise ArmError(0, "network_error", str(failure)) from failure
+                error = ArmError(0, "network_error", str(failure))
+                error.asked = key
+                raise error from failure
             if status != 200:
-                raise _parse_error(answer)
+                error = _parse_error(answer)
+                error.asked = key
+                raise error
             try:
                 body = answer.json()
             except ValueError as exc:

@@ -17,13 +17,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from . import clouds, defender_app, permission_batch, store
+from . import clouds, defender_app, permission_batch, shared_faults, store
 from .collectors import REGISTRY
 from .entra import PERMISSIONS
 from .exchange import REFUSED
 from .formatting import capability
 from .schedule import nightly_collectors
-from .text import plural
+from .text import listed, plural
 from .times import ISO
 
 ALL_PERMISSIONS = len(PERMISSIONS)
@@ -39,6 +39,9 @@ GLOBAL_READER_STEPS = (
     "Microsoft Entra admin centre → Roles and admins → Global Reader → Add assignments, "
     "then select the Office Sentry app"
 )
+
+
+NOTHING_SHARED = shared_faults.Found()
 
 
 @dataclass
@@ -184,12 +187,17 @@ def _explain(error: str) -> str:
     return (error or "no details").removeprefix(SIGN_IN_PREFIX).splitlines()[0][:400]
 
 
-def assess(conn, tenant, now: datetime | None = None) -> Health:
+def assess(conn, tenant, now: datetime | None = None, shared: shared_faults.Found | None = None) -> Health:
+    """``shared`` is what stopped at most clients (``shared_faults.find``), for a caller that asks about many: it's
+    looked up when it isn't given. It's said, but it's no problem of this client's."""
     from .reports.monthly_review import STALE_AFTER
 
     now = now or datetime.now(UTC)
     connection = store.get_connection(conn, tenant["connection_id"]) if tenant["connection_id"] else None
     latest = latest_runs(conn, tenant["id"])
+    if shared is None:
+        shared = shared_faults.find(conn) if any(r["status"] == "failed" for r in latest.values()) else NOTHING_SHARED
+    theirs = [k for k, r in latest.items() if r["status"] == "failed" and shared.covers(tenant["id"], k)]
     succeeded = _succeeded(conn, tenant["id"])
     result = connection_result(conn, tenant["id"])
     nightly = nightly_collectors()
@@ -265,8 +273,8 @@ def assess(conn, tenant, now: datetime | None = None) -> Health:
             )
     elif last_success:
         checks.append(Check("sign_in", "Sign-in", "ok", "Office Sentry signs in and reads the tenant."))
-    elif any(r["status"] == "failed" for r in latest.values()):
-        failed = next(r for r in latest.values() if r["status"] == "failed")
+    elif any(r["status"] == "failed" for k, r in latest.items() if k not in theirs):
+        failed = next(r for k, r in latest.items() if r["status"] == "failed" and k not in theirs)
         checks.append(
             Check("sign_in", "Sign-in", "bad", "Collection has failed so far.", _explain(failed["error"]), "check")
         )
@@ -304,8 +312,8 @@ def assess(conn, tenant, now: datetime | None = None) -> Health:
     # -- Collection ---------------------------------------------------------------------------
     stale_cutoff = (now - STALE_AFTER).strftime(ISO)
     if full:
-        oldest = min(succeeded[k] for k in nightly)
-        if oldest < stale_cutoff and tenant["enabled"]:
+        oldest = min((succeeded[k] for k in nightly if k not in theirs), default=None)
+        if oldest and oldest < stale_cutoff and tenant["enabled"]:
             checks.append(
                 Check(
                     "collection",
@@ -341,7 +349,11 @@ def assess(conn, tenant, now: datetime | None = None) -> Health:
             )
         )
 
-    failing = [(k, _title(k), r["error"] or "") for k, r in latest.items() if r["status"] == "failed" and k in REGISTRY]
+    failing = [
+        (k, _title(k), r["error"] or "")
+        for k, r in latest.items()
+        if r["status"] == "failed" and k in REGISTRY and k not in theirs
+    ]
     if failing:
         first = failing[0][2]
         fix = _explain(first)
@@ -357,8 +369,19 @@ def assess(conn, tenant, now: datetime | None = None) -> Health:
                 "collection",
             )
         )
-    elif latest:
+    elif latest and not theirs:
         checks.append(Check("sources", "Data sources", "ok", "None failing."))
+    if theirs:
+        about = shared_faults.Found(tuple(f for f in shared.faults if f.whole and f.collector in theirs))
+        checks.append(
+            Check(
+                "shared",
+                "Stopped at most clients",
+                "info",
+                f"{listed(about.titles)} can't be read at most clients. {about.lead}.",
+                about.advice,
+            )
+        )
 
     steps = [
         Step("added", "Client added", True),
