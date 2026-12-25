@@ -441,7 +441,15 @@ def test_a_certificate_in_every_form_microsoft_gives():
     pem, der = made.cert_pem.encode(), certs.cert_der(made.cert_pem)
     for form in (der, pem, pem.replace(b"\n", b"\r\n")):
         assert own_app.certificate_thumbprint(base64.b64encode(form).decode()) == made.thumbprint
-    for other in (None, "", 5, "not base64!", base64.b64encode(pem + pem).decode()):
+    version = der.index(b"\xa0\x03\x02\x01\x02") + 4
+    odd = der[:version] + b"\x01" + der[version + 1 :]  # says it's version 2, which the library won't read
+    for other in (
+        None,
+        "",
+        5,
+        "not base64!",
+        *(base64.b64encode(b).decode() for b in (pem + pem, der + b"x", b"x", odd)),
+    ):
         assert own_app.certificate_thumbprint(other) is None
 
 

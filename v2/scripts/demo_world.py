@@ -2760,6 +2760,8 @@ class World:
                 add(at, f"breakglass@{self.c.domain}", "u4", app="Azure Portal", city=self.c.cities[0], mfa=False)
         if self.old_sign_ins:  # an app or printer still signing in the old way
             for back in range(min(days, 29), 0, -3):
+                if not self.c.has("legacy_auth", back):  # a policy blocks it by then
+                    continue
                 add(midnight - timedelta(days=back) + timedelta(hours=10), self.ann.address, "u1", mfa=False)
                 rows[-1] |= {"clientAppUsed": "Authenticated SMTP" if self.c.chance("smtp") < 0.6 else "IMAP4"}
         return rows
@@ -2784,7 +2786,7 @@ class World:
                 add("UserManagement", done, p.left, msp, [target("User", None, p.address, tid=p.uid)])
             if self.c.chance("reset", p.uid) < 0.12:
                 day = 1 + self._n("reset day", p.uid, days)
-                add("UserManagement", "Reset user password", day, lead, [target("User", None, p.address)])
+                add("UserManagement", "Reset user password", day, lead, [target("User", None, p.address, tid=p.uid)])
         # Conditional Access policies switched on and off, found by comparing one week with the next. Each is dated
         # by the day it happened, so the audit log and the nightly reads tell the same story.
         weeks = [min(w, self.c.since) for w in range(days, -1, -7)]
@@ -2830,7 +2832,9 @@ class World:
         if "new_admin" in self.c.open:
             who = self.c.named("mallory")
             roles = [prop("Role.DisplayName", "Global Administrator")]
-            add("RoleManagement", "Add member to role", 9, lead, [target("User", None, who.address, roles)])
+            add(
+                "RoleManagement", "Add member to role", 9, lead, [target("User", None, who.address, roles, tid=who.uid)]
+            )
         if "federation" in self.c.open:
             props = [prop("LiveType", "Federated", "Managed")]
             who = [target("Domain", self.c.domain, props=props)]

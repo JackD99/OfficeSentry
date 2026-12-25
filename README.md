@@ -45,7 +45,7 @@ plainly:
   CIPP or your RMM rather than replacing them.
 - **Nightly, not real time.** It collects every night, or when you ask, and alerts by email, Teams, Slack, a
   webhook or a ticket in Autotask, ConnectWise PSA or HaloPSA (other PSAs through the webhook).
-  The exception: admin changes, risky users and Defender alerts are also read about every 15 minutes. <!-- since 2.15.0 -->
+  The exception: admin changes, risky users and Defender alerts are also read about every 15 minutes.
 - **You run it.** There's no hosted version, and support is the docs and GitHub Discussions.
 
 [How it compares](website/pages/compare/reporting-tools.md) with Microsoft's admin centres, PowerShell, CIPP and
@@ -175,6 +175,18 @@ people without MFA with their last sign-in.
 | **Apps and AI** | apps and consents, unused apps, AI agents |
 | **AI tools** | which AI tools people have connected or installed, what each can reach, who approved it | <!-- since 2.20.0 -->
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
+
+New in 2.15:
+
+- **Security data through the day.** Risky users, Defender alerts and risky admin changes show and alert usually within half
+  an hour, not the next morning.
+- **Three reports open with their answer.** *Devices*, *MFA coverage* and *Secure Score trend* say what matters now and what
+  changed in the last 30 days. Every number opens the rows it counts.
+- **Last read and Refresh now** on every report: how old its data is, and a button to read it again.
+- **A fuller Timeline** for each person: risk detections, dangerous links clicked, quarantined phishing, security alerts and
+  phishing tests, oldest first.
+- **A check for device code sign-in**, which attackers use to get past MFA, and a warning about the OneDrives Microsoft puts
+  back to a smaller limit in January 2027.
 
 New in 2.14:
 
@@ -730,7 +742,7 @@ The same guides are on [officesentry.co.uk](https://officesentry.co.uk/docs/), w
 - [Client portal](v2/docs/client-portal.md): what clients see when they sign in
 - [Distributors' bills](v2/docs/distributor-bills.md): compare what you're billed with what each client has <!-- since 2.18.0 -->
 - [Defaults and overrides](v2/docs/client-overrides.md): settings for one client
-- [How often clients are read](v2/docs/how-often-clients-are-read.md): what's read through the day, and how to change it <!-- since 2.15.0 -->
+- [How often clients are read](v2/docs/how-often-clients-are-read.md): what's read through the day, and how to change it
 - [Our own standard](v2/docs/our-standard.md): the checks you promise at each service level, and who is below them <!-- since 2.18.0 -->
 - [Audit log add-on](v2/docs/audit-log-addon.md): who deleted, shared or opened what
 - [Autotask PSA](v2/docs/autotask.md): tickets in your Autotask for the alerts you choose

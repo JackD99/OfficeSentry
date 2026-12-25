@@ -5,12 +5,13 @@ them. Setup notes written for the MSP stay out of the client's copy unless the d
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from html import unescape
 
 import pytest
 
 from officesentry import delivery, lifecycle, month_end, store
-from officesentry.reports import designs, export, monthly_review
+from officesentry.reports import designs, export, monthly_review, quarterly
 from tests.conftest import approve, login, make_user
 from tests.seed import seed_tenant
 from tests.test_email import _smtp_ready, fake_smtp, sends  # noqa: F401 (autouse fixture)
@@ -244,3 +245,25 @@ def test_deleting_a_tenant_deletes_what_was_left_out(db, two_tenants):
         month_end.leave_out(db, t, PERIOD, "part:licences", "admin")
     lifecycle.delete_tenant(db, store.get_tenant(db, alpha), "admin")
     assert [r[0] for r in db.execute("SELECT tenant_id FROM report_hidden")] == [bravo]
+
+
+def test_the_months_add_up_to_what_the_copy_lists(db, two_tenants):
+    """The month charts, in the monthly review and the quarter, count the same checks as the rest of the copy."""
+    alpha = two_tenants[0]
+    seed_tenant(db, alpha)
+    today = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for i, rule in enumerate(("admin_mfa", "admin_mfa", "legacy_auth_blocked")):
+        db.execute(
+            "INSERT INTO findings (tenant_id, rule_key, object_id, severity, subject, detail, first_seen, last_seen,"
+            " resolved_at) VALUES (?, ?, ?, 'high', ?, '', '2020-01-01T00:00:00Z', ?, ?)",
+            (alpha, rule, f"fixed-{i}", f"Thing {i}", today, today),
+        )
+    db.commit()
+    tenant = store.get_tenant(db, alpha)
+    whole = monthly_review.build(db, tenant)
+    copy = monthly_review.leave_out(whole, {"check:admin_mfa"})
+    assert (whole.months[-1].fixed, copy.months[-1].fixed) == (3, 1)
+    assert (len(whole.resolved), len(copy.resolved)) == (3, 1)
+    assert [m.found for m in copy.months][:-1] == [m.found for m in whole.months][:-1]
+    assert quarterly.build(db, tenant, whole).months[-1].fixed == 3
+    assert quarterly.build(db, tenant, copy, without={"admin_mfa"}).months[-1].fixed == 1
