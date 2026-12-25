@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from bisect import bisect_left
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
@@ -130,6 +131,19 @@ class MonthCount:
     month: date  # the first day
     found: int | None
     fixed: int | None
+    by_check: dict[str, tuple[int, int]] = field(default_factory=dict)  # each check's part of (found, fixed)
+
+    def without(self, checks: set[str]) -> MonthCount:
+        """The month less what these checks found and had fixed."""
+        gone = [self.by_check[key] for key in checks if key in self.by_check]
+        if not gone:
+            return self
+        return MonthCount(
+            self.month,
+            self.found - sum(found for found, _ in gone),
+            self.fixed - sum(fixed for _, fixed in gone),
+            {key: counts for key, counts in self.by_check.items() if key not in checks},
+        )
 
 
 @dataclass
@@ -316,25 +330,30 @@ def found_and_fixed(conn, tenant_id: int, now: datetime, baseline_end: str, mont
     starts = _month_starts(now, months)
     since = datetime(starts[0].year, starts[0].month, 1, tzinfo=UTC).strftime(ISO)
     rows = conn.execute(
-        "SELECT first_seen, reopened_at, resolved_at, check_update FROM findings WHERE tenant_id = ?"
+        "SELECT rule_key, first_seen, reopened_at, resolved_at, check_update FROM findings WHERE tenant_id = ?"
         " AND (first_seen >= ? OR reopened_at >= ? OR resolved_at >= ?)",
         (tenant_id, since, since, since),
     ).fetchall()
-    found: dict[str, int] = {}
-    fixed: dict[str, int] = {}
+    found: dict[str, Counter] = {}  # month: how many by check
+    fixed: dict[str, Counter] = {}
     for r in rows:
         if r["first_seen"] > baseline_end and r["check_update"] != OPENED:
-            found[r["first_seen"][:7]] = found.get(r["first_seen"][:7], 0) + 1
+            found.setdefault(r["first_seen"][:7], Counter())[r["rule_key"]] += 1
         if r["reopened_at"]:
-            found[r["reopened_at"][:7]] = found.get(r["reopened_at"][:7], 0) + 1
+            found.setdefault(r["reopened_at"][:7], Counter())[r["rule_key"]] += 1
         if r["resolved_at"] and r["check_update"] not in (CLOSED, ENDED):
-            fixed[r["resolved_at"][:7]] = fixed.get(r["resolved_at"][:7], 0) + 1
+            fixed.setdefault(r["resolved_at"][:7], Counter())[r["rule_key"]] += 1
     began = (datetime.fromisoformat(baseline_end.replace("Z", "+00:00")) - first_read.LASTS).strftime("%Y-%m")
     out = []
     for start in starts:
         key = f"{start:%Y-%m}"
         known = key >= began and key <= now.strftime("%Y-%m")
-        out.append(MonthCount(start, found.get(key, 0) if known else None, fixed.get(key, 0) if known else None))
+        if not known:
+            out.append(MonthCount(start, None, None))
+            continue
+        came, went = found.get(key, Counter()), fixed.get(key, Counter())
+        by_check = {check: (came[check], went[check]) for check in came.keys() | went.keys()}
+        out.append(MonthCount(start, came.total(), went.total(), by_check))
     return out
 
 
@@ -485,7 +504,7 @@ def seen_by(report: Report, opens: Callable[[str], bool]) -> Report:
 
 def leave_out(report: Report, hidden) -> Report:
     """The report without what a month-end reviewer left out of the client's copy (``month_end.hidden``):
-    ``check:<key>`` drops that check everywhere (lists, counts, the summary, what was fixed and accepted) and
+    ``check:<key>`` drops that check everywhere (lists, counts, the summary, months, what was fixed and accepted) and
     ``kpi:<key>`` drops a key figure. Other items (parts of the report, recommendations) are the templates'.
     Returns the same report when nothing applies; never changes the one it's given."""
     hidden = set(hidden or ())
@@ -509,6 +528,7 @@ def leave_out(report: Report, hidden) -> Report:
         accepted=[a for a in report.accepted if a[0].key not in checks],
         resolved=[row for row in report.resolved if _rule_key(row) not in checks],
         fixed=[g for g in report.fixed if g.key not in checks],
+        months=[m.without(checks) for m in report.months],
     )
 
 
