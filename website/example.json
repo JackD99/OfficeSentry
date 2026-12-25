@@ -21,7 +21,7 @@
     ]
   },
   "finding": {
-    "check": "Every admin has MFA registered",
+    "check": "Admins haven't set up MFA",
     "severity": "critical",
     "account": "breakglass@fabrikam.example",
     "facts": [
