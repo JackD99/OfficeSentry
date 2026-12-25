@@ -92,6 +92,18 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   handed to, with an XLSX of every table, a branded PDF for the management
   meeting and a *PDF without names* (clients as Client 1, Client 2, and no team
   names) to show a prospect. Built from what Office Sentry already keeps.
+  <!-- since 2.21.0 -->
+  It also says how the findings were fixed: put right, removed with the
+  account, device or app they were about, or no longer relevant. One that
+  closed before Office Sentry kept that is counted as not known.
+  **Every report for all clients** has a line above its table. When four
+  clients or fewer hold at least half of what's to review, it names them. Then
+  it says how many clients have fewer, more or the same number to review as 30
+  days ago. Each count opens the table with only those clients. The *Since*
+  column has each client's own difference, on the page and in the PDF, XLSX
+  and CSV. It's blank for a client whose data couldn't be compared, and while
+  the worker is still working out a client's changes after an update.
+  <!-- /since -->
   <!-- since 2.18.0 -->
   **One app, every client** (`/across/one-app`, for people who see app
   reports) looks an app up by part of its name or by its Microsoft app ID, for
@@ -123,6 +135,19 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   couldn't be compared and why, and says "No net change" where nothing differs
   between the two dates: a setting changed and put back in between shows in
   *Activity history*, not here. A client's own page names both dates.
+  <!-- since 2.21.0 -->
+  Each client's line says what changed in a sentence: Conditional Access
+  policies that stopped, new admins, mail forwarded outside and MFA lost come
+  first, and what's left is counted at the end. Each part opens the changes it
+  counts on that client's page, and only mentions reports you can open there.
+  A client's own page puts key changes together by who or what they're about: a
+  new starter's account, licence and laptop are one entry. *By day* lists the
+  same changes by when they came. Some have no exact time from Microsoft, so
+  those say which two reads they came between. New findings on an account, a
+  device, a group, a site or a domain that arrived in the period are marked,
+  and fixed ones say how they were fixed. People who set up MFA, or no longer
+  have it, are key changes too.
+  <!-- /since -->
 - **Downloads**: the reports above have CSV and XLSX. Values from clients can
   never become spreadsheet formulas.
 - **Copy**: a report table's *Copy* button puts the rows shown (after its
@@ -471,6 +496,11 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
 <!-- since 2.15.0 -->
     It opens with what's new, critical first, and names each one. What a client's first read finds isn't new: a client
     you've just added has one line, such as *First read on 18 Dec 2026, 9 high findings*, there and on Today.
+<!-- /since -->
+<!-- since 2.21.0 -->
+    New findings and what changed are together under each client's name, the most pressing client first. Clients with
+    only other changes, and those with nothing new, share a line each. A client whose data is out of date is never
+    listed as having nothing new. The XLSX has every client's sentence.
 <!-- /since -->
   - A weekly **Coming up** email for your team, with the same list as the
     Coming up page above.
@@ -1852,6 +1882,14 @@ minute per mailbox, waiting out Microsoft's "too many messages" answers.
 Approving a month again re-issues it, with a reason, as the next version.
 Clients never see the queue, the reviewers or staff-only notes, and nothing
 written for the month reaches them until it's approved or sent.
+
+<!-- since 2.21.0 -->
+Under the commentary, *What happened* has the month's changes in sentences for the client: how many people were given
+admin rights or set up a second step at sign-in, how many findings were fixed, and where MFA stands. They give numbers,
+never names or the names of settings, and leave out the checks and figures you've left out of the client's copy. *Add*
+puts one in your commentary, for you to change and save. *Copy for an email* copies them all, for when a client asks what's
+been going on.
+<!-- /since -->
 
 When nobody can say whether a month's email arrived (the server stopped, or the
 mail server didn't answer, just as it was handed over), the month stays Approved

@@ -130,7 +130,8 @@ def _rollup_or_404(key: str, allowance: precomputed.Allowance | None = None):
     need_also(*_by_rollup(key))  # so the tenants listed leave out per-client denies
     tenants = _tenants_for(key)
     data = rollups.build(g.db, tenants, key, opens=opens_on, allowance=allowance)
-    return narrow(since.add(data, g.db, tenants, opens_on))
+    # A page is asked for again; a download is a record to keep, so it works out what the worker hasn't yet.
+    return narrow(since.add(data, g.db, tenants, opens_on, wait=0 if allowance else CHANGES_WAIT))
 
 
 def _picker() -> dict:

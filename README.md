@@ -311,6 +311,13 @@ thing in Microsoft's admin centres, in the right client. It's only a link: you s
 - **Clients** puts every client side by side, worst first. Pick any report to compare it across all of them.
 - **What changed** lists new and fixed findings, and changes to admins, accounts, Conditional Access, forwarding, apps,
   devices and groups since last month.
+<!-- since 2.21.0 -->
+  Each client has a sentence that says what matters first, such as "Sam became a Global Administrator", and each part of
+  it opens those changes. On a client's own page, everything that changed about one person, device or setting is together,
+  or you can read it by day.
+- **Every report for all clients** says which few clients have most of what's to review, and has a **Since** column: how
+  many more or fewer each client has than 30 days ago.
+<!-- /since -->
 - **Over time** shows one measure for every client, month by month over the last year, with the ones that slipped first.
 - **Our work this quarter** shows what your team got done: findings fixed, risks accepted, Secure Scores raised and unused
   licences cut. Download it as a branded PDF, with names left out if it's for a prospect.

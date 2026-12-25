@@ -83,6 +83,12 @@ Many reports say what they show in a sentence or two, as their pages do. That's 
 Fields named `_4_weeks` now cover the last 30 days, as What changed and the portal's pages do. The names stay the same through 2.x.
 <!-- /since -->
 
+<!-- since 2.21.0 -->
+`/clients/{client_id}/changes` says what changed in words in `summary`, as What changed does. It's `null` when there are no key changes. The words change with the client's data, so read them to people rather than matching on them. Each new finding has `on_something_new`: `true` when it's about an account, device, group, site or domain that wasn't there at the start of the period. Each fixed one has `how`: `put_right`, `removed` (with what it was about), `not_applicable`, or `null` when it isn't known.
+
+A detail report's comparison has the column `to_review_change_30_days` after `flagged`: how many more (or, below zero, fewer) each client has to review than 30 days ago. It's `null` for a client that can't be compared, and the column isn't there when no client has had anything to review.
+<!-- /since -->
+
 In a comparison, a column's `kind` is `number`, `percent`, `money`, `severity`, `status` or `text`. A column of numbers can still say "Not known" for one client.
 
 ### Names that changed in 2.12

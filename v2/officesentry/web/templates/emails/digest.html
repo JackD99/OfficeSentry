@@ -37,7 +37,7 @@
 {% if d.more_changed %}<div style="font-size:13px;color:#5a5f64;margin-top:4px;">And changes at {{ d.more_changed|plural('more client') }}.</div>{% endif %}
 {% endif %}
 {% if d.small %}
-<div style="font-size:13px;color:#5a5f64;margin-top:10px;">Only smaller changes at {{ d.small|listed }}.</div>
+<div style="font-size:13px;color:#5a5f64;margin-top:10px;">Other changes at {{ d.small|listed }}.</div>
 {% endif %}
 {% if d.quiet %}
 <div style="font-size:13px;color:#5a5f64;margin-top:10px;">Nothing new at {{ d.quiet|listed }}.</div>

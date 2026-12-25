@@ -134,7 +134,7 @@ def test_pages_read_the_stored_rows(client, db, history):
     client.get("/changes")
     client.get("/across/checks")
     db.execute(
-        "UPDATE summary_cache SET data = json_set(data, '$.areas', json_array('Stored area'))"
+        "UPDATE summary_cache SET data = json_set(data, '$.key', '', '$.areas', json_array('Stored area'))"
         " WHERE kind = 'changes:30' AND tenant_id = ?",
         (alpha,),
     )

@@ -1068,9 +1068,9 @@ def _summary(
     )
 
 
-def reviewed(conn, tenants, days: int = DEFAULT_DAYS) -> dict[int, dict[str, tuple[int, int]]]:
+def reviewed(conn, tenants, days: int = DEFAULT_DAYS, wait: float = 0) -> dict[int, dict[str, tuple[int, int]]]:
     """How many each report had to review ``days`` ago and has now, by client, from the rows the worker stored. A
-    client whose row isn't current isn't in it: nothing is worked out here."""
+    client whose row isn't current is worked out while there's ``wait`` left, in seconds, and isn't in it after that."""
     now = datetime.now(UTC)
     stored = Rows(conn, f"changes:{days}", tenants, now)
     out = {}
@@ -1078,6 +1078,8 @@ def reviewed(conn, tenants, days: int = DEFAULT_DAYS) -> dict[int, dict[str, tup
         data = stored.get(t, stored.fingerprint(t, now - timedelta(days=days)))
         if data is not None:
             out[t["id"]] = data.get("review", {})
+    if wait and (late := [t for t in tenants if t["id"] not in out]):
+        out |= {s.tenant["id"]: s.review for s in across(conn, late, days, wait=wait) if not s.pending}
     return out
 
 

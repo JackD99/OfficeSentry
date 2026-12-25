@@ -397,9 +397,9 @@ def _a_month_of_changes(db, tenant_id: int) -> None:
 
 
 GUEST = "g#EXT#@x.com"  # the deleted account
-ON_PAGE = f">Accounts</a> {GUEST}"  # its key change on the Changes tab
+ON_PAGE = f"<strong>{GUEST}</strong>"  # its key change on the Changes tab
 IN_CSV = f"Accounts,,Removed,{GUEST}"
-ON_OVERVIEW = '<span class="title">Accounts</span>'
+ON_OVERVIEW = "ccount deleted</a>"
 
 
 def _sheets(client, url: str) -> list[str]:
@@ -429,7 +429,7 @@ def test_what_changed_shows_only_the_areas_the_person_opens(client, db, alpha):
     csv = client.get(f"/tenants/{alpha}/changes.csv").data.decode()
     assert IN_CSV not in csv and "Admin activity," in csv  # their own areas stay
     overview = client.get(f"/tenants/{alpha}").data.decode()
-    assert ON_OVERVIEW not in overview and '<span class="title">Admin activity</span>' in overview
+    assert ON_OVERVIEW not in overview and ">Changes to " in overview
 
     # First line opens identity reports but not findings.
     role_user(db, "fl", "first_line", tenants=[alpha])

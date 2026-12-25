@@ -308,17 +308,17 @@ def sentences(changes: Iterable[Change], most: int | None = MOST) -> list[list[S
         keys = [clause.key for sentence in said for clause in sentence]
         key = ",".join([REST, *keys])
         if left := len(chosen(found, key)):
-            words = _left(left, " other") if said else f"only smaller changes, to {_n(left, 'thing')}"
+            words = _left(left, " other") if said else f"changes to {_n(left, 'thing')}"
             said.append([Said(words, key, left)])
     return said
 
 
 def _left(n: int, other: str) -> str:
-    return f"smaller changes to{' one' if n == 1 else f' {n:,}'}{other} {plural(n, 'thing').split(' ', 1)[1]}"
+    return f"changes to{' one' if n == 1 else f' {n:,}'}{other} {plural(n, 'thing').split(' ', 1)[1]}"
 
 
-def only_smaller(said: list[list[Said]]) -> bool:
-    """Whether all there is to say is how many smaller changes there were."""
+def only_rest(said: list[list[Said]]) -> bool:
+    """Whether all there is to say is how many things changed."""
     return len(said) == 1 and said[0][0].key == REST
 
 
@@ -374,7 +374,7 @@ def chosen(found: list[Thing], key: str) -> list[Thing]:
 def heading(key: str, n: int) -> str:
     """What the things ``chosen`` picked are, over the list of them."""
     if key.split(",")[0] == REST:
-        return "The smaller changes"
+        return "The other changes"
     return _capital(HEADINGS.get(key, "")) if key in BY_KEY else ""
 
 

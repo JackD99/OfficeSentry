@@ -1144,7 +1144,7 @@ def _digest_first(conn, rows: list[dict], findings: list[dict], since: str) -> d
     first, small, quiet = [], [], []
     for row in rows:
         tenant_id = row["tenant"]["id"]
-        if not row["new_severe"] and said_once.only_smaller(row["said"]):
+        if not row["new_severe"] and said_once.only_rest(row["said"]):
             small.append(row["tenant"]["name"])
         elif row["new_severe"] or row["said"]:
             first.append({"row": row, "findings": mine.get(tenant_id, []), "said": said_once.text(row["said"])})
@@ -1282,7 +1282,7 @@ def build_digest_email(app, conn, schedule, contacts, *, now: datetime | None = 
             lines.append(f"  And changes at {plural(data['more_changed'], 'more client', 'more clients')}.")
     lines += [""] if data["small"] or data["quiet"] else []
     if data["small"]:
-        lines.append(f"Only smaller changes at {listed(data['small'])}.")
+        lines.append(f"Other changes at {listed(data['small'])}.")
     if data["quiet"]:
         lines.append(f"Nothing new at {listed(data['quiet'])}.")
     if data["first_reads"]:

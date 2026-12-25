@@ -45,7 +45,7 @@
       <td class="num">{% if s.fixed %}<span class="pill ok">{{ s.fixed }}</span>{% else %}–{% endif %}</td>
       <td class="num">{{ delta(score) }}</td>
       <td class="num">{{ delta(mfa) }}</td>
-      <td>{% if s.lines %}{% for line in s.lines %}{% for words, clause in line %}{{ words }}{% endfor %} {% endfor %}{% elif s.areas %}Only small changes, in {{ s.areas|join(', ') }}{% else %}<span class="muted">{{ 'Not compared: ' ~ s.gap if s.gap else 'No net change' }}</span>{% endif %}</td></tr>
+      <td>{% if s.lines %}{% for line in s.lines %}{% for words, clause in line %}{{ words }}{% endfor %} {% endfor %}{% elif s.areas %}Only in detail reports: {{ s.areas|join(', ') }}{% else %}<span class="muted">{{ 'Not compared: ' ~ s.gap if s.gap else 'No net change' }}</span>{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>

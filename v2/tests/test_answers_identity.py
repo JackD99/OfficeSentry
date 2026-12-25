@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from officesentry import adminactivity, countries, signins, store
+from officesentry import adminactivity, countries, outsiders, signins, store
 from officesentry.reports import answers, answers_identity, data_reports
 from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
@@ -425,7 +425,7 @@ def test_guests(db, client_as):
 
 
 def test_an_outside_address_reads_as_its_owner_writes_it():
-    address = answers_identity._address
+    address = outsiders.address
     assert address({"userPrincipalName": "ann_lee_partner.org#EXT#@x.onmicrosoft.com"}) == "ann_lee@partner.org"
     assert address({"userPrincipalName": "g#EXT#@x.com"}) == "g#EXT#@x.com"
     assert address({"mail": "a@b.org", "userPrincipalName": "a_b.org#EXT#@x.com"}) == "a@b.org"

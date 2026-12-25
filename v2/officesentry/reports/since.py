@@ -75,11 +75,12 @@ class Line:
         return f"{self.unknown} can't be compared" if self.unknown else ""
 
 
-def add(rollup: Rollup, conn, tenants, opens: OpensOn | None = None) -> Rollup:
-    """Gives a detail report's rollup its Since column, when anything was to review then or is now."""
+def add(rollup: Rollup, conn, tenants, opens: OpensOn | None = None, wait: float = 0) -> Rollup:
+    """Gives a detail report's rollup its Since column, when anything was to review then or is now. ``wait`` is
+    ``month_changes.reviewed``'s."""
     if rollup.key not in data_reports.REPORTS or not DECLARED[rollup.key].compared:
         return rollup
-    counts = month_changes.reviewed(conn, tenants)
+    counts = month_changes.reviewed(conn, tenants, wait=wait)
     found = False
     for row in rollup.rows:
         now = row.values.get(FLAGGED)

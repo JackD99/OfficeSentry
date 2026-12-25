@@ -1254,7 +1254,9 @@ def across_rollup(key: str):
     tenants = _tenants()
     if key in DECLARED and DECLARED[key].shown is not None:
         tenants = [t for t in tenants if key not in data_reports.hidden(g.db, t)]
-    data = since.add(rollups.build(g.db, tenants, key, opens=opens_on), g.db, tenants, opens_on)
+    data = since.add(
+        rollups.build(g.db, tenants, key, opens=opens_on), g.db, tenants, opens_on, wait=across.CHANGES_WAIT
+    )
     capability = {c.key: across.column_capability(data, c) for c in data.columns}
     columns = [c for c in data.columns if can(capability[c.key])]
     names = _column_names(data)

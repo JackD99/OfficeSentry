@@ -2076,6 +2076,10 @@
                         "total": {
                           "type": "integer"
                         },
+                        "summary": {
+                          "type": "string",
+                          "nullable": true
+                        },
                         "figures": {
                           "type": "array",
                           "items": {
@@ -2258,6 +2262,9 @@
                                     "type": "string",
                                     "format": "date-time",
                                     "nullable": true
+                                  },
+                                  "on_something_new": {
+                                    "type": "boolean"
                                   }
                                 },
                                 "required": [
@@ -2267,7 +2274,8 @@
                                   "severity",
                                   "subject",
                                   "first_seen",
-                                  "resolved_at"
+                                  "resolved_at",
+                                  "on_something_new"
                                 ]
                               }
                             },
@@ -2299,6 +2307,10 @@
                                     "type": "string",
                                     "format": "date-time",
                                     "nullable": true
+                                  },
+                                  "how": {
+                                    "type": "string",
+                                    "nullable": true
                                   }
                                 },
                                 "required": [
@@ -2308,7 +2320,8 @@
                                   "severity",
                                   "subject",
                                   "first_seen",
-                                  "resolved_at"
+                                  "resolved_at",
+                                  "how"
                                 ]
                               }
                             }
@@ -2327,6 +2340,7 @@
                         "baseline",
                         "notes",
                         "total",
+                        "summary",
                         "figures",
                         "key_changes",
                         "reports"
