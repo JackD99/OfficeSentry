@@ -21,7 +21,7 @@
     {% else %}
     <label class="small">Why it was expected <input name="note" maxlength="500" required placeholder="e.g. Yearly renewal, ticket 4417"></label>
     <button class="btn sm primary" name="say" value="expected">We expected this</button>
-    <p class="muted small m0">It leaves Changes to review and stays on the report, with your name and this reason. A client who can open Admin activity sees both. Nothing changes in their Microsoft 365.</p>
+    <p class="muted small m0">It leaves Changes to review and stays on the report, with this reason. A client who can open Admin activity sees the reason and that {{ c.ours }} confirmed it, not your name. Nothing changes in their Microsoft 365.</p>
     {% endif %}
   </form>
   {% elif not c.word %}

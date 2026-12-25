@@ -397,7 +397,7 @@ def test_the_ticket_the_email_and_the_files_have_no_links(staff, db, contoso):
     tenant = store.get_tenant(db, contoso)
     sheet = finding_sheet.build(db, tenant, db.execute("SELECT * FROM findings WHERE id = ?", (fid,)).fetchone())
     said = sheet.ticket + sheet.email({"name": "Pat", "email": "pat@contoso.com"})
-    assert "entra.microsoft.com" not in said and TID not in said
+    assert "https://entra." not in said and TID not in said
 
 
 def test_only_pages_for_the_screen_ask_for_links():

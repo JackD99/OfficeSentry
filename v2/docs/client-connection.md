@@ -68,8 +68,8 @@ Most of these are about licences or very large clients, and need nothing from yo
 | `Microsoft didn't answer for N groups` (or teams, sites, apps or accounts) / `N sites couldn't be read, so what was read last is kept` | Microsoft was busy or out of reach for part of the list. Nothing counts as removed or fixed because of it, and *What changed* compares the last collection that was read in full. Before 2.14.0 some of these said *Succeeded*, so you may see *Partial* more often: it's more accurate, not a new problem. |
 | `Intune managed devices need an Intune licence` | Entra ID device records were collected; Intune devices weren't. |
 | `Intune managed devices weren't readable (…)` | `DeviceManagementManagedDevices.Read.All` isn't consented, or Intune isn't set up in the tenant. |
-| `Why devices aren't compliant wasn't readable: …` / `Which devices fail … wasn't readable: …` | <!-- since 2.16.0 --> Microsoft's reason follows. The reports say a device isn't compliant without saying why, or give only some reasons. |
-| `Sync clashes weren't readable: …` | <!-- since 2.16.0 --> Microsoft's reason follows. *Hybrid identity* says the clashes haven't been read. |
+| `Why devices aren't compliant wasn't readable: …` / `Which devices fail … wasn't readable: …` | Microsoft's reason follows. The reports say a device isn't compliant without saying why, or give only some reasons. |
+| `Sync clashes weren't readable: …` | Microsoft's reason follows. *Hybrid identity* says the clashes haven't been read. |
 | `Result was truncated by the page limit` | Very large list; see *Truncated* under [Data collection](#data-collection). |
 | `Get-Mailbox returned more than 200 pages of results; the rest were left out` (or another `Get-` command) | An exceptionally large Exchange answer. Office Sentry keeps the first 200 pages (Exchange sends up to 1,000 results a page) and leaves out the rest; see *Truncated* under [Data collection](#data-collection). |
 

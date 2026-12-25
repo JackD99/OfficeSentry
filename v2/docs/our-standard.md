@@ -1,4 +1,3 @@
-<!-- since 2.18.0 -->
 # Our own standard
 
 You promise different things to different clients. A **standard** is your list of the checks a client should pass, and
@@ -74,4 +73,3 @@ shows it. Clients don't see these pages. Each change is in the activity log, wit
 
 A standard changes no finding, alert or grade. [Client grades](client-grades.md) use the same rules for every client,
 and the Grade page says how the two fit together.
-<!-- /since -->

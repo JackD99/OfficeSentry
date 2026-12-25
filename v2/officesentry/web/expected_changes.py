@@ -31,6 +31,7 @@ def shown(tenant, key: str, row: rows.Details | None, past: bool) -> dict | None
         "word": words.on(action),
         "said": words.about(action),
         "before": words.before(action),
+        "ours": expected_changes.confirmer(g.db),
         "manages": can("findings.manage", tenant["id"]),
     }
 

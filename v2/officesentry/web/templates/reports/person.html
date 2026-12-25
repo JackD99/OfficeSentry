@@ -37,9 +37,9 @@
 
 <section class="doc-section">
   <h2>Everything else about them</h2>
-  <div class="blocks">
+  <div class="brief">
   {% for b in brief.blocks %}
-  <div class="block{{ ' keep' if b.tables|map(attribute='rows')|map('length')|sum + b.facts|length <= 6 }}">
+  <div class="brief-part{{ ' keep' if b.tables|map(attribute='rows')|map('length')|sum + b.facts|length <= 6 }}">
     <h3>{{ b.title }}{% if b.summary %} <span class="pill {{ b.tone or '' }}">{{ b.summary }}</span>{% endif %}</h3>
     {% if b.facts %}<table class="kv"><tbody>{% for label, value in b.facts %}<tr><th scope="row">{{ label }}</th><td>{{ value|pdf_cell }}</td></tr>{% endfor %}</tbody></table>{% endif %}
     {% for t in b.tables %}
