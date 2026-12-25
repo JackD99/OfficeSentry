@@ -77,6 +77,7 @@ GRADE_SEVERITY = {v: k for k, v in SEVERITY_GRADE.items()}
 NO_DATA = "no data has been collected yet"  # why a client nothing was ever read for has no grade
 MONTHS = 12  # months of history
 SERIOUS = ("critical", "high")
+NAMED_LENGTH = 140  # characters
 CHANGED_FOR = timedelta(days=92)  # how long a grade that moved because the rules did says so
 MIN_PEERS = 2  # other clients a comparison needs before anything is said
 # Shown in the client's monthly review unless the MSP switches it off (Settings → Branding).
@@ -401,9 +402,7 @@ class Grade:
             what = listed(self.unlooked)
             out.append(f"{what[0].upper()}{what[1:]} couldn't be looked at, so a problem there isn't in the grade.")
         if outside:
-            found = "; ".join(_lower(p.summary) for p in outside[:3])
-            more = f"; and {len(outside) - 3} more" if len(outside) > 3 else ""
-            out.append(f"Urgent, but not in the grade because it isn't about security: {found}{more}.")
+            out.append(f"Urgent, but not in the grade because it isn't about security: {_named(outside)}.")
         return out
 
     def next_step(self, name: str) -> str:
@@ -429,6 +428,17 @@ def _lower(text: str) -> str:
     if not text or text[0].islower() or (len(text) > 1 and text[1].isupper()):
         return text
     return text[0].lower() + text[1:]
+
+
+def _named(pulls: list[Pull]) -> str:
+    """What the checks found, the first three at most and fewer when they're long: a report's cover holds so much."""
+    said = [_lower(pulls[0].summary)]
+    for p in pulls[1:3]:
+        if len("; ".join(said)) + len(p.summary) > NAMED_LENGTH:
+            break
+        said.append(_lower(p.summary))
+    left = len(pulls) - len(said)
+    return "; ".join(said) + (f"; and {plural(left, 'more check')}" if left else "")
 
 
 def active(results: list[RuleResult], lifecycle: dict | None) -> list[RuleResult]:
@@ -754,11 +764,8 @@ class Progress:
         away = f"between {whom} and {article(nxt)} {nxt}"
         if not named:
             return f"What stands {away} isn't in this report."
-        said = "; ".join(_lower(p.summary) for p in named[:3])
-        if len(named) > 3:
-            said += f"; and {plural(len(named) - 3, 'more check')}"
         part = "" if len(named) == len(self.graded.to_fix) else ". Not all of it is in this report"
-        return f"What stands {away}: {said}{part}."
+        return f"What stands {away}: {_named(named)}{part}."
 
     def text(self, whom: str, shown: Collection[str] | None = None) -> str:
         return " ".join(t for t in (self.done(shown), self.next(whom, shown)) if t)

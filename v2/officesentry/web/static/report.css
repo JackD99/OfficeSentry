@@ -65,8 +65,8 @@ h3 { font-size: var(--fs-lg); font-weight: 600; margin: 0; }
 .verdict.tone-ok { border-left-color: var(--ok-fill); background: var(--ok-soft); border-color: transparent; border-left-color: var(--ok-fill); }
 .verdict .headline { font-size: 1.12rem; font-weight: 600; line-height: 1.35; margin: var(--space-1-5) 0 0; }
 .verdict-body { flex: 1; min-width: 0; }
-.verdict-grade { flex: none; display: grid; justify-items: center; gap: var(--space-0-5); }
-.verdict-grade b { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid currentColor; border-radius: var(--radius); background: var(--surface); font-size: 1.4rem; line-height: 1; }
+.verdict-grade { flex: none; width: 40px; text-align: center; line-height: 1.2; }
+.verdict-grade b { display: block; box-sizing: border-box; height: 40px; border: 1px solid currentColor; border-radius: var(--radius); background: var(--surface); font-size: 1.4rem; line-height: 38px; }
 .verdict-grade small { font-size: var(--fs-2xs); color: var(--muted); }
 .tone-critical .verdict-grade b { color: var(--sev-critical); }
 .tone-high .verdict-grade b { color: var(--sev-high); }
@@ -448,6 +448,13 @@ body.pdf .runhead img { max-height: 7mm; max-width: 45mm; }
 /* Full-page cover */
 body.pdf .cover { page: cover; break-after: page; height: 297mm; position: relative; }
 body.pdf .cover-band { height: 100mm; padding: 18mm 18mm 0; position: relative; }
+/* With a grade the verdict says more, and the contents list still has to fit under it. */
+body.pdf .cover:not(.compact):has(.verdict-grade) .cover-band { height: 68mm; padding-top: 10mm; }
+body.pdf .cover:not(.compact):has(.verdict-grade) .cover-titles { bottom: 7mm; }
+body.pdf .cover:not(.compact):has(.verdict-grade) .cover-meta { grid-template-columns: repeat(4, auto); padding: 6mm 18mm 5mm; }
+body.pdf .cover:not(.compact):has(.verdict-grade) .cover-meta dd { font-size: 9pt; }
+body.pdf .cover:not(.compact):has(.verdict-grade) .toc { margin-top: 5mm; }
+body.pdf .cover:not(.compact):has(.verdict-grade) .toc li { padding: .7mm 0; }
 body.pdf .cover-logo { display: block; margin: 0; }
 body.pdf .cover-logo img { height: 12mm; width: auto; max-width: 70mm; }
 body.pdf .cover-logo .chip { padding: 3mm 4mm; border-radius: 2.5mm; }
@@ -478,6 +485,8 @@ body.pdf .cover.compact h1 { font-size: 20pt; margin-bottom: 0; }
 body.pdf .cover.compact .cover-meta { padding: 3.5mm 0 4mm; grid-template-columns: repeat(4, 1fr); }
 /* On a portrait page, equal columns broke the period and the tenant's domain over two lines; size them to fit. */
 body.pdf article:not(.document) .cover.compact .cover-meta { grid-template-columns: repeat(4, auto); }
+body.pdf .cover.compact .verdict:has(.verdict-grade) { padding: 10px 14px; }
+body.pdf .cover.compact .verdict:has(.verdict-grade) .detail { margin-top: 2px; font-size: 9pt; }
 body.pdf .cover.compact .cover-foot { display: none; }
 body.pdf .doc-compact h2 { margin: 5mm 0 2.2mm; }
 /* The summary's small print stays on its second page. */

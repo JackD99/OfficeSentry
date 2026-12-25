@@ -332,3 +332,11 @@ def test_the_email_and_the_review_page_say_the_same(client, db, attacked, nothin
     email = delivery.build_report_email(client.application, db, schedule, _tenant(db, attacked), [], attach=False).email
     for body in (email.text, email.html):
         assert "Grade D" in body and "nothing was fixed" in body
+
+
+def test_a_long_list_is_cut_so_it_fits_a_cover():
+    long = {k: _result(k, "high") for k in ("external_forwarding", "spf_record", "dkim_enabled", "smtp_auth")}
+    for r in long.values():
+        r.summary = f"{r.key} " + "x" * 90
+    done = grades.Progress(grades.grade(_results(**long)), "2026-01-01T00:00:00Z", grades.Counter(), grades.Counter())
+    assert done.next("you").endswith("; and 3 more checks.")
