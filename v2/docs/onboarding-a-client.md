@@ -65,7 +65,8 @@ away underneath for their IT person. The PDF opens with the same page.
   delete the client. Copy the message again for a new one.
 - The number to ring comes from *Settings → Branding*, *Who clients should contact*, or the client's own contact if it
   has one. The page tells you if there's nobody there yet.
-- If your portal can't be reached from outside your network, the link won't open for the client. Send the PDF instead.
+- If your portal can't be reached from outside your network, the link won't open for the client. Send the PDF instead. With
+  `OFFICESENTRY_REACH=private` the message leaves the link out and points at the PDF.
 <!-- /since -->
 
 <!-- since 2.21.0 -->

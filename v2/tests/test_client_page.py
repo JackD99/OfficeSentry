@@ -74,6 +74,18 @@ def test_it_says_what_the_permissions_would_allow_and_what_one_key_opens(app, st
     assert "one key for all its clients" in first and "could open your files" in first
 
 
+def test_a_portal_closed_to_the_client_sends_them_to_the_pdf(staff, two_tenants, monkeypatch, cfg):
+    """docs/deploy/private.md: with the approval pages let through, the link stays; with nothing let through, it goes."""
+    url = f"/admin/onboarding/{two_tenants[0]}"
+    for setting, linked in (("internet", True), ("approvals", True), ("private", False)):
+        monkeypatch.setattr(cfg, "reach", setting)
+        page = html.unescape(staff.get(url).text)
+        message = page[page.index('id="email-body">') : page.index("</textarea>")]
+        assert ("/approval/" in message) is linked and "\n\n\n" not in message, setting
+        assert ("first page of the attached PDF" in message) is not linked
+        assert "See the page they read" in page  # still there for whoever is about to send it
+
+
 def test_the_pack_opens_with_the_same_page(app, staff, two_tenants, monkeypatch):
     monkeypatch.setattr("officesentry.reports.export.pdf_available", lambda: False)
     web = _words(_first(app.test_client().get(_path(staff, two_tenants[0])).text))
