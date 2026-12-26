@@ -2842,6 +2842,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         if t["base"] != "contoso":
             demo_admin_routes.left_over_app(extras, working[5])
         demo_admin_routes.apps_with_roles(extras)
+        demo_admin_routes.people_of_apps(extras, working[6:9], "sp-roamly")
         demo_backups.connect(extras, t["base"])
         # More of them each month: one five weeks ago, and what somebody added since.
         tools = 1 if first else {"contoso": 3, "northwindtraders": 5}.get(t["base"], 2)

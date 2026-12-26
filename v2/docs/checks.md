@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-85 checks, 62 data sources (collectors) and 79 detail reports.
+85 checks, 63 data sources (collectors) and 79 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -192,6 +192,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `admin_units` | Administrative units | Every administrative unit, whether it is assigned or dynamic and restricted, and the users, groups and devices in each. The admins scoped to each unit come from Admin roles. | `Directory.Read.All` |
 | `agents` | AI agents | The AI agents with their own identity in Entra ID (Microsoft Entra Agent ID), and the application permissions each was given. | `AgentIdentity.Read.All`, `Application.Read.All` |
 | `app_consents` | Apps and consents | Third-party apps, the permissions granted to them, the secrets and certificates added to them here, and app secrets or certificates expiring. | `Application.Read.All`, `Directory.Read.All` |
+| `app_people` | Who uses and owns apps | Who may use each app that isn't open to everyone, and who owns the apps registered here. | `Application.Read.All` |
 | `app_sign_ins` | App sign-ins | When each enterprise app last signed in, for a person or on its own (needs Entra ID P1). | `AuditLog.Read.All` |
 | `apple_tokens` | Apple certificates and tokens | When Intune's Apple push certificate, app purchase tokens and enrolment tokens run out. | `DeviceManagementServiceConfig.Read.All` |
 | `auth_methods_policy` | Sign-in methods policy | Which sign-in methods the tenant allows and for whom, the registration campaign and system-preferred MFA. | `Policy.Read.All`, `Directory.Read.All` |
@@ -260,7 +261,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `admins` | Admins and roles | Every admin role holder with MFA, PIM and sign-in status, a break-glass check, and what activating each privileged role asks for. | `admin_roles`, `conditional_access`, `exchange_admins`, `mfa_registration`, `users` |
 | `ai-tools` | AI tools and agents | The AI tools people have connected to their work accounts or have on managed devices, such as ChatGPT, Claude or Otter.ai: who has each, what it can reach, when it was last used and who approved it. Also here: AI agents. | `admin_roles`, `agents`, `app_consents`, `app_sign_ins`, `detected_apps`, `devices`, `users` |
 | `all-users` | All users | Every account with its department, job title, manager, licences and last sign-in, its managers and departments, and accounts reporting to a blocked manager. | `tenant_profile`, `user_details`, `users` |
-| `apps` | Apps and consents | Third-party apps with access to the tenant, and app credential expiry. | `app_consents` |
+| `apps` | Apps and consents | Third-party apps with access to the tenant, who can use each app, and app credential expiry. | `app_consents`, `app_people` |
 | `auth-methods` | Passwords and sign-in methods | How people sign in and how strong that is: methods by strength, admins without phishing-resistant MFA, the methods policy, and password age and expiry. | `admin_roles`, `auth_methods_policy`, `conditional_access`, `directory_sync`, `mfa_registration`, `users` |
 | `auto-replies` | Automatic replies | Mailboxes answering mail with an out-of-office reply, who outside hears it, and replies that have been on so long they look forgotten. | `auto_replies`, `users` |
 | `autopilot` | Autopilot and enrolment | Computers registered with Windows Autopilot and which were never set up, who may enrol a device in Intune, the personal devices enrolled now, and when Intune's Apple certificates and tokens run out. | `apple_tokens`, `autopilot`, `devices` |
@@ -323,7 +324,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `shared-mailboxes` | Shared mailboxes | Shared, room and equipment mailboxes that can be signed in to, and who uses them. | `mailbox_usage`, `mailboxes`, `tenant_profile`, `users` |
 | `sharepoint` | SharePoint sites | Storage and growth, inactive sites, and which sites are shared outside. | `sharepoint_usage` |
 | `sharepoint-storage` | SharePoint storage | What fills the tenant's SharePoint storage and what to clean up: sites, folders, large and old files, version history and recycle bins. | `sharepoint_storage`, `sharepoint_usage`, `tenant_profile` |
-| `sign-ins` | Sign-in activity | Failed and successful sign-ins over the last week by account, country and app: password guessing, unusual countries, sign-ins without MFA and risky sign-ins. | `sign_ins`, `tenant_profile` |
+| `sign-ins` | Sign-in activity | Failed and successful sign-ins over the last week by account, country and app: password guessing, unusual countries, sign-ins without MFA and risky sign-ins. | `devices`, `sign_ins`, `tenant_profile` |
 | `site-access` | Site access | Who owns, administers and can reach each SharePoint site: ownerless sites, guests, and sites open to everyone in the organisation. | `groups`, `sharepoint_usage`, `site_access`, `users` |
 | `site-permissions` | Site permissions | Who is in each SharePoint site's owners, members, visitors and other groups, and the lists, libraries and subsites with permissions of their own. | `groups`, `site_permissions`, `users` |
 | `software-weaknesses` | Software weaknesses | Which updates would close the most known weaknesses, which have a published attack, and which software is no longer supported. | `devices`, `software_weaknesses` |
@@ -342,7 +343,7 @@ Every application permission the app requests (all read-only) and the collectors
 |---|---|---|---|
 | `AccessReview.Read.All` | Microsoft Graph | Access reviews: which run, who reviews and what they decided | `access_reviews` |
 | `AgentIdentity.Read.All` | Microsoft Graph | AI agents with their own identity in Entra ID (Entra Agent ID) | `agents` |
-| `Application.Read.All` | Microsoft Graph | App registrations, consents, secret expiry | `admin_apps`, `agents`, `app_consents`, `connection`, `own_app` |
+| `Application.Read.All` | Microsoft Graph | App registrations, consents, secret expiry | `admin_apps`, `agents`, `app_consents`, `app_people`, `connection`, `own_app` |
 | `AttackSimulation.Read.All` | Microsoft Graph | Phishing simulations and training (Attack simulation training) | `phishing_training` |
 | `AuditLog.Read.All` | Microsoft Graph | Sign-in activity and audit logs | `admin_activity`, `app_sign_ins`, `legacy_signins`, `mfa_registration`, `own_app`, `sign_ins`, `users` |
 | `BitlockerKey.ReadBasic.All` | Microsoft Graph | Whether a device's BitLocker recovery key is saved (never the key) | `devices` |

@@ -896,17 +896,18 @@ OTHER_APPS = "Other apps"
 APP_ID = "App ID"  # each table's column for it, so a link can open one app's row
 KEYS_ADDED = "Secrets and certificates added here"
 SIGN_ON = "Single sign-on certificates"
+MAY_USE = "Who can use each app"
 
 
 @report(
     "apps",
     "Apps and consents",
-    "Third-party apps with access to the tenant, and app credential expiry.",
-    ("app_consents",),
+    "Third-party apps with access to the tenant, who can use each app, and app credential expiry.",
+    ("app_consents", "app_people"),
     group="devices",
     order=20,
     keywords="entra app registrations enterprise applications oauth consent secrets certificates expiry "
-    "saml sso single sign-on",
+    "saml sso single sign-on assigned users owners ownerless",
 )
 def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     risks = app_risks(snap)
@@ -957,13 +958,14 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
 
     regs = Section(
         REGISTERED,
-        ["App", "Created", "Credentials", "Next expiry", "Another lasts until", "Status", APP_ID],
+        ["App", "Created", "Owners", "Credentials", "Next expiry", "Another lasts until", "Status", APP_ID],
         intro="Apps registered in this tenant. Expired secrets usually mean an integration has stopped "
         "working, or the app is no longer used. Where one is about to expire and another lasts, check that "
         "whatever uses the first has moved to the other: it stops working on that day if it hasn't.",
         empty="No app registrations.",
         optional=(APP_ID,),
     )
+    owners = {o["_id"]: o for o in snap.objects("app_people", "app_owner") or []}
     soon = now.timestamp() + 30 * 86400
     registrations = snap.objects("app_consents", "application") or []
     statuses = []
@@ -990,6 +992,7 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             [
                 a.get("displayName"),
                 _date(a.get("createdDateTime")),
+                _owner_names(owners.get(a["_id"]) or {}),
                 kinds or "None",
                 _date(future[0]) if future else (_date(ends[-1]) + " (expired)" if ends else ""),
                 _date(future[-1]) if status == ONE_EXPIRING else "",
@@ -1000,7 +1003,7 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         )
         statuses.append(status)
     sign_on = _sign_on(snap, now)
-    report.sections = [third, regs, sign_on, _other_apps(snap, {a["id"] for a in risks}, read)]
+    report.sections = [third, regs, _may_use(snap), sign_on, _other_apps(snap, {a["id"] for a in risks}, read)]
     covered = statuses.count(ONE_EXPIRING)
     expiring, expired = statuses.count("Expiring soon") + covered, statuses.count("All expired")
     report.tiles = [
@@ -1034,6 +1037,23 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             Rows(regs.title, {"Status": "All expired"}),
         ),
     ]
+    unread = sum(a["_id"] not in owners for a in registrations)
+    if unread:
+        regs.unread = ("Owners",)
+    if owners or not registrations:
+        nobody = sum(not o.get("ownerCount") for o in owners.values())
+        report.tiles.append(
+            Tile(
+                "Registered apps with no owner",
+                nobody,
+                f"{plural(unread, 'app')} not checked"
+                if unread
+                else "Give each one somebody who knows what it's for"
+                if nobody
+                else "",
+                rows=Rows(regs.title, {"Owners": "None"}),
+            )
+        )
     if not sign_on.unread:
         near = sum(row[3] in ("Expiring soon", ONE_EXPIRING) for row in sign_on.rows)
         report.tiles.append(
@@ -1047,6 +1067,51 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 Rows(SIGN_ON, {"Status": ["Expiring soon", ONE_EXPIRING]}),
             )
         )
+
+
+def _may_use(snap: TenantSnapshot) -> Section:
+    """Who can sign in to each app: everybody, or only whoever it was given to."""
+    section = Section(
+        MAY_USE,
+        ["App", "Who can sign in", "People", "Groups", "Given to", APP_ID],
+        intro="Apps from outside Microsoft and the organisation's own. Unless somebody asked for it to be limited, "
+        "everyone here can sign in to an app, guests included. A group counts once, however many people are in it.",
+        empty="No apps from outside Microsoft.",
+        optional=(APP_ID,),
+    )
+    given = {g["_id"]: g for g in snap.objects("app_people", "app_user") or []}
+    apps = [
+        sp
+        for sp in snap.objects("app_consents", "service_principal") or []
+        if sp.get("microsoft") is not True
+        and sp.get("type") == "Application"
+        and (sp.get("appId") or "").lower() not in snap.own_app_ids
+    ]
+    unread = False
+    for sp in sorted(apps, key=lambda sp: (sp.get("displayName") or "").lower()):
+        people: list = ["", "", ""]
+        limited, who = sp.get("assignmentRequired"), given.get(sp["_id"])
+        if sp.get("accountEnabled") is False:
+            may = "Nobody: switched off"
+        elif limited is False:
+            may = "Everyone here"
+        elif limited is True:
+            may = "Only who it's given to"
+            if who is None:
+                people = [NOT_CHECKED] * 3
+                unread = True
+            else:
+                count = (who.get("users") or 0) + (who.get("groups") or 0)
+                names = [str(g.get("name")) for g in who.get("given") or []][:50]
+                more = [f"{count - len(names)} more"] if count > len(names) else []
+                people = [who.get("users") or 0, who.get("groups") or 0, ", ".join(names + more) or "Nobody"]
+        else:
+            may = NOT_CHECKED
+            unread = True
+        section.add([sp.get("displayName") or sp["_id"], may, *people, _app_page(sp)], key=sp["_id"])
+    if unread:
+        section.unread = ("Who can sign in", "People", "Groups", "Given to")
+    return section
 
 
 def _sign_on(snap: TenantSnapshot, now: datetime) -> Section:

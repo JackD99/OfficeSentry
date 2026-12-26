@@ -101,6 +101,24 @@ def sign_on_apps(swaps: dict) -> None:
     _plus(swaps, graphdata, "SERVICE_PRINCIPALS", apps)
 
 
+def people_of_apps(swaps: dict, users: list[dict], app: str) -> None:
+    """Who may use each app: everybody, but for ``app``, which only ``users`` were given, and the HR one, given to a
+    group. The first of them looks after the first app registered there, and nobody after the others."""
+    given = swaps.setdefault(graphdata, {})
+    limited = {app, "sp-peoplebase"}
+    given["SERVICE_PRINCIPALS"] = [
+        sp | {"appRoleAssignmentRequired": sp["id"] in limited}
+        for sp in given.get("SERVICE_PRINCIPALS", graphdata.SERVICE_PRINCIPALS)
+    ]
+    everyone = {"principalId": "g-everyone", "principalType": "Group", "principalDisplayName": "All staff"}
+    people = [
+        {"principalId": u["id"], "principalType": "User", "principalDisplayName": u["displayName"]} for u in users
+    ]
+    _plus(swaps, adminroutesdata, "GIVEN", {"sp-peoplebase": [everyone], app: people})
+    registered = given.get("APPLICATIONS", graphdata.APPLICATIONS)
+    _plus(swaps, adminroutesdata, "OWNERS", {registered[0]["id"]: [_user(users[0])]})
+
+
 def left_over_app(swaps: dict, owner: dict) -> None:
     """The mailbox move finished long ago; its app still has everything it was given, and somebody's name on it."""
     app = {

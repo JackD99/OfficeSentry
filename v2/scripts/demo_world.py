@@ -3113,6 +3113,7 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
     if heads and w.has("left_over_app"):
         demo_admin_routes.left_over_app(swaps, heads[0])
     demo_admin_routes.apps_with_roles(swaps)
+    demo_admin_routes.people_of_apps(swaps, [w.user(p) for p in w.staff[:3]], "sp-sign")
     ai = demo_ai.add(swaps, client.base, [w.user(p) for p in w.staff], w.devices["MANAGED_DEVICES"], w.ai_tools)
     partners = [trustdata.PARTNERS[0]] + ([trustdata.PARTNERS[1]] if client.chance("partner") < 0.3 else [])
     office, wide, uk, lab = trustdata.NAMED_LOCATIONS

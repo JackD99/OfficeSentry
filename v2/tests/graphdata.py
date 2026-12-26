@@ -433,6 +433,8 @@ SERVICE_PRINCIPALS = [
         "accountEnabled": True,
     },
 ]
+for _sp in SERVICE_PRINCIPALS:  # Microsoft says it of every one: whether only those it's given to may sign in
+    _sp["appRoleAssignmentRequired"] = False
 
 
 def _activity(app_id, **kinds):

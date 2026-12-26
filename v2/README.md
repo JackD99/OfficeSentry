@@ -1454,6 +1454,11 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   Entra ID P2, risky sign-ins too. Each run reads on from where the last
   one stopped, into the activity history, and says which part is still to
   read if it stops. Each account's page shows its own summary.
+  <!-- since 2.27.0 -->
+  *Sign-ins from unmanaged devices* lists who signed in on a phone or computer
+  that Intune doesn't manage, on what and to which apps. Computers joined to an
+  on-premises domain aren't counted. Clients without Intune don't have it.
+  <!-- /since -->
   Beside each unusual country, *Seen before* says whether it's the first time
   for anyone at the client, the first time for that person, or when they were
   last there. It looks back as far as the daily summaries go, says how far that
@@ -1812,6 +1817,9 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   *Single sign-on certificates* lists each app people sign in to through SAML
   and when its certificate runs out, with whether another lasts longer. Coming
   up lists them too.
+  *Who can use each app* says whether everyone here can sign in to an app or
+  only the people and groups it was given to, and who they are. *Owners* says
+  whose name is on each app registered in the tenant.
   <!-- /since -->
   It also has the secrets and certificates added to each app inside the client
   (their dates and IDs, never the secrets), each app's ID, which opens every
