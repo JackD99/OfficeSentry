@@ -2,5 +2,7 @@
 
 from tests.test_specific_mail import CASES
 from tests.test_specific_mail_joined import JOINED
+from tests.test_specific_mail_rules import CASES as RULES
+from tests.test_specific_mail_rules import WHOLE
 
-TESTED = {case[0] for case in (*CASES, *JOINED)}
+TESTED = {case[0] for case in (*CASES, *JOINED, *RULES, *WHOLE)}
