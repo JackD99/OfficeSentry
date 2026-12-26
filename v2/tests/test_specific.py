@@ -8,15 +8,16 @@ import io
 import json
 import re
 import time
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 
-from officesentry import client_portal, delivery, permissions, roles, store
+from officesentry import client_portal, delivery, issued, permissions, report_access, roles, store
 from officesentry.reports import data_reports, kept_rows, precomputed, registry, views
 from officesentry.reports.data_reports import Section
 from officesentry.reports.specific import CATEGORIES, ENTRIES, JOBS, TOPICS, Category, counts, entry, find
 from officesentry.reports.specific.judge import judge, table_of
+from officesentry.reports.specific.said import flagged, said, urgent
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
 
@@ -67,7 +68,7 @@ def marked(own_entries):
     needs = ("reports.identity", "reports.calls")
     registry.source(
         "test-marked", "One person", "What they did.", ("users",), needs=needs, staff_only=True, across=False,
-        recorded=True, kept=False,
+        dated=False, recorded=True, kept=False,
     )(rows)  # fmt: skip
     registry.source("test-open", "Joined rows", "From two places.", ("users",), needs=("reports.identity",))(rows)
     place = _category()
@@ -83,6 +84,14 @@ def seeded(db, two_tenants):
     for t in two_tenants:
         seed_tenant(db, t)
     return two_tenants
+
+
+def _here(db, tenant_id):
+    """The entries this client can have: Azure's aren't there for one without it."""
+    tenant = store.get_tenant(db, tenant_id)
+    gone = data_reports.hidden(db, tenant)
+    gone |= {k for k, made in registry.SOURCES.items() if made.shown and not made.shown(db, tenant)}
+    return [e for e in ENTRIES.values() if e.report not in gone]
 
 
 def _built(db, tenant_id):
@@ -128,6 +137,41 @@ def test_every_table_and_column_an_entry_names_is_in_its_report(db, seeded):
     assert not wrong
 
 
+def test_a_reports_answer_matches_its_rows_and_links_to_the_ones_to_deal_with_first(client, db, seeded):
+    make_user(db, "admin")
+    login(client, "admin")
+    report, today = _built(db, seeded[0]), datetime.now(UTC).date()
+    some = 0
+    for e in ENTRIES.values():
+        found = judge(report(e.report), e)
+        words = said(e, found, None, today)
+        assert bool(words.now) == bool(found.rows and not found.problem), e.key
+        assert not words.before
+        if not 0 < words.urgent < len(found.rows):
+            continue
+        some += 1
+        url = f"/tenants/{seeded[0]}/library/{e.key}"
+        assert flagged(e).replace("&", "&amp;") in client.get(url).text, e.key
+        every, fewer = (len(client.get(f"{url}.csv{q}").text.splitlines()) for q in ("", f"?{flagged(e)}"))
+        assert every - fewer == len(found.rows) - words.urgent, e.key
+    assert some
+
+
+def test_a_reports_answer_says_what_changed_only_when_both_days_are_known(db, seeded):
+    entry, then = ENTRIES["accounts-blocked"], datetime.now(UTC).date()
+    now, old = (_built(db, seeded[0])(entry.report) for _ in range(2))
+    n = len(judge(now, entry).rows)
+    assert n
+    assert not said(entry, judge(now, entry), old, then).before  # the same as it was
+    gone = table_of(old, entry.table)
+    gone.rows = [r for i, r in enumerate(gone.rows) if i not in judge(old, entry).rows[:1]]
+    gone.flags = gone.flags[: len(gone.rows)]
+    before = said(entry, judge(now, entry), old, then).before
+    assert before.startswith(f"Up from {n - 1}" if n > 1 else "There were none")
+    old.notice = "Some accounts couldn't be read."
+    assert not said(entry, judge(now, entry), old, then).before
+
+
 def test_an_entry_has_the_rows_its_report_shows_with_the_same_filters(db, seeded):
     report, today = _built(db, seeded[0]), datetime.now(UTC).date()
     some = 0
@@ -148,7 +192,9 @@ def test_a_value_an_entry_filters_on_is_one_its_report_can_say():
     from pathlib import Path
 
     root = Path(data_reports.__file__).parent.parent
-    code = "\n".join(p.read_text() for p in root.rglob("*.py") if "specific" not in p.parts)
+    # Its own entries don't count, but the builders of its sources do: they're in files called ..._tables.py.
+    said = [p for p in root.rglob("*.py") if "specific" not in p.parts or p.stem.endswith("_tables")]
+    code = "\n".join(p.read_text() for p in said)
     unsaid = [
         (e.key, value)
         for e in ENTRIES.values()
@@ -171,7 +217,7 @@ def test_an_entry_listed_in_two_places_is_one_report(client, db, seeded):
         shown = client.get(f"/library/{topic.category.key}?tenant={seeded[0]}")
         assert page in shown.text and f'id="{topic.key}"' in shown.text, topic.key
     total = re.search(r"([\d,]+) detailed reports", client.get(f"/library?tenant={seeded[0]}").text)[1]
-    assert int(total.replace(",", "")) == len(ENTRIES)
+    assert int(total.replace(",", "")) == len(_here(db, seeded[0]))
 
 
 def test_every_job_is_a_short_list_of_reports_that_are_there(client, db, seeded):
@@ -205,6 +251,32 @@ def test_what_an_entry_cannot_be_is_refused_as_it_is_written(own_entries):
         registry.source("test-no-needs", "Nobody asked", "", (), needs=())
 
 
+@pytest.mark.parametrize(
+    "empty",
+    [
+        "Not checked: Users has never been collected.",
+        "Alerts couldn't be read; see the Security alerts collection's log.",
+        "Alerts will show once the client approves the new permission.",
+        "Microsoft Defender has no incidents to give for this tenant.",
+        "Microsoft doesn't let Office Sentry read this here, though it could read the rest.",
+        "No named locations: they're part of Conditional Access, which needs Entra ID P1.",
+        "No members were read.",
+        "Safe Links policies need Defender for Office 365.",
+        "Links are only checked with Defender for Office 365, which this client doesn't have.",
+    ],
+)
+def test_an_empty_table_nobody_could_fill_is_never_none_found(db, seeded, empty):
+    entry = ENTRIES["accounts"]
+    report = _built(db, seeded[0])(entry.report)
+    section = table_of(report, entry.table)
+    section.rows, section.flags = [], []
+    section.empty = empty
+    found = judge(report, entry)
+    assert (found.known, found.problem) == (False, empty)
+    section.empty = "No change in the window needs a second look."
+    assert judge(report, entry).known
+
+
 # -- Counts and search ---------------------------------------------------------------------------
 
 
@@ -218,10 +290,10 @@ def test_the_number_in_a_list_is_the_number_on_its_page(client, db, seeded):
     assert kept.keys() == {e.key for e in ENTRIES.values() if kept_rows.keeps(e.report)}
     for key, count in kept.items():
         found = judge(report(ENTRIES[key].report), ENTRIES[key])
-        assert (count.n, count.problem) == (len(found.rows), found.problem), key
+        assert (count.n, count.urgent, count.problem) == (len(found.rows), urgent(found), found.problem), key
     key = max(kept, key=lambda k: kept[k].n)
     rows = list(csv.reader(io.StringIO(client.get(f"/tenants/{seeded[0]}/library/{key}.csv").text.lstrip("\ufeff"))))
-    assert len(rows) == kept[key].n + 1
+    assert sum(len(r) > 1 for r in rows) == kept[key].n + 1  # a line above the headings is what wasn't read
 
 
 @pytest.mark.parametrize(
@@ -267,8 +339,10 @@ def test_an_entry_opens_for_whoever_opens_its_report_and_no_one_else(client, db,
     alpha, bravo = seeded
     role_user(db, "mail", ["reports.email", "export"], tenants=(alpha,))
     login(client, "mail")
-    for e in list(ENTRIES.values())[::15]:
-        assert [client.get(p).status_code for p in _files(alpha, e.key)] == [403] * 4, e.key
+    holds = {"reports.email", "export"}
+    for e in _here(db, alpha)[::15]:
+        opens = {*report_access.report_capabilities(e.report), *e.needs} <= holds
+        assert [client.get(p).status_code for p in _files(alpha, e.key)] == [200 if opens else 403] * 4, e.key
     make_user(db, "all")
     client = _as(client, "all")
     assert client.get(f"/tenants/{alpha}/library/accounts").status_code == 200
@@ -367,6 +441,69 @@ def test_opening_and_downloading_a_recorded_report_is_logged_before_it_is_shown(
     assert resp.status_code == 500 and SECRET not in resp.text
 
 
+@pytest.mark.parametrize("gone", ["sent", "across", "dated"])
+def test_a_recorded_source_has_no_way_out_that_is_not_logged(own_entries, gone):
+    marks = {"sent": False, "across": False, "dated": False} | {gone: True}
+    with pytest.raises(ValueError, match="recorded"):
+        registry.source("test-way-out", "One person", "", (), needs=("reports.identity",), recorded=True, **marks)
+
+
+def test_rows_that_are_only_shown_as_they_are_now_ignore_an_earlier_day(client, db, seeded, own_entries):
+    asked = []
+    for key, dated in (("now", False), ("then", True)):
+
+        def rows(snap, now, report, key=key):
+            asked.append((key, now.date(), snap.as_of))
+            report.sections = [Section("Rows", ["Person"])]
+
+        registry.source(f"test-{key}", key, "", ("users",), needs=("reports.identity",), dated=dated)(rows)
+        family = _category().topic(f"test-{key}", key).family("Rows", "All.", f"test-{key}", "rows")
+        family.add(f"test-{key}-all", "All", f"Rows {key}", "All of them.")
+    db.execute("UPDATE runs SET finished_at = '2025-01-01T00:00:00+00:00'")
+    db.execute("UPDATE state_runs SET finished_at = '2025-01-01T00:00:00+00:00'")
+    db.commit()
+    make_user(db, "admin")
+    login(client, "admin")
+    today = datetime.now(UTC).date()
+    for key, day in (("now", today), ("then", date(2025, 3, 1))):
+        for path in (f"library/test-{key}-all", f"library/test-{key}-all.csv", f"email-this/test-{key}"):
+            asked.clear()
+            resp = client.get(f"/tenants/{seeded[0]}/{path}?on=2025-03-01")
+            assert resp.status_code == 200, path
+            assert {(k, d) for k, d, _ in asked} <= {(key, day)}, path
+            assert ("1 March 2025" in resp.text) == (key == "then") or path.endswith(".csv"), path
+        old = datetime(2025, 3, 1, tzinfo=UTC)
+        asked.clear()
+        data_reports.build(db, store.get_tenant(db, seeded[0]), f"test-{key}", as_of=old)
+        assert [(k, d, bool(held)) for k, d, held in asked] == [(key, day, key == "then")]
+
+
+def test_a_client_never_gets_a_file_with_the_librarys_own_rows(client, db, seeded, marked):
+    held = [c.key for c in permissions.CAPABILITIES if c.client_ok]
+    role = roles.create(db, "admin", "Everything a client can", "", "client", "tenants", held)
+    make_user(db, "theirs", "client", tenants=(seeded[0],))
+    db.execute("UPDATE users SET role_id = ? WHERE username = 'theirs'", (role,))
+    client_portal.save(db, client_portal.EVERYTHING, "admin")
+    login(client, "theirs")
+    for kind, opens in (("data:mfa", 1), ("data:test-open", 0), ("view:test-open", 0), ("view:mfa+test-open", 0)):
+        file = issued.IssuedFile(kind, "A file", "file.csv", "text/csv", b"rows")
+        made = issued.archive(db, seeded[0], [file], period="2026-10", trigger="manual", user="x")
+        db.commit()
+        resp = client.get(f"/tenants/{seeded[0]}/report-history/{made[0]}")
+        assert (resp.status_code == 200) == bool(opens), kind
+
+
+def test_the_library_remembers_whose_numbers_it_showed(client, db, seeded):
+    make_user(db, "admin")
+    login(client, "admin")
+    chosen = f'<option value="{seeded[1]}" selected'
+    assert chosen not in client.get("/library").text
+    client.get(f"/library?tenant={seeded[1]}")
+    assert chosen in client.get("/library").text and chosen in client.get("/library/users").text
+    client.get("/library?tenant=")
+    assert chosen not in client.get("/library").text
+
+
 def test_a_source_with_no_marks_does_all_that_a_report_does(client, db, seeded, marked):
     make_user(db, "admin")
     login(client, "admin")
@@ -376,6 +513,7 @@ def test_a_source_with_no_marks_does_all_that_a_report_does(client, db, seeded, 
     assert f"{SECRET} 0" in page and f"{SECRET} 1" not in page
     every = client.get("/across/library/test-open-all.csv").text
     assert every.count(SECRET) == 6
+    assert "6 at 2 clients." in client.get("/across/library/test-open-all").text
     resp = client.post(f"/tenants/{seeded[0]}/library/test-open-deleted/schedule")
     view = db.execute("SELECT * FROM saved_views").fetchone()
     assert resp.status_code == 302 and view["name"] == "Rows open, deleted" and view["report_key"] == "test-open"
@@ -414,7 +552,7 @@ def test_pins_and_what_was_opened_last_are_at_the_top(client, db, seeded):
     client.get(f"/tenants/{seeded[0]}/library/guests-never-accepted")
     client.post("/library/accounts-blocked/pin", data={"on": "1"})
     top = client.get(f"/library?tenant={seeded[0]}").text
-    pinned, recent = re.search(r"Pinned</h2>(.*?)Recent</h2>(.*?)</div></div>", top, re.S).groups()
+    pinned, recent = re.search(r"Pinned</h2>(.*?)Recent</h2>(.*?)</section>", top, re.S).groups()
     assert "Accounts blocked from signing in" in pinned and "never accepted" in recent
     client.post("/library/accounts-blocked/pin", data={"on": "0"})
     assert "Pinned</h2>" not in client.get("/library").text

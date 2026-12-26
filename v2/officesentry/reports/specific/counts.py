@@ -18,6 +18,7 @@ from ..data_reports import DataReport
 from ..precomputed import SPECIFIC, Allowance, Rows, queue_missing
 from .entry import ENTRIES, Entry
 from .judge import judge
+from .said import urgent
 
 WAIT = 0.8  # the seconds a list may spend on counts the worker hasn't got to
 
@@ -25,6 +26,7 @@ WAIT = 0.8  # the seconds a list may spend on counts the worker hasn't got to
 @dataclass(frozen=True)
 class Count:
     n: int = 0
+    urgent: int = 0  # of them, how many are flagged as needing somebody
     short: bool = False  # something it reads is missing, so there may be more
     problem: str = ""  # why it can't be told
 
@@ -35,7 +37,7 @@ class Count:
 
 def of(report: DataReport, entry: Entry) -> Count:
     found = judge(report, entry)
-    return Count(len(found.rows), bool(found.unsure or found.partly), found.problem)
+    return Count(len(found.rows), urgent(found), bool(found.unsure or found.partly), found.problem)
 
 
 def _from(report_key: str) -> list[Entry]:
@@ -43,15 +45,16 @@ def _from(report_key: str) -> list[Entry]:
 
 
 def _packed(report: DataReport, entries: Iterable[Entry]) -> dict:
-    """Mostly plain numbers, since there are thousands: [number] when it may be short, and words for why not."""
+    """Mostly plain numbers, since there are thousands: [number, urgent, whether it may be short] where there's more to
+    say than that, and words for why not."""
     found = {e.key: of(report, e) for e in entries}
-    return {k: c.problem or ([c.n] if c.short else c.n) for k, c in found.items()}
+    return {k: c.problem or ([c.n, c.urgent, int(c.short)] if c.short or c.urgent else c.n) for k, c in found.items()}
 
 
 def _unpacked(kept) -> Count:
     if isinstance(kept, str):
         return Count(problem=kept)
-    return Count(kept[0], True) if isinstance(kept, list) else Count(kept)
+    return Count(kept[0], kept[1], bool(kept[2])) if isinstance(kept, list) else Count(kept)
 
 
 class _Stored:
@@ -117,6 +120,7 @@ class Across:
     """One entry over every client it was counted for."""
 
     n: int = 0
+    urgent: int = 0
     clients: int = 0  # with any
     untold: int = 0  # where it can't be told
 
@@ -142,6 +146,7 @@ def across(conn, tenants, report_keys: Iterable[str], opens_on: Callable[[int], 
             for entry, value in kept.items():
                 c, total = _unpacked(value), out.setdefault(entry, Across())
                 total.n += c.n if c.known else 0
+                total.urgent += c.urgent if c.known else 0
                 total.clients += c.known and c.n > 0
                 total.untold += not c.known
     if late:

@@ -8,7 +8,6 @@
 
   function address() {
     var query = new URLSearchParams(new FormData(form));
-    if (!query.get('tenant')) query.delete('tenant');
     return form.action + '?' + query;
   }
   function search() {

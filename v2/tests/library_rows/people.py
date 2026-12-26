@@ -1,0 +1,17 @@
+"""Accounts, guests, groups, admin rights and sign-ins."""
+
+from . import day
+
+NEVER = "Never"
+
+ROWS = {
+    "accounts-from-ad": (
+        [{"Type": "Member", "Source": "On-premises AD"}],
+        [{"Type": "Member", "Source": "Cloud"}, {"Type": "Guest", "Source": "On-premises AD"}],
+    ),
+    "starters-never-signed-in": ([{"Last sign-in": NEVER}], [{"Last sign-in": day(1)}]),
+    "guests-new": ([{"Invited": day(3)}], [{"Invited": day(40)}, {"Invited": ""}]),
+    "guests-blocked": ([{"Sign-in allowed": "No"}], [{"Sign-in allowed": "Yes"}]),
+    "admins-quiet": ([{"Last sign-in": day(120)}], [{"Last sign-in": day(20)}]),
+    "groups-new": ([{"Created": day(3)}], [{"Created": day(40)}]),
+}

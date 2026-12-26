@@ -9,8 +9,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field, replace
 
+from ...text import plural
 from .. import unsure, views
-from ..data_reports import NOT_CHECKED, DataReport, Section
+from ..data_reports import DataReport, Section
 from .entry import Entry
 
 # A table's own words that say it isn't the whole of it.
@@ -46,7 +47,7 @@ def judge(report: DataReport, entry: Entry) -> Found:
     if section is None:
         why = report.notice or report.gaps or next(iter(report.notes), "")
         return Found(problem=why or f"{report.title} has nothing to read this from for this client.")
-    if not section.rows and section.empty.startswith(NOT_CHECKED):
+    if not section.rows and unsure.UNTOLD.search(section.empty):
         return Found(section, problem=section.empty)
     names = dict(zip(views.column_slugs(section), section.columns, strict=True))
     reads = [c for _, c in entry.view.reads if c != views.FLAG]
@@ -73,7 +74,8 @@ def cut(section: Section, rows: list[int], entry: Entry) -> Section:
     reads = {slugs[c] for _, c in entry.view.reads if c in slugs}
     hidden = {slugs[c] for _, c in entry.view.hidden if c in slugs}
     out.optional = tuple(dict.fromkeys([c for c in section.optional if c not in shown | reads] + sorted(hidden)))
-    out.empty = "None found."
+    if entry.view.fewer_rows:
+        out.empty = "None found."  # the table's own words are about all of it
     if not LIMIT.search(section.intro):
         out.intro = ""  # it introduces the whole table, and the entry has a line of its own
     if entry.view.sorts:
@@ -84,11 +86,15 @@ def cut(section: Section, rows: list[int], entry: Entry) -> Section:
 def as_report(report: DataReport, entry: Entry, found: Found) -> DataReport:
     """The entry as a report of its own, with one table: what its page, its files and its row details show. Its figures
     are its rows', so the detail report's headline figures stay behind."""
+    sections = [cut(found.section, found.rows, entry)] if found.section and not found.problem else []
+    if sections and not found.rows and not found.known:
+        why = found.partly or f"{plural(found.unsure, 'row')} can't be told."
+        sections[0].empty = f"None found so far, but there may be some: {why}"
     return replace(
         report,
         title=entry.title,
         description=entry.about,
-        sections=[cut(found.section, found.rows, entry)] if found.section and not found.problem else [],
+        sections=sections,
         unavailable=found.problem or None,
         tiles=[],
         highlights=[],

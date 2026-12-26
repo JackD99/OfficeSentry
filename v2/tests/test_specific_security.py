@@ -32,7 +32,12 @@ OURS = {
     "azure-backup",
     *(k for k, s in registry.SOURCES.items() if s.builder.__module__ == security_tables.__name__),
 }
-ELSEWHERE = {"posts-date-moved", "posts-removed"}  # they need two nights: the last test
+MOVED = {
+    "posts-changed": {"MC1", "MC2"},
+    "posts-date-moved": {"MC1"},
+    "posts-removed": {"MC3"},
+}  # these need two nights
+FILTERED = [e.key for e in ENTRIES.values() if e.report in OURS and e.view.reads and e.key not in MOVED]
 
 
 @pytest.fixture
@@ -364,9 +369,7 @@ def _names():
 
 def test_every_filter_finds_some_rows_and_leaves_some(db, made_up):
     built, wrong = {}, {}
-    for e in ENTRIES.values():
-        if e.report not in OURS or not e.view.reads or e.key in ELSEWHERE:
-            continue
+    for e in map(ENTRIES.get, FILTERED):
         report = built.get(e.report) or built.setdefault(e.report, _report(db, made_up, e.report))
         found = judge(report, e)
         if found.problem or not 0 < len(found.rows) < len(found.section.rows):
@@ -412,7 +415,7 @@ def test_posts_that_moved_and_went(db, two_tenants):
         store.add_objects(db, run, "service_message", list(posts.items()))
         store.finish_run(db, run, "succeeded")
     report = _report(db, alpha, "message-revisions")
-    for key, ids in (("posts-changed", {"MC1", "MC2"}), ("posts-date-moved", {"MC1"}), ("posts-removed", {"MC3"})):
+    for key, ids in MOVED.items():
         found = judge(report, ENTRIES[key])
         assert {str(found.section.rows[r][1]) for r in found.rows} == ids, key
 

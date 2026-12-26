@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon with context %}
-{% from "_specific.html" import finder, button with context %}
+{% from "_specific.html" import finder, number with context %}
+{% set TOPICS_SHOWN = 5 %}
 {% block title %}Report library · Office Sentry{% endblock %}
 {% block content %}
 <div class="page-head">
@@ -14,25 +15,27 @@
 {% else %}
 {{ finder(tenant, tenants, compares, focus=true) }}
 <div id="specific-results">
-{% if pins or last %}
-<div class="library"><div class="report-own">
-  {% if pins %}<div class="report-group"><h2>Pinned</h2><div class="opts">{% for c in pins %}{{ button(c) }}{% endfor %}</div></div>{% endif %}
-  {% if last %}<div class="report-group"><h2>Recent</h2><div class="opts">{% for c in last %}{{ button(c) }}{% endfor %}</div></div>{% endif %}
-</div></div>
-{% endif %}
-{% if jobs %}
-<section class="lib-jobs"><h2>What are you doing?</h2>
-  <div class="opts">{% for job, entries in jobs %}<a class="opt" href="{{ url_for('specific.job_page', key=job.key, tenant=tenant.id if tenant else none) }}" title="{{ job.about|ours }}">{{ job.title }}</a>{% endfor %}</div></section>
-{% endif %}
+{% macro short(chips) %}<ul>{% for c in chips %}<li><a href="{{ c.href }}" title="{{ c.title }}"><span>{{ c.name }}</span>{{ number(c) }}</a></li>{% endfor %}</ul>{% endmacro %}
+<div class="lib-front">
 <div class="lib-areas">
   {% for category, n, topics in categories %}
   {% set page = url_for('specific.category_page', key=category.key, tenant=tenant.id if tenant else none) %}
   <section class="card">
     <h2>{{ icon(category.icon) }}<a href="{{ page }}">{{ category.title }}</a><span class="n">{{ n }}</span></h2>
-    <p>{{ category.about|ours }}</p>
-    <ul>{% for topic in topics %}<li><a href="{{ page }}#{{ topic.key }}">{{ topic.title }}</a></li>{% endfor %}</ul>
+    <p>{% for topic in topics[:TOPICS_SHOWN] %}<a href="{{ page }}#{{ topic.key }}">{{ topic.title }}</a>{% if not loop.last %}, {% endif %}{% endfor %}{% if topics|length > TOPICS_SHOWN %} <a class="more" href="{{ page }}">and {{ topics|length - TOPICS_SHOWN }} more</a>{% endif %}</p>
+    {% if size[category] %}<a class="look" href="{{ page }}">{{ size[category]|plural('report') }} to look at</a>{% endif %}
   </section>
   {% endfor %}
+</div>
+{#- What's theirs, what needs somebody here, and the way in by what they're doing. First on a phone, beside the
+    categories on anything wider. -#}
+<div class="lib-side">
+  {% if pins %}<section class="pins"><h2>{{ icon('star') }}Pinned</h2>{{ short(pins) }}</section>{% endif %}
+  {% if worth %}<section class="worth"><h2>{{ icon('alert') }}Worth a look{% if tenant %} here{% endif %}</h2>{{ short(worth) }}</section>{% endif %}
+  {% if jobs %}<section class="lib-jobs"><h2>{{ icon('projects') }}What are you doing?</h2>
+    <ul>{% for job, entries in jobs %}<li><a href="{{ url_for('specific.job_page', key=job.key, tenant=tenant.id if tenant else none) }}" title="{{ job.about|ours }}"><span>{{ job.title }}</span></a></li>{% endfor %}</ul></section>{% endif %}
+  {% if last %}<section><h2>{{ icon('clock') }}Recent</h2>{{ short(last) }}</section>{% endif %}
+</div>
 </div>
 </div>
 {% endif %}

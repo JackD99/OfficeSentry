@@ -75,7 +75,7 @@ def compose(tenant_id: int, key: str):
     view = _view(key)
     # A column from another report is sent only by somebody who opens that report too.
     not_yours = "" if all(can(c, t["id"]) for c in _by_report(key, view.reports)) else one_off.NOT_YOURS
-    day = as_of.day(g.db, t["id"], request.args.get("on")) if key not in findings_report.TITLES else None
+    day = as_of.day_of(g.db, t["id"], key) if key not in findings_report.TITLES else None
     earlier = one_off.row_of(g.db, t["id"], request.args.get("draft", 0, type=int))
     if earlier is not None and earlier["report_key"] != key:
         earlier = None

@@ -95,6 +95,7 @@ NAMED = (
     "Everybody Defender's alerts name, with their account and admin roles.",
     ("security_alerts", "users", "admin_roles"),
     needs=(TENANT, IDENTITY),
+    dated=False,
 )
 def alert_people(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if not _read(snap, out, "alerts"):
@@ -140,6 +141,7 @@ def alert_people(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     "Every device Defender's alerts name, with what Intune knows about it.",
     ("security_alerts", "devices"),
     needs=(TENANT, DEVICES),
+    dated=False,
 )
 def alert_devices(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if not _read(snap, out, "alerts"):
@@ -183,6 +185,7 @@ def alert_devices(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     "Which alerts keep coming, from where, and how long each took to close.",
     ("security_alerts",),
     needs=(TENANT,),
+    dated=False,
 )
 def alert_patterns(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if not _read(snap, out, "alerts"):
@@ -266,6 +269,7 @@ def alert_patterns(snap: TenantSnapshot, now: datetime, out: DataReport) -> None
     "The alerts, accounts and devices behind each incident, and how it ended.",
     ("security_alerts",),
     needs=(TENANT,),
+    dated=False,
 )
 def incident_contents(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if not _read(snap, out, "alerts", "incidents"):
