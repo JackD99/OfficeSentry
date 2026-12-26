@@ -447,6 +447,7 @@ MAIL_RULE, CONNECTOR = "Mail flow rule", "Connector"
 SENDER_LISTS = {"AllowedSenderDomains": "Domain", "AllowedSenders": "Sender"}
 ALLOWED, NOT_ALLOWED = "Allowed", "No longer allowed"
 ALLOW_KINDS = {"sender": "Sender", "url": "Link", "file": "File", "ip": "Address"}
+HEADER_WORDS = ("HeaderContainsWords", "SetHeaderValue")  # what a rule looks for in a header, or puts there
 _WRITTEN = ("WhenChanged", "Guid", "Name", "kind", "direction")  # says that something changed, not what
 
 _PROTECTION = by_part("mail_protection_status")
@@ -473,7 +474,12 @@ def protection_changes(looked: Looked) -> Iterator[tuple]:
             if n.was is None or n.now is None:
                 yield n, ADDED if n.was is None else GONE, what, name, *_policy_said(kind, n)
                 continue
-            before, after = settings(n.was, n.now, (*_WRITTEN, *SENDER_LISTS))
+            before, after = settings(n.was, n.now, (*_WRITTEN, *SENDER_LISTS, *HEADER_WORDS))
+            for f in HEADER_WORDS:
+                old, new = n.was.get(f), n.now.get(f)
+                if old != new and (old or new):
+                    before.append(f"{named(f)}: {'set' if old else 'not set'}")
+                    after.append(f"{named(f)}: {'changed' if old and new else 'set' if new else 'not set'}")
             if before or after:
                 yield n, CHANGED, what, name, before, after
 

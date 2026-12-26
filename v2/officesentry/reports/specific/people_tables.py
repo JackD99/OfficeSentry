@@ -86,6 +86,7 @@ def _before(snap: TenantSnapshot, end: datetime) -> set[str] | None:
     READS,
     needs=("reports.tenant", "reports.identity"),
     dated=False,
+    staff_only=True,
 )
 def who(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     found, span = _changes(snap, now, report)

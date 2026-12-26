@@ -519,3 +519,11 @@ def test_stepping_through_the_history_gives_what_each_night_held(nights, db, see
         now = {k: v for k, v in now.items() if v is not None}
         got.append(dict(now))
     assert got == [{k: d["v"] for k, d in night.items()} for night in held[2:]]
+
+
+def test_what_a_rule_looks_for_in_a_header_is_only_said_to_have_changed(nights):
+    for days_ago, rule in ((2, {"HeaderContainsWords": ["first-word"]}), (1, {"HeaderContainsWords": ["next-word"]})):
+        held = FIRST["mail_protection"] | {"transport_rule": {"r": {"Name": "Head", "SetHeaderValue": "", **rule}}}
+        nights.read("mail_protection", days_ago, **held)
+    (row,) = nights.rows("noticed-mail-rules")
+    assert row[4:6] == ["Header contains words: set", "Header contains words: changed"]
