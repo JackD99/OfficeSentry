@@ -313,11 +313,9 @@ old_versions.add(
 big = topic("big-old-files").family(
     "Largest files", "The files that take the most room.", "sharepoint-storage", "largest-files"
 )
-big.add("files-largest", "All", "The largest files", "With who changed each one last.", words="biggest space")
 big.add(
-    "files-over-1gb", "Over 1 GB", "Files over 1 GB", "Of the largest we list for this client.",
-    least={"size": "1 GB"}, sort="-size", words="biggest huge space",
-)  # fmt: skip
+    "files-largest", "All", "The largest files", "With who changed each one last.", words="biggest huge space over 1 gb"
+)
 big.add(
     "files-largest-zip", "ZIP files", "Large ZIP files", "Often a backup or an old copy of what's already here.",
     has={"file": ".zip"}, words="archive compressed backup",

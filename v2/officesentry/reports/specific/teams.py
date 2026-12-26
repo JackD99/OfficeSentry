@@ -9,10 +9,6 @@ from .categories import topic
 teams = topic("teams").family("All teams", "Every team, its channels, apps and last use.", "teams", "every-team")
 teams.add("teams", "All", "All teams", "Channels, guests, apps and last use.", words="microsoft teams list")
 teams.add(
-    "teams-public", "Public", "Public teams", "Any member of staff can join and read everything.",
-    only={"privacy": "Public"}, words="open visibility",
-)  # fmt: skip
-teams.add(
     "teams-new", "New this month", "Teams created in the last 30 days", "Newest first.",
     age={"created": "lt30"}, show=("created",), sort="-created", words="recent",
 )  # fmt: skip
@@ -61,13 +57,7 @@ members.add(
     "team-guests", "Guests", "Guests in each team", "They can read the whole team, except its private channels.",
     only={"team": "Yes", "type": "Guest"}, words="external outside", also=("guest-access",),
 )  # fmt: skip
-members.add(
-    "team-blocked", "Blocked accounts", "Blocked accounts still in a team", "Tidy up after leavers.",
-    only={"team": "Yes", "account-status": "Disabled"}, words="disabled left leavers", also=("leavers",),
-)  # fmt: skip
-sizes = topic("team-people").family(
-    "Team size and guests", "How many people and guests each team has.", "groups", "teams-and-groups"
-)
+sizes = topic("team-people").family("Team size", "How many people each team has.", "groups", "teams-and-groups")
 sizes.add(
     "teams-largest", "Largest", "The largest teams", "A message here reaches the most people.",
     only={"team": "Yes"}, sort="-members", top=25, words="biggest members",
@@ -76,35 +66,6 @@ sizes.add(
     "teams-one-person", "One person or none", "Teams with one person or nobody in them",
     "Nobody to talk to. Usually safe to remove.", only={"team": "Yes"}, most={"members": 1},
     words="empty single member", also=("teams",),
-)  # fmt: skip
-sizes.add(
-    "teams-with-guests", "With guests", "Teams that have guests", "Most guests first.",
-    only={"team": "Yes"}, least={"guests": 1}, sort="-guests", words="external outside", also=("guest-access",),
-)  # fmt: skip
-sizes.add(
-    "teams-public-with-guests", "Public, with guests", "Public teams that have guests",
-    "What staff post there, people outside can read.", only={"team": "Yes", "visibility": "Public"},
-    least={"guests": 1}, words="external outside open", also=("guest-access",),
-)  # fmt: skip
-problems = topic("team-people").family(
-    "Team owner problems", "Teams with nobody, or one person, in charge.", "groups", "needs-attention"
-)
-problems.add(
-    "teams-owner-problems", "All", "Teams with an owner problem", "No owner, one owner, or one who has left.",
-    only={"type": "Team"}, words="ownerless orphaned",
-)  # fmt: skip
-problems.add(
-    "teams-no-owner", "No owner", "Teams with no owner", "Nobody can let people in or change its settings.",
-    only={"type": "Team", "problem": "No owner"}, words="ownerless orphaned",
-)  # fmt: skip
-problems.add(
-    "teams-one-owner", "One owner", "Teams with only one owner", "One leaver away from having none.",
-    only={"type": "Team", "problem": "Single owner"}, words="single",
-)  # fmt: skip
-problems.add(
-    "teams-owner-left", "Owner has left", "Teams whose owners have all left",
-    "It looks owned, but nobody is there.", only={"type": "Team"}, has={"problem": "disabled"},
-    words="blocked disabled leaver ownerless", also=("leavers",),
 )  # fmt: skip
 
 # -- Channels ------------------------------------------------------------------------------------

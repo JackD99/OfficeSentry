@@ -103,7 +103,6 @@ GROUP = {
     "enabledOwnerCount": 2,
     "owners": [{"type": "user", "name": "Ann", "upn": "ann@x.com", "enabled": True}] * 2,
 }  # fmt: skip
-NOBODY = {"owners": [], "enabledOwnerCount": 0}
 TEAM = {
     "displayName": "{}", "visibility": "Private", "createdDateTime": ago(400), "lastActivity": day(2), "activeUsers": 3,
     "channels": [], "apps": [],
@@ -219,11 +218,6 @@ RARE = [
          "group": {"memberCount": 1, "isTeam": False}},
     ),
     (
-        "teams-no-owner", "groups", "group", GROUP,
-        {"nobody": NOBODY},
-        {"owned": {}, "unread": {**NOBODY, "examined": False}, "group": {**NOBODY, "isTeam": False}},
-    ),
-    (
         "phone-numbers-conferences", "phone_numbers", "phone_number", NUMBER,
         {"001": {"use": "conferenceAssigned"}},
         {"002": {}, "003": {"use": "voiceApplicationAssigned"}, "004": {"use": "somethingNew"}},
@@ -264,20 +258,21 @@ def test_an_entry_finds_its_rows_and_only_those(month, key, collector, kind, usu
     assert found(month, key) == set()
 
 
+CHANNELS = [("channels-no-owner", {"alone"}), ("channels-new", {"new"}), ("channels-not-read", {"unread"})]
+SHRINKING, PERSONAL = "sites-shrinking", "outside-people-personal"
+
+
 def test_sites_that_got_smaller_are_told_from_a_month_ago(month):  # noqa: F811
     was = {"smaller": 3 * GB, "a-little": GB + 100, "same": GB, "bigger": GB - 500 * MB}
     month.put(
         "then", "sharepoint_usage", "site", lambda _: [filled(SITE, n, {"storageUsed": v}) for n, v in was.items()]
     )
     month.put("now", "sharepoint_usage", "site", lambda _: [filled(SITE, n, {}) for n in (*was, "new")])
-    (row,) = found(month, "sites-shrinking")
+    (row,) = found(month, SHRINKING)
     assert row == "Smaller"
 
 
-@pytest.mark.parametrize(
-    ("key", "yes"),
-    [("channels-no-owner", {"alone"}), ("channels-new", {"new"}), ("channels-not-read", {"unread"})],
-)
+@pytest.mark.parametrize(("key", "yes"), CHANNELS)
 def test_channels_that_need_a_look(month, key, yes):  # noqa: F811
     channels = [
         channel("usual"),
@@ -297,5 +292,5 @@ def test_personal_addresses_are_told_from_a_companys(month):  # noqa: F811
 
     people = ["sam@gmail.com", "pat@supplier.com"]
     month.put("now", "shared_files", "shared_item", lambda _: [item(p) for p in people])
-    rows = found(month, "outside-people-personal")
+    rows = found(month, PERSONAL)
     assert "sam@gmail.com" in rows and "pat@supplier.com" not in rows
