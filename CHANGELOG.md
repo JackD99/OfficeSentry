@@ -55,6 +55,7 @@ No.
 
 - AI assistants no longer take data that was read this afternoon for last night's. The client summary they read only gave the
   last full collection.
+- On a phone, a finding that names a long email address no longer makes the page scroll sideways.
 
 ## [2.25.0] - 2026-12-25
 
