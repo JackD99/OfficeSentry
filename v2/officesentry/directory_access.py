@@ -156,7 +156,7 @@ JOIN_REQUESTS = {
     "approve a pending request to join a group": "Let in",
     "reject a pending request to join a group": "Refused",
     "cancel a pending request to join a group": "Cancelled",
-    "delete a pending request to join a group": "Request deleted",
+    "delete a pending request to join a group": "Cancelled",
 }
 APP_SYNC = _words(
     {

@@ -7,10 +7,13 @@ didn't work is in a table of its own, so a report that counts blocked accounts n
 
 from __future__ import annotations
 
+from collections import defaultdict
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime, timedelta
+from statistics import median
 
 from ... import adminactivity, events
+from ... import directory_access as access
 from ... import directory_changes as changes
 from ... import directory_objects as objects
 from ...devices import parse_ts
@@ -342,7 +345,7 @@ def settings(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     dated=False,
 )
 def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
-    logged, span = _logged(snap, now, report, YEAR, changes.wants(objects.APPS, objects.APP_PEOPLE))
+    logged, span = _logged(snap, now, report, YEAR, changes.wants(objects.APPS, objects.APP_PEOPLE, access.APP_SYNC))
     if report.unavailable:
         return
     end = parse_ts(snap.as_of) or now
@@ -352,6 +355,7 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     found = [(c, [c.change], [c.what] if c.what else []) for c in objects.apps(logged)] + approved
     found.sort(key=lambda f: f[0].at, reverse=True)
     people = objects.app_people(logged, _types(snap))
+    copied = access.of_kind(logged, access.APP_SYNC, {})
     report.sections = [
         _table(
             "App changes",
@@ -373,6 +377,13 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             ([*_start(c), c.what, *_by(c)] for c in people if not c.failed),
         ),
         _failed("App changes that failed", span, [c for c, *_ in found] + people, subject="App or person"),
+        _table(
+            "Account sync and remote access",
+            ["App or connector"],
+            span,
+            "Accounts copied to and from other apps, and apps on the client's own servers opened to the internet.",
+            ([*_start(c)[:2], _lines(c.what), *_by(c)] for c in copied if not c.failed),
+        ),
     ]
 
 
@@ -385,10 +396,10 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     dated=False,
 )
 def groups(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
-    logged, span = _logged(snap, now, report, YEAR, changes.wants(objects.GROUPS))
+    logged, span = _logged(snap, now, report, YEAR, changes.wants(objects.GROUPS, access.JOIN_REQUESTS))
     if report.unavailable:
         return
-    found = objects.groups(logged)
+    found, asked = objects.groups(logged), access.of_kind(logged, access.JOIN_REQUESTS, _types(snap))
     report.sections = [
         _table(
             "Group changes",
@@ -398,6 +409,13 @@ def groups(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             ([*_start(c), c.what, c.before, c.after, *_by(c)] for c in found if not c.failed),
         ),
         _failed("Group changes that failed", span, found, subject="Group"),
+        _table(
+            "Requests to join groups",
+            ["Account", "Group"],
+            span,
+            "Who asked to join a group, and what its owner said.",
+            ([*_start(c), _lines(c.what), *_by(c)] for c in asked if not c.failed),
+        ),
     ]
 
 
@@ -471,7 +489,49 @@ def guests(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             ([*_start(c), home, c.notes, *_by(c)] for c, home in found if not c.failed),
         ),
         _failed("Invitations that failed", span, [c for c, _ in found], subject="Guest"),
+        _organisations(found, span),
     ]
+
+
+def _organisations(found: list[tuple[Change, str]], span: str) -> Section:
+    table = Section(
+        "Organisations invited",
+        [
+            "Organisation",
+            "Guests invited",
+            "Accepted",
+            "New",
+            "First invited (UTC)",
+            "Last invited (UTC)",
+            "Usual wait",
+        ],
+        intro=f"{span}. Each organisation guests were invited from, the newest first. Accepted counts those guests who "
+        "have accepted since, and the usual wait is how long half of them took.",
+        empty="None in this time.",
+        compare=False,
+        needs=("admin_activity",),
+    )
+    invited: dict[str, dict[str, datetime]] = defaultdict(dict)
+    accepted: dict[str, datetime] = {}
+    new = set()
+    for c, home in found:  # newest first, so the first invitation is the one that stays
+        if c.failed or not home:
+            continue
+        if c.change == "Invited":
+            invited[home][c.who] = c.at
+            if objects.FIRST_ONE in c.notes:
+                new.add(home)
+        elif c.change == "Accepted":
+            accepted[c.who] = c.at
+    for home, guests in sorted(invited.items(), key=lambda h: min(h[1].values()), reverse=True):
+        waits = [accepted[g] - at for g, at in guests.items() if g in accepted and accepted[g] >= at]
+        first, last = (
+            _when(at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M")) for at in (min(guests.values()), max(guests.values()))
+        )
+        wait = median(waits).days if waits else None
+        said = "" if wait is None else plural(wait, "day") if wait else "Under a day"
+        table.add([home, len(guests), len(waits), "Yes" if home in new else "No", first, last, said])
+    return table
 
 
 @source(

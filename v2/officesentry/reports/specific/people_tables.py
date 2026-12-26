@@ -17,7 +17,7 @@ from ..registry import source
 from .activity_tables import BUSY, YEAR, _by, _logged, _start, _table
 
 READS = ("admin_activity", "users", "admin_roles", "app_consents", "sign_ins", "tenant_profile")
-LONG_ENOUGH = timedelta(days=30)  # of history before the first of these changes, to call one somebody's first
+LONG_ENOUGH = timedelta(days=30)  # of history before these changes, to call one somebody's first or an address new
 
 
 def _known(snap: TenantSnapshot) -> Known:
@@ -92,7 +92,7 @@ def who(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         return
     end = parse_ts(snap.as_of) or now
     zone = formatting.current().tz
-    seen, countries = _signed_in(snap, found, end - timedelta(days=BUSY), end)
+    seen, countries = _signed_in(snap, found, end - timedelta(days=BUSY) - LONG_ENOUGH, end)
     people.mark(found, zone, _before(snap, end), seen, countries, _usual(snap))
     everybody = Section(
         "Who makes changes",
@@ -242,7 +242,7 @@ def history(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         "Times nobody read",
         ["From (UTC)", "To (UTC)", "Hours", "Why"],
         intro="The last year. No report about the directory's changes can speak for these times.",
-        empty="The whole of the last year was read.",
+        empty="Nothing is missing from the last year.",
         compare=False,
         needs=("admin_activity",),
     )
