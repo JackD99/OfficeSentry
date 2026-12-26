@@ -14,17 +14,14 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, tzinfo
 
 from .adminactivity import _actor
-from .directory_changes import APP, NOT_KNOWN, PERSON, SYNC, Change, _change, _targets, norm
+from .directory_changes import APP, NOT_KNOWN, PARTNER, PERSON, SYNC, Change, _change, _targets, norm
 from .directory_objects import _done
 from .values import as_text
 
-PARTNER, MICROSOFT, GUEST = "IT partner", "Microsoft", "Guest"
+MICROSOFT, GUEST = "Microsoft", "Guest"
 EMERGENCY, BLOCKED, GONE = "Emergency account", "Blocked now", "Not in the directory now"
 ADMIN, NO_ROLE = "Admin", "No admin role"
-
-# How a partner's own staff are named in a client's log: the partner's name and "Technician" is all it says beside it.
-# https://learn.microsoft.com/entra/id-governance/tenant-governance/how-to-monitor-governing-activity
-_TECHNICIAN = re.compile(r"^user_[0-9a-f]{32}(@|$)", re.IGNORECASE)
+PEOPLE = (PERSON, PARTNER)
 
 AREAS = {
     "usermanagement": "Accounts",
@@ -80,7 +77,7 @@ class Made:
 
     change: Change
     area: str
-    who: str  # as reports show them
+    name: str  # Microsoft's own name for who made it, as the history's counts have it
     who_id: str  # tells two with one name apart
     kinds: list[str]
     # What could stand out about it, for a person. "" for an app, which has no hours and no address.
@@ -102,8 +99,8 @@ class Known:
     apps: set[str]  # and of all there are
 
     def kinds(self, c: Change) -> list[str]:
-        if c.by_type == SYNC:
-            return [SYNC]
+        if c.by_type in (SYNC, PARTNER):
+            return [c.by_type]
         if c.by_type == APP:
             # Microsoft's own services often come with no ID. A name alone proves nothing: any app can have it.
             if not c.by_id:
@@ -111,8 +108,6 @@ class Known:
             return [MICROSOFT if c.by_id in self.microsoft else APP if c.by_id in self.apps else NOT_KNOWN]
         if c.by_type != PERSON:
             return [NOT_KNOWN]
-        if _TECHNICIAN.match(c.by):
-            return [PARTNER]
         out = [EMERGENCY] if c.by_id in self.emergency else []
         user = (self.users or {}).get(c.by_id)
         if user is None:
@@ -139,15 +134,7 @@ def made(events: Iterable[dict], known: Known) -> Iterator[Made]:
             continue
         if c.subject == "Not named":
             c.subject = ""
-        who = c.by
-        if _TECHNICIAN.match(who):
-            who = f"{_said_by(event) or PARTNER} ({who[:9]})"
-        yield Made(c, where, who, c.by_id or c.by.lower(), known.kinds(c))
-
-
-def _said_by(event: dict) -> str:
-    user = (event.get("initiatedBy") or {}).get("user") or {}
-    return as_text(user.get("displayName")).strip() if _actor(event)[1] == "user" else ""
+        yield Made(c, where, _actor(event)[0].lower(), c.by_id or c.by.lower(), known.kinds(c))
 
 
 # -- What stands out ------------------------------------------------------------------------------
@@ -188,10 +175,10 @@ def mark(
     had: dict[str, set[str]] = {}
     for m in sorted(found, key=lambda m: m.change.at):
         c = m.change
-        if c.by_type != PERSON:
+        if c.by_type not in PEOPLE:
             continue
         m.time = LATE if late(c.at, zone) else WORKING
-        m.first = NO if m.who_id in had else NOT_KNOWN if before is None else NO if c.by.lower() in before else YES
+        m.first = NO if m.who_id in had else NOT_KNOWN if before is None else NO if m.name in before else YES
         used = had.setdefault(m.who_id, set())
         here = network(c.ip)
         if not here:
@@ -237,7 +224,7 @@ def bursts(found: Iterable[Made]) -> list[tuple[str, list[Made]]]:
     done: set[tuple] = set()
     for m in sorted(found, key=lambda m: m.change.at):
         c = m.change
-        if c.failed or {SYNC, MICROSOFT}.intersection(m.kinds) or not (c.by_id or c.by_type == PERSON):
+        if c.failed or {SYNC, MICROSOFT}.intersection(m.kinds) or not (c.by_id or c.by_type in PEOPLE):
             continue
         minute = c.at.astimezone(UTC).strftime("%Y%m%d%H%M")
         if c.who and (key := (m.who_id, c.activity, c.who, minute)) in done:

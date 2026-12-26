@@ -872,3 +872,11 @@ def test_a_bulk_job_that_only_started_is_not_one_that_was_done(log):
         )
     )
     assert log.rows("changes-lists", "Change") == ["Accounts downloaded"]
+
+
+def test_a_partners_staff_are_named_by_their_company_in_every_report(log):
+    them = by_user("user_a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4")
+    them["user"]["displayName"] = "Contoso IT Technician"
+    log.write(user_event("Reset user password", 3, them, "ann"))
+    assert log.rows("changes-passwords", "By") == ["Contoso IT Technician (user_a1b2)"]
+    assert log.rows("changes-passwords", "Done by") == [changes.PARTNER]

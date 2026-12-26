@@ -24,12 +24,16 @@ from .devices import parse_ts
 from .values import as_text
 
 PERSON, APP, SYNC, NOT_KNOWN = "Person", "App", "Directory sync", "Not known"
+PARTNER = "IT partner"
 MEMBER, GUEST, GROUP = "Member", "Guest", "Group"
 # The accounts and apps that copy changes from the client's own servers.
 _SYNC_ACCOUNTS = ("sync_", "adtoaadsyncserviceaccount", "on-premises directory synchronization")
 _SYNC_APPS = ("connectsyncprovisioning", "microsoft entra connect sync")
 # A phone number or an address in one of Microsoft's own sentences.
 _NUMBER_OR_ADDRESS = re.compile(r"[^\s@'\"<>]+@[^\s@'\"<>]+|(?<![\w-])\+?\(?\d[\d\s().-]{5,}\d(?![\w-])")
+# How the staff of a company that manages this client are named in its log. Which company is only in their display name.
+# https://learn.microsoft.com/entra/id-governance/tenant-governance/how-to-monitor-governing-activity
+_TECHNICIAN = re.compile(r"^user_[0-9a-f]{32}(@|$)", re.IGNORECASE)
 _DELETED_NAME = re.compile(r"^[0-9a-f]{32}(?=[^@]+@)", re.IGNORECASE)  # what Microsoft puts before a deleted one's name
 
 
@@ -78,12 +82,15 @@ def _name(target: dict) -> str:
 
 
 def _by(event: dict) -> tuple[str, str, str, str]:
-    """(who, their ID, Person, App, Directory sync or Not known, IP address)."""
+    """(who, their ID, Person, App, Directory sync, IT partner or Not known, IP address)."""
     name, kind, ip = adminactivity._actor(event)
     who = adminactivity._actor_id(event, kind) or ""
     low = name.lower()
     if low.startswith(_SYNC_ACCOUNTS if kind == "user" else _SYNC_APPS):
         return name, who, SYNC, ip
+    if kind == "user" and _TECHNICIAN.match(name):
+        company = as_text(event["initiatedBy"]["user"].get("displayName")).strip()
+        return f"{company or PARTNER} ({name[:9]})", who, PARTNER, ip  # the start of their ID tells two of them apart
     return name, who, {"user": PERSON, "app": APP}.get(kind, NOT_KNOWN), ip
 
 

@@ -47,7 +47,7 @@ def _signed_in(snap: TenantSnapshot, found: list[Made], start: datetime, end: da
     """When each of these people first signed in from each network, and the country of each address."""
     seen: dict[str, dict[str, datetime]] = defaultdict(dict)
     countries: dict[str, str] = {}
-    who = {m.change.by_id for m in found if m.change.by_type == people.PERSON and m.change.by_id}
+    who = {m.change.by_id for m in found if m.change.by_type in people.PEOPLE and m.change.by_id}
     for s in events.signins_between(snap.conn, snap.tenant["id"], start, end, people=who) if who else ():
         at, ip = parse_ts(s.get("createdDateTime")), s.get("ipAddress")
         if at is None or not isinstance(ip, str) or (s.get("status") or {}).get("errorCode") != 0:
@@ -108,12 +108,12 @@ def who(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     by: dict[str, list[Made]] = defaultdict(list)
     for m in found:
         by[m.who_id].append(m)
-    for some in sorted(by.values(), key=lambda some: (-len(some), some[0].who.lower())):
+    for some in sorted(by.values(), key=lambda some: (-len(some), some[0].change.by.lower())):
         days = {m.change.at.astimezone(zone).date() for m in some}
-        person = some[0].change.by_type == people.PERSON
+        person = some[0].change.by_type in people.PEOPLE
         everybody.add(
             [
-                some[0].who,
+                some[0].change.by,
                 some[0].kinds,
                 sum(not m.change.failed for m in some),
                 sum(bool(m.change.failed) for m in some),
@@ -147,7 +147,7 @@ def who(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 len(run),
                 plural(took, "minute") if took else "Under a minute",
                 mostly,
-                run[0].who,
+                run[0].change.by,
                 run[0].kinds,
             ]
         )
@@ -169,8 +169,7 @@ def who(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                     m.address,
                     m.place,
                     m.first,
-                    m.who,
-                    *_by(m.change)[1:],
+                    *_by(m.change),
                 ]
                 for m in ours
                 if not m.change.failed
@@ -182,11 +181,7 @@ def who(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             ["On", "Area", "Who they are", "Why it didn't work"],
             span,
             "What somebody tried and Microsoft refused, whatever it was.",
-            (
-                [*_start(m.change), m.area, m.kinds, m.change.failed, m.who, *_by(m.change)[1:]]
-                for m in ours
-                if m.change.failed
-            ),
+            ([*_start(m.change), m.area, m.kinds, m.change.failed, *_by(m.change)] for m in ours if m.change.failed),
         ),
     ]
 

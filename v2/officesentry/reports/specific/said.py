@@ -20,7 +20,7 @@ LONG_NAME = 45
 # First columns that say something about the row and don't name what it's about.
 NOT_A_NAME = re.compile(
     r"(kind|type|id|question|part|severity|status|state|level|replace|what to check|when|date|time|month|day"
-    r"|created|opened|raised|started|ends|read)\b",
+    r"|created|opened|raised|started|ends|read|noticed|from)\b",
     re.IGNORECASE,
 )
 
