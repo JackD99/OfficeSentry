@@ -5,7 +5,7 @@ are in ``people_tables.py``.
 
 from __future__ import annotations
 
-from . import people  # noqa: F401  (so its families come first in each topic)
+from . import people
 from .categories import topic
 
 # -- Admin rights ----------------------------------------------------------------------------------
@@ -24,6 +24,11 @@ person.add(
     words="too many excessive privileged",
 )  # fmt: skip
 person.add(
+    "admins-no-mfa", "No MFA", "Admins with no MFA set up", "The first thing to fix.",
+    only={"mfa-set-up": "No", "sign-in": "Allowed"}, words="2fa without unprotected privileged exchange intune wipe",
+    also=("mfa", "intune-admins"),
+)  # fmt: skip
+person.add(
     "admin-people-hidden", "Not in Entra ID", "Admins you won't find in Entra ID",
     "Their rights are only in Exchange or Intune, where few people look.", 
     but={"admin-in": ["Entra ID", "One part of the company"]},
@@ -36,38 +41,17 @@ person.add(
     words="phishing resistant fido2 passkey authenticator weak", also=("sign-in-methods",),
 )  # fmt: skip
 person.add(
-    "admin-people-blocked", "Blocked", "Blocked accounts that still have admin rights",
-    "Take the rights off, so nobody gets them back by unblocking the account.", only={"sign-in": "Blocked"},
-    words="disabled leavers", also=("leavers",),
-)  # fmt: skip
-person.add(
     "admin-people-new", "New accounts", "Admins whose account is under 30 days old",
     "Attackers make accounts like this. Did you expect each one?", age={"created": "lt30"}, show=("created",),
     sort="-created", words="recent created suspicious",
 )  # fmt: skip
 
 role = topic("admins").family(
-    "Admin roles", "Each role, and how many hold it.", "admin-roles-held", "admin-roles-in-use",
+    "Admin roles", "Each role, who holds it, and how many have no MFA.", "admin-roles-held", "admin-roles-in-use",
 )  # fmt: skip
 role.add(
     "admin-roles", "All", "Every admin role somebody holds", "How many people, apps and groups have each.",
-    words="directory roles assignments count",
-)  # fmt: skip
-role.add(
-    "admin-roles-unprotected", "Without MFA", "Powerful roles held by somebody with no MFA",
-    "One stolen password gives all of it away.", only={"powerful": "Yes"}, least={"no-mfa": 1}, sort="-no-mfa",
-    words="unprotected 2fa privileged",
-)  # fmt: skip
-role.add(
-    "admin-roles-outside", "Held from outside", "Admin roles held by people from outside",
-    "Which roles, and how many hold them.", least={"from-outside": 1}, words="guests external",
-    also=("guest-access",),
-)  # fmt: skip
-role.add(
-    "admin-roles-always-on", "Always on", "Powerful roles that are always on",
-    "With Entra ID P2, people can switch these on when they need them.", only={"powerful": "Yes"},
-    least={"always-on": 1}, sort="-always-on", words="permanent standing pim eligible just in time",
-    also=("temporary-admin",),
+    words="directory roles assignments count privileged without mfa guests",
 )  # fmt: skip
 
 exchange = topic("admins").family(
@@ -82,11 +66,6 @@ exchange.add(
     "They can read any mailbox. Keep this to who needs it.", only={"group": "Discovery Management"},
     words="discovery management ediscovery read all mailboxes privacy", also=("mailbox-access",),
 )  # fmt: skip
-exchange.add(
-    "exchange-admins-no-mfa", "No MFA", "Exchange admins with no MFA set up",
-    "Their mail rights are one stolen password away.", only={"mfa-set-up": "No"}, words="unprotected 2fa",
-    also=("mfa",),
-)  # fmt: skip
 
 intune = topic("intune-admins").family(
     "Who can manage devices", "People who can lock, wipe or change devices.", "intune-admins",
@@ -99,11 +78,6 @@ intune.add(
 intune.add(
     "intune-admins-own-roles", "Intune's own roles", "People with one of Intune's own roles",
     "These don't show with the other admin roles.", only={"from": "Intune"}, words="help desk operator custom rbac",
-)  # fmt: skip
-intune.add(
-    "intune-admins-no-mfa", "No MFA", "People who can wipe devices and have no MFA",
-    "A stolen password could wipe every computer.", only={"mfa-set-up": "No"}, words="unprotected 2fa",
-    also=("mfa",),
 )  # fmt: skip
 intune.add(
     "intune-roles", "Roles in use", "Intune roles in use", "Each role, who holds it and which devices it covers.",
@@ -129,6 +103,11 @@ units.add(
 
 # -- Users -----------------------------------------------------------------------------------------
 
+people.leaving.add(
+    "leavers-done", "All done", "Leavers with nothing left open", "Proof that each was dealt with.",
+    table="nothing-left-open", words="offboarding complete finished",
+)  # fmt: skip
+
 first = topic("accounts").family(
     "People to look at first", "Everything that stands out about each person, together.", "people-first",
     "who-to-look-at", also=("risky-people",),
@@ -153,32 +132,16 @@ parts.add(
     words="headcount location site branch role position subsidiary region city",
 )  # fmt: skip
 parts.add(
-    "mfa-by-department", "MFA", "MFA by department", "How many in each have set it up.",
+    "mfa-by-department", "MFA", "MFA by department",
+    "How many in each have set it up. Pick office or company in the filter instead.",
     only={"group-by": "Department"}, sort="share-with-mfa", hide=("not-signed-in-for-90-days",),
-    words="coverage percentage rollout 2fa team", also=("mfa",),
-)  # fmt: skip
-parts.add(
-    "mfa-by-office", "MFA by office", "Offices where people still need MFA",
-    "Where to go to help people set it up.", only={"group-by": "Office"}, least={"no-mfa": 1}, sort="-no-mfa",
-    hide=("not-signed-in-for-90-days",), words="coverage rollout 2fa site branch location", also=("mfa",),
+    words="coverage percentage rollout 2fa team office site branch location", also=("mfa",),
 )  # fmt: skip
 parts.add(
     "quiet-by-department", "Not signing in", "Departments where people have stopped signing in",
     "People there who can sign in and haven't for 90 days.", only={"group-by": "Department"},
     least={"not-signed-in-for-90-days": 1}, sort="-not-signed-in-for-90-days",
     hide=("no-mfa", "share-with-mfa", "with-mfa"), words="inactive stale unused team", also=("last-use",),
-)  # fmt: skip
-
-people_gone = topic("leavers").family(
-    "Leavers, once each", "One line for each person who left.", "leavers", "still-open",
-)  # fmt: skip
-people_gone.add(
-    "leavers-people", "Still open", "Leavers with something still open", "What's left on each, and what it costs.",
-    words="offboarding disabled checklist",
-)  # fmt: skip
-people_gone.add(
-    "leavers-done", "All done", "Leavers with nothing left open", "Proof that each was dealt with.",
-    table="nothing-left-open", words="offboarding complete finished",
 )  # fmt: skip
 
 # -- Signing in ------------------------------------------------------------------------------------
@@ -250,7 +213,8 @@ trial = topic("conditional-access").family(
     "Policies being tried out", "What would happen if you switched them on.", "ca-in-practice", "report-only-policies",
 )  # fmt: skip
 trial.add(
-    "ca-trial", "All", "What report-only policies would do", "Who they'd stop, and who they'd ask for more.",
+    "ca-trial", "All", "Policies in report-only, and what they would do",
+    "Who they'd stop, and who they'd ask for more.",
     words="report only pilot test impact switch on",
 )  # fmt: skip
 trial.add(
@@ -325,15 +289,11 @@ unused = topic("groups").family(
 )  # fmt: skip
 unused.add(
     "groups-unused", "All", "Microsoft 365 groups with no activity",
-    "No email, files or messages. Ask the owner before you delete one.", words="inactive stale 90 days",
+    "No email, files or messages. Ask the owner before you delete one.", words="public inactive stale 90 days",
 )  # fmt: skip
 unused.add(
     "groups-unused-no-owner", "No owner either", "Unused groups with no owner", "Nobody uses it and nobody would mind.",
     only={"owners": "None"}, words="inactive ownerless orphaned",
-)  # fmt: skip
-unused.add(
-    "groups-unused-public", "Public", "Unused groups that all staff can open", "Old files anybody here can still read.",
-    only={"visibility": "Public"}, words="inactive open visibility",
 )  # fmt: skip
 rules = topic("groups").family("Rules for groups", "Who may make them, and more.", "groups", "settings")
 rules.add(

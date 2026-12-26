@@ -115,10 +115,6 @@ starters.add(
     "starters", "All", "New starters", "Accounts added lately, and whether they're set up.", words="joiners onboarding"
 )
 starters.add(
-    "starters-not-ready", "Something left to do", "New starters who aren't fully set up",
-    "Compared with the people they work with.", only={"status": "Something left to do"}, words="onboarding joiners",
-)  # fmt: skip
-starters.add(
     "starters-never-signed-in", "Not signed in yet", "New starters who haven't signed in",
     "Did they get their details?", age={"last-sign-in": "none"}, words="onboarding joiners first login",
 )  # fmt: skip
@@ -402,15 +398,11 @@ holders.add(
 holders.add(
     "admins-standing", "Always on", "Admins whose role is always on", "Not switched on only when it's needed.",
     only={"how-assigned": "Permanent"}, words="permanent standing pim eligible",
+    also=("temporary-admin",),
 )  # fmt: skip
 holders.add(
     "admins-eligible", "Switch it on", "Admins who switch their role on when they need it", "Eligible in PIM.",
     only={"how-assigned": "Eligible (PIM)"}, words="just in time privileged identity management",
-)  # fmt: skip
-holders.add(
-    "admins-no-mfa", "No MFA", "Admins with no MFA set up", "The first thing to fix.",
-    only={"mfa-set-up": "No"}, words="2fa without unprotected",
-    also=("mfa",),
 )  # fmt: skip
 holders.add(
     "admins-guests", "Guests", "Guests with an admin role", "Somebody from outside can change things here.",
@@ -826,14 +818,6 @@ policies.add(
     "What's really enforced.",
     only={"state": "On"},
     words="ca enabled enforced",
-)
-policies.add(
-    "ca-policies-report-only",
-    "Report-only",
-    "Policies in report-only",
-    "They watch, and stop nothing.",
-    only={"state": "Report-only"},
-    words="ca test audit",
 )
 policies.add(
     "ca-policies-exclusions",
