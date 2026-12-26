@@ -1,6 +1,7 @@
 import faulthandler
 import importlib
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -15,12 +16,15 @@ from pathlib import Path
 import pytest
 from werkzeug.security import generate_password_hash
 
-from officesentry import download_limits, store, tasks
+from officesentry import download_limits, logs, store, tasks
 from officesentry.certs import generate_certificate
 from officesentry.config import ENV_PREFIX, load_config
 from officesentry.crypto import Vault
 from officesentry.db import connect, migrate, utcnow
 from officesentry.web import create_app
+from tests import quicker
+
+quicker.install()
 
 PASSWORD = "correct horse battery"
 # Hashed once, cheaply: the portal's scrypt costs ~0.1 s per hash and per sign-in, hundreds of times a run.
@@ -214,11 +218,31 @@ def _roomy_disk(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _logs_end_with_the_test():
+    """An app keeps a log file in its data folder until another app is made. The folder goes with the test, so its
+    file does too, or the next test's lines would be written to a folder that isn't there."""
+    before = dict(logs._installed)
+    yield
+    for process, handler in list(logs._installed.items()):
+        if before.get(process) is not handler:
+            logging.getLogger().removeHandler(logs._installed.pop(process))
+            handler.close()
+
+
+@pytest.fixture(autouse=True)
 def _fresh_mail_pacer(monkeypatch):
     """Each test starts with nothing sent this minute, so emails sent by earlier tests never make it wait."""
     from officesentry import mailer
 
     monkeypatch.setattr(mailer, "PACER", mailer.Pacer())
+
+
+@pytest.fixture(autouse=True)
+def _no_pause_for_documentation_tools(monkeypatch):
+    """The stand-ins for Hudu and IT Glue have no limit, so nothing waits a quarter of a second between requests."""
+    from officesentry.documentation import tools
+
+    monkeypatch.setattr(tools, "PAUSE", 0)
 
 
 @pytest.fixture
@@ -243,8 +267,16 @@ def storage_kind():
     return "s3"
 
 
+@pytest.fixture(scope="session")
+def empty_database(tmp_path_factory):
+    """Where this process keeps the new database each test's is a copy of."""
+    return tmp_path_factory.mktemp("empty") / "empty.db"
+
+
 @pytest.fixture
-def db(cfg):
+def db(cfg, empty_database):
+    if not cfg.db_path.exists():
+        quicker.new_database(cfg.db_path, empty_database)
     conn = connect(cfg.db_path)
     migrate(conn)
     yield conn
@@ -343,10 +375,16 @@ def forged(signed: str) -> str:
     return f"{value}.{'B' if signature[0] == 'A' else 'A'}{signature[1:]}"
 
 
+@pytest.fixture(scope="session")
+def test_certificate():
+    """The test app's certificate, made once: a key takes longer to make than many a test."""
+    return generate_certificate("test")
+
+
 @pytest.fixture
-def connection_id(db, vault):
+def connection_id(db, vault, test_certificate):
     cid = store.create_connection(
-        db, vault, "Test app", generate_certificate("test"), client_id="11111111-2222-3333-4444-555555555555"
+        db, vault, "Test app", test_certificate, client_id="11111111-2222-3333-4444-555555555555"
     )
     return cid
 

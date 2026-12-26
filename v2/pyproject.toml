@@ -50,6 +50,8 @@ officesentry = ["common_passwords.txt", "company_words.json", "registries.json",
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+# A run writes several gigabytes of databases; only a failed test's are worth keeping.
+tmp_path_retention_policy = "failed"
 # A test that hangs (a lock never released, a thread never joined, a mock never answered) fails after two
 # minutes with every thread's stack, instead of the whole run waiting for the CI job's limit. The slowest
 # test takes about 15 seconds on a loaded runner.

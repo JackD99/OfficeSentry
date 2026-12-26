@@ -18,8 +18,9 @@ name: CI
 # can't be sure of is tested again in full. So a passing run on main always means every Python, Windows,
 # Docker, lint and audit passed on that commit's files.
 #
-# Each Python's tests run in four parts on separate machines at the same time (pytest --shard,
-# tests/conftest.py), and so does Windows' subset, so a run takes minutes rather than a quarter of an hour.
+# Each Python's tests run in two parts on separate machines at the same time (pytest --shard,
+# tests/conftest.py), and so does Windows' subset. More parts would finish sooner but use more minutes: each
+# machine is set up, and makes the data several tests share, for itself.
 # The coverage job then adds up the parts' coverage for the 90% floor and checks that every test ran in
 # exactly one part (scripts/check_shards.py).
 #
@@ -185,11 +186,11 @@ jobs:
 
   test:
     # tested_already.py knows these jobs, and Windows', by their names (tests/test_ci_reuse.py checks).
-    name: test (Python ${{ matrix.python }}, part ${{ matrix.part }} of 4)
+    name: test (Python ${{ matrix.python }}, part ${{ matrix.part }} of 2)
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.pythons != '[]'
     runs-on: ubuntu-24.04
-    timeout-minutes: 60  # 14 to 31, depending on the runner
+    timeout-minutes: 60  # some runners take twice as long as others
     strategy:
       fail-fast: false
       matrix:
@@ -197,11 +198,13 @@ jobs:
         # the changes job decides (see the top of this file).
         python: ${{ fromJSON(needs.changes.outputs.pythons) }}
         # Change PARTS and the name above with this list; the coverage job fails if a part is missing.
-        part: [1, 2, 3, 4]
+        part: [1, 2]
     env:
-      PARTS: 4
+      PARTS: 2
       PART: ${{ matrix.part }}
       NAME: tests-${{ matrix.python }}-${{ matrix.part }}
+      # The tests' databases, in memory: writing them to the disk took a sixth of the time.
+      PYTEST_ADDOPTS: --basetemp=/dev/shm/tests
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
@@ -297,7 +300,7 @@ jobs:
     # need real PDF rendering skip themselves. The files below cover the parts that differ on Windows
     # (file modes, paths, SQLite files, the waitress server, date formats on the account page and in
     # emails). On main only when the pull request's result can't be reused (see the top of this file).
-    name: test (Windows, no Pango, part ${{ matrix.part }} of 3)
+    name: test (Windows, no Pango, part ${{ matrix.part }} of 2)
     needs: changes
     if: needs.changes.outputs.code == 'true' && needs.changes.outputs.windows == 'true'
     runs-on: windows-latest
@@ -305,7 +308,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
@@ -328,7 +331,7 @@ jobs:
       # before the limit, and the slowest tests are listed at the end.
       - run: >-
           pytest -n auto --timeout=360 -o faulthandler_timeout=350 --durations=20
-          --shard ${{ matrix.part }}/3 tests/test_foundation.py tests/test_access.py tests/test_login_security.py
+          --shard ${{ matrix.part }}/2 tests/test_foundation.py tests/test_access.py tests/test_login_security.py
           tests/test_scheduling.py tests/test_backups.py tests/test_serve.py tests/test_recording.py
           tests/test_pdf_export.py tests/test_reports.py tests/test_email.py tests/test_encoding.py
           tests/test_user_profile.py tests/test_pages.py tests/test_isolation_walk.py

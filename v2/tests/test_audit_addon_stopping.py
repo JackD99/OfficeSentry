@@ -25,6 +25,13 @@ from tests.auditdata import TENANT, addon_on, collect, iso, sample
 from tests.conftest import login, make_user
 from tests.test_bulk_onboarding import LOGIN, _sign_in_works
 
+
+@pytest.fixture(autouse=True)
+def _no_wait_between_tries(monkeypatch):
+    """The feed is asked again after 1, 2, 4 and 8 seconds, which nothing here is about."""
+    monkeypatch.setitem(feed.FeedClient.__init__.__kwdefaults__, "sleep", lambda seconds: None)
+
+
 ROOT = f"https://manage.office.com/api/v1.0/{TENANT}/activity/feed"
 
 

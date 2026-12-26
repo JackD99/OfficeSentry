@@ -360,6 +360,7 @@ def test_it_signs_in_as_its_own_app_and_the_token_only_goes_to_defender(db, vaul
         answer(rsps, roles=ALL)
         rsps.get(f"{root}/api/machines", json={"value": [{"id": "1"}], "@odata.nextLink": "https://evil.example/api/x"})
         client = worker.default_defender_factory(vault)(db, dict(store.get_tenant(db, alpha)))
+        client._sleep = lambda seconds: None  # between tries: a minute in all
         with pytest.raises(DefenderError):
             client.get_all("/machines")
         sign_in = next(c.request for c in rsps.calls if c.request.method == "POST")
