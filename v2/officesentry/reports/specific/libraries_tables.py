@@ -335,7 +335,7 @@ SETTINGS = (
     (SITES, "“Create site” is shown", "isSiteCreationUIEnabled", yes_no, "Hiding it doesn't stop them."),
     (SITES, "Older sign-ins are allowed", "isLegacyAuthProtocolsEnabled", yes_no, "They can't ask for MFA."),
     (SITES, "Signs people out when idle", "idleSessionSignOut", _idle, "In a browser, on computers you don't manage."),
-    (SITES, "Shares storage out by itself", "isSitesStorageLimitAutomatic", yes_no, "If not, you set each site's."),
+    (SITES, "Storage is shared out for you", "isSitesStorageLimitAutomatic", yes_no, "If not, you set each site's."),
     (SITES, "Limit for a new site", "siteCreationDefaultStorageLimitInMB", _megabytes, "Used when you set limits."),
     (SITES, "Loop files are allowed", "isLoopEnabled", yes_no, "Loop pages and components kept in SharePoint."),
     (SITES, "Time zone of new sites", "tenantDefaultTimezone", lambda v: v or NOT_KNOWN, "Sites you have keep theirs."),
@@ -375,13 +375,13 @@ def file_settings(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
         return
     table = Section(
         "SharePoint and OneDrive settings",
-        ["Area", "Setting", "Now", "What it means"],
+        ["Setting", "Now", "What it means", "Area"],
         intro="Who files can be shared with is in Guests and sharing.",
         needs=("tenant_policies",),
         about=(),
     )
     for area, setting, key, say, means in SETTINGS:
-        table.add([area, setting, say(found.get(key)), means])
+        table.add([setting, say(found.get(key)), means, area])
     tail(report, table)
 
 

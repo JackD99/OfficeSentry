@@ -2079,6 +2079,7 @@ class World:
         ]
         answers["ONEDRIVE_USAGE"] += [  # leavers', which stay for a while after the account goes
             sharepoint_data._drive(u["mail"], int((2 + n) * 3.7 * GB), activity=28)
+            | {"siteUrl": f"https://{self.c.tenant}-my.sharepoint.com/personal/{re.sub('[@.]', '_', u['mail'])}"}
             for n, u in enumerate(self.deleted_users)
             if u["assignedLicenses"]
         ]

@@ -284,7 +284,7 @@ def test_settings_in_words(db, two_tenants, monkeypatch):
     monkeypatch.setattr(gd, "SHAREPOINT_SETTINGS", gd.SHAREPOINT_SETTINGS | SETTINGS)
     seed_tenant(db, alpha)
     report = data_reports.build(db, store.get_tenant(db, alpha), "file-settings", NOW, opens=data_reports.everything)
-    now = {r[1]: r[2] for r in report.sections[0].rows}
+    now = {r[0]: r[1] for r in report.sections[0].rows}
     assert now["Signs people out when idle"] == "Yes, after 60 minutes"
     assert now["A deleted person's OneDrive is kept for"] == "90 days"
     assert now["Space for each person"] == "1.00 TB"
