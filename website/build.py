@@ -557,37 +557,36 @@ GUIDES = "Guides"  # v2/docs/*.md not listed above
 # `icon` is one of the icons in templates/home.html. Drop the oldest list once a newer one is released.
 WHATS_NEW = [
     {
-        "version": "2.26.0",
-        "title": "Set up with a guide beside you",  # the band's heading
+        "version": "2.27.0",
+        "title": "Installed in minutes",  # the band's heading
         # a sentence under it
-        "summary": "From a new install to the first reports, one step at a time, for an MSP or for your own company. "
-        "No new permissions to approve.",
-        "chip": "A guide for the first setup",  # a few words for the link at the top of the page
+        "summary": "One command, or one form in Azure, to your own Office Sentry. And more answers about each client, "
+        "with no new permissions to approve.",
+        "chip": "Install with one command",  # a few words for the link at the top of the page
         "items": [  # up to six {"icon", "title", "text", "href", "link"}: "link" names the page "href" opens
             {
                 "icon": "review",
-                "title": "A setup guide",
-                "text": "It asks how you'll use Office Sentry, goes with you to each page and points at the button "
-                "to press.",
+                "title": "Install with one command",
+                "text": "It asks three questions, starts Office Sentry with HTTPS and prints the link for your admin "
+                "account. On Azure, a form makes the server too.",
                 "href": "/docs/quick-start/",
                 "link": "Quick start",
             },
             {
                 "icon": "shield",
-                "title": "Just your own company?",
-                "text": "The menu says Your company, and leaves out what's only for looking after several clients.",
-                "href": "/docs/onboarding/",
-                "link": "Add a client",
-            },
-            {
-                "icon": "history",
-                "title": "How old each source is",
-                "text": "The API and AI assistants now say when each source was last read, through the day too.",
-                "href": "/docs/api/",
-                "link": "The API",
+                "title": "Admins Entra ID doesn't show",
+                "text": "Who was added to Exchange's own admin groups, and can search everyone's mailbox without "
+                "holding a role.",
+                "href": "/docs/what-it-reads/",
+                "link": "What it reads",
             },
         ],
-        "also": [],  # smaller changes, a few words each
+        "also": [  # smaller changes, a few words each
+            "Sign-ins from unmanaged devices",
+            "Who can use each app",
+            "Unused groups",
+            "Cost by department",
+        ],
     },
 ]
 

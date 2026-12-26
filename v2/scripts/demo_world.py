@@ -2677,6 +2677,8 @@ class World:
             desk = ("Mac",) if mac else ("Windows",)
             if quiet:
                 apps.append(usagedata.app_user(p.address))
+                mail.append({**usagedata.email_user(p.address), "displayName": p.name})
+                teams.append(usagedata.teams_user(p.address))
                 continue
             if mail_only or web_only or not p.desk:
                 word = () if mail_only else ("Web",)
@@ -2693,15 +2695,8 @@ class World:
             if n % 23 == 11 and self.c.level_at(self.age) < 82:
                 used |= {"otherForMobile": ["Undetermined"], "imap4App": ["Undetermined"]}
             mail_apps.append(usagedata.mail_app_user(p.address, **(used or {"outlookForWeb": ["Undetermined"]})))
-            mail.append(
-                {**usagedata.EMAIL[0], "userPrincipalName": p.address, "displayName": p.name}
-                | {"sendCount": 10 + n * 2, "receiveCount": 90 + n * 7, "readCount": 80 + n * 6}
-            )
-            if not mail_only:
-                teams.append(
-                    {**usagedata.TEAMS[0], "userPrincipalName": p.address}
-                    | {"teamChatMessageCount": n, "privateChatMessageCount": n * 3, "meetingCount": n // 6}
-                )
+            mail.append({**usagedata.email_user(p.address, 10 + n * 2, 90 + n * 7, 80 + n * 6), "displayName": p.name})
+            teams.append(usagedata.teams_user(p.address, *(() if mail_only else (n, n * 3, 1, n // 6))))
             if p.desk and not mail_only and not web_only:
                 row = copy.deepcopy(usagedata.ACTIVATIONS[0])
                 row |= {"userPrincipalName": p.address, "displayName": p.name}

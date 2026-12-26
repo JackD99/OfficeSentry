@@ -398,8 +398,10 @@ jobs:
               echo "([SECURITY.md, \"Checking a release\"](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/SECURITY.md#checking-a-release))."
             fi
             echo
-            echo "Download \`docker-compose.yml\`, \`Caddyfile\` and \`env.example\` below (they run this version"
-            echo "unless \`OFFICESENTRY_VERSION\` in \`.env\` says otherwise), then follow"
+            echo "New install: run \`install.sh\` below on a Linux server"
+            echo "([DEPLOY.md](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/v2/DEPLOY.md#first-start))."
+            echo "By hand, or to update: download \`docker-compose.yml\`, \`Caddyfile\` and \`env.example\` below (they"
+            echo "run this version unless \`OFFICESENTRY_VERSION\` in \`.env\` says otherwise), then follow"
             echo "[DEPLOY.md](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/v2/DEPLOY.md)."
           } >> "$RUNNER_TEMP/notes.md"
           mkdir "$RUNNER_TEMP/files"
@@ -415,6 +417,9 @@ jobs:
           cp v2/Caddyfile "$RUNNER_TEMP/files/Caddyfile"
           # The server's backup jobs (DEPLOY.md, "Off-site backups"), downloaded into the install's deploy folder.
           cp v2/deploy/jobs.sh "$RUNNER_TEMP/files/jobs.sh"
+          # The one-command install, which installs this release and no other.
+          sed "s/^RELEASE=latest .*/RELEASE=$TAG/" v2/deploy/install.sh > "$RUNNER_TEMP/files/install.sh"
+          grep -qx "RELEASE=$TAG" "$RUNNER_TEMP/files/install.sh"
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -425,7 +430,7 @@ jobs:
           gh release create "$TAG" --target "$GITHUB_SHA" --title "Office Sentry $VERSION" \
             --prerelease="$PRERELEASE" --latest="$LATEST" --notes-file "$RUNNER_TEMP/notes.md" \
             "$RUNNER_TEMP/files/docker-compose.yml" "$RUNNER_TEMP/files/Caddyfile" "$RUNNER_TEMP/files/env.example" \
-            "$RUNNER_TEMP/files/jobs.sh"
+            "$RUNNER_TEMP/files/jobs.sh" "$RUNNER_TEMP/files/install.sh"
       # The private package counts against GitHub Free's 500 MB. Tidying never fails a release.
       - name: Remove old releases' images
         continue-on-error: true
