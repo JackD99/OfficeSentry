@@ -48,6 +48,7 @@ from ..reports import (
     schemes,
     set_aside,
     tables,
+    unsure,
     views,
 )
 from ..reports.monthly_review import SUMMARY_STEM, build, client_copy, seen_by
@@ -1162,7 +1163,8 @@ def findings_download(tenant_id: int, ext: str, resolved: bool):
     elif ext == "xlsx":
         resp = file_response(data_reports.to_xlsx(report, brand=branding.load(g.db)), name, ext)
     else:
-        resp = file_response(tables.to_csv(data_reports.section_table(section)), name, ext)
+        table = data_reports.section_table(section)
+        resp = file_response(tables.to_csv(table, notice=unsure.why_empty(report, section)), name, ext)
     audit(g.db, g.user["username"], "report_downloaded", t["id"], f"{report.key}.{ext}")
     return resp
 

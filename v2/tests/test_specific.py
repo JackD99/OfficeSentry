@@ -207,7 +207,8 @@ def test_an_entry_listed_in_two_places_is_one_report(client, db, seeded):
         shown = client.get(f"/library/{topic.category.key}?tenant={seeded[0]}")
         assert page in shown.text and f'id="{topic.key}"' in shown.text, topic.key
     total = re.search(r"([\d,]+) detailed reports", client.get(f"/library?tenant={seeded[0]}").text)[1]
-    assert int(total.replace(",", "")) == len(ENTRIES)
+    gone = data_reports.hidden(db, store.get_tenant(db, seeded[0]))  # Azure, for a client without it
+    assert int(total.replace(",", "")) == sum(e.report not in gone for e in ENTRIES.values())
 
 
 def test_every_job_is_a_short_list_of_reports_that_are_there(client, db, seeded):
@@ -281,9 +282,9 @@ def test_the_number_in_a_list_is_the_number_on_its_page(client, db, seeded):
     for key, count in kept.items():
         found = judge(report(ENTRIES[key].report), ENTRIES[key])
         assert (count.n, count.urgent, count.problem) == (len(found.rows), urgent(found), found.problem), key
-    key = max((k for k in kept if not report(ENTRIES[k].report).notice), key=lambda k: kept[k].n)
+    key = max(kept, key=lambda k: kept[k].n)
     rows = list(csv.reader(io.StringIO(client.get(f"/tenants/{seeded[0]}/library/{key}.csv").text.lstrip("\ufeff"))))
-    assert len(rows) == kept[key].n + 1
+    assert sum(len(r) > 1 for r in rows) == kept[key].n + 1  # a line above the headings is what wasn't read
 
 
 @pytest.mark.parametrize(
@@ -330,7 +331,8 @@ def test_an_entry_opens_for_whoever_opens_its_report_and_no_one_else(client, db,
     role_user(db, "mail", ["reports.email", "export"], tenants=(alpha,))
     login(client, "mail")
     holds = {"reports.email", "export"}
-    for e in list(ENTRIES.values())[::15]:
+    gone = data_reports.hidden(db, store.get_tenant(db, alpha))
+    for e in [e for e in ENTRIES.values() if e.report not in gone][::15]:
         opens = {*report_access.report_capabilities(e.report), *e.needs} <= holds
         assert [client.get(p).status_code for p in _files(alpha, e.key)] == [200 if opens else 403] * 4, e.key
     make_user(db, "all")

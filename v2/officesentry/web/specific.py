@@ -530,7 +530,8 @@ def report_file(tenant_id: int, key: str, ext: str):
 
 def _file(shown, name: str, ext: str):
     if ext == "csv" and shown.sections:
-        said = "; ".join(filter(None, [shown.notice, *shown.notes]))
+        why = unsure.why_empty(shown, shown.sections[0]) or shown.notice
+        said = "; ".join(filter(None, [why, *shown.notes]))
         return file_response(tables.to_csv(data_reports.section_table(shown.sections[0]), notice=said), name, ext)
     if ext == "csv":
         return file_response(tables.to_csv(tables.Table("", ["Note"], [[shown.unavailable or ""]])), name, ext)

@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field, replace
 
+from ...text import plural
 from .. import unsure, views
 from ..data_reports import DataReport, Section
 from .entry import Entry
@@ -85,11 +86,15 @@ def cut(section: Section, rows: list[int], entry: Entry) -> Section:
 def as_report(report: DataReport, entry: Entry, found: Found) -> DataReport:
     """The entry as a report of its own, with one table: what its page, its files and its row details show. Its figures
     are its rows', so the detail report's headline figures stay behind."""
+    sections = [cut(found.section, found.rows, entry)] if found.section and not found.problem else []
+    if sections and not found.rows and not found.known:
+        why = found.partly or f"{plural(found.unsure, 'row')} can't be told."
+        sections[0].empty = f"None found so far, but there may be some: {why}"
     return replace(
         report,
         title=entry.title,
         description=entry.about,
-        sections=[cut(found.section, found.rows, entry)] if found.section and not found.problem else [],
+        sections=sections,
         unavailable=found.problem or None,
         tiles=[],
         highlights=[],

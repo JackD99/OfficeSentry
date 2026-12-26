@@ -5,8 +5,9 @@ from __future__ import annotations
 import re
 from datetime import date
 
+from ..text import plural
 from . import views
-from .data_reports import Section
+from .data_reports import DataReport, Section
 
 # What a cell says when it couldn't be told, not that there's nothing.
 NOT_KNOWN = re.compile(
@@ -50,3 +51,24 @@ def on_it(section: Section, table: str, view: views.View, today: date) -> tuple[
             }
         maybe &= fits
     return found, len(maybe - set(found))
+
+
+def none_left(section: Section, table: str, view: views.View, today: date) -> str:
+    """What a copy of a table says when a filter leaves none of its rows: that there are none, or that it can't tell."""
+    slugs = views.column_slugs(section)
+    lost = [section.columns[slugs.index(c)] for _, c in view.reads if c in slugs]
+    if lost := [name for name in lost if name in section.unread]:
+        return f"Not known: what fills “{lost[0]}” couldn't be read."
+    if maybe := on_it(section, table, view, today)[1]:
+        return (
+            f"None found so far: {plural(maybe, 'row')} can't be told, because what this looks at isn't known for them."
+        )
+    return "No rows match the filters."
+
+
+def why_empty(report: DataReport, section: Section) -> str:
+    """What a file with only this table's rows has to say when there are none, unless there really are none."""
+    if section.rows:
+        return ""
+    untold = section.empty if UNTOLD.search(section.empty) else ""
+    return " ".join(filter(None, (untold, report.notice)))

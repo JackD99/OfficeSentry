@@ -49,8 +49,8 @@ def _made_up(report, table, rows):
 
 
 def test_every_entry_has_been_seen_to_find_something(demo):
-    samples, never, wrong = library_rows.every(), [], []
-    assert not samples.keys() - ENTRIES.keys(), "rows for an entry that isn't there"
+    (samples, tested), never, wrong = library_rows.every(), [], []
+    assert not (samples.keys() | tested) - ENTRIES.keys(), "rows for an entry that isn't there"
     for e in ENTRIES.values():
         if e.key in samples:
             finds, leaves = samples[e.key]
@@ -60,7 +60,7 @@ def test_every_entry_has_been_seen_to_find_something(demo):
             got = judge(_made_up(report, e.table, [*finds, *leaves]), e)
             if got.problem or sorted(got.rows) != list(range(len(finds))):
                 wrong.append((e.key, got.problem or got.rows))
-        elif e.view.fewer_rows and not any(judge(r, e).rows for r in demo(e.report)):
+        elif e.view.fewer_rows and e.key not in tested and not any(judge(r, e).rows for r in demo(e.report)):
             never.append(e.key)
     assert not wrong, "the rows found aren't the ones they should be"
     assert not never, "these have never found anything: add rows for them to library_rows"

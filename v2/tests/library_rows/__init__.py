@@ -7,7 +7,14 @@ table. Write what the report would write, and leave out the columns the entry do
         "guests-blocked": ([{"Sign-in allowed": "No"}], [{"Sign-in allowed": "Yes"}]),
     }
 
-``test_library_rows.py`` reads them, and fails for an entry that has never found anything.
+``TESTED`` is for entries an area's own tests hold to data as Microsoft sends it, which proves more: the keys, taken
+from what those tests are run with and never typed again, so one can't be in it without a test::
+
+    from tests.test_specific_mail import CASES
+
+    TESTED = {case[0] for case in CASES}
+
+``test_library_rows.py`` reads both, and fails for an entry that has never found anything.
 """
 
 import importlib
@@ -20,10 +27,13 @@ def day(ago: int) -> str:
     return f"{datetime.now(UTC) - timedelta(days=ago):%Y-%m-%d}"
 
 
-def every() -> dict[str, tuple[list[dict], list[dict]]]:
-    out: dict = {}
+def every() -> tuple[dict[str, tuple[list[dict], list[dict]]], set[str]]:
+    """(made-up rows by entry, the entries tested elsewhere) from every area."""
+    out, tested = {}, set()
     for found in pkgutil.iter_modules(__path__):
-        rows = importlib.import_module(f"{__name__}.{found.name}").ROWS
+        area = importlib.import_module(f"{__name__}.{found.name}")
+        rows = getattr(area, "ROWS", {})
         assert not out.keys() & rows.keys(), f"{found.name} has rows for an entry another area has"
         out |= rows
-    return out
+        tested |= set(getattr(area, "TESTED", ()))
+    return out, tested
