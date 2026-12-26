@@ -2856,10 +2856,11 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         everyone = [with_licence(u, "sku-cpc", now) if u["id"] in cpc_ids else u for u in everyone]
         calling = {u["id"] for u in demo_phones.plan_holders(t, everyone)}
         everyone = [with_licence(u, "sku-calling", now) if u["id"] in calling else u for u in everyone]
-        bp = sum(1 for u in everyone if {"skuId": "sku-bp"} in u.get("assignedLicenses", []))
-        basic = sum(1 for u in everyone if {"skuId": "sku-basic"} in u.get("assignedLicenses", []))
-        p2 = sum(1 for u in everyone if {"skuId": "sku-p2"} in u.get("assignedLicenses", []))
-        defender = sum(1 for u in everyone if {"skuId": "sku-mdo2"} in u.get("assignedLicenses", []))
+        held = Counter(x["skuId"] for u in everyone for x in u.get("assignedLicenses") or [])
+        bp = held["sku-bp"]
+        basic = held["sku-basic"]
+        p2 = held["sku-p2"]
+        defender = held["sku-mdo2"]
         tenant_skus = skus(t, bp, basic, p2, len(remote), defender, len(calling))
         rng = random.Random(t["name"] + "extras")  # noqa: S311
         entra, managed = devices(everyone, rng)
