@@ -428,7 +428,7 @@ def _onedrive_limits(snap: TenantSnapshot, now: datetime) -> Match:
         if not s.sure:
             why += ". Which licence gives them 1 TB now isn't clear, so check it"
         (sure if s.sure else unsure).append(Affected(s.upn, "Person", why))
-    also = f"{counted(unread, 'person', 'people')} couldn't be checked, because a licence couldn't be read"
+    also = f"{counted(unread, 'person', 'people')} couldn't be checked: a licence or their storage couldn't be read"
     if sure:
         over = sum(s.over and s.sure for s in people)
         split = [
