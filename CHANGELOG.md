@@ -84,6 +84,13 @@ No.
   other settings that changed. Its alerts work as before. In *Files and mailbox access*, a change to audit settings
   now shows those other settings as "changed", without their values.
 
+### Fixed
+
+- **SharePoint and OneDrive counts that Microsoft leaves blank.** Files, storage and sharing links showed as 0 when
+  Microsoft's usage report left them out. They now say *Not known*, a total says *At least*, and the checks for anyone
+  links and full OneDrives no longer pass on a blank. This starts with each client's next collection. A figure already
+  stored as 0 can't be told apart.
+
 ### Security
 
 - Office Sentry runs two more read-only Exchange commands, `Get-RoleGroup` and `Get-RoleGroupMember`. They need no new
