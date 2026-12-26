@@ -16,7 +16,6 @@ from ... import service_plans, usage
 from ...devices import parse_day
 from ...licences import sku_name
 from ...snapshot import TenantSnapshot
-from ...text import plural
 from ..data_reports import DataReport, Section
 from ..monthly_review import setting
 from ..registry import source
@@ -37,9 +36,11 @@ from .licences_tables import (
 from .usage_tables import NOT_KNOWN, PLACES, _of, _read
 
 FILES = "reports.files"
+# Until staff can sign in with Microsoft, Office Sentry doesn't know which tenant is its owner's.
+SOMEBODY = "A partner, maybe you"
 US, PARTNER, NOT_NAMED, OWN = "Us", "Another partner", "No partner named", "This client"
 FEWEST = 3  # people in a department before its meetings and time in calls are shown on their own
-SMALL = f"Under {FEWEST} people"
+SMALL = "The rest"  # the departments with fewer, together
 
 
 # -- Subscriptions --------------------------------------------------------------------------------
@@ -62,11 +63,6 @@ def subscription_sellers(snap: TenantSnapshot, now: datetime, report: DataReport
         return
     ours = str(setting(snap.conn, "sso_tenant", "") or "").lower()
     theirs = {str(o.get("id") or "").lower() for o in snap.objects("tenant_profile", "organization") or []}
-    if not ours:
-        report.notes.append(
-            "Office Sentry doesn't know your own tenant until staff can sign in with Microsoft, so your own "
-            "subscriptions show as another partner's."
-        )
     section = Section(
         "Who sold each subscription",
         ["Subscription", "Licences", "Status", "Sold by", "Partner's tenant ID", "Started", "Next date"],
@@ -77,7 +73,17 @@ def subscription_sellers(snap: TenantSnapshot, now: datetime, report: DataReport
     )
     for s in sorted(subs, key=lambda s: (sku_name(s.get("skuPartNumber")).lower(), s.get("createdDateTime") or "")):
         partner = str(s.get("ownerTenantId") or "").lower()
-        sold = NOT_NAMED if not partner else US if partner == ours else OWN if partner in theirs else PARTNER
+        sold = (
+            NOT_NAMED
+            if not partner
+            else US
+            if partner == ours
+            else OWN
+            if partner in theirs
+            else PARTNER
+            if ours
+            else SOMEBODY
+        )
         section.add(
             [
                 sku_name(s.get("skuPartNumber")),
@@ -287,6 +293,18 @@ def teams_devices(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
     report.sections = [section]
 
 
+def _pooled(groups: list[tuple[str, list[dict]]]) -> list[tuple[str, list[dict]]]:
+    """The groups, with those of under ``FEWEST`` people put together. Where that's still too few, the smallest of the
+    others joins them. Leaving them out would show their use anyway: each split adds up to the same people."""
+    small = [them for _, them in groups if len(them) < FEWEST]
+    shown = [g for g in groups if len(g[1]) >= FEWEST]
+    if small and sum(map(len, small)) < FEWEST:
+        joins = min(shown, key=lambda g: len(g[1]))
+        shown.remove(joins)
+        small.append(joins[1])
+    return [*shown, (SMALL, [u for them in small for u in them])] if small else shown
+
+
 TIMES = (("audio", "Audio hours"), ("video", "Video hours"), ("screen", "Screen sharing hours"))
 
 
@@ -309,26 +327,23 @@ def meetings_by_department(snap: TenantSnapshot, now: datetime, report: DataRepo
         "Meetings by department",
         ["Name", "Group by", "People", "Meetings organised", "Meetings joined", "Joined each", *(n for _, n in TIMES)],
         intro=f"Over the {usage.ACTIVE_DAYS} days Microsoft's figures cover. Hours are people's time in meetings with "
-        f"audio, video or sharing on, added up. Groups of under {FEWEST} people are put together.",
+        f"audio, video or sharing on, added up. Groups of under {FEWEST} people are put together, so nobody's own "
+        "use shows.",
         empty="Nobody is in Microsoft's Teams figures.",
         about=("Name", "Group by"),
+        group="Group by",
+        ask="Group by",
         compare=False,
     )
     people = [t.by_id[i] for i in said]
+    if 0 < len(people) < FEWEST:
+        report.unavailable = f"Microsoft's Teams figures cover under {FEWEST} people here, too few to add up."
+        return
     split: dict[str, list[tuple[str, list[dict]]]] = {}
     for label, name, them in grouped(t, people, PLACES):
         split.setdefault(label, []).append((name, them))
     for label, groups in split.items():
-        small = [u for _, them in groups if len(them) < FEWEST for u in them]
-        shown = [(name, them) for name, them in groups if len(them) >= FEWEST]
-        if len(small) >= FEWEST:
-            shown.append((SMALL, small))
-        elif small:
-            report.notes.append(
-                f"{plural(len(small), 'person', 'people')} left out of the split by {label.lower()}: too few to count "
-                "without showing whose they are."
-            )
-        for name, them in shown:
+        for name, them in _pooled(groups):
             total = {k: sum(said[u["_id"]][k] for u in them) for k in keys}
             each = round(total["attended"] / len(them), 1)
             hours = [round(total[k] / 3600, 1) for k, _ in TIMES]

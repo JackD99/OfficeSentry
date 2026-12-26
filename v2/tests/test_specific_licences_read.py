@@ -11,7 +11,7 @@ from officesentry.collectors import usage as collector
 from officesentry.collectors.base import REGISTRY
 from officesentry.recording import Scrubber
 from officesentry.reports import registry
-from officesentry.reports.specific import Family, licences_read
+from officesentry.reports.specific import Family, detail_tables, licences_read
 from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
 from tests import licencedata as ld
@@ -93,7 +93,7 @@ FINDS = {
     "groups-switching-off": "Front desk",
     "teams-by-device": "ann, cat, eve, fay",
     "teams-only-on-phone": "cat",
-    "meetings-each-department": "Ops, Sales",
+    "meetings-each-department": "Acme, London, Not set, Sales, The rest, United Kingdom",
     "teams-other-organisations": "Fabrikam",
     "onedrive-use": "ann, cat, eve",
     "sharepoint-use": "gus",
@@ -246,8 +246,8 @@ def test_a_subscription_is_ours_only_when_our_own_tenant_sold_it(db, everything)
     def sold():
         return {r[1]: r[3] for r in _rows(db, everything, "subscription-sellers")}
 
-    assert sold() == {"5": "Another partner", "4": "Another partner", "2": "No partner named"}
-    assert "doesn't know your own tenant" in _made(db, everything, "subscription-sellers").notes[0]
+    maybe = "A partner, maybe you"  # nobody has said which tenant is ours
+    assert sold() == {"5": maybe, "4": maybe, "2": "No partner named"}
     db.execute("INSERT INTO settings (key, value) VALUES ('sso_tenant', ?)", (PARTNER,))
     assert sold() == {"5": "Us", "4": "Another partner", "2": "No partner named"}
 
@@ -260,13 +260,22 @@ def test_services_off_are_named(db, everything):
 
 
 def test_a_department_too_small_to_hide_somebody_has_no_meetings_of_its_own(db, everything):
-    """Gus is the only one in Finance, and 50 meetings would be theirs."""
+    """Gus is the only one in Finance, and 50 meetings would be theirs. Leaving them out would give them away too:
+    every split adds up to the same people."""
     report = _made(db, everything, "meetings-by-department")
     rows = {(str(r[0]), str(r[1])): [str(c) for c in r[2:]] for r in report.sections[0].rows}
     assert rows["Sales", "Department"] == ["3", "2", "6", "2.0", "2.0", "0.5", "1.0"]
-    assert rows["Ops", "Department"][:3] == ["3", "0", "10"]
-    assert not any("Finance" in key for key in rows) and not any("56" in r for r in rows.values())
-    assert any("1 person left out of the split by department" in n for n in report.notes)
+    assert rows["The rest", "Department"][:3] == ["4", "0", "60"]
+    assert not {("Finance", "Department"), ("Ops", "Department")} & set(rows)
+    for at, all_of_them in ((0, 7), (2, 66)):
+        for way in ("Department", "Office", "Company", "Country"):
+            assert sum(int(r[at]) for (_, by), r in rows.items() if by == way) == all_of_them, way
+    assert all(int(r[0]) >= 3 for r in rows.values())
+
+
+def test_meetings_of_a_client_with_two_people_are_not_added_up(db, everything, monkeypatch):
+    monkeypatch.setattr(detail_tables, "FEWEST", 8)
+    assert "too few" in _made(db, everything, "meetings-by-department").unavailable
 
 
 def test_a_blank_number_is_not_known_and_not_nobody(db, everything):

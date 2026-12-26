@@ -62,7 +62,7 @@ meetings = topic("usage").family(
 )  # fmt: skip
 meetings.add(
     "meetings-each-department", "All", "Teams meetings by department, office or country",
-    "How many, and the hours of audio, video and screen sharing.", only={"group-by": "Department"},
+    "How many, and the hours in them. Under three people are put together with others.",
     words="organised attended joined calls team company adoption camera time duration minutes",
 )  # fmt: skip
 
