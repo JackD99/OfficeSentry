@@ -9,7 +9,7 @@ versions follow [semantic versioning](https://semver.org). How to update: [v2/DE
 "Updating"](v2/DEPLOY.md#updating). How releases are made: [CONTRIBUTING.md,
 "Releases"](CONTRIBUTING.md#releases).
 
-## [2.26.0] - 2026-12-25
+## [2.26.0] - 2026-12-26
 
 **From a new install to the first reports, with a guide beside you.** A pop-up walkthrough takes a new install through setup, for
 your own company or for clients you look after. Used for one company, Office Sentry leaves out what's only for several clients.
