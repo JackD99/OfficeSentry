@@ -220,7 +220,9 @@ def storage_part(s: Site) -> Part:
             ("preservationHold", "Preservation Hold library"),
             ("staleBytes", "Files untouched for two years"),
         ):
-            if as_count(st.get(key)):
+            if key == "recycleBin" and key in st and st[key] is None:
+                result.facts.append((label, NOT_KNOWN))
+            elif as_count(st.get(key)):
                 result.facts.append(
                     (label, f"{size(st[key])} ({_percent(st[key], used)} of the site)" if used else size(st[key]))
                 )

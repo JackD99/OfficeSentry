@@ -9,7 +9,7 @@ from ..collectors.sharepoint import anyone_can_edit
 from ..collectors.sharepoint_lookup import is_system_site
 from ..item_access import expired, grants, shared_items
 from ..snapshot import TenantSnapshot
-from ..storage import tenant_storage
+from ..storage import sites_unsized, tenant_storage
 from ..text import plural, verb
 from ..usage_sites import hidden, usage_sites
 from .base import Finding, _absent, _unavailable, _with_ended, rule
@@ -118,20 +118,24 @@ def sharepoint_storage_space(snap: TenantSnapshot, now: datetime):
     pct = 100 * used / quota.total
     share = "under 1%" if 0 < pct < 1 else f"{pct:.0f}%"
     summary = f"{share} of about {quota.total / 1024**4:.2f} TB used ({quota.explained})"
-    if pct < 85:
-        return ("pass", summary, [])
+    if n := sites_unsized(snap):
+        summary = f"At least {summary}; SharePoint didn't say what {plural(n, 'site')} {verb(n, 'uses', 'use')}"
     sites = sorted(snap.objects("sharepoint_storage", "site_storage") or [], key=lambda s: -(s.get("used") or 0))
+    if pct < 85:
+        # With a site's part of it missing this can look fixed when it isn't, so what was found stays open.
+        return ("pass", summary, [], None, ["tenant", *(s["_id"] for s in sites)] if n else [])
     findings = [Finding("high" if pct >= 95 else "medium", "Tenant SharePoint storage", summary, "tenant")]
     findings += [
         Finding(
             "low",
             s.get("url") or s.get("site") or "?",
-            f"{(s.get('used') or 0) / 1024**3:,.1f} GB, of which "
-            f"{(s.get('recycleBin') or 0) / 1024**3:,.1f} GB in the recycle bin and "
-            f"{(s.get('versions') or 0) / 1024**3:,.1f} GB older versions",
+            f"{s['used'] / 1024**3:,.1f} GB, of which "
+            + ("" if (binned := s.get("recycleBin")) is None else f"{binned / 1024**3:,.1f} GB in the recycle bin and ")
+            + f"{(s.get('versions') or 0) / 1024**3:,.1f} GB older versions",
             s["_id"],
         )
         for s in sites[:5]
+        if s.get("used") is not None
     ]
     return ("fail", summary, findings)
 

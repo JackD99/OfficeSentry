@@ -14,7 +14,7 @@ from ..devices import parse_day
 from ..graph import GraphError, PermissionMissing
 from ..permission_batch import BATCH_OF
 from ..usage import concealed
-from ..values import to_int
+from ..values import int_or_none, to_int
 from .base import Collector, RunContext, register
 from .connection import awaiting, granted
 from .groups import GROUP_FIELDS
@@ -91,15 +91,15 @@ def activity_rows(items: list[dict]) -> dict[str, dict]:
             (d for d in r.get("details") or [] if to_int(d.get("reportPeriod")) == ACTIVITY_DAYS),
             (r.get("details") or [r])[0],
         )
+        # Any of these can be left blank, which isn't 0: with one missing, how many there were isn't known.
+        posts = [int_or_none(details.get(k)) for k in ("channelMessages", "postMessages", "replyMessages")]
         rows[tid.lower()] = {
             "lastActivity": _day(r.get("lastActivityDate")),
             "reportDate": _day(r.get("reportRefreshDate")),
-            "activeUsers": to_int(details.get("activeUsers")),
-            "activeChannels": to_int(details.get("activeChannels")),
-            "messages": to_int(details.get("channelMessages"))
-            + to_int(details.get("postMessages"))
-            + to_int(details.get("replyMessages")),
-            "meetings": to_int(details.get("meetingsOrganized")),
+            "activeUsers": int_or_none(details.get("activeUsers")),
+            "activeChannels": int_or_none(details.get("activeChannels")),
+            "messages": None if None in posts else sum(posts),
+            "meetings": int_or_none(details.get("meetingsOrganized")),
             "concealed": concealed(r.get("teamName")),
         }
     return rows
