@@ -16,13 +16,15 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 
+from .devices import parse_ts
 from .licences import FREE_SKUS, SKU_NAMES, base_plan, same_edition
 from .snapshot import TenantSnapshot
 from .text import plural
 
 ACTIVE_DAYS = 30
+NEW_LICENCE_DAYS = 14  # a licence given this recently isn't called unused yet: the reports may not have it
 COLLECTOR = "m365_usage"
 
 # (key, label) in the order pages show them. "office" is the Office apps on any platform.
@@ -219,6 +221,47 @@ def any_activity(row: dict) -> bool:
     return any((row.get("active") or {}).values()) or bool(row.get("copilotActive"))
 
 
+def used(row: dict, key: str) -> bool | None:
+    """Whether they used a service (a key of ``SERVICES``) in the period. None for the Office apps when Microsoft's
+    report on those has nothing about them. The rest come from its active users report, which has everyone and
+    leaves the date blank for a service never used."""
+    if (row.get("active") or {}).get(key):
+        return True
+    platforms = row.get("platforms")
+    if key == "office" and office_licensed(row) and (platforms is None or None in platforms.values()):
+        return None
+    return False
+
+
+def used_nothing(row: dict) -> bool | None:
+    """Whether they used nothing in the period. None when that can't be said: Microsoft doesn't say its Office apps
+    report leaves out only people who used none (``used``)."""
+    if any_activity(row):
+        return False
+    return None if used(row, "office") is None else True
+
+
+def gets_email(row: dict) -> int | None:
+    """The emails their mailbox received in the period: 0 with no licence for one, None when it isn't known."""
+    return counts(row, "email")["received"] if (row.get("licensed") or {}).get("exchange") else 0
+
+
+def counts(row: dict, part: str) -> dict:
+    """How much email (``part`` "email") or Teams ("teamsCounts") they had. When the report leaves them out nothing is
+    known: Microsoft says its email report has every licensed person, so that isn't none, and doesn't say who its
+    Teams report has. Somebody with no licence for it has nothing to count."""
+    if row.get(part):
+        return row[part]
+    keys, service = COUNTS[part]
+    return dict.fromkeys(keys, None if (row.get("licensed") or {}).get(service) else "")
+
+
+COUNTS = {
+    "email": (("sent", "received", "read"), "exchange"),
+    "teamsCounts": (("messages", "calls", "meetings"), "teams"),
+}
+
+
 def desktop_use(row: dict) -> bool | None:
     """Used the Office apps on Windows or a Mac in the period; None when the apps report wasn't read or doesn't say."""
     platforms = row.get("platforms")
@@ -324,6 +367,28 @@ def paid_parts(row: dict, user: dict | None, sku_parts: dict[str, str]) -> Holde
     return Holder([p for p in dict.fromkeys(parts) if p and p not in FREE_SKUS], from_products=True)
 
 
+def given(user: dict | None, sku_id: str | None, read: datetime) -> int | None:
+    """Days from a licence being given (its assignment last changed) to when Users was read, when Microsoft says."""
+    for state in (user or {}).get("licenceStates") or []:
+        if isinstance(state, dict) and state.get("skuId") == sku_id and (when := parse_ts(state.get("updated"))):
+            return max((read - when).days, 0)
+    return None
+
+
+def long_held(parts: list[str], user: dict | None, sku_parts: dict[str, str], read: datetime) -> list[str]:
+    """The licences somebody has had long enough for the reports to say whether they use them."""
+    days = {sku_parts.get(sid): given(user, sid, read) for sid in (user or {}).get("skuIds") or []}
+    return [p for p in parts if (ago := days.get(p)) is None or ago >= NEW_LICENCE_DAYS]
+
+
+def unsaid(row: dict, held: list[str]) -> bool:
+    """Whether Microsoft's reports leave out something about somebody that a cheaper licence would depend on."""
+    nothing = used_nothing(row)
+    if nothing is not False:
+        return nothing is None or gets_email(row) is None
+    return desktop_use(row) is None and any(base_plan(p) in WITHOUT_DESKTOP for p in held)
+
+
 def _gb(n: float) -> str:
     return f"{n / 1024**3:.1f} GB"
 
@@ -339,27 +404,18 @@ def rightsize(
     ``relies_on_security`` (a device managed by Intune, or an admin role) isn't
     moved off a suite with Intune and Entra ID P1: their device would fall out of
     compliance and Conditional Access. A mailbox over Plan 1's size, with an
-    archive or on hold isn't moved to a plan that can't keep it.
+    archive or on hold isn't moved to a plan that can't keep it. Nothing is suggested
+    from what Microsoft's reports don't say (``unsaid``).
     """
     held = list(dict.fromkeys(held))
     if not held:
         return []
-    if not any_activity(row):
+    if used_nothing(row):
         why = f"No activity in email, Teams, OneDrive, SharePoint or the Office apps in the last {ACTIVE_DAYS} days"
-        mailbox_here = (row.get("licensed") or {}).get("exchange")
-        received = row["email"].get("received") if row.get("email") else 0
-        if received is None and mailbox_here:
-            return [
-                Suggestion(
-                    p,
-                    "",
-                    f"{why}, but Microsoft didn't say whether the mailbox still gets email. A shared mailbox keeps it "
-                    "without a licence, up to 50 GB and with no archive or hold",
-                    keep_mailbox=True,
-                )
-                for p in held
-            ]
-        if received and mailbox_here:
+        received = gets_email(row)
+        if received is None:
+            return []  # whether the mailbox still gets email isn't known, and removing the licence deletes it
+        if received:
             # Removing the licence deletes the mailbox; a shared mailbox keeps it for free (up to 50 GB).
             return [
                 Suggestion(

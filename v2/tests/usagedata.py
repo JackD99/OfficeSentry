@@ -77,6 +77,7 @@ ACTIVE_USERS = [
 APP_USERS = [
     app_user("ann@x.com", 1, outlook=("Web",)),
     app_user("carol@x.com", 3, outlook=("Web",), word=("Web",), teams=("Web", "Mobile")),
+    app_user("bob@x.com"),
     app_user("dan@x.com"),
     app_user("erin@x.com", 1, outlook=("Windows",), word=("Windows",), excel=("Windows", "Mac")),
 ]
@@ -99,40 +100,58 @@ ACTIVATIONS = [
         ],
     },
 ]
-EMAIL = [
-    {
+
+
+def email_user(upn, sent=0, received=0, read=None):
+    """Microsoft lists everyone with a mailbox and a licence, so some have 0 of each."""
+    return {
         "reportRefreshDate": REFRESHED,
-        "userPrincipalName": u,
-        "displayName": u.split("@")[0].title(),
+        "userPrincipalName": upn,
+        "displayName": upn.split("@")[0].title(),
         "isDeleted": False,
-        "lastActivityDate": days_ago(1),
+        "lastActivityDate": days_ago(1) if sent else None,
         "sendCount": sent,
         "receiveCount": received,
-        "readCount": received,
+        "readCount": received if read is None else read,
         "meetingCreatedCount": 0,
         "meetingInteractedCount": 0,
         "assignedProducts": [],
         "reportPeriod": "30",
     }
-    for u, sent, received in (("ann@x.com", 40, 300), ("carol@x.com", 12, 80), ("erin@x.com", 70, 500))
-]
-TEAMS = [
-    {
+
+
+def teams_user(upn, chats=0, private=0, calls=0, meetings=0):
+    """``chats`` are messages in channels, ``private`` the ones in chats."""
+    return {
         "reportRefreshDate": REFRESHED,
         "userId": "00000000-0000-0000-0000-000000000000",
-        "userPrincipalName": u,
-        "lastActivityDate": days_ago(1),
+        "userPrincipalName": upn,
+        "lastActivityDate": days_ago(1) if chats or private or calls or meetings else None,
         "isDeleted": False,
         "isExternal": False,
         "assignedProducts": [],
         "teamChatMessageCount": chats,
-        "privateChatMessageCount": chats * 2,
-        "callCount": 1,
+        "privateChatMessageCount": private,
+        "callCount": calls,
         "meetingCount": meetings,
         "isLicensed": True,
         "reportPeriod": "30",
     }
-    for u, chats, meetings in (("carol@x.com", 5, 2), ("erin@x.com", 20, 9))
+
+
+EMAIL = [
+    email_user("ann@x.com", 40, 300),
+    email_user("bob@x.com"),
+    email_user("carol@x.com", 12, 80),
+    email_user("dan@x.com"),
+    email_user("erin@x.com", 70, 500),
+]
+TEAMS = [
+    teams_user("ann@x.com"),
+    teams_user("bob@x.com"),
+    teams_user("carol@x.com", 5, 10, 1, 2),
+    teams_user("dan@x.com"),
+    teams_user("erin@x.com", 20, 40, 1, 9),
 ]
 
 

@@ -88,8 +88,13 @@ def use_by_department(snap: TenantSnapshot, now: datetime, report: DataReport) -
             (
                 "Service",
                 said,
-                [r for r in use if (usage.office_licensed(r) if key == "office" else (r["licensed"] or {}).get(key))],
-                lambda r, key=key: (r.get("active") or {}).get(key),
+                [
+                    r
+                    for r in use
+                    if (usage.office_licensed(r) if key == "office" else (r["licensed"] or {}).get(key))
+                    and usage.used(r, key) is not None
+                ],
+                lambda r, key=key: usage.used(r, key),
             )
             for key, said in SERVICES
         ]
@@ -97,15 +102,15 @@ def use_by_department(snap: TenantSnapshot, now: datetime, report: DataReport) -
             with_it = [r for r in use if r.get("copilotLicensed") is True]
             found.append(("Service", "Copilot", with_it, lambda r: r.get("copilotActive")))
         if read.get("apps"):
-            office = [r for r in use if usage.office_licensed(r)]
+            # Microsoft doesn't say its apps report leaves out only people who used none, so they aren't counted.
+            office = [r for r in use if usage.office_licensed(r) and r.get("platforms") is not None]
             found += [("App", said, office, lambda r, k=key: (r.get("apps") or {}).get(k)) for key, said in APPS]
             found += [
-                # Not somebody it doesn't say about: None there is a blank, and somebody it leaves out used none.
                 (
                     "Where",
                     said,
-                    [r for r in office if (r.get("platforms") or {}).get(key, False) is not None],
-                    lambda r, k=key: (r.get("platforms") or {}).get(k),
+                    [r for r in office if r["platforms"].get(key) is not None],
+                    lambda r, k=key: r["platforms"][k],
                 )
                 for key, said in PLATFORMS
             ]
@@ -119,6 +124,13 @@ def use_by_department(snap: TenantSnapshot, now: datetime, report: DataReport) -
 BANDS = ((30, "Under 30 days"), (90, "30 to 90 days"), (180, "90 to 180 days"))
 LONGER = "Over 180 days"
 NO_ROW = "Not in Microsoft's report"  # and not "yet": some are never in it
+NOT_KNOWN = "Not known"
+
+
+def _too_new(u: dict, sids: list[str], read: datetime) -> bool:
+    """Whether every one of these licences was given too lately for Microsoft's reports to say if it's used."""
+    ago = [usage.given(u, sid, read) for sid in sids]
+    return bool(ago) and all(n is not None and n < usage.NEW_LICENCE_DAYS for n in ago)
 
 
 def _band(last: str | None, ref: date) -> str:
@@ -142,7 +154,7 @@ def people_use(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     if t is None:
         return
     status, rows = loaded
-    ref = _report_day(status, now)
+    ref, read = _report_day(status, now), snap.read_at("users", now)
     section = Section(
         "When people last used Microsoft 365",
         [
@@ -157,7 +169,9 @@ def people_use(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "Last sign-in",
         ],
         intro="The latest day each account used email, Teams, OneDrive, SharePoint or the Office apps. Some of it can "
-        "happen without the person: a phone that still collects email, or a shared mailbox other people open.",
+        "happen without the person: a phone that still collects email, or a shared mailbox other people open. Not "
+        "known is somebody Microsoft doesn't say has used the Office apps or not, or whose licences are all under "
+        f"{usage.NEW_LICENCE_DAYS} days old.",
         empty="No account has a licence or has used Microsoft 365.",
         optional=("Not used yet", "Created"),
         unread=() if t.details else ("Department",),
@@ -174,9 +188,14 @@ def people_use(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             continue
         has = {k for k, on in (row.get("licensed") or {}).items() if on}
         has |= {"office"} if usage.office_licensed(row) else set()
-        unused = [said for key, said in SERVICES if key in has and key not in last]
+        unsaid = usage.used(row, "office") is None
+        unused = [said for key, said in SERVICES if key in has - last.keys() and not (unsaid and key == "office")]
         latest = max(last.values(), default="")
-        section.add(_use_row(t, u, paid, latest or NEVER, _band(latest, ref), unused), key=u["_id"], person=u["_id"])
+        quiet = _band(latest, ref)
+        if (unsaid and quiet != BANDS[0][1]) or (not latest and _too_new(u, t.paid(u), read)):
+            quiet = NOT_KNOWN
+        shown = latest or (NOT_KNOWN if quiet == NOT_KNOWN else NEVER)
+        section.add(_use_row(t, u, paid, shown, quiet, unused), key=u["_id"], person=u["_id"])
     report.sections = [section]
 
 
@@ -198,17 +217,18 @@ def _installs(t: Tenant, sid: str) -> str:
     return kind if kind in ("Visio", "Project") and part not in WEB_ONLY else ""
 
 
-def _installed(row: dict | None, made: list[dict]) -> str:
-    """Whether they've installed an app: a number Microsoft leaves blank isn't none, and nor is somebody left out."""
+def _installed(row: dict | None, made: list[dict], new: bool) -> str:
+    """Whether they've installed an app. A number Microsoft leaves blank isn't none. Its report on installs is of
+    people who activated Office, so somebody with use but nothing there has none, unless their licence is ``new``."""
     counts = [a.get(k) for a in made for k in ("windows", "mac", "mobile")]
     if any(counts) or any(a.get("lastActivated") or a.get("shared") for a in made):
         return "Yes"
-    return "Not known" if row is None or None in counts else "No"
+    return NOT_KNOWN if row is None or None in counts or new else "No"
 
 
 def _computers(made: list[dict]) -> int | str:
     counts = [a.get(k) for a in made for k in ("windows", "mac")]
-    return "Not known" if None in counts else sum(counts)
+    return NOT_KNOWN if None in counts else sum(counts)
 
 
 @source(
@@ -233,11 +253,13 @@ def desktop_installs(snap: TenantSnapshot, now: datetime, report: DataReport) ->
         "Desktop apps bought and installed",
         ["Account", "App", "Licence", "Installed", "Last installed", "Computers", "Department", "Sign-in"],
         intro="Installed means signed in to on a computer, phone or tablet of their own or a shared one. Not known is "
-        "somebody Microsoft's report leaves out, or gives no numbers for.",
+        "somebody Microsoft's report leaves out or gives no numbers for, or given the licence in the last "
+        f"{usage.NEW_LICENCE_DAYS} days with nothing installed yet.",
         empty="Nobody has a licence for a desktop app, or has installed one.",
         about=("Account", "App"),
         unread=() if t.details else ("Department",),
     )
+    read = snap.read_at("users", now)
     for u in by_name(t.users):
         row = _of(u, rows)
         may: dict[str, list[str]] = {}
@@ -258,7 +280,7 @@ def desktop_installs(snap: TenantSnapshot, now: datetime, report: DataReport) ->
                     account(u),
                     app,
                     t.names(may.get(app, [])),
-                    _installed(row, made),
+                    _installed(row, made, _too_new(u, may.get(app, []), read)),
                     max((a.get("lastActivated") or "" for a in made), default=""),
                     _computers(made),
                     t.detail(u, "department"),
@@ -314,7 +336,7 @@ def copilot_holders(snap: TenantSnapshot, now: datetime, report: DataReport) -> 
         if h.user is None:
             continue
         listed = bool((h.row or {}).get("copilotLicensed"))
-        state = "Used lately" if h.active else "Not used lately" if h.last_used else NEVER if listed else "Not known"
+        state = "Used lately" if h.active else "Not used lately" if h.last_used else NEVER if listed else NOT_KNOWN
         apps = _apps_used(h, ref) if h.row else []
         given = [
             s.get("updated")
@@ -356,9 +378,17 @@ def cost_of_use(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
     t, (_, rows) = bill.t, loaded
     section = Section(
         "What each licence costs for the people who use it",
-        ["Main plan", "People with it", "Used Microsoft 365", "Not used", "Price / month", "For each who did / month"],
+        [
+            "Main plan",
+            "People with it",
+            "Used Microsoft 365",
+            "Not used",
+            NOT_KNOWN,
+            "Price / month",
+            "For each who did / month",
+        ],
         intro=f"Main plans only: Microsoft doesn't say who uses the rest. Used is over the {ACTIVE_DAYS} days its "
-        "figures cover.",
+        "figures cover, and not known is anybody they leave something out about, so the last figure could be lower.",
         empty="Nobody has a paid main plan.",
         compare=False,
     )
@@ -366,11 +396,16 @@ def cost_of_use(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         people = [u for u in t.users if sid in t.paid(u)] if t.is_main(sid) else []
         if not people:
             continue
-        n = sum(usage.any_activity(_of(u, rows) or {}) for u in people)
+        use = [_of(u, rows) for u in people]
+        idle = [None if r is None else usage.used_nothing(r) for r in use]
+        n = idle.count(False)
         each = bill.each(sid)
         if each is None:
             costs: list = ["Not priced", "Not priced"]
         else:
-            costs = [bill.money(each), Money(each * len(people) / n, bill.currency) if n else "Nobody used it"]
-        section.add([sku_name(t.part(sid)), len(people), n, len(people) - n, *costs])
+            costs = [
+                bill.money(each),
+                Money(each * len(people) / n, bill.currency) if n else NOT_KNOWN if None in idle else "Nobody used it",
+            ]
+        section.add([sku_name(t.part(sid)), len(people), n, idle.count(True), idle.count(None), *costs])
     report.sections = [section]

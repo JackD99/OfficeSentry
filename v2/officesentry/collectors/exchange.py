@@ -6,6 +6,7 @@ Uses the read-only Exchange admin API (see ``officesentry/exchange.py``).
 from __future__ import annotations
 
 from ..exchange import ExchangeAccessDenied, ExchangeError
+from ..mailprotection import text_list
 from ..text import plural
 from . import mailbox_window
 from .base import Collector, RunContext, register
@@ -271,22 +272,23 @@ class Mailboxes(Collector):
                 failed += 1
                 unread.add(_mailbox_id(m))
                 continue
+            held: dict[str, dict] = {}
             for p in perms:
                 user = p.get("User") or ""
                 if user == SELF or p.get("IsInherited") or p.get("Deny") or is_system_entry(None, user):
                     continue
-                rows.append(
-                    (
-                        f"{_mailbox_id(m)}|{user}",
-                        {
-                            "mailboxId": _mailbox_id(m),
-                            "mailbox": m.get("PrimarySmtpAddress"),
-                            "mailboxType": m.get("RecipientTypeDetails"),
-                            "User": user,
-                            "AccessRights": p.get("AccessRights") or [],
-                        },
-                    )
-                )
+                given = text_list(p.get("AccessRights"))
+                if (same := held.get(user)) is not None:  # Exchange can answer with a line for each right
+                    same["AccessRights"] += [r for r in given if r not in same["AccessRights"]]
+                    continue
+                held[user] = {
+                    "mailboxId": _mailbox_id(m),
+                    "mailbox": m.get("PrimarySmtpAddress"),
+                    "mailboxType": m.get("RecipientTypeDetails"),
+                    "User": user,
+                    "AccessRights": given,
+                }
+            rows += [(f"{_mailbox_id(m)}|{user}", row) for user, row in held.items()]
         if failed:
             kept = window.keep_unread(ctx, unread)
             ctx.warn(f"Could not read permissions on {plural(failed, 'mailbox')}" + mailbox_window.kept_note(kept))

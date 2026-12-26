@@ -536,6 +536,17 @@ def staff(t: dict, rng: random.Random, now: datetime, mfa_share: float, joined_r
     return users, registration, active, apps
 
 
+def counts(active: list[dict]) -> dict[str, list[dict]]:
+    """How many emails and Teams messages, calls and meetings each person had, by index so no other figure moves."""
+    email, teams = [*usagedata.EMAIL], [*usagedata.TEAMS]
+    for i, row in enumerate(active):
+        upn, n = row["userPrincipalName"], i * 37 % 100
+        mail = (10 + n * 2, 90 + n * 7, 80 + n * 6) if row["exchangeLastActivityDate"] else ()
+        email.append({**usagedata.email_user(upn, *mail), "displayName": row["displayName"]})
+        teams.append(usagedata.teams_user(upn, *((n, n * 3, 1, n // 6) if row["teamsLastActivityDate"] else ())))
+    return {"EMAIL": email, "TEAMS": teams}
+
+
 def mail_apps(active: list[dict]) -> list[dict]:
     """The mail apps each active person connects with, by index so no other figure moves: Microsoft 365's Outlook
     for most on Business Premium, a few still on Outlook 2016 or 2019, phones and the web, one IMAP app and a
@@ -2838,6 +2849,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
             },
             # The first collection was five weeks ago, so it read the months up to then.
             phone_calls: {"_now": lambda: now - timedelta(days=35 if first else 0)},
+            usagedata: counts(active),
             answers: {"PAGE": 1000},  # as many to a page as Microsoft sends, not the tests' two
             autopilotdata: autopilot(t, managed),
             baselinedata: demo_baseline.answers(

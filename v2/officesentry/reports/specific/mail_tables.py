@@ -33,7 +33,7 @@ from ..data_reports import DataReport, Section, _describe_actions, _describe_con
 from ..distribution_lists import MEMBER_TYPES, _Owners
 from ..email_threats import CLICKED, OUTCOMES, _threat_days, email_threats
 from ..email_threats import NOT_COLLECTED as NO_THREATS
-from ..mail_reports import NOT_COLLECTED, _Directory, _no_exchange, _size
+from ..mail_reports import NO_WAY_IN, NOT_COLLECTED, OPEN, RIGHTS, _Directory, _no_exchange, _size, mailbox_rights
 from ..mobile_devices import APPS, _device
 from ..mobile_devices import NOT_COLLECTED as NO_PHONES
 from ..quarantine import _people, quarantine
@@ -144,15 +144,7 @@ MFA = {"mfa_registration": ("MFA",)}
 
 # -- Who can get into what -----------------------------------------------------------------------
 
-OPEN, SEND_AS, ON_BEHALF = "Full access", "Send as", "Send on behalf"
-# What Exchange can also give on a mailbox, besides opening it.
-ODD_RIGHTS = {
-    "ChangeOwner": "Change who owns it",
-    "ChangePermission": "Change who has access",
-    "DeleteItem": "Delete the mailbox",
-    "ExternalAccount": "Linked to an account in another organisation",
-    "ReadPermission": "See who has access",
-}
+_, SEND_AS, ON_BEHALF = RIGHTS
 GROUP, PERSON, GUEST, OUTSIDER = "Group", "Person", "Guest", "Outside address"
 
 
@@ -189,13 +181,13 @@ class _Access:
         find = known.names.mailbox
         for p in snap.objects("mailboxes", "mailbox_permission") or []:
             box = find(p.get("mailboxId")) or find(p.get("mailbox"))
-            given = [as_text(r) for r in p.get("AccessRights") or []]
-            if box is None:
+            given = [r for r in mailbox_rights(p) if r not in NO_WAY_IN]
+            if box is None or not given:
                 continue
             held = self._held(self.by_box.setdefault(box["_id"], {}), p.get("User"))
-            if "FullAccess" in given or not given:
+            if OPEN in given:
                 held.rights.append(OPEN)
-            held.odd += [ODD_RIGHTS.get(r, r) for r in given if r != "FullAccess"]
+            held.odd += [r for r in given if r != OPEN]
         for p in snap.objects("mailboxes", "send_as") or []:
             name = as_text(p.get("Identity"))
             if (box := find(name)) is not None:

@@ -21,6 +21,10 @@ teams.add(
     sort="-channels", top=25, words="sprawl", also=("channels",),
 )  # fmt: skip
 teams.add(
+    "teams-most-apps", "Most apps", "Teams with the most apps", "Ask which they still use.",
+    least={"apps": 1}, sort="-apps", top=25, words="add-ins bots", also=("team-apps",),
+)  # fmt: skip
+teams.add(
     "teams-general-only", "One channel", "Teams with only one channel", "A group chat might do the job.",
     least={"channels": 1}, most={"channels": 1}, words="general sprawl", also=("channels",),
 )  # fmt: skip

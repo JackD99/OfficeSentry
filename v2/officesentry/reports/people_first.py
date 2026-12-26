@@ -32,7 +32,7 @@ from .data_reports import DataReport, PageLink, Rows, Section, Tile, _device_pro
 from .email_threats import COLLECTOR as EMAIL_THREATS
 from .identity_reports import Enforcement, Registration, _roles
 from .leavers import partly_read
-from .mail_reports import _Directory, _grants, _no_exchange
+from .mail_reports import OPEN, TAKES_ACCESS, _Directory, _grants, _no_exchange
 from .registry import DECLARED, report
 
 PEOPLE = "Who to look at"
@@ -435,21 +435,33 @@ class _Reader:
             else {}
         )
         opens: dict[str, set[str]] = defaultdict(set)
+        takes: dict[str, set[str]] = defaultdict(set)  # who could give themselves the same
         for box, _, _, user, right in _grants(self.snap, _Directory(boxes, list(self.users.values()))):
             # Only a colleague's own mailbox: most people open a shared one, and that's what it's for.
-            if right != "Full access" or not box or not user or box.get("RecipientTypeDetails") != "UserMailbox":
+            if (
+                right not in (OPEN, *TAKES_ACCESS)
+                or not box
+                or not user
+                or box.get("RecipientTypeDetails") != "UserMailbox"
+            ):
                 continue
             owner = self._owner(box)
             if owner in self.users and owner != user["_id"]:
-                opens[user["_id"]].add(owner)
-        for uid, owners in opens.items():
+                (opens if right == OPEN else takes)[user["_id"]].add(owner)
+        found = [(uid, owners, "Can open {}.") for uid, owners in opens.items()]
+        found += [
+            (uid, left, "Can give themselves access to {}.")
+            for uid, owners in takes.items()
+            if (left := owners - opens.get(uid, set()))
+        ]
+        for uid, owners, says in found:
             names = []
             for owner in owners:
                 u, title = self.users[owner], titles.get(owner)
                 name = u.get("displayName") or u.get("userPrincipalName") or "someone"
                 names.append(f"{name} ({title})" if title else name)
             whose = f"the {'mailbox' if len(names) == 1 else 'mailboxes'} of {_listed(sorted(names, key=str.lower))}"
-            self.add(uid, "mailbox", f"Can open {whose}.")
+            self.add(uid, "mailbox", says.format(whose))
         return LOOKED_AT, False
 
     def second_factor(self) -> tuple[str, bool]:

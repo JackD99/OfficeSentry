@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 from ..checks.storage import no_sizes
 from ..licences import last_sign_in, never_signed_in
 from ..mailflow import inbox_rule_risk, is_external, tenant_domains
+from ..mailprotection import text_list
 from ..outsiders import OUTSIDE_MEMBER, signs_in_elsewhere
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
@@ -174,7 +175,37 @@ def inbox_rules(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
 
 # -- Mailbox permissions --------------------------------------------------------------
 
-RIGHTS = ("Full access", "Send as", "Send on behalf")
+OPEN = "Full access"
+RIGHTS = (OPEN, "Send as", "Send on behalf")
+OTHER = "Other rights"
+# What Exchange can also give on a mailbox, besides opening it. Rare, and usually left over from a migration.
+OTHER_RIGHTS = {
+    "ChangePermission": "Change who has access",
+    "ChangeOwner": "Change who owns it",
+    "DeleteItem": "Delete the mailbox",
+    "ReadPermission": "See who has access",
+    "ExternalAccount": "Linked to an account in another organisation",
+}
+TAKES_ACCESS = (OTHER_RIGHTS["ChangePermission"], OTHER_RIGHTS["ChangeOwner"])  # they can give themselves full access
+NO_WAY_IN = (OTHER_RIGHTS["ReadPermission"], OTHER_RIGHTS["ExternalAccount"])
+
+
+def mailbox_rights(permission: dict) -> list[str]:
+    """What a stored mailbox permission lets its holder do, in words. A right without words of its own keeps
+    Exchange's name for it, and one stored without any is taken as full access."""
+    given = [r.strip() for text in text_list(permission.get("AccessRights")) for r in text.split(",") if r.strip()]
+    return [OPEN if r == "FullAccess" else OTHER_RIGHTS.get(r, r) for r in dict.fromkeys(given)] or [OPEN]
+
+
+def can(right: str) -> str:
+    """A right as something a person can do to "this mailbox"."""
+    themselves = "so they can give themselves full access"
+    return {
+        **{r: f"has {r.lower()} to this mailbox" for r in RIGHTS},
+        OTHER_RIGHTS["ChangePermission"]: f"can change who has access to this mailbox, {themselves}",
+        OTHER_RIGHTS["ChangeOwner"]: f"can change who owns this mailbox, {themselves}",
+        OTHER_RIGHTS["DeleteItem"]: "can delete this mailbox",
+    }.get(right, f"has the right {right} on this mailbox")
 
 
 class _Directory:
@@ -216,13 +247,17 @@ class _Directory:
         return label, user
 
 
-def _grants(snap: TenantSnapshot, d: _Directory) -> list[tuple[dict | None, str, str, dict | None, str]]:
-    """(mailbox, mailbox label, person label, user, right) for every delegation."""
+def _grants(
+    snap: TenantSnapshot, d: _Directory, every: bool = False
+) -> list[tuple[dict | None, str, str, dict | None, str]]:
+    """(mailbox, mailbox label, person label, user, right) for every delegation. With ``every``, also the rights
+    that are no way into a mailbox, such as seeing who has access."""
     out = []
     for p in snap.objects("mailboxes", "mailbox_permission") or []:
         box = d.mailbox(p.get("mailboxId")) or d.mailbox(p.get("mailbox"))
         label, user = d.person(p.get("User"))
-        out.append((box, as_text(p.get("mailbox")), label, user, "Full access"))
+        rights = [r for r in mailbox_rights(p) if every or r not in NO_WAY_IN]
+        out += [(box, as_text(p.get("mailbox")), label, user, right) for right in rights]
     for p in snap.objects("mailboxes", "send_as") or []:
         box = d.mailbox(p.get("Identity"))
         label, user = d.person(p.get("Trustee"))
@@ -268,52 +303,71 @@ def mailbox_permissions(snap: TenantSnapshot, now: datetime, report: DataReport)
         return
     domains = tenant_domains(snap) or set()
     d = _Directory(boxes, snap.objects("users", "user") or [])
-    grants = _grants(snap, d)
+    whole = _grants(snap, d, every=True)
+    grants = [g for g in whole if g[4] not in NO_WAY_IN]
+    columns = (*RIGHTS, OTHER)
+    # Next to nobody has one, so the column is on the page only when somebody does.
+    unused = () if any(g[4] not in RIGHTS for g in grants) else (OTHER,)
+    takers = {g[2].lower() for g in grants if g[4] in TAKES_ACCESS}
 
     by_box: dict[str, dict] = {}
     by_person: dict[str, dict] = {}
     for box, box_label, person, user, right in grants:
         b = by_box.setdefault(
             box_label.lower(),
-            {"label": box_label, "type": _type((box or {}).get("RecipientTypeDetails")), **{r: [] for r in RIGHTS}},
+            {"label": box_label, "type": _type((box or {}).get("RecipientTypeDetails")), **{r: [] for r in columns}},
         )
-        if person not in b[right]:
-            b[right].append(person)
-        p = by_person.setdefault(person.lower(), {"label": person, "user": user, **{r: [] for r in RIGHTS}})
-        if box_label not in p[right]:
-            p[right].append(box_label)
+        p = by_person.setdefault(
+            person.lower(), {"label": person, "user": user, "boxes": set(), **{r: [] for r in columns}}
+        )
+        p["boxes"].add(box_label)
+        column, them, it = (right, person, box_label) if right in RIGHTS else (
+            OTHER, f"{person}: {right}", f"{box_label}: {right}")  # fmt: skip
+        if them not in b[column]:
+            b[column].append(them)
+        if it not in p[column]:
+            p[column].append(it)
 
     people = Section(
         "By person",
-        ["Person", "Account", "Mailboxes", *RIGHTS],
+        ["Person", "Account", "Mailboxes", *columns],
         intro=(
             f"{_plural(len(by_person), 'person')} can open or send from "
             f"{_plural(len(by_box), 'mailbox')} other than their own. People with blocked "
             "sign-in, guests and outside addresses are flagged: remove access nobody needs."
+            + (
+                f" {_plural(len(takers), 'person')} can change who has access to a mailbox or who owns it, so they "
+                "can give themselves full access."
+                if takers
+                else ""
+            )
         ),
         empty="Nobody has access to another mailbox.",
+        optional=unused,
         optional_across=("Account", "Send on behalf"),
     )
-    for p in sorted(by_person.values(), key=lambda p: (-len({m for r in RIGHTS for m in p[r]}), p["label"].lower())):
+    for p in sorted(by_person.values(), key=lambda p: (-len(p["boxes"]), p["label"].lower())):
         status, flag = _account(p["user"], p["label"], domains)
         people.add(
             [
                 p["label"],
                 status,
-                len({m for r in RIGHTS for m in p[r]}),
+                len(p["boxes"]),
                 *(sorted(p[r], key=str.lower) for r in RIGHTS),
+                sorted(p[OTHER], key=str.lower) or "",
             ],
             flag,
         )
 
     mailboxes = Section(
         "By mailbox",
-        ["Mailbox", "Type", *RIGHTS],
+        ["Mailbox", "Type", *columns],
         intro="Who can get into each mailbox, and how.",
+        optional=unused,
         empty="No mailbox is shared with anyone.",
     )
     for b in sorted(by_box.values(), key=lambda b: b["label"].lower()):
-        mailboxes.add([b["label"], b["type"], *(sorted(b[r], key=str.lower) or "" for r in RIGHTS)])
+        mailboxes.add([b["label"], b["type"], *(sorted(b[r], key=str.lower) or "" for r in columns)])
 
     every = Section(
         "Every permission",
@@ -322,8 +376,10 @@ def mailbox_permissions(snap: TenantSnapshot, now: datetime, report: DataReport)
         empty="No permissions.",
         about=("Mailbox", "Person", "Access"),
     )
-    for box, box_label, person, user, right in sorted(grants, key=lambda g: (g[1].lower(), g[2].lower())):
+    for box, box_label, person, user, right in sorted(whole, key=lambda g: (g[1].lower(), g[2].lower())):
         status, flag = _account(user, person, domains)
+        if flag and right in NO_WAY_IN:
+            flag = "low"
         every.add([box_label, _type((box or {}).get("RecipientTypeDetails")), person, right, status], flag)
     risky = sum(1 for f in people.flags if f in ("high", "medium"))
     report.highlights = [
@@ -407,7 +463,7 @@ def shared_mailboxes(snap: TenantSnapshot, now: datetime, report: DataReport) ->
                 if last
                 else (never_signed_in(user) if user and user.get("signInActivityAvailable") else ""),
                 user.get("licensed") if user else "",
-                who.get("Full access") or "",
+                who.get(OPEN) or "",
                 who.get("Send as") or "",
                 _size((sizes.get(m["_id"]) or {}).get("totalBytes")),
             ],
