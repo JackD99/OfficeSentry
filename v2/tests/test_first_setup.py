@@ -143,6 +143,21 @@ def test_setup_link_prints_the_link_whatever_the_check_says(cfg, db, capsys):
     assert "It doesn't open from this server yet." in out and "OFFICESENTRY_DOMAIN" in out
 
 
+def test_setup_link_waits_for_the_certificate_but_not_for_a_wrong_setting(cfg):
+    cfg.base_url, cfg.secure_cookies = ADDRESS, True
+    no, yes = address_check.Answer(False, "no certificate yet"), address_check.Answer(True, "opens")
+    said = []
+    with patch.object(address_check.time, "sleep") as slept:
+        with patch.object(address_check, "test", side_effect=[no, no, yes]):
+            assert address_check.wait(cfg, 60, said.append) == yes
+        assert slept.call_count == 2 and len(said) == 1 and ADDRESS in said[0]
+        with patch.object(address_check, "test", return_value=no) as asked:
+            assert address_check.wait(cfg, 0, said.append) == no  # setup-link on its own answers at once
+            cfg.base_url = "https://sentry.example.com"
+            assert address_check.wait(cfg, 60, said.append) == no
+        assert asked.call_count == 2 and slept.call_count == 2 and len(said) == 1
+
+
 # -- The first minutes -------------------------------------------------------------------------------
 
 

@@ -20,6 +20,7 @@ from ..usage import CONCEALED_NOTICE
 from ..values import as_text
 from .data_reports import NOT_CHECKED, DataReport, Rows, Section, Tile
 from .registry import report
+from .sharepoint import NOT_KNOWN
 
 NOT_COLLECTED = "Teams haven't been collected yet. Refresh Teams on the client page."
 INACTIVE_DAYS = 90
@@ -168,6 +169,7 @@ def teams_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     stale = 0
     for team in sorted(teams, key=lambda t: as_text(t.get("displayName")).lower()):
         name = as_text(team.get("displayName")) or "Unnamed team"
+        active = team.get("activeUsers")
         privacy = PRIVACY.get(as_text(team.get("visibility")), as_text(team.get("visibility")))
         listed = [c for c in team.get("channels") or [] if isinstance(c, dict)] if have_channels else []
         read = isinstance(team.get("channels"), list)
@@ -238,7 +240,7 @@ def teams_report(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
                 external if have_members and read else "",
                 len(team_apps) if have_apps and isinstance(team.get("apps"), list) else "",
                 as_text(team.get("lastActivity")) or ("None recorded" if activity_read else ""),
-                _count(team.get("activeUsers")),
+                NOT_KNOWN if active is None and team.get("inActivityReport") else _count(active),
                 as_text(team.get("createdDateTime"))[:10],
             ],
             "low" if why is not None else None,

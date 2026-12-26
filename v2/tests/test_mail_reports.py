@@ -180,10 +180,10 @@ def test_mailbox_permissions_report(db, tenant):
     people = {r[0]: (r, f) for r, f in zip(s["By person"].rows, s["By person"].flags, strict=True)}
     ann, flag = people["ann@x.com"]
     # Send on behalf names "Ann" (her display name); it still resolves to her account.
-    assert ann[1:] == ["Active", 1, "info@x.com", "info@x.com", "info@x.com"] and flag is None
+    assert ann[1:] == ["Active", 1, "info@x.com", "info@x.com", "info@x.com", ""] and flag is None
     bob, flag = people["bob@x.com"]
     assert bob[1] == "Sign-in blocked" and flag == "medium"
-    assert s["By mailbox"].rows == [["info@x.com", "Shared", "ann@x.com, bob@x.com", "ann@x.com", "ann@x.com"]]
+    assert s["By mailbox"].rows == [["info@x.com", "Shared", "ann@x.com, bob@x.com", "ann@x.com", "ann@x.com", ""]]
     assert {r[3] for r in s["Every permission"].rows} == {"Full access", "Send as", "Send on behalf"}
     assert report.highlights[2].value == 1
 

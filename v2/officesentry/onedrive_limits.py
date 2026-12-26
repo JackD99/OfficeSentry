@@ -83,8 +83,8 @@ def _larger(plans: list[dict]) -> bool:
 
 
 def shrinking(snap: TenantSnapshot) -> tuple[list[Shrinking], int] | str:
-    """Everyone whose OneDrive gets smaller, least room first, and how many people hold a licence whose plans couldn't
-    be read. Or why nobody's could be worked out."""
+    """Everyone whose OneDrive gets smaller, least room first, and how many people's plans or storage couldn't be
+    read. Or why nobody's could be worked out."""
     skus, users = snap.objects("tenant_profile", "subscribed_sku"), snap.objects("users", "user")
     if skus is None or users is None:
         return "Users and Tenant profile haven't both been read"
@@ -117,10 +117,13 @@ def shrinking(snap: TenantSnapshot) -> tuple[list[Shrinking], int] | str:
     out = []
     for r in snap.objects("sharepoint_usage", "onedrive") or []:
         upn, used, now = r.get("ownerPrincipalName"), r.get("storageUsed"), r.get("storageAllocated")
-        if r.get("deleted") or upn not in held or not isinstance(used, int | float):
+        if r.get("deleted") or upn not in held:
             continue
         limit, sure = held[upn]
         if now and (now <= limit or (not sure and now < MISTAKEN)):
             continue  # already at its plan's limit, or at one somebody chose
+        if not isinstance(used, int | float):
+            unread += 1  # Microsoft left it blank
+            continue
         out.append(Shrinking(upn, int(used), limit, sure))
     return sorted(out, key=lambda s: (s.limit - s.used, s.upn)), unread

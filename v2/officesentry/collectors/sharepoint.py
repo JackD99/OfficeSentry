@@ -25,7 +25,7 @@ from ..mailflow import is_external, tenant_domains
 from ..snapshot import TenantSnapshot
 from ..text import plural
 from ..times import ISO
-from ..values import to_int
+from ..values import int_or_none
 from .base import Collector, RunContext, register
 from .sharepoint_logins import classify_login
 from .sharepoint_lookup import DRIVE_FIELDS, SITE_FIELDS, Lookups, plain, refused
@@ -49,6 +49,7 @@ def concealed(row: dict) -> bool:
 
 
 def site_row(r: dict) -> dict:
+    """A site as it's stored. A count or size Microsoft leaves blank is None: not known, which isn't 0."""
     return {
         "url": r.get("siteUrl"),
         "siteId": None if r.get("siteId") in (None, "", ZERO_GUID) else r["siteId"],
@@ -57,16 +58,16 @@ def site_row(r: dict) -> dict:
         "template": r.get("rootWebTemplate"),
         "deleted": bool(r.get("isDeleted")),
         "lastActivityDate": r.get("lastActivityDate"),
-        "files": to_int(r.get("fileCount")),
-        "activeFiles": to_int(r.get("activeFileCount")),
-        "pageViews": to_int(r.get("pageViewCount")),
-        "storageUsed": to_int(r.get("storageUsedInBytes")),
-        "storageAllocated": to_int(r.get("storageAllocatedInBytes")),
+        "files": int_or_none(r.get("fileCount")),
+        "activeFiles": int_or_none(r.get("activeFileCount")),
+        "pageViews": int_or_none(r.get("pageViewCount")),
+        "storageUsed": int_or_none(r.get("storageUsedInBytes")),
+        "storageAllocated": int_or_none(r.get("storageAllocatedInBytes")),
         "externalSharing": None if r.get("externalSharing") is None else bool(r["externalSharing"]),
-        "anyoneLinks": to_int(r.get("anonymousLinkCount")),
-        "companyLinks": to_int(r.get("companyLinkCount")),
-        "guestLinks": to_int(r.get("secureLinkForGuestCount")),
-        "memberLinks": to_int(r.get("secureLinkForMemberCount")),
+        "anyoneLinks": int_or_none(r.get("anonymousLinkCount")),
+        "companyLinks": int_or_none(r.get("companyLinkCount")),
+        "guestLinks": int_or_none(r.get("secureLinkForGuestCount")),
+        "memberLinks": int_or_none(r.get("secureLinkForMemberCount")),
         "sensitivityLabel": r.get("siteSensitivityLabelId") or None,
         "unmanagedDevicePolicy": r.get("unmanagedDevicePolicy"),
         "concealed": concealed(r),
@@ -81,10 +82,10 @@ def onedrive_row(r: dict) -> dict:
         "ownerPrincipalName": (r.get("ownerPrincipalName") or "").lower() or None,
         "deleted": bool(r.get("isDeleted")),
         "lastActivityDate": r.get("lastActivityDate"),
-        "files": to_int(r.get("fileCount")),
-        "activeFiles": to_int(r.get("activeFileCount")),
-        "storageUsed": to_int(r.get("storageUsedInBytes")),
-        "storageAllocated": to_int(r.get("storageAllocatedInBytes")),
+        "files": int_or_none(r.get("fileCount")),
+        "activeFiles": int_or_none(r.get("activeFileCount")),
+        "storageUsed": int_or_none(r.get("storageUsedInBytes")),
+        "storageAllocated": int_or_none(r.get("storageAllocatedInBytes")),
         "concealed": concealed(r),
         "reportDate": r.get("reportRefreshDate"),
     }
@@ -96,13 +97,21 @@ def _key(row: dict, fallback: str) -> str:
 
 
 def _series(rows: list[dict]) -> list[list]:
-    """Daily storage from Microsoft's D180 report, oldest first."""
+    """Daily storage from Microsoft's D180 report, oldest first, without the days it gives no figure for."""
     points = {
-        r["reportDate"]: to_int(r.get("storageUsedInBytes"))
+        r["reportDate"]: used
         for r in rows
-        if r.get("reportDate") and r.get("siteType") in (None, "All")
+        if r.get("reportDate")
+        and r.get("siteType") in (None, "All")
+        and (used := int_or_none(r.get("storageUsedInBytes"))) is not None
     }
     return [[d, points[d]] for d in sorted(points)]
+
+
+def record_total(ctx: RunContext, metric: str, rows: list[dict], key: str) -> None:
+    """Record a day's total, unless Microsoft left part of it out: a gap in the history, not a drop."""
+    if all(r[key] is not None for r in rows):
+        ctx.metric(metric, sum(r[key] for r in rows))
 
 
 @register
@@ -154,14 +163,14 @@ class SharePointUsage(Collector):
 
         live = [r for r in site_rows if not r["deleted"]]
         ctx.metric("sharepoint.sites", len(live))
-        ctx.metric("sharepoint.storage_bytes", sum(r["storageUsed"] for r in live))
-        ctx.metric("sharepoint.files", sum(r["files"] for r in live))
-        ctx.metric("sharepoint.links.anyone", sum(r["anyoneLinks"] for r in live))
-        ctx.metric("sharepoint.links.company", sum(r["companyLinks"] for r in live))
-        ctx.metric("sharepoint.links.guest", sum(r["guestLinks"] for r in live))
+        record_total(ctx, "sharepoint.storage_bytes", live, "storageUsed")
+        record_total(ctx, "sharepoint.files", live, "files")
+        record_total(ctx, "sharepoint.links.anyone", live, "anyoneLinks")
+        record_total(ctx, "sharepoint.links.company", live, "companyLinks")
+        record_total(ctx, "sharepoint.links.guest", live, "guestLinks")
         live_drives = [r for r in drive_rows if not r["deleted"]]
         ctx.metric("onedrive.accounts", len(live_drives))
-        ctx.metric("onedrive.storage_bytes", sum(r["storageUsed"] for r in live_drives))
+        record_total(ctx, "onedrive.storage_bytes", live_drives, "storageUsed")
 
 
 # -- Shared files ------------------------------------------------------------------

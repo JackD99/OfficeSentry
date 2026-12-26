@@ -38,7 +38,7 @@ from .data_reports import (
     user_path,
 )
 from .data_reports import _type as mailbox_type
-from .mail_reports import _account, _Directory, _grants, _size
+from .mail_reports import NO_WAY_IN, _account, _Directory, _grants, _size, can, mailbox_rights
 from .mobile_devices import ACCESS, APPS, _device, platform
 from .object_page import (
     CLOSED,
@@ -54,7 +54,7 @@ from .object_page import (
     sort_attention,
     sources_for,
 )
-from .profile.base import HISTORY_LIMIT, Part
+from .profile.base import HISTORY_LIMIT, NOT_KNOWN, Part
 from .profile.mailbox import PROTOCOLS
 from .sharepoint import storage_chart
 
@@ -274,7 +274,7 @@ def forwarding_part(m: Mailbox) -> Part:
                 [
                     r.get("displayName"),
                     r.get("isEnabled", True),
-                    f"{_describe_conditions(r.get('conditions') or {})}: {_describe_actions(r)}",
+                    f"{_describe_conditions(r)}: {_describe_actions(r)}",
                     "; ".join(risk.reasons),
                 ],
                 risk.severity,
@@ -312,7 +312,7 @@ def access_part(m: Mailbox) -> Part:
         table.add([person, right, words], flag)
         people.add(person.lower())
         if flag in ("high", "medium"):
-            m.flag(flag, f"{person} ({words.lower()}) has {right.lower()} to this mailbox.", "access")
+            m.flag(flag, f"{person} ({words.lower()}) {can(right)}.", "access")
     result.tables.append(table)
     result.summary = plural(len(people), "person", "people")
     if any(f in ("high", "medium") for f in table.flags):
@@ -495,9 +495,9 @@ def activity_part(m: Mailbox) -> Part | None:
     result.facts.append(("Last email activity", _when(last, m.now) if last else "None in the report period"))
     email = row.get("email") or {}
     if email:
-        result.facts.append(("Sent", f"{email.get('sent', 0):,}"))
-        result.facts.append(("Received", f"{email.get('received', 0):,}"))
-        result.facts.append(("Read", f"{email.get('read', 0):,}"))
+        for name, key in (("Sent", "sent"), ("Received", "received"), ("Read", "read")):
+            n = email.get(key)  # None where Microsoft left it blank
+            result.facts.append((name, NOT_KNOWN if n is None else f"{n:,}"))
         result.note = "Counts cover Microsoft's report period (the last 30 days)."
     result.summary = "Active" if (row.get("active") or {}).get("exchange") else "Inactive"
     result.tone = None if result.summary == "Active" else "warn"
@@ -542,7 +542,7 @@ def _history(m: Mailbox) -> tuple[list[Happening], str | None]:
     def seen_by_run(report: str, collector: str, kind: str, field: str, area: str, label) -> None:
         """Events for rows naming the mailbox appearing in or vanishing from one collection to the next. A run
         that read nothing counts (the tenant's last inbox rule removed), one whose snapshot retention removed
-        doesn't."""
+        doesn't. ``label`` gives a row's words, one for each thing it stands for."""
         runs = conn.execute(
             "SELECT id, finished_at FROM runs WHERE tenant_id = ? AND collector = ? AND status IN ('succeeded',"
             " 'partial') AND (object_count = 0 OR EXISTS (SELECT 1 FROM objects o WHERE o.run_id = runs.id))"
@@ -554,7 +554,7 @@ def _history(m: Mailbox) -> tuple[list[Happening], str | None]:
         held: dict[int, set[str]] = {r["id"]: set() for r in runs}
         for _, _, run_id, d in store.matching_objects(conn, tid, collector, kind, field, m.id):
             if run_id in held:
-                held[run_id].add(label(d))
+                held[run_id].update(label(d))
         pairs = [(r["finished_at"], held[r["id"]]) for r in runs]
         for (_, old), (when, new) in zip(pairs, pairs[1:], strict=False):
             events.extend(noticed(report, when, area, f"{x} added", "warn") for x in sorted(new - old))
@@ -566,7 +566,7 @@ def _history(m: Mailbox) -> tuple[list[Happening], str | None]:
         "mailbox_permission",
         "mailboxId",
         "Access",
-        lambda d: f"Full access for {d.get('User')}",
+        lambda d: [f"{r} for {d.get('User')}" for r in mailbox_rights(d) if r not in NO_WAY_IN],
     )
     seen_by_run(
         "inbox-rules",
@@ -574,7 +574,7 @@ def _history(m: Mailbox) -> tuple[list[Happening], str | None]:
         "inbox_rule",
         "mailboxId",
         "Inbox rules",
-        lambda d: f'Rule "{d.get("displayName")}"',
+        lambda d: [f'Rule "{d.get("displayName")}"'],
     )
     events.sort(key=lambda e: e.day, reverse=True)
     return events[:HISTORY_LIMIT], since

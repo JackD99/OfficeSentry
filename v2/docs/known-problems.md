@@ -6,7 +6,7 @@ when the same thing stops at most of your clients at once. If it's on this page,
 > The newest list is always [on GitHub](https://github.com/JackD99/OfficeSentry/blob/main/v2/docs/known-problems.md). A copy
 > anywhere else can be a few days behind.
 
-## 2.26
+## 2.27
 
 Nothing known.
 

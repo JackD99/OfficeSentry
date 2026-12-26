@@ -43,3 +43,20 @@ def to_int(value) -> int:
         return int(value or 0)
     except (TypeError, ValueError):
         return 0
+
+
+def int_or_none(value) -> int | None:
+    """A number, or text that holds one, as a whole number; None for a blank and anything else. For a count or a size
+    that can be left out, where 0 would say there's nothing."""
+    if isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def sum_or_none(counts) -> int | None:
+    """Counts added up, or None when one of them isn't known: the rest would be too low a total."""
+    counts = list(counts)
+    return None if any(n is None for n in counts) else sum(counts)

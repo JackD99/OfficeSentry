@@ -9,6 +9,7 @@ from __future__ import annotations
 import dataclasses
 import itertools
 import re
+from html import unescape
 
 import pytest
 
@@ -216,7 +217,7 @@ def test_pdf_detail_matches_the_page(client, db, two_tenants, no_weasyprint):
     seed_tenant(db, alpha)
     make_user(db, "admin")
     login(client, "admin")
-    pdf = client.get(f"/tenants/{alpha}/data/admins.pdf").get_data(as_text=True)
+    pdf = unescape(client.get(f"/tenants/{alpha}/data/admins.pdf").get_data(as_text=True))
     report = data_reports.build(db, db.execute("SELECT * FROM tenants WHERE id = ?", (alpha,)).fetchone(), "admins")
     for section in report.sections:
         assert section.title in pdf

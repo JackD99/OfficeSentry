@@ -556,3 +556,16 @@ def test_pins_and_what_was_opened_last_are_at_the_top(client, db, seeded):
     assert "Accounts blocked from signing in" in pinned and "never accepted" in recent
     client.post("/library/accounts-blocked/pin", data={"on": "0"})
     assert "Pinned</h2>" not in client.get("/library").text
+
+
+@pytest.mark.parametrize("layout", ["compare", "previous"])
+def test_the_report_menu_opens_a_library_report_viewed_last(client, db, seeded, layout):
+    make_user(db, "admin")
+    db.execute("UPDATE users SET layout = ?", (layout,))
+    login(client, "admin")
+    path = f"/tenants/{seeded[0]}/library/guests-never-accepted"
+    assert client.get(path).status_code == 200
+    menu = client.get(f"/tenants/{seeded[0]}/data/guests").text
+    assert f'href="{path}"' in menu and "/data/library:" not in menu
+    picked = re.search(r'<option value="(library:[^"]+)"', menu).group(1)  # the list a phone has instead
+    assert client.get(f"/tenants/{seeded[0]}/data?key={picked}").headers["Location"] == path
