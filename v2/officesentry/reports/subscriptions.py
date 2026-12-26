@@ -364,6 +364,7 @@ def _departments(users, people, skus, subs, names, prices, currency) -> Section:
         needs=("users",),
         about=(),
         private=True,
+        compare=False,  # What changed is worked out once, for everyone who opens this report
     )
     if people is None or not users:
         return section
