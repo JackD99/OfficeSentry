@@ -230,7 +230,7 @@ apps.add(
     "The old ones have missed updates.", least={"versions": 3}, sort="-versions", words="outdated patching spread",
 )  # fmt: skip
 apps.add(
-    "installed-apps-no-publisher", "No publisher", "Apps that don't say who made them",
+    "installed-apps-no-publisher", "No publisher", "Installed apps that don't say who made them",
     "Check you know what each one is.", only={"publisher": ""}, words="unknown unsigned software",
 )  # fmt: skip
 apps.add(

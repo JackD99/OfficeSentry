@@ -8,12 +8,9 @@ from datetime import UTC, datetime, time, timedelta
 import pytest
 
 from officesentry import devices, store
-from officesentry.reports import data_reports
-from officesentry.reports.specific import ENTRIES
-from officesentry.reports.specific.judge import judge
-from officesentry.snapshot import TenantSnapshot
 from tests.devicedata import days_ago
 from tests.seed import seed_tenant
+from tests.specificdata import some, tell
 
 FOREVER_AGO = "2020-01-01T10:00:00Z"
 
@@ -101,50 +98,21 @@ def seeded(db, two_tenants):
     return store.get_tenant(db, two_tenants[0])
 
 
-@pytest.fixture
-def told(monkeypatch):
-    """Has Microsoft say something else about the things named."""
-
-    def tell(changes):
-        real = TenantSnapshot.objects
-
-        def objects(snap, collector, kind):
-            rows, new = real(snap, collector, kind), changes.get(kind)
-            if not rows or not new:
-                return rows
-            assert new.keys() <= {r["_id"] for r in rows}
-            return [{**r, **new.get(r["_id"], {})} for r in rows]
-
-        monkeypatch.setattr(TenantSnapshot, "objects", objects)
-
-    return tell
-
-
-def _found(db, tenant, key, now=None) -> list[str]:
-    """The names of an entry's rows, which are never all of its table's."""
-    entry = ENTRIES[key]
-    built = data_reports.build(db, tenant, entry.report, now or datetime.now(UTC), opens=data_reports.everything)
-    found = judge(built, entry)
-    assert not found.problem, found.problem
-    assert len(found.rows) < len(found.section.rows)
-    return sorted(str(found.section.rows[r][0]) for r in found.rows)
-
-
 @pytest.mark.parametrize("key", CASES)
-def test_a_report_the_demo_has_nothing_for_finds_its_rows_and_no_others(db, seeded, told, key):
+def test_a_report_the_demo_has_nothing_for_finds_its_rows_and_no_others(db, seeded, monkeypatch, key):
     changes, names = CASES[key]
-    assert _found(db, seeded, key) == []
-    told(changes)
-    assert _found(db, seeded, key) == names
+    assert some(db, seeded, key) == []
+    tell(monkeypatch, changes)
+    assert some(db, seeded, key) == names
 
 
 @pytest.mark.parametrize("key", THERE)
 def test_a_report_with_rows_in_the_test_data_finds_them_and_no_others(db, seeded, key):
-    assert _found(db, seeded, key) == THERE[key]
+    assert some(db, seeded, key) == THERE[key]
 
 
 def test_a_windows_version_is_ending_soon_only_as_its_date_comes_near(db, seeded):
     ann = next(r for r in devices.WINDOWS_RELEASES if r.min_build == 26200)  # LAPTOP-ANN's
     near = datetime.combine(ann.pro_end, time(), UTC) - timedelta(days=devices.SOON_DAYS)
-    assert _found(db, seeded, "systems-ending", near - timedelta(days=1)) == []
-    assert _found(db, seeded, "systems-ending", near) == ["Windows 11 25H2"]
+    assert some(db, seeded, "systems-ending", near - timedelta(days=1)) == []
+    assert some(db, seeded, "systems-ending", near) == ["Windows 11 25H2"]
