@@ -49,7 +49,7 @@
 
 {% block doc_title %}{{ report.title }}{% endblock %}
 {% block client %}{{ report.tenant.name }}{% endblock %}
-{% block footer_note %}{% if clients %}{{ brand.display_name }} internal: {{ 'every client' if report.tenant.name == 'All clients' else 'clients in ' ~ report.tenant.name }}{% else %}Prepared for {{ report.tenant.name }}{% endif %}{% endblock %}
+{% block footer_note %}{% if clients %}{{ brand.display_name }} internal{% if report.tenant.name != 'Your company' %}: {{ 'every client' if report.tenant.name == 'All clients' else 'clients in ' ~ report.tenant.name }}{% endif %}{% else %}Prepared for {{ report.tenant.name }}{% endif %}{% endblock %}
 {% block cover_meta %}
   {{ ui.meta('Prepared by', brand.display_name) }}
   {% if day is defined and day.on %}{{ ui.meta('As it was on', day.label) }}{% else %}{{ ui.meta('Date', report.generated_at|day) }}{% endif %}

@@ -39,7 +39,7 @@
   </ul>
   <p>It needs one thing from the client: Azure's own <strong>Reader</strong> role for the app they already approved. There's no new permission to approve, and no other client sees any difference.</p>
   {% if problem %}
-  <p class="muted m0">{{ problem }}</p>
+  <p class="muted m0">{{ problem|ours }}</p>
   {% else %}
   <form method="post" action="{{ url_for('azure.switch_on', tenant_id=tenant.id) }}" class="step-action">{{ csrf() }}<button class="primary">Switch on Azure</button></form>
   {% endif %}

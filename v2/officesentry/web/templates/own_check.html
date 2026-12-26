@@ -6,7 +6,7 @@
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('own_checks.index') }}">&larr; Our own checks</a></div>
 <div class="page-head"><div><h2 class="page-title">{{ check.title }}</h2>
-  <div class="sub"><span class="sevtext {{ check.severity }}">{{ check.severity|capitalize }}</span> · {{ check.who }} · Last changed {{ check.updated_at|day }}{% if check.updated_by %} by {{ check.updated_by }}{% endif %}</div></div>
+  <div class="sub"><span class="sevtext {{ check.severity }}">{{ check.severity|capitalize }}</span> · {{ check.who if check.groups else check.who|ours }} · Last changed {{ check.updated_at|day }}{% if check.updated_by %} by {{ check.updated_by }}{% endif %}</div></div>
   <div class="actions"><a class="btn" href="{{ url_for('own_checks.edit', check_id=check.id) }}">{{ icon('edit') }} Change</a></div></div>
 <p class="intro-line">{% if tally.fail %}{{ tally.fail }} of {{ rows|length|plural('client') }} {{ 'needs' if tally.fail == 1 else 'need' }} attention.{% elif rows and tally.pass + tally.accepted == rows|length %}Every client passes{% if tally.accepted %}, {{ tally.accepted }} with an accepted risk{% endif %}.{% elif tally.waiting %}Clients are being looked at now. Come back to this page in a minute.{% elif rows %}No client is known to fail.{% else %}No active client is in the groups it's for.{% endif %}
   {% if tally.unavailable %}It couldn't run for {{ tally.unavailable|plural('client') }}, which doesn't count as passing.{% endif %}</p>

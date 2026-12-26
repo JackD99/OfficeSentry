@@ -16,7 +16,8 @@ says about itself:
   2. main's files after it are the files of the pull request's last commit, to the byte (the same git tree,
      which covers the workflow and this script too);
   3. that commit already held everything on main. Main only moves forward, so it also held whatever main had
-     when the run started, and the run tested those files whichever moment it was;
+     when the run started, and the run tested those files whichever moment it was. It may lack main's newest
+     commit when that one changed no file, as the merge of the release this one was built on doesn't;
   4. the newest CI run for the pull request on that commit passed, no more than a week ago (a runner's own software
      moves on), and every part of a Python's tests, or of Windows', is a job in it that succeeded.
 
@@ -113,7 +114,13 @@ def reusable(get: Get, repo: str, before: str, sha: str, now: datetime) -> tuple
     # 3. The branch held everything main had.
     need([p["sha"] for p in commit["parents"]][:1] == [before], "the push added more than one commit to main")
     compared = get(f"repos/{repo}/compare/{before}...{head}?per_page=1")
-    need(compared["behind_by"] == 0 and compared["status"] == "ahead", "the branch didn't hold everything on main")
+    held = compared["behind_by"] == 0 and compared["status"] == "ahead"
+    if compared["behind_by"] == 1 and compared["base_commit"]["sha"] == before:
+        # The one commit it lacks is main's newest. With the same files as the commit the branch left main at, it
+        # brings the branch nothing, so the run tested the branch's own files with it or without it.
+        left_at = compared["merge_base_commit"]["commit"]["tree"]["sha"]
+        held = bool(left_at) and compared["base_commit"]["commit"]["tree"]["sha"] == left_at
+    need(held, "the branch didn't hold everything on main")
 
     # 4. The newest run of this workflow for that commit passed, and recently. An older one that passed doesn't
     #    make up for it.

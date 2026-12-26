@@ -230,6 +230,7 @@ class Today:
     unread: list[tuple[dict, str]] = field(default_factory=list)  # the others, each with why, snoozed or not
     # What stopped the same way at most clients: said once, and no line of any client's (``shared_faults.py``).
     shared: shared_faults.Found = field(default_factory=shared_faults.Found)
+    one_company: bool = False  # it's their own company, not a client (``setup_guide.py``)
 
     @property
     def new(self) -> list[Entry]:
@@ -257,13 +258,17 @@ class Today:
             return ""
         apart = self.apart
         if not self.unread:
-            return f"Up-to-date data from {'your client' if known == 1 else f'all {known} clients'}{apart}."
+            return f"Up-to-date data from {self._only if known == 1 else f'all {known} clients'}{apart}."
         named = [f"{t['name']} {why}" for t, why in self.unread[:NAMED]]
         if (more := len(self.unread) - NAMED) > 0:
             named.append(f"{more} more {verb(more, 'needs', 'need')} a look")
         if not self.current:
             return f"No up-to-date data yet: {join(named)}."
         return f"Up-to-date data from {self.current} of {plural(known, 'client')}{apart}. {join(named)}."
+
+    @property
+    def _only(self) -> str:
+        return "your company" if self.one_company else "your client"
 
     @property
     def apart(self) -> str:
@@ -344,14 +349,19 @@ class Today:
             parts.append((self.new_severe, f"new {word} finding"))
         first = sum(e.kind == "first" for e in needing)
         if first:
-            parts.append((first, "new client to look through", "new clients to look through"))
+            one = "first read" if self.one_company else "new client"
+            parts.append((first, f"{one} to look through", f"{one}s to look through"))
         collections = [e for e in needing if e.kind == "collection"]
         failed = sum(e.level == "bad" for e in collections)
         if failed:
             parts.append((failed, "failed collection"))
         stale = sum(e.word == "Out of date" for e in collections)
         if stale:
-            parts.append((stale, "client out of date", "clients out of date"))
+            parts.append(
+                (stale, "reading out of date", "readings out of date")
+                if self.one_company
+                else (stale, "client out of date", "clients out of date")
+            )
         waiting = sum(e.kind == "access" for e in needing)
         if waiting:
             parts.append((waiting, "client waiting for access", "clients waiting for access"))
@@ -375,7 +385,7 @@ class Today:
         if "due" in self.sees:
             nothing.append("nothing due this week")
         if "collection" in self.sees:
-            who = "Your client is" if self.tenants == 1 else f"All {self.tenants} clients are"
+            who = f"{self._only.capitalize()} is" if self.tenants == 1 else f"All {self.tenants} clients are"
             return (
                 f"Nothing needs you today. {who} collecting{self.apart}{', with ' + join(nothing) if nothing else ''}."
             )

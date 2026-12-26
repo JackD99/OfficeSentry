@@ -24,7 +24,7 @@
 {% block kicker %}Every weekday · since {{ data.since_label }}{% endblock %}
 {% block body %}
 <h1 style="margin:0 0 4px;font-size:22px;line-height:1.3;color:#1c1e20;">Today</h1>
-<div style="color:#5a5f64;margin-bottom:18px;">{{ label }} · {{ (group ~ ', ') if group }}{{ data.tenants|plural('client') }}</div>
+<div style="color:#5a5f64;margin-bottom:18px;">{{ label }}{% if not ours %} · {{ (group ~ ', ') if group }}{{ data.tenants|plural('client') }}{% endif %}</div>
 
 {% if message %}
 <div style="margin:0 0 20px;padding:12px 14px;background:#ececea;border-radius:6px;color:#34383b;white-space:pre-line;">{{ message }}</div>
@@ -36,7 +36,7 @@
 {% if data.tenants %}
 {{ tiles([
   ('New critical and high', data.new_severe, 'findings since ' ~ data.since_label, '#b42318' if data.new_critical else ('#b54708' if data.new_severe else '#5a5f64')),
-  ('Collections failing', data.failing, (data.stale ~ ' more out of date') if data.stale else "clients that couldn't be read", '#b42318' if data.failing else '#5a5f64'),
+  ('Collections failing', data.failing, (data.stale ~ ' more out of date') if data.stale else ('for your company' if ours else "clients that couldn't be read"), '#b42318' if data.failing else '#5a5f64'),
   (data.due_title, data.due, (data.overdue ~ ' to act on now') if data.overdue and data.overdue < data.due else 'renewals, expiring secrets, full mailboxes', '#b54708' if data.due else '#5a5f64'),
 ]) }}
 {% endif %}

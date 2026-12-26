@@ -29,7 +29,7 @@
     <div class="step-title">Send the link</div>
     <div class="step-body">
       {% if problem %}
-      <p class="m0 muted">No link yet: {{ problem }}</p>
+      <p class="m0 muted">No link yet: {{ problem|ours }}</p>
       {% elif link %}
       <p class="m0">Email the client this message. The link opens Microsoft's own approval page for {{ app }}. It never expires, and it's the same link every time.</p>
       <label class="copy-label">Subject <input class="copy-text" value="{{ subject }}" readonly id="email-subject"></label>

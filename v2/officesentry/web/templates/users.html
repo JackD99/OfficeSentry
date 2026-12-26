@@ -14,7 +14,7 @@
     {% for u in users %}
     <tr><td><a class="strong" href="{{ url_for('admin.edit_user', user_id=u.id) }}">{{ u.username|wrappable }}</a>{% if u.id == current_user.id %} <span class="faint small">(you)</span>{% endif %}</td>
       {% set r = role_of[u.id] %}
-      <td data-label="Role"><span class="pill {{ 'accent' if r.kind == 'admin' else '' }}">{{ r.name }}</span>{% if overrides.get(u.id) %} <span class="sub">{{ overrides[u.id]|plural('change') }} for this person</span>{% endif %}</td>
+      <td data-label="Role"><span class="pill {{ 'accent' if r.kind == 'admin' else '' }}">{{ r|role_words('name') }}</span>{% if overrides.get(u.id) %} <span class="sub">{{ overrides[u.id]|plural('change') }} for this person</span>{% endif %}</td>
       <td data-label="Clients">{% if scope_of(u) == 'all' %}All{% elif r.kind != 'client' and group_grants.get(u.id) %}Granted and {{ group_grants[u.id]|plural('group') }}{% else %}Granted only{% endif %}</td>
       <td data-label="Sign-in">{% if u.entra_oid %}Microsoft{% if u.password_hash != '!' %} <span class="muted small">or password</span>{% endif %}{% elif u.password_hash == '!' %}Microsoft <span class="muted small">not signed in yet</span>{% elif u.totp_enabled_at %}Password <span class="pill ok">2-step on</span>{% else %}Password <span class="pill">2-step off</span>{% endif %}</td>
       <td data-label="Status">{% if u.disabled %}<span class="pill">Disabled</span>{% elif u.locked_until %}<span class="pill warn" title="Locked until {{ u.locked_until|when }}">Locked</span>{% else %}<span class="pill ok">Active</span>{% endif %}</td>
@@ -34,7 +34,7 @@
       <legend>Role</legend>
       {% for r in roles %}
       <label class="choice"><input type="radio" name="role" value="{{ r.id }}" {% if r.key == 'client_viewer' %}checked{% endif %}{% if r.id not in givable %} disabled{% endif %}>
-        <span><span class="strong">{{ r.name }}</span><span class="hint">{{ r.description }}</span></span></label>
+        <span><span class="strong">{{ r|role_words('name') }}</span><span class="hint">{{ r|role_words('description') }}</span></span></label>
       {% endfor %}
     </fieldset>
     {% if microsoft_staff %}

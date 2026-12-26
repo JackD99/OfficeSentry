@@ -13,7 +13,7 @@
     {% for c, tally in checks %}
     <tr><td class="wrap"><a class="strong" href="{{ url_for('own_checks.one', check_id=c.id) }}">{{ c.title }}</a><span class="sub muted">{{ titles.get(c.report, 'A report this version doesn’t have') }}, {{ c.table_title }}</span></td>
       <td data-label="Severity"><span class="sevtext {{ c.severity }}">{{ c.severity|capitalize }}</span></td>
-      <td class="wrap" data-label="For">{% if c.everyone or c.groups %}{{ c.who }}{% else %}<span class="pill warn">{{ c.who }}</span>{% endif %}</td>
+      <td class="wrap" data-label="For">{% if c.everyone or c.groups %}{{ c.who if c.groups else c.who|ours }}{% else %}<span class="pill warn">{{ c.who if c.groups else c.who|ours }}</span>{% endif %}</td>
       <td data-label="How clients do">{% if tally.fail %}<span class="pill bad">{{ tally.fail }} {{ 'needs' if tally.fail == 1 else 'need' }} attention</span> {% endif %}{% if tally.unavailable %}<span class="pill warn">{{ tally.unavailable }} couldn't run</span> {% endif %}{% if tally.waiting %}<span class="pill info">{{ tally.waiting }} not checked yet</span> {% endif %}{% if tally.pass or tally.accepted %}<span class="pill ok">{{ tally.pass + tally.accepted }} passed{% if tally.accepted %} or accepted{% endif %}</span>{% endif %}{% if not tally.values()|sum %}<span class="muted">No client yet</span>{% endif %}</td>
       <td data-label="Told">{{ 'Alerts' if c.alerts else 'No alerts' }}<span class="sub muted">{{ 'Shared with clients' if c.shared else 'Team only' }}</span></td></tr>
     {% endfor %}

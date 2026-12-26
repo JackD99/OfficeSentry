@@ -187,7 +187,7 @@ def take(conn, vault, schedule, contacts, now: datetime, default_tz: str) -> Loo
     else:
         tenants = delivery.covered(conn, schedule["group_id"])
         group = tenant_groups.get(conn, schedule["group_id"])
-        who = group["name"] if group else "All clients"
+        who = group["name"] if group else delivery.everybody(conn)
         for v in chosen:
             if delivery.can_schedule_view(v.report_key, across=True):
                 shown = [t for t in tenants if v.report_key not in data_reports.hidden(conn, t)]

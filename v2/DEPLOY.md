@@ -108,6 +108,9 @@ these steps.
       covers this step, and the **Global Reader** role that mailbox reports need.
    4. **The first collection** runs by itself, usually in a few minutes. Then open **Monthly review** at the top
       of the client's page: that's your first report.
+
+   A setup guide opens on top of it and takes you through the four, for your own company or for clients you look after.
+   Press **Finish later** to put it away, and **Walk me through it** to open it again.
 7. Save the key that decrypts the stored passwords and secrets somewhere safe, away from the server
    and its backups, such as your password manager. `docker compose exec web cat /keys/secrets.json`
    prints it ([The two key files](docs/keys.md)). Without it, a backup can't be used on a new

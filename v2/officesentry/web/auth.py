@@ -33,7 +33,7 @@ from flask import (
 )
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from .. import home, passwords, sso, throttle, totp
+from .. import home, passwords, setup_guide, sso, throttle, totp
 from ..config import clear_setup_token, setup_token
 from ..db import audit, audit_counted, iso, transaction, utcnow
 from ..text import plural
@@ -508,6 +508,7 @@ def setup():
             )
             clear_setup_token(cfg.data_dir)
             audit(g.db, username, "setup_first_admin")
+            setup_guide.begin(g.db, cur.lastrowid)
             user = _user(cur.lastrowid)
             if _needs_enrolment(user):
                 _set_pending(user, enroll=True, next_url=None)

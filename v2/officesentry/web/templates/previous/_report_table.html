@@ -31,8 +31,8 @@
 {#- The column most people narrow this table by first (Section.ask), on a button that says so. -#}
 {% set c = tv.ask %}{% set on = c.options|selectattr('active')|map(attribute='label')|list %}
 <details class="menu" id="ask-{{ tv.slug }}">
-  <summary class="btn sm{{ ' on' if on else ' ghost' }}">{{ c.name }}: {{ on|join(', ') if on else 'all' }}{{ icon('chevron', 'chev') }}</summary>
-  <div class="menu-panel" role="group" aria-label="{{ c.name }}">
+  <summary class="btn sm{{ ' on' if on else ' ghost' }}">{{ c.name|column }}: {{ on|join(', ') if on else 'all' }}{{ icon('chevron', 'chev') }}</summary>
+  <div class="menu-panel" role="group" aria-label="{{ c.name|column }}">
     <div class="opts ask-opts">{% for o in c.options %}<a class="opt{{ ' on' if o.active }}" href="{{ o.href }}" data-view data-focus="ask:{{ o.label }}"{% if o.active %} aria-current="true"{% endif %}>{{ o.label }}<span class="n"> {{ o.count }}</span></a>{% endfor %}</div>
   </div>
 </details>
@@ -55,9 +55,9 @@
     <div class="menu-head"><strong>Show only rows where…</strong>{% if active %}<a href="{{ tv.clear_href }}" data-view>Clear</a>{% endif %}</div>
     {% for c in tv.filters %}
     <div class="menu-group">
-      <div class="menu-label">{{ c.name }}</div>
-      <div class="opts" role="group" aria-label="{{ c.name }}">{% for o in c.options %}{% if o.out_href %}<span class="opt-pair{{ ' is-out' if o.out }}">{% endif %}<a class="opt{{ ' on' if o.active }}" href="{{ o.href }}" data-view data-focus="only:{{ c.slug }}/{{ o.label }}"{% if o.active %} aria-current="true"{% endif %}>{% if o.active %}{{ icon('check') }}{% endif %}{{ o.label }}<span class="n"> {{ o.count }}</span>{% if o.active %}<span class="sr-only"> shown only. Select to stop</span>{% elif o.out %}<span class="sr-only"> left out. Select to show only these</span>{% endif %}</a>
-        {%- if o.out_href %}<a class="opt-out{{ ' on' if o.out }}" href="{{ o.out_href }}" data-view data-focus="out:{{ c.slug }}/{{ o.label }}"{% if o.out %} aria-current="true"{% endif %} title="{{ 'Put back' if o.out else 'Leave out' }} the rows where {{ c.name }} is {{ o.label }}" aria-label="{{ 'Put back ' ~ o.label ~ ', left out now' if o.out else 'Leave out ' ~ o.label }}">{{ icon('hide') }}</a></span>{% endif %}{% endfor %}</div>
+      <div class="menu-label">{{ c.name|column }}</div>
+      <div class="opts" role="group" aria-label="{{ c.name|column }}">{% for o in c.options %}{% if o.out_href %}<span class="opt-pair{{ ' is-out' if o.out }}">{% endif %}<a class="opt{{ ' on' if o.active }}" href="{{ o.href }}" data-view data-focus="only:{{ c.slug }}/{{ o.label }}"{% if o.active %} aria-current="true"{% endif %}>{% if o.active %}{{ icon('check') }}{% endif %}{{ o.label }}<span class="n"> {{ o.count }}</span>{% if o.active %}<span class="sr-only"> shown only. Select to stop</span>{% elif o.out %}<span class="sr-only"> left out. Select to show only these</span>{% endif %}</a>
+        {%- if o.out_href %}<a class="opt-out{{ ' on' if o.out }}" href="{{ o.out_href }}" data-view data-focus="out:{{ c.slug }}/{{ o.label }}"{% if o.out %} aria-current="true"{% endif %} title="{{ 'Put back' if o.out else 'Leave out' }} the rows where {{ c.name|column }} is {{ o.label }}" aria-label="{{ 'Put back ' ~ o.label ~ ', left out now' if o.out else 'Leave out ' ~ o.label }}">{{ icon('hide') }}</a></span>{% endif %}{% endfor %}</div>
     </div>
     {% endfor %}
     {% if tv.tops %}
@@ -96,11 +96,11 @@
     <div class="menu-head"><strong>Columns</strong><span class="menu-acts">{% if tv.default_order_href %}<a href="{{ tv.default_order_href }}" data-view data-done="Columns back in their usual order" title="Puts the columns back in the report's own order. Hidden columns, filters and sorting stay as they are.">Usual order</a>{% endif %}{% if tv.hidden_count %}<a href="{{ tv.show_all_href }}" data-view data-done="Every column shown">Show all</a>{% endif %}</span></div>
     {% for c in tv.columns %}
     <div class="col-row">
-      {% if only and not c.hidden %}<span class="check on disabled" title="At least one column stays">{{ icon('check') }}<span>{{ c.name }}</span></span>
+      {% if only and not c.hidden %}<span class="check on disabled" title="At least one column stays">{{ icon('check') }}<span>{{ c.name|column }}</span></span>
       {% elif c.lent %}<a class="check on" href="{{ c.toggle_href }}" data-view data-focus="add:{{ tv.slug }}" data-done="{{ c.lent.name }} taken out">{{ icon('check') }}<span>{{ c.lent.name }} <span class="from">from {{ c.lent.title }}</span><span class="sr-only">. Take this column out</span></span></a>
-      {% else %}<a class="check{{ ' on' if not c.hidden }}" href="{{ c.toggle_href }}" data-view data-focus="col:{{ c.slug }}" data-done="{{ c.name }} {{ 'shown' if c.hidden else 'hidden' }}">{{ icon('check') }}<span>{{ c.name }}<span class="sr-only">, {{ 'hidden. Show this column' if c.hidden else 'shown. Hide this column' }}</span></span></a>{% endif %}
-      {% if c.earlier_href %}<a class="move" href="{{ c.earlier_href }}" data-view data-focus="up:{{ c.slug }}" data-done="{{ c.name }} moved to position {{ c.place - 1 }} of {{ tv.visible|length }}" title="Move earlier" aria-label="Move {{ c.name }} earlier">{{ icon('up') }}</a>{% endif %}
-      {% if c.later_href %}<a class="move later" href="{{ c.later_href }}" data-view data-focus="down:{{ c.slug }}" data-done="{{ c.name }} moved to position {{ c.place + 1 }} of {{ tv.visible|length }}" title="Move later" aria-label="Move {{ c.name }} later">{{ icon('down') }}</a>{% endif %}
+      {% else %}<a class="check{{ ' on' if not c.hidden }}" href="{{ c.toggle_href }}" data-view data-focus="col:{{ c.slug }}" data-done="{{ c.name|column }} {{ 'shown' if c.hidden else 'hidden' }}">{{ icon('check') }}<span>{{ c.name|column }}<span class="sr-only">, {{ 'hidden. Show this column' if c.hidden else 'shown. Hide this column' }}</span></span></a>{% endif %}
+      {% if c.earlier_href %}<a class="move" href="{{ c.earlier_href }}" data-view data-focus="up:{{ c.slug }}" data-done="{{ c.name|column }} moved to position {{ c.place - 1 }} of {{ tv.visible|length }}" title="Move earlier" aria-label="Move {{ c.name|column }} earlier">{{ icon('up') }}</a>{% endif %}
+      {% if c.later_href %}<a class="move later" href="{{ c.later_href }}" data-view data-focus="down:{{ c.slug }}" data-done="{{ c.name|column }} moved to position {{ c.place + 1 }} of {{ tv.visible|length }}" title="Move later" aria-label="Move {{ c.name|column }} later">{{ icon('down') }}</a>{% endif %}
     </div>
     {% endfor %}
     <p class="menu-note">A saved view and the downloads keep these columns and this order.{% if tv.columns|selectattr('optional')|selectattr('hidden')|list %} Downloads also include the columns hidden to fit the page.{% endif %}</p>
@@ -177,7 +177,7 @@
   <table class="stack-sm{{ ' grouped' if tv.groups }}" id="tbl-{{ tv.slug }}"{% if tv.groups %} data-group-name="{{ tv.group_column.name }}"{% endif %}{{ drawn.attrs }}>
     <thead><tr>
       {% if flagcol %}<th class="flagcol" aria-sort="{{ {'asc': 'ascending', 'desc': 'descending'}.get(tv.flag.sort, 'none') }}">{% if sortable %}<a class="sort" href="{{ tv.flag.sort_href }}" data-view data-focus="sort:flag" title="Sort by {{ tv.flag.name|lower }}">{{ tv.flag.name }}</a>{% else %}{{ tv.flag.name }}{% endif %}{% if tv.flag.filtered %}<span class="filter-dot" title="Filtered"></span>{% endif %}</th>{% endif %}
-      {% for c in tv.shown %}{% if loop.index0 not in notes %}<th class="{{ 'num' if c.kind == 'num' }}" aria-sort="{{ {'asc': 'ascending', 'desc': 'descending'}.get(c.sort, 'none') }}">{% if sortable %}<a class="sort" href="{{ c.sort_href }}" data-view data-focus="sort:{{ c.slug }}">{{ c.heading }}</a>{% else %}{{ c.heading }}{% endif %}{% if c.filtered %}<span class="filter-dot" title="Filtered"></span>{% endif %}{% if c.lent %}<span class="from">from {{ c.lent.title }}</span>{% endif %}</th>{% endif %}{% endfor %}
+      {% for c in tv.shown %}{% if loop.index0 not in notes %}<th class="{{ 'num' if c.kind == 'num' }}" aria-sort="{{ {'asc': 'ascending', 'desc': 'descending'}.get(c.sort, 'none') }}">{% if sortable %}<a class="sort" href="{{ c.sort_href }}" data-view data-focus="sort:{{ c.slug }}">{{ c.heading|column }}</a>{% else %}{{ c.heading|column }}{% endif %}{% if c.filtered %}<span class="filter-dot" title="Filtered"></span>{% endif %}{% if c.lent %}<span class="from">from {{ c.lent.title }}</span>{% endif %}</th>{% endif %}{% endfor %}
       {% if acts %}<th class="row-action">{{ action }}</th>{% endif %}
     </tr></thead>
     {#- A row's key (Section.keys), when the section carries them, is on the row for scripts that act on it. -#}
@@ -188,7 +188,7 @@
     {% set classes = [('flag-' ~ flag) if flag, 'opens' if opens]|select|join(' ') %}
     <tr{% if classes %} class="{{ classes }}"{% endif %}{% if key is not none %} data-key="{{ key }}"{% endif %} data-name="{{ cells|join(' ')|lower }}{{ (' ' ~ flag) if flag }}">
       {% if flagcol %}<td class="flagcol">{% if flag %}<span class="sevtext {{ flag }}">{{ flag|capitalize }}</span>{% endif %}</td>{% endif %}
-      {% for v in cells %}{% if loop.index0 not in notes %}{% set c = tv.shown[loop.index0] %}<td class="{{ 'nowrap' if c.kind == 'date' else 'wrap' }} w-{{ c.width }}{{ ' num' if c.kind == 'num' }}{{ ' short' if (v|string)|length <= 32 }}"{% if not loop.first %} data-label="{{ c.name }}"{% endif %}>{% set was = tv.before(cells, c) %}{% if was is not none %}<del><span class="sr-only">Was </span>{{ was|wrappable }}<span class="sr-only">, now </span></del> {% endif %}{% if opens and loop.index0 == tv.opener.lead %}{{ row_lead(v, opens, page != '', tv.opener.in_place) }}{% else %}{{ cell(v) }}{% endif %}{% if loop.first and flag and not flagcol %} <span class="flag-pill {{ flag }}">{{ flag|capitalize }}</span>{% endif %}{% for word in tv.pills(cells, c) %} <span class="pill accent">{{ word }}</span>{% endfor %}</td>{% endif %}{% endfor %}
+      {% for v in cells %}{% if loop.index0 not in notes %}{% set c = tv.shown[loop.index0] %}<td class="{{ 'nowrap' if c.kind == 'date' else 'wrap' }} w-{{ c.width }}{{ ' num' if c.kind == 'num' }}{{ ' short' if (v|string)|length <= 32 }}"{% if not loop.first %} data-label="{{ c.name|column }}"{% endif %}>{% set was = tv.before(cells, c) %}{% if was is not none %}<del><span class="sr-only">Was </span>{{ was|wrappable }}<span class="sr-only">, now </span></del> {% endif %}{% if opens and loop.index0 == tv.opener.lead %}{{ row_lead(v, opens, page != '', tv.opener.in_place) }}{% else %}{{ cell(v) }}{% endif %}{% if loop.first and flag and not flagcol %} <span class="flag-pill {{ flag }}">{{ flag|capitalize }}</span>{% endif %}{% for word in tv.pills(cells, c) %} <span class="pill accent">{{ word }}</span>{% endfor %}</td>{% endif %}{% endfor %}
       {% if acts %}<td class="row-action" data-label="{{ action }}">{{ act(key) }}</td>{% endif %}
     </tr>
     {%- set said = [] %}{% for i in notes if i not in once and (cells[i]|string) not in ('', 'Nothing', 'None', '-', '–', '—') %}{% set _ = said.append(i) %}{% endfor %}

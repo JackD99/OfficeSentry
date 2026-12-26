@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, csrf, ts with context %}
 {% macro button(key, state, words, class) %}<form method="post" action="{{ url_for('real_clients.answer') }}" class="inline">{{ csrf() }}<input type="hidden" name="item" value="{{ key }}"><input type="hidden" name="state" value="{{ state }}"><button class="{{ class }}">{{ words }}</button></form>{% endmacro %}
-{% block title %}Ready for real clients · Office Sentry{% endblock %}
+{% block title %}{{ 'Ready to rely on' if one_company() else 'Ready for real clients' }} · Office Sentry{% endblock %}
 {% block content %}
 <div class="crumbs"><a href="{{ url_for('system.status') }}">&larr; System status</a></div>
-<div class="page-head"><div><h2 class="page-title">Ready for real clients</h2>
+<div class="page-head"><div><h2 class="page-title">{{ 'Ready to rely on' if one_company() else 'Ready for real clients' }}</h2>
   <div class="sub">What keeps you safe once your clients' data is in here. Office Sentry ticks what it can see, and asks you about the rest.</div></div>
   <span class="pill{{ ' ok' if not open and not left_out }}">{{ done }} of {{ lines|length }} done</span></div>
 

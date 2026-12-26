@@ -94,6 +94,37 @@ def _screenshot(page, spec, label: str, problems: list[dict]) -> str:
     return name
 
 
+def test_a_long_address_in_a_findings_words_wraps_on_a_phone(open_as, browser):
+    """A mailbox that forwards to a long address: its finding says the address in one line under the heading, and
+    the account's other findings say it again under "Also on this account"."""
+    where = open_as(next(p for p in PAGES if p.name == "stress/reports.finding"))
+    address = "anastasia.wolfebergerdorff.home@homemail.example"
+    tenant = int(where.url.split("/tenants/")[1].split("/")[0])
+    forwards = where.site.query(
+        "SELECT id FROM findings WHERE tenant_id = ? AND resolved_at IS NULL AND detail LIKE ?"
+        " ORDER BY length(detail) LIMIT 1",
+        tenant,
+        f"%{address}%",
+    )
+    beside = where.site.query(
+        "SELECT id FROM findings WHERE tenant_id = ? AND resolved_at IS NULL AND detail NOT LIKE ?"
+        " AND subject = (SELECT subject FROM findings WHERE id = ?) ORDER BY id LIMIT 1",
+        tenant,
+        f"%{address}%",
+        forwards,
+    )
+    page = where.site.context(browser, where.user, True).new_page()
+    try:
+        page.set_viewport_size({"width": PHONE[0], "height": PHONE[1]})
+        for finding in (forwards, beside):
+            page.goto(f"{where.url.rsplit('/', 1)[0]}/{finding}", wait_until="load")
+            page.evaluate("document.fonts.ready")
+            assert address in page.locator(".sheet").inner_text().replace("\u200b", "")
+            assert not page.evaluate(AUDIT, {"desktop": False})
+    finally:
+        page.close()
+
+
 FITS = (
     "() => [...document.querySelectorAll('.table-scroll')].map(b => [b.className, b.scrollWidth <= b.clientWidth + 2])"
 )

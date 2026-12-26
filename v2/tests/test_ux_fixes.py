@@ -46,6 +46,7 @@ SETTINGS_AREAS = {
     ),
     "Team": ("/admin/users", "/admin/api", "/admin/assistants", "/admin/sign-in", "/admin/activity"),
     "System": (
+        "/admin/setup-guide",
         "/admin/status",
         "/admin/reach",
         "/admin/backups",

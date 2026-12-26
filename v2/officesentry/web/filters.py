@@ -7,6 +7,7 @@ import math
 import re
 from datetime import UTC, datetime
 
+from .. import company_words
 from ..coverage import apart
 from ..formatting import capability, day, money, parse, strftime, when
 from ..mail_text import mail_detail, mail_name
@@ -153,6 +154,14 @@ def table_fit(columns, rollup) -> int:
     return next((f for f in FITS if need <= f), FITS[-1])
 
 
+def role_words(role, field: str) -> str:
+    """A role's name or description. A built-in one's own words are Office Sentry's; a role people named or described
+    themselves reads as they typed it."""
+    written = getattr(role, field)
+    ours = role.template and getattr(role.template, field) == written
+    return company_words.said(written) if ours else written
+
+
 def register(app) -> None:
     app.jinja_env.filters.update(
         ago=ago,
@@ -162,6 +171,9 @@ def register(app) -> None:
         capability=capability,
         change=since.words,
         money=money,
+        ours=company_words.said,
+        column=company_words.column,
+        role_words=role_words,
         fromjson=fromjson,
         run_error=run_error,
         retrying=retrying,

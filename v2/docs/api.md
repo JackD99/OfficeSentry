@@ -42,6 +42,8 @@ A detail report opens on your team's default view, if it has one; `default=off` 
 
 List responses include `data`, `total` and a relative `next` URL. Follow it on the same origin until it is null. Reports page each table separately. The default limit is 100 rows, up to 500. Use `on=YYYY-MM-DD` for a historical report. Check availability and source dates before interpreting empty results.
 
+A client's summary has two times for each of its `data_sources`. `last_read_at` says how old the data is: when it was last read with success, by night or [through the day](how-often-clients-are-read.md). `finished_at` is when its last full collection ended, also one that failed, so it doesn't move with the reads through the day.
+
 Report data needs the **Download files** capability, as downloading the same data from the portal does: findings, detail reports, What changed, evidence, comparisons across clients and Coming up. Without it, on every client or on that one, they return 403 with the code `no_download_access`. The client list, headline figures, collection health and report catalogue stay available. A finding's `team_note` is the team's own, so it's null unless the owner may accept risks and annotate on that client.
 
 A figure that couldn't be worked out is `null`, never 0, with the reason in a `note` beside it: a client's open, new and fixed findings before any check could run, and licence waste before its users have been collected. A client's findings list has the same `note` when no check could run, so an empty list isn't read as a clean client.

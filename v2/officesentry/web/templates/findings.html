@@ -28,7 +28,7 @@
   </div>
 </div>
 {{ view_line(on_view, view_query, report.key, tenant.name, tenant, base=url_for(page, tenant_id=tenant.id, mine=1 if handed else none)) }}
-<p class="muted small intro-line">{{ report.description }}</p>
+<p class="muted small intro-line">{{ report.description|ours }}</p>
 
 {% if report.tiles %}
 <div class="tiles">

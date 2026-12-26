@@ -2,7 +2,7 @@
     client, or only the person signed in. scope('Applies to you only.', 'A token reads ...', 'person'). -#}
 {% from "_macros.html" import icon %}
 {% macro scope(who, text='', ico='tenants') -%}
-<p class="scope">{{ icon(ico) }}<span><strong>{{ who }}</strong>{% if text %} {{ text }}{% endif %}</span></p>
+<p class="scope">{{ icon(ico) }}<span><strong>{{ who|ours }}</strong>{% if text %} {{ text|ours }}{% endif %}</span></p>
 {%- endmacro %}
 {#- The same for a settings page that says it in web/settings_pages.py. Import it "with context". -#}
 {% macro scope_here() -%}

@@ -31,7 +31,7 @@
       <span class="pill">{{ r.what }}</span>
       <div class="grow">
         <a class="title" href="{{ r.href }}">{{ r.title }}</a>
-        {% set words = [r.where if client else '', r.about]|select|join(' · ') %}
+        {% set words = [r.where if client else '', r.about|ours]|select|join(' · ') %}
         {% if words %}<div class="desc">{{ words }}</div>{% endif %}
       </div>
     </li>

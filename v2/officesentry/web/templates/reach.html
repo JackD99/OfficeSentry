@@ -5,7 +5,7 @@
 {% block title %}Who can reach it · Office Sentry{% endblock %}
 {% set TONE = {'ok': 'ok', 'warn': 'warn', 'unknown': ''} %}
 {% set WORD = {'ok': 'Working', 'warn': 'Needs a look', 'unknown': "Can't tell from here"} %}
-{% macro features(items) %}<dl class="reach-features">{% for title, text in items %}<div><dt>{{ title }}</dt><dd>{{ text }}</dd></div>{% endfor %}</dl>{% endmacro %}
+{% macro features(items) %}<dl class="reach-features">{% for title, text in items %}<div><dt>{{ title|ours }}</dt><dd>{{ text|ours }}</dd></div>{% endfor %}</dl>{% endmacro %}
 {% block content %}
 <div class="page-head"><div><h2 class="page-title">Who can reach it</h2>
   <div class="sub">Office Sentry doesn't have to be on the internet. This page says how yours is reached, and what that stops.</div></div></div>

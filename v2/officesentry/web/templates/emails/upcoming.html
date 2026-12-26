@@ -7,7 +7,7 @@
 {% block kicker %}{{ frequency|capitalize }} · next 90 days{% endblock %}
 {% block body %}
 <h1 style="margin:0 0 4px;font-size:22px;line-height:1.3;color:#1c1e20;">Coming up</h1>
-<div style="color:#5a5f64;margin-bottom:18px;">{{ label[:1]|upper ~ label[1:] }} · {{ up.tenants|plural('client') }}</div>
+<div style="color:#5a5f64;margin-bottom:18px;">{{ label[:1]|upper ~ label[1:] }}{% if not ours %} · {{ up.tenants|plural('client') }}{% endif %}</div>
 
 {% if message %}
 <div style="margin:0 0 20px;padding:12px 14px;background:#ececea;border-radius:6px;color:#34383b;white-space:pre-line;">{{ message }}</div>

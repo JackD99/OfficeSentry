@@ -698,6 +698,7 @@ FOR_ALL_CLIENTS = {
     ("web/alerts.py", "*"),
     ("web/client_overrides.py", "*"),  # shows both
     ("web/data_retention.py", "*"),
+    ("web/settings_pages.py", "_connected"),  # whether the install has the desk at all
     ("web/ticketing.py", "*"),
 }
 

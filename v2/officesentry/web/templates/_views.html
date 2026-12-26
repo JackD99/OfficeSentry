@@ -34,7 +34,7 @@
       <form method="post" action="{{ url_for('views.delete', view_id=v.id) }}" class="inline">{{ csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}"><button class="link faint" title="Delete this view" aria-label="Delete {{ v.name }}">×</button></form>
     </div>
     {% else %}
-    {% if team is none or not team.default %}<p class="muted small m0">{{ empty_note or 'None yet. Filter, sort, hide or move columns, then save the view here to use it on any client.' }}</p>{% endif %}
+    {% if team is none or not team.default %}<p class="muted small m0">{{ empty_note or 'None yet. Filter, sort, hide or move columns, then save the view here to use it ' ~ ('again.' if one_company() else 'on any client.') }}</p>{% endif %}
     {% endfor %}
     {% if kept and email %}
     <a class="menu-link small" href="{{ url_for(email[0], view=kept.id, **email[1]) }}">{{ icon('send') }} {{ email_label }}</a>

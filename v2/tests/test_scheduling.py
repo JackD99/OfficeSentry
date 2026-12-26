@@ -4,6 +4,7 @@ import gzip
 import os
 import sqlite3
 import threading
+import time
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
@@ -323,7 +324,8 @@ def test_a_finished_run_is_recorded_once_the_lock_clears(cfg, db, two_tenants, m
         if len(waits) == 2:
             other.rollback()
 
-    monkeypatch.setattr(database.time, "sleep", release_on_the_second_wait)
+    # Only the database's own waits: another test's thread may still be sleeping for a reason of its own.
+    monkeypatch.setattr(database, "time", SimpleNamespace(sleep=release_on_the_second_wait, monotonic=time.monotonic))
 
     class Quiet(Collector):
         key = "quiet"

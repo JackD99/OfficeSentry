@@ -5,7 +5,9 @@ consent and its first collection. Each is read from stored state only (never Gra
 itself off as Office Sentry sees each step done, and ``pending`` returns nothing once the first client's first
 collection has finished, which is when the home pages have real figures to show instead.
 
-The card is drawn by ``templates/_get_started.html``; ``web/home.get_started`` turns each step's ``target``
+What the steps say follows how Office Sentry is used (``setup_guide.py``), which also walks a new admin through them.
+
+The card is drawn by ``templates/_get_started.html``; ``web/home.with_links`` turns each step's ``target``
 into a link.
 """
 
@@ -14,6 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+from . import setup_guide
 from .times import ISO
 
 
@@ -24,7 +27,7 @@ class Step:
     done: bool
     text: str  # what to do, or, once done, what happened
     action: str = ""  # the button on the current step
-    target: str = ""  # where it goes: "connections", "new_tenant" or "tenant:<id>"
+    target: str = ""  # where it goes: "connections", "new_tenant", "partner", "onboarding" or "tenant:<id>"
     href: str = ""  # filled in by the web layer
 
 
@@ -43,6 +46,37 @@ def steps(conn) -> list[Step]:
     ).fetchone()
     still = _still_collecting(conn) if collected else None
     tenant = consented or first
+    said = setup_guide.choice(conn)
+    ours, gdap = said.company, said.gdap
+    whose = "your company" if ours else "your own (the MSP's) tenant"
+    reports = "Your" if ours else "The client's"
+    if ours:
+        add = Step("tenant", "Add your company", False, "Its name, and the tenant you signed in to.")
+        add.action = "Add your company"
+        approve = "One of your Global Administrators approves read-only access once."
+    elif gdap:
+        add = Step(
+            "tenant", "Add your partner customers", False, "Sign in with your partner account and pick from your"
+        )
+        add.text += " customer list. There's nothing to type."
+        add.action = "Add from Partner Center"
+        approve = (
+            "You approve read-only access with your partner account where your GDAP roles include Privileged Role"
+            " Administrator. For the others, send the client a link."
+        )
+    else:
+        add = Step("tenant", "Add your first client", False, "Any client you look after. To see your first reports")
+        add.text += " quickly, start with your own tenant."
+        add.action = "Add a client"
+        approve = (
+            "Its Global Administrator approves read-only access once: you, if you're one there, or someone at the"
+            " client from a link you send."
+        )
+    add.target = "partner" if gdap else "new_tenant"
+    add.done = first is not None
+    if first:
+        add.text = f"{first['name']} is added."
+    several = gdap and conn.execute("SELECT COUNT(*) FROM tenants WHERE archived_at IS NULL").fetchone()[0] > 1
     return [
         Step(
             "connection",
@@ -50,43 +84,33 @@ def steps(conn) -> list[Step]:
             bool(connected),
             "The read-only app is ready."
             if connected
-            else "Sign in to Microsoft once, as an admin of your own (the MSP's) tenant. Office Sentry creates its"
+            else f"Sign in to Microsoft once, as an admin of {whose}. Office Sentry creates its"
             " read-only app with a certificate and keeps nothing from the sign-in.",
             "Set up the app connection",
             "connections",
         ),
-        Step(
-            "tenant",
-            "Add your first client",
-            first is not None,
-            f"{first['name']} is added."
-            if first
-            else "Any client you look after. To see your first reports quickly, start with your own tenant.",
-            "Add a client",
-            "new_tenant",
-        ),
+        add,
         Step(
             "consent",
-            "The client grants consent",
+            "Approve read-only access" if ours else "The client grants consent",
             consented is not None,
             f"{consented['name']} approved read-only access."
             if consented
-            else "Its Global Administrator approves read-only access once: you, if you're one there, or someone at the"
-            " client from a link you send. For mailbox reports, the app also needs the Global Reader role.",
-            f"Open {first['name']}" if first else "Open the client",
-            f"tenant:{first['id']}" if first else "",
+            else f"{approve} For mailbox reports, the app also needs the Global Reader role.",
+            ("Approve your customers" if several else f"Open {first['name']}") if first else "Open the client",
+            ("onboarding" if several else f"tenant:{first['id']}") if first else "",
         ),
         Step(
             "collection",
             "The first collection runs",
             bool(collected) and still is None,
-            "Done. The client's reports, findings and month-end review are filled in."
+            f"Done. {reports} reports, findings and month-end review are filled in."
             if collected and still is None
             else f"Collecting now: {still[0]} of {still[1]} data sources done. It usually takes a few minutes, then"
             " this list goes away and your first reports are ready."
             if still
-            else "It starts by itself a minute or two after consent and takes a few minutes. Then the client's"
-            " reports, findings, licence figures and month-end review fill in, and this list goes away.",
+            else f"It starts by itself a minute or two after consent and takes a few minutes. Then {reports[0].lower()}"
+            f"{reports[1:]} reports, findings, licence figures and month-end review fill in, and this list goes away.",
             "See how it's going",
             f"tenant:{tenant['id']}" if tenant else "",
         ),

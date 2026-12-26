@@ -6,7 +6,7 @@
 <div class="page-head"><div><h2 class="page-title">Our app</h2>
   <div class="sub">Office Sentry reads every client as one Microsoft app. Each night it checks that nobody else can sign in as that app, and that nobody did.</div></div></div>
 
-<p class="intro-line">{% if o.signs %}<span class="pill bad">Look at this</span>{% elif o.count('clear') == o.clients|length and o.clients %}<span class="pill ok">All clear</span>{% endif %} {{ o.sentence }}</p>
+<p class="intro-line">{% if o.signs %}<span class="pill bad">Look at this</span>{% elif o.count('clear') == o.clients|length and o.clients %}<span class="pill ok">All clear</span>{% endif %} {{ o.sentence|ours }}</p>
 
 <div class="grid-main">
 <div class="stack">

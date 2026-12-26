@@ -96,7 +96,7 @@
     <h1>{{ report.title }}</h1>
     {% set read = report.sources|map(attribute=1)|select|sort %}
     {% if day.on or read or refresh %}<div class="report-scope"><span>{% if day.on %}As it was on {{ day.label }}{% else %}{{ last_read(read) }}{% endif %}</span>{{ refresh_now(refresh, tenant.id, report.key, [strip.query|urlencode if strip else '', view_query]|select|join('&')) }}{% if report.logs_events %}<span>Times are when it happened, in UTC</span>{% endif %}</div>{% endif %}
-    {% if answer %}{{ said(answer) }}{% else %}<p class="muted small m0">{{ report.description }}</p>{% endif %}
+    {% if answer %}{{ said(answer) }}{% else %}<p class="muted small m0">{{ report.description|ours }}</p>{% endif %}
   </div>
   <div class="report-side">
   {% if day.earliest %}
@@ -108,7 +108,7 @@
   </form>
   {% endif %}
   {% if not report.unavailable %}
-  {% set compare_href = url_for('across.rollup', key=report.key) if can('clients.compare') else '' %}
+  {% set compare_href = url_for('across.rollup', key=report.key) if can('clients.compare') and not one_company() else '' %}
   {% set review_href = url_for('reports.tenant_report', tenant_id=tenant.id) %}{% if not can_open(review_href) %}{% set review_href = '' %}{% endif %}
   <div class="toolbar-actions">
     <span class="on-wide">{{ star(report.key) }}</span>
@@ -125,7 +125,7 @@
     </details>
     {% set shown = [stays|urlencode, download_query, 'parts=all' if report.joined else '']|select|join('&') %}{% set q = ('?' ~ shown) if shown else '' %}
     {#- Following somebody shows their rows alone, which an email can't: it would send everybody's. -#}
-    {% if not strip and can_open('one_off.compose', tenant_id=tenant.id, key=report.key) %}<a class="btn sm" href="{{ url_for('one_off.compose', tenant_id=tenant.id, key=report.key) }}{{ '?' ~ ([day.query|urlencode, download_query]|select|join('&')) if day.query or download_query }}" title="Send {{ 'the rows and columns shown' if view_query else 'this report' }} once, to the client or your team">{{ icon('mail') }} Email this</a>{% endif %}
+    {% if not strip and can_open('one_off.compose', tenant_id=tenant.id, key=report.key) %}<a class="btn sm" href="{{ url_for('one_off.compose', tenant_id=tenant.id, key=report.key) }}{{ '?' ~ ([day.query|urlencode, download_query]|select|join('&')) if day.query or download_query }}" title="Send {{ 'the rows and columns shown' if view_query else 'this report' }} once, to {{ 'your contacts' if one_company() else 'the client' }} or your team">{{ icon('mail') }} Email this</a>{% endif %}
     {{ downloads([('PDF', url_for('reports.data_report_pdf', tenant_id=tenant.id, key=report.key) ~ q, 'The rows and columns shown, as a PDF' if view_query else 'The whole report as a PDF'),
                       ('XLSX', url_for('reports.data_report_xlsx', tenant_id=tenant.id, key=report.key) ~ q, 'The rows and columns shown, one sheet per table' if view_query else 'Every table, one sheet each')], label='Download this view' if view_query else 'Download') }}
   </div>
@@ -184,7 +184,7 @@
 <section class="report-part" id="part-{{ part.key }}" aria-labelledby="part-{{ part.key }}-name">
   <div class="part-head">
     <h2 id="part-{{ part.key }}-name">{{ part.heading }}</h2>
-    <p class="muted small m0">{{ part.description }}</p>
+    <p class="muted small m0">{{ part.description|ours }}</p>
   </div>
   {% if part.unavailable %}
   <div class="callout">{{ icon('info') }}<div><strong>Not available</strong><p class="m0">{{ part.unavailable }}</p></div></div>

@@ -34,6 +34,7 @@ from zoneinfo import ZoneInfo
 
 from . import (
     client_portal,
+    company_words,
     delivery,
     emergency,
     first_read,
@@ -297,9 +298,8 @@ class Coverage:
 
     @property
     def headline(self) -> str:
-        text = (
-            f"{self.covered} of {plural(self.total, 'client')} {'has' if self.total == 1 else 'have'} a monthly report"
-        )
+        noun = company_words.pick("client", "company", "company")
+        text = f"{self.covered} of {plural(self.total, noun)} {'has' if self.total == 1 else 'have'} a monthly report"
         parts = []
         if self.count("no_contacts"):
             n = self.count("no_contacts")

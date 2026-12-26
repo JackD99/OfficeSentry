@@ -12,7 +12,7 @@
 <section class="system-attention" aria-labelledby="attention-title">
   <h2 id="attention-title" class="sr-only">Needs attention</h2>
   {% for c in health.attention %}
-  <div class="callout {{ TONE[c.status] }}" role="status">{{ icon('alert') }}<span class="grow"><strong>{{ c.label }}: {{ c.summary }}{{ '' if c.summary.endswith('.') else '.' }}</strong>
+  <div class="callout {{ TONE[c.status] }}" role="status">{{ icon('alert') }}<span class="grow"><strong>{{ c.label|ours }}: {{ c.summary }}{{ '' if c.summary.endswith('.') else '.' }}</strong>
     {% if c.fix %}<span class="fix">{{ c.fix }}</span>{% endif %}</span>
     {% if c.key in fix_links and can_open(fix_links[c.key][0]) %}<a class="btn sm" href="{{ url_for(fix_links[c.key][0]) }}">{{ fix_links[c.key][1] }}</a>{% endif %}</div>
   {% endfor %}
@@ -53,7 +53,7 @@
     <thead><tr><th>Check</th><th>Status</th><th>What we found</th></tr></thead>
     <tbody>
     {% for c in health.checks %}
-    <tr><td>{{ c.label }}</td>
+    <tr><td>{{ c.label|ours }}</td>
       <td data-label="Status"><span class="pill {{ TONE[c.status] }}">{{ WORD[c.status] if c.status != 'ok' else 'OK' }}</span></td>
       <td data-label="What we found">{{ c.summary }}</td></tr>
     {% endfor %}

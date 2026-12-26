@@ -11,6 +11,7 @@ anything in a client's tenant.
   clients' data stays with you.
 - **One read-only app per client**, approved by the client's admin from a link you send, or by your technician
   through GDAP, picking clients from your Partner Center customer list. No agents, and Partner Center is optional.
+- **Just your own company?** Say so in the setup guide, and the menu and Settings leave out what's only for several clients.
 
 [![CI](https://github.com/JackD99/OfficeSentry/actions/workflows/v2.yml/badge.svg)](https://github.com/JackD99/OfficeSentry/actions/workflows/v2.yml)
 [![Release](https://img.shields.io/github/v/release/JackD99/OfficeSentry?label=release&color=2b4a6b)](https://github.com/JackD99/OfficeSentry/releases/latest)
@@ -171,6 +172,13 @@ people without MFA with their last sign-in.
 | **Apps and AI** | apps and consents, unused apps, AI agents |
 | **AI tools** | which AI tools people have connected or installed, what each can reach, who approved it |
 | **Alerts and awareness** | Microsoft Defender's incidents and alerts, service health, the message centre, Secure Score, phishing simulations and training |
+
+New in 2.26:
+
+- **A setup guide for new installs.** It goes with you from the first sign-in to the first reports, and points at the button to
+  press. One path for your own company, and two for an MSP: Microsoft partner access, or each client on its own.
+- **Office Sentry for one company.** Say it's for your own company, and the menu and Settings leave out what's only for several
+  clients. Change it back whenever you like: nothing is deleted.
 
 New in 2.25:
 
@@ -679,6 +687,11 @@ the link, choose a password, then scan the QR code with an authenticator app and
 
 **You should see** your home page, with **Get started** on it. If you closed the page before scanning the QR code, open
 the portal and sign in with your new password: it carries on from there.
+
+**The setup guide opens by itself** and takes you through steps 3 and 4. It first asks whether Office Sentry is for your
+own company or for clients you look after, and, for clients, whether you reach them through Microsoft partner access
+(GDAP). Press **Finish later** to put it away: **Get started** on your home page has the same steps, and **Walk me
+through it** opens the guide again.
 
 ### 3. Connect it to Microsoft 365
 

@@ -1,0 +1,32 @@
+{#- Settings, Setup guide (web/setup_guide.index): how Office Sentry is used, and what's left of setting it up. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, csrf %}
+{% from "_scope.html" import scope_here with context %}
+{% from "_get_started.html" import get_started %}
+{% block title %}Setup guide · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head"><div><h2 class="page-title">Setup guide</h2>
+  <div class="sub">{% if choice.company %}Set up for your own company.{% else %}Set up for looking after clients.{% endif %}</div></div></div>
+{{ scope_here() }}
+{% if choice.company and tenants > 1 %}
+<div class="callout" role="status">{{ icon('info') }}<div>There are {{ tenants }} tenants, so the menu has everything for comparing them. With one, it keeps to your company.</div></div>
+{% endif %}
+<form method="post" action="{{ url_for('setup_guide.use') }}" class="card narrow-lg">{{ csrf() }}
+  <fieldset>
+    <legend>How do you use Office Sentry?</legend>
+    <label class="check"><input type="radio" name="use" value="company"{% if choice.company %} checked{% endif %}> <span><strong>For our own company</strong>
+      <span class="hint">One Microsoft 365. Pages for comparing and billing clients leave the menu.</span></span></label>
+    <label class="check"><input type="radio" name="use" value="msp"{% if not choice.company %} checked{% endif %}> <span><strong>For clients we look after</strong>
+      <span class="hint">Everything is in the menu.</span></span></label>
+  </fieldset>
+  <label>How do you reach your clients?
+    <select name="way">
+      <option value="each"{% if choice.way != 'gdap' %} selected{% endif %}>Each client on its own</option>
+      <option value="gdap"{% if choice.way == 'gdap' %} selected{% endif %}>Microsoft partner access (GDAP)</option>
+    </select>
+    <span class="hint">For clients only. It decides which way of adding them the guide shows. Both always work.</span></label>
+  <div class="form-actions"><button class="primary">Save</button></div>
+</form>
+{% if steps %}{{ get_started(steps) }}
+{% else %}<p class="muted">{{ icon('check') }} Nothing is left of the first setup.{% if can_open('real_clients.index') %} Next: <a href="{{ url_for('real_clients.index') }}">{{ 'Ready to rely on' if one_company() else 'Ready for real clients' }}</a>.{% endif %}</p>{% endif %}
+{% endblock %}

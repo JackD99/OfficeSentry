@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from . import setup_guide
+
 CAPABILITY_LABELS = {
     "entra_p1": "Entra ID P1",
     "entra_p2": "Entra ID P2",
@@ -88,6 +90,8 @@ class Display:
     style: str = DEFAULT_STYLE
     numbers: str = "en"
     currency: str = "before"
+    company: bool = False  # it's one company's own install, so nobody on it is a client (``company_words.py``)
+    outside: bool = False  # whoever reads this isn't in that company
 
     @property
     def tz(self) -> ZoneInfo:
@@ -118,7 +122,7 @@ def display_for(conn, default_zone: str = "UTC") -> Display:
     style = rows.get(STYLE_KEY) if rows.get(STYLE_KEY) in STYLES else DEFAULT_STYLE
     numbers = rows.get(NUMBERS_KEY) if rows.get(NUMBERS_KEY) in NUMBER_STYLES else "en"
     currency = rows.get(CURRENCY_KEY) if rows.get(CURRENCY_KEY) in CURRENCY_PLACES else "before"
-    return Display(zone if _zone(zone).key == zone else "UTC", style, numbers, currency)
+    return Display(zone if _zone(zone).key == zone else "UTC", style, numbers, currency, setup_guide.one_company(conn))
 
 
 def set_display(display: Display):

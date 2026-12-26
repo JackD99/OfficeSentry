@@ -1,0 +1,115 @@
+{#- The setup walkthrough (web/setup_guide.py). On a home page the whole of it, a dialog that setup-guide.js opens; on
+    the pages where a step is done, a small one that says what to press and rings it. Drawn only for whoever has it
+    open. Without scripts neither shows, and the Get started card has the same steps. -#}
+{% from "_macros.html" import icon, csrf %}
+{% macro later(words, cls='ghost') -%}
+<form method="post" action="{{ url_for('setup_guide.later') }}" data-guide-later>{{ csrf() }}<button class="{{ cls }}">{{ words }}</button></form>
+{%- endmacro %}
+{% macro option(use, way, ico, title, text) -%}
+{% set on = guide.choice.use == use and (not way or guide.choice.way == way) %}
+<form method="post" action="{{ url_for('setup_guide.use') }}">{{ csrf() }}<input type="hidden" name="back" value="guide"><input type="hidden" name="use" value="{{ use }}">{% if way %}<input type="hidden" name="way" value="{{ way }}">{% endif %}
+  <button class="guide-option{{ ' picked' if on }}">{{ icon(ico, 'guide-pic') }}<span><strong>{{ title }}{% if on %} <span class="picked-note">{{ icon('check') }} Chosen</span>{% endif %}</strong><span>{{ text }}</span></span>{{ icon('chevron', 'go') }}</button></form>
+{%- endmacro %}
+{% macro job(title, text) -%}
+<h2 tabindex="-1">{{ title }}</h2>
+<p class="guide-lead">{{ text }}</p>
+{%- endmacro %}
+{% set ours = guide.choice.company %}
+{% if guide.home %}
+<dialog id="setup-guide" class="guide" aria-labelledby="guide-name">
+  <div class="guide-rail">
+    <p class="guide-name" id="guide-name">{{ icon('logo') }} Set up Office Sentry</p>
+    <p class="guide-count">{% if guide.finished %}Finished{% else %}Step {{ guide.number }} of {{ guide.rail|length }}{% endif %}</p>
+    <progress max="{{ guide.rail|length }}" value="{{ guide.rail|selectattr(2)|list|length }}" aria-label="Steps done"></progress>
+    <ol>
+      {% for key, name, done in guide.rail %}
+      <li class="{{ 'done' if done }}{{ ' now' if key == guide.now }}"{% if key == guide.now %} aria-current="step"{% endif %}><span class="mark" aria-hidden="true">{% if done %}{{ icon('check') }}{% else %}{{ loop.index }}{% endif %}</span>
+        {% if key in ('use', 'way') and done and not guide.finished %}<button type="button" data-guide-show="{{ key }}">{{ name }}<span class="sr-only">, done. Change it</span></button>{% else %}<span>{{ name }}{% if done %}<span class="sr-only">, done</span>{% endif %}</span>{% endif %}</li>
+      {% endfor %}
+    </ol>
+  </div>
+  <div class="guide-body">
+    <div class="guide-close">{% if guide.finished %}{{ later('Close') }}{% else %}{{ later('Finish later') }}{% endif %}</div>
+
+    <section data-guide-panel="use"{% if guide.now != 'use' %} hidden{% endif %}>
+      {{ job('How will you use Office Sentry?' if guide.choice.use else 'Welcome. How will you use Office Sentry?', 'The steps and the menu follow your answer. You can change it later without losing anything.') }}
+      <div class="guide-options">
+        {{ option('company', '', 'home', 'For my own company', 'One Microsoft 365, looked after by your own IT.') }}
+        {{ option('msp', '', 'tenants', 'For clients I look after', 'An MSP or IT provider, with several companies side by side.') }}
+      </div>
+    </section>
+
+    <section data-guide-panel="way"{% if guide.now != 'way' %} hidden{% endif %}>
+      {{ job('How do you reach your clients?', 'This is how your first clients are added. You can mix the two later.') }}
+      <div class="guide-options">
+        {{ option('msp', 'gdap', 'users', 'Through Microsoft partner access', 'You have GDAP relationships in Partner Center. Pick clients from your customer list and approve them yourself.') }}
+        {{ option('msp', 'each', 'send', 'Each client on its own', "Add a client by name and domain. Its Global Administrator approves it, or you do if you're one there.") }}
+      </div>
+      <button type="button" class="ghost guide-back" data-guide-show="use">{{ icon('arrow', 'back') }} Back</button>
+    </section>
+
+    {% for s in guide.steps if s.key == guide.now %}
+    <section data-guide-panel="{{ s.key }}" data-guide-now>
+      {% if s.key == 'connection' %}
+      {{ job('Connect to Microsoft 365', 'Sign in to Microsoft once and Office Sentry makes its own read-only app' ~ (' in your tenant.' if ours else ' in your own tenant, not a client\'s.')) }}
+      <ul class="guide-facts">
+        <li>{{ icon('eye') }}<span><strong>It only reads.</strong> Every permission is listed, with its reason, on the next page.</span></li>
+        <li>{{ icon('lock') }}<span><strong>Your sign-in isn't kept.</strong> You sign in on Microsoft's own page, with a code.</span></li>
+        <li>{{ icon('person') }}<span><strong>You need an account that can create apps:</strong> Global, Application or Cloud Application Administrator.</span></li>
+      </ul>
+      <a class="btn primary" href="{{ s.href }}">Start with Microsoft {{ icon('arrow') }}</a>
+      {% elif s.key == 'tenant' and guide.connection_id and not guide.choice.gdap %}
+      {{ job('Add your company' if ours else 'Add your first client', "Microsoft is connected. Now tell Office Sentry what to read." if ours else 'Microsoft is connected. Start with any client, or with your own company to see how it looks.') }}
+      <form method="post" action="{{ url_for('tenants.new_tenant') }}" class="guide-form">{{ csrf() }}
+        <input type="hidden" name="connection_id" value="{{ guide.connection_id }}"><input type="hidden" name="cloud" value="{{ guide.cloud }}">
+        <label>{{ "Your company's name" if ours else 'Client name' }} <input name="name" maxlength="200" required placeholder="Contoso Ltd"></label>
+        <label>Tenant ID or domain <input name="tenant_ref" required autocomplete="off" placeholder="contoso.onmicrosoft.com" value="{{ guide.own_tenant if ours }}">
+          <span class="hint">{% if ours and guide.own_tenant %}The tenant you signed in to.{% else %}Any domain {{ 'your company' if ours else 'the client' }} uses with Microsoft 365.{% endif %}</span></label>
+        <button class="primary">{{ 'Add your company' if ours else 'Add this client' }} {{ icon('arrow') }}</button>
+      </form>
+      {% if not ours %}<p class="small muted">Adding many? <a href="{{ url_for('onboarding.import_tenants') }}">Import a CSV</a></p>{% endif %}
+      {% elif s.key == 'tenant' %}
+      {{ job('Add your partner customers' if guide.choice.gdap else s.title, s.text) }}
+      <a class="btn primary" href="{{ s.href }}">{{ s.action }} {{ icon('arrow') }}</a>
+      {% if guide.choice.gdap %}<p class="small muted">Partner sign-in blocked? <a href="{{ url_for('onboarding.import_tenants') }}">Import the customer list</a> Partner Center exports.</p>{% endif %}
+      {% elif s.key == 'consent' %}
+      {{ job('Approve read-only access', s.text) }}
+      <a class="btn primary" href="{{ s.href }}">{{ s.action }} {{ icon('arrow') }}</a>
+      {% else %}
+      {{ job('Reading your first data', s.text) }}
+      <a class="btn primary" href="{{ s.href }}">{{ s.action }} {{ icon('arrow') }}</a>
+      {% endif %}
+    </section>
+    {% endfor %}
+
+    {% if guide.finished %}
+    <section data-guide-panel="finished">
+      {{ job("You're set up", "Your first reports are ready. Office Sentry reads everything again each night.") }}
+      {% if guide.first %}<a class="btn primary" href="{{ url_for('tenants.tenant', tenant_id=guide.first.id) }}">{{ 'See your company' if ours else 'Open ' ~ guide.first.name }} {{ icon('arrow') }}</a>{% endif %}
+      <h3>Worth doing next</h3>
+      <ul class="guide-next">
+        {% for ep, ico, title, text in [
+          ('' if ours else ('onboarding.partner_customers' if guide.choice.gdap else 'onboarding.import_tenants'), 'plus', 'Add the rest of your clients', 'From Partner Center' if guide.choice.gdap else 'Many at once, from a CSV'),
+          ('branding.settings', 'edit', 'Your name and logo', 'On every report and PDF'),
+          ('email.settings', 'mail', 'Send reports by email', 'Choose the mailbox they come from'),
+          ('admin.users', 'users', 'Add your team', 'Each with their own sign-in'),
+          ('real_clients.index', 'shield', 'Before you rely on it', 'Backups, saved keys and a second admin'),
+        ] if ep and can_open(ep) %}<li><a href="{{ url_for(ep) }}">{{ icon(ico) }}<span><strong>{{ title }}</strong><span>{{ text }}</span></span></a></li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  </div>
+</dialog>
+{% elif guide.hint %}
+<aside id="setup-hint" class="guide-hint" aria-label="Setup guide" data-points="{{ guide.hint.points|join('|') }}" hidden>
+  <p class="guide-count">{% if guide.finished %}Finished{% else %}Step {{ guide.number }} of {{ guide.rail|length }}{% endif %}</p>
+  <h2>{{ guide.hint.title }}</h2>
+  <p>{{ guide.hint.text }}</p>
+  <div class="guide-hint-do">
+    {% if guide.hint.button %}<a class="btn primary sm" href="{{ guide.hint.button[1] }}">{{ guide.hint.button[0] }}</a>{% endif %}
+    {% if not guide.finished and guide.now not in ('use', 'way') %}<a class="btn sm" href="{{ url_for('home.index') }}">All steps</a>{% endif %}
+    {{ later('Close' if guide.finished else 'Finish later', 'ghost sm') }}
+  </div>
+</aside>
+{% endif %}

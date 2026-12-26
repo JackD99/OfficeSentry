@@ -13,6 +13,7 @@ from .. import (
     azure,
     client_portal,
     clouds,
+    company_words,
     delivery,
     first_reports,
     issued,
@@ -217,8 +218,8 @@ def _decorate(s) -> dict:
         d["standing"] = new_rows.standing(g.db, s)
     if d["kind"] == "digest" and not d["upcoming"]:
         group = tenant_groups.get(g.db, s["group_id"])
-        what = " + ".join(d["titles"]) if d["views"] or d["ledger"] else "Client digest"
-        d["titles"] = [f"{what} · {group['name']}" if group else f"{what} · every client"]
+        what = " + ".join(d["titles"]) if d["views"] or d["ledger"] else company_words.said("Client digest")
+        d["titles"] = [f"{what} · {group['name']}" if group else what + company_words.said(" · every client")]
     d["held"] = None  # why the client's first report can't go yet
     if s["kind"] == "report" and not s["only_new"] and not d["client_off"]:
         d["held"] = first_reports.held(g.db, store.get_tenant(g.db, s["tenant_id"]))

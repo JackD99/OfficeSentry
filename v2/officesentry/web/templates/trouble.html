@@ -98,7 +98,7 @@
 <section class="card" id="deactivate">
   <h2>{{ icon('shield') }} Your apps in Entra</h2>
   <p>In your own tenant: <em>App registrations</em> → the app → <strong>Deactivate</strong>. It stops new sign-ins for every client at once and can be undone. Access already given out can last up to about 90 minutes.</p>
-  {% if apps %}<dl class="kv stacked">{% for a in apps %}<dt>{{ a.name }}</dt><dd><span class="small muted">{{ a.why }}</span><br><span class="mono small">{{ a.client_id }}</span></dd>{% endfor %}</dl>
+  {% if apps %}<dl class="kv stacked">{% for a in apps %}<dt>{{ a.name }}</dt><dd><span class="small muted">{{ a.why|ours }}</span><br><span class="mono small">{{ a.client_id }}</span></dd>{% endfor %}</dl>
   {% else %}<p class="muted small">No app is connected yet.</p>{% endif %}
 </section>
 </div>

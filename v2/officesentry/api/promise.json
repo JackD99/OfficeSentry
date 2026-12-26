@@ -106,6 +106,7 @@
       "data.data_sources[].title": "string",
       "data.data_sources[].status": "string",
       "data.data_sources[].finished_at": "time|null",
+      "data.data_sources[].last_read_at": "time|null",
       "data.figure_details": "list",
       "data.figure_details[].key": "string",
       "data.figure_details[].label": "string",

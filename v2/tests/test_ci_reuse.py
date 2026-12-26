@@ -109,6 +109,33 @@ def test_an_ordinary_pull_request_leaves_the_pythons_it_didnt_run():
     assert _reusable(github)[:2] == (["3.12", "3.14"], True)
 
 
+def _lacks_mains_newest(github, newest="as it left it", left_at="as it left it", base=BEFORE, behind=1):
+    """The branch was built on the last release's own branch, so it lacks the commit that merged that one."""
+    github.compare = {
+        "status": "diverged",
+        "behind_by": behind,
+        "base_commit": {"sha": base, "commit": {"tree": {"sha": newest}}},
+        "merge_base_commit": {"sha": "a" * 40, "commit": {"tree": {"sha": left_at}}},
+    }
+
+
+def test_a_release_built_on_the_last_ones_branch_isnt_tested_again():
+    github = GitHub()
+    _lacks_mains_newest(github)
+    assert _reusable(github)[:2] == (EVERY, True)
+
+
+@pytest.mark.parametrize(
+    "lacks",
+    [{"newest": "something new"}, {"behind": 2}, {"base": "f" * 40}, {"newest": "", "left_at": ""}],
+)
+def test_a_branch_that_lacks_a_change_on_main_is_tested_in_full(lacks):
+    github = GitHub()
+    _lacks_mains_newest(github, **lacks)
+    with pytest.raises(tested_already.Unclear, match="didn't hold everything on main"):
+        _reusable(github)
+
+
 @pytest.mark.parametrize("conclusion", ["failure", "cancelled", "skipped", None])
 def test_a_part_that_didnt_pass_leaves_its_python_to_main(conclusion):
     github = GitHub()
@@ -174,7 +201,7 @@ def _no_coverage(github):
         (_set("events", [{"event": "labeled"}] * 100), "too many events"),
         (_set("commits", HEAD, "tree", "sha", "other files"), "main had moved on"),
         (_set("commits", MERGE, "parents", [{"sha": "f" * 40}]), "more than one commit"),
-        (_set("compare", {"status": "diverged", "behind_by": 1}), "didn't hold everything on main"),
+        (_set("compare", {"status": "diverged", "behind_by": 3}), "didn't hold everything on main"),
         (_set("run", "conclusion", "failure"), "the newest CI run on its last commit"),
         (_set("run", "conclusion", "action_required"), "the newest CI run on its last commit"),
         (_set("run", "status", "in_progress"), "the newest CI run on its last commit"),

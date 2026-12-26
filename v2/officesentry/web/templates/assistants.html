@@ -77,7 +77,7 @@
     {% set is_current = not s.done and not ns.current %}
     {% if is_current %}{% set ns.current = true %}{% endif %}
     <li class="{{ 'done' if s.done else ('current' if is_current else '') }}">
-      <div class="step-title">{{ s.title }}</div>
+      <div class="step-title">{{ s.title|ours }}</div>
       <div class="step-body">
       {% if s.key == 'on' %}
         {% if s.done %}{{ readable|length }} of {{ tenants|length|plural('client') }} may be read.

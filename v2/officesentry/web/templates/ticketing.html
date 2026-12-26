@@ -88,7 +88,7 @@
   {% if saved or address or s.checked_at %}<label class="check"><input type="checkbox" name="disconnect" value="1"> Remove the connection</label>{% endif %}
 
   <h2>Which alerts make a ticket</h2>
-  {% for key, label in events.items() %}<label class="check"><input type="checkbox" name="events" value="{{ key }}" {% if key in chosen %}checked{% endif %}> {{ label }}</label>
+  {% for key, label in events.items() %}<label class="check"><input type="checkbox" name="events" value="{{ key }}" {% if key in chosen %}checked{% endif %}> {{ label|ours }}</label>
   {% endfor %}
   <label>New findings rated <select name="min_severity">
     {% for v in severities %}<option value="{{ v }}" {% if s.min_severity == v %}selected{% endif %}>{{ v|capitalize }}{{ ' only' if v == 'critical' else ' or worse' }}</option>{% endfor %}

@@ -15,9 +15,9 @@
       <thead><tr><th>Role</th><th>For</th><th>Clients</th><th class="num">People</th><th>Can</th></tr></thead>
       <tbody>
       {% for r in roles %}
-      <tr><td><a class="strong" href="{{ url_for('roles.edit', role_id=r.id) }}">{{ r.name }}</a>
+      <tr><td><a class="strong" href="{{ url_for('roles.edit', role_id=r.id) }}">{{ r|role_words('name') }}</a>
           {% if not r.built_in %}<span class="pill">Custom</span>{% elif r.changed_from_template %}<span class="pill info" title="Changed from what it ships with">Changed</span>{% endif %}
-          <span class="sub muted">{{ r.description }}</span></td>
+          <span class="sub muted">{{ r|role_words('description') }}</span></td>
         <td data-label="For">{{ 'Everyone' if r.kind == 'admin' else 'Staff' if r.kind == 'staff' else "A client's people" }}</td>
         <td data-label="Clients">{{ 'All' if r.scope == 'all' else 'Granted' }}</td>
         <td class="num" data-label="People">{{ members.get(r.id, 0) }}</td>
@@ -37,7 +37,7 @@
       <label>Name <input name="name" maxlength="60" required placeholder="Service desk, Finance, Client admin…" autocomplete="off"></label>
       <label>Start from <select name="copy">
         <option value="">Nothing: a staff role with no capabilities yet</option>
-        {% for r in roles if r.kind != 'admin' %}<option value="{{ r.id }}">A copy of {{ r.name }}{% if r.kind == 'client' %} (client role){% endif %}</option>{% endfor %}
+        {% for r in roles if r.kind != 'admin' %}<option value="{{ r.id }}">A copy of {{ r|role_words('name') }}{% if r.kind == 'client' %} (client role){% endif %}</option>{% endfor %}
         <option value="client">Nothing: a client role (their reports only)</option>
       </select>
       <span class="hint">Whether a role is for staff or for a client's people is fixed once it's made.</span></label>

@@ -217,6 +217,10 @@ NOT_CONFIRMED = {
     "standard_answers.confirm": STAFF_WORK,
     "standard_answers.delete": STAFF_WORK,
     "standard_answers.edit": STAFF_WORK,
+    # How Office Sentry is used: which pages the menu offers. Nobody gains access, and it changes back.
+    "setup_guide.use": STAFF_WORK,
+    "setup_guide.open_it": OWN_SCREEN,
+    "setup_guide.later": OWN_SCREEN,
     "sso.cancel_certificate": NOTHING_SAVED,
     "sso.cancel_setup": NOTHING_SAVED,
     "sso.cancel_update": NOTHING_SAVED,

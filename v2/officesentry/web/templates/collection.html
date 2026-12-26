@@ -47,7 +47,7 @@
     <tbody>
     {% for key in keys %}{% set c = collectors[key] %}{% set r = latest.get(key) %}
     <tr>
-      <td><span class="strong">{{ c.title }}</span><span class="sub">{{ c.description }}</span>
+      <td><span class="strong">{{ c.title }}</span><span class="sub">{{ c.description|ours }}</span>
         {% if r and r.error %}<span class="sub run-error {{ 'warn-text' if r.status == 'partial' else 'bad-text' }}">{{ r.error|run_error }}</span>
         {% if r.error|run_error != r.error %}<details class="small run-error"><summary>Microsoft's message</summary><code>{{ r.error }}</code></details>{% endif %}{% endif %}
         {% if r|retrying %}<span class="sub">{{ r|retrying }}</span>{% endif %}</td>
