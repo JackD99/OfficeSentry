@@ -1661,7 +1661,8 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
 - *Inbox rules*: rules that forward outside, delete or hide mail, every
   rule that sends mail elsewhere, and every rule in every mailbox.
 - *Mailbox permissions*: full access, send as and send on behalf, by person
-  and by mailbox, with blocked, guest and outside accounts flagged.
+  and by mailbox, with blocked, guest and outside accounts flagged. Rarer
+  rights are named too, such as changing who has access.
 - *Shared mailboxes*: shared, room and equipment mailboxes whose account can
   be signed in to, their last sign-in, who has access, and their size.
 - *Mailbox size*: each mailbox's size against its send quota
