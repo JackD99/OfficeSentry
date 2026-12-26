@@ -33,8 +33,10 @@ from officesentry.config import load_config
 from officesentry.crypto import Vault
 from officesentry.db import connect, migrate, utcnow
 from officesentry.reports import data_reports, designs, export
+from officesentry.reports.specific import ENTRIES
 from officesentry.web import create_app
 from officesentry.web.access import can_open
+from officesentry.web.specific import by_entry
 from tests.conftest import PASSWORD_HASH, login, make_user
 from tests.seed import seed_tenant
 
@@ -276,6 +278,9 @@ def _kind(app, path: str, method: str = "GET"):
         return ("redirect", path)
     except HTTPException:
         return None
+    if entry := ENTRIES.get(args.get("key")) if endpoint.startswith("specific.") else None:
+        # There are over a thousand of these, and what each needs is all that decides whether it opens.
+        args["key"] = (by_entry(entry.key), entry.staff_only, entry.sent, entry.across, bool(entry.source))
     return endpoint, tuple((k, args[k]) for k in DECIDING if k in args)
 
 

@@ -13,5 +13,11 @@ ROWS = {
     "guests-new": ([{"Invited": day(3)}], [{"Invited": day(40)}, {"Invited": ""}]),
     "guests-blocked": ([{"Sign-in allowed": "No"}], [{"Sign-in allowed": "Yes"}]),
     "admins-quiet": ([{"Last sign-in": day(120)}], [{"Last sign-in": day(20)}]),
+    "admin-people-new": ([{"Created": day(3)}], [{"Created": day(40)}]),
+    "mfa-guests-none": ([{"Required by": "Nothing"}], [{"Required by": "Require MFA for all users"}]),
+    "ca-sessions-stay": (
+        [{"Persistent browser": "Always"}],
+        [{"Persistent browser": "Never"}, {"Persistent browser": "Not set"}],
+    ),
     "groups-new": ([{"Created": day(3)}], [{"Created": day(40)}]),
 }

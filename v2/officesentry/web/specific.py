@@ -190,7 +190,7 @@ class Lists:
 
 
 WORTH = 5  # reports the front page points at
-WORTH_EACH = 1  # and at most this many from one topic, so one bad table doesn't fill the list
+WORTH_EACH = 1  # and at most this many from one category, so one bad table doesn't fill the list
 
 
 def _worth_a_look(lists: Lists, entries: list[Entry]) -> tuple[list[Chip], Counter[Category]]:
@@ -199,7 +199,7 @@ def _worth_a_look(lists: Lists, entries: list[Entry]) -> tuple[list[Chip], Count
     size = Counter(c.entry.category for c in chips)
     picked: list[Chip] = []
     for c in sorted(chips, key=lambda c: -c.urgent):
-        if sum(p.entry.topic is c.entry.topic for p in picked) < WORTH_EACH:
+        if sum(p.entry.category is c.entry.category for p in picked) < WORTH_EACH:
             picked.append(c)
     return picked[:WORTH], size
 
@@ -328,15 +328,17 @@ def category_page(key: str):
     topics, aside = [], {}
     for topic in here.topics:
         lines = []
-        # A topic's own families, then what's listed here from another one.
-        for family in _by_family(sorted((e for e in entries if topic in e.topics), key=lambda e: e.topic is not topic)):
+        for family in _by_family([e for e in entries if e.topic is topic]):
             line = lists.line(family)
             if all(c.why for c in (line.lead, *line.chips)) and not line.more:
                 aside.setdefault(line.lead.why, []).append(line)
             else:
                 lines.append(line)
-        if lines:
-            topics.append((topic, lines))
+        # What's kept under another topic goes by its full name, together, after the topic's own.
+        others = [lists.chip(e, e.title) for e in entries if e.topic is not topic and topic in e.topics]
+        others = sorted((c for c in others if not c.why), key=lambda c: (not c.worth_a_look, not c.n))
+        if lines or others:
+            topics.append((topic, lines, others))
     return render_template(
         "specific_category.html",
         category=here,
