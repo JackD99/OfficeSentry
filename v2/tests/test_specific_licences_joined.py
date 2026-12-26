@@ -145,6 +145,7 @@ ACTIVE = [
 APPS = [
     ud.app_user("ann@x.com", 1, word=("Windows",), outlook=("Windows", "Mobile")),
     ud.app_user("cat@x.com", 1, excel=("Web",)),
+    ud.app_user("ivy@x.com"),
 ]
 INSTALLS = [
     _installed("Ann", "MICROSOFT 365 APPS FOR ENTERPRISE", 20),
@@ -286,7 +287,7 @@ def test_a_cost_leaves_out_what_nobody_has_priced_and_says_so(db, everything):
     assert groups["Sales", "Department"] == ["5", "9", "£106.00", "£1,272.00", "£21.20", "£18.00"]
     assert groups["Finance", "Department"][2] == "Not priced"
     uses = {r[0]: r[1:] for r in _rows(db, everything, "licence-cost-of-use")}
-    assert uses["Microsoft 365 Business Premium"] == ["7", "3", "4", "£18.00", "£42.00"]
+    assert uses["Microsoft 365 Business Premium"] == ["7", "3", "1", "3", "£18.00", "£42.00"]
 
 
 def test_every_way_of_splitting_the_business_counts_each_person_once(db, everything):
@@ -406,11 +407,34 @@ def test_each_way_to_split_the_business_can_be_picked_in_one_report(db, everythi
 def test_a_number_microsoft_leaves_blank_is_not_an_app_never_installed():
     none, blank = {"windows": 0, "mac": 0, "mobile": 0}, {"windows": None, "mac": 0, "mobile": 0}
     person = {"activations": []}
-    said = [usage_tables._installed(person, [a]) for a in (none, blank, {**blank, "mac": 1}, {**none, "mobile": 1})]
+    said = [
+        usage_tables._installed(person, [a], False) for a in (none, blank, {**blank, "mac": 1}, {**none, "mobile": 1})
+    ]
     assert said == ["No", "Not known", "Yes", "Yes"]
-    assert (usage_tables._installed(None, []), usage_tables._installed(person, [])) == ("Not known", "No")
+    said = [usage_tables._installed(who, [], new) for who, new in ((None, False), (person, False), (person, True))]
+    assert said == ["Not known", "No", "Not known"]  # not in the report at all, in it with none, given it days ago
     assert (usage_tables._computers([blank]), usage_tables._computers([none]), usage_tables._computers([])) == (
         "Not known",
         0,
         0,
     )
+
+
+def test_somebody_the_apps_report_leaves_out_is_not_counted_as_not_using_them(db, everything):
+    """Hal has a licence for the Office apps and email 3 days ago. Microsoft's report on the apps doesn't list them."""
+    ops = {(r[2], r[3]) for r in _rows(db, everything, "use-by-department") if r[0] == "Ops"}
+    assert ("Service", "Email") in ops and ("Service", "Office apps") not in ops
+    assert not any(kind in ("App", "Where") for kind, _ in ops)
+    unused = {r[0].partition("@")[0]: r[6] for r in _rows(db, everything, "people-use")}
+    assert "Teams" in unused["hal"] and "Office apps" not in unused["hal"] and "Office apps" in unused["ivy"]
+
+
+def test_a_licence_given_days_ago_is_not_one_nobody_uses(db, two_tenants):
+    sam = _person("Sam", "bp")
+    sam["licenseAssignmentStates"][0]["lastUpdatedDateTime"] = ld.days_from_now(-3)
+    use = {"active": [ud.active_user("sam@x.com", [PREMIUM])], "apps": [ud.app_user("sam@x.com")]}
+    seed_tenant(db, two_tenants[0], users=[sam], usage_kw=use, skus=SKUS)
+    (row,) = _rows(db, two_tenants[0], "people-use")
+    assert row[4:6] == ["Not known", "Not known"]
+    (row,) = [r for r in _rows(db, two_tenants[0], "desktop-installs") if r[1] == "Office"]
+    assert row[3] == "Not known"
