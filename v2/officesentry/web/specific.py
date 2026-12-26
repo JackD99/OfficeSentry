@@ -328,15 +328,17 @@ def category_page(key: str):
     topics, aside = [], {}
     for topic in here.topics:
         lines = []
-        # A topic's own families, then what's listed here from another one.
-        for family in _by_family(sorted((e for e in entries if topic in e.topics), key=lambda e: e.topic is not topic)):
+        for family in _by_family([e for e in entries if e.topic is topic]):
             line = lists.line(family)
             if all(c.why for c in (line.lead, *line.chips)) and not line.more:
                 aside.setdefault(line.lead.why, []).append(line)
             else:
                 lines.append(line)
-        if lines:
-            topics.append((topic, lines))
+        # What's kept under another topic goes by its full name, together, after the topic's own.
+        others = [lists.chip(e, e.title) for e in entries if e.topic is not topic and topic in e.topics]
+        others = sorted((c for c in others if not c.why), key=lambda c: (not c.worth_a_look, not c.n))
+        if lines or others:
+            topics.append((topic, lines, others))
     return render_template(
         "specific_category.html",
         category=here,

@@ -878,6 +878,15 @@ svg.in-place .unread { fill: var(--border); }
 .fam-name p { margin: 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
 .fam-name .where { font-size: var(--fs-xs); }
 .fam .more { align-self: center; padding: 3px var(--space-1); font-size: var(--fs-sm); }
+/* Reports kept under another topic: beside the topic's own, by their full names. */
+.lib-also { display: grid; grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); gap: var(--space-2) var(--space-5); padding: var(--space-2-5) 0; border-top: 1px solid var(--border); }
+.lib-also > p { margin: 0; padding-top: 3px; color: var(--muted); font-size: var(--fs-sm); }
+.lib-also details { grid-column: 2; }
+.lib-also summary { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--accent); font-size: var(--fs-sm); cursor: pointer; list-style: none; }
+.lib-also summary::-webkit-details-marker { display: none; }
+.lib-also .chev { width: 14px; height: 14px; transform: rotate(-90deg); }
+.lib-also [open] .chev { transform: none; }
+.lib-also details .opts { margin-top: var(--space-2); }
 .lib-rest { margin: var(--space-3) 0 0; }
 .lib-aside { margin-top: var(--space-5); padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .lib-aside > summary { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); cursor: pointer; list-style: none; }
@@ -890,7 +899,8 @@ svg.in-place .unread { fill: var(--border); }
 [aria-busy="true"] > * { opacity: .6; }
 @media (max-width: 960px) { .lib-front { grid-template-columns: minmax(0, 1fr); } .lib-front { gap: var(--space-4); } .lib-side { display: contents; } .lib-side > :is(.pins, .worth) { order: -1; } .lib-area-page { display: block; } .lib-topics { position: static; display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin-bottom: var(--space-3); } }
 @media (max-width: 640px) {
-  .fam { grid-template-columns: minmax(0, 1fr); }
+  :is(.fam, .lib-also) { grid-template-columns: minmax(0, 1fr); }
+  .lib-also details { grid-column: 1; }
   /* A category is one row to press: its topics are on its own page. */
   .lib-areas { display: block; }
   .lib-areas > .card { flex-direction: row; align-items: center; gap: var(--space-2); min-height: 48px; border-radius: 0; border-bottom-width: 0; padding-block: var(--space-2); }
@@ -906,6 +916,8 @@ svg.in-place .unread { fill: var(--border); }
   .lib-found a { flex: none; }
   :is(.lib-lines, .fam-buttons, .fam-next) .opts { flex-wrap: nowrap; margin-right: calc(-1 * var(--space-4)); padding-right: var(--space-4); overflow-x: auto; scrollbar-width: none; }
   :is(.lib-lines, .fam-buttons, .fam-next) .opts > * { flex: none; max-width: none; white-space: nowrap; }
+  .lib-lines .lib-also .opts { flex-wrap: wrap; margin-right: 0; padding-right: 0; }
+  .lib-lines .lib-also .opts > * { flex: 0 1 auto; max-width: 100%; white-space: normal; }
   :is(.lib-lines, .fam-buttons, .fam-next) .opt { min-height: 40px; }
 }
 .fam-next .more { align-self: center; padding: 3px var(--space-1); font-size: var(--fs-sm); }
