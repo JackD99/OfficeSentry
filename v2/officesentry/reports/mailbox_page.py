@@ -38,7 +38,7 @@ from .data_reports import (
     user_path,
 )
 from .data_reports import _type as mailbox_type
-from .mail_reports import _account, _Directory, _grants, _size
+from .mail_reports import NO_WAY_IN, _account, _Directory, _grants, _size, can, mailbox_rights
 from .mobile_devices import ACCESS, APPS, _device, platform
 from .object_page import (
     CLOSED,
@@ -312,7 +312,7 @@ def access_part(m: Mailbox) -> Part:
         table.add([person, right, words], flag)
         people.add(person.lower())
         if flag in ("high", "medium"):
-            m.flag(flag, f"{person} ({words.lower()}) has {right.lower()} to this mailbox.", "access")
+            m.flag(flag, f"{person} ({words.lower()}) {can(right)}.", "access")
     result.tables.append(table)
     result.summary = plural(len(people), "person", "people")
     if any(f in ("high", "medium") for f in table.flags):
@@ -542,7 +542,7 @@ def _history(m: Mailbox) -> tuple[list[Happening], str | None]:
     def seen_by_run(report: str, collector: str, kind: str, field: str, area: str, label) -> None:
         """Events for rows naming the mailbox appearing in or vanishing from one collection to the next. A run
         that read nothing counts (the tenant's last inbox rule removed), one whose snapshot retention removed
-        doesn't."""
+        doesn't. ``label`` gives a row's words, one for each thing it stands for."""
         runs = conn.execute(
             "SELECT id, finished_at FROM runs WHERE tenant_id = ? AND collector = ? AND status IN ('succeeded',"
             " 'partial') AND (object_count = 0 OR EXISTS (SELECT 1 FROM objects o WHERE o.run_id = runs.id))"
@@ -554,7 +554,7 @@ def _history(m: Mailbox) -> tuple[list[Happening], str | None]:
         held: dict[int, set[str]] = {r["id"]: set() for r in runs}
         for _, _, run_id, d in store.matching_objects(conn, tid, collector, kind, field, m.id):
             if run_id in held:
-                held[run_id].add(label(d))
+                held[run_id].update(label(d))
         pairs = [(r["finished_at"], held[r["id"]]) for r in runs]
         for (_, old), (when, new) in zip(pairs, pairs[1:], strict=False):
             events.extend(noticed(report, when, area, f"{x} added", "warn") for x in sorted(new - old))
@@ -566,7 +566,7 @@ def _history(m: Mailbox) -> tuple[list[Happening], str | None]:
         "mailbox_permission",
         "mailboxId",
         "Access",
-        lambda d: f"Full access for {d.get('User')}",
+        lambda d: [f"{r} for {d.get('User')}" for r in mailbox_rights(d) if r not in NO_WAY_IN],
     )
     seen_by_run(
         "inbox-rules",
@@ -574,7 +574,7 @@ def _history(m: Mailbox) -> tuple[list[Happening], str | None]:
         "inbox_rule",
         "mailboxId",
         "Inbox rules",
-        lambda d: f'Rule "{d.get("displayName")}"',
+        lambda d: [f'Rule "{d.get("displayName")}"'],
     )
     events.sort(key=lambda e: e.day, reverse=True)
     return events[:HISTORY_LIMIT], since

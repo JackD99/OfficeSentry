@@ -180,7 +180,7 @@ _TELL = {
     ("inbox-rules", "Rules to check"): "Inbox rule: {Why it stands out}",
     ("inbox-rules", "Rules that send mail elsewhere"): "An inbox rule sends mail to {Sends to}",
     ("mailbox-permissions", "By person"): "{Account}, and has access to other people's mailboxes: {Mailboxes}",
-    ("mailbox-permissions", "Every permission"): "{Person} ({Account}) has {Access} to {Mailbox}",
+    ("mailbox-permissions", "Every permission"): "{Access} on {Mailbox} for {Person} ({Account})",
     ("shared-mailboxes", "Shared and resource mailboxes"): "Somebody can sign in to this shared mailbox directly",
     ("mailbox-size", "Mailboxes by size"): "The mailbox is {Used} full",
     ("mailbox-trend", "Growth by mailbox"): "The mailbox will be full around {Forecast full}",
