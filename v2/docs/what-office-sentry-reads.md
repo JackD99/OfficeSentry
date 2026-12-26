@@ -279,7 +279,18 @@ From Office Sentry 2.25, `AuditLog.Read.All` keeps two more things, so a setting
 It also keeps, for the last 30 days, who signed in without the MFA, managed device or device code policy that's meant for them.
 
 <!-- since 2.28.0 -->
-From Office Sentry 2.28, permissions you've already approved read a little more, for the report library's reports on devices and apps. No new permission.
+From Office Sentry 2.28, permissions you've already approved read a little more, for the detailed reports in your MSP's report library. No new permission.
+
+- `Organization.Read.All`: which partner created each subscription, and the contacts your organisation has set for technical, security and privacy notices, with whether a security phone number is set (**never** the number).
+- `User.Read.All` and `Directory.Read.All`: which services are switched off inside each licence a person holds or a group gives.
+- `Reports.Read.All`: with each person's calls and meetings, for how long, and with audio, video or screen sharing on; which devices they used Teams on; the names of other organisations they share Teams channels with; how many files they opened, synced and shared, and how many SharePoint pages they visited; and whether they used Viva Engage. How many people used each service each day. For each team, how many channels are used, and how many guests and people from other organisations take part. Time in meetings is only ever shown added up for a group of people.
+- `Sites.Read.All`: for each library, how many files there are of each kind, age and size (counts only). It's also used to point out shared files whose names suggest passwords, pay, health or other private papers, going by the name alone.
+- `SharePointTenantSettings.Read.All`: who can create sites, signing out when idle, syncing, storage limits, and how long a deleted person's OneDrive is kept.
+- `Channel.ReadBasic.All`: whether each channel is archived, and whether it has an email address (**not** the address).
+- `TeamsTelephoneNumber.Read.All`: whether each number has an emergency address (**not** the address), whether it's being moved from another provider, and what it can be used for.
+- `SecurityEvents.Read.All`: what each Secure Score recommendation guards against, whether your organisation marked it as ignored or covered elsewhere, with who did and when, and Microsoft's averages for other organisations.
+- `SecurityAlert.Read.All`: what Defender did about each alert by itself, when it first happened, the attack methods, and any malware or attacker Microsoft named.
+- `SecurityIncident.Read.All`: Microsoft's priority for each incident.
 
 - `DeviceManagementManagedDevices.Read.All`: how each device was enrolled, its category and enrolment profile, whether an iPhone or iPad is supervised, a phone's mobile network and security patch, whether a phone security app says it's at risk, and which version of Microsoft Defender Antivirus each computer has. **Never** what an admin last did to a device, which can include a phone's new passcode: Office Sentry names the fields it wants, and that isn't one.
 - `DeviceManagementApps.Read.All`: the apps your Intune sends out, who each is installed for, offered to or removed from, how many Apple licences were bought and used, and which phone apps each app protection policy covers. For settings pushed into apps, what each setting is called, **not** what it's set to.
