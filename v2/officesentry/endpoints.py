@@ -603,6 +603,39 @@ GRAPH: tuple[Endpoint, ...] = (
             ("/deviceAppManagement/androidManagedAppProtections", "DeviceManagementApps.Read.All"),
         )
     ),
+    # The apps Intune sends out, the settings pushed into apps, and what each app protection policy covers.
+    *(
+        Endpoint(
+            path,
+            BETA,
+            "DeviceManagementApps.Read.All",
+            ("intune",),
+            fallback="Needs Intune; shown as waiting until the client approves the permission (2.2)",
+            beta=beta,
+        )
+        for path, beta in (
+            ("/deviceAppManagement/mobileApps", "v1.0 doesn't say which apps are assigned to anyone"),
+            ("/deviceAppManagement/mobileAppConfigurations", "v1.0 has no Android settings"),
+            ("/deviceAppManagement/targetedManagedAppConfigurations", "Read with the list above, which is in beta"),
+        )
+    ),
+    *(
+        Endpoint(
+            f"/deviceAppManagement/{path}",
+            V1,
+            "DeviceManagementApps.Read.All",
+            ("intune",),
+            fallback="Needs Intune; that app or policy is shown as not read",
+        )
+        for path in (
+            "mobileApps/{id}/assignments",
+            "mobileAppConfigurations/{id}/assignments",
+            "targetedManagedAppConfigurations/{id}/assignments",
+            "targetedManagedAppConfigurations/{id}/apps",
+            "iosManagedAppProtections/{id}/apps",
+            "androidManagedAppProtections/{id}/apps",
+        )
+    ),
     # Intune's own admin roles (permission added in 2.8; skipped while the client hasn't approved it). Which
     # assignments belong to which role comes from one call per role.
     *(
@@ -634,7 +667,7 @@ GRAPH: tuple[Endpoint, ...] = (
         BETA,
         "DeviceManagementServiceConfig.Read.All",
         ("intune",),
-        fallback="Needs Intune; the baseline shows the setting as not read",
+        fallback="Needs Intune; who gets that enrolment setting is shown as not read",
         beta="Enrolment notices are only in beta, and so is who gets each",
     ),
     Endpoint(

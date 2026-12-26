@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-85 checks, 63 data sources (collectors) and 79 detail reports.
+85 checks, 64 data sources (collectors) and 79 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -191,13 +191,13 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `admin_roles` | Admin roles | Who holds each directory role, active and PIM-eligible, including through groups and people who can activate membership of such a group (PIM for groups), when a time-limited membership ends, and what activating each privileged role asks for. | `RoleManagement.Read.Directory`, `PrivilegedEligibilitySchedule.Read.AzureADGroup`, `PrivilegedAssignmentSchedule.Read.AzureADGroup` |
 | `admin_units` | Administrative units | Every administrative unit, whether it is assigned or dynamic and restricted, and the users, groups and devices in each. The admins scoped to each unit come from Admin roles. | `Directory.Read.All` |
 | `agents` | AI agents | The AI agents with their own identity in Entra ID (Microsoft Entra Agent ID), and the application permissions each was given. | `AgentIdentity.Read.All`, `Application.Read.All` |
-| `app_consents` | Apps and consents | Third-party apps, the permissions granted to them, the secrets and certificates added to them here, and app secrets or certificates expiring. | `Application.Read.All`, `Directory.Read.All` |
+| `app_consents` | Apps and consents | Third-party apps, how people sign in to them, the permissions granted to them, the secrets and certificates added to them here, and what the apps registered here ask for. | `Application.Read.All`, `Directory.Read.All` |
 | `app_people` | Who uses and owns apps | Who may use each app that isn't open to everyone, and who owns the apps registered here. | `Application.Read.All` |
 | `app_sign_ins` | App sign-ins | When each enterprise app last signed in, for a person or on its own (needs Entra ID P1). | `AuditLog.Read.All` |
 | `apple_tokens` | Apple certificates and tokens | When Intune's Apple push certificate, app purchase tokens and enrolment tokens run out. | `DeviceManagementServiceConfig.Read.All` |
 | `auth_methods_policy` | Sign-in methods policy | Which sign-in methods the tenant allows and for whom, the registration campaign and system-preferred MFA. | `Policy.Read.All`, `Directory.Read.All` |
 | `auto_replies` | Automatic replies | Which mailboxes have an out-of-office reply on or scheduled, and who it goes to. | `MailboxSettings.Read` |
-| `autopilot` | Autopilot and enrolment | Computers registered with Windows Autopilot, and which devices Intune lets people enrol. | `DeviceManagementServiceConfig.Read.All` |
+| `autopilot` | Autopilot and enrolment | Computers registered with Windows Autopilot, which devices and how many Intune lets people enrol, what a new computer waits for while it sets itself up, and Windows Hello. | `DeviceManagementServiceConfig.Read.All` |
 | `cloud_pcs` | Windows 365 Cloud PCs | Every Cloud PC, who it belongs to, its plan and state, and when it was last used. | `CloudPC.Read.All` |
 | `conditional_access` | Conditional Access | Conditional Access policies, their named locations and the Security Defaults setting. | `Policy.Read.All` |
 | `connection` | Connection and permissions | Whether the app's permissions are granted in this tenant and it holds the Global Reader role. | `Application.Read.All`, `RoleManagement.Read.Directory` |
@@ -214,6 +214,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `group_nesting` | Group nesting | How many members each security group and distribution list has, the groups inside each, and dynamic membership rules. | `Directory.Read.All` |
 | `groups` | Groups and Teams | Every group, the owners, members and guests of each team and Microsoft 365 group, when each was last used, who can create them and whether unused ones expire. | `Directory.Read.All`, `Reports.Read.All` |
 | `inbox_rules` | Inbox rules | Every mailbox's inbox rules, to spot forwarding and rules that hide mail. | `MailboxSettings.Read` |
+| `intune_apps` | Apps sent out by Intune | The apps added to Intune and who each is installed for, offered to or removed from, Apple licences bought and used, the names of settings pushed into apps, and the phone apps each app protection policy covers. | `DeviceManagementApps.Read.All` |
 | `intune_policies` | Intune policies | Intune compliance policies, configuration profiles and Windows update rings, settings catalog and endpoint security policies, and app protection for iOS and Android, with whom each is assigned to (needs Intune). | `DeviceManagementConfiguration.Read.All`, `DeviceManagementApps.Read.All` |
 | `intune_roles` | Intune admin roles | Who holds Intune's own admin roles, through which groups, and over which devices and people. | `DeviceManagementRBAC.Read.All`, `Directory.Read.All` |
 | `legacy_signins` | Legacy sign-ins | Sign-ins over SMTP AUTH, IMAP, POP and other basic-auth clients in the last 30 days (needs Entra ID P1). | `AuditLog.Read.All` |
@@ -356,7 +357,7 @@ Every application permission the app requests (all read-only) and the collectors
 | `Software.Read.All` | Defender for Endpoint (the Defender app) | The software on each device, and when support for it ends | `software_weaknesses` |
 | `Vulnerability.Read.All` | Defender for Endpoint (the Defender app) | Known weaknesses in that software | `software_weaknesses` |
 | `DeviceLocalCredential.ReadBasic.All` | Microsoft Graph | Whether a computer's local admin password is backed up (never the password) | `devices` |
-| `DeviceManagementApps.Read.All` | Microsoft Graph | Intune app protection policies and managed apps | `intune_policies` |
+| `DeviceManagementApps.Read.All` | Microsoft Graph | Intune app protection policies and managed apps | `intune_apps`, `intune_policies` |
 | `DeviceManagementConfiguration.Read.All` | Microsoft Graph | Intune configuration and compliance policies | `devices`, `intune_policies`, `microsoft_baseline` |
 | `DeviceManagementManagedDevices.Read.All` | Microsoft Graph | Intune device compliance | `detected_apps`, `device_health`, `devices` |
 | `DeviceManagementRBAC.Read.All` | Microsoft Graph | Intune admin roles and the groups that hold them | `intune_roles`, `microsoft_baseline` |

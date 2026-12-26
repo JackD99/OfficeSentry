@@ -204,7 +204,22 @@ def configuration_profile(item: dict) -> dict:
         profile = item.get(key)
         if isinstance(profile, dict) and profile.get("firewallEnabled") is not None:
             settings[key] = profile.get("firewallEnabled")
-    return {**_common(item), "assignments": assignments(item), "settings": settings}
+    custom = custom_settings(item)
+    return {
+        **_common(item),
+        "assignments": assignments(item),
+        "settings": settings,
+        **({"custom": custom} if custom is not None else {}),
+    }
+
+
+def custom_settings(item: dict) -> list[dict] | None:
+    """The settings somebody wrote by hand in a custom profile: what each is called and its path, never its value,
+    which can be a password. None for any other profile, and for Apple's, which come as one file."""
+    found = item.get("omaSettings")
+    if not isinstance(found, list):
+        return None
+    return [{"name": s.get("displayName"), "path": s.get("omaUri")} for s in found if isinstance(s, dict)]
 
 
 def settings_policy(item: dict) -> dict:

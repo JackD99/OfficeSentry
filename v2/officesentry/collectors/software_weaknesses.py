@@ -178,6 +178,8 @@ class SoftwareWeaknesses(Collector):
                             "health": trimmed(d.get("healthStatus")),
                             "onboarding": trimmed(d.get("onboardingStatus")),
                             "entraId": trimmed(d.get("aadDeviceId")),
+                            "risk": trimmed(d.get("riskScore")),
+                            "exposure": trimmed(d.get("exposureLevel")),
                         }
         except _Stopped:
             pass  # the exports name their devices too

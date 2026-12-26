@@ -2,8 +2,13 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
+from urllib.parse import urlsplit
+
 from ..app_access import scopes_in
 from ..graph import GraphError
+from . import more_fields
 from .base import Collector, RunContext, register
 
 # Tenants that own Microsoft's first-party apps. cdc5aeea... owns e.g. Microsoft Graph Command Line Tools.
@@ -13,6 +18,20 @@ MICROSOFT_TENANTS = {
     "cdc5aeea-15c5-4db6-b079-fcadd2505dc2",
 }
 APP_LIMIT = 1000
+ADDRESS_LIMIT = 50  # sign-in addresses kept for one registration; ``addressCount`` has them all
+
+APP_FIELDS = (
+    "id,appId,displayName,appOwnerOrganizationId,publisherName,verifiedPublisher,servicePrincipalType,accountEnabled,"
+    "appRoleAssignmentRequired,homepage,passwordCredentials,keyCredentials"
+)
+# How people sign in to it. Never ``notes``, where people put passwords.
+SIGN_ON_FIELDS = (
+    "preferredSingleSignOnMode,loginUrl,disabledByMicrosoftStatus,notificationEmailAddresses,"
+    "preferredTokenSigningKeyThumbprint,tags"
+)
+REGISTRATION_FIELDS = "id,appId,displayName,createdDateTime,signInAudience,passwordCredentials,keyCredentials"
+# What a registration asks for, and where people may be sent back to once they've signed in.
+ASKS_FIELDS = "requiredResourceAccess,web,spa,publicClient,isFallbackPublicClient"
 
 
 HELD = (("secret", "passwordCredentials"), ("certificate", "keyCredentials"))
@@ -54,27 +73,105 @@ def _added_here(sp: dict) -> list[dict] | None:
     ]
 
 
+def _thumbprint(key_id) -> str:
+    """A certificate's thumbprint in capitals, from the base64 or the letters Microsoft sends."""
+    text = key_id if isinstance(key_id, str) else ""
+    if len(text) == 40 and all(c in "0123456789abcdefABCDEF" for c in text):
+        return text.upper()
+    try:
+        return base64.b64decode(text, validate=True).hex().upper()
+    except (binascii.Error, ValueError):
+        return ""
+
+
+def _mark_in_use(sp: dict, held: list[dict] | None) -> None:
+    """Say which of several sign-in certificates an app uses, on each of them, when Microsoft names one it has."""
+    chosen = _thumbprint(sp.get("preferredTokenSigningKeyThumbprint"))
+    prints = {c.get("keyId"): _thumbprint(c.get("customKeyIdentifier")) for c in sp.get("keyCredentials") or []}
+    if not held or not chosen or chosen not in prints.values():
+        return
+    for c in held:
+        if c.get("usage") == "Sign":
+            c["inUse"] = prints.get(c["keyId"]) == chosen
+
+
+def _host(url) -> str | None:
+    """The name of the site in an address, without the rest, which can hold a customer number or a key."""
+    try:
+        return urlsplit(url).hostname if isinstance(url, str) else None
+    except ValueError:
+        return None
+
+
+def _sign_on(sp: dict) -> dict:
+    """How people sign in to an app: its kind of single sign-on, the site it's on, whether Microsoft blocked it, who
+    is told when its certificate runs out, and whether it's hidden from people."""
+    emails, tags = sp.get("notificationEmailAddresses"), sp.get("tags")
+    return {
+        "signOn": sp.get("preferredSingleSignOnMode"),
+        "signInHost": _host(sp.get("loginUrl")),
+        "microsoftStatus": sp.get("disabledByMicrosoftStatus"),
+        "told": [e for e in emails if isinstance(e, str)] if isinstance(emails, list) else None,
+        "hidden": "HideApp" in tags if isinstance(tags, list) else None,
+    }
+
+
+def _bare(address: str) -> str:
+    """A sign-in address without a name and password, a query or a fragment, any of which could hold a secret."""
+    try:
+        parts = urlsplit(address)
+    except ValueError:
+        return ""
+    return parts._replace(netloc=parts.netloc.rpartition("@")[2], query="", fragment="").geturl()
+
+
+def _asks(app: dict, names: dict[str, tuple[str | None, dict[str, str]]]) -> dict:
+    """What a registration asks for and where it sends people. ``names`` has each service's name and the names of its
+    permissions; one that isn't there keeps its ID."""
+    wanted = []
+    for service in app.get("requiredResourceAccess") or []:
+        ref = service.get("resourceAppId")
+        name, permissions = names.get(ref) or (None, {})
+        wanted += [
+            {
+                "resource": name or ref,
+                "permission": permissions.get(a.get("id"), a.get("id")),
+                "named": a.get("id") in permissions,
+                "alone": a.get("type") == "Role",  # by itself, with nobody signed in
+            }
+            for a in service.get("resourceAccess") or []
+        ]
+    web = app.get("web") or {}
+    addresses = [
+        {"kind": kind, "address": bare}
+        for kind in ("web", "spa", "publicClient")
+        for address in (app.get(kind) or {}).get("redirectUris") or []
+        if isinstance(address, str) and (bare := _bare(address))
+    ]
+    implicit = web.get("implicitGrantSettings") or {}
+    return {
+        "asks": wanted,
+        "addresses": addresses[:ADDRESS_LIMIT],
+        "addressCount": len(addresses),
+        "implicitAccess": implicit.get("enableAccessTokenIssuance"),
+        "implicitId": implicit.get("enableIdTokenIssuance"),
+        "publicClient": app.get("isFallbackPublicClient"),
+    }
+
+
 @register
 class AppConsents(Collector):
     key = "app_consents"
     title = "Apps and consents"
     description = (
-        "Third-party apps, the permissions granted to them, the secrets and certificates added to them here, and app "
-        "secrets or certificates expiring."
+        "Third-party apps, how people sign in to them, the permissions granted to them, the secrets and certificates "
+        "added to them here, and what the apps registered here ask for."
     )
     permissions = ("Application.Read.All", "Directory.Read.All")
 
     def collect(self, ctx: RunContext) -> None:
-        sps = ctx.paged(
-            ctx.graph.get_all(
-                "/servicePrincipals",
-                params={
-                    "$select": "id,appId,displayName,appOwnerOrganizationId,publisherName,verifiedPublisher,"
-                    "servicePrincipalType,accountEnabled,appRoleAssignmentRequired,homepage,passwordCredentials,keyCredentials",
-                    "$top": "999",
-                },
-            )
-        )
+        sps, answered = more_fields.read(ctx, "/servicePrincipals", APP_FIELDS, SIGN_ON_FIELDS, **{"$top": "999"})
+        sign_on = "preferredSingleSignOnMode" in answered
         by_id = {}
         for sp in sps:
             by_id[sp["id"]] = {
@@ -89,7 +186,10 @@ class AppConsents(Collector):
                 "accountEnabled": sp.get("accountEnabled"),
                 "assignmentRequired": sp.get("appRoleAssignmentRequired"),  # only who it was given to may sign in
                 "credentials": _added_here(sp),
+                **(_sign_on(sp) if sign_on else {}),
             }
+            if sign_on:
+                _mark_in_use(sp, by_id[sp["id"]]["credentials"])
 
         grants = ctx.paged(ctx.graph.get_all("/oauth2PermissionGrants", params={"$top": "999"}))
         ctx.objects(
@@ -116,7 +216,7 @@ class AppConsents(Collector):
             for sid in third_party[APP_LIMIT:]:
                 by_id[sid]["permissionsUnread"] = True
             third_party = third_party[:APP_LIMIT]
-        role_names: dict[str, dict[str, str]] = {}
+        role_names: dict[str, dict[str, str]] = {}  # each service's permissions, by its ID and then theirs
         rows = []
         for sid in third_party:
             try:
@@ -145,15 +245,8 @@ class AppConsents(Collector):
         ctx.objects("app_permission", rows)
         ctx.objects("service_principal", list(by_id.items()))
 
-        apps = ctx.paged(
-            ctx.graph.get_all(
-                "/applications",
-                params={
-                    "$select": "id,appId,displayName,createdDateTime,signInAudience,passwordCredentials,keyCredentials",
-                    "$top": "999",
-                },
-            )
-        )
+        apps, answered = more_fields.read(ctx, "/applications", REGISTRATION_FIELDS, ASKS_FIELDS, **{"$top": "999"})
+        named = self._services(ctx, apps, by_id, role_names) if "requiredResourceAccess" in answered else None
         ctx.objects(
             "application",
             [
@@ -165,6 +258,7 @@ class AppConsents(Collector):
                         "createdDateTime": a.get("createdDateTime"),
                         "audience": a.get("signInAudience"),  # who may sign in to it: this organisation or others
                         "credentials": _credentials(a),
+                        **(_asks(a, named) if named is not None else {}),
                     },
                 )
                 for a in apps
@@ -177,11 +271,28 @@ class AppConsents(Collector):
         ctx.metric("apps.application_permissions", len(rows))
         ctx.metric("apps.tenant_wide_delegated_grants", sum(g.get("consentType") == "AllPrincipals" for g in grants))
 
+    def _services(
+        self, ctx: RunContext, apps: list[dict], by_id: dict[str, dict], known: dict[str, dict[str, str]]
+    ) -> dict[str, tuple[str | None, dict[str, str]]]:
+        """The name and the permissions of each service a registration here asks for, by the service's app ID."""
+        here = {sp["appId"]: (sid, sp["displayName"]) for sid, sp in by_id.items() if sp["appId"]}
+        out = {}
+        for ref in {r.get("resourceAppId") for a in apps for r in a.get("requiredResourceAccess") or []}:
+            if ref in here:  # one that isn't was never connected, so nothing can be asked of it yet
+                sid, name = here[ref]
+                if sid not in known:
+                    known[sid] = self._app_roles(ctx, sid)
+                out[ref] = (name, known[sid])
+        return out
+
     @staticmethod
     def _app_roles(ctx: RunContext, resource_id: str) -> dict[str, str]:
+        """The names of a service's permissions, those it gives an app and those it gives through a person."""
+        params = {"$select": "appRoles,oauth2PermissionScopes"}
         try:
-            sp = ctx.graph.get(f"/servicePrincipals/{resource_id}", params={"$select": "appRoles"})
+            sp = ctx.graph.get(f"/servicePrincipals/{resource_id}", params=params)
         except GraphError as exc:
             ctx.missed("app service", exc)
             return {}
-        return {r["id"]: r.get("value") or r.get("displayName") for r in sp.get("appRoles") or []}
+        roles = {r["id"]: r.get("value") or r.get("displayName") for r in sp.get("appRoles") or []}
+        return {r["id"]: r.get("value") for r in sp.get("oauth2PermissionScopes") or []} | roles
