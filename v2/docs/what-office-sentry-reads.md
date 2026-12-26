@@ -267,6 +267,10 @@ From Office Sentry 2.13, two permissions you've already approved read a little m
 
 From Office Sentry 2.25, `DeviceManagementManagedDevices.Read.All` also reads which devices have an AI tool installed (such as ChatGPT or Ollama): each device's name and who uses it, for *AI tools and agents*. Office Sentry doesn't ask which devices have any other app. The same report uses the apps connected to your tenant and when each was last used, which it already reads. **Never** what anyone asked an AI tool, or what it answered. No new permission.
 
+<!-- since 2.27.0 -->
+From Office Sentry 2.27, `Application.Read.All` also reads, for *Apps and consents*, which people and groups each app was given to, where an app isn't open to everyone, and who owns each app registered in your tenant (their name and sign-in name). *Sign-in activity* also says which sign-ins were on a device your organisation doesn't manage, from the sign-in records it already reads. No new permission.
+<!-- /since -->
+
 A few things Office Sentry checks come from the **public internet**, not from
 your tenant: the SPF, DKIM, DMARC, MTA-STS and TLS-RPT records of your email
 domains in public DNS, and, for a domain that publishes an MTA-STS record, its
