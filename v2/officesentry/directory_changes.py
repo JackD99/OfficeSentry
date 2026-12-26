@@ -28,6 +28,8 @@ MEMBER, GUEST, GROUP = "Member", "Guest", "Group"
 # The accounts and apps that copy changes from the client's own servers.
 _SYNC_ACCOUNTS = ("sync_", "adtoaadsyncserviceaccount", "on-premises directory synchronization")
 _SYNC_APPS = ("connectsyncprovisioning", "microsoft entra connect sync")
+# A phone number or an address in one of Microsoft's own sentences.
+_NUMBER_OR_ADDRESS = re.compile(r"[^\s@'\"<>]+@[^\s@'\"<>]+|(?<![\w-])\+?\(?\d[\d\s().-]{5,}\d(?![\w-])")
 _DELETED_NAME = re.compile(r"^[0-9a-f]{32}(?=[^@]+@)", re.IGNORECASE)  # what Microsoft puts before a deleted one's name
 
 
@@ -85,6 +87,11 @@ def _by(event: dict) -> tuple[str, str, str, str]:
     return name, who, {"user": PERSON, "app": APP}.get(kind, NOT_KNOWN), ip
 
 
+def _reason(event: dict, instead: str = "") -> str:
+    """What Microsoft says about how it went, with ``instead`` where it gives a phone number or an address."""
+    return _NUMBER_OR_ADDRESS.sub(instead, as_text(event.get("resultReason"))).strip()
+
+
 def words(value) -> str:
     """A changed value as Microsoft sends it (a word, or a list of one) in words."""
     if isinstance(value, list):
@@ -112,7 +119,7 @@ def _change(event: dict, target: dict, change: str, types: dict[str, str], **mor
     by, by_id, by_type, ip = _by(event)
     name, failed = _name(target), ""
     if event.get("result") != "success":
-        failed = as_text(event.get("resultReason")).strip()[:200] or "Microsoft doesn't say why"
+        failed = _reason(event, HIDDEN.lower())[:200] or "Microsoft doesn't say why"
     return Change(
         at,
         change,
@@ -366,9 +373,9 @@ def methods(events: Iterable[dict], types: dict[str, str]) -> list[Change]:
     out = []
     for event, c in _each(events, METHODS, types):
         c.what = _SAID.get(c.activity, "")
-        if not c.what and (said := _METHOD.match(as_text(event.get("resultReason")).strip())):
-            c.what = (said[1] or said[2])[:100]
-            c.what = c.what[0].upper() + c.what[1:]
+        if not c.what and (said := _METHOD.match(_reason(event))):
+            c.what = (said[1] or said[2]).strip().removesuffix(" to").removeprefix("to").strip()[:100]
+            c.what = c.what[:1].upper() + c.what[1:]
         if c.change == ADDED and "temporary access pass" in c.what.lower():
             c.change = PASS
         out.append(c)
