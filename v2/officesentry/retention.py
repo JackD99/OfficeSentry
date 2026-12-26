@@ -20,6 +20,9 @@ isn't set means today's behaviour, so nothing changes on upgrade:
 * activity log: forever, and never less than ``AUDIT_FLOOR_DAYS``;
 * phone call totals about people (``phone_calls.py``): this month and the two before
   it, only in the latest collection and never in the daily history;
+* lists the report library needs only as they are now (``LATEST_ONLY``): which apps are on which computer, say. Only
+  the latest collection keeps them, and never the daily history;
+* lists nobody asks for by date (``SNAPSHOT_ONLY``): as long as their snapshots, and never in the daily history;
 * who was counted in a recorded month of Seats to bill (``seats.py``): 25 months,
   then its names go and its figures stay;
 * distributors' bills (``bills.py``): 25 months, counting this one. A file nobody finished adding goes after a day;
@@ -108,6 +111,34 @@ SIGNIN_KINDS = (
 )
 # Totals about one person's phone calls, or one number's. Only the latest collection keeps any.
 CALL_KINDS = phone_calls.ABOUT_PEOPLE
+# Lists kept as they are now and no further back. A name nothing stores yet does no harm, so add one here before its
+# collector is written, never after: what was recorded meanwhile would stay.
+LATEST_ONLY = frozenset(
+    {
+        "device_apps",  # which apps are on each company computer
+        "device_app_name",  # the names those are given by number
+        "protected_app",  # whose phone has which protected work app
+        "weakness_cve",  # each known weakness, and how many devices have it
+        "named_file",  # files whose names look like they hold a password
+        "mail_flow_day",  # how much mail went each day: each collection holds all its own days
+        "mail_rule_hit_day",  # how often each mail rule was used each day, in the same way
+        "deleted_mailbox",
+        "inactive_mailbox",
+        "mail_contact",  # people outside the client
+    }
+)
+# Lists kept in snapshots alone: big, or about people, and no report asks what they were on a day between.
+SNAPSHOT_ONLY = frozenset(
+    {
+        "user_usage_detail",  # what each person did in each Microsoft 365 service
+        "service_day",  # how many people used each service each day: Microsoft's 30 days move on every night
+        "site_editors",  # who last changed the files on each site
+        "library_tally",  # each library's files by kind, age and size
+        "noted_file",  # files worth a look: long paths, programs, old backups
+    }
+)
+# What the daily history (``state_history.py``) never records.
+UNRECORDED = frozenset((*SIGNIN_KINDS, *CALL_KINDS, *LATEST_ONLY, *SNAPSHOT_ONLY))
 
 # key: (label, minimum, maximum, what "keep" means). None as a value means forever (or follow snapshots).
 LIMITS = {
@@ -587,6 +618,32 @@ def prune_calls(conn, months: int, now: datetime | None = None, dry_run: bool = 
     return deleted
 
 
+def prune_superseded(conn, dry_run: bool = False) -> int:
+    """Delete (or count) the ``LATEST_ONLY`` lists in every collection but the client's latest good one. There's no
+    setting for it, so it's the same for every client. Returns rows deleted."""
+    kinds = sorted(LATEST_ONLY)
+    marks = ",".join("?" * len(kinds))
+    held = conn.execute(
+        "SELECT o.run_id, o.kind, SUM(o.items) AS items, r.tenant_id, r.collector FROM objects o"
+        f" JOIN runs r ON r.id = o.run_id WHERE o.kind IN ({marks}) AND r.finished_at IS NOT NULL"
+        " GROUP BY o.run_id, o.kind ORDER BY o.run_id",
+        kinds,
+    ).fetchall()
+    latest = {
+        source: store.latest_run(conn, *source) for source in {(row["tenant_id"], row["collector"]) for row in held}
+    }
+    deleted = 0
+    for row in held:
+        newest = latest[row["tenant_id"], row["collector"]]
+        if newest is None or row["run_id"] >= newest["id"]:
+            continue
+        deleted += row["items"]
+        if not dry_run:
+            with transaction(conn, immediate=True):
+                conn.execute("DELETE FROM objects WHERE run_id = ? AND kind = ?", (row["run_id"], row["kind"]))
+    return deleted
+
+
 def _as_plan(policy: Policy | Plan) -> Plan:
     return policy if isinstance(policy, Plan) else Plan(policy)
 
@@ -867,6 +924,7 @@ def apply(conn, cfg, now: datetime | None = None) -> dict[str, int]:
             lambda: each(lambda g, w: seats.prune_names(conn, g.seat_months, now=now, whose=w), "seat_months"),
             "monthly name list",
         ),
+        ("superseded", lambda: prune_superseded(conn), "row only the latest collection keeps"),
         ("bill_months", lambda: bills.prune(conn, p.default.bill_months, now=now), "distributor's bill"),
         (
             "issued_days",
