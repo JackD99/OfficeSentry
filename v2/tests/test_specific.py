@@ -195,7 +195,7 @@ def test_a_value_an_entry_filters_on_is_one_its_report_can_say():
     root = Path(data_reports.__file__).parent.parent
     # Its own entries don't count, but the builders of its sources do: they're in files called ..._tables.py.
     said = [p for p in root.rglob("*.py") if "specific" not in p.parts or p.stem.endswith("_tables")]
-    code = "\n".join(p.read_text() for p in said)
+    code = "\n".join(p.read_text(encoding="utf-8") for p in said)
     unsaid = [
         (e.key, value)
         for e in ENTRIES.values()
