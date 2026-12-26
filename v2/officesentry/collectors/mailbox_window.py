@@ -23,6 +23,11 @@ from .base import RunContext
 PER_MAILBOX_LIMIT = 2000
 
 
+def coverage_kind(kind: str) -> str:
+    """The kind that says when each mailbox was last checked for ``kind`` rows."""
+    return f"{kind}_coverage"
+
+
 @dataclass
 class MailboxWindow:
     kind: str
@@ -33,7 +38,7 @@ class MailboxWindow:
     collector: str = ""
 
     def save(self, ctx: RunContext) -> None:
-        ctx.objects(f"{self.kind}_coverage", [("checked", {"checkedAt": self.checked_at})])
+        ctx.objects(coverage_kind(self.kind), [("checked", {"checkedAt": self.checked_at})])
 
     def keep_unread(self, ctx: RunContext, unread: set[str]) -> int:
         """Carry the previous run's rows for mailboxes this run tried and couldn't read (a timeout, a refusal),
@@ -44,7 +49,7 @@ class MailboxWindow:
         earlier: dict[str, str] = {}
         rows = []
         if previous is not None:
-            for c in store.run_objects(ctx.conn, previous["id"], f"{self.kind}_coverage"):
+            for c in store.run_objects(ctx.conn, previous["id"], coverage_kind(self.kind)):
                 earlier = c.get("checkedAt") or {}
             rows = [
                 (r["_id"], {k: v for k, v in r.items() if k not in ("_id", "_kind")})
@@ -79,7 +84,7 @@ def plan(
     previous = store.latest_run(ctx.conn, ctx.tenant["id"], collector)
     earlier: dict[str, str] = {}
     if previous:
-        for c in store.run_objects(ctx.conn, previous["id"], f"{kind}_coverage"):
+        for c in store.run_objects(ctx.conn, previous["id"], coverage_kind(kind)):
             earlier = c.get("checkedAt") or {}
     ids = {mailbox_id(m) for m in mailboxes}
     chosen = set(sorted(ids, key=lambda i: (earlier.get(i, ""), i))[:limit])
