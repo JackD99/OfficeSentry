@@ -337,7 +337,7 @@
         <div class="report-group lead">
           <p class="picker-label" id="picker-recent">Recently viewed</p>
           <ul aria-labelledby="picker-recent">
-            {% for r in recents %}<li data-name="{{ r.search }} recent"><a href="{{ r.href if r.kind in ('design', 'specific') else picker_href(tenant, r, on, carry) }}" title="{{ r.description if r.kind == 'design' else r.description|ours }}">{{ r.title }}</a></li>
+            {% for r in recents %}<li data-name="{{ r.search }} recent"><a href="{{ r.href if r.kind in ('design', 'specific') else picker_href(tenant, r, on, carry) }}" title="{{ r.description if r.kind == 'design' else r.description|ours }}">{{ r.title }}{% if r.kind == 'specific' %} <span class="n" title="From the report library">Library</span>{% endif %}</a></li>
             {% endfor %}
           </ul>
         </div>
@@ -390,7 +390,7 @@
   <label for="report-key">Report</label>
   <select id="report-key" name="key">
     {% if favs %}<optgroup label="Your favourites">{% for e in favs %}<option value="{{ e.key }}">{{ e.title }}</option>{% endfor %}</optgroup>{% endif %}
-    {% if recents %}<optgroup label="Recently viewed">{% for r in recents %}<option value="{{ r.key }}">{{ r.title }}</option>{% endfor %}</optgroup>{% endif %}
+    {% if recents %}<optgroup label="Recently viewed">{% for r in recents %}<option value="{{ r.key }}">{{ r.title }}{% if r.kind == 'specific' %} (library){% endif %}</option>{% endfor %}</optgroup>{% endif %}
     {% for area in areas %}{% set entries = [] %}{% for e in area.entries if e.kind in shown and can(entry_capability(e), tenant.id) %}{% set _ = entries.append(e) %}{% endfor %}{% if entries %}<optgroup label="{{ area.title }}">{% for e in entries %}<option value="{{ e.key }}"{% if e.key == current %} selected{% endif %}>{{ e.title }}{% if e.mark %} ({{ e.mark|lower }}){% endif %}</option>{% endfor %}</optgroup>
     {% if loop.first and staff %}<optgroup label="Custom reports">{% for c in custom %}<option value="{{ c.key }}"{% if current == c.key %} selected{% endif %}>{{ c.name }}{% if c.apart %} ({{ c.apart }}){% endif %}</option>{% endfor %}<option value="designs"{% if current == 'designs' %} selected{% endif %}>{{ 'All custom reports' if custom else 'Custom reports' }}</option></optgroup>{% endif %}
     {% if loop.first and mine %}<optgroup label="Your views">{% for v in mine %}<option value="view:{{ v.id }}">{{ v.name }} · {{ v.report }}</option>{% endfor %}</optgroup>{% endif %}{% endif %}{% endfor %}

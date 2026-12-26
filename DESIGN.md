@@ -178,6 +178,11 @@ Rules:
     *More* can show both. One menu is open at a time, and Escape closes it and goes back to what opened it.
   - Entries are ordinary links, not a command menu: Tab moves between them. Use a page's menu name in its heading,
     browser title and back links.
+- **A client's Reports tab** (`report_index.html`): what you'd take to a client meeting is in rectangles, then every report
+  is a name in its group, with what to start on beside it.
+  - What a report shows is said above the list, never over it, for the one under the pointer or the keyboard. *Show
+    descriptions* puts it beside every name, for touch screens and anybody who'd rather read them all.
+  - A library report listed among the others says *Library*.
 - **The report library** (`web/specific.py`, `_specific.html`, "The report library" in `shared.css`): category, topic, then
   a line for each page. What varies on one page is a row of buttons, so a long list of near-variations never shows.
   - A button has its number after it. It's orange only when some of its rows need somebody, and *Couldn't be read* or

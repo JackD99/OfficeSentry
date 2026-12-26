@@ -46,7 +46,7 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
   its evidence and back; on a phone the evidence opens under it.
 - **Reports** (`/reports`): every report on one page, in short groups with plain names (Sign-in and MFA, Mailboxes, Licences and
   usage...), opened for one client or across all of them. Point at a report, or
-  move to it with the keyboard, to see what it shows. *By question* lists them by what
+  move to it with the keyboard, to see what it shows; *Show descriptions* says it beside every name. *By question* lists them by what
   you want to know instead ("Has a leaver lost all access?"...). Your favourites,
   reports you opened recently, custom reports and saved views come first, a line each; *Clear* empties the
   recent ones. The search also finds clients and settings. It knows the short
@@ -875,8 +875,9 @@ needing attention on its *Settings → Manage* page and in *Client settings*.
 - **Detail reports** (`/tenants/<id>/data/<report>`, each also as PDF, XLSX and CSV),
   grouped as in the report menu ([Detail reports by
   group](#detail-reports-by-group), below). A client's Reports tab (`/tenants/<id>/data`)
-  opens on its report catalogue: every detail report by group on one screen, with a search
-  box, and beside it what to start on, the summaries, your custom reports and saved views; the "Change report" menu above each
+  opens on its report catalogue: what you'd take to a client meeting in a row of rectangles, then every detail
+  report by group on one screen, with a search box, and beside it what to start on, what you opened last (library
+  reports are marked), your custom reports and saved views; the "Change report" menu above each
   report and the overview's Reports card list the same. Every table can be
   filtered by the values in it (or by age, for dates), sorted, and have columns
   hidden; headers stay visible while scrolling, a table wider than the page says

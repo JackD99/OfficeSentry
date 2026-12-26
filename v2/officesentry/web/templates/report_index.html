@@ -1,15 +1,15 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, tenant_header with context %}
-{% from "_report_list.html" import report_directory with context %}
+{% from "_report_list.html" import report_directory, about_line with context %}
 {% block title %}Reports · {{ tenant.name }}{% endblock %}
 {% block content %}
 {{ tenant_header(tenant, 'data') }}
-{#- The Reports tab: every report on one screen, with what to start on, what to send and the person's own beside it
+{#- The Reports tab: what to send or plan, then every report on one screen, with what to start on and the person's own beside it
     (_report_list.report_directory). It's laid out as the report library's front page is. -#}
 <div class="library-bar">
   <label class="library-search">{{ icon('search') }}<span class="sr-only">Find a report</span>
     <input type="search" data-report-search="report-directory" placeholder="Find a report…" autocomplete="off"></label>
-  <span class="muted small">{{ count }} reports on {{ tenant.name|possessive }} data. {% if current_user.role != 'client' %}The <a href="{{ url_for('specific.index', tenant=tenant.id) }}">report library</a> has the detailed ones, one question each.{% endif %}</span>
+  {% call about_line('report-directory') %}{{ count }} reports on {{ tenant.name|possessive }} data. {% if current_user.role != 'client' %}The <a href="{{ url_for('specific.index', tenant=tenant.id) }}">report library</a> has the detailed ones, one question each.{% endif %}{% endcall %}
 </div>
 {{ report_directory(tenant, worst) }}
 {% endblock %}

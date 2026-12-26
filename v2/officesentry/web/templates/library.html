@@ -38,6 +38,7 @@
     <noscript><button class="btn sm">Show</button></noscript>
   </form>
   {% endif %}
+  {% if not use and not by_question %}{{ about_line('library') }}{% endif %}
 </div>
 
 <p class="muted no-match" hidden>Nothing matches that. Try a word like mailbox, admin, guest or licence.</p>
@@ -93,7 +94,6 @@
     </section>
     {% endif %}
   </div>
-  {% if not use and not by_question %}{{ about_line('library') }}{% endif %}
   </div>
 </div>
 <p class="footnote">{% if tenant %}Reports open for <strong>{{ tenant.name }}</strong>.{% else %}Reports open across {{ 'the clients in ' ~ group.name if group else 'all your clients' }}, one row per client{% if custom %}; a custom report opens on your first client{% endif %}.{% endif %}</p>
