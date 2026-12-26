@@ -1,6 +1,6 @@
 """Computers, phones, policies, installed software and connected apps: all held to data as Microsoft sends it."""
 
-from tests import test_specific_apps, test_specific_details, test_specific_devices
+from tests import test_specific_app_people, test_specific_apps, test_specific_details, test_specific_devices
 
 TESTED = {
     *test_specific_devices.CASES,
@@ -8,4 +8,5 @@ TESTED = {
     *test_specific_devices.NEAR,
     *test_specific_details.CASES,
     *test_specific_apps.CASES,
+    *test_specific_app_people.CASES,
 }

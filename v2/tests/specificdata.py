@@ -12,7 +12,7 @@ from officesentry.snapshot import TenantSnapshot
 
 def tell(monkeypatch, changes: dict[str, dict[str, dict]]) -> None:
     """Has Microsoft say something else, or something more: ``{kind: {id: fields}}``. A new id is a new row, and starts
-    as a copy of the one its ``like`` names."""
+    as a copy of the one its ``like`` names, or empty with ``like=None``."""
     real = TenantSnapshot.objects
 
     def objects(snap, collector, kind):
@@ -22,7 +22,8 @@ def tell(monkeypatch, changes: dict[str, dict[str, dict]]) -> None:
         there = {r["_id"]: r for r in rows}
         for id_, fields in new.items():
             given = dict(fields)
-            start = there.get(given.pop("like", id_))
+            like = given.pop("like", id_)
+            start = {} if like is None else there.get(like)
             assert start is not None, f"There's no {kind} {id_}"
             there[id_] = {**start, "_id": id_, **given}
         return list(there.values())
