@@ -10,11 +10,9 @@ every = topic("policies").family("Every Intune policy", "Policies of every kind 
 every.add(
     "every-policy", "All", "Every Intune policy",
     "Compliance, settings, updates, security and app protection together.",
-    words="intune configuration baseline list windows mac macos iphone ipad ios android linux platform",
-)  # fmt: skip
-every.add(
-    "every-policy-used", "In use", "Intune policies in use", "Everything that's given to somebody.",
-    only={"in-use": "Yes"}, words="assigned active",
+    words="intune configuration baseline list windows mac macos iphone ipad ios android linux platform "
+    "antivirus firewall encryption attack surface asr endpoint security settings catalog assigned filter "
+    "excluded new",
 )  # fmt: skip
 every.add(
     "every-policy-reaches-nobody", "Reaches nobody", "Policies that look in use but reach nobody",
@@ -24,18 +22,6 @@ every.add(
 every.add(
     "every-policy-everybody", "Everybody", "Policies that go to everybody", "A mistake in one of these is everywhere.",
     only={"goes-to": ["All devices", "All users"]}, words="all devices all users",
-)  # fmt: skip
-every.add(
-    "every-policy-left-out", "Leaves some out", "Policies that leave a group out",
-    "Check that each exception is still needed.", only={"leaves-out-a-group": "Yes"}, words="exclude excluded",
-)  # fmt: skip
-every.add(
-    "every-policy-filters", "Uses a filter", "Policies narrowed by a filter",
-    "They reach fewer devices than the group suggests.", only={"uses-a-filter": "Yes"}, words="assignment filters",
-)  # fmt: skip
-every.add(
-    "every-policy-new", "New", "Policies made in the last 30 days", "Did you expect each one?",
-    age={"created": "lt30"}, sort="-created", show=("created",), words="recent added",
 )  # fmt: skip
 every.add(
     "every-policy-changed", "Changed lately", "Policies changed in the last 30 days",
@@ -64,10 +50,6 @@ given.add(
     only={"gets-it-or-left-out": "Left out"}, words="exclude excluded exceptions",
 )  # fmt: skip
 given.add(
-    "policy-groups-empty", "Empty groups", "Policies given to an empty group", "Nobody in the group gets it.",
-    only={"group-state": "Empty"}, words="no members nobody",
-)  # fmt: skip
-given.add(
     "policy-groups-deleted", "Deleted groups", "Policies given to a deleted group", "Take the group off the policy.",
     only={"group-state": "Deleted"}, words="missing gone orphan",
 )  # fmt: skip
@@ -77,12 +59,7 @@ groups = topic("policies").family(
 )
 groups.add(
     "policy-group-list", "All", "Groups that Intune policies use", "Look here before you delete a group.",
-    show=("policies",), words="assignments members most biggest",
-)  # fmt: skip
-groups.add(
-    "policy-group-only-out", "Only left out", "Groups used only to leave people out",
-    "Anybody added to one of these loses a protection.",
-    only={"policies-it-gets": "0"}, show=("policies",), words="exclusion exception risk",
+    show=("policies",), words="assignments members most biggest left out excluded",
 )  # fmt: skip
 
 asked = topic("compliance").family(
@@ -91,7 +68,7 @@ asked = topic("compliance").family(
 )  # fmt: skip
 asked.add(
     "compliance-asks", "All", "What your compliance policies ask for", "Each requirement on each kind of device.",
-    words="requirements matrix",
+    words="requirements matrix password encryption oldest version minimum",
 )  # fmt: skip
 asked.add(
     "compliance-asks-missing", "Not asked for", "What compliance doesn't ask for",
@@ -103,27 +80,12 @@ asked.add(
     "The same kind of device is held to two standards.", only={"asked-for": "By some policies"},
     words="inconsistent different",
 )  # fmt: skip
-for key, label, what in (
-    ("encryption", "Encryption", "Encryption"),
-    ("version", "Oldest version", "Oldest version allowed"),
-    ("password", "Password", "Password"),
-):
-    asked.add(
-        f"compliance-asks-{key}", label, f"Where compliance asks for this: {what.lower()}",
-        "By kind of device, and how many of each you have.", only={"requirement": what}, show=("value",),
-        words="requirement minimum",
-    )  # fmt: skip
-
 twice = topic("policies").family(
     "Settings that clash", "The same setting in more than one profile.", REPORT, "settings-set-more-than-once"
 )
 twice.add(
     "policy-clashes", "They disagree", "Settings two profiles disagree on",
     "A device that gets both may get neither.", only={"they-disagree": "Yes"}, words="conflict clash error",
-)  # fmt: skip
-twice.add(
-    "policy-repeats", "All", "Settings more than one profile sets", "Put each in one place, so there's one to change.",
-    words="duplicate overlap conflict",
 )  # fmt: skip
 
 protections = topic("policies").family(
@@ -132,11 +94,7 @@ protections = topic("policies").family(
 )  # fmt: skip
 protections.add(
     "protection-kinds", "All", "Kinds of protection in Intune", "What each does, and if you use it.",
-    words="endpoint security checklist",
-)  # fmt: skip
-protections.add(
-    "protection-kinds-missing", "Not set up", "Kinds of protection nobody set up",
-    "Your licence may already include these.", only={"set-up": "No"}, words="gaps unused endpoint security",
+    words="endpoint security checklist missing not set up antivirus firewall bitlocker",
 )  # fmt: skip
 
 gaps = topic("policies").family(
@@ -145,15 +103,5 @@ gaps = topic("policies").family(
 )  # fmt: skip
 gaps.add(
     "app-protection-gaps", "All", "Gaps in app protection policies", "Each thing a policy could stop and doesn't.",
-    words="mam phone outlook data leak",
+    words="mam phone outlook data leak pin copy paste backup screenshots encryption save sharing",
 )  # fmt: skip
-for key, label, title, gap in (
-    ("copying", "Copying", "App protection that lets people copy work text out", "Copying to any app"),
-    ("saving", "Saving copies", "App protection that lets people save copies anywhere", "Saving copies"),
-    ("encryption", "Encryption", "App protection that doesn't encrypt work data", "No encryption"),
-    ("screenshots", "Screenshots", "App protection that allows screenshots", "Screenshots"),
-):
-    gaps.add(
-        f"app-protection-gaps-{key}", label, title, "Which policies, and who gets them.", only={"leaves-open": gap},
-        words="mam phone data leak",
-    )  # fmt: skip

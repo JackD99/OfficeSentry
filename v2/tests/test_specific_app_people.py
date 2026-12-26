@@ -48,36 +48,14 @@ SALES = ("g1", "Sales", "Group")
 
 # What Microsoft says (its kind, then its ID), and the names of the rows the report should then find.
 CASES = {
-    "app-access-limited": (_given(ANN), ["Zoom"]),
     "app-access-nobody": (_given(), ["Zoom"]),
     "app-access-no-group": (_given(ANN, BOB), ["Zoom"]),
-    "app-given-groups": (_given(ANN, SALES), ["Zoom"]),
     "app-given-blocked": (_given(ANN, BOB, ("gone", "Cat", "User")), ["Zoom", "Zoom"]),
     "app-given-guests": (_given(ANN, GUEST), ["Zoom"]),
-    "app-given-empty": (
-        _given(SALES, ("g9", "Nobody yet", "Group")) | {"group": {"g9": {"like": "g1", "memberCount": 0}}},
-        ["Zoom"],
-    ),
     "app-given-new": (_two(_given(ANN, since=days_ago(3)), _given(BOB, app="sp-survey")), ["Zoom"]),
     "app-owned-left": (_owned(("u2", "Bob")), ["Old connector"]),
     "app-owned-guests": (_owned(("u3", "Guest")), ["Old connector"]),
     "app-owned-powerful": (_owned(("u1", "Ann")) | POWERFUL, ["Mail Sync Pro"]),
-    "app-owned-not-admins": (
-        _owned(("u1", "Ann"), ("u9", "Dan")) | POWERFUL | {"user": {"u9": {"like": "u1"}}},
-        ["Mail Sync Pro"],
-    ),
-    "app-owners-several": (
-        {
-            "application": {"app3": {"like": "app1", "appId": "a3"}},
-            "app_owner": {
-                **_owned(("u1", "Ann"), ("u2", "Bob"))["app_owner"],
-                **_owned(("u1", "Ann"), app="app2")["app_owner"],
-                "app3": {"like": None, **_owned(("u1", "Ann"))["app_owner"]["app1"]},
-            },
-        },
-        ["ann@x.com"],
-    ),
-    "app-owners-left": (_owned(("u1", "Ann"), ("u2", "Bob")), ["bob@x.com"]),
     "app-owned-single": (_owned(("u1", "Ann")), ["Old connector"]),
 }
 

@@ -40,10 +40,6 @@ antivirus.add(
     "It needs a restart, a scan, or somebody at the computer.", only={"protection": "Clean-up not finished"},
     words="reboot offline scan pending",
 )  # fmt: skip
-antivirus.add(
-    "antivirus-fine", "Protected", "Computers with working antivirus", "Proof for an insurer or an audit.",
-    only={"protection": "Protected"}, words="evidence healthy",
-)  # fmt: skip
 
 threats = topic("protection").family(
     "Threats found", "What Microsoft Defender found on Windows computers.", "laptop-protection", "threats-found",
@@ -51,7 +47,7 @@ threats = topic("protection").family(
 )  # fmt: skip
 threats.add(
     "threats", "All", "Threats found on computers", "What was found, where, and what happened to it.",
-    words="virus malware detections",
+    words="virus malware detections unwanted pua",
 )  # fmt: skip
 threats.add(
     "threats-open", "Still there", "Threats that still need dealing with",
@@ -65,10 +61,6 @@ threats.add(
 threats.add(
     "threats-ransomware", "Ransomware", "Ransomware found on computers",
     "Even if it was removed, find out how it got in.", only={"kind": "Ransomware"}, words="ransom encrypt malware",
-)  # fmt: skip
-threats.add(
-    "threats-unwanted", "Unwanted software", "Unwanted software found on computers",
-    "Adverts and add-ons that come with free downloads.", only={"kind": "Unwanted software"}, words="pua adware",
 )  # fmt: skip
 threats.add(
     "threats-new", "New this month", "Threats first found in the last 30 days", "What's getting through lately.",
@@ -86,16 +78,12 @@ updates = topic("protection").family(
 )  # fmt: skip
 updates.add(
     "weak-software", "All", "Software with known weaknesses", "Work down from the top: it fixes the most.",
-    words="vulnerabilities cve patch update vulnerable",
+    words="vulnerabilities cve patch update vulnerable critical severe",
 )  # fmt: skip
 updates.add(
     "weak-software-attacked", "Known attack", "Software with a known attack",
     "Somebody has published how to break in through these. Update them first.",
     but={"known-attack": "None known"}, words="exploit vulnerabilities cve",
-)  # fmt: skip
-updates.add(
-    "weak-software-critical", "Critical", "Software with critical weaknesses", "The most serious kind.",
-    least={"critical": 1}, sort="-critical", words="vulnerabilities cve severity",
 )  # fmt: skip
 updates.add(
     "weak-software-no-update", "No update yet", "Software with a weakness nobody has fixed",
@@ -114,16 +102,7 @@ attacks = topic("protection").family(
 )  # fmt: skip
 attacks.add(
     "attacks", "All", "Weaknesses with a known attack", "By number, with the software and how many devices.",
-    words="cve exploit vulnerabilities lookup",
-)  # fmt: skip
-attacks.add(
-    "attacks-kit", "In an attack kit", "Weaknesses criminals can buy an attack for",
-    "No skill needed to use these, so fix them today.", only={"known-attack": "In an attack kit"},
-    words="cve exploit kit",
-)  # fmt: skip
-attacks.add(
-    "attacks-widest", "On most devices", "Known attacks that work on the most devices", "The widest open doors first.",
-    sort="-devices", top=10, words="cve exploit spread",
+    words="cve exploit vulnerabilities lookup widest exploit kit",
 )  # fmt: skip
 
 ended = topic("software").family(
@@ -132,15 +111,11 @@ ended = topic("software").family(
 )  # fmt: skip
 ended.add(
     "software-support", "All", "Software out of support, or soon to be", "What to do, and by when.",
-    words="end of life eol unsupported",
+    words="end of life eol unsupported soon ending",
 )  # fmt: skip
 ended.add(
     "software-support-ended", "Ended", "Software that gets no more fixes", "Replace it or remove it.",
     only={"support": "No longer supported"}, words="end of life eol unsupported",
-)  # fmt: skip
-ended.add(
-    "software-support-soon", "Ending soon", "Software whose support ends soon", "Plan the move now.",
-    only={"support": "Support ends soon"}, sort="ended-or-ends", words="end of life eol",
 )  # fmt: skip
 
 # -- Health and replacement ----------------------------------------------------------------------
@@ -149,15 +124,15 @@ plan = topic("health").family(
     "When to replace laptops", "How old each laptop is, and when it's due.", "laptop-replacement", "every-laptop"
 )
 plan.add(
-    "laptops", "All", "Laptop replacement plan", "When each is due, and why.", words="refresh age lifecycle budget"
+    "laptops",
+    "All",
+    "Laptop replacement plan",
+    "When each is due, and why.",
+    words="refresh age lifecycle budget 12 months next year windows 11",
 )
 plan.add(
     "laptops-now", "Now", "Laptops to replace now", "Too old, or can't run a supported Windows.",
     only={"replace": "Now"}, show=("serial-number",), words="refresh old due",
-)  # fmt: skip
-plan.add(
-    "laptops-year", "Within 12 months", "Laptops to replace within 12 months", "Put these in next year's budget.",
-    only={"replace": "Within 12 months"}, sort="enrolled", words="refresh budget next year",
 )  # fmt: skip
 plan.add(
     "laptops-no-windows-11", "Can't run Windows 11", "Laptops that can't run Windows 11",
@@ -169,32 +144,10 @@ plan.add(
     "They pass Microsoft's checks and are still on Windows 10.", only={"windows-11": "Can upgrade"},
     words="eligible compatible upgrade", also=("updates",),
 )  # fmt: skip
-plan.add(
-    "laptops-windows-11-unknown", "Not tested", "Laptops never tested for Windows 11",
-    "Turn on Endpoint analytics in Intune to find out.", only={"windows-11": "Not known"},
-    words="unknown readiness", also=("updates",),
-)  # fmt: skip
 
 trouble = topic("health").family(
     "Laptops that give trouble", "Slow, full and crashing laptops.", "laptop-replacement", "every-laptop"
 )
-trouble.add(
-    "laptops-crashing", "Crashing", "Laptops that keep crashing", "Three or more blue screens in 30 days.",
-    has={"problems": "Keeps crashing"}, sort="-blue-screens-30-days", words="bsod blue screen unstable",
-)  # fmt: skip
-trouble.add(
-    "laptops-slow", "Slow to start", "Laptops that are slow to start", "Three minutes or more to start and sign in.",
-    has={"problems": "Slow to start"}, show=("start-up",), words="boot login performance",
-)  # fmt: skip
-trouble.add(
-    "laptops-full", "Nearly full", "Laptops that are nearly full", "Updates fail when there's no room.",
-    has={"problems": "Storage nearly full"}, show=("free-storage",), words="disk space low storage",
-)  # fmt: skip
-trouble.add(
-    "laptops-hard-disk", "Hard disk", "Laptops with an old-style hard disk",
-    "A solid-state drive makes one feel new, if it's worth keeping.",
-    has={"problems": "Hard disk instead of an SSD"}, words="hdd ssd slow upgrade",
-)  # fmt: skip
 trouble.add(
     "laptops-trouble-young", "Not due yet", "Laptops with a problem that aren't due for replacement",
     "Worth fixing, because you'll have them for a while.",
@@ -215,7 +168,8 @@ apps = topic("software").family(
 )
 apps.add(
     "installed-apps", "All", "Installed apps", "Each app, and how many devices have it.",
-    show=("publisher",), words="software inventory programs detected most popular common standard",
+    show=("publisher",),
+    words="software inventory programs detected most popular common standard windows mac macos publisher",
 )  # fmt: skip
 apps.add(
     "installed-apps-rare", "On one device", "Apps on only one device", "Often something nobody approved.",
@@ -224,18 +178,6 @@ apps.add(
 apps.add(
     "installed-apps-versions", "Many versions", "Apps with three or more versions in use",
     "The old ones have missed updates.", least={"versions": 3}, sort="-versions", words="outdated patching spread",
-)  # fmt: skip
-apps.add(
-    "installed-apps-no-publisher", "No publisher", "Installed apps that don't say who made them",
-    "Check you know what each one is.", only={"publisher": ""}, words="unknown unsigned software",
-)  # fmt: skip
-apps.add(
-    "installed-apps-windows", "Windows", "Apps on Windows computers", "Everything found on Windows.",
-    only={"platform": "Windows"}, words="software programs pc",
-)  # fmt: skip
-apps.add(
-    "installed-apps-mac", "Mac", "Apps on Macs", "Everything found on Macs.", only={"platform": "macOS"},
-    words="software programs apple",
 )  # fmt: skip
 apps.add(
     "installed-apps-office", "Microsoft 365 apps", "Microsoft 365 apps installed on computers",
@@ -255,12 +197,7 @@ remote = topic("software").family(
 )  # fmt: skip
 remote.add(
     "remote-tools", "All", "Remote access tools on computers", "Is each one yours? Attackers use them too.",
-    words="anydesk teamviewer screenconnect rmm splashtop",
-)  # fmt: skip
-remote.add(
-    "remote-tools-few", "On a few devices", "Remote access tools on three devices or fewer",
-    "Your own tool is on every computer, so an odd one stands out.", most={"devices": 3}, sort="devices",
-    words="unexpected rogue anydesk teamviewer",
+    words="anydesk teamviewer screenconnect rmm splashtop few",
 )  # fmt: skip
 
 # -- Cloud PCs -----------------------------------------------------------------------------------
@@ -275,10 +212,6 @@ cloud.add(
     "cloud-pcs-leaving", "About to go", "Cloud PCs about to be removed",
     "Its licence has gone. Save what's on it before the date shown.", has={"state": "In its grace period"},
     words="windows 365 grace period deleted",
-)  # fmt: skip
-cloud.add(
-    "cloud-pcs-never", "Never used", "Cloud PCs with no sign-in recorded", "Set up, and maybe never handed over.",
-    only={"last-used": "No sign-in recorded"}, show=("set-up",), words="windows 365 unused waste", also=("waste",),
 )  # fmt: skip
 idle = topic("cloud-pcs").family(
     "Cloud PCs nobody uses", "Paid for each month, and not needed as they are.", "cloud-pcs",
