@@ -1,5 +1,5 @@
-"""Who makes the changes (reports/specific/activity_people_tables.py): each person, app and service is called what it is, what
-stands out does so for a reason, and what can't be told is never called ordinary."""
+"""Who makes the changes (reports/specific/activity_people_tables.py): each person, app and service is called what
+it is, what stands out does so for a reason, and what can't be told is never called ordinary."""
 
 from __future__ import annotations
 
