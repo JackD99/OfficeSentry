@@ -433,3 +433,9 @@ def test_posts_that_moved_and_went(db, two_tenants):
 )
 def test_one_company_is_one_line_however_many_name_servers_it_has(server, company):
     assert security_tables._who_runs(server) == company
+
+
+def test_who_and_what_alerts_name_is_for_staff_and_never_emailed():
+    for key in ("alert-people", "alert-devices", "incident-contents"):
+        source = registry.source_of(key)
+        assert source.staff_only and not source.sent, key

@@ -991,6 +991,7 @@ def mail_phones_people(snap: TenantSnapshot, now: datetime, out: DataReport) -> 
     "Who is sent the most phishing beside their MFA and admin roles, what was held each day, and who clicked.",
     ("quarantine", "email_threats", "users", "mailboxes", "mfa_registration", "admin_roles", "phishing_training"),
     needs=BOTH,
+    staff_only=True,
     dated=False,
 )
 def mail_attacks_people(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
