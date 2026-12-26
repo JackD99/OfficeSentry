@@ -12,6 +12,7 @@ from officesentry.collectors.base import REGISTRY
 from officesentry.reports import data_reports, registry, views
 from officesentry.reports.identity_reports import Money
 from officesentry.reports.specific import ENTRIES, Family, licences_joined, usage_tables
+from officesentry.reports.specific.judge import as_report, judge, opening
 from tests import devicedata as dd
 from tests import graphdata as gd
 from tests import licencedata as ld
@@ -156,6 +157,11 @@ COPILOT_USE = [ud.copilot_user("cat@x.com", 1, word=1), ud.copilot_user("ivy@x.c
 OUTLOOKS = [ud.mail_app_user("cat@x.com", outlookForWindows=["Outlook 2016"])]
 USE = {"active": ACTIVE, "apps": APPS, "copilot": COPILOT_USE, "mail_apps": OUTLOOKS}
 
+# The departments, offices, companies, job titles, managers and countries people there are in.
+EVERY_WAY = (
+    "Acme, Ann, Beta, Cat, Clerk, Finance, Leeds, London, Not set, Ops, Rep, Sales, United Kingdom, United States"
+)
+
 # What each entry has to list for that client, and nothing else: what its rows say in one column, each once.
 FINDS = {
     "licensed-people": "ann, bob, cat, dan, den, eve, fay, hal, hub, info, ivy, joe, kept, lou, van",
@@ -163,7 +169,7 @@ FINDS = {
     "licensed-people-no-main": "dan, eve, fay, hub, info, joe, kept",
     "licensed-admins": "ann, cat",
     "licensed-country-differs": "cat",
-    "licences-by-department": "Finance, Not set, Ops, Sales",
+    "licences-by-department": EVERY_WAY,
     "licences-odd-one-out": (
         "DYN365_ENTERPRISE_SALES, Domestic Calling Plan, Exchange Online (Plan 1), Microsoft 365 Copilot, "
         "Microsoft Entra ID P2, POWERAPPS_PER_USER"
@@ -175,7 +181,7 @@ FINDS = {
     "cost-people": "ann, bob, cat, dan, den, eve, fay, hal, hub, info, ivy, joe, kept, lou, van",
     "cost-starters": "hal",
     "cost-extras": "ann, lou",
-    "cost-by-department": "Finance, Not set, Ops, Sales",
+    "cost-by-department": EVERY_WAY,
     "price-sources": (
         "DYN365_ENTERPRISE_SALES, Domestic Calling Plan, Exchange Online (Plan 1), Microsoft 365 Business Premium, "
         "Microsoft 365 Copilot, Microsoft 365 E5, Microsoft Entra ID P2, Microsoft_Teams_Rooms_Pro, "
@@ -197,7 +203,7 @@ FINDS = {
     "windows-licence-no-pc": "cat",
     "extras": "ann, cat, dan, eve, fay, gus, hal, hub, info, ivy, joe, kept, lou",
     "extras-free": "gus",
-    "use-by-department": "Finance, Ops, Sales",
+    "use-by-department": "Acme, Beta, Finance, Leeds, London, Ops, Sales, United Kingdom, United States",
     "use-by-department-none": "SharePoint",
     "apps-by-department": "Excel, OneNote, Outlook, PowerPoint, Teams, Word",
     "where-by-department": "Mac, Mobile, Web, Windows",
@@ -438,3 +444,16 @@ def test_a_licence_given_days_ago_is_not_one_nobody_uses(db, two_tenants):
     assert row[4:6] == ["Not known", "Not known"]
     (row,) = [r for r in _rows(db, two_tenants[0], "desktop-installs") if r[1] == "Office"]
     assert row[3] == "Not known"
+
+
+def test_a_report_that_says_how_it_can_be_split_can_be(everything, db):
+    """Its page offers each way the rows are split, under a heading each, and the dearest comes first in a cost."""
+    for key in ("licences-by-department", "cost-by-department", "use-by-department"):
+        entry = ENTRIES[key]
+        shown = as_report(report := _made(db, everything, entry.report), entry, judge(report, entry))
+        view = views.table_view(shown, 0, opening(entry), "/")
+        assert view.ask and [g.label for g in view.groups][:2] == ["Department", "Office"], key
+        assert {"Department", "Office", "Company", "Country"} <= {o.label for o in view.ask.options}, key
+    costs = [r[4] for r in _made(db, everything, "costs-by-group").sections[0].rows if r[1] == "Department"]
+    costs = [c if isinstance(c, Money) else 0 for c in costs]  # one with nothing priced comes last
+    assert len(costs) == 4 and costs == sorted(costs, reverse=True)

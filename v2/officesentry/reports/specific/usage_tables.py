@@ -80,6 +80,8 @@ def use_by_department(snap: TenantSnapshot, now: datetime, report: DataReport) -
         "Anybody those figures leave out isn't counted.",
         empty="Nobody who can sign in is licensed for any of these.",
         compare=False,
+        group="Group by",
+        ask="Group by",
     )
     people = [u for u in t.users if u.get("accountEnabled") is True and _of(u, rows)]
     for label, name, them in grouped(t, people, PLACES):
