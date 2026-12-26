@@ -190,7 +190,7 @@ class Lists:
 
 
 WORTH = 5  # reports the front page points at
-WORTH_EACH = 1  # and at most this many from one topic, so one bad table doesn't fill the list
+WORTH_EACH = 1  # and at most this many from one category, so one bad table doesn't fill the list
 
 
 def _worth_a_look(lists: Lists, entries: list[Entry]) -> tuple[list[Chip], Counter[Category]]:
@@ -199,7 +199,7 @@ def _worth_a_look(lists: Lists, entries: list[Entry]) -> tuple[list[Chip], Count
     size = Counter(c.entry.category for c in chips)
     picked: list[Chip] = []
     for c in sorted(chips, key=lambda c: -c.urgent):
-        if sum(p.entry.topic is c.entry.topic for p in picked) < WORTH_EACH:
+        if sum(p.entry.category is c.entry.category for p in picked) < WORTH_EACH:
             picked.append(c)
     return picked[:WORTH], size
 

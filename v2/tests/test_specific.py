@@ -493,6 +493,19 @@ def test_a_client_never_gets_a_file_with_the_librarys_own_rows(client, db, seede
         assert (resp.status_code == 200) == bool(opens), kind
 
 
+def test_the_front_page_points_at_reports_with_the_most_to_deal_with(client, db, seeded):
+    make_user(db, "admin")
+    login(client, "admin")
+    page = client.get(f"/library?tenant={seeded[0]}").text
+    listed = re.search(r"Worth a look here</h2>(.*?)</section>", page, re.S)[1]
+    keys = re.findall(r"/library/([\w-]+)\"", listed)
+    kept = counts.for_client(
+        db, store.get_tenant(db, seeded[0]), {e.report for e in ENTRIES.values()}, data_reports.everything
+    )
+    assert keys and all(2 * kept[k].urgent >= kept[k].n > 0 for k in keys)
+    assert len({ENTRIES[k].category.key for k in keys}) == len(keys)
+
+
 def test_the_library_remembers_whose_numbers_it_showed(client, db, seeded):
     make_user(db, "admin")
     login(client, "admin")
