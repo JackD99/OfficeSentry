@@ -10,7 +10,7 @@ every = topic("policies").family("Every Intune policy", "Policies of every kind 
 every.add(
     "every-policy", "All", "Every Intune policy",
     "Compliance, settings, updates, security and app protection together.",
-    words="intune configuration baseline list",
+    words="intune configuration baseline list windows mac macos iphone ipad ios android linux platform",
 )  # fmt: skip
 every.add(
     "every-policy-used", "In use", "Intune policies in use", "Everything that's given to somebody.",
@@ -52,21 +52,6 @@ every.add(
     show=("others-with-its-name",), words="duplicate",
 )  # fmt: skip
 
-platforms = topic("policies").family(
-    "Policies by system", "What applies to each kind of device.", REPORT, "every-policy"
-)
-for key, label, platform, words in (
-    ("windows", "Windows", "Windows", "pc computer"),
-    ("mac", "Mac", "macOS", "macos apple"),
-    ("iphone", "iPhone and iPad", "iOS/iPadOS", "ios ipados apple"),
-    ("android", "Android", "Android", "samsung pixel"),
-    ("linux", "Linux", "Linux", "ubuntu"),
-):
-    platforms.add(
-        f"policies-for-{key}", label, f"Policies for {label}", "Every kind of policy, and who gets it.",
-        only={"platform": platform}, words=words,
-    )  # fmt: skip
-
 given = topic("policies").family(
     "Who gets each policy", "Each policy with the groups it goes to.", REPORT, "who-each-policy-goes-to"
 )
@@ -92,11 +77,7 @@ groups = topic("policies").family(
 )
 groups.add(
     "policy-group-list", "All", "Groups that Intune policies use", "Look here before you delete a group.",
-    show=("policies",), words="assignments members",
-)  # fmt: skip
-groups.add(
-    "policy-group-most", "Most policies", "The groups with the most policies", "Changing who's in one matters most.",
-    sort="-policies-it-gets", top=10, show=("policies",), words="biggest",
+    show=("policies",), words="assignments members most biggest",
 )  # fmt: skip
 groups.add(
     "policy-group-only-out", "Only left out", "Groups used only to leave people out",

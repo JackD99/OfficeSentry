@@ -56,7 +56,6 @@ CASES = {
         },
         [ANN],
     ),
-    "device-makes-samsung": ({"managed_device": {"md3": {"manufacturer": "SAMSUNG"}}}, [PHONE]),
     "device-makes-unknown": ({"managed_device": {"md2": {"manufacturer": ""}}}, [BOB]),
     "device-names-default": (
         {
@@ -157,7 +156,6 @@ CASES = {
         {"settings_policy": {"sc-av": {"name": "windows baseline "}}},
         ["Windows baseline", "windows baseline "],
     ),
-    "policies-for-linux": ({"settings_policy": {"sc-av": {"platforms": "linux"}}}, ["Defender antivirus"]),
     "policy-groups-empty": (
         {"group": {"g4": {"memberCount": 0}}},
         ["Update ring Pilot"],
@@ -251,6 +249,14 @@ def test_no_record_is_safe_to_delete_while_something_it_could_hold_is_unread(db,
     else:
         tell(monkeypatch, {"autopilot_status": {"status": {"autopilot": "waiting"}}})
     assert _table(db, seeded, "device-details", "Device records in detail")["OLDER-PC"]["Safe to delete"] == "Not known"
+
+
+def test_one_maker_has_one_name(db, seeded, monkeypatch):
+    """Intune passes on whatever each device says its maker is."""
+    makers = {"md1": "Dell Inc.", "md2": "Hewlett-Packard", "md3": "SAMSUNG"}
+    tell(monkeypatch, {"managed_device": {i: {"manufacturer": m} for i, m in makers.items()}})
+    rows = _table(db, seeded, "device-details", "Managed devices in detail")
+    assert {name: row["Make"] for name, row in rows.items()} == {ANN: "Dell", BOB: "HP", PHONE: "Samsung"}
 
 
 def test_a_group_is_only_called_deleted_when_the_groups_were_read(db, seeded, monkeypatch):

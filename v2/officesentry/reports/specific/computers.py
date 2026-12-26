@@ -215,11 +215,7 @@ apps = topic("software").family(
 )
 apps.add(
     "installed-apps", "All", "Installed apps", "Each app, and how many devices have it.",
-    show=("publisher",), words="software inventory programs detected",
-)  # fmt: skip
-apps.add(
-    "installed-apps-common", "Most installed", "The most installed apps", "What nearly everybody has.",
-    sort="-devices", top=25, words="popular software standard",
+    show=("publisher",), words="software inventory programs detected most popular common standard",
 )  # fmt: skip
 apps.add(
     "installed-apps-rare", "On one device", "Apps on only one device", "Often something nobody approved.",
