@@ -10,7 +10,7 @@ from playwright.sync_api import expect
 
 from tests.browser.test_pages import _axe
 
-MAIN = ["/today", "/upcoming", "/clients", "/", "/reports"]
+MAIN = ["/today", "/upcoming", "/clients", "/", "/reports", "/library"]
 MORE = ["/seats", "/bills", "/emails"]
 NO_KEY = ["/clients", "/today", "/upcoming", "/bills"]  # may have no shortcut, which marks the rest
 ORDER = [*MAIN, *MORE]
@@ -49,7 +49,7 @@ def test_the_same_places_in_the_same_order_at_every_width(browser, site, layout)
     with signed_in(browser, site, layout, 1366) as (page, url, _, save):
         save("/account/home", home="clients")  # "Home" beside the longest name
         longest = [*MAIN, *MORE, "/admin/settings"]
-        for width in (320, 390, 640, 641, 720, 960, 961, 1064, 1279, 1280, 1366):
+        for width in (320, 390, 640, 641, 720, 960, 961, 1025, 1064, 1121, 1279, 1280, 1366):
             page.set_viewport_size({"width": width, "height": 844})
             page.goto(url + "/upcoming")
             page.evaluate("document.fonts.ready")

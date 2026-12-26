@@ -10,7 +10,7 @@
   {% if category %}<input type="hidden" name="in" value="{{ category.key }}">{% endif %}
   {% if tenants|length > 1 %}
   <div class="picker-form"><label for="specific-tenant">Show for</label>
-  <select id="specific-tenant" name="tenant" data-go-to="{{ here or '' }}">
+  <select id="specific-tenant" name="tenant"{% if here %} data-stay{% endif %}>
     {% if compares %}<option value=""{% if not tenant %} selected{% endif %}>{{ group_scope.group.name if group_scope and group_scope.group else 'All clients' }}</option>{% endif %}
     {% for t in tenants %}<option value="{{ t.id }}"{% if tenant and t.id == tenant.id %} selected{% endif %}>{{ t.name }}</option>{% endfor %}
   </select></div>

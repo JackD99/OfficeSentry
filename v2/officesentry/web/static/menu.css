@@ -114,7 +114,11 @@ body.branded .brand .logo { background: var(--brand); color: var(--on-brand); }
   .bar-end .nav-search-btn { width: 190px; }
 }
 /* Just above where the bar changes, every label still has to fit beside the search and the account. */
-@media (min-width: 60.01em) and (max-width: 64em) {
+@media (max-width: 70em) {
+  .bar-nav .roomy { display: none; } /* "Library" stands in for "Report library" */
+  .bar-nav .or-short { display: inline-block; text-transform: capitalize; }
+}
+@media (min-width: 60.01em) and (max-width: 70em) {
   .topbar :is(.bar-nav > a, .more-nav > summary) { padding-inline: var(--space-1); }
 }
 @media (max-width: 60em) {

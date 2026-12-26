@@ -74,7 +74,7 @@
 {% set menu_more_on = MENU_MORE|selectattr(4)|list|length > 0 %}
 {#- From a client's pages the report library opens for that client. -#}
 {% macro menu_nav_link(e, about=false) -%}
-<a href="{{ url_for(e[0], tenant=open_client.id) if e[0] == 'specific.index' and open_client else url_for(e[0]) }}"{% if e[3] %} data-go="{{ e[3] }}"{% endif %}{% if e[4] %} class="active" aria-current="page"{% endif %}>{{ icon(e[2]) }}<span>{{ e[1] }}</span>{% if e[6] %} <span class="home-mark">Home</span>{% endif %}{% if about and e[5] %} <span class="about">{{ e[5] }}</span>{% endif %}</a>
+<a href="{{ url_for(e[0], tenant=open_client.id) if e[0] == 'specific.index' and open_client else url_for(e[0]) }}"{% if e[3] %} data-go="{{ e[3] }}"{% endif %}{% if e[4] %} class="active" aria-current="page"{% endif %}>{{ icon(e[2]) }}<span>{% if e[0] == 'specific.index' %}<span class="roomy">Report </span><span class="or-short">library</span>{% else %}{{ e[1] }}{% endif %}</span>{% if e[6] %} <span class="home-mark">Home</span>{% endif %}{% if about and e[5] %} <span class="about">{{ e[5] }}</span>{% endif %}</a>
 {%- endmacro %}
 {% macro menu_settings_link(cls='', about=false) -%}
 <a href="{{ url_for('settings.index') }}" data-go="s" class="{{ ('active ' if menu_settings_on) ~ cls }}"{% if menu_settings_on %} aria-current="page"{% endif %}>{{ icon('settings') }}<span>Settings</span>{% if about %} <span class="about">Clients, branding, team and system</span>{% endif %}</a>
