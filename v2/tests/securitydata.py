@@ -35,6 +35,9 @@ def _alert(id_, title, severity, status, source, created, **extra) -> dict:
         "description": "Microsoft's description, not kept.",
         "recommendedActions": "Microsoft's advice, not kept.",
         "evidence": [],
+        "firstActivityDateTime": created,
+        "investigationState": "unknown",
+        "mitreTechniques": [],
         **extra,
     }
 
@@ -57,6 +60,10 @@ ALERTS = [
         days_ago(2),
         incidentId="101",
         category="InitialAccess",
+        investigationState="pendingApproval",
+        firstActivityDateTime=days_ago(4),
+        mitreTechniques=["T1566.002"],
+        detectionSource="microsoftDefenderForOffice365",
         evidence=[
             _user("ann@x.com"),
             {
@@ -82,6 +89,10 @@ ALERTS = [
         incidentId="102",
         assignedTo="helpdesk@msp.example",
         category="Execution",
+        investigationState="failed",
+        mitreTechniques=["T1059.001", "T1027"],
+        threatFamilyName="PsLoad",
+        detectionSource="microsoftDefenderForEndpoint",
         evidence=[
             {
                 "@odata.type": "#microsoft.graph.security.deviceEvidence",
@@ -119,6 +130,9 @@ ALERTS = [
         incidentId="103",
         classification="truePositive",
         determination="phishing",
+        investigationState="successfullyRemediated",
+        mitreTechniques=["T1566.002", "T1204"],
+        actorDisplayName="Storm-0539",
         lastUpdateDateTime=days_ago(5),
         resolvedDateTime=days_ago(5),
         evidence=[_user("dan@x.com")],
@@ -156,7 +170,7 @@ def _incident(id_, name, severity, status, created, **extra) -> dict:
 
 
 INCIDENTS = [
-    _incident("101", "Phishing involving one user", "high", "active", days_ago(2)),
+    _incident("101", "Phishing involving one user", "high", "active", days_ago(2), priorityScore=91),
     _incident(
         "102",
         "Execution incident on one endpoint",

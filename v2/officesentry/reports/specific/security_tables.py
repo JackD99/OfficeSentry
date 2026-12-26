@@ -292,8 +292,8 @@ def incident_contents(snap: TenantSnapshot, now: datetime, out: DataReport) -> N
             "Outcome",
             "Created (UTC)",
         ],
-        intro="Incidents still open, and those closed in the last 30 days. Priority is Microsoft's own order, from 0 to "
-        "100: over 85 is top, under 15 is low. It doesn't give one to every client.",
+        intro="Incidents still open, and those closed in the last 30 days. Priority is Microsoft's own order, from 0 "
+        "to 100: over 85 is top, under 15 is low. It doesn't give one to every client.",
         empty="No incidents.",
         filter_columns=("Status", "Severity"),
     )
@@ -392,9 +392,10 @@ METHODS = {
 @source(
     "alert-causes",
     "What was behind each alert",
-    "What Defender did about each alert by itself, how long it took to notice, and the attack methods and names it knew.",
+    "What Defender did about each alert by itself, how long it took to notice, and the attack methods it saw.",
     ("security_alerts",),
     needs=(TENANT,),
+    dated=False,
 )
 def alert_causes(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     if not _read(snap, out, "alerts"):
@@ -534,7 +535,7 @@ def _compared(averages: list[dict], areas: dict[str, list[float]], detailed: boo
     table = Section(
         "Compared with other organisations",
         ["Area", "This client", "This size", "Everyone", *(["This industry"] if trade else []), "Compared", "Gap"],
-        intro=f"Points won out of those possible, beside Microsoft's averages.{seats} Compared and Gap are with this size.",
+        intro=f"Points won out of those possible, and Microsoft's averages.{seats} The last two are against this size.",
         empty="Microsoft sent no averages to compare with."
         if detailed
         else f"{NOT_CHECKED}: the averages come with tonight's collection.",

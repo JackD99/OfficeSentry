@@ -159,8 +159,19 @@ def _control(name, score):
     return {"_id": name, "controlName": name, "controlCategory": "Apps", "score": score}
 
 
-def _profile(name, impact, effort):
-    return {"_id": name, "title": name, "maxScore": 5, "userImpact": impact, "implementationCost": effort}
+def _profile(name, impact, effort, *threats, tier="Core", marked=None):
+    profile = {"_id": name, "title": name, "maxScore": 5, "userImpact": impact, "implementationCost": effort}
+    return {**profile, "threats": list(threats), "tier": tier, "marked": marked}
+
+
+def _mark(state, days, by="u1"):
+    return {"state": state, "by": by, "when": days_ago(days)}
+
+
+def _seen(name, days=3, **more):
+    """An alert read since its investigation, methods and names have been kept."""
+    kept = dict.fromkeys(("investigation", "firstActivity", "threat", "family", "actor", "detector"))
+    return _alert(name, days, **{**kept, "techniques": [], **more})
 
 
 MADE_UP = {
@@ -171,10 +182,30 @@ MADE_UP = {
         _control("Finished", 5),
     ],
     ("secure_score", "secure_score_control_profile"): [
-        _profile("Easy", "Low", "Low"),
-        _profile("Noticed", "High", "Low"),
-        _profile("Dropped", "Low", "High"),
-        _profile("Finished", "Low", "Low"),
+        _profile("Easy", "Low", "Low", "Account breach", "Password cracking", "Malicious Insider"),
+        _profile("Noticed", "High", "Low", "Account Breach", "Data Exfiltration", marked=_mark("Ignored", 10)),
+        _profile("Dropped", "Low", "High", "Data Deletion", "Elevation of Privilege", tier="Defense In Depth"),
+        _profile("Finished", "Low", "Low", "Account breach", marked=_mark("thirdParty", 500)),
+    ],
+    ("secure_score", "secure_score_average"): [
+        {
+            "_id": "AllTenants",
+            "basis": "AllTenants",
+            "apps": 40,
+            "appsMax": 100,
+            "identity": 41.66,
+            "identityMax": 60.98,
+        },
+        {
+            "_id": "TotalSeats",
+            "basis": "TotalSeats",
+            "from": "1",
+            "to": "100",
+            "apps": 45.0,
+            "appsMax": 60.0,
+            "identity": 1.0,
+            "identityMax": 100.0,
+        },
     ],
     ("secure_score", "secure_score_control_past"): [
         {"_id": name, "controlName": name, "score": score, "date": days_ago(30)[:10]}
@@ -188,9 +219,21 @@ MADE_UP = {
         _alert("Really was one", 3, status="resolved", classification="truePositive", determination="phishing"),
         _alert("Wasn't one", 3, status="resolved", classification="falsePositive"),
         _alert("Nobody said", 3, status="resolved", classification="unknown"),
+        _seen(
+            "Asks first", investigation="pendingApproval", users=["ann@x.com"], techniques=["T1566.002", "T1566.001"]
+        ),
+        _seen("Gave up", investigation="innerFailure", users=["bob@x.com"], techniques=["T1566"], actor="Storm-1"),
+        _seen("Old system", investigation="unsupportedOs", status="resolved", techniques=["T9999"], threat="Emotet"),
+        _seen("Sorted", investigation="successfullyRemediated", firstActivity=days_ago(5), family="Emotet"),
+        _seen("Quick", firstActivity=days_ago(3)),
+        _seen("Leaver", source="microsoftInsiderRiskManagement", techniques=["T1530"], investigation="running"),
     ],
     ("security_alerts", "security_incident"): [
         {"_id": "900", "name": "Six weeks old", "severity": "low", "status": "active", "created": days_ago(42)},
+        {"_id": "902", "name": "Do it now", "severity": "low", "status": "active", "priority": 86},
+        {"_id": "903", "name": "Not so bad", "severity": "low", "status": "inProgress", "priority": 85},
+        {"_id": "904", "name": "No score", "severity": "low", "status": "active", "priority": None},
+        {"_id": "905", "name": "Was bad", "severity": "low", "status": "resolved", "priority": 99},
         {"_id": "901", "name": "Over", "severity": "low", "status": "resolved", "classification": "truePositive"},
     ],
     ("service_health", "service_message"): [
@@ -277,6 +320,28 @@ FINDS = {
     "alerts-time-slow": {"Took a month"},
     "incidents-closed": {"Over"},
     "score-controls-done": {"Finished"},
+    "score-controls-extra": {"Dropped"},
+    "score-threat-accounts": {"Easy", "Noticed"},
+    "score-threat-data": {"Noticed"},
+    "score-threat-passwords": {"Easy"},
+    "score-threat-insider": {"Easy"},
+    "score-threat-deletion": {"Dropped"},
+    "score-threat-admin": {"Dropped"},
+    "score-behind": {"Apps"},
+    "score-marked-ignored": {"Noticed"},
+    "score-marked-elsewhere": {"Finished"},
+    "score-marked-old": {"Finished"},
+    "alerts-fix-waiting": {"Asks first"},
+    "alerts-fix-failed": {"Gave up"},
+    "alerts-not-investigated": {"Old system"},
+    "alerts-fixed": {"Sorted"},
+    "alerts-delay-day": {"Sorted"},
+    "attack-methods-open": {"Phishing"},
+    "attack-methods-people": {"Phishing"},
+    "named-attackers": {"Storm-1"},
+    "named-threats-open": {"Storm-1", "Emotet"},
+    "incidents-by-priority": {"Do it now", "Not so bad", "No score"},
+    "incidents-top-priority": {"Do it now"},
     "dlp-kinds-idle": {"Passport"},
     "retention-labels-unused": {"Keep a year"},
     "alert-recipients-blocked": {"bob@x.com"},
@@ -383,7 +448,64 @@ def test_a_person_is_counted_for_attacks_not_for_what_staff_did(db, made_up):
     """Data loss and insider risk alerts are about conduct, so nobody is listed or counted for one."""
     rows = {r[0]: r for r in _report(db, made_up, "alert-people").sections[0].rows}
     assert "dlp@x.com" not in rows
-    assert rows["ann@x.com"][1:3] == [3, 3]  # the seeded one and two made up here
+    assert rows["ann@x.com"][1:3] == [4, 4]  # the seeded one and three made up here
+
+
+def test_incidents_come_in_microsofts_order(db, made_up):
+    found = judge(_report(db, made_up, "incident-contents"), ENTRIES["incidents-by-priority"])
+    assert [found.section.rows[r][0] for r in found.rows][:3] == [
+        "Phishing involving one user",  # 91
+        "Do it now",  # 86
+        "Not so bad",  # 85
+    ]
+
+
+def test_one_way_in_is_counted_once_for_each_alert(db, made_up):
+    ways = {r[1]: r for r in _report(db, made_up, "alert-causes").sections[2].rows}
+    assert ways["T1566"][:5] == ["Phishing", "T1566", 4, 3, 3]  # one of the four alerts shows two kinds of it
+    assert ways["T9999"][0] == "Another method"
+    assert "T1530" not in ways  # about a leaver's own conduct, so it isn't an attack
+
+
+def test_an_alert_from_before_the_details_were_kept_is_never_a_none(db, seeded, monkeypatch):
+    """A daytime read only brings what changed, so the rest stay as they were until the night."""
+    real = TenantSnapshot.objects
+    held = [_alert("Read before", 3)]
+    monkeypatch.setattr(
+        TenantSnapshot, "objects", lambda self, c, kind: held if kind == "security_alert" else real(self, c, kind)
+    )
+    keys = ("alerts-investigated", "alerts-fix-waiting", "alerts-delay-day", "attack-methods", "named-attackers")
+    for new in ([], [_seen("Read since")]):
+        held += new
+        report = _report(db, seeded[0], "alert-causes")
+        for key in keys:
+            assert not judge(report, ENTRIES[key]).known, (key, new)
+    del held[0]
+    report = _report(db, seeded[0], "alert-causes")
+    assert judge(report, ENTRIES["alerts-fix-waiting"]).known
+    assert not judge(report, ENTRIES["alerts-delay-day"]).known  # it doesn't say when it started
+
+
+def test_controls_from_before_the_details_were_kept_are_never_a_none(db, seeded, monkeypatch):
+    real = TenantSnapshot.objects
+
+    def objects(self, collector, kind):
+        rows = real(self, collector, kind)
+        if kind == "secure_score_average":
+            return []
+        if kind != "secure_score_control_profile":
+            return rows
+        return [{k: v for k, v in p.items() if k not in ("threats", "tier", "actionUrl", "marked")} for p in rows]
+
+    monkeypatch.setattr(TenantSnapshot, "objects", objects)
+    keys = ("score-threats", "score-threat-accounts", "score-controls-extra", "score-compared", "score-behind")
+    for key in (*keys, "score-marked", "score-marked-ignored"):
+        assert not judge(_report(db, seeded[0], ENTRIES[key].report), ENTRIES[key]).known, key
+
+
+def test_a_mark_says_who_made_it(db, made_up):
+    rows = {r[0]: r for r in _report(db, made_up, "score-marks").sections[0].rows}
+    assert rows["Noticed"][2:5] == ["Ignored", 5, "ann@x.com"]
 
 
 def test_what_a_source_shows_needs_everything_its_rows_are_from():
