@@ -149,6 +149,10 @@ keep access to the vault as tight as access to the VM. For copies with another p
 Run commands with **Run command**, in `/opt/officesentry`. If you'd rather use SSH, open port 22 to your own address and
 sign in as `azureuser`.
 
+<!-- since 2.27.0 -->
+Made with the form? That account is locked, so stay with Run command.
+<!-- /since -->
+
 **Updating.** The easy way is to turn on the [Update button](../updating.md#the-update-button) once, then update from
 *Settings → Updates*. By hand:
 
@@ -159,3 +163,14 @@ sign in as `azureuser`.
 `docker compose up -d`.
 
 **Is it working?** `docker compose ps` shows `web` and `worker` as healthy. *Settings → System status* shows the rest.
+
+## Before you delete it
+
+Once the server's address is gone, somebody else can claim Azure's free name, so take the old address out first:
+
+1. In [Microsoft Entra](https://entra.microsoft.com), open **App registrations** and each app you made for Office Sentry: the
+   one that reads clients, and any for staff sign-in, client sign-in or the add-ons.
+2. Under **Authentication**, remove the redirect addresses that start with this server's address.
+3. Using your own domain? Delete its **A** record too.
+
+Then delete the resource group. Moving to a new server instead? [Restore a backup there](../restoring.md) first.

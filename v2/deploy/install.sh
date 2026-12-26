@@ -216,6 +216,8 @@ start() {
   cd "$DIR"
   step "Starting Office Sentry. The first time, this takes a minute or two"
   if ! docker compose up -d --quiet-pull; then
+    # Like first_admin: the portal's own log can hold the one-time link, so it stays out of a cloud's log.
+    [ "$attended" = yes ] || stop "the portal didn't start. On the server, this says why: cd $DIR && sudo docker compose logs web"
     docker compose logs --tail 5 web >&2 || true
     stop "the portal didn't start. The lines above say why. Put it right, then run this again."
   fi

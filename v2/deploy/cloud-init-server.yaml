@@ -23,7 +23,7 @@ write_files:
       # That runs a container which controls Docker, as good as root on this server (v2/docs/updating.md).
       button=--no-update-button
       if [ "$UPDATE_BUTTON" = yes ]; then button=--update-button; fi
-      curl -fsSL --retry 5 -o /root/officesentry-install.sh \
+      curl -fsSL --proto '=https' --retry 5 -o /root/officesentry-install.sh \
         https://github.com/JackD99/OfficeSentry/releases/latest/download/install.sh
       bash /root/officesentry-install.sh --domain "$DOMAIN" --timezone "$TIMEZONE" "$button" < /dev/null
 

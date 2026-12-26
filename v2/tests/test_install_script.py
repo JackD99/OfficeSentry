@@ -31,6 +31,8 @@ esac""",
 case "$*" in
   "ps -a "*) printf '%s' "${FAKE_ELSEWHERE:-}" ;;
   "volume inspect "*) [ -n "${FAKE_DATA:-}" ] ;;
+  "compose up "*) [ -z "${FAKE_BROKEN:-}" ] ;;
+  "compose logs "*) echo "No admin account yet. To create one, open https://x/setup?token=SECRET" ;;
   *setup-link*) echo "https://x/setup?token=SECRET" ;;
 esac""",
 }
@@ -89,6 +91,9 @@ def test_with_nobody_there_the_admin_link_stays_out_of_the_log(install):
     done = install("--domain", DOMAIN)
     assert "SECRET" not in done.stdout + done.stderr and "setup-link" not in install.calls
     assert "python -m officesentry setup-link" in done.stdout  # how to print it
+    again = install("--domain", DOMAIN, broken="1")
+    assert again.returncode == 1 and "docker compose logs web" in again.stderr
+    assert "SECRET" not in again.stdout + again.stderr
 
 
 @pytest.mark.parametrize(
