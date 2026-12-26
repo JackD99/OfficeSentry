@@ -1,0 +1,1212 @@
+"""Security and the tenant itself: Secure Score, Defender's alerts, data protection, domain names, service health,
+Microsoft's changes, settings, other organisations and Azure."""
+
+from __future__ import annotations
+
+from .categories import topic
+
+# -- Secure Score --------------------------------------------------------------------------------
+
+points = topic("secure-score").family(
+    "Points still to win", "What Microsoft scores that isn't fully in place.", "secure-score", "where-the-points-are"
+)
+points.add(
+    "score-points",
+    "All",
+    "Secure Score points still to win",
+    "Every control that isn't fully in place, biggest gain first.",
+    words="improve recommendations controls microsoft",
+)
+points.add(
+    "score-quick-wins",
+    "Quick wins",
+    "Secure Score quick wins",
+    "Little work and little disruption, by Microsoft's own rating.",
+    only={"user-impact": "Low", "effort": "Low"},
+    words="easy improve low effort recommendations",
+)
+points.add(
+    "score-people-notice",
+    "People will notice",
+    "Secure Score changes people will notice",
+    "Tell people first, and pick a good day.",
+    but={"user-impact": ["Low", ""]},
+    words="user impact plan recommendations",
+)
+points.add(
+    "score-half-done",
+    "Half done",
+    "Secure Score controls only partly in place",
+    "Somebody started these. Finish them for the rest of the points.",
+    least={"points-now": 0.01},
+    words="partial incomplete recommendations",
+)
+moved = topic("secure-score").family(
+    "What moved the score", "Controls whose points changed lately.", "secure-score", "changes-in-the-last-30-days"
+)
+moved.add(
+    "score-changes",
+    "All",
+    "What moved the Secure Score",
+    "Every control whose points changed in the last 30 days.",
+    words="history trend difference",
+)
+moved.add(
+    "score-lost",
+    "Lost points",
+    "Secure Score controls that lost points",
+    "Something was switched off, or new computers aren't set up yet.",
+    only={"what-happened": ["Lost points", "More computers counted"]},
+    words="dropped fell worse regression",
+)
+moved.add(
+    "score-gained",
+    "Gained points",
+    "Secure Score controls that gained points",
+    "What the work of the last month earned.",
+    only={"what-happened": "Gained points"},
+    words="improved better progress",
+)
+moved.add(
+    "score-microsoft-changed",
+    "Microsoft's doing",
+    "Secure Score controls Microsoft added or removed",
+    "The score moved because the list did, not the client.",
+    only={"what-happened": ["Microsoft started counting it", "Microsoft stopped counting it"]},
+    words="new retired deprecated list",
+)
+months = topic("secure-score").family(
+    "Secure Score by month", "Where the score stood at each month's end.", "secure-score", "month-by-month"
+)
+months.add(
+    "score-months", "All", "Secure Score by month", "The last score of each month.", words="history trend over time"
+)
+
+# -- Alerts and incidents ------------------------------------------------------------------------
+
+flagged = topic("alerts").family(
+    "Open security alerts", "What Microsoft Defender flagged and nobody has closed.", "security-alerts", "open-alerts"
+)
+flagged.add(
+    "alerts-open",
+    "All",
+    "Open security alerts",
+    "Everything not resolved in Defender yet.",
+    words="defender threats suspicious soc",
+)
+flagged.add(
+    "alerts-high",
+    "High severity",
+    "High severity alerts still open",
+    "Start with these.",
+    only={"severity": "High"},
+    words="defender critical serious urgent",
+)
+flagged.add(
+    "alerts-not-picked-up",
+    "Not picked up",
+    "Alerts nobody has picked up",
+    "Still new, and assigned to nobody.",
+    only={"picked-up": "No"},
+    words="defender unassigned untouched new triage",
+)
+flagged.add(
+    "alerts-old",
+    "Over 30 days",
+    "Alerts open for more than 30 days",
+    "Deal with each one or close it, so new ones stand out.",
+    age={"created-utc": "gt30"},
+    sort="created-utc",
+    words="defender stale old forgotten backlog",
+)
+flagged.add(
+    "alerts-naming-people",
+    "Name a person",
+    "Open alerts that name a person",
+    "Check their sign-ins, inbox rules and MFA methods.",
+    but={"accounts": ""},
+    words="defender user account compromised",
+)
+flagged.add(
+    "alerts-naming-devices",
+    "Name a device",
+    "Open alerts that name a device",
+    "Check what Defender found on each one.",
+    but={"devices": ""},
+    words="defender computer laptop endpoint malware",
+    also=("protection",),
+)
+closed = topic("past-alerts").family(
+    "Alerts resolved lately", "Closed in the last 30 days, and how each ended.", "security-alerts", "recently-resolved"
+)
+closed.add(
+    "alerts-resolved",
+    "All",
+    "Alerts resolved in the last 30 days",
+    "What was dealt with, and what it turned out to be.",
+    words="defender closed history",
+)
+closed.add(
+    "alerts-real",
+    "Real threats",
+    "Alerts that turned out to be real threats",
+    "Check everything each one touched was put right.",
+    has={"outcome": "Real threat"},
+    words="defender true positive attack breach",
+)
+closed.add(
+    "alerts-false",
+    "False alarms",
+    "Alerts that turned out to be false alarms",
+    "If the same one keeps coming, tune it in Defender.",
+    has={"outcome": "False alarm"},
+    words="defender false positive noise",
+)
+closed.add(
+    "alerts-no-outcome",
+    "Nobody said",
+    "Alerts closed without saying what they were",
+    "Nobody can tell later whether it was an attack.",
+    only={"outcome": ""},
+    words="defender classification missing verdict",
+)
+grouped = topic("incidents").family(
+    "Open incidents", "Related alerts, grouped so one attack shows once.", "security-alerts", "open-incidents"
+)
+grouped.add(
+    "incidents-open",
+    "All",
+    "Open security incidents",
+    "Every attack Defender is tracking now.",
+    words="defender xdr soc",
+)
+grouped.add(
+    "incidents-unassigned",
+    "Nobody assigned",
+    "Incidents assigned to nobody",
+    "Give each one to somebody.",
+    only={"assigned-to": ""},
+    words="defender unowned triage",
+)
+grouped.add(
+    "incidents-old",
+    "Over 30 days",
+    "Incidents open for more than 30 days",
+    "Finished but never closed, or never started?",
+    age={"created-utc": "gt30"},
+    sort="created-utc",
+    words="defender stale old backlog",
+)
+
+# -- Data loss rules -----------------------------------------------------------------------------
+
+guarded = topic("data-loss").family(
+    "Protection in each place",
+    "Email, files, Teams, computers and Copilot, one line each.",
+    "data-protection",
+    "what-s-protected-where",
+)
+guarded.add(
+    "protection-by-place",
+    "All",
+    "How data is protected in each place",
+    "Data loss rules, automatic labels and retention, side by side.",
+    words="dlp purview coverage",
+    also=("labels", "retention"),
+)
+guarded.add(
+    "dlp-places-open",
+    "Nothing stops it",
+    "Places where nothing stops data leaving",
+    "No rule there, or only ones that watch.",
+    only={"data-loss-rules": ["Nothing", "Testing only", "Warns or reports only"]},
+    words="dlp purview gaps unprotected",
+)
+guarded.add(
+    "retention-places-none",
+    "No retention",
+    "Places with no retention at all",
+    "Once something there is deleted for good, it's gone.",
+    only={"how-long-it-s-kept": "Nothing"},
+    words="retention purview gaps",
+    also=("retention",),
+)
+loss = topic("data-loss").family(
+    "Data loss policies", "What stops sensitive data from leaving.", "data-protection", "data-loss-policies"
+)
+loss.add(
+    "dlp-policies", "All", "All data loss policies", "What each covers, and the most it does.", words="dlp purview"
+)
+loss.add(
+    "dlp-policies-not-on",
+    "Off or testing",
+    "Data loss policies that aren't switched on",
+    "They stop nothing. Switch them on, or remove them.",
+    only={"state": ["Testing only", "Off"]},
+    words="dlp purview disabled simulation audit",
+)
+loss.add(
+    "dlp-policies-block-nothing",
+    "Block nothing",
+    "Data loss policies that block nothing",
+    "They warn or keep a record, and the data still goes.",
+    only={"strongest-action": ["Warns or reports only", "No rule is on"]},
+    words="dlp purview audit only",
+)
+loss.add(
+    "dlp-policies-some-left-out",
+    "Some left out",
+    "Data loss policies that leave somebody out",
+    "Check each exception is still needed.",
+    has={"covers": "all but"},
+    words="dlp purview excluded exceptions",
+)
+loss.add(
+    "dlp-policies-only-chosen",
+    "Only some covered",
+    "Data loss policies that cover only chosen people or sites",
+    "Anybody new isn't covered until they're added.",
+    has={"covers": "chosen"},
+    words="dlp purview scoped pilot",
+)
+acts = topic("data-loss").family(
+    "Data loss rules",
+    "What each rule looks for, and what it does.",
+    "data-protection",
+    "what-each-data-loss-rule-does",
+)
+acts.add(
+    "dlp-rules",
+    "All",
+    "All data loss rules",
+    "Card numbers, passports and the rest, rule by rule.",
+    words="dlp purview sensitive information types",
+)
+acts.add(
+    "dlp-rules-only-watch",
+    "Only watch",
+    "Data loss rules that stop nothing",
+    "They notice, and the data still goes.",
+    but={
+        "what-it-does": [
+            "Blocks everyone but the owner",
+            "Blocks people outside",
+            "Blocks anyone links",
+            "Encrypts it",
+            "Holds the email",
+            "Blocks copying or printing",
+            "Keeps it from Copilot",
+        ]
+    },
+    words="dlp purview audit notify",
+)
+acts.add(
+    "dlp-rules-override",
+    "Can be overridden",
+    "Data loss rules people can override",
+    "One click, and it goes. Fine for low risk data only.",
+    only={"what-it-does": "People can override"},
+    words="dlp purview bypass exception",
+)
+acts.add(
+    "dlp-rules-tell-nobody",
+    "Tell nobody",
+    "Data loss rules that tell nobody",
+    "Neither the person nor an admin hears about it.",
+    but={"what-it-does": ["Tells the person", "Alerts an admin"]},
+    words="dlp purview silent alert notify",
+)
+acts.add(
+    "dlp-rules-off",
+    "Switched off",
+    "Data loss rules that are switched off",
+    "Their policy may be on, but these do nothing.",
+    only={"on": "No"},
+    words="dlp purview disabled",
+)
+acts.add(
+    "dlp-rules-copilot",
+    "Copilot",
+    "Data loss rules that keep things from Copilot",
+    "What Copilot isn't allowed to use in an answer.",
+    only={"what-it-does": "Keeps it from Copilot"},
+    words="dlp purview ai",
+    also=("copilot",),
+)
+
+# -- Sensitivity labels --------------------------------------------------------------------------
+
+labels = topic("labels").family(
+    "Sensitivity labels",
+    "The labels there are, and who is offered each.",
+    "data-protection",
+    "sensitivity-labels",
+)
+labels.add(
+    "labels",
+    "All",
+    "All sensitivity labels",
+    "What each is for, and whether it encrypts.",
+    words="purview mip aip classification confidential",
+)
+labels.add(
+    "labels-nobody-has",
+    "Nobody has it",
+    "Sensitivity labels nobody can use",
+    "No policy gives them to anyone.",
+    only={"who-can-use-it": "Nobody"},
+    words="purview unpublished unused",
+)
+labels.add(
+    "labels-off",
+    "Switched off",
+    "Sensitivity labels that are switched off",
+    "Still there, but nobody can choose them.",
+    only={"who-can-use-it": "Switched off"},
+    words="purview disabled",
+)
+labels.add(
+    "labels-encrypt",
+    "Encrypt",
+    "Sensitivity labels that encrypt",
+    "Test that the right people outside can still open them.",
+    only={"encrypts": "Yes"},
+    words="purview encryption rights protection",
+)
+offered = topic("labels").family(
+    "Who is given labels", "Label policies: who gets what, and the rules.", "data-protection", "who-is-given-labels"
+)
+offered.add(
+    "label-policies",
+    "All",
+    "Who is given which labels",
+    "Each label policy, its people and its labels.",
+    words="purview published policy",
+)
+offered.add(
+    "label-policies-optional",
+    "Don't have to",
+    "Label policies where nobody has to choose",
+    "Files and emails can go without a label.",
+    only={"must-choose-one": "No"},
+    words="purview mandatory optional required",
+)
+offered.add(
+    "label-policies-no-reason",
+    "No reason asked",
+    "Label policies that let people lower a label without a reason",
+    "Nobody can tell later why it was changed.",
+    only={"must-say-why-to-lower-it": "No"},
+    words="purview downgrade justification",
+)
+offered.add(
+    "labels-automatic",
+    "Automatic",
+    "Labels put on automatically",
+    "What's labelled without anybody having to remember.",
+    table="labels-put-on-automatically",
+    words="purview auto-labelling auto labeling",
+)
+
+# -- Retention and compliance alerts -------------------------------------------------------------
+
+kept = topic("retention").family(
+    "Retention policies", "How long things are kept, and what happens then.", "data-protection", "retention-policies"
+)
+kept.add(
+    "retention-policies",
+    "All",
+    "All retention policies",
+    "What each covers, and for how long.",
+    words="purview keep hold records archive",
+)
+kept.add(
+    "retention-that-deletes",
+    "Delete things",
+    "Retention policies that delete things",
+    "Make sure the client knows what goes, and when.",
+    has={"what-happens": "deleted"},
+    words="purview disposal removed automatically",
+)
+kept.add(
+    "retention-off",
+    "Switched off",
+    "Retention policies that are switched off",
+    "They keep nothing and delete nothing.",
+    only={"state": "Off"},
+    words="purview disabled",
+)
+kept.add(
+    "retention-only-chosen",
+    "Only some covered",
+    "Retention policies for only chosen people or sites",
+    "Anybody new isn't covered until they're added.",
+    has={"covers": "chosen"},
+    words="purview scoped",
+)
+kept.add(
+    "retention-some-left-out",
+    "Some left out",
+    "Retention policies that leave somebody out",
+    "What they delete isn't kept.",
+    has={"covers": "all but"},
+    words="purview excluded exceptions",
+)
+kept.add(
+    "retention-locked",
+    "Locked",
+    "Locked retention policies",
+    "Nobody can shorten these or switch them off again.",
+    only={"locked": "Yes"},
+    words="purview preservation lock regulatory",
+)
+stamps = topic("retention").family(
+    "Retention labels", "Labels that keep one item for its own time.", "data-protection", "retention-labels"
+)
+stamps.add(
+    "retention-labels", "All", "All retention labels", "What each keeps, and for how long.", words="purview records"
+)
+stamps.add(
+    "retention-records",
+    "Records",
+    "Retention labels that make a record",
+    "Once it's on, the item can't be changed or deleted.",
+    only={"makes-it-a-record": "Yes"},
+    words="purview regulatory immutable",
+)
+warns = topic("compliance-alerts").family(
+    "Alert rules", "What Microsoft 365 warns about, and who it emails.", "data-protection", "alert-rules"
+)
+warns.add(
+    "alert-rules",
+    "All",
+    "All Microsoft 365 alert rules",
+    "What sets each one off, and who hears.",
+    words="purview alert policies notifications",
+)
+warns.add(
+    "alert-rules-off",
+    "Switched off",
+    "Alert rules that are switched off",
+    "Nobody is told when these happen.",
+    only={"on": "No"},
+    words="purview alert policies disabled",
+)
+warns.add(
+    "alert-rules-email-nobody",
+    "Email nobody",
+    "Alert rules that email nobody",
+    "The alert is raised, and nobody is told.",
+    only={"emails": "Nobody"},
+    words="purview alert policies notification recipients",
+)
+warns.add(
+    "alert-rules-own",
+    "Made here",
+    "Alert rules an admin made",
+    "Not Microsoft's own. Is each still wanted?",
+    only={"set-up-by": "An admin"},
+    words="purview alert policies custom",
+)
+
+# -- Domain names --------------------------------------------------------------------------------
+
+names = topic("domains").family(
+    "Domain renewals", "When each name runs out, and who it's registered with.", "domain-names", "every-domain-name"
+)
+names.add(
+    "domain-names",
+    "All",
+    "All domain names and when they run out",
+    "What needs somebody first, then the soonest to run out.",
+    words="registrar renewal expiry expires whois",
+)
+names.add(
+    "domain-names-ending",
+    "Run out soon",
+    "Domain names that run out within 90 days",
+    "Check who pays for each, and that it will renew.",
+    only={"renewal": "Runs out soon"},
+    sort="days-left",
+    words="registrar renewal expiring expiry",
+    also=("renewals",),
+)
+names.add(
+    "domain-names-stopped",
+    "Ran out or on hold",
+    "Domain names that ran out or are on hold",
+    "Email and websites on them may have stopped.",
+    only={"renewal": ["Ran out", "On hold", "No record of it"]},
+    words="expired lapsed suspended redemption",
+)
+names.add(
+    "domain-names-check-paid",
+    "Check it's paid",
+    "Domain names to check are paid for",
+    "The registry extended them, but that can be undone.",
+    only={"renewal": "Check it's paid for"},
+    words="auto renew grace period invoice",
+)
+names.add(
+    "domain-names-no-date",
+    "No date",
+    "Domain names with no end date to go by",
+    "Look these up at the registrar yourself.",
+    only={"renewal": ["No date published", "No public lookup", "Couldn't check", "Not checked yet"]},
+    words="unknown whois unchecked",
+)
+names.add(
+    "domain-names-moved",
+    "Name servers changed",
+    "Domain names whose name servers changed",
+    "They decide where mail goes, so check it was meant.",
+    but={"name-servers-changed": ""},
+    show=("name-servers-before",),
+    sort="-name-servers-changed",
+    words="nameserver dns moved hijack",
+)
+added = topic("domains").family(
+    "Domains in Microsoft 365", "Every domain added here, and what it's used for.", "hybrid", "domains"
+)
+added.add(
+    "m365-domains",
+    "All",
+    "All domains in Microsoft 365",
+    "How people on each one sign in, and what it's for.",
+    words="accepted verified default onmicrosoft",
+)
+added.add(
+    "m365-domains-unverified",
+    "Not verified",
+    "Domains nobody finished adding",
+    "Prove they're the client's, or remove them.",
+    only={"verified": "No"},
+    words="unverified pending",
+)
+added.add(
+    "m365-domains-federated",
+    "Sign in elsewhere",
+    "Domains whose sign-in happens somewhere else",
+    "If that system is down, or taken over, so is Microsoft 365.",
+    only={"sign-in": "Federated"},
+    words="federated adfs okta identity provider",
+    also=("directory-sync",),
+)
+added.add(
+    "m365-domains-unused",
+    "Used for nothing",
+    "Domains no Microsoft 365 service uses",
+    "Added once. Is it still needed?",
+    only={"used-for": ""},
+    words="unused spare parked",
+)
+
+# -- Service health ------------------------------------------------------------------------------
+
+outages = topic("service-health").family(
+    "Problems at Microsoft now", "What Microsoft is fixing at the moment.", "service-health", "open-issues"
+)
+outages.add(
+    "health-open",
+    "All",
+    "Problems Microsoft is working on",
+    "Look here before you troubleshoot.",
+    words="outage down incident advisory status",
+)
+outages.add(
+    "health-incidents",
+    "Outages",
+    "Microsoft outages open now",
+    "The serious ones. Tell people before they ring you.",
+    only={"kind": "Incident"},
+    words="down incident status",
+)
+outages.add(
+    "health-long",
+    "Over 30 days",
+    "Microsoft problems open for more than 30 days",
+    "Not going away soon. Agree another way of working.",
+    age={"started-utc": "gt30"},
+    sort="started-utc",
+    words="long running outage advisory",
+)
+outages.add(
+    "health-services",
+    "Every service",
+    "Status of every Microsoft service",
+    "Anything with a problem comes first.",
+    table="status-now",
+    words="up down operational",
+)
+outages.add(
+    "health-services-trouble",
+    "Services in trouble",
+    "Microsoft services with a problem now",
+    "Not fully working at the moment.",
+    table="status-now",
+    only={"flag": "medium"},
+    words="down degraded",
+)
+over = topic("service-health").family(
+    "Problems that are over", "What Microsoft fixed in the last 30 days.", "service-health", "recently-resolved"
+)
+over.add(
+    "health-resolved",
+    "All",
+    "Microsoft problems fixed lately",
+    "For explaining what somebody saw last week.",
+    words="outage history past resolved",
+)
+over.add(
+    "health-resolved-outages",
+    "Outages",
+    "Microsoft outages that are over",
+    "The serious ones, with when each began and ended.",
+    only={"kind": "Incident"},
+    words="incident history past resolved",
+)
+
+# -- Microsoft's deadlines and changes -----------------------------------------------------------
+
+ending = topic("deadlines").family(
+    "What Microsoft is ending",
+    "Each change with a date, and how much here depends on it.",
+    "microsoft-deadlines",
+    "changes-that-affect-this-client",
+)
+ending.add(
+    "deadlines",
+    "All",
+    "Microsoft deadlines that affect this client",
+    "What stops, when, and what to do first.",
+    words="retirement end of support deprecated",
+)
+ending.add(
+    "deadlines-90",
+    "Within 90 days",
+    "Microsoft deadlines within 90 days",
+    "Start these now. Dates already past have their own button.",
+    most={"days-left": 90},
+    sort="days-left",
+    words="retirement soon urgent",
+)
+ending.add(
+    "deadlines-passed",
+    "Date has passed",
+    "Microsoft deadlines that have passed",
+    "Something here still depends on what ended.",
+    only={"days-left": "Passed"},
+    words="retired overdue late",
+)
+ending.add(
+    "deadlines-to-check",
+    "Check by hand",
+    "Microsoft deadlines somebody has to check",
+    "They apply here, but the last step can't be seen from outside.",
+    only={"here": "Check it"},
+    words="retirement manual",
+)
+ending.add(
+    "deadlines-unknown",
+    "Couldn't check",
+    "Microsoft deadlines that couldn't be checked",
+    "They may still affect this client. This says why.",
+    table="couldn-t-be-checked",
+    words="retirement unknown",
+)
+ending.add(
+    "deadlines-clear",
+    "Nothing to do",
+    "Microsoft deadlines that don't affect this client",
+    "Checked, and nothing here depends on them.",
+    table="nothing-to-do",
+    words="retirement clear unaffected",
+)
+behind = topic("deadlines").family(
+    "Who and what is affected",
+    "Everybody and everything behind those dates.",
+    "microsoft-deadlines",
+    "who-and-what-is-affected",
+)
+behind.add(
+    "deadlines-everything",
+    "All",
+    "Everything a Microsoft deadline affects",
+    "One line each. OneDrives that are too full are only in the full report.",
+    words="retirement impact list",
+)
+behind.add(
+    "deadlines-people",
+    "People",
+    "People a Microsoft deadline affects",
+    "Who to talk to, and why.",
+    only={"kind": ["Person", "Account"]},
+    words="retirement users impact",
+)
+behind.add(
+    "deadlines-computers",
+    "Computers",
+    "Computers a Microsoft deadline affects",
+    "Their version of Windows stops getting updates.",
+    only={"kind": "Computer"},
+    words="windows end of support retirement",
+    also=("updates",),
+)
+behind.add(
+    "deadlines-other",
+    "Everything else",
+    "Apps, groups and policies a Microsoft deadline affects",
+    "What has to be changed rather than explained.",
+    but={"kind": ["Person", "Account", "Computer"]},
+    words="retirement impact",
+)
+
+coming = topic("microsoft-changes").family(
+    "Posts to act on", "Message centre posts with a date to act by.", "service-health", "changes-needing-action"
+)
+coming.add(
+    "posts-to-act-on",
+    "All",
+    "Microsoft posts with a date to act by",
+    "The soonest first.",
+    sort="act-by",
+    words="message center centre deadline announcement",
+)
+coming.add(
+    "posts-due-month",
+    "Within 30 days",
+    "Microsoft posts to act on within 30 days",
+    "Do these, or decide they don't matter here.",
+    only={"flag": "medium"},
+    sort="act-by",
+    words="message center centre deadline soon",
+)
+coming.add(
+    "posts-major",
+    "Major, no date",
+    "Major Microsoft changes with no date to act by",
+    "People will notice these, so tell the helpdesk.",
+    table="major-changes",
+    words="message center centre announcement",
+)
+coming.add(
+    "posts-other",
+    "Other posts",
+    "Other Microsoft posts from the last 30 days",
+    "Worth a skim once a month.",
+    table="other-recent-posts",
+    words="message center centre news announcement",
+)
+edited = topic("microsoft-changes").family(
+    "Posts that changed", "What Microsoft altered after it was posted.", "message-revisions", "revisions"
+)
+edited.add(
+    "posts-changed",
+    "All",
+    "Microsoft posts that changed",
+    "What each said before, and what it says now.",
+    words="message center centre revised updated",
+)
+edited.add(
+    "posts-date-moved",
+    "Date moved",
+    "Microsoft posts whose act-by date moved",
+    "Change your own plan to match.",
+    has={"before": "Action due"},
+    words="message center centre postponed delayed deadline",
+)
+edited.add(
+    "posts-removed",
+    "No longer listed",
+    "Microsoft posts that are no longer listed",
+    "Expired or taken down. The work may still need doing.",
+    table="listing-changes",
+    only={"change": "No longer listed"},
+    words="message center centre withdrawn expired",
+)
+
+# -- Settings ------------------------------------------------------------------------------------
+
+chosen = topic("tenant-settings").family(
+    "Tenant settings", "What people can do without an admin.", "tenant-settings", "settings"
+)
+chosen.add(
+    "tenant-settings",
+    "All",
+    "Tenant settings and what's recommended",
+    "How it is now, beside how it should be.",
+    words="entra defaults configuration",
+)
+chosen.add(
+    "tenant-settings-to-change",
+    "Not as recommended",
+    "Tenant settings that aren't as recommended",
+    "Most are one switch each.",
+    only={"flag": ["medium", "low"]},
+    words="entra defaults hardening weak",
+)
+chosen.add(
+    "tenant-settings-unknown",
+    "Not reported",
+    "Tenant settings Microsoft didn't report",
+    "Look at these in the admin centre.",
+    only={"value": "Not reported"},
+    words="entra defaults unknown missing",
+)
+allowed = topic("people-may").family(
+    "What staff may do", "Things anybody here can do by default.", "tenant-settings", "settings"
+)
+allowed.add(
+    "staff-may",
+    "Everything",
+    "What staff can do without asking an admin",
+    "Create tenants, apps and groups, start trials, and look each other up.",
+    only={
+        "setting": [
+            "Users can create tenants",
+            "Users can register apps",
+            "Users can create security groups",
+            "Users can sign up for trials and free subscriptions",
+            "Users can look up other users in the directory",
+        ]
+    },
+    words="allowed default permissions register self-service signup directory",
+)
+
+# -- Other organisations -------------------------------------------------------------------------
+
+abroad = topic("other-organisations").family(
+    "Rules for other organisations",
+    "What other companies' people may do here, and yours there.",
+    "trusted-access",
+    "organisations-with-their-own-settings",
+)
+abroad.add(
+    "other-orgs",
+    "Own settings",
+    "Organisations with settings of their own",
+    "They don't follow the default. Is each still a partner?",
+    words="cross-tenant b2b partner external",
+)
+abroad.add(
+    "other-orgs-default",
+    "Everybody else",
+    "Default rules for every other organisation",
+    "What applies to a company nobody has set up.",
+    table="default-for-other-organisations",
+    words="cross-tenant b2b external",
+)
+abroad.add(
+    "other-orgs-mfa",
+    "MFA trusted",
+    "Organisations whose MFA is trusted",
+    "If their MFA is weak, so is yours for their people.",
+    only={"trusts-their-mfa": "Yes"},
+    words="cross-tenant b2b inbound trust 2fa",
+    also=("mfa",),
+)
+abroad.add(
+    "other-orgs-devices",
+    "Devices trusted",
+    "Organisations whose devices are trusted",
+    "Their computers pass your rules on their word.",
+    but={"trusts-their-devices": ["No", "Default"]},
+    words="cross-tenant b2b compliant hybrid",
+)
+abroad.add(
+    "other-orgs-automatic",
+    "Let in automatically",
+    "Organisations whose invitations are accepted automatically",
+    "Their people, or yours there, are never asked.",
+    but={"invitations-redeemed-automatically": "No"},
+    words="cross-tenant b2b redeem consent sync",
+)
+abroad.add(
+    "other-orgs-providers",
+    "Service providers",
+    "Organisations set up as a service provider",
+    "Usually whoever looks after Microsoft 365. Know every one.",
+    only={"relationship": "Service provider"},
+    words="cross-tenant msp partner gdap",
+)
+
+# -- Azure ---------------------------------------------------------------------------------------
+
+control = topic("azure-access").family(
+    "People who can change Azure", "The most each person may do, and where.", "azure-security",
+    "people-who-can-change-things",
+)  # fmt: skip
+control.add(
+    "azure-people",
+    "All",
+    "People who can change things in Azure",
+    "Counted one by one, even inside groups.",
+    words="rbac roles owner contributor access",
+)
+control.add(
+    "azure-full-control",
+    "Full control",
+    "People with full control in Azure",
+    "Microsoft says no more than three owners.",
+    only={"allowed-to": ["Do anything, and decide who else can", "Decide who has access"]},
+    words="rbac owner user access administrator",
+)
+control.add(
+    "azure-outsiders",
+    "From outside",
+    "People from outside who can change Azure",
+    "Do they still work with the client?",
+    but={"account": ["Person", "Blocked"]},
+    words="rbac guest external",
+    also=("guest-access",),
+)
+control.add(
+    "azure-blocked-people",
+    "Blocked accounts",
+    "Blocked accounts that still have Azure access",
+    "Take the role away, not only the sign-in.",
+    has={"account": "Blocked"},
+    words="rbac leavers disabled",
+    also=("leavers",),
+)
+control.add(
+    "azure-switched-on",
+    "Only when needed",
+    "People who switch their Azure access on when they need it",
+    "Safer than having it all the time.",
+    only={"when": "When switched on"},
+    words="rbac pim eligible just in time",
+)
+given = topic("azure-access").family(
+    "Azure roles given out", "Each role, to a person, group or app.", "azure-security", "every-role-given-out"
+)
+given.add(
+    "azure-roles", "All", "Every Azure role given out", "The strongest first.", words="rbac assignments permissions iam"
+)
+given.add(
+    "azure-roles-odd",
+    "To look at",
+    "Azure roles that shouldn't be there",
+    "Deleted accounts, other companies, and control left on.",
+    but={"to-look-at": ""},
+    words="rbac orphaned elevate access lighthouse",
+)
+given.add(
+    "azure-roles-apps",
+    "Apps",
+    "Apps with an Azure role",
+    "Apps never use MFA, so give each as little as it needs.",
+    only={"what-they-are": "App"},
+    words="rbac service principal managed identity",
+    also=("app-access",),
+)
+given.add(
+    "azure-roles-groups",
+    "Groups",
+    "Groups with an Azure role",
+    "Whoever can add members decides who gets in.",
+    only={"what-they-are": "Group"},
+    words="rbac",
+)
+given.add(
+    "azure-roles-custom",
+    "Made here",
+    "Azure roles the client made",
+    "Check what each allows: Microsoft doesn't keep these up to date.",
+    has={"role": "(their own)"},
+    words="rbac custom role",
+)
+given.add(
+    "azure-roles-ending",
+    "With an end date",
+    "Azure roles with an end date",
+    "Renew the ones still needed before they stop.",
+    but={"ends": ""},
+    sort="ends",
+    words="rbac expiring temporary",
+)
+reached = topic("azure-exposure").family(
+    "Open to the internet",
+    "Every public address, and what strangers can reach there.",
+    "azure-security",
+    "what-the-internet-can-reach",
+)
+reached.add(
+    "azure-addresses",
+    "All",
+    "Everything in Azure with a public address",
+    "The most exposed first.",
+    words="public ip internet exposed firewall nsg",
+)
+reached.add(
+    "azure-exposed",
+    "Risky",
+    "Risky Azure ports open to the internet",
+    "Remote control, databases or every port. Close these first.",
+    only={"anyone-can-reach": ["Every port", "Remote control", "Databases"]},
+    words="rdp ssh sql open ports internet exposed",
+)
+reached.add(
+    "azure-no-rules",
+    "No rules",
+    "Azure addresses with no network rules",
+    "Nothing in Azure stands in the way.",
+    only={"let-through-by": "No rules at all"},
+    words="nsg firewall unprotected",
+)
+reached.add(
+    "azure-addresses-unused",
+    "Not in use",
+    "Azure public addresses not in use",
+    "Often still paid for. Remove them.",
+    only={"anyone-can-reach": "Not in use"},
+    words="public ip unattached waste",
+    also=("azure-spending",),
+)
+cloud = topic("azure-exposure").family(
+    "Defender for Cloud", "Its score, its advice and what's paid for.", "azure-security", "defender-for-cloud"
+)
+cloud.add(
+    "azure-defender",
+    "By subscription",
+    "Defender for Cloud in each subscription",
+    "The lowest score first.",
+    words="azure security center score plans",
+)
+cloud.add(
+    "azure-defender-unused",
+    "Not used",
+    "Subscriptions that don't use Defender for Cloud",
+    "The score and advice are free. Switch it on.",
+    only={"score": "Not used"},
+    words="azure security center off",
+)
+cloud.add(
+    "azure-defender-plans-off",
+    "Protection off",
+    "Subscriptions with paid protection switched off",
+    "Nothing watches these for attacks.",
+    but={"paid-protection-off": ["", "Not known"]},
+    words="azure security center plans cwpp",
+)
+cloud.add(
+    "azure-advice",
+    "What to fix",
+    "What Defender for Cloud says to fix",
+    "Most serious first.",
+    table="what-defender-for-cloud-recommends",
+    words="azure security center recommendations",
+)
+cloud.add(
+    "azure-advice-high",
+    "Serious ones",
+    "Serious problems Defender for Cloud found",
+    "Fix these first.",
+    table="what-defender-for-cloud-recommends",
+    only={"severity": "High"},
+    words="azure security center recommendations high",
+)
+machines = topic("azure-backup").family(
+    "Azure servers", "Whether each is backed up and up to date.", "azure-backup", "every-server"
+)
+machines.add(
+    "azure-servers",
+    "All",
+    "All Azure servers, their backups and updates",
+    "What needs somebody comes first.",
+    words="vm virtual machine patch",
+)
+machines.add(
+    "azure-servers-no-backup",
+    "No backup",
+    "Azure servers with no backup of the whole server",
+    "Unless another product backs them up, they'd be lost.",
+    only={"backup": ["No Azure Backup", "Only its databases"]},
+    words="vm virtual machine unprotected",
+)
+machines.add(
+    "azure-servers-backup-trouble",
+    "Backup trouble",
+    "Azure servers whose backup isn't working",
+    "Failed, stopped, or nothing lately.",
+    only={"backup": ["Last backup failed", "No recent backup", "Backups stopped"]},
+    words="vm virtual machine failed",
+)
+machines.add(
+    "azure-servers-security-updates",
+    "Security updates",
+    "Azure servers waiting for security updates",
+    "Install them, then restart.",
+    only={"updates": "Security updates waiting"},
+    sort="-security-updates",
+    words="vm virtual machine patch missing",
+    also=("updates",),
+)
+machines.add(
+    "azure-servers-restart",
+    "Need a restart",
+    "Azure servers that need a restart",
+    "Updates aren't finished until they do.",
+    only={"updates": "Restart needed"},
+    words="vm virtual machine reboot pending",
+)
+machines.add(
+    "azure-servers-unchecked",
+    "Updates not checked",
+    "Azure servers nobody has checked for updates",
+    "Not lately, or never.",
+    only={"updates": ["Never checked", "Not checked lately"]},
+    words="vm virtual machine patch unknown",
+)
+saved = topic("azure-backup").family(
+    "Azure backups", "What's backed up, and how safe the copies are.", "azure-backup", "everything-backed-up"
+)
+saved.add(
+    "azure-backups",
+    "All",
+    "Everything Azure backs up",
+    "Servers, databases, disks and file shares.",
+    words="recovery services restore",
+)
+saved.add(
+    "azure-backups-trouble",
+    "Not working",
+    "Azure backups that failed or are late",
+    "A restore today would lose recent work.",
+    only={"state": ["Last backup failed", "No recent backup"]},
+    words="recovery services error",
+)
+saved.add(
+    "azure-backups-stopped",
+    "Stopped",
+    "Azure backups that were stopped or are being deleted",
+    "If nobody meant it, turn them back on now.",
+    only={"state": ["Backups stopped", "Being deleted"]},
+    words="recovery services ransomware removed",
+)
+saved.add(
+    "azure-vaults",
+    "Vaults",
+    "Where Azure backups are kept",
+    "How long deleted ones are held, and what's locked.",
+    table="where-backups-are-kept",
+    words="recovery services vault",
+)
+saved.add(
+    "azure-vaults-deletable",
+    "Can be wiped",
+    "Backup vaults that keep nothing once it's deleted",
+    "An attacker deletes the backups first. Turn on soft delete.",
+    table="where-backups-are-kept",
+    only={"deleted-backups-are-kept": "No"},
+    words="recovery services soft delete ransomware",
+)
+saved.add(
+    "azure-vaults-unlocked",
+    "Not locked",
+    "Backup vaults that aren't locked against changes",
+    "An admin, or somebody with their password, can shorten what's kept.",
+    table="where-backups-are-kept",
+    only={"locked-against-changes": ["No", "Yes, but it can be undone"]},
+    words="recovery services immutable ransomware",
+)

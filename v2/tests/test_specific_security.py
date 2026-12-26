@@ -1,0 +1,348 @@
+"""The library's security and tenant entries (reports/specific/security.py): the same figures as the reports they come
+from, and never "none" for something nobody could read."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from officesentry import deadlines, domain_names, store
+from officesentry.reports import azure_backup, azure_security, data_reports
+from officesentry.reports.specific import ENTRIES
+from officesentry.reports.specific.judge import judge
+from officesentry.snapshot import TenantSnapshot
+from tests import azuredata as az
+from tests import domaindata as dd
+from tests.devicedata import days_ago
+from tests.seed import seed_tenant
+
+OURS = {
+    "secure-score",
+    "security-alerts",
+    "data-protection",
+    "domain-names",
+    "hybrid",
+    "service-health",
+    "message-revisions",
+    "microsoft-deadlines",
+    "tenant-settings",
+    "trusted-access",
+    "azure-security",
+    "azure-backup",
+}
+ELSEWHERE = {"posts-date-moved", "posts-removed"}  # they need two nights: the last test
+
+
+@pytest.fixture
+def seeded(db, two_tenants):
+    seed_tenant(db, two_tenants[0])
+    return two_tenants
+
+
+def _report(db, tenant_id, key):
+    tenant = store.get_tenant(db, tenant_id)
+    return data_reports.build(db, tenant, key, datetime.now(UTC), opens=data_reports.everything)
+
+
+@pytest.mark.parametrize(
+    ("key", "tile"),
+    [
+        ("alerts-open", "Open alerts"),
+        ("alerts-high", "High severity"),
+        ("alerts-not-picked-up", "Not picked up"),
+        ("alerts-resolved", "Alerts recently resolved"),
+        ("incidents-open", "Open security incidents"),
+        ("health-incidents", "Open service incidents"),
+        ("posts-to-act-on", "Action needed"),
+        ("posts-major", "Major changes"),
+        ("deadlines-to-check", "To check"),
+        ("deadlines-clear", "Nothing to do"),
+    ],
+)
+def test_an_entry_and_its_reports_headline_give_the_same_number(db, seeded, key, tile):
+    entry = ENTRIES[key]
+    report = _report(db, seeded[0], entry.report)
+    said = {t.label: t.value for t in report.tiles}
+    assert len(judge(report, entry).rows) == said[tile]
+
+
+def test_what_counts_as_trouble_is_what_the_reports_count():
+    def words(*keys):
+        return {w for k in keys for picked in ENTRIES[k].view.filters.values() for w in picked}
+
+    top = {azure_security.MAY[azure_security.facts.FULL], azure_security.MAY[azure_security.facts.ACCESS]}
+    assert words("azure-full-control") == top
+    assert words("azure-exposed") == set(azure_security.RISKY)
+    assert words("azure-servers-no-backup", "azure-servers-backup-trouble") == set(azure_backup.BAD_BACKUP)
+    assert words("domain-names-stopped", "domain-names-check-paid") == set(domain_names.PROBLEMS)
+    assert words("domain-names-no-date") == set(domain_names.UNDATED)
+
+
+@pytest.mark.parametrize(
+    ("collected", "kind", "keys"),
+    [
+        (
+            "security_alerts",
+            "security_alert_status",
+            ("alerts-open", "alerts-high", "alerts-resolved", "incidents-open"),
+        ),
+        (
+            "service_health",
+            "service_health_status",
+            ("health-open", "health-services", "posts-to-act-on", "posts-major"),
+        ),
+        ("data_protection", "data_protection_status", ("dlp-policies", "labels", "retention-policies", "alert-rules")),
+    ],
+)
+@pytest.mark.parametrize("state", ["failed", "waiting"])
+def test_what_could_not_be_read_is_never_none(db, seeded, monkeypatch, collected, kind, keys, state):
+    """Every part of the collection failed, or isn't approved yet, so nothing it holds came back."""
+    real = TenantSnapshot.objects
+
+    def objects(self, collector, wanted, *args, **kwargs):
+        rows = real(self, collector, wanted, *args, **kwargs)
+        if collector != collected or rows is None:
+            return rows
+        return [{**rows[0], "parts": dict.fromkeys(rows[0]["parts"], state)}] if wanted == kind else []
+
+    assert _report(db, seeded[0], ENTRIES[keys[0]].report).sections  # read, before it's broken
+    monkeypatch.setattr(TenantSnapshot, "objects", objects)
+    for key in keys:
+        found = judge(_report(db, seeded[0], ENTRIES[key].report), ENTRIES[key])
+        assert not found.known, f"{key} says none"
+
+
+# -- Every filter, against rows it should find and rows it shouldn't -------------------------------
+
+
+def _place(*only, leaving_out=()):
+    return {"all": not only, "count": len(only), "only": list(only), "except": list(leaving_out)}
+
+
+def _loss(name, state="on", place=None):
+    return {"_id": name, "guid": name, "name": name, "state": state, "places": {"email": place or _place()}}
+
+
+def _loss_rule(name, policy, on=True, **does):
+    return {"_id": name, "name": name, "policy": policy, "policyId": policy, "on": on, "kinds": ["Card"], **does}
+
+
+def _keep(name, state="on", place=None, locked=False):
+    return {**_loss(name, state, place), "placesKnown": True, "locked": locked}
+
+
+def _keep_rule(policy, action):
+    return {"_id": f"{policy} rule", "name": policy, "policyId": policy, "on": True, "action": action, "days": 365}
+
+
+def _alert(name, days, **more):
+    return {"_id": name, "title": name, "severity": "low", "status": "new", "created": days_ago(days), **more}
+
+
+def _role(name, **more):
+    at = {"_id": name, "who": "u2", "sort": "User", "subscription": az.LIVE, "level": "change", "role": name}
+    return {**at, **more}
+
+
+def _address(name, **more):
+    return {"_id": name, "address": name, "on": "server", "onName": name, "subscription": az.LIVE, **more}
+
+
+def _control(name, score):
+    return {"_id": name, "controlName": name, "controlCategory": "Apps", "score": score}
+
+
+def _profile(name, impact, effort):
+    return {"_id": name, "title": name, "maxScore": 5, "userImpact": impact, "implementationCost": effort}
+
+
+MADE_UP = {
+    ("secure_score", "secure_score_control"): [_control("Easy", 0), _control("Noticed", 2), _control("Dropped", 1)],
+    ("secure_score", "secure_score_control_profile"): [
+        _profile("Easy", "Low", "Low"),
+        _profile("Noticed", "High", "Low"),
+        _profile("Dropped", "Low", "High"),
+    ],
+    ("secure_score", "secure_score_control_past"): [
+        {"_id": name, "controlName": name, "score": score, "date": days_ago(30)[:10]}
+        for name, score in (("Noticed", 1), ("Dropped", 3), ("Easy", 0), ("Gone", 2))
+    ],
+    ("security_alerts", "security_alert"): [
+        _alert("Six weeks old", 42),
+        _alert("Really was one", 3, status="resolved", classification="truePositive", determination="phishing"),
+        _alert("Wasn't one", 3, status="resolved", classification="falsePositive"),
+        _alert("Nobody said", 3, status="resolved", classification="unknown"),
+    ],
+    ("security_alerts", "security_incident"): [
+        {"_id": "900", "name": "Six weeks old", "severity": "low", "status": "active", "created": days_ago(42)}
+    ],
+    ("service_health", "service_issue"): [
+        {"_id": "EX1", "title": "Slow", "classification": "advisory", "start": days_ago(42), "resolved": False},
+        {"_id": "EX2", "title": "Slow", "classification": "advisory", "start": days_ago(9), "resolved": True},
+    ],
+    ("data_protection", "dlp_policy"): [
+        _loss("Only warns"),
+        _loss("Blocks"),
+        _loss("Off", "off"),
+        _loss("All but one", place=_place(leaving_out=["boss@x.com"])),
+        _loss("Three people", place=_place("a@x.com", "b@x.com", "c@x.com")),
+    ],
+    ("data_protection", "dlp_rule"): [
+        _loss_rule("Warning", "Only warns", tells=True),
+        _loss_rule("Silent", "Only warns"),
+        _loss_rule("Blocking", "Blocks", blocks="outside", tells=True),
+        _loss_rule("Switched off", "Blocks", on=False, alerts=True),
+        _loss_rule("From Copilot", "Blocks", blocksCopilot=True, alerts=True),
+    ],
+    ("data_protection", "sensitivity_label"): [
+        {"_id": "old", "guid": "old", "name": "Retired", "on": False, "encrypts": False},
+        {"_id": "unused", "guid": "unused", "name": "Unused", "on": True, "encrypts": False},
+    ],
+    ("data_protection", "retention_policy"): [
+        _keep("Off", "off"),
+        _keep("All but one", place=_place(leaving_out=["boss@x.com"])),
+        _keep("Three people", place=_place("a@x.com", "b@x.com", "c@x.com")),
+    ],
+    ("data_protection", "retention_rule"): [_keep_rule("All but one", "keep"), _keep_rule("Three people", "delete")],
+    ("data_protection", "retention_label"): [
+        {"_id": "plain", "name": "Keep a year", "action": "keep", "days": 365, "record": False}
+    ],
+    ("data_protection", "alert_rule"): [{"_id": "quiet", "name": "Quiet", "on": True, "severity": "low", "tells": []}],
+    ("directory_sync", "domain"): [
+        {"_id": "half.example", "authenticationType": "Managed", "isVerified": False, "supportedServices": ["Email"]},
+        {"_id": "adfs.example", "authenticationType": "Federated", "isVerified": True, "supportedServices": ["Email"]},
+    ],
+    ("users", "user"): [{"_id": "pim", "userPrincipalName": "pim@x.com", "userType": "Member", "accountEnabled": True}],
+    ("azure_security", "azure_role"): [
+        _role("Made here", custom=True),
+        _role("Runs out", ends=days_ago(-20)),
+        _role("Switched on", who="pim", eligible=True),
+    ],
+    ("azure_security", "azure_address"): [_address("20.9.9.9", guard="none", open={"TCP": [[0, 65535]]})],
+    ("azure_estate", "azure_vault"): [{"_id": "locked", "name": "locked", "immutable": "Locked", "softDelete": True}],
+    ("azure_estate", "azure_server"): [
+        {
+            "_id": "restart-1",
+            "name": "restart-1",
+            "subscription": az.LIVE,
+            "looked": True,
+            "checked": az.ago(1),
+            "checkStatus": "Succeeded",
+            "missingSecurity": 0,
+            "missingOther": 0,
+            "restart": True,
+        }
+    ],
+}
+# What each has to find among them, by the first column. Every other filter has rows on both sides in the test tenant.
+FINDS = {
+    "score-quick-wins": {"Easy"},
+    "score-people-notice": {"Noticed"},
+    "score-half-done": {"Noticed", "Dropped"},
+    "score-lost": {"Dropped"},
+    "score-gained": {"Noticed"},
+    "score-microsoft-changed": {"Gone"},
+    "deadlines-passed": {"Went last week"},
+    "deadlines-to-check": {"Look at it"},
+    "azure-switched-on": {"pim@x.com"},
+    "azure-roles-custom": {"bob@x.com"},
+    "alerts-old": {"Six weeks old"},
+    "alerts-real": {"Really was one"},
+    "alerts-false": {"Wasn't one"},
+    "alerts-no-outcome": {"Nobody said"},
+    "incidents-old": {"Six weeks old"},
+    "health-long": {"EX1"},
+    "dlp-policies-block-nothing": {"Only warns"},
+    "dlp-policies-some-left-out": {"All but one"},
+    "dlp-policies-only-chosen": {"Three people"},
+    "dlp-rules-only-watch": {"Warning", "Silent"},
+    "dlp-rules-tell-nobody": {"Silent"},
+    "dlp-rules-off": {"Switched off"},
+    "dlp-rules-copilot": {"From Copilot"},
+    "labels-off": {"Retired"},
+    "labels-nobody-has": {"Unused"},
+    "retention-off": {"Off"},
+    "retention-some-left-out": {"All but one"},
+    "retention-only-chosen": {"Three people"},
+    "retention-that-deletes": {"Three people"},
+    "alert-rules-email-nobody": {"Quiet"},
+    "m365-domains-unverified": {"half.example"},
+    "m365-domains-federated": {"adfs.example"},
+    "azure-no-rules": {"20.9.9.9"},
+    "azure-servers-restart": {"restart-1"},
+}
+
+
+@pytest.fixture
+def made_up(db, seeded, monkeypatch):
+    """The test tenant with Azure on, and the rows above beside its own."""
+    alpha, _ = seeded
+    az.switched_on(db, alpha)
+    az.collect(db, alpha)
+    monkeypatch.setitem(MADE_UP, (domain_names.COLLECTOR, domain_names.KIND), _names())
+    dd.switch_on(db)
+    dd.store_rows(db, alpha, {})
+    check = deadlines.check
+    monkeypatch.setattr(deadlines, "check", lambda *a, **k: [*check(*a, **k), *_deadlines()])
+    real = TenantSnapshot.objects
+
+    def objects(self, collector, kind):
+        extra = MADE_UP.get((collector, kind), [])
+        return [*(real(self, collector, kind) or []), *({"_kind": kind, **r} for r in extra)] or real(
+            self, collector, kind
+        )
+
+    monkeypatch.setattr(TenantSnapshot, "objects", objects)
+    return alpha
+
+
+def _deadlines():
+    today = datetime.now(UTC).date()
+    for title, days, state in (("Went last week", -7, deadlines.AFFECTED), ("Look at it", 200, deadlines.CHECK)):
+        what = deadlines.Deadline(title, title, today + timedelta(days=days), "It stops.", "Move.", "https://x", None)
+        yield deadlines.Result(what, deadlines.Match(state, "1 thing"))
+
+
+def _names():
+    rows = {
+        "fine.example": dd.row("fine.example"),
+        "soon.example": dd.row("soon.example", ends=40),
+        "late.example": dd.row("late.example", ends=-5),
+        "undated.example": dd.row("undated.example", ends=None),
+        "moved.example": {**dd.row("moved.example"), "nameServersChanged": days_ago(5)[:10]},
+        "unpaid.example": dd.row("unpaid.example", status=("auto renew period",)),
+    }
+    return [{"_id": name, **row} for name, row in rows.items()]
+
+
+def test_every_filter_finds_some_rows_and_leaves_some(db, made_up):
+    built, wrong = {}, {}
+    for e in ENTRIES.values():
+        if e.report not in OURS or not e.view.reads or e.key in ELSEWHERE:
+            continue
+        report = built.get(e.report) or built.setdefault(e.report, _report(db, made_up, e.report))
+        found = judge(report, e)
+        if found.problem or not 0 < len(found.rows) < len(found.section.rows):
+            wrong[e.key] = found.problem or f"{len(found.rows)} of {len(found.section.rows)}"
+        elif missed := FINDS.get(e.key, set()) - (names := {str(found.section.rows[r][0]) for r in found.rows}):
+            wrong[e.key] = f"missed {missed}, found {names}"
+    assert not wrong, "\n".join(f"{k}: {v}" for k, v in wrong.items())
+
+
+def test_posts_that_moved_and_went(db, two_tenants):
+    alpha, _ = two_tenants
+    dated = {"title": "Moved", "actBy": "2027-01-01"}
+    nights = (
+        {"MC1": dated, "MC2": {"title": "Renamed"}, "MC3": {"title": "Taken down"}},
+        {"MC1": {**dated, "actBy": "2027-02-01"}, "MC2": {"title": "New name"}},
+    )
+    for posts in nights:
+        run = store.enqueue_run(db, alpha, "service_health")
+        store.add_objects(db, run, "service_health_status", [("status", {"parts": {"messages": "read"}})])
+        store.add_objects(db, run, "service_message", list(posts.items()))
+        store.finish_run(db, run, "succeeded")
+    report = _report(db, alpha, "message-revisions")
+    for key, ids in (("posts-changed", {"MC1", "MC2"}), ("posts-date-moved", {"MC1"}), ("posts-removed", {"MC3"})):
+        found = judge(report, ENTRIES[key])
+        assert {str(found.section.rows[r][1]) for r in found.rows} == ids, key
