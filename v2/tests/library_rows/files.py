@@ -2,6 +2,7 @@
 
 from tests.test_specific_files import CHANNELS, PERSONAL, RARE, SHRINKING
 from tests.test_specific_files_joined import TESTED as JOINED
+from tests.test_specific_libraries import TESTED as LIBRARIES
 from tests.test_specific_staff import TESTED as STAFF
 
-TESTED = {case[0] for case in (*RARE, *CHANNELS)} | {SHRINKING, PERSONAL} | JOINED | STAFF
+TESTED = {case[0] for case in (*RARE, *CHANNELS)} | {SHRINKING, PERSONAL} | JOINED | LIBRARIES | STAFF

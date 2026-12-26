@@ -32,6 +32,7 @@ import demo_ai
 import demo_backups
 import demo_baseline
 import demo_data as dd
+import demo_files
 import demo_phones
 import demo_score
 import demo_weaknesses
@@ -2076,6 +2077,12 @@ class World:
             for p in self.staff
             if p.uid in self.licences and p.uid != "u2"
         ]
+        answers["ONEDRIVE_USAGE"] += [  # leavers', which stay for a while after the account goes
+            sharepoint_data._drive(u["mail"], int((2 + n) * 3.7 * GB), activity=28)
+            | {"siteUrl": f"https://{self.c.tenant}-my.sharepoint.com/personal/{re.sub('[@.]', '_', u['mail'])}"}
+            for n, u in enumerate(self.deleted_users)
+            if u["assignedLicenses"]
+        ]
         answers = dd.one_onedrive(answers, self.usage["kw"]["active"], self.ann.address)
         return {"groups": groups, "answers": answers}
 
@@ -2257,6 +2264,9 @@ class World:
                 continue
             gid, name = g["id"], g["displayName"]
             channels[gid] = [channel(f"c-{gid}", "General"), channel(f"c-{gid}-2", "Planning")]
+            if gid == "g1":
+                channels[gid][1]["email"] = "planning@emea.teams.example"
+                channels[gid].append(channel(f"c-{gid}-3", "Office move 2024") | {"isArchived": True})
             apps[gid] = [app("Planner", "store")]
             if gid == "g1":
                 channels[gid].append(channel("c-private", "Managers", "private"))
@@ -2274,7 +2284,13 @@ class World:
             quiet = gid == "g3"
             activity.append(
                 teamsdata._activity(
-                    gid, name, None if quiet else teamsdata._ago(2 + n), 0 if quiet else 3 + n, 30 + n * 9
+                    gid,
+                    name,
+                    None if quiet else teamsdata._ago(2 + n),
+                    0 if quiet else 3 + n,
+                    30 + n * 9,
+                    channels=0 if quiet else 1 if gid == "g1" else 2,
+                    guests=1 if gid == "g2" and self.guests else 0,
                 )
             )
         return {
@@ -3091,6 +3107,7 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
                 if w.has("sharing_anyone")
                 else "externalUserSharingOnly",
                 "sharingDomainRestrictionMode": "none",
+                **demo_files.settings(not w.has("sharing_anyone")),
             },
             "ORGANIZATION": {
                 "id": f"org-{client.base}",

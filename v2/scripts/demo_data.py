@@ -57,6 +57,7 @@ from scripts import (  # noqa: E402
     demo_baseline,
     demo_bills,
     demo_domains,
+    demo_files,
     demo_phones,
     demo_renewals,
     demo_score,
@@ -1839,7 +1840,13 @@ def _library(t: dict, now: datetime, slug: str, size: int, rng: random.Random) -
     """Folders and files adding up to ``size``: big files nobody opens, files with long version histories."""
     root = f"/sites/{slug}/Shared Documents"
     authors = [_upn(t, k) for k in ("ann", "carl", "eve", "carol")]
-    out, left = [], size - (int(9.6 * GB) + 31 * GB if slug == "practice" else 0)  # the two files added below
+    everyday = demo_files.everyday(slug)
+    out = [
+        _list_item(t, now, f"{root}/{path}", total=taken, modified=days, by=authors[n % len(authors)])
+        for n, (path, taken, days) in enumerate(everyday)
+    ]
+    left = size - sum(taken for _, taken, _ in everyday)
+    left -= int(9.6 * GB) + 31 * GB if slug == "practice" else 0  # the two files added below
     folders = FOLDERS.get(slug, ["Projects", "Archive", "Templates", "Shared", "Scans"])
     for n, folder in enumerate(folders):
         part = left * (0.42 if n < len(folders) - 1 else 1.0)
@@ -2306,6 +2313,11 @@ def sharepoint(
         sharepoint_data._drive(u["userPrincipalName"], int(rng.uniform(0.5, 60) * GB), activity=rng.choice([1, 2, 4]))
         for u in users
         if u["userType"] == "Member" and u.get("assignedLicenses")
+    ]
+    onedrives += [  # a leaver's, which stays for a while after the account goes
+        sharepoint_data._drive(u["mail"], int(11.4 * GB), activity=27)
+        for u in deleted_people(t, now)
+        if u["id"] == "du1"
     ]
     onedrives[0]["storageUsedInBytes"] = NEARLY_FULL  # Ann's: what's filling it is in the storage report
     return {
@@ -2914,6 +2926,9 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         tools = 1 if first else {"contoso": 3, "northwindtraders": 5}.get(t["base"], 2)
         ai = demo_ai.add(extras, t["name"], [ann, *working], managed, tools)
         ai["detected_apps"] = [*trustdata.DETECTED_APPS, *ai["detected_apps"]]
+        extras[graphdata].setdefault(
+            "SHAREPOINT_SETTINGS", graphdata.SHAREPOINT_SETTINGS | demo_files.settings(t["base"] == "contoso")
+        )
         with Swapped(extras):
             seed_tenant(
                 db,

@@ -24,6 +24,7 @@ import itertools
 from datetime import UTC, datetime, timedelta
 from urllib.parse import unquote, urlparse
 
+from ..file_kinds import Tally
 from ..graph import GraphError, PermissionMissing, unanswered
 from ..snapshot import TenantSnapshot
 from ..text import plural
@@ -61,6 +62,7 @@ TOP_FOLDERS = 150
 MAX_SITES = 3000
 MAX_PAGES_PER_LIBRARY = 200  # 200 pages of 999 items: about 200,000 items per library
 MAX_PAGES = 6000  # per run, so one huge tenant can't hold the worker for a day
+TALLY = "library_tally"
 RECYCLE_SITES = 25  # sites whose recycle bins are listed item by item
 RECYCLE_PAGES = 20
 RECYCLE_TOP = 25  # items kept per site
@@ -71,6 +73,10 @@ def _int(value) -> int:
         return int(float(value or 0))
     except (TypeError, ValueError):
         return 0
+
+
+def _told(value) -> bool:
+    return value is not None and value != ""
 
 
 def version_number(value) -> int:
@@ -141,6 +147,7 @@ class _Scan:
     """Running totals and top lists across every library walked in one run."""
 
     def __init__(self, now: datetime):
+        self.now, self.tallies = now, []  # each library's files, counted by kind, age and size
         self.stale_before = (now - timedelta(days=STALE_DAYS)).strftime(ISO)
         self.largest, self.versions, self.stale = _Top(TOP_FILES), _Top(TOP_FILES), _Top(TOP_FILES)
         self.folders = _Top(TOP_FOLDERS)
@@ -164,6 +171,8 @@ class _Scan:
             for row in last.objects(collector, kind) or []:
                 if row.get("siteUrl") in sites:
                     top.add(row.get(size) or 0, plain(row))
+        self.tallies = [t for t in self.tallies if t["siteUrl"] not in sites]
+        self.tallies += [plain(t) for t in last.objects(collector, TALLY) or [] if t.get("siteUrl") in sites]
 
     def library(self, ctx: RunContext, path: str, lst: dict, where: dict) -> dict | None:
         """Walk one library's items. Returns its totals, or None if it couldn't be read."""
@@ -195,6 +204,7 @@ class _Scan:
             "lastModified": None,
             "complete": not result.truncated,
         }
+        tally = Tally(self.now)
         for item in result.items:
             f = item.get("fields") or {}
             ref = f.get("FileRef") or ""
@@ -237,6 +247,7 @@ class _Scan:
             if where["personal"]:
                 self.onedrive.add(total, row)
                 continue
+            tally.add(f.get("FileLeafRef"), ref, total, modified, _told(f.get("SMTotalSize")))
             self.largest.add(total, row)
             self.versions.add(versions or 0, row)
             if stale:
@@ -244,6 +255,9 @@ class _Scan:
         if result.truncated:
             ctx.warn(f"Stopped reading {lst.get('webUrl')} after {result.pages} pages; its totals are partial")
             ctx.truncated = True
+        if not where["personal"]:
+            same = ("site", "siteUrl", "library", "webUrl", "preservationHold", "files", "total", "complete")
+            self.tallies.append({k: lib[k] for k in same} | tally.data())
         return lib
 
 
@@ -363,7 +377,8 @@ class SharePointStorage(Collector):
         catalog.save()
 
         ctx.objects("site_storage", site_rows)
-        ctx.objects("library_storage", [(f"{x['siteUrl']}|{x['webUrl']}".lower(), x) for x in libraries])
+        for kind, found in (("library_storage", libraries), (TALLY, scan.tallies)):
+            ctx.objects(kind, [(f"{x['siteUrl']}|{x['webUrl']}".lower(), x) for x in found])
         for kind, top in (
             ("large_file", scan.largest),
             ("version_file", scan.versions),
