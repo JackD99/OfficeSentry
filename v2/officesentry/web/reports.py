@@ -48,6 +48,7 @@ from ..reports import (
     schemes,
     set_aside,
     tables,
+    unsure,
     views,
 )
 from ..reports.monthly_review import SUMMARY_STEM, build, client_copy, seen_by
@@ -110,6 +111,26 @@ def exists(key: str, tenant_id: int | None = None) -> bool:
     return key in data_reports.REPORTS and key not in hidden_reports(tenant_id)
 
 
+def rows_there(key: str, tenant_id: int | None = None) -> bool:
+    """``exists``, for rows only the report library reads as well (``registry.source``)."""
+    if (made := registry.source_of(key)) is None:
+        return exists(key, tenant_id)
+    if made.shown is None:
+        return True
+    return bool(made.shown(g.db, store.get_tenant(g.db, tenant_id) if tenant_id is not None else None))
+
+
+def rows_page(key: str, tenant_id: int, query: str = "") -> str:
+    """Where a detail report's rows open, or the library's own: there, on the report in it that asks for them."""
+    if registry.source_of(key) is None:
+        return url_for("reports.data_report", tenant_id=tenant_id, key=key)
+    from ..reports.specific import ENTRIES
+
+    made = [e for e in ENTRIES.values() if e.report == key]
+    entry = next((e for e in made if e.query == query), made[0])
+    return url_for("specific.report", tenant_id=tenant_id, key=entry.key)
+
+
 def report_groups(tenant_id: int | None = None) -> list:
     """The detail report menu, with only the reports this person may open (on this tenant)."""
     opens = cache(lambda capability: can(capability, tenant_id))
@@ -165,9 +186,13 @@ def my_views(tenant_id: int | None = None) -> list[dict]:
     out = []
     for v in rows:
         key = v["report_key"]
-        if key not in titles or key in hidden:
+        if (made := registry.source_of(key)) is not None:  # one an email of a library report sends
+            titles[key] = made.title
+        if key not in titles or key in hidden or (made and not rows_there(key, tenant_id)):
             continue
-        if tenant_id is not None:
+        if made and tenant_id is not None:
+            page = rows_page(key, tenant_id, v["query"])
+        elif tenant_id is not None:
             page = page_url(registry.listed_as(key, hidden), tenant_id)
         elif delivery.can_schedule_view(key, across=True):
             page = url_for("across.rows_index", key=key)
@@ -1138,7 +1163,8 @@ def findings_download(tenant_id: int, ext: str, resolved: bool):
     elif ext == "xlsx":
         resp = file_response(data_reports.to_xlsx(report, brand=branding.load(g.db)), name, ext)
     else:
-        resp = file_response(tables.to_csv(data_reports.section_table(section)), name, ext)
+        table = data_reports.section_table(section)
+        resp = file_response(tables.to_csv(table, notice=unsure.why_empty(report, section)), name, ext)
     audit(g.db, g.user["username"], "report_downloaded", t["id"], f"{report.key}.{ext}")
     return resp
 

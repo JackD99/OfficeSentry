@@ -316,6 +316,7 @@ BUTTONS = {
     "tenant_admin.resume",
     "tenants.collect",
     "reports.refresh_report",
+    "specific.schedule",
     "tenants.test_connection",
 }
 # What an authorised admin gets back from a valid form, where it isn't the usual redirect or page:
@@ -556,6 +557,8 @@ def _url(rule, ids: dict, ext: str = "csv") -> str:
         key = QUESTIONS[0].key
     elif endpoint == "projects.set_status":
         key = CATALOG[0].key
+    elif endpoint.startswith("specific."):  # the report library, on the one that names every person
+        key = {"specific.category_page": "users", "specific.job_page": "leaver"}.get(endpoint, "accounts")
     else:
         key = next(iter(REPORTS))
     names = {
@@ -619,7 +622,7 @@ def test_the_walk_opens_real_pages(app, client, db, world):
         assert "/login" not in resp.headers.get("Location", ""), rule.endpoint
         opened += 1
     assert opened >= 40
-    pages = ("users", "data/all-users", "data/groups", "data/devices", "data/distribution-lists")
+    pages = ("users", "data/all-users", "data/groups", "data/devices", "data/distribution-lists", "library/accounts")
     for page in (*pages, "data/files-and-mailboxes", "year-plan"):
         assert B_MARK.encode() in client.get(f"/tenants/{bravo}/{page}").data, page  # or a leak couldn't be seen
         assert B_MARK.encode() not in client.get(f"/tenants/{alpha}/{page}").data, page

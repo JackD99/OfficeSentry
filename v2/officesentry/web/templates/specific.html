@@ -1,0 +1,48 @@
+{#- One specific report for one client (web/specific.py): the question, its rows, and the rest of its family. -#}
+{% extends "base.html" %}
+{% from "_macros.html" import icon, ts, tenant_header, csrf, downloads with context %}
+{% from "_report_table.html" import report_table with context %}
+{% from "_last_read.html" import last_read with context %}
+{% from "_specific.html" import answer, crumbs, pin_button, family_buttons, next_to with context %}
+{% block title %}{{ entry.title }} · {{ tenant.name }}{% endblock %}
+{% block content %}
+{{ tenant_header(tenant, 'data', slim=true) }}
+<div class="report-main" id="report" tabindex="-1">
+{% if row_asked and tv %}{% include "row_details.html" %}{% endif %}
+{{ crumbs(tenant.id, entry.topic) }}
+{% set q = ('?' ~ file_query) if file_query else '' %}
+<div class="report-top">
+  <div class="report-name">
+    <h1>{{ entry.title }}</h1>
+    {% set read = report.sources|map(attribute=1)|select|sort %}
+    {% if day.on or read %}<div class="report-scope"><span>{% if day.on %}As it was on {{ day.label }}{% else %}{{ last_read(read) }}{% endif %}</span></div>{% endif %}
+    {{ answer(said, urgent_query, found.rows|length) }}
+    <p class="muted small m0">{{ entry.about|ours }}</p>
+  </div>
+  <div class="report-side"><div class="toolbar-actions">
+    {{ pin_button(entry, pinned) }}
+    {% if compares %}<a class="btn sm" href="{{ url_for('specific.everywhere', key=entry.key) }}" title="The same report for every client">{{ icon('tenants') }} All clients</a>{% endif %}
+    {% if sends and can_open('one_off.compose', tenant_id=tenant.id, key=entry.report) %}<a class="btn sm" href="{{ url_for('one_off.compose', tenant_id=tenant.id, key=entry.report) }}?{{ sends }}" title="Send it once">{{ icon('mail') }} Email this</a>{% endif %}
+    {% if sends and can('emails.manage', tenant.id) and can('reports.security', tenant.id) %}<form method="post" action="{{ url_for('specific.schedule', tenant_id=tenant.id, key=entry.key) }}" class="inline">{{ csrf() }}<button class="sm" title="Email it every week or month">{{ icon('clock') }} Schedule</button></form>{% endif %}
+    {% if tv %}{{ downloads([('PDF', url_for('specific.report_pdf', tenant_id=tenant.id, key=entry.key) ~ q, 'The rows shown, as a PDF'),
+                  ('XLSX', url_for('specific.report_file', tenant_id=tenant.id, key=entry.key, ext='xlsx') ~ q, 'The rows shown, as a spreadsheet'),
+                  ('CSV', url_for('specific.report_file', tenant_id=tenant.id, key=entry.key, ext='csv') ~ q, 'The rows shown, as CSV')]) }}{% endif %}
+  </div></div>
+</div>
+{{ family_buttons(entry, buttons) }}
+{% if found.problem %}
+<div class="card empty"><h2>Can't be told for {{ tenant.name }}</h2><p>{{ found.problem }}</p></div>
+{% else %}
+{% if found.partly %}<div class="callout warn">{{ icon('alert') }}<div><strong>There may be more.</strong> {{ found.partly }}</div></div>{% endif %}
+{% if found.unsure %}<div class="callout">{{ icon('alert') }}<div><strong>{{ found.unsure|plural('row') }} can't be told.</strong> What this looks at isn't known for them, so they aren't listed here.</div></div>{% endif %}
+{% if tv.total %}{{ report_table(tv) }}
+{% else %}<div class="card empty"><h2>{{ 'None found' if found.known else 'None found so far' }}</h2><p>{{ entry.title }}: {{ 'nothing at ' ~ tenant.name ~ ' when it was last read.' if found.known else 'none that could be read at ' ~ tenant.name ~ '.' }}</p></div>{% endif %}
+{% endif %}
+{{ next_to(entry, siblings, tenant.id) }}
+{% if base_href and not found.problem %}<p class="footnote">See the same rows in the report they're from: <a href="{{ base_href }}">{{ base_title }}</a>.</p>{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='tables.js') }}" nonce="{{ csp_nonce }}"></script>
+<script src="{{ url_for('static', filename='wide.js') }}" nonce="{{ csp_nonce }}"></script>
+{% endblock %}

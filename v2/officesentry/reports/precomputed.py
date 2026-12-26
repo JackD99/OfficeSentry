@@ -24,6 +24,8 @@ tenant's rows are kept in ``summary_cache``, one per kind:
   what its reader opens before it counts anything;
 * ``renewals``: how many of each licence renews soon and how many are in use (``renewals.facts``), never what anybody
   decided to renew;
+* ``specific:<report key>``: how many rows each specific report from that report has (``specific/counts.py``, which also
+  adds what a report reads from the settings to the fingerprint);
 * ``places``: which of its reports have nothing to say, for its menus (``set_aside.py``, which says how old one may be);
 * ``search``: the fingerprint of the tenant's rows in ``search_index`` (``search_index.py``).
 
@@ -180,6 +182,7 @@ def _allowed_ai_tools(conn, tenant_id: int) -> list:
 
 
 SEATS = "seats:"  # and the month
+SPECIFIC = "specific:"  # and the detail report's key
 
 
 def _seat_inputs(conn, tenant_id: int, month: str) -> list:
@@ -283,6 +286,7 @@ class Rows:
 
     def __init__(self, conn, kind: str, tenants, now: datetime, rebuild: bool = False, facts: dict | None = None):
         self.conn, self.kind, self.now, self.facts = conn, kind, now, facts
+        self.like = f"rollup:{kind.removeprefix(SPECIFIC)}" if kind.startswith(SPECIFIC) else kind  # reads the same
         self.busy = False  # a write waited its turn and didn't get it
         prices = licences.price_fingerprint(conn)
         apps = conn.execute("SELECT GROUP_CONCAT(client_id) FROM app_connections").fetchone()[0]
@@ -320,9 +324,9 @@ class Rows:
             parts.append(_last_run(self.conn, tenant["id"], since.strftime(ISO)))
         if self.kind == MONTH_AGO:
             parts.append(_last_run(self.conn, tenant["id"], (self.now - MONTH).strftime(ISO)))
-        if self.kind in DAY_KINDS:
+        if self.like in DAY_KINDS:
             parts.append(_last_found(self.conn, tenant["id"]))
-        if self.kind in CONFIRMED_KINDS or self.kind.startswith("changes"):
+        if self.like in CONFIRMED_KINDS or self.kind.startswith("changes"):
             parts.append(self._fact(tenant, expected_changes.stamp))
         if self.kind in FINDINGS_KINDS:
             parts.append(self._fact(tenant, _open_findings, self.now))
@@ -338,7 +342,7 @@ class Rows:
             parts.append(_project_statuses(self.conn, tenant["id"]))
         if self.kind == "review":
             parts.append(_emergency_accounts(self.conn, tenant["id"]))
-        if self.kind == "rollup:ai-tools":
+        if self.like == "rollup:ai-tools":
             parts.append(_allowed_ai_tools(self.conn, tenant["id"]))
         if self.kind.startswith(SEATS):
             parts.append(_seat_inputs(self.conn, tenant["id"], self.kind.removeprefix(SEATS)))
@@ -402,7 +406,8 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
         rollups,
         set_aside,
     )  # they import this module
-    from .registry import DECLARED
+    from .registry import DECLARED, SOURCES
+    from .specific import counts
 
     # One read of each collector's data as it stands, and each report built from it once: the three periods of
     # What changed compare with the same present, and every report's rollup reads the same reports.
@@ -426,6 +431,7 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
 
     def keep_rows(key: str) -> None:
         kept_rows.refresh(conn, tenant, key, current.snap, lambda: built_report(key), rebuild)
+        counts.refresh(conn, tenant, key, lambda: built_report(key), rebuild)
 
     judged: dict[str, str] = {}  # where each report belongs in the client's menus
 
@@ -475,6 +481,10 @@ def refresh(conn, tenant, rebuild: bool = False, quick: bool = False) -> None:
             rollup(key)
             keep_rows(key)
             current.reports.pop(key, None)  # nothing else reads it
+    for key, made in () if quick else SOURCES.items():  # what only the report library reads
+        if made.shown is None or made.shown(conn, tenant):
+            keep_rows(key)
+            current.reports.pop(key, None)
     if not quick:
         set_aside.keep(conn, tenant, judged, current.snap.runs)
     if names is not None:

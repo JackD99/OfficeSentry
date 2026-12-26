@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_specific.html" import finder, family_line, crumbs with context %}
+{% block title %}{{ q }} · Report library · Office Sentry{% endblock %}
+{% macro where(place=none, all=none) %}{{ url_for('specific.index', q=q, tenant=tenant.id if tenant else none, all=all, **({'in': place} if place else {})) }}{% endmacro %}
+{% block content %}
+<div class="page-head"><div>{{ crumbs(tenant.id if tenant else none) }}<h1>Find a report</h1></div></div>
+{{ finder(tenant, tenants, compares, q, category, focus=true) }}
+<div id="specific-results">
+{% if within|length > 1 or category %}
+<nav class="subtabs lib-found" aria-label="Categories">
+  <a href="{{ where() }}"{% if not category %} class="active" aria-current="page"{% endif %}>Everything<span class="n">{{ everything }}</span></a>
+  {% for c, n in within %}<a href="{{ where(c.key) }}"{% if c is sameas category %} class="active" aria-current="page"{% endif %}>{{ c.title }}<span class="n">{{ n }}</span></a>{% endfor %}
+</nav>
+{% endif %}
+{% if lines %}
+<p class="sr-only" role="status">{{ reports|plural('report') }} found</p>
+<div class="card lib-lines"><ul>{% for line in lines %}{{ family_line(line, where=true) }}{% endfor %}</ul>
+{% if found > lines|length %}<p class="lib-rest"><a href="{{ where(category.key if category else none, 1) }}">Show {{ found - lines|length }} more</a></p>{% endif %}
+</div>
+{% endif %}
+{% if near %}
+<h2 class="lib-near">{{ 'Close to that' if lines else 'Nothing has every word. These are the closest' }}</h2>
+<div class="card lib-lines"><ul>{% for line in near %}{{ family_line(line, where=true) }}{% endfor %}</ul></div>
+{% endif %}
+{% if not lines and not near %}
+<div class="card empty"><h2>Nothing matches “{{ q }}”</h2>
+  <p>Try fewer words, or one like guest, licence, mailbox or sharing. {% if can('clients.compare') %}For a person, a device or a client, <a href="{{ url_for('search.index', q=q) }}">search all clients</a>.{% endif %}</p></div>
+{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='specific.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

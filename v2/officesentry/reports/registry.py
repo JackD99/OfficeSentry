@@ -40,6 +40,21 @@ it is asked by that key, so nobody sees more or less because two reports were jo
 a link that has to know whose a table is without building anything. Both must be in one group with one capability
 (``check_parts``).
 
+``@source(...)`` declares rows only the report library reads (``specific/``): a table put together from what several
+reports show, say, that no detail report has. It's built, linked and dated like a report, but it isn't one: it's in none
+of the lists above, so no menu, comparison, portal choice, own check, API or AI tool has it. ``needs`` names all the
+capabilities its reader has to hold, which is the area of each thing it shows. Its other marks hold for every entry
+made from it, and are kept by the engine, not by whoever writes the entry:
+
+* ``staff_only``: never for a client's own people, whatever their role or portal choice. Never sent either.
+* ``sent=False``: on screen and as a download only. No email, issued file or schedule has its rows.
+* ``across=False``: one client at a time, never a table of every client's.
+* ``dated=False``: only ever as things stand now. Any source that stops at some number of days has to say so, or
+  opening it as it was on an earlier day goes further back.
+* ``recorded``: who opened or downloaded it, for which client and with which filters, is logged first. It has to have
+  the three marks above, since only its own page and files write the log.
+* ``kept=False``: its rows and numbers are never stored ready-made, only built when they're asked for.
+
 ``compared=False`` is for a report of events, histories or figures that move by themselves: every table in it is
 ``Section(compare=False)``, so What changed doesn't build it a second time as it stood at the start of the period.
 """
@@ -48,6 +63,8 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+
+from .. import permissions
 
 # Report areas: who can open a report goes by these (``permissions.AREA_CAPABILITY``), and the API names them. Moving
 # a report to another one changes who sees it.
@@ -225,6 +242,19 @@ class Declaration:
     tables: tuple[str, ...] = ()  # with ``part_of``: the titles of its tables
 
 
+@dataclass(frozen=True)
+class Source(Declaration):
+    """Rows only the report library reads; see the module docstring."""
+
+    needs: tuple[str, ...] = ()  # every capability its reader has to hold
+    staff_only: bool = False
+    sent: bool = True
+    across: bool = True
+    dated: bool = True
+    recorded: bool = False
+    kept: bool = True
+
+
 @dataclass
 class ReportGroup:
     key: str
@@ -233,6 +263,7 @@ class ReportGroup:
 
 
 DECLARED: dict[str, Declaration] = {}
+SOURCES: dict[str, Source] = {}  # never listed with the reports: ask ``source`` for one
 # Read by the rest of the app; rebuilt in place as reports are declared, so imports of them stay current.
 REPORTS: dict[str, tuple[str, str, tuple[str, ...], Callable]] = {}  # key: (title, description, collectors, builder)
 GROUPS: list[tuple[str, str, tuple[str, ...]]] = []  # (group key, title, report keys in menu order)
@@ -272,7 +303,7 @@ def report(
         raise ValueError(f"Report {key!r} needs part_of, heading and tables together, or none of them")
 
     def decorator(builder):
-        if key in DECLARED:
+        if key in DECLARED or key in SOURCES:
             raise ValueError(f"Report {key!r} is declared twice")
         DECLARED[key] = Declaration(
             key,
@@ -300,6 +331,65 @@ def report(
         return builder
 
     return decorator
+
+
+def source(
+    key: str,
+    title: str,
+    description: str,
+    collectors: tuple[str, ...],
+    *,
+    needs: tuple[str, ...],
+    shown: Callable | None = None,
+    comes_from: str = "",
+    staff_only: bool = False,
+    sent: bool = True,
+    across: bool = True,
+    dated: bool = True,
+    recorded: bool = False,
+    kept: bool = True,
+):
+    """Declare rows for the report library; see the module docstring. The builder is written as a report's is."""
+    if not needs or not set(needs) <= permissions.BY_KEY.keys():
+        raise ValueError(f"Source {key!r} has to name the permissions its reader needs")
+    sent = sent and not staff_only
+    if recorded and (sent or across or dated):
+        raise ValueError(f"Source {key!r} can't be recorded unless it's never sent, across clients or as it was")
+
+    def decorator(builder):
+        if key in DECLARED or key in SOURCES:
+            raise ValueError(f"Report {key!r} is declared twice")
+        SOURCES[key] = Source(
+            key,
+            title,
+            description,
+            tuple(collectors),
+            builder,
+            None,
+            0,
+            (),
+            "",
+            shown,
+            comes_from=comes_from,
+            compared=False,
+            needs=tuple(needs),
+            staff_only=staff_only,
+            sent=sent,
+            across=across,
+            dated=dated,
+            recorded=recorded,
+            kept=kept,
+        )
+        return builder
+
+    return decorator
+
+
+def source_of(key: str) -> Source | None:
+    """The report library's rows by this key, or None: a detail report's key isn't one."""
+    if key not in DECLARED and not SOURCES:
+        from . import specific  # noqa: F401  (declares them; it imports the reports)
+    return SOURCES.get(key)
 
 
 def _menu_position(d: Declaration) -> tuple[int, int]:
