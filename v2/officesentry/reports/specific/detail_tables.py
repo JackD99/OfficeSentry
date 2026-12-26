@@ -39,7 +39,8 @@ FILES = "reports.files"
 # Until staff can sign in with Microsoft, Office Sentry doesn't know which tenant is its owner's.
 SOMEBODY = "A partner, maybe you"
 US, PARTNER, NOT_NAMED, OWN = "Us", "Another partner", "No partner named", "This client"
-FEWEST = 3  # people in a department before its meetings and time in calls are shown on their own
+FEWEST = 5  # people in a department before its meetings and time in calls are shown on their own
+PRIME = 2**61 - 1  # sums are solved in whole numbers, below this
 SMALL = "The rest"  # the departments with fewer, together
 
 
@@ -305,6 +306,42 @@ def _pooled(groups: list[tuple[str, list[dict]]]) -> list[tuple[str, list[dict]]
     return [*shown, (SMALL, [u for them in small for u in them])] if small else shown
 
 
+def _gives_away(splits: list[list[tuple[str, list[dict]]]]) -> bool:
+    """Whether taking some groups from others leaves under ``FEWEST`` people: an office of six holding a department of
+    five says what the sixth did. People in the same group every way are one unknown and each group is a sum of them,
+    so what can be worked out is what solving the sums leaves on its own."""
+    at: dict[str, tuple[int, ...]] = {}
+    for groups in splits:
+        for n, (_, them) in enumerate(groups):
+            for u in them:
+                at[u["_id"]] = (*at.get(u["_id"], ()), n)
+    sizes = Counter(at.values())
+    solved: dict[tuple[int, ...], dict[tuple[int, ...], int]] = {}
+    for groups in splits:
+        for _, them in groups:
+            row = {at[u["_id"]]: 1 for u in them}
+            for first in [c for c in row if c in solved]:
+                _take(row, solved[first], row[first])
+            if not row:
+                continue
+            first = next(iter(row))
+            over = pow(row[first], -1, PRIME)
+            row = {c: v * over % PRIME for c, v in row.items()}
+            for other in solved.values():
+                if first in other:
+                    _take(other, row, other[first])
+            solved[first] = row
+    return any(len(row) == 1 and sizes[first] < FEWEST for first, row in solved.items())
+
+
+def _take(row: dict, other: dict, times: int) -> None:
+    for c, v in other.items():
+        if left := (row.get(c, 0) - v * times) % PRIME:
+            row[c] = left
+        else:
+            row.pop(c, None)
+
+
 TIMES = (("audio", "Audio hours"), ("video", "Video hours"), ("screen", "Screen sharing hours"))
 
 
@@ -342,8 +379,15 @@ def meetings_by_department(snap: TenantSnapshot, now: datetime, report: DataRepo
     split: dict[str, list[tuple[str, list[dict]]]] = {}
     for label, name, them in grouped(t, people, PLACES):
         split.setdefault(label, []).append((name, them))
+    shown: dict[str, list[tuple[str, list[dict]]]] = {}
     for label, groups in split.items():
-        for name, them in _pooled(groups):
+        pooled = _pooled(groups)
+        if _gives_away([*shown.values(), pooled]):
+            report.notes.append(f"{label} can't be shown: beside the others, it would give away what a few people did.")
+        else:
+            shown[label] = pooled
+    for label, groups in shown.items():
+        for name, them in groups:
             total = {k: sum(said[u["_id"]][k] for u in them) for k in keys}
             each = round(total["attended"] / len(them), 1)
             hours = [round(total[k] / 3600, 1) for k, _ in TIMES]

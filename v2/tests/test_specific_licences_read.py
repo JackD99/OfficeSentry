@@ -11,7 +11,8 @@ from officesentry.collectors import usage as collector
 from officesentry.collectors.base import REGISTRY
 from officesentry.recording import Scrubber
 from officesentry.reports import registry
-from officesentry.reports.specific import Family, detail_tables, licences_read
+from officesentry.reports.specific import ENTRIES, Family, detail_tables, licences_read
+from officesentry.reports.specific.judge import judge
 from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
 from tests import licencedata as ld
@@ -94,7 +95,7 @@ FINDS = {
     "groups-switching-off": "Front desk",
     "teams-by-device": "ann, cat, eve, fay",
     "teams-only-on-phone": "cat",
-    "meetings-each-department": "Acme, London, Not set, Sales, The rest, United Kingdom",
+    "meetings-each-department": "The rest, United Kingdom",
     "teams-other-organisations": "Fabrikam",
     "onedrive-use": "ann, cat, eve",
     "sharepoint-use": "gus",
@@ -202,7 +203,7 @@ def test_nobodys_own_hours_in_meetings_are_shown(db, everything, client):
     raw = client.get(f"/runs/{run}?kind=user_usage").get_data(as_text=True)
     page = client.get(f"/runs/{run}?kind=user_usage_detail").get_data(as_text=True)
     assert "Raw data" in raw
-    assert "about single people" in page and "gus@x.com" not in page and "Raw data" not in page
+    assert "about people" in page and "gus@x.com" not in page and "Raw data" not in page
 
 
 def test_what_each_person_does_is_kept_apart_from_the_rows_with_history(db, everything):
@@ -272,9 +273,11 @@ def test_services_off_are_named(db, everything):
     assert ways == [["Nothing", "5", "6", "Most common"], ["NEW_THING, Teams", "1", "6", "Less common"]]
 
 
-def test_a_department_too_small_to_hide_somebody_has_no_meetings_of_its_own(db, everything):
+def test_a_department_too_small_to_hide_somebody_has_no_meetings_of_its_own(db, everything, monkeypatch):
     """Gus is the only one in Finance, and 50 meetings would be theirs. Leaving them out would give them away too:
     every split adds up to the same people."""
+    monkeypatch.setattr(detail_tables, "FEWEST", 3)
+    monkeypatch.setattr(detail_tables, "_gives_away", lambda splits: False)
     report = _made(db, everything, "meetings-by-department")
     rows = {(str(r[0]), str(r[1])): [str(c) for c in r[2:]] for r in report.sections[0].rows}
     assert rows["Sales", "Department"] == ["3", "2", "6", "2.0", "2.0", "0.5", "1.0"]
@@ -284,6 +287,26 @@ def test_a_department_too_small_to_hide_somebody_has_no_meetings_of_its_own(db, 
         for way in ("Department", "Office", "Company", "Country"):
             assert sum(int(r[at]) for (_, by), r in rows.items() if by == way) == all_of_them, way
     assert all(int(r[0]) >= 3 for r in rows.values())
+
+
+def _groups(*sizes: tuple[int, int]) -> list[tuple[str, list[dict]]]:
+    return [(str(n), [{"_id": str(i)} for i in range(*size)]) for n, size in enumerate(sizes)]
+
+
+def test_a_way_of_splitting_that_gives_one_person_away_beside_another_is_left_out(db, everything, monkeypatch):
+    gives = detail_tables._gives_away
+    departments = _groups((0, 5), (5, 11))
+    assert not gives([departments]) and not gives([departments, departments])
+    assert gives([departments, _groups((0, 6), (6, 11))])  # an office of a whole department and one more
+    assert not gives([departments, _groups((0, 11))])
+    # Two that cross: nobody's own can be worked out from either.
+    crossed = [("a", [{"_id": str(i)} for i in (*range(8), 10)]), ("b", [{"_id": str(i)} for i in (8, 9, 11, 12)])]
+    assert not gives([_groups((0, 10), (10, 13)), crossed])
+    monkeypatch.setattr(detail_tables, "_gives_away", lambda splits: len(splits) > 1)
+    report = _made(db, everything, "meetings-by-department")
+    assert {str(r[1]) for r in report.sections[0].rows} == {"Department"}
+    entry = ENTRIES["meetings-each-department"]
+    assert judge(report, entry).partly.startswith("Office can't be shown")  # what the page says above its rows
 
 
 def test_meetings_of_a_client_with_two_people_are_not_added_up(db, everything, monkeypatch):

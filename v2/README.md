@@ -1977,7 +1977,7 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   how many files they open, sync and share in OneDrive and SharePoint, who
   uses Viva Engage, and how many people use each service each day. Meetings
   and hours in them are only added up by department, office, company or
-  country, with groups of under three people put together with others. Also
+  country, with groups of under five people put together with others. Also
   who sold each subscription and which services are switched off inside
   somebody's licence. No extra permission.
 <!-- /since -->
