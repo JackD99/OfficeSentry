@@ -290,6 +290,12 @@ SECTIONS = [
                 blurb="Write what forms ask about your own service once, for the clients you choose.",
             ),
             Doc(
+                "v2/docs/report-library.md",
+                "report-library",
+                search_title="Over a thousand specific Microsoft 365 reports",
+                blurb="Find the one answer you need: by search, by category or by the job in front of you.",
+            ),
+            Doc(
                 "v2/docs/auditor-links.md",
                 "auditor-links",
                 blurb="Give an auditor or insurer one client's evidence pack, without an account.",

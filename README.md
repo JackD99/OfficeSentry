@@ -2,8 +2,8 @@
 
 **A free, open-source Microsoft 365 reporting tool for MSPs: branded security and licensing reports for every client,
 without gathering anything by hand.** Office Sentry reads each client's Microsoft 365 every night, keeps the history, and turns it into the reports an MSP
-actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 79 detail reports, a page for
-every person, device, mailbox, group and site, a view across all clients, and what changed since last month. It never changes
+actually sends: a monthly review, evidence for Cyber Essentials and insurance forms, 79 detail reports, a library of
+over a thousand specific ones, a page for every person, device, mailbox, group and site, a view across all clients, and what changed since last month. It never changes
 anything in a client's tenant.
 
 - **Free and open source** (AGPL-3.0), every feature included: no editions, no per-client pricing, no telemetry.
@@ -151,6 +151,14 @@ Every client, with the add-on or not, is also checked for an audit log that's sw
 
 What can't wait, such as mail being forwarded outside or a mass delete, is looked for every 30 minutes, and you
 usually hear within about two hours in Teams, Slack, email or your PSA.
+
+### Over a thousand specific answers
+
+The **report library** is for the questions that don't need a whole report. Who can search everybody's mail? Which leavers
+still have a licence? Which admins could a fake sign-in page still catch? Search it in your own words, browse 15
+categories, or start from a job such as *Someone is leaving*, *Suspected break-in* or *A renewal is coming*. Every report
+shows its number for one client or all of them, and says so when it can't tell. It's for your team, so what clients see
+stays short. [How it works](v2/docs/report-library.md)
 
 ### Detail reports you can filter, save and export
 
