@@ -60,18 +60,11 @@ kinds.add(
 )  # fmt: skip
 
 makes = topic("devices").family("Devices by maker", "What each maker made that you look after.", REPORT, EVERY)
-for key, make, words in (
-    ("dell", "Dell", "latitude optiplex precision"),
-    ("hp", "HP", "hewlett packard elitebook probook"),
-    ("lenovo", "Lenovo", "thinkpad thinkcentre"),
-    ("microsoft", "Microsoft", "surface"),
-    ("apple", "Apple", "iphone ipad mac"),
-    ("samsung", "Samsung", "galaxy"),
-):
-    makes.add(
-        f"device-makes-{key}", make, f"{make} devices", f"Each one with its model and serial number, for {make}.",
-        only={"make": make}, show=("enrolled",), words=f"warranty recall {words}",
-    )  # fmt: skip
+makes.add(
+    "device-makes", "All", "Devices by maker", "Each with its model and serial number, for a warranty or a recall.",
+    but={"make": "Not known"}, sort="make", show=("enrolled",), count="make",
+    words="manufacturer brand dell hp hewlett packard lenovo thinkpad microsoft surface apple samsung galaxy google",
+)  # fmt: skip
 makes.add(
     "device-makes-unknown", "Not known", "Devices that don't say who made them",
     "Often a computer somebody built, or a virtual machine.", only={"make": "Not known"}, words="no manufacturer",
@@ -132,12 +125,7 @@ worst = topic("devices").family(
 )
 worst.add(
     "device-problems-two", "Two or more", "Devices with two problems or more", "Fix these before the rest.",
-    least={"how-many-problems": 2}, sort="-how-many-problems", show=("how-many-problems",), words="worst",
-)  # fmt: skip
-worst.add(
-    "device-problems-three", "Three or more", "Devices with three problems or more",
-    "It may be quicker to set each of these up again.",
-    least={"how-many-problems": 3}, sort="-how-many-problems", show=("how-many-problems",), words="worst rebuild",
+    least={"how-many-problems": 2}, sort="-how-many-problems", show=("how-many-problems",), words="worst rebuild several",
 )  # fmt: skip
 worst.add(
     "device-problems-none", "None", "Devices with nothing wrong", "Everything we check is fine on these.",
@@ -156,10 +144,6 @@ space.add(
     "device-space-10", "Under 10%", "Devices with less than 10% free", "Windows updates start to fail about here.",
     most={"free-space": "9%"}, sort="free-space", show=("free-space", "drive-gb"), words="disk storage full low",
     also=("updates",),
-)  # fmt: skip
-space.add(
-    "device-space-20", "Under 20%", "Devices with less than 20% free", "Not urgent. Clear them out before they fill.",
-    most={"free-space": "19%"}, sort="free-space", show=("free-space", "drive-gb"), words="disk storage low",
 )  # fmt: skip
 space.add(
     "device-space-small", "Small drives", "Devices with a drive of 128 GB or less",
