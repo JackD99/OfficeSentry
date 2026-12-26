@@ -90,6 +90,9 @@ No.
   Microsoft's usage report left them out. They now say *Not known*, a total says *At least*, and the checks for anyone
   links and full OneDrives no longer pass on a blank. This starts with each client's next collection. A figure already
   stored as 0 can't be told apart.
+- **Site storage, recycle bins and Teams activity that Microsoft doesn't give.** When SharePoint didn't say what a
+  site or OneDrive uses, it showed as 0, and its recycle bin as empty. It now says *Not known*, and totals say *At
+  least*. A team's active people say *Not known* when Microsoft's activity report leaves them blank.
 
 ### Security
 
