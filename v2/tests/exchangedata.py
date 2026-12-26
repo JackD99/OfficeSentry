@@ -262,6 +262,11 @@ def auto_reply(status="disabled", audience="all", start=None, end=None, internal
     }
 
 
+def in_region(reply: dict, zone: str | None, language: dict | None) -> dict:
+    """The same mailbox in another time zone and language than the rest."""
+    return reply | {"_region": {"timeZone": zone, "language": language}}
+
+
 WORKING_FROM = "07:15:00.0000000"  # when somebody starts work: never stored
 AUTO_REPLIES = {
     "u1": auto_reply(
@@ -289,7 +294,8 @@ def mock_auto_replies(rsps, replies=None):
             "timeZone": "GMT Standard Time",
             "language": {"locale": "en-GB", "displayName": "English (United Kingdom)"},
             "workingHours": {"startTime": WORKING_FROM, "daysOfWeek": ["monday"]},
-            "automaticRepliesSetting": found,
+            "automaticRepliesSetting": {k: v for k, v in found.items() if k != "_region"},
+            **found.get("_region", {}),
         }
         return 200, {}, json.dumps(settings)
 

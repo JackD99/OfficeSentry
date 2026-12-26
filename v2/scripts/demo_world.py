@@ -32,6 +32,7 @@ import demo_ai
 import demo_backups
 import demo_baseline
 import demo_data as dd
+import demo_mail
 import demo_phones
 import demo_score
 import demo_weaknesses
@@ -3067,9 +3068,14 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
         }
     names = [client.domain, f"{client.base}-uk.example", f"{client.tenant}.onmicrosoft.com"]
     usage, groups, apps = w.usage, w.groups, w.apps
+    exchange = {**w.exchange, **w.purview}
+    care = (client.level_at(age) > 45) + (client.level_at(age) > 70)
+    mail_use = demo_mail.add(exchange, client.domain, client.tenant, w.now, care)
+    away = dict(w.auto_replies)
+    demo_mail.regions(away, care)
     swaps = {
         graphdata: {
-            "EXCHANGE": {**w.exchange, **w.purview},
+            "EXCHANGE": exchange,
             "ROLE_DEFINITIONS": dd.role_definitions(),
             "ROLE_ASSIGNMENTS": w.role_assignments,
             "ROLE_ELIGIBILITY": w.eligible,
@@ -3136,7 +3142,7 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
         "registration": w.registration,
         "secure_scores": w.secure_scores,
         "auth_methods_policy": w.methods_policy,
-        "usage_kw": usage["kw"],
+        "usage_kw": usage["kw"] | {"mailboxes": mail_use},
         "deleted_users": w.deleted_users,
         "risky_users": w.risky_users,
         "risk_detections": w.risk_detections,
@@ -3151,7 +3157,7 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
         "on_devices": ai["on_devices"],
         "agents_kw": {"agents": w.agents},
         "inbox_rules": w.inbox_rules,
-        "auto_replies": w.auto_replies,
+        "auto_replies": away,
         "phones_kw": {"numbers": demo_phones.numbers(phones, w.users)},
         "calls_kw": client.call_log,
     }

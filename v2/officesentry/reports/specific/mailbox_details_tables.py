@@ -340,7 +340,7 @@ def _recorded(known: _Known, boxes: list[dict], snap: TenantSnapshot) -> Section
         no_room = m.get("RecipientTypeDetails") not in ("UserMailbox", "SharedMailbox")
         if off or no_room:
             missing = [""] * len(BY_DEFAULT)
-        what = "Nothing" if off or no_room else "Its own list" if chosen else "What Microsoft records for everybody"
+        what = "Nothing" if off or no_room else "Its own list" if chosen else "The usual actions"
         table.add([*_row_start(known, m), what, *missing], person=_person(known, m))
     if off:
         table.intro = "Mailbox auditing is turned off for the whole organisation, so nothing here is recorded."
@@ -390,7 +390,7 @@ def mailbox_legal_holds(snap: TenantSnapshot, now: datetime, out: DataReport) ->
                 [
                     *_row_start(known, m),
                     iso_day(m.get("LitigationHoldDate")) or NOT_KNOWN,
-                    owner or NOT_KNOWN,
+                    as_text((by or {}).get("userPrincipalName")) or owner or NOT_KNOWN,
                     NOT_KNOWN if by is None else yes(by.get("accountEnabled")),
                     f"{days} days" if days is not None else "Ever",
                     "Let go" if days is not None else "Kept",

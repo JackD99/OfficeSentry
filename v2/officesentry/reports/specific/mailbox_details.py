@@ -251,6 +251,7 @@ dynamic = topic("mail-lists").family(
 )
 dynamic.add(
     "lists-dynamic", "All", "Distribution lists that fill themselves", "Who each picks, and who owns it.",
+    show=("the-rule",),
     words="dynamic distribution group filter rule",
 )  # fmt: skip
 

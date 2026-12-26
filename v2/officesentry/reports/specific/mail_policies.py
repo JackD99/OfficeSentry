@@ -156,7 +156,8 @@ rights.add(
     "One wrong click undoes the filter. Let them ask instead.",
     only={
         "release-it-themselves": "Yes",
-        "held-as": ["High confidence phishing", "Phishing", "Malware", "A faked sender"],
+        "goes-to-quarantine": "Yes",
+        "held-as": ["Phishing", "A faked sender"],
     },
     words="quarantine policy defaultfullaccess self release",
 )  # fmt: skip

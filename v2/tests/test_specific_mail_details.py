@@ -266,7 +266,7 @@ WHOLE = [
      ["Custom field 1", "2", "Leeds"]),
     ("mailbox-keeping", {BOX: [box("ann", RetentionPolicy="Default")]},
      ["ann@x.com", "User", "Active", "30", "Yes", "Default", "Running"]),
-    ("mailbox-recorded", {BOX: [box("ann")]}, ["ann@x.com", "User", "Active", "What Microsoft records for everybody"]),
+    ("mailbox-recorded", {BOX: [box("ann")]}, ["ann@x.com", "User", "Active", "The usual actions"]),
     ("mailbox-legal-holds",
      {BOX: [box("ann", LitigationHoldEnabled=True, LitigationHoldOwner="ann@x.com",
                 LitigationHoldDate="2024-03-04T00:00:00Z")]},
@@ -336,7 +336,7 @@ WHOLE = [
      ["Any phone without a rule below", "Holds it for an admin", "it@x.com"]),
     ("mail-old-sign-in-policies", {p("old_sign_in_policy"): [{"Name": "Old", "AllowBasicAuthImap": True,
         "AllowBasicAuthPop": False}],
-                                   SETTINGS: [{"DefaultAuthenticationPolicy": "Old"}]}, ["Old", "Yes", "Imap"]),
+                                   SETTINGS: [{"DefaultAuthenticationPolicy": "Old"}]}, ["Old", "Yes", "IMAP"]),
     ("mail-servers-listed", {p("connection_filter"): [{"IPAllowList": ["203.0.113.9"]}]}, ["203.0.113.9", "Allowed",
         "1"]),
     ("mail-faked-senders",
@@ -495,7 +495,7 @@ def test_what_a_mailbox_does_not_record(db, two_tenants):
     ],
 )
 def test_what_people_can_do_is_understood_however_exchange_says_it(db, two_tenants, given):
-    data = {POLICY: [policy("anti_malware", "Ours", None, QuarantineTag="Q")],
+    data = {POLICY: [policy("anti_spam", "Ours", None, SpamQuarantineTag="Q")],
             p("quarantine_policy"): [{"Name": "Q", "ESNEnabled": True} | given]}  # fmt: skip
     assert cells(db, two_tenants[0], "held-mail-rights", data, "Everything they can do") == [["Release it"]]
 
@@ -524,3 +524,20 @@ def test_a_deleted_mailbox_counts_down_from_the_day_it_went(db, two_tenants):
         db, two_tenants[0], "mailboxes-deleted", {DELETED: [{"DisplayName": "A", "WhenSoftDeleted": when}]}, "Days left"
     )
     assert found in ([["20"]], [["19"]])  # the clock moves between the two
+
+
+def test_nobody_can_release_what_microsoft_never_lets_them(db, two_tenants):
+    """Malware and high confidence phishing: with a policy that lets people release mail, they can only ask."""
+    data = {
+        POLICY: [
+            policy("anti_malware", "Ours", None, QuarantineTag="Full"),
+            policy("anti_spam", "Ours", None, HighConfidencePhishQuarantineTag="Full", PhishQuarantineTag="Full"),
+        ],
+        p("quarantine_policy"): [FULL],
+    }
+    found = cells(db, two_tenants[0], "held-mail-rights", data, "Held as", "Release it themselves", "Ask for it")
+    assert sorted(found) == [
+        ["High confidence phishing", "No", "Yes"],
+        ["Malware", "No", "Yes"],
+        ["Phishing", "Yes", "No"],
+    ]

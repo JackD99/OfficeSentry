@@ -242,6 +242,9 @@ def _stopped(snap: TenantSnapshot, got: _Policies) -> Section:
 LEVELS = {"Allow": "Lets it in", "Block": "Turns it away", "Quarantine": "Holds it for an admin"}
 
 
+OLD_WAYS = {"Imap": "IMAP", "Pop": "POP", "Smtp": "SMTP", "Mapi": "MAPI", "Rpc": "RPC"}  # the rest are words
+
+
 def _users_of(snap: TenantSnapshot, field: str, policies: list[dict]) -> Callable[[dict], object]:
     """How many mailboxes have each policy. One with none named has the default."""
     boxes = snap.objects("mailboxes", "cas_mailbox")
@@ -340,7 +343,7 @@ def mail_client_policies(snap: TenantSnapshot, now: datetime, out: DataReport) -
         is_default = NOT_KNOWN
         if "DefaultAuthenticationPolicy" in settings:
             is_default = "Yes" if as_text(settings["DefaultAuthenticationPolicy"]) == name else "No"
-        old.add([name, is_default, [_spaced(a) for a in allowed] or "None"])
+        old.add([name, is_default, [OLD_WAYS.get(a, _spaced(a)) for a in allowed] or "None"])
     out.sections = [webmail, phones, new, old]
 
 
@@ -461,6 +464,9 @@ TAGS = {  # the reason mail is held, by the setting that names what people can d
     "anti_malware": {"QuarantineTag": ("Malware", "")},
 }
 
+# Microsoft never lets people release these themselves: a policy that says they may only lets them ask.
+ONLY_ASK = ("High confidence phishing", "Malware")
+
 
 def _allowed(policy: dict) -> set[str] | None:
     """What a quarantine policy lets people do. Exchange answers in text, "[PermissionToRelease: True ...]", as fields,
@@ -500,6 +506,8 @@ def mail_held_rights(snap: TenantSnapshot, now: datetime, out: DataReport) -> No
                 continue
             rule = rules.get(name)
             can = _allowed(rule) if rule else None
+            if can and reason in ONLY_ASK and "PermissionToRelease" in can:
+                can = can - {"PermissionToRelease"} | {"PermissionToRequestRelease"}
             held = "Yes" if not action or as_text(p.get(action)) == "Quarantine" else "No"
             told = yes(rule.get("ESNEnabled")) if rule else NOT_KNOWN
             table.add(
@@ -760,8 +768,6 @@ SAFETY = (
      "Anybody can send as a colleague without a password while this is off. Move scanners to a connector first."),
     ("AllowLegacyTLSClients", "Let old programs send with TLS 1.0 and 1.1", False,
      "Old encryption can be read by somebody in between."),
-    ("CustomerLockboxEnabled", "Ask before Microsoft's engineers open anything", True,
-     "Needs Microsoft 365 E5 or its Compliance add-on."),
     ("OAuth2ClientProfileEnabled", "Modern sign-in for Outlook", True, "MFA can't protect Outlook without it."),
     ("MailTipsExternalRecipientsTipsEnabled", "Warn people who are writing to somebody outside", True,
      "It stops mail going to the wrong person."),
@@ -778,6 +784,7 @@ CHOICES = (
     ("FocusedInboxOn", "Focused Inbox to start with", "Each person can change it."),
     ("ShortenEventScopeDefault", "Meetings end early or start late", "Each person can change it."),
     ("AutoExpandingArchiveEnabled", "Archives grow by themselves", "Off, an archive stops at its limit."),
+    ("CustomerLockboxEnabled", "Microsoft asks before its engineers open anything", "Needs Microsoft 365 E5."),
 )
 
 
@@ -1104,7 +1111,7 @@ ON_IT = {
 
 
 def _who_is_on(g: dict) -> list[str] | str:
-    """A dynamic list's rule in words, or where to read it when it's one somebody wrote themselves."""
+    """A dynamic list's rule in words, or that it's one somebody wrote themselves."""
     kinds = [w for part in _items(g.get("IncludedRecipients")) for k, w in ON_IT.items() if k in part.split(", ")]
     where = [
         f"{word} is {' or '.join(values)}"
@@ -1116,6 +1123,6 @@ def _who_is_on(g: dict) -> list[str] | str:
         if (values := _items(g.get(field)))
     ]
     if not kinds:
-        return "A rule somebody wrote: see The rule"
+        return "Whoever matches the rule"
     said = " and ".join(kinds)
     return f"{said} whose {' and '.join(where)}" if where else said
