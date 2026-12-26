@@ -499,17 +499,6 @@ def _support(activity):
     return _thing(activity, "Request", category="MicrosoftSupportAccessManagement")
 
 
-def _guest_from(home, accepts=False):
-    """A guest invited from an organisation nobody came from before."""
-
-    def made(name, when):
-        guest = f"guest_{home}.example#EXT#"
-        invited = [user_event("Invite external user", when, BOSS, guest)]
-        return invited + [user_event("Redeem external user invite", when - 1, BOSS, guest)] * accepts
-
-    return made
-
-
 CASES = {
     "changes-accounts-created": _user("Add user"),
     "changes-accounts-deleted": _user("Delete user"),
@@ -667,36 +656,17 @@ CASES = {
     "changes-devices-local-read": _thing("Recover device local administrator password", "Device"),
     "changes-devices-local-changed": _thing("Update device local administrator password", "Device"),
     "changes-devices-failed": _thing("Delete device", "Device", **REFUSED),
-    "changes-group-requests-asked": _user("Request to join a group"),
-    "changes-group-requests-answered": _user("Approve a pending request to join a group"),
-    "changes-organisations-new": _guest_from("changes-organisations-new", accepts=True),
-    "changes-organisations-waiting": _guest_from("changes-organisations-waiting"),
     "changes-app-sync-settings": _thing("Disable/pause provisioning configuration", "ServicePrincipal"),
     "changes-app-sync-trouble": _thing("Quarantine", "ServicePrincipal"),
     "changes-remote-access": _thing("Register connector", "Other"),
-    "access-packages-asked": _user("User requests access package assignment"),
-    "access-packages-decided": _user("Deny access package assignment request"),
     "access-packages-by-admin": _user("Administrator directly assigns user to access package"),
-    "access-packages-given": _user("Fulfill access package assignment request"),
-    "access-packages-ended": _user("User requests to remove access package assignment"),
     "access-packages-stuck": _user("Failed access package assignment request"),
-    "access-package-settings-gives": _thing("Update access package", "Other"),
-    "access-package-settings-who": _thing("Create connected organization", "Other"),
-    "access-reviews-kept": _user("Approve decision"),
+    "access-reviews": _user("Approve decision"),
     "access-reviews-refused": _user("Deny decision"),
-    "access-reviews-unsure": _user("Don't know decision"),
-    "access-reviews-applied": _user("Apply decision"),
-    "access-reviews-changed": _thing("Delete access review", "Other"),
     "changes-workflows-ran": _thing("On-demand workflow execution completed", "Other"),
     "changes-workflows-changed": _thing("Disable workflow", "Other"),
     "changes-lists-downloaded": _thing("Download users - finished (bulk)", "Other"),
-    "changes-lists-people": _thing("Download role assignments - finished (bulk)", "Other"),
     "changes-lists-jobs": _thing("Bulk delete users - finished (bulk)", "Other"),
-    "changes-risk-dismissed": _user("DismissUser"),
-    "changes-risk-confirmed": _user("ConfirmAccountCompromised"),
-    "changes-support-given": _support("Request approved"),
-    "changes-support-asked": _support("Request created"),
-    "changes-support-ended": _support("Access removed"),
 }  # fmt: skip
 
 
@@ -705,9 +675,7 @@ def test_every_question_finds_what_it_asks_for_and_not_everything(log, db):
     asked = {e.key for e in OURS if e.view.fewer_rows}
     assert asked <= CASES.keys(), asked - CASES.keys()
     log.write(*(e for n, (key, made) in enumerate(CASES.items()) for e in made(key, 40 + n / 10)))
-    old = {"userType": "Guest", "userPrincipalName": "old_x.com#EXT#@y.com", "createdDateTime": ago(300)}
     for collector, kind, rows in (
-        ("users", "user", [("old", old)]),
         ("admin_roles", "role_assignment", [("r1", {"principalId": "g-admin"})]),
         ("groups", "group", [("g-licences", {"displayName": "Staff", "licenceSkuIds": ["s1"]})]),
         (
@@ -765,6 +733,34 @@ ACCESS = (
 )
 
 
+IN_PARTS = (access.WORKFLOWS, access.LISTS, access.APP_SYNC)  # the ones with no report on all of them
+
+
+def test_every_event_about_access_is_a_row_in_its_words(log):
+    log.write(
+        *(
+            event(
+                "a", access.SUPPORT_CATEGORY if names is access.SUPPORT else "Any", name, ago(20), BOSS, [person("ann")]
+            )
+            for names in ACCESS
+            for name in names
+        )
+    )
+    for key, names in (
+        *(("access-packages", access.PACKAGES), ("access-package-settings", access.PACKAGE_SETTINGS)),
+        *(
+            ("access-reviews", access.REVIEWS),
+            ("changes-workflows-ran", access.WORKFLOWS),
+            ("changes-risk", access.RISK),
+        ),
+        *(("changes-support", access.SUPPORT), ("changes-lists-jobs", access.LISTS)),
+        *(("changes-group-requests", access.JOIN_REQUESTS), ("changes-app-sync-settings", access.APP_SYNC)),
+    ):
+        section = log.found(key).section
+        at = section.columns.index("Change")
+        assert sorted(str(r[at]) for r in section.rows) == sorted(names.values()), key
+
+
 def test_every_word_for_a_change_is_in_a_report():
     """A change nobody can ask for would only ever be found by reading them all."""
     asked = {
@@ -784,10 +780,11 @@ def test_every_word_for_a_change_is_in_a_report():
         *objects.MEMBERS.values(),
         *objects.GUESTS.values(),
         *objects.DEVICES.values(),
-        *(change for names in ACCESS for change in names.values()),
+        *(change for names in IN_PARTS for change in names.values()),
     }
     assert said - asked == {"Activation ended", "Changed by an admin"}
     assert asked <= said | {
+        *(change for names in ACCESS for change in names.values()),
         *("Guest made a member", "Member made a guest", objects.PUBLIC, objects.PRIVATE),
         *(objects.ON, objects.OFF, objects.REPORT_ONLY, objects.LEFT_OUT, *objects._CA.values()),
         *(objects.FOR_ALL, objects.FOR_ONE, objects.ITS_OWN, objects.SECRET_ADDED, objects.SECRET_REMOVED),
@@ -839,20 +836,6 @@ def test_a_number_is_only_shown_beside_a_secrets_name_when_it_measures_something
         assert objects.shown(name, value) == "", name
 
 
-def test_guests_counted_by_the_organisation_they_are_from(log):
-    log.write(
-        user_event("Invite external user", 20, BOSS, "ann_new.example#EXT#"),
-        user_event("Invite external user", 19, BOSS, "bob_new.example#EXT#"),
-        user_event("Redeem external user invite", 17, by_user("ann_new.example#EXT#@x.com"), "ann_new.example#EXT#"),
-        user_event("Invite external user", 10, BOSS, "cat_quiet.example#EXT#"),
-        user_event("Invite external user", 9, BOSS, "dan_never.example#EXT#", result="failure", reason="No"),
-    )
-    found = log.found("changes-organisations").section
-    rows = {str(r[0]): [str(v) for v in (*r[1:4], r[6])] for r in found.rows}
-    assert rows == {"new.example": ["2", "1", "Yes", "3 days"], "quiet.example": ["1", "0", "Yes", ""]}
-    assert log.rows("changes-organisations-waiting", "Organisation") == ["quiet.example"]
-
-
 def test_microsofts_support_is_told_from_other_requests_with_the_same_names(log):
     asked = [target("Request", "Case 1234", tid="c1")]
     log.write(
@@ -861,7 +844,6 @@ def test_microsofts_support_is_told_from_other_requests_with_the_same_names(log)
         event("s", "UserManagement", "Request approved", ago(1), BOSS, [target("Request", "Somebody's app", tid="c2")]),
     )
     assert log.rows("changes-support", "Request") == ["Case 1234", "Case 1234"]
-    assert log.rows("changes-support-given", "Request") == ["Case 1234"]
 
 
 def test_a_bulk_job_that_only_started_is_not_one_that_was_done(log):
@@ -871,7 +853,7 @@ def test_a_bulk_job_that_only_started_is_not_one_that_was_done(log):
             for name in ("Download users - finished (bulk)", "Download users - started (bulk)", "started (bulk)")
         )
     )
-    assert log.rows("changes-lists", "Change") == ["Accounts downloaded"]
+    assert log.rows("changes-lists-downloaded", "Change") == ["Accounts downloaded"]
 
 
 def test_a_partners_staff_are_named_by_their_company_in_every_report(log):

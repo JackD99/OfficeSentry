@@ -16,8 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from . import data_protection as dp
-from . import domain_names, mailprotection, phone_numbers, state_steps
-from .authmethods import mfa_set_up, short_names
+from . import mailprotection, phone_numbers, state_steps
 from .checks.sharing import SHARING_LEVELS
 from .mailflow import inbox_rule_risk, is_external, mailbox_forwarding
 from .times import ISO
@@ -376,8 +375,6 @@ def access_changes(looked: Looked) -> Iterator[tuple[Noticed, str, str, str, str
 RULE_ADDED, RULE_GONE, RULE_CHANGED = "Rule added", "Rule gone", "Rule changed"
 RULE_ON, RULE_OFF = "Rule switched on", "Rule switched off"
 SENDS_OUT, HIDES = "Sends mail outside", "Hides or deletes mail"
-PHONE_ADDED, PHONE_GONE = "Phone added", "Phone gone"
-PHONE_STATE = "Allowed or blocked"
 LIST_ADDED, LIST_GONE = "List added", "List gone"
 JOINED, LEFT = "Joined", "Left"
 OWNER_ADDED, OWNER_GONE = "Owner added", "Owner removed"
@@ -388,17 +385,6 @@ INBOX_RULES = (
     Watch("inbox_rule", as_it_is, by_mailbox("inbox_rule_coverage"), lambda i, r: r.get("mailboxId")),
 )  # fmt: skip
 INBOX_RULES_BESIDE = (("inbox_rule_coverage", as_it_is),)
-
-
-def _phone(object_id: str, d: dict) -> dict:
-    names = (d.get("FriendlyName"), d.get("DeviceModel"), d.get("DeviceType"))
-    return {
-        "mailbox": d.get("mailbox") or as_text(d.get("ownerName")),
-        "phone": next((n for n in names if isinstance(n, str) and n), "Phone"),
-        "app": as_text(d.get("ClientType")),
-        "state": d.get("DeviceAccessState") or UNREAD,
-        "gone": d.get("mailboxGone") is True,
-    }
 
 
 def _list(object_id: str, d: dict) -> dict:
@@ -414,7 +400,6 @@ def _list(object_id: str, d: dict) -> dict:
     }
 
 
-PHONES = (Watch("mobile_device", _phone, whole),)
 LISTS = (Watch("distribution_list", _list, whole),)
 
 
@@ -437,17 +422,6 @@ def rule_changes(looked: Looked, ours: set[str], does: Callable[[dict], str]) ->
         risk = inbox_rule_risk(n.any, ours)
         why = SENDS_OUT if ours and risk.external else (HIDES if risk.hides else "")
         yield n, change, as_text(n.any.get("mailbox")), as_text(n.any.get("displayName")), old, new, why
-
-
-def phone_changes(looked: Looked) -> Iterator[tuple]:
-    """(the night, change, mailbox, phone, mail app, before, after)."""
-    for n in looked.found["mobile_device"]:
-        who = (n.any["mailbox"], n.any["phone"], n.any["app"])
-        if n.was is None or n.now is None:
-            state = said(n.any["state"])
-            yield n, PHONE_ADDED if n.was is None else PHONE_GONE, *who, *(("", state) if n.now else (state, ""))
-        for _, old, new in n.differs("state"):
-            yield n, PHONE_STATE, *who, old, new
 
 
 def list_changes(looked: Looked) -> Iterator[tuple]:
@@ -535,8 +509,6 @@ def allow_changes(policies: Looked, lists: Looked) -> Iterator[tuple]:
 
 DOMAIN_RECORDS = {"mx": "MX", "spf": "SPF", "dmarc": "DMARC", "dkim": "DKIM", "mta_sts": "MTA-STS"}
 MX, SPF, DMARC, DKIM, MTA_STS = DOMAIN_RECORDS.values()
-REGISTRAR, NAME_SERVERS, RUNS_OUT = "Registrar", "Name servers", "Runs out"
-DOMAIN_ADDED, DOMAIN_GONE = "Domain added", "Domain gone"
 
 
 def _records(object_id: str, d: dict) -> dict:
@@ -553,18 +525,7 @@ def _records(object_id: str, d: dict) -> dict:
     return {f: UNREAD if DOMAIN_RECORDS[f] in failed or d.get("errors") and not v else v for f, v in out.items()}
 
 
-def _registration(object_id: str, d: dict) -> dict:
-    if d.get("outcome") != domain_names.READ:
-        return {"registrar": UNREAD, "servers": UNREAD, "expires": UNREAD}
-    return {
-        "registrar": as_text(d.get("registrar")) or UNREAD,
-        "servers": sorted(_texts(d.get("nameServers"))) or UNREAD,
-        "expires": as_text(d.get("expires")) or UNREAD,
-    }
-
-
 DNS = (Watch("domain", _records, whole, stays=True),)
-REGISTRATIONS = (Watch("registration", _registration, whole),)
 
 
 def record_changes(looked: Looked) -> Iterator[tuple]:
@@ -572,16 +533,6 @@ def record_changes(looked: Looked) -> Iterator[tuple]:
     for n in looked.found["domain"]:
         for field, old, new in n.differs(*DOMAIN_RECORDS):
             yield n, DOMAIN_RECORDS[field], n.id, said(old) or "None", said(new) or "None"
-
-
-def registration_changes(looked: Looked) -> Iterator[tuple]:
-    """(the night, what changed, domain, before, after)."""
-    words = {"registrar": REGISTRAR, "servers": NAME_SERVERS, "expires": RUNS_OUT}
-    for n in looked.found["registration"]:
-        if n.was is None or n.now is None:
-            yield n, DOMAIN_ADDED if n.was is None else DOMAIN_GONE, n.id, "", ""
-        for field, old, new in n.differs(*words):
-            yield n, words[field], n.id, said(old), said(new)
 
 
 # -- Files, sites and teams -----------------------------------------------------------------------
@@ -846,8 +797,6 @@ def intune_admin_changes(looked: Looked) -> Iterator[tuple]:
 
 # -- MFA, Secure Score, data rules and phone numbers ------------------------------------------------
 
-MFA_ON, MFA_OFF, MFA_METHODS = "Set up MFA", "Lost MFA", "Methods changed"
-POINTS_UP, POINTS_DOWN = "Points gained", "Points lost"
 DATA_KINDS = {
     "dlp_policy": ("dlp_policies", "Data loss policy"),
     "dlp_rule": ("dlp_rules", "Data loss rule"),
@@ -863,22 +812,6 @@ DATA_ON, DATA_OFF = "Switched on", "Switched off"
 NUMBER_ADDED, NUMBER_GONE, NUMBER_MOVED = "Number added", "Number gone", "Given to someone else"
 
 
-def _mfa(object_id: str, d: dict) -> dict:
-    guest = as_text(d.get("userType")).lower() == "guest"
-    return {
-        "person": d.get("userPrincipalName") or d.get("displayName") or object_id,
-        "ready": UNREAD if guest else bool(mfa_set_up(d)),
-        "methods": UNREAD if guest else short_names(d),
-    }
-
-
-def _points(object_id: str, d: dict) -> dict:
-    score = d.get("score")
-    return {"score": score if isinstance(score, int | float) and not isinstance(score, bool) else UNREAD}
-
-
-MFA = (Watch("mfa_registration", _mfa, whole, stays=True),)
-SCORE = (Watch("secure_score_control", _points, whole, stays=True),)
 DATA_RULES = tuple(
     Watch(kind, as_it_is, by_part("data_protection_status", part)) for kind, (part, _) in DATA_KINDS.items()
 )
@@ -891,26 +824,6 @@ NUMBERS = (
     ),
 )
 NUMBERS_BESIDE = (("phone_numbers_status", as_it_is),)
-
-
-def mfa_changes(looked: Looked) -> Iterator[tuple]:
-    """(the night, change, person, methods before, methods after)."""
-    for n in looked.found["mfa_registration"]:
-        methods = next(n.differs("methods"), None)
-        before, after = methods[1:] if methods else ([], [])
-        for _, _, ready in n.differs("ready"):
-            yield n, MFA_ON if ready else MFA_OFF, n.now["person"], before, after
-            break
-        else:
-            if methods:
-                yield n, MFA_METHODS, n.now["person"], before, after
-
-
-def score_changes(looked: Looked) -> Iterator[tuple[Noticed, str, str, float, float]]:
-    """(the night, change, Microsoft's name for the step, points before, points after)."""
-    for n in looked.found["secure_score_control"]:
-        for _, old, new in n.differs("score"):
-            yield n, POINTS_UP if new > old else POINTS_DOWN, n.id, old, new
 
 
 def _data_state(d: dict) -> str | None:

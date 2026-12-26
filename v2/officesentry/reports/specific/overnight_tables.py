@@ -153,29 +153,6 @@ def inbox_rules(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
 
 
 @source(
-    "night-mail-phones",
-    "Phones that got mail, noticed overnight",
-    "Phones and tablets added to a mailbox, gone from one, allowed or blocked.",
-    ("mobile_devices",),
-    needs=("reports.email",),
-    dated=False,
-)
-def mail_phones(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
-    looked, span = _looked(snap, now, report, "mobile_devices", overnight.PHONES)
-    if span:
-        report.sections.append(
-            _table(
-                "Phones on mailboxes",
-                ["Mailbox", "Phone", "Mail app", "Before", "After"],
-                span,
-                "Phones added, gone, allowed and blocked.",
-                "mobile_devices",
-                ((n, list(row)) for n, *row in overnight.phone_changes(looked)),
-            )
-        )
-
-
-@source(
     "night-mail-lists",
     "Distribution lists that changed overnight",
     "Lists added and gone, and who joined, left or owns each.",
@@ -450,56 +427,6 @@ def intune_admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> No
 # -- Sign-in, and the client as a whole -----------------------------------------------------------
 
 
-@source(
-    "night-mfa",
-    "MFA that changed overnight",
-    "Who set up MFA, who lost it, and whose methods changed.",
-    ("mfa_registration",),
-    needs=("reports.identity",),
-    dated=False,
-)
-def mfa(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
-    looked, span = _looked(snap, now, report, "mfa_registration", overnight.MFA)
-    if span:
-        report.sections.append(
-            _table(
-                "MFA changes",
-                ["Person", "Before", "After"],
-                span,
-                "What each person could prove who they are with. Guests aren't here.",
-                "mfa_registration",
-                ((n, list(row)) for n, *row in overnight.mfa_changes(looked)),
-            )
-        )
-
-
-@source(
-    "night-secure-score",
-    "Secure Score steps gained and lost",
-    "Which of Microsoft's steps gained or lost points, and when.",
-    ("secure_score",),
-    needs=("reports.tenant",),
-    dated=False,
-)
-def secure_score(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
-    looked, span = _looked(snap, now, report, "secure_score", overnight.SCORE)
-    if span:
-        titles = {p["_id"]: p.get("title") for p in snap.objects("secure_score", "secure_score_control_profile") or []}
-        report.sections.append(
-            _table(
-                "Secure Score changes",
-                ["Step", "Points before", "Points after"],
-                span,
-                "Steps whose points moved. Microsoft also moves them itself, when it changes how a step is counted.",
-                "secure_score",
-                (
-                    (n, [change, titles.get(step) or step, _points(old), _points(new)])
-                    for n, change, step, old, new in overnight.score_changes(looked)
-                ),
-            )
-        )
-
-
 def _points(value: float) -> int | float:
     return int(value) if value == int(value) else round(value, 2)
 
@@ -583,26 +510,3 @@ def numbers(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             ),
         )
     )
-
-
-@source(
-    "night-domain-names",
-    "Domain names that changed overnight",
-    "Each domain's registrar, name servers and end date, before and after.",
-    ("domain_registration",),
-    needs=("reports.tenant",),
-    dated=False,
-)
-def domain_names(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
-    looked, span = _looked(snap, now, report, "domain_registration", overnight.REGISTRATIONS)
-    if span:
-        report.sections.append(
-            _table(
-                "Domain name changes",
-                ["Domain", "Before", "After"],
-                span,
-                "What the public registries said about each domain.",
-                "domain_registration",
-                ((n, list(row)) for n, *row in overnight.registration_changes(looked)),
-            )
-        )

@@ -155,6 +155,12 @@ def test_each_is_called_what_it_is(client):
     assert "Sync_DC1_abc@x.onmicrosoft.com" not in every and "Microsoft Teams Services" not in every
 
 
+def test_what_former_staff_changed(client):
+    at = weekday(5)
+    client.write(*(change(at, by(n)) for n in ("boss@x.com", "blocked@x.com", "gone@x.com")))
+    assert set(client.column("changes-by-former", "By")) == {"blocked@x.com", "gone@x.com"}
+
+
 def test_an_emergency_account_only_once_somebody_said_it_is_one(client, db):
     client.write(change(weekday(5), by("glass@x.com")))
     assert client.column("changes-by-emergency", "By") == []
@@ -165,9 +171,10 @@ def test_an_emergency_account_only_once_somebody_said_it_is_one(client, db):
 def test_who_holds_a_role_is_not_guessed_when_a_groups_members_were_not_read(client):
     client.write(change(weekday(5), by("plain@x.com")), change(weekday(5), by("boss@x.com")))
     client.read("admin_roles", role_assignment=[*ROLES, ("g", {"principalId": "g1", "principalType": "group"})])
-    found = client.found("changes-who-no-role")
+    found = client.found("changes-by-no-role")
     assert not found.rows and not found.known
-    assert client.column("changes-who-admins", "Who") == ["boss@x.com"]
+    who = client.found("changes-who").section
+    assert {str(r[0]): str(r[1]) for r in who.rows} == {"plain@x.com": "Not known", "boss@x.com": people.ADMIN}
 
 
 def test_out_of_hours_is_in_the_installs_own_time_zone(client):
@@ -230,8 +237,6 @@ def test_many_at_once_by_one_and_not_the_same_thing_written_twice(client):
         ["blocked@x.com", people.MANY_DELETED, "11", "50 minutes", "Delete user"],
         ["boss@x.com", people.MANY, "25", "8 minutes", "Update group"],
     ]
-    assert client.column("changes-many-quickly", "By") == ["boss@x.com"]
-    assert client.column("changes-many-deleted", "By") == ["blocked@x.com"]
 
 
 def test_what_people_do_for_themselves_is_not_a_change_they_made(client):
@@ -256,10 +261,10 @@ def test_failures_are_apart_from_what_was_changed(client):
         change(at, by("boss@x.com")),
     )
     assert client.column("changes-by-no-role", "By") == []
-    assert client.column("changes-who-failed", "Who") == ["plain@x.com"]
+    who = client.found("changes-who").section
+    assert {str(r[0]): str(r[3]) for r in who.rows} == {"plain@x.com": "7", "HR Joiner": "1", "boss@x.com": "0"}
     assert len(client.column("changes-failed", "By")) == 8
-    assert client.column("changes-failed-roles", "Why it didn't work") == ["No"]
-    assert client.column("changes-failed-apps", "Why it didn't work") == ["Expired"]
+    assert set(client.column("changes-failed", "Why it didn't work")) == {"Not allowed", "No", "Expired"}
 
 
 def test_months_count_everything_and_gaps_are_told_apart(client):
@@ -275,11 +280,11 @@ def test_months_count_everything_and_gaps_are_told_apart(client):
         gaps=[(ts - 20 * day, ts - 19 * day)],
         lost=[(ts - 50 * day, ts - 48 * day)],
     )
-    groups = client.found("changes-by-month-groups")
-    assert [[str(v) for v in groups.section.rows[r]] for r in groups.rows] == [
-        [f"{weekday(40):%Y-%m}", "Groups", "2", "1", "Update group"]
+    month = f"{weekday(40):%Y-%m}"
+    assert [[str(v) for v in r] for r in client.found("changes-by-month").section.rows] == [
+        [month, "Groups", "2", "1", "Update group"],
+        [month, "Accounts", "1", "1", "Add user"],
     ]
-    assert client.column("changes-by-month-accounts", "Most often") == ["Add user"]
     gaps = client.found("changes-gaps")
     assert [[str(v) for v in r[2:]] for r in gaps.section.rows][:2] == [
         ["24", "Still to be read"],

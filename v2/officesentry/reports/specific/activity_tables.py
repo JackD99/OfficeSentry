@@ -7,10 +7,8 @@ didn't work is in a table of its own, so a report that counts blocked accounts n
 
 from __future__ import annotations
 
-from collections import defaultdict
 from collections.abc import Callable, Iterable
 from datetime import UTC, datetime, timedelta
-from statistics import median
 
 from ... import adminactivity, events
 from ... import directory_access as access
@@ -489,49 +487,7 @@ def guests(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             ([*_start(c), home, c.notes, *_by(c)] for c, home in found if not c.failed),
         ),
         _failed("Invitations that failed", span, [c for c, _ in found], subject="Guest"),
-        _organisations(found, span),
     ]
-
-
-def _organisations(found: list[tuple[Change, str]], span: str) -> Section:
-    table = Section(
-        "Organisations invited",
-        [
-            "Organisation",
-            "Guests invited",
-            "Accepted",
-            "New",
-            "First invited (UTC)",
-            "Last invited (UTC)",
-            "Usual wait",
-        ],
-        intro=f"{span}. Each organisation guests were invited from, the newest first. Accepted counts those guests who "
-        "have accepted since, and the usual wait is how long half of them took.",
-        empty="None in this time.",
-        compare=False,
-        needs=("admin_activity",),
-    )
-    invited: dict[str, dict[str, datetime]] = defaultdict(dict)
-    accepted: dict[str, datetime] = {}
-    new = set()
-    for c, home in found:  # newest first, so the first invitation is the one that stays
-        if c.failed or not home:
-            continue
-        if c.change == "Invited":
-            invited[home][c.who] = c.at
-            if objects.FIRST_ONE in c.notes:
-                new.add(home)
-        elif c.change == "Accepted":
-            accepted[c.who] = c.at
-    for home, guests in sorted(invited.items(), key=lambda h: min(h[1].values()), reverse=True):
-        waits = [accepted[g] - at for g, at in guests.items() if g in accepted and accepted[g] >= at]
-        first, last = (
-            _when(at.astimezone(UTC).strftime("%Y-%m-%dT%H:%M")) for at in (min(guests.values()), max(guests.values()))
-        )
-        wait = median(waits).days if waits else None
-        said = "" if wait is None else plural(wait, "day") if wait else "Under a day"
-        table.add([home, len(guests), len(waits), "Yes" if home in new else "No", first, last, said])
-    return table
 
 
 @source(

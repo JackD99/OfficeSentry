@@ -10,7 +10,7 @@ import pytest
 
 from officesentry import data_protection as dp
 from officesentry import state_history, state_steps, store
-from officesentry.reports import data_reports
+from officesentry.reports import data_reports, views
 from officesentry.reports.specific import ENTRIES
 from officesentry.reports.specific.judge import judge
 
@@ -105,11 +105,6 @@ def _policy(name, settings=None, who="all_devices"):
     return {"name": name, "settings": settings or {}, "assignments": [{"kind": who, "groupId": None}]}
 
 
-def _mfa(name, methods):
-    return {"userPrincipalName": f"{name}@x.com", "userType": "member", "isMfaCapable": bool(methods),
-            "methodsRegistered": methods}  # fmt: skip
-
-
 READ = {"available": True, "complete": True, "state": "read"}
 MAIL_PARTS = {"s": {"parts": dict.fromkeys(("anti_spam", "rules", "connectors"), "read")}}
 LIST_PARTS = {"s": {"parts": dict.fromkeys(("list_sender", "list_url"), "read")}}
@@ -118,7 +113,6 @@ APP, PHONE = "microsoftAuthenticatorPush", "mobilePhone"
 CHECKED = {"c": {"checkedAt": dict.fromkeys("abcdefg", "2026-01-01T00:00:00Z")}}
 SPAM = {"kind": "anti_spam", "Name": "Default", "BulkThreshold": 7, "AllowedSenders": ["old@y.com"]}
 DNS = {"mx": ["a.mx"], "spf": "v=spf1 -all", "dmarc": "p=none", "dkim": {"s1": True}, "failed": [], "errors": []}
-NAME = {"outcome": "read", "registrar": "One", "nameServers": ["ns1"], "expires": "2027-01-01"}
 
 # What two nights held, by data source.
 FIRST = {
@@ -140,9 +134,6 @@ FIRST = {
             "a:3": _rule("a", "Gone", _to("b@x.com")),
         },
     },
-    "mobile_devices": {"mobile_device": {
-        n: {"mailbox": "a@x.com", "DeviceModel": n, "DeviceAccessState": "Allowed"} for n in ("same", "gone", "blocked")
-    }},
     "distribution_lists": {"distribution_list": {
         "l1": {"DisplayName": "Staff", "members": [{"address": "old"}], "ManagedBy": ["ann"],
                "RequireSenderAuthenticationEnabled": True},
@@ -190,10 +181,6 @@ FIRST = {
             {"id": "1", "userPrincipalName": "same"}, {"id": "2", "userPrincipalName": "old"},
         ]}},
     },
-    "mfa_registration": {"mfa_registration": {
-        "1": _mfa("same", [APP]), "2": _mfa("lost", [APP]), "3": _mfa("new", []), "4": _mfa("moved", [PHONE]),
-    }},
-    "secure_score": {"secure_score_control": {"same": {"score": 5}, "up": {"score": 1}, "down": {"score": 5}}},
     "data_protection": {
         "data_protection_status": DATA_PARTS,
         "dlp_policy": {"d": {"name": "Cards", "state": dp.ON}},
@@ -207,9 +194,6 @@ FIRST = {
             for i, n in enumerate(("10", "20", "30"))
         },
     },
-    "domain_registration": {"registration": {
-        n: NAME for n in ("same.com", "servers.com", "registrar.com", "renewed.com")
-    }},
 }  # fmt: skip
 SECOND = {
     "mailboxes": FIRST["mailboxes"] | {
@@ -231,10 +215,6 @@ SECOND = {
             "a:5": _rule("a", "Hide", {"delete": True}) | {"conditions": {"subjectContains": ["invoice"]}},
         },
     },
-    "mobile_devices": {"mobile_device": {
-        n: {"mailbox": "a@x.com", "DeviceModel": n, "DeviceAccessState": "Blocked" if n == "blocked" else "Allowed"}
-        for n in ("same", "new", "blocked")
-    }},
     "distribution_lists": {"distribution_list": {
         "l1": {"DisplayName": "Staff", "members": [{"address": "new"}], "ManagedBy": ["bob"],
                "RequireSenderAuthenticationEnabled": False},
@@ -288,10 +268,6 @@ SECOND = {
             {"id": "1", "userPrincipalName": "same"}, {"id": "3", "userPrincipalName": "new"},
         ]}},
     },
-    "mfa_registration": {"mfa_registration": {
-        "1": _mfa("same", [APP]), "2": _mfa("lost", []), "3": _mfa("new", [APP]), "4": _mfa("moved", [APP]),
-    }},
-    "secure_score": {"secure_score_control": {"same": {"score": 5}, "up": {"score": 4}, "down": {"score": 0}}},
     "data_protection": {
         "data_protection_status": DATA_PARTS,
         "dlp_policy": {"d": {"name": "Cards", "state": dp.OFF}},
@@ -305,104 +281,104 @@ SECOND = {
             "20": {"number": "+44207946001", "target": None, "use": "unassigned"},
         },
     },
-    "domain_registration": {"registration": {
-        "same.com": NAME, "servers.com": NAME | {"nameServers": ["ns9"]}, "registrar.com": NAME | {"registrar": "Two"},
-        "renewed.com": NAME | {"expires": "2028-01-01"},
-    }},
 }  # fmt: skip
 
 # Each entry that keeps only some rows: the column that says which, and what's in it.
 FINDS = {
     "noticed-forwarding": ("Mailbox", ["in@x.com", "out@x.com"]),
-    "noticed-forwarding-outside": ("Mailbox", ["out@x.com"]),
-    "noticed-forwarding-stopped": ("Mailbox", ["stop@x.com"]),
-    "noticed-mailboxes-added": ("Mailbox", ["new@x.com"]),
     "noticed-mailboxes-gone": ("Mailbox", ["gone@x.com"]),
     "noticed-mailboxes-type": ("Mailbox", ["type@x.com"]),
     "noticed-holds-off": ("Mailbox", ["free@x.com"]),
-    "noticed-holds-on": ("Mailbox", ["held@x.com"]),
-    "noticed-archives": ("Mailbox", ["archive@x.com"]),
     "noticed-ways-in-on": ("Mailbox", ["on@x.com"]),
-    "noticed-ways-in-off": ("Mailbox", ["off@x.com"]),
     "noticed-mailbox-access-given": ("Person", ["ann", "new", "sender"]),
-    "noticed-mailbox-access-taken": ("Person", ["old"]),
-    "noticed-mailbox-opens": ("Person", ["new", "old"]),
-    "noticed-mailbox-sends": ("Person", ["ann", "sender"]),
-    "noticed-rules-added": ("Rule", ["Hide", "Out"]),
     "noticed-rules-outside": ("Rule", ["Out"]),
     "noticed-rules-hiding": ("Rule", ["Hide"]),
-    "noticed-rules-changed": ("Rule", ["Changed"]),
-    "noticed-rules-gone": ("Rule", ["Gone"]),
-    "noticed-mail-phones-added": ("Phone", ["new"]),
-    "noticed-mail-phones-gone": ("Phone", ["gone"]),
-    "noticed-mail-phones-state": ("Phone", ["blocked"]),
-    "noticed-lists-joined": ("Who", ["new"]),
-    "noticed-lists-left": ("Who", ["old"]),
-    "noticed-lists-owners": ("Who", ["ann", "bob"]),
-    "noticed-lists-added": ("List", ["Gone"]),
     "noticed-lists-opened": ("List", ["Staff"]),
-    "noticed-protection-policies": ("After", ["Bulk threshold: 9"]),
     "noticed-mail-rules": ("After", ["Prepend subject: [B]"]),
     "noticed-connectors": ("Name", ["Relay"]),
     "noticed-allowed": ("Who or what", ["listed.com", "new@y.com"]),
-    "noticed-allowed-ended": ("Who or what", ["old@y.com"]),
-    "noticed-records-mx": ("Domain", ["mx.com"]),
-    "noticed-records-spf": ("Domain", ["spf.com"]),
-    "noticed-records-dmarc": ("Domain", ["dmarc.com"]),
-    "noticed-records-dkim": ("Domain", ["dkim.com"]),
-    "noticed-sharing-ended-anyone": ("File or folder", ["anyone"]),
-    "noticed-sharing-ended-outside": ("File or folder", ["outside"]),
-    "noticed-sites-gone": ("Site", ["gone"]),
     "noticed-sites-opened": ("Site", ["open"]),
-    "noticed-sites-closed": ("Site", ["closed"]),
-    "noticed-site-access-gained": ("Who", ["bob@x.com"]),
-    "noticed-site-access-lost": ("Who", ["old@y.com"]),
     "noticed-site-admins": ("Who", ["bob@x.com"]),
-    "noticed-site-guests": ("Who", ["old@y.com"]),
-    "noticed-teams-gone": ("Team", ["Gone"]),
-    "noticed-teams-added": ("Team", ["New"]),
-    "noticed-channels-gone": ("Channel or app", ["old"]),
-    "noticed-channels-added": ("Channel or app", ["new"]),
     "noticed-team-apps": ("Channel or app", ["newapp"]),
-    "noticed-team-apps-gone": ("Channel or app", ["oldapp"]),
-    "noticed-sharing-rules-looser": ("After", ["Anyone, including anonymous links"]),
-    "noticed-computers-joined": ("Device", ["new"]),
-    "noticed-computers-left": ("Device", ["gone"]),
-    "noticed-computers-failing": ("Device", ["fails"]),
-    "noticed-computers-meeting": ("Device", ["fixed"]),
     "noticed-encryption-off": ("Device", ["plain"]),
-    "noticed-encryption-on": ("Device", ["coded"]),
     "noticed-antivirus-off": ("Device", ["plain"]),
-    "noticed-antivirus-on": ("Device", ["coded"]),
-    "noticed-device-policies-added": ("Name", ["new"]),
-    "noticed-device-policies-gone": ("Name", ["gone"]),
-    "noticed-device-policies-changed": ("Name", ["set"]),
     "noticed-device-policies-people": ("Name", ["who"]),
-    "noticed-intune-admins-added": ("Person", ["new"]),
-    "noticed-intune-admins-gone": ("Person", ["old"]),
-    "noticed-mfa-lost": ("Person", ["lost@x.com"]),
-    "noticed-mfa-set-up": ("Person", ["new@x.com"]),
-    "noticed-mfa-methods": ("Person", ["moved@x.com"]),
-    "noticed-score-lost": ("Step", ["down"]),
-    "noticed-score-gained": ("Step", ["up"]),
     "noticed-data-rules-off": ("Name", ["Cards"]),
-    "noticed-data-loss": ("Name", ["Cards"]),
-    "noticed-retention": ("Name", ["Seven years"]),
-    "noticed-labels": ("Name", ["Secret"]),
-    "noticed-numbers-moved": ("After", ["Nobody"]),
-    "noticed-domains-servers": ("Domain", ["servers.com"]),
-    "noticed-domains-registrar": ("Domain", ["registrar.com"]),
-    "noticed-domains-renewed": ("Domain", ["renewed.com"]),
 }
-BACK = {"noticed-sharing-rules-tighter": ("After", ["Existing guests only"])}  # found going the other way
+# The other kinds of change, which are rows of a report on more than one: (the report, column, words).
+KINDS = {
+    ("noticed-mailboxes", "stands-out", ("Outside the company",)): ("Mailbox", ["out@x.com"]),
+    ("noticed-mailboxes", "change", ("Forwarding stopped",)): ("Mailbox", ["stop@x.com"]),
+    ("noticed-mailboxes", "change", ("Mailbox added",)): ("Mailbox", ["new@x.com"]),
+    ("noticed-mailboxes", "change", ("Hold switched on",)): ("Mailbox", ["held@x.com"]),
+    ("noticed-mailboxes", "change", ("Archive switched on", "Archive switched off")): ("Mailbox", ["archive@x.com"]),
+    ("noticed-mailboxes", "change", ("Way in switched off",)): ("Mailbox", ["off@x.com"]),
+    ("noticed-mailbox-access", "change", ("Access taken away",)): ("Person", ["old"]),
+    ("noticed-mailbox-access", "what-it-allows", ("Open the mailbox",)): ("Person", ["new", "old"]),
+    ("noticed-mailbox-access", "what-it-allows", ("Send as it", "Send on its behalf")): ("Person", ["ann", "sender"]),
+    ("noticed-rules", "change", ("Rule added",)): ("Rule", ["Hide", "Out"]),
+    ("noticed-rules", "change", ("Rule changed",)): ("Rule", ["Changed"]),
+    ("noticed-rules", "change", ("Rule gone", "Rule switched off")): ("Rule", ["Gone"]),
+    ("noticed-lists", "change", ("Joined",)): ("Who", ["new"]),
+    ("noticed-lists", "change", ("Left",)): ("Who", ["old"]),
+    ("noticed-lists", "change", ("Owner added", "Owner removed")): ("Who", ["ann", "bob"]),
+    ("noticed-lists", "change", ("List added", "List gone")): ("List", ["Gone"]),
+    ("noticed-allowed", "change", ("No longer allowed",)): ("Who or what", ["old@y.com"]),
+    ("noticed-records", "record", ("MX",)): ("Domain", ["mx.com"]),
+    ("noticed-records", "record", ("SPF",)): ("Domain", ["spf.com"]),
+    ("noticed-records", "record", ("DMARC",)): ("Domain", ["dmarc.com"]),
+    ("noticed-records", "record", ("DKIM",)): ("Domain", ["dkim.com"]),
+    ("noticed-sharing-ended", "who-could-open-it", ("Anyone with the link",)): ("File or folder", ["anyone"]),
+    ("noticed-sharing-ended", "who-could-open-it", ("Outside people",)): ("File or folder", ["outside"]),
+    ("noticed-sites", "change", ("Site gone",)): ("Site", ["gone"]),
+    ("noticed-sites", "change", ("Outside sharing off",)): ("Site", ["closed"]),
+    ("noticed-site-access", "change", ("Gained",)): ("Who", ["bob@x.com"]),
+    ("noticed-site-access", "change", ("Lost",)): ("Who", ["old@y.com"]),
+    ("noticed-site-access", "as", ("Guest",)): ("Who", ["old@y.com"]),
+    ("noticed-teams", "change", ("Team gone",)): ("Team", ["Gone"]),
+    ("noticed-teams", "change", ("Team added",)): ("Team", ["New"]),
+    ("noticed-teams", "change", ("Channel gone",)): ("Channel or app", ["old"]),
+    ("noticed-teams", "change", ("Channel added",)): ("Channel or app", ["new"]),
+    ("noticed-teams", "change", ("App removed",)): ("Channel or app", ["oldapp"]),
+    ("noticed-sharing-rules", "change", ("Looser",)): ("After", ["Anyone, including anonymous links"]),
+    ("noticed-computers", "change", ("Joined Intune",)): ("Device", ["new"]),
+    ("noticed-computers", "change", ("Left Intune",)): ("Device", ["gone"]),
+    ("noticed-computers", "change", ("Stopped meeting the rules",)): ("Device", ["fails"]),
+    ("noticed-computers", "change", ("Meets the rules again",)): ("Device", ["fixed"]),
+    ("noticed-computers", "change", ("Encryption on",)): ("Device", ["coded"]),
+    ("noticed-antivirus-off", "change", ("Antivirus on", "Real-time protection on", "Tamper protection on")): (
+        "Device",
+        ["coded"],
+    ),
+    ("noticed-device-policies", "change", ("Added",)): ("Name", ["new"]),
+    ("noticed-device-policies", "change", ("Gone",)): ("Name", ["gone"]),
+    ("noticed-device-policies", "change", ("Changed",)): ("Name", ["set"]),
+    ("noticed-intune-admins", "change", ("Became an Intune admin",)): ("Person", ["new"]),
+    ("noticed-intune-admins", "change", ("No longer an Intune admin",)): ("Person", ["old"]),
+    ("noticed-data-rules", "what", ("Data loss policy", "Data loss rule")): ("Name", ["Cards"]),
+    ("noticed-data-rules", "what", ("Retention policy", "Retention rule", "Retention label")): (
+        "Name",
+        ["Seven years"],
+    ),
+    ("noticed-data-rules", "what", ("Sensitivity label", "Label policy", "Automatic labelling")): ("Name", ["Secret"]),
+    ("noticed-numbers", "change", ("Given to someone else",)): ("After", ["Nobody"]),
+}
+# Found going the other way.
+BACK = {
+    ("noticed-sharing-rules", "change", ("Tighter",)): ("After", ["Existing guests only"]),
+}
 
 
 def _found(nights, asked):
     wrong = {}
     for key, (column, expected) in asked.items():
-        e = ENTRIES[key]
+        named, *kind = key if isinstance(key, tuple) else (key,)
+        e = ENTRIES[named]
         section = judge(nights.report(e.report), e).section
-        got = sorted(str(r[section.columns.index(column)]) for r in nights.rows(key))
+        slugs, rows = views.column_slugs(section), nights.rows(named)
+        if kind:
+            rows = [r for r in section.rows if set(views.values_of(r[slugs.index(kind[0])])).intersection(kind[1])]
+        got = sorted(str(r[section.columns.index(column)]) for r in rows)
         if got != expected:
             wrong[key] = got
     return wrong
@@ -413,8 +389,8 @@ def test_every_question_finds_what_changed_and_nothing_else(nights):
         for collector, kinds in held.items():
             nights.read(collector, days_ago, **kinds)
     asked = {e.key for e in OURS if e.view.fewer_rows}
-    assert asked == FINDS.keys() | BACK.keys()
-    assert _found(nights, FINDS) == {}
+    assert asked == FINDS.keys()
+    assert _found(nights, FINDS | KINDS) == {}
     assert len(nights.rows("noticed-numbers")) == 2  # one went, and one is nobody's now
 
 
@@ -449,10 +425,11 @@ def test_a_part_that_failed_isnt_gone_and_isnt_new_the_night_after(nights):
 
 
 def test_a_run_that_was_only_partly_answered_takes_nothing_away(nights):
-    nights.read("mfa_registration", 3, **FIRST["mfa_registration"])
-    nights.read("mfa_registration", 2, "partial", mfa_registration={})
-    nights.read("mfa_registration", 1, **SECOND["mfa_registration"])
-    assert _found(nights, {k: FINDS[k] for k in ("noticed-mfa-lost", "noticed-mfa-set-up")}) == {}
+    nights.read("teams", 3, **FIRST["teams"])
+    nights.read("teams", 2, "partial", team={})
+    nights.read("teams", 1, **SECOND["teams"])
+    assert _found(nights, {k: v for k, v in (FINDS | KINDS).items() if k[0] == "noticed-teams"}) == {}
+    assert len(nights.rows("noticed-teams")) == 6
 
 
 def test_a_mailbox_that_takes_turns_is_dated_by_when_it_was_looked_at(nights):
@@ -510,13 +487,16 @@ def test_a_change_from_over_a_year_ago_and_another_clients_arent_here(nights, tw
 
 
 def test_phone_numbers_are_hidden_where_the_settings_hide_them(nights, db):
+    from officesentry import overnight as seen
     from officesentry import phone_numbers
 
     for days_ago, held in ((2, FIRST), (1, SECOND)):
         nights.read("phone_numbers", days_ago, **held["phone_numbers"])
     for full in (True, False):
         phone_numbers.save_full(db, full)
-        assert {r[2] for r in nights.rows("noticed-numbers-moved")} == {phone_numbers.shown("+44207946001", full)}
+        assert {r[2] for r in nights.rows("noticed-numbers") if r[1] == seen.NUMBER_MOVED} == {
+            phone_numbers.shown("+44207946001", full)
+        }
 
 
 # -- The history the changes come from -------------------------------------------------------------
