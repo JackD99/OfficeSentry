@@ -93,10 +93,20 @@ No.
 - **Site storage, recycle bins and Teams activity that Microsoft doesn't give.** When SharePoint didn't say what a
   site or OneDrive uses, it showed as 0, and its recycle bin as empty. It now says *Not known*, and totals say *At
   least*. A team's active people say *Not known* when Microsoft's activity report leaves them blank.
-- **Usage numbers that Microsoft leaves blank.** Emails, Teams messages, calls, meetings, Office installs and Copilot
-  use showed as 0 when Microsoft's usage reports left them out. They now say *Not known*. A licence isn't suggested
-  for a cheaper one when Microsoft doesn't say whether someone uses the desktop apps, and nobody is told to remove a
-  licence when it isn't known whether the mailbox still gets email. This starts with each client's next collection.
+- **Usage that Microsoft doesn't report.** Emails, Teams messages, calls, meetings, Office apps, installs and Copilot
+  use showed as 0 when Microsoft's usage reports left the number blank or left the person out. They now say *Not
+  known*. No licence is suggested for removal or a cheaper plan because of something the reports don't say, and one
+  given in the last 14 days isn't judged yet. Somebody missing from Microsoft's Copilot report isn't counted as an
+  unused Copilot licence. Blank numbers show this way from each client's next collection.
+- **Mailbox permissions no longer calls every right "Full access".** Exchange can also let somebody change who has
+  access, change who owns a mailbox, delete it, or only see who has access. Each now has its own words, on every page
+  that shows who can use a mailbox. Somebody who can change access is flagged like somebody who has it, because they
+  can give it to themselves.
+- **Inbox rules no longer say "All messages" for a rule that only acts on some.** Conditions such as "sent only to
+  this mailbox" or "has an attachment" are now described, and so are a rule's exceptions. Anything Office Sentry can't
+  describe says so. Findings and risk levels were right and don't change. After the update, a rule with an exception
+  shows once in What changed.
+- **"Your other clients" no longer matches two different inbox rules** that only looked the same.
 
 ### Security
 
