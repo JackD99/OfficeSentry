@@ -371,7 +371,11 @@ def test_an_app_whose_groups_werent_read_isnt_one_nobody_gets(db, two_tenants):
 
 @pytest.mark.parametrize(
     ("answer", "state"),
-    [(ERROR, "failed"), (DENIED, "unavailable"), ((404, {"error": {"code": "NotFound", "message": "x"}}), "unavailable")],
+    [
+        (ERROR, "failed"),
+        (DENIED, "unavailable"),
+        ((404, {"error": {"code": "NotFound", "message": "x"}}), "unavailable"),
+    ],
 )
 def test_one_list_that_isnt_answered_doesnt_lose_the_others(db, two_tenants, answer, state):
     alpha, _ = two_tenants
