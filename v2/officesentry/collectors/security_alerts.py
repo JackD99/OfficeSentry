@@ -8,7 +8,7 @@ that Defender refuses (no product that reports to it) is stored as unavailable, 
 
 Keeps what's still open, however old (Defender keeps alerts for 180 days), and what was resolved in the last
 ``defender.DAYS`` days. An alert's evidence is cut to the accounts and devices it names: nothing from an email or
-a file, and never a command line or a process.
+a file, and never a command line or a process. Nor are anyone's comments kept, or Microsoft's advice.
 
 Through the day (``daytime.py``) it asks only for what Defender changed since the last read, and lays that over what
 was held: an alert is changed or resolved, never taken away.
@@ -28,7 +28,7 @@ from .connection import awaiting, granted
 
 # Pages of Microsoft's own size (it documents none, and no $top maximum); newest first, so a cut keeps the newest.
 MAX_PAGES = 200
-NAMED = 10  # accounts or devices kept per alert
+NAMED = 10  # accounts, devices or attack methods kept per alert
 
 USER_EVIDENCE = ("userEvidence", "mailboxEvidence")
 DEVICE_EVIDENCE = ("deviceEvidence",)
@@ -66,6 +66,16 @@ def named(evidence: list | None) -> tuple[list[str], list[str]]:
     return list(users)[:NAMED], list(devices)[:NAMED]
 
 
+def _texts(value) -> list[str]:
+    """The texts in a list, once each; none for anything else."""
+    return list(dict.fromkeys(filter(None, map(text_or_none, value))))[:NAMED] if isinstance(value, list) else []
+
+
+def _priority(value) -> int | None:
+    """Defender's own order for incidents, from 0 to 100. It gives none to some clients, or while it works it out."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 100 else None
+
+
 def alert(a: dict) -> dict:
     users, devices = named(a.get("evidence"))
     return {
@@ -74,7 +84,8 @@ def alert(a: dict) -> dict:
         "status": text_or_none(a.get("status")),
         "classification": text_or_none(a.get("classification")),
         "determination": text_or_none(a.get("determination")),
-        "category": text_or_none(a.get("category")),
+        # Microsoft is replacing ``category`` with ``categories``.
+        "category": text_or_none(a.get("category")) or next(iter(_texts(a.get("categories"))), None),
         "source": text_or_none(a.get("serviceSource")),
         "incident": text_or_none(a.get("incidentId")),
         "assignedTo": text_or_none(a.get("assignedTo")),
@@ -84,6 +95,14 @@ def alert(a: dict) -> dict:
         "url": text_or_none(a.get("alertWebUrl")),
         "users": users,
         "devices": devices,
+        # Since 2.28. An alert read before then has none of these until the next night.
+        "investigation": text_or_none(a.get("investigationState")),
+        "firstActivity": text_or_none(a.get("firstActivityDateTime")),
+        "techniques": _texts(a.get("mitreTechniques")),
+        "threat": text_or_none(a.get("threatDisplayName")),
+        "family": text_or_none(a.get("threatFamilyName")),
+        "actor": text_or_none(a.get("actorDisplayName")),
+        "detector": text_or_none(a.get("detectionSource")),
     }
 
 
@@ -100,6 +119,7 @@ def incident(i: dict) -> dict:
         "updated": text_or_none(i.get("lastUpdateDateTime")),
         "url": text_or_none(i.get("incidentWebUrl")),
         "tags": [t for t in tags if isinstance(t, str)][:NAMED] if isinstance(tags, list) else [],
+        "priority": _priority(i.get("priorityScore")),  # since 2.28
     }
 
 
