@@ -105,6 +105,7 @@ class InboxRules(Collector):
                             "hasError": r.get("hasError"),
                             "sequence": r.get("sequence"),
                             "conditions": r.get("conditions") or {},
+                            "exceptions": r.get("exceptions") or {},
                             "actions": r.get("actions") or {},
                             "moveToFolderName": _folder_of(r, folders) if folder_id else None,
                         },

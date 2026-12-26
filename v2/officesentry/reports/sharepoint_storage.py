@@ -8,12 +8,14 @@ which sites, folders and files hold it, and how to free it.
 from __future__ import annotations
 
 from datetime import datetime
+from urllib.parse import unquote
 
 from ..collectors.sharepoint_lookup import DENIED_TEXT, is_system_site
 from ..collectors.sharepoint_storage import NEARLY_FULL, STALE_DAYS
 from ..snapshot import TenantSnapshot
 from ..storage import tenant_storage
 from ..text import nouns, plural, verb
+from ..values import as_text
 from .data_reports import Chart, DataReport, Link, PageLink, Rows, Section, Tile, _date, metric_trend
 from .registry import report
 from .set_aside import NoLicence
@@ -38,6 +40,12 @@ HOW = {
 
 
 SPACE = Rows("Where the space goes")
+NO_VERSIONS = "Libraries that keep few older versions"
+# Microsoft advises against fewer, and only its APIs can set it:
+# learn.microsoft.com/sharepoint/document-library-version-history-limits
+FEW_VERSIONS = 100
+# Libraries SharePoint makes for itself in a site, by the last part of their address: nobody's work is in them.
+OWN_LIBRARIES = {"siteassets", "sitepages", "style library", "formservertemplates"}
 
 
 def _percent(part: float, whole: float) -> str:
@@ -99,10 +107,11 @@ def _months_left(free: int, growth: float | None) -> str:
     "SharePoint storage",
     "What fills the tenant's SharePoint storage and what to clean up: "
     "sites, folders, large and old files, version history and recycle bins.",
-    ("sharepoint_storage", "tenant_profile", "sharepoint_usage"),
+    ("sharepoint_storage", "tenant_profile", "sharepoint_usage", "site_permissions"),
     group="files",
     order=20,
-    keywords="spo quota full space versions recycle bin large old files cleanup",
+    keywords="spo quota full space versions recycle bin large old files cleanup version history off "
+    "versioning library settings",
 )
 def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     status = (snap.objects("sharepoint_storage", "storage_status") or [None])[0]
@@ -432,6 +441,7 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 ]
             )
         sections.append(mine)
+    sections.append(_few_versions(snap))
     report.sections = sections
     report.footnote = (
         f"Read {status.get('files') or 0:,} files in {status.get('libraries') or 0} libraries on "
@@ -443,3 +453,55 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             else ""
         )
     )
+
+
+def _few_versions(snap: TenantSnapshot) -> Section:
+    """Libraries where a file that's overwritten or encrypted can't be put back from its version history."""
+    section = Section(
+        NO_VERSIONS,
+        ["Library", "Site", "Older versions kept"],
+        intro="When somebody overwrites a file here, or ransomware encrypts it, there may be no earlier version to go "
+        "back to. Turn on version history in the library's settings.",
+        empty="Every library keeps older versions of its files.",
+        needs=("site_permissions",),
+        about=("Library", "Site"),
+    )
+    status = (snap.objects("site_permissions", "permissions_status") or [{}])[0]
+    sites = snap.objects("site_permissions", "site") or []
+    # Whether version history is on, for every library SharePoint said it for.
+    told = {s["_id"]: [x.get("versioning") is not None for x in s.get("libraries") or []] for s in sites}
+    if not any(s.get("libraries") == [] or any(told[s["_id"]]) for s in sites):
+        section.unread = tuple(section.columns)
+        section.empty = (
+            "Not checked: this needs the client to approve the SharePoint permission."
+            if status.get("reason") == "consent"
+            else "Not checked: the settings of the client's libraries haven't been read yet."
+        )
+        return section
+    unread = (status.get("unreadable") or 0) + sum(s.get("libraries") is None or not all(told[s["_id"]]) for s in sites)
+    for s in sorted(sites, key=lambda s: as_text(s.get("name")).lower()):
+        for x in s.get("libraries") or []:
+            address = as_text(x.get("url"))
+            if unquote(address).rsplit("/", 1)[-1].lower() in OWN_LIBRARIES:
+                continue
+            limit = x.get("majorLimit")
+            if x.get("versioning") is False:
+                kept, flag = "None", "medium"
+            elif x.get("versioning") is True and isinstance(limit, int) and 0 < limit < FEW_VERSIONS:
+                kept, flag = f"Up to {limit}", "low"
+            else:
+                continue
+            section.add(
+                [
+                    Link(as_text(x.get("title")), address) if address else as_text(x.get("title")),
+                    Link(as_text(s.get("name")), as_text(s.get("url"))),
+                    kept,
+                ],
+                flag,
+            )
+    section.worst_first()
+    if unread or not status.get("complete", True):
+        section.intro += " Some sites couldn't be read, so there may be more."
+        if not section.rows:
+            section.empty = "None found, but some sites couldn't be read."
+    return section

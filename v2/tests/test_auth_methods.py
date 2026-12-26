@@ -9,7 +9,7 @@ import responses
 from openpyxl import load_workbook
 
 from officesentry import authmethods, store
-from officesentry.reports import data_reports, evidence, user_profile
+from officesentry.reports import auth_methods, data_reports, evidence, user_profile
 from officesentry.rules import evaluate
 from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
@@ -296,10 +296,10 @@ def test_report_password_hygiene(db, tenant):
     assert figures["Password over a year old"] == 2  # Breakglass and Carl
     assert figures["Never signed in, old password"] == 1
     passwords = _rows(_sections(report)["Password age"])
-    assert passwords["nick@x.com"][1] == "medium" and passwords["nick@x.com"][0][4] == "Never"
-    assert passwords["carl@x.com"][1] == "medium" and "no MFA" in passwords["carl@x.com"][0][6]
-    assert passwords["bg@x.com"][1] is None and "MFA protects it" in passwords["bg@x.com"][0][6]
-    assert passwords["carl@x.com"][0][1:3] == ["2024-06-01", "Yes"]
+    assert passwords["nick@x.com"][1] == "medium" and passwords["nick@x.com"][0][5] == "Never"
+    assert passwords["carl@x.com"][1] == "medium" and "no MFA" in passwords["carl@x.com"][0][7]
+    assert passwords["bg@x.com"][1] is None and "MFA protects it" in passwords["bg@x.com"][0][7]
+    assert passwords["carl@x.com"][0][1:4] == ["2024-06-01", "Yes", "Never"]
     expiry = _rows(_sections(report)["Password expiry policy"])
     assert expiry["x.com"][0][2] == "Never" and expiry["x.com"][1] is None
     assert expiry["parked.com"][0][2:4] == ["90 days", "14 days"] and expiry["parked.com"][1] == "low"
@@ -419,3 +419,18 @@ def test_account_page_shows_method_strength(db, tenant):
     dana = user_profile.build(db, tenant, "u8", NOW)
     assert dict(next(p for p in dana.parts if p.key == "mfa").facts)["Asked for first"] == "Text message (SMS)"
     assert not any("phishing-resistant" in a.text for a in dana.attention)  # not an admin
+
+
+def test_when_each_password_runs_out():
+    by_domain = {"x.com": 90, "y.com": auth_methods.NEVER, "fed.com": auth_methods.ELSEWHERE}
+    changed = datetime(2026, 9, 1, tzinfo=UTC)
+
+    def runs_out(address: str, when=changed, **fields) -> str:
+        return auth_methods._runs_out({"userPrincipalName": address, **fields}, when, by_domain)
+
+    assert runs_out("ann@X.com") == "2026-11-30"
+    assert runs_out("ann@x.com", passwordNeverExpires=True) == "Never"
+    assert runs_out("ann@y.com") == "Never"
+    assert runs_out("ann@x.com", onPremisesSyncEnabled=True) == "Set by on-premises AD"
+    assert runs_out("ann@fed.com") == "Set by the federation service"
+    assert runs_out("ann@x.com", None) == runs_out("ann@elsewhere.com") == "Unknown"

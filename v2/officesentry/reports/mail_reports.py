@@ -108,7 +108,7 @@ def inbox_rules(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
                 r.get("displayName"),
                 r.get("isEnabled", True),
                 "; ".join(k.reasons),
-                f"{_describe_conditions(r.get('conditions') or {})}: {_describe_actions(r)}",
+                f"{_describe_conditions(r)}: {_describe_actions(r)}",
             ],
             k.severity,
         )
@@ -139,10 +139,14 @@ def inbox_rules(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
                 r.get("mailbox"),
                 r.get("displayName"),
                 r.get("isEnabled", True),
-                _describe_conditions(r.get("conditions") or {}),
+                _describe_conditions(r),
                 _describe_actions(r),
             ],
             k.severity,
+        )
+    if any("exceptions" not in r for r in rules):  # an earlier version read them
+        report.notes.append(
+            "Some rules were last read before Office Sentry kept exceptions, so the mail they leave alone isn't known."
         )
     high = sum(1 for _, k in flagged if k.severity == "high")
     report.highlights = [
@@ -555,6 +559,14 @@ def _percent(value: float | None) -> str:
 
 # -- Legacy sign-ins and SMTP AUTH ----------------------------------------------------------------
 
+# The ways into a mailbox that can ask for MFA: Outlook and webmail, phones' own mail apps, and apps that use EWS.
+OTHER_WAYS = {
+    "MAPIEnabled": "Outlook on a computer",
+    "OWAEnabled": "Outlook on the web",
+    "ActiveSyncEnabled": "Phone mail apps (ActiveSync)",
+    "EwsEnabled": "Apps using EWS",
+}
+
 
 @report(
     "legacy-auth",
@@ -620,8 +632,9 @@ def legacy_auth(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         allowed = 0
         protocols = Section(
             "What each mailbox allows",
-            ["Mailbox", "SMTP AUTH", "Used SMTP AUTH recently", "POP", "IMAP"],
+            ["Mailbox", "SMTP AUTH", "Used SMTP AUTH recently", "POP", "IMAP", *OTHER_WAYS.values()],
             empty="No mailboxes.",
+            optional=tuple(OTHER_WAYS.values()),
         )
         for c in sorted(cas, key=lambda c: as_text(c.get("PrimarySmtpAddress")).lower()):
             setting = c.get("SmtpClientAuthenticationDisabled")
@@ -640,13 +653,15 @@ def legacy_auth(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
                     upn in smtp_users if status and status.get("available") else "Unknown",
                     c.get("PopEnabled"),
                     c.get("ImapEnabled"),
+                    *(c.get(key) for key in OTHER_WAYS),
                 ],
                 "low" if smtp_on and upn not in smtp_users else None,
             )
         org = ("on" if org_off is False else "off") if org_off is not None else "unknown"
         protocols.intro = (
             f"SMTP AUTH is {org} for the organisation, and {allowed} of {_plural(len(cas), 'mailbox')} "
-            "allow it. Turn it off for mailboxes that haven't used it recently."
+            "allow it. Turn it off for mailboxes that haven't used it recently. Outlook, webmail, phones and apps are "
+            "other ways in, which Columns can show."
         )
         sections.append(protocols)
     report.sections = sections

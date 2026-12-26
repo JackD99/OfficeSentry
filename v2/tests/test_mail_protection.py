@@ -17,6 +17,7 @@ from officesentry.snapshot import TenantSnapshot
 from tests import graphdata as gd
 from tests import mailprotectiondata as mpd
 from tests.seed import seed_tenant
+from tests.stored import unpack
 from tests.test_collectors import SKUS
 
 NOW = datetime.now(UTC)
@@ -407,3 +408,34 @@ def test_checks_say_the_same_as_the_report_when_a_preset_covers_everyone(db, two
     report = _report(db, alpha)
     assert len([r for r in _table(report, "Needs attention") if r["Kind"].endswith("policy")]) == 3
     assert next(t.value for t in report.tiles if t.label == "Allowed sender domains") == 1
+
+
+def test_mailboxes_with_limits_of_their_own(db, two_tenants):
+    alpha, _ = two_tenants
+    boxes = copy.deepcopy(gd.EXCHANGE["Get-Mailbox"])
+    plain = {**boxes[0], "ExternalDirectoryObjectId": "u5", "Guid": "g-u5", "PrimarySmtpAddress": "eve@x.com"}
+    small = {**plain, "ExternalDirectoryObjectId": "u8", "Guid": "g-u8", "PrimarySmtpAddress": "small@x.com"}
+    small |= {"RecipientLimits": "50", "RejectMessagesFromSendersOrMembers": ["Bob"]}
+    seed_tenant(db, alpha, exchange=_exchange(**{"Get-Mailbox": [*boxes, plain, small]}))
+    rows = _table(_report(db, alpha), report_module.LIMITS)
+    assert rows == [  # Ann's and Eve's are like most here, so they're left out
+        {
+            "Mailbox": "info@x.com",
+            "Who can write to it": "Only people inside; Only Ann",
+            "Largest it can send": "35 MB",
+            "Largest it can receive": "150 MB",
+            "Recipients a message": "500",
+        },
+        {
+            "Mailbox": "small@x.com",
+            "Who can write to it": "Not Bob",
+            "Largest it can send": "35 MB",
+            "Largest it can receive": "36 MB",
+            "Recipients a message": "50",
+        },
+    ]
+
+    unpack(db, "mailbox")
+    db.execute("UPDATE objects SET data = json_remove(data, '$.MaxReceiveSize') WHERE kind = 'mailbox'")
+    section = next(s for s in _report(db, alpha).sections if s.title == report_module.LIMITS)
+    assert not section.rows and section.empty.startswith("Not checked")  # read before 2.27
