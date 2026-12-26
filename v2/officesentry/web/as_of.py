@@ -9,7 +9,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 
+from flask import request
+
 from .. import state_history
+from ..reports.registry import source_of
 
 
 def _parse(raw) -> date | None:
@@ -76,6 +79,12 @@ def day(conn, tenant_id: int, raw, today: date | None = None) -> Day:
             f"Office Sentry's data starts on {_label(first)}, so this is how it was then.",
         )
     return Day(on, first, today)
+
+
+def day_of(conn, tenant_id: int, key: str) -> Day:
+    """The day the address asks to see this report on (``?on=``). Some rows only show as they are now."""
+    made = source_of(key)
+    return day(conn, tenant_id, request.args.get("on") if made is None or made.dated else None)
 
 
 @dataclass

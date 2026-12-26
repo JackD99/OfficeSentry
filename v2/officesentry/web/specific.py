@@ -11,19 +11,22 @@ For staff only. What a client's own people see is chosen a detail report at a ti
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from urllib.parse import urlencode
 
-from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, g, redirect, render_template, request, session, url_for
 
 from .. import delivery
 from ..db import audit, transaction, utcnow
-from ..reports import branding, data_reports, kept_rows, tables, views
+from ..reports import answers, branding, data_reports, kept_rows, month_changes, tables, unsure, views
 from ..reports.specific import CATEGORIES, ENTRIES, JOBS, Category, Entry, Family, Job, Topic, across, counts, find
 from ..reports.specific.judge import as_report, judge, opening
+from ..reports.specific.said import flagged, said, said_across, urgent
+from ..snapshot import TenantSnapshot
 from ..text import plural
 from . import as_of, recent, row_details, saved_views
 from .access import (
@@ -118,6 +121,18 @@ class Chip:
     href: str
     n: int | None = None  # None: not known, or not yet
     why: str = ""  # why it can't be told here
+    urgent: int = 0  # of its rows, how many need somebody
+
+    @property
+    def unread(self) -> bool:
+        """Whether that's because Microsoft didn't answer, rather than something the client doesn't have."""
+        return bool(self.why and (self.why.startswith(data_reports.NOT_CHECKED) or unsure.MISSING.search(self.why)))
+
+    @property
+    def worth_a_look(self) -> bool:
+        """A question whose answer is mostly things to deal with: not a whole table that has some in it."""
+        return self.entry.view.fewer_rows and 2 * self.urgent >= (self.n or 1)
+
     title: str = ""
 
 
@@ -152,6 +167,7 @@ class Lists:
         found = self.found.get(entry.key)
         if found is None:
             return out
+        out.urgent = found.urgent
         if self.tenant:
             out.n, out.why = (found.n if found.known else None), found.problem
         else:
@@ -173,11 +189,32 @@ class Lists:
         return Line(lead.family, self.chip(lead, name or lead.family.title), whole, shown, len(chips) - len(shown))
 
 
+WORTH = 5  # reports the front page points at
+WORTH_EACH = 1  # and at most this many from one topic, so one bad table doesn't fill the list
+
+
+def _worth_a_look(lists: Lists, entries: list[Entry]) -> tuple[list[Chip], Counter[Category]]:
+    """(the reports with the most to deal with, how many of those each category has)."""
+    chips = [c for e in entries if (c := lists.chip(e, e.title)).worth_a_look]
+    size = Counter(c.entry.category for c in chips)
+    picked: list[Chip] = []
+    for c in sorted(chips, key=lambda c: -c.urgent):
+        if sum(p.entry.topic is c.entry.topic for p in picked) < WORTH_EACH:
+            picked.append(c)
+    return picked[:WORTH], size
+
+
+LAST_CLIENT = "library_client"  # whose lists the library had last, "" for everybody's
+
+
 def _choice() -> tuple[object, list, bool]:
     """(the client the lists are for or None, the clients this person sees, whether they can look across them)."""
     tenants = visible_tenants(g.db, g.user)
     compares = can("clients.compare") and len(tenants) > 1
-    tenant = next((t for t in tenants if str(t["id"]) == request.args.get("tenant", "")), None)
+    if (asked := request.args.get("tenant")) is not None:
+        session[LAST_CLIENT] = asked[:20]
+    asked = session.get(LAST_CLIENT, "") if asked is None else asked
+    tenant = next((t for t in tenants if str(t["id"]) == asked), None)
     if tenant is None and not compares:
         tenant = tenants[0] if tenants else None
     return tenant, tenants, compares
@@ -192,7 +229,6 @@ def _mine(lists: Lists, there: dict[str, Entry]) -> tuple[list[Chip], list[Chip]
     )
     seen = dict.fromkeys(r[0].removeprefix(PIN) for r in rows)
     last = [there[k] for k in seen if k in there and there[k] not in pins][:6]
-    lists.count([*pins, *last])
     return [lists.chip(e, e.title) for e in pins], [lists.chip(e, e.title) for e in last]
 
 
@@ -207,9 +243,18 @@ def index():
     q = " ".join(request.args.get("q", "").split())[:200]
     page = {"tenant": tenant, "tenants": tenants, "compares": compares, "q": q, "total": len(entries)}
     if not q:
+        lists.count(entries)
         pins, last = _mine(lists, {e.key: e for e in entries})
+        worth, size = _worth_a_look(lists, entries)
         return render_template(
-            "specific_index.html", categories=_categories(entries), jobs=_jobs(entries), pins=pins, last=last, **page
+            "specific_index.html",
+            categories=_categories(entries),
+            jobs=_jobs(entries),
+            pins=pins,
+            last=last,
+            worth=worth,
+            size=size,
+            **page,
         )
     hits = find.search(q, entries)
     category = next((c for c in CATEGORIES if c.key == request.args.get("in")), None)
@@ -362,8 +407,9 @@ def report(tenant_id: int, key: str):
     entry = _entry_or_404(key, t["id"])
     require(*by_entry(key), tenant_id=t["id"])
     _record(entry, t, "Opened")
-    day = as_of.day(g.db, t["id"], request.args.get("on"))
-    base = data_reports.build(g.db, t, entry.report, as_of=day.as_of, opens=opens_on(t["id"]))
+    day = as_of.day_of(g.db, t["id"], entry.report)
+    snap = TenantSnapshot(g.db, t, as_of=day.as_of)
+    base = data_reports.build(g.db, t, entry.report, as_of=day.as_of, snap=snap, opens=opens_on(t["id"]))
     there = opened(t["id"])
     judged = {e.key: judge(base, e) for e in entry.family.entries}
     found = judged[key]
@@ -376,13 +422,27 @@ def report(tenant_id: int, key: str):
         return alone
     stays = f"?{urlencode(day.query)}" if day.query else ""
     buttons = [
-        Chip(e, e.label, href(e, t["id"]) + stays, len(f.rows) if f.known else None, f.problem, e.title)
+        Chip(
+            e,
+            e.label,
+            href(e, t["id"]) + stays,
+            len(f.rows) if f.known else None,
+            f.problem,
+            title=e.title,
+            urgent=urgent(f),
+        )
         for e, f in ((e, judged[e.key]) for e in entry.family.entries)
         if e in there
     ]
     query = [*day.query.items(), *entry.view.params()]
+    reads = opens_on(t["id"])
+    then, since = None, base.generated_at - timedelta(days=answers.DAYS)
+    if entry.source is None and data_reports.fullest(entry.report, reads) and not base.unavailable:
+        then, _why = month_changes.then(g.db, t, base, since, snap)
     return render_template(
         "specific.html",
+        said=said(entry, found, then, since.date()),
+        urgent_query=flagged(entry),
         **(row | {"tenant": t}),
         entry=entry,
         report=shown,
@@ -444,7 +504,7 @@ def _download(tenant_id: int, key: str):
     entry = _entry_or_404(key, t["id"])
     require(*by_entry(key), tenant_id=t["id"])
     _record(entry, t, "Downloaded")
-    day = as_of.day(g.db, t["id"], request.args.get("on"))
+    day = as_of.day_of(g.db, t["id"], entry.report)
     base = data_reports.build(g.db, t, entry.report, as_of=day.as_of, opens=opens_on(t["id"]))
     return t, day, views.apply(as_report(base, entry, judge(base, entry)), _own_view(entry))
 
@@ -470,7 +530,8 @@ def report_file(tenant_id: int, key: str, ext: str):
 
 def _file(shown, name: str, ext: str):
     if ext == "csv" and shown.sections:
-        said = "; ".join(filter(None, [shown.notice, *shown.notes]))
+        why = unsure.why_empty(shown, shown.sections[0]) or shown.notice
+        said = "; ".join(filter(None, [why, *shown.notes]))
         return file_response(tables.to_csv(data_reports.section_table(shown.sections[0]), notice=said), name, ext)
     if ext == "csv":
         return file_response(tables.to_csv(tables.Table("", ["Note"], [[shown.unavailable or ""]])), name, ext)
@@ -506,6 +567,8 @@ def everywhere(key: str):
         "specific_across.html",
         **row,
         entry=entry,
+        said=said_across(None if data.late else data.section),
+        urgent_query=flagged(entry),
         report=data.report,
         data=data,
         tv=tv,

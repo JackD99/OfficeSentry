@@ -986,6 +986,8 @@ def carry(view: View, report: DataReport) -> tuple[View, View]:
 
 def apply(report: DataReport, view: View) -> DataReport:
     """A copy of the report with the view applied to its tables (and their charts drawn), for downloads."""
+    from . import unsure  # it imports this module
+
     if not view or not report.sections:
         return figures(report)
     out = copy.copy(report)
@@ -1013,7 +1015,7 @@ def apply(report: DataReport, view: View) -> DataReport:
                 rows=[[cell(r, i) for i in cols] + [said[r] for _, said in beside] for r in rows],
                 flags=[flags[r] for r in rows],
                 intro=section.intro,
-                empty="No rows match the filters." if section.rows else section.empty,
+                empty=unsure.none_left(section, table, view, today) if section.rows and not rows else section.empty,
                 compare=section.compare,
                 flag_name=section.flag_name,
                 group=section.group,
