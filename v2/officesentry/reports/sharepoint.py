@@ -7,6 +7,7 @@ Builders read the snapshots written by ``collectors/sharepoint.py`` and fill a
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
@@ -21,6 +22,7 @@ from ..text import plural
 from ..times import ISO
 from ..usage import names_part, owner_label
 from ..usage_sites import hidden, usage_sites
+from ..values import int_or_none
 from .charts import chart_views, line_chart
 from .data_reports import Chart, DataReport, Link, Rows, Section, Tile, _date, metric_trend
 from .registry import report
@@ -46,6 +48,21 @@ TEMPLATES = {
 
 
 SHARED_SITES = "Sites shared outside the organisation"
+# What each of these is called in the note about a blank one.
+SITE_COUNTS = {
+    "storageUsed": "storage used",
+    "files": "the number of files",
+    "anyoneLinks": "anyone links",
+    "guestLinks": "guest links",
+    "companyLinks": "organisation links",
+}
+DRIVE_COUNTS = {
+    "storageUsed": "storage used",
+    "storageAllocated": "the storage limit",
+    "files": "the number of files",
+    "activeFiles": "active files",
+}
+NOT_KNOWN = "Not known"  # a count or size Microsoft's usage report left blank
 
 
 def _with_links(rows: list[dict], column: str, key: str) -> Rows | None:
@@ -71,6 +88,28 @@ def older_versions(file: dict) -> str:
     """What a file's older versions take; SharePoint doesn't always say."""
     versions = file.get("versions")
     return "Not known" if versions is None else size(versions) if versions else "None"
+
+
+def known(n: int | None, words: Callable[[int], object] = lambda n: n):
+    """A count or size from Microsoft's usage report as a cell: one it left blank isn't 0."""
+    return NOT_KNOWN if n is None else words(n)
+
+
+def known_total(rows: list[dict], key: str, words: Callable[[int], object] = lambda n: n) -> tuple[object, bool]:
+    """A figure for all the rows together, and whether it's the whole of it: Microsoft can leave a row's blank."""
+    counts = [r[key] for r in rows if r[key] is not None]
+    whole, total = len(counts) == len(rows), sum(counts)
+    return (words(total) if whole else f"At least {words(total)}" if total else NOT_KNOWN), whole
+
+
+def _left_blank(rows: list[dict], what: str, columns: dict[str, str]) -> list[str]:
+    """The note about what Microsoft left blank, if it did: ``columns`` names each count and size checked."""
+    gaps = [
+        f"{name} for {plural(n, what)}" for key, name in columns.items() if (n := sum(r[key] is None for r in rows))
+    ]
+    if not gaps:
+        return []
+    return [f"Microsoft's usage report left out {', '.join(gaps)}. Those are not known, so totals may be too low."]
 
 
 def _signed_size(n: int | None) -> str:
@@ -300,7 +339,7 @@ def sites(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         return
     rows = [
         {
-            **_counts(r, "anyoneLinks", "guestLinks", "companyLinks", "files", "storageUsed"),
+            **_counts(r, *SITE_COUNTS),
             "externalSharing": "Unknown" if r.get("externalSharing") is None else bool(r["externalSharing"]),
         }
         for r in usage_sites(snap) or []
@@ -312,6 +351,7 @@ def sites(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     report.parts |= names_read(snap)
     if unnamed := sum(not r.get("url") and not hidden(r) for r in rows):
         report.notes.append(_unnamed_note(snap, unnamed))
+    report.notes += _left_blank(rows, "site", SITE_COUNTS)
     user_sites = [r for r in rows if site_type(r) != "System"]
 
     read = snap.read_at("sharepoint_usage", now)
@@ -322,9 +362,9 @@ def sites(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
 
     points = storage_points(snap, "sharepoint")
     growth = _growth(points, now)
-    total = sum(r["storageUsed"] for r in rows)
-    anyone = sum(r["anyoneLinks"] for r in rows)
-    guest = sum(r["guestLinks"] for r in rows)
+    total, _ = known_total(rows, "storageUsed", size)
+    anyone, anyone_whole = known_total(rows, "anyoneLinks")
+    guest, guest_whole = known_total(rows, "guestLinks")
     stale = [r for r in user_sites if inactive(r)]
     report.tiles = [
         Tile(
@@ -335,7 +375,7 @@ def sites(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         ),
         Tile(
             "SharePoint storage used",
-            size(total),
+            total,
             (f"{_signed_size(growth)} in {GROWTH_DAYS} days" if growth is not None else ""),
             rows=Rows("All sites"),
             trend=metric_trend(snap, "sharepoint.storage_bytes", now, size),
@@ -344,7 +384,7 @@ def sites(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "Anyone links",
             anyone,
             "No sign-in needed to open",
-            "bad" if anyone else "ok",
+            "bad" if any(r["anyoneLinks"] for r in rows) else "ok" if anyone_whole else None,
             _with_links(rows, "Anyone links", "anyoneLinks"),
             metric_trend(snap, "sharepoint.links.anyone", now),
         ),
@@ -366,16 +406,20 @@ def sites(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         ["Site", "Anyone links", "Guest links", "Organisation links", "External sharing on", "Last activity"],
         intro="Sharing links on each site, from Microsoft's count. Anyone links open without signing "
         "in. The Shared files report lists the files behind them." + _as_of(status),
-        empty="No site has anyone or guest links.",
+        empty="No site has anyone or guest links."
+        if anyone_whole and guest_whole
+        else "None found, but Microsoft left out how many links some sites have, so whether they have any isn't known.",
     )
-    for r in sorted(rows, key=lambda r: (-r["anyoneLinks"], -r["guestLinks"], site_label(r, names).lower())):
+    for r in sorted(
+        rows, key=lambda r: (-(r["anyoneLinks"] or 0), -(r["guestLinks"] or 0), site_label(r, names).lower())
+    ):
         if r["anyoneLinks"] or r["guestLinks"]:
             shared.add(
                 [
                     site_cell(r, names),
-                    r["anyoneLinks"],
-                    r["guestLinks"],
-                    r["companyLinks"],
+                    known(r["anyoneLinks"]),
+                    known(r["guestLinks"]),
+                    known(r["companyLinks"]),
                     r["externalSharing"],
                     _date(r.get("lastActivityDate")) or "None recorded",
                 ],
@@ -397,8 +441,8 @@ def sites(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                 site_type(r),
                 owner_label(r),
                 _date(r.get("lastActivityDate")) or "None recorded",
-                size(r["storageUsed"]),
-                r["files"],
+                known(r["storageUsed"], size),
+                known(r["files"]),
             ],
             "low",
         )
@@ -423,16 +467,16 @@ def sites(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         empty="No sites.",
     )
     every.chart = Chart("Site", ("Storage",), title="Largest sites")
-    for r in sorted(rows, key=lambda r: -r["storageUsed"]):
+    for r in sorted(rows, key=_largest):
         prev = (before or {}).get(r["_id"]) or by_site.get(r.get("siteId")) if not hidden(r) else None
         every.add(
             [
                 site_cell(r, names),
                 site_type(r),
                 owner_label(r),
-                size(r["storageUsed"]),
-                _signed_size(r["storageUsed"] - prev["storageUsed"]) if prev else "",
-                r["files"],
+                known(r["storageUsed"], size),
+                _change(r["storageUsed"], prev["storageUsed"]) if prev else "",
+                known(r["files"]),
                 _date(r.get("lastActivityDate")) or "None recorded",
                 r["externalSharing"],
                 r.get("url") or "",
@@ -445,8 +489,17 @@ def sites(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
 
 
 def _counts(row: dict, *keys: str) -> dict:
-    """The row with missing or null counts read as 0 (Microsoft's usage reports sometimes leave them out)."""
-    return {**row, **{k: row.get(k) or 0 for k in keys}}
+    """The row with a missing count as None: Microsoft's usage reports sometimes leave one out, which isn't 0."""
+    return {**row, **{k: int_or_none(row.get(k)) for k in keys}}
+
+
+def _largest(row: dict) -> tuple[bool, int]:
+    """Largest first, those whose size isn't known last."""
+    return row["storageUsed"] is None, -(row["storageUsed"] or 0)
+
+
+def _change(now: int | None, before: int | None) -> str:
+    return NOT_KNOWN if now is None or before is None else _signed_size(now - before)
 
 
 @report(
@@ -463,13 +516,12 @@ def onedrive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     if status is None:
         return
     rows = [
-        _counts(r, "storageUsed", "storageAllocated", "files", "activeFiles")
-        for r in snap.objects("sharepoint_usage", "onedrive") or []
-        if not r.get("deleted")
+        _counts(r, *DRIVE_COUNTS) for r in snap.objects("sharepoint_usage", "onedrive") or [] if not r.get("deleted")
     ]
     accounts = snap.objects("users", "user")
     users = {(u.get("userPrincipalName") or "").lower(): u for u in accounts or []}
     hidden = any(r.get("concealed") for r in rows)
+    report.notes += _left_blank(rows, "OneDrive", DRIVE_COUNTS)
 
     def account(r):
         if r.get("concealed"):
@@ -488,7 +540,7 @@ def onedrive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         Tile("OneDrives", len(rows), rows=Rows("All OneDrives"), trend=metric_trend(snap, "onedrive.accounts", now)),
         Tile(
             "OneDrive storage used",
-            size(sum(r["storageUsed"] for r in rows)),
+            known_total(rows, "storageUsed", size)[0],
             f"{_signed_size(growth)} in {GROWTH_DAYS} days" if growth is not None else "",
             rows=Rows("All OneDrives"),
             trend=metric_trend(snap, "onedrive.storage_bytes", now, size),
@@ -525,13 +577,13 @@ def onedrive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         if not hidden
         else "Can't match OneDrives to accounts while Microsoft hides names (see above).",
     )
-    for r in sorted(left, key=lambda r: -r["storageUsed"]):
+    for r in sorted(left, key=_largest):
         gone.add(
             [
                 owner_label(r),
                 account(r),
-                size(r["storageUsed"]),
-                r["files"],
+                known(r["storageUsed"], size),
+                known(r["files"]),
                 _date(r.get("lastActivityDate")) or "None recorded",
             ],
             "low",
@@ -570,17 +622,22 @@ def onedrive(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         intro="Largest first." + _as_of(status),
         empty="No OneDrives.",
     )
-    for r in sorted(rows, key=lambda r: -r["storageUsed"]):
-        pct = 100 * r["storageUsed"] / r["storageAllocated"] if r["storageAllocated"] else None
-        quota = "" if pct is None else ("Under 1%" if 0 < pct < 1 else f"{pct:.0f}%")
+    for r in sorted(rows, key=_largest):
+        used, allowed = r["storageUsed"], r["storageAllocated"]
+        pct = 100 * used / allowed if used is not None and allowed else None
+        quota = (
+            (NOT_KNOWN if used is None or allowed is None else "")
+            if pct is None
+            else ("Under 1%" if 0 < pct < 1 else f"{pct:.0f}%")
+        )
         every.add(
             [
                 owner_label(r),
                 account(r),
-                size(r["storageUsed"]),
+                known(used, size),
                 quota,
-                r["files"],
-                r["activeFiles"],
+                known(r["files"]),
+                known(r["activeFiles"]),
                 _date(r.get("lastActivityDate")) or "None recorded",
             ]
         )

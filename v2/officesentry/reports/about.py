@@ -748,7 +748,9 @@ def _marks(key: str, section: Section, row: list, apps: dict[str, str]) -> list[
             return []
         return [_digest("sent to", a) for a in set(_ADDRESS.findall(cells.get("Sends to", "")))]
     if key == "inbox-rules" and section.title == "Rules to check":
-        return [_digest("rule", cells["Rule"], cells["What it does"])] if cells.get("What it does") else []
+        does = cells.get("What it does", "")
+        unsaid = any(words in does for words in ("we can't", "to a folder"))  # it could be anything, or go anywhere
+        return [_digest("rule", cells["Rule"], does)] if does and not unsaid else []
     if key == "apps" and section.title == "Third-party apps with access":
         return [_digest("app", apps[cells["App"]])] if cells.get("App") in apps else []
     if key == "guests" and section.title == "Guest accounts" and "@" in cells.get("Guest", ""):

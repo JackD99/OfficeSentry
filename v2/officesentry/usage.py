@@ -174,7 +174,8 @@ def person(snap: TenantSnapshot, upn: str | None) -> dict | None:
 
     The row has ``active`` and ``lastActive`` per service key in ``SERVICES``,
     ``licensed`` per service, ``platforms`` (Office apps by platform, None when
-    unknown), ``apps``, ``activations``, ``email`` and ``teamsCounts``.
+    unknown), ``apps``, ``activations``, ``email`` and ``teamsCounts``. A count in
+    any of them is None when Microsoft left it blank: not known, which isn't 0.
     """
     return people(snap).get((upn or "").lower()) if upn else None
 
@@ -219,11 +220,12 @@ def any_activity(row: dict) -> bool:
 
 
 def desktop_use(row: dict) -> bool | None:
-    """Used the Office apps on Windows or a Mac in the period; None when the apps report wasn't read."""
+    """Used the Office apps on Windows or a Mac in the period; None when the apps report wasn't read or doesn't say."""
     platforms = row.get("platforms")
     if platforms is None:
         return None
-    return bool(platforms.get("windows") or platforms.get("mac"))
+    on = [platforms.get("windows"), platforms.get("mac")]
+    return True if any(on) else None if None in on else False
 
 
 def email_only(row: dict) -> bool:
@@ -270,7 +272,7 @@ def used_services(row: dict) -> list[str]:
     """Services used in the period. Outlook alone counts as email, not as using the Office apps."""
     active = dict(row.get("active") or {})
     if active.get("office") and not desktop_use(row) and set(row.get("apps") or {}) <= {"outlook"}:
-        active["office"] = row.get("platforms") is None  # no app detail: trust Microsoft's last activity date
+        active["office"] = desktop_use(row) is None  # no app detail: trust Microsoft's last activity date
         active["exchange"] = True
     return [name for key, name in SERVICES if active.get(key)]
 
@@ -344,8 +346,20 @@ def rightsize(
         return []
     if not any_activity(row):
         why = f"No activity in email, Teams, OneDrive, SharePoint or the Office apps in the last {ACTIVE_DAYS} days"
-        received = (row.get("email") or {}).get("received") or 0
-        if received and (row.get("licensed") or {}).get("exchange"):
+        mailbox_here = (row.get("licensed") or {}).get("exchange")
+        received = row["email"].get("received") if row.get("email") else 0
+        if received is None and mailbox_here:
+            return [
+                Suggestion(
+                    p,
+                    "",
+                    f"{why}, but Microsoft didn't say whether the mailbox still gets email. A shared mailbox keeps it "
+                    "without a licence, up to 50 GB and with no archive or hold",
+                    keep_mailbox=True,
+                )
+                for p in held
+            ]
+        if received and mailbox_here:
             # Removing the licence deletes the mailbox; a shared mailbox keeps it for free (up to 50 GB).
             return [
                 Suggestion(

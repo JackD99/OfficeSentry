@@ -820,7 +820,7 @@ class Activity:
     ip: str
     summary: str  # the detail worth a table cell
     attention: str  # why it needs a look, or ""
-    record: dict | None = None  # the full record (email subjects taken out), when read with ``records=True``
+    record: dict | None = None  # what's stored of the record (``operations.stored``), when read with ``records=True``
 
     @property
     def when(self) -> str:
@@ -1256,8 +1256,8 @@ def activity_between(
     conn, tenant_id: int, start: datetime, end: datetime, records: bool = False, people: set[str] | None = None
 ) -> Iterator[Activity]:
     """The audit log add-on's stored records from ``start`` to ``end`` (inclusive), newest first; with
-    ``records``, each with its full record. With ``people`` (sign-in names or addresses, any case), only the
-    records one of them did or that were about them (their mailbox, or something shared with them)."""
+    ``records``, each with what is stored of its record. With ``people`` (sign-in names or addresses, any case),
+    only the records one of them did or that were about them (their mailbox, or something shared with them)."""
     where = _where(conn, tenant_id)
     if where is None:
         return

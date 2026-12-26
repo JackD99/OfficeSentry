@@ -52,6 +52,29 @@ start from there.
 Want only your team to be able to open it? Read [Keep it off the internet](docs/deploy/private.md) first: it changes a few of
 these steps.
 
+### With one command
+
+On a new Ubuntu 24.04 server, or any Linux server that already has Docker with its Compose plugin:
+
+```bash
+curl -fsSLo install.sh https://github.com/JackD99/OfficeSentry/releases/latest/download/install.sh
+sudo bash install.sh
+```
+
+It asks three things: the portal's address, your timezone, and whether administrators may install updates from inside the
+portal ([what that allows](docs/updating.md#turn-it-on)). If the address isn't in DNS yet, it says which record to add and
+waits. Then it does steps 1 to 5 below for you: installs Docker, downloads the release, writes `.env`, starts Office Sentry
+with HTTPS and prints the link that creates your admin account.
+
+Open the link, then **carry on from step 6**. Everything is in `/opt/officesentry`, owned by root, so put `sudo` in front of
+the `docker compose` commands in these guides.
+
+- **Cut short?** Run it again: it finishes the install and keeps your settings. It doesn't update an install.
+- **Your own reverse proxy?** Add `--own-proxy`. `sudo bash install.sh --help` lists the rest.
+- **Want to read it first?** Open `install.sh` between the two commands.
+
+### Step by step
+
 1. Install Docker, if the server doesn't have it. On Ubuntu 24.04:
 
    ```bash
@@ -478,6 +501,12 @@ costs no extra work for the disk (`secure_delete = FAST`).
   months comes to about 2 GB. Updating from a version without it fills it from your snapshots: 40 days of them took 12
   minutes and 0.07 GB. `python -m officesentry history --dry-run` estimates it for your own data, and `history` shows how
   far it has got.
+<!-- since 2.28.0 -->
+- **A few long lists aren't in the daily history**, because no report needs them for a day in between. Some are only ever in
+  the client's latest collection, such as each known weakness on its devices, and the daily pass takes them out of older
+  snapshots. Others stay in snapshots for as long as those are kept, such as each library's files by kind and age. A
+  report opened for a day whose list has gone says there's no data for it, not that there was nothing.
+<!-- /since -->
 - **Activity history** is each client's sign-in and directory audit logs, kept beyond the 30 days Microsoft keeps them (7
   days for audit events without Entra ID P1). It's in monthly files in `/data/events`, outside the database, and a month
   older than its period is deleted as a whole file. Deleting a client deletes its rows from every file.

@@ -20,6 +20,7 @@ from .data_reports import DataReport, Highlight, Rows, Section, Tile
 from .identity_reports import Money, _day, _parse
 from .monthly_review import setting
 from .registry import report
+from .sharepoint import NOT_KNOWN, known
 
 NOT_COLLECTED = 'Microsoft 365 usage hasn\'t been collected yet. Refresh "Microsoft 365 usage" on the client page.'
 NO_PERMISSION = (
@@ -83,7 +84,30 @@ def _platforms(row: dict, read: bool) -> str:
     if platforms is None:
         return "None" if read else "Not known"  # people missing from the apps report didn't use them
     used = [name for key, name in PLATFORMS if platforms.get(key)]
-    return ", ".join(used) if used else "None"
+    return ", ".join(used) if used else NOT_KNOWN if any(platforms.get(k) is None for k, _ in PLATFORMS) else "None"
+
+
+# What each of these is called in the note about a blank one.
+COUNTS = {
+    "sent": "emails sent",
+    "received": "emails received",
+    "messages": "Teams messages",
+    "calls": "calls",
+    "meetings": "meetings",
+}
+INSTALLS = {"windows": "PCs", "mac": "Macs", "mobile": "phones and tablets"}
+
+
+def _left_blank(rows: list[dict], columns: dict[str, str]) -> list[str]:
+    """The note about the numbers Microsoft left blank, if it did, for one row of counts each person."""
+    gaps = [
+        f"{name} for {plural(n, 'person', 'people')}"
+        for key, name in columns.items()
+        if (n := sum(key in r and r[key] is None for r in rows))
+    ]
+    return (
+        [f"Microsoft's usage report left out {', '.join(gaps)}. Those are not known, which isn't none."] if gaps else []
+    )
 
 
 def active_points(snap: TenantSnapshot) -> list[tuple[date, float]]:
@@ -157,7 +181,7 @@ def usage_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
             )
     if (status.get("read") or {}).get("apps"):
         # Only plans with the desktop apps: Business Basic, E1 and F3 people can't install them.
-        desktop = [r for r in licensed if r.get("platforms") is not None and usage.desktop_licensed(r)]
+        desktop = [r for r in licensed if usage.desktop_use(r) is not None and usage.desktop_licensed(r)]
         on_desktop = sum(1 for r in desktop if usage.desktop_use(r))
         report.tiles.append(
             Tile(
@@ -224,10 +248,8 @@ def usage_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
                 [
                     usage.label(r),
                     _product(a.get("product") or ""),
-                    a.get("windows"),
-                    a.get("mac"),
-                    a.get("mobile"),
-                    a.get("shared"),
+                    *(known(a.get(k)) for k in INSTALLS),
+                    known(a.get("shared")),
                     _when(a.get("lastActivated"), False),
                 ]
             )
@@ -239,20 +261,16 @@ def usage_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         empty="No activity reported.",
         compare=False,
     )
+    blanks = [{k: v for a in r.get("activations") or [] for k, v in a.items() if v is None} for r in rows.values()]
+    report.notes += _left_blank(blanks, INSTALLS)
+    said = []
     for r in sorted(licensed, key=lambda r: usage.label(r).lower()):
         # Someone missing from a report that was read did nothing there; a report that wasn't read leaves blanks.
         email = r.get("email") or ({"sent": 0, "received": 0} if read.get("email") else {})
         teams = r.get("teamsCounts") or ({"messages": 0, "calls": 0, "meetings": 0} if read.get("teams") else {})
-        counts.add(
-            [
-                usage.label(r),
-                email.get("sent", ""),
-                email.get("received", ""),
-                teams.get("messages", ""),
-                teams.get("calls", ""),
-                teams.get("meetings", ""),
-            ]
-        )
+        said.append({**email, **teams})
+        counts.add([usage.label(r), *(known(said[-1].get(k, "")) for k in COUNTS)])
+    report.notes += _left_blank(said, COUNTS)
     report.sections = [by_service, last, apps, installs, counts]
     report.facts = {
         "active": {r["_id"]: usage.any_activity(r) for r in licensed},

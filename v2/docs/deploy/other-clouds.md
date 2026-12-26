@@ -16,7 +16,8 @@ too.
 [Where each host keeps these](#where-each-host-keeps-these) has the names your host uses for each step.
 
 1. **Get the start-up file ready.** Copy [`v2/deploy/cloud-init-server.yaml`](../../deploy/cloud-init-server.yaml) and
-   change the two lines marked `yours`: your domain, such as `sentry.yourmsp.com`, and your timezone.
+   change the lines marked `yours`: your domain, such as `sentry.yourmsp.com`, your timezone, and whether administrators
+   may install updates from inside the portal ([what that allows](../updating.md#turn-it-on)).
 2. **Create the server.** Ubuntu 24.04, at least 2 vCPUs and 4 GB of memory, a disk from
    [How much disk](../server-size.md), in the region where your clients' data should stay. Add your SSH key, and paste the
    file where the host takes *user data* or *cloud-init*.
@@ -51,9 +52,8 @@ too.
 7. **Turn on the host's own backups** or snapshots. Office Sentry already backs up its database every night at 03:30, and
    [Off-site backups](../backups.md#off-site-backups) adds copies with another provider.
 
-**To update,** turn on [the Update button](../updating.md#the-update-button), or do it by hand: run
-`sudo sh /opt/officesentry/install.sh` first, which downloads the newest `docker-compose.yml` and `Caddyfile` and keeps
-your `.env`, then follow [Updating](../updating.md) in `/opt/officesentry`.
+**To update,** turn on [the Update button](../updating.md#the-update-button), or follow
+[Updating by hand](../updating.md#updating-by-hand) in `/opt/officesentry`.
 
 ## Where each host keeps these
 
@@ -99,5 +99,4 @@ firewall while you do, and remove it afterwards.
 ### A host without cloud-init
 
 Some hosts, and virtual machines in your own office, don't take a start-up file.
-[Install Docker](https://docs.docker.com/engine/install/), then follow [First start](../../DEPLOY.md#first-start) on the
-server. You end up in the same place.
+Follow [First start](../../DEPLOY.md#first-start) on the server instead. You end up in the same place.

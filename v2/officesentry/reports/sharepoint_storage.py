@@ -13,13 +13,24 @@ from urllib.parse import unquote
 from ..collectors.sharepoint_lookup import DENIED_TEXT, is_system_site
 from ..collectors.sharepoint_storage import NEARLY_FULL, STALE_DAYS
 from ..snapshot import TenantSnapshot
-from ..storage import tenant_storage
+from ..storage import sites_unsized, tenant_storage
 from ..text import nouns, plural, verb
 from ..values import as_text
 from .data_reports import Chart, DataReport, Link, PageLink, Rows, Section, Tile, _date, metric_trend
 from .registry import report
 from .set_aside import NoLicence
-from .sharepoint import GROWTH_DAYS, _growth, forecast, older_versions, size, storage_chart, storage_points
+from .sharepoint import (
+    GROWTH_DAYS,
+    NOT_KNOWN,
+    _growth,
+    forecast,
+    known,
+    known_total,
+    older_versions,
+    size,
+    storage_chart,
+    storage_points,
+)
 from .views import slug
 
 SHOW_FOLDERS = 50
@@ -140,7 +151,9 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         if not x.get("personal") and not is_system_site(x.get("siteUrl"))
     ]
     used, quota = tenant_storage(snap)
-    used = used or 0
+    unsized = sites_unsized(snap)  # sites left out of it: SharePoint didn't say what they use
+    whole = used is not None and not unsized
+    least = "" if whole else "At least "
     points = storage_points(snap, "sharepoint")
     growth = _growth(points, now)
 
@@ -149,49 +162,65 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     versions = sum(x.get("versions") or 0 for x in libs if not x.get("preservationHold"))
     unsplit = sum(x.get("unsplit") or 0 for x in libs if not x.get("preservationHold"))
     recycle = sum(s.get("recycleBin") or 0 for s in sites)
+    in_bins, bins_known = known_total([{"recycleBin": s.get("recycleBin")} for s in sites], "recycleBin", size)
     stale_bytes = sum(x.get("staleBytes") or 0 for x in libs)
     stale_files = sum(x.get("staleFiles") or 0 for x in libs)
     years = STALE_DAYS // 365
 
-    if quota:
+    if used is None:
+        report.tiles.append(Tile("SharePoint storage used", NOT_KNOWN, "SharePoint didn't say", rows=SPACE))
+        used = 0
+    elif quota:
         pct = 100 * used / quota.total
         report.tiles.append(
             Tile(
                 "Storage limit used",
-                _percent(used, quota.total) or "0%",
-                f"{size(used)} of {size(quota.total)} (estimated)",
-                "bad" if pct >= 95 else ("warn" if pct >= 85 else "ok"),
+                least + (_percent(used, quota.total) or "0%"),
+                f"{least}{size(used)} of {size(quota.total)} (estimated)",
+                "bad" if pct >= 95 else ("warn" if pct >= 85 else "ok" if whole else None),
                 SPACE,
             )
         )
         if used > quota.total:
+            over = (least or "About ") + size(used - quota.total)
             free = Tile(
                 "Free space",
                 "None",
-                f"About {size(used - quota.total)} over; Microsoft can make sites read-only until there's room",
+                f"{over} over; Microsoft can make sites read-only until there's room",
                 "bad",
                 SPACE,
             )
         else:
-            free = Tile("Free space", size(quota.total - used), _months_left(quota.total - used, growth), rows=SPACE)
+            left = quota.total - used
+            free = Tile(
+                "Free space",
+                size(left) if whole else f"At most {size(left)}",
+                _months_left(left, growth) if whole else f"Not known for {plural(unsized, 'site')}",
+                rows=SPACE,
+            )
         report.tiles.append(free)
     else:
         report.tiles.append(
-            Tile("SharePoint storage used", size(used), "No SharePoint licence found to size the quota", rows=SPACE)
+            Tile(
+                "SharePoint storage used",
+                least + size(used),
+                "No SharePoint licence found to size the quota",
+                rows=SPACE,
+            )
         )
     report.tiles += [
         Tile(
             "Older versions",
             size(versions),
-            f"{_percent(versions, used) or '0%'} of storage",
-            "warn" if used and versions / used >= 0.25 and versions >= WORTH_TRIMMING else None,
+            f"{_percent(versions, used) or '0%'} of storage" if whole else "Share of storage not known",
+            "warn" if whole and used and versions / used >= 0.25 and versions >= WORTH_TRIMMING else None,
             Rows("Files with the most version history"),
         ),
         Tile(
             "Recycle bins",
-            size(recycle),
+            in_bins,
             "Freed when emptied",
-            "warn" if used and recycle / used >= 0.1 else None,
+            "warn" if whole and used and recycle / used >= 0.1 else None,
             Rows("Largest items in recycle bins"),
             metric_trend(snap, "sharepoint.storage.recycle_bin_bytes", now, size),
         ),
@@ -219,6 +248,19 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "The last SharePoint storage run on the client page says which."
         )
 
+    gaps = [
+        f"{name} for {plural(n, 'site')}"
+        for name, n in (
+            ("the storage used", sum(s.get("used") is None for s in every_site)),
+            ("the recycle bin's size", sum(s.get("recycleBin") is None for s in sites)),
+        )
+        if n
+    ]
+    if gaps:
+        report.notes.append(
+            f"SharePoint didn't give {' or '.join(gaps)}. Those are not known, so totals may be too low."
+        )
+
     parts = Section(
         "Where the space goes",
         ["Part", "Size", "Share of storage", "How to free it"],
@@ -237,7 +279,7 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             ("Files with an unknown share of older versions", unsplit, "unsplit"),
             ("Recycle bins", recycle, "recycle"),
             ("Preservation Hold libraries", hold, "hold"),
-            ("Lists, pages and other", other, "other"),
+            ("Lists, pages and other", other if whole else 0, "other"),  # what's left of a total, which has to be known
         ],
         key=lambda p: -p[1],
     ):
@@ -245,7 +287,7 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             part = label
             if key == "versions" and _top(snap, "version_file", "versions", 1):
                 part = PageLink(label, f"/tenants/{snap.tenant['id']}/data/{report.key}#t-{slug(MOST_VERSIONS)}")
-            parts.add([part, size(value), _percent(value, used), HOW[key]])
+            parts.add([part, size(value), _percent(value, used) if whole else NOT_KNOWN, HOW[key]])
 
     by_site = Section(
         "Sites by storage",
@@ -270,20 +312,25 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         empty="No sites.",
     )
     by_site.chart = Chart(
-        "Site", ("Current files", "Older versions", "Recycle bin"), total="Storage used", title="Largest sites"
+        "Site",
+        ("Current files", "Older versions", "Recycle bin"),
+        # A site whose use isn't known would be drawn as using nothing: its bar is what's known to be in it instead.
+        total="Storage used" if all(s.get("used") is not None for s in sites) else "",
+        title="Largest sites",
     )
     for s in sorted(sites, key=lambda s: -(s.get("used") or 0)):
+        room = f" ({_percent(s['used'], s['limit'])} used)" if s.get("used") is not None and s.get("limit") else ""
         limit = s.get("limit")
         state = s.get("state")
         by_site.add(
             [
                 _site_cell(s),
-                size(s.get("used") or 0),
+                known(s.get("used"), size),
                 size(s.get("current") or 0),
                 size(s.get("versions") or 0),
-                size(s.get("recycleBin") or 0),
+                known(s.get("recycleBin"), size),
                 size(s.get("staleBytes") or 0),
-                f"{size(limit)} ({_percent(s.get('used') or 0, limit)} used)" if limit else "Tenant storage",
+                f"{size(limit)}{room}" if limit else "Tenant storage",
                 _date(s.get("lastModified")) or "None",
             ],
             {"exceeded": "critical", "critical": "high", "nearing": "medium"}.get(state) if limit else None,
@@ -389,22 +436,29 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
         empty=f"Microsoft counts {size(recycle)} in the sites' recycle bins but didn't list what's in them. It may be "
         "in a second-stage recycle bin, which a site administrator can open and empty."
         if recycle
-        else "Recycle bins are empty.",
+        else "Recycle bins are empty."
+        if bins_known
+        else "SharePoint didn't say what's in every site's recycle bin, so this isn't known.",
         compare=False,
     )
     for r in _top(snap, "recycle_item", "size", SHOW_RECYCLED):
         bins.add([r.get("name"), _site_cell(r), size(r.get("size")), _date(r.get("deleted")), r.get("from")])
 
+    drives = snap.objects("sharepoint_storage", "onedrive_storage") or []
+    untold = sum(d.get("used") is None or not d.get("limit") for d in drives)
     full = Section(
         "OneDrives nearly full",
         ["Person", "Used", "Quota", "Share used", "Recycle bin", "Older versions"],
         drifts=("Used", "Share used", "Recycle bin", "Older versions"),
         intro=f"OneDrives over {NEARLY_FULL:.0%} of their own quota. OneDrive storage doesn't count "
-        "towards the tenant's SharePoint storage.",
-        empty=f"No OneDrive is more than {NEARLY_FULL:.0%} full.",
+        "towards the tenant's SharePoint storage."
+        + (f" How full {plural(untold, 'OneDrive')} {verb(untold, 'is', 'are')} isn't known." if untold else ""),
+        empty=f"No OneDrive is more than {NEARLY_FULL:.0%} full."
+        if not untold
+        else f"None found, but how full {plural(untold, 'OneDrive')} {verb(untold, 'is', 'are')} isn't known.",
     )
     for d in sorted(
-        snap.objects("sharepoint_storage", "onedrive_storage") or [],
+        drives,
         key=lambda d: -((d.get("used") or 0) / (d.get("limit") or 1)),
     ):
         share = (d.get("used") or 0) / d["limit"] if d.get("limit") else 0
@@ -415,7 +469,7 @@ def storage(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
                     size(d.get("used") or 0),
                     size(d["limit"]),
                     _percent(d.get("used") or 0, d["limit"]),
-                    size(d.get("recycleBin") or 0),
+                    known(d.get("recycleBin"), size),
                     size(d.get("versions") or 0) if d.get("scanned") else "Not read",
                 ],
                 "high" if share >= 0.95 else "medium",

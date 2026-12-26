@@ -18,12 +18,14 @@ from ..licences import last_sign_in, load_prices, never_signed_in, sku_name, tri
 from ..snapshot import TenantSnapshot
 from ..text import plural, verb
 from ..usage import ACTIVE_DAYS, APPS, COPILOT_APPS, COPILOT_WEEK
-from ..values import as_count
+from ..values import int_or_none
 from .charts import line_chart
 from .data_reports import Chart, DataReport, Link, Rows, Section, Tile, metric_trend
 from .identity_reports import Money, _day
 from .monthly_review import setting
 from .registry import report
+from .sharepoint import known as count_cell
+from .sharepoint import known_total
 from .usage_reports import _load, _product, _share
 
 NEW_DAYS = 14  # a Copilot licence given this recently isn't called unused yet
@@ -243,7 +245,7 @@ def _people(holders: list[Holder], unused: list[Holder], ref: date, known: bool,
             when = "Never" if (h.row or {}).get("copilotLicensed") else "Not in Microsoft's report yet"
         counts = (h.row or {}).get("copilotWeek") if week else None
         if isinstance(counts, dict):
-            actions, days = counts.get("actions", 0), counts.get("days", 0)
+            actions, days = count_cell(counts.get("actions", 0)), count_cell(counts.get("days", 0))
         else:
             actions = days = "Not known" if h.row is not None or not known else ""
         section.add(
@@ -436,18 +438,16 @@ def _next(snap: TenantSnapshot, rows: dict[str, dict], holders: list[Holder]) ->
             continue
         teams = r.get("teamsCounts") if isinstance(r.get("teamsCounts"), dict) else {}
         email = r.get("email") if isinstance(r.get("email"), dict) else {}
-        meetings, messages, sent = (
-            as_count(teams.get("meetings")),
-            as_count(teams.get("messages")),
-            as_count(email.get("sent")),
-        )
+        # Somebody missing from a report did nothing there. A number it leaves blank isn't known, and moves nobody up.
+        cells = [teams.get("meetings", 0), teams.get("messages", 0), email.get("sent", 0)]
+        meetings, messages, sent = (int_or_none(n) or 0 for n in cells)
         apps = r.get("apps") if isinstance(r.get("apps"), dict) else {}
         office = [name for key, name in APPS if apps.get(key) and key != "teams"]
         products = [_product(p) for p in r.get("products") or [] if isinstance(p, str) and "FREE" not in p.upper()]
         found.append(
             (
                 (-meetings, -(messages + sent), -len(office), usage.label(r).lower()),
-                [usage.label(r), meetings, messages, sent, office, products],
+                [usage.label(r), *map(count_cell, cells), office, products],
             )
         )
     for _, row in sorted(found, key=lambda x: x[0])[:NEXT_PEOPLE]:
@@ -458,8 +458,8 @@ def _next(snap: TenantSnapshot, rows: dict[str, dict], holders: list[Holder]) ->
 def _week_figures(listed: list[Holder], known: bool, week: dict | None, status: dict) -> tuple[object, str]:
     """The Copilot actions tile's figure and its line."""
     if week:
-        actions = sum((h.row.get("copilotWeek") or {}).get("actions", 0) for h in listed)
-        return actions, f"In every app, the {plural(week['days'], 'day')} to {_day(week['to'])}"
+        counts = [{"n": (h.row.get("copilotWeek") or {}).get("actions", 0)} for h in listed]
+        return known_total(counts, "n")[0], f"In every app, the {plural(week['days'], 'day')} to {_day(week['to'])}"
     if not known:
         return "Not known", "Microsoft's Copilot report couldn't be read"
     if (status.get("read") or {}).get("copilot_week") is False:

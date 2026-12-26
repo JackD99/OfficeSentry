@@ -17,6 +17,7 @@ Only one read of a client goes on at a time (``only_one``): two would each save 
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import time
 from collections import Counter
@@ -182,7 +183,12 @@ class Reading:
             self.expired += 1
             return
         self.batches += 1
-        kept, counted = [], Counter()
+        kept, counted, whole = [], Counter(), {}
+
+        def watch(a: events.Activity) -> None:
+            # Told of the record as it was read: whether a rule looks like an intruder's takes more than is stored.
+            self.watch(dataclasses.replace(a, record=whole[a.id]))
+
         for record in records:
             op = operations.operation(record)
             if op is None:
@@ -196,6 +202,7 @@ class Reading:
             if op.counted:
                 counted[(ts.strftime("%Y-%m-%d"), who, op.name)] += 1
                 continue
+            whole[rid] = record
             owner, about = operations.subject(record, op)
             kept.append(
                 events.Activity(
@@ -217,11 +224,11 @@ class Reading:
             kept,
             [(*k, n) for k, n in counted.items()],
             name,
-            noted=None if self.again else self.watch,
+            noted=None if self.again else watch,
         )
         if self.again:
             for a in kept:
-                self.watch(a)
+                watch(a)
         self.kept += added.rows
         self.new += added.new
 
