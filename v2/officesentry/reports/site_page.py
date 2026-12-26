@@ -34,7 +34,7 @@ from ..outsiders import marked_guests
 from ..snapshot import TenantSnapshot
 from ..text import fold, plural
 from ..usage_sites import hidden, usage_sites
-from ..values import as_count, as_text
+from ..values import as_count, as_text, int_or_none
 from .data_reports import PAGE_INDEXES, REPORTS, Highlight, Link, Opens, PageIndex, PageLink, Section, everything
 from .object_page import (
     CLOSED,
@@ -53,6 +53,9 @@ from .profile.base import HISTORY_LIMIT, NOT_ALL, Part
 from .sharepoint import (
     CONCEALED_NOTICE,
     INACTIVE_DAYS,
+    NOT_KNOWN,
+    known,
+    known_total,
     older_versions,
     sharing_word,
     site_name,
@@ -158,11 +161,12 @@ class Site(Subject):
         return None
 
     @property
-    def used(self) -> int:
-        """Storage used: SharePoint's own quota figure when storage was read, else the usage report's."""
+    def used(self) -> int | None:
+        """Storage used: SharePoint's own quota figure when storage was read, else the usage report's. None when
+        Microsoft left it blank."""
         if self.storage is not None and isinstance(self.storage.get("used"), int):
             return self.storage["used"]
-        return as_count(self.site.get("storageUsed"))
+        return int_or_none(self.site.get("storageUsed"))
 
     @property
     def limit(self) -> int | None:
@@ -183,27 +187,28 @@ def _storage_history(s: Site) -> list[tuple[datetime, int]]:
     return out
 
 
+def _count(site: dict, key: str) -> str:
+    """A count from Microsoft's usage report, which can leave it blank."""
+    return known(int_or_none(site.get(key)), lambda n: f"{n:,}")
+
+
 def _signed(n: int) -> str:
     if not n:
         return "No change"
     return ("+" if n > 0 else "−") + size(abs(n))
 
 
-def _percent(part: int, whole: int | None) -> str:
-    return f"{100 * part / whole:.0f}%" if whole else ""
+def _percent(part: int | None, whole: int | None) -> str:
+    return f"{100 * part / whole:.0f}%" if whole and part is not None else ""
 
 
 @part(KIND, 10)
 def storage_part(s: Site) -> Part:
     result = Part("storage", "Storage and growth")
     used, limit, st = s.used, s.limit, s.storage
-    result.summary = size(used)
-    result.facts.append(
-        (
-            "Storage used",
-            size(used) + (f" of {size(limit)} ({_percent(used, limit)})" if limit else ""),
-        )
-    )
+    result.summary = known(used, size)
+    share = f" of {size(limit)} ({_percent(used, limit)})" if limit and used is not None else ""
+    result.facts.append(("Storage used", known(used, size) + share))
     if not limit:
         result.facts.append(("Site limit", "None of its own: it uses the client's SharePoint storage"))
     if st is not None:
@@ -219,11 +224,10 @@ def storage_part(s: Site) -> Part:
                 result.facts.append(
                     (label, f"{size(st[key])} ({_percent(st[key], used)} of the site)" if used else size(st[key]))
                 )
-    files = as_count(s.site.get("files"))
-    result.facts.append(("Files", f"{files:,}"))
+    result.facts.append(("Files", _count(s.site, "files")))
 
     state = as_text((st or {}).get("state"))
-    if limit and (used >= NEAR_LIMIT * limit or state in STATES):
+    if limit and used is not None and (used >= NEAR_LIMIT * limit or state in STATES):
         severity = STATES.get(state) or ("high" if used >= limit else "medium")
         result.tone = "bad" if severity == "high" else "warn"
         s.flag(
@@ -341,12 +345,13 @@ def sharing_part(s: Site) -> Part:
     result = Part("sharing", "Sharing", partly=not s.in_full("shared_files"))
     site = s.site
     anyone, guest = as_count(site.get("anyoneLinks")), as_count(site.get("guestLinks"))
-    company, member = as_count(site.get("companyLinks")), as_count(site.get("memberLinks"))
     result.facts.append(("External sharing", sharing_word(site)))
-    result.facts.append(("Anyone links", f"{anyone:,}" + (" (open without signing in)" if anyone else "")))
-    result.facts.append(("Links for people outside", f"{guest:,}"))
-    result.facts.append(("Links for the whole organisation", f"{company:,}"))
-    result.facts.append(("Links for named people inside", f"{member:,}"))
+    result.facts.append(
+        ("Anyone links", _count(site, "anyoneLinks") + (" (open without signing in)" if anyone else ""))
+    )
+    result.facts.append(("Links for people outside", _count(site, "guestLinks")))
+    result.facts.append(("Links for the whole organisation", _count(site, "companyLinks")))
+    result.facts.append(("Links for named people inside", _count(site, "memberLinks")))
     result.facts.append(("Sensitivity label", "Set" if as_text(site.get("sensitivityLabel")) else "None"))
     policy = as_text(site.get("unmanagedDevicePolicy"))
     if policy:
@@ -368,6 +373,8 @@ def sharing_part(s: Site) -> Part:
         )
     elif guest:
         result.summary, result.tone = plural(guest, "link") + " outside", "warn"
+    elif None in (int_or_none(site.get("anyoneLinks")), int_or_none(site.get("guestLinks"))):
+        result.summary = NOT_KNOWN
     elif site.get("externalSharing"):
         result.summary, result.tone = "Shared outside", "warn"
     else:
@@ -493,8 +500,8 @@ def activity_part(s: Site) -> Part:
     day = parse_day(last)
     days = (s.snap.read_at("sharepoint_usage", s.end).date() - day).days if day else None
     result.facts.append(("Last activity", _day(last) if last else "None recorded"))
-    result.facts.append(("Files used in the last 30 days", f"{as_count(site.get('activeFiles')):,}"))
-    result.facts.append(("Page views in the last 30 days", f"{as_count(site.get('pageViews')):,}"))
+    result.facts.append(("Files used in the last 30 days", _count(site, "activeFiles")))
+    result.facts.append(("Page views in the last 30 days", _count(site, "pageViews")))
     if (st := s.storage) is not None and st.get("lastModified"):
         result.facts.append(("Last file change", _day(as_text(st["lastModified"]))))
     if days is None or days >= INACTIVE_DAYS:
@@ -530,8 +537,8 @@ def _history(s: Site) -> tuple[list[Happening], str | None]:
                 seen(day, "Sharing", f"External sharing turned {'on' if on else 'off'}", "warn" if on else None)
             )
         for key, label in (("anyoneLinks", "Anyone links"), ("guestLinks", "Links for people outside")):
-            a, b = as_count(old.get(key)), as_count(new.get(key))
-            if a != b:
+            a, b = int_or_none(old.get(key)), int_or_none(new.get(key))
+            if a is not None and b is not None and a != b:
                 events.append(seen(day, "Sharing", f"{label} went from {a:,} to {b:,}", "warn" if b > a else None))
         a, b = as_text(old.get("ownerPrincipalName")), as_text(new.get("ownerPrincipalName"))
         if a and b and a.lower() != b.lower():
@@ -654,10 +661,14 @@ def build(
 
     parts = {p.key: p for p in page.parts}
     storage = parts["storage"]
-    foot = f"{_percent(s.used, s.limit)} of {size(s.limit)}" if s.limit else "No limit of its own"
+    foot = "No limit of its own"
+    if s.limit:
+        foot = (
+            f"{_percent(s.used, s.limit)} of {size(s.limit)}" if s.used is not None else f"Its limit is {size(s.limit)}"
+        )
     page.tiles = [
         attention_tile(page.attention, page.limited, page.outstanding),
-        Highlight("Storage", size(s.used), foot, storage.tone, part=storage.key),
+        Highlight("Storage", known(s.used, size), foot, storage.tone, part=storage.key),
     ]
     sharing = parts["sharing"]
     page.tiles.append(
@@ -691,11 +702,11 @@ class SiteRow:
     url: str
     type: str
     storage: str
-    storage_sort: int
+    storage_sort: int | None  # None: Microsoft left it blank, as it can the counts below
     share: int | None  # percent of the site's own limit
-    files: int
-    anyone: int
-    guest: int
+    files: int | None
+    anyone: int | None
+    guest: int | None
     last_activity: str
     inactive: bool
     findings: int | None  # None for someone who can't open findings
@@ -732,7 +743,7 @@ def directory(
     out = []
     for r in rows:
         st = storage.get(url_key(r["url"]))
-        used = st["used"] if st is not None and isinstance(st.get("used"), int) else as_count(r.get("storageUsed"))
+        used = st["used"] if st is not None and isinstance(st.get("used"), int) else int_or_none(r.get("storageUsed"))
         limit = (st or {}).get("limit")
         day = parse_day(r.get("lastActivityDate"))
         inactive = day is None or (read.date() - day).days >= INACTIVE_DAYS
@@ -742,31 +753,35 @@ def directory(
                 _name(r, st),
                 r["url"],
                 site_type(r),
-                size(used),
+                known(used, size),
                 used,
-                round(100 * used / limit) if isinstance(limit, int) and limit > 0 else None,
-                as_count(r.get("files")),
-                as_count(r.get("anyoneLinks")),
-                as_count(r.get("guestLinks")),
+                round(100 * used / limit) if used is not None and isinstance(limit, int) and limit > 0 else None,
+                int_or_none(r.get("files")),
+                int_or_none(r.get("anyoneLinks")),
+                int_or_none(r.get("guestLinks")),
                 as_text(r.get("lastActivityDate")),
                 inactive,
                 counts.get(site_key(r), 0) if findings else None,
             )
         )
-    out.sort(key=lambda r: (r.type == "System", -(r.findings or 0), -r.anyone, -r.storage_sort, fold(r.name)))
+    out.sort(
+        key=lambda r: (r.type == "System", -(r.findings or 0), -(r.anyone or 0), -(r.storage_sort or 0), fold(r.name))
+    )
     user = [r for r in out if r.type != "System"]
     system = len(out) - len(user)
     shared = [r for r in user if r.anyone]
     idle = [r for r in user if r.inactive]
     full = [r for r in user if r.share is not None and r.share >= NEAR_LIMIT * 100]
+    stored = [{"used": r.storage_sort} for r in out]
+    unsaid = sum(r.anyone is None for r in user)  # Microsoft didn't say whether they have links
     tiles = [
         Highlight("Sites", len(user), f"plus {plural(system, 'system site')}" if system else ""),
-        Highlight("SharePoint storage used", size(sum(r.storage_sort for r in out)), "Every site together"),
+        Highlight("SharePoint storage used", known_total(stored, "used", size)[0], "Every site together"),
         Highlight(
             "With anyone links",
-            len(shared),
-            "Files open without signing in",
-            "bad" if shared else "ok",
+            (f"At least {len(shared)}" if shared else NOT_KNOWN) if unsaid else len(shared),
+            f"Not known for {plural(unsaid, 'site')}" if unsaid else "Files open without signing in",
+            "bad" if shared else None if unsaid else "ok",
             ids=frozenset(r.key for r in shared),
         ),
         Highlight(

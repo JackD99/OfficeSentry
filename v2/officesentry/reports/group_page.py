@@ -32,7 +32,7 @@ from ..outsiders import marked_guests
 from ..snapshot import TenantSnapshot
 from ..text import fold, plural
 from ..usage_sites import usage_sites
-from ..values import as_text
+from ..values import as_text, int_or_none
 from .data_reports import PAGE_INDEXES, VISIBILITY, Highlight, Link, Opens, PageIndex, PageLink, Section, everything
 from .distribution_lists import MEMBER_TYPES, _activity, _Owners, _recent
 from .distribution_lists import RECENT_DAYS as MAIL_DAYS
@@ -54,7 +54,7 @@ from .object_page import (
     sources_for,
 )
 from .profile.base import HISTORY_LIMIT, Part
-from .sharepoint import sharing_word, site_name, site_names
+from .sharepoint import NOT_KNOWN, known, sharing_word, site_name, site_names
 from .site_page import matches_group, site_key, site_path
 
 KIND = "group"
@@ -719,16 +719,20 @@ def files_part(m: Group) -> Part | None:
             )
         )
         result.summary = _size(used)
-    if isinstance(site.get("files"), int):
-        result.facts.append(("Files", f"{site['files']:,}"))
+    else:
+        result.facts.append(("Storage", NOT_KNOWN))
+    result.facts.append(("Files", known(int_or_none(site.get("files")), lambda n: f"{n:,}")))
     if site.get("lastActivityDate"):
         result.facts.append(("Last activity", _day(site["lastActivityDate"])))
-    sharing = []
+    sharing, unsaid = [], []
     for key, label in (("anyoneLinks", "anyone"), ("guestLinks", "guests"), ("companyLinks", "the whole organisation")):
         n = site.get(key)
         if isinstance(n, int) and n:
             sharing.append(f"{n:,} with {label}")
-    result.facts.append(("Sharing links", ", ".join(sharing) if sharing else "None"))
+        elif n is None:  # Microsoft left it blank
+            unsaid.append(label)
+    said = ", ".join([*sharing, *([f"not known with {' or '.join(unsaid)}"] if unsaid else [])]) or "None"
+    result.facts.append(("Sharing links", said[0].upper() + said[1:]))
     result.facts.append(("External sharing", sharing_word(site)))
     if isinstance(site.get("anyoneLinks"), int) and site["anyoneLinks"]:
         result.tone = "warn"

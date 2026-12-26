@@ -10,7 +10,7 @@ from ..collectors.sharepoint_lookup import is_system_site
 from ..item_access import expired, grants, shared_items
 from ..snapshot import TenantSnapshot
 from ..storage import tenant_storage
-from ..text import plural
+from ..text import plural, verb
 from ..usage_sites import hidden, usage_sites
 from .base import Finding, _absent, _unavailable, _with_ended, rule
 
@@ -78,7 +78,10 @@ def anyone_links(snap: TenantSnapshot, now: datetime):
         return _unavailable("SharePoint usage hasn't been collected yet")
     if not usage.get("available"):
         return _absent("The tenant has no SharePoint licence")
-    sites = [s for s in usage_sites(snap) or [] if s.get("anyoneLinks") and not s.get("deleted")]
+    live = [s for s in usage_sites(snap) or [] if not s.get("deleted")]
+    sites = [s for s in live if s.get("anyoneLinks")]
+    # Microsoft can leave a site's count blank. That isn't none, and what was found on it before stays open.
+    unread = [s["_id"] for s in live if s.get("anyoneLinks") is None]
     findings = [
         Finding(
             "medium",
@@ -89,11 +92,12 @@ def anyone_links(snap: TenantSnapshot, now: datetime):
         for s in sites
     ]
     total = sum(s["anyoneLinks"] for s in sites)
-    return (
-        ("fail", f"{plural(total, 'anyone link')} across {plural(len(sites), 'site')}", findings)
-        if findings
-        else ("pass", "No site has anyone links", [])
-    )
+    if findings:
+        return ("fail", f"{plural(total, 'anyone link')} across {plural(len(sites), 'site')}", findings, None, unread)
+    if unread:
+        have = verb(len(unread), "has", "have")
+        return _unavailable(f"Microsoft didn't say how many anyone links {plural(len(unread), 'site')} {have}")
+    return ("pass", "No site has anyone links", [])
 
 
 @rule(
