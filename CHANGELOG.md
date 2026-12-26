@@ -93,6 +93,10 @@ No.
 - **Site storage, recycle bins and Teams activity that Microsoft doesn't give.** When SharePoint didn't say what a
   site or OneDrive uses, it showed as 0, and its recycle bin as empty. It now says *Not known*, and totals say *At
   least*. A team's active people say *Not known* when Microsoft's activity report leaves them blank.
+- **Usage numbers that Microsoft leaves blank.** Emails, Teams messages, calls, meetings, Office installs and Copilot
+  use showed as 0 when Microsoft's usage reports left them out. They now say *Not known*. A licence isn't suggested
+  for a cheaper one when Microsoft doesn't say whether someone uses the desktop apps, and nobody is told to remove a
+  licence when it isn't known whether the mailbox still gets email. This starts with each client's next collection.
 
 ### Security
 

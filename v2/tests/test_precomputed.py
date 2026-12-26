@@ -31,6 +31,7 @@ from officesentry import (
 )
 from officesentry.reports import data_reports, kept_rows, month_changes, monthly_review, precomputed, rollups
 from officesentry.reports.identity_reports import Money
+from officesentry.reports.registry import SOURCES
 from officesentry.reports.specific import ENTRIES
 from officesentry.reports.specific import counts as specific_counts
 from officesentry.snapshot import TenantSnapshot
@@ -580,6 +581,11 @@ def test_refresh_builds_every_kind_and_the_search_index(db, history):
     expected |= {f"seats:{this}", f"seats:{seats.shift(this, -1)}"}
     expected |= {f"changes-detail:{days}" for days in month_changes.PERIODS}
     asked = {e.report for e in ENTRIES.values() if kept_rows.keeps(e.report)}
+    off = {
+        k for k in asked if k in SOURCES and SOURCES[k].shown and not SOURCES[k].shown(db, store.get_tenant(db, alpha))
+    }
+    assert off == {"domain-companies"}  # domain lookups aren't switched on here
+    asked -= off
     expected |= {f"{precomputed.SPECIFIC}{key}" for key in asked}
     assert kinds == expected
     assert db.execute("SELECT COUNT(*) FROM search_index WHERE tenant_id = ?", (alpha,)).fetchone()[0] > 0

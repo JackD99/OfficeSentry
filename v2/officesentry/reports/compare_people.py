@@ -465,7 +465,7 @@ def _rules(s: Side) -> Reading:
     for r in sorted(rows, key=lambda r: r.get("sequence") or 0):
         if r.get("mailboxId") != s.id and not s.person.named(r.get("mailbox")):
             continue
-        does = f"{_describe_conditions(r.get('conditions') or {})}: {_describe_actions(r)}"
+        does = f"{_describe_conditions(r)}: {_describe_actions(r)}"
         value = does if r.get("isEnabled", True) else f"Off. {does}"
         risk = inbox_rule_risk(r, domains)
         items[r["_id"]] = Item(r.get("displayName") or "Unnamed rule", value, "; ".join(risk.reasons))
