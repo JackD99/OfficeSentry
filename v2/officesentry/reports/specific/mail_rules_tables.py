@@ -584,7 +584,7 @@ def _does(rule: dict) -> list[tuple[str, object]]:
     if rule.get("PrependSubject"):
         out.append(("subject", f"Puts “{as_text(rule['PrependSubject']).strip()}” in front"))
     if rule.get("SetHeaderName"):
-        out.append(("header", f"Sets {rule['SetHeaderName']} to {as_text(rule.get('SetHeaderValue')) or 'nothing'}"))
+        out.append(("header", f"Sets {rule['SetHeaderName']}"))
     if rule.get("RemoveHeader"):
         out.append(("header", f"Removes {rule['RemoveHeader']}"))
     if copies := mp.copies_to(rule):
