@@ -2,11 +2,15 @@
 managers and NAS systems, the Kubernetes manifests and the start-up file for a new cloud server."""
 
 import ast
+import base64
+import json
+import os
 import re
 import shutil
 import subprocess
 import unicodedata
 from pathlib import Path
+from urllib.parse import unquote
 
 import pytest
 import yaml
@@ -19,6 +23,7 @@ GUIDES = V2 / "docs" / "deploy"
 STACK = V2 / "deploy" / "stack" / "compose.yaml"
 KUBERNETES = V2 / "deploy" / "kubernetes"
 CLOUD_INIT = V2 / "deploy" / "cloud-init-server.yaml"
+AZURE = V2 / "deploy" / "azure" / "azuredeploy.json"
 CHANGELOG = ROOT / "CHANGELOG.md"
 IMAGE = "ghcr.io/jackd99/officesentry"
 DIGEST = r"@sha256:[0-9a-f]{64}"
@@ -215,31 +220,80 @@ def test_kustomization_lists_what_exists_and_pins_one_release():
     assert not any("KEY" in name for name in settings)  # keys belong in the Secret
 
 
-def _install_script() -> str:
+def _setup_script() -> str:
     cloud_init = yaml.safe_load(CLOUD_INIT.read_text(encoding="utf-8"))
-    return next(f for f in cloud_init["write_files"] if f["path"] == "/opt/officesentry/install.sh")["content"]
+    return next(f for f in cloud_init["write_files"] if f["path"] == "/root/officesentry-setup.sh")["content"]
 
 
-def test_cloud_init_installs_the_newest_release_with_https():
+def test_cloud_init_runs_the_newest_releases_installer():
     text = CLOUD_INIT.read_text(encoding="utf-8")
     assert text.startswith("#cloud-config\n")
     cloud_init = yaml.safe_load(text)
-    files = {f["path"]: f for f in cloud_init["write_files"]}
-    assert '"live-restore": true' in files["/etc/docker/daemon.json"]["content"]
-    assert "/etc/cron.d/officesentry-backup" not in files  # the worker makes the nightly backup by itself
-    script = _install_script()
-    assert files["/opt/officesentry/install.sh"]["permissions"] == "0700"
-    assert "releases/latest" in script and "for f in docker-compose.yml Caddyfile env.example" in script
-    assert "COMPOSE_PROFILES=https" in script and "chmod 600 .env" in script
-    assert "if [ ! -e .env ]" in script  # running it again keeps the settings
-    assert len(re.findall(r"# yours", script)) == 2
-    assert "sh /opt/officesentry/install.sh" in cloud_init["runcmd"]
+    script = _setup_script()
+    assert "releases/latest/download/install.sh" in script
+    assert len(re.findall(r"# yours", script)) == 3
+    assert "UPDATE_BUTTON=no " in script  # the Docker socket is only ever given to someone who asked
+    assert "sh /root/officesentry-setup.sh" in cloud_init["runcmd"]
+
+
+def _azure() -> dict:
+    return json.loads(AZURE.read_text(encoding="utf-8"))
+
+
+def _azure_start_up(domain: str) -> dict:
+    """The start-up file the template gives the machine, filled in as Azure would."""
+    text = _azure()["variables"]["startUp"]
+    for mark, value in (("{0}", domain), ("{1}", "Europe/London")):
+        text = text.replace(mark, base64.b64encode(value.encode()).decode())
+    return yaml.safe_load(text.replace("{2}", "--no-update-button"))
+
+
+def test_the_azure_form_opens_two_ports_and_holds_no_secret():
+    template = _azure()
+    resources = {r["type"].split("/")[-1]: r["properties"] for r in template["resources"]}
+    rules = [r["properties"] for r in resources["networkSecurityGroups"]["securityRules"]]
+    assert {r["destinationPortRange"] for r in rules if r["access"] == "Allow"} == {"443", "80"}  # never SSH
+    password = template["parameters"]["unusedPassword"]
+    assert password["type"] == "securestring" and password["defaultValue"] == "[newGuid()]"
+    assert "unusedPassword" not in json.dumps(template["outputs"]) + json.dumps(template["variables"])
+    # Somebody has to choose the Update button: it hands a container the Docker socket.
+    assert "defaultValue" not in template["parameters"]["updateButton"]
+    start_up = _azure_start_up("sentry.northwind-it.co.uk")
+    assert start_up["ssh_pwauth"] is False and "passwd -l azureuser" in start_up["runcmd"]
+    assert "releases/latest/download/install.sh" in start_up["write_files"][0]["content"]
+
+
+def test_the_azure_form_cannot_be_made_to_run_what_is_typed_in_it(tmp_path):
+    """What's typed reaches the installer as one argument, whatever it holds."""
+    bash = shutil.which("bash")
+    if not bash or os.name == "nt":
+        pytest.skip("needs bash")
+    typed = 'a.example"; touch owned; $(touch owned) `touch owned`\n  - touch owned'
+    script = _azure_start_up(typed)["write_files"][0]["content"]
+    script = re.sub(r"^curl .*$", "", script, flags=re.M).replace("bash /root/officesentry-install.sh", "printf '%s|'")
+    result = subprocess.run([bash, "-c", script], capture_output=True, text=True, cwd=tmp_path)  # noqa: S603
+    assert result.stdout == f"--domain|{typed}|--timezone|Europe/London|--no-update-button|", result.stderr
+    assert not list(tmp_path.iterdir())
+
+
+def test_the_azure_guide_opens_the_template():
+    link = re.search(r"Microsoft\.Template/uri/([^)\s]+)", (GUIDES / "azure.md").read_text(encoding="utf-8"))
+    assert (
+        unquote(link[1])
+        == f"https://raw.githubusercontent.com/JackD99/OfficeSentry/main/{AZURE.relative_to(ROOT).as_posix()}"
+    )
 
 
 @pytest.mark.skipif(shutil.which("sh") is None, reason="needs sh")
-def test_cloud_init_install_script_is_valid_shell(tmp_path):
-    script = tmp_path / "install.sh"
-    script.write_text(_install_script(), encoding="utf-8")
+@pytest.mark.parametrize("which", ["any cloud", "Azure"])
+def test_cloud_start_up_scripts_are_valid_shell(which, tmp_path):
+    script = tmp_path / "setup.sh"
+    text = (
+        _setup_script()
+        if which == "any cloud"
+        else _azure_start_up("a.northwind-it.co.uk")["write_files"][0]["content"]
+    )
+    script.write_text(text, encoding="utf-8")
     result = subprocess.run(["sh", "-n", str(script)], capture_output=True, text=True)  # noqa: S603, S607
     assert result.returncode == 0, result.stderr
     shellcheck = shutil.which("shellcheck")

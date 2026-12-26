@@ -1,0 +1,225 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "description": "Office Sentry on one Ubuntu virtual machine, with its own network, firewall, fixed address and HTTPS. The guide is v2/docs/deploy/azure.md."
+  },
+  "parameters": {
+    "domain": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "The address people will open, such as sentry.yourmsp.com. Leave it empty to use a free name from Azure (officesentry-something.region.cloudapp.azure.com)."
+      }
+    },
+    "timezone": {
+      "type": "string",
+      "defaultValue": "Europe/London",
+      "metadata": {
+        "description": "For collection times and emailed reports, such as Europe/London or America/New_York."
+      }
+    },
+    "updateButton": {
+      "type": "string",
+      "allowedValues": ["Yes", "No"],
+      "metadata": {
+        "description": "Yes lets administrators install updates from Settings > Updates in the portal. It runs a container that controls Docker, which is as good as root on this machine. No means updating by hand."
+      }
+    },
+    "whoCanOpenIt": {
+      "type": "string",
+      "defaultValue": "*",
+      "metadata": {
+        "description": "* for anyone, who still has to sign in. Or your own public addresses with commas between them, such as 203.0.113.10, 198.51.100.0/24: clients then can't open the portal or come back to it after approving."
+      }
+    },
+    "vmSize": {
+      "type": "string",
+      "defaultValue": "Standard_B2als_v2",
+      "metadata": {
+        "description": "At least 2 vCPUs and 4 GiB, Intel or AMD. Standard_D2als_v6 suits hundreds of clients."
+      }
+    },
+    "diskSizeGB": {
+      "type": "int",
+      "defaultValue": 64,
+      "minValue": 30,
+      "maxValue": 4095,
+      "metadata": {
+        "description": "64 is enough for about 100 clients."
+      }
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": {
+        "description": "Where your clients' data is kept. Leave it as it is to use the region chosen above."
+      }
+    },
+    "unusedPassword": {
+      "type": "securestring",
+      "defaultValue": "[newGuid()]",
+      "metadata": {
+        "description": "Leave this as it is. Azure insists on a password for the machine; this one is random, and is locked on first start. You run commands with Run command in the Azure portal instead."
+      }
+    }
+  },
+  "variables": {
+    "name": "officesentry",
+    "label": "[format('officesentry-{0}', uniqueString(resourceGroup().id))]",
+    "sources": "[map(split(parameters('whoCanOpenIt'), ','), lambda('address', trim(lambdaVariables('address'))))]",
+    "button": "[if(equals(parameters('updateButton'), 'Yes'), '--update-button', '--no-update-button')]",
+    "startUp": "#cloud-config\npackage_update: true\npackage_upgrade: true\npackages: [curl, unattended-upgrades]\nssh_pwauth: false\nwrite_files:\n  - path: /root/officesentry-setup.sh\n    permissions: \"0700\"\n    content: |\n      #!/bin/sh\n      # Run once by cloud-init. If it was cut short, running it again finishes the install.\n      set -eu\n      domain=$(echo {0} | base64 -d)\n      timezone=$(echo {1} | base64 -d)\n      curl -fsSL --retry 5 -o /root/officesentry-install.sh https://github.com/JackD99/OfficeSentry/releases/latest/download/install.sh\n      bash /root/officesentry-install.sh --domain \"$domain\" --timezone \"$timezone\" {2} < /dev/null\nruncmd:\n  - passwd -l azureuser\n  - sh /root/officesentry-setup.sh\n"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Network/networkSecurityGroups",
+      "apiVersion": "2024-05-01",
+      "name": "[variables('name')]",
+      "location": "[parameters('location')]",
+      "properties": {
+        "securityRules": [
+          {
+            "name": "https",
+            "properties": {
+              "description": "The portal",
+              "priority": 100,
+              "direction": "Inbound",
+              "access": "Allow",
+              "protocol": "Tcp",
+              "sourcePortRange": "*",
+              "sourceAddressPrefix": "[if(equals(length(variables('sources')), 1), first(variables('sources')), null())]",
+              "sourceAddressPrefixes": "[if(equals(length(variables('sources')), 1), null(), variables('sources'))]",
+              "destinationAddressPrefix": "*",
+              "destinationPortRange": "443"
+            }
+          },
+          {
+            "name": "http-certificate",
+            "properties": {
+              "description": "Let's Encrypt checks here before issuing the HTTPS certificate. Everyone else is sent to 443",
+              "priority": 110,
+              "direction": "Inbound",
+              "access": "Allow",
+              "protocol": "Tcp",
+              "sourcePortRange": "*",
+              "sourceAddressPrefix": "*",
+              "destinationAddressPrefix": "*",
+              "destinationPortRange": "80"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/publicIPAddresses",
+      "apiVersion": "2024-05-01",
+      "name": "[variables('name')]",
+      "location": "[parameters('location')]",
+      "sku": { "name": "Standard" },
+      "properties": {
+        "publicIPAllocationMethod": "Static",
+        "dnsSettings": { "domainNameLabel": "[variables('label')]" }
+      }
+    },
+    {
+      "type": "Microsoft.Network/virtualNetworks",
+      "apiVersion": "2024-05-01",
+      "name": "[variables('name')]",
+      "location": "[parameters('location')]",
+      "dependsOn": ["[resourceId('Microsoft.Network/networkSecurityGroups', variables('name'))]"],
+      "properties": {
+        "addressSpace": { "addressPrefixes": ["10.71.0.0/24"] },
+        "subnets": [
+          {
+            "name": "server",
+            "properties": {
+              "addressPrefix": "10.71.0.0/27",
+              "networkSecurityGroup": {
+                "id": "[resourceId('Microsoft.Network/networkSecurityGroups', variables('name'))]"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Network/networkInterfaces",
+      "apiVersion": "2024-05-01",
+      "name": "[variables('name')]",
+      "location": "[parameters('location')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/publicIPAddresses', variables('name'))]",
+        "[resourceId('Microsoft.Network/virtualNetworks', variables('name'))]"
+      ],
+      "properties": {
+        "ipConfigurations": [
+          {
+            "name": "server",
+            "properties": {
+              "subnet": {
+                "id": "[resourceId('Microsoft.Network/virtualNetworks/subnets', variables('name'), 'server')]"
+              },
+              "publicIPAddress": {
+                "id": "[resourceId('Microsoft.Network/publicIPAddresses', variables('name'))]"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2024-07-01",
+      "name": "[variables('name')]",
+      "location": "[parameters('location')]",
+      "dependsOn": ["[resourceId('Microsoft.Network/networkInterfaces', variables('name'))]"],
+      "properties": {
+        "hardwareProfile": { "vmSize": "[parameters('vmSize')]" },
+        "securityProfile": {
+          "securityType": "TrustedLaunch",
+          "uefiSettings": { "secureBootEnabled": true, "vTpmEnabled": true }
+        },
+        "storageProfile": {
+          "imageReference": {
+            "publisher": "Canonical",
+            "offer": "ubuntu-24_04-lts",
+            "sku": "server",
+            "version": "latest"
+          },
+          "osDisk": {
+            "createOption": "FromImage",
+            "diskSizeGB": "[parameters('diskSizeGB')]",
+            "managedDisk": { "storageAccountType": "StandardSSD_LRS" }
+          }
+        },
+        "osProfile": {
+          "computerName": "[variables('name')]",
+          "adminUsername": "azureuser",
+          "adminPassword": "[format('Os1!{0}', parameters('unusedPassword'))]",
+          "customData": "[base64(replace(replace(replace(variables('startUp'), '{0}', base64(if(empty(trim(parameters('domain'))), reference(resourceId('Microsoft.Network/publicIPAddresses', variables('name')), '2024-05-01').dnsSettings.fqdn, trim(parameters('domain'))))), '{1}', base64(trim(parameters('timezone')))), '{2}', variables('button')))]"
+        },
+        "networkProfile": {
+          "networkInterfaces": [
+            { "id": "[resourceId('Microsoft.Network/networkInterfaces', variables('name'))]" }
+          ]
+        }
+      }
+    }
+  ],
+  "outputs": {
+    "portalAddress": {
+      "type": "string",
+      "value": "[format('https://{0}', if(empty(trim(parameters('domain'))), reference(resourceId('Microsoft.Network/publicIPAddresses', variables('name')), '2024-05-01').dnsSettings.fqdn, trim(parameters('domain'))))]"
+    },
+    "publicIpAddress": {
+      "type": "string",
+      "metadata": { "description": "Point your own domain's A record here." },
+      "value": "[reference(resourceId('Microsoft.Network/publicIPAddresses', variables('name')), '2024-05-01').ipAddress]"
+    },
+    "nextStep": {
+      "type": "string",
+      "value": "On the virtual machine, open Operations > Run command > RunShellScript and run: cd /opt/officesentry && docker compose exec -T web python -m officesentry setup-link"
+    }
+  }
+}
