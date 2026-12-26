@@ -160,6 +160,7 @@ _ALL: tuple[tuple[str, str, str, str, tuple[tuple[str, str], ...]], ...] = (
         (
             ("mail-threats", "Threats and quarantine"),
             ("mail-protection", "Protection settings"),
+            ("mail-exceptions", "Allowed and blocked"),
             ("phishing-tests", "Phishing tests"),
             ("mail-domains", "Email domains"),
             ("mail-rules", "Mail flow rules"),

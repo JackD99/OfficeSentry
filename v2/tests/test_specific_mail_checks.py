@@ -11,6 +11,7 @@ from officesentry.reports import data_reports
 from officesentry.reports.specific import ENTRIES
 from officesentry.reports.specific.judge import judge
 from officesentry.snapshot import TenantSnapshot
+from tests.mail_filters import asked
 from tests.seed import seed_tenant
 from tests.test_specific_mail import NOW, ago
 from tests.test_specific_mail_joined import admin, click, lists, on_to, opens, own, phone, rule, to, user
@@ -82,13 +83,13 @@ def report_of(db, tenant_id, key, data, without=()):
     for (collector, kind), rows in (BASE | data).items():
         if collector not in without:
             snap._objects[(collector, kind)] = [dict(r) for r in rows]
-    return data_reports.build(db, tenant, ENTRIES[key].report, NOW, snap=snap, opens=data_reports.everything)
+    return data_reports.build(db, tenant, asked(key).report, NOW, snap=snap, opens=data_reports.everything)
 
 
 def found(db, tenant_id, key, data, *columns, **more):
     report = report_of(db, tenant_id, key, data, **more)
     assert not report.unavailable, report.unavailable
-    answer = judge(report, ENTRIES[key])
+    answer = judge(report, asked(key))
     lines, names = answer.section.rows, answer.section.columns
     pick = [names.index(c) for c in columns] or [0]
     rows = [[", ".join(v) if isinstance(v := lines[i][c], list) else str(v) for c in pick] for i in answer.rows]
@@ -166,8 +167,8 @@ def test_signs_that_were_not_looked_for_are_named(db, two_tenants):
 
 
 def test_signs_and_admins_who_fell_for_a_test_are_for_staff_only():
-    held = [k for k in ENTRIES if k.startswith("mail-break-in-")] + ["phishing-tests-admins"]
-    assert len(held) == 3 and all(ENTRIES[k].staff_only and not ENTRIES[k].sent for k in held)
+    held = [ENTRIES[k] for k in ("mail-break-in-signs", "phishing-tests-admins")]
+    assert all(e.staff_only and not e.sent for e in held)
 
 
 def test_a_leavers_mailbox_shows_everything_left_open(db, two_tenants):
@@ -217,7 +218,7 @@ def test_a_new_person_is_compared_with_their_team(db, two_tenants):
 def test_what_is_usual_is_not_known_with_few_mailboxes(db, two_tenants):
     few = {BOX: [own("ann", LitigationHoldEnabled=True), own("bob"), own("cat")]}
     key = "mailboxes-set-up-differently"
-    assert judge(report_of(db, two_tenants[0], key, few), ENTRIES[key]).problem
+    assert judge(report_of(db, two_tenants[0], key, few), asked(key)).problem
 
 
 def test_outside_organisations_are_joined_by_domain(db, two_tenants):

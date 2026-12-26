@@ -12,6 +12,7 @@ from officesentry.reports import data_reports
 from officesentry.reports.specific import ENTRIES
 from officesentry.reports.specific.judge import judge
 from officesentry.snapshot import TenantSnapshot
+from tests.mail_filters import asked
 from tests.seed import seed_tenant
 from tests.test_specific_mail import BOX, LIST, NOW, SIZE, USER, ago
 from tests.test_specific_mail_joined import GROUPS, own, user
@@ -88,11 +89,11 @@ def report_of(db, tenant_id, key, data, without=()):
     for (collector, kind), found in (BASE | data).items():
         if collector not in without:
             snap._objects[(collector, kind)] = rows(*found)
-    return data_reports.build(db, tenant, ENTRIES[key].report, NOW, snap=snap, opens=data_reports.everything)
+    return data_reports.build(db, tenant, asked(key).report, NOW, snap=snap, opens=data_reports.everything)
 
 
 def cells(db, tenant_id, key, data, *columns, without=()):
-    section = judge(report_of(db, tenant_id, key, data, without), ENTRIES[key]).section
+    section = judge(report_of(db, tenant_id, key, data, without), asked(key)).section
     return [[str(row[section.columns.index(c)]) for c in columns] for row in section.rows]
 
 
@@ -381,9 +382,6 @@ WHOLE = [
      {REMOTE: [{"DomainName": "*", "AllowedOOFType": "External", "AutoReplyEnabled": True, "AutoForwardEnabled": False,
                 "DeliveryReportEnabled": True, "NDREnabled": True, "TNEFEnabled": None}]},
      ["Every other domain", "The outside one", "Yes", "No", "Yes", "Yes", "Each person decides"]),
-    ("mail-ninety-days",
-     {DAYS: [{"day": "2026-12-20", "counts": [["Inbound", "GoodMail", 75], ["Inbound", "EmailPhish", 25]]}]},
-     ["2026-12-20", "100", "0", "0", "25", "25%"]),
     ("mail-ended-up", {DAYS: [{"day": "2026-12-20", "counts": [["Outbound", "GoodMail", 5]]}]},
      ["Delivered", "Going out", "5"]),
     ("flow-rules-used",
@@ -394,7 +392,7 @@ WHOLE = [
 
 @pytest.mark.parametrize(("key", "data", "expected"), CASES, ids=[c[0] for c in CASES])
 def test_an_entry_finds_its_rows_and_no_others(db, two_tenants, key, data, expected):
-    found = judge(report_of(db, two_tenants[0], key, data), ENTRIES[key])
+    found = judge(report_of(db, two_tenants[0], key, data), asked(key))
     assert not found.problem
     assert sorted(str(found.section.rows[r][0]) for r in found.rows) == expected
     assert len(found.section.rows) > len(expected)  # there was something to leave out
@@ -402,7 +400,7 @@ def test_an_entry_finds_its_rows_and_no_others(db, two_tenants, key, data, expec
 
 @pytest.mark.parametrize(("key", "data", "first"), WHOLE, ids=[c[0] for c in WHOLE])
 def test_a_table_has_the_row(db, two_tenants, key, data, first):
-    found = judge(report_of(db, two_tenants[0], key, data), ENTRIES[key])
+    found = judge(report_of(db, two_tenants[0], key, data), asked(key))
     assert not found.problem
     assert [str(c) for c in found.section.rows[found.rows[0]]][: len(first)] == first
 
@@ -424,7 +422,7 @@ OF_POLICIES = [
 @pytest.mark.parametrize("state", ["failed", "refused"])
 @pytest.mark.parametrize(("key", "kind"), OF_POLICIES)
 def test_a_list_exchange_did_not_give_is_never_an_empty_one(db, two_tenants, key, kind, state):
-    found = judge(report_of(db, two_tenants[0], key, {READ: [parts(**{kind: state})]}), ENTRIES[key])
+    found = judge(report_of(db, two_tenants[0], key, {READ: [parts(**{kind: state})]}), asked(key))
     assert not found.rows and not found.known
 
 
@@ -444,7 +442,7 @@ NOT_READ = [
     ("lists-dynamic", {BOOK_READ: [{"read": {}, "cut": {}}]}, ()),
     ("rooms-no-list", {BOOK_READ: [{"read": {}, "cut": {}}]}, ()),
     ("mail-security-settings-weak", {SETTINGS: [{"_id": "s", "AuditDisabled": False}]}, ()),
-    ("mail-ninety-days", {HISTORY_READ: [{"read": {}, "cut": 0}]}, ()),
+    ("mail-ended-up", {HISTORY_READ: [{"read": {}, "cut": 0}]}, ()),
     ("flow-rules-never-used", {HISTORY_READ: [{"read": {}, "cut": 0}], RULE: [flow("A")]}, ()),
     ("held-mail-refused", {HELD_READ: [{"available": False}]}, ()),
     ("mail-journal-rules", {READ: []}, ("mail_policies",)),
@@ -454,7 +452,7 @@ NOT_READ = [
 
 @pytest.mark.parametrize(("key", "data", "without"), NOT_READ, ids=[c[0] for c in NOT_READ])
 def test_none_is_never_said_when_it_was_not_read(db, two_tenants, key, data, without):
-    found = judge(report_of(db, two_tenants[0], key, data, without), ENTRIES[key])
+    found = judge(report_of(db, two_tenants[0], key, data, without), asked(key))
     assert not found.rows and not found.known
 
 
@@ -515,7 +513,7 @@ def test_a_rule_is_not_called_unused_when_the_counts_were_cut_short(db, two_tena
 
 def test_legal_holds_are_for_staff_and_never_emailed():
     held = [e for e in ENTRIES.values() if e.report == "mailbox-legal-holds"]
-    assert len(held) == 4 and all(e.staff_only and not e.sent for e in held)
+    assert len(held) == 3 and all(e.staff_only and not e.sent for e in held)
 
 
 def test_a_deleted_mailbox_counts_down_from_the_day_it_went(db, two_tenants):

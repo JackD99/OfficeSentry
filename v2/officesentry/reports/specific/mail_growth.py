@@ -7,26 +7,19 @@ from .categories import topic
 
 growth = topic("mailbox-size").family("Growth", "How mailboxes have grown.", "mailbox-trend", "growth-by-mailbox")
 growth.add(
-    "mailboxes-growth", "All", "How much each mailbox has grown", "Over 30 and 90 days, and when it will be full.",
-    words="trend forecast history",
+    "mailboxes-growth", "All", "How much each mailbox has grown",
+    "Over 30 and 90 days, the fastest first, and when it will be full.",
+    sort="-growth-a-month", words="trend forecast history fastest largest increase storage",
 )  # fmt: skip
 growth.add(
     "mailboxes-full-soon", "Full in 90 days", "Mailboxes that will be full within 90 days",
     "Turn on the archive or clear old mail before they stop sending.", most={"months-until-full": 3},
     sort="months-until-full", words="quota limit forecast capacity",
 )  # fmt: skip
-growth.add(
-    "mailboxes-fastest", "Fastest growing", "The 10 fastest-growing mailboxes",
-    "What's driving storage up.", sort="-growth-a-month", top=10, words="largest increase storage",
-)  # fmt: skip
 
 shrank = topic("mailbox-size").family(
-    "Size against before", "What each mailbox held a month ago.", "mailbox-size-before",
+    "Shrinking", "What went in the last month.", "mailbox-size-before",
     "size-against-a-month-ago",
-)  # fmt: skip
-shrank.add(
-    "mailbox-sizes-before", "A month ago", "Mailbox sizes now and a month ago", "With how many items have gone.",
-    words="compare change history",
 )  # fmt: skip
 shrank.add(
     "mailboxes-shrank", "Shrank in a month", "Mailboxes that shrank by a fifth or more in a month",

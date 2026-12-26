@@ -14,12 +14,8 @@ addresses = topic("mailboxes").family(
 )
 addresses.add(
     "mail-addresses", "All", "Every email address and what it belongs to",
-    "Mailboxes, lists, groups, contacts and sign-in names. Look one up here.", words="proxy alias smtp who owns",
-)  # fmt: skip
-addresses.add(
-    "mail-addresses-extra", "Extra", "Extra addresses on mailboxes and lists",
-    "Old names and other domains that still deliver.", only={"used-as": "Extra address"},
-    words="alias proxy secondary smtp",
+    "Mailboxes, lists, groups, contacts and sign-in names. Look one up here.",
+    words="proxy alias secondary extra smtp who owns",
 )  # fmt: skip
 
 domains = topic("mail-domains").family(
@@ -28,11 +24,8 @@ domains = topic("mail-domains").family(
 )  # fmt: skip
 domains.add(
     "mail-domains-in-use", "All", "What still uses each email domain",
-    "Main addresses, extra addresses and sign-in names on each.", words="remove retire count",
-)  # fmt: skip
-domains.add(
-    "mail-domains-no-addresses", "Nothing uses it", "Email domains no address uses",
-    "No mailbox, list or sign-in name is on them.", only={"in-use": "No"}, words="remove retire empty spare",
+    "Main addresses, extra addresses and sign-in names. One that nothing uses comes first.", sort="in-use",
+    words="remove retire count empty spare unused",
 )  # fmt: skip
 
 # -- Who can write to it ---------------------------------------------------------------------------
@@ -42,18 +35,9 @@ writers = topic("mailboxes").family(
     "who-can-write-to-each-mailbox",
 )  # fmt: skip
 writers.add(
-    "mailbox-writers", "All", "Who can write to each mailbox", "Including who approves it first.",
-    words="accept reject restrict delivery senders",
-)  # fmt: skip
-writers.add(
-    "mailbox-writers-limited", "Some people only", "Mailboxes only some people can write to",
-    "Anybody else gets their mail back.", only={"limited-to-some-people": "Yes"}, show=("only-from", "never-from"),
-    words="accept reject restricted delivery bounce",
-)  # fmt: skip
-writers.add(
-    "mailbox-writers-approval", "Needs approval", "Mailboxes where mail waits for approval",
-    "Mail sits there until somebody says yes.", only={"waits-for-approval": "Yes"}, show=("approvers",),
-    words="moderated moderation moderator",
+    "mailbox-writers", "All", "Who can write to each mailbox",
+    "Whether it's only some people, and who approves it first.",
+    words="accept reject restrict delivery senders bounce moderated approval",
 )  # fmt: skip
 writers.add(
     "mailbox-approvers-left", "Approver has left", "Mailboxes whose approver can't sign in",
@@ -96,13 +80,9 @@ keeping = topic("mail-keeping").family(
     "How long mail is kept", "And whether anything tidies it.", KEEPING, "how-long-mail-is-kept"
 )
 keeping.add(
-    "mailbox-keeping", "All", "How long each mailbox keeps deleted mail", "And which policy tidies old mail.",
-    words="recover retention restore",
-)  # fmt: skip
-keeping.add(
-    "mailbox-keeping-short", "14 days or less", "Mailboxes where deleted mail is gone in 14 days",
-    "Exchange allows 30, and it costs nothing.", most={"days-to-recover-deleted-mail": 14},
-    words="recover retention restore deleted items",
+    "mailbox-keeping", "All", "How long each mailbox keeps deleted mail",
+    "The shortest first. Exchange allows 30 days, and it costs nothing.", sort="days-to-recover-deleted-mail",
+    words="recover retention restore deleted items 14 days",
 )  # fmt: skip
 keeping.add(
     "mailbox-keeping-purge", "Can be purged", "Mailboxes people can empty for good",
@@ -115,38 +95,27 @@ keeping.add(
     show=("how-it-s-paused", "paused-until", "reason-given"), words="retention hold elc processing",
 )  # fmt: skip
 
-recorded = topic("mail-keeping").family("What's recorded", "Which actions leave a trace.", KEEPING, "what-s-recorded")
-recorded.add(
-    "mailbox-recorded", "All", "What's recorded about each mailbox", "Who read, sent or deleted, and what's missed.",
-    words="audit auditing log actions",
-)  # fmt: skip
-recorded.add(
-    "mailbox-recorded-own", "Its own list", "Mailboxes with their own list of what to record",
-    "Microsoft's new actions are never added to these.", only={"what-s-recorded": "Its own list"},
-    words="audit auditing defaultauditset custom",
+keeping.add(
+    "mailbox-recorded", "What's recorded", "What's recorded about each mailbox",
+    "Who read, sent or deleted, and what's missed.", table="what-s-recorded",
+    words="audit auditing log actions defaultauditset custom",
 )  # fmt: skip
 
 holds = topic("mail-keeping").family("Legal holds", "Who placed each, and when.", HOLDS, "legal-holds")
 holds.add(
-    "mailbox-legal-holds", "All", "Legal holds, and who placed them", "Oldest first. Is each still needed?",
-    sort="on-hold-since", words="litigation hold case",
+    "mailbox-legal-holds", "All", "Legal holds, and who placed them",
+    "Oldest first. Is each still needed, and does it let older mail go?", sort="on-hold-since",
+    words="litigation hold case duration expiry",
 )  # fmt: skip
 holds.add(
     "mailbox-legal-holds-orphaned", "Placed by a leaver", "Legal holds placed by somebody who can't sign in",
     "Nobody left may know what they were for.", only={"they-can-still-sign-in": "No"}, words="litigation hold orphaned",
 )  # fmt: skip
-holds.add(
-    "mailbox-legal-holds-let-go", "Lets old mail go", "Legal holds that let older mail go",
-    "Mail over the age shown isn't protected.", only={"items-over-that-age": "Let go"},
-    words="litigation hold duration expiry",
-)  # fmt: skip
 
-stuck = topic("mail-keeping").family(
-    "Can't be deleted yet", "What still holds a mailbox.", HOLDS, "mailboxes-that-can-t-be-deleted-yet"
-)
-stuck.add(
-    "mailboxes-held-back", "All", "Mailboxes something still stops you deleting",
-    "Besides a legal hold. Look here when a leaver's mailbox won't go.", words="delay hold compliance tag label",
+holds.add(
+    "mailboxes-held-back", "Can't be deleted yet", "Mailboxes something still stops you deleting",
+    "Besides a legal hold. Look here when a leaver's mailbox won't go.", table="mailboxes-that-can-t-be-deleted-yet",
+    words="delay hold compliance tag label",
 )  # fmt: skip
 
 archives = topic("mail-keeping").family(
@@ -162,37 +131,26 @@ archives.add(
     words="online archive quota auto-expanding",
 )  # fmt: skip
 archives.add(
-    "mail-archives-empty", "Empty", "Archives with nothing in them",
-    "Turned on, but no mail has ever moved in.", most={"items": 0}, words="online archive unused",
-)  # fmt: skip
-archives.add(
     "mail-archives-nothing-moves", "Nothing moves mail", "Archives with no policy to move mail in",
-    "Somebody has to drag mail there by hand.", only={"tidy-up-policy": "None"},
-    words="online archive retention policy mrm",
+    "So most stay empty: somebody has to drag mail there by hand.", only={"tidy-up-policy": "None"},
+    words="online archive retention policy mrm empty unused",
 )  # fmt: skip
 
 gone = topic("mail-keeping").family("Deleted mailboxes", "Which can still be brought back.", GONE, "deleted-mailboxes")
 gone.add(
     "mailboxes-deleted", "All", "Deleted mailboxes that can still be brought back",
-    "Exchange keeps each for 30 days.", sort="days-left", words="soft deleted restore recover", also=("leavers",),
+    "Exchange keeps each for 30 days. Those with the least time left come first.", sort="days-left",
+    words="soft deleted restore recover urgent", also=("leavers",),
 )  # fmt: skip
 gone.add(
-    "mailboxes-deleted-last-week", "A week left", "Deleted mailboxes with a week or less left",
-    "After that nobody can bring them back.", most={"days-left": 7}, sort="days-left",
-    words="soft deleted restore recover urgent",
-)  # fmt: skip
-idle = topic("mail-keeping").family(
-    "Inactive mailboxes", "Leavers' mail kept without a licence.", GONE, "inactive-mailboxes", also=("leavers",)
-)
-idle.add(
-    "mailboxes-inactive", "All", "Leavers' mailboxes kept without a licence", "And what keeps each one.",
-    words="inactive hold retention",
+    "mailboxes-inactive", "Kept, no licence", "Leavers' mailboxes kept without a licence", "And what keeps each one.",
+    table="inactive-mailboxes", also=("leavers",), words="inactive hold retention",
 )  # fmt: skip
 
 # -- Who can open it, and who does -----------------------------------------------------------------
 
 left = topic("mailbox-access").family(
-    "Deleted accounts", "Access nobody took away.", "mailbox-access-left", "access-held-by-deleted-accounts"
+    "Access left by deleted accounts", "Nobody took it away.", "mailbox-access-left", "access-held-by-deleted-accounts"
 )
 left.add(
     "mailbox-access-deleted", "All", "Mailbox access still held by deleted accounts",
@@ -200,7 +158,7 @@ left.add(
 )  # fmt: skip
 
 used = topic("shared-mailboxes").family(
-    "Last used", "Which are still needed.", "shared-mailbox-use", "shared-mailboxes-by-last-use"
+    "When each was last used", "Which are still needed.", "shared-mailbox-use", "shared-mailboxes-by-last-use"
 )
 used.add(
     "shared-mailboxes-last-used", "All", "When each shared mailbox was last used",
@@ -217,13 +175,9 @@ region = topic("mailboxes").family(
     "Time zone and language", "Why somebody's meetings are an hour out.", "mailbox-region", "time-zone-and-language"
 )
 region.add(
-    "mailbox-region", "All", "Each mailbox's time zone and language", "What webmail and invitations use.",
-    words="regional locale country",
-)  # fmt: skip
-region.add(
-    "mailbox-region-odd", "Not like the rest", "Mailboxes in another time zone or language",
-    "Often wrong since the day it was made.", but={"like-the-rest": "Yes"},
-    words="regional locale wrong clock meetings", also=("starters",),
+    "mailbox-region", "All", "Each mailbox's time zone and language",
+    "What webmail and invitations use. Those unlike the rest come first.", sort="like-the-rest",
+    words="regional locale country wrong clock meetings", also=("starters",),
 )  # fmt: skip
 
 # -- Lists and the address book --------------------------------------------------------------------
@@ -232,13 +186,9 @@ lists = topic("mail-lists").family(
     "Who can write to a list", "Whose mail each takes.", "list-writers", "who-can-write-to-each-list"
 )
 lists.add(
-    "list-writers", "All", "Who can write to each distribution list", "Including who approves it first.",
-    words="accept reject restrict delivery senders",
-)  # fmt: skip
-lists.add(
-    "list-writers-limited", "Some people only", "Distribution lists only some people can write to",
-    "Anybody else gets their mail back.", only={"limited-to-some-people": "Yes"}, show=("only-from", "never-from"),
-    words="accept reject restricted bounce",
+    "list-writers", "All", "Who can write to each distribution list",
+    "Whether it's only some people, by name, and who approves it first.",
+    words="accept reject restrict delivery senders bounce",
 )  # fmt: skip
 lists.add(
     "list-approvers-left", "Approver has left", "Distribution lists whose approver can't sign in",
@@ -260,29 +210,30 @@ contacts = topic("mail-lists").family(
     also=("outside-people",),
 )  # fmt: skip
 contacts.add(
-    "mail-contacts", "All", "Outside contacts in the address book", "Everybody here sees them when they write mail.",
-    words="mailcontact external address list",
-)  # fmt: skip
-contacts.add(
-    "mail-contacts-personal", "Personal address", "Outside contacts with a personal address",
-    "Gmail, Outlook.com and the like. Check who they are.", only={"personal-address": "Yes"},
-    words="mailcontact gmail hotmail external",
-)  # fmt: skip
-contacts.add(
-    "mail-contacts-guests", "Also a guest", "Outside contacts who are also guests",
-    "In the address book twice, so mail and invitations can go astray.", only={"also-a-guest": "Yes"},
-    words="mailcontact duplicate external",
+    "mail-contacts", "All", "Outside contacts in the address book",
+    "Everybody here sees them. Each says if it's a personal address, or a guest as well.",
+    words="mailcontact external address list gmail hotmail duplicate guest",
 )  # fmt: skip
 
 rooms = topic("shared-mailboxes").family(
     "Room lists", "Where Outlook finds a room.", "address-book", "rooms-and-their-lists"
 )
 rooms.add(
-    "room-lists", "All", "Meeting rooms and the room lists they're on", "Outlook's Room Finder shows rooms by list.",
-    words="building room finder places",
+    "room-lists", "All", "Meeting rooms and the room lists they're on",
+    "Room Finder doesn't show a room that's on none.",
+    words="building room finder places outlook",
 )  # fmt: skip
-rooms.add(
-    "rooms-no-list", "On no list", "Meeting rooms Room Finder doesn't show",
-    "They're on no room list, so people have to know the name.", only={"room-lists": "None"},
-    words="room finder building places",
+
+# -- What couldn't be read, which is last under its heading -----------------------------------------
+
+unread = topic("mail-settings").family(
+    "What couldn't be read",
+    "What email reports are missing.",
+    "mail-odd-ones",
+    "what-couldn-t-be-read",
+    also=("what-we-read",),
+)
+unread.add(
+    "mail-not-read", "All", "What we couldn't read about email", "And why.",
+    words="missing failed collection permissions coverage",
 )  # fmt: skip

@@ -889,34 +889,20 @@ def mail_history(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     read = status.get("read") or {}
     unread = "Not known: Microsoft didn't give these counts last time."
     found = snap.objects("mail_flow", "mail_flow_day") or [] if read.get("mail_flow_day") else []
-    days = Section(
-        "Mail each day",
-        ["Date", "Coming in", "Going out", "Between colleagues", "Stopped", "Stopped out of all"],
-        empty="Microsoft counted no mail." if read.get("mail_flow_day") else unread,
-        compare=False,
-        about=(),
-    )
     totals: Counter = Counter()
-    for d in sorted(found, key=lambda d: as_text(d.get("day")), reverse=True):
-        way, stopped, total = Counter(), 0, 0
+    for d in found:
         for direction, event, n in d.get("counts") or []:
-            n = to_int(n)
-            totals[(direction, event)] += n
-            way[direction] += n
-            total += n
-            stopped += n if event != "GoodMail" else 0
-        share = f"{round(100 * stopped / total)}%" if total else ""
-        days.add([d.get("day"), way["Inbound"], way["Outbound"], way["IntraOrg"], stopped, share])
+            totals[(direction, event)] += to_int(n)
     ends = Section(
         "How mail ended up",
         ["What happened", "Which mail", "Messages"],
-        empty=days.empty,
+        empty="Microsoft counted no mail." if read.get("mail_flow_day") else unread,
         compare=False,
         about=(),
     )
     for (direction, event), n in totals.most_common():
         ends.add([ENDED.get(event, _spaced(event)), WAYS.get(direction, NOT_KNOWN), n])
-    out.sections = [days, ends, _rule_use(snap, bool(read.get("mail_rule_hit_day")), status, unread)]
+    out.sections = [ends, _rule_use(snap, bool(read.get("mail_rule_hit_day")), status, unread)]
 
 
 def _rule_use(snap: TenantSnapshot, read: bool, status: dict, unread: str) -> Section:

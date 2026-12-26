@@ -14,13 +14,8 @@ apps = topic("mailbox-access").family(
 )
 apps.add(
     "mail-app-limits", "All", "Apps that can get into mailboxes by themselves",
-    "What each can do, and which mailboxes it's held to.", words="application access policy permission service",
-)  # fmt: skip
-apps.add(
-    "mail-app-limits-none", "Every mailbox", "Apps no access policy holds back from any mailbox",
-    "Most need one or two. Limit them to those.", only={"reaches": "Every mailbox"},
-    but={"what-it-can-do": "Nothing now"},
-    words="application access policy unrestricted permission",
+    "What each can do, and which mailboxes it's held to. Most need one or two.", sort="reaches",
+    words="application access policy permission service unrestricted every mailbox",
 )  # fmt: skip
 
 # -- Going out -------------------------------------------------------------------------------------
@@ -56,7 +51,7 @@ stopped.add(
 # -- Webmail and phones ----------------------------------------------------------------------------
 
 webmail = topic("mail-apps").family(
-    "Webmail", "What people can do in a browser.", CLIENTS, "what-webmail-lets-people-do"
+    "Webmail rules", "What people can do in a browser.", CLIENTS, "what-webmail-lets-people-do"
 )
 webmail.add(
     "mail-webmail-policies", "All", "What webmail lets people do", "By policy, with how many mailboxes follow it.",
@@ -67,18 +62,12 @@ phones = topic("mail-apps").family(
 )
 phones.add(
     "mail-phone-policies", "All", "What a phone needs before mail syncs",
-    "For phones' own mail apps. The Outlook app follows Intune.", words="activesync mobile device mailbox policy pin",
+    "A PIN, encryption and more, for phones' own mail apps. The Outlook app follows Intune.",
+    words="activesync mobile device mailbox policy pin password",
 )  # fmt: skip
 phones.add(
-    "mail-phone-policies-no-pin", "No PIN", "Phone mail policies that don't ask for a PIN",
-    "Anybody who picks the phone up can read the mail.", only={"pin": "Not needed"},
-    words="activesync mobile device mailbox policy password",
-)  # fmt: skip
-new = topic("mail-apps").family(
-    "New phones", "Let in, held or turned away.", CLIENTS, "what-happens-when-a-new-phone-connects"
-)
-new.add(
-    "mail-new-phones", "All", "What happens when a new phone connects to mail", "And who hears about it.",
+    "mail-new-phones", "New phones", "What happens when a new phone connects to mail", "And who hears about it.",
+    table="what-happens-when-a-new-phone-connects",
     words="activesync organization settings device access rule quarantine",
 )  # fmt: skip
 old = topic("mail-apps").family(
@@ -95,20 +84,24 @@ old.add(
 
 # -- Past the filter -------------------------------------------------------------------------------
 
-servers = topic("mail-protection").family(
-    "Servers let past", "By their address on the internet.", EXCEPT, "servers-the-filter-treats-specially"
+servers = topic("mail-exceptions").family(
+    "Servers let past", "Servers and services the filter trusts.", EXCEPT, "servers-the-filter-treats-specially"
 )
 servers.add(
     "mail-servers-listed", "All", "Servers allowed past the filter or blocked by it",
-    "Mail from an allowed one skips the spam check.", words="connection filter ip allow list block",
+    "Mail from an allowed one skips the spam check. The largest ranges come first.", sort="-computers-it-covers",
+    words="connection filter ip allow list block cidr range",
 )  # fmt: skip
 servers.add(
-    "mail-servers-allowed-many", "Large ranges", "Large ranges of servers allowed past the filter",
-    "256 or more computers. Any of them can send spam here.", only={"allowed-or-blocked": "Allowed"},
-    least={"computers-it-covers": 256}, words="connection filter ip allow list cidr range",
+    "mail-trusted-sealers", "Trusted services", "Services trusted to change mail on its way here",
+    "Another filter or a signature service, usually.", table="services-trusted-to-change-mail-on-its-way",
+    words="arc trusted sealers dkim",
 )  # fmt: skip
-spoofs = topic("mail-protection").family(
-    "Faked senders", "Decided one by one.", EXCEPT, "senders-allowed-or-stopped-from-using-somebody-else-s-address"
+spoofs = topic("mail-exceptions").family(
+    "Faked senders",
+    "Who may use somebody else's address.",
+    EXCEPT,
+    "senders-allowed-or-stopped-from-using-somebody-else-s-address",
 )
 spoofs.add(
     "mail-faked-senders", "All", "Who may send with somebody else's address",
@@ -120,7 +113,7 @@ spoofs.add(
     only={"whose-address": "The client's own", "allowed-or-blocked": "Allowed"},
     words="spoof intelligence internal tenant allow block list",
 )  # fmt: skip
-links = topic("mail-protection").family(
+links = topic("mail-exceptions").family(
     "Links not checked", "Left out of Safe Links.", EXCEPT, "links-that-aren-t-checked"
 )
 links.add(
@@ -134,22 +127,18 @@ marks.add(
     "mail-external-mark", "All", "Is outside mail marked External in Outlook?", "And who is left unmarked.",
     words="external tag label warning setexternalinoutlook",
 )  # fmt: skip
-sealers = topic("mail-settings").family(
-    "Trusted services", "That change mail on its way.", EXCEPT, "services-trusted-to-change-mail-on-its-way"
-)
-sealers.add(
-    "mail-trusted-sealers", "All", "Services trusted to change mail on its way here",
-    "Another filter or a signature service, usually.", words="arc trusted sealers dkim",
-)  # fmt: skip
-
 # -- Held mail -------------------------------------------------------------------------------------
 
 rights = topic("mail-threats").family(
-    "What people can do", "With mail that's been held.", HELD, "what-people-can-do-with-held-mail"
+    "What people can do with held mail",
+    "And what happens when they ask or report.",
+    HELD,
+    "what-people-can-do-with-held-mail",
 )
 rights.add(
-    "held-mail-rights", "All", "What people can do with their own held mail", "By why it was held.",
-    words="quarantine policy tag permissions release request",
+    "held-mail-rights", "All", "What people can do with their own held mail",
+    "By why it was held, and whether they're told about it.",
+    words="quarantine policy tag permissions release request notification digest",
 )  # fmt: skip
 rights.add(
     "held-mail-release-phishing", "Release phishing", "Where people can release phishing themselves",
@@ -162,63 +151,41 @@ rights.add(
     words="quarantine policy defaultfullaccess self release",
 )  # fmt: skip
 rights.add(
-    "held-mail-not-told", "Never told", "Held mail nobody is told about",
-    "Real mail can sit there until it's deleted.", only={"goes-to-quarantine": "Yes", "are-told-about-it": "No"},
-    words="quarantine notification digest esn false positive",
-)  # fmt: skip
-button = topic("mail-threats").family(
-    "Report button", "Where a reported message goes.", HELD, "what-the-report-button-does"
-)
-button.add(
-    "mail-report-button", "All", "Where mail goes when somebody reports it", "And whether anybody here sees it.",
+    "mail-report-button", "Report button", "Where mail goes when somebody reports it",
+    "And whether anybody here sees it.", table="what-the-report-button-does",
     words="report message phishing submission user reported",
 )  # fmt: skip
-refused = topic("mail-threats").family(
-    "Refused requests", "Who asked, and what for.", HELD, "release-requests-that-were-refused"
-)
-refused.add(
-    "held-mail-refused", "All", "People whose request for held mail was refused",
-    "They may ring about it. In the last 30 days.", sort="-received", words="quarantine release denied request",
+rights.add(
+    "held-mail-refused", "Refused", "People whose request for held mail was refused",
+    "They may ring about it. In the last 30 days.", table="release-requests-that-were-refused", sort="-received",
+    words="quarantine release denied request",
 )  # fmt: skip
 
 # -- Domains, rules and keeping --------------------------------------------------------------------
 
-keys = topic("mail-domains").family("Signing keys", "What proves mail is real.", "mail-signing-keys", "signing-keys")
+keys = topic("mail-domains").family(
+    "Signing keys", "The DKIM keys that prove mail is real.", "mail-signing-keys", "signing-keys"
+)
 keys.add(
-    "mail-signing-keys", "All", "The key that signs each domain's mail", "Its size, its age and whether it's working.",
-    words="dkim selector rotate",
+    "mail-signing-keys", "All", "The key that signs each domain's mail",
+    "Whether it works, its size and its age. 1024 bits is short, and a yearly change is good practice.",
+    sort="last-changed", words="dkim selector rotate rotation short weak old 1024 2048",
 )  # fmt: skip
-keys.add(
-    "mail-signing-keys-weak", "Short keys", "Domains signed with a short key",
-    "1024 bits. The next change can make it 2048.", most={"key-size": 1024}, words="dkim 1024 2048 weak",
-)  # fmt: skip
-keys.add(
-    "mail-signing-keys-old", "Over a year old", "Signing keys not changed for a year",
-    "Changing them takes one command and stops nothing.", age={"last-changed": "gt365"}, sort="last-changed",
-    words="dkim rotate rotation old",
-)  # fmt: skip
-journal = topic("mail-rules").family("Copies of all mail", "Journal rules.", "mail-copies", "journal-rules")
+journal = topic("mail-rules").family(
+    "Copies of all mail", "Where journal rules send them.", "mail-copies", "journal-rules"
+)
 journal.add(
-    "mail-journal-rules", "All", "Rules that copy all mail to a journal", "Whose mail, and where the copies go.",
-    words="journaling archive compliance copy",
-)  # fmt: skip
-journal.add(
-    "mail-journal-outside", "Leaves here", "Journal rules that send copies outside",
-    "Check the archive service is still one you pay for.", only={"leaves-the-organisation": "Yes"},
-    words="journaling archive external copy",
+    "mail-journal-rules", "All", "Rules that copy all mail to a journal",
+    "Whose mail, where the copies go, and whether that's outside.",
+    words="journaling archive compliance copy external",
 )  # fmt: skip
 tidy = topic("mail-keeping").family(
     "Tidy-up policies", "What happens to old mail.", "mail-tidy-policies", "what-happens-to-old-mail"
 )
 tidy.add(
-    "mail-tidy-policies", "All", "What each policy does to old mail", "By folder, and after how long.",
-    words="retention policy tag mrm archive",
-)  # fmt: skip
-tidy.add(
-    "mail-tidy-deletes", "Deletes mail", "Policies that delete old mail",
-    "Make sure the client knows.", only={
-        "what-happens": ["Deleted, but can be got back for a while", "Purged", "Moved to Deleted Items"], "on": "Yes",
-    }, words="retention policy tag mrm delete purge",
+    "mail-tidy-policies", "All", "What each policy does to old mail",
+    "What's deleted or moved, from which folder, and after how long.",
+    words="retention policy tag mrm archive delete purge",
 )  # fmt: skip
 
 # -- Sharing outside -------------------------------------------------------------------------------
@@ -229,36 +196,29 @@ calendars = topic("mail-settings").family(
     also=("outside-people",),
 )  # fmt: skip
 calendars.add(
-    "calendar-sharing-policies", "All", "How much of their calendar people may share outside", "By policy.",
-    words="sharing policy free busy external",
+    "calendar-sharing-policies", "All", "How much of their calendar people may share outside",
+    "By policy, and whether anybody with a link can open it.",
+    words="sharing policy free busy external anonymous public link publish",
 )  # fmt: skip
 calendars.add(
-    "calendar-sharing-anybody", "Anybody", "Policies that let people publish their calendar",
-    "Anybody with the link can open it, with no sign-in.", only={"with-whom": "Anybody with the link", "on": "Yes"},
-    words="sharing policy anonymous public link",
-)  # fmt: skip
-linked = topic("mail-settings").family(
-    "Linked organisations", "Who sees when people are free.", "mail-sharing",
-    "organisations-that-can-see-when-people-are-free", also=("outside-people",),
-)  # fmt: skip
-linked.add(
-    "calendar-linked-organisations", "All", "Organisations that can see when people are free",
-    "Often left over from a merger or an old partner.", words="organization relationship federation free busy",
+    "calendar-linked-organisations", "Linked organisations", "Organisations that can see when people are free",
+    "Often left over from a merger or an old partner.", table="organisations-that-can-see-when-people-are-free",
+    words="organization relationship federation free busy",
 )  # fmt: skip
 
 # -- Settings --------------------------------------------------------------------------------------
 
-safety = topic("mail-settings").family("Security settings", "For everybody at once.", ALL, "security-settings")
+safety = topic("mail-settings").family(
+    "Security settings", "What protects everybody at once.", ALL, "security-settings"
+)
 safety.add(
     "mail-security-settings", "All", "Email security settings for the whole organisation",
-    "What each is, and what it should be.", words="exchange organization config direct send lockbox",
+    "What each is, and what it should be. Those to review come first.", sort="-to-review",
+    words="exchange organization config direct send lockbox tls weak",
 )  # fmt: skip
-safety.add(
-    "mail-security-settings-weak", "To review", "Email security settings to review",
-    "Each one leaves everybody a little less safe.", only={"to-review": "Yes"},
-    words="exchange organization config direct send tls weak",
-)  # fmt: skip
-features = topic("mail-settings").family("Limits and features", "For everybody at once.", ALL, "limits-and-features")
+features = topic("mail-settings").family(
+    "Limits and features", "Message sizes, recall, Focused Inbox and more.", ALL, "limits-and-features"
+)
 features.add(
     "mail-features", "All", "Message size limits and Outlook features for everybody",
     "Recall, sending from an alias, Focused Inbox and more.", words="exchange organization transport config max size",
@@ -273,11 +233,6 @@ abroad.add(
 
 # -- 90 days ---------------------------------------------------------------------------------------
 
-days = topic("mail-traffic").family("Ninety days", "By Microsoft's own count.", HISTORY, "mail-each-day")
-days.add(
-    "mail-ninety-days", "By day", "Mail each day for 90 days", "And how much of it was stopped.",
-    words="traffic volume history trend",
-)  # fmt: skip
 ends = topic("mail-traffic").family(
     "Where mail ended up", "Delivered, caught or turned away.", HISTORY, "how-mail-ended-up"
 )
