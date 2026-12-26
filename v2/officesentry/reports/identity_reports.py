@@ -806,12 +806,14 @@ def _exchange_admins(
         for a in (u.get("mail"), u.get("userPrincipalName"))
         if isinstance(a, str) and a
     }
-    rows, people, unread = [], set(), []
+    rows, people, unread, cut = [], set(), [], []
     for g in snap.objects("exchange_admins", "exchange_admin_group") or []:
         name = as_text(g.get("name")) or "Unknown group"
         if not g.get("membersRead"):
             unread.append(name)
             continue
+        if (g.get("memberCount") or 0) > (kept := len(g.get("members") or [])):
+            cut.append(f"{name} (the first {kept:,} of {g['memberCount']:,})")
         allows = EXCHANGE_GROUPS.get(name) or listed(g.get("roles") or [], 4) or as_text(g.get("description"))
         for m in g.get("members") or []:
             uid = as_text(m.get("id")) or by_address.get(as_text(m.get("address")).lower())
@@ -856,6 +858,8 @@ def _exchange_admins(
         section.add(row, severity, key=key, person=person)
     if unread:
         report.notes.append(f"Who is in {listed(sorted(unread))}, in Exchange, wasn't read at the last collection.")
+    if cut:
+        report.notes.append(f"Not everyone is listed for {listed(sorted(cut))}, in Exchange.")
     kinds = [*outsiders.OUTSIDE, "User"]
     return section, Highlight(
         IN_EXCHANGE,

@@ -4,6 +4,7 @@ import copy
 from datetime import UTC, datetime
 
 from officesentry import store
+from officesentry.collectors import exchange_admins
 from officesentry.reports import data_reports, views
 from tests import exchangedata as xd
 from tests import graphdata as gd
@@ -90,3 +91,36 @@ def test_a_client_without_exchange_has_no_such_table(db, two_tenants):
     plans = [{"servicePlanName": "AAD_PREMIUM", "provisioningStatus": "Success"}]
     collect(db, alpha, skus=[{**SKUS[0], "servicePlans": plans}])
     assert admins(db, alpha)[1:] == (None, None)
+
+
+def test_only_microsofts_own_groups_are_left_out(db, two_tenants):
+    alpha, _ = two_tenants
+    names = ["Branch_Managers", "HelpdeskAdmins_London", "TenantAdmins_-777777"]  # the last has roles of its own
+    groups = [xd._role_group(n, n, ["ann"], ["Mail Recipients"]) for n in names]
+    nested = xd._role_group("rg-org", "Organization Management", names[:1], ["Mail Recipients"])
+    members = dict.fromkeys(names, [xd._role_member("u1", "Ann", "ann@x.com")])
+    members["rg-org"] = [xd._role_member("", "Branch_Managers", kind="RoleGroup")]
+    collect(db, alpha, groups=[*groups, nested, xd.ROLE_GROUPS[1]], members=members)
+    _, section, _ = admins(db, alpha)
+    assert {(str(r[0]), r[2]) for r in section.rows} == {
+        *(("ann@x.com", n) for n in names),
+        ("Branch_Managers", "Organization Management"),
+    }
+
+
+def test_two_groups_named_like_the_same_one_of_microsofts_are_both_read(db, two_tenants):
+    alpha, _ = two_tenants
+    second = xd._role_group("rg-ta2", "TenantAdmins_-654321", ["ann"], [])
+    ann = [xd._role_member("u1", "Ann", "ann@x.com")]
+    assert collect(db, alpha, groups=[xd.ROLE_GROUPS[1], second], members={"rg-ta": ann, "rg-ta2": ann}) == [
+        "rg-ta",
+        "rg-ta2",
+    ]
+
+
+def test_a_list_cut_short_says_so(db, two_tenants, monkeypatch):
+    alpha, _ = two_tenants
+    monkeypatch.setattr(exchange_admins, "MEMBERS_KEPT", 1)
+    collect(db, alpha)
+    report, _, _ = admins(db, alpha)
+    assert any("Branch managers (the first 1 of 2)" in n for n in report.notes)

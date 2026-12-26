@@ -20,8 +20,9 @@ from .base import Collector, RunContext, register
 
 GROUP_LIMIT = 100  # admin groups whose members are read; a client has about 20, most of them empty
 MEMBERS_KEPT = 500
-# Groups whose members Exchange takes from an Entra ID role. The first kind is named "TenantAdmins_-123456789".
-FROM_ENTRA = re.compile(r"^[A-Za-z-]+_-?[0-9A-Za-z]+$")
+# Groups whose members Exchange takes from an Entra ID role. The first kind is named "TenantAdmins_-123456789" and has
+# no roles of its own: learn.microsoft.com/exchange/permissions-exo/permissions-exo#role-based-permissions
+FROM_ENTRA = re.compile(r"^(TenantAdmins|ExchangeServiceAdmins|HelpdeskAdmins)_-?[0-9a-f]{5,}$")
 KEPT_BY_ENTRA = {"Security Administrator", "Security Reader"}
 ROLE_GROUP = "RoleGroup"
 
@@ -30,8 +31,14 @@ def _texts(value) -> list[str]:
     return [v for v in value if isinstance(v, str) and v] if isinstance(value, list) else []
 
 
-def _from_entra(name: str | None) -> bool:
-    return bool(name) and (name in KEPT_BY_ENTRA or FROM_ENTRA.match(name) is not None)
+def _from_entra(groups: list[dict]) -> set[str]:
+    """The names of the groups that hold nobody Admins and roles doesn't list already. A client can name a group of its
+    own anything, so one that's only like Microsoft's is read: one with roles, or a second of the same kind."""
+    kinds: dict[str, list[str]] = {}
+    for g in groups:
+        if (like := FROM_ENTRA.match(g["Name"])) and not _texts(g.get("Roles")):
+            kinds.setdefault(like[1], []).append(g["Name"])
+    return KEPT_BY_ENTRA | {names[0] for names in kinds.values() if len(names) == 1}
 
 
 def _member(m: dict) -> dict:
@@ -56,11 +63,9 @@ class ExchangeAdmins(Collector):
             ctx.log("Tenant has no Exchange Online licence; nothing to collect")
             ctx.objects("exchange_admin_status", [("status", {"available": False})])
             return
-        groups = [
-            g
-            for g in ctx.exchange.invoke("Get-RoleGroup")
-            if text_or_none(g.get("Name")) and not _from_entra(g["Name"])
-        ]
+        named = [g for g in ctx.exchange.invoke("Get-RoleGroup") if text_or_none(g.get("Name"))]
+        left_out = _from_entra(named)
+        groups = [g for g in named if g["Name"] not in left_out]
         rows, read, failed = [], 0, 0
         for g in groups:
             row = {
@@ -90,7 +95,7 @@ class ExchangeAdmins(Collector):
                 row["membersRead"] = False
                 continue
             members = [
-                m for m in found if not (m.get("RecipientTypeDetails") == ROLE_GROUP and _from_entra(m.get("Name")))
+                m for m in found if not (m.get("RecipientTypeDetails") == ROLE_GROUP and m.get("Name") in left_out)
             ]
             row.update(members=[_member(m) for m in members[:MEMBERS_KEPT]], memberCount=len(members))
         if failed:
