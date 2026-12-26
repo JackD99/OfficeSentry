@@ -56,6 +56,7 @@ STATE_FIELDS = {  # stored name: Microsoft's
     "lastReported": "lastReportedDateTime",
     "engine": "engineVersion",
     "app": "antiMalwareVersion",
+    "signatureVersion": "signatureVersion",
 }
 PERFORMANCE_FIELDS = {
     "name": "deviceName",

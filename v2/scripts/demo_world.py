@@ -32,6 +32,7 @@ import demo_ai
 import demo_backups
 import demo_baseline
 import demo_data as dd
+import demo_details
 import demo_phones
 import demo_score
 import demo_weaknesses
@@ -3155,6 +3156,7 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
         "phones_kw": {"numbers": demo_phones.numbers(phones, w.users)},
         "calls_kw": client.call_log,
     }
+    demo_details.add(swaps, seed, client.base, client.name, w.users)
     return w, swaps, seed
 
 

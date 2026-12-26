@@ -1,8 +1,8 @@
 """Rows for the report library's reports on how devices came into Intune and what a phone says about itself, the version
 of Defender on each computer, what enrolment asks of people, and whose name each Entra ID record is in.
 
-A field Microsoft wouldn't answer for is missing from what's stored, not empty, so it reads "Not read" here. Nothing here
-calls Microsoft.
+A field Microsoft wouldn't answer for is missing from what's stored, not empty, so it reads "Not read" here. Nothing
+here calls Microsoft.
 """
 
 from __future__ import annotations
@@ -209,12 +209,15 @@ def _versions(r: Reading) -> Section | None:
     table = Section(
         VERSIONS,
         ["Device", "User", "Defender app", "Newest app here", "Months behind", "Defender engine", "Newest engine here"]
-        + ["Last report"],
+        + ["Virus definitions", "Last report"],
+        optional=("Virus definitions",),
         intro="Defender gets a new app and a new engine about once a month. Microsoft helps only with the newest and "
         "the two before it.",
         empty="No Windows computers are enrolled in Intune.",
         drifts=("Newest app here", "Newest engine here"),
-        unread=() if asked else ("Defender app", "Newest app here", "Months behind", "Defender engine"),
+        unread=()
+        if asked
+        else ("Defender app", "Newest app here", "Months behind", "Defender engine", "Virus definitions"),
     )
     parts = {f: [v for _, s in held if _month(v := as_text(s.get(f))) is not None] for f in ("app", "engine")}
     newest = {f: max(found, key=lambda v: tuple(map(int, v.split("."))), default="") for f, found in parts.items()}
@@ -230,6 +233,7 @@ def _versions(r: Reading) -> Section | None:
                 NOT_KNOWN if behind is None else behind,
                 as_text(s.get("engine")) or NOT_KNOWN,
                 newest["engine"],
+                as_text(s.get("signatureVersion")) or NOT_KNOWN,
                 devices.iso_day(s.get("lastReported")),
             ],
             "medium" if behind and behind >= 3 else None,
@@ -408,7 +412,7 @@ def device_record_people(snap: TenantSnapshot, now: datetime, out: DataReport) -
 
 # -- How risky Defender says each one is -----------------------------------------------------------
 
-_LEVELS = ("risk", "exposure")
+_LEVELS = ("riskScore", "exposureLevel")
 
 
 @source(
@@ -443,8 +447,8 @@ def device_risk(snap: TenantSnapshot, now: datetime, out: DataReport) -> None:
     for name, d in sorted(found, key=lambda f: (-max(levels.get(f[1].get(k), 0) for k in _LEVELS), f[0].lower())):
         same = by_name.get(name.lower(), [])
         own = by_id.get(_low(d.get("entraId"))) or (same[0] if len(same) == 1 else None)
-        risk = d.get("risk") if d.get("risk") in weaknesses.RISKS else NOT_KNOWN
-        exposure = d.get("exposure") if d.get("exposure") in weaknesses.EXPOSURES else NOT_KNOWN
+        risk = d.get("riskScore") if d.get("riskScore") in weaknesses.RISKS else NOT_KNOWN
+        exposure = d.get("exposureLevel") if d.get("exposureLevel") in weaknesses.EXPOSURES else NOT_KNOWN
         table.add(
             [
                 device_link(snap, own) if own else name,

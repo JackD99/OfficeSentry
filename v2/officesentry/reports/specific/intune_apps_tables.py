@@ -39,6 +39,7 @@ INSTALLED, OFFERED, REMOVED = "Installed", "Offered", "Removed"
 WHOLE = {"all_devices": "All devices", "all_users": "All users"}
 WIDESPREAD = 10  # devices with an app before somebody would think of sending it out
 STATES = {"waiting": "can't be read until the client approves it", "unavailable": "can't be read here"}
+NOT_ANSWERED = "couldn't be read"
 
 
 class Apps:
@@ -381,7 +382,7 @@ def intune_app_details(snap: TenantSnapshot, now: datetime, out: DataReport) -> 
         return
     for part, state in r.parts.items():
         if state != "read":
-            out.notes.append(f"{part.capitalize()} {STATES.get(state, "couldn't be read")}.")
+            out.notes.append(f"{part.capitalize()} {STATES.get(state, NOT_ANSWERED)}.")
     tables: list[Section | None] = []
     if r.parts[ia.APPS] == "read":
         unread = sum(r.given(a) is None for a in r.apps)

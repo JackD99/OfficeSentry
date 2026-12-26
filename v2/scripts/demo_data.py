@@ -56,6 +56,7 @@ from scripts import (  # noqa: E402
     demo_backups,
     demo_baseline,
     demo_bills,
+    demo_details,
     demo_domains,
     demo_phones,
     demo_renewals,
@@ -2876,6 +2877,7 @@ def collect(db, tenant_id: int, t: dict, now: datetime, first: bool, **seed) -> 
         tools = 1 if first else {"contoso": 3, "northwindtraders": 5}.get(t["base"], 2)
         ai = demo_ai.add(extras, t["name"], [ann, *working], managed, tools)
         ai["detected_apps"] = [*trustdata.DETECTED_APPS, *ai["detected_apps"]]
+        demo_details.add(extras, seed, t["base"], t["name"], everyone)
         with Swapped(extras):
             seed_tenant(
                 db,
