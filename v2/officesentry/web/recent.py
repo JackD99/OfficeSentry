@@ -29,11 +29,13 @@ from werkzeug.routing import RequestRedirect
 from .. import devices, store
 from ..db import try_write
 from ..reports import designs, library, registry
+from ..reports import specific as detailed
 from ..snapshot import TenantSnapshot
 from ..values import as_text
 from .access import can, can_open, is_staff, visible_tenants
 from .reports import _library_href, custom_reports, entry_capability, hidden_reports
 
+SPECIFIC = "library:"  # and the key of a report in the report library (reports/specific)
 KEPT = 30  # per person, of reports and of lookups: more than any list shows, since some may no longer open
 SHOWN = 5  # in each place: a line of them on a laptop
 LOOKUPS = 8  # people and devices on Helpdesk
@@ -52,6 +54,8 @@ PAGES: dict[str, Callable[[dict], str]] = {
     "across.rows": lambda v: v["key"],
     "across.changes": lambda v: "changes",
     "across.checks": lambda v: "findings",
+    "specific.report": lambda v: SPECIFIC + v["key"],
+    "specific.everywhere": lambda v: SPECIFIC + v["key"],
 }
 
 # What else is kept: the kind of thing -> what its page needs, and where the latest data has it as (collector, kind).
@@ -175,6 +179,8 @@ class _Opens:
         """The report on a client the person sees (None: across them all), or None when it doesn't open there."""
         if designs.id_of(key) is not None:
             return self._design(tenant_id, client, key)
+        if key.startswith(SPECIFIC):
+            return self._specific(tenant_id, client, key)
         e = self.entries.get(key)
         if e is None:
             return None
@@ -186,6 +192,21 @@ class _Opens:
         if not can_open(href):
             return None
         return Recent(key, e.kind, e.title, e.description, e.area, client, href, e.search)
+
+    def _specific(self, tenant_id: int | None, client: str, key: str) -> Recent | None:
+        e = detailed.ENTRIES.get(key.removeprefix(SPECIFIC))
+        if e is None:
+            return None
+        if tenant_id not in self.hidden:
+            self.hidden[tenant_id] = hidden_reports(tenant_id)
+        if e.report in self.hidden[tenant_id]:  # what it needs is the page's own to say, below
+            return None
+        page = "specific.everywhere" if tenant_id is None else "specific.report"
+        href = url_for(page, key=e.key, **({} if tenant_id is None else {"tenant_id": tenant_id}))
+        if not can_open(href):
+            return None
+        search = library.search_text(e.title, e.words, e.about)
+        return Recent(key, "specific", e.title, e.about, e.area.title, client, href, search)
 
     def _design(self, tenant_id: int | None, client: str, key: str) -> Recent | None:
         if tenant_id is None:  # a custom report is always for one client

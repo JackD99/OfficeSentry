@@ -52,7 +52,11 @@ from werkzeug.routing import RequestRedirect
 from .. import client_portal, permissions, roles, secret_tokens, sso, store
 from ..api import assistants, connections
 from ..db import audit_counted
-from ..report_access import report_capability, whole_report_capabilities  # noqa: F401  (pages use the second)
+from ..report_access import (  # noqa: F401  (pages use the second)
+    report_capabilities,
+    report_capability,
+    whole_report_capabilities,
+)
 from ..reports import registry
 from ..reports.registry import DECLARED
 from . import bearer, public_demo, sessions
@@ -125,7 +129,9 @@ def opens_on(tenant_id: int) -> Callable[[str], bool]:
     allowed = cache(lambda capability: can(capability, tenant_id))
     a = current()
     if a is None or a.is_staff:
-        return lambda key: allowed(permissions.SUMMARY_CAPABILITY.get(key) or report_capability(key))
+        return lambda key: all(
+            map(allowed, [c] if (c := permissions.SUMMARY_CAPABILITY.get(key)) else report_capabilities(key))
+        )
     portal = portal_of(tenant_id)
     return lambda key: (
         allowed(permissions.SUMMARY_CAPABILITY.get(key) or report_capability(key))

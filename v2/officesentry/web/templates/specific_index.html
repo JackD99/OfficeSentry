@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% from "_specific.html" import finder, button with context %}
+{% block title %}Report library · Office Sentry{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Report library</h1>
+    <div class="sub">{{ '{:,}'.format(total) }} detailed reports, one question each. The ones to send a client are under <a href="{{ url_for('reports.overview', tenant=tenant.id if tenant else none) }}">Reports</a>.</div>
+  </div>
+</div>
+{% if not tenants %}
+<div class="card empty"><h2>No clients to show</h2><p>Reports appear here once there's a client with data.</p></div>
+{% else %}
+{{ finder(tenant, tenants, compares, focus=true) }}
+<div id="specific-results">
+{% if pins or last %}
+<div class="library"><div class="report-own">
+  {% if pins %}<div class="report-group"><h2>Pinned</h2><div class="opts">{% for c in pins %}{{ button(c) }}{% endfor %}</div></div>{% endif %}
+  {% if last %}<div class="report-group"><h2>Recent</h2><div class="opts">{% for c in last %}{{ button(c) }}{% endfor %}</div></div>{% endif %}
+</div></div>
+{% endif %}
+<div class="lib-areas">
+  {% for area, n, topics in areas %}
+  {% set page = url_for('specific.area_page', area=area.key, tenant=tenant.id if tenant else none) %}
+  <section class="card">
+    <h2><a href="{{ page }}">{{ area.title }}</a><span class="n">{{ n }}</span></h2>
+    <p>{{ area.about|ours }}</p>
+    <ul>{% for topic, count in topics %}<li><a href="{{ page }}#{{ specific_anchor(topic.title) }}">{{ topic.title }}</a></li>{% endfor %}</ul>
+  </section>
+  {% endfor %}
+</div>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='specific.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}

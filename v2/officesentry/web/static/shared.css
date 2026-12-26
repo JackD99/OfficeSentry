@@ -825,3 +825,67 @@ svg.in-place .unread { fill: var(--border); }
 
 /* Get started's way into the setup walkthrough (_get_started.html, setup-guide.css). */
 .get-started-guide { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); margin: var(--space-3) 0 var(--space-4); }
+
+/* -- The report library (specific*.html): an area is a card of topics, a family is a line, and its reports are the
+   buttons beside it. ----------------------------------------------------------------------------------------------- */
+.lib-areas { columns: 3 20rem; column-gap: var(--space-4); }
+.lib-areas > .card { break-inside: avoid; margin: 0 0 var(--space-4); }
+.lib-areas h2 { display: flex; align-items: baseline; gap: var(--space-2); margin: 0; }
+.lib-areas h2 a { color: var(--text); }
+.lib-areas h2 a:hover { color: var(--accent); }
+.lib-areas p { margin: var(--space-0-5) 0 var(--space-3); color: var(--muted); font-size: var(--fs-sm); }
+.lib-areas ul { columns: 2; column-gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+.lib-areas li { break-inside: avoid; }
+.lib-areas li a { display: block; padding: 3px 0; color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; line-height: 1.4; }
+.lib-areas li a:hover { color: var(--accent); }
+:is(.lib-areas, .lib-lines) .n { color: var(--muted); font-size: var(--fs-xs); font-weight: 400; font-variant-numeric: tabular-nums; }
+.library .report-own h2 { margin: 0; color: var(--text-2); font-size: var(--fs-sm); font-weight: 600; }
+.opt .n { color: var(--muted); }
+.opt.none:not(.on) { color: var(--muted); background: none; }
+.lib-area-page { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.lib-topics { position: sticky; top: calc(var(--bar-h, 0px) + 4.5rem); display: grid; }
+.lib-topics a { padding: var(--space-1) 0; color: var(--text-2); font-size: var(--fs-sm); font-weight: 500; }
+.lib-topics a:hover { color: var(--accent); }
+.lib-lines { padding-block: var(--space-3); }
+.lib-lines ul { margin: 0; padding: 0; list-style: none; }
+.lib-lines section { scroll-margin-top: calc(var(--bar-h, 0px) + 4rem); }
+.lib-lines section + section { margin-top: var(--space-5); }
+.lib-lines section h2 { margin: 0 0 var(--space-1); }
+.fam { display: grid; grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); gap: var(--space-2) var(--space-5); align-items: start; padding: var(--space-2-5) 0; border-top: 1px solid var(--border); }
+.lib-lines:not(:has(section)) .fam:first-child { border-top: 0; }
+.fam-name a { color: var(--text); font-weight: 600; }
+.fam-name a:hover { color: var(--accent); }
+.fam-name .n { margin-left: var(--space-2); }
+.fam-name p { margin: 0; color: var(--muted); font-size: var(--fs-sm); line-height: 1.4; }
+.fam-name .where { font-size: var(--fs-xs); }
+.fam .more { align-self: center; padding: 3px var(--space-1); font-size: var(--fs-sm); }
+.lib-rest { margin: var(--space-3) 0 0; }
+.lib-aside { margin-top: var(--space-5); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.lib-aside > summary { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-sm); cursor: pointer; list-style: none; }
+.lib-aside > summary::-webkit-details-marker { display: none; }
+.lib-aside .chev { width: 14px; height: 14px; transform: rotate(-90deg); }
+.lib-aside[open] .chev { transform: none; }
+.lib-aside p { margin: var(--space-3) 0 var(--space-1-5); color: var(--muted); font-size: var(--fs-sm); }
+:is(.fam-buttons, .fam-next) { margin-bottom: var(--space-4); }
+:is(.fam-buttons, .fam-next) .lead { display: block; margin-bottom: var(--space-1-5); color: var(--muted); font-size: var(--fs-sm); }
+[aria-busy="true"] > * { opacity: .6; }
+@media (max-width: 960px) { .lib-area-page { display: block; } .lib-topics { position: static; display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin-bottom: var(--space-3); } }
+@media (max-width: 640px) {
+  .fam { grid-template-columns: minmax(0, 1fr); }
+  /* An area is one row to press: its topics are on its own page. */
+  .lib-areas > .card { position: relative; margin-bottom: 0; border-radius: 0; border-bottom-width: 0; padding: var(--space-3) var(--space-4); }
+  .lib-areas > .card:first-child { border-radius: var(--radius) var(--radius) 0 0; }
+  .lib-areas > .card:last-child { border-radius: 0 0 var(--radius) var(--radius); border-bottom-width: 1px; }
+  .lib-areas h2 { font-size: var(--fs-base); }
+  .lib-areas h2 a::after { content: ""; position: absolute; inset: 0; }
+  .lib-areas p { margin-bottom: 0; }
+  .lib-areas ul, .lib-area-tabs { display: none; }
+  .lib-topics a { min-height: 36px; align-content: center; }
+  .lib-found.subtabs { display: flex; flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .lib-found a { flex: none; }
+  :is(.lib-lines, .fam-buttons, .fam-next) .opts { flex-wrap: nowrap; margin-right: calc(-1 * var(--space-4)); padding-right: var(--space-4); overflow-x: auto; scrollbar-width: none; }
+  :is(.lib-lines, .fam-buttons, .fam-next) .opts > * { flex: none; max-width: none; white-space: nowrap; }
+  :is(.lib-lines, .fam-buttons, .fam-next) .opt { min-height: 40px; }
+}
+.fam-next .more { align-self: center; padding: 3px var(--space-1); font-size: var(--fs-sm); }
+.lib-near { margin: var(--space-5) 0 var(--space-2); font-size: var(--fs-md); }

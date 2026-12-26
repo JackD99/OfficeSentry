@@ -18,7 +18,7 @@ from . import as_of
 from .access import can, can_open, needs, require, tenant_or_404
 from .current import app_vault
 from .email import EMAIL_CSP
-from .reports import exists
+from .reports import rows_page, rows_there
 
 bp = Blueprint("one_off", __name__)
 
@@ -33,7 +33,7 @@ def _by_draft(tenant_id: int, draft_id: int, **_) -> tuple[str, ...]:
 
 
 def _here(key: str, tenant_id: int) -> bool:
-    return key in findings_report.TITLES or exists(key, tenant_id)
+    return key in findings_report.TITLES or rows_there(key, tenant_id)
 
 
 def _view(key: str) -> views.View:
@@ -56,7 +56,7 @@ def _report_page(tenant_id: int, key: str, query: str) -> str:
         resolved = key == findings_report.RESOLVED_KEY
         page = url_for("reports.resolved_findings" if resolved else "reports.tenant_findings", tenant_id=tenant_id)
     else:
-        page = url_for("reports.data_report", tenant_id=tenant_id, key=key)
+        page = rows_page(key, tenant_id, query)
     return f"{page}?{query}"
 
 
@@ -75,7 +75,7 @@ def compose(tenant_id: int, key: str):
     view = _view(key)
     # A column from another report is sent only by somebody who opens that report too.
     not_yours = "" if all(can(c, t["id"]) for c in _by_report(key, view.reports)) else one_off.NOT_YOURS
-    day = as_of.day(g.db, t["id"], request.args.get("on")) if key in data_reports.REPORTS else None
+    day = as_of.day(g.db, t["id"], request.args.get("on")) if key not in findings_report.TITLES else None
     earlier = one_off.row_of(g.db, t["id"], request.args.get("draft", 0, type=int))
     if earlier is not None and earlier["report_key"] != key:
         earlier = None

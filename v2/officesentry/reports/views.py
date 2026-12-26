@@ -4,6 +4,8 @@ A view lives in the query string, so it can be linked to, saved and exported:
 
     f=<table>/<column>:<value>      keep rows with that value (repeat: any of the values)
     age=<table>/<column>:<preset>   date columns, a key of ``AGES``
+    min=<table>/<column>:<number>   keep rows with at least that much ("90%", "40 GB", "1"), and max= at most
+    has=<table>/<column>:<text>     keep rows whose cell has that text in it, whatever its case
     hide=<table>/<column>           hide a column
     show=<table>/<column>           show one of the section's ``optional`` columns, which the page leaves out
     sort=<table>/<column>:asc|desc  sort a table
@@ -28,6 +30,7 @@ from __future__ import annotations
 import copy
 import re
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import date
 from functools import cached_property, lru_cache
@@ -39,7 +42,8 @@ from . import charts
 from .data_reports import FLAG_ORDER, Chart, DataReport, Grouping, Heading, Lent, Many, Part, Rows, Section
 from .registry import REPORTS
 
-PARAMS = ("f", "x", "age", "hide", "show", "sort", "top", "omit", "order", "by", "count", "with")
+LIMITS = ("min", "max", "has")  # what a view can ask of a cell besides its value or its age
+PARAMS = ("f", "x", "age", *LIMITS, "hide", "show", "sort", "top", "omit", "order", "by", "count", "with")
 # The rows of a table a page draws before it's asked for more (web/first_rows.py): a thousand take a phone six seconds
 # to open. Filters, sorting, searches, counts and downloads always cover every row.
 PAGE_ROWS = 100
@@ -180,6 +184,9 @@ def borrowed_slug(report: str, column: str) -> str:
 # -- The view itself ----------------------------------------------------------------
 
 
+FILTERS = ("filters", "excluded", "ages", "limits")  # the parts of a view that decide which rows are kept
+
+
 @dataclass
 class View:
     filters: dict[Key, list[str]] = field(default_factory=dict)
@@ -197,6 +204,7 @@ class View:
     counts: dict[str, str] = field(default_factory=dict)  # table -> the column its rows are counted by
     # Columns asked for from other reports: table -> (report key, column slug there). See ``borrowed.py``.
     borrowed: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
+    limits: dict[Key, dict[str, str]] = field(default_factory=dict)  # column -> {one of ``LIMITS``: number or text}
 
     @classmethod
     def parse(cls, args) -> View:
@@ -250,6 +258,8 @@ class View:
                         values.append(wanted)
             elif name == "age" and age_words(value):
                 view.ages[key] = value
+            elif name in LIMITS and is_limit(name, value):
+                view.limits.setdefault(key, {})[name] = value.strip()[:200]
             elif name == "hide" and key not in view.hidden:
                 view.hidden.append(key)
             elif name == "show" and key not in view.shown:
@@ -261,6 +271,7 @@ class View:
     def params(self) -> list[tuple[str, str]]:
         out = [("f", f"{t}/{c}:{v}") for (t, c), values in self.filters.items() for v in values]
         out += [("age", f"{t}/{c}:{a}") for (t, c), a in self.ages.items()]
+        out += [(name, f"{t}/{c}:{v}") for (t, c), asked in self.limits.items() for name, v in asked.items()]
         out += [("hide", f"{t}/{c}") for t, c in self.hidden]
         out += [("show", f"{t}/{c}") for t, c in self.shown]
         out += [("sort", f"{t}/{c}:{'desc' if d else 'asc'}") for t, (c, d) in self.sorts.items()]
@@ -279,7 +290,7 @@ class View:
     def __bool__(self) -> bool:
         return bool(
             self.filters or self.ages or self.hidden or self.sorts or self.shown or self.excluded or self.tops
-        ) or bool(self.omitted or self.orders or self.by or self.counts or self.borrowed)
+        ) or bool(self.omitted or self.orders or self.by or self.counts or self.borrowed or self.limits)
 
     def split(self, owner) -> dict[str, View]:
         """The view cut by whose tables it shapes: ``owner(<table's slug>)`` names whose each is."""
@@ -289,7 +300,7 @@ class View:
         return {key: View.parse(params) for key, params in found.items()}
 
     def tables(self) -> set[str]:
-        keys = [*self.filters, *self.ages, *self.hidden, *self.shown, *self.excluded]
+        keys = [*self.reads, *self.hidden, *self.shown]
         return (
             {t for t, _ in keys}
             | set(self.sorts)
@@ -337,6 +348,16 @@ class View:
         return [borrowed_slug(report, column) for report, column in self.borrowed.get(table, ())]
 
     @property
+    def reads(self) -> list[Key]:
+        """The columns its filters read, of every kind: what decides which rows are kept."""
+        return list(dict.fromkeys((*self.filters, *self.excluded, *self.ages, *self.limits)))
+
+    def filters_of(self, wanted: Callable[[Key], bool]) -> View:
+        """Only its filters, and only those on the columns ``wanted`` names."""
+        kept = {n: {k: v for k, v in getattr(self, n).items() if wanted(k)} for n in FILTERS}
+        return View(**kept)
+
+    @property
     def asks_about_rows(self) -> bool:
         """Whether it filters on who matters or what changed."""
         return any(c in (WHO, MOVED) for _, c in (*self.filters, *self.excluded))
@@ -344,7 +365,7 @@ class View:
     @property
     def fewer_rows(self) -> bool:
         """Whether it leaves out rows or tables, rather than only arranging them."""
-        return bool(self.filters or self.excluded or self.ages or self.tops or self.omitted)
+        return bool(self.reads or self.tops or self.omitted)
 
     def _copy(self) -> View:
         return View(
@@ -360,6 +381,7 @@ class View:
             dict(self.by),
             dict(self.counts),
             {t: list(asked) for t, asked in self.borrowed.items()},
+            {k: dict(asked) for k, asked in self.limits.items()},
         )
 
     @staticmethod
@@ -423,7 +445,7 @@ class View:
 
     def picks(self, key: Key) -> bool:
         """Whether the view shows an ``optional`` column: asked to, or filtering by it."""
-        return key in self.shown or key in self.filters or key in self.ages
+        return key in self.shown or key in self.filters or key in self.ages or key in self.limits
 
     def toggle_hidden(self, key: Key, optional: bool = False) -> View:
         """Hide a shown column or show a hidden one. An ``optional`` column shows only when the view picks it."""
@@ -514,6 +536,14 @@ class View:
         v.filters.pop(key, None)
         v.ages.pop(key, None)
         v.excluded.pop(key, None)
+        v.limits.pop(key, None)
+        return v
+
+    def without_limit(self, key: Key, name: str) -> View:
+        """The view without the least, the most or the text it asks of a column."""
+        v = self._copy()
+        if v.limits.get(key, {}).pop(name, None) is not None and not v.limits[key]:
+            del v.limits[key]
         return v
 
     def without_values(self, key: Key) -> View:
@@ -528,6 +558,7 @@ class View:
         v.filters = {k: x for k, x in v.filters.items() if k[0] != table}
         v.ages = {k: x for k, x in v.ages.items() if k[0] != table}
         v.excluded = {k: x for k, x in v.excluded.items() if k[0] != table}
+        v.limits = {k: x for k, x in v.limits.items() if k[0] != table}
         v.tops.pop(table, None)
         return v
 
@@ -622,6 +653,32 @@ def is_age(d: date | None, preset: str, today: date, days: int | None = None) ->
     return days > int(preset[2:])
 
 
+def is_limit(name: str, value: str) -> bool:
+    """Whether a view can ask that of a cell: a number for ``min`` and ``max``, any text for ``has``."""
+    return bool(value.strip()) if name == "has" else isinstance(sort_key(value), float)
+
+
+def _within(cell, asked: dict[str, str]) -> bool:
+    """Whether a cell is within a column's limits. One without a number isn't at least or at most anything."""
+    if (text := asked.get("has")) is not None and fold(text) not in fold(str(cell)):
+        return False
+    if "min" not in asked and "max" not in asked:
+        return True
+    amount = sort_key(cell)
+    if not isinstance(amount, float):
+        return False
+    return not (
+        "min" in asked and amount < sort_key(asked["min"]) or "max" in asked and amount > sort_key(asked["max"])
+    )
+
+
+_LIMIT_WORDS = {"min": "{} or more", "max": "{} or less", "has": "contains “{}”"}
+
+
+def limit_words(asked: dict[str, str]) -> list[str]:
+    return [_LIMIT_WORDS[name].format(value) for name, value in asked.items()]
+
+
 def _is_measure(cell) -> bool:
     """A number, a size ("105.4 GB"), a percentage ("88%") or a change ("+2.2", "+21.1 GB", "No change"):
     right-aligned and largest first."""
@@ -672,7 +729,7 @@ def _matching_rows(section: Section, table: str, view: View, today: date) -> lis
     flags = section.flags or [None] * len(section.rows)
     said = _about_rows(section)
     if missing := set(view.lent(table)) - set(cols):  # a filter on a column that isn't here can't be answered
-        if any(t == table and c in missing for t, c in (*view.filters, *view.excluded, *view.ages)):
+        if any(t == table and c in missing for t, c in view.reads):
             return []
     for (t, c), wanted in view.filters.items():
         if t != table:
@@ -698,6 +755,10 @@ def _matching_rows(section: Section, table: str, view: View, today: date) -> lis
         if t == table and c in index:
             i = index[c]
             rows = [r for r in rows if _age_matches(section.rows[r][i], preset, today)]
+    for (t, c), asked in view.limits.items():
+        if t == table and c in index:
+            i = index[c]
+            rows = [r for r in rows if _within(section.rows[r][i], asked)]
     if table in view.sorts:
         column, descending = view.sorts[table]
         if column == FLAG:
@@ -718,8 +779,7 @@ def _matching_rows(section: Section, table: str, view: View, today: date) -> lis
 
 def on_it(section: Section, table: str, view: View, today: date) -> list[int]:
     """The rows a view's filters keep, whatever it does to their order or number."""
-    kept = View(filters=view.filters, excluded=view.excluded, ages=view.ages)
-    return _matching_rows(section, table, kept, today)
+    return _matching_rows(section, table, view.filters_of(lambda key: True), today)
 
 
 def rows_shown(section: Section, table: str, view: View, today: date) -> list[int]:
@@ -798,6 +858,9 @@ def describe(report: DataReport, view: View) -> list[str]:
         for (t, c), preset in view.ages.items():
             if t == table and c in names:
                 parts.append(f"{names[c]}: {_age_said(preset)}")
+        for (t, c), asked in view.limits.items():
+            if t == table and c in names:
+                parts += [f"{names[c]}: {words}" for words in limit_words(asked)]
         if table in view.tops:
             parts.append(f"the first {view.tops[table]} rows")
         if grouping := _grouping(section, table, view):
@@ -861,6 +924,7 @@ def filter_words(view: View) -> list[str]:
         f"{column_words(c)}: not {' or '.join(said(c, v) for v in values)}" for (_t, c), values in view.excluded.items()
     ]
     out += [f"{column_words(c)}: {_age_said(preset)}" for (_t, c), preset in view.ages.items()]
+    out += [f"{column_words(c)}: {words}" for (_t, c), asked in view.limits.items() for words in limit_words(asked)]
     return out
 
 
@@ -895,12 +959,12 @@ def carry(view: View, report: DataReport) -> tuple[View, View]:
         (table, section, dict(zip(column_slugs(section), range(len(section.columns)), strict=True)))
         for table, section in zip(table_slugs(report), report.sections, strict=True)
     ]
-    for name in ("filters", "excluded", "ages"):
+    for name in FILTERS:
         for (old, column), wanted in getattr(view, name).items():
             found = False
             for table, section, at in tables:
                 if column == FLAG:
-                    fits = name != "ages" and bool(set(section.flags) & set(wanted))
+                    fits = name in ("filters", "excluded") and bool(set(section.flags) & set(wanted))
                 elif column in (WHO, MOVED):
                     said = _about_rows(section).get(column)
                     fits = said is not None and any(set(values) & set(wanted) for values in said[1])
@@ -908,10 +972,12 @@ def carry(view: View, report: DataReport) -> tuple[View, View]:
                     fits = False
                 elif name == "ages":
                     fits = any(as_date(row[at[column]]) for row in section.rows)
+                elif name == "limits":
+                    fits = any(_within(row[at[column]], wanted) for row in section.rows)
                 else:
                     fits = any(v in wanted for row in section.rows for v in values_of(row[at[column]]))
                 if fits:
-                    getattr(kept, name)[(table, column)] = wanted if name == "ages" else list(wanted)
+                    getattr(kept, name)[(table, column)] = copy.copy(wanted)
                     found = True
             if not found:
                 getattr(dropped, name)[(old, column)] = wanted
@@ -1622,7 +1688,14 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
         key = (table, s)
         cells = [r[i] for r in section.rows]
         kind = _kind(cells)
-        col = Column(name, s, i, kind, hidden=i not in shown, filtered=key in view.filters or key in view.ages)
+        col = Column(
+            name,
+            s,
+            i,
+            kind,
+            hidden=i not in shown,
+            filtered=key in view.filters or key in view.ages or key in view.limits,
+        )
         col.optional = name in section.optional
         col.width = _width(cells, kind)
         col.toggle_href = link(path, view.toggle_hidden(key, col.optional), anchor(table))
@@ -1711,6 +1784,11 @@ def table_view(report: DataReport, index: int, view: View, path: str) -> TableVi
     for (t, c), preset in view.ages.items():
         if t == table and c in names:
             chips.append(Chip(f"{names[c]}: {_age_said(preset)}", link(path, view.without((t, c)), anchor(table))))
+    for (t, c), asked in view.limits.items():
+        if t == table and c in names:
+            for name, words in zip(asked, limit_words(asked), strict=True):
+                target = link(path, view.without_limit((t, c), name), anchor(table))
+                chips.append(Chip(f"{names[c]}: {words}", target))
     if table in view.tops:
         n = view.tops[table]
         chips.append(Chip(f"First {n} rows", link(path, view.with_top(table, None), anchor(table))))

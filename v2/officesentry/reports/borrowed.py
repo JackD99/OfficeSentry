@@ -230,7 +230,7 @@ class Lender:
             return report
         out = copy.copy(report)
         out.sections, notes = list(report.sections), {}
-        filtered = {c for _, c in (*view.filters, *view.excluded, *view.ages)}
+        filtered = {c for _, c in view.reads}
         for n, table in enumerate(views.table_slugs(report)):
             if asked := view.borrowed.get(table):
                 out.sections[n] = self._widened(report.sections[n], asked, filtered, notes, fill)
@@ -337,7 +337,7 @@ def left_out(column: str, filtered: bool, why: str) -> str:
 
 def lent_nowhere(view: views.View, fill: frozenset[str]) -> list[str]:
     """The same, of every client's rows: the columns whose reports lend to none of them."""
-    filtered = {c for _, c in (*view.filters, *view.excluded, *view.ages)}
+    filtered = {c for _, c in view.reads}
     slugs = [views.borrowed_slug(*b) for asked in view.borrowed.values() for b in asked if b[0] not in fill]
     why = "because its report can't be opened for any of these clients"
     return [left_out(slug, slug in filtered, why) for slug in dict.fromkeys(slugs)]

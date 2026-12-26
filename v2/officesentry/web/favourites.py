@@ -65,7 +65,11 @@ def toggle(key: str):
     back = safe_next(request.form.get("next"), url_for("reports.overview"))
     user_id = g.user["id"]
     if request.form.get("on") == "1":
-        count = g.db.execute("SELECT COUNT(*) FROM report_favourites WHERE user_id = ?", (user_id,)).fetchone()[0]
+        # What's pinned in the report library is in the same table, and has a limit of its own (specific.py).
+        count = g.db.execute(
+            "SELECT COUNT(*) FROM report_favourites WHERE user_id = ? AND report_key NOT LIKE ?",
+            (user_id, f"{recent.SPECIFIC}%"),
+        ).fetchone()[0]
         if count >= MAX_FAVOURITES and not is_favourite(key):
             flash(
                 f"You can keep up to {MAX_FAVOURITES} favourites. Take the star off one you don't use first.", "error"

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% from "_specific.html" import finder, family_line, crumbs with context %}
+{% block title %}{{ area.title }} · Report library · Office Sentry{% endblock %}
+{% block content %}
+{% set tid = tenant.id if tenant else none %}
+<div class="page-head"><div>{{ crumbs(tid) }}<h1>{{ area.title }}</h1><div class="sub">{{ count|plural('report') }}. {{ area.about|ours }}</div></div></div>
+{{ finder(tenant, tenants, compares, here=request.path) }}
+<div id="specific-results">
+<nav class="subtabs lib-area-tabs" aria-label="Areas">
+  {% for a in areas %}<a href="{{ url_for('specific.area_page', area=a.key, tenant=tid) }}"{% if a is sameas area %} class="active" aria-current="page"{% endif %}>{{ a.title }}</a>{% endfor %}
+</nav>
+<div class="lib-area-page">
+<nav class="lib-topics" aria-label="Topics">
+  {% for topic, anchor, lines in topics %}<a href="#{{ anchor }}">{{ topic.title }}</a>{% endfor %}
+  {% if aside %}<a href="#not-here">Not available</a>{% endif %}
+</nav>
+<div class="card lib-lines">
+{% for topic, anchor, lines in topics %}
+<section id="{{ anchor }}"><h2>{{ topic.title }}</h2>
+  <ul>{% for line in lines %}{{ family_line(line) }}{% endfor %}</ul></section>
+{% endfor %}
+{#- What this client's licences or data can't answer: one closed line, with the reasons in it. -#}
+{% if aside %}
+<details class="lib-aside" id="not-here"><summary>{{ icon('chevron', 'chev') }}<strong>Not available for {{ tenant.name if tenant else 'these clients' }}</strong> <span class="n">{{ aside|map(attribute=1)|map('length')|sum }}</span></summary>
+  {% for why, lines in aside %}<p>{{ why }}</p><div class="opts">{% for line in lines %}<a class="opt none" href="{{ line.lead.href }}">{{ line.family.title }}</a>{% endfor %}</div>{% endfor %}
+</details>
+{% endif %}
+</div>
+</div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='specific.js') }}" nonce="{{ csp_nonce }}"></script>{% endblock %}
