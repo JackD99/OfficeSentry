@@ -32,7 +32,7 @@ from ..outsiders import marked_guests
 from ..snapshot import TenantSnapshot
 from ..text import fold, plural
 from ..usage_sites import usage_sites
-from ..values import as_text
+from ..values import as_text, int_or_none
 from .data_reports import PAGE_INDEXES, VISIBILITY, Highlight, Link, Opens, PageIndex, PageLink, Section, everything
 from .distribution_lists import MEMBER_TYPES, _activity, _Owners, _recent
 from .distribution_lists import RECENT_DAYS as MAIL_DAYS
@@ -54,7 +54,7 @@ from .object_page import (
     sources_for,
 )
 from .profile.base import HISTORY_LIMIT, Part
-from .sharepoint import sharing_word, site_name, site_names
+from .sharepoint import NOT_KNOWN, known, sharing_word, site_name, site_names
 from .site_page import matches_group, site_key, site_path
 
 KIND = "group"
@@ -329,6 +329,26 @@ def owners_part(m: Group) -> Part:
     return result
 
 
+def _nested_members(m: Group, count: int) -> tuple[Section, str]:
+    """The people Group nesting found in a security group, and what the list leaves out."""
+    table = Section("Members", ["Account", "Name", "Type", "Status"])
+    ids = [i for i in (m.nesting or {}).get("userIds") or [] if isinstance(i, str)]
+    found = [(uid, m.people.find(uid=uid)) for uid in ids[:MEMBER_ROWS]]
+    for uid, u in found:
+        if u is not None:
+            table.add(
+                [m.people.label(u, uid), as_text(u.get("displayName")), outsiders.kind(u), m.people.account(u)],
+                "low" if u.get("accountEnabled") is False else None,
+            )
+    notes = []
+    if len(ids) > MEMBER_ROWS:
+        notes.append(f"The first {MEMBER_ROWS} of {len(ids):,} people are listed")
+    others = count - len(ids) + sum(u is None for _, u in found)
+    if others > 0:
+        notes.append(plural(others, "other member") + " (groups, devices or contacts) not shown")
+    return table, "; ".join(notes) + ("." if notes else "")
+
+
 # Order 15: Teams detail (channels, apps, guests per channel) goes here once collected.
 
 
@@ -424,11 +444,11 @@ def members_part(m: Group) -> Part:
         if count is None:
             result.empty = "Members of this group weren't read. Group nesting counts them on its next collection."
         else:
-            result.facts.append(("Members", f"{count:,}"))
-            result.note = (
-                "Members of security groups are counted, not listed: Group nesting reads how many there are and "
-                "which are groups."
-            )
+            table, result.note = _nested_members(m, count)
+            if table.rows:
+                tables.append(table)
+            if not count:
+                result.empty = "Nobody is a member."
     # Groups used by Conditional Access have their people (including through nested groups) expanded.
     ca = next((c for c in m.snap.objects("conditional_access", "ca_group") or [] if c.get("_id") == m.id), None)
     if ca is not None and isinstance(ca.get("members"), list) and not m.m365:
@@ -688,7 +708,9 @@ def files_part(m: Group) -> Part | None:
     )
     if url:
         result.facts.append(("Site", Link(url, url, page_href=site_path(m.tenant_id, site_key(site)))))
-    used = (storage or {}).get("used") if storage else site.get("storageUsed")
+    used = (storage or {}).get("used")
+    if used is None:
+        used = site.get("storageUsed")
     if isinstance(used, int):
         limit = (storage or {}).get("limit")
         result.facts.append(
@@ -699,16 +721,20 @@ def files_part(m: Group) -> Part | None:
             )
         )
         result.summary = _size(used)
-    if isinstance(site.get("files"), int):
-        result.facts.append(("Files", f"{site['files']:,}"))
+    else:
+        result.facts.append(("Storage", NOT_KNOWN))
+    result.facts.append(("Files", known(int_or_none(site.get("files")), lambda n: f"{n:,}")))
     if site.get("lastActivityDate"):
         result.facts.append(("Last activity", _day(site["lastActivityDate"])))
-    sharing = []
+    sharing, unsaid = [], []
     for key, label in (("anyoneLinks", "anyone"), ("guestLinks", "guests"), ("companyLinks", "the whole organisation")):
         n = site.get(key)
         if isinstance(n, int) and n:
             sharing.append(f"{n:,} with {label}")
-    result.facts.append(("Sharing links", ", ".join(sharing) if sharing else "None"))
+        elif n is None:  # Microsoft left it blank
+            unsaid.append(label)
+    said = ", ".join([*sharing, *([f"not known with {' or '.join(unsaid)}"] if unsaid else [])]) or "None"
+    result.facts.append(("Sharing links", said[0].upper() + said[1:]))
     result.facts.append(("External sharing", sharing_word(site)))
     if isinstance(site.get("anyoneLinks"), int) and site["anyoneLinks"]:
         result.tone = "warn"
@@ -929,9 +955,10 @@ def _reports(m: Group) -> list[tuple[str, str]]:
     links = []
     if m.m365:
         links.append(("Groups and Teams", m.report("groups", "Teams and groups", "Name", m.name)))
-        links.append(("Group membership", m.report("group-membership", "By team or group", "Name", m.name)))
     else:
         links.append(("Groups and Teams", m.report("groups")))
+    if m.m365 or m.nesting is not None:
+        links.append(("Group membership", m.report("group-membership", "By team or group", "Name", m.name)))
     if m.snap.has("group_nesting"):
         links.append(("Empty, nested and dynamic groups", m.report("group-structure", "Every group", "Group", m.name)))
     if m.dl is not None:

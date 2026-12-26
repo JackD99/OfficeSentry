@@ -336,8 +336,8 @@ class SiteAccess(Collector):
                         "userList": found.user_list,
                         "libraryAccess": found.library,
                         "externalSharing": use.get("externalSharing"),
-                        "anyoneLinks": use.get("anyoneLinks") or 0,
-                        "guestLinks": use.get("guestLinks") or 0,
+                        "anyoneLinks": use.get("anyoneLinks"),
+                        "guestLinks": use.get("guestLinks"),
                     },
                 )
             )

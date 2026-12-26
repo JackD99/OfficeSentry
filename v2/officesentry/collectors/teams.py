@@ -14,7 +14,7 @@ from ..devices import parse_day
 from ..graph import GraphError, PermissionMissing
 from ..permission_batch import BATCH_OF
 from ..usage import concealed
-from ..values import to_int
+from ..values import int_or_none, to_int
 from .base import Collector, RunContext, register
 from .connection import awaiting, granted
 from .groups import GROUP_FIELDS
@@ -26,9 +26,22 @@ APPS = "TeamsAppInstallation.ReadForTeam.All"
 PARTS = {"channels": CHANNELS, "members": MEMBERS, "apps": APPS}
 
 CHANNEL_FIELDS = "id,displayName,membershipType,createdDateTime,tenantId"
+# What a team lets its members and guests do, by Microsoft's names for each.
+SETTINGS = {
+    "guestSettings": ("allowCreateUpdateChannels", "allowDeleteChannels"),
+    "memberSettings": (
+        "allowCreateUpdateChannels",
+        "allowDeleteChannels",
+        "allowCreatePrivateChannels",
+        "allowAddRemoveApps",
+        "allowCreateUpdateRemoveTabs",
+        "allowCreateUpdateRemoveConnectors",
+    ),
+    "messagingSettings": ("allowUserEditMessages", "allowUserDeleteMessages", "allowOwnerDeleteMessages"),
+}
 ACTIVITY_DAYS = 90
 ACTIVITY = f"/reports/getTeamsTeamActivityDetail(period='D{ACTIVITY_DAYS}')"
-TEAM_LIMIT = 500  # teams whose channels and apps are read (a few calls each)
+TEAM_LIMIT = 500  # teams whose settings, channels and apps are read (a few calls each)
 MEMBERS_KEPT = 200  # people stored per private or shared channel; the counts are always complete
 MEMBER_PAGES = 20
 # Channels whose members are listed: a standard channel's members are the team's, in the Groups report.
@@ -78,15 +91,15 @@ def activity_rows(items: list[dict]) -> dict[str, dict]:
             (d for d in r.get("details") or [] if to_int(d.get("reportPeriod")) == ACTIVITY_DAYS),
             (r.get("details") or [r])[0],
         )
+        # Any of these can be left blank, which isn't 0: with one missing, how many there were isn't known.
+        posts = [int_or_none(details.get(k)) for k in ("channelMessages", "postMessages", "replyMessages")]
         rows[tid.lower()] = {
             "lastActivity": _day(r.get("lastActivityDate")),
             "reportDate": _day(r.get("reportRefreshDate")),
-            "activeUsers": to_int(details.get("activeUsers")),
-            "activeChannels": to_int(details.get("activeChannels")),
-            "messages": to_int(details.get("channelMessages"))
-            + to_int(details.get("postMessages"))
-            + to_int(details.get("replyMessages")),
-            "meetings": to_int(details.get("meetingsOrganized")),
+            "activeUsers": int_or_none(details.get("activeUsers")),
+            "activeChannels": int_or_none(details.get("activeChannels")),
+            "messages": None if None in posts else sum(posts),
+            "meetings": int_or_none(details.get("meetingsOrganized")),
             "concealed": concealed(r.get("teamName")),
         }
     return rows
@@ -98,7 +111,7 @@ class Teams(Collector):
     title = "Teams"
     description = (
         "Each team's channels, the guests and people from other organisations in private and shared "
-        "channels, the apps added to each team, and when each team was last used."
+        "channels, the apps added to each team, what its members and guests may change, and when it was last used."
     )
     permissions = ("Directory.Read.All", "Reports.Read.All", CHANNELS, MEMBERS, APPS)
 
@@ -109,7 +122,7 @@ class Teams(Collector):
             key=lambda g: (g.get("displayName") or "").lower(),
         )
         if len(teams) > TEAM_LIMIT:
-            ctx.warn(f"Read channels and apps for the first {TEAM_LIMIT} of {len(teams)} teams")
+            ctx.warn(f"Read settings, channels and apps for the first {TEAM_LIMIT} of {len(teams)} teams")
         waiting = awaiting(ctx, *PARTS.values())
         # Each part: "read", "waiting" (a new permission the client hasn't approved) or "failed".
         parts = {part: "waiting" if perm in waiting else "read" for part, perm in PARTS.items()}
@@ -134,7 +147,9 @@ class Teams(Collector):
                 "channels": None,
                 "apps": None,
             }
+            row.update({"settingsRead": False, "isArchived": None, **dict.fromkeys(SETTINGS)})
             if i < TEAM_LIMIT:
+                row.update(self._settings(ctx, tid, row["displayName"]))
                 if parts["channels"] == "read":
                     row["channels"] = self._channels(ctx, tid, row["displayName"], parts)
                 if parts["apps"] == "read":
@@ -169,6 +184,23 @@ class Teams(Collector):
         if parts["members"] == "read":
             ctx.metric("teams.channel_guests", sum(c.get("guestCount") or 0 for c in channels))
             ctx.metric("teams.channel_external", sum(c.get("externalCount") or 0 for c in channels))
+
+    @staticmethod
+    def _settings(ctx: RunContext, tid: str, team: str | None) -> dict:
+        """Whether a team is archived, and what its members and guests may change. One that couldn't be read keeps
+        ``settingsRead`` False, so nothing takes its settings for switched off."""
+        try:
+            found = ctx.graph.get(f"/teams/{tid}")
+        except GraphError as exc:
+            ctx.log(f"Could not read the settings of {team}: {exc.message}", "warning")
+            ctx.missed("team", exc)
+            return {}
+        given = {part: found.get(part) if isinstance(found.get(part), dict) else {} for part in SETTINGS}
+        return {
+            "settingsRead": True,
+            "isArchived": found.get("isArchived"),
+            **{part: {name: given[part].get(name) for name in names} for part, names in SETTINGS.items()},
+        }
 
     @staticmethod
     def _activity(ctx: RunContext) -> tuple[dict[str, dict], bool]:

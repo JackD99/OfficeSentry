@@ -5,7 +5,7 @@ from __future__ import annotations
 from ...mailflow import inbox_rule_risk, is_external, mailbox_forwarding, tenant_domains
 from ...text import plural as _plural
 from ..data_reports import PageLink, Section, _describe_actions, _describe_conditions, _type
-from ..mail_reports import _account, _Directory, _grants, _size
+from ..mail_reports import _account, _Directory, _grants, _size, can
 from .base import Part, Person, part
 
 PROTOCOLS = (("PopEnabled", "POP"), ("ImapEnabled", "IMAP"), ("ActiveSyncEnabled", "ActiveSync"), ("EwsEnabled", "EWS"))
@@ -96,7 +96,7 @@ def mailbox_part(p: Person) -> Part:
                 [
                     r.get("displayName"),
                     r.get("isEnabled", True),
-                    f"{_describe_conditions(r.get('conditions') or {})}: {_describe_actions(r)}",
+                    f"{_describe_conditions(r)}: {_describe_actions(r)}",
                     "; ".join(risk.reasons),
                 ],
                 risk.severity,
@@ -120,7 +120,7 @@ def mailbox_part(p: Person) -> Part:
             if flag == "high":
                 p.flag(
                     "high",
-                    f"{person} ({words.lower()}) has {right.lower()} to this mailbox.",
+                    f"{person} ({words.lower()}) {can(right)}.",
                     "mailbox",
                     "Take the access away unless they still need it.",
                 )

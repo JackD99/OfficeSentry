@@ -70,7 +70,7 @@ class AppConsents(Collector):
                 "/servicePrincipals",
                 params={
                     "$select": "id,appId,displayName,appOwnerOrganizationId,publisherName,verifiedPublisher,"
-                    "servicePrincipalType,accountEnabled,homepage,passwordCredentials,keyCredentials",
+                    "servicePrincipalType,accountEnabled,appRoleAssignmentRequired,homepage,passwordCredentials,keyCredentials",
                     "$top": "999",
                 },
             )
@@ -87,6 +87,7 @@ class AppConsents(Collector):
                 "ownTenant": sp.get("appOwnerOrganizationId") == ctx.tenant.get("tenant_ref"),
                 "type": sp.get("servicePrincipalType"),
                 "accountEnabled": sp.get("accountEnabled"),
+                "assignmentRequired": sp.get("appRoleAssignmentRequired"),  # only who it was given to may sign in
                 "credentials": _added_here(sp),
             }
 

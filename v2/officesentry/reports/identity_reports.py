@@ -34,7 +34,8 @@ from ..licences import (
 from ..permission_batch import waiting_text
 from ..severity import SEVERITIES, SEVERITY_RANK
 from ..snapshot import TenantSnapshot
-from ..text import plural, verb
+from ..text import listed, plural, verb
+from ..values import as_text
 from .charts import line_chart
 from .data_reports import NOT_CHECKED, Chart, DataReport, Highlight, Rows, Section, metric_trend
 from .monthly_review import _secure_score_points, setting
@@ -561,11 +562,11 @@ PIM_GROUPS_ACTIVE = "PrivilegedAssignmentSchedule.Read.AzureADGroup"
     "Admins and roles",
     "Every admin role holder with MFA, PIM and sign-in status, a break-glass check, and what activating each "
     "privileged role asks for.",
-    ("admin_roles", "users", "mfa_registration", "conditional_access"),
+    ("admin_roles", "users", "mfa_registration", "conditional_access", "exchange_admins"),
     group="identity",
     order=30,
     keywords="administrators global admins privileged roles pim rbac entra roles break-glass activation approval "
-    "activate role settings justification",
+    "activate role settings justification exchange admin role groups organization management discovery",
 )
 def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     roles = _roles(snap)
@@ -687,7 +688,8 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
 
     glass, usable = _break_glass(roles, users, reg, enf)
     asks = _activation(snap, roles, report)
-    report.sections = [privileged, glass, *([asks] if asks else []), others]
+    in_exchange, exchange_figure = _exchange_admins(snap, roles, users, reg, report)
+    report.sections = [privileged, glass, *([asks] if asks else []), *([in_exchange] if in_exchange else []), others]
     report.facts = {
         "roles": roles,
         "registered": {pid: reg.registered(pid) for pid, p in roles.items() if p["type"] == "user"},
@@ -756,7 +758,115 @@ def admins(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             "Needs Entra ID P2" if p2 is False else "Roles activated only when needed",
             None if p2 is False or eligible else "warn",
         ),
+        *([exchange_figure] if exchange_figure else []),
     ]
+
+
+VIEW_ONLY = "View-Only Organization Management"
+IN_EXCHANGE = "Exchange's own admin groups"
+# What the groups every client has allow, from learn.microsoft.com/exchange/permissions-exo/permissions-exo. For one a
+# client made, its roles are listed.
+EXCHANGE_GROUPS = {
+    "Organization Management": "Change anything in Exchange, for everyone",
+    "Recipient Management": "Create and change mailboxes, lists and who can open them",
+    "Discovery Management": "Search the contents of everyone's mailbox",
+    "Compliance Management": "Change retention, mail flow rules and data loss settings",
+    "Records Management": "Change retention and mail flow rules",
+    "Hygiene Management": "Change spam and malware protection and mail flow rules",
+    "Help Desk": "Reset passwords and change people's own mailbox options",
+    VIEW_ONLY: "See every Exchange setting and recipient, without changing them",
+}
+
+
+def _exchange_admins(
+    snap: TenantSnapshot, roles: dict[str, dict], users: dict[str, dict], reg: Registration, report: DataReport
+) -> tuple[Section | None, Highlight | None]:
+    """Whoever was put straight in one of Exchange's admin groups. The members Exchange takes from an Entra ID role
+    aren't collected: the other tables have them. (None, None) for a client without Exchange."""
+    status = snap.objects("exchange_admins", "exchange_admin_status")
+    if (status and status[0].get("available") is False) or snap.capabilities.get("exchange") is False:
+        return None, None
+    section = Section(
+        IN_EXCHANGE,
+        ["Member", "Kind", "Group", "What it allows", "Entra ID admin", "MFA set up", "What to check"],
+        intro="Exchange has admin groups of its own. Whoever is added to one can do what it allows without an Entra ID "
+        "role, so they may not be on the other tables here. People who are Exchange admins only through an Entra ID "
+        "role aren't repeated.",
+        empty="Nobody has been added to one of Exchange's own admin groups.",
+        needs=("exchange_admins",),
+        about=("Member", "Group"),
+    )
+    if not status:
+        section.unread = tuple(section.columns)
+        return section, Highlight(IN_EXCHANGE, "Not checked", "Read with the next collection")
+    outside = outsiders.outside_members(snap)
+    by_address = {
+        a.lower(): uid
+        for uid, u in users.items()
+        for a in (u.get("mail"), u.get("userPrincipalName"))
+        if isinstance(a, str) and a
+    }
+    rows, people, unread, cut = [], set(), [], []
+    for g in snap.objects("exchange_admins", "exchange_admin_group") or []:
+        name = as_text(g.get("name")) or "Unknown group"
+        if not g.get("membersRead"):
+            unread.append(name)
+            continue
+        if (g.get("memberCount") or 0) > (kept := len(g.get("members") or [])):
+            cut.append(f"{name} (the first {kept:,} of {g['memberCount']:,})")
+        allows = EXCHANGE_GROUPS.get(name) or listed(g.get("roles") or [], 4) or as_text(g.get("description"))
+        for m in g.get("members") or []:
+            uid = as_text(m.get("id")) or by_address.get(as_text(m.get("address")).lower())
+            user, kind = users.get(uid), as_text(m.get("type"))
+            label = (user and _label(user)) or as_text(m.get("address")) or as_text(m.get("name")) or uid or "Unknown"
+            entra = roles.get(uid)
+            problems: list[tuple[str, str]] = []
+            registered: bool | str = ""
+            if user is None and ("Group" in kind or "List" in kind):
+                shown = "Group"
+                problems.append(("low", "Check who's in this group"))
+            elif user is None and "ServicePrincipal" in kind:
+                shown = "App"
+                problems.append(("medium", "App with admin rights: a leaked secret bypasses MFA"))
+            else:
+                from_outside = user is not None and (outsiders.from_outside(user) or uid in outside)
+                shown = outsiders.kind(user) if from_outside else "User"
+                has_mfa = reg.registered(uid) if uid else None
+                registered = "Unknown" if has_mfa is None else has_mfa
+                people.add(uid or label)
+                if user is not None and user.get("accountEnabled") is False:
+                    problems.append(("low", "Disabled account still in the group"))
+                else:
+                    level = "medium" if name == VIEW_ONLY else "high"
+                    if has_mfa is False:
+                        problems.append((level, "No MFA set up"))
+                    if from_outside:
+                        problems.append((level, "Account from outside with admin rights"))
+            severity = min((s for s, _ in problems), key=SEVERITY_RANK.__getitem__, default=None)
+            row = [
+                label,
+                shown,
+                name,
+                allows,
+                bool(entra and entra["privileged"]),
+                registered,
+                "; ".join(t for _, t in problems) or "Nothing",
+            ]
+            order = (SEVERITY_RANK.get(severity, len(SEVERITIES)), label.lower(), name)
+            rows.append((order, row, severity, f"{uid or label}|{name}", uid if user is not None else None))
+    for _, row, severity, key, person in sorted(rows, key=lambda r: r[0]):
+        section.add(row, severity, key=key, person=person)
+    if unread:
+        report.notes.append(f"Who is in {listed(sorted(unread))}, in Exchange, wasn't read at the last collection.")
+    if cut:
+        report.notes.append(f"Not everyone is listed for {listed(sorted(cut))}, in Exchange.")
+    kinds = [*outsiders.OUTSIDE, "User"]
+    return section, Highlight(
+        IN_EXCHANGE,
+        len(people) if people or not unread else "Not checked",
+        "People added in Exchange, not through a role here",
+        rows=Rows(IN_EXCHANGE, {"Kind": kinds}, by="person and group"),
+    )
 
 
 ASKS = "What activating a role asks for"

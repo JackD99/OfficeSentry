@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon with context %}
-{% from "_specific.html" import finder, family_line, crumbs with context %}
+{% from "_specific.html" import finder, family_line, button, crumbs with context %}
+{% set ALSO = 6 %}
 {% block title %}{{ category.title }} · Report library · Office Sentry{% endblock %}
 {% block content %}
 {% set tid = tenant.id if tenant else none %}
@@ -9,13 +10,17 @@
 <div id="specific-results">
 <div class="lib-area-page">
 <nav class="lib-topics" aria-label="Topics">
-  {% for topic, lines in topics %}<a href="#{{ topic.key }}">{{ topic.title }}</a>{% endfor %}
+  {% for topic, _, _ in topics %}<a href="#{{ topic.key }}">{{ topic.title }}</a>{% endfor %}
   {% if aside %}<a href="#not-here">Not available</a>{% endif %}
 </nav>
 <div class="card lib-lines">
-{% for topic, lines in topics %}
+{% for topic, lines, others in topics %}
 <section id="{{ topic.key }}"><h2>{{ topic.title }}</h2>
-  <ul>{% for line in lines %}{{ family_line(line) }}{% endfor %}</ul></section>
+  {% if lines %}<ul>{% for line in lines %}{{ family_line(line) }}{% endfor %}</ul>{% endif %}
+  {% if others %}<div class="lib-also"><p>{{ 'Also about this' if lines else 'Kept with other reports' }}</p>
+    <div class="opts">{% for c in others[:ALSO] %}{{ button(c) }}{% endfor %}</div>
+    {% if others|length > ALSO %}<details><summary>{{ icon('chevron', 'chev') }}{{ others|length - ALSO }} more</summary><div class="opts">{% for c in others[ALSO:] %}{{ button(c) }}{% endfor %}</div></details>{% endif %}
+  </div>{% endif %}</section>
 {% endfor %}
 {#- What this client's licences or data can't answer: one closed line, with the reasons in it. -#}
 {% if aside %}

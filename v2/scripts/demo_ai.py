@@ -45,6 +45,7 @@ def add(swaps: dict, client: str, people: list[dict], devices: list[dict], tools
                 "verifiedPublisher": {"displayName": app.maker},
                 "servicePrincipalType": "Application",
                 "accountEnabled": True,
+                "appRoleAssignmentRequired": False,
                 "passwordCredentials": [],
                 "keyCredentials": [],
             }

@@ -13,6 +13,7 @@ from officesentry.storage import GB, tenant_quota, tenant_used
 from tests import sharepoint_data as sd
 from tests.conftest import login, make_user
 from tests.seed import seed_tenant
+from tests.stored import unpack
 from tests.test_collectors import SKUS
 
 MB = 1024**2
@@ -243,11 +244,11 @@ def test_helpers():
     assert quota_row({"quota": {"used": 1, "deleted": 2, "total": 27487790694400}})["limit"] is None
     assert quota_row({"quota": {"used": "5", "total": 100, "state": "normal"}}) == {
         "used": 5,
-        "recycleBin": 0,
+        "recycleBin": None,
         "limit": 100,
         "state": "normal",
     }
-    assert quota_row(None)["used"] == 0
+    assert quota_row(None)["used"] is None
 
 
 def test_page_export_and_isolation(client, db, two_tenants):
@@ -270,3 +271,41 @@ def test_client_only_sees_own_tenant(client, db, two_tenants):
     login(client, "client")
     assert client.get(f"/tenants/{alpha}/data/sharepoint-storage").status_code == 404
     assert client.get(f"/tenants/{alpha}/data/sharepoint-storage.xlsx").status_code == 404
+
+
+def test_libraries_that_keep_few_older_versions(db, two_tenants):
+    alpha, bravo = two_tenants
+    seed_tenant(db, alpha)
+    section = _section(_report(db, alpha), "Libraries that keep few older versions")
+    # Documents in Finance keeps 500, and Style Library is SharePoint's own.
+    assert [[str(x) for x in r] for r in section.rows] == [
+        ["Board pack", "Finance", "None"],
+        ["Documents", "Old Projects", "Up to 20"],
+    ]
+    assert section.flags == ["medium", "low"]
+
+    # One site's lists couldn't be read: the rest still show, and it says there may be more.
+    unpack(db, "site")
+    db.execute(
+        "UPDATE objects SET data = json_set(data, '$.libraries', NULL) WHERE kind = 'site' AND "
+        "object_id = 'site-old' AND run_id = ?",
+        (store.latest_run(db, alpha, "site_permissions")["id"],),
+    )
+    section = _section(_report(db, alpha), "Libraries that keep few older versions")
+    assert len(section.rows) == 1 and "there may be more" in section.intro
+
+    seed_tenant(db, bravo, our_app={"missing": ("Sites.Read.All",)})
+    unpack(db, "site")
+    db.execute("UPDATE objects SET data = json_remove(data, '$.libraries') WHERE kind = 'site'")
+    section = _section(_report(db, bravo), "Libraries that keep few older versions")
+    assert not section.rows and section.empty.startswith("Not checked")
+
+    # SharePoint answered, but without the version settings: that isn't "every library keeps them".
+    seed_tenant(db, bravo)
+    unpack(db, "site")
+    db.execute(
+        "UPDATE objects SET data = json_replace(data, '$.libraries[0].versioning', NULL, "
+        "'$.libraries[1].versioning', NULL, '$.libraries[2].versioning', NULL) WHERE kind = 'site'"
+    )
+    section = _section(_report(db, bravo), "Libraries that keep few older versions")
+    assert not section.rows and section.empty.startswith("Not checked")

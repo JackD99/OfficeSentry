@@ -342,7 +342,7 @@ def _group_hit(t: Tenant, g: dict, _v: str) -> Hit:
 
 
 def _site(t: Tenant, s: dict, _v: str) -> Hit:
-    words = [site_type(s).lower(), size(s.get("storageUsed") or 0)]
+    words = [site_type(s).lower(), *([size(s["storageUsed"])] if s.get("storageUsed") is not None else [])]
     if s.get("anyoneLinks"):
         words.append(plural(s["anyoneLinks"], "anyone link"))
     return Hit("Site", s["url"], ", ".join(words), url_for("site_pages.site", tenant_id=t.id, site_id=site_key(s)))

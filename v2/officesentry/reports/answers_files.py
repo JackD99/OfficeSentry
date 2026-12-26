@@ -366,10 +366,10 @@ def storage(asked: Asked, snap: TenantSnapshot) -> Answer | None:
     section = asked.section("Sites by storage")
     if section is None or len(section.rows) < 2 or not asked.matters:
         return None
-    found = sorted(
-        (s for s in snap.objects("sharepoint_storage", "site_storage") or [] if s.get("used") and not s.get("system")),
-        key=lambda s: -s["used"],
-    )
+    sites = [s for s in snap.objects("sharepoint_storage", "site_storage") or [] if not s.get("system")]
+    if any(s.get("used") is None for s in sites):
+        return None  # a share of what every site uses can't be told
+    found = sorted((s for s in sites if s["used"]), key=lambda s: -s["used"])
     total = sum(s["used"] for s in found)
     top = next((s for s in found if (s.get("site") or s.get("siteUrl")) == str(section.rows[0][0])), None)
     if top is None or top is not found[0] or round(100 * top["used"] / total) < 40:

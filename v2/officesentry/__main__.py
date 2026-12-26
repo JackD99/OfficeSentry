@@ -153,8 +153,8 @@ def cmd_setup_link(args, cfg):
         if conn.execute("SELECT 1 FROM users LIMIT 1").fetchone():
             sys.exit("An admin already exists, so first-run setup is closed. Sign in instead.")
         link = f"{cfg.base_url}/setup?token={setup_token(cfg.data_dir)}"
+    answer = address_check.wait(cfg, args.wait, lambda text: print(text, flush=True))
     print(f"Open this link in your browser to create the first admin:\n\n  {link}\n", flush=True)
-    answer = address_check.test(cfg)
     print(answer.text if answer.works else f"It doesn't open from this server yet. {answer.text}")
 
 
@@ -1044,6 +1044,9 @@ def main(argv=None):
     own.set_defaults(func=cmd_tenant_keys)
 
     link = sub.add_parser("setup-link", help="print the one-time link for creating the first admin")
+    link.add_argument(
+        "--wait", type=int, default=0, metavar="SECONDS", help="first wait up to this long for the link to work"
+    )
     link.set_defaults(func=cmd_setup_link)
 
     staff = sub.add_parser(

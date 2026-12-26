@@ -361,7 +361,7 @@ def test_a_wide_report_opens_on_its_default_columns(client, db, two_tenants):
     table = page[page.index('id="tbl-every-account"') :]
     table = table[: table.index("</thead>")]
     assert "Department" in table and "Job title" not in table and "Created" not in table
-    assert "Downloads also include the columns hidden to fit the page." in page and ">7/11<" in page
+    assert "Downloads also include the columns hidden to fit the page." in page and ">7/18<" in page
     body = client.get(f"{base}.csv?section=1").get_data(as_text=True).lstrip("﻿")
     assert "Job title" in body.splitlines()[0]  # the download has every column
     page = unescape(client.get(f"{base}?show=every-account/job-title").get_data(as_text=True))

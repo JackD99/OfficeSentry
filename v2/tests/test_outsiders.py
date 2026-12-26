@@ -200,7 +200,7 @@ def test_teams_and_groups_count_them_without_calling_it_a_problem(db, alpha):
     report = build(db, alpha, "group-membership")
     people = {r["Name"]: r for r in rows(report, "By person")}
     assert people["Pat Supplier"]["Type"] == OUTSIDE
-    figure = tile(report, "Guests in teams")
+    figure = tile(report, "Guests in groups")
     opened = [
         r
         for r in rows(report, "By person")

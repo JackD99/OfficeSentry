@@ -27,7 +27,7 @@ from .. import (
     our_name,
     outsiders,
 )
-from ..app_access import keys_text
+from ..app_access import keys_text, sign_on_certificates
 from ..checks.apps import app_risks, custom_consent_policies, user_consent_level
 from ..checks.groups import group_owner_problem, group_type, m365_groups
 from ..checks.sharing import SHARING_LEVELS
@@ -848,43 +848,112 @@ def _type(value: str | None) -> str:
     }.get(value or "", value or "")
 
 
-def _describe_conditions(c: dict) -> str:
-    parts = []
-    for key, label in (("fromAddresses", "from"), ("sentToAddresses", "sent to")):
-        addrs = [((a or {}).get("emailAddress") or {}).get("address") for a in c.get(key) or []]
-        if addrs:
-            parts.append(f"{label} {', '.join(a for a in addrs if a)}")
-    for key, label in (
-        ("subjectContains", "subject has"),
-        ("bodyContains", "body has"),
-        ("bodyOrSubjectContains", "subject or body has"),
-        ("senderContains", "sender has"),
-    ):
+# What Microsoft can say a rule looks for (messageRulePredicates in Graph), in words: a list of words or people,
+# or yes. A rule only ever says "All messages" when it has none of these, nor any we don't know.
+RULE_PEOPLE = {"fromAddresses": "from", "sentToAddresses": "sent to"}
+RULE_WORDS = {
+    "subjectContains": "subject has",
+    "bodyContains": "body has",
+    "bodyOrSubjectContains": "subject or body has",
+    "senderContains": "sender has",
+    "recipientContains": "recipient has",
+    "headerContains": "header has",
+    "categories": "category is",
+}
+RULE_IS = {
+    "sentToMe": "sent to this mailbox",
+    "sentOnlyToMe": "sent only to this mailbox",
+    "sentCcMe": "copied to this mailbox",
+    "sentToOrCcMe": "sent or copied to this mailbox",
+    "notSentToMe": "not sent to this mailbox",
+    "hasAttachments": "has an attachment",
+    "isApprovalRequest": "is an approval request",
+    "isAutomaticForward": "was forwarded automatically",
+    "isAutomaticReply": "is an automatic reply",
+    "isEncrypted": "is encrypted",
+    "isMeetingRequest": "is a meeting request",
+    "isMeetingResponse": "is a reply to a meeting request",
+    "isNonDeliveryReport": "is a failed delivery notice",
+    "isPermissionControlled": "has restricted permissions",
+    "isReadReceipt": "is a read receipt",
+    "isSigned": "is digitally signed",
+    "isVoicemail": "is a voicemail",
+}
+RULE_VALUES = {"importance": "{} importance", "sensitivity": "marked {}", "messageActionFlag": "flagged for {}"}
+RULE_SENDS = {
+    "forwardTo": "forward to",
+    "redirectTo": "redirect to",
+    "forwardAsAttachmentTo": "forward as attachment to",
+}
+RULE_DOES = {"markAsRead": "mark as read", "stopProcessingRules": "stop processing rules"}
+RULE_ACTIONS = {"moveToFolder", "copyToFolder", "delete", "permanentDelete", "assignCategories", "markImportance"}
+DESCRIBED = {*RULE_PEOPLE, *RULE_WORDS, *RULE_IS, *RULE_VALUES, "withinSizeRange", *RULE_SENDS, *RULE_DOES}
+DESCRIBED |= RULE_ACTIONS
+UNDESCRIBED = "ther conditions we can't describe"  # "Other" or "other", by where it falls
+
+
+def _rule_people(recipients) -> str:
+    """Who a rule names: their address, or the name when Exchange gives no address, as for somebody deleted."""
+    given = [(r or {}).get("emailAddress") or {} for r in recipients]
+    return ", ".join(a.get("address") or a.get("name") or "somebody we can't name" for a in given)
+
+
+def _undescribed(found: dict) -> bool:
+    return any(v not in (None, False, "", [], {}) for k, v in found.items() if k not in DESCRIBED and "@odata" not in k)
+
+
+def _mail(c: dict) -> list[str]:
+    """What a set of conditions, or of exceptions, looks for."""
+    parts = [f"{label} {_rule_people(c[key])}" for key, label in RULE_PEOPLE.items() if c.get(key)]
+    parts += [f"{label} {', '.join(map(str, c[key]))}" for key, label in RULE_WORDS.items() if c.get(key)]
+    parts += [label for key, label in RULE_IS.items() if c.get(key)]
+    for key, label in RULE_VALUES.items():
         if c.get(key):
-            parts.append(f"{label} {', '.join(c[key])}")
-    return "; ".join(parts) or "All messages"
+            parts.append(
+                label.format(re.sub(r"(?=[A-Z])", " ", str(c[key])).lower()).replace("for any", "for anything")
+            )
+    if size := c.get("withinSizeRange"):
+        least, most = size.get("minimumSize"), size.get("maximumSize")
+        parts.append(
+            f"between {least:,} and {most:,} KB"
+            if least and most
+            else f"over {least:,} KB"
+            if least
+            else f"under {most:,} KB"
+            if most
+            else "of a certain size"
+        )
+    return [*parts, "o" + UNDESCRIBED] if _undescribed(c) else parts
+
+
+def _describe_conditions(r: dict) -> str:
+    """The mail an inbox rule acts on, and what it leaves alone."""
+    parts = _mail(r.get("conditions") or {})
+    if parts and parts[0] == "o" + UNDESCRIBED:
+        parts[0] = "O" + UNDESCRIBED
+    spared = _mail(r.get("exceptions") or {})
+    return ("; ".join(parts) or "All messages") + (f", except if {' or '.join(spared)}" if spared else "")
 
 
 def _describe_actions(r: dict) -> str:
     a = r.get("actions") or {}
-    parts = []
-    for key, label in (
-        ("forwardTo", "forward to"),
-        ("redirectTo", "redirect to"),
-        ("forwardAsAttachmentTo", "forward as attachment to"),
-    ):
-        addrs = [((x or {}).get("emailAddress") or {}).get("address") for x in a.get(key) or []]
-        if addrs:
-            parts.append(f"{label} {', '.join(x for x in addrs if x)}")
+    parts = [f"{label} {_rule_people(a[key])}" for key, label in RULE_SENDS.items() if a.get(key)]
     if a.get("moveToFolder"):
         parts.append(f"move to {r.get('moveToFolderName') or 'a folder'}")
-    if a.get("delete") or a.get("permanentDelete"):
+    if a.get("copyToFolder"):
+        parts.append("copy to a folder")
+    if a.get("permanentDelete"):
+        parts.append("delete for good")
+    elif a.get("delete"):
         parts.append("delete")
-    if a.get("markAsRead"):
-        parts.append("mark as read")
-    if a.get("stopProcessingRules"):
-        parts.append("stop processing rules")
-    return "; ".join(parts) or "Other"
+    if a.get("assignCategories"):
+        parts.append(f"give category {', '.join(map(str, a['assignCategories']))}")
+    if a.get("markImportance"):
+        parts.append(f"set importance to {a['markImportance']}")
+    parts += [label for key, label in RULE_DOES.items() if a.get(key)]
+    if _undescribed(a):
+        parts.append(f"{'o' if parts else 'O'}ther actions we can't describe")
+    return "; ".join(parts) or "Nothing"
 
 
 # -- Apps ----------------------------------------------------------------------------
@@ -896,16 +965,19 @@ REGISTERED = "App registrations and their credentials"
 OTHER_APPS = "Other apps"
 APP_ID = "App ID"  # each table's column for it, so a link can open one app's row
 KEYS_ADDED = "Secrets and certificates added here"
+SIGN_ON = "Single sign-on certificates"
+MAY_USE = "Who can use each app"
 
 
 @report(
     "apps",
     "Apps and consents",
-    "Third-party apps with access to the tenant, and app credential expiry.",
-    ("app_consents",),
+    "Third-party apps with access to the tenant, who can use each app, and app credential expiry.",
+    ("app_consents", "app_people"),
     group="devices",
     order=20,
-    keywords="entra app registrations enterprise applications oauth consent secrets certificates expiry",
+    keywords="entra app registrations enterprise applications oauth consent secrets certificates expiry "
+    "saml sso single sign-on assigned users owners ownerless",
 )
 def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     risks = app_risks(snap)
@@ -956,13 +1028,14 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
 
     regs = Section(
         REGISTERED,
-        ["App", "Created", "Credentials", "Next expiry", "Another lasts until", "Status", APP_ID],
+        ["App", "Created", "Owners", "Credentials", "Next expiry", "Another lasts until", "Status", APP_ID],
         intro="Apps registered in this tenant. Expired secrets usually mean an integration has stopped "
         "working, or the app is no longer used. Where one is about to expire and another lasts, check that "
         "whatever uses the first has moved to the other: it stops working on that day if it hasn't.",
         empty="No app registrations.",
         optional=(APP_ID,),
     )
+    owners = {o["_id"]: o for o in snap.objects("app_people", "app_owner") or []}
     soon = now.timestamp() + 30 * 86400
     registrations = snap.objects("app_consents", "application") or []
     statuses = []
@@ -989,6 +1062,7 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             [
                 a.get("displayName"),
                 _date(a.get("createdDateTime")),
+                _owner_names(owners.get(a["_id"]) or {}),
                 kinds or "None",
                 _date(future[0]) if future else (_date(ends[-1]) + " (expired)" if ends else ""),
                 _date(future[-1]) if status == ONE_EXPIRING else "",
@@ -998,7 +1072,8 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             flag,
         )
         statuses.append(status)
-    report.sections = [third, regs, _other_apps(snap, {a["id"] for a in risks}, read)]
+    sign_on = _sign_on(snap, now)
+    report.sections = [third, regs, _may_use(snap), sign_on, _other_apps(snap, {a["id"] for a in risks}, read)]
     covered = statuses.count(ONE_EXPIRING)
     expiring, expired = statuses.count("Expiring soon") + covered, statuses.count("All expired")
     report.tiles = [
@@ -1032,6 +1107,124 @@ def apps(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
             Rows(regs.title, {"Status": "All expired"}),
         ),
     ]
+    unread = sum(a["_id"] not in owners for a in registrations)
+    if unread:
+        regs.unread = ("Owners",)
+    if owners or not registrations:
+        nobody = sum(not o.get("ownerCount") for o in owners.values())
+        report.tiles.append(
+            Tile(
+                "Registered apps with no owner",
+                nobody,
+                f"{plural(unread, 'app')} not checked"
+                if unread
+                else "Give each one somebody who knows what it's for"
+                if nobody
+                else "",
+                rows=Rows(regs.title, {"Owners": "None"}),
+            )
+        )
+    if not sign_on.unread:
+        near = sum(row[3] in ("Expiring soon", ONE_EXPIRING) for row in sign_on.rows)
+        report.tiles.append(
+            Tile(
+                "Sign-on certificates expiring",
+                near,
+                "Within 30 days: people may not be able to sign in to these apps after that"
+                if near
+                else "Within 30 days",
+                "warn" if near else "ok",
+                Rows(SIGN_ON, {"Status": ["Expiring soon", ONE_EXPIRING]}),
+            )
+        )
+
+
+def _may_use(snap: TenantSnapshot) -> Section:
+    """Who can sign in to each app: everybody, or only whoever it was given to."""
+    section = Section(
+        MAY_USE,
+        ["App", "Who can sign in", "People", "Groups", "Given to", APP_ID],
+        intro="Apps from outside Microsoft and the organisation's own. Unless somebody asked for it to be limited, "
+        "everyone here can sign in to an app, guests included. A group counts once, however many people are in it.",
+        empty="No apps from outside Microsoft.",
+        optional=(APP_ID,),
+    )
+    given = {g["_id"]: g for g in snap.objects("app_people", "app_user") or []}
+    apps = [
+        sp
+        for sp in snap.objects("app_consents", "service_principal") or []
+        if sp.get("microsoft") is not True
+        and sp.get("type") == "Application"
+        and (sp.get("appId") or "").lower() not in snap.own_app_ids
+    ]
+    unread = False
+    for sp in sorted(apps, key=lambda sp: (sp.get("displayName") or "").lower()):
+        people: list = ["", "", ""]
+        limited, who = sp.get("assignmentRequired"), given.get(sp["_id"])
+        if sp.get("accountEnabled") is False:
+            may = "Nobody: switched off"
+        elif limited is False:
+            may = "Everyone here"
+        elif limited is True:
+            may = "Only who it's given to"
+            if who is None:
+                people = [NOT_CHECKED] * 3
+                unread = True
+            else:
+                count = (who.get("users") or 0) + (who.get("groups") or 0)
+                names = [str(g.get("name")) for g in who.get("given") or []][:50]
+                more = [f"{count - len(names)} more"] if count > len(names) else []
+                people = [who.get("users") or 0, who.get("groups") or 0, ", ".join(names + more) or "Nobody"]
+        else:
+            may = NOT_CHECKED
+            unread = True
+        section.add([sp.get("displayName") or sp["_id"], may, *people, _app_page(sp)], key=sp["_id"])
+    if unread:
+        section.unread = ("Who can sign in", "People", "Groups", "Given to")
+    return section
+
+
+def _sign_on(snap: TenantSnapshot, now: datetime) -> Section:
+    """The certificate behind each app's single sign-on, which nobody hears about until people can't sign in."""
+    section = Section(
+        SIGN_ON,
+        ["App", "Certificate runs out", "Another lasts until", "Status", APP_ID],
+        intro="Apps people sign in to with their Microsoft 365 account through SAML, which relies on a certificate "
+        "that has to be replaced. Some apps refuse sign-ins once it runs out. Where another lasts longer, check in "
+        "Entra that it has been made active and that the app has it: Office Sentry can't see which one is in use.",
+        empty="No app signs people in with a certificate.",
+        optional=(APP_ID,),
+    )
+    found = sign_on_certificates(snap)
+    if found is None:
+        section.unread = tuple(section.columns)
+        section.empty = "Not read yet. This shows after the next collection of Apps and consents."
+        return section
+    soon = now + timedelta(days=30)
+    for sp, certificates in sorted(found, key=lambda f: (f[0].get("displayName") or "").lower()):
+        ends = [devices.parse_ts(c["endDateTime"]) for c in certificates]
+        left = [e for e in ends if e >= now]
+        if sp.get("accountEnabled") is False:
+            status, flag = "Switched off", None  # nobody can sign in to it anyway
+        elif not left:
+            status, flag = "Expired", "medium"
+        elif left[-1] < soon:
+            status, flag = "Expiring soon", "medium"
+        elif left[0] < soon:
+            status, flag = ONE_EXPIRING, "low"
+        else:
+            status, flag = "OK", None
+        section.add(
+            [
+                sp.get("displayName") or sp["_id"],
+                _date((left or ends[-1:])[0].isoformat()),
+                _date(left[-1].isoformat()) if status == ONE_EXPIRING else "",
+                status,
+                _app_page(sp),
+            ],
+            flag,
+        )
+    return section
 
 
 def _app_page(app: dict) -> str:
@@ -1854,11 +2047,11 @@ def _group_settings_section(snap: TenantSnapshot) -> Section:
 @report(
     "groups",
     "Groups and Teams",
-    "Who can create teams and groups, which have no owner, and the guests in each.",
+    "Who can create teams and groups, which have no owner, which nobody uses, and the guests in each.",
     ("groups",),
     group="files",
     order=50,
-    keywords="teams microsoft 365 groups owners ownerless",
+    keywords="teams microsoft 365 groups owners ownerless unused inactive stale groups clean up cleanup",
 )
 def group_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> None:
     rows = snap.objects("groups", "group")
@@ -1979,7 +2172,69 @@ def group_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
                     sum(bool(g.get("dynamic")) for g in of_kind),
                 ]
             )
-    report.sections = [_group_settings_section(snap), attention, every, outside, other]
+    unused, unused_tile = _unused_groups(snap, groups, now)
+    report.tiles.append(unused_tile)
+    report.sections = [_group_settings_section(snap), attention, unused, every, outside, other]
+
+
+UNUSED_GROUPS = "Unused Microsoft 365 groups"
+
+
+def _unused_groups(snap: TenantSnapshot, groups: list[dict], now: datetime) -> tuple[Section, Tile]:
+    """The groups that aren't teams and that nobody has used lately, by Microsoft's own activity report. Unused teams
+    are on the Teams channels report, by Teams' own."""
+    section = Section(
+        UNUSED_GROUPS,
+        ["Group", "Last activity", "Visibility", "Owners", "Members", "Created"],
+        empty="Every group was used, or is too new to tell.",
+        needs=("groups",),
+    )
+    status = (snap.objects("groups", "group_activity_status") or [{}])[0]
+    if not status.get("available") or status.get("concealed"):
+        hidden = bool(status.get("concealed"))
+        section.unread = tuple(section.columns)
+        section.empty = (
+            "Not checked: Microsoft hides names in this tenant's usage reports, so activity can't be matched to groups."
+            if hidden
+            else "Not checked: Microsoft's groups activity report hasn't been read."
+        )
+        foot = "Microsoft hides names in its usage reports" if hidden else "Needs Microsoft's activity report"
+        return section, Tile(UNUSED_GROUPS, NOT_CHECKED, foot)
+    days = status.get("days") or 90
+    cutoff = (snap.read_at("groups", now) - timedelta(days=days)).date()
+    unknown = 0
+    for g in groups:
+        created = devices.parse_ts(g.get("createdDateTime"))
+        if g.get("isTeam") or created is None or created.date() > cutoff:
+            continue
+        if not g.get("inActivityReport"):  # not in Microsoft's report, which isn't the same as unused
+            unknown += 1
+            continue
+        last = g.get("lastActivity")
+        if last and last > cutoff.isoformat():
+            continue
+        section.add(
+            [
+                g.get("displayName") or g["_id"],
+                _date(last) if last else "None recorded",
+                VISIBILITY.get(g.get("visibility"), g.get("visibility") or ""),
+                _owner_names(g),
+                g.get("memberCount") if g.get("examined") else "",
+                _date(g.get("createdDateTime")),
+            ],
+            "low",
+        )
+    n = len(section.rows)
+    section.intro = (
+        f"Microsoft 365 groups older than {days} days with no mail, files or posts in the last {days} days. Ask the "
+        "owners whether they're still needed. Unused teams are on Teams channels, guests and apps."
+    )
+    if unknown:
+        section.intro += f" Microsoft's report leaves out {plural(unknown, 'group')}, so {verb(unknown, 'it', 'they')} "
+        section.intro += f"{verb(unknown, 'is', 'are')} not judged."
+    return section, Tile(
+        UNUSED_GROUPS, n, f"No activity in {days} days", "warn" if n else "ok", rows=Rows(UNUSED_GROUPS)
+    )
 
 
 def _mta_sts_text(h: dnscheck.DomainHealth) -> str:

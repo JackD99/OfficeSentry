@@ -1,0 +1,6 @@
+"""Email entries the demo has no rows for: their own tests hold them to data as Microsoft sends it."""
+
+from tests.test_specific_mail import CASES
+from tests.test_specific_mail_joined import JOINED
+
+TESTED = {case[0] for case in (*CASES, *JOINED)}

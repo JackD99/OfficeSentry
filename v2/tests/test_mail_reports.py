@@ -74,6 +74,8 @@ def _exchange():
             "SmtpClientAuthenticationDisabled": True,
             "PopEnabled": False,
             "ImapEnabled": True,
+            "OWAEnabled": True,
+            "ActiveSyncEnabled": False,
         },
         {
             "ExternalDirectoryObjectId": "u7",
@@ -178,10 +180,10 @@ def test_mailbox_permissions_report(db, tenant):
     people = {r[0]: (r, f) for r, f in zip(s["By person"].rows, s["By person"].flags, strict=True)}
     ann, flag = people["ann@x.com"]
     # Send on behalf names "Ann" (her display name); it still resolves to her account.
-    assert ann[1:] == ["Active", 1, "info@x.com", "info@x.com", "info@x.com"] and flag is None
+    assert ann[1:] == ["Active", 1, "info@x.com", "info@x.com", "info@x.com", ""] and flag is None
     bob, flag = people["bob@x.com"]
     assert bob[1] == "Sign-in blocked" and flag == "medium"
-    assert s["By mailbox"].rows == [["info@x.com", "Shared", "ann@x.com, bob@x.com", "ann@x.com", "ann@x.com"]]
+    assert s["By mailbox"].rows == [["info@x.com", "Shared", "ann@x.com, bob@x.com", "ann@x.com", "ann@x.com", ""]]
     assert {r[3] for r in s["Every permission"].rows} == {"Full access", "Send as", "Send on behalf"}
     assert report.highlights[2].value == 1
 
@@ -213,11 +215,18 @@ def test_legacy_auth_report(db, tenant):
     assert log.flags == ["medium", "low"]
     allows = s["What each mailbox allows"]
     # The test tenant leaves SMTP AUTH on for the organisation; Ann's mailbox turns it off.
-    assert allows.rows == [
+    assert [r[:5] for r in allows.rows] == [
         ["ann@x.com", "Off", "No", "No", "Yes"],
         ["info@x.com", "On (organisation default)", "Yes", "Yes", "Yes"],
     ]
     assert allows.flags == [None, None]
+    assert allows.columns[5:] == [
+        "Outlook on a computer",
+        "Outlook on the web",
+        "Phone mail apps (ActiveSync)",
+        "Apps using EWS",
+    ]
+    assert allows.rows[0][5:] == ["", "Yes", "No", ""]
     assert [h.value for h in report.highlights] == [1, 1, "1 of 2"]
     # The accounts that signed in open their rows, not Ann's failed attempt.
     view, _ = views.rows_view(report, report.highlights[0].rows)
