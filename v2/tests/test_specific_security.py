@@ -344,6 +344,10 @@ FINDS = {
     "incidents-top-priority": {"Do it now"},
     "dlp-kinds-idle": {"Passport"},
     "retention-labels-unused": {"Keep a year"},
+    "microsoft-contacts-left": {"eve@x.com"},
+    "microsoft-contacts-elsewhere": {"support@it-company.example"},
+    "contact-details-missing": {"Privacy statement", "Security phone number"},
+    "privacy-contact": {"Privacy contact", "Privacy statement"},
     "alert-recipients-blocked": {"bob@x.com"},
     "alert-recipients-others": {"gone@x.com"},
     "domain-people-none": {"half.example"},
@@ -522,6 +526,91 @@ def test_nothing_read_is_never_an_empty_table(db, two_tenants):
     for key in OURS & registry.SOURCES.keys():
         report = _report(db, two_tenants[0], key)
         assert report.unavailable, key
+
+
+def _contacts(monkeypatch, org, gone=(), **rows):
+    """The seeded client with these contacts, extra rows of a kind, and what these data sources read missing."""
+    real, read = TenantSnapshot.objects, TenantSnapshot.has
+
+    def objects(self, collector, kind, *args, **kwargs):
+        if collector in gone:
+            return None
+        if kind == "organization":
+            return [{"_id": "t", "verifiedDomains": [{"name": "X.com"}], **org}]
+        return [*(real(self, collector, kind, *args, **kwargs) or []), *rows.get(kind, ())]
+
+    monkeypatch.setattr(TenantSnapshot, "objects", objects)
+    monkeypatch.setattr(TenantSnapshot, "has", lambda self, c: c not in gone and read(self, c))
+
+
+WHOSE = {
+    "ann@x.com": "Somebody here",
+    "ANN@x.com ": "Somebody here",
+    "blocked@x.com": "Blocked account",
+    "shared@x.com": "Shared mailbox",  # its account is blocked by design
+    "staff@x.com": "Group",
+    "eve@x.com": "Deleted account",
+    "back@x.com": "Somebody here",  # somebody new has a deleted account's address
+    "left@x.com": "Deleted account",  # only by the name it signed in with
+    "never@x.com": "Nobody found",
+    "support@msp.example": "Another company",
+}
+ROWS = {
+    "user": [
+        {"_id": "b", "userPrincipalName": "blocked@x.com", "mail": None, "accountEnabled": False},
+        {"_id": "s", "userPrincipalName": "shared@x.com", "mail": "shared@x.com", "accountEnabled": False},
+        {"_id": "n", "userPrincipalName": "back@x.com", "mail": "back@x.com", "accountEnabled": True},
+    ],
+    "mailbox": [{"_id": "s", "PrimarySmtpAddress": "Shared@x.com", "RecipientTypeDetails": "SharedMailbox"}],
+    "group": [{"_id": "g", "mail": "staff@x.com"}],
+    "deleted_user": [
+        {"_id": "d1", "mail": "back@x.com", "userPrincipalName": "f" * 32 + "back@x.com"},
+        {"_id": "d2", "mail": None, "userPrincipalName": "0123456789abcdef0123456789ABCDEF" + "left@x.com"},
+    ],
+}
+
+
+@pytest.mark.parametrize(("address", "whose"), WHOSE.items())
+def test_whose_each_address_microsoft_has_is(db, seeded, monkeypatch, address, whose):
+    _contacts(monkeypatch, {"technicalNotificationMails": [address]}, **ROWS)
+    report = _report(db, seeded[0], "microsoft-contacts")
+    ((shown, state, uses),) = report.sections[0].rows
+    assert any("aliases" in note for note in report.notes) == (whose == "Nobody found")
+    assert (shown, state, uses) == (address.strip(), whose, "Technical contact")
+
+
+@pytest.mark.parametrize("gone", ["users", "mailboxes", "groups", "deleted_items"])
+def test_nobody_is_said_to_have_left_before_everybody_was_read(db, seeded, monkeypatch, gone):
+    _contacts(monkeypatch, {"technicalNotificationMails": ["never@x.com"]}, gone=(gone,))
+    report = _report(db, seeded[0], "microsoft-contacts")
+    assert report.sections[0].rows[0][1] == "Not known"
+    found = judge(report, ENTRIES["microsoft-contacts-left"])
+    assert not found.rows and not found.known
+
+
+def test_one_address_for_everything_is_one_row(db, seeded, monkeypatch):
+    org = {"technicalNotificationMails": ["a@b.example"], "securityComplianceNotificationMails": ["A@b.example"]}
+    _contacts(monkeypatch, org | {"privacyProfile": {"contactEmail": "a@b.example"}})
+    ((address, _, uses),) = _report(db, seeded[0], "microsoft-contacts").sections[0].rows
+    assert (address, uses.count("contact")) == ("a@b.example", 3)
+
+
+def test_a_contact_microsoft_did_not_send_is_not_known_and_an_empty_one_is_not_filled_in(db, seeded, monkeypatch):
+    _contacts(monkeypatch, {"technicalNotificationMails": [], "securityPhoneSet": None, "privacyProfile": None})
+    report = _report(db, seeded[0], "microsoft-contacts")
+    assert {r[0]: r[1] for r in report.sections[1].rows} == {
+        "Technical contact": "No",
+        "Security contact": "Not known",
+        "Security phone number": "Not known",
+        "Privacy contact": "No",
+        "Privacy statement": "No",
+    }
+    assert not judge(report, ENTRIES["microsoft-contacts"]).known  # no address, but one part wasn't read
+
+
+def test_contacts_from_before_they_were_kept_are_not_none(db, seeded, monkeypatch):
+    _contacts(monkeypatch, {})
+    assert "next collection" in _report(db, seeded[0], "microsoft-contacts").unavailable
 
 
 def test_posts_that_moved_and_went(db, two_tenants):

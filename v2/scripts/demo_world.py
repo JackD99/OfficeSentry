@@ -3074,6 +3074,8 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
             "onPremisesLastSyncDateTime": last,
             "onPremisesLastPasswordSyncDateTime": last,
         }
+    keeper, leaver = (next(p.address for p in client.people if p.uid == uid) for uid in ("u1", "u2"))
+    cared_for = client.level_at(age) >= 60
     names = [client.domain, f"{client.base}-uk.example", f"{client.tenant}.onmicrosoft.com"]
     usage, groups, apps = w.usage, w.groups, w.apps
     swaps = {
@@ -3094,6 +3096,13 @@ def answers(client: Client, age: float) -> tuple[World, dict, dict]:
                 "id": f"org-{client.base}",
                 "displayName": client.name,
                 "verifiedDomains": [{"name": n, "isDefault": i == 0} for i, n in enumerate(names)],
+                "technicalNotificationMails": [keeper if cared_for else leaver, "support@previous-it.example"],
+                "securityComplianceNotificationMails": [keeper] if cared_for else [],
+                "securityComplianceNotificationPhones": ["+44 20 7946 0000"] if cared_for else [],
+                "privacyProfile": {
+                    "contactEmail": keeper if cared_for else None,
+                    "statementUrl": f"https://{client.domain}/privacy" if cared_for else None,
+                },
                 **sync,
             },
             "SECURE_SCORE_PROFILES": demo_score.PROFILES,

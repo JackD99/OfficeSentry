@@ -971,6 +971,11 @@ ORGANIZATION = {
     "id": "org",
     "displayName": "Org",
     "verifiedDomains": [{"name": "x.com", "isDefault": True}, {"name": "parked.com"}, {"name": "x.onmicrosoft.com"}],
+    # Security news still goes to Eve, who has left, and nobody filled in the privacy statement or a phone number.
+    "technicalNotificationMails": ["ann@x.com", "support@it-company.example"],
+    "securityComplianceNotificationMails": ["eve@x.com"],
+    "securityComplianceNotificationPhones": [],
+    "privacyProfile": {"contactEmail": "ann@x.com", "statementUrl": None},
 }
 
 DNS = {
