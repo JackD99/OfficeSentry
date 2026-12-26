@@ -8,7 +8,7 @@ Generated from the code. To refresh it, run this from `v2/`:
 PYTHONPATH=. python scripts/gen_check_catalogue.py > docs/checks.md
 ```
 
-85 checks, 61 data sources (collectors) and 79 detail reports.
+85 checks, 62 data sources (collectors) and 79 detail reports.
 
 A check reads only the data its collectors stored. When that data is missing, or the tenant's licence can't provide it, the check shows as **not checked** with the reason, instead of passing or failing.
 
@@ -209,6 +209,7 @@ Each collector reads one area of a tenant and stores a snapshot. They run every 
 | `distribution_lists` | Distribution lists | Every distribution list, its owners and members, and how much mail it gets (needs Global Reader). | `Exchange.ManageAsApp` |
 | `domain_health` | Email domains | SPF, DMARC, DKIM, MTA-STS and TLS-RPT for each verified domain, checked in public DNS. | none |
 | `email_threats` | Threats caught in email | Phishing, malware and spam caught each day, dangerous links people clicked, settings weaker than Microsoft's presets, and the allow and block list (needs Global Reader; link clicks also need Defender for Office 365). | `Exchange.ManageAsApp` |
+| `exchange_admins` | Exchange admin groups | Who is in Exchange's own admin groups, and what each group allows (needs Global Reader). | `Exchange.ManageAsApp` |
 | `group_nesting` | Group nesting | How many members each security group and distribution list has, the groups inside each, and dynamic membership rules. | `Directory.Read.All` |
 | `groups` | Groups and Teams | Every group, the owners, members and guests of each team and Microsoft 365 group, who can create them and whether unused ones expire. | `Directory.Read.All` |
 | `inbox_rules` | Inbox rules | Every mailbox's inbox rules, to spot forwarding and rules that hide mail. | `MailboxSettings.Read` |
@@ -256,7 +257,7 @@ Each one is a page at `/tenants/<id>/data/<key>` with an XLSX export.
 | `access-reviews` | Access reviews | Which reviews of admins, guests, groups and apps run in Entra ID, how often, and whether reviewers act on them. | `access_reviews`, `admin_roles`, `users` |
 | `admin-activity` | Admin activity | Admin roles, Conditional Access, app credentials, consents, domains and account changes from the directory audit log, and who made them. | `admin_activity` |
 | `admin-units` | Administrative units | Every administrative unit with its members and the admins scoped to it, restricted units, and units with nobody in them or nobody administering them. | `admin_roles`, `admin_units`, `groups`, `users` |
-| `admins` | Admins and roles | Every admin role holder with MFA, PIM and sign-in status, a break-glass check, and what activating each privileged role asks for. | `admin_roles`, `conditional_access`, `mfa_registration`, `users` |
+| `admins` | Admins and roles | Every admin role holder with MFA, PIM and sign-in status, a break-glass check, and what activating each privileged role asks for. | `admin_roles`, `conditional_access`, `exchange_admins`, `mfa_registration`, `users` |
 | `ai-tools` | AI tools and agents | The AI tools people have connected to their work accounts or have on managed devices, such as ChatGPT, Claude or Otter.ai: who has each, what it can reach, when it was last used and who approved it. Also here: AI agents. | `admin_roles`, `agents`, `app_consents`, `app_sign_ins`, `detected_apps`, `devices`, `users` |
 | `all-users` | All users | Every account with its department, job title, manager, licences and last sign-in, its managers and departments, and accounts reporting to a blocked manager. | `tenant_profile`, `user_details`, `users` |
 | `apps` | Apps and consents | Third-party apps with access to the tenant, and app credential expiry. | `app_consents` |
@@ -360,7 +361,7 @@ Every application permission the app requests (all read-only) and the collectors
 | `DeviceManagementRBAC.Read.All` | Microsoft Graph | Intune admin roles and the groups that hold them | `intune_roles`, `microsoft_baseline` |
 | `DeviceManagementServiceConfig.Read.All` | Microsoft Graph | Windows Autopilot devices and Intune enrolment settings | `apple_tokens`, `autopilot`, `microsoft_baseline` |
 | `Directory.Read.All` | Microsoft Graph | Groups, roles, guests, domains | `admin_units`, `app_consents`, `auth_methods_policy`, `deleted_items`, `devices`, `directory_sync`, `group_nesting`, `groups`, `intune_roles`, `teams`, `tenant_profile` |
-| `Exchange.ManageAsApp` | Exchange Online | Mailbox forwarding, permissions and mail settings (read-only cmdlets) | `distribution_lists`, `email_threats`, `mail_flow`, `mail_protection`, `mailbox_usage`, `mailboxes`, `mobile_devices`, `quarantine` |
+| `Exchange.ManageAsApp` | Exchange Online | Mailbox forwarding, permissions and mail settings (read-only cmdlets) | `distribution_lists`, `email_threats`, `exchange_admins`, `mail_flow`, `mail_protection`, `mailbox_usage`, `mailboxes`, `mobile_devices`, `quarantine` |
 | `IdentityRiskEvent.Read.All` | Microsoft Graph | Risk detections: why Entra ID Protection flagged a sign-in or an account | `risk_detections` |
 | `IdentityRiskyUser.Read.All` | Microsoft Graph | Risky users (Entra ID P2) | `risky_users` |
 | `MailboxSettings.Read` | Microsoft Graph | Inbox rules | `auto_replies`, `inbox_rules` |

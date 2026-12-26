@@ -800,6 +800,8 @@ EXCHANGE: tuple[Endpoint, ...] = tuple(
         "Get-MobileDeviceStatistics",
         "Get-DistributionGroup",
         "Get-DistributionGroupMember",
+        "Get-RoleGroup",
+        "Get-RoleGroupMember",
     )
 ) + (
     Endpoint(

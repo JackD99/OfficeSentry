@@ -104,6 +104,38 @@ STAND_INS: dict[str, dict] = {
             },
         ]
     },
+    # Exchange's own admin groups (collectors/exchange_admins.py): the one that Exchange fills from Entra ID, inside
+    # Organization Management, and an empty one.
+    "Get-RoleGroup": {
+        "value": [
+            {
+                "Guid": "6f0c1b1e-0c52-4d1e-9a43-0b0d1a5a7c11",
+                "Name": "Organization Management",
+                "Description": "Members of this management role group have permissions to manage Exchange objects.",
+                "Members": ["TenantAdmins_-1482931712"],
+                "Roles": ["Mail Recipients", "Role Management"],
+            },
+            {
+                "Guid": "6f0c1b1e-0c52-4d1e-9a43-0b0d1a5a7c12",
+                "Name": "Discovery Management",
+                "Description": "Members of this management role group can perform searches of mailboxes.",
+                "Members": [],
+                "Roles": ["Legal Hold", "Mailbox Search"],
+            },
+        ]
+    },
+    "Get-RoleGroupMember": {
+        "value": [
+            {
+                "Name": "TenantAdmins_-1482931712",
+                "DisplayName": "Company Administrator",
+                "RecipientType": "Group",
+                "RecipientTypeDetails": "RoleGroup",
+                "PrimarySmtpAddress": "",
+                "ExternalDirectoryObjectId": "",
+            }
+        ]
+    },
     # Quarantine and threats (collectors/quarantine.py), as Exchange lists a held message: one that nobody has asked
     # to have released.
     "Get-QuarantineMessage": {

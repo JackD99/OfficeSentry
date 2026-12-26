@@ -74,6 +74,7 @@ from tests import (  # noqa: E402
     deadlinesdata,
     devicedata,
     emailthreatsdata,
+    exchangedata,
     graphdata,
     groupdata,
     hybriddata,
@@ -1065,10 +1066,44 @@ def mail_extras(t: dict, users: list[dict], now: datetime, rng: random.Random) -
         "Get-MobileDeviceStatistics": stats,
         "Get-DistributionGroup": groups,
         "Get-DistributionGroupMember": members,
+        **exchange_admins(
+            {
+                group: [(u["id"], u["displayName"], u["userPrincipalName"]) for u in people[a:b]]
+                for group, a, b in (("Discovery Management", 0, 1), ("Recipient Management", 3, 5))
+                if t.get("forwards")
+            }
+        ),
         "Get-MessageTraceV2": mailflowdata.message_trace(trace, flow),
         "Get-MailTrafficSummaryReport": mailflowdata.traffic_summary(top),
         "Get-QuarantineMessage": quarantinedata.quarantine(quarantined(t, staff, targets)),
         **threats(t, staff, now),
+    }
+
+
+def exchange_admins(added: dict[str, list[tuple[str, str, str]]]) -> dict:
+    """Exchange's own admin groups. ``added`` is who was put in each of them there, as (ID, name, address): the rest
+    are empty, and Organization Management holds only what Exchange takes from Entra ID."""
+    in_step = "TenantAdmins_-318204417"
+    roles = {
+        "Organization Management": ["Mail Recipients", "Transport Rules", "Role Management"],
+        "Recipient Management": ["Mail Recipients", "Distribution Groups", "Move Mailboxes"],
+        "Discovery Management": ["Legal Hold", "Mailbox Search"],
+        "Compliance Management": ["Data Loss Prevention", "Retention Management"],
+        "Help Desk": ["User Options", "View-Only Recipients"],
+        "View-Only Organization Management": ["View-Only Configuration", "View-Only Recipients"],
+    }
+    members = {
+        f"rg-{name}": [exchangedata._role_member(uid, who, address) for uid, who, address in added.get(name, [])]
+        for name in roles
+    }
+    members["rg-Organization Management"].append(exchangedata._role_member("", in_step, kind="RoleGroup"))
+    return {
+        "Get-RoleGroup": [
+            exchangedata._role_group(f"rg-{name}", name, [m["Name"] for m in members[f"rg-{name}"]], allowed)
+            for name, allowed in roles.items()
+        ]
+        + [exchangedata._role_group("rg-entra", in_step, ["bg"], [])],
+        "Get-RoleGroupMember": members,
     }
 
 

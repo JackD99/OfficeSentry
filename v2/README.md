@@ -1354,6 +1354,11 @@ sign-ins, email, files and Teams, devices and apps, or tenant and licences), whi
   activates it (approval, MFA, a reason) and how long it then lasts. If someone
   is eligible for a role that doesn't ask for MFA it's flagged, and so is
   Global Administrator without approval.
+  <!-- since 2.27.0 -->
+  *Exchange's own admin groups* lists who was added to a group such as
+  Discovery Management or Recipient Management in Exchange itself. They can do
+  what it allows without holding any role in Entra ID.
+  <!-- /since -->
 - *Routes to admin*: who could end up with admin rights they don't hold all
   the time, and by which route: owning a group that holds an admin role,
   owning an app that can hand out admin rights, holding a role that can do

@@ -721,6 +721,8 @@ EXCHANGE = {
     "Get-RemoteDomain": [{"Name": "Default", "DomainName": "*", "AutoForwardEnabled": True}],
     "Get-Recipient": [],
 }
+EXCHANGE["Get-RoleGroup"] = exchangedata.ROLE_GROUPS
+EXCHANGE["Get-RoleGroupMember"] = exchangedata.ROLE_GROUP_MEMBERS
 EXCHANGE.update(exchangedata.EXCHANGE)  # mobile devices and distribution lists
 EXCHANGE.update(mailprotectiondata.EXCHANGE)  # mail flow rules, connectors and protection policies
 EXCHANGE["Get-MessageTraceV2"] = mailflowdata.message_trace(exchangedata.MESSAGE_TRACE, mailflowdata.trace)

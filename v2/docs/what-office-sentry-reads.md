@@ -73,6 +73,10 @@ Office Sentry is built so that it can't change anything in your tenant.
   `Get-MobileDeviceStatistics`, `Get-OrganizationConfig`, `Get-OutboundConnector`, `Get-Recipient`,
   `Get-RecipientPermission`, `Get-RemoteDomain`, `Get-SafeAttachmentPolicy`, `Get-SafeAttachmentRule`,
   `Get-SafeLinksPolicy`, `Get-SafeLinksRule`, `Get-TransportConfig`, `Get-TransportRule`.
+  <!-- since 2.27.0 -->
+  From 2.27 also `Get-RoleGroup` and `Get-RoleGroupMember`, which return
+  Exchange's own admin groups, what each allows and who is in it.
+  <!-- /since -->
 
   None of these return the contents of any email. `Get-MailboxStatistics`
   returns a mailbox's size and number of items, and `Get-CASMailbox` returns

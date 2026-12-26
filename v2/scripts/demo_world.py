@@ -1420,6 +1420,14 @@ class World:
             "Get-MobileDeviceStatistics": stats,
             "Get-DistributionGroup": groups,
             "Get-DistributionGroupMember": members,
+            **dd.exchange_admins(
+                {
+                    group: [(p.uid, p.name, p.address) for p in staff[a:b]]
+                    for group, a, b in (("Discovery Management", 4, 5), ("Recipient Management", 0, 2))
+                }
+                if self.has("too_many_admins")
+                else {"Recipient Management": [(p.uid, p.name, p.address) for p in staff[:1]]}
+            ),
             "Get-MessageTraceV2": mailflowdata.message_trace(trace, flow),
             "Get-MailTrafficSummaryReport": mailflowdata.traffic_summary(top),
             "Get-QuarantineMessage": quarantinedata.quarantine(held),
