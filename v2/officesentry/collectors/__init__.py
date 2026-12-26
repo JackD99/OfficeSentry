@@ -10,10 +10,12 @@ from . import identity, per_user_mfa, secure_score  # noqa: F401
 from . import auth_methods  # noqa: F401
 from . import admin_activity  # noqa: F401
 from . import apps, policies  # noqa: F401
+from . import app_people  # noqa: F401  (reads the apps just collected)
 from . import groups  # noqa: F401
 from . import deleted_items  # noqa: F401
 from . import exchange, mail_rules, mail_usage  # noqa: F401, I001  (these reuse the mailbox snapshot)
 from . import mobile_devices, auto_replies, distribution_lists  # noqa: F401, I001  (these too)
+from . import exchange_admins  # noqa: F401  (Admins and roles joins it to Admin roles)
 from . import sign_ins, risky_users, risk_detections  # noqa: F401, I001
 from . import security_alerts  # noqa: F401
 from . import domains  # noqa: F401

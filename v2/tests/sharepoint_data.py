@@ -528,6 +528,16 @@ def _principal(pid, title, login, kind=1, email=""):
     return {"Id": pid, "Title": title, "LoginName": login, "PrincipalType": kind, "Email": email}
 
 
+def versions(kept: int) -> dict:
+    """How many older versions of a file a library keeps, as SharePoint says it: 0 is version history off."""
+    return {
+        "EnableVersioning": bool(kept),
+        "MajorVersionLimit": kept,
+        "EnableMinorVersions": False,
+        "MajorWithMinorVersionsLimit": 0,
+    }
+
+
 def _sp_group(gid, title, users, owner=None, hidden=False):
     return {
         "Id": gid,
@@ -581,6 +591,7 @@ SP_REST = {
                 "Id": "l-docs",
                 "Title": "Documents",
                 "BaseType": 1,
+                **versions(500),
                 "HasUniqueRoleAssignments": False,
                 "ItemCount": 40,
                 "RootFolder": {"ServerRelativeUrl": "/sites/finance/Shared Documents"},
@@ -589,6 +600,7 @@ SP_REST = {
                 "Id": "l-board",
                 "Title": "Board pack",
                 "BaseType": 1,
+                **versions(0),
                 "HasUniqueRoleAssignments": True,
                 "ItemCount": 12,
                 "RootFolder": {"ServerRelativeUrl": "/sites/finance/Board pack"},
@@ -605,6 +617,7 @@ SP_REST = {
                 "Id": "l-style",
                 "Title": "Style Library",
                 "BaseType": 1,
+                **versions(0),
                 "HasUniqueRoleAssignments": True,
                 "IsSystemList": True,
                 "ItemCount": 3,
@@ -636,6 +649,7 @@ SP_REST = {
                 "Id": "l-old",
                 "Title": "Documents",
                 "BaseType": 1,
+                **versions(20),
                 "HasUniqueRoleAssignments": False,
                 "ItemCount": 2,
                 "RootFolder": {"ServerRelativeUrl": "/sites/old-projects/Shared Documents"},

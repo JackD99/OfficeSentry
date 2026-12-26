@@ -74,6 +74,51 @@ def apps_with_roles(swaps: dict) -> None:
             _plus(swaps, graphdata, "SERVICE_PRINCIPALS", [app])
 
 
+def sign_on_apps(swaps: dict) -> None:
+    """Two apps people sign in to with their Microsoft 365 account: one's certificate runs out this month, and the
+    other's has already been replaced."""
+    apps = []
+    for name, lasts in (("PeopleBase HR", (24,)), ("Roamly Travel", (24, 1100))):
+        ident = f"sp-{name.split()[0].lower()}"
+        dates = [{"startDateTime": _iso(max(1095 - days, 0)), "endDateTime": _iso(-days)} for days in lasts]
+        apps.append(
+            {
+                "id": ident,
+                "appId": app_id(name),
+                "displayName": name,
+                "appOwnerOrganizationId": f"org-{ident}",
+                "publisherName": f"{name} Ltd",
+                "servicePrincipalType": "Application",
+                "accountEnabled": True,
+                "passwordCredentials": [],
+                "keyCredentials": [
+                    {"keyId": f"{ident}-{n}", "type": "AsymmetricX509Cert", "usage": usage, **d}
+                    for n, d in enumerate(dates)
+                    for usage in ("Sign", "Verify")
+                ],
+            }
+        )
+    _plus(swaps, graphdata, "SERVICE_PRINCIPALS", apps)
+
+
+def people_of_apps(swaps: dict, users: list[dict], app: str) -> None:
+    """Who may use each app: everybody, but for ``app``, which only ``users`` were given, and the HR one, given to a
+    group. The first of them looks after the first app registered there, and nobody after the others."""
+    given = swaps.setdefault(graphdata, {})
+    limited = {app, "sp-peoplebase"}
+    given["SERVICE_PRINCIPALS"] = [
+        sp | {"appRoleAssignmentRequired": sp["id"] in limited}
+        for sp in given.get("SERVICE_PRINCIPALS", graphdata.SERVICE_PRINCIPALS)
+    ]
+    everyone = {"principalId": "g-everyone", "principalType": "Group", "principalDisplayName": "All staff"}
+    people = [
+        {"principalId": u["id"], "principalType": "User", "principalDisplayName": u["displayName"]} for u in users
+    ]
+    _plus(swaps, adminroutesdata, "GIVEN", {"sp-peoplebase": [everyone], app: people})
+    registered = given.get("APPLICATIONS", graphdata.APPLICATIONS)
+    _plus(swaps, adminroutesdata, "OWNERS", {registered[0]["id"]: [_user(users[0])]})
+
+
 def left_over_app(swaps: dict, owner: dict) -> None:
     """The mailbox move finished long ago; its app still has everything it was given, and somebody's name on it."""
     app = {

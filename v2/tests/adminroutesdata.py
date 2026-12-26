@@ -16,6 +16,7 @@ OWNERS_URL = re.compile(re.escape(V1) + r"/(servicePrincipals|applications)/[^/]
 ASSIGNED_URL = re.compile(re.escape(V1) + r"/servicePrincipals/[^/]+/appRoleAssignedTo(\?.*)?$")
 
 GRANTS: dict[str, list[str]] = {}  # permissions on Microsoft Graph, by service principal, on top of graphdata's
+GIVEN: dict[str, list[dict]] = {}  # who an app was given to, by its service principal
 OWNERS: dict[str, list[dict]] = {}  # by the id of the app here, or of its registration
 
 # For the live recording, which predates both calls: no app was given a permission worth a route, and nobody owns one.
@@ -53,7 +54,7 @@ def mock_admin_apps(rsps, *, grants=None, owners=None, status=None) -> None:
         for sid, permissions in grants.items():
             found[sid] = [*found.get(sid, []), *(granted(sid, p) for p in permissions)]
         names = {sp["id"]: sp["displayName"] for sp in gd.SERVICE_PRINCIPALS}
-        return [
+        return GIVEN.get(resource, []) + [
             {**a, "principalId": sid, "principalType": "ServicePrincipal", "principalDisplayName": names.get(sid, sid)}
             for sid, given in found.items()
             for a in given

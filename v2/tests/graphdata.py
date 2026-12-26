@@ -433,6 +433,8 @@ SERVICE_PRINCIPALS = [
         "accountEnabled": True,
     },
 ]
+for _sp in SERVICE_PRINCIPALS:  # Microsoft says it of every one: whether only those it's given to may sign in
+    _sp["appRoleAssignmentRequired"] = False
 
 
 def _activity(app_id, **kinds):
@@ -692,6 +694,7 @@ EXCHANGE = {
             "ForwardingSmtpAddress": "smtp:ann@gmail.com",
             "DeliverToMailboxAndForward": True,
             "GrantSendOnBehalfTo": [],
+            **exchangedata.LIMITS,
         },
         {
             "ExternalDirectoryObjectId": "u7",
@@ -701,6 +704,10 @@ EXCHANGE = {
             "DisplayName": "Info",
             "RecipientTypeDetails": "SharedMailbox",
             "GrantSendOnBehalfTo": ["Ann"],
+            **exchangedata.LIMITS,
+            "MaxReceiveSize": "150 MB (157,286,400 bytes)",
+            "RequireSenderAuthenticationEnabled": True,
+            "AcceptMessagesOnlyFromSendersOrMembers": ["Ann"],
         },
     ],
     "Get-MailboxPermission": {
@@ -721,6 +728,8 @@ EXCHANGE = {
     "Get-RemoteDomain": [{"Name": "Default", "DomainName": "*", "AutoForwardEnabled": True}],
     "Get-Recipient": [],
 }
+EXCHANGE["Get-RoleGroup"] = exchangedata.ROLE_GROUPS
+EXCHANGE["Get-RoleGroupMember"] = exchangedata.ROLE_GROUP_MEMBERS
 EXCHANGE.update(exchangedata.EXCHANGE)  # mobile devices and distribution lists
 EXCHANGE.update(mailprotectiondata.EXCHANGE)  # mail flow rules, connectors and protection policies
 EXCHANGE["Get-MessageTraceV2"] = mailflowdata.message_trace(exchangedata.MESSAGE_TRACE, mailflowdata.trace)
