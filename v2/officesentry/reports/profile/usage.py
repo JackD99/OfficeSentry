@@ -40,6 +40,8 @@ def _suggestions(p: Person, row: dict, held: list[str], box: dict | None, prices
         return []
     # A device Intune manages, or an admin role, needs a plan with Intune and Entra ID P1.
     secured = p.admin or any(p.named(d.get("userPrincipalName")) for d in laptops.managed(p.snap))
+    parts = {sid: s.get("skuPartNumber") or "" for sid, s in _licences(p)[1].items()}
+    held = usage.long_held(held, p.user, parts, p.snap.read_at("users", p.now))
     found = usage.rightsize(row, held, box, relies_on_security=secured)
     return [s for s in found if not (s.target and s.saving(prices) == 0)]
 
@@ -68,6 +70,8 @@ def usage_part(p: Person) -> Part | None:
         last = (row.get("lastActive") or {}).get(key)
         if (row.get("active") or {}).get(key):
             text = f"Used (last {_day(last)})" if last else "Used"
+        elif usage.used(row, key) is None:
+            text = NOT_KNOWN
         else:
             text = f"Not in the last {days} days" + (f" (last {_day(last)})" if last else "")
         result.facts.append((name, text))

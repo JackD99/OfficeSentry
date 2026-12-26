@@ -29,10 +29,11 @@ NO_PERMISSION = (
     "and ask them to accept."
 )
 MISSING = {
-    "apps": "Microsoft's Office apps report couldn't be read, so desktop app use isn't known and isn't used for "
-    "suggestions.",
+    "apps": "Microsoft's Office apps report couldn't be read, so use of the Office apps isn't known, and nobody with "
+    "them is said to use nothing.",
     "activations": "Microsoft's Office activations report couldn't be read, so installs aren't listed.",
-    "email": "Microsoft's email activity report couldn't be read, so email counts are missing.",
+    "email": "Microsoft's email activity report couldn't be read, so email counts are missing, and nobody with a "
+    "mailbox is suggested to do without their licence.",
     "teams": "Microsoft's Teams activity report couldn't be read, so Teams counts are missing.",
 }
 
@@ -79,10 +80,10 @@ def _licensed(row: dict, key: str) -> bool:
     return usage.office_licensed(row) if key == "office" else bool((row.get("licensed") or {}).get(key))
 
 
-def _platforms(row: dict, read: bool) -> str:
+def _platforms(row: dict) -> str:
     platforms = row.get("platforms")
-    if platforms is None:
-        return "None" if read else "Not known"  # people missing from the apps report didn't use them
+    if platforms is None:  # Microsoft doesn't say that people missing from the apps report used none
+        return NOT_KNOWN if usage.office_licensed(row) else "None"
     used = [name for key, name in PLATFORMS if platforms.get(key)]
     return ", ".join(used) if used else NOT_KNOWN if any(platforms.get(k) is None for k, _ in PLATFORMS) else "None"
 
@@ -170,7 +171,15 @@ def usage_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
     for key, name in SERVICES:
         holders = [r for r in rows.values() if _licensed(r, key)]
         used = sum(1 for r in holders if (r.get("active") or {}).get(key))
-        by_service.add([name, len(holders), used, len(holders) - used, _share(used, len(holders))])
+        idle = sum(1 for r in holders if usage.used(r, key) is False)
+        share = _share(used, used + idle) if used + idle or not holders else NOT_KNOWN
+        by_service.add([name, len(holders), used, idle, share])
+        silent = len(holders) - used - idle
+        if silent and read.get("apps"):  # when the whole report is missing, its own note says so
+            report.notes.append(
+                f"Microsoft's Office apps report says nothing about {plural(silent, 'person', 'people')} with a "
+                "licence for them, so those active and not active come to fewer than those licensed."
+            )
         if key != "office":
             report.tiles.append(
                 Tile(
@@ -211,12 +220,15 @@ def usage_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
         lasts = r.get("lastActive") or {}
         last.add(
             [usage.label(r)]
-            + [_when(lasts.get(k), _licensed(r, k)) for k, _ in SERVICES]
             + [
-                _platforms(r, bool(read.get("apps"))),
+                NOT_KNOWN if _licensed(r, k) and usage.used(r, k) is None else _when(lasts.get(k), _licensed(r, k))
+                for k, _ in SERVICES
+            ]
+            + [
+                _platforms(r),
                 [_product(p) for p in r.get("products") or [] if "FREE" not in p.upper()],
             ],
-            None if usage.any_activity(r) else "low",
+            "low" if usage.used_nothing(r) else None,
             key=r["_id"],
         )
 
@@ -263,11 +275,13 @@ def usage_report(snap: TenantSnapshot, now: datetime, report: DataReport) -> Non
     )
     blanks = [{k: v for a in r.get("activations") or [] for k, v in a.items() if v is None} for r in rows.values()]
     report.notes += _left_blank(blanks, INSTALLS)
+    # No note is needed for installs: Microsoft's report on those is of people who activated Office, so somebody it
+    # leaves out has none.
     said = []
     for r in sorted(licensed, key=lambda r: usage.label(r).lower()):
-        # Someone missing from a report that was read did nothing there; a report that wasn't read leaves blanks.
-        email = r.get("email") or ({"sent": 0, "received": 0} if read.get("email") else {})
-        teams = r.get("teamsCounts") or ({"messages": 0, "calls": 0, "meetings": 0} if read.get("teams") else {})
+        # Someone missing from a report that was read isn't known; a report that wasn't read leaves blanks.
+        email = usage.counts(r, "email") if read.get("email") else {}
+        teams = usage.counts(r, "teamsCounts") if read.get("teams") else {}
         said.append({**email, **teams})
         counts.add([usage.label(r), *(known(said[-1].get(k, "")) for k in COUNTS)])
     report.notes += _left_blank(said, COUNTS)
@@ -343,7 +357,8 @@ def rightsizing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         intro="People whose use of Microsoft 365 fits a cheaper licence. Accounts that are disabled or "
         "haven't signed in for 90 days are in Licence waste instead, so they aren't counted twice. Someone with "
         "a device Intune manages or an admin role keeps a plan with Intune and Entra ID P1, and a mailbox that's "
-        "large, archived or on hold keeps a plan that holds it.",
+        "large, archived or on hold keeps a plan that holds it. A licence given in the last "
+        f"{usage.NEW_LICENCE_DAYS} days isn't judged yet.",
         empty="Everyone uses what their licence is for.",
         needs=RELIES_ON,
     )
@@ -356,6 +371,9 @@ def rightsizing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
     )
     found, unpriced, people_moving = [], set(), set()
     read = snap.read_at("users", now)
+    given = status.get("read") or {}
+    told = bool(given.get("apps") and given.get("email"))  # when a whole report is missing, its own note says so
+    unsaid = 0  # people Microsoft's reports leave something out about
     withheld = 0  # people with hidden names whose licence would have been removed
     for upn, r in sorted(rows.items(), key=lambda x: usage.label(x[1]).lower()):
         user = by_upn.get(upn) if users is not None else None
@@ -373,7 +391,9 @@ def rightsizing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         uses = ", ".join(usage.used_services(r)) or "Nothing"
         box = (by_id.get(user["_id"]) if user is not None else None) or by_mail.get(upn)
         secured = upn in managed or (user is not None and user.get("_id") in admins)
-        suggestions = usage.rightsize(r, holder.parts, box, relies_on_security=secured)
+        parts = usage.long_held(holder.parts, user, sku_parts, read)
+        suggestions = usage.rightsize(r, parts, box, relies_on_security=secured)
+        unsaid += told and bool(parts) and usage.unsaid(r, parts)
         if r.get("concealed"):
             # A hidden name can't be matched to its account, so a disabled account or a leaver, whose licences
             # Licence waste already counts, can't be told apart: removing a licence would count it twice.
@@ -407,7 +427,7 @@ def rightsizing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
                 )
             )
         if usage.any_activity(r):
-            missing = [name for key, name in SERVICES if _licensed(r, key) and not (r.get("active") or {}).get(key)]
+            missing = [name for key, name in SERVICES if _licensed(r, key) and usage.used(r, key) is False]
             if missing:
                 unused.add([who, [sku_name(p) for p in holder.parts], missing, uses])
     found.sort(key=lambda x: (x[0], x[1].lower()))
@@ -421,6 +441,11 @@ def rightsizing(snap: TenantSnapshot, now: datetime, report: DataReport) -> None
         "withheld": withheld,
     }
 
+    if unsaid:
+        report.notes.append(
+            f"Microsoft's usage reports leave something out about {plural(unsaid, 'person', 'people')}, such as "
+            "whether they use the desktop apps. What isn't known isn't used to suggest a cheaper licence."
+        )
     if withheld:
         report.notes.append(
             "Microsoft hides names in this tenant's usage reports, so disabled accounts and leavers can't be told "

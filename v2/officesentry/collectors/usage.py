@@ -371,7 +371,7 @@ class Usage(Collector):
             ctx.metric("copilot.licensed", len(holders))
             ctx.metric("copilot.active", sum(bool(r["copilotActive"]) for r in holders))
             # A day's total with part of it missing is left out: a gap in the history, not a drop.
-            actions = sum_or_none((r["copilotWeek"] or {"actions": 0})["actions"] for r in holders)
+            actions = sum_or_none((r["copilotWeek"] or {"actions": None})["actions"] for r in holders)
             if week and actions is not None:
                 ctx.metric("copilot.actions_7d", actions)
         if read["apps"]:
@@ -416,7 +416,10 @@ class Usage(Collector):
             if not read:
                 r["copilotWeek"] = None
             elif r["copilotLicensed"] and r["copilotWeek"] is None:
-                r["copilotWeek"] = {"actions": 0, "days": 0}
+                # Microsoft doesn't say the daily report leaves out people who did nothing. Its main one has every
+                # holder and when they last used Copilot: before these days, or never, is none.
+                none = 0 if (r["copilotLastActive"] or "") < min(read) else None
+                r["copilotWeek"] = {"actions": none, "days": none}
         return {"from": min(read), "to": max(read), "days": len(read)} if read else None
 
     @staticmethod
